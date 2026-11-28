@@ -75,13 +75,18 @@ the `--json` object:
   (`follows`, `ranges` or `words`), the decision it follows, its route
   labels, and the languages whose words fell back to English (`[]` for a
   folder without a ledger or such decisions).
-- `defaultPrompts`: each decision whose prompt is the converter's words,
-  `What happens next?` (a menu with no caption), from the build ledger's
-  `defaultPrompts` for the decisions the manifest still has: its id, the
-  menu's source and the languages (base and language files) whose words
-  are English because the converter's catalogue lacks them (docs/plan.md
-  Phase 60 item 9o3b; `[]` as `conditions`). The text report names, per
-  such language, the first ten.
+- `converterWords`: each place the story shows the converter's own
+  words, from the build ledger's `converterWords` for the decisions and
+  items the manifest still has: its `kind`, `prompt` (a decision's
+  prompt for a menu with no caption, `What happens next?`), `label` (a
+  decision's route labels for conditional choices, its `routes` so
+  labelled) or `line` (a line before a decision saying a choice
+  follows, with its `text`), its `decision` or `item` id, its source,
+  and the languages (base and language files) whose words are English
+  because the converter's catalogue lacks them (docs/plan.md Phase 60
+  items 9o3b, 9o3d; `[]` as `conditions`). The text report counts each
+  kind, and names, per such language and kind, the first ten,
+  `conditions`' English words among them.
 
 Where a decision the player keeps breaks the span rules of
 docs/content-format.md "Branches" (a route not after its `after` item,
@@ -143,9 +148,13 @@ HANT_REGIONS = frozenset({"TW", "HK", "MO"})
 
 LONGEST_COUNT = 20
 LONGEST_START = 60
-# The decisions the text report names per language whose default prompt
-# is English (the JSON report has every one).
-DEFAULT_PROMPTS_NAMED = 10
+# The decisions or items the text report names per language and kind
+# whose converter words are English (the JSON report has every one).
+ENGLISH_NAMED = 10
+# The kinds of converter words, as the text report names them, in its
+# order: the ledger's `converterWords` kinds, then `conditions`.
+WORD_KINDS = (("prompt", "default prompts"), ("label", "choice labels"),
+              ("line", "lines"), ("condition", "conditions"))
 
 # Files at the folder's top that belong to the player or the tools, not
 # the story: the bundle, the manifest and its shim, the schema copies and
@@ -822,22 +831,38 @@ def unused_files(folder: Path, manifest: dict[str, Any],
 # The report
 # ---------------------------------------------------------------------------
 
-def _ledger_decisions(folder: Path, manifest: dict[str, Any], key: str
-                      ) -> list[dict[str, Any]]:
-    """The build ledger's ``key`` records for the decisions the manifest
-    still has ([] for a folder without a readable ledger)."""
+def _ledger_records(folder: Path, key: str) -> list[dict[str, Any]]:
+    """The build ledger's ``key`` records ([] for a folder without a
+    readable ledger)."""
     try:
         ledger = json.loads((folder / "build-ledger.json").read_text(
             encoding="utf-8"))
     except (OSError, ValueError):
         return []
     records = ledger.get(key) if isinstance(ledger, dict) else None
-    branches = manifest.get("branches")
-    ids = {b.get("id") for b in branches if isinstance(b, dict)} \
-        if isinstance(branches, list) else set()
-    return [record for record in records if isinstance(record, dict)
-            and record.get("decision") in ids] \
+    return [record for record in records if isinstance(record, dict)] \
         if isinstance(records, list) else []
+
+
+def _ids(entries: Any) -> set[str]:
+    """The string ids of a manifest list's entries (a malformed one
+    has none)."""
+    return {e["id"] for e in entries if isinstance(e, dict)
+            and isinstance(e.get("id"), str)} \
+        if isinstance(entries, list) else set()
+
+
+def _decision_ids(manifest: dict[str, Any]) -> set[str]:
+    return _ids(manifest.get("branches"))
+
+
+def _ledger_decisions(folder: Path, manifest: dict[str, Any], key: str
+                      ) -> list[dict[str, Any]]:
+    """The build ledger's ``key`` records for the decisions the manifest
+    still has ([] for a folder without a readable ledger)."""
+    ids = _decision_ids(manifest)
+    return [record for record in _ledger_records(folder, key)
+            if record.get("decision") in ids]
 
 
 def conditions_section(folder: Path, manifest: dict[str, Any]
@@ -852,15 +877,21 @@ def conditions_section(folder: Path, manifest: dict[str, Any]
             for record in _ledger_decisions(folder, manifest, "conditions")]
 
 
-def default_prompts_section(folder: Path, manifest: dict[str, Any]
+def converter_words_section(folder: Path, manifest: dict[str, Any]
                             ) -> list[dict[str, Any]]:
-    """The build ledger's decisions whose prompt is the converter's words
-    (a menu with no caption) that the manifest still has: each one's id,
-    source and the languages whose words are English (item 9o3b)."""
-    return [{key: record.get(key)
-             for key in ("decision", "source", "englishFor")}
-            for record in _ledger_decisions(folder, manifest,
-                                            "defaultPrompts")]
+    """The build ledger's places the converter's words show that the
+    manifest still has (items 9o3b, 9o3d): each one's kind, decision or
+    item id, source and the languages whose words are English, a
+    label's routes and a line's text."""
+    items = _ids(manifest.get("items"))
+    decisions = _decision_ids(manifest)
+    keys = ("kind", "decision", "item", "source", "routes", "text",
+            "englishFor")
+    return [{key: record[key] for key in keys if key in record}
+            for record in _ledger_records(folder, "converterWords")
+            if record.get("item") in items or (
+                "item" not in record
+                and record.get("decision") in decisions)]
 
 
 def build_report(folder: Path) -> dict[str, Any]:
@@ -889,7 +920,7 @@ def build_report(folder: Path) -> dict[str, Any]:
         "longestLines": longest_section(manifest),
         "coverage": validate_content.language_coverage(manifest, folder),
         "conditions": conditions_section(folder, manifest),
-        "defaultPrompts": default_prompts_section(folder, manifest),
+        "converterWords": converter_words_section(folder, manifest),
     }
 
 
@@ -1047,19 +1078,30 @@ def format_text(report: dict[str, Any]) -> str:
         if c["englishFor"]:
             add(f"    English words for: {', '.join(c['englishFor'])}")
 
-    defaulted = report["defaultPrompts"]
+    words = report["converterWords"] + [
+        {"kind": "condition", "decision": c["decision"],
+         "englishFor": c["englishFor"]} for c in made]
     add("")
-    add(f"Default prompts (menus with no caption): {len(defaulted) or 'none'}")
-    english: dict[str, list[str]] = {}
-    for d in defaulted:
-        for tag in d["englishFor"] or []:
-            english.setdefault(tag, []).append(d["decision"])
+    counts = [f"{name} {sum(w['kind'] == kind for w in words)}"
+              for kind, name in WORD_KINDS
+              if any(w["kind"] == kind for w in words)]
+    add(f"Converter words: {', '.join(counts) or 'none'}")
+    english: dict[str, dict[str, list[str]]] = {}
+    for w in words:
+        for tag in w["englishFor"] or []:
+            english.setdefault(tag, {}).setdefault(w["kind"], []).append(
+                w.get("item") or w.get("decision") or "?")
+    if words:
+        add("Converter words in English (the catalogue lacks the "
+            f"language): {'' if english else 'none'}".rstrip())
     for tag in sorted(english):
-        ids = english[tag]
-        more = len(ids) - DEFAULT_PROMPTS_NAMED
-        add(f"  English words for {tag}: "
-            + ", ".join(ids[:DEFAULT_PROMPTS_NAMED])
-            + (f" and {more} more" if more > 0 else ""))
+        for kind, name in WORD_KINDS:
+            ids = english[tag].get(kind, [])
+            if not ids:
+                continue
+            more = len(ids) - ENGLISH_NAMED
+            add(f"  {tag} {name}: " + ", ".join(ids[:ENGLISH_NAMED])
+                + (f" and {more} more" if more > 0 else ""))
 
     base = report["language"]
     listed = [tag for tag in report["languages"] if tag != base]

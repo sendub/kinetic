@@ -1419,6 +1419,31 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         return Event("dialogue", event.source, text=record.lead_text,
                      phrase=record.lead_phrase)
 
+    def caption_line(record: Any) -> ItemRecord | None:
+        """The line a menu's caption (or say menuitem, its speaker's)
+        would be where none is laid out for it, as the line menu_lead
+        gives one straight after a join, kept off the items: the CLI
+        lays it out before the first route when it withdraws the
+        decision, whose routes are then read in a row and the caption,
+        which Ren'Py shows, would be gone (docs/plan.md Phase 60 item
+        9o3e). Its id is the CLI's to give; it takes no cue (one before
+        the menu stays where it went) and no picture change. None for a
+        chain, a menu with no caption or one whose line is laid out."""
+        nonlocal last_line
+        if record.condition is not None or record.caption is None \
+                or record.lead_used:
+            return None
+        source = record.caption_source or record.source
+        held = ItemRecord(item={"id": "", "type": "text"}, source=source,
+                          asset=None, text_source=say_key(source))
+        was = last_line
+        apply_line(held.item, held, record.caption_speaker,
+                   record.caption, record.caption_named)
+        last_line = was
+        if record.caption_strings:
+            held.string_sources.add(source)
+        return held
+
     def emit_media(pend: _Pending, speaker: str | None,
                    text: str | None,
                    line_source: str | None = None,
@@ -1728,6 +1753,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             cand["arms"] = kept
             cand["follows"] = ms.get("follows")
             cand["dropped"] = bool(dropped)
+        if "caption_line" in ms:
+            cand["caption_line"] = ms["caption_line"]
         result.branch_candidates.append(cand)
         ms["cand"] = cand
         region_ends.add(len(result.items) - 1)
@@ -2168,6 +2195,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 }
                 resolve_awaiting(state)
                 follows_menu(state)
+                caption = caption_line(state["record"])
+                if caption is not None:
+                    state["caption_line"] = caption
                 cues.menu_open()
                 menu_stack.append(state)
             elif event.kind == "choice-open":

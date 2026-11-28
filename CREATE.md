@@ -470,11 +470,28 @@ kinetic report novel-play --json
   ledger: its id and kind, the chain as written, its route labels, and
   the languages whose words are English because the catalogue lacks
   them (`English words for: de`).
-- How many decisions have the converter's prompt, `What happens next?`
-  (a menu with no caption), and for each language whose words are
-  English because the catalogue lacks it, which ones (`English words
-  for eo: menu-start-4, menu-start-9`; the text names ten, `--json`
-  every one under `defaultPrompts`).
+- The converter's own words in the story, counted by kind: default
+  prompts (`What happens next?`, a menu with no caption), choice labels
+  (a decision whose conditional choices' route labels say their
+  condition, `Kiss her (love 3 or more)`), lines (`Another choice
+  follows.` or `Your earlier choice decides what follows.` before a
+  decision) and conditions (the decisions above). Then, for each
+  language whose words are English because the converter's catalogue
+  lacks it, which decisions or lines of each kind:
+
+  ```text
+  Converter words: default prompts 2, choice labels 1, lines 1, conditions 1
+  Converter words in English (the catalogue lacks the language):
+    eo default prompts: menu-start-4, menu-start-9
+    eo choice labels: menu-start-20
+    eo lines: line-012
+    eo conditions: if-start-31
+  ```
+
+  The text names ten of each; `--json` has every one under
+  `converterWords` (its kind, `decision` or `item` id, source, a
+  label's `routes` and a line's `text`, and `englishFor`), the
+  conditions under `conditions`.
 - For a game with translations, each language's coverage, counted as
   the validator counts it: strings translated of the base's, with the
   missing, stale, unchecked (no `from`) and long ones:

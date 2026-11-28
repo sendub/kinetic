@@ -311,9 +311,10 @@ something more of an author.
   her (love 3 or more)`, or `(not always offered)` when the converter
   cannot word it; a menu whose choices only set variables (a stat
   choice) is a decision of its choice lines; a menu straight after
-  another decision gets a line before it, its caption or `Another
-  choice follows.` (none for a menu with no caption the converter keeps
-  linear, which offers no choice, when it shows lines of its own, nor
+  another decision gets a line before it, its caption (whole, however
+  long: the decision's prompt alone is cut at 199 characters) or
+  `Another choice follows.` (none for a menu with no caption the
+  converter keeps linear, which offers no choice, when it shows lines of its own, nor
   for one it withdraws, whose lines are then read in a row, as when a
   picture in it cannot ship);
   choices in single quotes or with arguments, a say menuitem (`e
@@ -428,9 +429,18 @@ something more of an author.
 - A converted menu with no question of its own now has its prompt,
   `What happens next?`, in the game's base language, and in each
   language file in that language's words, as the condition phrases
-  are, instead of in English everywhere; `kinetic report` names the
-  decisions whose prompt is English because the catalogue lacks the
-  language (docs/extracting.md, "The walk follows labels" and
+  are, instead of in English everywhere; `kinetic report` names,
+  per language the catalogue lacks and kind, the places the
+  converter's words are English: default prompts, conditional choices'
+  labels, the lines saying a choice follows and conditions
+  (docs/extracting.md, "The walk follows labels" and
+  "Translations").
+- A menu the converter withdraws after the walk (a picture in it
+  cannot ship), so that its choices' lines are read in a row, keeps its
+  caption, which was gone: it is a line before them, its speaker's for
+  a say menuitem, translated. A caption over 199 characters, cut for
+  its decision's prompt, now has that prompt translated, cut the same,
+  where it had none (docs/extracting.md, "The walk follows labels" and
   "Translations").
 - **Upgrading:** a folder you keep as converted needs nothing; its
   player reads `follows`, `frameSeconds`, `holdLastFrame` and

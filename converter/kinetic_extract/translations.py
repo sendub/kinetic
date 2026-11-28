@@ -942,8 +942,11 @@ def _take(block: Block, group: Group, old_english: str | None,
     prompted = False
     if menu is not None and text.strip() \
             and tag not in menu.prompt_translations:
+        # Whole, made from the say menuitem whole: the prompt is cut from
+        # both where the English is (language_files; item 9o3d).
         menu.prompt_translations[tag] = (
-            text, menu.prompt if old_english is None else old_english)
+            text, (menu.caption if menu.caption is not None else menu.prompt)
+            if old_english is None else old_english)
         prompted = True
     at = parts_at.get(source) if source is not None else None
     if at is None or not at[0].item.get("text", "").strip():
@@ -1010,6 +1013,14 @@ def _assemble(tag: str, records: list[Any],
 # --------------------------------------------------------------------------
 # Language files
 # --------------------------------------------------------------------------
+
+def cut_prompt(record: Any) -> bool:
+    """Whether a menu's prompt is its caption (or say menuitem) cut at
+    PROMPT_MAX, the caption being longer (docs/plan.md Phase 60 item
+    9o3d)."""
+    caption = getattr(record, "caption", None)
+    return caption is not None and len(caption) > PROMPT_MAX
+
 
 def _entry(text: str, base: str) -> dict[str, str]:
     return {"text": text, "from": base_hash(base)}
@@ -1158,6 +1169,11 @@ def language_files(manifest: dict[str, Any], records: list[Any],
                 new, made_from = getattr(
                     record, "prompt_translations", {}).get(
                         tag, (None, branch["prompt"]))
+                if new is not None and cut_prompt(record):
+                    # The English cut at the limit, the line before the
+                    # menu, where there is one, whole (item 9o3d): the
+                    # translation is cut as the prompt is.
+                    new, made_from = new[:PROMPT_MAX], made_from[:PROMPT_MAX]
                 if new is not None and len(new) > PROMPT_MAX:
                     s.over_limit += 1
                     warnings.append(
@@ -1167,6 +1183,14 @@ def language_files(manifest: dict[str, Any], records: list[Any],
                 elif new is not None:
                     entry["prompt"] = _entry(new, made_from)
                     stale += made_from != branch["prompt"]
+            elif cut_prompt(record):
+                # A caption over the limit: its translation, looked up
+                # whole as the line before the menu is, cut as the
+                # prompt is (item 9o3d).
+                new = lookup(record.caption, None, "prompt")
+                if new is not None:
+                    entry["prompt"] = _entry(new[:PROMPT_MAX],
+                                             branch["prompt"])
             else:
                 new = lookup(branch["prompt"], PROMPT_MAX, "prompt")
                 if new is not None:

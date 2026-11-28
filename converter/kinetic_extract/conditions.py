@@ -1309,7 +1309,9 @@ def word_menu(record: Any, variables: dict[str, list[Assignment]],
         record.lead_text = Words(base).say(NEXT_MENU)
         record.lead_phrase = NEXT_MENU
     else:
-        record.lead_text = record.prompt
+        # The caption whole: the prompt alone is cut (item 9o3d).
+        record.lead_text = (record.caption if record.caption is not None
+                            else record.prompt)
     return unworded
 
 

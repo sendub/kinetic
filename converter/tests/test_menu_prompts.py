@@ -303,8 +303,9 @@ def test_a_default_prompt_in_a_german_game(tmp_path: Path) -> None:
 
 # A default prompt in a language the converter's catalogue lacks is
 # English (Esperanto: not one of the catalogue's languages), which the
-# ledger's `defaultPrompts` and `kinetic report` name per language, as
-# they name a condition's words (docs/plan.md Phase 60 item 9o3b).
+# ledger's `converterWords` and `kinetic report` name per language, as
+# they name a condition's words (docs/plan.md Phase 60 items 9o3b, 9o3d:
+# test_prompt_lines has the other kinds).
 TWO_MENUS = (LEAD + MENU + '    "Between."\n'
              + MENU.replace("menu:", 'menu "Which drink?":')
              + '    "Between again."\n'
@@ -332,14 +333,14 @@ def test_a_default_prompt_in_a_language_the_catalogue_lacks(
     assert [p if p != PROMPT else "default"
             for p in prompts(out, manifest, listed)] == [
         "default", "WHICH DRINK?", "default"]
-    assert [(r["decision"], r["englishFor"])
-            for r in ledger["defaultPrompts"]] == [
-        (first["id"], ["eo"]), (last["id"], ["eo"])]
+    assert [(r["kind"], r["decision"], r["englishFor"])
+            for r in ledger["converterWords"]] == [
+        ("prompt", first["id"], ["eo"]), ("prompt", last["id"], ["eo"])]
     text = report_text(out)
-    assert "Default prompts (menus with no caption): 2" in text
-    assert f"  English words for eo: {first['id']}, {last['id']}" in text
+    assert "Converter words: default prompts 2\n" in text
+    assert f"  eo default prompts: {first['id']}, {last['id']}\n" in text
     data = json.loads(run_kinetic("report", str(out), "--json").stdout)
-    assert [r["englishFor"] for r in data["defaultPrompts"]] == [["eo"],
+    assert [r["englishFor"] for r in data["converterWords"]] == [["eo"],
                                                                 ["eo"]]
     check(tmp_path, out, manifest, listed)
 
@@ -349,10 +350,11 @@ def test_a_default_prompt_in_the_catalogues_languages_is_not_named(
     """Guard: German is in the catalogue, so its default prompts are its
     own words and the report names no English ones."""
     out, _manifest, ledger = extract(tmp_path, TWO_MENUS)
-    assert [r["englishFor"] for r in ledger["defaultPrompts"]] == [[], []]
+    assert [r["englishFor"] for r in ledger["converterWords"]] == [[], []]
     text = report_text(out)
-    assert "Default prompts (menus with no caption): 2" in text
-    assert "English words for" not in text
+    assert "Converter words: default prompts 2\n" in text
+    assert ("Converter words in English (the catalogue lacks the "
+            "language): none") in text
 
 
 # --- 3. the line before a following chain -------------------------------------

@@ -300,7 +300,9 @@ def test_a_later_route_s_first_line_is_said_over_the_menu_s_picture(
 def test_a_route_video_the_asset_pass_drops_withdraws_the_decision(
         tmp_path: Path) -> None:
     # A route item that does not ship would leave a route reference
-    # dangling: the decision is withdrawn and reported, the rest kept.
+    # dangling: the decision is withdrawn and reported, the rest kept,
+    # its caption a line before its routes (docs/plan.md Phase 60 item
+    # 9o3e).
     assets(tmp_path)
     (tmp_path / "proj" / "game" / "clip.mp4").write_bytes(b"not a video")
     out, manifest, ledger = extract(tmp_path, CLIP + (
@@ -316,6 +318,7 @@ def test_a_route_video_the_asset_pass_drops_withdraws_the_decision(
     assert menu_reports(ledger) == [
         "menu unsupported (route item dropped by the asset pass): decision "
         "withdrawn, linear flow kept"]
-    assert kinds(manifest) == [("image", "Lead."), ("image", "Not now."),
-                               ("text", "After.")]
+    assert kinds(manifest) == [("image", "Lead."),
+                               ("text", "Watch the clip?"),
+                               ("image", "Not now."), ("text", "After.")]
     check_folder(tmp_path, out, manifest)

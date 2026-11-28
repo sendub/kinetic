@@ -637,6 +637,10 @@ class MenuRecord:
     # say menuitem (`e "Which?"`, a say statement of its own).
     caption_strings: bool = True
     caption_source: str = ""
+    # The caption (or say menuitem) whole, None for a menu with none: the
+    # prompt is it cut at PROMPT_MAX, the line laid out for it keeps it
+    # whole, as Ren'Py shows it (docs/plan.md Phase 60 item 9o3d).
+    caption: str | None = None
     # A say menuitem's speaker as written (None for a caption), whether it
     # is a name in quotes (`"Ann" "Which?"`), and its image attributes
     # and `@` temporary ones: the line laid out for the prompt is that
@@ -1724,6 +1728,7 @@ def _handle_menu(raw_lines: list[str], i: int, relname: str,
         prompt=(caption[:PROMPT_MAX] if caption is not None
                 else conditions.default_prompt(conditions.ENGLISH)),
         prompt_defaulted=caption is None,
+        caption=caption,
         choices=[label for label, _lineno in choices],
         choice_sources=[f"{relname}:{lineno}" for _label, lineno in choices],
         choice_tests=list(shape.tests) if shape is not None else [],

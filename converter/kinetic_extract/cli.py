@@ -105,6 +105,7 @@ import json
 import re
 import sys
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -516,6 +517,57 @@ def drop_withdrawn_leads(result: TimelineResult) -> None:
                           "its lines are read in a row")
 
 
+def lay_out_withdrawn_captions(result: TimelineResult) -> None:
+    """A withdrawn menu's caption (or say menuitem, its speaker's line)
+    laid out as a line before its first route (docs/plan.md Phase 60
+    item 9o3e): its routes are read in a row, and the caption, which
+    Ren'Py shows, was only the decision's prompt. The timeline made the
+    line (``caption_line``, for a menu with a caption and no line laid
+    out for it) and kept it off the items; it goes in after the
+    decision's `after` item, every candidate's later indices moving on
+    by one as _join_results moves a project's, and a `continueAt` that
+    was the item after `after` taking the caption, which is read first.
+    Its id is the `after` item's with `-caption`, unique among the
+    items. Run after drop_withdrawn_leads, before finalize_branches."""
+    withdrawn, _why = withdrawn_candidates(result)
+    held = [cand for cand in result.branch_candidates
+            if id(cand) in withdrawn and cand.get("caption_line") is not None]
+    if not held:
+        return
+    used = {record.item["id"] for record in result.items}
+    for cand in held:
+        line = cand.pop("caption_line")
+        at = cand["after_idx"] + 1
+        base = result.items[cand["after_idx"]].item["id"] + "-caption"
+        line_id, n = base[:ID_MAX], 2
+        while line_id in used:
+            line_id = suffixed_id(base, n)
+            n += 1
+        used.add(line_id)
+        line.item = {"id": line_id, **{k: v for k, v in line.item.items()
+                                       if k != "id"}}
+        rec = cand["record"]
+        line.notes.append(
+            f"the caption of the menu at {rec.source}, laid out as a line: "
+            "its decision was withdrawn, so its routes are read in a row")
+        result.items.insert(at, line)
+
+        def moved(i: int, at: int = at) -> int:
+            return i + 1 if i >= at else i
+
+        for other in result.branch_candidates:
+            other["after_idx"] = moved(other["after_idx"])
+            if other.get("continue_idx") is not None \
+                    and other["continue_idx"] > at:
+                other["continue_idx"] += 1
+            other["route_spans"] = [(label, moved(start), moved(end))
+                                    for label, start, end
+                                    in other["route_spans"]]
+            other["shared"] = [{**span, "start": moved(span["start"]),
+                                "end": moved(span["end"])}
+                               for span in other.get("shared", [])]
+
+
 def lead_phrase_for(cand: dict[str, Any], decision: dict[str, Any],
                     result: TimelineResult) -> None:
     """The converter's line before a decision says what the player shows
@@ -864,22 +916,62 @@ def condition_ledger(candidates: list[dict[str, Any]], base: str,
     return out
 
 
-def default_prompt_ledger(candidates: list[dict[str, Any]], base: str,
-                          written: list[str]) -> list[dict[str, Any]]:
-    """The ledger's `defaultPrompts`: each decision made from a menu with
-    no caption, whose prompt is the converter's words (docs/plan.md
-    Phase 60 item 9o3), with the menu's source and the languages (the
-    base, the language files written) whose words are English because
-    the catalogue lacks them (item 9o3b)."""
-    english = sorted({tag for tag in [base, *written]
-                      if conditions.default_prompt_english(tag)})
-    return [{"decision": cand["branch"]["id"],
-             "source": cand["record"].source,
-             "englishFor": english}
-            for cand in candidates
-            if cand.get("branch") is not None
-            and cand["record"].condition is None
-            and cand["record"].prompt_defaulted]
+def converter_words_ledger(result: TimelineResult, base: str,
+                           written: list[str]) -> list[dict[str, Any]]:
+    """The ledger's `converterWords`: each place the story shows the
+    converter's own words, other than a decision made from an `if` chain
+    (`conditions` records those), with the languages (the base, the
+    language files written) whose words are English because the
+    catalogue lacks them (docs/plan.md Phase 60 items 9o3b, 9o3d). Kinds:
+    `prompt`, a decision's prompt made for a menu with no caption, `What
+    happens next?`; `label`, a decision's route labels for conditional
+    choices (`Kiss her (love 3 or more)`), its routes so labelled; and
+    `line`, a line before a decision saying a choice follows (`Another
+    choice follows.`, `Your earlier choice decides what follows.`)."""
+    tags = sorted({base, *written})
+
+    def english(say: Callable[[str], bool]) -> list[str]:
+        return [tag for tag in tags if say(tag)]
+
+    def phrase_english(phrase: str) -> Callable[[str], bool]:
+        def fell(tag: str) -> bool:
+            words = conditions.Words(tag)
+            words.say(phrase)
+            return words.fell_back
+        return fell
+
+    out: list[dict[str, Any]] = []
+    for cand in result.branch_candidates:
+        branch, rec = cand.get("branch"), cand["record"]
+        if branch is None or rec.condition is not None:
+            continue
+        if rec.prompt_defaulted:
+            out.append({"kind": "prompt", "decision": branch["id"],
+                        "source": rec.source,
+                        "englishFor": english(
+                            conditions.default_prompt_english)})
+        kept = cand.get("kept") or range(len(branch["routes"]))
+        labelled = [(route["id"], k)
+                    for route, k in zip(branch["routes"], kept)
+                    if k < len(rec.choice_phrases)
+                    and rec.choice_phrases[k] is not None]
+        if labelled:
+            out.append({"kind": "label", "decision": branch["id"],
+                        "source": rec.source,
+                        "routes": [route for route, _k in labelled],
+                        "englishFor": english(lambda tag: any(
+                            conditions.choice_label(
+                                rec, k, tag, rec.choices[k])[1]
+                            for _route, k in labelled))})
+    for record in result.items:
+        phrase = record.converter_phrase
+        if record.skipped or phrase is None:
+            continue
+        out.append({"kind": "line", "item": record.item["id"],
+                    "source": record.source,
+                    "text": record.item.get("text"),
+                    "englishFor": english(phrase_english(phrase))})
+    return out
 
 
 def condition_summary(record: list[dict[str, Any]]) -> list[str]:
@@ -1198,6 +1290,7 @@ def main(argv: list[str] | None = None) -> int:
                                         cache=cache)
         collapse_withdrawn_cues(result)
         drop_withdrawn_leads(result)
+        lay_out_withdrawn_captions(result)
         carry_dropped_audio(result.items)
         sound = ship_sound(result, args.out_dir, tools, args.decoder,
                            media, cache, reports)
@@ -1275,9 +1368,8 @@ def main(argv: list[str] | None = None) -> int:
         result.branch_candidates,
         args.base_language or conditions.ENGLISH,
         [d["language"] for d in lang_files])
-    default_prompts = default_prompt_ledger(
-        result.branch_candidates,
-        args.base_language or conditions.ENGLISH,
+    converter_words = converter_words_ledger(
+        result, args.base_language or conditions.ENGLISH,
         [d["language"] for d in lang_files])
     if lang_files:
         manifest = build_manifest(result, width, height, branches=branches,
@@ -1314,10 +1406,10 @@ def main(argv: list[str] | None = None) -> int:
         # "Conditions"): its chain, kind, labels, and the languages whose
         # words fell back to English.
         ledger["conditions"] = condition_record
-    if default_prompts:
-        # Each decision whose prompt is the converter's words, and the
-        # languages whose words are English (item 9o3b).
-        ledger["defaultPrompts"] = default_prompts
+    if converter_words:
+        # Each place the story shows the converter's words, and the
+        # languages whose words are English (items 9o3b, 9o3d).
+        ledger["converterWords"] = converter_words
     # What the walk reached from label start and what it left
     # (docs/extracting.md, "The walk follows labels"): one object, or one
     # per project with its number.
@@ -1398,7 +1490,12 @@ def _walk_project(project: Path, args: argparse.Namespace
                             automatic_names=implicit.automatic_names)
     if asset_archives.failed:
         sources.setdefault("rpaFailed", []).extend(asset_archives.failed)
-    translations = (read_project(game_dir, result.items, args.language_map,
+    # A menu's caption line kept off the items until the CLI withdraws
+    # its decision (lay_out_withdrawn_captions) is translated as a line.
+    captions = [cand["caption_line"] for cand in result.branch_candidates
+                if cand.get("caption_line") is not None]
+    translations = (read_project(game_dir, result.items + captions,
+                                 args.language_map,
                                  args.base_language or DEFAULT_LANGUAGE,
                                  args.files,
                                  [record for _rel, parsed in parses
@@ -1456,6 +1553,11 @@ def _mark_episode(n: int, episode: _Episode) -> None:
         for media in [record, *record.frames]:
             if media.source_ref is not None:
                 media.source_ref = {**media.source_ref, "project": n}
+    for cand in episode.result.branch_candidates:
+        # A menu's caption line kept off the items (item 9o3e).
+        line = cand.get("caption_line")
+        if line is not None:
+            line.source = f"{tag}:{line.source}"
     for logged in episode.result.audio_log:
         # The audio a withdrawn decision's copies are rebuilt from.
         if logged.base:

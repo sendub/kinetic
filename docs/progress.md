@@ -7760,8 +7760,67 @@ truthful: an unchecked box means nothing was accepted.
       after a join loses its caption, which Ren'Py shows -> item 9o3e.
       Orchestrator: converter/ 1667 passed, test_validate_content.py
       and test_translations.py 587 passed.)
-- [ ] Converter lines whole, and their English fallback named (item 9o3d).
-- [ ] A withdrawn menu keeps its caption (item 9o3e).
+- [x] Converter lines whole, and their English fallback named (item 9o3d).
+      (Causes: `word_menu` set the lead line to the prompt, which the
+      parser had cut at 199 characters, and a long caption's
+      translation was looked up in `strings` under the cut text, so it
+      never matched; only default prompts and chains named their
+      English words. Fix: `MenuRecord.caption` keeps the whole text,
+      the lead line uses it; translations.py's `cut_prompt` cuts a
+      prompt's translation only where the English was cut (a caption
+      looked up whole, then cut; a say menuitem cut with its stale
+      base); cli.py's `converter_words_ledger` replaces item 9o3b's
+      `defaultPrompts` with `converterWords` records of kind `prompt`,
+      `label` (conditional choices' labels) and `line` (shown lead
+      lines), each with `source` and `englishFor`; report.py folds
+      item 9o3b's section into "Converter words" with per-language,
+      per-kind English fallbacks (ten ids named, all in `--json`),
+      conditions included. Choices: a plain `[:199]` cut, no ellipsis;
+      a translation over the limit whose English fits still skipped
+      with the warning; `defaultPrompts` replaced outright (never
+      released); chains stay in `conditions`; every place recorded,
+      even with an empty `englishFor`. Item text has no length limit
+      in the schema.)
+- [x] A withdrawn menu keeps its caption (item 9o3e).
+      (Cause: a captioned menu not straight after a join had its
+      caption only as the decision's prompt, lost when the CLI
+      withdrew it. Fix: timeline.py's `caption_line` builds the line at
+      `menu-open` through `apply_line` (speaker, colour, parts) for
+      each captioned candidate menu with no lead line, held on the
+      candidate, off `result.items`; cli.py's
+      `lay_out_withdrawn_captions`, after `drop_withdrawn_leads`,
+      inserts it after the `after` item for a withdrawn decision,
+      shifting the candidates' indices (a `continueAt` at that item
+      now points at the caption, read first), id `<after>-caption`
+      made unique by `suffixed_id`, with a ledger note; held captions
+      are translated as lead lines are; `_mark_episode` prefixes them.
+      Choices: held off the items rather than a skipped item, since
+      item ids carry their place and a skipped item would shift every
+      later id in every captioned game and count as an item in the
+      join checks; no cue or picture change on the inserted line; only
+      the asset pass withdraws menus (the follows rules withdraw
+      chains, which have no caption), so the follows test is the
+      combined case. CHANGELOG: the 9o and 9o3 bullets amended and one
+      bullet added (against 1.14.0 a withdrawn menu lost its caption
+      and a long caption's prompt was never translated). Tests, both
+      items: test_prompt_lines.py 12; 10 failed at 95d4660 (rechecked
+      by the orchestrator in an archive of HEAD: 10 failed, 2 passed);
+      expectations changed in test_menu_prompts.py (item 9o3b's report
+      tests read the folded section) and test_route_items.py (its
+      asset-dropped captioned menu now shows its caption line, this
+      item). Corpus: 16,937 menus, 1,010 captioned, 498 say menuitems;
+      two captions over 199 characters, both in G69, both kept
+      decisions with no lead line, so no line lengthened, and its five
+      languages gain 10 prompt translations; walks of G69 and the 10
+      say-menuitem games identical before and after but for those
+      (never shown 0, rule problems 0); 476 menus hold a caption line,
+      none laid out (no asset pass in the walk). Leads: a `voice`
+      before a withdrawn say-menuitem menu and its image attributes are
+      not applied on the caption line; the 199 cut can split a text
+      tag; `withdrawn_candidates` runs four times per extraction ->
+      item 9o3f. Orchestrator: converter/ 1679 passed,
+      test_validate_content.py and test_translations.py 587 passed.)
+- [ ] A withdrawn caption line is a full say line (item 9o3f).
 - [ ] Menus kept linear by a rejoin (item 9o4).
 - [ ] More `if` chains become decisions (item 9p).
 - [ ] Variables shown in text (item 9q).

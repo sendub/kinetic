@@ -167,7 +167,9 @@ game whose story order differs from its file order read out of order.
   with arguments or not (`"x" (badge=1):`), with a test or not (`"x" if
   cond:`); the first caption (a string on its own line, or a head's
   `menu "x":`) or say menuitem (`e "Which one?"`) before the choices is
-  the prompt, and a menu with neither gets the converter's words, `What
+  the prompt (cut at 199 characters, the format's limit on a prompt; a
+  line laid out for it, below, keeps it whole, item 9o3d), and a menu
+  with neither gets the converter's words, `What
   happens next?`, in the base language (each language file its own
   language's words, as the condition phrases are: Conditions, below;
   item 9o3: before, English everywhere); a later caption, `set`,
@@ -335,8 +337,10 @@ game whose story order differs from its file order read out of order.
   pure choice, its routes `"ending"`. A menu straight after another
   decision's join, no item between (item 9o), gets one line before it,
   which is the earlier decision's `continueAt` and the menu's `after`:
-  its caption (translated from the `strings` block, a say menuitem from
-  its dialogue block), else the converter's words, `Another choice
+  its caption, whole however long (translated from the `strings` block,
+  a say menuitem from its dialogue block, the translation whole too; item
+  9o3d: before, cut at 199 characters as the prompt is), else the
+  converter's words, `Another choice
   follows.` (in each language file that language's words; its ledger
   note says so). A caption's line is narration; a say menuitem's is its
   speaker's, as the same say statement outside a menu: the speaker's
@@ -374,7 +378,18 @@ game whose story order differs from its file order read out of order.
   continues at the next item kept, and a cue on it moves there, as a
   dropped item's cue does. A caption's line stays, as Ren'Py shows it,
   and so does a line that is a kept decision's `after` or a route's or
-  shared span's first or last item. A chain the CLI no longer lets
+  shared span's first or last item. A withdrawn menu whose caption has
+  no line (it was not straight after a join, so the caption was only
+  its decision's prompt) gets one before its first route, as Ren'Py
+  shows the caption with the choices: the caption whole, a say
+  menuitem its speaker's, translated as the line straight after a join
+  is, its id the `after` item's with `-caption` and its ledger note
+  `laid out as a line: its decision was withdrawn` (item 9o3e: before,
+  the caption was gone). It takes no cue and no picture change: a
+  `voice` before the menu is still reported `voice before a menu: not
+  converted`, and a say menuitem's image attributes are not applied. The
+  asset pass is what withdraws a menu; the `follows` rules withdraw
+  chains, which have no caption. A chain the CLI no longer lets
   follow (the decision it follows withdrawn, or its join item dropped)
   is an ordinary decision, which the player shows as a choice: its
   line says `Another choice follows.`. The decision's
@@ -780,14 +795,20 @@ wheel carries a copy). The manifest's are in the game's base language
 own language's words (matched as the player matches a reader's
 language: `de-AT` takes `de`), a choice's text inside a label from that
 language's `strings` block. Every interface language of the player has
-every phrase; a game language the catalogue lacks gets English (`kinetic
-report` says so, for a condition's words and for the default prompts:
-the ledger's `defaultPrompts` lists each decision whose prompt is `What
-happens next?`, with the languages whose words are English, item
-9o3b). `--condition-names FILE` names the variables in the labels:
-a JSON object of variable to words, one string for every language or an
-object of language tag to words (a language without its own takes the
-base language's, else the variable's name):
+every phrase; a game language the catalogue lacks gets English, which
+`kinetic report` names per language and kind: a condition's words
+(the ledger's `conditions`), and every other place the story shows the
+converter's words, which the ledger's `converterWords` lists with the
+languages whose words are English (items 9o3b, 9o3d): a decision's
+default prompt (`What happens next?`, kind `prompt`), a menu's route
+labels for its conditional choices (`label`, with the routes so
+labelled) and a line before a decision saying a choice follows
+(`Another choice follows.`, `Your earlier choice decides what
+follows.`; `line`, with its item id and text). `--condition-names
+FILE` names the variables in the labels: a JSON object of variable to
+words, one string for every language or an object of language tag to
+words (a language without its own takes the base language's, else the
+variable's name):
 
 ```json
 {"love": {"en": "Love", "fr": "Amour"}, "met_x": "Robin met"}
@@ -921,7 +942,7 @@ with the current schema.
 `build-ledger.json` sits beside the manifest; the player and validator
 ignore it. Besides the walk's record (`inputs`, `items`, `report`,
 `branchDetection`, the `rpyc*`/`rpa*` source lists, `slice`, `walk`:
-The walk follows labels, above, `conditions` and `defaultPrompts`:
+The walk follows labels, above, `conditions` and `converterWords`:
 Conditions, above, the sound's `audioTracks` and video items' `sound`: Shipping the sound,
 below, `transitions`: Colours and transitions, below, and
 `translations`: Translations, below), it holds
@@ -2786,8 +2807,11 @@ What is read, per language:
   `Character` name) their translations, and the manifest's `title` and
   `version` theirs, each matched with runs of spaces read as one. A
   translated prompt of 200 characters or more, a label of 120 or more, a
-  title over 200 or a version over 40 is skipped with a warning; an
-  empty `new` is no translation.
+  title over 200 or a version over 40 is skipped with a warning, except
+  the prompt of a caption over 199 characters (or a say menuitem's),
+  whose translation is cut as the prompt is, the line before the menu,
+  where there is one, having it whole (item 9o3d); an empty `new` is no
+  translation.
 - **Speakers' names.** A `define x = Character(...)` (or
   `DynamicCharacter(...)`) gives the speaker's display name from its
   first positional argument or `name=`, a string literal, plain or
