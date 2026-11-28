@@ -186,7 +186,12 @@ game whose story order differs from its file order read out of order.
   a variable the menu's own choices set (a hub asking each question
   once) is worded by the test alone, `Ask (asked is not set)`, and one
   the converter does not read is `Gamble (not always offered)`,
-  reported `menu choice condition not worded (why)`. In each language
+  reported `menu choice condition not worded (why)`. A label over 119
+  characters, the format's limit on a route label (a choice's text, or
+  the converter's words for it or for a chain's arm, which then end
+  with `…`), is cut there with its text tags whole, as a prompt is
+  (item 9o3g: before, a plain cut could split a tag or leave one open),
+  and so are those words in each language file. In each language
   file the choice's text comes from the `strings` block and the
   condition is in that language's words; the `branchDetection` note
   says which choices are offered only on a condition. A menu of one
@@ -399,10 +404,11 @@ game whose story order differs from its file order read out of order.
   image attributes (`e happy "Which one?"`) change the picture on
   screen at the menu as the same say statement does outside a menu, the
   line that picture's item, shipped after the asset pass that withdrew
-  the decision (a picture it cannot ship leaves a text line); the first
-  route's lines are read on over it, as Ren'Py keeps the attributes,
-  while the routes' own pictures stay as the walk laid them out. Other
-  cues before the menu stay on each route's first item. The asset pass
+  the decision (a picture it cannot ship leaves a text line); each
+  route's first line repeats the picture the attributes leave after the
+  line, the temporary ones gone (item 9o3g, below). The other cues
+  before the menu play once, on the first route's first item (Reading
+  Ren'Py audio, Menus; item 9o3g). The asset pass
   is what withdraws a menu; the `follows` rules withdraw
   chains, which have no caption. A chain the CLI no longer lets
   follow (the decision it follows withdrawn, or its join item dropped)
@@ -430,7 +436,18 @@ game whose story order differs from its file order read out of order.
   `lastFrame` still as an image item (Phase 60 item 9n6: the same file,
   one ledger entry), with no transition; its ledger note says `repeats
   the visual on screen at the menu`, with `(its held last frame)` for
-  the last two. The ledger's
+  the last two. A say statement before the menu whose image
+  attributes leave a picture no item before the menu shows, a say
+  menuitem's (`e happy "Which one?"`, which Ren'Py says, then shows the
+  choices over its picture) or a line's temporary ones (`e @ happy
+  "..."`, which Ren'Py takes back before the menu shows), makes every
+  route's first line repeat the picture Ren'Py has on screen after it,
+  the lasting attributes kept and the temporary ones gone, whether the
+  decision is kept or withdrawn (item 9o3g; its ledger note says
+  `repeats the picture the image attributes of the say statement before
+  the menu at ... leave on screen`): before, the routes were read over
+  the picture from before the say menuitem, or the temporary one. The
+  ledger's
   `branchDetection` note for a decision gives each route's result and
   how the walk proved it (`reaches the join at game/script.rpy:58`,
   `jumps back to the menu`, `jumps back to the menu through its
@@ -1670,7 +1687,15 @@ attaches to the route's first item; a menu nested in a route does the
 same inside that route. A cue read just before a detected
 menu reaches the first item of every route; each route starts from the
 state before the menu; a cue after a route's last item stays on that
-item. After the menu the last route's state goes on, and when the
+item. When the routes are read in a row, a menu the walk keeps linear
+or a decision the CLI withdraws (an item of its span the asset pass
+dropped), that cue plays once, on the first route's first item (or
+the next item kept, when the asset pass dropped that one), and each
+later route's first item keeps its own cues alone (item 9o3g: before,
+the cue played again at each route's start: a one-shot heard once per
+route, music or ambience set back to what played before the menu). A
+transition before the menu is the decision's `after` item's alone; no
+route's first item copies it. After the menu the last route's state goes on, and when the
 routes left different ambience sets, the next ambience change is
 reported. A cue after a nested decision that ends its enclosing route,
 no line between (`menu:` in a choice, then `play sound "door.ogg"` at

@@ -7859,7 +7859,53 @@ truthful: an unchecked box means nothing was accepted.
       plays once per route read in a row -> item 9o3g. Orchestrator:
       converter/ 1697 passed, test_validate_content.py and
       test_translations.py 587 passed.)
-- [ ] Attributes after a menu, tag-safe cuts, one cue per withdrawn menu (item 9o3g).
+- [x] Attributes after a menu, tag-safe cuts, one cue per withdrawn menu (item 9o3g).
+      (Part 1: Ren'Py runs a say menuitem as a non-interacting Say before
+      the Menu, its lasting attributes staying and its `@` ones taken
+      back before the choices show (`finish_say(..., interact=False)`,
+      `restore_say_attributes`); the walk reset the picture in
+      `caption_line` and dropped the quiet restore picture at
+      `menu-open`. Fix in timeline.py: the restore is kept at
+      `menu-open`, `caption_line` runs over it and gives the picture
+      left on screen as the menu's `after_picture`, which
+      `repeat_at_route_start` repeats on each route's first line, with
+      a ledger note. Part 2: text_tags.py `cut` takes an ellipsis;
+      conditions.py `fit` and parser.py's route labels cut with it;
+      the parser's loop notes keep a plain cut (`_clip`). Part 3: cues
+      before a menu (sounds, music, ambience, fades; transitions are
+      not copied) copied to each route's first item now go through
+      item 9o2l's `AudioLog` as `CopiedCues`; a withdrawn menu's
+      collapse in `collapse_withdrawn_cues`, and a menu the walk keeps
+      linear (`in_a_row`) collapses at the walk's end, playing once on
+      the first route. Choices: `@` attributes on any line straight
+      before a menu fixed too (same rule); linear menus included in
+      part 3 (their routes read in a row too); kept decisions with a
+      temporary-only say menuitem get a repeat item of the same picture
+      (harmless); route ids made from labels changed where the cut did
+      (6 games), which forgets a saved pick on those routes after a
+      re-conversion, accepted with Phase 60's other decision changes
+      and named in the converting agents' message. Tests:
+      test_menu_leads.py 30; 18 failed at 9b48009 (rechecked by the
+      orchestrator in an archive of HEAD: 18 failed, 12 passed);
+      expectations changed in test_prompt_lines.py's kept say-menuitem
+      voice test (routes now show the attributes, part 1) and its
+      unshippable-picture test (route 1's repeat of that picture is
+      dropped, as any line over a picture that cannot ship). Corpus, 75
+      of 79 entries: part 1 changes nothing; part 2 recuts 25 route
+      labels and 19 converter-word labels (21 of them left a tag
+      problem before), 198 route labels in 10 games and 74 item texts
+      in 7; part 3 removes 105 repeated cue copies on 103 items in 71
+      linear menus in 25 games (76 music, 41 fades, 25 sounds, 10
+      ambience), and 204 kept menus in 30 games would collapse if
+      withdrawn; items and decisions counted the same, never shown 0,
+      rule problems 0. Leads: an `@` line at a route's end or before a
+      join leaves the temporary picture (the restore dropped at
+      `choice-open` and `menu-close` too); a route label's translation
+      is looked up by the cut English label; a route opening straight
+      with a nested menu leaves the outer menu's cues uncollapsible ->
+      item 9o3h. Orchestrator: converter/ 1727 passed,
+      test_validate_content.py and test_translations.py 587 passed.)
+- [ ] Temporary attributes end with their line, long labels translated (item 9o3h).
 - [ ] Menus kept linear by a rejoin (item 9o4).
 - [ ] More `if` chains become decisions (item 9p).
 - [ ] Variables shown in text (item 9q).

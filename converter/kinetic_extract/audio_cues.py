@@ -30,7 +30,11 @@ Mapping (Ren'Py 8.3 rules, read from its renpy/audio and renpy/common):
 
 Menus: a cue read before a menu reaches the first item of every route,
 each route starts from the state before the menu, and a cue after a
-route's last item stays on that item. After the menu the last route's
+route's last item stays on that item. When the routes are read in a row
+(a menu kept linear, a decision the CLI withdraws), the cue plays once,
+on the first route's first item: the later routes' first items hold it
+as a copy ``collapse_copies`` takes back (docs/plan.md Phase 60 item
+9o3g). After the menu the last route's
 state goes on; when the routes left different ambience sets, the next
 ambience change says so. A shared span laid out after the routes plays on
 from what played where the walk first read it. A cue after a nested
@@ -237,6 +241,14 @@ class _Group:
     # Each change to the ambience set, in order: (slot, track), a track
     # None taking the slot out; replayed on another route's set.
     changes: list[tuple[str, str | None]] = field(default_factory=list)
+    # A route's copy of the cues before its menu (CueWalker.route_start):
+    # those cues' one-shots, and what the route's own cues set since, for
+    # the item that takes them without the menu's (render_own; item
+    # 9o3g). None for any other group.
+    inherited: list[dict[str, str]] | None = None
+    music_own: bool = False
+    ambience_own: bool = False
+    own_fades: list[float] = field(default_factory=list)
 
     def render(self, ambience: dict[str, str]) -> dict[str, Any]:
         out: dict[str, Any] = {}
@@ -250,12 +262,32 @@ class _Group:
             out["sfx"] = [dict(entry) for entry in self.sfx]
         return out
 
+    def render_own(self, ambience: dict[str, str]) -> dict[str, Any]:
+        """A route copy's render (``inherited`` set) without the cues of
+        its menu's lead: the music and ambience set when the route's own
+        cues set them, their fades, its own one-shots."""
+        assert self.inherited is not None
+        own = replace(self, music_set=self.music_own,
+                      ambience_set=self.ambience_own, fades=self.own_fades,
+                      sfx=[e for e in self.sfx
+                           if all(e is not i for i in self.inherited)])
+        return own.render(ambience)
+
     def copy(self) -> _Group:
         return replace(self, fades=list(self.fades),
                        sfx=[dict(e) for e in self.sfx],
                        channels=set(self.channels),
                        origins=list(self.origins),
-                       changes=list(self.changes))
+                       changes=list(self.changes),
+                       own_fades=list(self.own_fades))
+
+    def route_copy(self) -> _Group:
+        """This menu lead's copy for a route's start, marked as one."""
+        group = self.copy()
+        group.inherited = list(group.sfx)
+        group.music_own = group.ambience_own = False
+        group.own_fades = []
+        return group
 
 
 def merge_audio(earlier: dict[str, Any] | None,
@@ -363,9 +395,16 @@ class CopiedCues:
     first (the timeline's candidates, set by the timeline). When the CLI
     withdraws any of them, ``collapse_copies`` gives the cues to the
     route's last item alone, as for a route ending with no decision
-    (item 9o2l)."""
+    (item 9o2l).
+
+    Also the cues before a menu on the first item of one of its routes
+    after the first to take them (item 9o3g): ``through`` that menu's
+    decision, or ``in_a_row`` when the walk kept the menu linear. Once
+    collapsed, the item keeps its route's own cues alone, as the routes
+    are read in a row and the first already played them."""
 
     through: list[Any] = field(default_factory=list)
+    in_a_row: bool = False
 
 
 @dataclass
@@ -424,10 +463,15 @@ class CueWalker:
         self._voice: tuple[str, FileParse, str, str] | None = None
         self._lead: tuple[_Group, dict[str, str]] | None = None
         self._route_states: list[dict[str, str]] = []
-        # The enclosing menus' lead and route states while a menu inside
-        # one of their routes is open (docs/plan.md Phase 60 item 4).
-        self._outer: list[tuple[tuple[_Group, dict[str, str]] | None,
-                                list[dict[str, str]]]] = []
+        # Whether the open menu's lead holds cues, whether an item took
+        # them yet, and the copies the later routes' first items took
+        # (docs/plan.md Phase 60 item 9o3g).
+        self._lead_cues = False
+        self._lead_given = False
+        self._lead_copies: list[CopiedCues] = []
+        # The enclosing menus' lead, route states and lead copies while a
+        # menu inside one of their routes is open (item 4).
+        self._outer: list[tuple[Any, ...]] = []
         self._ambiguous = False
         # Each route's or shared span's last item (by id) -> the ambience
         # set there, which a cue past a nested decision's routes is
@@ -500,6 +544,7 @@ class CueWalker:
         group.origins.append((parsed, event.source, stmt.statement))
         if name == "music":
             group.music, group.music_set = track, True
+            group.music_own = True
             self._fade(stmt)
             return
         if name != "audio":
@@ -527,6 +572,7 @@ class CueWalker:
         group.channels.discard(name)
         if name == "music":
             group.music, group.music_set = None, True
+            group.music_own = True
             group.origins.append((parsed, event.source, stmt.statement))
             self._fade(stmt)
             return
@@ -549,15 +595,16 @@ class CueWalker:
 
     def _ambience_changed(self, parsed: FileParse, event: Event,
                           stmt: AudioStatement) -> None:
-        self._group.ambience_set = True
+        self._group.ambience_set = self._group.ambience_own = True
         self._fade(stmt)
         if self._ambiguous:
             self._ambiguous = False
             self._report(parsed, event.source, stmt.statement, AMBIGUOUS)
 
     def _fade(self, stmt: AudioStatement) -> None:
-        self._group.fades += [v for v in (stmt.fadein, stmt.fadeout)
-                              if v is not None]
+        fades = [v for v in (stmt.fadein, stmt.fadeout) if v is not None]
+        self._group.fades += fades
+        self._group.own_fades += fades
 
     # --- names and files -----------------------------------------------------
 
@@ -628,14 +675,29 @@ class CueWalker:
 
     def attach(self, record: ItemRecord) -> None:
         """An item was emitted: it takes the waiting cues, and the voice
-        when it carries a line."""
-        audio = self._group.render(self._ambience)
+        when it carries a line. A route's first item takes the cues
+        before its menu too; on any but the first item to take them, a
+        copy (CopiedCues) whose collapse leaves the route's own cues
+        (docs/plan.md Phase 60 item 9o3g)."""
+        group = self._group
+        audio = group.render(self._ambience)
+        voice = {}
         if self._voice is not None and "text" in record.item:
-            audio["voice"] = self._voice[0]
+            voice = {"voice": self._voice[0]}
+            audio.update(voice)
             self._voice = None
+        self._group = _Group()
+        if group.inherited is not None and self._lead_cues:
+            if self._lead_given:
+                copy = CopiedCues()
+                self._lead_copies.append(copy)
+                self._write(record, audio, copy)
+                self._write(record, {**group.render_own(self._ambience),
+                                     **voice}, copy, alone=True)
+                return
+            self._lead_given = True
         if audio:
             record.audio = merge_audio(record.audio, audio)
-        self._group = _Group()
 
     def extend_line(self) -> None:
         """An `extend` line joined the item before it
@@ -670,15 +732,20 @@ class CueWalker:
                 caption.audio = merge_audio(caption.audio,
                                             {"voice": self._voice[0]})
             report = self._report_voice(VOICE_MENU)
-        self._outer.append((self._lead, self._route_states))
+        self._outer.append((self._lead, self._route_states,
+                            self._lead_cues, self._lead_given,
+                            self._lead_copies))
         self._lead = (self._group, dict(self._ambience))
         self._route_states = []
+        self._lead_cues = bool(self._group.render(self._ambience))
+        self._lead_given = False
+        self._lead_copies = []
         self._group = _Group()
         return report
 
     def route_start(self) -> None:
         if self._lead is not None:
-            self._group = self._lead[0].copy()
+            self._group = self._lead[0].route_copy()
             self._ambience = dict(self._lead[1])
 
     def route_end(self, last: ItemRecord | None,
@@ -766,18 +833,23 @@ class CueWalker:
         if ambience is not None:
             self._ambience = dict(ambience)
 
-    def menu_close(self) -> None:
+    def menu_close(self) -> list[CopiedCues]:
         """After the menu the last route's state goes on, inside the
-        enclosing menu's route when it is nested in one."""
+        enclosing menu's route when it is nested in one. Returns the
+        copies of the cues before it (attach), for the caller to say
+        which decision they lead the routes of (item 9o3g)."""
         if self._lead is None:
-            return
+            return []
+        copies = self._lead_copies
         states = self._route_states or [self._lead[1]]
         self._ambiguous = any(set(s.values()) != set(states[-1].values())
                               for s in states)
         self._ambience = dict(states[-1])
-        self._lead, self._route_states = (self._outer.pop() if self._outer
-                                          else (None, []))
+        (self._lead, self._route_states, self._lead_cues, self._lead_given,
+         self._lead_copies) = (self._outer.pop() if self._outer
+                               else (None, [], False, False, []))
         self._group = _Group()
+        return copies
 
     # --- reports -------------------------------------------------------------
 

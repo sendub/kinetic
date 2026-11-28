@@ -426,14 +426,16 @@ def test_a_withdrawn_say_menuitem_line_takes_its_voice_and_picture(
 def test_a_kept_say_menuitem_menu_still_reports_its_voice(tmp_path: Path
                                                           ) -> None:
     """Guard: the decision is kept, its say menuitem only its prompt,
-    with no line to play the voice: reported, as before; no picture
-    change and no audio anywhere."""
+    with no line to play the voice: reported, as before; no audio
+    anywhere. Its image attributes change the picture each route starts
+    from (item 9o3g)."""
     out, manifest, ledger = voiced(tmp_path, ATTRS_MENU)
     assert texts(manifest) == ["Lead.", "Calm.", "You drink tea.",
                                "You drink coffee.", "After.", LONG]
     assert manifest["branches"][0]["prompt"] == "Which one?"
     assert voice_reports(ledger) == [f"game/script.rpy:{SEEN.count(chr(10))}"]
-    assert "eve happy" not in assets(manifest, ledger)
+    assert assets(manifest, ledger)[:4] == ["bg", "eve calm", "eve happy",
+                                            "eve happy"]
     assert "audio" not in manifest
     assert caption_notes(ledger) == []
     check(tmp_path, out, manifest)
@@ -520,7 +522,9 @@ def test_a_caption_picture_that_cannot_ship_leaves_a_text_line(
         tmp_path: Path) -> None:
     """The picture the attributes name is no image: shipped after the
     asset pass, it is dropped, and the caption line stays a text line,
-    Eve's, with its voice, over the picture before it."""
+    Eve's, with its voice, over the picture before it. The first route's
+    line, which shows that picture after the menu (item 9o3g), goes with
+    it, as a line over any picture the asset pass drops."""
     broken(tmp_path)
     game = tmp_path / "proj" / "game"
     out, manifest, ledger = voiced(tmp_path, broken_before(
@@ -534,7 +538,7 @@ def test_a_caption_picture_that_cannot_ship_leaves_a_text_line(
     line = manifest["items"][2]
     assert line["text"] == "Which one?" and line["type"] == "text"
     assert line["speaker"] == "Eve" and set(line["audio"]) == {"voice"}
-    assert assets(manifest, ledger)[:4] == ["bg", "eve calm", "eve calm",
-                                            "eve calm"]
+    assert assets(manifest, ledger)[:3] == ["bg", "eve calm", "eve calm"]
+    assert "You drink tea." not in texts(manifest)
     assert "a text line" in ledger["items"][line["id"]]["notes"][-1]
     check_folder(tmp_path, out, manifest)

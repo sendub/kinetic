@@ -66,7 +66,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable
 
-from . import paths
+from . import paths, text_tags
 
 WORDS_FILE = paths.CONDITION_WORDS_FILE
 KEY = "converter.condition."
@@ -658,7 +658,10 @@ def value_text(value: Any) -> str:
 
 
 def fit(text: str, limit: int) -> str:
-    return text if len(text) <= limit else text[:limit - 1] + "…"
+    """The converter's words cut to ``limit`` with an ellipsis, a tag a
+    choice's text brings never split or left open (text_tags.cut;
+    docs/plan.md Phase 60 item 9o3g)."""
+    return text_tags.cut(text, limit, "…")
 
 
 def render(phrase: tuple[Any, ...], words: "Words",

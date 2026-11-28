@@ -478,10 +478,13 @@ def collapse_withdrawn_cues(result: TimelineResult,
     (docs/plan.md Phase 60 item 9o2i) goes on its enclosing route's last
     item alone when a decision those routes pass through is withdrawn
     (``withdrawn``, withdrawn_candidates'): its routes are read in a row,
-    and each copy would play (item 9o2l). Run after the asset pass,
+    and each copy would play (item 9o2l). So do the cues before a
+    withdrawn menu, which the walk gave each route's first item: they
+    stay on the first route's alone (item 9o3g), as the walk left them
+    for a menu it kept linear (``in_a_row``). Run after the asset pass,
     before its dropped items' audio moves."""
     if withdrawn:
-        collapse_copies(result.audio_log, lambda copy: any(
+        collapse_copies(result.audio_log, lambda copy: copy.in_a_row or any(
             id(cand) in withdrawn for cand in copy.through))
 
 

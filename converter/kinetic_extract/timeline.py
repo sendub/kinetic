@@ -86,7 +86,8 @@ from pathlib import Path
 from typing import Any
 
 from . import conditions
-from .audio_cues import AudioFiles, AudioLog, AudioTrack, CueWalker
+from .audio_cues import (AudioFiles, AudioLog, AudioTrack, CueWalker,
+                         collapse_copies)
 from .flow import follow_labels
 from .media import probe_duration_seconds
 from .parser import (_KEYWORD_ARG_RE, ID_MAX, Event, FileParse, Report,
@@ -1166,6 +1167,18 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         menu; when an earlier route emitted another visual since, that
         line's item repeats the menu's (Phase 60 item 8b)."""
         nonlocal pending
+        after = ms.get("after_picture")
+        if after is not None:
+            # A say statement's image attributes before the menu changed
+            # the picture, which no item before the menu shows (a say
+            # menuitem's, or a line's temporary ones gone): each route's
+            # first line shows it (docs/plan.md Phase 60 item 9o3g).
+            pending = after.repeat(ms["record"].source, (
+                "repeats the picture the image attributes of the say "
+                f"statement before the menu at {ms['record'].source} leave "
+                "on screen: a route's first line, which would otherwise "
+                "show the picture from before them"))
+            return
         at_menu = ms["screen"]
         if at_menu is None or on_screen is None:
             return
@@ -1420,7 +1433,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                      phrase=record.lead_phrase)
 
     def caption_line(parsed: FileParse, record: Any
-                     ) -> tuple[ItemRecord, list[Path]] | None:
+                     ) -> tuple[ItemRecord, list[Path], _Pending | None
+                                ] | None:
         """The line a menu's caption (or say menuitem, its speaker's)
         would be where none is laid out for it, as the line menu_lead
         gives one straight after a join, kept off the items: the CLI
@@ -1432,8 +1446,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         image attributes change the picture on screen there as the say
         path's do (say_picture; item 9o3f), the line then that picture's
         item, with the files it adds to the display-size probe; the
-        walk's own picture stays as it was, as the menu keeps it for its
-        routes. The voice before the menu is the CLI's to give it
+        walk's own picture stays as it was, no item before the menu
+        showing the change. With the line, the picture the attributes
+        leave on screen after it, the temporary ones gone, which every
+        route's first line repeats (repeat_at_route_start; item 9o3g),
+        else None. The voice before the menu is the CLI's to give it
         (CueWalker.menu_open), other cues stay where they went. Its id
         is the CLI's to give. None for a chain, a menu with no caption
         or one whose line is laid out."""
@@ -1442,10 +1459,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 or record.lead_used:
             return None
         source = record.caption_source or record.source
-        was, picture, note = last_line, None, None
+        was, picture, note, back = last_line, None, None, None
         if record.caption_attributes or record.caption_temporary:
             before = pending
-            _back, note = say_picture(parsed, Event(
+            back, note = say_picture(parsed, Event(
                 "dialogue", source, text=record.caption,
                 speaker=record.caption_speaker,
                 speaker_named=record.caption_named,
@@ -1473,7 +1490,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             held.notes.append(note)
         if record.caption_strings:
             held.string_sources.add(source)
-        return held, probe
+        return held, probe, back if back is not None else picture
 
     def emit_media(pend: _Pending, speaker: str | None,
                    text: str | None,
@@ -2213,6 +2230,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             elif event.kind == "menu-open":
                 # The lead-in ends here: a trailing visual becomes the
                 # decision's `after` item, and the region starts empty.
+                # The picture a line's temporary image attributes go back
+                # to (say_picture) is what every route starts over (item
+                # 9o3g), as Ren'Py restores it before the menu shows.
+                restored = (pending if pending is not None and pending.quiet
+                            and not pending.consumed else None)
                 flush_bare()
                 last_line = None
                 if not result.items:
@@ -2237,11 +2259,17 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 }
                 resolve_awaiting(state)
                 follows_menu(state)
+                # A say menuitem's attributes apply to that picture.
+                pending = restored
                 caption = caption_line(parsed, state["record"])
+                pending = None
+                state["after_picture"] = restored
                 voice = cues.menu_open(caption[0] if caption is not None
                                        else None)
                 if caption is not None:
-                    state["caption_line"], state["caption_probe"] = caption
+                    state["caption_line"], state["caption_probe"] = \
+                        caption[:2]
+                    state["after_picture"] = caption[2] or restored
                     if voice is not None:
                         state["caption_voice"] = voice
                 menu_stack.append(state)
@@ -2298,7 +2326,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     end_route(menu_stack[-1])
                     close_menu(parsed, menu_stack[-1], event.outcome)
                     release_held(menu_stack[-1], event.outcome)
-                    cues.menu_close()
+                    # The cues before it on its later routes' first items
+                    # (item 9o3g): its decision's, or read in a row.
+                    cand = menu_stack[-1].get("cand")
+                    for copy in cues.menu_close():
+                        copy.through = [cand] if cand is not None else []
+                        copy.in_a_row = cand is None
                     menu_stack.pop()
             elif event.kind == "audio":
                 cues.statement(parsed, event)
@@ -2315,6 +2348,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     for known in result.speaker_colors.values():
         known.sort(key=lambda c: c.order)
     cues.finish()
+    if any(copy is not None and copy.in_a_row
+           for entry in cues.log for copy, _alone, _audio in entry.pieces):
+        # A menu kept linear reads its routes in a row: the cues before
+        # it play once, on the first route's first item (item 9o3g).
+        collapse_copies(cues.log, lambda copy: copy.in_a_row)
     result.audio_tracks = cues.tracks
     result.audio_log = cues.log
 

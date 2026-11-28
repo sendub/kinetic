@@ -1624,7 +1624,9 @@ def _menu_choices(block: list[tuple[int, str, int]], caption: str | None,
         if read.kind == "choice":
             if not read.text.strip():
                 reject("empty choice label")
-            shape.choices.append((read.text.strip()[:LABEL_MAX], lineno))
+            # Cut with its tags whole (docs/plan.md Phase 60 item 9o3g).
+            shape.choices.append((text_tags.cut(read.text.strip(),
+                                                LABEL_MAX), lineno))
             shape.tests.append(read.test)
         elif read.kind in ("caption", "say") and shape.caption is None \
                 and not shape.choices:
@@ -2113,6 +2115,12 @@ def _names_read(text: str) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def _clip(code: str, limit: int) -> str:
+    """A line of code cut for a note, with an ellipsis: not shown text,
+    so cut where it falls (conditions.fit keeps a text's tags whole)."""
+    return code if len(code) <= limit else code[:limit - 1] + "…"
+
+
 def _scan_assignments(raw_lines: list[str], relname: str
                       ) -> list[conditions.Assignment]:
     """Every place the script sets a plain variable, for the `if` chain
@@ -2150,13 +2158,13 @@ def _scan_assignments(raw_lines: list[str], relname: str
         if m:
             for var in _names_read(m.group(1)):
                 out.append(conditions.Assignment(
-                    var, "loop", conditions.fit(stripped, 60), source))
+                    var, "loop", _clip(stripped, 60), source))
         if py_indent is not None:
             m = _FOR_RE.match(stripped)
             if m:
                 for var in re.findall(r"[A-Za-z_]\w*", m.group(1)):
                     out.append(conditions.Assignment(
-                        var, "loop", conditions.fit(stripped, 60), source))
+                        var, "loop", _clip(stripped, 60), source))
             m = _PY_SET_RE.match(stripped)
             if m:
                 out.append(conditions.Assignment(m.group(1), "python",

@@ -219,10 +219,13 @@ def parse(text: str) -> Parsed:
     return Parsed(tuple(runs), tuple(problems))
 
 
-def cut(text: str, limit: int) -> str:
+def cut(text: str, limit: int, ellipsis: str = "") -> str:
     """`text` cut to at most `limit` code points with its tags whole, as
     the converter cuts a menu's caption for its decision's prompt
-    (docs/plan.md Phase 60 item 9o3f); `text` itself when it fits.
+    (docs/plan.md Phase 60 item 9o3f), a choice's text for its route's
+    label and its own words (`conditions.fit`, with ``ellipsis`` after
+    the text kept, before the closers; item 9o3g); `text` itself when it
+    fits.
 
     The cut never falls inside a tag (`{b}`, `{color=#fff}`), a literal
     `{{` or `[[`, a Ren'Py interpolation (`[name]`) or a `{` or `[` that
@@ -233,7 +236,8 @@ def cut(text: str, limit: int) -> str:
     whole one closes: the cut moves back until the closers fit. A tag
     opened right at the cut, with nothing of its text kept, is cut with
     the rest. A text whose tags need no closing is cut where it would be
-    with no tags, at `limit`, unless that falls inside one."""
+    with no tags, at `limit` (less the ellipsis), unless that falls
+    inside one."""
     if len(text) <= limit:
         return text
     spans: list[tuple[int, int]] = []  # [start, end): no cut inside
@@ -274,7 +278,8 @@ def cut(text: str, limit: int) -> str:
                     _name, start, stop = stack.pop(at)
                     pairs.append((start, stop, text[i:end + 1], i))
         i = end + 1
-    p = limit
+    room = limit - len(ellipsis)
+    p = room
     while p > 0:
         inside = next((s for s, e in spans if s < p < e), None)
         if inside is not None:
@@ -286,10 +291,10 @@ def cut(text: str, limit: int) -> str:
             p = still[-1][0]
             continue
         closing = "".join(closer for _s, _e, closer in reversed(still))
-        if p + len(closing) <= limit:
-            return text[:p] + closing
+        if p + len(closing) <= room:
+            return text[:p] + ellipsis + closing
         p -= 1
-    return ""
+    return ellipsis[:limit]
 
 
 def plain_text(text: str) -> str:
