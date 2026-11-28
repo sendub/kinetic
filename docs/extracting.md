@@ -365,9 +365,21 @@ game whose story order differs from its file order read out of order.
   last route. A menu or chain that stays linear gets no line (past a
   `return` it holds the decision waiting there, above), and one
   opening a route with nothing of its own yet hangs off the route's
-  choice text, as above. The decision's `branchDetection` note says
-  which: `opens right after a shared span's last item, which no
-  decision hangs off`, `follows another decision's join, past a return
+  choice text, as above. When the CLI withdraws the decision after the
+  walk (an item of its span the asset pass dropped, or a `follows`
+  rule: "Conditions"), its lines are read in a row, so its line in the
+  converter's words goes too, its ledger item note `dropped with its
+  decision, which was withdrawn` (item 9o3c: before, it stayed, saying
+  a choice follows where none does): a decision that continued at it
+  continues at the next item kept, and a cue on it moves there, as a
+  dropped item's cue does. A caption's line stays, as Ren'Py shows it,
+  and so does a line that is a kept decision's `after` or a route's or
+  shared span's first or last item. A chain the CLI no longer lets
+  follow (the decision it follows withdrawn, or its join item dropped)
+  is an ordinary decision, which the player shows as a choice: its
+  line says `Another choice follows.`. The decision's
+  `branchDetection` note says which: `opens right after a shared
+  span's last item, which no decision hangs off`, `follows another decision's join, past a return
   or an if that shows nothing, with no line between` or `opens right
   after another decision's last item, which no decision hangs off`. A
   choice with

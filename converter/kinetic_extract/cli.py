@@ -434,6 +434,7 @@ def withdrawn_candidates(result: TimelineResult
         top = max([end for _label, _start, end in cand["route_spans"]]
                   + [span["end"] for span in cand.get("shared", [])])
         return any(result.items[i].skipped
+                   and not result.items[i].lead_dropped
                    for i in range(cand["after_idx"], top + 1))
 
     withdrawn = {id(cand) for cand in result.branch_candidates
@@ -476,6 +477,70 @@ def collapse_withdrawn_cues(result: TimelineResult) -> None:
     if withdrawn:
         collapse_copies(result.audio_log, lambda copy: any(
             id(cand) in withdrawn for cand in copy.through))
+
+
+def drop_withdrawn_leads(result: TimelineResult) -> None:
+    """A withdrawn decision's line before it, the converter's words that
+    say a choice follows (docs/plan.md Phase 60 item 9o3c), goes with
+    it: its lines are read in a row. An earlier decision that continued
+    at the line continues at the next item kept (finalize_branches, as
+    for a `continueAt` the asset pass dropped), and a cue on it moves
+    there (carry_dropped_audio, which runs next). A line that bounds a
+    decision kept (its `after`, or a route's or shared span's first or
+    last item) stays. Run after the asset pass."""
+    withdrawn, _why = withdrawn_candidates(result)
+    if not withdrawn:
+        return
+    bounds: set[int] = set()
+    for cand in result.branch_candidates:
+        if id(cand) in withdrawn:
+            continue
+        bounds.add(cand["after_idx"])
+        for _label, start, end in cand["route_spans"]:
+            bounds.update((start, end))
+        for span in cand.get("shared", []):
+            bounds.update((span["start"], span["end"]))
+    for cand in result.branch_candidates:
+        rec = cand["record"]
+        at = cand["after_idx"]
+        if id(cand) not in withdrawn or rec.lead_phrase is None \
+                or not rec.lead_used or at in bounds:
+            continue
+        lead = result.items[at]
+        if lead.skipped or lead.converter_phrase != rec.lead_phrase:
+            continue
+        lead.skipped = lead.lead_dropped = True
+        what = "if chain" if rec.condition is not None else "menu"
+        lead.notes.append(f"the line before the {what} at {rec.source}, "
+                          "dropped with its decision, which was withdrawn: "
+                          "its lines are read in a row")
+
+
+def lead_phrase_for(cand: dict[str, Any], decision: dict[str, Any],
+                    result: TimelineResult) -> None:
+    """The converter's line before a decision says what the player shows
+    (docs/plan.md Phase 60 item 9o3): "Your earlier choice decides what
+    follows." before one that follows another, else "Another choice
+    follows."; a chain the CLI no longer lets follow (its followed
+    decision withdrawn, or its join item dropped) is an ordinary
+    decision, which the player shows as a choice (item 9o3c)."""
+    rec = cand["record"]
+    if not rec.lead_used or rec.lead_phrase not in (conditions.NEXT_MENU,
+                                                    conditions.FOLLOWS_MENU):
+        return
+    lead = result.items[cand["after_idx"]]
+    want = (conditions.FOLLOWS_MENU if "follows" in decision
+            else conditions.NEXT_MENU)
+    if want == rec.lead_phrase or lead.converter_phrase != rec.lead_phrase:
+        return
+    base = (rec.condition.base if rec.condition is not None
+            else rec.words_base)
+    rec.lead_text = conditions.Words(base or conditions.ENGLISH).say(want)
+    rec.lead_phrase = lead.converter_phrase = want
+    lead.item["text"] = rec.lead_text
+    lead.notes.append("its words say another choice follows: the "
+                      "decision after it no longer follows another, so the "
+                      "player shows a choice")
 
 
 def held_note(cand: dict[str, Any], decision: dict[str, Any],
@@ -645,6 +710,7 @@ def finalize_branches(result: TimelineResult,
                 # Its join item was dropped: an ordinary decision.
                 for route in routes:
                     del route["when"]
+        lead_phrase_for(cand, decision, result)
         branches.append(decision)
         # The decision the candidate became, for its translations.
         cand["branch"] = branches[-1]
@@ -1131,6 +1197,7 @@ def main(argv: list[str] | None = None) -> int:
                                         args.decoder, result.decoded_sizes,
                                         cache=cache)
         collapse_withdrawn_cues(result)
+        drop_withdrawn_leads(result)
         carry_dropped_audio(result.items)
         sound = ship_sound(result, args.out_dir, tools, args.decoder,
                            media, cache, reports)

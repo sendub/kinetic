@@ -7726,8 +7726,42 @@ truthful: an unchecked box means nothing was accepted.
       to English unnamed -> item 9o3d. Orchestrator: converter/ 1660
       passed, test_validate_content.py and test_translations.py 587
       passed.)
-- [ ] A withdrawn decision drops its lead line (item 9o3c).
+- [x] A withdrawn decision drops its lead line (item 9o3c).
+      (Paths, all through cli.py's `withdrawn_candidates`: an
+      asset-pass drop in the decision's span (a menu straight after a
+      join carries "Another choice follows."); the two follows rules (a
+      chain past a `return`, span or region end carries the follows
+      phrase). Demotions still shown as a choice: a chain whose
+      followed decision was withdrawn with no `else` left out, and one
+      whose join item was dropped, both kept the follows wording. A
+      pure choice is still shown. Cause: `finalize_branches` withdrew
+      the decision but never touched its lead item (marked by
+      `converter_phrase`), nor revisited a demoted chain's phrase. Fix:
+      timeline.py `lead_dropped`; cli.py `drop_withdrawn_leads`, after
+      `collapse_withdrawn_cues` and before `carry_dropped_audio`, marks
+      a withdrawn decision's converter lead skipped (ledger note
+      saying so), so the existing skip-forward moves an earlier
+      `continueAt`, `carry_dropped_audio` moves a cue on it and the
+      language files leave it out; `withdrawn_candidates` ignores
+      dropped leads, so it gives the same answer run again;
+      `lead_phrase_for` makes a decision without `follows` say
+      "Another choice follows.". Choices: only the converter's words
+      go, a caption stays; a demoted chain keeps its line, reworded; a
+      pure choice keeps its line; a lead that bounds a kept decision
+      or a route or span stays (never met); the line is skipped, not
+      removed, keeping ids. CHANGELOG: the 9o and 9o2b/9o3 bullets
+      amended. Tests: test_withdrawn_leads.py 7 with a German file;
+      5 failed at 6a73d9f (rechecked by the orchestrator in an archive
+      of HEAD: 5 failed, 2 passed); no existing test changed. Corpus,
+      75 of 79 entries: no change at all (the survey walk runs no asset
+      pass, and no follows-rule withdrawal occurs); a rough upper bound
+      from `assetMissing` puts 23 converter leads on decisions an asset
+      pass might withdraw. Lead: a menu withdrawn when not straight
+      after a join loses its caption, which Ren'Py shows -> item 9o3e.
+      Orchestrator: converter/ 1667 passed, test_validate_content.py
+      and test_translations.py 587 passed.)
 - [ ] Converter lines whole, and their English fallback named (item 9o3d).
+- [ ] A withdrawn menu keeps its caption (item 9o3e).
 - [ ] Menus kept linear by a rejoin (item 9o4).
 - [ ] More `if` chains become decisions (item 9p).
 - [ ] Variables shown in text (item 9q).

@@ -362,6 +362,10 @@ class ItemRecord:
     notes: list[str] = field(default_factory=list)
     asset_meta: dict[str, Any] = field(default_factory=dict)
     skipped: bool = False
+    # Skipped as the converter's line before a decision the CLI withdrew
+    # (docs/plan.md Phase 60 item 9o3c), not by the asset pass: it
+    # withdraws no decision whose span holds it.
+    lead_dropped: bool = False
     # The item's audio cues in the content format's item `audio` shape,
     # naming ids of TimelineResult.audio_tracks (kinetic_extract.
     # audio_cues); kept out of `item` until the tracks ship.

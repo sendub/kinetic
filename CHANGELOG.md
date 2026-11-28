@@ -313,7 +313,9 @@ something more of an author.
   choice) is a decision of its choice lines; a menu straight after
   another decision gets a line before it, its caption or `Another
   choice follows.` (none for a menu with no caption the converter keeps
-  linear, which offers no choice, when it shows lines of its own);
+  linear, which offers no choice, when it shows lines of its own, nor
+  for one it withdraws, whose lines are then read in a row, as when a
+  picture in it cannot ship);
   choices in single quotes or with arguments, a say menuitem (`e
   "Which one?"`, the prompt, translated from the game's dialogue block
   for it as a say statement is, and the line before the menu, where it
@@ -338,7 +340,10 @@ something more of an author.
   story: it gets a line of its own before it, its caption or `Another
   choice follows.` (before an `if` chain on what an earlier menu's
   choice set, whose route the player takes without showing a choice,
-  `Your earlier choice decides what follows.`), and the decision before
+  `Your earlier choice decides what follows.`, or `Another choice
+  follows.` when that menu is withdrawn and the chain is shown as a
+  choice; none before a decision the converter withdraws), and the
+  decision before
   it goes on into it there when its choices lead there, as Ren'Py's do
   (docs/extracting.md, "The walk follows labels").
 - An `if` arm holding a menu's decision no longer has its line said a
