@@ -7690,8 +7690,44 @@ truthful: an unchecked box means nothing was accepted.
       a row -> item 9o3c. Orchestrator: converter/ 1654 passed,
       test_validate_content.py and test_translations.py 587 passed, npm
       test 1981 passed, npm run check clean.)
-- [ ] A say-menuitem prompt keeps its speaker (item 9o3b).
+- [x] A say-menuitem prompt keeps its speaker (item 9o3b).
+      (Cause: `menu_lead` is the only place a prompt's line is laid out
+      (before a menu met straight after a join, decision or linear);
+      parser.py's `_menu_line` read the say menuitem's speaker but
+      `_menu_choices` and `MenuRecord` kept only its text, so the line
+      was narration. Fix: `MenuRecord` keeps the speaker, a quoted
+      name, attributes and temporary attributes, and `menu_lead`'s
+      event carries them through the normal say path (name, colour,
+      attributes; a preceding `voice` already attached); its
+      translation still comes from the dialogue block. Report:
+      conditions.py `default_prompt_english`, cli.py's ledger key
+      `defaultPrompts` (decision, source, `englishFor`; written only
+      when any), report.py's "Default prompts (menus with no caption)"
+      section naming per language the decisions whose prompt is
+      English, at most 10 ids in text and all in `--json`. Choices:
+      attributes carried too (as the say outside a menu); the section
+      always printed, "none" when empty, as the conditions section
+      is; no extract summary line; no CHANGELOG bullet of its own (the
+      9o and 9o3 bullets amended). Tests: 6 new in
+      test_menu_prompts.py; 5 failed at 073051c (rechecked by the
+      orchestrator in an archive of HEAD with the built player linked:
+      5 failed, 13 passed), the narrator-caption guard passing; no
+      existing test changed. The orchestrator also rechecked item 9o3's
+      tests the same way, its first check having lacked the built
+      player: 12 failed at c95b7f7 on real assertions, as recorded.
+      Corpus: a parse-only scan finds say-menuitem prompts in 10 games
+      (498 menus); walked before and after, 4 lines in 3 games gained
+      their speaker, nothing else changed (items, decisions, routes,
+      `characters`, never shown 0, rule problems 0); no corpus game has
+      a default prompt in a language the catalogue lacks. Leads: a lead
+      line is `record.prompt`, cut at 199 characters, so a longer
+      caption or say menuitem is laid out cut short; the converter's
+      other words (its lead lines, conditional-choice labels) fall back
+      to English unnamed -> item 9o3d. Orchestrator: converter/ 1660
+      passed, test_validate_content.py and test_translations.py 587
+      passed.)
 - [ ] A withdrawn decision drops its lead line (item 9o3c).
+- [ ] Converter lines whole, and their English fallback named (item 9o3d).
 - [ ] Menus kept linear by a rejoin (item 9o4).
 - [ ] More `if` chains become decisions (item 9p).
 - [ ] Variables shown in text (item 9q).

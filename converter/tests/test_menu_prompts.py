@@ -37,7 +37,7 @@ from PIL import Image
 from kinetic_extract import conditions, translations
 from kinetic_extract.cli import main as cli_main
 
-from test_jump_menus import (LEAD, check_folder, detection, run_kinetic,
+from test_jump_menus import (LEAD, check_folder, detection, ogg, run_kinetic,
                              shape, texts)
 
 NEXT = conditions.Words("en").say("menu.next")
@@ -79,7 +79,7 @@ def translated(script: str, tag: str = "de", own: str = "") -> str:
         start = code.index('"')
         out += (f"translate {tag} {group.identifier}:\n"
                 f"    {code[:start]}{code[start:].upper()}\n\n")
-    names = ["proj"] + re.findall(r'Character\("([^"]+)"\)', script)
+    names = ["proj"] + re.findall(r'Character\("([^"]+)"', script)
     for line in lines:
         m = _CHOICE_RE.match(line) or _CAPTION_RE.match(line)
         if m is not None:
@@ -195,6 +195,88 @@ def test_a_say_menuitem_line_after_a_join_and_its_prompt(tmp_path: Path
     check(tmp_path, out, manifest)
 
 
+# --- 1b. a say menuitem's line keeps its speaker -----------------------------
+# (docs/plan.md Phase 60 item 9o3b.) Where the converter lays out a line
+# for a say menuitem prompt (the line before a menu met straight after
+# another decision's join, the decision going on at it), the line is the
+# character's, as Ren'Py shows it and as the same say statement outside a
+# menu would be: its speaker, the Character's name colour and the voice a
+# `voice` statement before the menu gives it.
+
+WHO_COLOUR = 'define e = Character("Eve", color="#ffd080")\n'
+VOICE = '    voice "eve.ogg"\n'
+SAY_AFTER_JOIN = {
+    # The menu is a decision: its prompt, and the line before it.
+    "decision": (SAY_MENU.replace('"Tea"', '"Tea again"')
+                 .replace('"Coffee"', '"Coffee again"'),
+                 "You drink tea."),
+    # The menu stays linear (a lone conditional choice): its lines are
+    # read in a row after the say menuitem's.
+    "linear": ('    menu:\n'
+               '        e "Which one?"\n'
+               '        "North" if seen:\n            "North."\n',
+               "North."),
+}
+
+
+def say_menu_extract(tmp_path: Path, menu: str, own: str | None = None
+                     ) -> tuple[Path, dict, dict]:
+    """Extract the menu after a join, a `voice` statement before it. With
+    no ``own``, the say menuitem's dialogue block, which holds the
+    `voice` statement too (Ren'Py's translation unit: the translatable
+    statements before a say statement and it), as Ren'Py writes it."""
+    game = tmp_path / "proj" / "game"
+    game.mkdir(parents=True)
+    ogg(game / "eve.ogg", 440)
+    script = (WHO_COLOUR + 'default seen = False\n' + LEAD + MENU + VOICE
+              + menu + '    "After."\n    return\n')
+    if own is None:
+        (group,) = [g for g in translations.source_groups(
+            [("game/script.rpy", script)])
+            if g.codes[-1].endswith(" nointeract")]
+        assert group.codes == ['voice "eve.ogg"',
+                               'e "Which one?" nointeract']
+        own = (f'translate de {group.identifier}:\n'
+               '    voice "eve.ogg"\n    e "Welches?" nointeract\n\n')
+    return extract(tmp_path, script, own=own)
+
+
+@pytest.mark.parametrize("name", sorted(SAY_AFTER_JOIN))
+def test_a_say_menuitem_line_keeps_its_speaker(tmp_path: Path,
+                                               name: str) -> None:
+    menu, after = SAY_AFTER_JOIN[name]
+    out, manifest, _ledger = say_menu_extract(tmp_path, menu)
+    assert texts(manifest)[3:5] == ["Which one?", after]
+    assert shape(manifest)[0]["continueAt"] == "Which one?"
+    line = manifest["items"][3]
+    assert line["speaker"] == "Eve"
+    assert manifest["characters"] == {"Eve": {"nameColor": "#ffd080"}}
+    assert "voice" in line.get("audio", {}), line
+    assert line_text(out, manifest, "de", "Which one?") == "Welches?"
+    assert lang(out, "de")["speakers"]["Eve"] == "EVE"
+    if name == "decision":
+        assert manifest["branches"][1]["prompt"] == "Which one?"
+        assert prompts(out, manifest, "de")[1] == "Welches?"
+    check(tmp_path, out, manifest)
+
+
+def test_a_narrator_caption_line_stays_narration(tmp_path: Path) -> None:
+    """Guard: a string alone as the menu's first line is its caption, not
+    a say menuitem: the line laid out for it is narration, translated in
+    `strings`."""
+    menu = SAY_AFTER_JOIN["decision"][0].replace('e "Which one?"',
+                                                 '"Which one?"')
+    out, manifest, _ledger = say_menu_extract(
+        tmp_path, menu, 'translate de strings:\n'
+        '    old "Which one?"\n    new "WHICH ONE?"\n\n')
+    line = manifest["items"][3]
+    assert line["text"] == "Which one?"
+    assert "speaker" not in line
+    assert "voice" in line.get("audio", {}), line
+    assert line_text(out, manifest, "de", "Which one?") == "WHICH ONE?"
+    check(tmp_path, out, manifest)
+
+
 # --- 2. the default prompt -----------------------------------------------------
 
 def test_a_default_prompt_is_in_each_language(tmp_path: Path) -> None:
@@ -217,6 +299,60 @@ def test_a_default_prompt_in_a_german_game(tmp_path: Path) -> None:
     assert manifest["branches"][0]["prompt"] == DE.say("menu.prompt")
     assert prompts(out, manifest, "en") == [PROMPT]
     check(tmp_path, out, manifest, "en")
+
+
+# A default prompt in a language the converter's catalogue lacks is
+# English (Esperanto: not one of the catalogue's languages), which the
+# ledger's `defaultPrompts` and `kinetic report` name per language, as
+# they name a condition's words (docs/plan.md Phase 60 item 9o3b).
+TWO_MENUS = (LEAD + MENU + '    "Between."\n'
+             + MENU.replace("menu:", 'menu "Which drink?":')
+             + '    "Between again."\n'
+             + MENU.replace('"Tea"', '"Tea again"')
+             .replace('"Coffee"', '"Coffee again"')
+             + '    "After."\n    return\n')
+
+
+def report_text(out: Path) -> str:
+    proc = run_kinetic("report", str(out))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    return proc.stdout
+
+
+@pytest.mark.parametrize("base", ["en", "eo"])
+def test_a_default_prompt_in_a_language_the_catalogue_lacks(
+        tmp_path: Path, base: str) -> None:
+    assert conditions.match_tag("eo", list(conditions.load_words())) is None
+    args, tag, listed = ((), "esperanto", "eo") if base == "en" else (
+        ("--base-language", "eo"), "english", "en")
+    out, manifest, ledger = extract(tmp_path, TWO_MENUS, *args, tag=tag)
+    first, captioned, last = manifest["branches"]
+    assert first["prompt"] == last["prompt"] == PROMPT
+    assert captioned["prompt"] == "Which drink?"
+    assert [p if p != PROMPT else "default"
+            for p in prompts(out, manifest, listed)] == [
+        "default", "WHICH DRINK?", "default"]
+    assert [(r["decision"], r["englishFor"])
+            for r in ledger["defaultPrompts"]] == [
+        (first["id"], ["eo"]), (last["id"], ["eo"])]
+    text = report_text(out)
+    assert "Default prompts (menus with no caption): 2" in text
+    assert f"  English words for eo: {first['id']}, {last['id']}" in text
+    data = json.loads(run_kinetic("report", str(out), "--json").stdout)
+    assert [r["englishFor"] for r in data["defaultPrompts"]] == [["eo"],
+                                                                ["eo"]]
+    check(tmp_path, out, manifest, listed)
+
+
+def test_a_default_prompt_in_the_catalogues_languages_is_not_named(
+        tmp_path: Path) -> None:
+    """Guard: German is in the catalogue, so its default prompts are its
+    own words and the report names no English ones."""
+    out, _manifest, ledger = extract(tmp_path, TWO_MENUS)
+    assert [r["englishFor"] for r in ledger["defaultPrompts"]] == [[], []]
+    text = report_text(out)
+    assert "Default prompts (menus with no caption): 2" in text
+    assert "English words for" not in text
 
 
 # --- 3. the line before a following chain -------------------------------------

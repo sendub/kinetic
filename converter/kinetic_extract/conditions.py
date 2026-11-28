@@ -1197,6 +1197,14 @@ def default_prompt(tag: str) -> str:
     return fit(Words(tag).say(DEFAULT_PROMPT), PROMPT_MAX)
 
 
+def default_prompt_english(tag: str) -> bool:
+    """Whether that prompt in ``tag`` is English because the catalogue
+    lacks the language (docs/plan.md Phase 60 item 9o3b)."""
+    words = Words(tag)
+    words.say(DEFAULT_PROMPT)
+    return words.fell_back
+
+
 def _test_phrase(test: Test) -> tuple[Any, ...]:
     """``test`` in words on its own: a whole-number test as ranges, else
     `set`, `is` and the like, else SOMETIMES."""

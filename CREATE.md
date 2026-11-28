@@ -470,6 +470,11 @@ kinetic report novel-play --json
   ledger: its id and kind, the chain as written, its route labels, and
   the languages whose words are English because the catalogue lacks
   them (`English words for: de`).
+- How many decisions have the converter's prompt, `What happens next?`
+  (a menu with no caption), and for each language whose words are
+  English because the catalogue lacks it, which ones (`English words
+  for eo: menu-start-4, menu-start-9`; the text names ten, `--json`
+  every one under `defaultPrompts`).
 - For a game with translations, each language's coverage, counted as
   the validator counts it: strings translated of the base's, with the
   missing, stale, unchecked (no `from`) and long ones:

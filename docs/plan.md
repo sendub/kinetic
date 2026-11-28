@@ -5304,6 +5304,17 @@ The orchestrator's choices, within those decisions:
     decision that continued at it continues at the next item. Tests: a
     synthetic decision withdrawn by each rule, its lead line gone and
     the earlier decision's `continueAt` moved; validated `--strict`.
+9o3d. Converter lines whole, and their English fallback named (leads
+    from item 9o3b). A menu's lead line is its prompt as stored, cut at
+    199 characters (PROMPT_MAX), so a longer caption or say menuitem is
+    laid out cut short where Ren'Py shows it whole: the line keeps the
+    whole text, the prompt alone still cut. And the converter's other
+    words in a game (its lead lines, the follows phrase, the
+    conditional-choice labels in menus) fall back to English for a
+    language the catalogue lacks with nothing naming them: `kinetic
+    report` names them per language, as item 9o3b's default prompts.
+    Tests: a synthetic caption over 199 characters laid out whole; a
+    report on a game in a language with no catalogue naming each kind.
 9o4. Menus kept linear because a choice rejoins content read elsewhere
     (lead from item 9o: 2,409 menus in the corpus, 35,499 lines kept in
     a row and 6,607 lost). Find why those lines are lost and keep them,
@@ -5362,7 +5373,7 @@ The orchestrator's choices, within those decisions:
     v1.15.0, `main` fast-forwarded, the wheel attached to the GitHub
     release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 2b -> 3 -> 4 -> 4b -> 5 -> 6 -> 6c -> 6b -> 7 -> 8 -> 8b -> 8c -> 9 -> 9b -> 9c -> 9d -> 9e -> 9f -> 9g -> 9h -> 9i -> 9i2 -> 9k -> 9l -> 9m -> 9m2 -> 9n -> 9n2 -> 9n3 -> 9n4 -> 9n4b -> 9n5 -> 9n6 -> 9o -> 9o2 -> 9o2b -> 9o2c -> 9o2d -> 9o2e -> 9o2f -> 9o2g -> 9o2h -> 9o2i -> 9o2j -> 9o2k -> 9o2l -> 9o2m -> 9o3 -> 9o3b -> 9o3c -> 9o4 -> 9p -> 9q -> 9r -> 9j -> 10, serial.
+Sequencing: 1 -> 2 -> 2b -> 3 -> 4 -> 4b -> 5 -> 6 -> 6c -> 6b -> 7 -> 8 -> 8b -> 8c -> 9 -> 9b -> 9c -> 9d -> 9e -> 9f -> 9g -> 9h -> 9i -> 9i2 -> 9k -> 9l -> 9m -> 9m2 -> 9n -> 9n2 -> 9n3 -> 9n4 -> 9n4b -> 9n5 -> 9n6 -> 9o -> 9o2 -> 9o2b -> 9o2c -> 9o2d -> 9o2e -> 9o2f -> 9o2g -> 9o2h -> 9o2i -> 9o2j -> 9o2k -> 9o2l -> 9o2m -> 9o3 -> 9o3b -> 9o3c -> 9o3d -> 9o4 -> 9p -> 9q -> 9r -> 9j -> 10, serial.
 Item 6 needs items 4 (the fork layout) and 5 (`follows`); item 8 needs
 item 7. Items 1, 2 and 3 stand alone.
 

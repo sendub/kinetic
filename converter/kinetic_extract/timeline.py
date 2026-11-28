@@ -1403,9 +1403,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return None
         record.lead_used = True
         if record.lead_phrase is None:
+            # The caption, narration; a say menuitem the line of its
+            # speaker, as the say statement outside a menu (item 9o3b).
             return Event("dialogue", record.caption_source or event.source,
                          text=record.lead_text,
-                         from_strings=record.caption_strings)
+                         from_strings=record.caption_strings,
+                         speaker=record.caption_speaker,
+                         speaker_named=record.caption_named,
+                         attributes=record.caption_attributes,
+                         temporary=record.caption_temporary)
         return Event("dialogue", event.source, text=record.lead_text,
                      phrase=record.lead_phrase)
 

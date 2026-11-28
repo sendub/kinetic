@@ -75,6 +75,13 @@ the `--json` object:
   (`follows`, `ranges` or `words`), the decision it follows, its route
   labels, and the languages whose words fell back to English (`[]` for a
   folder without a ledger or such decisions).
+- `defaultPrompts`: each decision whose prompt is the converter's words,
+  `What happens next?` (a menu with no caption), from the build ledger's
+  `defaultPrompts` for the decisions the manifest still has: its id, the
+  menu's source and the languages (base and language files) whose words
+  are English because the converter's catalogue lacks them (docs/plan.md
+  Phase 60 item 9o3b; `[]` as `conditions`). The text report names, per
+  such language, the first ten.
 
 Where a decision the player keeps breaks the span rules of
 docs/content-format.md "Branches" (a route not after its `after` item,
@@ -136,6 +143,9 @@ HANT_REGIONS = frozenset({"TW", "HK", "MO"})
 
 LONGEST_COUNT = 20
 LONGEST_START = 60
+# The decisions the text report names per language whose default prompt
+# is English (the JSON report has every one).
+DEFAULT_PROMPTS_NAMED = 10
 
 # Files at the folder's top that belong to the player or the tools, not
 # the story: the bundle, the manifest and its shim, the schema copies and
@@ -812,27 +822,45 @@ def unused_files(folder: Path, manifest: dict[str, Any],
 # The report
 # ---------------------------------------------------------------------------
 
-def conditions_section(folder: Path, manifest: dict[str, Any]
-                       ) -> list[dict[str, Any]]:
-    """The build ledger's decisions made from conditions that the
-    manifest still has, as the ledger records them."""
+def _ledger_decisions(folder: Path, manifest: dict[str, Any], key: str
+                      ) -> list[dict[str, Any]]:
+    """The build ledger's ``key`` records for the decisions the manifest
+    still has ([] for a folder without a readable ledger)."""
     try:
         ledger = json.loads((folder / "build-ledger.json").read_text(
             encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    records = ledger.get("conditions") if isinstance(ledger, dict) else None
+    records = ledger.get(key) if isinstance(ledger, dict) else None
     branches = manifest.get("branches")
     ids = {b.get("id") for b in branches if isinstance(b, dict)} \
         if isinstance(branches, list) else set()
+    return [record for record in records if isinstance(record, dict)
+            and record.get("decision") in ids] \
+        if isinstance(records, list) else []
+
+
+def conditions_section(folder: Path, manifest: dict[str, Any]
+                       ) -> list[dict[str, Any]]:
+    """The build ledger's decisions made from conditions that the
+    manifest still has, as the ledger records them."""
     keys = ("decision", "source", "condition", "kind", "follows", "labels",
             "englishFor", "startingValue")
     return [{**{key: record.get(key) for key in keys},
              **({"readerPicks": record["readerPicks"]}
                 if isinstance(record.get("readerPicks"), str) else {})}
-            for record in records if isinstance(record, dict)
-            and record.get("decision") in ids] \
-        if isinstance(records, list) else []
+            for record in _ledger_decisions(folder, manifest, "conditions")]
+
+
+def default_prompts_section(folder: Path, manifest: dict[str, Any]
+                            ) -> list[dict[str, Any]]:
+    """The build ledger's decisions whose prompt is the converter's words
+    (a menu with no caption) that the manifest still has: each one's id,
+    source and the languages whose words are English (item 9o3b)."""
+    return [{key: record.get(key)
+             for key in ("decision", "source", "englishFor")}
+            for record in _ledger_decisions(folder, manifest,
+                                            "defaultPrompts")]
 
 
 def build_report(folder: Path) -> dict[str, Any]:
@@ -861,6 +889,7 @@ def build_report(folder: Path) -> dict[str, Any]:
         "longestLines": longest_section(manifest),
         "coverage": validate_content.language_coverage(manifest, folder),
         "conditions": conditions_section(folder, manifest),
+        "defaultPrompts": default_prompts_section(folder, manifest),
     }
 
 
@@ -1017,6 +1046,20 @@ def format_text(report: dict[str, Any]) -> str:
             add(f"    {c['readerPicks']}: the reader picks")
         if c["englishFor"]:
             add(f"    English words for: {', '.join(c['englishFor'])}")
+
+    defaulted = report["defaultPrompts"]
+    add("")
+    add(f"Default prompts (menus with no caption): {len(defaulted) or 'none'}")
+    english: dict[str, list[str]] = {}
+    for d in defaulted:
+        for tag in d["englishFor"] or []:
+            english.setdefault(tag, []).append(d["decision"])
+    for tag in sorted(english):
+        ids = english[tag]
+        more = len(ids) - DEFAULT_PROMPTS_NAMED
+        add(f"  English words for {tag}: "
+            + ", ".join(ids[:DEFAULT_PROMPTS_NAMED])
+            + (f" and {more} more" if more > 0 else ""))
 
     base = report["language"]
     listed = [tag for tag in report["languages"] if tag != base]

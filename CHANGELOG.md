@@ -316,7 +316,8 @@ something more of an author.
   linear, which offers no choice, when it shows lines of its own);
   choices in single quotes or with arguments, a say menuitem (`e
   "Which one?"`, the prompt, translated from the game's dialogue block
-  for it as a say statement is), and `set`, `with`, `$`, `pass` or a
+  for it as a say statement is, and the line before the menu, where it
+  has one, its speaker's), and `set`, `with`, `$`, `pass` or a
   later caption among the choices no longer keep a menu
   linear, nor does a `label` in a choice block. A menu that still stays
   linear keeps every choice's lines in a row, reported, where they
@@ -422,8 +423,10 @@ something more of an author.
 - A converted menu with no question of its own now has its prompt,
   `What happens next?`, in the game's base language, and in each
   language file in that language's words, as the condition phrases
-  are, instead of in English everywhere (docs/extracting.md, "The walk
-  follows labels" and "Translations").
+  are, instead of in English everywhere; `kinetic report` names the
+  decisions whose prompt is English because the catalogue lacks the
+  language (docs/extracting.md, "The walk follows labels" and
+  "Translations").
 - **Upgrading:** a folder you keep as converted needs nothing; its
   player reads `follows`, `frameSeconds`, `holdLastFrame` and
   `lastFrame` once upgraded. Converting a Ren'Py game again with this release gains its

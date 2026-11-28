@@ -338,7 +338,10 @@ game whose story order differs from its file order read out of order.
   its caption (translated from the `strings` block, a say menuitem from
   its dialogue block), else the converter's words, `Another choice
   follows.` (in each language file that language's words; its ledger
-  note says so). A menu with no caption that stays linear there offers
+  note says so). A caption's line is narration; a say menuitem's is its
+  speaker's, as the same say statement outside a menu: the speaker's
+  name and colour, and the voice of a `voice` statement just before the
+  menu (item 9o3b: before, narration). A menu with no caption that stays linear there offers
   no choice, so it gets no line: the decision goes on at its first line,
   as its lines are read in a row (item 9o3: before, `Another choice
   follows.` before lines read in a row); one that lays out no line of
@@ -766,7 +769,10 @@ own language's words (matched as the player matches a reader's
 language: `de-AT` takes `de`), a choice's text inside a label from that
 language's `strings` block. Every interface language of the player has
 every phrase; a game language the catalogue lacks gets English (`kinetic
-report` says so). `--condition-names FILE` names the variables in the labels:
+report` says so, for a condition's words and for the default prompts:
+the ledger's `defaultPrompts` lists each decision whose prompt is `What
+happens next?`, with the languages whose words are English, item
+9o3b). `--condition-names FILE` names the variables in the labels:
 a JSON object of variable to words, one string for every language or an
 object of language tag to words (a language without its own takes the
 base language's, else the variable's name):
@@ -903,8 +909,8 @@ with the current schema.
 `build-ledger.json` sits beside the manifest; the player and validator
 ignore it. Besides the walk's record (`inputs`, `items`, `report`,
 `branchDetection`, the `rpyc*`/`rpa*` source lists, `slice`, `walk`:
-The walk follows labels, above, `conditions`: Conditions, above, the
-sound's `audioTracks` and video items' `sound`: Shipping the sound,
+The walk follows labels, above, `conditions` and `defaultPrompts`:
+Conditions, above, the sound's `audioTracks` and video items' `sound`: Shipping the sound,
 below, `transitions`: Colours and transitions, below, and
 `translations`: Translations, below), it holds
 enough to make every shipped media file again from the original game

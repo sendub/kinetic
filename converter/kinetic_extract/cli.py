@@ -798,6 +798,24 @@ def condition_ledger(candidates: list[dict[str, Any]], base: str,
     return out
 
 
+def default_prompt_ledger(candidates: list[dict[str, Any]], base: str,
+                          written: list[str]) -> list[dict[str, Any]]:
+    """The ledger's `defaultPrompts`: each decision made from a menu with
+    no caption, whose prompt is the converter's words (docs/plan.md
+    Phase 60 item 9o3), with the menu's source and the languages (the
+    base, the language files written) whose words are English because
+    the catalogue lacks them (item 9o3b)."""
+    english = sorted({tag for tag in [base, *written]
+                      if conditions.default_prompt_english(tag)})
+    return [{"decision": cand["branch"]["id"],
+             "source": cand["record"].source,
+             "englishFor": english}
+            for cand in candidates
+            if cand.get("branch") is not None
+            and cand["record"].condition is None
+            and cand["record"].prompt_defaulted]
+
+
 def condition_summary(record: list[dict[str, Any]]) -> list[str]:
     if not record:
         return []
@@ -1190,6 +1208,10 @@ def main(argv: list[str] | None = None) -> int:
         result.branch_candidates,
         args.base_language or conditions.ENGLISH,
         [d["language"] for d in lang_files])
+    default_prompts = default_prompt_ledger(
+        result.branch_candidates,
+        args.base_language or conditions.ENGLISH,
+        [d["language"] for d in lang_files])
     if lang_files:
         manifest = build_manifest(result, width, height, branches=branches,
                                   story_id=story_id, title=title,
@@ -1225,6 +1247,10 @@ def main(argv: list[str] | None = None) -> int:
         # "Conditions"): its chain, kind, labels, and the languages whose
         # words fell back to English.
         ledger["conditions"] = condition_record
+    if default_prompts:
+        # Each decision whose prompt is the converter's words, and the
+        # languages whose words are English (item 9o3b).
+        ledger["defaultPrompts"] = default_prompts
     # What the walk reached from label start and what it left
     # (docs/extracting.md, "The walk follows labels"): one object, or one
     # per project with its number.

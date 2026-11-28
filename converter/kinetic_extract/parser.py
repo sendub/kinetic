@@ -86,7 +86,7 @@ from . import conditions
 from .audio_statements import (AudioChannel, AudioStatement, mentions_audio,
                                read_audio_define, read_channel, read_python,
                                read_statement)
-from .renpy_lexer import (STATEMENT_WORDS, _Cursor, _parse_quoted,
+from .renpy_lexer import (STATEMENT_WORDS, Say, _Cursor, _parse_quoted,
                           item_text, parse_say, renpy_newlines, say_texts,
                           story_lines)
 
@@ -637,6 +637,15 @@ class MenuRecord:
     # say menuitem (`e "Which?"`, a say statement of its own).
     caption_strings: bool = True
     caption_source: str = ""
+    # A say menuitem's speaker as written (None for a caption), whether it
+    # is a name in quotes (`"Ann" "Which?"`), and its image attributes
+    # and `@` temporary ones: the line laid out for the prompt is that
+    # speaker's, as the say statement outside a menu (docs/plan.md Phase
+    # 60 item 9o3b).
+    caption_speaker: str | None = None
+    caption_named: bool = False
+    caption_attributes: tuple[str, ...] = ()
+    caption_temporary: tuple[str, ...] = ()
     # A say menuitem's translation per language tag, from the game's
     # dialogue blocks as a say statement's (docs/plan.md Phase 60 item
     # 9o3): ``(text, the English it was made from)``.
@@ -1480,6 +1489,7 @@ class _MenuLine:
     text: str = ""
     test: str | None = None
     speaker: str | None = None
+    say: Say | None = None
 
 
 def _menu_line(text: str) -> _MenuLine:
@@ -1508,7 +1518,8 @@ def _menu_line(text: str) -> _MenuLine:
         return _MenuLine("other")
     say = parse_say(text, interact=False)
     if say is not None and say.who and not say.triple:
-        return _MenuLine("say", item_text(say.literal), speaker=say.who)
+        return _MenuLine("say", item_text(say.literal), speaker=say.who,
+                         say=say)
     return _MenuLine("other")
 
 
@@ -1572,6 +1583,8 @@ class _MenuShape:
     choices: list[tuple[str, int]]
     tests: list[str | None]
     passed: list[tuple[int, str]]
+    # The say menuitem that is the prompt, None for a caption.
+    caption_say: Say | None = None
 
 
 def _menu_choices(block: list[tuple[int, str, int]], caption: str | None,
@@ -1614,6 +1627,7 @@ def _menu_choices(block: list[tuple[int, str, int]], caption: str | None,
             shape.caption = read.text
             shape.caption_strings = read.kind == "caption"
             shape.caption_line = lineno
+            shape.caption_say = read.say
         elif read.kind in ("caption", "say", "ignore"):
             shape.passed.append((lineno, text))
         else:
@@ -1719,6 +1733,13 @@ def _handle_menu(raw_lines: list[str], i: int, relname: str,
         else source,
         passed=[(f"{relname}:{n}", text) for n, text in shape.passed]
         if shape is not None else [])
+    said = shape.caption_say if shape is not None else None
+    if said is not None and said.who is not None:
+        named = bool(_QUOTED_WHO_RE.match(said.who))
+        record.caption_speaker = item_text(said.who) if named else said.who
+        record.caption_named = named
+        record.caption_attributes = tuple(said.attributes)
+        record.caption_temporary = tuple(said.temporary)
     menu_idx = len(result.menus)
     result.menus.append(record)
     if not choices:
