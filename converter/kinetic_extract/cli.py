@@ -128,7 +128,7 @@ from .presentation import characters_table, transition_summary
 from .rpa import AssetArchives
 from .schema_copy import LANG_SCHEMA_REF, SCHEMA_REF, write_schema_copy
 from .selftest import ensure_ready
-from .timeline import TimelineResult, build_timeline
+from .timeline import ItemRecord, TimelineResult, build_timeline
 from .translations import (ProjectTranslations, language_files,
                            language_map_option, read_project, summary_lines)
 from .version import add_version_option
@@ -430,7 +430,11 @@ def withdrawn_candidates(result: TimelineResult
     """The candidates withdrawn (by id), with the reason for those the
     `follows` rules withdraw: a candidate one of whose items (its span's
     or its `after` item) the asset pass dropped, and by those rules.
-    Running it again gives the same answer."""
+    Running it again gives the same answer. main computes it once, after
+    the asset pass, and passes it to each step that reads it
+    (docs/plan.md Phase 60 item 9o3f): none of them changes it, as a
+    lead line they drop is not the asset pass's (``lead_dropped``) and a
+    caption line they lay out is kept, every index moved with it."""
     def dropped(cand: dict[str, Any]) -> bool:
         top = max([end for _label, _start, end in cand["route_spans"]]
                   + [span["end"] for span in cand.get("shared", [])])
@@ -468,19 +472,21 @@ def withdrawn_candidates(result: TimelineResult
     return withdrawn, why_withdrawn
 
 
-def collapse_withdrawn_cues(result: TimelineResult) -> None:
+def collapse_withdrawn_cues(result: TimelineResult,
+                            withdrawn: set[int]) -> None:
     """A cue the walk passed to each route of a nested decision going on
     (docs/plan.md Phase 60 item 9o2i) goes on its enclosing route's last
-    item alone when a decision those routes pass through is withdrawn:
-    its routes are read in a row, and each copy would play (item 9o2l).
-    Run after the asset pass, before its dropped items' audio moves."""
-    withdrawn, _why = withdrawn_candidates(result)
+    item alone when a decision those routes pass through is withdrawn
+    (``withdrawn``, withdrawn_candidates'): its routes are read in a row,
+    and each copy would play (item 9o2l). Run after the asset pass,
+    before its dropped items' audio moves."""
     if withdrawn:
         collapse_copies(result.audio_log, lambda copy: any(
             id(cand) in withdrawn for cand in copy.through))
 
 
-def drop_withdrawn_leads(result: TimelineResult) -> None:
+def drop_withdrawn_leads(result: TimelineResult,
+                         withdrawn: set[int]) -> None:
     """A withdrawn decision's line before it, the converter's words that
     say a choice follows (docs/plan.md Phase 60 item 9o3c), goes with
     it: its lines are read in a row. An earlier decision that continued
@@ -488,8 +494,8 @@ def drop_withdrawn_leads(result: TimelineResult) -> None:
     for a `continueAt` the asset pass dropped), and a cue on it moves
     there (carry_dropped_audio, which runs next). A line that bounds a
     decision kept (its `after`, or a route's or shared span's first or
-    last item) stays. Run after the asset pass."""
-    withdrawn, _why = withdrawn_candidates(result)
+    last item) stays. ``withdrawn``: withdrawn_candidates'. Run after the
+    asset pass."""
     if not withdrawn:
         return
     bounds: set[int] = set()
@@ -517,7 +523,8 @@ def drop_withdrawn_leads(result: TimelineResult) -> None:
                           "its lines are read in a row")
 
 
-def lay_out_withdrawn_captions(result: TimelineResult) -> None:
+def lay_out_withdrawn_captions(result: TimelineResult, withdrawn: set[int],
+                               reports: list[Report]) -> list[ItemRecord]:
     """A withdrawn menu's caption (or say menuitem, its speaker's line)
     laid out as a line before its first route (docs/plan.md Phase 60
     item 9o3e): its routes are read in a row, and the caption, which
@@ -528,15 +535,29 @@ def lay_out_withdrawn_captions(result: TimelineResult) -> None:
     by one as _join_results moves a project's, and a `continueAt` that
     was the item after `after` taking the caption, which is read first.
     Its id is the `after` item's with `-caption`, unique among the
-    items. Run after drop_withdrawn_leads, before finalize_branches."""
-    withdrawn, _why = withdrawn_candidates(result)
+    items. It is a full say line (item 9o3f): the voice before the menu
+    plays with it, so that voice's report, "voice before a menu: not
+    converted", leaves ``reports``, and a say menuitem's image
+    attributes made it the changed picture's item, whose files join the
+    display-size probe. ``withdrawn``: withdrawn_candidates'. Returns
+    the lines laid out that are pictures, for the caller to ship
+    (ship_caption_pictures). Run after drop_withdrawn_leads, before
+    finalize_branches."""
     held = [cand for cand in result.branch_candidates
             if id(cand) in withdrawn and cand.get("caption_line") is not None]
+    pictures: list[ItemRecord] = []
     if not held:
-        return
+        return pictures
     used = {record.item["id"] for record in result.items}
     for cand in held:
         line = cand.pop("caption_line")
+        voice = cand.pop("caption_voice", None)
+        if voice is not None:
+            reports[:] = [r for r in reports if r is not voice]
+            line.notes.append(f"voice at {voice.source} plays with it")
+        result.source_images += cand.pop("caption_probe", [])
+        if line.item["type"] != "text":
+            pictures.append(line)
         at = cand["after_idx"] + 1
         base = result.items[cand["after_idx"]].item["id"] + "-caption"
         line_id, n = base[:ID_MAX], 2
@@ -566,6 +587,36 @@ def lay_out_withdrawn_captions(result: TimelineResult) -> None:
             other["shared"] = [{**span, "start": moved(span["start"]),
                                 "end": moved(span["end"])}
                                for span in other.get("shared", [])]
+    return pictures
+
+
+def ship_caption_pictures(pictures: list[ItemRecord], out_dir: Path,
+                          tools: dict[str, Any], decoders: list[Decoder],
+                          result: TimelineResult,
+                          media: dict[str, dict[str, Any]],
+                          cache: Any) -> dict[str, dict[str, Any]]:
+    """Ship the caption lines lay_out_withdrawn_captions laid out as
+    pictures (a say menuitem's image attributes; docs/plan.md Phase 60
+    item 9o3f), after the asset pass that withdrew their decisions, on
+    top of its ``media``, which is returned with theirs. A picture the
+    pass cannot ship leaves its line a text line, said over the picture
+    before it, as the attributes ignored would."""
+    if not pictures:
+        return media
+    _skipped, media = run_asset_pass(pictures, out_dir, tools, decoders,
+                                     result.decoded_sizes, media=media,
+                                     cache=cache)
+    for line in pictures:
+        if line.skipped:
+            line.item = {"id": line.item["id"], "type": "text",
+                         **{k: line.item[k] for k in ("speaker", "text")
+                            if k in line.item}}
+            line.skipped = False
+            line.asset = line.asset_abs = line.source_ref = None
+            line.asset_meta = {}
+            line.notes.append("its picture from the image attributes was "
+                              "not shipped: a text line")
+    return media
 
 
 def lead_phrase_for(cand: dict[str, Any], decision: dict[str, Any],
@@ -622,6 +673,8 @@ def held_note(cand: dict[str, Any], decision: dict[str, Any],
 def finalize_branches(result: TimelineResult,
                       parses: list[tuple[str, object]],
                       reports: list[Report],
+                      withdrawn: tuple[set[int], dict[int, str]] | None
+                      = None,
                       ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     """Turn the walked menu candidates into manifest `branches`.
 
@@ -634,7 +687,9 @@ def finalize_branches(result: TimelineResult,
     reason). Results, the continuing route and `continueAt` come from the
     walk (docs/plan.md Phase 60 item 4): the join is where the choices'
     paths meet, never guessed. A `continueAt` item the asset pass dropped
-    moves to the next item kept; with none the decision is a pure choice."""
+    moves to the next item kept; with none the decision is a pure choice.
+    ``withdrawn``: withdrawn_candidates' answer, computed here when not
+    given."""
     # The item ids kept and the decision ids made so far, which a new
     # decision id avoids; it only grows, so the suffix a decision id
     # last took is where the next search for its base starts.
@@ -653,11 +708,12 @@ def finalize_branches(result: TimelineResult,
     pending_then: list[tuple[dict[str, Any], dict[str, Any], str]] = []
     span_notes: dict[int, list[str]] = {}
 
-    withdrawn, why_withdrawn = withdrawn_candidates(result)
+    withdrawn_ids, why_withdrawn = (withdrawn if withdrawn is not None
+                                    else withdrawn_candidates(result))
     for cand in result.branch_candidates:
         rec = cand["record"]
         after_idx = cand["after_idx"]
-        if id(cand) in withdrawn:
+        if id(cand) in withdrawn_ids:
             rec.skip_reason = why_withdrawn.get(
                 id(cand), "route item dropped by the asset pass")
             what = "if chain" if rec.condition is not None else "menu"
@@ -679,7 +735,7 @@ def finalize_branches(result: TimelineResult,
         continuing = cand.get("continuing")
         at = cand.get("continue_idx")
         lost = ", whose first item the asset pass dropped: a pure choice"
-        if id(cand.get("joins_with")) in withdrawn:
+        if id(cand.get("joins_with")) in withdrawn_ids:
             at = None
             lost = (", the join of an enclosing decision the asset pass "
                     "withdrew: a pure choice")
@@ -1288,16 +1344,22 @@ def main(argv: list[str] | None = None) -> int:
         skipped, media = run_asset_pass(result.items, args.out_dir, tools,
                                         args.decoder, result.decoded_sizes,
                                         cache=cache)
-        collapse_withdrawn_cues(result)
-        drop_withdrawn_leads(result)
-        lay_out_withdrawn_captions(result)
+        # The decisions withdrawn, as every step after the asset pass
+        # reads them (item 9o3f).
+        withdrawn = withdrawn_candidates(result)
+        collapse_withdrawn_cues(result, withdrawn[0])
+        drop_withdrawn_leads(result, withdrawn[0])
+        media = ship_caption_pictures(
+            lay_out_withdrawn_captions(result, withdrawn[0], reports),
+            args.out_dir, tools, args.decoder, result, media, cache)
         carry_dropped_audio(result.items)
         sound = ship_sound(result, args.out_dir, tools, args.decoder,
                            media, cache, reports)
     except (DecoderError, ExistingFileError) as exc:
         print(f"kinetic-extract: {exc}", file=sys.stderr)
         return 1
-    branches, branch_notes = finalize_branches(result, parses, reports)
+    branches, branch_notes = finalize_branches(result, parses, reports,
+                                               withdrawn)
     shown = [record.item for record in result.items if not record.skipped]
     characters = characters_table(
         [e.result.speaker_colors for e in episodes],
@@ -1558,6 +1620,12 @@ def _mark_episode(n: int, episode: _Episode) -> None:
         line = cand.get("caption_line")
         if line is not None:
             line.source = f"{tag}:{line.source}"
+            if line.audio:
+                # The voice before the menu (item 9o3f).
+                line.audio = rename_tracks(line.audio, new_id)
+            for media in [line, *line.frames]:
+                if media.source_ref is not None:
+                    media.source_ref = {**media.source_ref, "project": n}
     for logged in episode.result.audio_log:
         # The audio a withdrawn decision's copies are rebuilt from.
         if logged.base:

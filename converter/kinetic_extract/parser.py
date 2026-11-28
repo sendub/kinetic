@@ -82,7 +82,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import conditions
+from . import conditions, text_tags
 from .audio_statements import (AudioChannel, AudioStatement, mentions_audio,
                                read_audio_define, read_channel, read_python,
                                read_statement)
@@ -1725,7 +1725,8 @@ def _handle_menu(raw_lines: list[str], i: int, relname: str,
         # A menu with no caption: the converter's words, in the base
         # language once conditions.word_menu knows it (docs/plan.md Phase
         # 60 item 9o3).
-        prompt=(caption[:PROMPT_MAX] if caption is not None
+        # A caption over the limit cut with its tags whole (item 9o3f).
+        prompt=(text_tags.cut(caption, PROMPT_MAX) if caption is not None
                 else conditions.default_prompt(conditions.ENGLISH)),
         prompt_defaulted=caption is None,
         caption=caption,

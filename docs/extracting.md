@@ -168,7 +168,12 @@ game whose story order differs from its file order read out of order.
   cond:`); the first caption (a string on its own line, or a head's
   `menu "x":`) or say menuitem (`e "Which one?"`) before the choices is
   the prompt (cut at 199 characters, the format's limit on a prompt; a
-  line laid out for it, below, keeps it whole, item 9o3d), and a menu
+  line laid out for it, below, keeps it whole, item 9o3d; the cut keeps
+  its text tags whole, item 9o3f: it never falls inside a tag, a `{{`,
+  `[[` or `[name]`, moving back to before it, and a tag open there that
+  the caption closes later, `{b}` or `{color=...}`, is closed at the
+  cut, within the 199; before, a plain cut could leave `{b}` open or
+  `{color=#ff8` unended, which the validator warns of), and a menu
   with neither gets the converter's words, `What
   happens next?`, in the base language (each language file its own
   language's words, as the condition phrases are: Conditions, below;
@@ -385,10 +390,20 @@ game whose story order differs from its file order read out of order.
   menuitem its speaker's, translated as the line straight after a join
   is, its id the `after` item's with `-caption` and its ledger note
   `laid out as a line: its decision was withdrawn` (item 9o3e: before,
-  the caption was gone). It takes no cue and no picture change: a
-  `voice` before the menu is still reported `voice before a menu: not
-  converted`, and a say menuitem's image attributes are not applied. The
-  asset pass is what withdraws a menu; the `follows` rules withdraw
+  the caption was gone). It is a full say line, as the line straight
+  after a join is (item 9o3f: before, it took neither): the voice of a
+  `voice` statement just before the menu plays with it, so that voice
+  is no longer reported `voice before a menu: not converted` (its
+  ledger note `voice at ... plays with it`; a decision kept, whose
+  caption is only its prompt, still reports it), and a say menuitem's
+  image attributes (`e happy "Which one?"`) change the picture on
+  screen at the menu as the same say statement does outside a menu, the
+  line that picture's item, shipped after the asset pass that withdrew
+  the decision (a picture it cannot ship leaves a text line); the first
+  route's lines are read on over it, as Ren'Py keeps the attributes,
+  while the routes' own pictures stay as the walk laid them out. Other
+  cues before the menu stay on each route's first item. The asset pass
+  is what withdraws a menu; the `follows` rules withdraw
   chains, which have no caption. A chain the CLI no longer lets
   follow (the decision it follows withdrawn, or its join item dropped)
   is an ordinary decision, which the player shows as a choice: its
@@ -1690,8 +1705,10 @@ and the summary:
   calls above (`renpy.play` included);
 - a channel no script registers with literal arguments, and the movie
   channel, which plays video;
-- `voice sustain`, a voice just before a menu, and a missing file (its
-  cue is dropped, voice or not);
+- `voice sustain`, a voice just before a menu (but for a menu whose
+  decision the CLI withdraws and whose caption it lays out as a line,
+  which plays it: "Menus"), and a missing file (its cue is dropped,
+  voice or not);
 - a cue after the last item;
 - a fade or volume given by an expression (ignored, the rest kept), and
   a volume outside 0-1 (clamped).
@@ -2809,9 +2826,9 @@ What is read, per language:
   translated prompt of 200 characters or more, a label of 120 or more, a
   title over 200 or a version over 40 is skipped with a warning, except
   the prompt of a caption over 199 characters (or a say menuitem's),
-  whose translation is cut as the prompt is, the line before the menu,
-  where there is one, having it whole (item 9o3d); an empty `new` is no
-  translation.
+  whose translation is cut as the prompt is, its text tags whole (item
+  9o3f), the line before the menu, where there is one, having it whole
+  (item 9o3d); an empty `new` is no translation.
 - **Speakers' names.** A `define x = Character(...)` (or
   `DynamicCharacter(...)`) gives the speaker's display name from its
   first positional argument or `name=`, a string literal, plain or

@@ -7820,7 +7820,46 @@ truthful: an unchecked box means nothing was accepted.
       tag; `withdrawn_candidates` runs four times per extraction ->
       item 9o3f. Orchestrator: converter/ 1679 passed,
       test_validate_content.py and test_translations.py 587 passed.)
-- [ ] A withdrawn caption line is a full say line (item 9o3f).
+- [x] A withdrawn caption line is a full say line (item 9o3f).
+      (Causes: a lead line after a join goes down the dialogue path
+      (`say_picture` for attributes, `cues.attach` for the voice), the
+      held caption line down neither, so `CueWalker.menu_open` reported
+      the voice and dropped it; a plain `[:199]` could split `{color=`
+      or leave `{b}` open; `withdrawn_candidates` ran four times. Fix:
+      timeline.py's `media_record` (split from `emit_media`) lets
+      `caption_line` build a picture line from the say menuitem's
+      attributes without changing the walk's picture state;
+      audio_cues.py's `menu_open` gives the waiting voice to the held
+      line and returns its report, which cli.py's
+      `lay_out_withdrawn_captions` removes when it lays the line out;
+      `ship_caption_pictures` ships those pictures in a second asset
+      pass on the first pass's media, a picture that cannot ship
+      leaving a text line; text_tags.py's `cut` never cuts inside a
+      tag, bracket or unended `{`/`[` and closes tags the text closes
+      later, used for the prompt and its translations; `main` computes
+      `withdrawn_candidates` once after the asset pass and passes it
+      on. Choices: the voice goes to plain captions too (the lead line
+      takes it for both); only the voice moves; the report removed
+      when the line is laid out, so a kept decision's report is
+      unchanged; a second asset pass rather than shipping every held
+      picture; temporary attributes as the lead line has them; the cut
+      closes tags rather than cutting before them. Behaviour of part 3
+      confirmed unchanged by the suite, a byte-identical extract of
+      fixtures/renpy_demo and the earlier test_prompt_lines tests.
+      Tests: 18 new in test_prompt_lines.py; 17 failed at 39402b0
+      (rechecked by the orchestrator in an archive of HEAD: 17 failed,
+      13 passed), the kept-menu voice guard passing; no existing test
+      changed. Corpus, parse only: 498 say-menuitem menus, none with
+      image attributes; no captioned menu with a voice before it; 2
+      captions over 199 characters, none with a tag at the cut; so no
+      walk. Leads: a say menuitem's attributes do not reach the routes
+      after the menu, which Ren'Py keeps; route labels and converter
+      words are cut with no care for tags; a withdrawn menu's cues
+      before it are copied to each route's first item, so a sound
+      plays once per route read in a row -> item 9o3g. Orchestrator:
+      converter/ 1697 passed, test_validate_content.py and
+      test_translations.py 587 passed.)
+- [ ] Attributes after a menu, tag-safe cuts, one cue per withdrawn menu (item 9o3g).
 - [ ] Menus kept linear by a rejoin (item 9o4).
 - [ ] More `if` chains become decisions (item 9p).
 - [ ] Variables shown in text (item 9q).

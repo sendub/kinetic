@@ -438,10 +438,14 @@ something more of an author.
 - A menu the converter withdraws after the walk (a picture in it
   cannot ship), so that its choices' lines are read in a row, keeps its
   caption, which was gone: it is a line before them, its speaker's for
-  a say menuitem, translated. A caption over 199 characters, cut for
-  its decision's prompt, now has that prompt translated, cut the same,
-  where it had none (docs/extracting.md, "The walk follows labels" and
-  "Translations").
+  a say menuitem, translated, with the voice of a `voice` statement
+  just before the menu (no longer reported as not converted) and a say
+  menuitem's image attributes changing the picture, as the same line
+  outside a menu. A caption over 199 characters, cut for its decision's
+  prompt, now has that prompt translated, cut the same, where it had
+  none, and the cut keeps its text tags whole, so the prompt no longer
+  ends inside a tag or leaves `{b}` open (docs/extracting.md, "The walk
+  follows labels" and "Translations").
 - **Upgrading:** a folder you keep as converted needs nothing; its
   player reads `follows`, `frameSeconds`, `holdLastFrame` and
   `lastFrame` once upgraded. Converting a Ren'Py game again with this release gains its

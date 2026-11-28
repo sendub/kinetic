@@ -1419,40 +1419,84 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         return Event("dialogue", event.source, text=record.lead_text,
                      phrase=record.lead_phrase)
 
-    def caption_line(record: Any) -> ItemRecord | None:
+    def caption_line(parsed: FileParse, record: Any
+                     ) -> tuple[ItemRecord, list[Path]] | None:
         """The line a menu's caption (or say menuitem, its speaker's)
         would be where none is laid out for it, as the line menu_lead
         gives one straight after a join, kept off the items: the CLI
         lays it out before the first route when it withdraws the
         decision, whose routes are then read in a row and the caption,
         which Ren'Py shows, would be gone (docs/plan.md Phase 60 item
-        9o3e). Its id is the CLI's to give; it takes no cue (one before
-        the menu stays where it went) and no picture change. None for a
-        chain, a menu with no caption or one whose line is laid out."""
-        nonlocal last_line
+        9o3e). Built at the menu's `menu-open`, after the lead-in's
+        visual is settled, as that lead line is said: a say menuitem's
+        image attributes change the picture on screen there as the say
+        path's do (say_picture; item 9o3f), the line then that picture's
+        item, with the files it adds to the display-size probe; the
+        walk's own picture stays as it was, as the menu keeps it for its
+        routes. The voice before the menu is the CLI's to give it
+        (CueWalker.menu_open), other cues stay where they went. Its id
+        is the CLI's to give. None for a chain, a menu with no caption
+        or one whose line is laid out."""
+        nonlocal last_line, pending
         if record.condition is not None or record.caption is None \
                 or record.lead_used:
             return None
         source = record.caption_source or record.source
-        held = ItemRecord(item={"id": "", "type": "text"}, source=source,
-                          asset=None, text_source=say_key(source))
-        was = last_line
-        apply_line(held.item, held, record.caption_speaker,
-                   record.caption, record.caption_named)
+        was, picture, note = last_line, None, None
+        if record.caption_attributes or record.caption_temporary:
+            before = pending
+            _back, note = say_picture(parsed, Event(
+                "dialogue", source, text=record.caption,
+                speaker=record.caption_speaker,
+                speaker_named=record.caption_named,
+                attributes=record.caption_attributes,
+                temporary=record.caption_temporary))
+            if pending is not before:
+                picture = pending
+            pending = before
+        probe: list[Path] = []
+        if picture is not None:
+            held = media_record(picture, "", record.caption_speaker,
+                                record.caption, say_key(source),
+                                record.caption_named, probe)
+        else:
+            held = ItemRecord(item={"id": "", "type": "text"},
+                              source=source, asset=None,
+                              text_source=say_key(source))
+            apply_line(held.item, held, record.caption_speaker,
+                       record.caption, record.caption_named)
         last_line = was
+        if stale is not None:
+            held.notes.append(f"{KEPT}: visual {stale[0]!r} at {stale[1]} "
+                              f"{stale[3]}")
+        if note is not None:
+            held.notes.append(note)
         if record.caption_strings:
             held.string_sources.add(source)
-        return held
+        return held, probe
 
     def emit_media(pend: _Pending, speaker: str | None,
                    text: str | None,
                    line_source: str | None = None,
-                   named: bool = False) -> ItemRecord:
+                   named: bool = False) -> dict[str, Any]:
         nonlocal on_screen
         on_screen = pend
         item_id = result._next_id(_slug(pend.name or pend.asset_rel,
                                         "scene" if pend.kind == "image"
                                         else "movie", lead=True))
+        record = media_record(pend, item_id, speaker, text, line_source,
+                              named, result.source_images)
+        cues.attach(record)
+        result.items.append(record)
+        check_limit()
+        return record.item
+
+    def media_record(pend: _Pending, item_id: str, speaker: str | None,
+                     text: str | None, line_source: str | None,
+                     named: bool, probe: list[Path]) -> ItemRecord:
+        """The item a visual makes with the line said over it, not yet
+        laid out: the image files of the display-size probe go to
+        ``probe``."""
         item: dict[str, Any] = {"id": item_id, "type": pend.kind}
         record = ItemRecord(item=item, source=pend.source,
                             asset=pend.asset_rel, asset_abs=pend.asset_abs,
@@ -1476,7 +1520,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             # as an image item's one file does (a repeat is counted once).
             if pend.frames and pend.frames[0][1] is not None \
                     and pend.frames[0][1].exists() and pend.origin is None:
-                result.source_images.append(pend.frames[0][1])
+                probe.append(pend.frames[0][1])
         elif pend.from_archive:
             # Provenance for assets resolved out of an .rpa archive
             # (kinetic_extract.rpa.AssetArchives): the ledger asset reads
@@ -1491,7 +1535,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 record.notes.append(
                     f"source asset {pend.asset_rel!r} not found yet")
             elif pend.kind == "image" and pend.origin is None:
-                result.source_images.append(pend.asset_abs)
+                probe.append(pend.asset_abs)
         else:
             record.notes.append("no source asset resolved")
         if pend.kind == "video":
@@ -1500,10 +1544,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         apply_line(item, record, speaker, text, named)
         if pend.transition is not None:
             item["transition"] = dict(pend.transition)
-        cues.attach(record)
-        result.items.append(record)
-        check_limit()
-        return item
+        return record
 
     def speaker_var(speaker: str) -> str:
         """The Character variable a say statement's speaker names: itself,
@@ -1753,8 +1794,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             cand["arms"] = kept
             cand["follows"] = ms.get("follows")
             cand["dropped"] = bool(dropped)
-        if "caption_line" in ms:
-            cand["caption_line"] = ms["caption_line"]
+        for key in ("caption_line", "caption_probe", "caption_voice"):
+            if key in ms:
+                cand[key] = ms[key]
         result.branch_candidates.append(cand)
         ms["cand"] = cand
         region_ends.add(len(result.items) - 1)
@@ -2195,10 +2237,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 }
                 resolve_awaiting(state)
                 follows_menu(state)
-                caption = caption_line(state["record"])
+                caption = caption_line(parsed, state["record"])
+                voice = cues.menu_open(caption[0] if caption is not None
+                                       else None)
                 if caption is not None:
-                    state["caption_line"] = caption
-                cues.menu_open()
+                    state["caption_line"], state["caption_probe"] = caption
+                    if voice is not None:
+                        state["caption_voice"] = voice
                 menu_stack.append(state)
             elif event.kind == "choice-open":
                 if menu_stack:

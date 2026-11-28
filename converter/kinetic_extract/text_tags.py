@@ -219,6 +219,79 @@ def parse(text: str) -> Parsed:
     return Parsed(tuple(runs), tuple(problems))
 
 
+def cut(text: str, limit: int) -> str:
+    """`text` cut to at most `limit` code points with its tags whole, as
+    the converter cuts a menu's caption for its decision's prompt
+    (docs/plan.md Phase 60 item 9o3f); `text` itself when it fits.
+
+    The cut never falls inside a tag (`{b}`, `{color=#fff}`), a literal
+    `{{` or `[[`, a Ren'Py interpolation (`[name]`) or a `{` or `[` that
+    never ends, which all count from their opening character to their
+    end. Each tag opened before the cut whose closer the text has after
+    it is closed there with that closer as written, the latest opened
+    first, inside the limit, so the cut text leaves no tag open that the
+    whole one closes: the cut moves back until the closers fit. A tag
+    opened right at the cut, with nothing of its text kept, is cut with
+    the rest. A text whose tags need no closing is cut where it would be
+    with no tags, at `limit`, unless that falls inside one."""
+    if len(text) <= limit:
+        return text
+    spans: list[tuple[int, int]] = []  # [start, end): no cut inside
+    # (opener start, opener end, closer as written, closer start)
+    pairs: list[tuple[int, int, str, int]] = []
+    stack: list[tuple[str, int, int]] = []  # (name, start, end) still open
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch in "{[" and text.startswith(ch * 2, i):
+            spans.append((i, i + 2))
+            i += 2
+            continue
+        if ch == "[":
+            end = text.find("]", i + 1)
+            end = n - 1 if end < 0 else end
+            spans.append((i, end + 1))
+            i = end + 1
+            continue
+        if ch != "{":
+            i += 1
+            continue
+        end = text.find("}", i + 1)
+        if end < 0:
+            spans.append((i, n))
+            break
+        spans.append((i, end + 1))
+        content = text[i + 1:end]
+        if not content.startswith("#"):
+            closer = content.startswith("/")
+            name = (content[1:] if closer else content).split("=", 1)[0]
+            if not closer:
+                stack.append((name, i, end + 1))
+            else:
+                at = next((k for k in range(len(stack) - 1, -1, -1)
+                           if stack[k][0] == name), None)
+                if at is not None:
+                    _name, start, stop = stack.pop(at)
+                    pairs.append((start, stop, text[i:end + 1], i))
+        i = end + 1
+    p = limit
+    while p > 0:
+        inside = next((s for s, e in spans if s < p < e), None)
+        if inside is not None:
+            p = inside
+            continue
+        still = sorted((start, stop, closer) for start, stop, closer, at
+                       in pairs if start < p <= at)
+        if still and still[-1][1] == p:
+            p = still[-1][0]
+            continue
+        closing = "".join(closer for _s, _e, closer in reversed(still))
+        if p + len(closing) <= limit:
+            return text[:p] + closing
+        p -= 1
+    return ""
+
+
 def plain_text(text: str) -> str:
     """`text` as shown: tags read, styles dropped, `{p}` a newline."""
     return parse(text).plain

@@ -654,14 +654,27 @@ class CueWalker:
 
     # --- menus ---------------------------------------------------------------
 
-    def menu_open(self) -> None:
-        """A detected menu starts: the waiting cues lead every route."""
+    def menu_open(self, caption: ItemRecord | None = None
+                  ) -> Report | None:
+        """A detected menu starts: the waiting cues lead every route. A
+        voice waiting reaches none (reported). ``caption``: the line the
+        menu's caption would be, which the timeline keeps off the items
+        for the CLI to lay out where it withdraws the decision
+        (docs/plan.md Phase 60 items 9o3e, 9o3f). The voice is that
+        line's, as it is a lead line's said before the menu, and the
+        report is returned, for the CLI to take back when it lays the
+        line out."""
+        report = None
         if self._voice is not None:
-            self._report_voice(VOICE_MENU)
+            if caption is not None and "text" in caption.item:
+                caption.audio = merge_audio(caption.audio,
+                                            {"voice": self._voice[0]})
+            report = self._report_voice(VOICE_MENU)
         self._outer.append((self._lead, self._route_states))
         self._lead = (self._group, dict(self._ambience))
         self._route_states = []
         self._group = _Group()
+        return report
 
     def route_start(self) -> None:
         if self._lead is not None:
@@ -770,14 +783,16 @@ class CueWalker:
 
     @staticmethod
     def _report(parsed: FileParse, source: str, statement: str,
-                reason: str) -> None:
-        parsed.reports.append(Report(source, statement, reason))
+                reason: str) -> Report:
+        report = Report(source, statement, reason)
+        parsed.reports.append(report)
+        return report
 
-    def _report_voice(self, reason: str) -> None:
+    def _report_voice(self, reason: str) -> Report:
         assert self._voice is not None
         _track, parsed, source, statement = self._voice
-        self._report(parsed, source, statement, reason)
         self._voice = None
+        return self._report(parsed, source, statement, reason)
 
 
 def _split_spec(value: str) -> tuple[str, float, float | None, bool,

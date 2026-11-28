@@ -24,6 +24,17 @@ choice follows, a conditional choice's label, a chain's words) are
 English in a language its catalogue lacks: the ledger's `converterWords`
 and `kinetic report` name each place, per language and kind.
 
+The caption laid out for a withdrawn menu is a full say line (item
+9o3f): the `voice` statement before the menu plays with it, as with the
+line straight after a join, so it is no longer reported "voice before a
+menu: not converted" (a decision kept, whose caption is only its prompt,
+still reports it); and a say menuitem's image attributes change the
+picture there as the same say statement outside a menu would, its line
+that picture's item, read on into the first route. A caption cut at 199
+characters for the prompt is cut with its tags whole (text_tags.cut):
+never inside a tag or a `[var]`, a tag open at the cut closed there, and
+its German prompt the same.
+
 Each case is a synthetic project with a language file that translates
 every line, name and choice (test_menu_prompts.translated), extracted end
 to end: `kinetic validate --strict` prints nothing, `kinetic check
@@ -34,6 +45,7 @@ to end: `kinetic validate --strict` prints nothing, `kinetic check
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from contextlib import redirect_stdout
 from io import StringIO
@@ -41,11 +53,14 @@ from pathlib import Path
 
 import pytest
 
-from kinetic_extract import conditions
+import test_menu_prompts
+from kinetic_extract import conditions, text_tags, translations
 from kinetic_extract.cli import main as cli_main
 
 from test_cues_after_nested_menus import withdrawals
-from test_jump_menus import LEAD, check_folder, run_kinetic, shape, texts
+from test_jump_menus import (LEAD, check_folder, ogg, run_kinetic, shape,
+                             texts)
+from test_say_forms import assets, picture
 from test_menu_prompts import (CHOOSE, DE, END, FOLLOWING, FOLLOWS, LONG,
                                MENU, NEXT, PROMPT, check, extract, ident,
                                lang, line_text, prompts)
@@ -341,3 +356,185 @@ def test_the_converters_words_in_german_are_not_named(tmp_path: Path
     assert "Converter words: default prompts 4" in proc.stdout
     assert ("Converter words in English (the catalogue lacks the "
             "language): none") in proc.stdout
+
+
+# --- 5. a withdrawn caption line is a full say line ----------------------------
+
+VOICED = '    voice "eve.ogg"\n'
+VOICE_MENU = "voice before a menu: not converted"
+# Eve's picture on screen, then a `voice` statement and a menu whose say
+# menuitem changes her picture (image attributes, as `show eve happy`).
+SEEN = ('define e = Character("Eve", image="eve")\n' + LEAD
+        + '    show eve calm\n    e "Calm."\n' + VOICED)
+ATTRS_MENU = MENU.replace("menu:\n", 'menu:\n        e happy "Which one?"\n')
+
+
+def voiced(tmp_path: Path, menu: str) -> tuple[Path, dict, dict]:
+    """Extract SEEN, then ``menu``, then END, with the say menuitem's
+    German dialogue block, which holds the `voice` statement too (as
+    test_menu_prompts.say_menu_extract)."""
+    game = tmp_path / "proj" / "game"
+    picture(game, "eve calm", (10, 20, 30))
+    picture(game, "eve happy", (200, 20, 30))
+    ogg(game / "eve.ogg", 440)
+    script = SEEN + menu + END
+    (group,) = [g for g in translations.source_groups(
+        [("game/script.rpy", script)])
+        if g.codes[-1].endswith(" nointeract")]
+    assert group.codes == ['voice "eve.ogg"',
+                           'e happy "Which one?" nointeract']
+    own = (f"translate de {group.identifier}:\n"
+           '    voice "eve.ogg"\n    e happy "Welches?" nointeract\n\n')
+    return extract(tmp_path, script, own=own)
+
+
+def voice_reports(ledger: dict) -> list[str]:
+    return [r["source"] for r in ledger["report"]
+            if r["reason"] == VOICE_MENU]
+
+
+def test_a_withdrawn_say_menuitem_line_takes_its_voice_and_picture(
+        tmp_path: Path) -> None:
+    """The asset pass drops a picture in the second route: the caption
+    line before the first route is Eve's, her changed picture's item, with
+    the voice before the menu, which is not reported; the first route's
+    line is read on over that picture, as in Ren'Py, whose attributes
+    stay. The second route's picture was the one it shows before."""
+    broken(tmp_path)
+    out, manifest, ledger = voiced(tmp_path, broken_before(
+        ATTRS_MENU, '            "You drink coffee."\n'))
+    assert texts(manifest) == ["Lead.", "Calm.", "Which one?",
+                               "You drink tea.", "You drink coffee.",
+                               "After.", LONG]
+    assert manifest.get("branches", []) == []
+    line = manifest["items"][2]
+    assert line["type"] == "image" and line["speaker"] == "Eve"
+    assert line["id"] == manifest["items"][1]["id"] + "-caption"
+    assert assets(manifest, ledger)[:4] == ["bg", "eve calm", "eve happy",
+                                            "eve happy"]
+    assert set(line["audio"]) == {"voice"}
+    assert list(manifest["audio"]["tracks"]) == [line["audio"]["voice"]]
+    assert voice_reports(ledger) == []
+    notes = ledger["items"][line["id"]]["notes"]
+    assert any("from the image attributes" in n for n in notes)
+    assert f"voice at game/script.rpy:{SEEN.count(chr(10))} plays with it" \
+        in notes
+    assert line_text(out, manifest, "de", "Which one?") == "Welches?"
+    check(tmp_path, out, manifest)
+
+
+def test_a_kept_say_menuitem_menu_still_reports_its_voice(tmp_path: Path
+                                                          ) -> None:
+    """Guard: the decision is kept, its say menuitem only its prompt,
+    with no line to play the voice: reported, as before; no picture
+    change and no audio anywhere."""
+    out, manifest, ledger = voiced(tmp_path, ATTRS_MENU)
+    assert texts(manifest) == ["Lead.", "Calm.", "You drink tea.",
+                               "You drink coffee.", "After.", LONG]
+    assert manifest["branches"][0]["prompt"] == "Which one?"
+    assert voice_reports(ledger) == [f"game/script.rpy:{SEEN.count(chr(10))}"]
+    assert "eve happy" not in assets(manifest, ledger)
+    assert "audio" not in manifest
+    assert caption_notes(ledger) == []
+    check(tmp_path, out, manifest)
+
+
+# --- 6. a caption cut with its tags whole --------------------------------------
+
+HEAD = "Which one of these two drinks, " + "after a long, long day, " * 6
+assert len(HEAD) == 175
+TAGGED = {
+    # An honoured tag open across the cut: a plain cut leaves it open.
+    "open": HEAD + "{b}will you have, after all this time, at last?{/b}",
+    # A tag the cut would split: a plain cut leaves a `{` that never ends.
+    "split": HEAD + "and so, at last, {color=#ff8000}which{/color} now?",
+}
+
+
+def lower_tags(text: str) -> str:
+    """``text`` with its tags in lower case, as written: the German
+    file's capitals would make them unknown tags."""
+    return re.sub(r"\{[^{}]*\}", lambda m: m[0].lower(), text)
+
+
+@pytest.mark.parametrize(("shape_", "kind"), [
+    (s, k) for s in sorted(TAGGED) for k in ("caption", "say")])
+def test_a_caption_is_cut_with_its_tags_whole(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shape_: str,
+        kind: str) -> None:
+    """The prompt and the German prompt end on no tag cut through and
+    leave none open, within the limit; neither `kinetic report` nor the
+    validator, `--strict`, has a text tag problem for either."""
+    caption = TAGGED[shape_]
+    plain = text_tags.parse(caption[:PROMPT_MAX]).problems
+    assert [p.kind for p in plain] == [
+        "unclosed" if shape_ == "open" else "unterminated"]
+    german = lower_tags(caption.upper())
+    real = test_menu_prompts.translated
+    monkeypatch.setattr(test_menu_prompts, "translated",
+                        lambda *a, **k: lower_tags(real(*a, **k)))
+    menu = captioned(caption) if kind == "caption" else say_menu(caption)
+    out, manifest, _ledger = extract(
+        tmp_path, WHO + LEAD + menu + END,
+        own=say_own(caption, german) if kind == "say" else "")
+    prompt = manifest["branches"][0]["prompt"]
+    (de,) = prompts(out, manifest, "de")
+    for cut, whole in ((prompt, caption), (de, german)):
+        assert len(cut) <= PROMPT_MAX
+        assert text_tags.parse(cut).problems == ()
+        assert text_tags.plain_text(whole).startswith(
+            text_tags.plain_text(cut))
+    if shape_ == "open":
+        assert prompt.endswith("{/b}") and len(prompt) == PROMPT_MAX
+    else:
+        assert prompt == caption[:caption.index("{color")]
+    assert de == text_tags.cut(german, PROMPT_MAX)
+    report = json.loads(run_kinetic("report", str(out), "--json").stdout)
+    assert report["textTags"] == []
+    check(tmp_path, out, manifest)
+
+
+@pytest.mark.parametrize(("text", "cut"), [
+    ("abcdefghijkl", "abcdefghij"),
+    ("ab{b}cdefgh{/b}ij", "ab{b}c{/b}"),
+    ("ab{i}c{b}defghij{/b}{/i}", "ab{i}c{/i}"),
+    ("abcdefgh{b}ij{/b}", "abcdefgh"),
+    ("abcdef{color=#fff}gh{/color}", "abcdef"),
+    ("abcdefg[name]hij", "abcdefg"),
+    ("abc[name]defghij", "abc[name]d"),
+    ("abcdefghi{{jk", "abcdefghi"),
+    ("abcd{w}efghijk", "abcd{w}efg"),
+    ("abcdefg{#note}h", "abcdefg"),
+    ("short{b}", "short{b}"),
+])
+def test_the_cut_keeps_tags_whole(text: str, cut: str) -> None:
+    """text_tags.cut at 10: a tagless text where a plain cut is, a tag
+    open at the cut closed, the cut moved back off a tag, an
+    interpolation, a `{{` or a tag opened with nothing of its text; a
+    tag the text never closes ({w}) is kept as written; a text that fits
+    is itself."""
+    assert text_tags.cut(text, 10) == cut
+
+
+def test_a_caption_picture_that_cannot_ship_leaves_a_text_line(
+        tmp_path: Path) -> None:
+    """The picture the attributes name is no image: shipped after the
+    asset pass, it is dropped, and the caption line stays a text line,
+    Eve's, with its voice, over the picture before it."""
+    broken(tmp_path)
+    game = tmp_path / "proj" / "game"
+    out, manifest, ledger = voiced(tmp_path, broken_before(
+        ATTRS_MENU, '            "You drink coffee."\n'))
+    (game / "images" / "eve happy.png").write_bytes(b"\x00" * 64)
+    shutil.rmtree(out)
+    with redirect_stdout(StringIO()):
+        assert cli_main([str(game.parent), str(out)]) == 0
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    ledger = json.loads((out / "build-ledger.json").read_text("utf-8"))
+    line = manifest["items"][2]
+    assert line["text"] == "Which one?" and line["type"] == "text"
+    assert line["speaker"] == "Eve" and set(line["audio"]) == {"voice"}
+    assert assets(manifest, ledger)[:4] == ["bg", "eve calm", "eve calm",
+                                            "eve calm"]
+    assert "a text line" in ledger["items"][line["id"]]["notes"][-1]
+    check_folder(tmp_path, out, manifest)

@@ -52,7 +52,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import conditions
+from . import conditions, text_tags
 from .language_file import base_hash, canonical_tag
 from .parser import (LABEL_MAX, PROMPT_MAX, creator_statement_names,
                      say_key, script_lines, walked_scripts)
@@ -1172,8 +1172,10 @@ def language_files(manifest: dict[str, Any], records: list[Any],
                 if new is not None and cut_prompt(record):
                     # The English cut at the limit, the line before the
                     # menu, where there is one, whole (item 9o3d): the
-                    # translation is cut as the prompt is.
-                    new, made_from = new[:PROMPT_MAX], made_from[:PROMPT_MAX]
+                    # translation is cut as the prompt is, its tags whole
+                    # (item 9o3f).
+                    new, made_from = (text_tags.cut(new, PROMPT_MAX),
+                                      text_tags.cut(made_from, PROMPT_MAX))
                 if new is not None and len(new) > PROMPT_MAX:
                     s.over_limit += 1
                     warnings.append(
@@ -1189,8 +1191,8 @@ def language_files(manifest: dict[str, Any], records: list[Any],
                 # prompt is (item 9o3d).
                 new = lookup(record.caption, None, "prompt")
                 if new is not None:
-                    entry["prompt"] = _entry(new[:PROMPT_MAX],
-                                             branch["prompt"])
+                    entry["prompt"] = _entry(
+                        text_tags.cut(new, PROMPT_MAX), branch["prompt"])
             else:
                 new = lookup(branch["prompt"], PROMPT_MAX, "prompt")
                 if new is not None:
