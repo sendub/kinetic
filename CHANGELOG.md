@@ -544,7 +544,16 @@ something more of an author.
   last one. A field the converter does not know stays as written, and
   `kinetic report` lists each (Interpolations kept as written), with
   why; `kinetic extract --values FILE` gives values for them
-  (docs/extracting.md, "Variables in text").
+  (docs/extracting.md, "Variables in text"). The converter also works
+  out values the game's own Python sets: a function of an `init python`
+  block called from a `$` line (`$ ask_name()`, setting a `global`) or
+  returning a value, a dict changed by literal keys (`$ names["mc"] =
+  "Ann"`, where before its first value showed throughout), an object's
+  attributes its class's `__init__` sets (`define c = Person("Ann")`,
+  `[c.name]`), and what an `if` the walk does not convert sets, as
+  Ren'Py runs it for a reader of a new game (`if _in_replay:` never);
+  lines a label nobody reaches (an `after_load`) falls into change
+  nothing.
 - `kinetic extract` walks a game whose menus and chains nest deeply (a
   hub game's) about twice as fast, with the same output, and probes
   each video's length once however many items show it.

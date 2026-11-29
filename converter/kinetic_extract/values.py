@@ -28,14 +28,23 @@ reach it:
   an `input` bound to the variable on a screen keeps its value, which
   Enter keeps too;
 - `_("text")` is the text, `__("text")` the text translated in each
-  language.
+  language;
+- (item 9q2) a store function the converter can run (Functions) runs
+  where the story calls it, and what it sets is known when every mention
+  of it is such a call; a dict or list changed by a key worked out has
+  that value; an object a class makes (`define c = Person("Ann")`) has
+  the attributes its `__init__` gives it when nothing else writes them
+  (Objects); an `if` chain the walk does not convert is read as the
+  Python it runs (parser._chain_code), an arm holding a jump, a menu or
+  a loop leaving what it sets unknown; Ren'Py's own `_in_replay` and
+  `main_menu` are as for a reader of a new game (RENPY_NEW_GAME).
 
 A value is a plain literal (text, a number, True, False or None, or a
 list, tuple or dict of them), a CharacterValue, a Typed (what the reader
-types) or a Translated text. Anything else (a function's result, an
-object's attribute, a loop, a screen action, a value set somewhere the
-flow does not run) is an interpolation.Unknown with the reason, which
-the build ledger and `kinetic report` give.
+types) or a Translated text. Anything else (a function the converter
+does not run, a loop, a screen action, a value set somewhere the flow
+does not run) is an interpolation.Unknown with the reason, which the
+build ledger and `kinetic report` give.
 """
 
 from __future__ import annotations
@@ -43,6 +52,7 @@ from __future__ import annotations
 import ast
 import heapq
 import re
+import warnings
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -57,6 +67,14 @@ NOT_REACHED = "is unknown here: the walk does not reach this point from " \
               "label start"
 UNSET = "is not set yet on a way the story reaches this point"
 OBJECT = "is an attribute of an object the converter does not read"
+SKIPPED = ("is set in a block the walk does not read (a jump, a menu or a "
+           "loop in an if the walk does not convert)")
+# parser._chain_code's mark of a statement it does not read.
+CHAIN_SKIP = "__kinetic_skip__"
+# Ren'Py's own variables as they are for a reader playing a new game (not
+# a replay from a gallery, not at the main menu), when the script never
+# sets them (item 9q2): `if _in_replay:` blocks never run.
+RENPY_NEW_GAME: dict[str, Any] = {"_in_replay": None, "main_menu": False}
 # Ren'Py's labels that run before label start, whose lines may set what
 # the story shows though the walk never reads them.
 BEFORE_START = frozenset({"splashscreen", "before_main_menu", "main_menu"})
@@ -354,6 +372,10 @@ def _call(node: ast.Call, get: Get) -> Any:
     func = dotted(node.func) if isinstance(node.func, (ast.Name,
                                                         ast.Attribute)) \
         else None
+    functions = getattr(get, "functions", None)
+    if functions is not None and func is not None and functions.pure(func):
+        # The game's own function that sets nothing: what it returns.
+        return _known(functions.value(func, node, get))
     if func in ("renpy.input", "renpy.exports.input"):
         default: ast.AST | None = None
         if len(node.args) > 1:
@@ -390,6 +412,8 @@ def _call(node: ast.Call, get: Get) -> Any:
         return CharacterValue(f"[{value}]" if dynamic else value)
     if isinstance(node.func, ast.Attribute):
         method = node.func.attr
+        if func is not None and func.split(".", 1)[0] == "renpy":
+            raise _Stop(Unknown(f"is set from a call to {func}"))
         holder = _known(_eval(node.func.value, get))
         if isinstance(holder, str) and method in _TEXT_METHODS:
             args = [_known(_eval(a, get)) for a in node.args]
@@ -415,22 +439,60 @@ def _call(node: ast.Call, get: Get) -> Any:
     raise _Stop(Unknown(f"is set from a call to {func or 'a function'}"))
 
 
-def run_code(tree: ast.Module, env: dict[str, Any], get: Get
-             ) -> dict[str, Any]:
+def run_code(tree: ast.Module, env: dict[str, Any], get: Get,
+             functions: "Functions | None" = None) -> dict[str, Any]:
     """``env`` (the tracked names' values) after the code ``tree`` runs;
     ``get`` reads a name outside it. Assignments and `if` statements run
     (an `if` the values cannot decide runs both ways, their values met),
     and `try` statements (a handler from the values before or after the
-    body, met); any other statement makes what it sets unknown."""
+    body, met); a call of one of ``functions`` runs its body (item 9q2);
+    any other statement makes what it sets unknown."""
     out = dict(env)
-    _run(tree.body, out, get)
+    _run(tree.body, out, get, functions)
     return out
 
 
-def _run(body: list[ast.stmt], env: dict[str, Any], get: Get) -> None:
+class _Reader:
+    """A name reader that also carries the game's functions, which a
+    field or a value may call (item 9q2)."""
+
+    def __init__(self, get: Get, functions: "Functions | None",
+                 depth: int = 0) -> None:
+        self.get, self.functions, self.depth = get, functions, depth
+
+    def __call__(self, name: str) -> Any:
+        return self.get(name)
+
+
+def _set_item(container: Any, key: Any, value: Any) -> Any:
+    """A copy of ``container`` with its part ``key`` set to ``value``,
+    an Unknown when either is not known (a dict by a key, a list by an
+    index it has)."""
+    if isinstance(container, Unknown):
+        return container
+    if isinstance(key, Unknown) or isinstance(value, Unknown):
+        return Unknown("is changed by a key or to a value the converter "
+                       "does not know")
+    try:
+        hash(key)
+    except TypeError:
+        return Unknown("is changed by a key the converter cannot read")
+    if isinstance(container, dict):
+        return {**container, key: value}
+    if isinstance(container, list) and type(key) is int \
+            and -len(container) <= key < len(container):
+        out = list(container)
+        out[key] = value
+        return out
+    return Unknown("is changed in a part the converter cannot read")
+
+
+def _run(body: list[ast.stmt], env: dict[str, Any], get: Get,
+         functions: "Functions | None" = None, depth: int = 0) -> None:
     def read(name: str) -> Any:
         return env[name] if name in env else get(name)
 
+    reader = _Reader(read, functions, depth)
     for stmt in body:
         if isinstance(stmt, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
             value_node = stmt.value
@@ -443,7 +505,14 @@ def _run(body: list[ast.stmt], env: dict[str, Any], get: Get) -> None:
                 ast.copy_location(value_node, stmt)
                 # The target read as a value.
                 value_node.left = _load(stmt.target)
-            value = evaluate(value_node, read)
+            called = functions.called(value_node) if functions is not None \
+                and isinstance(stmt, ast.Assign) else None
+            if called is not None:
+                value, after = functions.run(called, value_node, env, get,
+                                             depth)
+                env.update(after)
+            else:
+                value = evaluate(value_node, reader)
             for target in targets:
                 name = dotted(target) if isinstance(
                     target, (ast.Name, ast.Attribute)) else None
@@ -451,18 +520,27 @@ def _run(body: list[ast.stmt], env: dict[str, Any], get: Get) -> None:
                     if name in env:
                         env[name] = value
                     continue
+                holder = dotted(target.value) if isinstance(
+                    target, ast.Subscript) and isinstance(
+                    target.value, (ast.Name, ast.Attribute)) else None
+                if holder is not None and holder in env:
+                    # A part of a dict or list by a key worked out.
+                    env[holder] = _set_item(
+                        env[holder], evaluate(target.slice, reader), value)
+                    continue
                 for other in names_set(target):
                     if other in env:
                         env[other] = Unknown(
                             "is set by code the converter cannot read")
         elif isinstance(stmt, ast.If):
-            test = evaluate(stmt.test, read)
+            test = evaluate(stmt.test, reader)
             if not isinstance(test, Unknown):
-                _run(stmt.body if test else stmt.orelse, env, get)
+                _arm(stmt.body if test else stmt.orelse, env, get,
+                     functions, depth)
                 continue
             yes, no = dict(env), dict(env)
-            _run(stmt.body, yes, get)
-            _run(stmt.orelse, no, get)
+            _arm(stmt.body, yes, get, functions, depth)
+            _arm(stmt.orelse, no, get, functions, depth)
             for name in env:
                 env[name] = yes[name] if same(yes[name], no[name]) \
                     else _shown_alike(yes[name], no[name])
@@ -470,15 +548,15 @@ def _run(body: list[ast.stmt], env: dict[str, Any], get: Get) -> None:
             # The body may stop at any statement into a handler: a
             # handler starts from the values before or after it, met.
             before = dict(env)
-            _run(stmt.body, env, get)
+            _run(stmt.body, env, get, functions, depth)
             done = dict(env)
-            _run(stmt.orelse, done, get)
+            _run(stmt.orelse, done, get, functions, depth)
             ways = [done]
             for handler in stmt.handlers:
                 start = {name: before[name] if same(before[name], env[name])
                          else _shown_alike(before[name], env[name])
                          for name in env}
-                _run(handler.body, start, get)
+                _run(handler.body, start, get, functions, depth)
                 ways.append(start)
             for name in env:
                 met = ways[0][name]
@@ -486,10 +564,17 @@ def _run(body: list[ast.stmt], env: dict[str, Any], get: Get) -> None:
                     if not same(met, other[name]):
                         met = _shown_alike(met, other[name])
                 env[name] = met
-            _run(stmt.finalbody, env, get)
+            _run(stmt.finalbody, env, get, functions, depth)
         elif isinstance(stmt, (ast.Expr, ast.Pass, ast.Global,
                                ast.Nonlocal, ast.Import, ast.ImportFrom)):
-            if isinstance(stmt, ast.Expr):
+            called = functions.called(stmt.value) if functions is not None \
+                and isinstance(stmt, ast.Expr) else None
+            if called is not None:
+                # A call of the game's own function: its body run.
+                _value, after = functions.run(called, stmt.value, env, get,
+                                              depth)
+                env.update(after)
+            elif isinstance(stmt, ast.Expr):
                 # A method that changes a value in place.
                 for n in ast.walk(stmt):
                     if isinstance(n, ast.Call) and isinstance(
@@ -510,6 +595,46 @@ def _run(body: list[ast.stmt], env: dict[str, Any], get: Get) -> None:
                         "not run")
 
 
+def _skips(body: list[ast.stmt]) -> bool:
+    """Whether an `if` chain's arm (parser._chain_code) holds a statement
+    the converter does not read (parser.CHAIN_SKIP)."""
+    if not body:
+        return False
+    got = getattr(body[0], "_kinetic_skips", None)
+    if got is None:
+        got = any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                  and n.func.id == CHAIN_SKIP
+                  for stmt in body for n in ast.walk(stmt))
+        body[0]._kinetic_skips = got   # type: ignore[attr-defined]
+    return got
+
+
+def _arm(body: list[ast.stmt], env: dict[str, Any], get: Get,
+         functions: "Functions | None", depth: int) -> None:
+    """An `if` statement's arm run: one holding a statement the converter
+    does not read (a jump, a menu, a loop of a skipped `if` chain) may
+    set anything it sets, unknown after it."""
+    if not _skips(body):
+        _run(body, env, get, functions, depth)
+        return
+    changed: set[str] = set()
+    for stmt in body:
+        changed |= names_set(stmt)
+        for n in ast.walk(stmt):
+            # A method that changes a value in place.
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute):
+                holder = n.func.value
+                while isinstance(holder, ast.Subscript):
+                    holder = holder.value
+                name = dotted(holder) if isinstance(
+                    holder, (ast.Name, ast.Attribute)) else None
+                if name is not None:
+                    changed.add(name)
+    for name in changed:
+        if name in env:
+            env[name] = Unknown(SKIPPED)
+
+
 def _load(node: ast.AST) -> ast.AST:
     """A copy of a target ``node`` read as a value."""
     if isinstance(node, ast.Name):
@@ -523,12 +648,20 @@ def _load(node: ast.AST) -> ast.AST:
 
 def modelled_lines(tree: ast.Module) -> set[int]:
     """The line numbers of the statements run_code runs (assignments,
-    `if` and `try` statements, their blocks in turn): a variable set on
+    `if` and `try` statements, their blocks in turn, and a skipped `if`
+    chain's blocks it reads as setting what they set): a variable set on
     any other line is set where the converter does not follow."""
     out: set[int] = set()
 
     def visit(body: list[ast.stmt]) -> None:
         for stmt in body:
+            if isinstance(stmt, ast.While) and isinstance(
+                    stmt.test, ast.Call) and isinstance(
+                    stmt.test.func, ast.Name) \
+                    and stmt.test.func.id == CHAIN_SKIP:
+                out.add(stmt.lineno)
+                visit(stmt.body)
+                continue
             if isinstance(stmt, (ast.Assign, ast.AnnAssign, ast.AugAssign,
                                  ast.Expr, ast.Pass)):
                 out.update(range(stmt.lineno,
@@ -565,10 +698,438 @@ def parse_code(text: str) -> ast.Module | None:
         cut = min(indents) if indents else 0
         code = "\n".join(line[cut:] if line.strip() else ""
                          for line in lines)
-    try:
-        return ast.parse(code, mode="exec")
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
+    return _parse_quietly(code)
+
+
+# --------------------------------------------------------------------------
+# The game's own functions and classes (item 9q2)
+# --------------------------------------------------------------------------
+
+# How deep a function's call of another is followed: deeper, what it
+# sets is unknown.
+CALL_DEPTH_MAX = 6
+_FUNCTION = "is set by a function the converter does not follow"
+
+
+@dataclass
+class Function:
+    """A function of the store the converter runs where it is called: a
+    `def` at the top level of an `init python` block, with plain
+    parameters, whose body is assignments, `if` and `try` statements,
+    calls and `global` declarations, a `return` only at its end."""
+
+    name: str
+    params: list[str]
+    defaults: dict[str, ast.AST]
+    body: list[ast.stmt]
+    returns: ast.AST | None
+    local: set[str]          # its own names: parameters and names it sets
+    pure: bool               # sets nothing outside itself
+    source: str              # "game/x.rpy:12", its `def` line
+    last: int                # its last line's number
+
+
+_STATEMENTS = (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.If, ast.Try,
+               ast.Expr, ast.Pass, ast.Global)
+
+
+def _plain_body(body: list[ast.stmt]) -> bool:
+    for stmt in body:
+        if not isinstance(stmt, _STATEMENTS):
+            return False
+        if isinstance(stmt, ast.If) and not (_plain_body(stmt.body)
+                                             and _plain_body(stmt.orelse)):
+            return False
+        if isinstance(stmt, ast.Try) and not (
+                _plain_body(stmt.body) and _plain_body(stmt.orelse)
+                and _plain_body(stmt.finalbody)
+                and all(_plain_body(h.body) for h in stmt.handlers)):
+            return False
+    return True
+
+
+def read_function(node: ast.FunctionDef, source: str, last: int,
+                  method: bool = False) -> Function | None:
+    """``node`` as a Function, None when the converter cannot run it (a
+    decorator, `*args`, `**kw`, keyword-only parameters, a loop, a
+    `return` before its end, a nested definition, a lambda, `yield`)."""
+    args = node.args
+    if node.decorator_list or args.vararg or args.kwarg \
+            or args.kwonlyargs or args.posonlyargs:
         return None
+    params = [a.arg for a in args.args]
+    if method:
+        if not params:
+            return None
+        params = params[1:]
+    body = list(node.body)
+    if body and isinstance(body[0], ast.Expr) and isinstance(
+            body[0].value, ast.Constant) and isinstance(
+            body[0].value.value, str):
+        body = body[1:]   # its docstring
+    returns = None
+    if body and isinstance(body[-1], ast.Return):
+        returns = body[-1].value
+        body = body[:-1]
+    if not _plain_body(body):
+        return None
+    for n in ast.walk(node):
+        if isinstance(n, (ast.Lambda, ast.NamedExpr, ast.Yield,
+                          ast.YieldFrom, ast.Await, ast.Nonlocal)) \
+                or (n is not node and isinstance(
+                    n, (ast.FunctionDef, ast.AsyncFunctionDef,
+                        ast.ClassDef))):
+            return None
+    declared = {name for n in ast.walk(node) if isinstance(n, ast.Global)
+                for name in n.names}
+    stored = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)
+              and isinstance(n.ctx, (ast.Store, ast.Del))}
+    stored |= {h.name for n in ast.walk(node) if isinstance(n, ast.Try)
+               for h in n.handlers if h.name}
+    local = (stored - declared) | set(params)
+    if method:
+        local.add(node.args.args[0].arg)
+    writes_outside = bool(declared) or any(
+        isinstance(n, (ast.Attribute, ast.Subscript))
+        and isinstance(n.ctx, (ast.Store, ast.Del)) for n in ast.walk(node))
+    # A call made for what it does may change what it reads.
+    calls = any(isinstance(n, ast.Expr) for stmt in body
+                for n in ast.walk(stmt))
+    defaults = dict(zip(reversed([a.arg for a in args.args]),
+                        reversed(args.defaults)))
+    return Function(node.name, params, defaults, body, returns, local,
+                    not writes_outside and not calls, source, last)
+
+
+class Functions:
+    """The store's functions the converter runs (Function), by name: a
+    name defined once, by a `def` the converter can run, and never set
+    as a variable. ``placed`` names those whose every mention in the
+    scripts is a call the values' walk runs, so what they set is set
+    there alone (Values._placed)."""
+
+    def __init__(self, parses: list[tuple[str, Any]],
+                 variables: dict[str, Any]) -> None:
+        self.table: dict[str, Function] = {}
+        self.placed: set[str] = set()
+        seen: dict[str, int] = {}
+        found: dict[str, Function | None] = {}
+        for _rel, parsed in parses:
+            for d in getattr(parsed, "py_defs", []):
+                if d.kind != "def":
+                    continue
+                seen[d.name] = seen.get(d.name, 0) + 1
+                found[d.name] = None if d.decorated else _function_of(d)
+        for name, fn in found.items():
+            if fn is not None and seen[name] == 1 and name not in variables \
+                    and name not in _SAFE_CALLS:
+                self.table[name] = fn
+        self.refs: dict[str, int] = dict(getattr(
+            parses[0][1], "function_refs", {}) if parses else {})
+
+    def called(self, node: ast.AST | None) -> Function | None:
+        """The function a call ``node`` runs, None for any other."""
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            return self.table.get(node.func.id)
+        return None
+
+    def pure(self, name: str) -> bool:
+        fn = self.table.get(name)
+        return fn is not None and fn.pure
+
+    def _bind(self, fn: Function, node: ast.Call, read: Get
+              ) -> dict[str, Any] | None:
+        if any(isinstance(a, ast.Starred) for a in node.args) or any(
+                k.arg is None for k in node.keywords) \
+                or len(node.args) > len(fn.params):
+            return None
+        reader = _Reader(read, self)
+        out: dict[str, Any] = {}
+        for name, arg in zip(fn.params, node.args):
+            out[name] = evaluate(arg, reader)
+        for k in node.keywords:
+            if k.arg not in fn.params or k.arg in out:
+                return None
+            out[k.arg] = evaluate(k.value, reader)
+        for name in fn.params:
+            if name not in out:
+                if name not in fn.defaults:
+                    return None
+                out[name] = evaluate(fn.defaults[name], reader)
+        return out
+
+    def run(self, fn: Function, node: ast.Call, env: dict[str, Any],
+            get: Get, depth: int = 0) -> tuple[Any, dict[str, Any]]:
+        """What the call ``node`` of ``fn`` returns, and the values of
+        ``env``'s names after it: its body run with its parameters bound,
+        its own names apart."""
+        def read(name: str) -> Any:
+            return env[name] if name in env else get(name)
+
+        bound = self._bind(fn, node, read) if depth < CALL_DEPTH_MAX \
+            else None
+        if bound is None:
+            unknown = Unknown(_FUNCTION + f" ({fn.name})")
+            return unknown, {name: unknown for name in env
+                             if name not in fn.local}
+        inner = dict(env)
+        for name in fn.local:
+            inner[name] = Unknown(UNSET)
+        inner.update(bound)
+        _run(fn.body, inner, get, self, depth + 1)
+        value = None
+        if fn.returns is not None:
+            value = evaluate(fn.returns, _Reader(
+                lambda name: inner[name] if name in inner else get(name),
+                self, depth + 1))
+            if isinstance(value, Unknown):
+                value = Unknown(f"is set from a call to {fn.name}, whose "
+                                f"value {value.reason}")
+        return value, {name: inner[name] for name in env
+                       if name not in fn.local}
+
+    def value(self, name: str, node: ast.Call, get: Get) -> Any:
+        """What a call of the function ``name`` that sets nothing
+        returns, read in a field or a value."""
+        depth = getattr(get, "depth", 0)
+        value, _after = self.run(self.table[name], node, {}, get, depth)
+        return value
+
+    @staticmethod
+    def sites(tree: ast.Module, table: dict[str, Function]
+              ) -> dict[str, int]:
+        """The calls of ``table``'s functions code ``tree`` runs, by name:
+        a statement of a call, or an assignment of one, where run_code
+        runs them."""
+        out: dict[str, int] = {}
+
+        def visit(body: list[ast.stmt]) -> None:
+            for stmt in body:
+                value = stmt.value if isinstance(stmt, (ast.Expr,
+                                                        ast.Assign)) \
+                    else None
+                if isinstance(value, ast.Call) and isinstance(
+                        value.func, ast.Name) and value.func.id in table:
+                    out[value.func.id] = out.get(value.func.id, 0) + 1
+                if isinstance(stmt, ast.If):
+                    # Not an arm run_code reads as setting what it sets.
+                    for arm in (stmt.body, stmt.orelse):
+                        if not _skips(arm):
+                            visit(arm)
+                elif isinstance(stmt, ast.Try):
+                    visit(stmt.body)
+                    for handler in stmt.handlers:
+                        visit(handler.body)
+                    visit(stmt.orelse)
+                    visit(stmt.finalbody)
+
+        visit(tree.body)
+        return out
+
+
+@dataclass
+class _Class:
+    name: str
+    init: Function | None
+    init_self: str            # its __init__'s first parameter's name
+    init_sets: set[str]       # attributes its __init__ sets on itself
+    other_sets: set[str]      # attributes its other methods set
+    usable: bool
+
+
+# Ren'Py's namespaces, whose attributes are no object's of a class.
+_NAMESPACES = frozenset({"config", "build", "gui", "style", "preferences",
+                         "_preferences", "renpy", "persistent", "store",
+                         "audio", "achievement", "updater", "layeredimage"})
+
+
+class Objects:
+    """The attributes of objects a store class makes (item 9q2): `define
+    c = Person("Ann")` (or `default`), the class defined once at the top
+    level of an `init python` block, with no base class, decorator or
+    attribute hooks; `[c.name]` is what its `__init__` sets `self.name`
+    to, run with the call's arguments, when nothing else ever writes an
+    attribute of that name (its other methods, `c.name = ...`, a
+    screen's `SetField`, `setattr`), and no line writes attributes the
+    converter cannot name (`setattr` of a computed name, `__dict__`)."""
+
+    def __init__(self, parses: list[tuple[str, Any]], values: "Values"
+                 ) -> None:
+        self.values = values
+        self.classes: dict[str, _Class] = {}
+        self.ranges: dict[str, list[tuple[int, int]]] = {}
+        self.writes: dict[str, list[tuple[str, str]]] = {}
+        self.dynamic = False
+        self.based: set[str] = set()
+        self._made: dict[str, dict[str, Any] | None] = {}
+        seen: dict[str, int] = {}
+        for _rel, parsed in parses:
+            self.dynamic = self.dynamic or bool(
+                getattr(parsed, "dynamic_attrs", []))
+            for holder, attr, source in getattr(parsed, "attr_writes", []):
+                self.writes.setdefault(attr, []).append((holder, source))
+            for d in getattr(parsed, "py_defs", []):
+                if d.kind != "class":
+                    continue
+                seen[d.name] = seen.get(d.name, 0) + 1
+                rel, _sep, _line = d.source.rpartition(":")
+                self.ranges.setdefault(rel, []).append(
+                    (d.line, d.line + d.text.count("\n")))
+                got = self._read(d)
+                if got is not None:
+                    self.classes[d.name] = got
+        for name, count in seen.items():
+            if count != 1:
+                self.classes.pop(name, None)
+
+    def _read(self, d: Any) -> _Class | None:
+        tree = _parse_quietly(d.text)
+        if tree is None or len(tree.body) != 1 \
+                or not isinstance(tree.body[0], ast.ClassDef):
+            return None
+        node = tree.body[0]
+        for base in node.bases:
+            self.based.add(dotted(base) or "")
+        usable = not d.decorated and not node.decorator_list \
+            and not node.keywords and all(
+                dotted(b) == "object" for b in node.bases)
+        init: Function | None = None
+        init_self = "self"
+        init_sets: set[str] = set()
+        other_sets: set[str] = set()
+        for item in node.body:
+            if not isinstance(item, ast.FunctionDef):
+                continue
+            if item.name in ("__getattr__", "__getattribute__",
+                             "__setattr__", "__init_subclass__",
+                             "__new__") or item.decorator_list:
+                usable = False
+            me = item.args.args[0].arg if item.args.args else "self"
+            sets = {n.attr for n in ast.walk(item)
+                    if isinstance(n, ast.Attribute)
+                    and isinstance(n.ctx, (ast.Store, ast.Del))
+                    and isinstance(n.value, ast.Name) and n.value.id == me}
+            if item.name == "__init__":
+                last = d.line + (item.end_lineno or 1) - 1
+                init = read_function(item, d.source, last, method=True)
+                init_self, init_sets = me, sets
+            else:
+                other_sets |= sets
+        return _Class(d.name, init, init_self, init_sets, other_sets, usable)
+
+    def _in_class(self, source: str) -> bool:
+        rel, _sep, line = source.rpartition(":")
+        n = int(line) if line.isdigit() else -1
+        return any(lo <= n <= hi for lo, hi in self.ranges.get(rel, ()))
+
+    def attribute(self, var: str) -> Any:
+        """The value of ``var`` (`c.name`) an object's class gives it,
+        None when the converter does not know it."""
+        root, _sep, attr = var.partition(".")
+        if "." in attr or self.dynamic or not attr:
+            return None
+        made = self._made.get(root, 0)
+        if made == 0:
+            made = self._made[root] = self._make(root)
+        if made is None or attr not in made:
+            return None
+        cls = self.classes[made["__class__"]]
+        if attr in cls.other_sets:
+            return None
+        for holder, source in self.writes.get(attr, []):
+            if holder in ("self", cls.init_self) and self._in_class(source):
+                continue   # set by a class on its own objects
+            if holder.split(".", 1)[0] in _NAMESPACES:
+                continue   # `define config.name = ...`: no object's
+            return None
+        value = made[attr]
+        if isinstance(value, CharacterValue) and isinstance(value.name,
+                                                            Translated):
+            return None
+        if value is None or isinstance(value, (Unknown, Typed, list, dict,
+                                               tuple)):
+            return None
+        return value
+
+    def _make(self, root: str) -> dict[str, Any] | None:
+        values = self.values
+        sets = values._sets_of(root)
+        if not sets or any(a.op not in ("define", "default") for a in sets) \
+                or len({a.value.strip() for a in sets}) != 1:
+            return None
+        node = parse_expr(sets[0].value)
+        if not isinstance(node, ast.Call) or not isinstance(node.func,
+                                                            ast.Name):
+            return None
+        cls = self.classes.get(node.func.id)
+        if cls is None or not cls.usable or cls.init is None \
+                or cls.name in self.based:
+            return None
+        env: dict[str, Any] = {f"{cls.init_self}.{a}": Unknown(UNSET)
+                               for a in cls.init_sets}
+        functions = values.functions or Functions([], {})
+        _value, after = functions.run(cls.init, node, env,
+                                      values._constant_get)
+        out: dict[str, Any] = {"__class__": cls.name}
+        for a in cls.init_sets:
+            out[a] = after.get(f"{cls.init_self}.{a}", Unknown(UNSET))
+        return out
+
+
+def _file_of(source: str) -> str:
+    return source.rpartition(":")[0]
+
+
+def _parse_quietly(text: str) -> ast.Module | None:
+    """``text`` read as Python statements, None when it is not; Python's
+    warnings on the game's code (an escape it does not know) unshown."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            return ast.parse(text, mode="exec")
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            return None
+
+
+def _line(source: str) -> int:
+    line = source.rpartition(":")[2]
+    return int(line) if line.isdigit() else -1
+
+
+def _function_locals(parses: list[tuple[str, Any]]
+                     ) -> dict[str, list[tuple[int, int, set[str]]]]:
+    """Each file's store functions and methods (FileParse.py_defs): their
+    lines and the names that are their own (parameters and names they
+    set, not declared `global`)."""
+    out: dict[str, list[tuple[int, int, set[str]]]] = {}
+    for _r, parsed in parses:
+        for d in getattr(parsed, "py_defs", []):
+            tree = _parse_quietly(d.text)
+            if tree is None:
+                continue
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.FunctionDef):
+                    continue
+                declared = {name for n in ast.walk(node)
+                            if isinstance(n, ast.Global) for name in n.names}
+                names = {n.id for n in ast.walk(node)
+                         if isinstance(n, ast.Name)
+                         and isinstance(n.ctx, ast.Store)}
+                names |= {a.arg for a in node.args.args + node.args.kwonlyargs}
+                lo = d.line + node.lineno - 1
+                hi = d.line + (node.end_lineno or node.lineno) - 1
+                out.setdefault(_file_of(d.source), []).append(
+                    (lo, hi, names - declared))
+    return out
+
+
+def _function_of(d: Any) -> Function | None:
+    tree = _parse_quietly(d.text)
+    if tree is None or len(tree.body) != 1 \
+            or not isinstance(tree.body[0], ast.FunctionDef):
+        return None
+    last = d.line + (tree.body[0].end_lineno or 1) - 1
+    return read_function(tree.body[0], d.source, last)
 
 
 # --------------------------------------------------------------------------
@@ -607,7 +1168,7 @@ class Scope:
         node = parse_expr(expr)
         if node is None:
             return Unknown("is no expression the converter reads")
-        return evaluate(node, self.get)
+        return evaluate(node, _Reader(self.get, self.values.functions))
 
     def shown(self, value: Any, depth: int = 0,
               translate: Callable[[str], str] | None = None) -> Any:
@@ -669,10 +1230,16 @@ class Values:
         # Every name a text reads, and those their values read.
         self.names: set[str] = set()
         self._assignments: dict[str, list[conditions.Assignment]] = {}
+        self.functions: Functions | None = None
         wanted = self._wanted(image_defs or {})
         if not wanted:
             return
         self._assignments = self._gather()
+        self.functions = Functions(parses, self._assignments)
+        self._objects = Objects(parses, self)
+        for name, value in RENPY_NEW_GAME.items():
+            if not self._sets_of(name):
+                self.constants[name] = value
         self._start_label = start_label
         self._classify(wanted)
         if self.tracked:
@@ -743,6 +1310,17 @@ class Values:
         for _rel, parsed in self.parses:
             for a in parsed.attribute_sets:
                 out.setdefault(a.var, []).append(a)
+        # A collection's parts set (`$ names["mc"] = "Ann"`) set it too
+        # (item 9q2: before, its first value showed after them), but not
+        # a function's own collection of that name.
+        own = _function_locals(self.parses)
+        for var in [v for v in out if v.endswith(conditions.ITEMS)]:
+            name = var[:-len(conditions.ITEMS)]
+            sets = [a for a in out[var] if not any(
+                lo <= _line(a.source) <= hi and name in names
+                for lo, hi, names in own.get(_file_of(a.source), ()))]
+            if sets:
+                out.setdefault(name, []).extend(sets)
         return out
 
     def _sets_of(self, var: str) -> list[conditions.Assignment]:
@@ -770,7 +1348,7 @@ class Values:
             return Unknown("is a Character whose name the converter "
                            "cannot read") if name is None \
                 else CharacterValue(name)
-        return evaluate(node, get)
+        return evaluate(node, _Reader(get, self.functions))
 
     def _python_value(self, a: conditions.Assignment, get: Get) -> Any:
         tree = parse_code(a.value)
@@ -841,7 +1419,8 @@ class Values:
     def _constant(self, var: str) -> Any:
         sets = self._sets_of(var)
         if not sets:
-            return None
+            # An attribute of an object a class makes (item 9q2).
+            return self._objects.attribute(var) if "." in var else None
         got: Any = None
         for k, a in enumerate(sets):
             value = self._value_of(a, self._constant_get)
@@ -885,6 +1464,9 @@ class Values:
         self._ops, self._labels = ops, labels
         self._code: dict[int, ast.Module | None] = {}
         placed: set[str] = set()
+        functions = self.functions
+        table = functions.table if functions is not None else {}
+        sites: dict[str, int] = {}
         for n, op in enumerate(ops):
             if op.kind != "set" or op.event is None:
                 continue
@@ -893,12 +1475,23 @@ class Values:
             self._code[n] = tree
             if tree is None:
                 continue
+            if table:
+                for name, count in Functions.sites(tree, table).items():
+                    sites[name] = sites.get(name, 0) + count
             rel, _sep, line = event.source.rpartition(":")
             if event.code_line:
                 for k in modelled_lines(tree):
                     placed.add(f"{rel}:{event.code_line + k - 1}")
             elif modelled_lines(tree):
                 placed.add(event.source)
+        # A function every mention of which is a call the walk runs sets
+        # what it sets there alone (item 9q2).
+        for name, fn in table.items():
+            if functions.refs.get(name, 0) == sites.get(name, 0):
+                functions.placed.add(name)
+                rel, _sep, line = fn.source.rpartition(":")
+                placed.update(f"{rel}:{k}"
+                              for k in range(int(line), fn.last + 1))
         return placed
 
     # -- the walk ----------------------------------------------------------
@@ -995,7 +1588,8 @@ class Values:
         if op.kind == "set":
             tree = self._code.get(n)
             if tree is not None:
-                env = self._one(run_code(tree, env, self._outside))
+                env = self._one(run_code(tree, env, self._outside,
+                                         self.functions))
             elif op.event is not None and op.event.name in env:
                 env = self._one({**env, op.event.name: Unknown(
                     "is set by a line the converter cannot read")})
@@ -1114,7 +1708,8 @@ class Values:
             if m is None:
                 out.append(alt)   # `else:`, or the absent else
                 break
-            test = evaluate(parse_expr(m.group(1)), read)
+            test = evaluate(parse_expr(m.group(1)),
+                            _Reader(read, self.functions))
             if isinstance(test, Unknown):
                 out.append(alt)
                 continue

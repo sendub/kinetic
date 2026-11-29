@@ -8370,7 +8370,57 @@ truthful: an unchecked box means nothing was accepted.
       family) left. AGENTS.md names `--values`. Orchestrator: converter/
       1892 passed, test_validate_content.py and test_translations.py
       587 passed.)
-- [ ] Values set in code the walk does not run (item 9q2).
+- [x] Values set in code the walk does not run (item 9q2).
+      (Part 1: the parser records top-level functions and classes of
+      `init python` blocks (`FileParse.py_defs`) and every mention of a
+      function's name (`function_refs`); a `$ name(...)` line is an
+      assign event; `values.Functions` runs a function at its call when
+      its body is assignments, `if`, `try`, calls and `global`, a
+      `return` only at the end, defined once and never reassigned; what
+      it sets is known only when every mention is a statement-level
+      call or `x = f(...)` the walk runs; a field may call only a
+      function setting nothing; part-sets of a dict or list count as
+      sets of the container, which also fixes item 9q's stale value
+      after `$ d["k"] = v` (4 fields in one game, now kept). One game's
+      20,575 fields set through `globals()` and `eval` by a say callback
+      stay kept. Part 2: an unconverted chain is emitted as Python
+      (`parser._chain_code`), an assign event before its fork, an arm
+      with a jump, call, return, menu or loop leaving what it sets
+      unknown unless ruled out; a new game has `_in_replay` None and
+      `main_menu` False unless the script sets them; an `after_load`
+      copy past a label with no block is never reached, so needed no
+      rule. Part 3: `values.Objects` runs a once-defined class's
+      `__init__` (no base, decorator or attribute hooks) with literal
+      arguments; any other write of the attribute name (another method,
+      `x.attr =`, `SetField` and kin, `setattr`) keeps it; a computed
+      attribute write anywhere turns object values off. Outside the
+      brief: wider tracking gave 8,088 lines of one game a wrong picture,
+      as Ren'Py fills an image's `[name]` again at each line; a
+      field-named picture now resolves only when the value holds at
+      every following line up to the next `scene` or picture of the tag,
+      else it stays unresolved as before. Choices: as listed, and an
+      `init` priority overriding a `define` left alone (24 fields, kept
+      as written, checked by the subagent at the orchestrator's ask).
+      Tests: test_text_values.py 11 new, all failing at cf5bbc5
+      (rechecked by the orchestrator in an archive of HEAD, the copy's
+      modules imported: 11 failed, 47 passed); item 9q's unknown-field
+      test moved to `renpy.random.randint`; test_flow.py ignores assign
+      events. Recount, 75 of 79 entries: line fields filled/kept 37,252
+      / 23,368 -> 41,290 / 19,330; speaker 89,958 / 69,228 -> 103,477 /
+      55,709; label 1,838 / 499 -> 1,909 / 428; prompt 7 / 38 -> 8 / 37;
+      Python-set kept 25,426 -> 21,791, copies at unrun sites 11,812 ->
+      1, object attributes 2,840 -> 91; image items filled 1 -> 17 (832
+      lines' pictures changed in one game); lines, decisions and route
+      results unchanged; never shown 0, rule problems 0; stories past
+      the step cap 4 -> 5; values time 114 s -> 182 s over the corpus,
+      the full walk 1,307 s -> 1,599 s summed. Leads -> item 9q3:
+      pictures whose value changes while shown (about 7,250 lines, 157
+      pictures, one game), dotted speakers (5,335 lines in 6 games);
+      say-callback names, `_return` copies (about 1,000) and the init
+      priority -> docs/future.md by the orchestrator. Orchestrator:
+      converter/ 1902 passed, test_validate_content.py and
+      test_translations.py 587 passed.)
+- [ ] Pictures named by a changing value, and dotted speakers (item 9q3).
 - [ ] The picture at a join follows the reader's path (item 9r).
 - [ ] Fixtures and docs for shared spans (item 9j).
 - [ ] Phase-closer (Phase 60): full suites; VERSION 1.15.0, the

@@ -158,6 +158,9 @@ _CALL_HEAD_RE = re.compile(r"\s*([A-Za-z_][\w.]*)\s*\(")
 _SWITCHES = frozenset({"ConditionSwitch", "ShowingSwitch"})
 # Deepest chain of image names naming image names followed.
 _MAX_DEPTH = 8
+# How many walk events after a picture named with a `[name]` are read for
+# a change of its value while it shows (item 9q2).
+_STEADY_MAX = 3000
 
 # The folder Ren'Py's loader also looks a file name up in
 # (`config.search_prefixes` is `["", "images/"]`).
@@ -915,6 +918,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 return _Target("none", reason=(
                     f"image {text!r} names a variable the converter does "
                     f"not know here ({kept})"))
+            if filled.filled and not steady(text, filled.text):
+                return _Target("none", reason=(
+                    f"image {text!r} names a variable that changes while "
+                    "it shows, so Ren'Py shows another picture at a later "
+                    "line"))
             if filled.filled and depth < _MAX_DEPTH:
                 got = displayable(filled.text, depth + 1)
                 got.extra.append(f"image {text!r} is {filled.text!r} with "
@@ -2093,8 +2101,33 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         elif event.kind == "dialogue":
             shows_line.update(k for k in open_leads if k is not None)
 
+    def steady(text: str, shown: str) -> bool:
+        """Whether ``text`` fills as ``shown`` at every line from the
+        visual at ``at_index`` while its picture may still show, up to
+        the next `scene` or picture of its tag (docs/plan.md Phase 60 item
+        9q2): Ren'Py fills an image's `[name]` again at each line, so a
+        value that changes there changes the picture, which one image
+        item cannot show."""
+        events = walk.events
+        tag = (event.name or "").split(" ", 1)[0]
+        for k in range(at_index + 1, min(len(events),
+                                         at_index + 1 + _STEADY_MAX)):
+            ev = events[k][1]
+            if ev.kind == "flush" or (ev.kind == "visual" and (
+                    ev.scene or (ev.name or "").split(" ", 1)[0] == tag)):
+                return True
+            if ev.kind != "dialogue":
+                continue
+            scope = result.values.at(ev)
+            if scope is None:
+                continue
+            got = scope.fill(text)
+            if got.kept or got.text != shown:
+                return False
+        return True
+
     try:
-        for parsed, event in walk.events:
+        for at_index, (parsed, event) in enumerate(walk.events):
             at = result.values.at(event)
             if at is not None:
                 scope_now = at
@@ -2160,7 +2193,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 if "[" in name:
                     # A name with the values where it shows (item 9q).
                     filled = scope_now.fill(name)
-                    if not filled.kept:
+                    if not filled.kept and steady(name, filled.text):
                         name = filled.text
                 # `show expression "file"` shows the string as Ren'Py
                 # reads a displayable (item 9n); a name, the image

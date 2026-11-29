@@ -431,6 +431,12 @@ Found by the 2026-11-27 survey; none loses a line:
   nothing stay linear, their lines read in a row. Keeping them as
   decisions needs to know, when the chain opens, how its nested
   decisions and the enclosing menu's close resolve.
+- `[name]` fields kept as written whose value is set in ways the
+  converter does not model (Phase 60 item 9q2): names written through
+  `globals()` and `eval` by a say callback (`config.say_arguments_callback`,
+  about 20,000 fields in one corpus game), a `call screen` result copied
+  from `_return` (about 1,000), and an `init` priority overriding a
+  `define` (24).
 
 ## Not wanted
 

@@ -1106,8 +1106,8 @@ as it shows it (`renpy/substitutions.py`): a line, a speaker's name
 caption and choices, and an image's file name (`image dress =
 "dress_[outfit].png"`, `scene expression "room_[time].png"`). The
 converter fills a field where it knows the value at that point, the
-same on every way the story reaches it (docs/plan.md Phase 60 item 9q;
-`kinetic_extract/values.py`, `interpolation.py`, `fill.py`):
+same on every way the story reaches it (docs/plan.md Phase 60 items 9q
+and 9q2; `kinetic_extract/values.py`, `interpolation.py`, `fill.py`):
 
 - **A field as Ren'Py reads it.** `[[` is a literal `[`, and the
   converter writes it so (`[[Peek]` shows `[Peek]`, as in Ren'Py). A
@@ -1128,12 +1128,15 @@ same on every way the story reaches it (docs/plan.md Phase 60 item 9q;
 - **The value where it is shown.** Every place that sets it is one the
   story's flow runs and the converter reads: a `define` or `default`, a
   `$` line, the assignments, `if` and `try` statements of a `python:`
-  block (not one in a function, a loop or a screen, nor `python hide` or
-  `python in`), in label flow, a menu's choice block or an `if` arm the
-  walk lays out; or one in a label the program never reaches from
-  `label start` (an `after_load`, a label nothing jumps to), which the
-  story never runs, though not one of Ren'Py's labels that run before
-  it (`splashscreen`, `before_main_menu`, `main_menu`). Its value at
+  block (not one in a loop or a screen, nor `python hide` or `python
+  in`), in label flow, a menu's choice block or an `if` arm the walk
+  lays out, or a block of an `if` the walk does not convert (below); a
+  function called where the story runs (below); or one in a label the
+  program never reaches from `label start` (an `after_load`, a label
+  nothing jumps to, and the lines a label with no block of its own
+  falls into), which a reader of a new game never runs, though not one
+  of Ren'Py's labels that run before it (`splashscreen`,
+  `before_main_menu`, `main_menu`). Its value at
   each statement is worked out on the walk's program from `label start`
   (kinetic_extract.flow, the graph item 6c's resets use): through
   jumps, a `call` into its label and back at that label's `return` (or
@@ -1150,6 +1153,47 @@ same on every way the story reaches it (docs/plan.md Phase 60 item 9q;
   statement of a story whose walk would take more than 3,000,000 steps
   (`CALL_VISITS_MAX`), its other values reported "is set as the story
   runs, in a story too large to follow".
+- **An `if` the walk does not convert** (its test is on something the
+  converter does not follow, such as `if _in_replay:` or
+  `renpy.variant("small")`): what its blocks set is worked out as
+  Ren'Py runs them, an arm the values rule out not run (Ren'Py's own
+  `_in_replay` is None and `main_menu` False for a reader of a new game,
+  unless the script sets them), the others met with the way past the
+  chain. An arm holding a jump, a call, a `return`, a menu or a loop
+  leaves what it sets unknown after the chain, unless it is ruled out;
+  one holding a statement the converter cannot read (`init`, `define`,
+  `python hide`, a statement the game defines) leaves the chain's
+  variables set where the converter does not read, as before.
+- **The game's own functions.** A `def` at the top level of an `init
+  python` block (defined once, never set as a variable), whose body is
+  assignments, `if` and `try` statements, calls and `global`
+  declarations with a `return` only at its end, runs where the story
+  calls it: `$ ask_name()` sets the `global` names it sets there, `$
+  pet = pet_name("cat")` and a field `[pet_name('cat')]` give what it
+  returns (a field only from a function that sets nothing). What it
+  sets is known only when every mention of its name in the scripts is
+  such a call the story's flow runs: one passed as a callback
+  (`config.say_arguments_callback = f`), a screen's `Function(f)` or a
+  call in an expression keeps its names as written. A function whose
+  value differs as the game runs (`renpy.random`, a test of run-time
+  state) gives no value.
+- **A dict or list changed by a key** (`$ names["mc"] = "Ann"`, the same
+  in a `python:` block) has that value from there, read as any other
+  value along the story (before item 9q2 its first value showed after
+  the change); one changed by a key the converter does not know, by a
+  method (`names.update(...)`), by a screen action (`SetDict`) or in a
+  function it does not run is unknown there.
+- **An object's attribute** (`[c.name]` of `define c = Person("Ann")`, or
+  `default`): what its class's `__init__` sets it to, run with the call's
+  arguments, when the class is defined once at the top level of an
+  `init python` block with no base class, decorator or attribute hooks
+  (`__getattr__`, `__setattr__`), and nothing else ever writes an
+  attribute of that name: another method of the class, `x.name = ...`
+  on any object (Ren'Py's `config`, `gui` and the like aside), a
+  screen's `SetField`, `FieldInputValue` or `ToggleField`, `setattr`. A
+  game that writes attributes by a computed name (`setattr(x, name,
+  ...)`, `__dict__`) gets none. `self.c = Character(name, ...)` shows
+  the name.
 - **A Character** shows its name, its own fields filled in turn (`[e]`
   is `Eileen`); a Character's variable set to a text later (`$ e =
   renpy.input(...)`) is that text, and its lines show it as the
@@ -1163,10 +1207,11 @@ same on every way the story reaches it (docs/plan.md Phase 60 item 9q;
   bound to the variable on a screen (`VariableInputValue("name")`,
   `FieldInputValue(obj, "name")`) keeps its value, which Enter keeps.
 - **An unknown field stays as written**: a value the reader types, one
-  set by a function's result, in a function, a loop or a screen action,
-  an object's attribute (`[p.name]` of `default p = Person("Ann")`), a
-  value that differs on the ways reaching the line, a name the script
-  never sets. The item's ledger notes say `kept as written: [x] (x
+  set by a function the converter does not run or one called where it
+  does not follow (a say callback, a screen's action), in a loop or a
+  screen action, an object's attribute other than those above, a value
+  that differs on the ways reaching the line, a name the script never
+  sets. The item's ledger notes say `kept as written: [x] (x
   why)`; a filled one says `filled [x] as 'Ann'`. The ledger's
   `interpolations` has `counts` (fields filled and kept, and texts, per
   kind: `line`, `speaker`, `prompt`, `label`), `kept` (each item or
@@ -1191,6 +1236,11 @@ same on every way the story reaches it (docs/plan.md Phase 60 item 9q;
   unknown there it resolves nowhere, as before: its lines are kept over
   the last visual, the report naming the field (`unresolvedVisual: image
   ... names a variable the converter does not know here ([time] ...)`).
+  Ren'Py fills the name again at each line while the picture shows, so
+  one whose value changes before the next `scene` or picture of its tag
+  (`show pic`, then `$ pose = "b"`, then a line) resolves nowhere too
+  (`... names a variable that changes while it shows ...`), as one image
+  item cannot show both pictures (item 9q2).
 - **Translations.** A dialogue block or `strings` translation is matched
   by the text as the script writes it and filled with the same values,
   in its own language for `!t` and `__()` values; its `from` is the hash

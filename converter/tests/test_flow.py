@@ -484,8 +484,10 @@ def test_parser_flow_events() -> None:
         '    if x:\n        jump c\n'
         '    menu:\n        "p":\n            jump d\n'
         '        "q":\n            "Q."\n', "game/x.rpy")
+    # An `assign` event is what the values shown in text read, no flow
+    # (an unconverted chain's blocks as Python, item 9q2).
     flow = [(e.kind, e.flow.target if e.flow else e.name)
-            for e in parsed.events if e.kind != "dialogue"]
+            for e in parsed.events if e.kind not in ("dialogue", "assign")]
     assert flow == [("label", "start"), ("jump", "start.a"),
                     ("label", "start.a"), ("call", "b"), ("return", None),
                     ("fork", None), ("fork", None)]

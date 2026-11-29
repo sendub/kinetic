@@ -155,7 +155,7 @@ def test_an_unknown_field_stays_and_is_listed(tmp_path: Path) -> None:
     script = (
         'init python:\n'
         '    def roll():\n'
-        '        return 4\n'
+        '        return renpy.random.randint(1, 6)\n'
         + START +
         '    $ luck = roll()\n'
         '    "You rolled [luck], [stranger]."\n'
@@ -165,7 +165,8 @@ def test_an_unknown_field_stays_and_is_listed(tmp_path: Path) -> None:
     assert lines(manifest) == [(None, "You rolled [luck], [stranger]."),
                                (None, "Again [luck].")]
     assert kept(ledger) == {
-        "luck": (2, "is set from a call to roll"),
+        "luck": (2, "is set from a call to roll, whose value is set from "
+                    "a call to renpy.random.randint"),
         "stranger": (1, "is never set by the script")}
     proc = run_kinetic("report", str(out), "--json")
     assert proc.returncode == 0, proc.stderr
@@ -177,7 +178,8 @@ def test_an_unknown_field_stays_and_is_listed(tmp_path: Path) -> None:
     proc = run_kinetic("report", str(out))
     assert "Interpolations kept as written: 3 (2 expressions;" in \
         proc.stdout
-    assert "  [luck]: 2 (lines 2); luck is set from a call to roll; e.g." \
+    assert "  [luck]: 2 (lines 2); luck is set from a call to roll, whose " \
+        "value is set from a call to renpy.random.randint; e.g." \
         in proc.stdout
 
 
@@ -556,3 +558,272 @@ def test_a_values_file_that_is_not_names_to_values_stops_the_run(
     proc = run_kinetic("extract", str(tmp_path / "nowhere"),
                        str(tmp_path / "out"), "--values", str(given))
     assert proc.returncode == 2 and why in proc.stderr
+
+
+# --- values set in code the walk does not run (item 9q2) ---------------------
+
+def test_a_dict_read_by_a_literal_key_follows_its_changes(
+        tmp_path: Path) -> None:
+    """A dict of names changed by literal keys to literals: each line
+    shows its value there (before, its first value showed throughout)."""
+    script = (
+        'default names = {"mc": "Ann", "pal": "Bo"}\n'
+        + START +
+        '    "Hi [names[mc]], [names[\'mc\']] and [names[\'pal\']]."\n'
+        '    $ names["mc"] = "Cy"\n'
+        '    "Now [names[\'mc\']]."\n'
+        '    python:\n'
+        '        names["pal"] = renpy.input("Pal?", default="Dee").strip()\n'
+        '    "And [names[\'pal\']]."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert [t for _s, t in lines(manifest)] == [
+        "Hi [names[mc]], Ann and Bo.", "Now Cy.", "And Dee."]
+    assert set(kept(ledger)) == {"names[mc]"}
+
+
+def test_a_dict_changed_by_a_computed_key_stays(tmp_path: Path) -> None:
+    script = (
+        'default names = {"mc": "Ann"}\n'
+        'default who = "mc"\n'
+        + START +
+        '    menu:\n'
+        '        "Me":\n'
+        '            $ who = "mc"\n'
+        '            "Me, then."\n'
+        '        "You":\n'
+        '            $ who = "pal"\n'
+        '            "You, then."\n'
+        '    $ names[who] = "Cy"\n'
+        '    "Now [names[\'mc\']]."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert [t for _s, t in lines(manifest)] == [
+        "Me, then.", "You, then.", "Now [names['mc']]."]
+    assert "names['mc']" in kept(ledger)
+
+
+def test_a_function_setting_a_global_sets_it_where_it_is_called(
+        tmp_path: Path) -> None:
+    """`$ ask_name()` runs a function that sets the name, `global`
+    declared: the name shows as it is after the call."""
+    script = (
+        'default hero = "Me"\n'
+        'define h = Character("[hero]")\n'
+        'init python:\n'
+        '    def ask_name():\n'
+        '        global hero\n'
+        '        hero = renpy.input("Your name? (Enter for Rook)", length=32)\n'
+        '        hero = hero.strip().capitalize()\n'
+        '        if not hero:\n'
+        '            hero = "Rook"\n'
+        + START +
+        '    h "Before, [hero]."\n'
+        '    $ ask_name()\n'
+        '    h "After, [hero]."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [("Me", "Before, Me."),
+                               ("Rook", "After, Rook.")]
+    assert ledger["interpolations"]["kept"] == []
+
+
+def test_a_function_returning_a_literal_gives_it(tmp_path: Path) -> None:
+    script = (
+        'init python:\n'
+        '    def pet_name(kind="dog"):\n'
+        '        name = "Rex"\n'
+        '        if kind == "cat":\n'
+        '            name = "Tom"\n'
+        '        return name\n'
+        + START +
+        '    $ pet = pet_name()\n'
+        '    $ other = pet_name("cat")\n'
+        '    "[pet] and [other], or [pet_name(\'cat\')]."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert [t for _s, t in lines(manifest)] == ["Rex and Tom, or Tom."]
+
+
+def test_a_function_branching_on_run_time_state_stays(
+        tmp_path: Path) -> None:
+    """A function whose value differs as the game runs, and one called
+    where the walk does not run it (a screen's action): kept; a plain
+    one beside them fills."""
+    script = (
+        'default hero = "Me"\n'
+        'default pal = "Bo"\n'
+        'default town = "Oak"\n'
+        'init python:\n'
+        '    def move():\n'
+        '        global town\n'
+        '        town = "Elm"\n'
+        '    def roll_name():\n'
+        '        global hero\n'
+        '        if renpy.random.randint(0, 1):\n'
+        '            hero = "Ann"\n'
+        '        else:\n'
+        '            hero = "Cy"\n'
+        '    def rename():\n'
+        '        global pal\n'
+        '        pal = "Dee"\n'
+        'screen pick():\n'
+        '    textbutton "Rename" action Function(rename)\n'
+        + START +
+        '    $ roll_name()\n'
+        '    $ move()\n'
+        '    "[hero] and [pal] in [town]."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert [t for _s, t in lines(manifest)] == ["[hero] and [pal] in Elm."]
+    assert set(kept(ledger)) == {"hero", "pal"}
+
+
+def test_a_copy_in_a_block_the_walk_skips_is_followed(
+        tmp_path: Path) -> None:
+    """An `if` chain the walk does not convert (a test of Ren'Py's own
+    state): what its blocks set is worked out as Ren'Py runs them for a
+    reader of a new game, `if _in_replay:` never, another both ways."""
+    script = (
+        'default persistent.hero = None\n'
+        'default hero = "Ann"\n'
+        'default pal = "Bo"\n'
+        + START +
+        '    if _in_replay:\n'
+        '        if persistent.hero != None:\n'
+        '            $ hero = persistent.hero\n'
+        '        scene bg with dissolve\n'
+        '        menu:\n'
+        '            "Replay which?"\n'
+        '            "The first.":\n'
+        '                $ pal = "Zed"\n'
+        '                jump start\n'
+        '    "Hi [hero]."\n'
+        '    if renpy.variant("small") or pal == "Bo":\n'
+        '        python:\n'
+        '            pal = renpy.input("Pal? (default Bo)", length=9)\n'
+        '            pal = pal.strip()\n'
+        '            if not pal:\n'
+        '                pal = "Bo"\n'
+        '    "And [pal]."\n'
+        '    if renpy.variant("touch"):\n'
+        '        $ pal = "Cy"\n'
+        '        jump sulk\n'
+        '    "Still [pal]?"\n'
+        '    return\n'
+        'label sulk:\n'
+        '    "Sulking."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert sorted(t for _s, t in lines(manifest)) == [
+        "And Bo.", "Hi Ann.", "Still [pal]?", "Sulking."]
+    # An arm that may run and jumps: what it sets is unknown after it.
+    assert set(kept(ledger)) == {"pal"}
+
+
+def test_an_after_load_copy_does_not_fill_a_new_game(
+        tmp_path: Path) -> None:
+    """Top-level lines a label with no block falls into (`label
+    after_load:`, run when a save loads): a reader of a new game never
+    runs them, so the value the story gives shows."""
+    script = (
+        'default persistent.hero = "Ann"\n'
+        'label after_load:\n'
+        '$ persistent.hero = "Zed"\n'
+        'if not main_menu:\n'
+        '    python:\n'
+        '        try:\n'
+        '            if hero != None:\n'
+        '                persistent.hero = hero\n'
+        '                del hero\n'
+        '        except NameError:\n'
+        '            pass\n'
+        'return\n'
+        + START +
+        '    $ persistent.hero = renpy.input("Name? (Ann if empty)")'
+        '.strip() or "Ann"\n'
+        '    "Hi [persistent.hero]."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert [t for _s, t in lines(manifest)] == ["Hi Ann."]
+    assert ledger["interpolations"]["kept"] == []
+
+
+def test_an_object_attribute_its_class_sets_shows(tmp_path: Path) -> None:
+    script = (
+        'init python:\n'
+        '    class Person:\n'
+        '        def __init__(self, name, color, short=None):\n'
+        '            self.c = Character(name, color=color)\n'
+        '            self.name = name\n'
+        '            self.short = short if short else name\n'
+        '        def greet(self):\n'
+        '            return "Hi"\n'
+        'define ann = Person("Ann", color="#ff0000", short="An")\n'
+        'define bo = Person("Bo", "#00ff00")\n'
+        + START +
+        '    "[ann.c] ([ann.short]) meets [bo.name] ([bo.short])."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert [t for _s, t in lines(manifest)] == ["Ann (An) meets Bo (Bo)."]
+    assert ledger["interpolations"]["kept"] == []
+
+
+def test_an_object_attribute_changed_elsewhere_stays(tmp_path: Path) -> None:
+    """An attribute a screen sets (`SetField`), or another method of the
+    class: kept; one nothing changes fills."""
+    script = (
+        'init python:\n'
+        '    class Person:\n'
+        '        def __init__(self, name):\n'
+        '            self.name = name\n'
+        '            self.mood = "calm"\n'
+        '            self.kind = "human"\n'
+        '        def upset(self):\n'
+        '            self.mood = "cross"\n'
+        'define ann = Person("Ann")\n'
+        'screen rename():\n'
+        '    textbutton "Rename" action SetField(ann, "name", "Cy")\n'
+        + START +
+        '    "[ann.name] is [ann.mood], a [ann.kind]."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert [t for _s, t in lines(manifest)] == [
+        "[ann.name] is [ann.mood], a human."]
+    assert set(kept(ledger)) == {"ann.name", "ann.mood"}
+
+
+def test_a_picture_whose_value_changes_while_it_shows_stays_unresolved(
+        tmp_path: Path) -> None:
+    """Ren'Py fills an image's `[name]` again at each line: a value that
+    changes while the picture shows changes the picture, which one image
+    item cannot show, so its lines stay over the last visual; one whose
+    value holds shows its picture."""
+    script = (
+        'default pose = "a"\n'
+        'image pic = "pic_[pose].png"\n'
+        'label start:\n'
+        '    scene bg\n'
+        '    show pic\n'
+        '    "First."\n'
+        '    $ pose = "b"\n'
+        '    "Second."\n'
+        '    scene bg\n'
+        '    $ pose = "a"\n'
+        '    show pic\n'
+        '    "Third."\n'
+        '    scene bg\n'
+        '    "Fourth."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(
+        tmp_path, script, images={"pic_a.png": (200, 0, 0),
+                                  "pic_b.png": (0, 0, 200)})
+    assets = [(i["text"], ledger["items"][i["id"]]["asset"])
+              for i in manifest["items"] if "text" in i]
+    assert assets == [("First.", "game/images/bg.png"),
+                      ("Second.", None),
+                      ("Third.", "game/images/pic_a.png"),
+                      ("Fourth.", "game/images/bg.png")]
+    named = [r["reason"] for r in ledger["report"]
+             if r["reason"].startswith("unresolvedVisual")]
+    assert any("changes while it shows" in r for r in named)

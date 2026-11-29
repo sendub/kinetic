@@ -78,6 +78,7 @@ import ast
 import fnmatch
 import os
 import re
+import warnings
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -201,6 +202,8 @@ _ATTR_ACTION_RE = re.compile(
 # part of one (kinetic_extract.values reads it).
 _DOLLAR_ASSIGN_RE = re.compile(
     r"\$\s*[A-Za-z_][\w.]*\s*(?:\[.*?\]\s*)*" + _SET_OPS)
+# `$ name(...)`: a call of a function by its plain name (item 9q2).
+_DOLLAR_CALL_RE = re.compile(r"\$\s*[A-Za-z_]\w*\s*\(.*\)\s*")
 # Item 9k's places that set a variable the converter does not read: a
 # label's parameters, a call's keyword arguments, a `while` test's names
 # and Python's `for` targets (loop variables), `$ a, b = ...`, and
@@ -763,6 +766,18 @@ class MenuRecord:
         return self.choices[k]
 
 
+@dataclass(frozen=True)
+class PyDef:
+    """A function or class an `init python` block defines at its top
+    level (FileParse.py_defs, docs/plan.md Phase 60 item 9q2)."""
+
+    kind: str        # "def" or "class"
+    name: str
+    text: str        # its lines, the `def` or `class` line first, dedented
+    line: int        # that line's number
+    source: str
+    decorated: bool = False
+
 
 @dataclass
 class FileParse:
@@ -822,6 +837,21 @@ class FileParse:
     # Phase 60 item 9q): the `if` chain reader does not read them.
     attribute_sets: list[conditions.Assignment] = field(
         default_factory=list)
+    # The functions and classes an `init python` block (or `python
+    # early`) defines at its top level, the store's own, for
+    # kinetic_extract.values (docs/plan.md Phase 60 item 9q2).
+    py_defs: list[PyDef] = field(default_factory=list)
+    # How often each function of py_defs is named anywhere in the
+    # project's scripts, its `def` lines aside (parse_project, shared by
+    # every file; this file's own count when parsed alone).
+    function_refs: dict[str, int] = field(default_factory=dict)
+    # Every attribute a line writes, ``(holder, attribute, source)``:
+    # `x.name = ...` anywhere in a line, `SetField(x, "name", ...)`,
+    # `FieldInputValue`, `FieldValue`, `ToggleField` and `setattr(x,
+    # "name", ...)`; and the sources of writes the converter cannot name
+    # (a `setattr` of a computed name, `__dict__`, `vars(...)`), item 9q2.
+    attr_writes: list[tuple[str, str, str]] = field(default_factory=list)
+    dynamic_attrs: list[str] = field(default_factory=list)
     # This file's assignments as an `if` chain's variable is read from
     # (_scan_assignments), and the project's by variable, which the chain
     # reader judges a condition by (parse_project gathers them).
@@ -1420,6 +1450,103 @@ def _gather_block(raw_lines: list[str], start: int, indent: int,
     return block, j
 
 
+# An `if` chain's Python reading (_chain_code): a statement whose effect
+# it cannot stand for is a call of this name, a block of one a `while` on
+# it (kinetic_extract.values runs an arm holding one as one that may set
+# anything it sets).
+CHAIN_SKIP = "__kinetic_skip__"
+# Statements that move the walk, or whose blocks run otherwise than once
+# in order: read as CHAIN_SKIP.
+_CHAIN_SKIPPED = frozenset({"jump", "call", "return", "menu", "while",
+                            "for", "label"})
+# Statements that set nothing (a block after one is ATL).
+_CHAIN_QUIET = frozenset({"scene", "show", "hide", "with", "play", "stop",
+                          "queue", "voice", "pause", "window", "nvl",
+                          "camera", "pass"})
+
+
+def _chain_code(raw_lines: list[str], start: int, stop: int) -> str | None:
+    """The `if` chain on raw lines ``start`` to ``stop`` (its head first)
+    as the Python it runs, one line for each line so line numbers hold
+    (docs/plan.md Phase 60 item 9q2): its heads as written, a `$` line's
+    code, a `python:` block's code under `if True:`, a statement that
+    sets nothing `pass` (`if True:` when it opens a block, as an ATL one
+    or a menu's choice), one that moves the walk or runs its block
+    otherwise than once (a jump, a call, a menu, a loop) CHAIN_SKIP.
+    None when a block holds a statement it cannot read (a definition,
+    `init`, `python hide`, a statement the game defines), or the result
+    is not Python."""
+    out: list[str] = []
+    # Blocks read as they are written: Python, or ATL (sets nothing).
+    modes: list[tuple[int, str]] = []
+    for raw in raw_lines[start:stop]:
+        text = strip_comment(raw).rstrip()
+        stripped = text.strip()
+        if not stripped:
+            out.append("")
+            continue
+        indent = len(text) - len(text.lstrip(" \t"))
+        lead = text[:indent]
+        while modes and indent <= modes[-1][0]:
+            modes.pop()
+        mode = modes[-1][1] if modes else None
+        opens = stripped.endswith(":")
+        if mode == "python":
+            # `renpy.jump(...)` in Python leaves the block there.
+            out.append(lead + CHAIN_SKIP + "()" if re.search(
+                r"\brenpy\.(?:jump|call|return)", stripped) else text)
+            continue
+        if mode == "atl":
+            out.append(lead + ("if True:" if opens else "pass"))
+            continue
+        word = statement_word(stripped)
+        if word in ("if", "elif", "else"):
+            out.append(text)
+        elif stripped.startswith("$"):
+            code = stripped[1:].strip()
+            if flow_statement(stripped, "", None) is not None \
+                    or re.search(r"\brenpy\.(?:jump|call|return)", code):
+                out.append(lead + CHAIN_SKIP + "()")
+            else:
+                out.append(lead + code)
+        elif _PYTHON_BLOCK_RE.fullmatch(stripped):
+            out.append(lead + "if True:")
+            modes.append((indent, "python"))
+        elif word in _CHAIN_SKIPPED:
+            out.append(lead + (f"while {CHAIN_SKIP}():" if opens
+                               else CHAIN_SKIP + "()"))
+        elif word in _CHAIN_QUIET:
+            if opens:
+                out.append(lead + "if True:")
+                modes.append((indent, "atl"))
+            else:
+                out.append(lead + "pass")
+        elif stripped[:1] in "\"'" and opens:
+            out.append(lead + "if True:")   # a menu's choice
+        elif word not in STATEMENT_WORDS and not opens \
+                and parse_say(stripped) is not None:
+            out.append(lead + "pass")
+        else:
+            return None
+    code = "\n".join(out)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            ast.parse(_dedent(code), mode="exec")
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            return None
+    return code
+
+
+def _dedent(code: str) -> str:
+    """``code``'s lines less their least indent (blank lines blank)."""
+    lines = code.split("\n")
+    indents = [len(line) - len(line.lstrip(" \t"))
+               for line in lines if line.strip()]
+    cut = min(indents) if indents else 0
+    return "\n".join(line[cut:] if line.strip() else "" for line in lines)
+
+
 def _chain_fork(raw_lines: list[str], i: int, lineno: int, line: str,
                 indent: int, relname: str, cur_global: str | None,
                 ) -> FlowStep | None:
@@ -1604,6 +1731,13 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
                 Report(f"{relname}:{m}", text,
                        f"audio inside a skipped `{kw}` block: not converted")
                 for m, text in block if mentions_audio(text))
+        code = _chain_code(raw_lines, lineno - 1, j)
+        if code is not None:
+            # What the skipped blocks set, as Python, for the values shown
+            # in text (docs/plan.md Phase 60 item 9q2), before the jumps
+            # and calls from them; the walk passes over it.
+            events.append(Event("assign", source, text=code,
+                                code_line=lineno))
         fork = _chain_fork(raw_lines, i, lineno, line, indent, relname,
                            cur_global)
         if fork is not None:
@@ -2490,19 +2624,141 @@ def _scan_attribute_sets(raw_lines: list[str], relname: str
             for a in out]
 
 
+# A Python block whose top-level names are the store's, run at init:
+# `init python:`, `init -2 python:`, `python early:` (not `hide` or `in`).
+_STORE_PY_RE = re.compile(
+    r"(?:init\s+(?:[+-]?\d+\s+)?python|python\s+early)\s*:")
+_DEF_OR_CLASS_RE = re.compile(r"(def|class)\s+([A-Za-z_]\w*)\b")
+# An attribute written in a line (FileParse.attr_writes), its holder as
+# written: `x.name = ...`, `a.b.c += ...`, `xs[0].name = ...`.
+_ATTR_WRITE_RE = re.compile(
+    r"([A-Za-z_][\w.]*(?:\[[^\]\n]*\])*)\.([A-Za-z_]\w*)\s*"
+    + _SET_OPS)
+_FIELD_WRITE_RE = re.compile(
+    r"\b(?:SetField|ToggleField|FieldInputValue|FieldValue|setattr)\(\s*"
+    r"([^,()]+?)\s*,\s*(?:([\"'])([A-Za-z_]\w*)\2)?")
+_DYNAMIC_ATTR_RE = re.compile(r"__dict__|\bvars\s*\(|__setattr__")
+
+
+def _scan_py_defs(raw_lines: list[str], relname: str) -> list[PyDef]:
+    """The functions and classes the store's Python blocks define at
+    their top level (FileParse.py_defs): an `init python` block's (or
+    `python early`, or a `python:` block in an `init:` block)."""
+    out: list[PyDef] = []
+    init_indent: int | None = None
+    n = 0
+    while n < len(raw_lines):
+        text = strip_comment(raw_lines[n])
+        stripped = text.strip()
+        indent = len(text) - len(text.lstrip(" \t"))
+        n += 1
+        if not stripped:
+            continue
+        if init_indent is not None and indent <= init_indent:
+            init_indent = None
+        if _INIT_BLOCK_RE.fullmatch(stripped):
+            init_indent = indent
+            continue
+        if not (_STORE_PY_RE.fullmatch(stripped)
+                or (init_indent is not None
+                    and _PYTHON_BLOCK_RE.fullmatch(stripped))):
+            continue
+        block, end = _gather_block(raw_lines, n, indent)
+        if not block:
+            continue
+        base = block[0][2]
+        decorated = False
+        k = 0
+        while k < len(block):
+            lineno, content, depth = block[k]
+            k += 1
+            if depth != base:
+                continue
+            if content.startswith("@"):
+                decorated = True
+                continue
+            m = _DEF_OR_CLASS_RE.match(content)
+            if m is None:
+                decorated = False
+                continue
+            last = lineno
+            while k < len(block) and block[k][2] > base:
+                last = block[k][0]
+                k += 1
+            lines = raw_lines[lineno - 1:last]
+            out.append(PyDef(m.group(1), m.group(2), _dedent("\n".join(
+                strip_comment(line) for line in lines)), lineno,
+                f"{relname}:{lineno}", decorated))
+            decorated = False
+        n = end
+    return out
+
+
+def function_references(raw_lines: list[str], names: set[str]
+                        ) -> dict[str, int]:
+    """How often each of ``names`` is written in the lines (not after a
+    `.`, nor as a `def` line's name): calls, a callback set, a screen's
+    `Function(name)`, a string naming it (FileParse.function_refs)."""
+    out: dict[str, int] = {}
+    if not names:
+        return out
+    pattern = re.compile(r"(?<![\w.])(" + "|".join(
+        sorted(map(re.escape, names), key=len, reverse=True)) + r")\b")
+    for raw in raw_lines:
+        if not raw.strip():
+            continue
+        for m in pattern.finditer(raw):
+            if re.search(r"\bdef\s+$", raw[:m.start()]):
+                continue
+            out[m.group(1)] = out.get(m.group(1), 0) + 1
+    return out
+
+
+def _scan_attr_writes(raw_lines: list[str], relname: str
+                      ) -> tuple[list[tuple[str, str, str]], list[str]]:
+    """Every attribute a line writes and the lines writing ones the
+    converter cannot name (FileParse.attr_writes, dynamic_attrs)."""
+    writes: list[tuple[str, str, str]] = []
+    dynamic: list[str] = []
+    for n, raw in enumerate(raw_lines):
+        if "." not in raw and "(" not in raw:
+            continue
+        source = f"{relname}:{n + 1}"
+        for m in _ATTR_WRITE_RE.finditer(raw):
+            writes.append((m.group(1), m.group(2), source))
+        for m in _FIELD_WRITE_RE.finditer(raw):
+            if m.group(3) is None:
+                dynamic.append(source)
+            else:
+                writes.append((m.group(1).strip(), m.group(3), source))
+        if _DYNAMIC_ATTR_RE.search(raw):
+            dynamic.append(source)
+    return writes, dynamic
+
+
 def parse_file(text: str, relname: str,
                creator_statements: set[str] = frozenset(),
                variables: dict[str, list[conditions.Assignment]]
-               | None = None) -> FileParse:
+               | None = None,
+               function_refs: dict[str, int] | None = None) -> FileParse:
     """Parse one .rpy source; never raises on unknown statements.
     ``creator_statements`` are statement names other files register;
     ``variables`` every assignment of the project by variable (default:
-    this file's own), which an `if` chain is read by."""
+    this file's own), which an `if` chain is read by; ``function_refs``
+    how often the project names each store function (FileParse.
+    function_refs; default: this file's own count)."""
     result = FileParse(relname=relname,
                        creator_statements=set(creator_statements))
     raw_lines = parser_lines(text)
     result.assignment_scan = _scan_assignments(raw_lines, relname)
     result.attribute_sets = _scan_attribute_sets(raw_lines, relname)
+    result.py_defs = _scan_py_defs(raw_lines, relname)
+    result.attr_writes, result.dynamic_attrs = _scan_attr_writes(
+        raw_lines, relname)
+    result.function_refs = (function_refs if function_refs is not None
+                            else function_references(
+                                raw_lines, {d.name for d in result.py_defs
+                                            if d.kind == "def"}))
     _scan_labels(raw_lines, relname, result)
     result.known_variables = (variables if variables is not None else
                               conditions.by_variable(result.assignment_scan))
@@ -2608,6 +2864,10 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
             elif _DOLLAR_ASSIGN_RE.match(line):
                 # Any other line that sets a value, in a block or a dotted
                 # name: only the values shown in text read it (item 9q).
+                events.append(Event("assign", source, text=line))
+            elif _DOLLAR_CALL_RE.fullmatch(line):
+                # A call of the game's own function, which may set what
+                # the story shows (item 9q2): only the values read it.
                 events.append(Event("assign", source, text=line))
             _audio_event(result, events, source, line, read_python(line))
             continue
@@ -3064,15 +3324,24 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
     # A statement is often registered in another file than its uses.
     creator = set().union(*(creator_statement_names(t) for _r, t in texts))
     # An `if` chain's variable may be set in any file.
+    lines_of = [(rel, parser_lines(text)) for rel, text in texts]
     variables = conditions.by_variable(
-        [a for rel, text in texts
-         for a in _scan_assignments(parser_lines(text), rel)])
+        [a for rel, lines in lines_of
+         for a in _scan_assignments(lines, rel)])
+    # How often the project names each store function (item 9q2).
+    names = {d.name for rel, lines in lines_of
+             for d in _scan_py_defs(lines, rel) if d.kind == "def"}
+    function_refs: dict[str, int] = {}
+    for _rel, lines in lines_of:
+        for name, count in function_references(lines, names).items():
+            function_refs[name] = function_refs.get(name, 0) + count
+    del lines_of
     parses: list[tuple[str, FileParse]] = []
     image_defs: dict[str, tuple[str, Any]] = {}
     characters: dict[str, str] = {}
     kinds: dict[str, str] = {}
     for rel, text in texts:
-        parsed = parse_file(text, rel, creator, variables)
+        parsed = parse_file(text, rel, creator, variables, function_refs)
         parses.append((rel, parsed))
         image_defs.update(parsed.image_defs)
         for var in parsed.character_defs:
