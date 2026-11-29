@@ -1449,14 +1449,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 record.lead_text = conditions.Words(
                     base or conditions.ENGLISH).say(phrase)
                 record.lead_phrase = phrase
-        elif (event.outcome or {}).get("linear") \
+        elif ((event.outcome or {}).get("linear") or record.parse_reason) \
                 and record.condition is None \
                 and not record.prompt_defaulted \
                 and record.lead_text is not None:
             # A menu the walk keeps linear shows its caption (or say
             # menuitem) with the choices in Ren'Py: it is a line before
             # their lines, read in a row (docs/plan.md Phase 60 item 9o4;
-            # before, gone).
+            # before, gone). So does one the parser keeps linear for its
+            # shape (one choice after a say menuitem, say; item 9o4b).
             lead_kind = "linear"
         else:
             return None

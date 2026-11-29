@@ -523,14 +523,34 @@ game whose story order differs from its file order read out of order.
   its own (or that menu continues where an enclosing one does, whose
   join does): else such a menu, linear before, would be a pure choice
   ending the story where its lines read in a row read on, so it stays
-  linear. A label stays a
-  rejoin when its run holds a menu of its own that is a decision (a
-  span holds no decision), ends in more than one way, or goes on to
-  content read elsewhere, when a route reaches it on some paths only,
-  when a call cuts a route reaching it off the menu, or when it is
-  content read before the menu opened (a scene an earlier decision's
-  route read, or a jump back whose way to the menu is no lead-in,
-  below), which no span of this menu can hold.
+  linear. A route may reach the label inside a label it calls (a menu
+  there whose choice jumps to it, item 9o4b): Ren'Py's `return` at the
+  run's end goes back into that route, after the call, so the span is
+  taken only where the run, as the walk first read it, ends through the
+  same number of `return`s and each route's calls go on from there to
+  where the run ends with nothing laid out between (the ends of blocks,
+  labels, literal jumps); a route that reads on after its call keeps
+  the label a rejoin, since no span can go on in each route. A path
+  that goes back to content its own route read already (a label it
+  passed, behind an `if` or a line, so no lead-in) is a loop inside
+  that route, not a rejoin, for each menu whose route that is (item
+  9o4b: before, it kept those menus linear too): the route ends as its
+  first reading of that content did, and the menu nested in it whose
+  choice loops stays linear, its lines read in a row in the route. That
+  holds only where the menu's join shows an item of its own (as for the
+  spans above) and no decision nested in its routes goes on where this
+  menu does while more of that route follows it (laid out in a row from
+  a screen or `if` the walk does not convert, which no reader would then
+  reach), and a choice whose every path loops so is still a rejoin. A label whose run holds a menu with a span of its own inside
+  that run stays a rejoin, so that nested decision keeps its span
+  rather than becoming lines of the outer one (item 9o4b). A label
+  stays a rejoin when its run holds a menu of its own that is a
+  decision (a span holds no decision), ends in more than one way, or
+  goes on to content read elsewhere, when a route reaches it on some
+  paths only, when a call cuts a route reaching it off the menu
+  (above), or when it is content read before the menu opened (a scene
+  an earlier decision's route read, or a jump back whose way to the
+  menu is no lead-in, below), which no span of this menu can hold.
 
   Linear and reported (`menu unsupported (...): branch skipped, its
   choices' lines kept in a row`, `skipped` in `branchDetection`): a
@@ -554,7 +574,10 @@ game whose story order differs from its file order read out of order.
   stays linear, so its choices' lines are read in a row`), for a menu
   the walk keeps linear (a choice rejoining content read elsewhere or
   leading where the walk does not follow, every choice empty; item 9o4:
-  before, the caption was gone). A menu
+  before, the caption was gone) or the parser keeps linear for its
+  shape (one choice after a say menuitem, say; item 9o4b). A say
+  menuitem may name its speaker as a string, `"Name" "Which one?"`,
+  said by Name as such a say statement outside a menu is. A menu
   with no choice at all keeps its block skipped as for an `if`, its
   jumps and calls followed and its audio reported. A menu in a label
   the walk reaches that it

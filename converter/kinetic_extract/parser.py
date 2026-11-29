@@ -1535,7 +1535,9 @@ def _menu_line(text: str) -> _MenuLine:
         cur.ws()
         if text[cur.pos:].strip() == ":":
             return _MenuLine("choice", said, test)
-        return _MenuLine("other")
+    # A say menuitem (`e "Which one?"`; `"Name" "Which one?"`, said by
+    # "Name", as a say statement outside a menu: docs/plan.md Phase 60
+    # items 9m and 9o4b).
     say = parse_say(text, interact=False)
     if say is not None and say.who and not say.triple:
         return _MenuLine("say", item_text(say.literal), speaker=say.who,

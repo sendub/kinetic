@@ -283,6 +283,9 @@ To settle:
 - How the branch map, the wheel, `u`, the end card and Play all routes
   treat a decision inside a span.
 - Whether saved state needs to know which route entered the span.
+- Related (item 9o4b): a span reached from routes inside called labels,
+  where a route reads on after its call, needs the span's end to go on
+  in each route's own caller.
 
 ## Per-language pictures (maybe, 2026-11-16)
 

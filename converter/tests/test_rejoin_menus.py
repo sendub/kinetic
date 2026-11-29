@@ -35,6 +35,15 @@ menu can hold), and a nested join that passes a sound before the
 enclosing span holding a linear menu leaves nothing never shown (item
 9i2).
 
+Item 9o4b adds: a label reached from menus in labels two routes call,
+whose `return` goes back into each route with nothing more before the
+join (guard: a route reading on after its call stays a rejoin); a menu
+the parser keeps linear keeps its caption, and `"Name" "text"` is a
+say menuitem; a route looping back into content it read is a loop
+inside it, not a rejoin (guards: a route that only loops, a join that
+shows nothing, a nested decision linked past more of the route, a span
+that would swallow a decision with its own span).
+
 Each case is a synthetic project extracted end to end and checked as
 test_jump_menus checks its folders: `kinetic validate --strict` prints
 nothing, `kinetic routes` counts what the manifest has and `kinetic
@@ -315,4 +324,245 @@ def test_a_label_read_in_an_earlier_decision_stays_a_rejoin(tmp_path: Path
     assert len(manifest["branches"]) == 1
     (reason,) = menu_reports(ledger)
     assert "choice 1 (Brave again) rejoins content read at" in reason
+    check_folder(tmp_path, out, manifest)
+
+
+# --- 4. a call inside a route (item 9o4b) -------------------------------------
+
+def called(after: str = "") -> str:
+    """A and B each call a label whose menu's first choice jumps to
+    `common`, which returns; ``after`` is each route's line after its
+    call."""
+    return LEAD + (
+        '    menu:\n'
+        '        "A":\n            "A1."\n            call date_a\n'
+        + after.replace("X", "A") +
+        '        "B":\n            "B1."\n            call date_b\n'
+        + after.replace("X", "B") +
+        '    "Join."\n'
+        '    return\n'
+        'label date_a:\n'
+        '    "Date A."\n'
+        '    menu:\n'
+        '        "Kiss":\n            "You kiss."\n            jump common\n'
+        '        "Leave":\n            "You leave."\n'
+        '    return\n'
+        'label date_b:\n'
+        '    "Date B."\n'
+        '    menu:\n'
+        '        "Hug":\n            "You hug."\n            jump common\n'
+        '        "Go":\n            "You go."\n'
+        '    return\n'
+        'label common:\n    "Common."\n    return\n')
+
+
+def test_a_label_reached_inside_calls_from_two_routes(tmp_path: Path
+                                                      ) -> None:
+    """Kiss and Hug, each in a menu of a label a route of the outer menu
+    calls, go on to `common`, whose `return` goes back into that route,
+    which goes on to the join: a span of the outer decision, Kiss and Hug
+    leaving their decisions at it (item 9i2), where before the call cut
+    the outer decision off Hug's rejoin and the menu holding Hug stayed
+    linear."""
+    out, manifest, ledger = extract(tmp_path, called())
+    assert texts(manifest) == ["Lead.", "A1.", "Date A.", "You kiss.",
+                               "You leave.", "B1.", "Date B.", "You hug.",
+                               "You go.", "Common.", "Join."]
+    assert spans(manifest) == {"Lead.": [
+        ("shared-common", "Common.", "Common.", "continue")]}
+    assert thens(manifest) == {"Kiss": "shared-common",
+                               "Hug": "shared-common"}
+    assert len(manifest["branches"]) == 3
+    assert all(r.get("result") == "continue"
+               for b in manifest["branches"] for r in b["routes"])
+    assert menu_reports(ledger) == []
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_route_reading_on_after_its_call_stays_a_rejoin(tmp_path: Path
+                                                         ) -> None:
+    """Guard: each route reads a line of its own after its call, which
+    `common`'s `return` comes back to: no span can say that (its end
+    would go on in each route), so the menu holding Hug stays linear, as
+    before."""
+    out, manifest, ledger = extract(tmp_path, called(
+        '            "After X."\n'))
+    assert spans(manifest) == {}
+    assert any("choice 1 (Hug) rejoins content read at" in r
+               for r in menu_reports(ledger))
+    check_folder(tmp_path, out, manifest)
+
+
+# --- 5. the caption of a menu the parser keeps linear (item 9o4b) -------------
+
+def test_a_one_choice_menu_keeps_its_say_menuitem(tmp_path: Path) -> None:
+    """A one-choice menu with a say menuitem stays linear for its shape
+    (fewer than two choices): the say menuitem, which Ren'Py shows with
+    the choice, is its speaker's line before the choice's lines,
+    translated, where it was gone."""
+    code = 'e "Ready?" nointeract'
+    own = (f'translate de {test_menu_prompts.ident("start", code)}:\n'
+           '    e "BEREIT?" nointeract\n\n')
+    out, manifest, ledger = test_menu_prompts.extract(tmp_path, WHO + LEAD + (
+        '    menu:\n'
+        '        e "Ready?"\n'
+        '        "Go":\n            "You go."\n'
+        '    "After."\n'), own=own)
+    assert texts(manifest) == ["Lead.", "Ready?", "You go.", "After."]
+    assert manifest.get("branches", []) == []
+    (reason,) = menu_reports(ledger)
+    assert "fewer than two choices" in reason
+    line = next(i for i in manifest["items"] if i.get("text") == "Ready?")
+    assert line["speaker"] == "Eve"
+    assert any(NOTE in n for n in item_notes(ledger, manifest, "Ready?"))
+    assert test_menu_prompts.line_text(out, manifest, "de", "Ready?") \
+        == "BEREIT?"
+    test_menu_prompts.check(tmp_path, out, manifest)
+
+
+def test_a_named_say_menuitem_is_the_menu_s_prompt(tmp_path: Path) -> None:
+    """`"Name" "text"` in a menu is a say menuitem said by Name, as the
+    say statement outside a menu is (item 9m), not a line the parser
+    refuses: the menu is a decision with it as its prompt."""
+    out, manifest, ledger = extract(tmp_path, LEAD + (
+        '    menu:\n'
+        '        "System" "Again?"\n'
+        '        "Yes":\n            "Once more."\n'
+        '        "No":\n            "Done."\n'
+        '    "After."\n'
+        '    return\n'))
+    assert menu_reports(ledger) == []
+    (decision,) = manifest["branches"]
+    assert decision["prompt"] == "Again?"
+    check_folder(tmp_path, out, manifest)
+
+
+# --- 6. a route looping back into what it read (item 9o4b) --------------------
+
+LOOP = LEAD + (
+    '    menu:\n'
+    '        "A":\n'
+    '            "A1."\n'
+    '            label loop:\n'
+    '                if tired:\n                    jump after\n'
+    '                menu:\n'
+    '                    "x":\n                        "X."\n'
+    '                        jump loop\n'
+    '                    "y":\n                        "Y."\n'
+    '                        jump after\n'
+    '        "B":\n            "B1."\n'
+    'label after:\n    "After."\n    return\n')
+
+
+def test_a_route_looping_back_into_what_it_read(tmp_path: Path) -> None:
+    """x jumps back to `loop`, read in route A before the nested menu,
+    past an `if` (no straight-line lead-in, item 4b): the nested menu
+    stays linear for it, but for the outer menu it is a loop inside
+    route A, which goes on as it did there, so the outer menu is a
+    decision where before it stayed linear too."""
+    out, manifest, ledger = extract(tmp_path, LOOP)
+    assert texts(manifest) == ["Lead.", "A1.", "X.", "Y.", "B1.", "After."]
+    assert shape(manifest) == [{
+        "after": "Lead.",
+        "routes": [("A", "A1.", "Y.", "continue"),
+                   ("B", "B1.", "B1.", "continue")],
+        "continuing": "B", "continueAt": "After."}]
+    (reason,) = menu_reports(ledger)
+    assert "choice 1 (x) rejoins content read at" in reason
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_route_that_only_loops_stays_a_rejoin(tmp_path: Path) -> None:
+    """Guard: route A's every path loops back to `loop` (Ren'Py reads
+    it again and again): no ending is known for it, so the menu stays
+    linear, its lines read in a row, as before."""
+    out, manifest, ledger = extract(tmp_path, LEAD + (
+        '    menu:\n'
+        '        "A":\n'
+        '            label loop:\n'
+        '                "A1."\n'
+        '                if tired:\n                    "Tired."\n'
+        '                jump loop\n'
+        '        "B":\n            "B1."\n'
+        '    "After."\n    return\n'))
+    assert manifest.get("branches", []) == []
+    assert any("choice 1 (A) rejoins content read at" in r
+               for r in menu_reports(ledger))
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_looping_route_where_the_join_shows_nothing_stays_linear(
+        tmp_path: Path) -> None:
+    """Guard: with the story's end as the join, no item of its own, the
+    outer menu would be a pure choice ending where its lines read in a
+    row read on: the loop keeps it linear, as before."""
+    out, manifest, ledger = extract(tmp_path, LOOP.replace(
+        'label after:\n    "After."\n', 'label after:\n'))
+    assert manifest.get("branches", []) == []
+    assert any("choice 1 (A) rejoins content read at" in r
+               for r in menu_reports(ledger))
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_span_never_swallows_a_decision_with_a_span_of_its_own(
+        tmp_path: Path) -> None:
+    """Guard: A jumps to `spank`, in B's block, whose nested menu's x
+    and y go on to `hard` inside it. Its y reaching `hard` is no longer
+    a rejoin for the outer menu (a loop inside route A), so `spank`
+    could be the outer decision's span; but that span would hold the
+    nested menu, a decision with its own span, as lines: the nested
+    decision is kept and `spank` stays a rejoin, as before."""
+    out, manifest, ledger = extract(tmp_path, LEAD + (
+        '    menu:\n'
+        '        "A":\n            "A1."\n            jump spank\n'
+        '        "B":\n'
+        '            "B1."\n'
+        '            label spank:\n'
+        '            "S."\n'
+        '            menu:\n'
+        '                "x":\n                    jump hard\n'
+        '                "y":\n'
+        '                    "Y."\n'
+        '                    label hard:\n'
+        '                    "Hard."\n'
+        '                "z":\n                    "Z."\n'
+        '    "After."\n    return\n'))
+    (decision,) = manifest["branches"]
+    assert [r["label"] for r in decision["routes"]] == ["x", "y", "z"]
+    assert thens(manifest) == {"x": "shared-hard", "y": "shared-hard"}
+    assert any("choice 2 (B) rejoins content read at" in r
+               for r in menu_reports(ledger))
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_looping_route_holding_a_linked_decision_stays_linear(
+        tmp_path: Path) -> None:
+    """Guard: route A shows a screen whose button jumps to a menu whose
+    choices go on to the join, then reads on (`Rest.`) and loops back.
+    As a decision, the outer menu would have that nested decision go on
+    at its join, so no reader would reach `Rest.`: the loop keeps it
+    linear, as before, and every item is shown."""
+    out, manifest, ledger = extract(tmp_path, (
+        'screen pick():\n'
+        '    textbutton "Go" action Jump("inner")\n\n') + LEAD + (
+        '    menu:\n'
+        '        "A":\n'
+        '            label again:\n'
+        '            "A1."\n'
+        '            show screen pick\n'
+        '            "Rest."\n'
+        '            if hungry:\n                jump again\n'
+        '            jump after\n'
+        '        "B":\n            "B1."\n'
+        'label after:\n    "After."\n    return\n'
+        'label inner:\n'
+        '    menu:\n'
+        '        "n1":\n            "N1."\n            jump after\n'
+        '        "n2":\n            "N2."\n            jump after\n'))
+    assert texts(manifest) == ["Lead.", "A1.", "N1.", "N2.", "Rest.",
+                               "B1.", "After."]
+    (decision,) = manifest["branches"]
+    assert [r["label"] for r in decision["routes"]] == ["n1", "n2"]
+    assert any("choice 1 (A) rejoins content read at" in r
+               for r in menu_reports(ledger))
     check_folder(tmp_path, out, manifest)

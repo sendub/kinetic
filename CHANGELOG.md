@@ -467,10 +467,17 @@ something more of an author.
   that itself stays linear (every choice empty, say, one looping back
   to it), whose lines the shared scene now holds, and a scene a nested
   menu's choices `jump` to straight from where they meet, which that
-  nested decision now continues at. A menu the walk still keeps linear
-  keeps its caption or say menuitem, which was gone: it is a line before
-  its choices' lines, its speaker's for a say menuitem, translated
-  (docs/extracting.md, "The walk follows labels").
+  nested decision now continues at; a scene choices reach from menus
+  in labels their routes call, whose `return` goes back into each route
+  with nothing more before the join; and a menu whose route loops back
+  to content it read already (past an `if`), the nested menu that loops
+  staying lines read in a row in that route. A menu the walk or the
+  parser still keeps linear (one choice after a say menuitem, say) keeps
+  its caption or say menuitem, which was gone: it is a line before its
+  choices' lines, its speaker's for a say menuitem, translated, and a
+  say menuitem may name its speaker as a string (`"Name" "Which
+  one?"`), which used to keep the menu linear (docs/extracting.md, "The
+  walk follows labels").
 - **Upgrading:** a folder you keep as converted needs nothing; its
   player reads `follows`, `frameSeconds`, `holdLastFrame` and
   `lastFrame` once upgraded. Converting a Ren'Py game again with this release gains its

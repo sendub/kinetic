@@ -8012,7 +8012,57 @@ truthful: an unchecked box means nothing was accepted.
       lines), and the survey's say test counting `play` and `scene`
       -> item 9o4b. Orchestrator: converter/ 1758 passed,
       test_validate_content.py and test_translations.py 587 passed.)
-- [ ] Calls inside routes, and the rest of the rejoin shapes (item 9o4b).
+- [x] Calls inside routes, and the rest of the rejoin shapes (item 9o4b).
+      (Part 1: `plan_span` refused any route reaching the label from a
+      menu inside a callee whose decision sits outside the call; Ren'Py
+      returns into each such route after its call. The check now runs
+      after the run's end is known, and the span is allowed when the
+      first reading crossed a `return`, the end is a stop, and from each
+      crossed call continuation the walk reaches the run's end with
+      nothing laid out (`returns_to`, `rets` on `visit_at` and
+      `ends_log`). Of the 290 call-cut menus only 1 became a decision:
+      242 also hold a decision in the run (a format change), 39 end at a
+      `return` the walk takes up as the caller's next task, 9 smaller.
+      A route reading on after its call stays linear (its span's end
+      would go on per route, a format change). Part 2: a loop inside a
+      route (a stop at content first walked in the same choice) is no
+      rejoin for that menu or those enclosing it (`looped` in
+      `path_end`), gated: a choice that only loops is still a rejoin,
+      and the rule is withdrawn where the menu's join shows no item
+      (without it 203 routes turned `continue` -> `ending`) or a nested
+      decision linked to the menu has more story after it
+      (`linked_past`; without it 70 items were never shown); a span
+      whose run holds a menu owning a span inside it is dropped (without
+      it 3 choice lines were lost). Part 3: `menu_lead`'s caption line
+      also for parser-linear menus; parser.py reads `"Name" "text"` in a
+      menu as a say menuitem said by Name. Part 4: the survey's say test
+      skips statement words. Choices: captions only for parser-linear
+      menus (the timeline's own reasons lost none); spans across calls
+      only with a bare way back from every crossed call; the loop rule's
+      conservative gates; the inner decision's span kept over a new
+      outer one. Tests: 9 new in test_rejoin_menus.py; 4 failed at
+      4ab8d57 (rechecked by the orchestrator in an archive of HEAD: 4
+      failed, 15 passed), 5 guards; no existing test changed. Recount,
+      75 of 79 entries: lines 1,409,799 -> 1,409,888; decisions 34,058 ->
+      34,179 (123 linear -> decision in 25 games, 2 decision -> linear:
+      a pure-choice chain now read in a row, and a chain held straight
+      after a new decision's join, item 9p's lead); shared spans 237 ->
+      240, routes with `then` 599 -> 606; routes `continue` 61,776 ->
+      62,026, `ending` 9,124 -> 9,113, `return` 1,276 -> 1,317, 33
+      `ending` -> `continue` and none the other way; menus kept linear
+      for a rejoin 2,377 -> 2,310, their lines lost (by the fixed say
+      test) 6,140 -> 5,708, of which 5,346 in unconverted `if` chains
+      (item 9p); 4 shown lines gone, each a caption now a new decision's
+      prompt; never shown 0, rule problems 0. Leads: a say menuitem
+      placed after the choices loses its caption (4 lines in 2 games);
+      a linear menu's caption is not laid out when a decision waits and
+      a visual is pending (1 line); a callee path that jumps to visited
+      content records no ending for its enclosing route, which then
+      skips that content (not measured) -> item 9o4c; spans whose end
+      goes on in each route's caller, a format change -> docs/future.md
+      by the orchestrator. Orchestrator: converter/ 1767 passed,
+      test_validate_content.py and test_translations.py 587 passed.)
+- [ ] A callee's jump to read content, and the last captions (item 9o4c).
 - [ ] More `if` chains become decisions (item 9p).
 - [ ] Variables shown in text (item 9q).
 - [ ] The picture at a join follows the reader's path (item 9r).
