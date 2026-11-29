@@ -1754,7 +1754,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         before a menu that path meets before any item (menu_lead), else
         go on where the enclosing menu does whose choices meet where this
         one's lines do (the outcome's ``link``; docs/plan.md Phase 60 item
-        9o2m: before, a pure choice). Each says which menu held it and how
+        9o2m: before, a pure choice), else, one nested in it that meets
+        where its choices do, wait for the first item that follows, as
+        it would linked to the menu as a decision (item 9o4d: before, a
+        pure choice). Each says which menu held it and how
         (``held_by``, for its ledger note), as its join names another
         statement than where it continues."""
         for cand, count, kind in ms.get("held", ()):
@@ -1768,6 +1771,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     and up is not ms:
                 cand["link"] = up
                 up.setdefault("linked", []).append((cand, count))
+            elif kind == "nested" and "continue" in (
+                    (outcome or {}).get("results") or ()) \
+                    and (outcome or {}).get("join"):
+                # A decision nested in the menu, meeting where its choices
+                # do, goes on where they would as a decision: the first
+                # item that follows (close_menu; docs/plan.md Phase 60
+                # item 9o4d: before, a pure choice).
+                awaiting.append((cand, count))
 
     def open_menu(link: tuple[FileParse, int] | None
                   ) -> dict[str, Any] | None:

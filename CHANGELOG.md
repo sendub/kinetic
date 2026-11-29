@@ -482,8 +482,13 @@ something more of an author.
   (docs/extracting.md, "The walk follows labels"). A choice whose
   called label jumps to a scene read elsewhere no longer skips that
   scene, which Ren'Py reads there: the menu's lines are read in a row
-  instead, unless a decision inside it or just before it would then end
-  the story where Ren'Py goes on.
+  instead, a decision inside it going on at the next of them (or at
+  what follows them), unless a decision just before it would then end
+  the story where Ren'Py goes on; a scene one route's called label reads
+  and returns from, which another route's called label jumps to, is laid
+  out once as a shared span. A choice whose called label always jumps
+  back to the menu goes back to the menu (`"return"`), where it read as
+  going on to the join.
 - **Upgrading:** a folder you keep as converted needs nothing; its
   player reads `follows`, `frameSeconds`, `holdLastFrame` and
   `lastFrame` once upgraded. Converting a Ren'Py game again with this release gains its

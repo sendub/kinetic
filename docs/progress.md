@@ -8105,7 +8105,55 @@ truthful: an unchecked box means nothing was accepted.
       through a callee's `return` taken up as a task, up to 54 routes.
       Orchestrator: converter/ 1776 passed, test_validate_content.py
       and test_translations.py 587 passed.)
-- [ ] Routes through a callee, the rest (item 9o4d).
+- [x] Routes through a callee, the rest (item 9o4d).
+      (Part 1: with item 9o4c's gates removed, 8 routes turned
+      `continue` -> `ending`: 6 where a nested decision held by a menu
+      made linear was left a pure choice by `release_held` (no item
+      after it, the outer outcome's join read already, no open link),
+      2 where a chain was held through a linear chain by one laying out
+      no line at a join showing nothing. Fix: `release_held` makes a
+      held "nested" decision whose menu's outcome has a join and a
+      `continue` result wait for the first item that follows, as when
+      linked to the menu as a decision; the link gate is gone and the
+      `after_join` gate applies only to a menu laying out no dialogue
+      event of its own. Part 2: a callee none of whose paths reaches its
+      `return` (`_Cont.reached`, `reach()` for computed calls,
+      `fallbacks`, `unreached()` in `resolve_region`) drops the fallback
+      walk's ends from the choice when the callee's ends are all "menu",
+      so the route reads `"return"`; the lines after the call stay laid
+      out; no corpus route changed (6 of the 8 menus are now linear by
+      part 1, 2 correctly continue). Part 3: `run_of` reads on past a
+      `return` taken up as the caller's next task while no end is
+      recorded for the owner menu and the popped continuation is the
+      next of the label's calls; `plan_span` allows it only when every
+      route reaches the label inside a call of its own (`returns_to`),
+      the routes' own continuation ends allowed (`ends_in`,
+      `walked_at`); 3 new spans. Choices: the `release_held` fallback
+      only for "nested" (for "follows" it waited into an unrelated hub
+      room, 2 routes `continue` -> `ending`); the gate counts dialogue
+      events only; 217 decisions read in a row accepted, 159 of them
+      menus whose call rejoin is now taken, so no route skips content
+      Ren'Py reads. Tests: test_rejoin_menus.py 9 new, 2 changed (9o4c's
+      linked-decision guard rewritten, its jump-to-content test's `A`
+      case moved to a span test); 8 failed at df50c6e (rechecked by the
+      orchestrator in an archive of HEAD: 8 failed, 29 passed), 3
+      guards. Recount, 75 of 79 entries: lines 1,409,798 -> 1,409,554;
+      decisions 34,117 -> 33,950 (217 decision -> linear in 12 games, 50
+      linear -> decision in 6); menus kept linear for a rejoin 2,321 ->
+      2,322, lines kept 34,218 -> 34,222, lost 5,727 -> 5,727; shared
+      spans 239 -> 242, routes with `then` 603 -> 609; routes
+      `continue` 61,970 -> 62,496, `ending` 9,043 -> 8,181, `return`
+      1,310 -> 1,310, 709 `ending` -> `continue`, none `continue` ->
+      `ending`; routes skipping read content 156 -> 0; 247 shown lines
+      gone, all the converter's own (173 condition phrases of empty
+      arms, 74 "Another choice follows."), 3 added, no script line lost;
+      never shown 0, rule problems 0; slowest game 160 s -> 170 s.
+      Leads: labels read past a callee's `return` that end in several
+      ways or a rejoin (1,799) or hold a decision (873), a format change
+      -> docs/future.md's shared-spans entry by the orchestrator; 108
+      chain flips from the follows-with-no-line rule, item 9p's lead.
+      Orchestrator: converter/ 1785 passed, test_validate_content.py
+      and test_translations.py 587 passed.)
 - [ ] More `if` chains become decisions (item 9p).
 - [ ] Variables shown in text (item 9q).
 - [ ] The picture at a join follows the reader's path (item 9r).

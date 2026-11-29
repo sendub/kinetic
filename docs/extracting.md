@@ -532,7 +532,12 @@ game whose story order differs from its file order read out of order.
   same number of `return`s and each route's calls go on from there to
   where the run ends with nothing laid out between (the ends of blocks,
   labels, literal jumps); a route that reads on after its call keeps
-  the label a rejoin, since no span can go on in each route. A path
+  the label a rejoin, since no span can go on in each route. The run
+  goes on past a `return` the walk takes up as the caller's next task,
+  into the route that first read it (item 9o4d: before, it ended at
+  that `return`, so no span was planned), when every route reaching the
+  label does so inside a call made in its route: a route that jumps to
+  the label outside any call ends where its own `return` goes. A path
   that goes back to content its own route read already (a label it
   passed, behind an `if` or a line, so no lead-in) is a loop inside
   that route, not a rejoin, for each menu whose route that is (item
@@ -551,14 +556,26 @@ game whose story order differs from its file order read out of order.
   the menu, or in another route) is a rejoin of the route, kept linear
   unless a span above takes it, a way back to the menu is one of the
   route's ends, and content the route read already is a loop inside it,
-  the route going on after the call. The rejoin is not taken for a menu
-  a decision nested in it goes on where it does (its routes meet where
-  this menu's do), nor for one met straight after an earlier decision's
-  join, no item between, whose own join shows no item: made linear, the
-  menu would leave that decision a pure choice ending the story where
-  Ren'Py goes on, so the route still goes on after its call there. A label whose run holds a menu with a span of its own inside
-  that run stays a rejoin, so that nested decision keeps its span
-  rather than becoming lines of the outer one (item 9o4b). A label
+  the route going on after the call. A callee every path of which that
+  says how the route ends goes back to the menu, none coming to its
+  `return`, is a way back to the menu for the route, which Ren'Py never
+  reads on after the call (item 9o4d: before, the route read
+  `"continue"` from the walk of the statement after the call, laid out
+  in the route so its lines are kept, which reached the join). The
+  rejoin is taken for a menu a decision nested in it goes on where it
+  does (its routes meet where this menu's do): that decision goes on at
+  the next of the menu's lines read in a row, or, with none after it, at
+  the item that follows them, as the menu as a decision would (item
+  9o4d: before, the rejoin was not taken for that menu, whose route
+  skipped the content). It is still not taken for a menu met straight
+  after an earlier decision's join, no item between, that says no line
+  of its own and whose own join shows no item: made linear, it would
+  leave that decision a pure choice ending the story where Ren'Py goes
+  on, so the route still goes on after its call there; with a line of
+  its own the menu is linear, and that decision goes on at its first
+  line (item 9o4d). A label whose run holds a menu with a span of its
+  own inside that run stays a rejoin, so that nested decision keeps its
+  span rather than becoming lines of the outer one (item 9o4b). A label
   stays a rejoin when its run holds a menu of its own that is a
   decision (a span holds no decision), ends in more than one way, or
   goes on to content read elsewhere, when a route reaches it on some

@@ -286,6 +286,10 @@ To settle:
 - Related (item 9o4b): a span reached from routes inside called labels,
   where a route reads on after its call, needs the span's end to go on
   in each route's own caller.
+- Related (item 9o4d): in hub and sandbox games, a label read past a
+  callee's `return` mostly ends in several ways or a rejoin (1,799
+  labels in 5 corpus games) or holds a decision (873); a span ending in
+  a rejoin would also need a format change.
 
 ## Per-language pictures (maybe, 2026-11-16)
 
