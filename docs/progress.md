@@ -7945,7 +7945,26 @@ truthful: an unchecked box means nothing was accepted.
       in docs/future.md's cosmetic gaps by the orchestrator, not made
       items. Orchestrator: converter/ 1743 passed,
       test_validate_content.py and test_translations.py 587 passed.)
-- [ ] A long choice laid out as a line is whole (item 9o3i).
+- [x] A long choice laid out as a line is whole (item 9o3i).
+      (Cause: every line made from a choice's text comes from
+      `flow.choice_marker` through `MenuRecord.line_of`, which returned
+      the route label cut at 119 characters, so the line was cut and
+      its `strings` lookup searched the cut English. Fix: `line_of`
+      returns `whole_choice(k)` (item 9o3h); route labels stay cut.
+      That covers an empty choice's line, a route lead before a nested
+      menu, a route reading only a shared span and the file-order walk.
+      Tests: 5 new in test_menu_leads.py; the 4 cases failed at a0d3cdc
+      (rechecked by the orchestrator in an archive of HEAD: 4 failed,
+      47 passed), the short-choice guard passing; no existing test
+      changed. Corpus: the 16 games with choices over 119 characters
+      walked before and after; 44 lines in 7 games now whole, no
+      translation gained (no game's `strings` translates them), item
+      ids, branches, language labels and every other text identical,
+      never shown 0, rule problems 0. No leads. Orchestrator:
+      converter/ 1748 passed, test_validate_content.py and
+      test_translations.py 587 passed; the orchestrator also stopped
+      14 wait loops earlier subagents had left running, and subagent
+      briefs now ask them to stop their own.)
 - [ ] Menus kept linear by a rejoin (item 9o4).
 - [ ] More `if` chains become decisions (item 9p).
 - [ ] Variables shown in text (item 9q).

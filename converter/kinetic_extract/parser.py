@@ -611,7 +611,8 @@ class MenuRecord:
     choices: list[str] = field(default_factory=list)
     # A menu's choices as written, ``choices`` holding each one cut at
     # LABEL_MAX for its route's label (text_tags.cut): a long one's
-    # translation is looked up by it (docs/plan.md Phase 60 item 9o3h).
+    # translation is looked up by it (docs/plan.md Phase 60 item 9o3h),
+    # and a line laid out of the choice is it whole (``line_of``, 9o3i).
     # Empty for an `if` chain; ``whole_choice`` reads it.
     whole_choices: list[str] = field(default_factory=list)
     # Each choice's line ("game/script.rpy:39"), whose text a choice with
@@ -692,11 +693,13 @@ class MenuRecord:
 
     def line_of(self, k: int) -> tuple[str, bool]:
         """The line choice ``k`` with no item of its own becomes, and
-        whether Ren'Py translates it in a `strings` block: its text, or a
-        condition arm's label in parentheses (generated words)."""
+        whether Ren'Py translates it in a `strings` block: its text whole,
+        as Ren'Py shows it, not cut as its route label is (docs/plan.md
+        Phase 60 item 9o3i), or a condition arm's label in parentheses
+        (generated words)."""
         if self.condition is not None and k < len(self.condition.asides):
             return self.condition.asides[k], False
-        return self.choices[k], True
+        return self.whole_choice(k), True
 
     def whole_choice(self, k: int) -> str:
         """Choice ``k``'s text as written, before its label's cut, as

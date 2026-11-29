@@ -450,8 +450,11 @@ something more of an author.
   none, and the cut keeps its text tags whole, so the prompt no longer
   ends inside a tag or leaves `{b}` open; so does a route label cut at
   119 characters, a choice's text or the converter's words for its
-  condition, which is now translated, cut the same, where it had none
-  (docs/extracting.md, "The walk follows labels" and "Translations").
+  condition, which is now translated, cut the same, where it had none,
+  while a line made of a choice's text (a choice with nothing of its
+  own) is the whole choice, translated, where it was cut short and
+  never translated (docs/extracting.md, "The walk follows labels" and
+  "Translations").
 - A sound, music or ambience cued just before a menu whose choices'
   lines are read in a row (a menu the converter keeps linear, or
   withdraws because a picture in it cannot ship) now plays once, at

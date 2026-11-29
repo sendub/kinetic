@@ -1,5 +1,5 @@
-"""What a menu's routes start with (docs/plan.md Phase 60 items 9o3g
-and 9o3h).
+"""What a menu's routes start with (docs/plan.md Phase 60 items 9o3g,
+9o3h and 9o3i).
 
 1. The picture. A say statement's image attributes change the
    character's picture in Ren'Py, and the change stays after the line:
@@ -40,6 +40,10 @@ elsewhere takes no route lead line) gives
 the cues before the enclosing menu to the nested menu's first items as
 copies of the enclosing menu's, played once when its routes read in a
 row.
+
+Item 9o3i: a choice over the label's limit laid out as a line (an
+empty choice, a route lead, a route reading only a shared span) is the
+whole choice, translated by its whole text; its route label stays cut.
 
 Each case is a synthetic project extracted end to end and checked as
 test_jump_menus checks its folders: `kinetic validate --strict` prints
@@ -732,4 +736,71 @@ def test_a_long_choice_named_in_a_chains_words_is_translated(
     assert LONG[:60] in chain and LONG not in chain
     german = german_labels(out, manifest)[2]
     assert LONG.upper()[:60] in german and LONG[:60] not in german
+    test_menu_prompts.check(tmp_path, out, manifest)
+
+
+# --- Item 9o3i. a long choice laid out as a line -----------------------------
+
+# Each way a choice's text is laid out as a line of its route: an empty
+# choice's line (a stat choice, item 9o), the route lead line before a
+# nested menu the route opens with (item 8c), the line of a route that
+# reads only a shared span (item 9i), and an empty choice's line in a
+# story read in file order (no `label start`).
+AS_LINE = {
+    "empty": ('default pick = 0\n' + LEAD + '    menu:\n'
+              '        "{choice}":\n            $ pick = 1\n'
+              '        "Stay":\n            $ pick = 2\n' + END),
+    "route lead": (LEAD + '    menu:\n'
+                   '        "{choice}":\n'
+                   '            menu "Inner?":\n'
+                   '                "X":\n                    "X1."\n'
+                   '                "Y":\n                    "Y1."\n'
+                   '        "Stay":\n            "You stay."\n' + END),
+    "shared span": (LEAD + '    menu:\n'
+                    '        "{choice}":\n            jump lose\n'
+                    '        "Stay":\n            "You stay."\n'
+                    '            jump lose\n'
+                    '        "Talk":\n            "You talk."\n'
+                    '            jump done\n'
+                    'label lose:\n    "You lose."\n    "It hurts."\n'
+                    '    jump done\n'
+                    'label done:\n    "Done."\n    return\n'),
+    "file order": ('label other:\n    scene bg\n    "Lead."\n    menu:\n'
+                   '        "{choice}":\n            $ pick = 1\n'
+                   '        "Stay":\n            "You stay."\n' + END),
+}
+
+
+@pytest.mark.parametrize("how", list(AS_LINE))
+def test_a_long_choice_laid_out_as_a_line_is_whole(tmp_path: Path, how: str
+                                                   ) -> None:
+    """A choice over 119 characters laid out as a line: the line is the
+    whole choice, as Ren'Py shows it, and its German the `strings` entry
+    for the whole text, where the line was cut and its German, looked up
+    by the cut English, never found. The route label stays cut, in
+    English and German."""
+    out, manifest, _ledger = test_menu_prompts.extract(
+        tmp_path, AS_LINE[how].replace("{choice}", LONG))
+    assert LONG in texts(manifest)
+    assert not any(t != LONG and t.startswith(LONG[:LABEL_MAX])
+                   for t in texts(manifest) if t)
+    assert test_menu_prompts.line_text(out, manifest, "de", LONG) \
+        == LONG.upper()
+    assert LONG[:LABEL_MAX] in labels(manifest)
+    assert LONG.upper()[:LABEL_MAX] in german_labels(out, manifest)
+    test_menu_prompts.check(tmp_path, out, manifest)
+
+
+def test_a_short_choice_laid_out_as_a_line_is_unchanged(tmp_path: Path
+                                                        ) -> None:
+    """Guard: a choice under the limit is its line and its label, in
+    English and German, as before."""
+    short = LONG[:LABEL_MAX]
+    out, manifest, _ledger = test_menu_prompts.extract(
+        tmp_path, AS_LINE["empty"].replace("{choice}", short))
+    assert texts(manifest) == ["Lead.", short, "Stay", "After."]
+    assert test_menu_prompts.line_text(out, manifest, "de", short) \
+        == short.upper()
+    assert labels(manifest) == [short, "Stay"]
+    assert german_labels(out, manifest) == [short.upper(), "STAY"]
     test_menu_prompts.check(tmp_path, out, manifest)

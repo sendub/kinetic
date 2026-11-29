@@ -425,7 +425,13 @@ game whose story order differs from its file order read out of order.
   after another decision's last item, which no decision hangs off`. A
   choice with
   nothing of its own (it goes straight to the join) is one line, its
-  choice text, translated from the language's `strings` block. So a
+  choice text, translated from the language's `strings` block. Every
+  line made of a choice's text (this one, a route lead before a nested
+  menu, a route left with nothing but a shared span's run) is the
+  whole choice, however long, as Ren'Py shows it, translated by its
+  whole text; only the route label is cut at 119 characters (item
+  9o3i: before, the line was the cut label, and its translation,
+  looked up by the cut English, was never found). So a
   menu every choice of which is empty and meets the others at the join
   (a stat choice: `"Be kind": $ kind += 1`) is a decision whose routes
   are its choice lines, all `"continue"` (item 9o); its note says `a
@@ -2862,7 +2868,8 @@ What is read, per language:
   block, above, and a prompt the converter supplied, "What happens
   next?", is the language's own words; item 9o3), the lines the
   converter makes of choice text (an
-  empty choice, a one-choice menu, a route opening with a nested menu)
+  empty choice, a one-choice menu, a route opening with a nested menu,
+  each by the whole choice however long, item 9o3i)
   and the choices named inside condition labels theirs, the speakers'
   names (the manifest's `speaker`, the
   `Character` name) their translations, and the manifest's `title` and
