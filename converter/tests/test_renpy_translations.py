@@ -561,7 +561,8 @@ def test_demo_german_language_file(demo: dict) -> None:
     items = {k: v["text"] for k, v in de["items"].items()}
     assert items == {
         "bg-room-001": "Willkommen im Haus.",
-        "line-002": "Das Licht ist gedämpft. [greeting]?",
+        # `[greeting]` filled as the English is (item 9q).
+        "line-002": "Das Licht ist gedämpft. Are you ready?",
         "clip-004": "Der Bildschirm erwacht flackernd.",    # extend joined
         "bg-yard-006": "Stille im Garten. [wind]",          # narrator
         "bg-room-008": "Das Feuer knistert, und das Zimmer wird warm.",

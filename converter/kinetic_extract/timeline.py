@@ -94,6 +94,7 @@ from .parser import (_KEYWORD_ARG_RE, ID_MAX, Event, FileParse, Report,
                      _call_arguments, atl_end_alpha, character_images,
                      nameless_characters, say_key, slug as _slug,
                      string_literal)
+from .values import Values
 from .presentation import (CharacterColors, Resolved, TransitionCounts,
                            character_colors, resolve_transition,
                            transition_defines)
@@ -405,6 +406,12 @@ class ItemRecord:
     # Phase 60 item 6): ``(chain, arm index)``, whose words each language
     # file gets in its own language (kinetic_extract.translations).
     condition_arm: tuple[Any, int] | None = None
+    # The values the text's and speaker's fields are filled from
+    # (kinetic_extract.values.Scope; docs/plan.md Phase 60 item 9q), and
+    # both as the script writes them, once the CLI has filled them.
+    scope: Any = None
+    written_text: str | None = None
+    written_speaker: str | None = None
     # A line in the converter's words (docs/plan.md Phase 60 item 9o):
     # its conditions.Words key, said in each language file's language.
     converter_phrase: str | None = None
@@ -475,6 +482,9 @@ class TimelineResult:
     # `walk` and the summary's lines.
     walk: dict[str, Any] = field(default_factory=dict)
     walk_summary: list[str] = field(default_factory=list)
+    # The values the texts show (kinetic_extract.values.Values; docs/
+    # plan.md Phase 60 item 9q), which the CLI fills the fields from.
+    values: Any = None
 
     def _next_id(self, slug: str) -> str:
         """``slug`` then the item's place, within the 64-character id
@@ -645,6 +655,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                    include_unreached: bool = False,
                    automatic_names: Callable[[], Iterable[str]] | None
                    = None,
+                   given_values: dict[str, Any] | None = None,
                    ) -> TimelineResult:
     """Walk the parsed files' story as Ren'Py runs it, from `label start`
     through jumps, calls and fall-through (kinetic_extract.flow; file-name
@@ -682,6 +693,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     a say statement's image attributes choose among with the `image`
     definitions (docs/plan.md Phase 60 item 9n); called once, when the
     first attributes are applied.
+
+    ``given_values`` are values for names the converter does not know
+    (`--values`, kinetic_extract.values.Values).
     """
     result = TimelineResult()
     cues = CueWalker(parses, audio_files or AudioFiles(game_dir))
@@ -729,6 +743,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     transition_notes: dict[str, list[Any]] = {}
     # Chains the CLI did not prepare (a direct call): English words.
     conditions.prepare(parses)
+    # The values the texts show at each statement (docs/plan.md Phase 60
+    # item 9q): the lines' fields are filled by the CLI, image names here.
+    result.values = Values(parses, characters, image_defs, start_label,
+                           nameless, given_values)
+    # The values at the statement the walk is at: a marker (a menu's)
+    # keeps the last statement's, a menu's own from its `menu-open`.
+    scope_now = result.values.scope(None)
     walk = follow_labels(parses, start_label, also_labels, include_unreached)
     result.walk, result.walk_summary = walk.record, walk.summary
     # The open menu regions, innermost last (Phase 13; nested since Phase
@@ -883,12 +904,25 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         ``renpy.easy.displayable``): one starting with `#` is a solid
         colour, one with a dot a file, any other an image name (item 9n:
         `image a = "b c"` is the image `b c`). A string with a `[`
-        substitutes a variable when shown: none the converter knows."""
+        substitutes a variable when shown (item 9q): filled with the
+        values where the picture shows, else none."""
         text = text.strip()
-        if not text or "[" in text:
-            return _Target("none", reason=(
-                f"image {text!r} names a variable the converter does not "
-                "know" if text else "an empty image name"))
+        if "[" in text:
+            filled = scope_now.fill(text)
+            if filled.kept:
+                kept = ", ".join(f"[{f.expr}] {why}"
+                                 for f, why in filled.kept[:3])
+                return _Target("none", reason=(
+                    f"image {text!r} names a variable the converter does "
+                    f"not know here ({kept})"))
+            if filled.filled and depth < _MAX_DEPTH:
+                got = displayable(filled.text, depth + 1)
+                got.extra.append(f"image {text!r} is {filled.text!r} with "
+                                 "the values where it shows")
+                return got
+            text = filled.text
+        if not text:
+            return _Target("none", reason="an empty image name")
         if text.startswith("#"):
             colour = hex_colour(text)
             return _Target("solid", colour, reason=None if colour else (
@@ -1686,6 +1720,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         nonlocal last_line
         if text is None:
             return
+        # The values its fields are filled from (item 9q; the CLI).
+        record.scope = scope_now
         if speaker is not None and named:
             # `"Ann" "Hello."`: the speaker's name as written; `"" "Hello."`
             # names no one, so it is narration (item 9o2e).
@@ -1710,6 +1746,16 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 record.notes.append(
                     f"speaker {speaker!r} text colour {color} not carried: "
                     "narration is never coloured")
+        elif speaker is not None and type(
+                held := scope_now.get(var)) is str and held.strip() \
+                and held != characters.get(var):
+            # The variable holds a text here (`$ e = "Ann"`, set after
+            # its Character): Ren'Py shows the text as the name, with no
+            # Character's look (item 9q).
+            item["speaker"] = held
+            record.notes.append(f"speaker {speaker!r} holds the text "
+                                f"{held!r} here: Ren'Py shows it as the "
+                                "name")
         elif speaker is not None:
             item["speaker"] = characters.get(var, speaker)
             if var in colors:
@@ -2049,6 +2095,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
 
     try:
         for parsed, event in walk.events:
+            at = result.values.at(event)
+            if at is not None:
+                scope_now = at
+            elif event.kind in ("menu-lead", "menu-open", "choice-open") \
+                    and (event.name or "").split(":")[0].isdigit():
+                # A menu's caption and choices show its own values.
+                scope_now = result.values.at_menu(
+                    parsed.menus[int(event.name.split(":")[0])])
             if event.kind == "flush":
                 # A file's end, in a file-order walk.
                 flush_bare()
@@ -2103,6 +2157,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                           if event.transition is not None else None)
                 fresh = clause is None
                 name = event.name or "black"
+                if "[" in name:
+                    # A name with the values where it shows (item 9q).
+                    filled = scope_now.fill(name)
+                    if not filled.kept:
+                        name = filled.text
                 # `show expression "file"` shows the string as Ren'Py
                 # reads a displayable (item 9n); a name, the image
                 # Ren'Py's attribute choice picks (item 9n2).
@@ -2503,6 +2562,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         pass
     resolve_awaiting()
     finish_candidates(result.branch_candidates)
+    for cand in result.branch_candidates:
+        # The values its prompt and labels show: its menu's (item 9q).
+        cand["scope"] = result.values.at_menu(cand["record"])
     for note, (parsed, source, statement, uses) in transition_notes.items():
         parsed.reports.append(Report(
             source, statement,

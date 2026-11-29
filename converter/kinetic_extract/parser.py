@@ -178,10 +178,29 @@ _STORE_DECL_RE = re.compile(
 _PY_SET_RE = re.compile(r"(?:store\.)?([A-Za-z_]\w*)\s*" + _SET_OPS)
 _PY_BLOCK_RE = re.compile(r"(?:init\s+(?:[+-]?\d+\s+)?)?python\b[^:]*:")
 _INIT_BLOCK_RE = re.compile(r"init(?:\s+[+-]?\d+)?\s*:")
+# A `python:` block of the story's flow (not `python hide:` or `python in
+# x:`, whose names are not the store's).
+_PYTHON_BLOCK_RE = re.compile(r"python\s*:")
 _ACTION_SET_RE = re.compile(
-    r"""\b(?:(?:SetVariable|ToggleVariable|VariableInputValue)\(|"""
-    r"""(?:SetField|ToggleField|FieldInputValue)\(\s*store\s*,)"""
+    r"""\b(?:(?:SetVariable|ToggleVariable|(VariableInputValue))\(|"""
+    r"""(?:SetField|ToggleField|(FieldInputValue))\(\s*store\s*,)"""
     r"""\s*["']([A-Za-z_]\w*)["']""")
+# A dotted name set (docs/plan.md Phase 60 item 9q): a `$` line's or a
+# Python line's target, a screen's field action on an object, a dotted
+# SetVariable, `setattr(obj, "x", ...)`.
+_ATTR_SET_RE = re.compile(
+    r"(?:\$\s*)?(?:(?:renpy\.)?store\.)?"
+    r"([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)\s*" + _SET_OPS)
+_ATTR_ACTION_RE = re.compile(
+    r"""\b(?:(?:SetField|ToggleField|(FieldInputValue))\(\s*"""
+    r"""((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*)\s*,|"""
+    r"""(?:SetVariable|ToggleVariable|(VariableInputValue))\(|"""
+    r"""setattr\(\s*((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*)\s*,)"""
+    r"""\s*["']([A-Za-z_][\w.]*)["']""")
+# A `$` line whose target may be a story value: a name, a dotted name or a
+# part of one (kinetic_extract.values reads it).
+_DOLLAR_ASSIGN_RE = re.compile(
+    r"\$\s*[A-Za-z_][\w.]*\s*(?:\[.*?\]\s*)*" + _SET_OPS)
 # Item 9k's places that set a variable the converter does not read: a
 # label's parameters, a call's keyword arguments, a `while` test's names
 # and Python's `for` targets (loop variables), `$ a, b = ...`, and
@@ -554,8 +573,13 @@ class Event:
                          # the implicit `with None` of a hide's clause) |
                          # jump | call | return | fork (``flow`` set) |
                          # set (a `$ x = ...` line of label flow, ``name``
-                         # the variable; only kinetic_extract.flow's
-                         # Resets reads it)
+                         # the variable, ``text`` the line; only
+                         # kinetic_extract.flow's Resets and
+                         # kinetic_extract.values read it) | assign (any
+                         # other line or block of code that may set a
+                         # variable: a `$` line in a block or setting a
+                         # dotted name, a `python:` block, ``text`` its
+                         # code; only kinetic_extract.values reads it)
     source: str
     text: str = ""       # dialogue text (dialogue events)
     speaker: str | None = None
@@ -606,6 +630,10 @@ class Event:
     # The ATL block of a `scene x:` or `show x:`, ``(lineno, text,
     # indent)`` per line (item 9n5 reads a solid colour's `alpha` in it).
     atl: list[tuple[int, str, int]] | None = None
+    # An `assign` event of a `python:` block: the line number its code's
+    # first line has (the block's code is ``text``, docs/plan.md Phase 60
+    # item 9q).
+    code_line: int = 0
 
 
 @dataclass
@@ -788,6 +816,12 @@ class FileParse:
         default_factory=list)
     # Function name -> the text of its body (`def name(...):` in Python).
     functions: dict[str, str] = field(default_factory=dict)
+    # Every place this file sets a dotted name (`$ persistent.name = ...`,
+    # `p.name = ...` in Python, a screen's `SetField(persistent, "name",
+    # ...)`), under the dotted name, for kinetic_extract.values (docs/plan.md
+    # Phase 60 item 9q): the `if` chain reader does not read them.
+    attribute_sets: list[conditions.Assignment] = field(
+        default_factory=list)
     # This file's assignments as an `if` chain's variable is read from
     # (_scan_assignments), and the project's by variable, which the chain
     # reader judges a condition by (parse_project gathers them).
@@ -2303,8 +2337,12 @@ def _scan_assignments(raw_lines: list[str], relname: str
             init_indent = None
         source = f"{relname}:{n + 1}"
         for m in _ACTION_SET_RE.finditer(stripped):
-            out.append(conditions.Assignment(m.group(1), "screen", "",
-                                             source))
+            # An input bound to the variable (`input value
+            # VariableInputValue("x")`) starts with its value, which a
+            # reader pressing Enter keeps (kinetic_extract.values).
+            out.append(conditions.Assignment(
+                m.group(3), "screen",
+                "input" if m.group(1) or m.group(2) else "", source))
         for m in _SETATTR_RE.finditer(stripped):
             out.append(conditions.Assignment(m.group(1), "python", "",
                                              source))
@@ -2412,6 +2450,46 @@ def _scan_assignments(raw_lines: list[str], relname: str
             for a in out]
 
 
+def _scan_attribute_sets(raw_lines: list[str], relname: str
+                         ) -> list[conditions.Assignment]:
+    """Every place a line sets a dotted name (FileParse.attribute_sets):
+    a `$` or Python line's target (``op`` its operator, ``value`` what it
+    sets), a screen's `SetField`/`ToggleField`/`FieldInputValue` on an
+    object or a dotted `SetVariable`/`ToggleVariable`/`VariableInputValue`
+    (``screen``, ``value`` "input" for an input bound to the name), and
+    `setattr(obj, "x", ...)` (``python``). `store.x` is the plain name
+    `x`, which _scan_assignments reads."""
+    out: list[conditions.Assignment] = []
+    for n, raw in enumerate(raw_lines):
+        stripped = strip_comment(raw).strip()
+        if "." not in stripped:
+            continue
+        source = f"{relname}:{n + 1}"
+        m = _ATTR_SET_RE.match(stripped)
+        if m and not stripped.startswith(("define ", "default ")):
+            whole = _ATTR_SET_RE.match(
+                _continued(raw_lines, n, stripped, 5000)[0]) or m
+            op = m.group(2) if m.group(2) in ("=", "+=", "-=") \
+                else "operator"
+            out.append(conditions.Assignment(
+                m.group(1), op, whole.string[whole.end():].strip(), source))
+        for m in _ATTR_ACTION_RE.finditer(stripped):
+            field_input, holder, var_input, setattr_on, name = m.groups()
+            obj = holder or setattr_on
+            if obj is not None:
+                if obj == "store":
+                    continue
+                name = f"{obj}.{name}"
+            elif "." not in name:
+                continue
+            out.append(conditions.Assignment(
+                name, "python" if setattr_on else "screen",
+                "input" if field_input or var_input else "", source))
+    scopes = _scan_labels(raw_lines, relname)
+    return [replace(a, scope=scopes[int(a.source.rpartition(":")[2]) - 1])
+            for a in out]
+
+
 def parse_file(text: str, relname: str,
                creator_statements: set[str] = frozenset(),
                variables: dict[str, list[conditions.Assignment]]
@@ -2424,6 +2502,7 @@ def parse_file(text: str, relname: str,
                        creator_statements=set(creator_statements))
     raw_lines = parser_lines(text)
     result.assignment_scan = _scan_assignments(raw_lines, relname)
+    result.attribute_sets = _scan_attribute_sets(raw_lines, relname)
     _scan_labels(raw_lines, relname, result)
     result.known_variables = (variables if variables is not None else
                               conditions.by_variable(result.assignment_scan))
@@ -2522,8 +2601,14 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
             if assigned and events is result.events:
                 # Where label flow sets a variable, for the walk order of
                 # an if chain's initial value (docs/plan.md Phase 60 item
-                # 6c); the walk itself passes over it.
-                events.append(Event("set", source, name=assigned.group(1)))
+                # 6c) and the values shown in text (item 9q); the walk
+                # itself passes over it.
+                events.append(Event("set", source, name=assigned.group(1),
+                                    text=line))
+            elif _DOLLAR_ASSIGN_RE.match(line):
+                # Any other line that sets a value, in a block or a dotted
+                # name: only the values shown in text read it (item 9q).
+                events.append(Event("assign", source, text=line))
             _audio_event(result, events, source, line, read_python(line))
             continue
         if keyword == "default":
@@ -2670,6 +2755,13 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
             if fork is not None:
                 events.append(Event("fork", source, text=line,
                                            flow=fork))
+        if keyword == "python" and _PYTHON_BLOCK_RE.fullmatch(line):
+            # A `python:` block where the story runs: its code, which the
+            # values shown in text read (item 9q); the walk passes over.
+            _block, end = _gather_block(raw_lines, i, indent)
+            events.append(Event("assign", source,
+                                text="\n".join(raw_lines[i:end]),
+                                code_line=lineno + 1))
         if keyword in _QUIET_BLOCK_KEYWORDS:
             open_block()
             continue

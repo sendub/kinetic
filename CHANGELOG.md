@@ -530,6 +530,21 @@ something more of an author.
   out once as a shared span. A choice whose called label always jumps
   back to the menu goes back to the menu (`"return"`), where it read as
   going on to the join.
+- A variable's `[name]` in a line, a speaker's name, a menu's caption
+  or choice now shows its value where the converter knows it there, the
+  same on every way the story reaches the line: a `define` or `default`,
+  a `$` line or `python:` block along the story, a Character's name, and
+  `renpy.input` with its default (what a reader pressing Enter gets) or
+  the name the script puts in its place; flags (`!u`, `!c`, `!t` and the
+  rest) and format specs (`[gold:.2f]`) apply as in Ren'Py, `[[` shows
+  `[`, and a translation keeping the field is filled the same. Before,
+  every such field showed as written. An image named with a field
+  (`image dress = "dress_[outfit].png"`, `scene expression
+  "room_[time].png"`) shows the right picture where it stayed over the
+  last one. A field the converter does not know stays as written, and
+  `kinetic report` lists each (Interpolations kept as written), with
+  why; `kinetic extract --values FILE` gives values for them
+  (docs/extracting.md, "Variables in text").
 - `kinetic extract` walks a game whose menus and chains nest deeply (a
   hub game's) about twice as fast, with the same output, and probes
   each video's length once however many items show it.
@@ -544,7 +559,10 @@ something more of an author.
   ids, so check them before shipping the game again under the same
   `storyId`. Read `kinetic report`'s "Decisions made from conditions",
   name the variables there in a `--condition-names` file kept with the
-  game, and pass it on every conversion.
+  game, and pass it on every conversion. Read its "Interpolations kept
+  as written" too: give the names a reader types (and any other value
+  you know) in a `--values` file kept with the game, passed the same
+  way.
 
 ## 1.14.0 (2026-11-21)
 

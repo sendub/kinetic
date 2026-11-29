@@ -1128,6 +1128,13 @@ def value_text(value: Any) -> str:
     return value if isinstance(value, str) else repr(value)
 
 
+def _as_text(words: str) -> str:
+    """A name or value said in the converter's words, its `[` written
+    `[[`, so the fill of Ren'Py's `[name]` fields (kinetic_extract.fill;
+    docs/plan.md Phase 60 item 9q) shows it as written."""
+    return words.replace("[", "[[")
+
+
 def fit(text: str, limit: int) -> str:
     """The converter's words cut to ``limit`` with an ellipsis, a tag a
     choice's text brings never split or left open (text_tags.cut;
@@ -1143,9 +1150,9 @@ def render(phrase: tuple[Any, ...], words: "Words",
         # its route label is (docs/plan.md Phase 60 item 9o3h).
         return text_tags.cut(choice(phrase[1]), LABEL_MAX)
     if kind == "value":
-        return value_text(phrase[1])
+        return _as_text(value_text(phrase[1]))
     if kind == "term":
-        return name(phrase[1])
+        return _as_text(name(phrase[1]))
     if kind == "or":
         return words.say("or", first=render(phrase[1], words, name, choice),
                          second=render(phrase[2], words, name, choice))
@@ -1153,22 +1160,23 @@ def render(phrase: tuple[Any, ...], words: "Words",
         return words.say("chose",
                          choice=render(phrase[1], words, name, choice))
     if kind in ("atLeast", "under", "exactly"):
-        return words.say(kind, name=name(phrase[1]), n=str(phrase[2]))
+        return words.say(kind, name=_as_text(name(phrase[1])),
+                         n=str(phrase[2]))
     if kind in ("between", "either"):
-        return words.say(kind, name=name(phrase[1]), low=str(phrase[2]),
-                         high=str(phrase[3]))
+        return words.say(kind, name=_as_text(name(phrase[1])),
+                         low=str(phrase[2]), high=str(phrase[3]))
     if kind in ("set", "notSet"):
-        return words.say(kind, name=name(phrase[1]))
+        return words.say(kind, name=_as_text(name(phrase[1])))
     if kind in ("is", "isNot", "has", "hasNot"):
-        return words.say(kind, name=name(phrase[1]),
+        return words.say(kind, name=_as_text(name(phrase[1])),
                          value=render(phrase[2], words, name, choice))
     if kind == "and":
         return words.say("and", first=render(phrase[1], words, name, choice),
                          second=render(phrase[2], words, name, choice))
     if kind == "than":
         # Two values compared (item 9p): "love more than trust".
-        return words.say(phrase[1], name=name(phrase[2]),
-                         other=name(phrase[3]))
+        return words.say(phrase[1], name=_as_text(name(phrase[2])),
+                         other=_as_text(name(phrase[3])))
     return words.say("otherwise")
 
 

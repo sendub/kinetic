@@ -373,6 +373,23 @@ To settle:
 - Or a chat item in the format (a phone screen with message bubbles),
   which the hook would produce.
 
+## Values that differ by path (maybe, 2026-11-29)
+
+Phase 60 item 9q fills a `[name]` field in a line where the value is
+the same on every way reaching it. In 18 corpus games about 23,000
+fields have a value that differs by the reader's path (a name chosen
+from a menu, a flag set in one route), and screen actions set about
+3,000 more; they show the field as written. Showing them needs the
+player to keep those variables and fill the text as it reads.
+
+To settle:
+
+- What the manifest carries: variable sets on items and choices, and
+  the fields in each text.
+- How saved state, bookmarks and the branch map hold those values.
+- How translations and `kinetic report` treat a field filled at read
+  time.
+
 ## Cosmetic gaps from the corpus survey (maybe, 2026-11-27)
 
 Found by the 2026-11-27 survey; none loses a line:

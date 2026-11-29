@@ -88,6 +88,18 @@ the `--json` object:
   kind, and names, per such language and kind, the first ten,
   `conditions`' English words among them.
 
+- `interpolations`: the `[name]` fields the converter kept as written
+  because it does not know the value where the text shows (docs/plan.md
+  Phase 60 item 9q; docs/extracting.md, "Variables in text"), from the
+  build ledger's `interpolations` for the items and decisions the
+  manifest still has: `kept`, the fields kept, and `expressions`, each
+  field's expression (`mc_name`, `persistent.name`, `p.name`) with its
+  count, its count per kind (`line`, `speaker`, `prompt`, `label`), why
+  the converter does not know it (the first reason met) and the first
+  items or decisions that show it, the most kept first (`{"kept": 0,
+  "expressions": []}` for a folder without a ledger or such fields).
+  `kinetic extract --values FILE` gives values for them.
+
 Where a decision the player keeps breaks the span rules of
 docs/content-format.md "Branches" (a route not after its `after` item,
 two of its routes overlapping, a `continueAt` not after every route
@@ -117,6 +129,7 @@ from typing import Any
 from kinetic_extract import (
     audio_format,
     conditions,
+    fill,
     language_file,
     text_tags,
     validate_content,
@@ -151,6 +164,11 @@ LONGEST_START = 60
 # The decisions or items the text report names per language and kind
 # whose converter words are English (the JSON report has every one).
 ENGLISH_NAMED = 10
+# How many kept interpolations' expressions the text report names, and
+# its words for each kind, in its order.
+INTERPOLATIONS_NAMED = 20
+INTERPOLATION_KINDS = (("line", "lines"), ("speaker", "speakers"),
+                       ("prompt", "prompts"), ("label", "labels"))
 # The kinds of converter words, as the text report names them, in its
 # order: the ledger's `converterWords` kinds, then `conditions`.
 WORD_KINDS = (("prompt", "default prompts"), ("label", "choice labels"),
@@ -894,6 +912,30 @@ def converter_words_section(folder: Path, manifest: dict[str, Any]
                 and record.get("decision") in decisions)]
 
 
+def interpolations_section(folder: Path, manifest: dict[str, Any]
+                           ) -> dict[str, Any]:
+    """The build ledger's interpolations kept as written, for the items
+    and decisions the manifest still has, counted per expression."""
+    try:
+        ledger = json.loads((folder / "build-ledger.json").read_text(
+            encoding="utf-8"))
+    except (OSError, ValueError):
+        ledger = {}
+    got = ledger.get("interpolations") if isinstance(ledger, dict) else None
+    entries = got.get("kept") if isinstance(got, dict) else None
+    if not isinstance(entries, list):
+        return {"kept": 0, "expressions": []}
+    items = _ids(manifest.get("items"))
+    decisions = _decision_ids(manifest)
+    still = [e for e in entries if isinstance(e, dict)
+             and isinstance(e.get("fields"), list)
+             and (e.get("item") in items
+                  or ("item" not in e and e.get("decision") in decisions))]
+    expressions = fill.by_variable(still)
+    return {"kept": sum(e["count"] for e in expressions),
+            "expressions": expressions}
+
+
 def build_report(folder: Path) -> dict[str, Any]:
     """The whole report as JSON-ready data. Raises ReportError."""
     manifest = read_manifest(folder)
@@ -921,6 +963,7 @@ def build_report(folder: Path) -> dict[str, Any]:
         "coverage": validate_content.language_coverage(manifest, folder),
         "conditions": conditions_section(folder, manifest),
         "converterWords": converter_words_section(folder, manifest),
+        "interpolations": interpolations_section(folder, manifest),
     }
 
 
@@ -1102,6 +1145,24 @@ def format_text(report: dict[str, Any]) -> str:
             more = len(ids) - ENGLISH_NAMED
             add(f"  {tag} {name}: " + ", ".join(ids[:ENGLISH_NAMED])
                 + (f" and {more} more" if more > 0 else ""))
+
+    kept = report["interpolations"]
+    add("")
+    add(f"Interpolations kept as written: {kept['kept'] or 'none'}"
+        + (f" ({_plural(len(kept['expressions']), 'expression')}; "
+           "kinetic extract --values FILE gives their values)"
+           if kept["kept"] else ""))
+    for e in kept["expressions"][:INTERPOLATIONS_NAMED]:
+        kinds = ", ".join(f"{name} {e['kinds'][kind]}"
+                          for kind, name in INTERPOLATION_KINDS
+                          if kind in e["kinds"])
+        add(f"  [{e['expression']}]: {e['count']} ({kinds}); "
+            f"{e['expression']} {e['why']}; e.g. "
+            + ", ".join(e["examples"]))
+    more = len(kept["expressions"]) - INTERPOLATIONS_NAMED
+    if more > 0:
+        add(f"  and {_plural(more, 'expression')} more (--json lists "
+            "them all)")
 
     base = report["language"]
     listed = [tag for tag in report["languages"] if tag != base]

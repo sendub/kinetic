@@ -33,9 +33,10 @@ are implementing and docs/stack.md for settled decisions.
   with `--repin CASE` from the installed pinned tools while every other
   case still matches; and it lists every hash recorded in the item's
   evidence note. Run `.venv/bin/kinetic extract
-  <renpy_project> <out> [--condition-names FILE]` (a JSON object
-  naming `if` chains' variables in route labels: docs/extracting.md,
-  "Conditions"); it refuses to start until that setup has
+  <renpy_project> <out> [--condition-names FILE] [--values FILE]`
+  (JSON objects naming `if` chains' variables in route labels,
+  docs/extracting.md, "Conditions", and giving values for `[name]`
+  fields the converter cannot work out, "Variables in text"); it refuses to start until that setup has
   passed. Tests
   `.venv/bin/pytest converter/ tools/ -q -n auto` (pytest-xdist, one
   worker per core, about 45 s; a single file runs fine without `-n`).

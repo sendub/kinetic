@@ -58,7 +58,7 @@
       "id": "line-002",
       "type": "text",
       "speaker": "Viktor",
-      "text": "The lights are dim. [greeting]?",
+      "text": "The lights are dim. Are you ready?",
       "audio": {
         "voice": "viktor-01"
       }

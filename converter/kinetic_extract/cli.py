@@ -116,6 +116,7 @@ from .audio_cues import (AudioFiles, carry_dropped_audio, collapse_copies,
                          rename_tracks)
 from .audio_ship import SoundShipment, ship_sound
 from .decoders import Decoder, DecoderError, load_decoder
+from .fill import fill_story
 from .images import ImplicitImages
 from .language_file import (DEFAULT_LANGUAGE, canonical_tag,
                             write_language_file)
@@ -348,6 +349,31 @@ def _condition_names_arg(text: str) -> dict[str, Any]:
         return conditions.names_option(text)
     except ValueError as exc:
         raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+def values_option(text: str) -> dict[str, Any]:
+    """argparse type for `--values`: a JSON object of names (a variable,
+    or a dotted name such as `persistent.name`) to the text or number
+    each shows where the converter does not know its value (docs/plan.md
+    Phase 60 item 9q)."""
+    try:
+        data = json.loads(Path(text).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise argparse.ArgumentTypeError(
+            f"--values {text}: cannot read it as JSON ({exc})") from None
+    if not isinstance(data, dict):
+        raise argparse.ArgumentTypeError(
+            f"--values {text}: not a JSON object of names to values")
+    for name, value in data.items():
+        if not re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", name):
+            raise argparse.ArgumentTypeError(
+                f"--values {text}: {name!r} is not a variable's name")
+        if isinstance(value, bool) or not isinstance(value,
+                                                     (str, int, float)):
+            raise argparse.ArgumentTypeError(
+                f"--values {text}: the value of {name!r} is not a text or "
+                "a number")
+    return data
 
 
 def decoder_option(text: str) -> Decoder:
@@ -1311,6 +1337,14 @@ def main(argv: list[str] | None = None) -> int:
                            "string for every language or an object of "
                            "language tag to words (docs/extracting.md, "
                            "\"Conditions\")")
+    argp.add_argument("--values", type=values_option, default={},
+                      metavar="FILE",
+                      help="a JSON object giving the value a variable's "
+                           "[name] in the text shows where the converter "
+                           "does not know it (a name the reader types, "
+                           "say): variable or dotted name to a text or "
+                           "number (docs/extracting.md, \"Variables in "
+                           "text\")")
     add_version_option(argp)
     args = argp.parse_args(argv)
     args.language_map = dict(args.language_map)
@@ -1346,6 +1380,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"kinetic-extract: warning: --condition-names: no if "
                   f"chain the converter read tests {name!r}",
                   file=sys.stderr)
+    shown_names = set().union(*(e.result.values.names for e in episodes))
+    for name in args.values:
+        if name not in shown_names:
+            print(f"kinetic-extract: warning: --values: no text the "
+                  f"converter read shows {name!r}", file=sys.stderr)
     sources = _join_sources([e.sources for e in episodes], several)
     reports: list[Report] = []
     for _rel, parsed in parses:
@@ -1372,6 +1411,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     branches, branch_notes = finalize_branches(result, parses, reports,
                                                withdrawn)
+    # The lines', speakers', prompts' and labels' `[name]` filled where
+    # the converter knows the value (docs/plan.md Phase 60 item 9q).
+    interpolations = fill_story(
+        result.items, result.branch_candidates, branches,
+        [e.result.speaker_colors for e in episodes])
     shown = [record.item for record in result.items if not record.skipped]
     characters = characters_table(
         [e.result.speaker_colors for e in episodes],
@@ -1382,6 +1426,14 @@ def main(argv: list[str] | None = None) -> int:
     presentation_lines = [
         f"speaker colours: {len(characters)} of {speakers} speakers",
         transition_line]
+    if interpolations["counts"]:
+        filled = sum(c["filled"] for c in interpolations["counts"].values())
+        kept = sum(c["kept"] for c in interpolations["counts"].values())
+        presentation_lines.append(
+            f"interpolations: {filled} filled, {kept} kept as written"
+            + (f" ({len(interpolations['byVariable'])} expressions; "
+               "kinetic report lists them, --values gives them)"
+               if kept else ""))
 
     if args.width and args.height:
         width, height, source_note = args.width, args.height, "--width/--height override"
@@ -1475,6 +1527,10 @@ def main(argv: list[str] | None = None) -> int:
     # What became of the `with` statements (docs/extracting.md, "Colours
     # and transitions").
     ledger["transitions"] = transition_record
+    if interpolations["counts"]:
+        # The `[name]` fields filled and kept as written, each kept one
+        # with why (docs/extracting.md, "Variables in text").
+        ledger["interpolations"] = interpolations
     if condition_record:
         # Each decision made from an `if` chain (docs/extracting.md,
         # "Conditions"): its chain, kind, labels, and the languages whose
@@ -1561,7 +1617,8 @@ def _walk_project(project: Path, args: argparse.Namespace
                             audio_files=AudioFiles(game_dir, asset_archives),
                             also_labels=args.also_label,
                             include_unreached=args.include_unreached,
-                            automatic_names=implicit.automatic_names)
+                            automatic_names=implicit.automatic_names,
+                            given_values=args.values)
     if asset_archives.failed:
         sources.setdefault("rpaFailed", []).extend(asset_archives.failed)
     # A menu's caption line kept off the items until the CLI withdraws

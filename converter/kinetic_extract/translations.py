@@ -53,6 +53,7 @@ from pathlib import Path
 from typing import Any
 
 from . import conditions, text_tags
+from .fill import fill_text
 from .language_file import base_hash, canonical_tag
 from .parser import (LABEL_MAX, PROMPT_MAX, creator_statement_names,
                      say_key, script_lines, walked_scripts)
@@ -1037,7 +1038,14 @@ def language_files(manifest: dict[str, Any], records: list[Any],
     its branch candidates (``branch``: the manifest decision a candidate
     became), `projects` each project's ProjectTranslations, in order.
     A language file is made for a tag with at least one translated
-    string; `schema_ref` is its ``$schema`` (None for none)."""
+    string; `schema_ref` is its ``$schema`` (None for none).
+
+    The manifest's texts have their interpolations filled
+    (kinetic_extract.fill; docs/plan.md Phase 60 item 9q): a translation
+    is looked up by the text as the script writes it (a record's
+    ``written_text`` and ``written_speaker``, a candidate's ``written``)
+    and filled from the same values, `!t` and `__()` values in its own
+    language, its ``from`` the hash of the manifest's filled text."""
     stats: dict[str, LanguageStats] = {}
     strings: dict[str, dict[str, str]] = {}
     warnings: list[str] = []
@@ -1063,6 +1071,14 @@ def language_files(manifest: dict[str, Any], records: list[Any],
         i["speaker"] for i in manifest.get("items", [])
         if i.get("id") in texts and isinstance(i.get("speaker"), str)
         and i["speaker"]))
+    # A filled speaker's name as written, and the values it was filled
+    # from (its first line's).
+    written_speakers: dict[str, tuple[str, Any]] = {}
+    for record in records:
+        written = getattr(record, "written_speaker", None)
+        if written is not None and "speaker" in record.item:
+            written_speakers.setdefault(record.item["speaker"],
+                                        (written, record.scope))
     total = (sum(isinstance(manifest.get(k), str)
                  for k in ("title", "version"))
              + len(speakers) + len(texts)
@@ -1074,6 +1090,25 @@ def language_files(manifest: dict[str, Any], records: list[Any],
         table = strings.get(tag, {})
         used: set[str] = set().union(*(p.strings_used.get(tag, set())
                                        for p in projects))
+
+        def translate(value: str) -> str:
+            """A value's translation (`!t`, `__()`): `strings`'."""
+            new = table.get(norm_key(value))
+            return new if new is not None and new.strip() else value
+
+        def fill(text: str | None, scope: Any,
+                 limit: int | None = None) -> str | None:
+            """A translation filled from ``scope`` in this language."""
+            got = fill_text(text, scope, translate) if text else None
+            if got is None:
+                return text
+            return got.text if limit is None \
+                else text_tags.cut(got.text, limit)
+
+        def fill_base(text: str, scope: Any) -> str:
+            """A base text filled as the manifest's is."""
+            got = fill_text(text, scope)
+            return text if got is None else got.text
 
         def lookup(base: str, limit: int | None, what: str) -> str | None:
             key = norm_key(base)
@@ -1117,6 +1152,9 @@ def language_files(manifest: dict[str, Any], records: list[Any],
         names = {}
         for speaker in speakers:
             new = lookup(speaker, None, "speaker")
+            if new is None and speaker in written_speakers:
+                written, scope = written_speakers[speaker]
+                new = fill(lookup(written, None, "speaker"), scope)
             if new is not None:
                 names[speaker] = new
         if names:
@@ -1136,8 +1174,12 @@ def language_files(manifest: dict[str, Any], records: list[Any],
             if phrase is not None:
                 # The converter's words (Phase 60 item 9o), in the tag's.
                 new = conditions.Words(tag).say(phrase)
+            new = fill(new, record.scope)
             if new is not None and new.strip():
-                made_from = record.translation_bases.get(tag, texts[item_id])
+                made_from = texts[item_id]
+                if tag in record.translation_bases:
+                    made_from = fill_base(record.translation_bases[tag],
+                                          record.scope)
                 item_entries[item_id] = _entry(new, made_from)
                 stale += made_from != texts[item_id]
         if item_entries:
@@ -1149,13 +1191,18 @@ def language_files(manifest: dict[str, Any], records: list[Any],
             if branch is None:
                 continue
             record = cand["record"]
+            scope = cand.get("scope")
+            written = cand.get("written") or {}
+            written_labels = written.get("labels", {})
             entry: dict[str, Any] = {}
             cond = getattr(record, "condition", None)
             if cond is not None:
                 prompt, labels, _asides, _fell = words_of(cond)
-                entry["prompt"] = _entry(prompt, branch["prompt"])
+                entry["prompt"] = _entry(fill(prompt, scope, PROMPT_MAX),
+                                         branch["prompt"])
                 entry["routes"] = {
-                    route["id"]: _entry(labels[k], route["label"])
+                    route["id"]: _entry(fill(labels[k], scope, LABEL_MAX),
+                                        route["label"])
                     for route, k in zip(branch["routes"], cand["arms"])}
                 decisions[branch["id"]] = entry
                 done += 1 + len(entry["routes"])
@@ -1168,7 +1215,8 @@ def language_files(manifest: dict[str, Any], records: list[Any],
                 # A say menuitem, translated as a say statement is.
                 new, made_from = getattr(
                     record, "prompt_translations", {}).get(
-                        tag, (None, branch["prompt"]))
+                        tag, (None, written.get("prompt",
+                                                branch["prompt"])))
                 if new is not None and cut_prompt(record):
                     # The English cut at the limit, the line before the
                     # menu, where there is one, whole (item 9o3d): the
@@ -1176,6 +1224,10 @@ def language_files(manifest: dict[str, Any], records: list[Any],
                     # (item 9o3f).
                     new, made_from = (text_tags.cut(new, PROMPT_MAX),
                                       text_tags.cut(made_from, PROMPT_MAX))
+                if new is not None:
+                    new = fill(new, scope)
+                    made_from = text_tags.cut(fill_base(made_from, scope),
+                                              PROMPT_MAX)
                 if new is not None and len(new) > PROMPT_MAX:
                     s.over_limit += 1
                     warnings.append(
@@ -1192,11 +1244,14 @@ def language_files(manifest: dict[str, Any], records: list[Any],
                 new = lookup(record.caption, None, "prompt")
                 if new is not None:
                     entry["prompt"] = _entry(
-                        text_tags.cut(new, PROMPT_MAX), branch["prompt"])
+                        fill(text_tags.cut(new, PROMPT_MAX), scope,
+                             PROMPT_MAX), branch["prompt"])
             else:
-                new = lookup(branch["prompt"], PROMPT_MAX, "prompt")
+                new = lookup(written.get("prompt", branch["prompt"]),
+                             PROMPT_MAX, "prompt")
                 if new is not None:
-                    entry["prompt"] = _entry(new, branch["prompt"])
+                    entry["prompt"] = _entry(fill(new, scope, PROMPT_MAX),
+                                             branch["prompt"])
             routes = {}
             kept = cand.get("kept") or range(len(branch["routes"]))
             phrases = getattr(record, "choice_phrases", None) or []
@@ -1226,9 +1281,12 @@ def language_files(manifest: dict[str, Any], records: list[Any],
                     if new is not None:
                         new = text_tags.cut(new, LABEL_MAX)
                 else:
-                    new = lookup(route["label"], LABEL_MAX, "route label")
+                    new = lookup(written_labels.get(route["id"],
+                                                    route["label"]),
+                                 LABEL_MAX, "route label")
                 if new is not None:
-                    routes[route["id"]] = _entry(new, route["label"])
+                    routes[route["id"]] = _entry(
+                        fill(new, scope, LABEL_MAX), route["label"])
             if routes:
                 entry["routes"] = routes
             if entry:

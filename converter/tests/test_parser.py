@@ -96,14 +96,19 @@ def test_cyrillic_round_trip(tmp_path: Path) -> None:
     assert "Тени".encode("utf-8") in raw  # stored as real UTF-8, not escaped
 
 
-def test_interpolation_kept_literal(tmp_path: Path) -> None:
+def test_interpolation_filled_or_kept(tmp_path: Path) -> None:
+    """Phase 60 item 9q: `[greeting]`, set by a `$` line before it, shows
+    its value; `[wind]`, which nothing sets, stays as written, noted."""
     manifest = extract(tmp_path)
     by_id = {i["id"]: i for i in manifest["items"]}
-    assert by_id["line-002"]["text"] == "The lights are dim. [greeting]?"
+    assert by_id["line-002"]["text"] == "The lights are dim. Are you ready?"
+    assert by_id["bg-yard-006"]["text"] == "Тишина в саду. [wind]"
     ledger = load_ledger(tmp_path)
-    assert any("interpolation" in n
-               for n in ledger["items"]["line-002"]["notes"])
-    assert not any("interpolation" in n
+    assert "filled [greeting] as 'Are you ready'" in \
+        ledger["items"]["line-002"]["notes"]
+    assert any(n.startswith("kept as written: [wind]")
+               for n in ledger["items"]["bg-yard-006"]["notes"])
+    assert not any("interpolation" in n or "filled" in n
                    for n in ledger["items"]["bg-room-001"]["notes"])
 
 

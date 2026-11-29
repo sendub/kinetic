@@ -1098,6 +1098,105 @@ game/script.rpy:94`). The summary counts them (`conditions: ...`), and
 `kinetic report` lists them (Decisions made from conditions), a starting
 value under its labels.
 
+### Variables in text
+
+Ren'Py fills `[name]` in every text it shows, from the game's variables
+as it shows it (`renpy/substitutions.py`): a line, a speaker's name
+(`Character("[mc_name]")`, `DynamicCharacter("mc_name")`), a menu's
+caption and choices, and an image's file name (`image dress =
+"dress_[outfit].png"`, `scene expression "room_[time].png"`). The
+converter fills a field where it knows the value at that point, the
+same on every way the story reaches it (docs/plan.md Phase 60 item 9q;
+`kinetic_extract/values.py`, `interpolation.py`, `fill.py`):
+
+- **A field as Ren'Py reads it.** `[[` is a literal `[`, and the
+  converter writes it so (`[[Peek]` shows `[Peek]`, as in Ren'Py). A
+  field is an expression (a name, `persistent.name`, `crew[1]`,
+  `ranks['cook']`, any Python Ren'Py 7.4 and later evaluates, such as
+  `[n + 1]`), then `!` and conversion flags, then `:` and a format spec:
+  `!r` repr, `!s` str, `!t` the value translated (each language file's
+  `strings` translation of it), `!i` the value's own fields filled, `!q`
+  its `{` doubled, `!u` upper case, `!l` lower case, `!c` its first
+  letter capitalised; `[gold:.2f]` formats as Python does; `[x=]` shows
+  `x=` before the value's repr. A field Ren'Py would refuse (one that
+  never ends, a `!` with no flag) keeps the whole text as written.
+- **One value everywhere.** Every place the script sets the variable
+  (any file: `define`, `default`, `$`, Python blocks, screens) sets the
+  same value, a literal or one worked out from such values (`_("Ann")`
+  is `Ann`, `__("Ann")` is `Ann` translated in each language, `"a" +
+  b`, `b.title()`): it shows everywhere, before its first `$` line too.
+- **The value where it is shown.** Every place that sets it is one the
+  story's flow runs and the converter reads: a `define` or `default`, a
+  `$` line, the assignments, `if` and `try` statements of a `python:`
+  block (not one in a function, a loop or a screen, nor `python hide` or
+  `python in`), in label flow, a menu's choice block or an `if` arm the
+  walk lays out; or one in a label the program never reaches from
+  `label start` (an `after_load`, a label nothing jumps to), which the
+  story never runs, though not one of Ren'Py's labels that run before
+  it (`splashscreen`, `before_main_menu`, `main_menu`). Its value at
+  each statement is worked out on the walk's program from `label start`
+  (kinetic_extract.flow, the graph item 6c's resets use): through
+  jumps, a `call` into its label and back at that label's `return` (or
+  its file's end) after that call alone (each called label is worked
+  out once per call), every choice of a menu, and the arms of an `if`
+  chain the values do not rule out (`if name == "":` after a name the
+  converter knows takes one way). A computed jump or call goes to its
+  own candidates and every label a string of the game names. Where two
+  ways meet with different values, the value is unknown there (a choice
+  that changes it, then the join), and known again once a line sets it
+  on every way; a Character and a text of its name meet as that text. A
+  statement the walk does not reach from `label start` (`--also-label`,
+  `--include-unreached`) knows only the first kind, and so does every
+  statement of a story whose walk would take more than 3,000,000 steps
+  (`CALL_VISITS_MAX`), its other values reported "is set as the story
+  runs, in a story too large to follow".
+- **A Character** shows its name, its own fields filled in turn (`[e]`
+  is `Eileen`); a Character's variable set to a text later (`$ e =
+  renpy.input(...)`) is that text, and its lines show it as the
+  speaker's name, as Ren'Py shows a text there, with no Character's
+  colours.
+- **`renpy.input(...)`** gives its `default=`, what a reader who presses
+  Enter gets (the player has no text input); with none, or an empty
+  one, it is what the reader types, which the converter does not know,
+  unless the script then puts a value in its place (`name.strip() or
+  "Ann"`, `if not name: name = "Ann"`), as games usually do. An `input`
+  bound to the variable on a screen (`VariableInputValue("name")`,
+  `FieldInputValue(obj, "name")`) keeps its value, which Enter keeps.
+- **An unknown field stays as written**: a value the reader types, one
+  set by a function's result, in a function, a loop or a screen action,
+  an object's attribute (`[p.name]` of `default p = Person("Ann")`), a
+  value that differs on the ways reaching the line, a name the script
+  never sets. The item's ledger notes say `kept as written: [x] (x
+  why)`; a filled one says `filled [x] as 'Ann'`. The ledger's
+  `interpolations` has `counts` (fields filled and kept, and texts, per
+  kind: `line`, `speaker`, `prompt`, `label`), `kept` (each item or
+  decision that keeps a field: its `kind`, `item` or `decision` and
+  `route`, `source`, and each field's `field`, `expression` and `why`)
+  and `byVariable` (the kept fields per expression, the most first, with
+  why and five examples); the summary counts them (`interpolations: 120
+  filled, 12 kept as written (2 expressions; ...)`), and `kinetic
+  report` lists them (Interpolations kept as written).
+- **`--values FILE`** gives the values the converter does not know: a
+  JSON object of a variable or dotted name to a text or number, such as
+  `{"mc_name": "Alex", "persistent.nick": "Al"}`, used where the
+  converter knows no value (or the reader types it), never in place of a
+  known one. A key no text the converter read shows is a warning on
+  stderr; a file that is not such an object stops the run (exit 2).
+- **Image names.** An image's file name or a `scene expression` / `show
+  expression` string with a field is filled with the values where the
+  picture shows, then read as any other (a file, an image name, a
+  colour), so its lines show the right picture and the media requests
+  name the right file; the ledger note says `image 'room_[time].png'
+  is 'room_day.png' with the values where it shows`. With a field
+  unknown there it resolves nowhere, as before: its lines are kept over
+  the last visual, the report naming the field (`unresolvedVisual: image
+  ... names a variable the converter does not know here ([time] ...)`).
+- **Translations.** A dialogue block or `strings` translation is matched
+  by the text as the script writes it and filled with the same values,
+  in its own language for `!t` and `__()` values; its `from` is the hash
+  of the manifest's filled text. A prompt or label over its limit after
+  filling is cut as the converter cuts one (text_tags.cut).
+
 ## Several episodes, one game
 
 A game released as several Ren'Py projects (episodes) becomes one
@@ -1206,7 +1305,8 @@ ignore it. Besides the walk's record (`inputs`, `items`, `report`,
 `branchDetection`, the `rpyc*`/`rpa*` source lists, `slice`, `walk`:
 The walk follows labels, above, `conditions` and `converterWords`:
 Conditions, above, the sound's `audioTracks` and video items' `sound`: Shipping the sound,
-below, `transitions`: Colours and transitions, below, and
+below, `transitions`: Colours and transitions, below,
+`interpolations`: Variables in text, above, and
 `translations`: Translations, below), it holds
 enough to make every shipped media file again from the original game
 files (docs/plan.md Phase 25), which `kinetic-media rebuild` reads:
@@ -3031,8 +3131,8 @@ What is read, per language:
   line before the menu, when it has one), not the `strings` block
   (docs/plan.md Phase 60 item 9o3). A block's say statements give the
   item's text, read with the converter's own string reading, so text
-  tags and
-  `[interpolation]` stay as the manifest has them; a block with several
+  tags stay as the manifest has them and `[interpolation]` is filled as
+  the item's is (Variables in text, above); a block with several
   (a translator's split) joins them with a space, an `extend` line
   continuing the line before as written. A block of `pass` (or without a
   say statement) gives no translation.
@@ -3106,8 +3206,9 @@ What is read, per language:
   dynamic character, `DynamicCharacter("var")` or `Character("var",
   dynamic=True)`, names a variable whose value Ren'Py shows: its name
   reads `[var]`, as `Character("[var]")` does. A name that is only an
-  interpolation, `[var]`, is kept literal like any interpolation, and no
-  `strings` block translates it (Ren'Py shows the variable's value). An
+  interpolation, `[var]`, shows the variable's value where the line is,
+  filled as any interpolation (Variables in text, above), and no
+  `strings` block translates it. An
   expression starting with such a literal, `Character("Ana" + x)` or
   `Character(_("Ana") + x)`, gives the literal, `Ana`, as before item
   9b. A name the converter cannot read (any other expression, `None`)

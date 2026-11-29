@@ -214,14 +214,16 @@ def _screen_actions(screens: dict[str, tuple[list[FlowStep], list[str]]],
     return out
 
 
-def _program(parses: list[tuple[str, FileParse]], sets: bool = False
-             ) -> tuple[list[_Op], dict[str, int]]:
+def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
+             assigns: bool = False) -> tuple[list[_Op], dict[str, int]]:
     """The scripts as one program: each file's events in order then its
     ``end``; fork blocks after all files, each ending in a ``goto`` back
     after its fork. A shown screen with `Jump`/`Call` actions is a fork
     of those, and of going on past it. Labels map to their op (the
     first, in walk order, of a name defined twice). The parser's ``set``
-    events are ``set`` ops with ``sets`` (Resets), else left out."""
+    events are ``set`` ops with ``sets`` (Resets), else left out; its
+    ``assign`` events too with ``assigns`` (kinetic_extract.values, item
+    9q)."""
     ops: list[_Op] = []
     labels: dict[str, int] = {}
     screens: dict[str, tuple[list[FlowStep], list[str]]] = {}
@@ -252,8 +254,8 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False
                        pick=step.pick if kind == "fork" else None))
 
     def add_event(event: Event, f: int) -> None:
-        if event.kind == "set":
-            if sets:
+        if event.kind == "set" or event.kind == "assign":
+            if sets and (event.kind == "set" or assigns):
                 ops.append(_Op("set", f, event, event.source))
         elif event.kind == "label":
             labels.setdefault(event.name or "", len(ops))
@@ -529,7 +531,8 @@ def _in_file_order(parsed: FileParse, stream: list[Event],
                          "how": ["read in file order (no label start): no "
                                  "walk proves a join"] * len(flow.bodies),
                          "join": None, "link": None})))
-        elif event.kind not in _FLOW_KINDS and event.kind != "set":
+        elif event.kind not in _FLOW_KINDS \
+                and event.kind not in ("set", "assign"):
             out.append((parsed, event))
             story = story or event.kind in _STORY_KINDS
     return story

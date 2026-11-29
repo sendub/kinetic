@@ -8321,7 +8321,56 @@ truthful: an unchecked box means nothing was accepted.
       docs/future.md's cosmetic gaps by the orchestrator. Orchestrator:
       converter/ 1844 passed, test_validate_content.py and
       test_translations.py 587 passed.)
-- [ ] Variables shown in text (item 9q).
+- [x] Variables shown in text (item 9q).
+      (Ren'Py's renpy/substitutions.py, read from a shipped copy: `[[`
+      a literal `[`, a field an expression with `!` flags (`r s t i q u
+      l c`) and a `:` format, `[x=]`, any Python since 7.4; it fills say
+      text, speaker names, menu choices and image strings. New
+      interpolation.py ports that parser and `convert()`, a field it
+      cannot answer kept as written, a text Ren'Py refuses kept whole.
+      New values.py: a value is known when every assignment gives the
+      same one, or by the value where shown, worked out on flow's
+      `_program` with "assign" ops from `label start` (define/default,
+      `$` lines in blocks and arms, `python:` blocks, calls matched one
+      at a time, computed targets through one shared step, `if` arms
+      the values rule out not entered, a meeting of different values
+      unknown, a 3,000,000-step cap after which only constants fill);
+      a Character shows its name, filled; `renpy.input` gives its
+      `default=`, none or empty unknown; `__()` and `!t` translated per
+      language. New fill.py fills lines, speakers, prompts and labels
+      after `finalize_branches` (ids unchanged; speaker colours follow
+      the filled name; an empty filled speaker is narration; prompts and
+      labels re-cut); image names fill with the values at the visual;
+      translations look up by the written text and fill alike (`from`
+      hashes the filled text); the ledger's `interpolations` and `kinetic
+      report`'s "Interpolations kept as written". Choices: `[[` shows
+      `[` (137 texts); the input default used; `--values FILE` added
+      (fills only unknown or typed values; bad file exit 2, unused key
+      a warning); converter words escape `[`; no tracking of
+      `if`-test variables (14 fields for one game at 169 s); no
+      merged-calls fallback. Tests: new test_text_values.py, 48 tests;
+      at 6252426 24 failed and 24 passed in the orchestrator's archive
+      copy, the 24 being unit tests of interpolation.py, a module HEAD
+      lacks, which the editable install served from the working tree
+      (the subagent's run without it: 43 of 43 failed); test_parser.py,
+      test_renpy_translations.py and the renpy_demo golden now expect
+      the filled demo line. Recount, 75 of 79 entries: line fields
+      filled 37,252, kept 23,368 (57,627 texts with a field before);
+      speaker fields filled 89,958, kept 69,228; label fields 1,838 /
+      499; prompt fields 7 / 38; `[[` left 137 -> 0; visuals unresolved
+      for a field 692 -> 671, one image item filled; lines 1,483,874,
+      decisions 38,811 and route results unchanged; item sequences
+      changed only at that image; never shown 0, rule problems 0;
+      values cost 97 s over the corpus against 1,284 s of walking.
+      Leads -> item 9q2: names set in Python code (25,500 fields),
+      copies at sites the walk does not run (11,800), object
+      attributes (3,100); values differing by path (23,000) and screen
+      actions (3,000), a player change -> docs/future.md by the
+      orchestrator; a game's own translation function (6,000, one game
+      family) left. AGENTS.md names `--values`. Orchestrator: converter/
+      1892 passed, test_validate_content.py and test_translations.py
+      587 passed.)
+- [ ] Values set in code the walk does not run (item 9q2).
 - [ ] The picture at a join follows the reader's path (item 9r).
 - [ ] Fixtures and docs for shared spans (item 9j).
 - [ ] Phase-closer (Phase 60): full suites; VERSION 1.15.0, the

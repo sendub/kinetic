@@ -1,0 +1,558 @@
+"""Variables shown in text (docs/plan.md Phase 60 item 9q;
+docs/extracting.md, "Variables in text").
+
+Ren'Py fills `[name]` in a line, a speaker's name, a menu's caption and
+choices and an image's file name with the variable's value as it shows
+them. The converter fills a field where it knows the value at that point,
+the same on every way the story reaches it: a `define` or `default` never
+changed, a value set along the story's flow (`$` lines, `python:` blocks,
+`renpy.input` with its default), a Character's name. An unknown field
+stays as written, listed in the build ledger and by `kinetic report`;
+`--values FILE` gives values for them. Each case is a synthetic project
+extracted end to end.
+"""
+
+from __future__ import annotations
+
+import json
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from kinetic_extract import interpolation
+from kinetic_extract.cli import main as cli_main
+
+from test_jump_menus import check_folder, ident, run_kinetic, texts
+from test_renpy_translations import lang_file
+
+
+def extract(tmp_path: Path, script: str, *args: str,
+            tl: dict[str, str] | None = None,
+            images: dict[str, tuple[int, int, int]] | None = None,
+            ) -> tuple[Path, dict, dict, str]:
+    """Extract a one-script project; (folder, manifest, ledger, stderr)."""
+    game = tmp_path / "proj" / "game"
+    (game / "images").mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (32, 18), (40, 60, 80)).save(game / "images" / "bg.png")
+    for name, colour in (images or {}).items():
+        Image.new("RGB", (32, 18), colour).save(game / "images" / name)
+    (game / "script.rpy").write_text(script, encoding="utf-8")
+    for name, text in (tl or {}).items():
+        (game / "tl" / name).mkdir(parents=True)
+        (game / "tl" / name / "script.rpy").write_text(text,
+                                                       encoding="utf-8")
+    out = tmp_path / "out"
+    err = StringIO()
+    with redirect_stdout(StringIO()), redirect_stderr(err):
+        assert cli_main([str(game.parent), str(out), *args]) == 0
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    ledger = json.loads((out / "build-ledger.json").read_text("utf-8"))
+    return out, manifest, ledger, err.getvalue()
+
+
+def lines(manifest: dict) -> list[tuple[str | None, str]]:
+    return [(i.get("speaker"), i["text"]) for i in manifest["items"]
+            if "text" in i]
+
+
+def kept(ledger: dict) -> dict[str, tuple[int, str]]:
+    """The ledger's kept expressions: count and why."""
+    return {e["expression"]: (e["count"], e["why"])
+            for e in ledger["interpolations"]["byVariable"]}
+
+
+START = 'label start:\n    scene bg\n'
+
+
+# --- Ren'Py's reading of a field --------------------------------------------
+
+@pytest.mark.parametrize(("text", "pieces"), [
+    ("Hi [name]!", ["Hi ", ("name", None, None), "!"]),
+    ("[[not a field] [x]", ["[not a field] ", ("x", None, None)]),
+    ("[p.name!c]", [("p.name", "c", None)]),
+    ("[names[0]] [d['a]b']]", [("names[0]", None, None), " ",
+                               ("d['a]b']", None, None)]),
+    ("[x:.2f] [y:>5!u] [z!=w]", [("x", None, ".2f"), " ",
+                                 ("y", "u", ">5"), " ",
+                                 ("z!=w", None, None)]),
+    ("[f(a, ']')]", [("f(a, ']')", None, None)]),
+])
+def test_fields_read_as_renpy_reads_them(text: str, pieces: list) -> None:
+    got = interpolation.parse(text)
+    assert got.error is None
+    assert [p if isinstance(p, str) else (p.expr, p.conv, p.fmt)
+            for p in got.pieces] == pieces
+
+
+@pytest.mark.parametrize("text", ["An open [field", "[x!z]"])
+def test_a_field_renpy_refuses_keeps_the_text(text: str) -> None:
+    got = interpolation.substitute(text, lambda expr: "value")
+    assert got.text == text and not got.filled
+
+
+@pytest.mark.parametrize(("field", "shown"), [
+    ("[who]", "ann lee"), ("[who!u]", "ANN LEE"), ("[who!c]", "Ann lee"),
+    ("[shout!l]", "loud"), ("[who!r]", "'ann lee'"), ("[n!s]", "3"),
+    ("[brace!q]", "{{b}"), ("[pi:.2f]", "3.14"), ("[n:03d]", "003"),
+    ("[who:>9]", "  ann lee"), ("[n=]", "n=3"), ("[who!t]", "ann lee"),
+    ("[again!i]", "ann lee!"), ("[n + 1]", "4"), ("[who.title()]",
+                                                  "Ann Lee"),
+    ("[[who]", "[who]"),
+])
+def test_flags_and_formats_apply_as_renpy_applies_them(
+        field: str, shown: str) -> None:
+    values = {"who": "ann lee", "shout": "LOUD", "n": 3, "pi": 3.14159,
+              "brace": "{b}", "again": "[who]!"}
+
+    def resolve(expr: str):
+        if expr in values:
+            return values[expr]
+        if expr == "n + 1":
+            return 4
+        if expr == "who.title()":
+            return "Ann Lee"
+        return interpolation.Unknown("unknown")
+
+    assert interpolation.substitute(field, resolve).text == shown
+
+
+# --- one value everywhere ----------------------------------------------------
+
+def test_define_and_default_fill_lines_choices_and_prompts(
+        tmp_path: Path) -> None:
+    script = (
+        'define town = "Brookvale"\n'
+        'default pet = "Rex"\n'
+        'define e = Character("Eileen")\n'
+        + START +
+        '    e "Welcome to [town], I am [e]."\n'
+        '    menu:\n'
+        '        "Where is [pet]?"\n'
+        '        "Walk [pet]":\n'
+        '            "You walk [pet]."\n'
+        '        "Stay in [town]":\n'
+        '            "You stay."\n'
+        '    "A [[bracketed] aside, [[town]."\n'
+        '    return\n')
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [
+        ("Eileen", "Welcome to Brookvale, I am Eileen."),
+        (None, "You walk Rex."), (None, "You stay."),
+        (None, "A [bracketed] aside, [town].")]
+    branch = manifest["branches"][0]
+    assert branch["prompt"] == "Where is Rex?"
+    assert [r["label"] for r in branch["routes"]] == ["Walk Rex",
+                                                      "Stay in Brookvale"]
+    assert "interpolations" in ledger
+    assert ledger["interpolations"]["kept"] == []
+    check_folder(tmp_path, out, manifest)
+
+
+def test_an_unknown_field_stays_and_is_listed(tmp_path: Path) -> None:
+    script = (
+        'init python:\n'
+        '    def roll():\n'
+        '        return 4\n'
+        + START +
+        '    $ luck = roll()\n'
+        '    "You rolled [luck], [stranger]."\n'
+        '    "Again [luck]."\n'
+        '    return\n')
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [(None, "You rolled [luck], [stranger]."),
+                               (None, "Again [luck].")]
+    assert kept(ledger) == {
+        "luck": (2, "is set from a call to roll"),
+        "stranger": (1, "is never set by the script")}
+    proc = run_kinetic("report", str(out), "--json")
+    assert proc.returncode == 0, proc.stderr
+    report = json.loads(proc.stdout)["interpolations"]
+    assert report["kept"] == 3
+    assert [(e["expression"], e["count"], e["kinds"])
+            for e in report["expressions"]] == [
+        ("luck", 2, {"line": 2}), ("stranger", 1, {"line": 1})]
+    proc = run_kinetic("report", str(out))
+    assert "Interpolations kept as written: 3 (2 expressions;" in \
+        proc.stdout
+    assert "  [luck]: 2 (lines 2); luck is set from a call to roll; e.g." \
+        in proc.stdout
+
+
+# --- the value where it is shown ---------------------------------------------
+
+def test_a_value_set_on_one_way_only_stays(tmp_path: Path) -> None:
+    """A choice changes the title: after the join the value differs on
+    the two ways there, so it stays; inside each route it is known."""
+    script = (
+        'default title = "Doctor"\n'
+        + START +
+        '    "Hello, [title]."\n'
+        '    menu:\n'
+        '        "Be a captain":\n'
+        '            $ title = "Captain"\n'
+        '            "Aye, [title]."\n'
+        '        "Stay":\n'
+        '            "Still [title]."\n'
+        '    "Now [title]."\n'
+        '    $ title = "Chief"\n'
+        '    "At last [title]."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert [t for _s, t in lines(manifest)] == [
+        "Hello, Doctor.", "Aye, Captain.", "Still Doctor.", "Now [title].",
+        "At last Chief."]
+    assert kept(ledger) == {
+        "title": (1, "differs on the ways the story reaches this point")}
+
+
+def test_every_way_setting_the_same_value_fills(tmp_path: Path) -> None:
+    script = (
+        'default mood = "calm"\n'
+        + START +
+        '    menu:\n'
+        '        "Rest":\n'
+        '            $ mood = "glad"\n'
+        '            "You rest."\n'
+        '        "Read":\n'
+        '            $ mood = "glad"\n'
+        '            "You read."\n'
+        '    "You feel [mood]."\n'
+        '    return\n')
+    _out, manifest, _ledger, _err = extract(tmp_path, script)
+    assert lines(manifest)[-1] == (None, "You feel glad.")
+
+
+def test_a_called_label_sets_the_value_shown_after_it(
+        tmp_path: Path) -> None:
+    script = (
+        'default place = "home"\n'
+        + START +
+        '    "At [place]."\n'
+        '    call travel\n'
+        '    "Now at [place]."\n'
+        '    return\n'
+        'label travel:\n'
+        '    $ place = "the coast"\n'
+        '    "Travelling to [place]."\n'
+        '    return\n')
+    _out, manifest, _ledger, _err = extract(tmp_path, script)
+    assert [t for _s, t in lines(manifest)] == [
+        "At home.", "Travelling to the coast.", "Now at the coast."]
+
+
+def test_an_if_the_values_decide_runs_one_way(tmp_path: Path) -> None:
+    """`if name == "":` after an input with no default: the reader who
+    presses Enter gets the name the script puts in its place."""
+    script = (
+        'default name = ""\n'
+        'define n = Character("[name]")\n'
+        + START +
+        '    $ name = renpy.input("Your name?").strip()\n'
+        '    if name == "":\n'
+        '        $ name = "Robin"\n'
+        '    n "I am [name]."\n'
+        '    return\n')
+    _out, manifest, _ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [("Robin", "I am Robin.")]
+
+
+# --- renpy.input -------------------------------------------------------------
+
+def test_input_shows_its_default(tmp_path: Path) -> None:
+    script = (
+        'define mc = Character("[mc_name]", color="#ff8800")\n'
+        'default mc_name = "Player"\n'
+        + START +
+        '    mc "Before: [mc_name]."\n'
+        '    $ mc_name = renpy.input("Name?", default="Sam", length=12)\n'
+        '    $ mc_name = mc_name.strip().capitalize()\n'
+        '    mc "After: [mc_name]."\n'
+        '    return\n')
+    out, manifest, _ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [("Player", "Before: Player."),
+                               ("Sam", "After: Sam.")]
+    # The Character's colour follows its name, filled.
+    assert set(manifest["characters"]) == {"Player", "Sam"}
+    assert manifest["characters"]["Sam"]["nameColor"] == "#ff8800"
+    check_folder(tmp_path, out, manifest)
+
+
+def test_input_in_a_python_block_with_a_fallback(tmp_path: Path) -> None:
+    script = (
+        START +
+        '    python:\n'
+        '        hero = renpy.input("Name? (Default: Quinn)")\n'
+        '        hero = hero.strip()\n'
+        '        if not hero:\n'
+        '            hero = "Quinn"\n'
+        '    "Hi [hero]."\n'
+        '    $ pal = renpy.input("Friend?") or "Pip"\n'
+        '    "And [pal]."\n'
+        '    return\n')
+    _out, manifest, _ledger, _err = extract(tmp_path, script)
+    assert [t for _s, t in lines(manifest)] == ["Hi Quinn.", "And Pip."]
+
+
+def test_input_with_no_default_stays_and_values_give_it(
+        tmp_path: Path) -> None:
+    """What the reader types stays as written; `--values` gives it, and
+    never replaces a value the converter knows."""
+    script = (
+        'default pet = "Rex"\n'
+        + START +
+        '    $ hero = renpy.input("Your name?")\n'
+        '    "Hi [hero], meet [pet]."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [(None, "Hi [hero], meet Rex.")]
+    assert kept(ledger) == {"hero": (1, "is what the reader types "
+                                        "(renpy.input with no default)")}
+    given = tmp_path / "values.json"
+    given.write_text(json.dumps({"hero": "Kim", "pet": "Fido",
+                                 "nobody": "x"}), encoding="utf-8")
+    _out, manifest, ledger, err = extract(tmp_path / "given", script,
+                                          "--values", str(given))
+    assert lines(manifest) == [(None, "Hi Kim, meet Rex.")]
+    assert ledger["interpolations"]["kept"] == []
+    assert "--values: no text the converter read shows 'nobody'" in err
+
+
+def test_an_input_bound_on_a_screen_keeps_its_value(tmp_path: Path) -> None:
+    script = (
+        'default hero = "Lee"\n'
+        'screen ask():\n'
+        '    input value VariableInputValue("hero")\n'
+        + START +
+        '    call screen ask\n'
+        '    "Hi [hero]."\n'
+        '    return\n')
+    _out, manifest, _ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [(None, "Hi Lee.")]
+
+
+# --- forms -------------------------------------------------------------------
+
+def test_attributes_subscripts_flags_and_formats(tmp_path: Path) -> None:
+    script = (
+        'default persistent.hero = "Ada"\n'
+        'default crew = ["Bo", "Cy"]\n'
+        'default ranks = {"cook": "Dee"}\n'
+        'default gold = 2.5\n'
+        + START +
+        '    $ persistent.hero = renpy.input("Name?",'
+        ' default=persistent.hero).strip() or persistent.hero\n'
+        '    "[persistent.hero!u] sails with [crew[1]] and '
+        '[ranks[\'cook\']!l], [gold:.2f] gold, [gold!r]."\n'
+        '    return\n')
+    _out, manifest, _ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [
+        (None, "ADA sails with Cy and dee, 2.50 gold, 2.5.")]
+
+
+def test_a_character_shows_its_name_filled(tmp_path: Path) -> None:
+    script = (
+        'default sis_name = "Mia"\n'
+        'define s = Character("[sis_name]")\n'
+        'define g = Character(_("Guard"))\n'
+        + START +
+        '    g "Halt, [s]! I am [g!u]."\n'
+        '    return\n')
+    _out, manifest, _ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [("Guard", "Halt, Mia! I am GUARD.")]
+
+
+# --- image names -------------------------------------------------------------
+
+def test_image_names_with_a_value_show_the_right_picture(
+        tmp_path: Path) -> None:
+    script = (
+        'default outfit = "red"\n'
+        'image dress = "dress_[outfit].png"\n'
+        'label start:\n'
+        '    scene expression "room_[outfit].png"\n'
+        '    "The room."\n'
+        '    show dress\n'
+        '    "The dress."\n'
+        '    $ outfit = "blue"\n'
+        '    scene expression "room_[outfit].png"\n'
+        '    "Another room."\n'
+        '    scene expression "room_[colour].png"\n'
+        '    "An unknown room."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(
+        tmp_path, script, images={"room_red.png": (200, 0, 0),
+                                  "room_blue.png": (0, 0, 200),
+                                  "dress_red.png": (150, 0, 0)})
+    items = manifest["items"]
+    assert [(i["type"], i.get("text")) for i in items] == [
+        ("image", "The room."), ("image", "The dress."),
+        ("image", "Another room."), ("text", "An unknown room.")]
+    # The media requests name the right files.
+    assert [ledger["items"][i["id"]]["asset"] for i in items] == [
+        "game/images/room_red.png", "game/images/dress_red.png",
+        "game/images/room_blue.png", None]
+    named = [r["statement"] for r in ledger["report"]
+             if r["reason"].startswith("unresolvedVisual")]
+    assert named == ["room_[colour].png"]
+    notes = ledger["items"][items[0]["id"]]["notes"]
+    assert any("'room_[outfit].png' is 'room_red.png'" in n for n in notes)
+
+
+# --- translations ------------------------------------------------------------
+
+def test_translations_fill_their_fields_and_translate_t_values(
+        tmp_path: Path) -> None:
+    script = (
+        'default pet = "Rex"\n'
+        'default food = _("apple")\n'
+        + START +
+        '    "Feed [pet] an [food!t]."\n'
+        '    menu:\n'
+        '        "Pet [pet]":\n'
+        '            "Good [pet]."\n'
+        '        "Leave":\n'
+        '            "Bye."\n'
+        '    return\n')
+    feed = ident("start", '"Feed [pet] an [food!t]."')
+    good = ident("start", '"Good [pet]."')
+    tl = ('translate de strings:\n'
+          '    old "apple"\n    new "Apfel"\n'
+          '    old "Pet [pet]"\n    new "[pet] streicheln"\n\n'
+          f'translate de {feed}:\n'
+          '    "Gib [pet] einen [food!t]."\n\n'
+          f'translate de {good}:\n'
+          '    "Guter [pet]."\n')
+    out, manifest, _ledger, _err = extract(tmp_path, script, tl={"de": tl})
+    assert [t for _s, t in lines(manifest)] == ["Feed Rex an apple.",
+                                                "Good Rex.", "Bye."]
+    de = lang_file(out, "de")
+    by_text = {i["id"]: i["text"] for i in manifest["items"]}
+    assert {by_text[k]: v["text"] for k, v in de["items"].items()} == {
+        "Feed Rex an apple.": "Gib Rex einen Apfel.",
+        "Good Rex.": "Guter Rex."}
+    routes = de["decisions"][manifest["branches"][0]["id"]]["routes"]
+    assert [v["text"] for v in routes.values()] == ["Rex streicheln"]
+    proc = run_kinetic("validate", str(out), "--json")
+    data = json.loads(proc.stdout)
+    assert data["problems"] == []
+    assert data["coverage"]["de"]["stale"] == 0
+
+
+def test_a_speaker_variable_holding_a_text_shows_it(tmp_path: Path) -> None:
+    """A Character's variable set to a text later: Ren'Py shows the text
+    as the name (a plain name, no Character's look)."""
+    script = (
+        'define u = Character("You", color="#00ff00")\n'
+        + START +
+        '    u "Before."\n'
+        '    python:\n'
+        '        u = renpy.input("Name? (Default: Quinn)")\n'
+        '        u = u.strip()\n'
+        '        if not u:\n'
+        '            u = "Quinn"\n'
+        '    u "After, [u]."\n'
+        '    return\n')
+    _out, manifest, _ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [("You", "Before."),
+                               ("Quinn", "After, Quinn.")]
+    assert set(manifest["characters"]) == {"You"}
+
+
+def test_a_story_too_large_to_follow_keeps_what_it_sets(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Past the values' walk's step limit, a value set as the story runs
+    stays as written, with why; one value everywhere still shows."""
+    from kinetic_extract import values
+    monkeypatch.setattr(values, "CALL_VISITS_MAX", 3)
+    script = (
+        'default place = "home"\n'
+        'define town = "Oakham"\n'
+        + START +
+        '    call travel\n'
+        '    "Now at [place] in [town]."\n'
+        '    return\n'
+        'label travel:\n'
+        '    $ place = "the coast"\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert [t for _s, t in lines(manifest)] == ["Now at [place] in Oakham."]
+    assert kept(ledger) == {"place": (1, "is set as the story runs, in a "
+                                         "story too large to follow")}
+
+
+def test_a_story_with_no_fields_converts_as_before(tmp_path: Path) -> None:
+    script = ('define e = Character("Eileen")\n' + START +
+              '    e "Plain."\n    "No fields [[here]."\n    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [("Eileen", "Plain."),
+                               (None, "No fields [here].")]
+    assert ledger["interpolations"]["kept"] == []
+
+
+def test_a_label_the_story_never_reaches_changes_nothing(
+        tmp_path: Path) -> None:
+    """`after_load` (run when a save loads) and a label nothing reaches
+    set the name in code the converter does not run; the story never
+    runs them, so the name the story sets shows. A `splashscreen` runs
+    before label start: what it sets the converter does not know."""
+    script = (
+        'default hero = "Ann"\n'
+        'default pal = "Bo"\n'
+        'label after_load:\n'
+        '    python:\n'
+        '        try:\n'
+        '            hero = hero.title()\n'
+        '        except NameError:\n'
+        '            pass\n'
+        '    return\n'
+        'label splashscreen:\n'
+        '    python:\n'
+        '        for k in range(2):\n'
+        '            pal = "Cy"\n'
+        '    return\n'
+        + START +
+        '    "Hi [hero] and [pal]."\n'
+        '    return\n'
+        'label unused:\n'
+        '    $ hero = some_function()\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [(None, "Hi Ann and [pal].")]
+    assert kept(ledger)["pal"][1].startswith("is set in Python code")
+
+
+def test_a_character_made_as_the_story_runs_shows_its_name(
+        tmp_path: Path) -> None:
+    script = (
+        'default boss = "Vee"\n'
+        'default title = "the chief"\n'
+        + START +
+        '    $ v = Character("[boss]")\n'
+        '    $ t = renpy.translate_string(title)\n'
+        '    "[v] is [t]."\n'
+        '    return\n')
+    _out, manifest, _ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [(None, "Vee is the chief.")]
+
+
+@pytest.mark.parametrize(("text", "why"), [
+    ("[1, 2]", "not a JSON object"),
+    ('{"a b": "x"}', "is not a variable's name"),
+    ('{"hero": ["x"]}', "is not a text or a number"),
+    ('{"hero": true}', "is not a text or a number"),
+    ("{nope", "cannot read it as JSON"),
+])
+def test_a_values_file_that_is_not_names_to_values_stops_the_run(
+        tmp_path: Path, text: str, why: str) -> None:
+    import argparse
+    from kinetic_extract.cli import values_option
+    given = tmp_path / "values.json"
+    given.write_text(text, encoding="utf-8")
+    with pytest.raises(argparse.ArgumentTypeError, match=why):
+        values_option(str(given))
+    proc = run_kinetic("extract", str(tmp_path / "nowhere"),
+                       str(tmp_path / "out"), "--values", str(given))
+    assert proc.returncode == 2 and why in proc.stderr

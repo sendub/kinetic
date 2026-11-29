@@ -389,6 +389,23 @@ Ren'Py runs the story in and what Ren'Py draws:
   with no picture change 9; cut: None x31, hpunch x4`.
 - **Text tags.** `{i}`, `{b}` and the rest stay in the text as written,
   and the player reads them (Text tags, below).
+- **Variables in text.** A `[name]` in a line, a speaker's name
+  (`Character("[mc_name]")`), a menu's caption or choice and an image's
+  file name shows the variable's value where the converter knows it
+  there, the same on every way the story reaches it: a `define` or
+  `default`, a `$` line or `python:` block along the story (through
+  calls and menus, an `if` the values decide taking its one way), a
+  Character's name, `renpy.input` with its `default=` (what a reader
+  pressing Enter gets) or the name the script puts in its place. Flags
+  and formats apply as in Ren'Py (`[name!u]`, `[gold:.2f]`), `[[` shows
+  `[`, and a translation keeping the field is filled the same. A field
+  the converter does not know (a name the reader types with no default,
+  a function's result, an object's attribute, a value that differs on
+  the ways reaching the line) stays as written; `kinetic report` lists
+  each (below). Give those values with `--values FILE`, a JSON object
+  such as `{"mc_name": "Alex", "persistent.nick": "Al"}`, kept with the
+  game and passed on every conversion; it never replaces a value the
+  converter knows.
 - **Frame-by-frame animations.** An `image name:` ATL block listing
   frames (quoted files or image names) with `pause N` between them,
   and perhaps a last `repeat` or `repeat N`, becomes an `animation`
@@ -508,6 +525,19 @@ kinetic report novel-play --json
   `converterWords` (its kind, `decision` or `item` id, source, a
   label's `routes` and a line's `text`, and `englishFor`), the
   conditions under `conditions`.
+- The `[name]` fields the converter kept as written, from the build
+  ledger, per expression, the most first: how many, in lines, speakers,
+  prompts and labels, why the converter does not know the value, and
+  the first items or decisions that show it:
+
+  ```text
+  Interpolations kept as written: 412 (2 expressions; kinetic extract --values FILE gives their values)
+    [mc_name]: 400 (lines 120, speakers 280); mc_name is what the reader types (renpy.input with no default); e.g. line-004, line-009
+    [luck]: 12 (lines 12); luck is set from a call to roll; e.g. line-120
+  ```
+
+  `--json` has them all under `interpolations` (`kept`, and each
+  expression's `count`, `kinds`, `why` and `examples`).
 - For a game with translations, each language's coverage, counted as
   the validator counts it: strings translated of the base's, with the
   missing, stale, unchecked (no `from`) and long ones:
