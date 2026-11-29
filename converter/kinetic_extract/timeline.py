@@ -779,6 +779,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     lead_kind = "join"
     # Each menu's outcome, as its `menu-lead` marker carries it.
     lead_outcomes: dict[tuple[int, str | None], Any] = {}
+    # Each video source's duration, probed once however many items show
+    # it (a route's start repeats a video, say).
+    durations: dict[Path, float | None] = {}
+
+    def probed_duration(path: Path) -> float | None:
+        if path not in durations:
+            durations[path] = probe_duration_seconds(path)
+        return durations[path]
 
     def check_limit() -> None:
         if max_items is not None and len(result.items) >= max_items:
@@ -1484,10 +1492,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 and not (record.condition is not None
                          and (event.outcome or {}).get("joinless")
                          and not (event.outcome or {}).get("link")
-                         and not (event.outcome or {}).get("joins_outer")) \
+                         and not (event.outcome or {}).get("joins_outer")
+                         and not (event.outcome or {}).get("held_on")) \
                 and not route_needs_lead():
             # (A chain whose own join has no item while the story goes on
-            # stays linear, with no line: item 9p2.)
+            # stays linear, with no line, unless one kept linear holds it:
+            # items 9p2, 9p3.)
             lead_kind = ("span" if last in span_ends
                          else "return" if waiting else "region")
             record.lead_kind = lead_kind
@@ -1654,7 +1664,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             record.notes.append("no source asset resolved")
         if pend.kind == "video":
             item.update(pend.timing)  # a Movie's `holdLastFrame`
-            set_video_duration(record)
+            set_video_duration(record, probed_duration)
         apply_line(item, record, speaker, text, named)
         if pend.transition is not None:
             item["transition"] = dict(pend.transition)
@@ -2390,7 +2400,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 if chain is not None and "reject" not in state \
                         and outcome.get("joinless") \
                         and not outcome.get("link") \
-                        and not outcome.get("joins_outer"):
+                        and not outcome.get("joins_outer") \
+                        and not outcome.get("held_on"):
                     # Its own join with no item of its own while the story
                     # goes on (flow's read_on): as a decision it would be a
                     # pure choice where Ren'Py goes on, so it stays linear
@@ -2400,7 +2411,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     # how the chains walked before it were read). One
                     # meeting where an enclosing decision's choices do, or
                     # whose join's path ends at that decision's join, goes
-                    # on there (its link; item 9o2k).
+                    # on there (its link; item 9o2k), and one a menu or
+                    # chain kept linear holds (flow's held_on; item 9p3)
+                    # goes on where that one has it go on.
                     state["reject"] = (
                         "its own join has no item of its own while the "
                         "story goes on")

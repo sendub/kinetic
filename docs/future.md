@@ -409,6 +409,11 @@ Found by the 2026-11-27 survey; none loses a line:
   named in an "If you chose" phrase; cues before a menu are not
   carried two levels down, into a nested menu opening a route of a
   nested menu that itself opens a route.
+- `if` chains read in a row that could be decisions (Phase 60 item
+  9p3): 77 chains in 7 hub and sandbox games whose own join shows
+  nothing stay linear, their lines read in a row. Keeping them as
+  decisions needs to know, when the chain opens, how its nested
+  decisions and the enclosing menu's close resolve.
 
 ## Not wanted
 

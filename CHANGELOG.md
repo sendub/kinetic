@@ -383,10 +383,13 @@ something more of an author.
   before). An `if` chain whose own join shows nothing more while the
   story goes on (in a hub's called handler, say) is read in a row
   wherever it is met, unless it goes on where an enclosing decision
-  does: it was a pure choice whose routes ended the story there, where
-  Ren'Py goes on. So was a decision inside a route of a menu or chain
-  read in a row whose choices go on to content read elsewhere: it now
-  goes on at the next line read in a row. A chain named whole with an
+  does, or a menu or chain kept linear holds it (one it is nested in,
+  with more lines after it, or a chain after it that only sets values
+  and goes on where an enclosing decision does): it was a pure choice
+  whose routes ended the story there, where Ren'Py goes on. So was a
+  decision inside a route of a menu or chain read in a row whose
+  choices go on to content read elsewhere: it now goes on at the next
+  line read in a row. A chain named whole with an
   arm that leaves is also found to head a loop past a quiet `if` at its
   label's start and by a jump back from its own arms.
 - An `if` arm holding a menu's decision no longer has its line said a
@@ -527,6 +530,9 @@ something more of an author.
   out once as a shared span. A choice whose called label always jumps
   back to the menu goes back to the menu (`"return"`), where it read as
   going on to the join.
+- `kinetic extract` walks a game whose menus and chains nest deeply (a
+  hub game's) about twice as fast, with the same output, and probes
+  each video's length once however many items show it.
 - **Upgrading:** a folder you keep as converted needs nothing; its
   player reads `follows`, `frameSeconds`, `holdLastFrame` and
   `lastFrame` once upgraded. Converting a Ren'Py game again with this release gains its

@@ -999,7 +999,18 @@ reaches that decision's join, and goes on there (`its own join has no item of it
 so whether a chain was a decision hung on how the chains the walk read
 before it were converted, and a chain elsewhere was a pure choice
 whose routes ended the story (a chain in a hub's called handler whose
-`return` goes back to the hub, say).
+`return` goes back to the hub, say). It stays a decision where what
+holds it is known when it opens, as long as the menu or chain it is
+nested in lays out more lines after where its join's path ends (item
+9p3; item 9p2 read these in a row too): its join is a chain kept
+linear that shows nothing (its arms only set values) whose choices
+meet where an enclosing menu's do, and it goes on there; or the menu
+or chain it is nested in stays linear, and it goes on at the next of
+that one's lines read in a row, as a decision nested there does (its
+ledger note says which holds it and where it continues). Not one with
+a decision inside it whose own join shows nothing: read in a row, the
+chain holds that decision, which as a decision it would leave a pure
+choice.
 
 A `label` inside an arm is label flow, as Ren'Py falls through it (item
 9p; before, the chain was not converted): a jump to it from elsewhere

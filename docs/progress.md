@@ -8278,7 +8278,49 @@ truthful: an unchecked box means nothing was accepted.
       decisions read in a row. Orchestrator: converter/ 1839 passed,
       test_validate_content.py and test_translations.py 587 passed; no
       phrase changed, so no player suite.)
-- [ ] Hub walk speed, and chains held before reading on (item 9p3).
+- [x] Hub walk speed, and chains held before reading on (item 9p3).
+      (Part 1: the profile of the slowest game put 5.4 M `path_end`
+      calls each judging 12-27 depths (67 M `stop_got`, `looped` and
+      `way_to_menu` calls, 149 M `min()`), `resolve_region`'s fixed
+      point rebuilding `bad` and running `effective_endings` on every
+      pass, `run_of` walking every later pop, and 1,406 ffprobe runs
+      for 641 videos. `path_end` decides each depth inline
+      (`way_to_menu(n, fork) is not None` is `way_end(n) == fork`,
+      `looped` removed), scans below the floor only at a join or a
+      menu's `way_end`; `resolve_region` gathers rejoin targets in its
+      deepest pass and grows `bad` only as plans shrink; `run_of` and
+      `ends_in` follow a next-smaller-pop chain; the timeline probes
+      each video once. That game 311 s -> 157 s alone (167 s at
+      e1b53a7). Every output of `cli.main` on the 75 entries hashed
+      before and after the speed work, media passes stubbed alike: 75
+      the same. Part 2: with item 9p2's joinless rule off, 1,341 such
+      chains would be decisions, 404 of them pure choices; flow's
+      `read_on` now sets `held_on` on a joinless chain, exempting it,
+      when a story event of the innermost enclosing menu follows and
+      either the last quiet chain passed has a `link` or the enclosing
+      menu stays linear and every chain passed awaits its join; not for
+      a chain holding a nested decision whose own join shows nothing
+      (without that, 12 decisions became pure choices, 28 routes
+      `continue` -> `ending`). Choices: the ffprobe memo in scope; holds
+      of every kind exempt (stranded too), so 476 decisions came back
+      rather than only the 166; the rule's conditions taken from
+      rule-off diagnostics; no timing test. Tests: test_chain_forms.py
+      5 new, test_reading_on.py's guard rewritten (`..._is_held`); 3
+      failed at 02fef58 (rechecked by the orchestrator in an archive of
+      HEAD: 3 failed, 63 passed); the nested guard fails without its
+      exception; no small script reproduces the hub cascade. Recount, 75
+      of 79 entries: lines 1,483,676 -> 1,483,874 (195 "Another choice
+      follows.", 3 "Your earlier choice decides what follows.", no game
+      line added or gone); decisions 38,335 -> 38,811 (476 linear ->
+      decision in 24 games, none the other way); pure choices 922 ->
+      922; routes `continue` 77,059 -> 78,024, `ending` 2,727 -> 2,755
+      (28 routes of new decisions reaching the story's end), `return`
+      1,465; no `continue` -> `ending`; never shown 0, rule problems 0.
+      Of item 9p2's 166, 89 are decisions again. Lead: the other 77
+      need the chain's resolution known at its open, no line lost ->
+      docs/future.md's cosmetic gaps by the orchestrator. Orchestrator:
+      converter/ 1844 passed, test_validate_content.py and
+      test_translations.py 587 passed.)
 - [ ] Variables shown in text (item 9q).
 - [ ] The picture at a join follows the reader's path (item 9r).
 - [ ] Fixtures and docs for shared spans (item 9j).

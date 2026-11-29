@@ -204,16 +204,18 @@ def test_guard_a_chain_whose_join_has_an_item_stays_a_decision(
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_chain_past_a_lifted_return_whose_join_shows_nothing_reads_on(
+def test_a_chain_past_a_lifted_return_whose_join_shows_nothing_is_held(
         tmp_path: Path) -> None:
     """The called menu's choices fall through to its `return`, a join
     item 9o2f follows to the caller, which crossed its `return` before
     item 9o2j. The chain there returns to the hub's loop, its own join
-    with no item while the story goes on: it stays linear, its arms read
-    in a row, and the called menu goes on into them (docs/plan.md Phase
-    60 item 9p2; before, a pure choice whose routes ended the story where
-    Ren'Py goes on)."""
-    out, manifest, _ledger = extract(tmp_path, (
+    with no item while the story goes on, but it is nested in the "Roam"
+    route of a menu kept linear, whose "Rest" line reads on after it:
+    that menu holds it, so it is a decision going on at "You rest.", and
+    the called menu goes on at its line (docs/plan.md Phase 60 item 9p3;
+    item 9p2 read its arms in a row; before that, a pure choice whose
+    routes ended the story where Ren'Py goes on)."""
+    out, manifest, ledger = extract(tmp_path, (
         'default go = False\n' + ROAM + HUB + WALK +
         'label trip:\n    call ask\n'
         '    if go:\n        "Yes."\n    else:\n        "No."\n'
@@ -223,12 +225,17 @@ def test_a_chain_past_a_lifted_return_whose_join_shows_nothing_reads_on(
         '        "Stay":\n            "You stay."\n'
         '            $ go = False\n'
         '    return\n'))
+    follows = conditions.Words("en").say(conditions.FOLLOWS_MENU)
     assert texts(manifest) == ["Lead.", "Hub.", "You walk.", "You go.",
-                               "You stay.", "Yes.", "No.", "You rest.",
-                               "After."]
-    (ask,) = shape(manifest)
+                               "You stay.", follows, "Yes.", "No.",
+                               "You rest.", "After."]
+    ask, chain = shape(manifest)
     assert [r[-1] for r in ask["routes"]] == ["continue"] * 2
-    assert ask["continueAt"] == "Yes."
+    assert ask["continueAt"] == follows
+    assert [r[-1] for r in chain["routes"]] == ["continue"] * 2
+    assert chain["continueAt"] == "You rest."
+    note = note_of(ledger, "game/script.rpy:22")
+    assert "which stays linear, so it continues at" in note
     check_folder(tmp_path, out, manifest)
 
 
