@@ -7965,7 +7965,54 @@ truthful: an unchecked box means nothing was accepted.
       test_translations.py 587 passed; the orchestrator also stopped
       14 wait loops earlier subagents had left running, and subagent
       briefs now ask them to stop their own.)
-- [ ] Menus kept linear by a rejoin (item 9o4).
+- [x] Menus kept linear by a rejoin (item 9o4).
+      (Recount at 092711c by item 9o's count: 2,385 menus kept linear
+      for a rejoin, 35,385 lines read in a row, 6,571 lost. Lost by
+      reason: 5,832 in an `if` chain not converted (items 9p, 9k), 324
+      after a `jump` or `return` in their block (Ren'Py never shows
+      them), 285 "other" (about 255 `play`/`scene` statements the
+      survey's say test counts, the rest under `random:`), 126 the
+      menu's caption, 4 in a dead arm: only the captions were lost to
+      the linear menu itself. Shapes, by instrumented `plan_span`: a
+      span that would hold a decision (rule 29) 1,246 menus; a `call`
+      cutting the decision off a route 290; a run of only linear menus
+      185; a span dropped because a menu involved stays linear 151; a
+      label first read on a nested join's path 102; and smaller ones.
+      Fixed: a walk-linear menu's caption or say menuitem is laid out
+      as a line before its choices' lines (timeline.py `menu_lead`,
+      `LINEAR_CAPTION_NOTE`); flow.py's `plan_span` accepts menus inside
+      the run that stay linear (rechecked in `resolve_region`, a menu
+      already a decision at its close refused at once, which kept one
+      game from taking 6 minutes); a nested menu whose join reaches the
+      label through a bare `jump` joins at the span (`bare_way`); both
+      new span kinds only when every menu involved has a join that
+      shows an item (`join_shows`; without it 24 routes in G11-G13
+      turned `continue` -> `ending`). Choices: item 9o's lost-line count
+      kept, reasons added; unconverted `if` chains left to item 9p;
+      captions only for menus the walk judges linear; item 4b's lead-in
+      rule unchanged; content read before the menu stays a rejoin; the
+      bare-jump join kept though it makes no corpus decision (its 102
+      menus meet another obstacle). Tests: test_rejoin_menus.py 10; 5
+      failed at 092711c (rechecked by the orchestrator in an archive of
+      HEAD: 5 failed, 5 passed); no existing test changed. Recount, 75
+      of 79 entries: lines 1,409,605 -> 1,409,799 (157 captions laid
+      out, the rest from new decisions' choice lines; every line shown
+      before still shown); decisions 34,025 -> 34,058 (33 new in 9
+      games, none withdrawn); shared spans 230 -> 237, routes with
+      `then` 582 -> 599; routes `continue` 61,705 -> 61,776, `ending`
+      9,123 -> 9,124 (new routes only, no existing route changed
+      result); menus kept linear for a rejoin 2,385 -> 2,377, their lines
+      lost 6,571 -> 6,447 (captions 126 -> 4); never shown 0, rule
+      problems 0. Leads: spans that hold decisions (1,262 menus in 43
+      games) need a format change -> docs/future.md, "Shared spans that
+      hold decisions", by the orchestrator; a `call` cutting the
+      decision off a route (290 menus in 15 games), a run ending in a
+      rejoin (181), spans dropped for another linear menu (157), the
+      captions of menus kept linear by the timeline or parser (28
+      lines), and the survey's say test counting `play` and `scene`
+      -> item 9o4b. Orchestrator: converter/ 1758 passed,
+      test_validate_content.py and test_translations.py 587 passed.)
+- [ ] Calls inside routes, and the rest of the rejoin shapes (item 9o4b).
 - [ ] More `if` chains become decisions (item 9p).
 - [ ] Variables shown in text (item 9q).
 - [ ] The picture at a join follows the reader's path (item 9r).

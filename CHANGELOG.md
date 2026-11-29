@@ -462,6 +462,15 @@ something more of an author.
   one-shot was heard once per choice and the music went back to what
   played before the menu, a choice that opens with a menu of its own
   included (docs/extracting.md, "Reading Ren'Py audio").
+- More menus whose choices go on to one scene are decisions with that
+  scene laid out once, where they stayed linear: a scene holding a menu
+  that itself stays linear (every choice empty, say, one looping back
+  to it), whose lines the shared scene now holds, and a scene a nested
+  menu's choices `jump` to straight from where they meet, which that
+  nested decision now continues at. A menu the walk still keeps linear
+  keeps its caption or say menuitem, which was gone: it is a line before
+  its choices' lines, its speaker's for a say menuitem, translated
+  (docs/extracting.md, "The walk follows labels").
 - **Upgrading:** a folder you keep as converted needs nothing; its
   player reads `follows`, `frameSeconds`, `holdLastFrame` and
   `lastFrame` once upgraded. Converting a Ren'Py game again with this release gains its

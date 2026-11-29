@@ -266,6 +266,24 @@ To settle:
   the end card and play-all treat it.
 - Whether copies are acceptable, and how seen marks count them.
 
+## Shared spans that hold decisions (maybe, 2026-11-29)
+
+Phase 60 item 9o4 found that the largest group of menus still kept
+linear because a choice rejoins content read elsewhere is one whose
+shared content holds a menu that is itself a decision: 1,262 menus in
+43 corpus games, 17,703 lines read in a row. A `shared` span holds no
+decision (validator rule 29), so the converter cannot lay that content
+out once for the routes that reach it.
+
+To settle:
+
+- Whether a span may hold decisions, and how its decisions' routes,
+  `continueAt` and `follows` resolve when the span is entered from
+  several routes.
+- How the branch map, the wheel, `u`, the end card and Play all routes
+  treat a decision inside a span.
+- Whether saved state needs to know which route entered the span.
+
 ## Per-language pictures (maybe, 2026-11-16)
 
 Phase 56 keeps pictures the same in every language. Words drawn into a

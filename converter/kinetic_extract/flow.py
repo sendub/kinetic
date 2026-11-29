@@ -1091,15 +1091,19 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             the story's end, a way back to a menu) that the rejoins ``rs``
             reach, as a shared tail of the innermost decision enclosing
             every route reaching it (docs/plan.md Phase 60 item 9i), or
-            None where the shape does not fit: the run holds a menu, ends
-            in more than one way or elsewhere, a route reaching it also
-            ends elsewhere, or a call cuts the decision off a route
+            None where the shape does not fit: the run holds a menu that
+            is a decision (one that stays linear is lines; item 9o4),
+            ends in more than one way or elsewhere, a route reaching it
+            also ends elsewhere, or a call cuts the decision off a route
             reaching it. A route of a decision nested in that one leaves
             its decision and the routes holding it at the span; Play all
             routes offers that decision again at the span's end (item
             9i2). A nested decision whose choices meet at the label (its
-            join) joins at the span instead: the route holding it is the
-            one reaching the label."""
+            join, or a `jump` there with nothing between: item 9o4) joins
+            at the span instead: the route holding it is the one reaching
+            the label. A span item 9o4 adds (one holding a menu, one a
+            join's `jump` reaches) needs each menu whose routes reach it
+            to have a join that shows an item (join_shows)."""
             v = visit_at.get(x)
             if v is None:
                 return None
@@ -1108,7 +1112,13 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 return None
             joining = [f for f in menus_in if menus[f]["join"] == x]
             if waiting and not joining:
-                return None
+                # Read on the join's path of a nested menu whose `jump`
+                # reaches it with nothing between (item 9o4): that menu
+                # joins at the span.
+                joining = [f for f in menus_in
+                           if bare_way(menus[f]["join"], x)]
+                if not joining:
+                    return None
             run_end = None
             for p in range(p0, len(pops)):
                 if pops[p][2] < left:
@@ -1129,9 +1139,35 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             owner = c0[d_o][0]
             if any(ends_log[r]["floor"] > d_o for r in rs):
                 return None   # a call cuts the decision off a route
-            story = 0
-            for _parsed, event in events[e0:e1]:
-                if event.kind in _MARKER_KINDS:
+            # The menus the run holds, which may stay in it only if each
+            # stays linear (resolve_region): a span holds no decision,
+            # but a menu read in a row is lines (item 9o4). One with no
+            # rejoin that is a decision at its close stays one.
+            held = [f for f in menus_in if e0 <= menus[f]["open_at"] < e1]
+            if any(menus[f].get("close_at") is None
+                   or menus[f]["close_at"] >= e1
+                   or (not any("rejoin" in ends
+                               for ends in menus[f]["endings"])
+                       and menu_reason(f, set(), menus[f]["endings"])
+                       is None) for f in held):
+                return None
+            # Where the held menus' markers lie: from each outermost
+            # one's `menu-open` to its `menu-close`, and its join's path
+            # ends after it.
+            bounds = []
+            for f in sorted(held, key=lambda f: menus[f]["open_at"]):
+                if bounds and menus[f]["open_at"] <= bounds[-1][1]:
+                    continue
+                bounds.append((menus[f]["open_at"], menus[f]["close_at"]))
+            story, b = 0, 0
+            for at in range(e0, e1):
+                event = events[at][1]
+                while b < len(bounds) and bounds[b][1] < at:
+                    b += 1
+                if event.kind in _MARKER_KINDS and not (
+                        event.kind not in ("shared-mark", "shared-open")
+                        and ((b < len(bounds) and bounds[b][0] <= at)
+                             or (b and event.kind == "path-end"))):
                     return None
                 story += event.kind in _STORY_KINDS
             gots: set[str] = set()
@@ -1162,10 +1198,19 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                     return None
                 routes[(f, k)] = cls
             involved = {f for c in chains for f, _k, _s in c[d_o:]}
+            if (held or any(menus[f]["join"] != x for f in joining)) \
+                    and not all(join_shows(f, menus_in[-1])
+                                for f in involved):
+                # A span item 9o4 adds makes decisions of the menus whose
+                # routes reach it, linear before, whose lines read in a row
+                # read on: only where each one's join shows an item, so
+                # none is a pure choice ending the story there (as read_on
+                # keeps item 9o2j's).
+                return None
             return {"x": x, "e0": e0, "e1": e1, "owner": owner,
                     "got": got, "end": end, "routes": routes,
                     "first": first, "involved": involved, "story": story,
-                    "joining": joining}
+                    "joining": joining, "held": held}
 
         def effective_endings(fork: int, plans: dict[int, dict[str, Any]],
                               classes: dict[tuple[int, int], str]
@@ -1241,7 +1286,8 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 reasons = judge_region(menus_in, bad, eff)
                 linear = {f for f in menus_in if reasons[f]}
                 gone = [x for x, plan in plans.items()
-                        if plan["involved"] & linear]
+                        if plan["involved"] & linear
+                        or any(f not in linear for f in plan["held"])]
                 if not gone:
                     break
                 for x in gone:
@@ -1539,6 +1585,84 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 if not mark[1].done:
                     found.append(mark[1])
             return found
+
+        def join_shows(fork: int, outer: int) -> bool:
+            """Whether the join of the menu at op ``fork`` shows an item
+            of its own (item 9o4), the outermost menu open being at op
+            ``outer``, whose join the walk takes next. A menu the walk
+            does not take its join from continues where an enclosing
+            menu does (its link): as that menu's join shows; with no link
+            (an enclosing frame's stop, a call's continuation another
+            path takes), none. A nested menu's join the walk took already
+            shows one when its path showed a story event first, before any
+            marker (a menu opening, the path's end). The outermost's,
+            still to walk, shows one when it is not read
+            yet, nor past a `return` in the caller (items 9l, 9o2f: the
+            caller's other paths go on there too), and the walk from it
+            reaches a story event or a menu it has not read yet, along
+            labels, the ends of blocks, literal jumps and calls and each
+            block of an `if`: content already read ends a path there,
+            and so does a `return`."""
+            m = menus[fork]["join"]
+            if not 0 <= m < exit_:
+                return False
+            if not menus[fork]["walk_join"]:
+                link = menus[fork]["link"]
+                return link is not None and link != fork \
+                    and join_shows(link, outer)
+            if fork != outer:
+                for at in range(menus[fork]["close_at"] + 1, len(events)):
+                    event = events[at][1]
+                    if event.kind in _STORY_KINDS:
+                        return True
+                    if event.kind in _MARKER_KINDS \
+                            or event.kind == "interact":
+                        return False
+                return False
+            if visited[m] or menus[fork]["into_caller"]:
+                return False
+            todo, seen = [m], set()
+            while todo and len(seen) < _LEAD_IN_MAX:
+                m = todo.pop()
+                if not 0 <= m < exit_ or m in seen or visited[m]:
+                    continue
+                seen.add(m)
+                op = ops[m]
+                if op.kind == "emit" and op.event is not None \
+                        and op.event.kind in _STORY_KINDS:
+                    return True
+                if op.kind == "fork" and op.menu is not None:
+                    return True   # a decision there gets a line
+                if op.kind in ("emit", "label", "set"):
+                    todo.append(m + 1)
+                elif op.kind == "goto":
+                    todo.append(op.to)
+                elif op.kind in ("jump", "call") and op.target in labels:
+                    if op.kind == "call":
+                        todo.append(m + 1)
+                    todo.append(labels[op.target or ""])
+                elif op.kind == "fork":
+                    todo += reversed(op.alts)
+            return False
+
+        def bare_way(m: int, x: int) -> bool:
+            """Whether the walk from op ``m`` reaches op ``x`` passing
+            only the ends of blocks, labels and literal jumps, nothing
+            laid out between (a join whose `jump` goes to a shared
+            tail's label; docs/plan.md Phase 60 item 9o4)."""
+            steps = 0
+            while 0 <= m < exit_ and m != x and steps < _LEAD_IN_MAX:
+                op = ops[m]
+                if op.kind == "goto":
+                    m = op.to
+                elif op.kind == "jump" and op.target in labels:
+                    m = labels[op.target or ""]
+                elif op.kind == "label":
+                    m += 1
+                else:
+                    return False
+                steps += 1
+            return m == x
 
         def past_blocks(m: int) -> int:
             """Where op ``m`` goes on past the ends of blocks."""

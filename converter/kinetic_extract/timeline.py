@@ -129,6 +129,11 @@ BLACK_NOTE = ("no picture before this line: it shows over black, as "
 BLACK_MENU_NOTE = ("no picture before the menu at {}: its decision follows "
                    "a black still, as Ren'Py shows a menu over its empty "
                    "scene")
+# The ledger note of a caption laid out before the lines of a menu the
+# walk keeps linear (Phase 60 item 9o4).
+LINEAR_CAPTION_NOTE = ("the caption of the menu at {}, laid out as a line: "
+                       "the menu stays linear, so its choices' lines are "
+                       "read in a row")
 # The ledger note of the converter's words before a decision (Phase 60
 # items 9o, 9o2 and 9o2b), by MenuRecord.lead_kind.
 LEAD_NOTES = {
@@ -743,6 +748,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     leadless: set[int] = set()
     # The `menu-lead` markers whose menu lays out a line (below).
     shows_line: set[int] = set()
+    # Each caption line menu_lead gave a menu the walk keeps linear (item
+    # 9o4) -> the menu's source, for its ledger note.
+    linear_captions: dict[int, str] = {}
     # The item the last say statement's text went to, which an `extend`
     # line continues; None at a menu's boundaries (a route's line never
     # continues the lead-in's) and before the first line.
@@ -1379,7 +1387,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         (item 9l), takes it as its `continueAt`, as Ren'Py's flow goes on
         into the menu. None for one that stays linear, or opens a route
         with no item yet, which hangs off the route's choice text (item
-        8c)."""
+        8c); but a menu the walk keeps linear with a caption or say
+        menuitem gets it as a line before its choices' lines, as Ren'Py
+        shows it (item 9o4)."""
         nonlocal lead_kind
         record = parsed.menus[int(event.name or 0)]
         lead_kind = "join"
@@ -1439,19 +1449,31 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 record.lead_text = conditions.Words(
                     base or conditions.ENGLISH).say(phrase)
                 record.lead_phrase = phrase
+        elif (event.outcome or {}).get("linear") \
+                and record.condition is None \
+                and not record.prompt_defaulted \
+                and record.lead_text is not None:
+            # A menu the walk keeps linear shows its caption (or say
+            # menuitem) with the choices in Ren'Py: it is a line before
+            # their lines, read in a row (docs/plan.md Phase 60 item 9o4;
+            # before, gone).
+            lead_kind = "linear"
         else:
             return None
         record.lead_used = True
         if record.lead_phrase is None:
             # The caption, narration; a say menuitem the line of its
             # speaker, as the say statement outside a menu (item 9o3b).
-            return Event("dialogue", record.caption_source or event.source,
+            line = Event("dialogue", record.caption_source or event.source,
                          text=record.lead_text,
                          from_strings=record.caption_strings,
                          speaker=record.caption_speaker,
                          speaker_named=record.caption_named,
                          attributes=record.caption_attributes,
                          temporary=record.caption_temporary)
+            if lead_kind == "linear":
+                linear_captions[id(line)] = record.source
+            return line
         return Event("dialogue", event.source, text=record.lead_text,
                      phrase=record.lead_phrase)
 
@@ -2224,6 +2246,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 if event.phrase is not None and last_line is not None:
                     last_line.converter_phrase = event.phrase
                     last_line.notes.append(LEAD_NOTES[lead_kind])
+                if id(event) in linear_captions and last_line is not None:
+                    last_line.notes.append(LINEAR_CAPTION_NOTE.format(
+                        linear_captions.pop(id(event))))
             elif event.kind == "path-end" and event.name == "crossed":
                 # The join's path went on through a `return` or past an
                 # `if` that shows nothing to a menu (item 9l): the
