@@ -8062,7 +8062,50 @@ truthful: an unchecked box means nothing was accepted.
       goes on in each route's caller, a format change -> docs/future.md
       by the orchestrator. Orchestrator: converter/ 1767 passed,
       test_validate_content.py and test_translations.py 587 passed.)
-- [ ] A callee's jump to read content, and the last captions (item 9o4c).
+- [x] A callee's jump to read content, and the last captions (item 9o4c).
+      (Measured on an instrumented copy of 7cafc8f, 75 of 79 entries:
+      220 decision routes skipped content Ren'Py reads after a callee's
+      jump (159 read before the menu, 61 in another route), 9 went back
+      to the menu through the callee, 534 looped inside the route, 791
+      in menus already linear; nearly all in sandbox or hub games, call
+      depth up to 45. Part 1: `path_end` judged only depths from `floor`
+      up, so a stop inside a call said nothing of the choices that made
+      it; a stop now judges every depth: content read elsewhere is a
+      rejoin (`call_ends`, added in `resolve_region` as `loop_ends`
+      are), a way back to the menu or join is an ending, the route's own
+      content a loop. Gated: no rejoin for a menu a nested decision is
+      linked to (without it 6 routes turned `continue` -> `ending`) or
+      one met straight after an earlier decision's join whose own join
+      shows nothing (`after_join`; without it 2). Speed: `way_end`,
+      `meets`, a running deeper flag and a `way_to_menu` memo bring the
+      slowest game from 461 s back to 174 s (141 s before). Part 2:
+      `_menu_choices` takes a say menuitem anywhere in the block, as
+      Ren'Py's `parse_menu` does, unless a caption came first. Part 3:
+      `menu_lead` says a linear menu's caption over a visual pending
+      while a decision waits (`linear_caption`). Choices: loops inside
+      the route are not rejoins and not gated (the continuation is
+      always walked); no span through a popped call continuation (61
+      routes would gain); the two gates; the speed rework. Tests: 9 new
+      in test_rejoin_menus.py, 5 failed at 7cafc8f (rechecked by the
+      orchestrator in an archive of HEAD: 5 failed, 23 passed), 4
+      guards; no existing test changed. Recount: lines 1,409,888 ->
+      1,409,798; decisions 34,179 -> 34,117 (68 decision -> linear, 6
+      linear -> decision); menus kept linear for a rejoin 2,310 ->
+      2,321, lines lost 5,708 -> 5,727; shared spans 240 -> 239, routes
+      with `then` 606 -> 603; routes `continue` 62,026 -> 61,970,
+      `ending` 9,113 -> 9,043, `return` 1,317 -> 1,310, 49 `ending` ->
+      `continue`, none `continue` -> `ending`, the rest gone with their
+      decision; routes skipping read content 220 -> 156; 97 shown lines
+      gone, all the converter's own (71 condition phrases of empty arms,
+      18 "Another choice follows.", 8 choice texts of empty choices), no
+      script line lost; prompts from a say menuitem after the choices 5,
+      captions laid out 6. Leads -> item 9o4d: 156 routes in 5 games
+      still skip read content behind the gates; 8 routes in 6 games
+      whose callee always jumps back to the menu read `continue`; spans
+      through a callee's `return` taken up as a task, up to 54 routes.
+      Orchestrator: converter/ 1776 passed, test_validate_content.py
+      and test_translations.py 587 passed.)
+- [ ] Routes through a callee, the rest (item 9o4d).
 - [ ] More `if` chains become decisions (item 9p).
 - [ ] Variables shown in text (item 9q).
 - [ ] The picture at a join follows the reader's path (item 9r).

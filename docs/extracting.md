@@ -166,8 +166,10 @@ game whose story order differs from its file order read out of order.
   a string, `"x":`, `'x':` (any of Ren'Py's quotes, an `r` prefix too),
   with arguments or not (`"x" (badge=1):`), with a test or not (`"x" if
   cond:`); the first caption (a string on its own line, or a head's
-  `menu "x":`) or say menuitem (`e "Which one?"`) before the choices is
-  the prompt (cut at 199 characters, the format's limit on a prompt; a
+  `menu "x":`) before the choices, or a say menuitem (`e "Which one?"`)
+  anywhere in the block, before, between or after the choices, as
+  Ren'Py's parser takes one (item 9o4c: before, one after a choice was
+  passed over), is the prompt (cut at 199 characters, the format's limit on a prompt; a
   line laid out for it, below, keeps it whole, item 9o3d; the cut keeps
   its text tags whole, item 9o3f: it never falls inside a tag, a `{{`,
   `[[` or `[name]`, moving back to before it, and a tag open there that
@@ -541,7 +543,20 @@ game whose story order differs from its file order read out of order.
   spans above) and no decision nested in its routes goes on where this
   menu does while more of that route follows it (laid out in a row from
   a screen or `if` the walk does not convert, which no reader would then
-  reach), and a choice whose every path loops so is still a rejoin. A label whose run holds a menu with a span of its own inside
+  reach), and a choice whose every path loops so is still a rejoin. A
+  path inside a label a route calls that jumps to content already read
+  ends that route too (item 9o4c: before, it said nothing of the route,
+  which then skipped that content): Ren'Py reads the content there, its
+  `return` coming back after the call, so content read elsewhere (before
+  the menu, or in another route) is a rejoin of the route, kept linear
+  unless a span above takes it, a way back to the menu is one of the
+  route's ends, and content the route read already is a loop inside it,
+  the route going on after the call. The rejoin is not taken for a menu
+  a decision nested in it goes on where it does (its routes meet where
+  this menu's do), nor for one met straight after an earlier decision's
+  join, no item between, whose own join shows no item: made linear, the
+  menu would leave that decision a pure choice ending the story where
+  Ren'Py goes on, so the route still goes on after its call there. A label whose run holds a menu with a span of its own inside
   that run stays a rejoin, so that nested decision keeps its span
   rather than becoming lines of the outer one (item 9o4b). A label
   stays a rejoin when its run holds a menu of its own that is a
@@ -575,7 +590,11 @@ game whose story order differs from its file order read out of order.
   the walk keeps linear (a choice rejoining content read elsewhere or
   leading where the walk does not follow, every choice empty; item 9o4:
   before, the caption was gone) or the parser keeps linear for its
-  shape (one choice after a say menuitem, say; item 9o4b). A say
+  shape (one choice after a say menuitem, say; item 9o4b), said over a
+  visual waiting there when an earlier decision's join reaches the menu
+  with no line between, that decision going on at it (item 9o4c:
+  before, the visual was that decision's item and the caption was
+  gone). A say
   menuitem may name its speaker as a string, `"Name" "Which one?"`,
   said by Name as such a say statement outside a menu is. A menu
   with no choice at all keeps its block skipped as for an `if`, its

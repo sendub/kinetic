@@ -1368,6 +1368,17 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         pending = new
         return back, None
 
+    def linear_caption(event: Event, record: Any) -> bool:
+        """Whether the menu of a `menu-lead` marker stays linear (the
+        walk's or the parser's reason) with a caption or say menuitem of
+        its own, which menu_lead lays out as a line before its choices'
+        lines (docs/plan.md Phase 60 items 9o4, 9o4b)."""
+        return bool(((event.outcome or {}).get("linear")
+                     or record.parse_reason)
+                    and record.condition is None
+                    and not record.prompt_defaulted
+                    and record.lead_text is not None)
+
     def menu_lead(parsed: FileParse, event: Event) -> Event | None:
         """The line before a menu that opens straight after a decision's
         join, no item since that decision closed (docs/plan.md Phase 60
@@ -1389,7 +1400,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         with no item yet, which hangs off the route's choice text (item
         8c); but a menu the walk keeps linear with a caption or say
         menuitem gets it as a line before its choices' lines, as Ren'Py
-        shows it (item 9o4)."""
+        shows it (item 9o4), said over a visual that waits (item
+        9o4c)."""
         nonlocal lead_kind
         record = parsed.menus[int(event.name or 0)]
         lead_kind = "join"
@@ -1415,8 +1427,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             if not (pending is None or pending.consumed or (
                     (pending.origin is not None or pending.quiet)
                     and not pending.unresolved)):
-                return None
-            if record.lead_phrase is not None and (
+                if not linear_caption(event, record):
+                    return None
+                # A visual waits that the `menu-open` would emit as the
+                # decision's item, but the menu stays linear: its caption
+                # is a line said over that visual, as Ren'Py shows it
+                # with the choices (item 9o4c; before, gone), and the
+                # waiting decision goes on at it.
+                lead_kind = "linear"
+            elif record.lead_phrase is not None and (
                     record.parse_reason
                     or (event.outcome or {}).get("linear")) \
                     and id(event) in shows_line:
@@ -1449,10 +1468,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 record.lead_text = conditions.Words(
                     base or conditions.ENGLISH).say(phrase)
                 record.lead_phrase = phrase
-        elif ((event.outcome or {}).get("linear") or record.parse_reason) \
-                and record.condition is None \
-                and not record.prompt_defaulted \
-                and record.lead_text is not None:
+        elif linear_caption(event, record):
             # A menu the walk keeps linear shows its caption (or say
             # menuitem) with the choices in Ren'Py: it is a line before
             # their lines, read in a row (docs/plan.md Phase 60 item 9o4;

@@ -1620,7 +1620,8 @@ def _menu_choices(block: list[tuple[int, str, int]], caption: str | None,
     are choices (`"text":`, `"text" if cond:`, either quote, arguments
     allowed), captions (a string alone: the first before any choice is
     the prompt, a later one is passed over), a say menuitem (`e "Which
-    one?"`, the prompt when it comes first) and lines the walk does not
+    one?"`, the prompt wherever it comes, before, between or after the
+    choices, unless a caption came first) and lines the walk does not
     need (`set`, `with`, a `$` line, `pass`), passed over. A `label`
     inside a choice block is read as label flow. Anything else at the
     base indent, a statement before the first choice, a dedented line or
@@ -1650,8 +1651,12 @@ def _menu_choices(block: list[tuple[int, str, int]], caption: str | None,
                                                 LABEL_MAX), lineno))
             shape.wholes.append(read.text.strip())
             shape.tests.append(read.test)
-        elif read.kind in ("caption", "say") and shape.caption is None \
-                and not shape.choices:
+        elif shape.caption is None and (
+                read.kind == "say"
+                or (read.kind == "caption" and not shape.choices)):
+            # A say menuitem anywhere in the block, as Ren'Py's
+            # parse_menu takes it (docs/plan.md Phase 60 item 9o4c); a
+            # caption only before the first choice.
             shape.caption = read.text
             shape.caption_strings = read.kind == "caption"
             shape.caption_line = lineno

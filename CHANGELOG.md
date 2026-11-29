@@ -474,10 +474,16 @@ something more of an author.
   staying lines read in a row in that route. A menu the walk or the
   parser still keeps linear (one choice after a say menuitem, say) keeps
   its caption or say menuitem, which was gone: it is a line before its
-  choices' lines, its speaker's for a say menuitem, translated, and a
+  choices' lines, its speaker's for a say menuitem, translated, also
+  straight after another decision over a picture shown there, and a
   say menuitem may name its speaker as a string (`"Name" "Which
-  one?"`), which used to keep the menu linear (docs/extracting.md, "The
-  walk follows labels").
+  one?"`), which used to keep the menu linear, and may come after the
+  choices or between them, as Ren'Py allows, where it was passed over
+  (docs/extracting.md, "The walk follows labels"). A choice whose
+  called label jumps to a scene read elsewhere no longer skips that
+  scene, which Ren'Py reads there: the menu's lines are read in a row
+  instead, unless a decision inside it or just before it would then end
+  the story where Ren'Py goes on.
 - **Upgrading:** a folder you keep as converted needs nothing; its
   player reads `follows`, `frameSeconds`, `holdLastFrame` and
   `lastFrame` once upgraded. Converting a Ren'Py game again with this release gains its

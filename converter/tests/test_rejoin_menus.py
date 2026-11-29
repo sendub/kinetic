@@ -44,6 +44,16 @@ inside it, not a rejoin (guards: a route that only loops, a join that
 shows nothing, a nested decision linked past more of the route, a span
 that would swallow a decision with its own span).
 
+Item 9o4c adds: a path in a label a route calls that jumps to content
+read before the menu or in another route rejoins it for that route
+(guards: a jump back into what the route read is a loop inside it, a
+menu a nested decision goes on where it does stays a decision, and so
+does one straight after a join whose own join shows nothing); a
+say menuitem after or between the choices is the prompt, or the
+caption line of a linear menu; and a linear menu's caption straight
+after a decision's join is a line over the visual waiting there (guard:
+a decision there keeps the visual as its item).
+
 Each case is a synthetic project extracted end to end and checked as
 test_jump_menus checks its folders: `kinetic validate --strict` prints
 nothing, `kinetic routes` counts what the manifest has and `kinetic
@@ -565,4 +575,216 @@ def test_a_looping_route_holding_a_linked_decision_stays_linear(
     assert [r["label"] for r in decision["routes"]] == ["n1", "n2"]
     assert any("choice 1 (A) rejoins content read at" in r
                for r in menu_reports(ledger))
+    check_folder(tmp_path, out, manifest)
+
+
+# --- 7. a called label's jump to content read already (item 9o4c) ------------
+
+def jumping(read: str) -> str:
+    """Route B calls `sub`, which jumps to `chat` and never returns
+    itself: `chat`'s `return` comes back after the call. ``read`` says
+    where `chat` is read first: ``before`` the menu (called from the
+    lead-in), in route ``A`` (called there) or ``again`` in route B
+    itself (a label in B's block, before the call, past an `if`)."""
+    first = {"before": '    call chat\n', "A": "", "again": ""}[read]
+    in_a = '            call chat\n' if read == "A" else ""
+    in_b = ('            label again:\n            "Again."\n'
+            if read == "again" else "")
+    target = "again" if read == "again" else "chat"
+    loop = ('    if tired:\n        jump again\n    return\n'
+            if read == "again" else f'    jump {target}\n')
+    return LEAD + first + (
+        '    menu:\n'
+        '        "A":\n            "A1."\n' + in_a +
+        '        "B":\n            "B1."\n' + in_b +
+        '            call sub\n'
+        '    "Join."\n'
+        '    return\n'
+        'label chat:\n    "Chat."\n    return\n'
+        'label sub:\n    "Sub."\n' + loop)
+
+
+@pytest.mark.parametrize("read", ["before", "A"])
+def test_a_called_label_s_jump_to_content_read_elsewhere(tmp_path: Path,
+                                                         read: str) -> None:
+    """`sub`, called in route B, jumps to `chat`, read before the menu or
+    in route A: Ren'Py reads `chat` there, its `return` coming back into
+    route B. The route rejoins content read elsewhere, which no shared
+    span of the menu holds, so the menu stays linear, its lines read in
+    a row, where before it was a decision whose route B silently skipped
+    `chat`."""
+    out, manifest, ledger = extract(tmp_path, jumping(read))
+    lines = ["Lead.", "Chat.", "A1.", "B1.", "Sub.", "Join."]
+    if read == "A":
+        lines = ["Lead.", "A1.", "Chat.", "B1.", "Sub.", "Join."]
+    assert texts(manifest) == lines
+    assert manifest.get("branches", []) == []
+    (reason,) = menu_reports(ledger)
+    assert "choice 2 (B) rejoins content read at game/script.rpy:" in reason
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_called_label_s_jump_back_into_its_route_goes_on(tmp_path: Path
+                                                           ) -> None:
+    """Guard: `sub` jumps back to `again`, read in route B before the
+    call: a loop inside that route, which Ren'Py reads again, so the
+    route goes on after the call as before, and the menu is a
+    decision."""
+    out, manifest, ledger = extract(tmp_path, jumping("again"))
+    assert texts(manifest) == ["Lead.", "A1.", "B1.", "Again.", "Sub.",
+                               "Join."]
+    assert shape(manifest) == [{
+        "after": "Lead.",
+        "routes": [("A", "A1.", "A1.", "continue"),
+                   ("B", "B1.", "Sub.", "continue")],
+        "continuing": "B", "continueAt": "Join."}]
+    assert menu_reports(ledger) == []
+    check_folder(tmp_path, out, manifest)
+
+
+
+def test_a_called_label_s_jump_beside_a_linked_decision_keeps_both(
+        tmp_path: Path) -> None:
+    """Guard: route A ends in a nested menu whose choices go on where the
+    outer menu's do (its link). Made linear by route B's jump to `chat`,
+    the outer menu would leave that nested decision a pure choice ending
+    the story where Ren'Py goes on, so the jump says nothing of route B,
+    as before, and both decisions stay."""
+    out, manifest, ledger = extract(tmp_path, jumping("before").replace(
+        '        "A":\n            "A1."\n',
+        '        "A":\n            "A1."\n'
+        '            menu:\n'
+        '                "x":\n                    "X."\n'
+        '                "y":\n                    "Y."\n', 1))
+    assert texts(manifest) == ["Lead.", "Chat.", "A1.", "X.", "Y.", "B1.",
+                               "Sub.", "Join."]
+    assert [(d["routes"], d["continueAt"]) for d in shape(manifest)] == [
+        ([("x", "X.", "X.", "continue"), ("y", "Y.", "Y.", "continue")],
+         "Join."),
+        ([("A", "A1.", "Y.", "continue"), ("B", "B1.", "Sub.", "continue")],
+         "Join.")]
+    assert menu_reports(ledger) == []
+    check_folder(tmp_path, out, manifest)
+
+
+
+def test_a_called_label_s_jump_after_a_join_with_nothing_after_stays_off(
+        tmp_path: Path) -> None:
+    """Guard: a menu met straight after the first decision's join, whose
+    own join shows nothing (a `return`), with Go calling `sub`, which
+    jumps to `chat`: made linear, it would lay out no line where the
+    first decision goes on (a menu with no caption that stays linear
+    offers no choice), so the jump says nothing of Go, as before, and
+    the menu stays a pure choice."""
+    out, manifest, ledger = extract(tmp_path, LEAD + (
+        '    call chat\n'
+        '    menu:\n'
+        '        "Rest":\n            "You rest."\n'
+        '        "Wait":\n            "You wait."\n'
+        '    menu:\n'
+        '        "Go":\n            call sub\n'
+        '        "Stay":\n            pass\n'
+        '    return\n'
+        'label chat:\n    "Chat."\n    return\n'
+        'label sub:\n    jump chat\n'))
+    assert texts(manifest) == ["Lead.", "Chat.", "You rest.", "You wait.",
+                               "Another choice follows.", "Go", "Stay"]
+    first, second = shape(manifest)
+    assert first["continueAt"] == "Another choice follows."
+    assert [r[0] for r in second["routes"]] == ["Go", "Stay"]
+    assert menu_reports(ledger) == []
+    check_folder(tmp_path, out, manifest)
+
+
+# --- 8. a say menuitem after the choices (item 9o4c) --------------------------
+
+def test_a_say_menuitem_after_the_choices_is_the_prompt(tmp_path: Path
+                                                        ) -> None:
+    """Ren'Py's parse_menu takes a say menuitem anywhere in the menu: one
+    after the choices is the decision's prompt, translated from its
+    dialogue block, as one placed first is, where before it was passed
+    over and the prompt was the converter's words."""
+    out, manifest, ledger = test_menu_prompts.extract(tmp_path, WHO + LEAD + (
+        '    menu:\n'
+        '        "Tea":\n            "You drink tea."\n'
+        '        "Coffee":\n            "You drink coffee."\n'
+        '        e "Which one?"\n'
+        '    "After."\n    return\n'), own=test_menu_prompts.SAY_OWN)
+    assert menu_reports(ledger) == []
+    (decision,) = manifest["branches"]
+    assert decision["prompt"] == "Which one?"
+    assert test_menu_prompts.prompts(out, manifest, "de") == ["Welches?"]
+    test_menu_prompts.check(tmp_path, out, manifest)
+
+
+def test_a_linear_menu_keeps_a_say_menuitem_between_its_choices(
+        tmp_path: Path) -> None:
+    """The refusal menu, its say menuitem after its first choice, stays
+    linear: the say menuitem is its speaker's line before the choices'
+    lines, translated, as one placed first is (part 1)."""
+    script = WHO + REFUSAL.replace(
+        '            jump go\n        "No":',
+        '            jump go\n        e "Well?"\n        "No":', 1)
+    code = 'e "Well?" nointeract'
+    own = (f'translate de {test_menu_prompts.ident("ask", code)}:\n'
+           '    e "WELL?" nointeract\n\n')
+    out, manifest, ledger = test_menu_prompts.extract(tmp_path, script,
+                                                      own=own)
+    assert texts(manifest) == ["Lead.", "Will you come with me?",
+                               "You rest first.", "Well?", "Good.",
+                               "I can't.", "We go."]
+    line = next(i for i in manifest["items"] if i.get("text") == "Well?")
+    assert line["speaker"] == "Eve"
+    assert any(NOTE in n for n in item_notes(ledger, manifest, "Well?"))
+    assert test_menu_prompts.line_text(out, manifest, "de", "Well?") \
+        == "WELL?"
+    test_menu_prompts.check(tmp_path, out, manifest)
+
+
+# --- 9. a linear menu's caption over a waiting visual (item 9o4c) -------------
+
+def waiting(no: str) -> str:
+    """A decision whose join reaches a `scene` and then a captioned menu,
+    no line between; ``no`` is the menu's second choice's jump."""
+    return ('label start:\n    scene bg\n    label top:\n    "Lead."\n'
+            '    menu:\n'
+            '        "Rest":\n            "You rest."\n'
+            '        "Wait":\n            "You wait."\n'
+            '    scene black\n'
+            '    menu "Well?":\n'
+            '        "Yes":\n            "Good."\n            jump go\n'
+            f'        "No":\n            "I can\'t."\n            jump {no}\n'
+            'label go:\n    "We go."\n    return\n')
+
+
+def test_a_linear_menu_s_caption_over_a_waiting_visual(tmp_path: Path
+                                                        ) -> None:
+    """No jumps back to `top`, read before the first decision: the
+    captioned menu stays linear. The first decision waits on its join's
+    path and the `scene` waits too: the caption is a line said over it,
+    where the first decision goes on, before the choices' lines, where
+    before it was gone."""
+    out, manifest, ledger = extract(tmp_path, waiting("top"))
+    assert texts(manifest) == ["Lead.", "You rest.", "You wait.", "Well?",
+                               "Good.", "I can't.", "We go."]
+    (decision,) = shape(manifest)
+    assert decision["continueAt"] == "Well?"
+    (reason,) = menu_reports(ledger)
+    assert "choice 2 (No) rejoins content read at" in reason
+    assert any(NOTE in n for n in item_notes(ledger, manifest, "Well?"))
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_decision_s_caption_over_a_waiting_visual_stays_its_prompt(
+        tmp_path: Path) -> None:
+    """Guard: with No going on to `go` the captioned menu is a decision:
+    the `scene` is its item, where the first decision goes on, and the
+    caption is its prompt, no line."""
+    out, manifest, ledger = extract(tmp_path, waiting("go"))
+    assert texts(manifest) == ["Lead.", "You rest.", "You wait.", None,
+                               "Good.", "I can't.", "We go."]
+    first, second = manifest["branches"]
+    assert second["prompt"] == "Well?"
+    assert first["continueAt"] == second["after"]
+    assert menu_reports(ledger) == []
     check_folder(tmp_path, out, manifest)

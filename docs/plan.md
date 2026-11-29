@@ -5396,6 +5396,19 @@ The orchestrator's choices, within those decisions:
     in 2 games); a linear menu's caption is laid out when a decision
     waits and a visual is pending (1 line). Tests: one synthetic script
     per part; a corpus recount as item 9o4's.
+9o4d. Routes through a callee, the rest (leads from item 9o4c). A
+    route whose called label jumps to content read elsewhere still
+    skips it where item 9o4c's gates hold the rejoin back (156 routes in
+    5 games): a decision linked to that linear menu, or waiting on it,
+    goes on at the menu's lines read in a row, so the rejoin can be
+    taken with no route ending the story where Ren'Py goes on. A route
+    whose callee always jumps back to the menu reads `continue` from
+    the call's fallback-walked continuation, which Ren'Py never reaches
+    (8 routes in 6 games): give it the menu's result. A span whose
+    first reading ends at a callee's `return` taken up as a task (up to
+    54 routes in 5 games) is planned through it, as far as the format
+    allows. Tests: one synthetic script per part; a corpus recount as
+    item 9o4's, no route `continue` -> `ending`.
 9p. More `if` chains become decisions (about 73,000 lines lost and
     34,000 read in a row, in 48 games). Tests joined by `and`/`or`,
     comparisons on expressions the converter can name (`x + y > 3`,
@@ -5448,7 +5461,7 @@ The orchestrator's choices, within those decisions:
     v1.15.0, `main` fast-forwarded, the wheel attached to the GitHub
     release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 2b -> 3 -> 4 -> 4b -> 5 -> 6 -> 6c -> 6b -> 7 -> 8 -> 8b -> 8c -> 9 -> 9b -> 9c -> 9d -> 9e -> 9f -> 9g -> 9h -> 9i -> 9i2 -> 9k -> 9l -> 9m -> 9m2 -> 9n -> 9n2 -> 9n3 -> 9n4 -> 9n4b -> 9n5 -> 9n6 -> 9o -> 9o2 -> 9o2b -> 9o2c -> 9o2d -> 9o2e -> 9o2f -> 9o2g -> 9o2h -> 9o2i -> 9o2j -> 9o2k -> 9o2l -> 9o2m -> 9o3 -> 9o3b -> 9o3c -> 9o3d -> 9o3e -> 9o3f -> 9o3g -> 9o3h -> 9o3i -> 9o4 -> 9o4b -> 9o4c -> 9p -> 9q -> 9r -> 9j -> 10, serial.
+Sequencing: 1 -> 2 -> 2b -> 3 -> 4 -> 4b -> 5 -> 6 -> 6c -> 6b -> 7 -> 8 -> 8b -> 8c -> 9 -> 9b -> 9c -> 9d -> 9e -> 9f -> 9g -> 9h -> 9i -> 9i2 -> 9k -> 9l -> 9m -> 9m2 -> 9n -> 9n2 -> 9n3 -> 9n4 -> 9n4b -> 9n5 -> 9n6 -> 9o -> 9o2 -> 9o2b -> 9o2c -> 9o2d -> 9o2e -> 9o2f -> 9o2g -> 9o2h -> 9o2i -> 9o2j -> 9o2k -> 9o2l -> 9o2m -> 9o3 -> 9o3b -> 9o3c -> 9o3d -> 9o3e -> 9o3f -> 9o3g -> 9o3h -> 9o3i -> 9o4 -> 9o4b -> 9o4c -> 9o4d -> 9p -> 9q -> 9r -> 9j -> 10, serial.
 Item 6 needs items 4 (the fork layout) and 5 (`follows`); item 8 needs
 item 7. Items 1, 2 and 3 stand alone.
 
