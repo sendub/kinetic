@@ -193,7 +193,12 @@ game whose story order differs from its file order read out of order.
   (item 9o3g: before, a plain cut could split a tag or leave one open),
   and so are those words in each language file. In each language
   file the choice's text comes from the `strings` block and the
-  condition is in that language's words; the `branchDetection` note
+  condition is in that language's words; a choice over the limit is
+  looked up there by its whole text and its translation cut as the
+  English is, then put in the words as it is in English, in its own
+  label or in another menu's or chain's `If you chose: ...` (item 9o3h:
+  before, the cut English was looked up, so such a label was never
+  translated); the `branchDetection` note
   says which choices are offered only on a condition. A menu of one
   plain choice is no decision (item 3): its caption, if any, and its
   choice text become narration lines where the menu stood, translated
@@ -446,7 +451,13 @@ game whose story order differs from its file order read out of order.
   decision is kept or withdrawn (item 9o3g; its ledger note says
   `repeats the picture the image attributes of the say statement before
   the menu at ... leave on screen`): before, the routes were read over
-  the picture from before the say menuitem, or the temporary one. The
+  the picture from before the say menuitem, or the temporary one. A
+  line with temporary attributes at a route's end goes back to its
+  picture as well: the line after the join (or after a join's path
+  ends, a lead line included) is said over the picture without them,
+  as Ren'Py shows it, while the next route starts from the menu's
+  picture, as every route does (item 9o3h: before, the line after the
+  join kept the temporary picture). The
   ledger's
   `branchDetection` note for a decision gives each route's result and
   how the walk proved it (`reaches the join at game/script.rpy:58`,
@@ -1694,6 +1705,14 @@ the next item kept, when the asset pass dropped that one), and each
 later route's first item keeps its own cues alone (item 9o3g: before,
 the cue played again at each route's start: a one-shot heard once per
 route, music or ambience set back to what played before the menu). A
+route that opens with a nested menu, no item of its own before it (one
+the walk keeps linear because a choice rejoins content read
+elsewhere, which gets no route lead line),
+gives that cue to the nested menu's routes' first items, played the
+same once in a row: the first route to take it plays it, a later one
+holds it as a copy, and a nested menu's later routes hold it too, gone
+when either menu's routes are read in a row (item 9o3h: before, the
+nested menu's first item took it as its own and played it again). A
 transition before the menu is the decision's `after` item's alone; no
 route's first item copies it. After the menu the last route's state goes on, and when the
 routes left different ambience sets, the next ambience change is
@@ -2853,7 +2872,9 @@ What is read, per language:
   the prompt of a caption over 199 characters (or a say menuitem's),
   whose translation is cut as the prompt is, its text tags whole (item
   9o3f), the line before the menu, where there is one, having it whole
-  (item 9o3d); an empty `new` is no translation.
+  (item 9o3d), and the label of a choice over 119 characters, looked up
+  by the whole choice and cut as the label is (item 9o3h); an empty
+  `new` is no translation.
 - **Speakers' names.** A `define x = Character(...)` (or
   `DynamicCharacter(...)`) gives the speaker's display name from its
   first positional argument or `name=`, a string literal, plain or

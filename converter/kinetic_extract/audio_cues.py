@@ -289,6 +289,31 @@ class _Group:
         group.own_fades = []
         return group
 
+    def split_inherited(self) -> tuple[_Group, _Group]:
+        """A route copy (``inherited`` set) as two leads: the cues before
+        its menu alone, and the route's own since (render_own's), as a
+        nested menu opening the route takes them (docs/plan.md Phase 60
+        item 9o3h)."""
+        assert self.inherited is not None
+        inherited = self.inherited
+        before = len(self.fades) - len(self.own_fades)
+        outer = replace(self.copy(), inherited=None,
+                        music_set=self.music_set and not self.music_own,
+                        ambience_set=(self.ambience_set
+                                      and not self.ambience_own),
+                        fades=self.fades[:before],
+                        sfx=[dict(e) for e in self.sfx
+                             if any(e is i for i in inherited)],
+                        music_own=False, ambience_own=False, own_fades=[])
+        own = replace(self.copy(), inherited=None,
+                      music_set=self.music_own,
+                      ambience_set=self.ambience_own,
+                      fades=list(self.own_fades),
+                      sfx=[dict(e) for e in self.sfx
+                           if all(e is not i for i in inherited)],
+                      music_own=False, ambience_own=False, own_fades=[])
+        return outer, own
+
 
 def merge_audio(earlier: dict[str, Any] | None,
                 later: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -469,6 +494,14 @@ class CueWalker:
         self._lead_cues = False
         self._lead_given = False
         self._lead_copies: list[CopiedCues] = []
+        # When the open menu opened a route of the enclosing one before
+        # any item of that route, after an earlier route took the cues
+        # before the enclosing menu: those cues, which the first item of
+        # each of the open menu's routes takes as a copy of the
+        # enclosing menu's lead, with the enclosing menu's copies; and
+        # whether an item took them yet (item 9o3h).
+        self._carried: tuple[_Group, list[CopiedCues]] | None = None
+        self._carried_given = False
         # The enclosing menus' lead, route states and lead copies while a
         # menu inside one of their routes is open (item 4).
         self._outer: list[tuple[Any, ...]] = []
@@ -678,7 +711,10 @@ class CueWalker:
         when it carries a line. A route's first item takes the cues
         before its menu too; on any but the first item to take them, a
         copy (CopiedCues) whose collapse leaves the route's own cues
-        (docs/plan.md Phase 60 item 9o3g)."""
+        (docs/plan.md Phase 60 item 9o3g). Those before an enclosing
+        menu whose route opens with this menu come first, a copy of the
+        enclosing menu's lead, and of this menu's too past its first
+        route (item 9o3h)."""
         group = self._group
         audio = group.render(self._ambience)
         voice = {}
@@ -687,6 +723,16 @@ class CueWalker:
             audio.update(voice)
             self._voice = None
         self._group = _Group()
+        if group.inherited is not None and self._carried is not None:
+            carried, enclosing = self._carried
+            piece = carried.render(self._ambience)
+            if piece:
+                copy = CopiedCues()
+                enclosing.append(copy)
+                if self._carried_given:
+                    self._lead_copies.append(copy)
+                self._carried_given = True
+                self._write(record, piece, copy)
         if group.inherited is not None and self._lead_cues:
             if self._lead_given:
                 copy = CopiedCues()
@@ -697,7 +743,7 @@ class CueWalker:
                 return
             self._lead_given = True
         if audio:
-            record.audio = merge_audio(record.audio, audio)
+            self._write(record, audio)
 
     def extend_line(self) -> None:
         """An `extend` line joined the item before it
@@ -732,14 +778,27 @@ class CueWalker:
                 caption.audio = merge_audio(caption.audio,
                                             {"voice": self._voice[0]})
             report = self._report_voice(VOICE_MENU)
+        lead, carried = self._group, None
+        if lead.inherited is not None and self._lead_cues:
+            # It opens a route of the enclosing menu, no item before it
+            # (item 9o3h): its routes' first items take the cues before
+            # the enclosing menu, which the first route to take them
+            # plays and a later one copies, collapsed when the enclosing
+            # menu's routes are read in a row.
+            if self._lead_given:
+                outer, lead = lead.split_inherited()
+                carried = (outer, self._lead_copies)
+            self._lead_given = True
         self._outer.append((self._lead, self._route_states,
                             self._lead_cues, self._lead_given,
-                            self._lead_copies))
-        self._lead = (self._group, dict(self._ambience))
+                            self._lead_copies, self._carried,
+                            self._carried_given))
+        self._lead = (lead, dict(self._ambience))
         self._route_states = []
-        self._lead_cues = bool(self._group.render(self._ambience))
+        self._lead_cues = bool(lead.render(self._ambience))
         self._lead_given = False
         self._lead_copies = []
+        self._carried, self._carried_given = carried, False
         self._group = _Group()
         return report
 
@@ -846,8 +905,9 @@ class CueWalker:
                               for s in states)
         self._ambience = dict(states[-1])
         (self._lead, self._route_states, self._lead_cues, self._lead_given,
-         self._lead_copies) = (self._outer.pop() if self._outer
-                               else (None, [], False, False, []))
+         self._lead_copies, self._carried, self._carried_given) = (
+            self._outer.pop() if self._outer
+            else (None, [], False, False, [], None, False))
         self._group = _Group()
         return copies
 

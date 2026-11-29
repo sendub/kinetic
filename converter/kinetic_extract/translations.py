@@ -1200,14 +1200,31 @@ def language_files(manifest: dict[str, Any], records: list[Any],
             routes = {}
             kept = cand.get("kept") or range(len(branch["routes"]))
             phrases = getattr(record, "choice_phrases", None) or []
+            wholes = getattr(record, "whole_choices", None) or []
             for route, k in zip(branch["routes"], kept):
+                # A choice over the label's limit, its route label cut:
+                # its translation looked up whole, as `strings` has it,
+                # and cut as the label is, its tags whole (item 9o3h).
+                whole = wholes[k] if k < len(wholes) else None
+                long = whole is not None and len(whole) > LABEL_MAX
                 if k < len(phrases) and phrases[k] is not None:
                     # A conditional choice (Phase 60 item 9o): its text
                     # from `strings`, its condition in the tag's words.
-                    text = lookup(record.choices[k], LABEL_MAX, "choice")
+                    if long:
+                        # Cut as the English is, before the words (item
+                        # 9o3h).
+                        text = lookup(whole, None, "choice")
+                        if text is not None:
+                            text = text_tags.cut(text, LABEL_MAX)
+                    else:
+                        text = lookup(record.choices[k], LABEL_MAX, "choice")
                     new = None if text is None else conditions.choice_label(
                         record, k, tag, text,
                         lambda t: lookup(t, None, "choice") or t)[0]
+                elif long:
+                    new = lookup(whole, None, "route label")
+                    if new is not None:
+                        new = text_tags.cut(new, LABEL_MAX)
                 else:
                     new = lookup(route["label"], LABEL_MAX, "route label")
                 if new is not None:

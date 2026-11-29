@@ -7905,7 +7905,47 @@ truthful: an unchecked box means nothing was accepted.
       with a nested menu leaves the outer menu's cues uncollapsible ->
       item 9o3h. Orchestrator: converter/ 1727 passed,
       test_validate_content.py and test_translations.py 587 passed.)
-- [ ] Temporary attributes end with their line, long labels translated (item 9o3h).
+- [x] Temporary attributes end with their line, long labels translated (item 9o3h).
+      (Part 1: `flush_bare` dropped the quiet restore picture at
+      `menu-close` and `path-end`; timeline.py's `restore_waiting` and
+      `flush_keeping_restore` keep it there, and `menu_lead` treats a
+      waiting restore as no visual of its own (without that a menu
+      straight after such a join lost its line). `choice-open` and
+      `shared-open` unchanged on purpose: each route starts from the
+      menu's picture, a span from its mark's. Part 2: `language_files`
+      looked labels up by the cut English, and conditional choices and
+      "If you chose" words embedded the cut text; parser.py's
+      `MenuRecord.whole_choices`, translations.py looking a long label
+      up whole and cutting it, conditions.py's "chose" phrases carrying
+      the whole choice with `render` cutting at LABEL_MAX. Choice:
+      English labels stay as before (a first version wrapping the whole
+      choice in the words before cutting changed 8 English labels and
+      their route ids in 6 games, dropping "(not always offered)";
+      reverted). Part 3: a route with no item before its nested menu
+      passed the outer copy on as the nested menu's lead, played again
+      when read in a row; audio_cues.py's `split_inherited` and carried
+      cues written as `CopiedCues` on the nested routes' first items,
+      timeline.py appending to a copy's `through`. Only a nested menu
+      kept linear for a rejoin has this shape. Tests: test_menu_leads.py
+      46 (16 new); 10 failed at 26aaaff (rechecked by the orchestrator in
+      an archive of HEAD: 10 failed, 36 passed); no existing test
+      changed. Corpus, 75 of 79 entries: part 1 none (no `@` say line
+      anywhere in the corpus); part 2, 114 choices over 119 characters
+      in 19 games, none translated whole by its game's `strings`, so 0
+      labels changed; part 3, 38 nested menus opening a route after
+      cues in 13 games, 35 items in 9 games no longer replay cues (28
+      music, 19 fades, 6 ambience, 3 sounds), one fade 10000 -> 3000 ms
+      where the route's own `play` replaces the outer music (accepted,
+      closer to Ren'Py); items and decisions identical in the 25 games
+      walked, never shown 0, rule problems 0. Leads: a choice over 119
+      characters laid out as a line is shown cut and its `strings`
+      lookup misses, 44 cases in 7 games -> item 9o3i; two with no
+      corpus case (choices differing only past 119 characters both
+      named in "If you chose"; cues carried two levels down) recorded
+      in docs/future.md's cosmetic gaps by the orchestrator, not made
+      items. Orchestrator: converter/ 1743 passed,
+      test_validate_content.py and test_translations.py 587 passed.)
+- [ ] A long choice laid out as a line is whole (item 9o3i).
 - [ ] Menus kept linear by a rejoin (item 9o4).
 - [ ] More `if` chains become decisions (item 9p).
 - [ ] Variables shown in text (item 9q).

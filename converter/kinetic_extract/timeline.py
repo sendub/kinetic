@@ -1162,6 +1162,26 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             emit_media(pending, speaker=None, text=None)
         pending = None
 
+    def restore_waiting() -> _Pending | None:
+        """The picture a line's temporary image attributes go back to
+        (say_picture), when no line has taken it yet, else None."""
+        if pending is not None and pending.quiet and not pending.consumed:
+            return pending
+        return None
+
+    def flush_keeping_restore() -> None:
+        """flush_bare at a join or the end of a join's path, the picture
+        a line's temporary attributes go back to kept for the next item:
+        Ren'Py takes them back after their line on every path, so the
+        join's item is said over it (docs/plan.md Phase 60 item 9o3h). A
+        route's start drops it instead, each route starting from the
+        picture at its menu (repeat_at_route_start), as a shared span's
+        from where the walk first read it."""
+        nonlocal pending
+        kept = restore_waiting()
+        flush_bare()
+        pending = kept
+
     def repeat_at_route_start(ms: dict[str, Any]) -> None:
         """A route's first line is said over the visual on screen at the
         menu; when an earlier route emitted another visual since, that
@@ -1369,7 +1389,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         if waiting and (event.outcome or {}).get("reads_on") and (
                 record.condition is not None or record.lead_text is None
                 or not (pending is None or pending.consumed or (
-                    pending.origin is not None
+                    (pending.origin is not None or pending.quiet)
                     and not pending.unresolved))):
             # Met past a `return` only item 9o2j crosses, its own join
             # with no item while the story goes on after it (docs/plan.md
@@ -1380,8 +1400,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         if any(id(cand) not in released for cand in waiting):
             if record.condition is not None or record.lead_text is None:
                 return None
+            # A repeat or a temporary attributes' restore (item 9o3h)
+            # is no visual of its own: the line takes it.
             if not (pending is None or pending.consumed or (
-                    pending.origin is not None and not pending.unresolved)):
+                    (pending.origin is not None or pending.quiet)
+                    and not pending.unresolved)):
                 return None
             if record.lead_phrase is not None and (
                     record.parse_reason
@@ -2207,7 +2230,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 # decisions waiting on it wait on as a linear chain's
                 # held ones do, taking the menu's line (item 9o2b), or
                 # held by a menu or chain that stays linear (item 9o2g).
-                flush_bare()
+                flush_keeping_restore()
                 last_line = None
                 for cand, count in awaiting:
                     if len(result.items) <= count:
@@ -2217,7 +2240,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 # enclosing menu's join, the decisions waiting on it go
                 # on where that menu's routes do (item 9o2k), as one
                 # whose choices meet there does (close_menu).
-                flush_bare()
+                flush_keeping_restore()
                 last_line = None
                 outer = open_menu((event.outcome or {}).get("link"))
                 if outer is not None:
@@ -2233,8 +2256,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 # The picture a line's temporary image attributes go back
                 # to (say_picture) is what every route starts over (item
                 # 9o3g), as Ren'Py restores it before the menu shows.
-                restored = (pending if pending is not None and pending.quiet
-                            and not pending.consumed else None)
+                restored = restore_waiting()
                 flush_bare()
                 last_line = None
                 if not result.items:
@@ -2320,18 +2342,22 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                             "show its decision's last route's visual")
             elif event.kind == "menu-close":
                 if menu_stack:
-                    flush_bare()
+                    flush_keeping_restore()
                     last_line = None
                     resolve_awaiting()
                     end_route(menu_stack[-1])
                     close_menu(parsed, menu_stack[-1], event.outcome)
                     release_held(menu_stack[-1], event.outcome)
                     # The cues before it on its later routes' first items
-                    # (item 9o3g): its decision's, or read in a row.
+                    # (item 9o3g): its decision's, or read in a row. A
+                    # copy of an enclosing menu's too is its decision's
+                    # and that menu's (item 9o3h).
                     cand = menu_stack[-1].get("cand")
                     for copy in cues.menu_close():
-                        copy.through = [cand] if cand is not None else []
-                        copy.in_a_row = cand is None
+                        if cand is not None:
+                            copy.through.append(cand)
+                        else:
+                            copy.in_a_row = True
                     menu_stack.pop()
             elif event.kind == "audio":
                 cues.statement(parsed, event)

@@ -1,4 +1,5 @@
-"""What a menu's routes start with (docs/plan.md Phase 60 item 9o3g).
+"""What a menu's routes start with (docs/plan.md Phase 60 items 9o3g
+and 9o3h).
 
 1. The picture. A say statement's image attributes change the
    character's picture in Ren'Py, and the change stays after the line:
@@ -29,9 +30,21 @@
    transition before the menu is the `after` item's alone: no route's
    first item copies it.
 
+Item 9o3h finishes each part. 1: a line with temporary attributes at a
+route's end goes back to the picture without them on the line after
+the join too; the next route starts from the menu's picture, as before.
+2: a choice over the label's limit is translated by its whole text,
+the translation cut as the label is. 3: a route that opens with a
+nested menu (one kept linear by a choice rejoining content read
+elsewhere takes no route lead line) gives
+the cues before the enclosing menu to the nested menu's first items as
+copies of the enclosing menu's, played once when its routes read in a
+row.
+
 Each case is a synthetic project extracted end to end and checked as
 test_jump_menus checks its folders: `kinetic validate --strict` prints
-nothing and `kinetic check --steps all` walks to the story's end.
+nothing and `kinetic check --steps all` walks to the story's end (with
+`--lang de` too where there is a German file).
 """
 
 from __future__ import annotations
@@ -446,3 +459,277 @@ def test_a_transition_before_a_menu_is_not_copied(tmp_path: Path,
     assert with_transition == [manifest["items"][1]["id"]]
     assert len(manifest.get("branches", [])) == (0 if withdrawn else 1)
     check_folder(tmp_path, out, manifest)
+
+
+# --- Item 9o3h, 1. temporary attributes end with their line, at a join -------
+
+TEA_COFFEE = ('    menu:\n'
+              '        "Tea":\n            "You drink tea."\n'
+              '        "Coffee":\n            "You drink coffee."\n')
+
+
+def ends_coffee(line: str, menu: str = TEA_COFFEE) -> str:
+    """``menu`` with ``line`` last in its "Coffee" route."""
+    return menu.replace('            "You drink coffee."\n',
+                        '            "You drink coffee."\n'
+                        f'            {line}\n')
+
+
+@pytest.mark.parametrize("withdrawn", [False, True])
+def test_temporary_attributes_end_before_a_join(tmp_path: Path,
+                                                withdrawn: bool) -> None:
+    """The last route ends with an `@ happy` line: Eve is calm again on
+    the line after the join, kept or withdrawn, where the join's line
+    showed her happy before (docs/plan.md Phase 60 item 9o3h)."""
+    menu = ends_coffee('e @ happy "Smiling."')
+    if withdrawn:
+        broken(tmp_path)
+        menu = broken_before(menu, '            "You drink tea."\n')
+    out, manifest, ledger = eve(tmp_path, SEEN + menu + END)
+    assert len(manifest.get("branches", [])) == (0 if withdrawn else 1)
+    seen = shown(manifest, ledger)
+    assert seen["Smiling."] == "eve happy"
+    assert seen["After."] == "eve calm"
+    check_folder(tmp_path, out, manifest)
+
+
+def test_temporary_attributes_end_before_a_nested_join(tmp_path: Path
+                                                       ) -> None:
+    """A nested menu's last route ends with an `@ happy` line: the
+    enclosing route's line after the nested join shows Eve calm, where
+    it showed her happy before."""
+    out, manifest, ledger = eve(tmp_path, SEEN + (
+        '    menu:\n'
+        '        "Tea":\n'
+        '            "You drink tea."\n'
+        '            menu:\n'
+        '                "Hot":\n                    "Hot."\n'
+        '                "Cold":\n'
+        '                    e @ happy "Smiling."\n'
+        '            "You sip."\n'
+        '        "Coffee":\n            "You drink coffee."\n') + END)
+    assert len(manifest["branches"]) == 2
+    assert shown(manifest, ledger) == {
+        "Lead.": "bg", "Calm.": "eve calm", "You drink tea.": "eve calm",
+        "Hot.": "eve calm", "Smiling.": "eve happy", "You sip.": "eve calm",
+        "You drink coffee.": "eve calm", "After.": "eve calm"}
+    check_folder(tmp_path, out, manifest)
+
+
+def test_temporary_attributes_end_before_a_menu_after_a_join(
+        tmp_path: Path) -> None:
+    """A menu straight after the join: its line (the converter's words,
+    item 9o) shows Eve calm, where it showed her happy before, and both
+    decisions stay: the picture waiting is no visual of the menu's own,
+    which would keep the line out."""
+    out, manifest, ledger = eve(tmp_path, SEEN + ends_coffee(
+        'e @ happy "Smiling."') + (
+        '    menu:\n'
+        '        "Left":\n            "Gone left."\n'
+        '        "Right":\n            "Gone right."\n') + END)
+    assert [b["routes"] for b in shape(manifest)] == [
+        [("Tea", "You drink tea.", "You drink tea.", "continue"),
+         ("Coffee", "You drink coffee.", "Smiling.", "continue")],
+        [("Left", "Gone left.", "Gone left.", "continue"),
+         ("Right", "Gone right.", "Gone right.", "continue")]]
+    assert shown(manifest, ledger)[LEAD_WORDS] == "eve calm"
+    check_folder(tmp_path, out, manifest)
+
+
+LEAD_WORDS = conditions.Words(conditions.ENGLISH).say(conditions.NEXT_MENU)
+
+
+def test_lasting_attributes_at_a_routes_end_stay(tmp_path: Path) -> None:
+    """Guard: `e happy` at the last route's end lasts: the line after the
+    join shows Eve happy, as before."""
+    out, manifest, ledger = eve(tmp_path, SEEN + ends_coffee(
+        'e happy "Smiling."') + END)
+    assert shown(manifest, ledger)["After."] == "eve happy"
+    check_folder(tmp_path, out, manifest)
+
+
+def test_the_next_route_starts_from_the_menus_picture(tmp_path: Path
+                                                      ) -> None:
+    """Guard: the first route ends with an `@ happy` line; the second
+    route's first line shows the picture at the menu, Eve calm, as
+    before."""
+    out, manifest, ledger = eve(tmp_path, SEEN + TEA_COFFEE.replace(
+        '            "You drink tea."\n',
+        '            show eve sad\n            "You drink tea."\n'
+        '            e @ happy "Smiling."\n') + END)
+    assert shown(manifest, ledger) == {
+        "Lead.": "bg", "Calm.": "eve calm", "You drink tea.": "eve sad",
+        "Smiling.": "eve happy", "You drink coffee.": "eve calm",
+        "After.": "eve calm"}
+    check_folder(tmp_path, out, manifest)
+
+
+# --- Item 9o3h, 2. long route labels translated ------------------------------
+
+LONG = "You take " + "the long road " * 9 + "home."
+assert len(LONG) > LABEL_MAX
+
+
+def german_labels(out: Path, manifest: dict) -> list[str | None]:
+    de = json.loads((out / "lang" / "de.json").read_text("utf-8"))
+    return [de.get("decisions", {}).get(b["id"], {}).get("routes", {})
+            .get(r["id"], {}).get("text")
+            for b in manifest["branches"] for r in b["routes"]]
+
+
+def test_a_long_route_label_is_translated(tmp_path: Path) -> None:
+    """A choice over 119 characters: its route label is its text cut, and
+    its German label the German `strings` gives the whole text, cut as
+    the label is (tags whole), where it was looked up by the cut English
+    and never found."""
+    tagged = LONG.replace("home", "{b}home{/b}")
+    out, manifest, _ledger = test_menu_prompts.extract(
+        tmp_path, choices_menu(tagged))
+    assert labels(manifest) == [text_tags.cut(tagged, LABEL_MAX), "Stay"]
+    german = text_tags.cut(tagged.upper().replace("{B}", "{b}")
+                           .replace("{/B}", "{/b}"), LABEL_MAX)
+    assert german_labels(out, manifest) == [german, "STAY"]
+    test_menu_prompts.check(tmp_path, out, manifest)
+
+
+def test_a_long_conditional_choice_is_translated(tmp_path: Path) -> None:
+    """A conditional choice over 119 characters: its label in the
+    converter's words wraps the whole text, cut, in English and in
+    German, where the German was never found."""
+    script = ('default close = False\n' + LEAD + '    menu:\n'
+              f'        "{LONG}" if close:\n            "You whisper."\n'
+              '        "Stay":\n            $ close = True\n'
+              '            "You stay."\n' + END)
+    out, manifest, _ledger = test_menu_prompts.extract(tmp_path, script)
+    english, german = labels(manifest)[0], german_labels(out, manifest)[0]
+    assert english == LONG[:LABEL_MAX - 1] + "…"
+    assert german == LONG.upper()[:LABEL_MAX - 1] + "…"
+    test_menu_prompts.check(tmp_path, out, manifest)
+
+
+def test_a_short_labels_translation_is_unchanged(tmp_path: Path) -> None:
+    """Guard: a choice under the limit is translated by its label, as
+    before."""
+    short = LONG[:LABEL_MAX]
+    out, manifest, _ledger = test_menu_prompts.extract(
+        tmp_path, choices_menu(short))
+    assert labels(manifest) == [short, "Stay"]
+    assert german_labels(out, manifest) == [short.upper(), "STAY"]
+    test_menu_prompts.check(tmp_path, out, manifest)
+
+
+# --- Item 9o3h, 3. cues before a menu whose route opens with a nested one ----
+
+def nested_first(route: int, own: str = "") -> str:
+    """A menu whose ``route`` (0 or 1) opens with a nested menu the walk
+    keeps linear (its second choice jumps back to a line read before),
+    after ``own`` (lines of the route before it)."""
+    nested = (own + '            menu:\n'
+              '                "Rest":\n                    "You rest."\n'
+              '                "Wait":\n                    jump again\n')
+    plain = '            "You visit."\n'
+    first, second = (nested, plain) if route == 0 else (plain, nested)
+    return ('    menu:\n        "Visit":\n' + first
+            + '        "Stay":\n' + second)
+
+
+def looped(tmp_path: Path, menu: str) -> tuple[Path, dict, dict]:
+    """``menu`` after a sound, with the label the nested menu's second
+    choice jumps back to before them."""
+    sounds(tmp_path, "door", "bell")
+    return extract(tmp_path, LEAD + 'label again:\n    "Again."\n'
+                   '    play sound "audio/door.ogg"\n' + menu + END)
+
+
+def withdraw_first(menu: str) -> str:
+    """``menu`` with the asset pass's broken picture after its first
+    route's first line, which withdraws its decision."""
+    return broken_before(menu.replace(
+        '            "You visit."\n',
+        '            "You visit."\n            "Still."\n', 1),
+        '            "Still."\n')
+
+
+@pytest.mark.parametrize("how", ["withdrawn", "linear"])
+def test_a_route_opening_with_a_nested_menu_plays_the_cues_once(
+        tmp_path: Path, how: str) -> None:
+    """The second route opens with a nested menu, no item before it: its
+    first item, the nested menu's first line, took the sound before the
+    enclosing menu as its own, so the routes read in a row played it
+    twice; it plays once, on the first route's first item."""
+    menu = nested_first(1)
+    if how == "withdrawn":
+        broken(tmp_path)
+        menu = withdraw_first(menu)
+    else:
+        menu = menu.replace('        "Stay":\n',
+                            '        show bg\n        "Stay":\n')
+    out, manifest, _ledger = looped(tmp_path, menu)
+    assert manifest.get("branches", []) == []
+    assert audio_of(manifest) == {"You visit.": DOOR}
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_first_route_opening_with_a_nested_menu_plays_the_cues_once(
+        tmp_path: Path) -> None:
+    """The first route opens with the nested menu, whose first line takes
+    the sound; the second route's first item, read after it in a row,
+    took it again as the first to take it."""
+    out, manifest, _ledger = looped(tmp_path, nested_first(0).replace(
+        '        "Stay":\n', '        show bg\n        "Stay":\n'))
+    assert manifest.get("branches", []) == []
+    assert audio_of(manifest) == {"You rest.": DOOR}
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_kept_decisions_nested_opening_takes_the_cues(tmp_path: Path
+                                                        ) -> None:
+    """Guard: the decision kept, the second route's first item, the
+    nested menu's first line, plays the sound, as before."""
+    out, manifest, _ledger = looped(tmp_path, nested_first(1))
+    assert len(manifest["branches"]) == 1
+    assert audio_of(manifest) == {"You visit.": DOOR, "You rest.": DOOR}
+    check_folder(tmp_path, out, manifest)
+
+
+@pytest.mark.parametrize("withdrawn", [False, True])
+def test_an_item_before_the_nested_menu_takes_the_cues(tmp_path: Path,
+                                                       withdrawn: bool
+                                                       ) -> None:
+    """Guard: the second route says a line before its nested menu, with a
+    sound of its own: that line takes the cues as before, kept both,
+    withdrawn its own alone."""
+    menu = nested_first(1, '            play audio "audio/bell.ogg"\n'
+                        '            "You sit."\n')
+    if withdrawn:
+        broken(tmp_path)
+        menu = withdraw_first(menu)
+    out, manifest, _ledger = looped(tmp_path, menu)
+    assert len(manifest.get("branches", [])) == (0 if withdrawn else 1)
+    bell = {"track": "bell"}
+    assert audio_of(manifest) == {
+        "You visit.": DOOR,
+        "You sit.": {"sfx": [bell] if withdrawn else DOOR["sfx"] + [bell]}}
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_long_choice_named_in_a_chains_words_is_translated(
+        tmp_path: Path) -> None:
+    """An `if` chain on what the menu's choices set is labelled with the
+    choice it follows ("If you chose: ..."): the long choice is cut there
+    as its own label is, in English as before and now in German from its
+    whole text, where the German words held the English."""
+    script = ('default pick = 0\n' + LEAD + '    menu:\n'
+              f'        "{LONG}":\n            $ pick = 1\n'
+              '            "You go."\n'
+              '        "Stay":\n            $ pick = 2\n'
+              '            "You stay."\n'
+              '    "Between."\n'
+              '    if pick == 1:\n        "Far."\n'
+              '    else:\n        "Near."\n' + END)
+    out, manifest, _ledger = test_menu_prompts.extract(tmp_path, script)
+    chain = labels(manifest)[2]
+    assert LONG[:60] in chain and LONG not in chain
+    german = german_labels(out, manifest)[2]
+    assert LONG.upper()[:60] in german and LONG[:60] not in german
+    test_menu_prompts.check(tmp_path, out, manifest)

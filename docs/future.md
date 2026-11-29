@@ -379,6 +379,11 @@ Found by the 2026-11-27 survey; none loses a line:
   named transform (`show black at half`); a few dozen lines in two
   corpus games. A frame list with one translucent frame shown over a
   picture loses the whole animation.
+- Menu edge cases with no corpus case (Phase 60 item 9o3h): two
+  choices whose text differs only past 119 characters can both be
+  named in an "If you chose" phrase; cues before a menu are not
+  carried two levels down, into a nested menu opening a route of a
+  nested menu that itself opens a route.
 
 ## Not wanted
 

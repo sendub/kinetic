@@ -219,7 +219,8 @@ something more of an author.
   attributes change that picture (`@` ones for the one line), the
   routes of a menu after it included: a menu's say menuitem `e happy
   "Which one?"` changes it for every choice, and `@` ones on the line
-  before a menu are gone in its choices. `c.ann
+  before a menu are gone in its choices, as they are on the line after
+  a join when a choice ends with them. `c.ann
   "..."` is said by `define c.ann = Character(...)`'s name (or, kept as
   written, by `c.ann`); `"Ann" "Hello."` is Ann's line, where the item
   used to read "Ann"; single-quoted and triple-quoted lines are read, a
@@ -449,15 +450,15 @@ something more of an author.
   none, and the cut keeps its text tags whole, so the prompt no longer
   ends inside a tag or leaves `{b}` open; so does a route label cut at
   119 characters, a choice's text or the converter's words for its
-  condition (docs/extracting.md, "The walk follows labels" and
-  "Translations").
+  condition, which is now translated, cut the same, where it had none
+  (docs/extracting.md, "The walk follows labels" and "Translations").
 - A sound, music or ambience cued just before a menu whose choices'
   lines are read in a row (a menu the converter keeps linear, or
   withdraws because a picture in it cannot ship) now plays once, at
   the first choice's lines, instead of again at each choice's, where a
   one-shot was heard once per choice and the music went back to what
-  played before the menu (docs/extracting.md, "Reading Ren'Py
-  audio").
+  played before the menu, a choice that opens with a menu of its own
+  included (docs/extracting.md, "Reading Ren'Py audio").
 - **Upgrading:** a folder you keep as converted needs nothing; its
   player reads `follows`, `frameSeconds`, `holdLastFrame` and
   `lastFrame` once upgraded. Converting a Ren'Py game again with this release gains its

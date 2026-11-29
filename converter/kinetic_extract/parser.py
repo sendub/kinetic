@@ -609,6 +609,11 @@ class MenuRecord:
     prompt: str
     prompt_defaulted: bool  # no caption in the source; prompt synthesized
     choices: list[str] = field(default_factory=list)
+    # A menu's choices as written, ``choices`` holding each one cut at
+    # LABEL_MAX for its route's label (text_tags.cut): a long one's
+    # translation is looked up by it (docs/plan.md Phase 60 item 9o3h).
+    # Empty for an `if` chain; ``whole_choice`` reads it.
+    whole_choices: list[str] = field(default_factory=list)
     # Each choice's line ("game/script.rpy:39"), whose text a choice with
     # no item of its own becomes.
     choice_sources: list[str] = field(default_factory=list)
@@ -692,6 +697,14 @@ class MenuRecord:
         if self.condition is not None and k < len(self.condition.asides):
             return self.condition.asides[k], False
         return self.choices[k], True
+
+    def whole_choice(self, k: int) -> str:
+        """Choice ``k``'s text as written, before its label's cut, as
+        `strings` translate it (item 9o3h); the converter's words say it
+        cut as the label is (conditions.render)."""
+        if k < len(self.whole_choices):
+            return self.whole_choices[k]
+        return self.choices[k]
 
     def label_of(self, k: int) -> str:
         """Choice ``k``'s route label: its text, with its condition in
@@ -1589,6 +1602,9 @@ class _MenuShape:
     passed: list[tuple[int, str]]
     # The say menuitem that is the prompt, None for a caption.
     caption_say: Say | None = None
+    # Each choice's text whole, its label cut (docs/plan.md Phase 60
+    # item 9o3h).
+    wholes: list[str] = field(default_factory=list)
 
 
 def _menu_choices(block: list[tuple[int, str, int]], caption: str | None,
@@ -1627,6 +1643,7 @@ def _menu_choices(block: list[tuple[int, str, int]], caption: str | None,
             # Cut with its tags whole (docs/plan.md Phase 60 item 9o3g).
             shape.choices.append((text_tags.cut(read.text.strip(),
                                                 LABEL_MAX), lineno))
+            shape.wholes.append(read.text.strip())
             shape.tests.append(read.test)
         elif read.kind in ("caption", "say") and shape.caption is None \
                 and not shape.choices:
@@ -1733,6 +1750,7 @@ def _handle_menu(raw_lines: list[str], i: int, relname: str,
         prompt_defaulted=caption is None,
         caption=caption,
         choices=[label for label, _lineno in choices],
+        whole_choices=list(shape.wholes) if shape is not None else [],
         choice_sources=[f"{relname}:{lineno}" for _label, lineno in choices],
         choice_tests=list(shape.tests) if shape is not None else [],
         caption_strings=shape is None or shape.caption_strings,

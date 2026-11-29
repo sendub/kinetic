@@ -668,7 +668,9 @@ def render(phrase: tuple[Any, ...], words: "Words",
            name: Callable[[str], str], choice: Callable[[str], str]) -> str:
     kind = phrase[0]
     if kind == "text":
-        return choice(phrase[1])
+        # A choice's text as written, which `strings` translate, cut as
+        # its route label is (docs/plan.md Phase 60 item 9o3h).
+        return text_tags.cut(choice(phrase[1]), LABEL_MAX)
     if kind == "value":
         return value_text(phrase[1])
     if kind == "or":
@@ -902,8 +904,9 @@ def classify(cond: ChainCondition, sets: list[Assignment],
         cond.kind, cond.follow, cond.when = "follows", record, taken
         for k in range(count):
             if taken[k]:
+                # Each choice whole, cut where it is said (render).
                 cond.phrases[k] = ("chose", or_join(
-                    [("text", record.choices[c]) for c in taken[k]]))
+                    [("text", record.whole_choice(c)) for c in taken[k]]))
         explicit = sum(1 for k in range(count - 1) if taken[k])
         if cond.absent_else and taken[-1] and explicit >= 2:
             cond.drop_when_following[-1] = True
@@ -944,7 +947,7 @@ def classify(cond: ChainCondition, sets: list[Assignment],
             continue
         if all(a.source in choice_of for a in arm):
             choices = list(dict.fromkeys(
-                choice_of[a.source][0].choices[choice_of[a.source][1]]
+                choice_of[a.source][0].whole_choice(choice_of[a.source][1])
                 for a in arm))
             cond.phrases[k] = ("chose", or_join([("text", c)
                                                  for c in choices]))
