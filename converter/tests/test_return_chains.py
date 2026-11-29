@@ -14,8 +14,10 @@ chain there that stays linear for a reason of its own still gets no line
 and holds the decision (item 9o2g), and a `return` with no call under
 way still ends the story.
 
-A chain that becomes a decision this way can keep the next chain, met
-straight after its join, linear (item 9o). A decision nested in a block
+A chain that becomes a decision this way kept the next chain, met
+straight after its join, linear (item 9o) until item 9p made that one a
+decision too, with the same line before it, unless an arm of it leaves it
+by a `jump`, `call` or `return`. A decision nested in a block
 of a menu or chain kept linear, meeting where its blocks do, took the
 enclosing `continueAt`, which a linear menu has none of: a pure choice,
 its routes `"ending"`. It now goes on as the linear blocks' lines do, at
@@ -237,11 +239,12 @@ INNER = ('label inner:\n'
 def test_a_decision_in_a_chain_kept_linear_past_the_return(tmp_path: Path
                                                            ) -> None:
     """The first chain on `_return` is now a decision, so the second,
-    straight after its join, stays linear, its arms read in a row. The
-    chain in the label its first arm calls meets where that linear chain
-    does: it goes on as the linear chain's lines do, at the next arm's
-    line (before the fix its routes ended, a pure choice, where Ren'Py
-    goes on)."""
+    straight after its join, stays linear, its arms read in a row (an arm
+    of it calls a label, so it keeps no line of its own and holds the
+    first: docs/plan.md Phase 60 item 9p). The chain in the label its
+    first arm calls meets where that linear chain does: it goes on as the
+    linear chain's lines do, at the next arm's line (before the fix its
+    routes ended, a pure choice, where Ren'Py goes on)."""
     out, manifest, ledger = extract(tmp_path, (
         'default flag = False\n' + LEAD + '    call ask\n'
         '    if _return == 1:\n        "One."\n        return\n'
@@ -273,8 +276,8 @@ def test_a_decision_in_a_chain_kept_linear_past_the_return(tmp_path: Path
 
 
 def chain_holding(arm: str, other: str) -> str:
-    """A chain kept linear straight after a menu's join, its arms ``arm``
-    and ``other``, then a line."""
+    """A chain straight after a menu's join (kept linear until item 9p),
+    its arms ``arm`` and ``other``, then a line."""
     return ('default points = 3\n' + LEAD + '    menu:\n'
             '        "Tea":\n            "You drink tea."\n'
             '            $ points += 1\n'
@@ -289,36 +292,43 @@ NESTED = ('        "Strong."\n'
           '            "South":\n                "South."\n')
 
 
-def test_a_menu_in_a_linear_chains_arm_goes_on(tmp_path: Path) -> None:
-    """A menu in the first arm of a chain kept linear meets where the
-    chain's arms do: it continues at the next arm's line, read in a row
-    after it, as the linear chain's lines are (before, a pure choice, its
-    routes `"ending"`)."""
+def test_a_menu_in_a_chains_arm_goes_on(tmp_path: Path) -> None:
+    """The chain straight after the menu's join is a decision (item 9p;
+    before, linear), the menu in its first arm a decision in that route,
+    going on at the chain's join (before item 9o2j's fix, a pure choice,
+    its routes `"ending"`)."""
     out, manifest, _ledger = extract(tmp_path, chain_holding(
         NESTED, '        "Weak."\n'))
     assert texts(manifest) == ["Lead.", "You drink tea.",
-                               "You drink coffee.", "Strong.", "North.",
-                               "South.", "Weak.", "After."]
-    assert shape(manifest)[1] == {
-        "after": "Strong.",
-        "routes": [("North", "North.", "North.", "continue"),
-                   ("South", "South.", "South.", "continue")],
-        "continuing": "South", "continueAt": "Weak."}
+                               "You drink coffee.", NEXT, "Strong.",
+                               "North.", "South.", "Weak.", "After."]
+    assert shape(manifest)[1:] == [
+        {"after": "Strong.",
+         "routes": [("North", "North.", "North.", "continue"),
+                    ("South", "South.", "South.", "continue")],
+         "continuing": "South", "continueAt": "After."},
+        {"after": NEXT,
+         "routes": [("points 2 or more", "Strong.", "South.", "continue"),
+                    ("points under 2", "Weak.", "Weak.", "continue")],
+         "continuing": "points under 2", "continueAt": "After."}]
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_menu_in_a_linear_chains_last_arm_goes_on(tmp_path: Path
-                                                    ) -> None:
-    """In the chain's last arm, the menu waits on to the chain's join, the
-    line after it."""
+def test_a_menu_in_a_chains_last_arm_goes_on(tmp_path: Path) -> None:
+    """In the chain's last arm, the menu goes on at the chain's join too,
+    the line after it."""
     out, manifest, _ledger = extract(tmp_path, chain_holding(
         '        "Weak."\n', NESTED))
     assert texts(manifest) == ["Lead.", "You drink tea.",
-                               "You drink coffee.", "Weak.", "Strong.",
+                               "You drink coffee.", NEXT, "Weak.", "Strong.",
                                "North.", "South.", "After."]
-    assert shape(manifest)[1] == {
-        "after": "Strong.",
-        "routes": [("North", "North.", "North.", "continue"),
-                   ("South", "South.", "South.", "continue")],
-        "continuing": "South", "continueAt": "After."}
+    assert shape(manifest)[1:] == [
+        {"after": "Strong.",
+         "routes": [("North", "North.", "North.", "continue"),
+                    ("South", "South.", "South.", "continue")],
+         "continuing": "South", "continueAt": "After."},
+        {"after": NEXT,
+         "routes": [("points 2 or more", "Weak.", "Weak.", "continue"),
+                    ("points under 2", "Strong.", "South.", "continue")],
+         "continuing": "points under 2", "continueAt": "After."}]
     check_folder(tmp_path, out, manifest)

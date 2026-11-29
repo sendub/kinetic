@@ -5425,6 +5425,18 @@ The orchestrator's choices, within those decisions:
     item 9o2j, and 3 chains straight after a join that continues
     since item 9o2k). New phrases translated as in item 6b. Tests: one
     synthetic chain per form.
+9p2. The `if` chains item 9p held back (leads from item 9p). Item 9p
+    keeps a named chain unconverted when an arm jumps, calls or returns
+    (20,594 lines in the corpus), when a plain value it tests is set
+    somewhere the converter does not read (21,796), and when it tests a
+    subscript (2,070), because converting them changes which content
+    the walk reads first and left routes ending the story where Ren'Py
+    goes on. Make the conversion safe for walk order (a later join
+    still finds its item whichever arm the walk read first) and lift
+    those gates where it holds; the assignment scan stops reading an
+    `init python` class attribute as a story variable of the same name.
+    Tests: one synthetic chain per gate lifted; a corpus recount as
+    item 9p's, no route `continue` -> `ending` that Ren'Py does not end.
 9q. Variables shown in text (39,000 lines in 51 games show a literal
     `[name]`). `[var]` in a line or a speaker's name is replaced by the
     variable's value where the converter knows it: a `define` or
@@ -5461,7 +5473,7 @@ The orchestrator's choices, within those decisions:
     v1.15.0, `main` fast-forwarded, the wheel attached to the GitHub
     release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 2b -> 3 -> 4 -> 4b -> 5 -> 6 -> 6c -> 6b -> 7 -> 8 -> 8b -> 8c -> 9 -> 9b -> 9c -> 9d -> 9e -> 9f -> 9g -> 9h -> 9i -> 9i2 -> 9k -> 9l -> 9m -> 9m2 -> 9n -> 9n2 -> 9n3 -> 9n4 -> 9n4b -> 9n5 -> 9n6 -> 9o -> 9o2 -> 9o2b -> 9o2c -> 9o2d -> 9o2e -> 9o2f -> 9o2g -> 9o2h -> 9o2i -> 9o2j -> 9o2k -> 9o2l -> 9o2m -> 9o3 -> 9o3b -> 9o3c -> 9o3d -> 9o3e -> 9o3f -> 9o3g -> 9o3h -> 9o3i -> 9o4 -> 9o4b -> 9o4c -> 9o4d -> 9p -> 9q -> 9r -> 9j -> 10, serial.
+Sequencing: 1 -> 2 -> 2b -> 3 -> 4 -> 4b -> 5 -> 6 -> 6c -> 6b -> 7 -> 8 -> 8b -> 8c -> 9 -> 9b -> 9c -> 9d -> 9e -> 9f -> 9g -> 9h -> 9i -> 9i2 -> 9k -> 9l -> 9m -> 9m2 -> 9n -> 9n2 -> 9n3 -> 9n4 -> 9n4b -> 9n5 -> 9n6 -> 9o -> 9o2 -> 9o2b -> 9o2c -> 9o2d -> 9o2e -> 9o2f -> 9o2g -> 9o2h -> 9o2i -> 9o2j -> 9o2k -> 9o2l -> 9o2m -> 9o3 -> 9o3b -> 9o3c -> 9o3d -> 9o3e -> 9o3f -> 9o3g -> 9o3h -> 9o3i -> 9o4 -> 9o4b -> 9o4c -> 9o4d -> 9p -> 9p2 -> 9q -> 9r -> 9j -> 10, serial.
 Item 6 needs items 4 (the fork layout) and 5 (`follows`); item 8 needs
 item 7. Items 1, 2 and 3 stand alone.
 

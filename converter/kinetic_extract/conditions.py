@@ -32,6 +32,13 @@ kind of decision each chain becomes and words its routes:
   "met is not set", "ending is good", "ending is not good", an `else`
   the opposite of the one test before it, else "Otherwise".
 
+A chain whose tests are not all on one variable (tests joined by
+`and`/`or`, an attribute, `len(...)`, arithmetic, two values compared,
+what a collection includes, arms on different variables) is named whole
+(item 9p: named_chain, word_test): a words decision, each arm labelled
+by its test, no arm dropped; a value it reads itself must be one every
+place that sets it the converter reads.
+
 A chain on its own label's parameter that every call of the label gives
 a literal is a ``pick`` (item 9k: call_picks): no decision, the walk
 takes at each call the arm its value picks (kinetic_extract.flow). A
@@ -436,6 +443,243 @@ def read_test(text: str) -> tuple[Test | None, str | None]:
     return (test.negated() if negate else test), None
 
 
+# --------------------------------------------------------------------------
+# Tests named whole (docs/plan.md Phase 60 item 9p)
+# --------------------------------------------------------------------------
+
+# Built-in functions a test may name a value by (`len(items)`): no side
+# effects, their value read from the story's own state.
+_PURE = frozenset({"len", "abs", "min", "max"})
+_ARITHMETIC = (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod)
+# Two values compared, by operator: their phrase.
+_THAN = {">": "more", "<": "less", ">=": "atLeastOf", "<=": "atMostOf",
+         "==": "same", "!=": "notSame"}
+
+
+class _Unnamed(Exception):
+    """A part of a test the converter does not name (its message: why)."""
+
+
+def _story_name(name: str, variables: dict[str, list[Assignment]],
+                read: dict[str, bool], holder: bool = False) -> None:
+    """``name`` is a variable the script sets (or `_return`): it joins
+    ``read``, True when the test reads its value itself (not only as an
+    object whose attribute it reads or a collection it looks in:
+    ``holder``); else _Unnamed."""
+    if name not in variables and name != "_return":
+        raise _Unnamed(f"{name} is not set by the script ($, default or "
+                       "define)")
+    read[name] = read.get(name, False) or not holder
+
+
+def _term(node: ast.AST, variables: dict[str, list[Assignment]],
+          read: dict[str, bool], holder: bool = False) -> str:
+    """The words a test names a value by, as written: a variable the
+    script sets (`love`), an attribute of one (`p.love`), a pure built-in
+    of such values (`len(items)`) or arithmetic on them and numbers (`x +
+    y`); ``read`` gains the variables. _Unnamed for anything else:
+    run-time state (`persistent`, `renpy`, names starting with `_`), a
+    call of another function (which may change the story or roll a
+    die), a subscript."""
+    if isinstance(node, (ast.Name, ast.Attribute)):
+        name, why = _variable(node)
+        if name is not None:
+            _story_name(name, variables, read, holder)
+            return name
+        dotted = _dotted(node) if isinstance(node, ast.Attribute) else None
+        head, *rest = (dotted or "").split(".")
+        if dotted is None or head in _NOT_STORY or head == "store" \
+                or head.startswith("_") \
+                or any(part.startswith("_") for part in rest):
+            raise _Unnamed(why or "not a variable the script sets")
+        _story_name(head, variables, read, holder=True)
+        return dotted
+    if isinstance(node, ast.Call):
+        func = _dotted(node.func)
+        if func not in _PURE or node.keywords or not node.args or any(
+                isinstance(a, ast.Starred) for a in node.args):
+            raise _Unnamed(f"calls {func or 'a function'}")
+        for arg in node.args:
+            _operand(arg, variables, read, holder=func == "len")
+        return ast.unparse(node)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, _ARITHMETIC):
+        terms = [_operand(side, variables, read)
+                 for side in (node.left, node.right)]
+        if not any(terms):
+            raise _Unnamed("tests arithmetic on literals")
+        return ast.unparse(node)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op,
+                                                    (ast.USub, ast.UAdd)):
+        _term(node.operand, variables, read)
+        return ast.unparse(node)
+    if isinstance(node, ast.Subscript):
+        raise _Unnamed(f"reads part of {ast.unparse(node.value)} (a "
+                       "subscript), not a value the converter names")
+    raise _Unnamed("tests an expression the converter does not name")
+
+
+def _operand(node: ast.AST, variables: dict[str, list[Assignment]],
+             read: dict[str, bool], holder: bool = False) -> bool:
+    """A term (True) or a number (False) inside a term; else _Unnamed."""
+    value = literal_node(node)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return False
+    _term(node, variables, read, holder)
+    return True
+
+
+def _logic(node: ast.AST, negate: bool,
+           variables: dict[str, list[Assignment]], read: dict[str, bool],
+           ) -> tuple[Any, ...]:
+    """A test as a tree: ``("test", Test)`` on one term, ``("than",
+    kind, a, b)`` comparing two, ``("has" | "hasNot", a, value or
+    ("term", b))``, ``("and" | "or", [trees])``; ``negate``
+    pushed down to the leaves (`not (a and b)` is `not a or not b`)."""
+    while isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        negate, node = not negate, node.operand
+    if isinstance(node, ast.BoolOp):
+        kind = "and" if isinstance(node.op, ast.And) != negate else "or"
+        return (kind, [_logic(v, negate, variables, read)
+                       for v in node.values])
+    if isinstance(node, ast.Compare) and len(node.ops) > 1:
+        # `1 <= x <= 3`: each comparison in turn, all of them holding.
+        sides = [node.left, *node.comparators]
+        pairs = [ast.Compare(sides[k], [op], [sides[k + 1]])
+                 for k, op in enumerate(node.ops)]
+        return ("or" if negate else "and",
+                [_logic(p, negate, variables, read) for p in pairs])
+    if not isinstance(node, ast.Compare):
+        test = Test(_term(node, variables, read))
+        return ("test", test.negated() if negate else test)
+    op = _OPS.get(type(node.ops[0]))
+    if op is None:
+        raise _Unnamed("not a test the converter reads")
+    left, right = node.left, node.comparators[0]
+    many = op in ("in", "not in")
+    on_left, on_right = _literals(left, False), _literals(right, many)
+    if many and on_right is None:
+        # `"key" in items`: what a value the story holds includes.
+        has = (op == "in") != negate
+        container = _term(right, variables, read, holder=True)
+        item = (("value", on_left[0]) if on_left is not None
+                else ("term", _term(left, variables, read)))
+        return ("has" if has else "hasNot", container, item)
+    if on_left is None and on_right is None:
+        if op not in _THAN:
+            raise _Unnamed(f"tests {ast.unparse(left)} {op} "
+                           f"{ast.unparse(right)}: not a test the converter "
+                           "names")
+        a = _term(left, variables, read)
+        b = _term(right, variables, read)
+        return ("than", _THAN[_NEGATED[op] if negate else op], a, b)
+    if on_right is None:
+        if op not in _FLIPPED:
+            raise _Unnamed(f"tests what {ast.unparse(right)} holds: not a "
+                           "test the converter names")
+        term = _term(right, variables, read)
+        op, values = _FLIPPED[op], on_left
+    elif on_left is None:
+        term, values = _term(left, variables, read), on_right
+    else:
+        raise _Unnamed("compares two literals")
+    if op in ("is", "is not") and not all(
+            v is None or isinstance(v, bool) for v in values):
+        raise _Unnamed(f"tests {term} with `is` against a value")
+    if op in ORDERING and not _whole(values[0]):
+        raise _Unnamed(f"compares {term} by size with {values[0]!r}, not "
+                       "a whole number")
+    test = Test(term, op, values)
+    return ("test", test.negated() if negate else test)
+
+
+def _merged(kind: str, parts: list[tuple[Any, ...]]) -> list[Any]:
+    """``parts`` of an `and` (``kind``) or `or`, the whole-number tests
+    on one term made one range (`x >= 1 and x <= 3` is "x 1 to 3")."""
+    out: list[Any] = []
+    ranges: dict[str, Ranges] = {}
+    for part in parts:
+        test = part[1] if part[0] == "test" else None
+        got = (test.whole_numbers() if test is not None
+               and test.op in ORDERING | {"==", "!=", "in", "not in"}
+               else None)
+        if got is None:
+            out.append(part)
+            continue
+        if test.var not in ranges:
+            out.append(test.var)
+            ranges[test.var] = normal(got)
+        elif kind == "and":
+            ranges[test.var] = minus(ranges[test.var], complement(got))
+        else:
+            ranges[test.var] = union(ranges[test.var], got)
+    return [("ranges", p, ranges[p]) if isinstance(p, str) else p
+            for p in out]
+
+
+def _tree_phrase(tree: tuple[Any, ...]) -> tuple[Any, ...]:
+    kind = tree[0]
+    if kind == "test":
+        phrase = _test_phrase(tree[1])
+        if phrase == SOMETIMES:
+            raise _Unnamed(f"tests {tree[1].var} in a way the converter "
+                           "does not name")
+        return phrase
+    if kind in ("than", "has", "hasNot"):
+        return tree
+    if kind == "ranges":
+        if not tree[2]:
+            raise _Unnamed(f"tests {tree[1]} for no whole number")
+        return range_phrase(tree[1], tree[2], False)
+    parts = [_tree_phrase(p) for p in _merged(kind, tree[1])]
+    out = parts[0]
+    for part in parts[1:]:
+        out = (kind, out, part)
+    return out
+
+
+def phrase_names(phrase: Any) -> set[str]:
+    """The names a phrase says (``{name}`` and ``{other}``), which
+    `--condition-names` words: `love`, `p.love`, `love + trust`."""
+    if not isinstance(phrase, tuple) or not phrase:
+        return set()
+    kind = phrase[0]
+    if kind == "than":
+        return {phrase[2], phrase[3]}
+    if kind in ("has", "hasNot"):
+        return {phrase[1]} | phrase_names(phrase[2])
+    if kind == "term":
+        return {phrase[1]}
+    if kind in ("atLeast", "under", "exactly", "between", "either", "set",
+                "notSet", "is", "isNot"):
+        return {phrase[1]}
+    if kind in ("and", "or"):
+        return phrase_names(phrase[1]) | phrase_names(phrase[2])
+    return set()
+
+
+def word_test(text: str, variables: dict[str, list[Assignment]],
+              negate: bool = False,
+              ) -> tuple[tuple[Any, ...] | None, dict[str, bool], str | None]:
+    """A test the one-variable reader (read_test) refuses, named whole
+    (docs/plan.md Phase 60 item 9p): tests joined by `and`/`or`, values
+    named by an attribute, a pure built-in or arithmetic, two values
+    compared, what a value includes (`"key" in items`). ``(phrase, the
+    variables it reads, each True when the test reads its value itself,
+    None)``, or ``(None, {}, why)`` when a part is not named (_term)."""
+    try:
+        node = ast.parse(text.strip(), mode="eval").body
+    except (SyntaxError, ValueError):
+        return None, {}, "not a Python test the converter reads"
+    read: dict[str, bool] = {}
+    try:
+        return _tree_phrase(_logic(node, negate, variables, read)), read, \
+            None
+    except _Unnamed as exc:
+        return None, {}, str(exc)
+    except RecursionError:
+        return None, {}, "a test too deep to read"
+
+
 @dataclass
 class ChainCondition:
     """An `if` chain the parser reads as a fork (read_chain), and what
@@ -482,6 +726,17 @@ class ChainCondition:
     # The global label the chain is in (the parser sets it): a chain on
     # its parameter that every call gives a literal is a ``pick``.
     label: str | None = None
+    # A chain whose tests read_test does not read, named whole (item 9p:
+    # word_test): each arm's phrase, None for an `else`; ``variable``
+    # then names every variable it reads, ``reads`` lists them.
+    named: list[Any] | None = None
+    # Its `else` (or absent one) when one test comes before it: that
+    # test negated ("met is not set or love under 3").
+    named_else: Any = None
+    reads: list[str] = field(default_factory=list)
+    # Whether an arm leaves the chain by a `jump`, `call` or `return`
+    # (the parser sets it; item 9p).
+    leaves: bool = False
 
     def arm_of(self, value: Any) -> int:
         """The arm a value takes: the first whose test holds."""
@@ -520,12 +775,14 @@ def read_chain(conditions: list[str | None],
             continue
         test, why = read_test(text)
         if test is None:
-            return why or "not a test the converter reads"
+            return named_chain(conditions, variables) or why \
+                or "not a test the converter reads"
         tests.append(test)
     names = list(dict.fromkeys(t.var for t in tests if t is not None))
     if len(names) != 1:
-        return (f"reads more than one variable ({', '.join(names)}): not "
-                "a condition on one variable")
+        return named_chain(conditions, variables) or (
+            f"reads more than one variable ({', '.join(names)}): not "
+            "a condition on one variable")
     var = names[0]
     sets = variables.get(var, [])
     reason = unread_reason(var, sets)
@@ -543,6 +800,82 @@ def read_chain(conditions: list[str | None],
             return (f"compares {var} by size, but the script also sets it "
                     f"to {other!r}")
     return ChainCondition(var, tests, [], [], False, unread=reason)
+
+
+def named_chain(conditions: list[str | None],
+                variables: dict[str, list[Assignment]],
+                ) -> ChainCondition | str | None:
+    """A chain read_test does not read, its tests named whole (item 9p:
+    word_test): a words decision the reader picks, every arm a route,
+    each labelled by its test, an `else` by the one test before it
+    negated, else "Otherwise". Why not (the first test a part of which
+    is not named), or None for a chain with no test."""
+    phrases: list[Any] = []
+    reads: dict[str, bool] = {}
+    for text in conditions:
+        if text is None:
+            phrases.append(None)
+            continue
+        phrase, read, why = word_test(text, variables)
+        if phrase is None:
+            return why
+        phrases.append(phrase)
+        for var, plain in read.items():
+            reads[var] = reads.get(var, False) or plain
+    if not reads:
+        return None
+    for var, plain in reads.items():
+        # A value the test reads itself is named only when every place
+        # that sets it is one the converter reads: a parameter, a loop
+        # variable, `_return`, a value set in Python or by a screen is the
+        # state of one call, turn or screen, not words a reader can match
+        # to the story (item 9k: one variable alone is still read as the
+        # reader picks). An object whose attribute the test reads, or a
+        # collection it looks in, may be made any way.
+        sets = variables.get(var, [])
+        why = (unread_reason(var, sets) if plain
+               else _held_unread(var, sets))
+        if why is not None:
+            return f"{why}: run-time state, in a test named whole"
+    tested = [text for text in conditions if text is not None]
+    otherwise = (word_test(tested[0], variables, negate=True)[0]
+                 if len(tested) == 1 else None)
+    unread = next((why for v in reads
+                   if (why := unread_reason(v, variables.get(v, [])))
+                   is not None), None)
+    return ChainCondition(", ".join(reads), [None] * len(conditions), [],
+                          [], False, unread=unread, named=phrases,
+                          named_else=otherwise, reads=list(reads))
+
+
+def _held_unread(var: str, sets: list[Assignment]) -> str | None:
+    """Why an object or collection a test reads into (an attribute, `in`,
+    `len`) is run-time state, else None. One the script makes as a
+    `default` or `define`, sets to a list, tuple, set or dict written out
+    or builds from a class (`Stats()`, a capitalised name), in label flow
+    or Python, is the story's; one set from another call (such as
+    `random.sample(...)`), from another variable or any other way holds
+    what one run happened to put there."""
+    for a in sets:
+        if a.unread() is None or a.op in ("default", "define"):
+            continue
+        text = a.value.strip()
+        if a.op == "python":
+            # The Python line as written: `name = value`.
+            head, eq, rest = text.partition("=")
+            text = rest.strip() if eq and not rest.startswith("=") else ""
+        try:
+            node = ast.parse(text, mode="eval").body if text else None
+        except (SyntaxError, ValueError):
+            node = None
+        if a.op in ("=", "python") and (
+                isinstance(node, (ast.List, ast.Tuple, ast.Set, ast.Dict))
+                or (isinstance(node, ast.Call)
+                    and (_dotted(node.func) or "_").rpartition(".")[2][:1]
+                    .isupper())):
+            continue
+        return f"{var} {a.unread()} at {a.source}"
+    return None
 
 
 def unread_reason(var: str, sets: list[Assignment]) -> str | None:
@@ -673,6 +1006,8 @@ def render(phrase: tuple[Any, ...], words: "Words",
         return text_tags.cut(choice(phrase[1]), LABEL_MAX)
     if kind == "value":
         return value_text(phrase[1])
+    if kind == "term":
+        return name(phrase[1])
     if kind == "or":
         return words.say("or", first=render(phrase[1], words, name, choice),
                          second=render(phrase[2], words, name, choice))
@@ -686,9 +1021,16 @@ def render(phrase: tuple[Any, ...], words: "Words",
                          high=str(phrase[3]))
     if kind in ("set", "notSet"):
         return words.say(kind, name=name(phrase[1]))
-    if kind in ("is", "isNot"):
+    if kind in ("is", "isNot", "has", "hasNot"):
         return words.say(kind, name=name(phrase[1]),
                          value=render(phrase[2], words, name, choice))
+    if kind == "and":
+        return words.say("and", first=render(phrase[1], words, name, choice),
+                         second=render(phrase[2], words, name, choice))
+    if kind == "than":
+        # Two values compared (item 9p): "love more than trust".
+        return words.say(phrase[1], name=name(phrase[2]),
+                         other=name(phrase[3]))
     return words.say("otherwise")
 
 
@@ -1024,6 +1366,20 @@ def pick(cond: ChainCondition, values: list[Any]) -> list[int]:
     return [k for k in range(count) if k not in taken]
 
 
+def named(cond: ChainCondition) -> list[int]:
+    """Word a chain named whole (named_chain): kind ``words``, each arm
+    its test, an `else` its phrase there or "Otherwise"; no arm is
+    dropped, as the converter does not weigh such tests (item 9p)."""
+    cond.kind = "words"
+    cond.drop_when_following = [False] * len(cond.tests)
+    count = len(cond.tests)
+    given = (cond.named or []) + [None] * count
+    cond.phrases = [p if p is not None else
+                    cond.named_else or ("otherwise",)
+                    for p in given[:count]]
+    return []
+
+
 def never_taken(cond: ChainCondition, places: int) -> str:
     """Why an arm classify found dead never runs: a counter's arm whose
     numbers the arms before it took, else one no value takes, which
@@ -1107,10 +1463,13 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                 cond.prepared = True
                 cond.base, cond.names = base, names
                 sets = every.get(cond.variable, [])
-                values = call_picks(cond, sets, params_of, sites_of)
+                values = (None if cond.named is not None else
+                          call_picks(cond, sets, params_of, sites_of))
                 if isinstance(values, str):
                     cond.unread, values = values, None
-                if values is not None:
+                if cond.named is not None:
+                    dead = named(cond)
+                elif values is not None:
                     dead = pick(cond, values)
                 else:
                     if cond.unread:
@@ -1236,6 +1595,9 @@ def choice_phrase(test: str, variables: dict[str, list[Assignment]],
     read = read_chain([test, None], variables)
     if isinstance(read, str):
         return SOMETIMES, read
+    if read.named is not None:
+        # A test named whole (item 9p): "love 3 or more and met is set".
+        return read.named[0], None
     sets = variables.get(read.variable, [])
     if read.unread:
         sets = sets + [Assignment(read.variable, "python", "", "")]

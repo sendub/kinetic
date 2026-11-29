@@ -126,9 +126,25 @@ something more of an author.
   language and each language file's own (English where the catalogue
   lacks a language). `kinetic extract --condition-names FILE` names the
   variables in the labels, for every language or per language. An arm
-  no value takes is left out, reported. A chain on two variables, a
-  function call, Ren'Py's or persistent state stays as before, reported
-  `if chain not converted (why)`. The ledger's `conditions` and a new
+  no value takes is left out, reported. A chain whose tests join with
+  `and`/`or`, compare two values (`love > trust`), name a value by an
+  attribute (`p.love`), `len(...)`, `abs`, `min`, `max` or arithmetic
+  (`love + trust >= 3`), ask what a value includes (`"alex" in seen`)
+  or test different variables in different arms is a decision the
+  reader picks too, each route labelled by its whole test (`met is set
+  and love 2 or more`, `love is more than trust`, `seen includes
+  alex`), and a conditional menu choice with such a test says it in
+  the same words where it said `not always offered`. A `label` inside
+  an arm no longer keeps the chain unconverted: it is read as Ren'Py
+  flows through it. A chain on Ren'Py's or persistent state, a call of
+  the game's own function or a subscript stays as before, reported `if
+  chain not converted (why)`, and so does such a newly read chain on a
+  label parameter, `_return` or a value set in Python or by a screen
+  (or on a list set from a call, such as a random sample), one whose
+  arms show no line, one with an arm that jumps, calls or returns, or
+  one at the head of a
+  loop (a label's first test, which a `jump` later in the file goes
+  back to). The ledger's `conditions` and a new
   `kinetic report` section list each such decision with the languages
   whose words fell back to English (docs/extracting.md, "Conditions").
 - A chain on its own label's parameter (`label scene(n):` then `if n ==
@@ -350,7 +366,14 @@ something more of an author.
   choice; none before a decision the converter withdraws), and the
   decision before
   it goes on into it there when its choices lead there, as Ren'Py's do
-  (docs/extracting.md, "The walk follows labels").
+  (docs/extracting.md, "The walk follows labels"). An `if` chain
+  straight after another decision's join (a stat choice, then an `if`
+  on what it set; chains back to back) gets that line too and is a
+  decision of its own, where it stayed linear, its arms read in a row,
+  so chains back to back were a decision and a linear chain by turns
+  (one whose own join shows nothing more, or with an arm that jumps,
+  calls or returns, stays linear, as before, and so does one whose join
+  shows nothing straight after such a linear chain).
 - An `if` arm holding a menu's decision no longer has its line said a
   second time after that decision, at its route's end or in no route
   (which `kinetic validate` warned of as an item never shown), when

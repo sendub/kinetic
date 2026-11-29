@@ -1416,6 +1416,65 @@ def _chain_heads(raw_lines: list[str], i: int, lineno: int, line: str,
     return heads, j
 
 
+# Statements that show no line, which may stand between a label and the
+# chain at its head (_loop_head).
+_QUIET_WORDS = frozenset({"scene", "show", "hide", "with", "$", "play",
+                          "stop", "queue", "window", "pause", "voice",
+                          "pass"})
+
+
+def _says(text: str) -> bool:
+    """Whether a stripped line is a say statement (a line the reader
+    sees), as the walk reads one."""
+    if text.endswith(":") or statement_word(text) in STATEMENT_WORDS \
+            or text.startswith("$"):
+        return False
+    try:
+        return parse_say(text) is not None
+    except Exception:  # noqa: BLE001 - a line the say grammar refuses
+        return False
+
+
+def _leaves(blocks: list[list[tuple[int, str]]]) -> bool:
+    """Whether a line of a chain's arms leaves it: a `jump`, `call` or
+    `return`, or `$ renpy.jump(...)` and the like."""
+    return any(statement_word(text) in ("jump", "call", "return")
+               or re.match(r"\$\s*renpy\.(jump|call)\b", text)
+               for block in blocks for _m, text in block)
+
+
+def _loop_head(raw_lines: list[str], lineno: int, indent: int, end: int,
+               cur_global: str | None) -> str | None:
+    """The label a chain (its `if` at raw line ``lineno``, its blocks ending
+    at index ``end``) is the head of, when it is a loop's: the label's
+    first statement but ones showing no line (_QUIET_WORDS), and a `jump`
+    or `call` to the label later in the file (docs/plan.md Phase 60 item
+    9p). None for any other chain."""
+    k = lineno - 2
+    while k >= 0:
+        content = strip_comment(raw_lines[k])
+        k -= 1
+        if not content.strip():
+            continue
+        depth = len(content) - len(content.lstrip(" \t"))
+        head = content.strip()
+        m = _LABEL_FULL_RE.match(head)
+        if m and depth <= indent and head.endswith(":"):
+            name = m.group(1)
+            break
+        if depth != indent or statement_word(head) not in _QUIET_WORDS:
+            return None
+    else:
+        return None
+    full = full_label(name, cur_global)
+    names = {re.escape(name), re.escape(full)}
+    back = re.compile(r"\s*(?:jump|call)\s+(?:" + "|".join(names)
+                      + r")\s*(?:\(|$)")
+    if any(back.match(strip_comment(raw)) for raw in raw_lines[end:]):
+        return full
+    return None
+
+
 def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
                   line: str, indent: int, result: FileParse,
                   events: list[Event], cur_label: str | None,
@@ -1427,10 +1486,13 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
     (kinetic_extract.conditions.read_chain, by the project's assignments)
     becomes a MenuRecord with its ``condition`` and a ``fork`` event whose
     ``bodies`` hold each arm read as label flow, an absent `else` an empty
-    arm (docs/plan.md Phase 60 item 6). Another (or one with a `label` in
-    an arm, a place a jump could enter it from outside) is reported, `if
-    chain not converted (why)`, its blocks skipped as before, their audio
-    reported, their jumps and calls a fork the walk follows."""
+    arm (docs/plan.md Phase 60 item 6), a `label` in an arm read as label
+    flow (item 9p). One whose tests are named whole (conditions.
+    named_chain), or that has a `label` in an arm, stays as before at the
+    head of a loop (_loop_head), and one named whole with an arm that
+    leaves it (_leaves) too. Another is reported, `if chain not converted
+    (why)`, its blocks skipped as before, their audio reported, their
+    jumps and calls a fork the walk follows."""
     heads, j = _chain_heads(raw_lines, i, lineno, line, indent)
     source = f"{relname}:{lineno}"
     keywords = [statement_word(head)
@@ -1446,11 +1508,32 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
     read: conditions.ChainCondition | str
     if not all(head.endswith(":") for _n, head in heads):
         read = "an arm's head does not end in a colon"
-    elif any(statement_word(text) == "label"
-             for block in blocks for _m, text in block):
-        read = "a label inside an arm, where a jump could enter it"
     else:
+        # A `label` inside an arm is label flow: Ren'Py falls through it,
+        # and a jump to it runs the rest of the arm (docs/plan.md Phase
+        # 60 item 9p; before, the chain was not converted).
         read = conditions.read_chain(tests, result.known_variables)
+        label_in_arm = any(statement_word(text) == "label"
+                           for block in blocks for _m, text in block)
+        if not isinstance(read, str) and (read.named is not None
+                                          or label_in_arm):
+            head = _loop_head(raw_lines, lineno, indent, j, cur_global)
+            if head is not None:
+                read = (f"the head of a loop: label {head} is jumped back "
+                        "to after it, so Ren'Py reads the test again each "
+                        "time round")
+        if not isinstance(read, str):
+            read.leaves = _leaves(blocks)
+        if not isinstance(read, str) and read.named is not None \
+                and read.leaves:
+            read = ("a test named whole, with an arm that jumps, calls or "
+                    "returns: its routes would read first what other "
+                    "menus' routes reach")
+        elif not isinstance(read, str) and read.named is not None \
+                and not any(_says(text) for block in blocks
+                            for _m, text in block):
+            read = ("a test named whole whose arms show no line: no "
+                    "choice a reader would see")
     if isinstance(read, str):
         result.reports.append(Report(
             source, line, f"if chain not converted ({read}): its blocks "

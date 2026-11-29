@@ -163,22 +163,24 @@ def test_the_story_end_past_a_linear_chain_still_ends(tmp_path: Path
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_chain_straight_after_a_join_still_holds_it(tmp_path: Path
-                                                      ) -> None:
+def test_a_chain_straight_after_a_join_is_a_decision(tmp_path: Path
+                                                     ) -> None:
     """A chain on `_return` straight after the menu, no `return` between:
-    it stays linear, as before, and the routes go on at its first
-    line."""
+    a decision with item 9o2b's line before it, as past a `return`
+    (docs/plan.md Phase 60 item 9p; before, it stayed linear and held
+    the menu's decision)."""
     out, manifest, ledger = extract(tmp_path, (
         LEAD + MENU + '    if _return == 1:\n        "One."\n'
         '    else:\n        "Other."\n'
         '    "After."\n    return\n'))
     assert texts(manifest) == ["Lead.", "You drink tea.",
-                               "You drink coffee.", "One.", "Other.",
+                               "You drink coffee.", NEXT, "One.", "Other.",
                                "After."]
-    holds(manifest, "One.")
-    assert skipped(ledger) == {
-        "game/script.rpy:9": "the menu follows the menu at "
-                             "game/script.rpy:4 with no line between"}
+    decisions = shape(manifest)
+    assert decisions[0]["continueAt"] == NEXT
+    assert decisions[1]["after"] == NEXT
+    assert decisions[1]["continueAt"] == "After."
+    assert skipped(ledger) == {}
     check_folder(tmp_path, out, manifest)
 
 

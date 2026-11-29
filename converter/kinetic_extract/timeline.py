@@ -777,6 +777,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     route_exits: dict[int, tuple[list[int], list[dict[str, Any]]]] = {}
     # Why menu_lead gave the line it last gave (MenuRecord.lead_kind).
     lead_kind = "join"
+    # Where the last chain the timeline kept linear for following a join
+    # closed (the item count then) and its source (docs/plan.md Phase 60
+    # item 9p): a chain straight after it whose own join has no item is
+    # kept linear too.
+    linear_chain_end: list[Any] = [None, None]
+    # Each menu's outcome, as its `menu-lead` marker carries it.
+    lead_outcomes: dict[tuple[int, str | None], Any] = {}
 
     def check_limit() -> None:
         if max_items is not None and len(result.items) >= max_items:
@@ -1385,9 +1392,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         item 9o): the menu's caption, else the converter's words, as a
         narration line both decisions hang off, the earlier one's
         `continueAt` and the menu's `after`, as item 8c gives a nested
-        menu its route's choice text. None when an item came since (or
-        a visual waits that the `menu-open` emits), or the menu is a
-        chain's.
+        menu its route's choice text; before a chain, the converter's
+        words (docs/plan.md Phase 60 item 9p: before, none, and the chain
+        stayed linear). None when an item came since (or a visual waits
+        that the `menu-open` emits).
 
         A menu or chain that would hang off a shared span's last item
         (docs/plan.md Phase 60 item 9o2: a span holds no decision), or
@@ -1420,7 +1428,33 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             reading_on.add(id(record))
             return None
         if any(id(cand) not in released for cand in waiting):
-            if record.condition is not None or record.lead_text is None:
+            if record.condition is not None:
+                # A chain straight after a join (a stat choice, then an
+                # `if` on what it set; or a chain after a chain) is a
+                # decision of its own, as one past a crossed `return` is
+                # (below; docs/plan.md Phase 60 item 9p): the converter's
+                # words before it, unless a visual waits that the
+                # `menu-open` emits as an item, or it stays linear.
+                # One whose own join has no item while the story goes on
+                # (flow's read_on) stays linear, as before.
+                if not (pending is None or pending.consumed
+                        or pending.drops_bare) or record.parse_reason \
+                        or (event.outcome or {}).get("linear") \
+                        or (event.outcome or {}).get("joinless") \
+                        or record.condition.leaves \
+                        or route_needs_lead():
+                    return None
+                record.lead_kind = lead_kind
+                phrase = (conditions.FOLLOWS_MENU
+                          if followed_for(record) is not None
+                          else conditions.NEXT_MENU)
+                record.lead_text = conditions.Words(
+                    record.condition.base or conditions.ENGLISH).say(phrase)
+                record.lead_phrase = phrase
+                record.lead_used = True
+                return Event("dialogue", event.source, text=record.lead_text,
+                             phrase=record.lead_phrase)
+            if record.lead_text is None:
                 return None
             # A repeat or a temporary attributes' restore (item 9o3h)
             # is no visual of its own: the line takes it.
@@ -2005,6 +2039,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 top["suppress"] = False
                 top["drop"].discard(len(top["starts"]) - 1)
             if event.kind == "menu-lead":
+                lead_outcomes[(id(parsed), event.name)] = event.outcome
                 event = menu_lead(parsed, event)
                 if event is None:
                     continue
@@ -2333,6 +2368,18 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     "stale": stale,
                 }
                 resolve_awaiting(state)
+                chain = state["record"].condition
+                if chain is not None and "reject" not in state \
+                        and (lead_outcomes.get((id(parsed), event.name))
+                             or {}).get("joinless") \
+                        and linear_chain_end[0] == len(result.items):
+                    # Back to back after a chain kept linear, its own join
+                    # with no item of its own: as a decision it would be a
+                    # pure choice where Ren'Py goes on (item 9p).
+                    state["reject"] = (
+                        f"the menu follows the if chain at "
+                        f"{linear_chain_end[1]}, kept linear, and its own "
+                        "join has no item of its own")
                 follows_menu(state)
                 # A say menuitem's attributes apply to that picture.
                 pending = restored
@@ -2400,6 +2447,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     resolve_awaiting()
                     end_route(menu_stack[-1])
                     close_menu(parsed, menu_stack[-1], event.outcome)
+                    top = menu_stack[-1]
+                    if top["record"].condition is not None \
+                            and top.get("reject"):
+                        linear_chain_end[:] = [len(result.items),
+                                               top["record"].source]
                     release_held(menu_stack[-1], event.outcome)
                     # The cues before it on its later routes' first items
                     # (item 9o3g): its decision's, or read in a row. A

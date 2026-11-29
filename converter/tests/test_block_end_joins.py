@@ -286,8 +286,9 @@ def test_a_called_menu_in_an_if_whose_else_calls_keeps_its_join(
 def test_a_join_at_a_shown_screen_keeps_its_place(tmp_path: Path) -> None:
     """Guard: a `show screen` with no `Jump` or `Call` action is passed
     over like a block's end, but it is a statement of its own: a join
-    there is still named by it, and a chain after it stays linear as
-    one straight after a join does (item 9o), as before."""
+    there is still named by it, and a chain after it is a decision as
+    one straight after a join is, with the converter's line before it
+    (docs/plan.md Phase 60 item 9p; before, it stayed linear)."""
     out, manifest, ledger = extract(tmp_path, (
         'default points = 3\n' + LEAD + MENU +
         '    show screen hud\n'
@@ -296,11 +297,12 @@ def test_a_join_at_a_shown_screen_keeps_its_place(tmp_path: Path) -> None:
         '    "After."\n    return\n'
         'screen hud():\n    text "Hud"\n'))
     assert texts(manifest) == ["Lead.", "You drink tea.",
-                               "You drink coffee.", "High.", "Low.",
+                               "You drink coffee.", NEXT, "High.", "Low.",
                                "After."]
-    assert shape(manifest) == [{"after": "Lead.", "routes": DRINKS,
-                                "continuing": "Coffee",
-                                "continueAt": "High."}]
+    assert shape(manifest)[0] == {"after": "Lead.", "routes": DRINKS,
+                                  "continuing": "Coffee",
+                                  "continueAt": NEXT}
+    assert shape(manifest)[1]["continueAt"] == "After."
     assert "'Tea' continue (reaches the join at game/script.rpy:10)" \
         in note_at(ledger, "game/script.rpy:5")
     no_empty_place(ledger)

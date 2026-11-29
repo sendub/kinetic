@@ -1249,6 +1249,60 @@ msgctxt "converter.condition.isNot"
 msgid "{name} is not {value}"
 msgstr "{name} no es {value}"
 
+#. Converter words: joins two conditions in a route label, both of which hold ({first} and {second} are labels above, e.g. "love 3 or more and met_sam is set").
+#. Placeholders: {first}, {second}.
+msgctxt "converter.condition.and"
+msgid "{first} and {second}"
+msgstr "{first} y {second}"
+
+#. Converter words: a route label comparing two of the game's values; {name} and {other} are the game's names for them (e.g. love, trust): the first is greater.
+#. Placeholders: {name}, {other}.
+msgctxt "converter.condition.more"
+msgid "{name} is more than {other}"
+msgstr "{name} es mayor que {other}"
+
+#. Converter words: a route label comparing two of the game's values; {name} and {other} are the game's names for them: the first is smaller.
+#. Placeholders: {name}, {other}.
+msgctxt "converter.condition.less"
+msgid "{name} is less than {other}"
+msgstr "{name} es menor que {other}"
+
+#. Converter words: a route label comparing two of the game's values; {name} and {other} are the game's names for them: the first is the same as the second or greater.
+#. Placeholders: {name}, {other}.
+msgctxt "converter.condition.atLeastOf"
+msgid "{name} is at least {other}"
+msgstr "{name} es al menos {other}"
+
+#. Converter words: a route label comparing two of the game's values; {name} and {other} are the game's names for them: the first is the same as the second or smaller.
+#. Placeholders: {name}, {other}.
+msgctxt "converter.condition.atMostOf"
+msgid "{name} is at most {other}"
+msgstr "{name} es como máximo {other}"
+
+#. Converter words: a route label comparing two of the game's values; {name} and {other} are the game's names for them: they are the same.
+#. Placeholders: {name}, {other}.
+msgctxt "converter.condition.same"
+msgid "{name} equals {other}"
+msgstr "{name} es igual a {other}"
+
+#. Converter words: a route label comparing two of the game's values; {name} and {other} are the game's names for them: they differ.
+#. Placeholders: {name}, {other}.
+msgctxt "converter.condition.notSame"
+msgid "{name} does not equal {other}"
+msgstr "{name} no es igual a {other}"
+
+#. Converter words: a route label; {name} is the game's name for a collection the story keeps (e.g. a list of places visited), {value} the game's own value in it, or another of the game's names: the collection holds it.
+#. Placeholders: {name}, {value}.
+msgctxt "converter.condition.has"
+msgid "{name} includes {value}"
+msgstr "{name} incluye {value}"
+
+#. Converter words: a route label; {name} is the game's name for a collection the story keeps, {value} the game's own value, or another of the game's names: the collection does not hold it.
+#. Placeholders: {name}, {value}.
+msgctxt "converter.condition.hasNot"
+msgid "{name} does not include {value}"
+msgstr "{name} no incluye {value}"
+
 #. Converter words: a line of the story showing a route label ({label}, one of the labels above) in parentheses, for a route with no line of its own.
 #. Placeholders: {label}.
 msgctxt "converter.condition.aside"

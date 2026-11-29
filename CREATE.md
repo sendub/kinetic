@@ -418,9 +418,25 @@ Ren'Py runs the story in and what Ren'Py draws:
   variables for readers with `--condition-names FILE`, a JSON object
   such as `{"love": "Love", "met_robin": {"en": "Robin met", "fr": "Robin
   rencontré"}}`; keep the file with the game so the labels come back on
-  every conversion. A test on two variables, a function call or Ren'Py's
-  or persistent state stays as before, its blocks skipped and reported
-  `if chain not converted (why)`.
+  every conversion; a key may also name an attribute or expression a
+  label says as written (`p.love`). A chain whose tests join with
+  `and`/`or`, compare two values (`love > trust`), name a value by an
+  attribute, `len(...)` or arithmetic (`love + trust >= 3`), ask what a
+  list includes (`"alex" in seen`) or test different variables in its
+  arms is a decision too, each route labelled by its test (`met is set
+  and love 2 or more`, `love is more than trust`), and a conditional
+  menu choice with such a test says it (`Kiss (met is set and love 2 or
+  more)`). A chain straight after another decision gets the line
+  `Another choice follows.` (or `Your earlier choice decides what
+  follows.`) before it, as a menu there does, so chains back to back are
+  each a decision. A `label` inside an arm is read as Ren'Py flows
+  through it. A test on Ren'Py's or persistent state, a call of the
+  game's own function, or a subscript (`flags["x"]`) stays as before,
+  its blocks skipped and reported `if chain not converted (why)`, and so
+  does a chain of the new kinds on a label parameter, `_return`, a
+  value set in Python or a list set from a call, whose arms show no
+  line, with an arm that jumps, calls or returns, or heading a loop (a label's first test that a `jump` later
+  in the file goes back to).
 
 docs/extracting.md, "The walk follows labels", "Conditions", "ATL frame
 lists" and "Colours and transitions", has every rule. A folder

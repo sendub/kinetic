@@ -508,6 +508,24 @@ export const EN = {
   "converter.condition.is": "{name} is {value}",
   /** Converter words: a route label; {name} is the game's name for a setting of the story, {value} the game's own value it does not have. */
   "converter.condition.isNot": "{name} is not {value}",
+  /** Converter words: joins two conditions in a route label, both of which hold ({first} and {second} are labels above, e.g. "love 3 or more and met_sam is set"). */
+  "converter.condition.and": "{first} and {second}",
+  /** Converter words: a route label comparing two of the game's values; {name} and {other} are the game's names for them (e.g. love, trust): the first is greater. */
+  "converter.condition.more": "{name} is more than {other}",
+  /** Converter words: a route label comparing two of the game's values; {name} and {other} are the game's names for them: the first is smaller. */
+  "converter.condition.less": "{name} is less than {other}",
+  /** Converter words: a route label comparing two of the game's values; {name} and {other} are the game's names for them: the first is the same as the second or greater. */
+  "converter.condition.atLeastOf": "{name} is at least {other}",
+  /** Converter words: a route label comparing two of the game's values; {name} and {other} are the game's names for them: the first is the same as the second or smaller. */
+  "converter.condition.atMostOf": "{name} is at most {other}",
+  /** Converter words: a route label comparing two of the game's values; {name} and {other} are the game's names for them: they are the same. */
+  "converter.condition.same": "{name} equals {other}",
+  /** Converter words: a route label comparing two of the game's values; {name} and {other} are the game's names for them: they differ. */
+  "converter.condition.notSame": "{name} does not equal {other}",
+  /** Converter words: a route label; {name} is the game's name for a collection the story keeps (e.g. a list of places visited), {value} the game's own value in it, or another of the game's names: the collection holds it. */
+  "converter.condition.has": "{name} includes {value}",
+  /** Converter words: a route label; {name} is the game's name for a collection the story keeps, {value} the game's own value, or another of the game's names: the collection does not hold it. */
+  "converter.condition.hasNot": "{name} does not include {value}",
   /** Converter words: a line of the story showing a route label ({label}, one of the labels above) in parentheses, for a route with no line of its own. */
   "converter.condition.aside": "({label})",
   /** Converter words: the route label of a choice the game offers only when a condition holds; {choice} is the game's own text of the choice, {condition} one of the route labels above (e.g. "Kiss her (love 3 or more)"). */

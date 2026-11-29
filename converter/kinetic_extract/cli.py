@@ -1331,7 +1331,11 @@ def main(argv: list[str] | None = None) -> int:
         episodes.append(episode)
     result = _join_results([e.result for e in episodes])
     parses = [entry for e in episodes for entry in e.parses]
-    read_vars = {c.variable for c in conditions.chains(parses)}
+    read_vars = {v for c in conditions.chains(parses)
+                 for v in (c.reads or [c.variable])}
+    read_vars.update(name for c in conditions.chains(parses)
+                     for p in (c.named or []) + [c.named_else]
+                     for name in conditions.phrase_names(p))
     for name in args.condition_names:
         if name not in read_vars:
             print(f"kinetic-extract: warning: --condition-names: no if "

@@ -323,7 +323,7 @@ def test_a_return_other_paths_still_reach_keeps_its_join(tmp_path: Path
         '        "Stay":\n            "You stay."\n'
         '    "After."\n    return\n'
         'label talk:\n'
-        '    if flag and other:\n        call deeper\n        return\n'
+        '    if persistent.flag:\n        call deeper\n        return\n'
         '    "Plain."\n    return\n'
         'label deeper:\n'
         '    menu:\n'
@@ -349,7 +349,7 @@ def test_a_join_at_the_end_of_a_block_is_still_a_join(tmp_path: Path
     continue there, and the note names that line."""
     out, manifest, ledger = extract(tmp_path, (
         'default a = False\ndefault b = False\n' + LEAD +
-        '    if a and b:\n        return\n    else:\n        call talk\n'
+        '    if persistent.a:\n        return\n    else:\n        call talk\n'
         '    "After."\n    return\n' + PASSES))
     assert shape(manifest) == [{"after": "Lead.", "routes": TALK,
                                 "continuing": "Wait",
@@ -371,7 +371,7 @@ def test_a_block_end_before_another_block_keeps_its_join(tmp_path: Path
         'default a = False\ndefault b = False\n' + LEAD +
         '    menu:\n'
         '        "Visit":\n'
-        '            if a and b:\n                call talk\n'
+        '            if persistent.a:\n                call talk\n'
         '            else:\n                call other\n'
         '        "Stay":\n            "You stay."\n'
         '    "After."\n    return\n' + PASSES +

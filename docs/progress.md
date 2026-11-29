@@ -8154,7 +8154,72 @@ truthful: an unchecked box means nothing was accepted.
       chain flips from the follows-with-no-line rule, item 9p's lead.
       Orchestrator: converter/ 1785 passed, test_validate_content.py
       and test_translations.py 587 passed.)
-- [ ] More `if` chains become decisions (item 9p).
+- [x] More `if` chains become decisions (item 9p).
+      (Measured at f0e0a58, 75 of 79 entries: 16,378 unconverted chains
+      with 111,814 say lines in their arms (and/or 5,725 / 35,458, a
+      label in an arm 414 / 40,063, attributes 1,364 / 8,432, run-time
+      state 2,217 / 7,271, `in` 591 / 3,954, two variables 1,382 /
+      2,853, subscripts 1,066 / 1,879, other); 5,497 converted chains
+      kept linear by "follows with no line between", 5,228 of them
+      after a chain (the alternation). Part 1: `conditions.word_test`
+      and `named_chain` name a test whole (and/or/not, attributes of a
+      story variable, `len`/`abs`/`min`/`max`, arithmetic, two values,
+      `in`, chained comparisons, arms on different variables), a words
+      decision dropping no arm, an `else` the one test before it
+      negated; conditional menu choices take the same wording. Part 2:
+      a label in an arm is read as label flow. Part 3, gates kept
+      unconverted: `persistent`/`renpy`/`_` names, the game's own calls
+      and methods, subscripts; a plain value not read at every place
+      setting it, a collection set other than by `default`/`define`, a
+      literal or a capitalised constructor (a list from a roll); a
+      named chain whose arm jumps, calls or returns; one at a loop head;
+      one whose arms show no line. Parts 4-5: `menu_lead` gave chains
+      no line, so `resolve_awaiting` held the earlier decision, the
+      alternation; a chain straight after a join now gets "Another
+      choice follows." or "Your earlier choice decides what follows.",
+      one whose own join shows nothing (`joinless`, read from the
+      menu-lead) or whose arm leaves stays linear and holds the earlier
+      decision, and a chain right after one so held whose join shows
+      nothing while the story goes on stays linear too. Part 6: nine
+      phrases (`{first} and {second}`, more than, less than, at least,
+      at most, equals, does not equal, includes, does not include) in
+      en.ts and 38 PO files. The first pass left 14 routes in one game
+      family `continue` -> `ending`; bisected to the roll, no-line and
+      leaving-arm gates, now 0 there. Choices: phrases with verbs, the
+      `includes` pair added (3,954 lost lines); named chains drop no
+      arm; only four pure built-ins; the plain-value rule; the gates,
+      costing 1,364 decisions and 2,721 lines against the ungated pass;
+      tests encoding the old behaviour rewritten. Tests: new
+      test_chain_forms.py, 39 tests, 36 failed at f0e0a58 (rechecked by
+      the orchestrator in an archive of HEAD: 36 failed, 3 passed); no
+      synthetic reproduces the hub cascade (it needs about 100,000
+      items); test_chain_after_join, test_return_chains,
+      test_called_menus (three `and` tests on `persistent.*`),
+      test_conditions and test_block_end_joins changed. Recount: lines
+      1,409,554 -> 1,461,682 (44,756 game lines, 2,352 condition
+      asides, 3,570 "Another choice follows.", 293 "Your earlier choice
+      decides what follows."; 47 shown lines gone, all the converter's
+      own, no script line lost); decisions 33,950 -> 38,387 (2,574
+      linear -> decision, 2,341 new chain records, 478 decision ->
+      linear, mostly the alternation shifting); by part, after a join
+      or back to back 2,560, tests named whole about 975, chains once
+      inside unconverted chains 795, label in an arm 157; unconverted
+      chains 16,378 (111,814 arm lines) -> 15,235 (65,076); menus kept
+      linear for a rejoin, lines lost 5,727 -> 5,255; shared spans 242
+      -> 254, routes with `then` 609 -> 632; routes `continue` 62,496 ->
+      72,103, `ending` 8,181 -> 7,860, `return` 1,310 -> 1,434; 106
+      `ending` -> `continue`, 3 `continue` -> `ending`, all in one game
+      whose join is a computed `renpy.jump` (before, those routes read
+      the other arm's lines, which Ren'Py never reads, then ended);
+      never shown 0, rule problems 0; slowest game 189 s -> 185 s.
+      Leads -> item 9p2: chains behind an arm that leaves (20,594
+      lines), unread state (21,796) and subscripts (2,070); the
+      assignment scan reads an `init python` class attribute as a story
+      variable. Orchestrator: npm test 1981 passed, npm run check clean;
+      converter/ 1823 passed and 1 failed in the first run, not
+      reproduced by `--lf` or a second full run, 1824 passed;
+      test_validate_content.py and test_translations.py 587 passed.)
+- [ ] The `if` chains item 9p held back (item 9p2).
 - [ ] Variables shown in text (item 9q).
 - [ ] The picture at a join follows the reader's path (item 9r).
 - [ ] Fixtures and docs for shared spans (item 9j).
