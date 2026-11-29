@@ -136,15 +136,23 @@ something more of an author.
   alex`), and a conditional menu choice with such a test says it in
   the same words where it said `not always offered`. A `label` inside
   an arm no longer keeps the chain unconverted: it is read as Ren'Py
-  flows through it. A chain on Ren'Py's or persistent state, a call of
-  the game's own function or a subscript stays as before, reported `if
-  chain not converted (why)`, and so does such a newly read chain on a
-  label parameter, `_return` or a value set in Python or by a screen
-  (or on a list set from a call, such as a random sample), one whose
-  arms show no line, one with an arm that jumps, calls or returns, or
-  one at the head of a
+  flows through it, and an arm that jumps, calls or returns is read as
+  a menu choice's is. Such a test may name Python setting a value to a
+  literal (`won = True`), a copy of a story variable (`$ mood =
+  first_mood`) and a part of a collection the story writes out, by
+  literal keys (`flags["met"]`, said `flags['met'] is set`), when its
+  every change sets a literal there. A chain on Ren'Py's or persistent
+  state, a call of the game's own function or a subscript by a
+  computed key stays as before, reported `if chain not converted
+  (why)`, and so does such a newly read chain on a label parameter,
+  `_return` or a value a roll, a function's result or a screen sets
+  (or on a list set from a call, such as a random sample, or a
+  collection changed in ways the converter does not read), one whose
+  arms show no line, or one at the head of a
   loop (a label's first test, which a `jump` later in the file goes
-  back to). The ledger's `conditions` and a new
+  back to). A `class` body's attribute and a name a function sets
+  without declaring it `global` are no longer read as a story variable
+  of the same name. The ledger's `conditions` and a new
   `kinetic report` section list each such decision with the languages
   whose words fell back to English (docs/extracting.md, "Conditions").
 - A chain on its own label's parameter (`label scene(n):` then `if n ==
@@ -371,9 +379,16 @@ something more of an author.
   on what it set; chains back to back) gets that line too and is a
   decision of its own, where it stayed linear, its arms read in a row,
   so chains back to back were a decision and a linear chain by turns
-  (one whose own join shows nothing more, or with an arm that jumps,
-  calls or returns, stays linear, as before, and so does one whose join
-  shows nothing straight after such a linear chain).
+  (one with an arm that jumps, calls or returns stays linear, as
+  before). An `if` chain whose own join shows nothing more while the
+  story goes on (in a hub's called handler, say) is read in a row
+  wherever it is met, unless it goes on where an enclosing decision
+  does: it was a pure choice whose routes ended the story there, where
+  Ren'Py goes on. So was a decision inside a route of a menu or chain
+  read in a row whose choices go on to content read elsewhere: it now
+  goes on at the next line read in a row. A chain named whole with an
+  arm that leaves is also found to head a loop past a quiet `if` at its
+  label's start and by a jump back from its own arms.
 - An `if` arm holding a menu's decision no longer has its line said a
   second time after that decision, at its route's end or in no route
   (which `kinetic validate` warned of as an item never shown), when

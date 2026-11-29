@@ -777,11 +777,6 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     route_exits: dict[int, tuple[list[int], list[dict[str, Any]]]] = {}
     # Why menu_lead gave the line it last gave (MenuRecord.lead_kind).
     lead_kind = "join"
-    # Where the last chain the timeline kept linear for following a join
-    # closed (the item count then) and its source (docs/plan.md Phase 60
-    # item 9p): a chain straight after it whose own join has no item is
-    # kept linear too.
-    linear_chain_end: list[Any] = [None, None]
     # Each menu's outcome, as its `menu-lead` marker carries it.
     lead_outcomes: dict[tuple[int, str | None], Any] = {}
 
@@ -1486,7 +1481,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 pending is None or pending.consumed or pending.drops_bare) \
                 and not record.parse_reason \
                 and not (event.outcome or {}).get("linear") \
+                and not (record.condition is not None
+                         and (event.outcome or {}).get("joinless")
+                         and not (event.outcome or {}).get("link")
+                         and not (event.outcome or {}).get("joins_outer")) \
                 and not route_needs_lead():
+            # (A chain whose own join has no item while the story goes on
+            # stays linear, with no line: item 9p2.)
             lead_kind = ("span" if last in span_ends
                          else "return" if waiting else "region")
             record.lead_kind = lead_kind
@@ -1742,7 +1743,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         record.notes.append(f"extended by the extend line at {event.source}")
         note_interpolations(record)
 
-    def resolve_awaiting(follows: dict[str, Any] | None = None) -> None:
+    def resolve_awaiting(follows: dict[str, Any] | None = None,
+                         boundary: dict[str, Any] | None = None) -> None:
         """The decisions waiting for their join's first item get it when
         an item came since their `menu-close`, else none. A menu opening
         (``follows``) right after one that got none would hang off that
@@ -1754,10 +1756,17 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         (menu_lead; item 9o2g): the decision goes on into it, as Ren'Py
         does. One met past a `return` only item 9o2j crosses, whose own
         join has no item (menu_lead; item 9o2m), stays linear and holds
-        it, as a chain straight after the join does."""
+        it, as a chain straight after the join does. At the end of a
+        route of the open menu ``boundary``, one closed inside that route
+        that got no item waits on that menu: should it stay linear, the
+        decision goes on as its lines read in a row do (close_menu; item
+        9p2: before, a pure choice, as it is when that menu is a
+        decision)."""
         for cand, count in awaiting:
             if len(result.items) > count:
                 cand["continue_idx"] = count
+            elif boundary is not None and count > boundary["after"]:
+                boundary.setdefault("stranded", []).append((cand, count))
             elif follows is not None and id(cand) in released \
                     and id(follows["record"]) not in reading_on:
                 follows.setdefault("held", []).append(
@@ -1805,7 +1814,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     and up is not ms:
                 cand["link"] = up
                 up.setdefault("linked", []).append((cand, count))
-            elif kind == "nested" and "continue" in (
+            elif kind in ("nested", "stranded") and "continue" in (
                     (outcome or {}).get("results") or ()) \
                     and (outcome or {}).get("join"):
                 # A decision nested in the menu, meeting where its choices
@@ -1869,6 +1878,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 # one (release_held; docs/plan.md Phase 60 item 9o2j).
                 cand.pop("link", None)
                 ms.setdefault("held", []).append((cand, count, "nested"))
+            for cand, count in ms.pop("stranded", ()):
+                # One closed in a route of this menu whose join got no item
+                # before the route ended (its join content read elsewhere,
+                # say): it goes on as the menu's lines read in a row do,
+                # at the first item after it (release_held; docs/plan.md
+                # Phase 60 item 9p2: before, a pure choice).
+                ms.setdefault("held", []).append((cand, count, "stranded"))
             what = "if chain" if record.condition is not None else "menu"
             parsed.reports.append(Report(
                 record.source, record.statement,
@@ -2337,7 +2353,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                             cand["link"] = outer
                             outer.setdefault("linked", []).append(
                                 (cand, count))
-                resolve_awaiting()
+                resolve_awaiting(
+                    boundary=menu_stack[-1] if menu_stack else None)
             elif event.kind == "menu-open":
                 # The lead-in ends here: a trailing visual becomes the
                 # decision's `after` item, and the region starts empty.
@@ -2369,17 +2386,24 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 }
                 resolve_awaiting(state)
                 chain = state["record"].condition
+                outcome = lead_outcomes.get((id(parsed), event.name)) or {}
                 if chain is not None and "reject" not in state \
-                        and (lead_outcomes.get((id(parsed), event.name))
-                             or {}).get("joinless") \
-                        and linear_chain_end[0] == len(result.items):
-                    # Back to back after a chain kept linear, its own join
-                    # with no item of its own: as a decision it would be a
-                    # pure choice where Ren'Py goes on (item 9p).
+                        and outcome.get("joinless") \
+                        and not outcome.get("link") \
+                        and not outcome.get("joins_outer"):
+                    # Its own join with no item of its own while the story
+                    # goes on (flow's read_on): as a decision it would be a
+                    # pure choice where Ren'Py goes on, so it stays linear
+                    # wherever it is met (docs/plan.md Phase 60 item 9p2;
+                    # item 9p did so only back to back after a chain kept
+                    # linear, so whether a chain was a decision hung on
+                    # how the chains walked before it were read). One
+                    # meeting where an enclosing decision's choices do, or
+                    # whose join's path ends at that decision's join, goes
+                    # on there (its link; item 9o2k).
                     state["reject"] = (
-                        f"the menu follows the if chain at "
-                        f"{linear_chain_end[1]}, kept linear, and its own "
-                        "join has no item of its own")
+                        "its own join has no item of its own while the "
+                        "story goes on")
                 follows_menu(state)
                 # A say menuitem's attributes apply to that picture.
                 pending = restored
@@ -2399,7 +2423,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 if menu_stack:
                     flush_bare()
                     last_line = None
-                    resolve_awaiting()
+                    resolve_awaiting(boundary=menu_stack[-1])
                     end_route(menu_stack[-1])
                     top = menu_stack[-1]
                     top["suppress"] = len(top["starts"]) in top.get(
@@ -2444,14 +2468,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 if menu_stack:
                     flush_keeping_restore()
                     last_line = None
-                    resolve_awaiting()
+                    resolve_awaiting(boundary=menu_stack[-1])
                     end_route(menu_stack[-1])
                     close_menu(parsed, menu_stack[-1], event.outcome)
-                    top = menu_stack[-1]
-                    if top["record"].condition is not None \
-                            and top.get("reject"):
-                        linear_chain_end[:] = [len(result.items),
-                                               top["record"].source]
                     release_held(menu_stack[-1], event.outcome)
                     # The cues before it on its later routes' first items
                     # (item 9o3g): its decision's, or read in a row. A

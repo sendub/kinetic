@@ -1733,9 +1733,17 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                     if info["route_lead"] is not None:
                         info["route_lead"].kind = "choice-text"
                 else:
-                    # Straight after a decision's join, it stays linear and
-                    # holds that decision, as before item 9p (timeline).
+                    # It stays linear wherever it is met, unless it goes on
+                    # where an enclosing decision does (its link, or its
+                    # join's path ending at that decision's join: item
+                    # 9o2k), and holds a decision straight before it
+                    # (timeline; item 9p2: item 9p, only straight after a
+                    # join).
                     got["joinless"] = True
+                    end = laid[at][1] if at < len(laid) else None
+                    if end is not None and end.kind == "path-end" \
+                            and (end.outcome or {}).get("link"):
+                        got["joins_outer"] = True
 
         def joinless_at(laid: list[tuple[FileParse, Event]], i: int,
                         linked: bool = False) -> int | None:

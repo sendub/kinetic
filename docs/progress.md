@@ -8219,7 +8219,66 @@ truthful: an unchecked box means nothing was accepted.
       converter/ 1823 passed and 1 failed in the first run, not
       reproduced by `--lf` or a second full run, 1824 passed;
       test_validate_content.py and test_translations.py 587 passed.)
-- [ ] The `if` chains item 9p held back (item 9p2).
+- [x] The `if` chains item 9p held back (item 9p2).
+      (Part 1, arms that leave: lifting the gate gave 16 routes
+      `continue` -> `ending` in the hub family, bisected to three
+      mechanisms: item 9p's adjacency rule matched by exact item count,
+      so converting an earlier chain shifted the cascade; a decision in
+      a route of a linear menu or chain whose join is content read
+      already had no join item and became a pure choice; a question hub
+      behind a quiet `if renpy.showing(...)` was no loop head. Fix: a
+      chain whose own join has no item while the story goes on is read
+      in a row wherever met (not one linked to an enclosing decision or
+      whose join's path ends at that decision's join, `joins_outer` from
+      `read_on`), `linear_chain_end` removed; a decision closed inside a
+      route of an open menu with no item waits on that menu and goes on
+      at its lines read in a row when it stays linear (ledger kind
+      `stranded`); the parser's leaving-arm gate removed; `_loop_head`
+      looks past quiet `if` blocks for named chains with a leaving arm
+      only (wider, it lost 5 script lines). 609 leaving chains converted
+      (110 decisions, 499 read in a row, 20,238 arm lines). Part 2,
+      unread state: for chains named whole, Python setting a literal or
+      adding or taking a number, and copies of a variable so read
+      (depth 8, a cycle unread) count as read; rolls, function results,
+      parameters, loops and screens stay run-time state; the scan skips
+      `class` bodies and function locals. 395 chains converted (3,563
+      lines). Part 3, subscripts: named as `ast.unparse` writes them
+      (`flags['met'] is set`), no new phrase, when every setting writes
+      a literal collection and every change in place sets a part by
+      literal keys to a literal or adds or takes a number; computed
+      keys, mutating methods, `del`, `SetDict`/`ToggleDict` keep it
+      unconverted. 12 chains converted, 1,230 (1,963 lines) not.
+      Choices: those wording and naming rules; literals and copies only
+      for chains named whole (one-variable chains keep item 9k's reader
+      picks); the joinless rule everywhere, 1,073 false pure choices
+      gone for 166 correct decisions read in a row; the wider loop-head
+      check only for leaving arms; a leaving chain straight after a join
+      still linear; "set only where the reader can't reach" not done,
+      with no measurable definition. Tests: test_chain_forms.py 13 new
+      functions (16 cases), test_reading_on.py's guard rewritten (it
+      reads on rather than ending), 2 cases rewritten; at e1b53a7 17
+      failed and 44 passed in the two files (rechecked by the
+      orchestrator in an archive of HEAD). Recount, 75 of 79 entries:
+      lines 1,461,682 -> 1,483,676 (21,523 game lines, 692 condition
+      asides, 60 lead lines added; 281 of the converter's own gone, no
+      script line lost); decisions 38,387 -> 38,335 (1,072 new chain
+      records, 135 linear -> decision, 1,259 decision -> linear, 1,239
+      by the joinless rule); menus kept linear for a rejoin 2,432 ->
+      2,501, lines kept 35,646 -> 36,540, lost 5,255 -> 3,374; every
+      choice empty, lines lost 82 -> 0; unconverted chains 15,235
+      (65,076 arm lines) -> 14,540 (43,898); shared spans 254 -> 259,
+      routes with `then` 632 -> 638; routes `continue` 72,103 ->
+      77,059, `ending` 7,860 -> 2,727, `return` 1,434 -> 1,465, 2,801
+      `ending` -> `continue`, none `continue` -> `ending`; never shown
+      0, rule problems 0; slowest game 174 s -> 324 s. Left unconverted
+      as run-time state by design (item 9k): copies of unread values
+      1,767 chains, parameters 1,648, set from a call 990, other Python
+      945, expressions 861, screens 645, a loop variable 342, `_return`
+      87. Leads -> item 9p3: the slowest game's walk time; the 166
+      decisions read in a row. Orchestrator: converter/ 1839 passed,
+      test_validate_content.py and test_translations.py 587 passed; no
+      phrase changed, so no player suite.)
+- [ ] Hub walk speed, and chains held before reading on (item 9p3).
 - [ ] Variables shown in text (item 9q).
 - [ ] The picture at a join follows the reader's path (item 9r).
 - [ ] Fixtures and docs for shared spans (item 9j).

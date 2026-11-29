@@ -204,12 +204,15 @@ def test_guard_a_chain_whose_join_has_an_item_stays_a_decision(
     check_folder(tmp_path, out, manifest)
 
 
-def test_guard_a_chain_past_a_lifted_return_stays_a_pure_choice(
+def test_a_chain_past_a_lifted_return_whose_join_shows_nothing_reads_on(
         tmp_path: Path) -> None:
-    """Guard: the called menu's choices fall through to its `return`, a
-    join item 9o2f follows to the caller, which crossed its `return`
-    before item 9o2j: the chain was a decision there already, a pure
-    choice, and stays one."""
+    """The called menu's choices fall through to its `return`, a join
+    item 9o2f follows to the caller, which crossed its `return` before
+    item 9o2j. The chain there returns to the hub's loop, its own join
+    with no item while the story goes on: it stays linear, its arms read
+    in a row, and the called menu goes on into them (docs/plan.md Phase
+    60 item 9p2; before, a pure choice whose routes ended the story where
+    Ren'Py goes on)."""
     out, manifest, _ledger = extract(tmp_path, (
         'default go = False\n' + ROAM + HUB + WALK +
         'label trip:\n    call ask\n'
@@ -220,14 +223,12 @@ def test_guard_a_chain_past_a_lifted_return_stays_a_pure_choice(
         '        "Stay":\n            "You stay."\n'
         '            $ go = False\n'
         '    return\n'))
-    # The chain follows the called menu's decision: the line before it
-    # says so (Phase 60 item 9o3).
     assert texts(manifest) == ["Lead.", "Hub.", "You walk.", "You go.",
-                               "You stay.",
-                               conditions.Words("en").say("menu.follows"),
-                               "Yes.", "No.", "You rest.", "After."]
-    assert [r[-1] for r in shape(manifest)[1]["routes"]] == ["ending"] * 2
-    assert manifest["branches"][1]["follows"] == manifest["branches"][0]["id"]
+                               "You stay.", "Yes.", "No.", "You rest.",
+                               "After."]
+    (ask,) = shape(manifest)
+    assert [r[-1] for r in ask["routes"]] == ["continue"] * 2
+    assert ask["continueAt"] == "Yes."
     check_folder(tmp_path, out, manifest)
 
 

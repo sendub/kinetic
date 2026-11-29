@@ -195,6 +195,24 @@ _WHILE_RE = re.compile(r"while\s+(.+):")
 _FLOW_SITE_RE = re.compile(
     r"(call|jump)\s+(" + _LABEL_NAME_RE.pattern + r")\s*(?:\((.*)\))?"
     r"(?:\s+from\s+\S+)?")
+# A collection changed in place (docs/plan.md Phase 60 item 9p2): a part
+# set (`$ flags["met"] = True`, `order[0] += 1` in Python), a method
+# that changes it, `del`, a screen's `SetDict`/`ToggleDict`.
+_ITEM_SET_RE = re.compile(
+    r"(?:\$\s*)?(?:(?:renpy\.)?store\.)?([A-Za-z_]\w*)\s*(?:\[.*?\]\s*)+"
+    + _SET_OPS)
+_ITEM_CHANGE_RE = re.compile(
+    r"(?<![\w.])(?:(?:renpy\.)?store\.)?([A-Za-z_]\w*)(?:\s*\[[^\]]*\])*"
+    r"\s*\.(?:append|extend|insert|pop|popitem|remove|clear|update|"
+    r"setdefault|sort|reverse|add|discard|difference_update|"
+    r"intersection_update|symmetric_difference_update)\s*\(")
+_ITEM_DEL_RE = re.compile(
+    r"(?:\$\s*)?del\s+(?:(?:renpy\.)?store\.)?([A-Za-z_]\w*)\s*\[")
+_ITEM_ACTION_RE = re.compile(
+    r"\b(?:SetDict|ToggleDict)\(\s*(?:(?:renpy\.)?store\.)?"
+    r"([A-Za-z_]\w*)\s*,")
+_GLOBAL_RE = re.compile(r"global\s+(.+)")
+_CLASS_RE = re.compile(r"class\s+[A-Za-z_]\w*\s*(?:\(.*\))?\s*:")
 _FOR_RE = re.compile(r"(?:async\s+)?for\s+(.+?)\s+in\s")
 _UNPACK_RE = re.compile(
     r"\$\s*\(?\s*((?:(?:renpy\.)?store\.)?[A-Za-z_]\w*\s*"
@@ -1444,12 +1462,14 @@ def _leaves(blocks: list[list[tuple[int, str]]]) -> bool:
 
 
 def _loop_head(raw_lines: list[str], lineno: int, indent: int, end: int,
-               cur_global: str | None) -> str | None:
+               cur_global: str | None, wide: bool = False) -> str | None:
     """The label a chain (its `if` at raw line ``lineno``, its blocks ending
     at index ``end``) is the head of, when it is a loop's: the label's
     first statement but ones showing no line (_QUIET_WORDS), and a `jump`
     or `call` to the label later in the file (docs/plan.md Phase 60 item
-    9p). None for any other chain."""
+    9p). With ``wide`` (item 9p2), also past `if` blocks of only such
+    statements (`if renpy.showing(...): show ...`), and a jump back from
+    the chain's own arms. None for any other chain."""
     k = lineno - 2
     while k >= 0:
         content = strip_comment(raw_lines[k])
@@ -1462,7 +1482,12 @@ def _loop_head(raw_lines: list[str], lineno: int, indent: int, end: int,
         if m and depth <= indent and head.endswith(":"):
             name = m.group(1)
             break
-        if depth != indent or statement_word(head) not in _QUIET_WORDS:
+        word = statement_word(head)
+        if not wide and (depth != indent or word not in _QUIET_WORDS):
+            return None
+        if depth < indent or (word not in _QUIET_WORDS and not (
+                depth == indent and word in ("if", "elif", "else")
+                and head.endswith(":"))):
             return None
     else:
         return None
@@ -1470,7 +1495,8 @@ def _loop_head(raw_lines: list[str], lineno: int, indent: int, end: int,
     names = {re.escape(name), re.escape(full)}
     back = re.compile(r"\s*(?:jump|call)\s+(?:" + "|".join(names)
                       + r")\s*(?:\(|$)")
-    if any(back.match(strip_comment(raw)) for raw in raw_lines[end:]):
+    if any(back.match(strip_comment(raw))
+           for raw in raw_lines[lineno if wide else end:]):
         return full
     return None
 
@@ -1489,10 +1515,11 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
     arm (docs/plan.md Phase 60 item 6), a `label` in an arm read as label
     flow (item 9p). One whose tests are named whole (conditions.
     named_chain), or that has a `label` in an arm, stays as before at the
-    head of a loop (_loop_head), and one named whole with an arm that
-    leaves it (_leaves) too. Another is reported, `if chain not converted
-    (why)`, its blocks skipped as before, their audio reported, their
-    jumps and calls a fork the walk follows."""
+    head of a loop (_loop_head); whether an arm leaves it (_leaves) is
+    kept for the timeline (item 9p2: before, a chain named whole with
+    such an arm stayed as before too). Another is reported, `if chain
+    not converted (why)`, its blocks skipped as before, their audio
+    reported, their jumps and calls a fork the walk follows."""
     heads, j = _chain_heads(raw_lines, i, lineno, line, indent)
     source = f"{relname}:{lineno}"
     keywords = [statement_word(head)
@@ -1515,21 +1542,21 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
         read = conditions.read_chain(tests, result.known_variables)
         label_in_arm = any(statement_word(text) == "label"
                            for block in blocks for _m, text in block)
+        leaves = _leaves(blocks)
         if not isinstance(read, str) and (read.named is not None
                                           or label_in_arm):
-            head = _loop_head(raw_lines, lineno, indent, j, cur_global)
+            # Named whole with an arm that leaves (unconverted before item
+            # 9p2), its loop is also found past a quiet `if` and by a jump
+            # back from its own arms; any other keeps item 9p's reading.
+            head = _loop_head(raw_lines, lineno, indent, j, cur_global,
+                              wide=read.named is not None and leaves)
             if head is not None:
                 read = (f"the head of a loop: label {head} is jumped back "
                         "to after it, so Ren'Py reads the test again each "
                         "time round")
         if not isinstance(read, str):
-            read.leaves = _leaves(blocks)
+            read.leaves = leaves
         if not isinstance(read, str) and read.named is not None \
-                and read.leaves:
-            read = ("a test named whole, with an arm that jumps, calls or "
-                    "returns: its routes would read first what other "
-                    "menus' routes reach")
-        elif not isinstance(read, str) and read.named is not None \
                 and not any(_says(text) for block in blocks
                             for _m, text in block):
             read = ("a test named whole whose arms show no line: no "
@@ -2239,15 +2266,26 @@ def _scan_assignments(raw_lines: list[str], relname: str
     ``-=``; another is ``operator``; in an `init:` block a `$ x =` is a
     ``define``), `default`/`define x = ...`, and as ``python`` an
     assignment in a Python block (`python:`, `init python:`, functions in
-    them), and the places item 9k names that the converter does not read
-    (conditions.UNREAD_OPS): a label's parameters, a call's keyword
-    arguments, loop variables (a `while` test's names, Python's `for`
-    targets), `$ a, b = ...`, `setattr(store, ...)`, another operator,
-    and a screen's `SetVariable`, `ToggleVariable`, `SetField(store,
-    ...)`, `ToggleField(store, ...)` or input value."""
+    them; not a `class` body's attributes or a name a function sets
+    without declaring it `global`, item 9p2), and the places item 9k
+    names that the converter does not read (conditions.UNREAD_OPS): a
+    label's parameters, a call's keyword arguments, loop variables (a
+    `while` test's names, Python's `for` targets), `$ a, b = ...`,
+    `setattr(store, ...)`, another operator, and a screen's `SetVariable`,
+    `ToggleVariable`, `SetField(store, ...)`, `ToggleField(store, ...)` or
+    input value. A collection's changes in place (`$ flags["met"] = True`,
+    `flags.update(...)`, `del flags[...]`, a screen's `SetDict`) are filed
+    under its name and conditions.ITEMS (item 9p2)."""
     out: list[conditions.Assignment] = []
     py_indent: int | None = None
     init_indent: int | None = None
+    # A `class` body in a Python block: its names are the class's
+    # attributes, not story variables (docs/plan.md Phase 60 item 9p2).
+    class_indent: int | None = None
+    # The functions a Python block's line is inside, innermost last, each
+    # with the names it declares `global`: any other name it sets is its
+    # own, not a story variable (item 9p2).
+    defs: list[tuple[int, set[str]]] = []
     for n, raw in enumerate(raw_lines):
         text = strip_comment(raw)
         stripped = text.strip()
@@ -2256,6 +2294,11 @@ def _scan_assignments(raw_lines: list[str], relname: str
         indent = len(text) - len(text.lstrip(" \t"))
         if py_indent is not None and indent <= py_indent:
             py_indent = None
+        while defs and (py_indent is None or indent <= defs[-1][0]):
+            defs.pop()
+        if class_indent is not None and (py_indent is None
+                                         or indent <= class_indent):
+            class_indent = None
         if init_indent is not None and indent <= init_indent:
             init_indent = None
         source = f"{relname}:{n + 1}"
@@ -2265,19 +2308,59 @@ def _scan_assignments(raw_lines: list[str], relname: str
         for m in _SETATTR_RE.finditer(stripped):
             out.append(conditions.Assignment(m.group(1), "python", "",
                                              source))
+        # A collection changed in place, filed under its name and
+        # conditions.ITEMS (item 9p2): read when it sets a part by literal
+        # keys to a literal.
+        items = conditions.ITEMS
+        m = _ITEM_SET_RE.match(stripped)
+        if m:
+            op = m.group(2) if m.group(2) in ("=", "+=", "-=") \
+                else "operator"
+            out.append(conditions.Assignment(
+                m.group(1) + items, op, stripped.lstrip("$").strip(),
+                source))
+        changed = [m.group(1) for m in _ITEM_CHANGE_RE.finditer(stripped)]
+        m = _ITEM_DEL_RE.match(stripped)
+        if m:
+            changed.append(m.group(1))
+        for var in changed:
+            out.append(conditions.Assignment(var + items, "operator",
+                                             _clip(stripped, 60), source))
+        for m in _ITEM_ACTION_RE.finditer(stripped):
+            out.append(conditions.Assignment(m.group(1) + items, "screen",
+                                             "", source))
         m = _WHILE_RE.fullmatch(stripped)
         if m:
             for var in _names_read(m.group(1)):
                 out.append(conditions.Assignment(
                     var, "loop", _clip(stripped, 60), source))
+        if py_indent is not None and class_indent is not None:
+            continue
         if py_indent is not None:
+            if _CLASS_RE.match(stripped):
+                class_indent = indent
+                continue
+            if _DEF_RE.match(stripped):
+                defs.append((indent, set()))
+                continue
+            m = _GLOBAL_RE.fullmatch(stripped)
+            if m and defs:
+                defs[-1][1].update(re.findall(r"[A-Za-z_]\w*", m.group(1)))
+                continue
+
+            def story(var: str, line: str) -> bool:
+                """Whether a function's line sets a story variable: one
+                it declares `global`, or `store.x`."""
+                return not defs or var in defs[-1][1] \
+                    or line.startswith("store.")
             m = _FOR_RE.match(stripped)
             if m:
                 for var in re.findall(r"[A-Za-z_]\w*", m.group(1)):
-                    out.append(conditions.Assignment(
-                        var, "loop", _clip(stripped, 60), source))
+                    if story(var, ""):
+                        out.append(conditions.Assignment(
+                            var, "loop", _clip(stripped, 60), source))
             m = _PY_SET_RE.match(stripped)
-            if m:
+            if m and story(m.group(1), stripped):
                 out.append(conditions.Assignment(m.group(1), "python",
                                                  stripped, source))
             continue

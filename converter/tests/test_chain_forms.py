@@ -8,9 +8,14 @@ arm's test: tests joined by `and`/`or`, values named by an attribute
 two values compared, what a value includes (`"key" in seen`), arms on
 different variables, a chained comparison. A conditional menu choice
 with such a test takes the same words. Run-time state (`persistent`,
-`renpy`, `_in_replay`, a call of the game's own function, a subscript)
-stays unconverted, and so does such a chain with an arm that jumps, or
-heading a loop. A `label` inside an arm is read as Ren'Py flows through
+`renpy`, `_in_replay`, a call of the game's own function, a subscript
+by a computed key) stays unconverted, and so does such a chain heading
+a loop. Item 9p2: an arm that jumps, calls or returns is read as a
+choice's; Python setting a literal, a copy of a story variable and a
+part of a story collection by literal keys are named; a class's
+attributes and a function's own names are no story variables; a chain
+whose join shows nothing while the story goes on stays linear wherever
+it is met. A `label` inside an arm is read as Ren'Py flows through
 it. A chain met straight after a decision's join is a decision of its
 own, as one past a crossed `return` is, and chains back to back are each
 judged alone.
@@ -172,7 +177,8 @@ def test_a_conditional_choice_takes_the_same_words(tmp_path: Path) -> None:
     ("met or renpy.random.randint(1, 2) == 1", "calls renpy.random.randint"),
     ("love > 1 and lucky()", "calls lucky"),
     ("_in_replay or met", "run-time state"),
-    ('met and flags["x"]', "subscript"),
+    # A part of a collection by a key that is no literal.
+    ("met and flags[k]", "subscript"),
     ("met and never_set", "never_set is not set by the script"),
     ("love > 0.5 and met", "not a whole number"),
     ("met and seen.count(1) > 0", "calls seen.count"),
@@ -183,7 +189,7 @@ def test_a_conditional_choice_takes_the_same_words(tmp_path: Path) -> None:
 ])
 def test_run_time_state_stays_unconverted(tmp_path: Path, test: str,
                                           why: str) -> None:
-    script = (STATE + 'default flags = {}\n'
+    script = (STATE + 'default flags = {}\ndefault k = "x"\n'
               'init python:\n    def lucky():\n        return True\n'
               'label roll:\n'
               '    $ rolled = renpy.random.randint(1, 3)\n    return\n'
@@ -376,12 +382,12 @@ def test_a_named_chain_at_a_loops_head_stays_unconverted(
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_named_chain_whose_arm_jumps_stays_unconverted(
+def test_a_named_chain_whose_arm_jumps_is_a_decision(
         tmp_path: Path) -> None:
-    """An arm that leaves the chain (a jump, call or return) would read,
-    inside a route, a scene other menus' routes reach later: those
-    routes would then end where Ren'Py goes on. Such a chain stays as
-    before, its jump followed."""
+    """An arm that leaves the chain by a jump is read as a menu choice's
+    is: its route goes on where the jump leads, here the scene the other
+    arm falls through to, the chain's join (item 9p2; item 9p kept such a
+    chain unconverted)."""
     script = STATE + LEAD + WHO + (
         '    if met and love >= 2:\n'
         '        "Warm."\n'
@@ -392,11 +398,12 @@ def test_a_named_chain_whose_arm_jumps_stays_unconverted(
         'label scene_b:\n'
         '    "Scene B."\n    return\n')
     out, manifest, ledger, _err = extract(tmp_path, script)
-    assert "Warm." not in texts(manifest)
-    assert texts(manifest)[-2:] == ["Mid.", "Scene B."]
-    at = f"game/script.rpy:{line_of(script, 'if met and')}"
-    (head,) = [r for r in ledger["report"] if r["source"] == at]
-    assert "an arm that jumps, calls or returns" in head["reason"]
+    assert texts(manifest)[-4:] == ["Warm.", "Cold.", "Mid.", "Scene B."]
+    shape = decision_shape(manifest)
+    assert [(r[1], r[2], r[3]) for r in shape["routes"]] == [
+        ("Warm.", "Warm.", "continue"), ("Cold.", "Mid.", "continue")]
+    assert shape["continueAt"] == "Scene B."
+    assert condition_reports(ledger) == []
     check_folder(tmp_path, out, manifest)
 
 
@@ -501,4 +508,366 @@ def test_a_chain_after_a_join_whose_arm_leaves_holds_it(
     assert ledger.get("conditions", []) == []
     (menu_d,) = manifest["branches"]
     assert {r["result"] for r in menu_d["routes"]} == {"continue"}
+    check_folder(tmp_path, out, manifest)
+
+
+# --- item 9p2: the chains item 9p held back ---------------------------------
+
+def test_a_class_attribute_is_no_story_variable(tmp_path: Path) -> None:
+    """An attribute in an `init python` class body (`class Look: met =
+    0`) belongs to the class, not the story: a story variable of the
+    same name set only by literals is still named (item 9p2)."""
+    script = (STATE + 'init python:\n'
+              '    class Look:\n'
+              '        met = 0\n'
+              '        def __init__(self):\n'
+              '            self.met = 1\n'
+              + LEAD + WHO
+              + chain([("if met and love >= 2:", "Both."),
+                       ("else:", "Not both.")]))
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    assert labels(manifest) == ["met is set and love 2 or more",
+                                "met is not set or love under 2"]
+    (cond,) = ledger["conditions"]
+    assert "readerPicks" not in cond
+    check_folder(tmp_path, out, manifest)
+
+
+FLAGS = ('default flags = {"met": False, "visits": 0}\n'
+         'default order = [0, 0]\n')
+# A menu setting the story's collections by literal keys and values.
+WHO_FLAGS = ('    menu "Who?":\n'
+             '        "Sam":\n'
+             '            $ flags["met"] = True\n'
+             '            $ flags["visits"] += 2\n'
+             '            $ order[0] = 3\n'
+             '            "You meet Sam."\n'
+             '        "Alex":\n'
+             '            $ order[1] = 1\n'
+             '            "You meet Alex."\n'
+             '    "Later."\n')
+
+
+@pytest.mark.parametrize(("arms", "want"), [
+    ([('if flags["met"] and love >= 2:', "Both."), ("else:", "Not both.")],
+     ["flags['met'] is set and love 2 or more",
+      "flags['met'] is not set or love under 2"]),
+    ([("if order[0] > order[1]:", "First."), ("else:", "Second.")],
+     ["order[0] is more than order[1]", "order[0] is at most order[1]"]),
+    ([('if flags["visits"] >= 2:', "Often."), ("else:", "Seldom.")],
+     ["flags['visits'] 2 or more", "flags['visits'] under 2"]),
+])
+def test_a_subscript_of_a_story_collection_is_named(
+        tmp_path: Path, arms: list[tuple[str, str]], want: list[str]) -> None:
+    """A part of a collection the story writes out (`default flags =
+    {...}`) and changes only by literal keys and values is named as
+    written (item 9p2)."""
+    script = STATE + FLAGS + LEAD + WHO_FLAGS + chain(arms)
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    assert labels(manifest) == want
+    shape = decision_shape(manifest)
+    assert [r[1] for r in shape["routes"]] == [line for _h, line in arms]
+    assert shape["continueAt"] == "The end."
+    assert condition_reports(ledger) == []
+    check_folder(tmp_path, out, manifest)
+
+
+@pytest.mark.parametrize(("change", "why"), [
+    # A key the converter cannot read, a value from a roll, a method that
+    # changes the collection in place, a whole new value from a call.
+    ('    $ flags[who] = True\n', "flags is changed at"),
+    ('    $ flags["met"] = renpy.random.randint(0, 1)\n',
+     "flags is changed at"),
+    ('    $ flags.update(met=True)\n', "flags is changed at"),
+    ('    $ flags = dict(met=True)\n', "flags is set from a call to dict"),
+])
+def test_a_subscript_changed_unread_stays_unconverted(
+        tmp_path: Path, change: str, why: str) -> None:
+    """Guard: a collection changed where the converter cannot read what
+    it holds is the state of one run: a chain on part of it stays
+    unconverted (item 9p2)."""
+    script = (STATE + FLAGS + 'default who = "met"\n' + LEAD + WHO_FLAGS
+              + change + chain([('if flags["met"] and love >= 2:', "Both."),
+                                ("else:", "Not both.")]))
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    assert "Both." not in texts(manifest)
+    at = f"game/script.rpy:{line_of(script, 'if flags')}"
+    (head,) = [r for r in ledger["report"] if r["source"] == at]
+    assert why in head["reason"]
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_function_local_is_no_story_variable(tmp_path: Path) -> None:
+    """A name a function sets without declaring it `global` is the
+    function's own (item 9p2): a story variable of the same name set
+    only by literals is still named."""
+    script = (STATE + 'init python:\n'
+              '    def tally(items):\n'
+              '        met = len(items)\n'
+              '        for love in items:\n'
+              '            pass\n'
+              '        return met\n'
+              + LEAD + WHO
+              + chain([("if met and love >= 2:", "Both."),
+                       ("else:", "Not both.")]))
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    assert labels(manifest) == ["met is set and love 2 or more",
+                                "met is not set or love under 2"]
+    (cond,) = ledger["conditions"]
+    assert "readerPicks" not in cond
+    check_folder(tmp_path, out, manifest)
+
+
+def test_python_setting_a_literal_is_read_but_a_roll_is_not(
+        tmp_path: Path) -> None:
+    """A value Python sets to a literal (in a `python:` block, or a
+    function declaring it `global`) is one the converter reads, so a
+    test naming it is named (item 9p2); one Python rolls or takes from a
+    call is the state of one run, and its chain stays unconverted."""
+    script = (STATE + 'default won = False\ndefault luck = 0\n'
+              'init python:\n'
+              '    def win():\n'
+              '        global won\n'
+              '        won = True\n'
+              '    def roll():\n'
+              '        global luck\n'
+              '        luck = renpy.random.randint(1, 6)\n'
+              + LEAD + WHO
+              + '    python:\n        trust = 1\n'
+              + '    if won and trust >= 1:\n        "Lucky."\n'
+              + '    else:\n        "Unlucky."\n'
+              + '    "Then."\n'
+              + chain([("if luck > 3 and met:", "Rolled high."),
+                       ("else:", "Rolled low.")]))
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    (cond,) = ledger["conditions"]
+    assert cond["labels"] == ["won is set and trust 1 or more",
+                              "won is not set or trust under 1"]
+    assert "Rolled high." not in texts(manifest)
+    at = f"game/script.rpy:{line_of(script, 'if luck')}"
+    (head,) = [r for r in ledger["report"] if r["source"] == at]
+    assert "luck is set in Python code" in head["reason"]
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_chain_whose_join_shows_nothing_reads_on_wherever_it_is_met(
+        tmp_path: Path) -> None:
+    """A chain in a called label whose `return` goes back to a hub's loop:
+    its own join has no item while the story goes on. It stays linear,
+    its arms read in a row, wherever it is met (item 9p2: item 9p did so
+    only straight after a join or a chain kept linear, so whether a chain
+    was a decision hung on how the chains walked before it were read;
+    here it was a pure choice whose routes ended the story inside the
+    hub's "Look" route, where Ren'Py goes back to the hub)."""
+    script = (
+        'default met = False\n'
+        'label start:\n'
+        '    "Lead."\n'
+        '    label hub:\n'
+        '    "Hub."\n'
+        '    menu:\n'
+        '        "Look":\n'
+        '            call look\n'
+        '            jump hub\n'
+        '        "Meet":\n'
+        '            $ met = True\n'
+        '            "You meet."\n'
+        '            jump hub\n'
+        '        "Leave":\n'
+        '            jump done\n'
+        'label look:\n'
+        '    "You look."\n'
+        '    if met:\n'
+        '        "Met."\n'
+        '    else:\n'
+        '        "Not met."\n'
+        '    return\n'
+        'label done:\n'
+        '    "Done."\n'
+        '    return\n'
+    )
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    assert texts(manifest) == ["Lead.", "Hub.", "You look.", "Met.",
+                               "Not met.", "You meet.", "Leave", "Done."]
+    (hub,) = [decision_shape(manifest, k)
+              for k in range(len(manifest["branches"]))]
+    assert [(r[0], r[2], r[3]) for r in hub["routes"]] == [
+        ("Look", "Not met.", "return"), ("Meet", "You meet.", "return"),
+        ("Leave", "Leave", "continue")]
+    at = f"game/script.rpy:{line_of(script, 'if met')}"
+    (note,) = [n for n in detection(ledger) if n["source"] == at]
+    assert "its own join has no item of its own while the story goes on" \
+        in note["reason"]
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_named_chain_whose_arm_calls_and_returns_keeps_the_walk_going(
+        tmp_path: Path) -> None:
+    """A hub's object handler: a chain named whole whose first arm calls
+    a scene with a menu and returns. As item 9p kept it, its blocks were
+    skipped: the other arm's line was never shown and the scene's menu,
+    its join past the skipped chain with no item, ended the story where
+    Ren'Py goes back to the hub. Read as a chain (item 9p2), the scene's
+    menu goes on at the other arm's line."""
+    script = (
+        'default obj = ""\n'
+        'default act = ""\n'
+        'label start:\n'
+        '    "Lead."\n'
+        '    label hub:\n'
+        '    "Lobby."\n'
+        '    menu:\n'
+        '        "Ride the lift":\n'
+        '            $ obj = "Lift"\n'
+        '            $ act = "ride"\n'
+        '        "Look at the lift":\n'
+        '            $ obj = "Lift"\n'
+        '            $ act = "look"\n'
+        '        "Look at the clerk":\n'
+        '            $ obj = "Clerk"\n'
+        '        "Go home":\n'
+        '            jump home\n'
+        '    call env\n'
+        '    jump hub\n'
+        'label env:\n'
+        '    if obj == "Clerk":\n'
+        '        "A clerk."\n'
+        '    if obj == "Lift" and act == "ride":\n'
+        '        call lift_ride\n'
+        '        return\n'
+        '    elif obj == "Lift":\n'
+        '        "A lift."\n'
+        '    return\n'
+        'label lift_ride:\n'
+        '    "The lift goes up."\n'
+        '    menu:\n'
+        '        "Floor one":\n'
+        '            "First floor."\n'
+        '        "Floor two":\n'
+        '            "Second floor."\n'
+        '    return\n'
+        'label home:\n'
+        '    "Home."\n'
+        '    return\n'
+    )
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    assert "A lift." in texts(manifest)
+    (floors,) = [d for d in manifest["branches"]
+                 if [r["label"] for r in d["routes"]]
+                 == ["Floor one", "Floor two"]]
+    assert {r["result"] for r in floors["routes"]} == {"continue"}
+    text_of = {i["id"]: i.get("text") for i in manifest["items"]}
+    assert text_of[floors["continueAt"]] == "A lift."
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_copy_of_a_story_variable_is_read(tmp_path: Path) -> None:
+    """A value set from another variable the story sets only by literals
+    (`$ mood = first_mood`) is the story's too (item 9p2): a test naming
+    it is named. A copy of a roll is not, and its chain stays
+    unconverted."""
+    script = (STATE + 'default first_mood = 0\ndefault mood = 0\n'
+              'default rolled = 0\ndefault luck = 0\n'
+              + LEAD + '    $ first_mood = 2\n    $ mood = first_mood\n'
+              '    $ rolled = renpy.random.randint(1, 6)\n'
+              '    $ luck = rolled\n' + WHO
+              + '    if mood > 1 and met:\n        "Glad."\n'
+              + '    else:\n        "Sad."\n'
+              + '    "Then."\n'
+              + chain([("if luck > 3 and met:", "Rolled high."),
+                       ("else:", "Rolled low.")]))
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    (cond,) = ledger["conditions"]
+    assert cond["labels"] == ["mood 2 or more and met is set",
+                              "mood under 2 or met is not set"]
+    assert "Rolled high." not in texts(manifest)
+    at = f"game/script.rpy:{line_of(script, 'if luck')}"
+    (head,) = [r for r in ledger["report"] if r["source"] == at]
+    assert "luck is set from another variable (rolled)" in head["reason"]
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_decision_in_a_linear_chain_whose_join_shows_nothing_reads_on(
+        tmp_path: Path) -> None:
+    """A menu in a scene one arm of a chain jumps to, the scene going back
+    to a label read before: the chain stays linear (that arm rejoins
+    content read elsewhere) and the menu's join shows nothing before
+    the arm's route ends. It goes on as the chain's lines read in a row
+    do, at the next arm's line (item 9p2: before, a pure choice whose
+    routes ended the story where Ren'Py goes on)."""
+    script = (
+        'default late = False\n'
+        'label start:\n'
+        '    "Lead."\n'
+        'label hallway:\n'
+        '    "The hallway."\n'
+        '    label map:\n'
+        '    "Map."\n'
+        '    menu:\n'
+        '        "Wait":\n'
+        '            $ late = True\n'
+        '            "You wait."\n'
+        '            jump map\n'
+        '        "Dorm":\n'
+        '            jump dorm\n'
+        '        "Sleep":\n'
+        '            jump finish\n'
+        'label dorm:\n'
+        '    "The dorm."\n'
+        '    if late:\n'
+        '        jump dorm_scene\n'
+        '    else:\n'
+        '        "Nobody is here."\n'
+        '    "You go back."\n'
+        '    jump map\n'
+        'label dorm_scene:\n'
+        '    "Someone is here."\n'
+        '    menu:\n'
+        '        "Talk":\n'
+        '            "You talk."\n'
+        '        "Leave":\n'
+        '            "You leave."\n'
+        '    jump hallway\n'
+        'label finish:\n'
+        '    "The end."\n'
+        '    return\n'
+    )
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    (talk,) = [d for d in manifest["branches"]
+               if [r["label"] for r in d["routes"]] == ["Talk", "Leave"]]
+    assert {r["result"] for r in talk["routes"]} == {"continue"}
+    text_of = {i["id"]: i.get("text") for i in manifest["items"]}
+    assert text_of[talk["continueAt"]] == "Nobody is here."
+    (note,) = [n for n in detection(ledger)
+               if n["source"].endswith(f":{line_of(script, 'Someone') + 1}")]
+    assert "its join shows nothing before the end of its route" \
+        in note["note"]
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_named_chain_heading_a_loop_past_a_quiet_if_stays_unconverted(
+        tmp_path: Path) -> None:
+    """A question hub: the label shows its picture by a quiet `if`, then
+    a chain named whole on what is asked, whose menu's choices jump back
+    to the label. The chain still heads the loop (item 9p2: item 9p saw
+    only a label's first statement, and the jumps after the chain), so
+    it stays as before and the routes after the hub go on."""
+    script = ('default a = False\ndefault b = False\n' + LEAD +
+              '    label hub:\n'
+              '    if renpy.showing("bg"):\n        show bg\n'
+              '    else:\n        show bg\n        with dissolve\n'
+              '    if not (a and b):\n'
+              '        menu:\n'
+              '            "A" if not a:\n'
+              '                $ a = True\n                "Did A."\n'
+              '                jump hub\n'
+              '            "B" if not b:\n'
+              '                $ b = True\n                "Did B."\n'
+              '                jump hub\n'
+              '    "Done."\n    return\n')
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    at = f"game/script.rpy:{line_of(script, 'if not (a and b)')}"
+    (head,) = [r for r in ledger["report"] if r["source"] == at]
+    assert "the head of a loop: label hub" in head["reason"]
+    assert texts(manifest)[-1] == "Done."
     check_folder(tmp_path, out, manifest)

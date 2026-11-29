@@ -887,7 +887,10 @@ names the places it does not read:
   `default x = []` the script may change in place), `+=` or `-=` of an
   expression, another operator (`*=`), or unpacking (`$ a, b = 1, 2`);
 - Python code: an assignment in a `python:` or `init python:` block or a
-  function in one, `setattr(store, "x", ...)`;
+  function in one, `setattr(store, "x", ...)` (a `class` body's
+  attribute, `class Look: met = 0`, and a name a function sets without
+  declaring it `global` belong to the class or the function, no story
+  variable: item 9p2);
 - a screen: `SetVariable`, `ToggleVariable`, `SetField(store, ...)`,
   `ToggleField(store, ...)`, `VariableInputValue` or `FieldInputValue(store,
   ...)`.
@@ -942,17 +945,36 @@ love <= 3`, each holding); and its arms may test different variables
 joined by `and` or `or` are said as one range (`love 1 to 3`); other
 parts are joined with `and` (`met is set and love 2 or more`) or `or`.
 A value the test reads itself must be one the converter reads at every
-place that sets it (above): a test naming a label's parameter, a loop
-variable, `_return`, or a value set in Python, by a screen or from a
-call stays unconverted (`... : run-time state, in a test named whole`),
-as the state of one call, turn or screen, not words a reader can match
-to the story; an object whose attribute the test reads, or a collection
+place that sets it (above), where for such a test Python setting it to
+a literal or adding or taking a number (`won = True` in a `python:`
+block, or in a function that declares it `global`) and a copy of
+another variable read so in turn (`$ mood = first_mood`) count as read
+too (item 9p2): their words stay true. A test naming a label's
+parameter, a loop variable, `_return`, or a value set otherwise in
+Python (a roll, a function's result), by a screen or from a call stays
+unconverted (`... : run-time state, in a test named whole`), as the
+state of one call, turn or screen, not words a reader can match to the
+story; an object whose attribute the test reads, or a collection
 it looks in or counts, may be made by the script's own `default` or
 `define` (`default p = Stats()`, `default seen = []`), set to a list,
 tuple, set or dict written out, or built from a class (a capitalised
 name, `p = Stats()`, in label flow or Python), but not set from another
 call (`$ picks = renpy.random.sample(...)`), from another variable or
-any other way, which hold what one run happened to put there. A chain named whole whose arms
+any other way, which hold what one run happened to put there. A part
+of a collection by literal keys (`flags["met"]`, `order[0]`,
+`d["a"]["b"]`) is named as written, as Python writes it (`flags['met']
+is set`, `order[0] is more than order[1]`; the same text is its
+`--condition-names` key), when every place that sets the collection
+writes out a list, tuple, set or dict of literals and every change in
+place sets a part by literal keys to a literal or adds or takes a
+number from one (`$ flags["visits"] += 1`; item 9p2). A part read by a
+key that is no literal (`flags[k]`) stays unconverted, and so does one
+of a collection changed by a computed key or value (`$ flags[who] =
+True`), by a method that changes it in place (`append`, `update`,
+`pop` and the like), by `del`, by a screen's `SetDict` or `ToggleDict`,
+or set to anything but a literal (`$ flags = dict(...)`): `flags is
+changed at game/script.rpy:12 in a way the converter does not read`.
+A chain named whole whose arms
 show no line (they only set variables, show pictures or play sound)
 stays unconverted too: it offers the reader no choice to see. The note says `from a condition on met, love,
 kind words`, and `readerPicks` names the first of its variables that a
@@ -960,14 +982,24 @@ place the converter does not read sets (such an object or collection). A conditi
 choice whose test is of these forms is labelled the same way (`Kiss
 (met is set and love 2 or more)`; before, `not always offered`).
 `--condition-names` words each name a label says: a variable, or an
-attribute or expression as written (`p.love`). Such a chain whose join
-has no item of its own while the walk lays out more of the story after
-it is read in a row instead (`linear` in `branchDetection`, `its tests
-named whole, and its join has no item of its own`): a pure choice there
-would end the story where Ren'Py goes on, as item 9o2m keeps a chain
-past a crossed `return` linear (a chain there that stays linear and
-shows nothing, its arms only setting variables, is passed over in
-judging that).
+attribute or expression as written (`p.love`). An arm that leaves the
+chain by a `jump`, `call` or `return` is read as a menu choice's is
+(item 9p2; item 9p kept such a chain unconverted). Such a chain whose
+join has no item of its own while the walk lays out more of the story
+after it is read in a row instead (`linear` in `branchDetection`, `its
+tests named whole, and its join has no item of its own`): a pure choice
+there would end the story where Ren'Py goes on, as item 9o2m keeps a
+chain past a crossed `return` linear (a chain there that stays linear
+and shows nothing, its arms only setting variables, is passed over in
+judging that). Any other chain whose own join has no item of its own
+while the story goes on stays linear too, wherever it is met, unless
+it meets where an enclosing decision's choices do, or its join's path
+reaches that decision's join, and goes on there (`its own join has no item of its own while the story goes on`; item
+9p2): item 9p kept it so only back to back after a chain kept linear,
+so whether a chain was a decision hung on how the chains the walk read
+before it were converted, and a chain elsewhere was a pure choice
+whose routes ended the story (a chain in a hub's called handler whose
+`return` goes back to the hub, say).
 
 A `label` inside an arm is label flow, as Ren'Py falls through it (item
 9p; before, the chain was not converted): a jump to it from elsewhere
@@ -979,22 +1011,31 @@ calls followed: run-time state (`persistent.`, `renpy.`, `config.` or
 `preferences.` state, `_in_replay` and any other name starting with `_`
 but `_return`), a call of any function but those built-ins (the game's
 own functions and methods may change the story or roll a die:
-`lucky()`, `seen.count(1)`), a subscript (`flags["x"]`), an attribute of
+`lucky()`, `seen.count(1)`), a subscript other than as above
+(`flags[k]`), an attribute of
 `store` (`store.x.y`) or of run-time state, a variable nothing sets,
 `is` against a value, and a comparison by size with what is not a whole
 number (or, for one variable, of one the script also sets to something
-else). So does a chain named whole with an arm that leaves it by a
-`jump`, `call` or `return` (or `$ renpy.jump(...)`): its routes would
-read, first, scenes other menus' routes reach later, which would then
-end the story there where Ren'Py goes on. And so does a chain named
-whole, or with a `label` in an arm, that heads a loop: the first statement of a label (past statements that show
-no line: `scene`, `show`, `$`, `play` and the like) that a `jump` or
-`call` later in the same file goes back to, so that Ren'Py reads its
+else). So does a chain named whole, or with a `label` in an arm, that
+heads a loop: the first statement of a label (past statements that show
+no line: `scene`, `show`, `$`, `play` and the like, and `if` blocks of
+only those, such as `if renpy.showing("bg"): show bg`, for a chain
+named whole with an arm that jumps, calls or returns: item 9p2) that a
+`jump` or `call` later in the same file goes back to (for such a chain,
+one in its own arms too), so that Ren'Py reads its
 test again each time round, on state the loop changes (a hub's "all
 done? then leave" test): as a decision there, the routes of a menu
 whose choices loop back would end the story where Ren'Py goes on. A
 conditional menu choice with a test it does not name still says `not
 always offered`.
+
+A decision inside a route of a menu or chain that stays linear, whose
+join shows no item before that route ends (its choices go on to content
+read elsewhere, such as a hub label the walk read first), goes on as
+that menu's lines read in a row do, at the first item after it (item
+9p2; its note says `its join shows nothing before the end of its route
+of the if chain at ..., which stays linear`): before, it was a pure
+choice whose routes ended the story where Ren'Py goes on.
 
 The prompt is `Which fits your story so far?`. The prompt and labels are
 the converter's phrases of the player's catalogue (the `converter.*`

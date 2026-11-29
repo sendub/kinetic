@@ -37,7 +37,10 @@ A chain whose tests are not all on one variable (tests joined by
 what a collection includes, arms on different variables) is named whole
 (item 9p: named_chain, word_test): a words decision, each arm labelled
 by its test, no arm dropped; a value it reads itself must be one every
-place that sets it the converter reads.
+place that sets it the converter reads (Python setting a literal, or a
+copy of such a value, counts: item 9p2), and a part of a collection by
+literal keys one whose every change the converter reads
+(_items_unread).
 
 A chain on its own label's parameter that every call of the label gives
 a literal is a ``pick`` (item 9k: call_picks): no decision, the walk
@@ -68,6 +71,7 @@ from __future__ import annotations
 import ast
 import json
 import operator
+import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -456,6 +460,12 @@ _THAN = {">": "more", "<": "less", ">=": "atLeastOf", "<=": "atMostOf",
          "==": "same", "!=": "notSame"}
 
 
+# The key the assignment scan files a collection's changes in place under
+# (`flags["met"] = True`, `flags.update(...)`; kinetic_extract.parser):
+# its name and this, no variable's name (item 9p2).
+ITEMS = "[]"
+
+
 class _Unnamed(Exception):
     """A part of a test the converter does not name (its message: why)."""
 
@@ -477,10 +487,11 @@ def _term(node: ast.AST, variables: dict[str, list[Assignment]],
     """The words a test names a value by, as written: a variable the
     script sets (`love`), an attribute of one (`p.love`), a pure built-in
     of such values (`len(items)`) or arithmetic on them and numbers (`x +
-    y`); ``read`` gains the variables. _Unnamed for anything else:
-    run-time state (`persistent`, `renpy`, names starting with `_`), a
-    call of another function (which may change the story or roll a
-    die), a subscript."""
+    y`), a part of one by literal keys (`flags["met"]`, item 9p2; its
+    name and ITEMS join ``read`` too); ``read`` gains the variables.
+    _Unnamed for anything else: run-time state (`persistent`, `renpy`,
+    names starting with `_`), a call of another function (which may
+    change the story or roll a die), a subscript by a computed key."""
     if isinstance(node, (ast.Name, ast.Attribute)):
         name, why = _variable(node)
         if name is not None:
@@ -513,8 +524,23 @@ def _term(node: ast.AST, variables: dict[str, list[Assignment]],
         _term(node.operand, variables, read)
         return ast.unparse(node)
     if isinstance(node, ast.Subscript):
-        raise _Unnamed(f"reads part of {ast.unparse(node.value)} (a "
-                       "subscript), not a value the converter names")
+        # Part of a collection by literal keys (`flags["met"]`, `order[0]`,
+        # `d["a"]["b"]`): named as written when the collection is the
+        # story's, changed only in ways the converter reads (item 9p2:
+        # named_chain, _items_unread).
+        base = node
+        while isinstance(base, ast.Subscript) \
+                and literal_node(base.slice) is not UNKNOWN:
+            base = base.value
+        name = (_variable(base)[0]
+                if isinstance(base, (ast.Name, ast.Attribute)) else None)
+        if isinstance(base, ast.Subscript) or name is None \
+                or name == "_return":
+            raise _Unnamed(f"reads part of {ast.unparse(node.value)} (a "
+                           "subscript), not a value the converter names")
+        _story_name(name, variables, read, holder=True)
+        read[name + ITEMS] = True
+        return ast.unparse(node)
     raise _Unnamed("tests an expression the converter does not name")
 
 
@@ -833,10 +859,16 @@ def named_chain(conditions: list[str | None],
         # reader picks). An object whose attribute the test reads, or a
         # collection it looks in, may be made any way.
         sets = variables.get(var, [])
-        why = (unread_reason(var, sets) if plain
-               else _held_unread(var, sets))
+        why = (_items_unread(var[:-len(ITEMS)], variables)
+               if var.endswith(ITEMS)
+               else unread_reason(var, [a for a in sets
+                                        if not _python_literal(a)
+                                        and not _story_copy(a, variables)])
+               if plain else _held_unread(var, sets))
         if why is not None:
             return f"{why}: run-time state, in a test named whole"
+    reads = {var: plain for var, plain in reads.items()
+             if not var.endswith(ITEMS)}
     tested = [text for text in conditions if text is not None]
     otherwise = (word_test(tested[0], variables, negate=True)[0]
                  if len(tested) == 1 else None)
@@ -876,6 +908,112 @@ def _held_unread(var: str, sets: list[Assignment]) -> str | None:
             continue
         return f"{var} {a.unread()} at {a.source}"
     return None
+
+
+def _python_literal(a: Assignment) -> bool:
+    """Whether Python code sets the variable to a literal, or adds or
+    takes a number from it (`won = True` in a `python:` block or a
+    function declaring it `global`): words a test names it by stay true
+    (item 9p2), where a roll or a function's result would not."""
+    if a.op != "python":
+        return False
+    m = re.match(r"(?:store\.)?[A-Za-z_]\w*\s*(\+=|-=|=)(?!=)\s*(.*)$",
+                 a.value.strip())
+    if m is None:
+        return False
+    value = _literal_of(m.group(2).strip())
+    if m.group(1) == "=":
+        return value is not UNKNOWN and _plain(value)
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _story_copy(a: Assignment, variables: dict[str, list[Assignment]],
+                seen: frozenset[str] = frozenset()) -> bool:
+    """Whether ``a`` sets the variable to another one (`$ mood = start_mood`)
+    that the script sets only where the converter reads it, or by such
+    copies in turn (item 9p2): its value is still the story's."""
+    if a.op not in ("=", "python"):
+        return False
+    text = a.value.strip()
+    if a.op == "python":
+        # The Python line as written: `name = value` (not `+=`).
+        m = re.match(r"(?:store\.)?[A-Za-z_]\w*\s*=(?!=)\s*(.*)$", text)
+        text = m.group(1).strip() if m else ""
+    try:
+        node = ast.parse(text, mode="eval").body if text else None
+    except (SyntaxError, ValueError, RecursionError):
+        return False
+    name = _variable(node)[0] if isinstance(node, (ast.Name, ast.Attribute)) \
+        else None
+    if name is None or name == "_return" or name == a.var \
+            or name in seen or len(seen) > 8 or name not in variables:
+        return False
+    inner = seen | {a.var}
+    return all(b.unread() is None or _python_literal(b)
+               or _story_copy(b, variables, inner)
+               for b in variables[name])
+
+
+def _items_unread(var: str, variables: dict[str, list[Assignment]],
+                  ) -> str | None:
+    """Why a part of the collection ``var`` a test reads (`flags["met"]`)
+    is run-time state, else None (docs/plan.md Phase 60 item 9p2): every
+    place that sets the collection writes it out as a literal (a
+    `default`, `define`, `$` line or Python), and every change in place
+    sets a part by literal keys to a literal (`flags["met"] = True`), or
+    adds or takes a number from one (`flags["visits"] += 2`). A change by
+    a computed key or value, a method changing it (`flags.update(...)`)
+    or `del` could put anything there."""
+    for a in variables.get(var, []):
+        text = a.value.strip()
+        if a.op == "python":
+            _head, eq, rest = text.partition("=")
+            text = rest.strip() if eq and not rest.startswith("=") else ""
+        if a.op in ("default", "define", "=", "python") \
+                and isinstance(_literal_of(text), (list, tuple, set, dict)):
+            continue
+        return f"{var} {a.unread() or 'is set otherwise'} at {a.source}"
+    for a in variables.get(var + ITEMS, []):
+        if not _literal_item_set(var, a):
+            return (f"{var} is changed at {a.source} in a way the converter "
+                    "does not read")
+    return None
+
+
+def _literal_of(text: str) -> Any:
+    try:
+        return ast.literal_eval(text) if text else UNKNOWN
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        return UNKNOWN
+
+
+def _literal_item_set(var: str, a: Assignment) -> bool:
+    """Whether the change ``a`` sets a part of ``var`` by literal keys to a
+    literal, or adds or takes a number from one."""
+    if a.op not in ("=", "+=", "-="):
+        return False
+    try:
+        (stmt,) = ast.parse(a.value.strip()).body
+    except (SyntaxError, ValueError, RecursionError):
+        return False
+    if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
+        target, value = stmt.targets[0], literal_node(stmt.value)
+        if value is UNKNOWN:
+            return False
+    elif isinstance(stmt, ast.AugAssign) \
+            and isinstance(stmt.op, (ast.Add, ast.Sub)):
+        target, value = stmt.target, literal_node(stmt.value)
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            return False
+    else:
+        return False
+    if not isinstance(target, ast.Subscript):
+        return False
+    while isinstance(target, ast.Subscript):
+        if literal_node(target.slice) is UNKNOWN:
+            return False
+        target = target.value
+    return _variable(target)[0] == var
 
 
 def unread_reason(var: str, sets: list[Assignment]) -> str | None:

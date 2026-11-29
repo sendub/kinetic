@@ -663,6 +663,11 @@ def held_note(cand: dict[str, Any], decision: dict[str, Any],
     rec, kind = held
     what = "if chain" if rec.condition is not None else "menu"
     at = source_of[decision["continueAt"]]
+    if kind == "stranded":
+        return (f"; its join shows nothing before the end of its route of "
+                f"the {what} at {rec.source}, which stays linear, so it "
+                f"continues at {decision['continueAt']} ({at}) as that "
+                f"{what}'s lines read in a row")
     if kind == "nested":
         return (f"; its choices meet where those of the {what} at "
                 f"{rec.source} do, which stays linear, so it continues at "
