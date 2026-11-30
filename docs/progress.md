@@ -8420,7 +8420,49 @@ truthful: an unchecked box means nothing was accepted.
       priority -> docs/future.md by the orchestrator. Orchestrator:
       converter/ 1902 passed, test_validate_content.py and
       test_translations.py 587 passed.)
-- [ ] Pictures named by a changing value, and dotted speakers (item 9q3).
+- [x] Pictures named by a changing value, and dotted speakers (item 9q3).
+      (Ren'Py, read from a shipped copy: `DynamicImage.per_interact()`
+      finds its target at every interaction, so a field-named picture
+      follows the value at each line; `ast.eval_who` looks a speaker up
+      in the `character` store, then the store, then evaluates it. Part
+      1: timeline.py's forward scan `follows()` answers steady, changes
+      or unknown; on changes the pending visual keeps its show, names
+      and showing range (next `scene`, a picture of the tag, the file's
+      end) and before each line (not `extend`) a differing filled value
+      shows the picture again as a new image item with no transition; a
+      change before any line replaces the picture, taking its
+      transition; a route's menu repeat carries it; unknown keeps it
+      unresolved. Part 2: `values._wanted` takes dotted speakers no
+      define names; `CharacterValue` carries its colour arguments;
+      `_classify` follows names a constant's fields read; an attribute
+      holding a Character shows its name in colours from
+      `presentation.made_colors`, sorted after every define; a text
+      reaches the holds-a-text branch; a namespace Character was
+      already a define (item 9m). Choices: a picture whose value is
+      unknown anywhere in its range stays unresolved whole; a change at
+      an `extend` keeps it unresolved; re-shown pictures have no
+      transition; defined colours win over an object's; guards include
+      a resolving case. Tests: test_text_values.py 7 new or rewritten,
+      all failing at 516a138 (rechecked by the orchestrator in an
+      archive of HEAD, the copy's modules imported: 7 failed, 57
+      passed). Recount, 75 of 79 entries: lines 1,483,874, decisions
+      38,811 and route results unchanged; image items 389,091 ->
+      389,428, text items 1,140,637 -> 1,140,301; pictures shown again
+      0 -> 272, image items filled 17 -> 351, lines whose picture
+      changed 4,406 (one game); "changes while it shows" 119 -> 67;
+      dotted speakers kept 5,165 -> 549 (item 9q2 counted 5,335; the
+      rest were Character names containing dots, already right), 4,616
+      lines now show 48 Character names in their colours (one game);
+      manifest characters 1,920 -> 1,968, 33 contrast warnings added
+      (the game's own dark colours); never shown 0, rule problems 0;
+      walk time summed 1,445 s -> 1,482 s. Leads -> docs/future.md by
+      the orchestrator: the Character-objects gap narrowed to the
+      subclass with properties (410 lines), objects not made by
+      `define` (104) and `__()` names (32); 67 pictures whose value
+      later becomes unknown (1,698 lines); route-start pictures at a hub
+      menu (3 lines) -> item 9r; a label parameter (3 lines) left.
+      Orchestrator: converter/ 1908 passed, test_validate_content.py
+      and test_translations.py 587 passed.)
 - [ ] The picture at a join follows the reader's path (item 9r).
 - [ ] Fixtures and docs for shared spans (item 9j).
 - [ ] Phase-closer (Phase 60): full suites; VERSION 1.15.0, the

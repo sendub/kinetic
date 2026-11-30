@@ -81,7 +81,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -94,10 +94,10 @@ from .parser import (_KEYWORD_ARG_RE, ID_MAX, Event, FileParse, Report,
                      _call_arguments, atl_end_alpha, character_images,
                      nameless_characters, say_key, slug as _slug,
                      string_literal)
-from .values import Values
+from .values import CharacterValue, Values
 from .presentation import (CharacterColors, Resolved, TransitionCounts,
-                           character_colors, resolve_transition,
-                           transition_defines)
+                           character_colors, made_colors,
+                           resolve_transition, transition_defines)
 
 _INTERPOLATION_RE = re.compile(r"\[[^][]*\]")
 # How a line under a visual that resolves nowhere is kept (Phase 60 item
@@ -161,6 +161,8 @@ _MAX_DEPTH = 8
 # How many walk events after a picture named with a `[name]` are read for
 # a change of its value while it shows (item 9q2).
 _STEADY_MAX = 3000
+# How a field-named picture's value goes on while it shows (follows).
+STEADY, CHANGES, UNKNOWN = "steady", "changes", "unknown"
 
 # The folder Ren'Py's loader also looks a file name up in
 # (`config.search_prefixes` is `["", "images/"]`).
@@ -289,6 +291,23 @@ def expression_refs(expr: str) -> list[str]:
                 for ref in expression_refs(arg)]
     return [q.group(1) if q.group(1) is not None else q.group(2)
             for q in _ANY_QUOTED_RE.finditer(expr)]
+
+
+@dataclass
+class _Live:
+    """A picture whose name Ren'Py fills again at each line while it shows
+    (DynamicImage's update at each interaction; docs/plan.md Phase 60
+    item 9q3): the `scene`/`show` that showed it (``event``, of
+    ``parsed``), each name it filled with the value shown (``fields``:
+    (name as written, as filled)), and the walk's index of the next
+    `scene` or picture of its tag (``until``), where it stops showing.
+    ``tried`` holds the values a picture again resolved nowhere for."""
+
+    parsed: Any
+    event: Any
+    fields: list[tuple[str, str]]
+    until: int
+    tried: set[tuple[str, ...]] = field(default_factory=set)
 
 
 @dataclass
@@ -554,12 +573,19 @@ class _Pending:
         # For a still repeating a held video (item 9n6): that video's
         # record, whose `lastFrame` the still shows.
         self.held_video: ItemRecord | None = None
+        # A picture whose name a value fills that changes while it shows
+        # (item 9q3), else None.
+        self.live: _Live | None = None
+        # Replaced, before any line took it, by the picture again with a
+        # value changed since (item 9q3): Ren'Py never shows it.
+        self.superseded = False
 
     @property
     def drops_bare(self) -> bool:
         """Whether, with no line taking it, it is dropped rather than
         emitted bare."""
-        return self.origin is not None or self.quiet or self.unseen
+        return (self.origin is not None or self.quiet or self.unseen
+                or self.superseded)
 
     def repeat(self, menu_source: str, note: str | None = None) -> _Pending:
         """This emitted visual again, for a route's first line (or, with
@@ -593,6 +619,7 @@ class _Pending:
             f"{' (its held last frame)' if held else ''}: a route's first "
             "line, which would otherwise show an earlier route's visual")]
         again.origin = self.origin or self
+        again.live = self.live
         return again
 
 
@@ -753,6 +780,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # The values at the statement the walk is at: a marker (a menu's)
     # keeps the last statement's, a menu's own from its `menu-open`.
     scope_now = result.values.scope(None)
+    # While a `scene`/`show` is read, the names it fills with a value that
+    # changes while the picture shows (item 9q3: each change is its own
+    # picture), else None; and where that picture stops showing.
+    live_fields: list[tuple[str, str]] | None = None
+    live_until = 0
+    # The values at each picture shown again for such a change, by the
+    # copy of its `scene`/`show` the walk reads again.
+    reshown: dict[int, Any] = {}
     walk = follow_labels(parses, start_label, also_labels, include_unreached)
     result.walk, result.walk_summary = walk.record, walk.summary
     # The open menu regions, innermost last (Phase 13; nested since Phase
@@ -918,11 +953,16 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 return _Target("none", reason=(
                     f"image {text!r} names a variable the converter does "
                     f"not know here ({kept})"))
-            if filled.filled and not steady(text, filled.text):
+            how = follows(text, filled.text) if filled.filled else STEADY
+            if how == UNKNOWN or (how == CHANGES and live_fields is None):
                 return _Target("none", reason=(
                     f"image {text!r} names a variable that changes while "
                     "it shows, so Ren'Py shows another picture at a later "
-                    "line"))
+                    "line" + (", one the converter does not know"
+                              if how == UNKNOWN else "")))
+            if how == CHANGES:
+                # Each change is its own picture (item 9q3).
+                live_fields.append((text, filled.text))
             if filled.filled and depth < _MAX_DEPTH:
                 got = displayable(filled.text, depth + 1)
                 got.extra.append(f"image {text!r} is {filled.text!r} with "
@@ -1764,6 +1804,26 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             record.notes.append(f"speaker {speaker!r} holds the text "
                                 f"{held!r} here: Ren'Py shows it as the "
                                 "name")
+        elif speaker is not None and "." in var and var not in characters \
+                and isinstance(held, CharacterValue):
+            # `c.c "Hello."`: an object's attribute holding a Character
+            # (item 9q3), as Ren'Py's say statement evaluates the
+            # speaker: its name (filled with the line), its colours.
+            if not held.name:
+                record.notes.append(
+                    f"speaker {speaker!r} is a Character with an empty "
+                    "name: narration, with no name shown")
+            else:
+                item["speaker"] = held.name
+                made = made_colors(var, result.values.set_at(
+                    var.split(".", 1)[0]) or record.source, held.colors)
+                if made is not None:
+                    known = result.speaker_colors.setdefault(held.name, [])
+                    if made not in known:
+                        known.append(made)
+                record.notes.append(
+                    f"speaker {speaker!r} is the Character {held.name!r} "
+                    "its object holds")
         elif speaker is not None:
             item["speaker"] = characters.get(var, speaker)
             if var in colors:
@@ -2101,34 +2161,98 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         elif event.kind == "dialogue":
             shows_line.update(k for k in open_leads if k is not None)
 
-    def steady(text: str, shown: str) -> bool:
-        """Whether ``text`` fills as ``shown`` at every line from the
-        visual at ``at_index`` while its picture may still show, up to
-        the next `scene` or picture of its tag (docs/plan.md Phase 60 item
-        9q2): Ren'Py fills an image's `[name]` again at each line, so a
-        value that changes there changes the picture, which one image
-        item cannot show."""
+    def follows(text: str, shown: str) -> str:
+        """How ``text`` fills, shown as ``shown`` at the visual at
+        ``at_index``, at every line while its picture may still show, up
+        to the next `scene` or picture of its tag (docs/plan.md Phase 60
+        items 9q2 and 9q3): Ren'Py fills an image's `[name]` again at
+        each line. STEADY: as ``shown`` throughout; CHANGES: to other
+        values the converter knows, each its own picture from its line
+        on (``live_until`` the index where the picture stops showing);
+        UNKNOWN: to one it does not know, or at an `extend`, which
+        continues a line one item shows."""
+        nonlocal live_until
         events = walk.events
         tag = (event.name or "").split(" ", 1)[0]
-        for k in range(at_index + 1, min(len(events),
-                                         at_index + 1 + _STEADY_MAX)):
+        how, last = STEADY, shown
+        end = min(len(events), at_index + 1 + _STEADY_MAX)
+        for k in range(at_index + 1, end):
             ev = events[k][1]
             if ev.kind == "flush" or (ev.kind == "visual" and (
                     ev.scene or (ev.name or "").split(" ", 1)[0] == tag)):
-                return True
+                end = k
+                break
             if ev.kind != "dialogue":
                 continue
             scope = result.values.at(ev)
             if scope is None:
                 continue
             got = scope.fill(text)
-            if got.kept or got.text != shown:
-                return False
-        return True
+            if got.kept or (got.text != last and is_extend(ev)):
+                return UNKNOWN
+            if got.text != shown:
+                how = CHANGES
+            last = got.text
+        if how == CHANGES:
+            live_until = end
+        return how
+
+    def reshow(at_index: int, event: Event
+               ) -> tuple[_Pending, FileParse, Event] | None:
+        """The picture on screen again, when a value its name fills has
+        changed by the line ``event`` (item 9q3): (the picture, and the
+        parse and copy of its `scene`/`show` for the walk to read again
+        with the values at the line), else None."""
+        current = pending if pending is not None else on_screen
+        live = current.live if current is not None else None
+        if live is None or at_index >= live.until:
+            return None
+        scope = result.values.at(event)
+        if scope is None:
+            return None
+        now = tuple(scope.fill(text) for text, _shown in live.fields)
+        values = tuple(f.text for f in now)
+        if any(f.kept for f in now) or values in live.tried or all(
+                f.text == shown for f, (_t, shown) in zip(now, live.fields)):
+            return None
+        again = replace(live.event, transition=None)
+        reshown[id(again)] = scope
+        current.superseded = current is pending and not current.consumed
+        live.tried.add(values)
+        return current, live.parsed, again
+
+    def shown_events() -> Iterable[tuple[int, tuple[FileParse, Event]]]:
+        """The walk's events, a `scene`/`show` read again before each line
+        whose values change the picture on screen (item 9q3)."""
+        for at_index, step in enumerate(walk.events):
+            event = step[1]
+            if event.kind == "dialogue" and not is_extend(event):
+                got = reshow(at_index, event)
+                if got is not None:
+                    old, parsed, again = got
+                    before = pending
+                    yield at_index, (parsed, again)
+                    if pending is not None and pending is not before:
+                        if old.live is not None:
+                            old.live.tried.clear()
+                        if old.superseded and pending.transition is None:
+                            # The show's transition, which no line showed.
+                            pending.transition = old.transition
+                        pending.notes.append(
+                            f"the picture of {again.source} again from "
+                            "this line, as a value its name fills has "
+                            "changed: Ren'Py fills an image's name at each "
+                            "line")
+                    else:
+                        old.superseded = False
+            yield at_index, step
 
     try:
-        for at_index, (parsed, event) in enumerate(walk.events):
+        for at_index, (parsed, event) in shown_events():
+            live_fields = None
             at = result.values.at(event)
+            if at is None:
+                at = reshown.pop(id(event), None)
             if at is not None:
                 scope_now = at
             elif event.kind in ("menu-lead", "menu-open", "choice-open") \
@@ -2190,10 +2314,17 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                           if event.transition is not None else None)
                 fresh = clause is None
                 name = event.name or "black"
+                live_fields = []
                 if "[" in name:
-                    # A name with the values where it shows (item 9q).
+                    # A name with the values where it shows (item 9q),
+                    # each change while it shows its own picture (item
+                    # 9q3).
                     filled = scope_now.fill(name)
-                    if not filled.kept and steady(name, filled.text):
+                    how = UNKNOWN if filled.kept \
+                        else follows(name, filled.text)
+                    if how != UNKNOWN:
+                        if how == CHANGES:
+                            live_fields.append((name, filled.text))
                         name = filled.text
                 # `show expression "file"` shows the string as Ren'Py
                 # reads a displayable (item 9n); a name, the image
@@ -2319,6 +2450,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 flush_bare()
                 stale = None
                 pending = pend
+                if live_fields:
+                    pend.live = _Live(parsed, event, live_fields, live_until)
                 # A solid colour replaced before anything shows it is no
                 # item (item 9n3).
                 pending.unseen = pend.generated is not None and clause is None

@@ -403,9 +403,17 @@ Found by the 2026-11-27 survey; none loses a line:
 - `renpy.movie_cutscene` calls (304 in 19 games) play nothing.
 - `nvl` mode, `show text`, and transitions that become cuts.
 - Speakers that are Character objects built by the game's own Python
-  classes (`self.c = Character(name)`, a `.t` property; 4,757 lines in
-  3 games after Phase 60 item 9m) keep the dotted name as the speaker:
-  reading them needs the converter to run the game's Python.
+  keep the dotted name as the speaker where Phase 60 item 9q3 cannot
+  read them: a subclass of `ADVCharacter` with property attributes
+  (`.t`, 410 lines in one corpus game), objects made by `$ x =
+  person(...)` or held in a dict rather than by `define` (104), a
+  Character whose name is in `__()` (32). Item 9q3 reads `define c =
+  Person(...)` objects whose `__init__` sets a Character.
+- A picture named by a value that later becomes unknown while it shows
+  stays unresolved for its whole showing (Phase 60 item 9q3): 67
+  pictures in one corpus game, 1,698 lines kept over the last visual,
+  about 1,629 of them before the value becomes unknown. Showing those
+  needs a rule for what to show after that point.
 - `show screen x` over a scene draws nothing (item 9n3): one corpus
   game shows about 13,500 lines over black for it. Showing a screen
   needs its displayables read and composed.

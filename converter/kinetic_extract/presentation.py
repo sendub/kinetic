@@ -175,6 +175,30 @@ def character_colors(parses: list[tuple[str, FileParse]],
     return out
 
 
+# Where an object's Character comes in the definition order: after every
+# define, so a define of the same name gives the colours.
+OBJECT_ORDER = 1 << 30
+
+
+def made_colors(var: str, source: str, arguments: tuple[tuple[str, str],
+                                                       ...]
+                ) -> CharacterColors | None:
+    """The colours of a Character made as the story runs (an object's
+    `self.c = Character(name, color=color)`, docs/plan.md Phase 60 item
+    9q3) from its colour arguments worked out to texts, read as a
+    define's are; None when it gives none."""
+    found: dict[str, str] = {}
+    for key, text in arguments:
+        color = normalize_color(text) if key in _COLOR_KEYS else None
+        if color is not None:
+            found[key] = color
+    name = found.get("who_color") or found.get("color")
+    text = found.get("what_color")
+    if not name and not text:
+        return None
+    return CharacterColors(var, source, OBJECT_ORDER, name, text)
+
+
 def characters_table(candidates: list[dict[str, list[CharacterColors]]],
                      speakers: set[str], reports: list[Report],
                      ) -> dict[str, dict[str, str]]:

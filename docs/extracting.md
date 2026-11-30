@@ -1236,11 +1236,33 @@ and 9q2; `kinetic_extract/values.py`, `interpolation.py`, `fill.py`):
   unknown there it resolves nowhere, as before: its lines are kept over
   the last visual, the report naming the field (`unresolvedVisual: image
   ... names a variable the converter does not know here ([time] ...)`).
-  Ren'Py fills the name again at each line while the picture shows, so
-  one whose value changes before the next `scene` or picture of its tag
-  (`show pic`, then `$ pose = "b"`, then a line) resolves nowhere too
-  (`... names a variable that changes while it shows ...`), as one image
-  item cannot show both pictures (item 9q2).
+  Ren'Py fills the name again at each line while the picture shows (its
+  `DynamicImage` looks the name up at each interaction), so where the
+  value changes before the next `scene` or picture of its tag (`show
+  pic`, then `$ pose = "b"`, then a line), that line and those after it
+  show the picture of the new value (item 9q3): an image item of its
+  own, as a `show` there would give, with no transition, the media
+  requests naming its file, and the ledger note `the picture of
+  game/script.rpy:5 again from this line, ...`; a picture replaced so
+  before any line showed it is no item (its transition goes to the new
+  one). A route's first line shows the picture as it was at the menu,
+  then its own changes. Where the value changes to one the converter
+  does not know there, or at an `extend`, which continues a line one
+  item shows, the picture resolves nowhere, as before item 9q3 (`...
+  names a variable that changes while it shows ...`).
+- **Dotted speakers.** A say statement's speaker is evaluated as Ren'Py
+  does (`renpy/ast.py`'s `eval_who`): a name of the `character` store or
+  the store, else the expression. A dotted one no Character define names
+  (`c.c "Hello."`) is an object's attribute (item 9q3): where the
+  object rule above gives it a Character (`self.c = Character(name,
+  color=color)`), its lines show that Character's name, filled, in the
+  colours it was made with (`color`, `who_color` and `what_color`
+  worked out from the call's arguments, as a define's are read; a
+  define with the same name gives its colours first); where it gives a
+  text, the text is the name, with no Character's look, as Ren'Py shows
+  a text speaker. Any other stays as written, noted `dotted speaker
+  ...`. A store namespace's Character (`define e.a = Character(...)`)
+  is a Character define (item 9m).
 - **Translations.** A dialogue block or `strings` translation is matched
   by the text as the script writes it and filled with the same values,
   in its own language for `!t` and `__()` values; its `from` is the hash

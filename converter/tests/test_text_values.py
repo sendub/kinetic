@@ -793,12 +793,12 @@ def test_an_object_attribute_changed_elsewhere_stays(tmp_path: Path) -> None:
     assert set(kept(ledger)) == {"ann.name", "ann.mood"}
 
 
-def test_a_picture_whose_value_changes_while_it_shows_stays_unresolved(
+def test_a_picture_whose_value_changes_while_it_shows_shows_each_change(
         tmp_path: Path) -> None:
-    """Ren'Py fills an image's `[name]` again at each line: a value that
-    changes while the picture shows changes the picture, which one image
-    item cannot show, so its lines stay over the last visual; one whose
-    value holds shows its picture."""
+    """Ren'Py fills an image's `[name]` again at each line (DynamicImage's
+    per-interaction update): each value the script sets while the picture
+    shows is its own picture from the next line on, its file named in the
+    media requests; one whose value holds shows its picture."""
     script = (
         'default pose = "a"\n'
         'image pic = "pic_[pose].png"\n'
@@ -808,11 +808,121 @@ def test_a_picture_whose_value_changes_while_it_shows_stays_unresolved(
         '    "First."\n'
         '    $ pose = "b"\n'
         '    "Second."\n'
+        '    "Second again."\n'
+        '    $ pose = "c"\n'
+        '    "Third."\n'
+        '    scene bg\n'
+        '    $ pose = "a"\n'
+        '    show pic\n'
+        '    "Fourth."\n'
+        '    scene bg\n'
+        '    "Fifth."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(
+        tmp_path, script, images={"pic_a.png": (200, 0, 0),
+                                  "pic_b.png": (0, 0, 200),
+                                  "pic_c.png": (0, 200, 0)})
+    assets = [(i["type"], i["text"], ledger["items"][i["id"]]["asset"])
+              for i in manifest["items"] if "text" in i]
+    assert assets == [("image", "First.", "game/images/pic_a.png"),
+                      ("image", "Second.", "game/images/pic_b.png"),
+                      ("text", "Second again.", None),
+                      ("image", "Third.", "game/images/pic_c.png"),
+                      ("image", "Fourth.", "game/images/pic_a.png"),
+                      ("image", "Fifth.", "game/images/bg.png")]
+    # No picture shows bare: only the `scene bg` each `show` follows at
+    # once, as before.
+    assert [ledger["items"][i["id"]]["asset"] for i in manifest["items"]
+            if "text" not in i] == ["game/images/bg.png"] * 2
+    assert not [r for r in ledger["report"]
+                if r["reason"].startswith("unresolvedVisual")]
+    second = next(i for i in manifest["items"] if i.get("text") == "Second.")
+    notes = ledger["items"][second["id"]]["notes"]
+    assert any("'pic_[pose].png' is 'pic_b.png'" in n for n in notes)
+    assert any("again from this line" in n for n in notes)
+
+
+def test_a_picture_changed_in_routes_shows_each_routes_value(
+        tmp_path: Path) -> None:
+    """In a menu's routes, each route's lines show the picture of the
+    value on that route: a route after the first starts from the picture
+    at the menu, then shows its own change."""
+    script = (
+        'default pose = "a"\n'
+        'image pic = "pic_[pose].png"\n'
+        'label start:\n'
+        '    scene bg\n'
+        '    "Zero."\n'
+        '    show pic\n'
+        '    "One."\n'
+        '    menu:\n'
+        '        "Left":\n'
+        '            $ pose = "b"\n'
+        '            "Left line."\n'
+        '        "Right":\n'
+        '            "Right line."\n'
+        '            $ pose = "b"\n'
+        '            "Right again."\n'
+        '    "Join."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(
+        tmp_path, script, images={"pic_a.png": (200, 0, 0),
+                                  "pic_b.png": (0, 0, 200)})
+    assert [(i["text"], ledger["items"][i["id"]]["asset"])
+            for i in manifest["items"]] == [
+        ("Zero.", "game/images/bg.png"),
+        ("One.", "game/images/pic_a.png"),
+        ("Left line.", "game/images/pic_b.png"),
+        ("Right line.", "game/images/pic_a.png"),
+        ("Right again.", "game/images/pic_b.png"),
+        ("Join.", None)]
+
+
+def test_a_picture_changed_before_its_first_line_shows_the_new_value(
+        tmp_path: Path) -> None:
+    """A value changed after the `show` and before any line: the first
+    line shows the new picture, the old one never shown, and the show's
+    transition goes with it."""
+    script = (
+        'default pose = "a"\n'
+        'image pic = "pic_[pose].png"\n'
+        'label start:\n'
+        '    scene bg\n'
+        '    "Zero."\n'
+        '    show pic with dissolve\n'
+        '    $ pose = "b"\n'
+        '    "First."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(
+        tmp_path, script, images={"pic_a.png": (200, 0, 0),
+                                  "pic_b.png": (0, 0, 200)})
+    items = manifest["items"]
+    assert [(i["type"], i.get("text"), ledger["items"][i["id"]]["asset"])
+            for i in items] == [
+        ("image", "Zero.", "game/images/bg.png"),
+        ("image", "First.", "game/images/pic_b.png")]
+    assert items[1]["transition"]["kind"] == "dissolve"
+
+
+def test_a_picture_whose_new_value_is_unknown_stays_unresolved(
+        tmp_path: Path) -> None:
+    """A value changed while the picture shows to one the converter does
+    not know: Ren'Py shows another picture there, which the converter
+    cannot name, so its lines stay over the last visual, as before."""
+    script = (
+        'default pose = "a"\n'
+        'image pic = "pic_[pose].png"\n'
+        'label start:\n'
+        '    scene bg\n'
+        '    show pic\n'
+        '    "First."\n'
+        '    $ pose = renpy.random.choice(["a", "b"])\n'
+        '    "Second."\n'
         '    scene bg\n'
         '    $ pose = "a"\n'
         '    show pic\n'
         '    "Third."\n'
-        '    scene bg\n'
+        '    $ pose = "b"\n'
         '    "Fourth."\n'
         '    return\n')
     _out, manifest, ledger, _err = extract(
@@ -823,7 +933,73 @@ def test_a_picture_whose_value_changes_while_it_shows_stays_unresolved(
     assert assets == [("First.", "game/images/bg.png"),
                       ("Second.", None),
                       ("Third.", "game/images/pic_a.png"),
-                      ("Fourth.", "game/images/bg.png")]
+                      ("Fourth.", "game/images/pic_b.png")]
     named = [r["reason"] for r in ledger["report"]
              if r["reason"].startswith("unresolvedVisual")]
     assert any("changes while it shows" in r for r in named)
+
+
+# --- dotted speakers (item 9q3) ----------------------------------------------
+
+PERSON = (
+    'init python:\n'
+    '    class Person:\n'
+    '        def __init__(self, name, color, short=None):\n'
+    '            self.c = Character(name, color=color, what_color="#eeeeee")\n'
+    '            self.t = short if short else name\n'
+    '            self.name = name\n')
+
+
+def test_a_dotted_speaker_holding_a_character_shows_its_name_and_colours(
+        tmp_path: Path) -> None:
+    """`ann.c "Hello."`: Ren'Py's say statement evaluates the speaker,
+    an object's attribute holding a Character: its name shows, in the
+    colours it was made with."""
+    script = (
+        PERSON
+        + 'default mood = "glad"\n'
+        'define ann = Person("Ann", color="#ff0000")\n'
+        'define bo = Person("[mood] Bo", "#00ff00")\n'
+        + START +
+        '    ann.c "Hello."\n'
+        '    bo.c "Hi, [ann.name]."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [("Ann", "Hello."), ("glad Bo", "Hi, Ann.")]
+    assert manifest["characters"] == {
+        "Ann": {"nameColor": "#ff0000", "textColor": "#eeeeee"},
+        "glad Bo": {"nameColor": "#00ff00", "textColor": "#eeeeee"}}
+    notes = ledger["items"][manifest["items"][0]["id"]]["notes"]
+    assert any("is the Character 'Ann' its object holds" in n
+               for n in notes)
+
+
+def test_a_dotted_speaker_holding_a_text_shows_it(tmp_path: Path) -> None:
+    """An attribute holding a text: Ren'Py shows the text as the name,
+    with no Character's look."""
+    script = (
+        PERSON
+        + 'define ann = Person("Ann", "#ff0000", short="An")\n'
+        + START +
+        '    ann.t "Hello."\n'
+        '    return\n')
+    _out, manifest, _ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [("An", "Hello.")]
+    assert manifest.get("characters", {}) == {}
+
+
+def test_a_dotted_speaker_a_screen_changes_stays(tmp_path: Path) -> None:
+    """An attribute a screen's action sets (`SetField`) may hold another
+    value by the line: its name stays as written; one nothing changes
+    shows."""
+    script = (
+        PERSON
+        + 'define ann = Person("Ann", "#ff0000")\n'
+        'screen rename():\n'
+        '    textbutton "Rename" action SetField(ann, "t", "Cy")\n'
+        + START +
+        '    ann.t "Hello."\n'
+        '    ann.c "Hi."\n'
+        '    return\n')
+    _out, manifest, _ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [("ann.t", "Hello."), ("Ann", "Hi.")]

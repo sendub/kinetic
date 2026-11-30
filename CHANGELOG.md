@@ -553,7 +553,14 @@ something more of an author.
   `[c.name]`), and what an `if` the walk does not convert sets, as
   Ren'Py runs it for a reader of a new game (`if _in_replay:` never);
   lines a label nobody reaches (an `after_load`) falls into change
-  nothing.
+  nothing. A picture named with a field whose value the script changes
+  while it shows (`show pic` of `image pic = "pic_[pose].png"`, then `$
+  pose = "b"`) changes from the next line on, as Ren'Py fills the name
+  again at each line, each value its own picture where its lines stayed
+  over the last one. A speaker written as an object's attribute (`c.c
+  "Hello."`, `self.c = Character(name, color=color)` in its class) shows
+  the Character's name in its colours, or the text the attribute holds,
+  where it showed `c.c`.
 - `kinetic extract` walks a game whose menus and chains nest deeply (a
   hub game's) about twice as fast, with the same output, and probes
   each video's length once however many items show it.

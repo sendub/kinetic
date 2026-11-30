@@ -53,7 +53,7 @@ import ast
 import heapq
 import re
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from . import conditions, interpolation
@@ -99,9 +99,15 @@ CALL_VISITS_MAX = 3_000_000
 
 @dataclass(frozen=True)
 class CharacterValue:
-    """A Character: interpolated, it shows its name, filled in."""
+    """A Character: interpolated, it shows its name, filled in. A
+    Character made as the story runs (a class's `self.c = Character(name,
+    color=color)`) keeps the colour arguments it was made with, worked
+    out, as (keyword, text) pairs (item 9q3): its lines' speaker takes
+    them, as a define's does (kinetic_extract.presentation). They play
+    no part in comparing values."""
 
     name: str
+    colors: tuple[tuple[str, str], ...] = field(default=(), compare=False)
 
 
 class Typed(str):
@@ -409,7 +415,8 @@ def _call(node: ast.Call, get: Get) -> Any:
                 or (dynamic and not value.isidentifier()):
             raise _Stop(Unknown("is a Character whose name the converter "
                                 "cannot read"))
-        return CharacterValue(f"[{value}]" if dynamic else value)
+        return CharacterValue(f"[{value}]" if dynamic else value,
+                              _colour_arguments(node, get))
     if isinstance(node.func, ast.Attribute):
         method = node.func.attr
         if func is not None and func.split(".", 1)[0] == "renpy":
@@ -437,6 +444,29 @@ def _call(node: ast.Call, get: Get) -> Any:
             return Typed(got)
         return got
     raise _Stop(Unknown(f"is set from a call to {func or 'a function'}"))
+
+
+# A Character's colour arguments its speaker shows (presentation's
+# _COLOR_KEYS).
+COLOUR_ARGUMENTS = ("color", "who_color", "what_color")
+
+
+def _colour_arguments(node: ast.Call, get: Get
+                      ) -> tuple[tuple[str, str], ...]:
+    """The colour arguments of a Character call worked out to texts
+    (item 9q3); one the converter cannot work out is left out, as an
+    unreadable colour of a define is."""
+    out: list[tuple[str, str]] = []
+    for k in node.keywords:
+        if k.arg not in COLOUR_ARGUMENTS:
+            continue
+        try:
+            value = _known(_eval(k.value, get))
+        except _Stop:
+            continue
+        if type(value) is str:
+            out.append((k.arg, value))
+    return tuple(out)
 
 
 def run_code(tree: ast.Module, env: dict[str, Any], get: Get,
@@ -1293,6 +1323,13 @@ class Values:
         out |= {name for name in speakers
                 if any(a.op not in ("define", "default")
                        for a in self._all_sets(name))}
+        # A dotted speaker no Character define names (`c.c "Hello."`) is
+        # what Ren'Py's say statement evaluates (item 9q3): an object's
+        # attribute, a Character or a text.
+        out |= {name for name in speakers
+                if "." in name and name not in self.characters
+                and f"character.{name}" not in self.characters
+                and name not in self.nameless}
         return out
 
     def _all_sets(self, var: str) -> list[conditions.Assignment]:
@@ -1362,33 +1399,44 @@ class Values:
         constant, a tracked name, or unknown with why."""
         todo = list(wanted)
         seen: set[str] = set()
-        while todo:
-            var = todo.pop()
-            if var in seen:
-                continue
-            seen.add(var)
-            for a in self._sets_of(var):
-                node = parse_code(a.value) if a.op == "python" \
-                    else parse_expr(a.value)
-                if node is not None:
-                    todo.extend(names_read(node) - seen)
-            name = self.characters.get(var)
-            for node in text_fields(name):
-                todo.extend(names_read(node) - seen)
-        self.names = seen
-        # Constants first: every place sets one value, worked out from
-        # other constants (a few rounds, for chains of defines).
-        for _round in range(4):
-            grew = False
-            for var in sorted(seen):
-                if var in self.constants:
+        for _pass in range(4):
+            while todo:
+                var = todo.pop()
+                if var in seen:
                     continue
-                got = self._constant(var)
-                if got is not None:
-                    self.constants[var] = got
-                    grew = True
-            if not grew:
+                seen.add(var)
+                for a in self._sets_of(var):
+                    node = parse_code(a.value) if a.op == "python" \
+                        else parse_expr(a.value)
+                    if node is not None:
+                        todo.extend(names_read(node) - seen)
+                name = self.characters.get(var)
+                for node in text_fields(name):
+                    todo.extend(names_read(node) - seen)
+            # Constants first: every place sets one value, worked out
+            # from other constants (a few rounds, for chains of defines).
+            for _round in range(4):
+                grew = False
+                for var in sorted(seen):
+                    if var in self.constants:
+                        continue
+                    got = self._constant(var)
+                    if got is not None:
+                        self.constants[var] = got
+                        grew = True
+                if not grew:
+                    break
+            # The names a constant's own fields read (an object's
+            # Character, `Character("[mood] Bo")`, item 9q3) are read too.
+            for var in sorted(seen):
+                value = self.constants.get(var)
+                text = value.name if isinstance(value, CharacterValue) \
+                    else value if type(value) is str else None
+                for node in text_fields(text):
+                    todo.extend(names_read(node) - seen)
+            if not todo:
                 break
+        self.names = seen
         placed = self._placed()
         self._graph()
         unread = self._unreached_labels()
@@ -1745,6 +1793,12 @@ class Values:
         return env
 
     # -- answers -----------------------------------------------------------
+
+    def set_at(self, name: str) -> str | None:
+        """Where the script first sets ``name`` (an object's root: the
+        `define` making it), None when it never does."""
+        sets = self._sets_of(name)
+        return sets[0].source if sets else None
 
     def scope(self, env: dict[str, Any] | None) -> Scope:
         return Scope(self, env)
