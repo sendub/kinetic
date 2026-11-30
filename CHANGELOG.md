@@ -579,6 +579,10 @@ something more of an author.
   `show` naming no image keeps the shown attributes only when the
   routes agree; otherwise the line stays over each reader's own
   picture, its ledger note saying why (docs/extracting.md, "Menus").
+  A menu opening there, and a shared span the routes reach from
+  different pictures, no longer repeat one route's picture on their
+  routes' first line: before, every reader saw the last route's (or
+  the first lead's) picture there.
 - `kinetic extract` walks a game whose menus and chains nest deeply (a
   hub game's) about twice as fast, with the same output, and probes
   each video's length once however many items show it.

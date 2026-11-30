@@ -26,7 +26,11 @@ earlier route changed the visual, gets that line on a repeat of the
 menu's visual: the same picture,
 animation or video, an animation that holds its last frame as that
 frame's picture, or a video that holds it as its `lastFrame` still
-(item 9n6, ItemRecord.last_frame_of).
+(item 9n6, ItemRecord.last_frame_of). Where the picture at the menu
+is unknown, after a join whose routes left different pictures (item 9r),
+and at a shared span its routes reach from different pictures (or first
+read over an unknown one), there is no repeat: the line is a `text` item the player resolves on the reader's
+path (item 9r2).
 
 Conditions (docs/plan.md Phase 60 item 6): an `if` chain the walk lays
 out as a menu becomes a candidate the same way. One on what a single
@@ -1386,6 +1390,31 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return
         unknown_at = (pending, on_screen, list(shown.values()))
 
+    def span_lead_screens(ms: dict[str, Any], key: str
+                          ) -> tuple[list[_Pending], Any] | None:
+        """At a shared span's `shared-open` in menu region ``ms``, when
+        the routes going on to it (its outcome's `then`) left different
+        pictures on screen (route_end_screen): those pictures and the
+        unresolved visual its lines are kept under, their common one or
+        none (item 9r2). None when they left one picture, or fewer than
+        two are known: the span's first line repeats the picture where
+        the walk first read it."""
+        then = (ms.get("outcome") or {}).get("then") or {}
+        ends = [ms["route_screens"][k] for k, name in then.items()
+                if name == key and k in ms["route_screens"]]
+        if len(ends) < 2:
+            return None
+        shown: dict[Any, _Pending] = {}
+        for pictures, _stale in ends:
+            for picture in pictures:
+                if picture is not None:
+                    shown.setdefault(picture_key(picture), picture)
+        if len(shown) < 2:
+            return None
+        stales = {end[1] for end in ends}
+        return list(shown.values()), (stales.pop() if len(stales) == 1
+                                      else None)
+
     def flush_keeping_restore() -> None:
         """flush_bare at a join or the end of a join's path, the picture
         a line's temporary attributes go back to kept for the next item:
@@ -1402,8 +1431,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     def repeat_at_route_start(ms: dict[str, Any]) -> None:
         """A route's first line is said over the visual on screen at the
         menu; when an earlier route emitted another visual since, that
-        line's item repeats the menu's (Phase 60 item 8b)."""
-        nonlocal pending
+        line's item repeats the menu's (Phase 60 item 8b). Where the
+        picture at the menu is unknown, after a join whose routes left
+        different pictures (item 9r), the route starts unknown again with
+        no repeat: its first line is a `text` item, which the player
+        resolves on the reader's path (item 9r2)."""
+        nonlocal pending, unknown_at
         after = ms.get("after_picture")
         if after is not None:
             # A say statement's image attributes before the menu changed
@@ -1415,6 +1448,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 f"statement before the menu at {ms['record'].source} leave "
                 "on screen: a route's first line, which would otherwise "
                 "show the picture from before them"))
+            return
+        if ms["unknown"] is not None:
+            unknown_at = (pending, on_screen, list(ms["unknown"]))
             return
         at_menu = ms["screen"]
         if at_menu is None or on_screen is None:
@@ -2754,14 +2790,24 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     # resolved nowhere after it (item 9n).
                     "screen": on_screen,
                     "stale": stale,
+                    # The pictures that may be on screen at the menu when
+                    # it opens after a join whose routes left different
+                    # ones (item 9r), each route starting from them with
+                    # no repeat (item 9r2), else None.
+                    "unknown": (None if picture_known()
+                                else list(unknown_at[2])),
                     # What each route and shared span left on screen at
                     # its end, for the join (join_screen; item 9r).
                     "route_screens": {},
                     "span_screens": {},
+                    # Its outcome, whose `then` names the routes going on
+                    # to each shared span (span_lead_screens).
+                    "outcome": lead_outcomes.get(
+                        (id(parsed), event.name)) or {},
                 }
                 resolve_awaiting(state)
                 chain = state["record"].condition
-                outcome = lead_outcomes.get((id(parsed), event.name)) or {}
+                outcome = state["outcome"]
                 if chain is not None and "reject" not in state \
                         and outcome.get("joinless") \
                         and not outcome.get("link") \
@@ -2818,6 +2864,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     "screen": (pending if pending is not None
                                and not pending.consumed else on_screen),
                     "stale": stale,
+                    # Unknown there, after a join whose routes left
+                    # different pictures (item 9r2): those pictures.
+                    "unknown": (None if picture_known()
+                                else list(unknown_at[2])),
                     "ambience": cues.snapshot()}
             elif event.kind == "shared-open":
                 if menu_stack:
@@ -2834,7 +2884,18 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     cues.span_start(mark.get("ambience"))
                     screen = mark.get("screen")
                     stale = mark.get("stale")
-                    if screen is not None and (
+                    leads = span_lead_screens(menu_stack[-1],
+                                              event.name or "")
+                    if leads is None and mark.get("unknown") is not None:
+                        leads = mark["unknown"], stale
+                    if leads is not None:
+                        # Its routes left different pictures, or the
+                        # picture where the walk first read it is unknown
+                        # (item 9r2): unknown, its first line a `text`
+                        # item the player resolves on the reader's path.
+                        pictures, stale = leads
+                        unknown_at = (pending, on_screen, list(pictures))
+                    elif screen is not None and (
                             on_screen is None
                             or (on_screen.origin or on_screen)
                             is not (screen.origin or screen)):

@@ -323,7 +323,11 @@ Without decisions that is the nearest earlier media item in the array.
 So the line at a decision's `continueAt` shows the picture the reader's
 route left on screen, a shared span's lines the picture the route that
 led into it left, a route's first line its decision's `after` item's
-picture, and a nested join the picture of the nested route taken.
+picture (after a join, so the picture the reader's route there left),
+and a nested join the picture of the nested route taken. A converter
+gives such a line its own image item only where every reader sees the
+same picture there; where the picture depends on the route taken
+before, the line stays a `text` item and the path decides.
 Rewind, bookmarks and their thumbnails, the branch map's cards and a
 reload resolve the same path, so a line shows what it showed when read.
 A player older than 1.15.0 shows the nearest earlier media item in the

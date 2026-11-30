@@ -464,8 +464,15 @@ game whose story order differs from its file order read out of order.
   `lastFrame` still as an image item (Phase 60 item 9n6: the same file,
   one ledger entry), with no transition; its ledger note says `repeats
   the visual on screen at the menu`, with `(its held last frame)` for
-  the last two. A say statement before the menu whose image
-  attributes leave a picture no item before the menu shows, a say
+  the last two. A menu opening after a join whose routes left different
+  pictures (below), with no picture shown since, has no one picture on
+  screen: no route's first line repeats one, and the line is a `text`
+  item over the picture the reader's own route there left (Phase 60
+  item 9r2: before, each later route's first line repeated the last
+  route's picture of that earlier decision, so every reader saw it).
+  The walk reads each of its routes from those pictures. A say
+  statement before the menu whose image attributes leave a picture no
+  item before the menu shows, a say
   menuitem's (`e happy "Which one?"`, which Ren'Py says, then shows the
   choices over its picture) or a line's temporary ones (`e @ happy
   "..."`, which Ren'Py takes back before the menu shows), makes every
@@ -534,8 +541,13 @@ game whose story order differs from its file order read out of order.
   first line is said over the visual on screen there, repeated as a
   route's first line is when another visual came between (its ledger
   note says `repeats the visual on screen where the walk first read the
-  shared span`). Its audio cues are read with it, and it plays on from
-  what played there. A menu nested in a route whose choices meet at
+  shared span`). When the routes going on to it left different
+  pictures, or the picture where the walk first read it is unknown (a
+  route starting after such a join, above), its first line repeats none
+  and is a `text` item over the picture the reader's route left (item
+  9r2: before, it repeated the first route's for every reader). Its
+  audio cues are read with it, and it plays on from what played there.
+  A menu nested in a route whose choices meet at
   such a label (its join, or a `jump` to it with nothing laid out
   between: Phase 60 item 9o4, before which the label, read on that
   join's path before any item, stayed a rejoin) joins at the span's

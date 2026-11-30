@@ -8522,7 +8522,50 @@ truthful: an unchecked box means nothing was accepted.
       test_validate_content.py and test_translations.py 587 passed; two
       wait loops of the subagent's that matched themselves in `pgrep`
       stopped.)
-- [ ] No route-start picture repeats over a join of different pictures (item 9r2).
+- [x] No route-start picture repeats over a join of different pictures (item 9r2).
+      (timeline.py: `menu-open` records `unknown`, the candidate
+      pictures when `picture_known()` is false; `repeat_at_route_start`
+      makes no repeat for such a menu and starts every route unknown
+      again, so route 2 no longer starts from route 1's or a wrong
+      repeated picture. `span_lead_screens` compares the pictures the
+      routes whose `then` names a span left (`route_screens`,
+      `picture_key`): differing, `shared-open` repeats nothing, the
+      span starts unknown, `stale` the common value or none;
+      `shared-mark` records `unknown` too, so a span first read over an
+      unknown picture with fewer than two known leads starts unknown.
+      The menu's `outcome` moved into its state. The player needed no
+      change: joinvisual.test.ts gains 3 tests (each pick shows its
+      own picture at the next menu's first line and its join, a reload
+      the same), passing on the 9r resolver. Choices: repeats after a
+      differing join are dropped in menus kept linear too (their routes
+      read in a row, so the line shows the route just read); a
+      withdrawn decision needs no repeat (the path back through its
+      routes read in a row reaches what the repeat showed); posters,
+      `lastFrame`, `_ship_held_still`, 9q3's re-shown pictures
+      (`picture_now()` None while unknown), `route_needs_lead` and the
+      validator's rules depend on no repeat. Tests: test_join_pictures.py
+      8 new (rechecked by the orchestrator in an archive of HEAD, the
+      copy's modules imported: the 5 named cases fail, 9 pass, the 3
+      new guards among them). Recount, 75 of 79 entries: lines
+      1,483,874 (none lost or added, matched by source and text),
+      decisions 38,811, routes 78,024 / 2,755 / 1,465 and 259 spans
+      unchanged; image items 389,429 -> 386,715, video 11,875 ->
+      11,632, animation 2,542 -> 2,537, text 1,140,300 -> 1,143,262;
+      route-start repeats dropped 3,027 (2,385 in decisions, 642 in
+      menus kept linear; 276 videos, 5 animations, 27 held last
+      frames; more than item 9r's 1,829 since nested menus in routes
+      now starting unknown count too), span-start repeats dropped 8 of
+      31 (the other 23 have leads leaving one picture; 9r's 37 counted
+      ledger notes), item 9q3's three hub-menu lines among them; 73
+      repeats restored where a known picture's later route had been
+      skipped over a wrong repeat; 1 repeat's picture changed (a hub
+      menu now opening over a different last-emitted picture); never
+      shown 0, rule problems 0. Leads: none for the phase (a withdrawn
+      new menu after a differing join cannot show each reader's
+      picture in either output, 0 corpus cases). Orchestrator: npm test
+      2002, npm run check clean, verify --smoke 6/6, branches shared
+      94/94 Chrome and 94/94 WebKit, converter/ 1922 passed,
+      test_validate_content.py and test_translations.py 587 passed.)
 - [ ] Fixtures and docs for shared spans (item 9j).
 - [ ] Phase-closer (Phase 60): full suites; VERSION 1.15.0, the
       CHANGELOG dated, tag v1.15.0, `main` fast-forwarded, the wheel

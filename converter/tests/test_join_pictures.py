@@ -188,3 +188,226 @@ def test_a_nested_join_of_different_pictures_leaves_its_route_unknown(
     assert any("routes meeting here left different pictures" in note
                for note in notes_of(ledger, join))
     check_folder(tmp_path, out, manifest)
+
+
+# Item 9r2: no route-start picture repeats over a join of different
+# pictures. Each later route's first line, and a shared span's, is said
+# over the picture on screen at its menu (or where its routes reach it):
+# while that picture depends on the reader's route, the line is a `text`
+# item, which the player resolves on the reader's path.
+
+SECOND_MENU = ('    "Where now?"\n'
+               '    menu:\n'
+               '        "The park":\n'
+               '            show eve casual glad\n'
+               '            e "Park."\n'
+               '        "The shop":\n'
+               '            e "Shop."\n'
+               '    "Home."\n')
+
+
+def test_a_later_route_after_a_join_of_different_pictures_repeats_none(
+        tmp_path: Path) -> None:
+    """The coat menu's routes leave `eve casual calm` and `eve formal
+    calm`; the next menu's first route shows `eve casual glad`. Its
+    second route's first line is said over the coat route's picture,
+    so it is a line, not a repeat of the formal coat (before, every
+    reader saw that one there)."""
+    out, manifest, ledger = run(tmp_path, menu(
+        '            show eve casual calm\n'
+        '            e "Casual."\n',
+        '            show eve formal calm\n'
+        '            e "Formal."\n',
+        SECOND_MENU))
+    assert len(manifest["branches"]) == 2
+    shop = item_of(manifest, "Shop.")
+    assert shop["type"] == "text"
+    # The second menu's join: its routes left `eve casual glad` and
+    # either coat, so that picture is unknown too.
+    assert item_of(manifest, "Home.")["type"] == "text"
+    check_folder(tmp_path, out, manifest)
+
+
+def test_attributes_at_a_later_route_start_after_differing_join(
+        tmp_path: Path) -> None:
+    """The walk's picture at the second route's start is the coat
+    route's, unknown, not the first route's `eve casual glad`: `e glad`
+    there gives each coat's glad picture, so it is not applied. Before,
+    the repeat of the formal coat took it (`eve formal glad`)."""
+    out, manifest, ledger = run(tmp_path, menu(
+        '            show eve casual calm\n'
+        '            e "Casual."\n',
+        '            show eve formal calm\n'
+        '            e "Formal."\n',
+        SECOND_MENU.replace('e "Shop."', 'e glad "Shop."')))
+    shop = item_of(manifest, "Shop.")
+    assert shop["type"] == "text"
+    assert any("routes meeting here left different pictures" in note
+               for note in notes_of(ledger, shop))
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_later_route_after_a_join_of_one_picture_keeps_its_repeat(
+        tmp_path: Path) -> None:
+    """Guard: both coat routes end on `eve casual calm`, so that picture
+    is on screen at the next menu for every reader, and its second
+    route's first line repeats it after the first route's `eve casual
+    glad`, as before."""
+    out, manifest, ledger = run(tmp_path, menu(
+        '            show eve casual calm\n'
+        '            e "Casual."\n',
+        '            show eve formal calm\n'
+        '            e "Formal."\n'
+        '            show eve casual calm\n'
+        '            e "Casual after all."\n',
+        SECOND_MENU))
+    shop = item_of(manifest, "Shop.")
+    assert shop["type"] == "image"
+    assert asset_of(ledger, shop) == "c-calm"
+    assert any("repeats the visual on screen at the menu" in note
+               for note in notes_of(ledger, shop))
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_picture_shown_after_a_differing_join_is_repeated(
+        tmp_path: Path) -> None:
+    """Guard: a `show` between the join and the next menu makes the
+    picture known again, so the second route's first line repeats it."""
+    out, manifest, ledger = run(tmp_path, menu(
+        '            show eve casual calm\n'
+        '            e "Casual."\n',
+        '            show eve formal calm\n'
+        '            e "Formal."\n',
+        '    show eve formal glad\n' + SECOND_MENU))
+    shop = item_of(manifest, "Shop.")
+    assert shop["type"] == "image"
+    assert asset_of(ledger, shop) == "f-glad"
+    check_folder(tmp_path, out, manifest)
+
+
+def span_script(fight: str, run_: str) -> str:
+    """Fight and Run go on to the shared label `lose`; Talk shows
+    `eve formal glad` and goes on to the join."""
+    return (HEAD + 'label start:\n'
+            '    scene bg\n'
+            '    "What now?"\n'
+            '    menu:\n'
+            '        "Fight":\n'
+            f'{fight}'
+            '            jump lose\n'
+            '        "Run":\n'
+            f'{run_}'
+            '            jump lose\n'
+            '        "Talk":\n'
+            '            show eve formal glad\n'
+            '            e "Talk."\n'
+            '            jump after\n'
+            'label lose:\n'
+            '    "You lose."\n'
+            '    "It hurts."\n'
+            '    jump after\n'
+            'label after:\n'
+            '    "After."\n'
+            '    return\n')
+
+
+def test_a_span_led_into_from_different_pictures_repeats_none(
+        tmp_path: Path) -> None:
+    """Fight leaves `eve casual calm`, Run `eve formal calm`, before the
+    span both go on to: its first line is said over the reader's lead's
+    picture, so it is a line, not a repeat of Fight's (before, every
+    reader saw Fight's picture there)."""
+    out, manifest, ledger = run(tmp_path, span_script(
+        '            show eve casual calm\n'
+        '            e "Fight."\n',
+        '            show eve formal calm\n'
+        '            e "Run."\n'))
+    (decision,) = manifest["branches"]
+    (span,) = decision["shared"]
+    lose = item_of(manifest, "You lose.")
+    assert span["start"] == lose["id"]
+    assert lose["type"] == "text"
+    check_folder(tmp_path, out, manifest)
+
+
+def test_attributes_at_a_span_start_led_into_from_different_pictures(
+        tmp_path: Path) -> None:
+    """The walk's picture at the span's start is either lead's: `e glad`
+    there gives two pictures and is not applied. Before, the repeat of
+    Fight's picture took it (`eve casual glad`)."""
+    out, manifest, ledger = run(tmp_path, span_script(
+        '            show eve casual calm\n'
+        '            e "Fight."\n',
+        '            show eve formal calm\n'
+        '            e "Run."\n').replace('"You lose."', 'e glad "You lose."'))
+    lose = item_of(manifest, "You lose.")
+    assert lose["type"] == "text"
+    assert any("routes meeting here left different pictures" in note
+               for note in notes_of(ledger, lose))
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_span_led_into_from_one_picture_keeps_its_repeat(
+        tmp_path: Path) -> None:
+    """Guard: Fight and Run both leave `eve casual calm`, so the span's
+    first line repeats it after Talk's `eve formal glad`, as before."""
+    out, manifest, ledger = run(tmp_path, span_script(
+        '            show eve casual calm\n'
+        '            e "Fight."\n',
+        '            show eve casual calm\n'
+        '            e "Run."\n'))
+    lose = item_of(manifest, "You lose.")
+    assert lose["type"] == "image"
+    assert asset_of(ledger, lose) == "c-calm"
+    assert any("where the walk first read the shared span" in note
+               for note in notes_of(ledger, lose))
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_span_first_read_over_an_unknown_picture_repeats_none(
+        tmp_path: Path) -> None:
+    """The walk first reads the span `lose` in a nested route that
+    starts after the coat menu's join, with nothing shown: the picture
+    there is either coat's, so the span's first line is a line, not a
+    repeat of the formal coat (before, every reader saw it there). The
+    nested route names the span, so the outer decision's own routes
+    reaching it are one: the picture where the walk first read it
+    decides."""
+    out, manifest, ledger = run(tmp_path, HEAD + (
+        'label start:\n'
+        '    scene bg\n'
+        '    "Which coat?"\n'
+        '    menu:\n'
+        '        "The casual one":\n'
+        '            show eve casual calm\n'
+        '            e "Casual."\n'
+        '        "The formal one":\n'
+        '            show eve formal calm\n'
+        '            e "Formal."\n'
+        '    "Which way?"\n'
+        '    menu:\n'
+        '        "Indoors":\n'
+        '            "Which door?"\n'
+        '            menu:\n'
+        '                "Red":\n'
+        '                    jump lose\n'
+        '                "Blue":\n'
+        '                    show eve formal glad\n'
+        '                    e "Blue."\n'
+        '            "Doors done."\n'
+        '        "Outdoors":\n'
+        '            show eve casual glad\n'
+        '            e "Out."\n'
+        '            jump lose\n'
+        '    jump after\n'
+        'label lose:\n'
+        '    "You lose."\n'
+        '    jump after\n'
+        'label after:\n'
+        '    "After."\n'
+        '    return\n'))
+    spans = [s for b in manifest["branches"] for s in b.get("shared", [])]
+    lose = item_of(manifest, "You lose.")
+    assert [s["start"] for s in spans] == [lose["id"]]
+    assert lose["type"] == "text"
+    check_folder(tmp_path, out, manifest)

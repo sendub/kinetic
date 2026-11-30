@@ -328,3 +328,118 @@ describe("a manifest without decisions keeps the array order", () => {
     m.destroy();
   });
 });
+
+// A decision opening at a join whose routes left different pictures
+// (docs/plan.md Phase 60 item 9r2): the converter gives its later route's
+// first line no repeat of a picture, so the line is a `text` item that
+// shows the picture the reader's route through the earlier decision left.
+//
+// idx id     type   role
+//  0  intro  image
+//  1  d      image  decision D's `after`
+//  2  a-1    image  route A (continue)
+//  3  b-1    image  route B, D's continuing route
+//  4  join   text   D's continueAt, decision N's `after`
+//  5  p-1    image  N's route P (continue)
+//  6  q-1    text   N's route Q, N's continuing route
+//  7  fin    text   N's continueAt
+//  8  last   image
+const LATER: readonly [string, "image" | "text"][] = [
+  ["intro", "image"],
+  ["d", "image"],
+  ["a-1", "image"],
+  ["b-1", "image"],
+  ["join", "text"],
+  ["p-1", "image"],
+  ["q-1", "text"],
+  ["fin", "text"],
+  ["last", "image"],
+];
+const LATER_ITEMS: readonly Item[] = LATER.map(([id, type]) =>
+  type === "text"
+    ? { id, type, text: `${id} line` }
+    : { id, type, file: `${id}.jpg` },
+);
+const LATER_BRANCHES: readonly Branch[] = [
+  {
+    id: "D",
+    after: "d",
+    prompt: "Which coat?",
+    routes: [
+      { id: "a", label: "A", start: "a-1", end: "a-1", result: "continue" },
+      { id: "b", label: "B", start: "b-1", end: "b-1" },
+    ],
+    continuingRoute: "b",
+    continueAt: "join",
+  },
+  {
+    id: "N",
+    after: "join",
+    prompt: "Where now?",
+    routes: [
+      { id: "p", label: "P", start: "p-1", end: "p-1", result: "continue" },
+      { id: "q", label: "Q", start: "q-1", end: "q-1" },
+    ],
+    continuingRoute: "q",
+    continueAt: "fin",
+  },
+];
+
+describe("a later route's first line after a join of different pictures", () => {
+  const laterAt = (id: string): number =>
+    LATER.findIndex(([name]) => name === id);
+  const later = (resumeContext?: MachineContext) =>
+    createMachine({
+      items: LATER_ITEMS,
+      branches: LATER_BRANCHES,
+      settings: OFF,
+      resumeContext,
+      autoAdvance: false,
+    });
+  const shownLater = (m: ReturnType<typeof later>): string =>
+    LATER_ITEMS[m.visualIndex()].id;
+  function readLater(
+    m: ReturnType<typeof later>,
+    id: string,
+    picks: Record<string, number>,
+  ): void {
+    for (let guard = 0; m.getState().cursor !== laterAt(id); guard += 1) {
+      if (guard > 50) throw new Error(`never reached ${id}`);
+      const choice = m.getState().choice;
+      if (choice !== undefined) m.choose(picks[choice.decisionId]);
+      else m.advance();
+    }
+  }
+
+  it("array order would show the first route's picture there", () => {
+    expect(LATER_ITEMS[visualIndexFor(LATER_ITEMS, laterAt("q-1"))].id).toBe(
+      "p-1",
+    );
+  });
+
+  it("shows the picture the reader's route through the earlier decision left", () => {
+    for (const [pick, picture] of [
+      [0, "a-1"],
+      [1, "b-1"],
+    ] as const) {
+      const m = later();
+      readLater(m, "q-1", { D: pick, N: 1 });
+      expect(shownLater(m)).toBe(picture);
+      m.advance();
+      expect(m.getState().cursor).toBe(laterAt("fin"));
+      expect(shownLater(m)).toBe(picture);
+      m.destroy();
+    }
+  });
+
+  it("a reload there with the saved picks shows the same picture", () => {
+    const m = later();
+    readLater(m, "q-1", { D: 0, N: 1 });
+    const saved = m.exportContext();
+    m.destroy();
+    const again = later(saved);
+    expect(again.getState().cursor).toBe(laterAt("q-1"));
+    expect(shownLater(again)).toBe("a-1");
+    again.destroy();
+  });
+});
