@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { measureTargetSound, syntheticSoundStory } from "./soundbench";
+import {
+  measureTargetSound,
+  syntheticLineStory,
+  syntheticSoundStory,
+} from "./soundbench";
 
 // The target sound's speed bound (docs/plan.md Phase 47, item 4;
 // docs/perf.md "Target sound"): under 1 ms per arrival at p95 on a story of
@@ -23,6 +27,21 @@ describe("target sound speed", () => {
     expect(timings.reading.p95).toBeLessThan(1);
     expect(timings.jumps.p95).toBeLessThan(1);
     // Every arrival here follows a new last pick, so most walk cold.
+    expect(timings.repickJumps.p95).toBeLessThan(5);
+  }, 60_000);
+
+  it("resolves the picture under each line in under 1 ms (p95) on a 160,000-item story", () => {
+    // docs/plan.md Phase 60 item 9r: `visualIndex()` walks the same path.
+    const story = syntheticLineStory();
+    expect(story.items).toHaveLength(160_000);
+    const lines = story.items.filter((item) => item.type === "text");
+    expect(lines.length).toBeGreaterThan(155_000);
+    const timings = measureTargetSound(story, 2_000, 46, (m) =>
+      m.visualIndex(),
+    );
+    expect(timings.reading.arrivals).toBeGreaterThanOrEqual(159_999);
+    expect(timings.reading.p95).toBeLessThan(1);
+    expect(timings.jumps.p95).toBeLessThan(1);
     expect(timings.repickJumps.p95).toBeLessThan(5);
   }, 60_000);
 });

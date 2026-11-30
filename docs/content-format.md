@@ -313,8 +313,22 @@ Example:
 
 A `text` item adds dialogue over a visual already on screen, so several
 lines can advance over one continuous looping video or animation. It
-shows the visual of the nearest earlier item that bears media: an image
-file, an animation, or a video. That visual keeps playing while the
+shows the visual of the latest item that bears media (an image file, an
+animation, or a video) on the reader's path to it in story order, the
+path the wheel walks back (Branches, the timeline note): through the
+route last picked at each decision, and with none known (a bookmark or
+a jump into content past a decision never picked there, a load into the
+middle) the wheel's own choice, the longest route holding seen content.
+Without decisions that is the nearest earlier media item in the array.
+So the line at a decision's `continueAt` shows the picture the reader's
+route left on screen, a shared span's lines the picture the route that
+led into it left, a route's first line its decision's `after` item's
+picture, and a nested join the picture of the nested route taken.
+Rewind, bookmarks and their thumbnails, the branch map's cards and a
+reload resolve the same path, so a line shows what it showed when read.
+A player older than 1.15.0 shows the nearest earlier media item in the
+array everywhere, the last route's picture at a join; the format is the
+same either way. That visual keeps playing while the
 current item is `text` or the next item is `text`: a video loops, an
 animation keeps looping, and an advance within such a chain is never
 gated on media end. An animation or a video with `holdLastFrame` is the
@@ -807,8 +821,12 @@ docs/plan.md Phase 13):
   routes` does there); an ending route's end stops the walk. Walking
   back from a `continueAt` follows the decision's last-picked route when
   that route joins there and holds anything read, to its last read item
-  even when its end is not seen (docs/plan.md Phase 39), else takes the
-  continuing route's end, else another joining route end that was read.
+  even when its end is not seen (docs/plan.md Phase 39); else, with no
+  pick known there, the route the walk forward takes (the longest route
+  holding seen content, or at a following decision the route matching
+  the pick it follows) when its end was read (Phase 60 item 9r: before,
+  the continuing route's); else the continuing route's end, else another
+  joining route end that was read.
   A pure choice (no continuing route)
   closes past its menu region once every route has played, so each of
   its routes, whatever its `result`, leads back to its choice screen and
@@ -1080,7 +1098,10 @@ content:
   does not wait for ends that cannot come; a play cut short by a menu
   opening is not a refusal.
 - A media item followed by `text` items, and the `text` items after
-  it, form a chain. The chain advances on text hold times alone. Loop
+  it, form a chain; the `text` items that show its visual on the
+  reader's path (Text items) are its lines, so a join's lines belong to
+  the chain of the picture the reader's route left. The chain advances
+  on text hold times alone. Loop
   completion and pass ends gate nothing while it lasts, and
   the chain's visual plays throughout it, looping in place.
 - A video's `minPlaySeconds` is a floor on leaving its chain. When

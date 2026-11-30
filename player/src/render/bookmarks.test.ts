@@ -6,7 +6,9 @@
 
 import { describe, expect, it } from "vitest";
 
-import type { Item } from "../machine/types";
+import { createMachine, visualIndexFor } from "../machine/machine";
+import type { Branch, Item } from "../machine/types";
+import { DEFAULT_SETTINGS } from "../machine/types";
 import type { Bookmark, BookmarkSummary, SavedContext } from "../storage/types";
 import {
   bookmarkItemIndex,
@@ -317,6 +319,7 @@ describe("cardPictures (a card's picture: capture, else the still shrunk)", () =
       doc,
       items,
       itemIndex: (r) => items.findIndex((item) => item.id === r.itemId),
+      visualIndex: (index) => visualIndexFor(items, index),
       readCapture: (r) => {
         reads.push(r.id);
         return readCapture(r);
@@ -386,5 +389,82 @@ describe("cardPictures (a card's picture: capture, else the still shrunk)", () =
   it("has nothing to show for an item no longer in the manifest", async () => {
     const { of } = setup();
     expect(await of(row("bk-1", "gone"))).toBeNull();
+  });
+});
+
+describe("a capture-less card at a join shows the reader's route's picture (docs/plan.md Phase 60 item 9r)", () => {
+  // d's routes A (continue) and B (continuing) end on different pictures;
+  // the join's line is a `text` item, so array order shows B's.
+  const story: readonly Item[] = [
+    { id: "d", type: "image", file: "d.jpg" },
+    { id: "a-1", type: "image", file: "a-1.jpg" },
+    { id: "a-2", type: "text", text: "Along the wall." },
+    { id: "b-1", type: "image", file: "b-1.jpg" },
+    { id: "join", type: "text", text: "Both ways meet here." },
+    { id: "end", type: "image", file: "end.jpg" },
+  ];
+  const branches: readonly Branch[] = [
+    {
+      id: "D",
+      after: "d",
+      prompt: "Which way?",
+      routes: [
+        { id: "a", label: "A", start: "a-1", end: "a-2", result: "continue" },
+        { id: "b", label: "B", start: "b-1", end: "b-1" },
+      ],
+      continuingRoute: "b",
+      continueAt: "join",
+    },
+  ];
+  const JOIN = 4;
+
+  it("the card's still is the picture a restore shows, not array order's", () => {
+    const m = createMachine({
+      items: story,
+      branches,
+      settings: { ...DEFAULT_SETTINGS, playAllRoutes: false },
+      autoAdvance: false,
+    });
+    m.advance(); // fires D
+    m.choose(0); // a-1
+    m.advance(); // a-2
+    m.advance(); // join
+    expect(m.getState().cursor).toBe(JOIN);
+    const taken = m.exportContext();
+    const card = bookmark({ itemId: "join" });
+    expect(entryThumbSrc(card, story)).toBe("b-1.jpg"); // array order
+    expect(entryThumbSrc(card, story, JOIN, m.visualIndexAt)).toBe("a-1.jpg");
+    // Read on and jump away, then restore the bookmark: the same picture.
+    m.advance();
+    m.goTo(0);
+    m.importContext(mergeProgress(taken, m.exportContext()));
+    expect(m.getState().cursor).toBe(JOIN);
+    expect(story[m.visualIndex()].id).toBe("a-1");
+    m.destroy();
+  });
+
+  it("cardPictures asks the visual it is given", async () => {
+    const asked: number[] = [];
+    const picture = cardPictures({
+      doc: {
+        createElement: () => ({ setAttribute: () => {} }),
+      } as unknown as Document,
+      items: story,
+      itemIndex: () => JOIN,
+      visualIndex: (index) => {
+        asked.push(index);
+        return 1;
+      },
+      readCapture: () => Promise.resolve(null),
+      shrink: () => Promise.resolve(null),
+    });
+    await picture({
+      key: 1,
+      id: "bk-1",
+      timestampMs: 0,
+      itemId: "join",
+      hasThumb: false,
+    });
+    expect(asked).toEqual([JOIN]);
   });
 });

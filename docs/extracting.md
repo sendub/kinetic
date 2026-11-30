@@ -452,8 +452,10 @@ game whose story order differs from its file order read out of order.
   are its choice lines, all `"continue"` (item 9o); its note says `a
   stat choice`. A route may
   hold any item (Phase 60 item 8b): pictures, ATL animations, videos
-  and lines. A `text` item shows the nearest earlier media item in the
-  item array, so when a route after the first starts with a line said
+  and lines. A player before 1.15.0 shows a `text` item over the
+  nearest earlier media item in the item array (a newer one follows the
+  reader's path back: docs/content-format.md, "Text items"), so when a
+  route after the first starts with a line said
   over the visual on screen at the menu and an earlier route showed
   another, that line's item repeats the menu's visual: the same
   picture, the animation played again, the video from its start (with
@@ -478,8 +480,26 @@ game whose story order differs from its file order read out of order.
   ends, a lead line included) is said over the picture without them,
   as Ren'Py shows it, while the next route starts from the menu's
   picture, as every route does (item 9o3h: before, the line after the
-  join kept the temporary picture). The
-  ledger's
+  join kept the temporary picture). That picture waits for the join's
+  line even when another route reaching the join left a different one,
+  as the withdrawn decision's routes read in a row need it.
+  The picture on screen at a join is the one every route reaching it
+  left (its own last picture, or its shared span's), or unknown where
+  they differ (Phase 60 item 9r: before, the last route's), as the
+  player shows each reader the picture their own route left. A say
+  statement's image attributes there change the picture only when they
+  give every one of those pictures the same one (`e happy` after one
+  route left `eve casual calm` and another `eve casual sad` is `eve
+  casual happy`), else the line stays a line over each reader's
+  picture, its ledger note saying `image attributes ... ignored: the
+  routes meeting here left different pictures on screen, which the
+  attributes would change differently`; a `show` naming no image keeps
+  the shown attributes only when they choose the same image for every
+  one; a picture named with a changing value is shown again only over a
+  known picture; and the visual that resolved nowhere, whose lines are
+  kept over the last one (Finding a script's files, below), is the
+  routes' common one, else none. A menu kept linear reads its routes in
+  a row and keeps the last route's picture. The ledger's
   `branchDetection` note for a decision gives each route's result and
   how the walk proved it (`reaches the join at game/script.rpy:58`,
   `jumps back to the menu`, `jumps back to the menu through its

@@ -115,6 +115,26 @@ export function syntheticSoundStory(
   return story;
 }
 
+/**
+ * Docs/plan.md Phase 60 item 9r's story for the picture under a line: the
+ * shape of `syntheticSoundStory` with no audio, every item a `text` item
+ * but the first and every `pictureEvery`-th, so most lines, a route's first
+ * line and a join included, resolve their picture back along the path.
+ */
+export function syntheticLineStory(
+  items = 160_000,
+  decisions = 400,
+  pictureEvery = 64,
+): Story {
+  const story = syntheticSoundStory(items, decisions, 0);
+  story.items = story.items.map((item, index) =>
+    index === 0 || index % pictureEvery === 0
+      ? item
+      : { id: item.id, type: "text", text: `Line ${index}.` },
+  );
+  return story;
+}
+
 /** Timings of one series, in milliseconds. */
 export interface Series {
   arrivals: number;
@@ -148,11 +168,19 @@ function storyMachine(story: Story): Machine {
   });
 }
 
-/** The time `targetSound()` takes when the arrival `before` has passed. */
-function timeArrival(m: Machine, before: number, samples: number[]): void {
+/** What a series times after each arrival. */
+type Probe = (m: Machine) => unknown;
+
+/** The time `probe` takes when the arrival `before` has passed. */
+function timeArrival(
+  m: Machine,
+  before: number,
+  samples: number[],
+  probe: Probe,
+): void {
   if (m.arrival().number === before) return;
   const started = performance.now();
-  m.targetSound();
+  probe(m);
   samples.push(performance.now() - started);
 }
 
@@ -182,15 +210,19 @@ export interface SoundTimings {
   repickJumps: Series;
 }
 
-/** Reads `story` through, then jumps about it, timing every arrival. */
+/**
+ * Reads `story` through, then jumps about it, timing `probe` (by default
+ * `targetSound()`) after every arrival.
+ */
 export function measureTargetSound(
   story: Story,
   jumps = 10_000,
   seed = 46,
+  probe: Probe = (m) => m.targetSound(),
 ): SoundTimings {
   const m = storyMachine(story);
   const started = performance.now();
-  m.targetSound();
+  probe(m);
   const firstMs = performance.now() - started;
 
   const reading: number[] = [];
@@ -199,7 +231,7 @@ export function measureTargetSound(
     m.advance();
     if (m.arrival().number === before) idle += 1;
     else idle = 0;
-    timeArrival(m, before, reading);
+    timeArrival(m, before, reading, probe);
   }
 
   const next = random(seed);
@@ -208,7 +240,7 @@ export function measureTargetSound(
   for (let j = 0; j < jumps; j += 1) {
     const before = m.arrival().number;
     m.goTo(Math.floor(next() * count));
-    timeArrival(m, before, jumped);
+    timeArrival(m, before, jumped, probe);
   }
 
   const repicked: number[] = [];
@@ -218,10 +250,10 @@ export function measureTargetSound(
     let before = m.arrival().number;
     m.showChoice(decision);
     m.choose(Math.floor(next() * routes), "map");
-    timeArrival(m, before, repicked);
+    timeArrival(m, before, repicked, probe);
     before = m.arrival().number;
     m.goTo(Math.floor(next() * count));
-    timeArrival(m, before, repicked);
+    timeArrival(m, before, repicked, probe);
   }
   return {
     firstMs,

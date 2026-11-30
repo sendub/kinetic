@@ -8463,7 +8463,66 @@ truthful: an unchecked box means nothing was accepted.
       menu (3 lines) -> item 9r; a label parameter (3 lines) left.
       Orchestrator: converter/ 1908 passed, test_validate_content.py
       and test_translations.py 587 passed.)
-- [ ] The picture at a join follows the reader's path (item 9r).
+- [x] The picture at a join follows the reader's path (item 9r).
+      (Player: `visualIndexFor` resolved a text item's picture in array
+      order everywhere (`Machine.visualIndex`, segment view,
+      skip-plays-video, the chain-exit floor, the target sound's
+      `videoSound`, segment stage, card stills). New
+      `machine/pathback.ts` holds the sound's run tables and memo made
+      generic over N tests, a walk stopping at the first run answering
+      them all; `createSoundResolver` is a two-test wrapper with the
+      same results. `visualAt(index)`: a media item is its own; with no
+      decisions array order and nothing built; else a one-test lookup
+      over the sound's `linearBack`/`itemBefore` path, array order when
+      the path holds no media item; its memo cleared where the sound's
+      is. Every caller, the new `Machine.visualIndexAt` and
+      `cardPictures` (a required `visualIndex` option, `main.ts`
+      passing `machine.visualIndexAt`) go through it, so reload,
+      bookmarks and rewind need no code of their own. Converter:
+      timeline.py records what each route or span leaves on screen
+      (`screen_ended`) and `join_screen` compares them by
+      `picture_key`; different pictures make the join's picture unknown
+      until one is shown, `stale` the common value or none; say
+      attributes and an exact-image-less `show` apply only when every
+      route gives one image (ledger note "the routes meeting here left
+      different pictures on screen"); menus kept linear keep the last
+      route's picture. Choices: walking back from a join with no pick
+      known now prefers `pickFor`'s route (the longest seen, as forward
+      does) over the continuing route, so sound, picture and both
+      directions follow one rule; attributes are evaluated against each
+      route rather than always dropped at a differing join; a restore
+      picture left by temporary attributes on the last route still
+      waits for the join's line (a decision the asset pass may withdraw
+      reads in a row and needs it). Tests: joinvisual.test.ts 14 (11
+      fail with the old rule swapped in; the 3 passing are the
+      array-order fact, the continuing route and no decisions),
+      bookmarks.test.ts 2, branches scenario part `joinPictureSession`
+      ("after route a" FAILs on a 7945f09 build), test_join_pictures.py
+      6 (rechecked by the orchestrator in an archive of HEAD, the
+      copy's modules imported: the 3 differing cases fail, the 3 guards
+      pass). Perf: picture resolution p95 0.0001-0.001 ms per arrival
+      on the 160,000-item bench, 12-20 ms table build on the first line;
+      `npm run perf` before/after ranges overlap, all within 41 ms
+      (orchestrator: demo p95 36.2 ms at load 15). Recount, 75 of 79
+      entries: lines 1,483,874, decisions 38,811 and route results
+      unchanged; never shown 0, rule problems 0; 11,726 of 37,889
+      decisions with a join have routes ending on different pictures;
+      1 item changed (a join line whose attributes now resolve on every
+      route became an image item, its id and that decision's
+      `continueAt` renamed); attributes left unapplied at a join 0.
+      Leads: 1,829 route-start picture repeats after a differing join
+      and 37 shared-span first lines that repeat the first lead's
+      picture fix every reader to one route's picture -> item 9r2 (the
+      older-player trade-off the subagent raised does not arise: a
+      folder's player comes with its converter); join attributes on a
+      decision the asset pass later withdraws (0 corpus cases) ->
+      docs/future.md. Orchestrator: npm test 1999, npm run check clean,
+      verify --smoke 6/6, branches bookmarkmap shared navigation media
+      184/184 Chrome and 184/184 WebKit, converter/ 1914 passed,
+      test_validate_content.py and test_translations.py 587 passed; two
+      wait loops of the subagent's that matched themselves in `pgrep`
+      stopped.)
+- [ ] No route-start picture repeats over a join of different pictures (item 9r2).
 - [ ] Fixtures and docs for shared spans (item 9j).
 - [ ] Phase-closer (Phase 60): full suites; VERSION 1.15.0, the
       CHANGELOG dated, tag v1.15.0, `main` fast-forwarded, the wheel

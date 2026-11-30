@@ -570,6 +570,50 @@ are garbage collection or the loaded machine, not the walk. The first call
 costs less than building the machine for this story (26-45 ms), once per
 load, and a manifest whose items carry no audio never makes the tables.
 
+## The picture under a line (Phase 60 item 9r)
+
+`Machine.visualIndex()` resolves a `text` item's picture back along the
+same path as the target sound (docs/content-format.md, "Text items"),
+with the same tables: machine/pathback.ts, which machine/sound.ts now
+uses too. A walk stops at the first run that holds a media item, so a
+line resolves within a run or two, where the ambience above walks to
+the story's start. A manifest without decisions keeps the array order
+and builds nothing. `src/machine/soundperf.test.ts` checks the same 1 ms
+p95 bound on `syntheticLineStory`: the sound story's shape with no
+audio, every item a `text` item but the first and every 64th (157,500
+lines).
+
+| series (2026-11-30) | arrivals | p50 ms | p95 ms | max ms |
+| --- | --- | --- | --- | --- |
+| reading | 159,999 | 0.0000 | 0.0001 | 12.5-20.0 |
+| jumps | 10,000 | 0.0001 | 0.0009-0.0011 | 0.01-0.02 |
+| re-pick jumps | 20,000 | 0.0002-0.0004 | 0.0008-0.0009 | 0.04-0.19 |
+
+Three runs on the Apple M2 at load average 6-7 from other work. The
+reading maximum is the first line's, which builds the tables (the sound
+story's first call). In the same runs the target sound on its own
+story, through the shared tables, took p95 0.0003-0.0005 ms reading,
+0.0007-0.0011 ms jumping and 0.089-0.095 ms on re-pick jumps.
+
+Navigation (`npm run perf`), the build before the item against the
+build with it, four runs each, alternating, on the same machine at load
+average 4-24 from other work. The line story is `syntheticLineStory`
+written as the sound story's folder is (perf:sound `--folder`, then
+every audio field dropped and the lines made `text` items):
+
+| folder (2026-11-30) | build | n | p95 ms |
+| --- | --- | --- | --- |
+| fixtures/demo | before | 16 | 31.5-36.5 |
+| fixtures/demo | after | 16 | 33.9-35.4 |
+| line story, `--start i158793` | before | 7 | 29.2-32.1 |
+| line story, `--start i158793` | after | 6 | 29.6-34.6 |
+| line story, from item 0 | before | 4 | 8.4-15.1 |
+| line story, from item 0 | after | 4 | 9.6-16.1 |
+
+The ranges overlap, every p95 under 41 ms. Deep in the line story one
+navigation fewer changes the picture: a join's line now shows the
+picture its route left, where the array's order changed it.
+
 ## Navigation with sound (Phase 47)
 
 docs/plan.md Phase 47 item 10: navigation p95 with sound playing, measured

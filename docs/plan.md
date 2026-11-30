@@ -5498,6 +5498,18 @@ The orchestrator's choices, within those decisions:
     not the last route's (item 9n's lead). Tests: the visual resolution
     at joins after routes ending on different pictures, a span, a nested join, a reload and a
     bookmark; a scenario part.
+9r2. No route-start picture repeats over a join of different pictures
+    (item 9r's leads). Where a menu opens after a join whose routes
+    left different pictures, the converter gives each later route a
+    first-line image item repeating the picture `on_screen` holds, the
+    previous decision's last route's (1,829 in the corpus), and a shared
+    span's first line repeats the picture where the walk first read it
+    (37), so every reader sees one route's picture there. While the
+    picture is unknown these repeats are dropped and the line resolves
+    on the reader's path; item 9q3's three hub-menu route starts are
+    among them. Tests: a synthetic script for each, failing at HEAD; a
+    corpus recount as item 9r's, no line lost and no route result
+    changed.
 9j. Fixtures and docs for shared spans. `fixtures/renpy_demo` gains a
     failure scene reached from a choice and a nested choice;
     package-proof's counts; CREATE.md, docs/extracting.md,
@@ -5507,7 +5519,7 @@ The orchestrator's choices, within those decisions:
     v1.15.0, `main` fast-forwarded, the wheel attached to the GitHub
     release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 2b -> 3 -> 4 -> 4b -> 5 -> 6 -> 6c -> 6b -> 7 -> 8 -> 8b -> 8c -> 9 -> 9b -> 9c -> 9d -> 9e -> 9f -> 9g -> 9h -> 9i -> 9i2 -> 9k -> 9l -> 9m -> 9m2 -> 9n -> 9n2 -> 9n3 -> 9n4 -> 9n4b -> 9n5 -> 9n6 -> 9o -> 9o2 -> 9o2b -> 9o2c -> 9o2d -> 9o2e -> 9o2f -> 9o2g -> 9o2h -> 9o2i -> 9o2j -> 9o2k -> 9o2l -> 9o2m -> 9o3 -> 9o3b -> 9o3c -> 9o3d -> 9o3e -> 9o3f -> 9o3g -> 9o3h -> 9o3i -> 9o4 -> 9o4b -> 9o4c -> 9o4d -> 9p -> 9p2 -> 9p3 -> 9q -> 9q2 -> 9q3 -> 9r -> 9j -> 10, serial.
+Sequencing: 1 -> 2 -> 2b -> 3 -> 4 -> 4b -> 5 -> 6 -> 6c -> 6b -> 7 -> 8 -> 8b -> 8c -> 9 -> 9b -> 9c -> 9d -> 9e -> 9f -> 9g -> 9h -> 9i -> 9i2 -> 9k -> 9l -> 9m -> 9m2 -> 9n -> 9n2 -> 9n3 -> 9n4 -> 9n4b -> 9n5 -> 9n6 -> 9o -> 9o2 -> 9o2b -> 9o2c -> 9o2d -> 9o2e -> 9o2f -> 9o2g -> 9o2h -> 9o2i -> 9o2j -> 9o2k -> 9o2l -> 9o2m -> 9o3 -> 9o3b -> 9o3c -> 9o3d -> 9o3e -> 9o3f -> 9o3g -> 9o3h -> 9o3i -> 9o4 -> 9o4b -> 9o4c -> 9o4d -> 9p -> 9p2 -> 9p3 -> 9q -> 9q2 -> 9q3 -> 9r -> 9r2 -> 9j -> 10, serial.
 Item 6 needs items 4 (the fork layout) and 5 (`follows`); item 8 needs
 item 7. Items 1, 2 and 3 stand alone.
 

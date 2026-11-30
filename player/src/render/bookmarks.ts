@@ -144,20 +144,22 @@ export function formatTimestamp(ms: number): string {
  * What a bookmark's thumbnail shows. The `b` capture when there is one
  * (`thumbDataUrl`); otherwise the still of the content that was visible at
  * that index — image file, animation `frames[0]`, video poster, and for a
- * `text` item the nearest earlier media item's (the last frame of one that
- * holds it, `holdLastFrame`), the same visual rule as
- * `machine.visualIndex()`. Null when nothing resolvable exists (an item
- * no longer in the manifest).
+ * `text` item the still of the media item `visualOf` names for it (the
+ * last frame of one that holds it, `holdLastFrame`). The player passes
+ * `machine.visualIndexAt`, the reader's path, so the card shows what a
+ * restore shows; the default is the array order. Null when nothing
+ * resolvable exists (an item no longer in the manifest).
  */
 export function entryThumbSrc(
   bookmark: { readonly itemId: string; readonly thumbDataUrl?: string | null },
   items: readonly Item[],
   index: number = bookmarkItemIndex(bookmark, items),
+  visualOf: (index: number) => number = (at) => visualIndexFor(items, at),
 ): string | null {
   const dataUrl = bookmark.thumbDataUrl;
   if (typeof dataUrl === "string" && dataUrl !== "") return dataUrl;
   if (index < 0) return null;
-  const visual = visualIndexFor(items, index);
+  const visual = visualOf(index);
   const item: Item | undefined = items[visual];
   if (item === undefined) return null;
   if (item.type === "image") return item.file;
@@ -236,6 +238,7 @@ export function cardPictures({
   doc,
   items,
   itemIndex,
+  visualIndex,
   readCapture,
   shrink = (src) => shrinkStill(doc, src),
 }: {
@@ -243,6 +246,11 @@ export function cardPictures({
   items: readonly Item[];
   /** Where the bookmark's item sits in `items`; -1 when it is gone. */
   itemIndex(row: BookmarkSummary): number;
+  /**
+   * The item whose visual item `index` shows (`machine.visualIndexAt`),
+   * asked when the card's picture is made.
+   */
+  visualIndex(index: number): number;
   /** The capture's data URL, read from storage (null: none). */
   readCapture(row: BookmarkSummary): Promise<string | null>;
   shrink?: (src: string) => Promise<StillPicture | null>;
@@ -263,6 +271,7 @@ export function cardPictures({
       { itemId: row.itemId, thumbDataUrl: capture },
       items,
       itemIndex(row),
+      visualIndex,
     );
     if (src === null) return null;
     if (src.startsWith("data:")) {

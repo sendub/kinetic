@@ -516,6 +516,18 @@ class TimelineResult:
         return slug[:ID_MAX - len(place)] + place
 
 
+def picture_key(pend: "_Pending | None") -> tuple[Any, ...] | None:
+    """What a visual shows, to tell whether two routes left the same
+    picture on screen (docs/plan.md Phase 60 item 9r): its kind, image
+    name, file, colour or frames, and whether it is a held video's last
+    frame. None for no visual."""
+    if pend is None:
+        return None
+    return (pend.kind, pend.name, pend.asset_rel, pend.generated,
+            tuple(frame[0] or frame[3] for frame in pend.frames),
+            id(pend.held_video) if pend.held_video is not None else None)
+
+
 class _Pending:
     """The current visual, before lines attach to it."""
 
@@ -815,8 +827,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # continues the lead-in's) and before the first line.
     last_line: ItemRecord | None = None
     # The visual of the last media item emitted: the one a `text` item
-    # emitted now would show (array order).
+    # emitted now would show in array order (an older player's rule).
     on_screen: _Pending | None = None
+    # At a decision's join whose routes left different pictures on screen
+    # (docs/plan.md Phase 60 item 9r), the pending and emitted visuals
+    # there and the pictures the routes left: while both visuals are
+    # still those, the picture on screen depends on the reader's route
+    # and is unknown here (``picture_now``).
+    unknown_at: tuple[_Pending | None, _Pending | None,
+                      list[_Pending]] | None = None
     # Each shared span's key -> the visual and ambience where the walk
     # first read it (its `shared-mark`), restored at its `shared-open`.
     span_marks: dict[str, dict[str, Any]] = {}
@@ -1269,6 +1288,104 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return pending
         return None
 
+    def picture_known() -> bool:
+        """Whether the walk knows the picture on screen: not at a join
+        whose routes left different ones, with no picture since (item
+        9r)."""
+        nonlocal unknown_at
+        if unknown_at is None:
+            return True
+        if unknown_at[0] is pending and unknown_at[1] is on_screen:
+            return False
+        unknown_at = None
+        return True
+
+    def picture_now() -> _Pending | None:
+        """The picture on screen for a `show`'s image attributes (item
+        9n2) and a name's changing values (item 9q3): the pending visual,
+        else the last emitted; None when there is none or it is unknown
+        (``picture_known``)."""
+        if not picture_known():
+            return None
+        return pending if pending is not None else on_screen
+
+    def pictures_now() -> list[_Pending]:
+        """The pictures that may be on screen: the one there, or at a join
+        whose routes left different ones, each of those (item 9r)."""
+        if not picture_known():
+            return list(unknown_at[2])
+        current = pending if pending is not None else on_screen
+        return [] if current is None else [current]
+
+    def route_end_screen() -> tuple[list[_Pending | None], Any]:
+        """What a route (or a shared span) leaves on screen as it ends
+        here, for the join it reaches (item 9r): the pictures that may be
+        on screen (one, or after a join of its own whose routes left
+        different ones, each of those) and the unresolved visual its
+        lines are kept under (``stale``). The picture a line's temporary
+        attributes go back to is the one Ren'Py shows; a visual no line
+        took that is dropped leaves the one before it."""
+        kept = restore_waiting()
+        if kept is not None:
+            return [kept], stale
+        if not picture_known():
+            return list(unknown_at[2]), stale
+        shown = pending
+        if shown is None or (not shown.consumed and shown.drops_bare):
+            shown = on_screen
+        return [shown], stale
+
+    def screen_ended(ms: dict[str, Any]) -> None:
+        """Record what the route or shared span ending at this boundary
+        of menu region ``ms`` leaves on screen (route_end_screen)."""
+        if ms.get("spans"):
+            ms["span_screens"][ms["spans"][-1][0]] = route_end_screen()
+        elif ms["starts"]:
+            ms["route_screens"][len(ms["starts"]) - 1] = route_end_screen()
+
+    def join_screen(ms: dict[str, Any],
+                    outcome: dict[str, Any] | None) -> None:
+        """At a decision's join (its `menu-close`), the picture on screen
+        is the one every route reaching the join left, or unknown where
+        they differ (item 9r: before, the last route's), as the player
+        shows each reader the picture their route left
+        (docs/content-format.md, "Text items"). A picture the last route's
+        temporary attributes go back to still waits for the join's line.
+        The unresolved visual lines are kept under is the routes' common
+        one, else none. A menu kept linear reads its routes in a row and
+        keeps the last route's."""
+        nonlocal stale, unknown_at
+        cand = ms.get("cand")
+        if cand is None or outcome is None:
+            return
+        results = outcome.get("results") or []
+        then = outcome.get("then") or {}
+        spans = {span["key"]: span for span in cand.get("shared", [])}
+        # The routes reaching the join on their own, and its spans that
+        # do (a route going on into a span reaches the join through it).
+        ends = [ms["route_screens"].get(k) for k in cand["kept"]
+                if k < len(results) and results[k] == "continue"
+                and then.get(k) is None]
+        ends += [ms["span_screens"].get(key) for key, span in spans.items()
+                 if span["result"] == "continue"]
+        ends = [end for end in ends if end is not None]
+        if len(ends) < 2:
+            return
+        if len({end[1] for end in ends}) > 1:
+            stale = None
+        shown: dict[Any, _Pending] = {}
+        for pictures, _stale in ends:
+            for picture in pictures:
+                if picture is not None:
+                    shown.setdefault(picture_key(picture), picture)
+        if len(shown) < 2 or restore_waiting() is not None:
+            # A picture the last route's temporary attributes go back to
+            # still waits for the join's line, as before: it is the one a
+            # withdrawn decision's routes read in a row leave, and an
+            # older player shows the last route's anyway.
+            return
+        unknown_at = (pending, on_screen, list(shown.values()))
+
     def flush_keeping_restore() -> None:
         """flush_bare at a join or the end of a join's path, the picture
         a line's temporary attributes go back to kept for the next item:
@@ -1385,15 +1502,21 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         choice of a say statement's attributes (``attribute_name``: the
         given ones, `-x` removing, the shown ones kept); for a `scene`,
         which clears the layer, the choice with none kept. ``name``
-        itself when nothing else answers."""
+        itself when nothing else answers. At a join whose routes left
+        different pictures (item 9r), the choice they all give, else the
+        choice with none kept."""
         parts = name.split()
         if not parts:
             return name
-        current = pending if pending is not None else on_screen
-        shown = ((current.name or "").split()
-                 if current is not None and not scene else [])
-        return attribute_name(parts[0], shown[1:] if shown[:1] == parts[:1]
-                              else [], tuple(parts[1:]))
+        chosen = set()
+        for current in ([] if scene else pictures_now()):
+            shown = (current.name or "").split()
+            chosen.add(attribute_name(
+                parts[0], shown[1:] if shown[:1] == parts[:1] else [],
+                tuple(parts[1:])))
+        if len(chosen) == 1:
+            return chosen.pop()
+        return attribute_name(parts[0], [], tuple(parts[1:]))
 
     def say_pending(name: str, source: str) -> _Pending | None:
         """The picture an image name shows, resolved as a `show` of it is,
@@ -1425,22 +1548,35 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return None, (f"image attributes {words!r} ignored: speaker "
                           f"{event.speaker!r} has no image tag the "
                           "converter reads (Character `image=`)")
-        current = pending if pending is not None else on_screen
-        shown = (current.name or "").split() if current is not None else []
-        if not shown or shown[0] != tag:
+        # At a join whose routes left different pictures (item 9r), each
+        # of them: the attributes apply when they give every one the same
+        # picture.
+        candidates = pictures_now()
+        named = [(c.name or "").split() for c in candidates]
+        with_tag = [shown for shown in named if shown and shown[0] == tag]
+        if not with_tag:
             return None, (f"image attributes {words!r} ignored: no {tag!r} "
                           "picture on screen (Ren'Py then shows them in a "
                           "side image only)")
-        name, passed = say_name(tag, shown[1:],
-                                event.attributes + event.temporary)
+        names = dict(say_name(tag, shown[1:],
+                              event.attributes + event.temporary)
+                     for shown in with_tag)
+        backs = {say_name(tag, shown[1:], event.attributes)[0]
+                 for shown in with_tag} if event.temporary else set()
+        if len(with_tag) < len(named) or len(names) > 1 or len(backs) > 1:
+            return None, (f"image attributes {words!r} ignored: the routes "
+                          "meeting here left different pictures on screen, "
+                          "which the attributes would change differently")
+        ((name, passed),) = names.items()
+        current = candidates[0]
         back = None
         if event.temporary:
-            back_name, _passed = say_name(tag, shown[1:], event.attributes)
+            (back_name,) = backs
             if back_name != name:
                 back = say_pending(back_name, event.source)
                 if back is not None:
                     back.quiet = True
-        if name == current.name:
+        if len(candidates) == 1 and name == current.name:
             return back, None
         new = say_pending(name, event.source)
         if new is None:
@@ -2203,7 +2339,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         changed by the line ``event`` (item 9q3): (the picture, and the
         parse and copy of its `scene`/`show` for the walk to read again
         with the values at the line), else None."""
-        current = pending if pending is not None else on_screen
+        current = picture_now()
         live = current.live if current is not None else None
         if live is None or at_index >= live.until:
             return None
@@ -2339,7 +2475,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     alt_got = lookup(alt) if alt != name else got
                     if alt_got.kind != "none":
                         chosen, got = alt, alt_got
-                current = pending if pending is not None else on_screen
+                current = picture_now()
                 if chosen != name and current is not None \
                         and current.name == chosen:
                     # `show eve` while `eve casual` shows: the picture
@@ -2618,6 +2754,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     # resolved nowhere after it (item 9n).
                     "screen": on_screen,
                     "stale": stale,
+                    # What each route and shared span left on screen at
+                    # its end, for the join (join_screen; item 9r).
+                    "route_screens": {},
+                    "span_screens": {},
                 }
                 resolve_awaiting(state)
                 chain = state["record"].condition
@@ -2659,6 +2799,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 menu_stack.append(state)
             elif event.kind == "choice-open":
                 if menu_stack:
+                    screen_ended(menu_stack[-1])
                     flush_bare()
                     last_line = None
                     resolve_awaiting(boundary=menu_stack[-1])
@@ -2680,6 +2821,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     "ambience": cues.snapshot()}
             elif event.kind == "shared-open":
                 if menu_stack:
+                    screen_ended(menu_stack[-1])
                     flush_bare()
                     last_line = None
                     resolve_awaiting()
@@ -2704,11 +2846,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                             "show its decision's last route's visual")
             elif event.kind == "menu-close":
                 if menu_stack:
+                    screen_ended(menu_stack[-1])
                     flush_keeping_restore()
                     last_line = None
                     resolve_awaiting(boundary=menu_stack[-1])
                     end_route(menu_stack[-1])
                     close_menu(parsed, menu_stack[-1], event.outcome)
+                    join_screen(menu_stack[-1], event.outcome)
                     release_held(menu_stack[-1], event.outcome)
                     # The cues before it on its later routes' first items
                     # (item 9o3g): its decision's, or read in a row. A

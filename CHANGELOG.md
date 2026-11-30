@@ -561,12 +561,31 @@ something more of an author.
   "Hello."`, `self.c = Character(name, color=color)` in its class) shows
   the Character's name in its colours, or the text the attribute holds,
   where it showed `c.c`.
+- A line where routes meet again after a choice shows the picture the
+  reader's own route left on screen, and so does a shared span's line;
+  before, it showed whatever picture came last in the item array, often
+  the last route's. A line shows the latest picture on the reader's
+  path back, through the route last picked at each decision, and with
+  none picked there the longest route read; rewinding, a bookmark and
+  its card on the branch map, and a reload show the same picture as
+  reading did. The wheel walking back onto such a join with no pick
+  known takes that longest route too, where it took the continuing
+  route (docs/content-format.md, "Text items"). The format is
+  unchanged: an older player still shows the array's order.
+- The converter's picture at a join is the one every route reaching it
+  left, or unknown where they differ, not the last route's: a say
+  statement's image attributes there (`e happy "..."`) change the
+  picture only when they give every route's picture the same one, and a
+  `show` naming no image keeps the shown attributes only when the
+  routes agree; otherwise the line stays over each reader's own
+  picture, its ledger note saying why (docs/extracting.md, "Menus").
 - `kinetic extract` walks a game whose menus and chains nest deeply (a
   hub game's) about twice as fast, with the same output, and probes
   each video's length once however many items show it.
 - **Upgrading:** a folder you keep as converted needs nothing; its
   player reads `follows`, `frameSeconds`, `holdLastFrame` and
-  `lastFrame` once upgraded. Converting a Ren'Py game again with this release gains its
+  `lastFrame`, and shows each reader's own picture where routes meet,
+  once upgraded (`kinetic upgrade`). Converting a Ren'Py game again with this release gains its
   jump menus, conditions, one-choice lines and frame-by-frame
   animations, with the lines and sound that went with them, and its
   converted menus continue at their joins instead of being pure

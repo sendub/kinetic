@@ -24,6 +24,10 @@
 // route 1), with it on counting down again and picking. The same after a
 // wheel notch back from route 1 onto the choice (item 9c), while a second
 // notch, which closes the choice, reloads with it closed.
+// The picture at a join (docs/plan.md Phase 60 item 9r), on a small folder
+// of its own whose two routes end on different pictures and whose join is
+// a line: read on each route, the join shows that route's picture, not the
+// last one in the item array, and again after a reload.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -178,6 +182,7 @@ export const parts = [
   reloadChoicePlayAllSession,
   reloadWalkedChoiceManualSession,
   reloadWalkedChoicePlayAllSession,
+  joinPictureSession,
 ];
 
 // ------------------------------------------------------------------
@@ -1739,4 +1744,126 @@ async function reloadWalkedChoicePlayAllSession({ check }) {
   } finally {
     await game.close();
   }
+}
+
+// ------------------------------------------------------------------
+// Session "join-picture": the line at a join shows the picture the
+// reader's route left on screen (docs/plan.md Phase 60 item 9r), read
+// through each route and after a reload. Route b is the continuing route
+// and last in the item array, so array order would show its picture
+// after route a too.
+// ------------------------------------------------------------------
+const JOIN_ROUTES = { a: "Through the orchard", b: "Along the canal" };
+
+/** A fresh copy of the demo folder at `dir` with the join story. */
+function buildJoinFolder(dir) {
+  const image = (id, file) => ({
+    id,
+    type: "image",
+    file,
+    text: `Line ${id}.`,
+  });
+  const line = (id) => ({ id, type: "text", text: `Line ${id}.` });
+  const manifest = {
+    schemaVersion: 1,
+    storyId: "kinetic-joinpicture",
+    title: "Kinetic picture at a join",
+    width: 960,
+    height: 540,
+    items: [
+      image("t1", "intro-title.jpg"),
+      image("t2", "branch-decide.jpg"),
+      image("a1", "route1-start.jpg"),
+      line("a2"),
+      image("b1", "route2-start.jpg"),
+      line("b2"),
+      line("j1"),
+      line("j2"),
+      image("t3", "after-start.jpg"),
+    ],
+    branches: [
+      {
+        id: "pick",
+        after: "t2",
+        prompt: "Which way to the station?",
+        routes: [
+          {
+            id: "a",
+            label: JOIN_ROUTES.a,
+            start: "a1",
+            end: "a2",
+            result: "continue",
+          },
+          { id: "b", label: JOIN_ROUTES.b, start: "b1", end: "b2" },
+        ],
+        continuingRoute: "b",
+        continueAt: "j1",
+      },
+    ],
+  };
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  cpSync(demoDir, dir, { recursive: true });
+  const json = JSON.stringify(manifest, null, 2);
+  writeFileSync(join(dir, "manifest.json"), json);
+  writeFileSync(
+    join(dir, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+}
+
+/** Whether `now` is item `id` showing the picture `file`. */
+const showsPicture = (now, id, file) =>
+  now.id === id && typeof now.file === "string" && now.file.endsWith(file);
+
+/**
+ * Reads route `key` (`digit` picks it) to the join and on to its second
+ * line, reloading at each; returns what was on screen.
+ */
+async function readJoinRoute(folder, digit) {
+  const game = await openReloadGame(folder, { playAll: false });
+  try {
+    await game.spaceUntil((now) => now.choice !== null);
+    await game.press(digit);
+    const atJoin = await game.spaceUntil("j1");
+    await game.reload();
+    const reloaded = await game.waitForItem("j1", { timeout: 5000 });
+    const next = await game.spaceUntil("j2");
+    await game.reload();
+    const reloadedNext = await game.waitForItem("j2", { timeout: 5000 });
+    return {
+      seen: [atJoin, reloaded, next, reloadedNext].map((now) => ({
+        id: now.id,
+        file: now.file,
+      })),
+      errors: game.errors(),
+    };
+  } finally {
+    await game.close();
+  }
+}
+
+async function joinPictureSession({ check }) {
+  const folder = join(dirname(demoDir), "demo-joinpicture");
+  buildJoinFolder(folder);
+  const viaA = await readJoinRoute(folder, "1");
+  const viaB = await readJoinRoute(folder, "2");
+  const all = (run, file) =>
+    run.seen.length === 4 &&
+    run.seen.every((now, k) => showsPicture(now, k < 2 ? "j1" : "j2", file));
+  check(
+    "join picture: after route a (not last in the array) the join's lines show route a's picture, read and after a reload",
+    all(viaA, "route1-start.jpg"),
+    viaA.seen,
+  );
+  check(
+    "join picture: after route b the join's lines show route b's picture, read and after a reload",
+    all(viaB, "route2-start.jpg"),
+    viaB.seen,
+  );
+  check(
+    "join picture: no console errors",
+    viaA.errors.length === 0 && viaB.errors.length === 0,
+    [...viaA.errors, ...viaB.errors],
+  );
 }

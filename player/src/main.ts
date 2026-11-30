@@ -1044,13 +1044,15 @@ function start(): void {
         manifest.items.map((item, index) => [item.id, index]),
       );
       // A card's picture (bookmarks.ts `cardPictures`): its `b` capture,
-      // else its manifest still SHRUNK (`shrinkStill`): a board of
+      // else its manifest still, a line's the picture under it on the
+      // reader's path (`visualIndexAt`), SHRUNK (`shrinkStill`): a board of
       // full-size stills is what kept Safari from painting until every
       // visible one had decoded (the Phase 29 item).
       const cardPicture = cardPictures({
         doc: document,
         items: manifest.items,
         itemIndex: (row) => itemIndexById.get(row.itemId) ?? -1,
+        visualIndex: (index) => machine.visualIndexAt(index),
         readCapture: (row) =>
           storage
             .getBookmark(row.key)

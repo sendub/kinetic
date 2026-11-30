@@ -38,6 +38,9 @@ To look at one item without reading up to it, an author adds
 Text sits over the picture: dialogue with the speaker's name above it,
 thoughts (drawn differently), and narration with no name. A run of text
 items keeps the previous picture or video on screen, a video playing on.
+Where routes meet again after a choice, the lines go on over the picture
+your own route left on screen, and rewinding to them, a bookmark of
+them (its card on the map too) and a reload show that same picture.
 A speaker can have colours of their own, one for the name and one for
 the lines; a coloured thought stays italic and is drawn dimmer. A line
 can carry emphasis (italic, bold, underline, strike-through) and line
@@ -59,7 +62,8 @@ reload and a reduced-motion setting cut.
 
 - **Mouse wheel**: move back and forward through the story in story
   order, from wherever you are (a bookmark too), through the content you
-  have seen. At a branch it follows the route you picked last there;
+  have seen. At a branch it follows the route you picked last there (with
+  no pick known, the longest route you have seen part of, both ways);
   choice screens are steps it passes through, the route it takes
   highlighted. Forward stops at the furthest point you have read.
   Reading on from before a choice plays it again as the first time

@@ -1,7 +1,7 @@
 // Timeline state machine core (docs/plan.md Phases 3-4, 13). Pure TypeScript:
-// no DOM, no imports beyond ./types, ./choicetext and ./sound. Commands in,
-// state out; time enters through an injected Scheduler so tests are
-// deterministic.
+// no DOM, no imports beyond ./types, ./choicetext, ./texttags, ./sound and
+// ./pathback. Commands in, state out; time enters through an injected
+// Scheduler so tests are deterministic.
 //
 // Seen set (Phase 13): `visited` is the set of item indices that have been
 // SHOWN, and it is the source of truth for "seen". MARKING RULE — an item is
@@ -63,7 +63,9 @@
 // or `jump`), and number each arrival.
 // The target sound (`Machine.targetSound`) resolves music and ambience back
 // along the wheel's own path (`stepBack`); machine/sound.ts keeps the
-// answers.
+// answers. A `text` item's picture (`Machine.visualIndexAt`) resolves back
+// along the same path (docs/plan.md Phase 60 item 9r); machine/pathback.ts
+// walks and keeps both.
 //
 // `frontier` stays in `MachineState` as a DERIVED legacy value for the
 // renderer and for resume persistence: 1 past the highest index ever shown.
@@ -135,6 +137,7 @@ import {
   choiceRowCount,
   choiceScreenText,
 } from "./choicetext";
+import { createPathLookup, type PathLookup } from "./pathback";
 import {
   ambienceOf,
   createSoundResolver,
@@ -250,11 +253,21 @@ export interface MachineOptions {
 export interface Machine {
   getState(): MachineState;
   /**
-   * Index of the item whose visual to render, `items[visualIndex()]`. It
-   * equals `cursor` for a media item and the nearest earlier media item for a
-   * `text` item, whose visual keeps looping underneath the chain.
+   * Index of the item whose visual to render, `items[visualIndex()]`:
+   * `visualIndexAt(cursor)`.
    */
   visualIndex(): number;
+  /**
+   * Index of the item whose visual item `index` shows (docs/content-format
+   * .md, "Text items"): `index` for a media item; for a `text` item the
+   * nearest media item at or before it on the path the wheel walks back
+   * (through the route last picked at each decision; with none known, the
+   * wheel's own choice), whose visual keeps looping underneath the chain.
+   * So the line at a join shows the picture the reader's route left on
+   * screen, and a bookmark's or a reload's line the one reading showed.
+   * An index outside the manifest comes back as it is.
+   */
+  visualIndexAt(index: number): number;
   /**
    * Sorted copy of the seen set — every item index that has been shown,
    * across every route visited (docs/plan.md Phase 13); `MachineState.
@@ -862,11 +875,11 @@ export function itemHoldMs(
 }
 
 /**
- * Index of the item whose visual the renderer draws at position `index`
- * (`items[visualIndexFor(items, index)]`). A media item shows its own
- * visual; a `text` item shows the visual of the nearest earlier
- * media-bearing item, which keeps looping underneath the chain
- * (docs/content-format.md, "Text items"). A `text` item before any media
+ * Index of the item whose visual item `index` shows IN ARRAY ORDER: a media
+ * item its own; a `text` item the nearest earlier media-bearing item's.
+ * That is the rule without decisions, and an older player's everywhere; a
+ * player follows the reader's path instead (`Machine.visualIndexAt`,
+ * docs/content-format.md "Text items"). A `text` item before any media
  * item is a schema violation; index 0 is returned then, so the result is
  * always a usable index for a non-empty manifest.
  */
@@ -1480,6 +1493,13 @@ export function createMachine(options: MachineOptions): Machine {
    * of an item (`markShown`).
    */
   let sound: SoundResolver | null = null;
+  /**
+   * The picture resolver (machine/pathback.ts): for a `text` item, the
+   * nearest media item at or before it on the same path back as the
+   * sound's (`visualAt`). Built on the first `text` item resolved in a
+   * manifest with decisions; it forgets its answers as `sound` does.
+   */
+  let pictures: PathLookup | null = null;
   /** Whether any item carries audio: settled by the first `targetSound()`. */
   let audible: boolean | null = null;
   /** The target for the arrival it was resolved at. */
@@ -1721,7 +1741,7 @@ export function createMachine(options: MachineOptions): Machine {
 
   /** The state's view of the active segment `index` (`SegmentView`). */
   function segmentView(index: number): SegmentView {
-    const visual = items[visualIndexFor(items, cursor)];
+    const visual = items[visualAt(cursor)];
     const total = visual.type === "video" ? (visual.segments?.length ?? 0) : 0;
     return Object.freeze({ index, count: total });
   }
@@ -1971,7 +1991,7 @@ export function createMachine(options: MachineOptions): Machine {
    */
   function skipPlaysVideo(): boolean {
     if (!skipping || !settings.skipPlaysVideos || count === 0) return false;
-    return items[visualIndexFor(items, cursor)]?.type === "video";
+    return items[visualAt(cursor)]?.type === "video";
   }
 
   function onTimerElapsed(): void {
@@ -2095,7 +2115,7 @@ export function createMachine(options: MachineOptions): Machine {
     if (chainHeadAt === null) return 0;
     const item = items[cursor];
     if (item?.type !== "text" || nextIsText(cursor)) return 0;
-    const head = items[visualIndexFor(items, cursor)];
+    const head = items[visualAt(cursor)];
     if (head.type !== "video" || head.minPlaySeconds === undefined) return 0;
     return Math.max(
       0,
@@ -2135,6 +2155,7 @@ export function createMachine(options: MachineOptions): Machine {
   function markShown(index: number): void {
     if (!visited.has(index)) {
       sound?.seen(index);
+      pictures?.seen(index);
       visited.add(index);
       seenLog.push(index);
     }
@@ -2150,6 +2171,7 @@ export function createMachine(options: MachineOptions): Machine {
   function setLastPick(decisionIndex: number, routeIdx: number): void {
     lastPick.set(decisionIndex, routeIdx);
     sound?.invalidate();
+    pictures?.invalidate();
   }
 
   /**
@@ -2160,6 +2182,32 @@ export function createMachine(options: MachineOptions): Machine {
     let screen = stepBack(itemScreen(index));
     if (screen?.kind === "choice") screen = stepBack(screen);
     return screen?.kind === "item" ? screen.index : -1;
+  }
+
+  /**
+   * Index of the item whose visual the renderer draws at item `index`
+   * (`Machine.visualIndexAt`): a media item's own; for a `text` item the
+   * nearest media item at or before it on the wheel's path back
+   * (`itemBefore`), through the route last picked at each decision (with
+   * none known, the wheel's own choice), so the line at a join shows the
+   * picture the reader's route left on screen (docs/content-format.md,
+   * "Text items"). Without decisions the path is the array order
+   * (`visualIndexFor`), which is also the answer when the path holds no
+   * media item.
+   */
+  function visualAt(index: number): number {
+    if (items[index]?.type !== "text" || decisions.length === 0)
+      return visualIndexFor(items, index);
+    pictures ??= createPathLookup(
+      count,
+      {
+        linear: linearBack,
+        back: itemBefore,
+      },
+      [(at) => items[at].type !== "text"],
+    );
+    const found = pictures.at(index)[0];
+    return found >= 0 ? found : visualIndexFor(items, index);
   }
 
   /**
@@ -2206,7 +2254,7 @@ export function createMachine(options: MachineOptions): Machine {
       back: itemBefore,
     });
     const setters = sound.at(cursor);
-    const visual = items[visualIndexFor(items, cursor)];
+    const visual = items[visualAt(cursor)];
     const own = visual.type === "video" ? visual.audio?.videoSound : undefined;
     return Object.freeze({
       music: musicOf(items, setters.music),
@@ -2627,7 +2675,7 @@ export function createMachine(options: MachineOptions): Machine {
     if (lastPicked !== undefined) return lastPicked.from;
     const joins = all.filter((join) => read(anchorOf(join.from)));
     const preferred =
-      joins.find((join) => lastPick.get(join.decision) === join.route) ??
+      joins.find((join) => pickFor(decisions[join.decision]) === join.route) ??
       joins.find(
         (join) => decisions[join.decision].continuingRoute === join.route,
       );
@@ -2895,7 +2943,7 @@ export function createMachine(options: MachineOptions): Machine {
     time: number;
   } | null {
     if (videoClock === null || nextIsText(cursor)) return null;
-    const visual = items[visualIndexFor(items, cursor)];
+    const visual = items[visualAt(cursor)];
     if (visual.type !== "video") return null;
     const { segments } = visual;
     if (segments === undefined || segments.length === 0) return null;
@@ -4004,6 +4052,7 @@ export function createMachine(options: MachineOptions): Machine {
     passBase = null;
     lastPick.clear();
     sound?.invalidate(); // a new seen set and new picks
+    pictures?.invalidate();
     for (const frame of Array.isArray(context.lastPicks)
       ? context.lastPicks
       : []) {
@@ -4161,7 +4210,11 @@ export function createMachine(options: MachineOptions): Machine {
     },
 
     visualIndex() {
-      return visualIndexFor(items, cursor);
+      return visualAt(cursor);
+    },
+
+    visualIndexAt(index) {
+      return index >= 0 && index < count ? visualAt(index) : index;
     },
 
     visitedList() {

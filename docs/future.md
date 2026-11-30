@@ -445,6 +445,11 @@ Found by the 2026-11-27 survey; none loses a line:
   about 20,000 fields in one corpus game), a `call screen` result copied
   from `_return` (about 1,000), and an `init` priority overriding a
   `define` (24).
+- Say attributes at a join of different pictures on a decision the
+  asset pass later withdraws (Phase 60 item 9r): the converter decides
+  the join's picture is unknown before the asset pass, so such a
+  decision, read in a row, keeps the join's attributes unapplied. No
+  corpus case.
 
 ## Not wanted
 
