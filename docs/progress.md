@@ -8566,7 +8566,47 @@ truthful: an unchecked box means nothing was accepted.
       2002, npm run check clean, verify --smoke 6/6, branches shared
       94/94 Chrome and 94/94 WebKit, converter/ 1922 passed,
       test_validate_content.py and test_translations.py 587 passed.)
-- [ ] Fixtures and docs for shared spans (item 9j).
+- [x] Fixtures and docs for shared spans (item 9j).
+      (fixtures/renpy_demo: `nightcap`'s last `return` became `jump
+      night_noise` (no line number moves, so `tl/` comments stay
+      right); appended `night_noise` (a three-choice menu, one choice
+      holding a nested menu; one outer and one nested choice `jump
+      spilled`, the others reach `morning`), `spilled` (the failure
+      scene, two lines, `jump morning`) and `morning` (`scene bg-room`,
+      one line, `return`), the shape of test_shared_tails.py's nested
+      case; German for the 10 lines and 5 choices (zh-Hans and the
+      test language translate one line each, left). Goldens and tests
+      moved: renpy_demo.manifest.json (10 items and 2 decisions added,
+      nothing else), test_branch_extract.py (7 decisions, the span and
+      each `then`, ledger notes), test_renpy_translations.py (de 57/74,
+      zh-Hans 12/74), test_ledger_media.py (a `generated` source, the
+      demo's first `scene black`), test_episodes.py (span ids unique
+      across the game: episode 2's span is `shared-spilled-2`);
+      package-proof's wheel check expects 7 decisions and one span
+      named by an outer and a nested route. Docs: CREATE.md (step 1's
+      summary, step 4 and the Menus bullet with the demo's span),
+      docs/extracting.md and docs/player.md (the demo named; both were
+      already accurate, checked against render/routes.ts),
+      docs/packaging.md (28 files, about 1.70 MB), the CHANGELOG.
+      Choices: default menu prompts; `scene black` kept; no
+      route-shapes.json case for the demo (a stale `.tmp/extract-demo`
+      would fail it; measured 7 decisions, 17 routes, 1 span, 1 ending,
+      7 joins). Subagent: converter/ 1922, tools/ 1044, package-proof
+      34/34 with the wheel stage. Orchestrator: a fresh extract
+      validates (exit 0, the demo's 39 deliberate translation warnings
+      as before), assembles to 28 files 1.70 MiB, `kinetic check
+      --steps all` exit 0 with no console errors, `kinetic routes`
+      shows `shared-spilled` reached from
+      `menu-night_noise-163/Feel-for-the-light-switch-1` and
+      `menu-night_noise-160/Call-out-from-bed-2`; the 4 touched test
+      files 164 passed, tools tests using the demo 555 passed, npm test
+      2002, npm run check clean. Leads: perf.mjs still labels the
+      extract demo "19 items" (45 now) and docs/extracting.md's
+      "Several episodes" does not say span ids take a `-2` suffix ->
+      the closer's doc pass; the nested decision's ledger note says
+      `then shared-spilled` without naming the outer decision ->
+      docs/future.md. docs/future.md's "Routes that share a tail"
+      removed.)
 - [ ] Phase-closer (Phase 60): full suites; VERSION 1.15.0, the
       CHANGELOG dated, tag v1.15.0, `main` fast-forwarded, the wheel
       attached to the GitHub release, the Pages demo republished.

@@ -155,7 +155,10 @@ route pill shows, and the route is finished when the scene is. The
 scene's end then carries on as a route's end does: back to the
 decision, on past it, or the end. The mouse wheel walks the scene after
 the route you last picked that leads there, and a bookmark or a reload
-inside it keeps that route.
+inside it keeps that route. The converted Ren'Py demo has one: after
+"The house sleeps.", "Call out from bed" and, inside "Creep down the
+stairs", "Feel for the light switch" both read on into the scene of the
+spilled honey with no new route pill.
 
 A list too long for the window scrolls inside the choice screen: with
 the pointer over it the mouse wheel scrolls the list; elsewhere on the

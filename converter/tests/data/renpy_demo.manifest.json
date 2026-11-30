@@ -298,6 +298,64 @@
       "id": "line-035",
       "type": "text",
       "text": "The house sleeps."
+    },
+    {
+      "id": "black-036",
+      "type": "image",
+      "file": "media/0d/0d44768b5ce4cb77344317fa02bc7e572518c42a65531691d69b420ad3b9daa3.png",
+      "text": "A crash downstairs wakes the house."
+    },
+    {
+      "id": "line-037",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Every step creaks louder than the last."
+    },
+    {
+      "id": "line-038",
+      "type": "text",
+      "text": "Your hand finds the shelf instead."
+    },
+    {
+      "id": "line-039",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Shapes settle out of the dark."
+    },
+    {
+      "id": "line-040",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Only the cat, by the empty bowl."
+    },
+    {
+      "id": "line-041",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "Hello? Who is there?"
+    },
+    {
+      "id": "line-042",
+      "type": "text",
+      "text": "Sleep comes back, slowly."
+    },
+    {
+      "id": "line-043",
+      "type": "text",
+      "text": "The cat bolts, and a jar of honey hits the floor."
+    },
+    {
+      "id": "line-044",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "Well. Now everyone is awake."
+    },
+    {
+      "id": "bg-room-045",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Ana",
+      "text": "Morning comes, grey and kind."
     }
   ],
   "branches": [
@@ -436,6 +494,69 @@
       ],
       "continuingRoute": "warmth-under-1-3",
       "continueAt": "candle-034"
+    },
+    {
+      "id": "menu-night_noise-163",
+      "after": "line-037",
+      "prompt": "What happens next?",
+      "routes": [
+        {
+          "id": "Feel-for-the-light-switch-1",
+          "label": "Feel for the light switch",
+          "start": "line-038",
+          "end": "line-038",
+          "result": "continue",
+          "then": "shared-spilled"
+        },
+        {
+          "id": "Wait-for-your-eyes-to-adjust-2",
+          "label": "Wait for your eyes to adjust",
+          "start": "line-039",
+          "end": "line-040",
+          "result": "continue"
+        }
+      ],
+      "continuingRoute": "Wait-for-your-eyes-to-adjust-2",
+      "continueAt": "bg-room-045"
+    },
+    {
+      "id": "menu-night_noise-160",
+      "after": "black-036",
+      "prompt": "What happens next?",
+      "routes": [
+        {
+          "id": "Creep-down-the-stairs-1",
+          "label": "Creep down the stairs",
+          "start": "line-037",
+          "end": "line-040",
+          "result": "continue"
+        },
+        {
+          "id": "Call-out-from-bed-2",
+          "label": "Call out from bed",
+          "start": "line-041",
+          "end": "line-041",
+          "result": "continue",
+          "then": "shared-spilled"
+        },
+        {
+          "id": "Pull-the-blanket-over-your-head-3",
+          "label": "Pull the blanket over your head",
+          "start": "line-042",
+          "end": "line-042",
+          "result": "continue"
+        }
+      ],
+      "shared": [
+        {
+          "id": "shared-spilled",
+          "start": "line-043",
+          "end": "line-044",
+          "result": "continue"
+        }
+      ],
+      "continuingRoute": "Pull-the-blanket-over-your-head-3",
+      "continueAt": "bg-room-045"
     }
   ]
 }

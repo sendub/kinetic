@@ -591,6 +591,18 @@ def test_demo_german_language_file(demo: dict) -> None:
         "candle-034": "Eine Kerze flackert auf dem Sims und steht dann "
                       "still.",
         "line-035": "Das Haus schläft.",
+        # The noise in the night (Phase 60 item 9j): the lines of both
+        # menus' routes, of the shared span and of the join after it.
+        "black-036": "Ein Krachen unten weckt das ganze Haus.",
+        "line-037": "Jede Stufe knarrt lauter als die letzte.",
+        "line-038": "Deine Hand findet stattdessen das Regal.",
+        "line-039": "Aus dem Dunkel schälen sich Umrisse.",
+        "line-040": "Nur die Katze, am leeren Napf.",
+        "line-041": "Hallo? Wer ist da?",
+        "line-042": "Langsam kehrt der Schlaf zurück.",
+        "line-043": "Die Katze flieht, ein Honigglas zerschellt.",
+        "line-044": "Na gut. Jetzt sind alle wach.",
+        "bg-room-045": "Der Morgen kommt, grau und sanft.",
     }
     assert "line-003" not in items                          # `pass`
     for item_id, entry in de["items"].items():
@@ -622,6 +634,17 @@ def test_demo_german_language_file(demo: dict) -> None:
         "warmth-2-or-more-1": "warmth 2 oder mehr",
         "warmth-exactly-1-2": "warmth genau 1",
         "warmth-under-1-3": "warmth unter 1"}
+    assert {k: v["text"] for k, v in
+            de["decisions"]["menu-night_noise-160"]["routes"].items()} == {
+        "Creep-down-the-stairs-1": "Die Treppe hinunterschleichen",
+        "Call-out-from-bed-2": "Aus dem Bett rufen",
+        "Pull-the-blanket-over-your-head-3":
+            "Die Decke über den Kopf ziehen"}
+    assert {k: v["text"] for k, v in
+            de["decisions"]["menu-night_noise-163"]["routes"].items()} == {
+        "Feel-for-the-light-switch-1": "Nach dem Lichtschalter tasten",
+        "Wait-for-your-eyes-to-adjust-2":
+            "Warten, bis die Augen sich gewöhnen"}
     zh = lang_file(demo["out"], "zh-Hans")
     assert {k: v["text"] for k, v in zh["items"].items()} == {
         "bg-room-001": "欢迎来到这所房子。"}
@@ -644,11 +667,11 @@ def validator_coverage(out: Path) -> dict[str, tuple[int, int, int, int]]:
 
 
 def test_demo_output_validates_with_coverage(demo: dict) -> None:
-    # Each language's count holds the demo's two menus with no caption,
+    # Each language's count holds the demo's four menus with no caption,
     # whose prompt is the converter's words in that language (docs/
     # plan.md Phase 60 item 9o3).
     assert validator_coverage(demo["out"]) == {
-        "de": (40, 57, 0, 0), "zh-Hans": (10, 57, 0, 0)}
+        "de": (57, 74, 0, 0), "zh-Hans": (12, 74, 0, 0)}
 
 
 def test_demo_report(demo: dict) -> None:
@@ -658,13 +681,13 @@ def test_demo_report(demo: dict) -> None:
         in printed
     assert ("translations: 2 language file(s) written (de, zh-Hans); "
             "skipped: klingon (unknown name)") in printed
-    assert ("  de (tl/de): dialogue blocks 25: matched to items 22 (by "
+    assert ("  de (tl/de): dialogue blocks 35: matched to items 32 (by "
             "comment only 1), kept as stale 0, lines not in the story 1, "
             "pass or empty 1, unmatched 1; identifier and comment: agree "
-            "23, disagree 0, no comment 0") in printed
-    assert ("    strings used 8 of 8; several lines joined 1, duplicates 0, "
-            "same as the base text 0; coverage de: 40 of 57 strings "
-            "(70.1%), 0 stale, 0 unchecked; ignored: style blocks 1, "
+            "33, disagree 0, no comment 0") in printed
+    assert ("    strings used 13 of 13; several lines joined 1, duplicates "
+            "0, same as the base text 0; coverage de: 57 of 74 strings "
+            "(77.0%), 0 stale, 0 unchecked; ignored: style blocks 1, "
             "python blocks 1, replacement files 1") in printed
     assert ("    unmatched: game/tl/de/script.rpy:77 (inside_deadbeef)"
             in printed)
@@ -672,7 +695,7 @@ def test_demo_report(demo: dict) -> None:
     assert ledger["skipped"] == ["klingon (unknown name)"]
     de = ledger["languages"]["de"]
     assert (de["name"], de["blocks"], de["matched"], de["done"],
-            de["total"]) == ("de", 25, 22, 40, 57)
+            de["total"]) == ("de", 35, 32, 57, 74)
 
 
 def test_demo_without_translations_is_the_english_golden(

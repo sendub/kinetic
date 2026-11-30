@@ -221,6 +221,12 @@ something more of an author.
   as before. The validator's never-shown
   warning for an item in a shared span no route reaches says so
   (docs/extracting.md, "The walk follows labels").
+- The Ren'Py demo (fixtures/renpy_demo) shows a shared span: after the
+  house sleeps, a failure scene that a choice and a choice of a menu
+  nested in another choice both jump to becomes one span of the outer
+  decision that rejoins the story, which `kinetic routes` lists after
+  that decision's routes and the branch map draws as one box (CREATE.md,
+  "What the converter carries").
 - The converter follows a `return` back to its `call`: a choice that
   returns from a called label goes on in the caller instead of ending
   the story, and a menu's choices meet where they meet through returns.

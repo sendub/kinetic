@@ -246,26 +246,6 @@ To settle:
 - The changelog's form (Markdown, plain text, per version) and whether
   `kinetic report` and `validate` check the new fields.
 
-## Routes that share a tail (maybe, 2026-11-26)
-
-Ren'Py games often send many choices, across nested menus, to one label
-(a common failure scene) that then rejoins the story. Kinetic routes
-cannot share items, so Phase 60's converter keeps such a menu linear
-("rejoins content read at ..."): on a converted corpus game, 23 of 61
-menus. Candidates:
-
-- A route that ends by joining another place than its decision's
-  `continueAt` (a per-route join), with the shared content laid out
-  once as a route of its own.
-- The converter copying the shared scene into each route that reaches
-  it, at the cost of repeated items.
-
-To settle:
-
-- Whether the format grows a per-route join, and how the wheel, `u`,
-  the end card and play-all treat it.
-- Whether copies are acceptable, and how seen marks count them.
-
 ## Shared spans that hold decisions (maybe, 2026-11-29)
 
 Phase 60 item 9o4 found that the largest group of menus still kept
@@ -450,6 +430,9 @@ Found by the 2026-11-27 survey; none loses a line:
   the join's picture is unknown before the asset pass, so such a
   decision, read in a row, keeps the join's attributes unapplied. No
   corpus case.
+- A nested decision's ledger note for a route reading a span of an
+  outer decision says `then <span>` without naming the outer decision
+  (Phase 60 item 9j); `kinetic routes` names it.
 
 ## Not wanted
 

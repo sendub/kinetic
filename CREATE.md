@@ -232,9 +232,9 @@ a game can run them all and read what they print.
    fails, below). Here, for fixtures/renpy_demo:
 
    ```text
-   items: 35 (animation 1, image 11, text 21, video 2); media shipped: 16; items skipped: 0
-   walk: from label start; labels reached 4, unreached 0; lines unreached 0
-   branches: 5 detected, 0 menus skipped
+   items: 45 (animation 1, image 13, text 29, video 2); media shipped: 18; items skipped: 0
+   walk: from label start; labels reached 7, unreached 0; lines unreached 0
+   branches: 7 detected, 0 menus skipped
    speaker colours: 0 of 4 speakers
    transitions: kept none; with no picture change 2; cut: none
    conditions: 2 decisions from if chains (follows 1, ranges 1, words 0)
@@ -261,7 +261,9 @@ a game can run them all and read what they print.
    (Checking a conversion: kinetic report, below).
 4. `kinetic routes` prints the decisions and routes as an outline, to
    compare with the script's menus: a menu the extractor kept linear
-   (the summary's `menus skipped`) shows no decision there.
+   (the summary's `menus skipped`) shows no decision there, and a scene
+   several choices reach shows once, as a shared span after its
+   decision's routes (What the converter carries, "Menus", below).
 5. `kinetic export` writes the story as Markdown, `main.md` and a file
    per route, each item with its id. Lay each beside its `.rpy` and read
    them together: a scene missing or out of order, a wrong speaker or a
@@ -366,8 +368,25 @@ Ren'Py runs the story in and what Ren'Py draws:
   condition in words ("Kiss her (love 3 or more)"); a menu whose choices
   only set variables (a stat choice) is a decision of its choice lines;
   a menu straight after another decision gets a line before it, its
-  caption or "Another choice follows.". A menu stays linear, reported,
-  when a choice's path rejoins another's content away from the join or
+  caption or "Another choice follows.". A scene that two or more choices
+  reach before the paths meet, a choice of a menu nested in another
+  choice included (a failure scene several choices lead to, say), is
+  laid out once, as a shared span of the innermost decision holding
+  every choice that reaches it: each of those routes reads on into it
+  with no choice screen, and the span goes where the scene goes (on to
+  the join, to the story's end, or back to the menu). In
+  fixtures/renpy_demo, `label spilled` is reached from "Call out from
+  bed" and from "Feel for the light switch", a choice of the menu inside
+  "Creep down the stairs"; `kinetic routes` lists it after the outer
+  decision's routes as `shared span shared-spilled: continue, 2 items,
+  line-043..line-044; joins at bg-room-045; reached from routes ...`,
+  and the two routes say `then shared-spilled` where a route says where
+  it joins (the nested one adding `(decision menu-night_noise-160)`).
+  The branch map (`m` while playing) draws it as one box with rounded
+  corners and a line in from each of the two routes (kinetic routes,
+  below; docs/player.md, "The branch map"). A menu stays linear,
+  reported, when a choice's path rejoins another's content in a shape a
+  shared span cannot hold (a scene holding a decision of its own, say) or
   its block holds a line Ren'Py's menu does not take; its choices'
   lines are then read in a row. Before 1.15.0 only menus whose choices
   held their lines in place converted, and those as pure choices whose

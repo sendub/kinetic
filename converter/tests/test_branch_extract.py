@@ -46,7 +46,7 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
     assert mask_tracks(manifest, encoded) == mask_tracks(
         json.loads(GOLDEN.read_text("utf-8")), encoded)
     branches = manifest["branches"]
-    assert len(branches) == 5
+    assert len(branches) == 7
     decision = branches[0]
     ids = [i["id"] for i in manifest["items"]]
     assert decision["id"] == "menu-start-47"
@@ -84,7 +84,7 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
     # shared label, the empty first choice its text, the refusal a
     # "return" through the lead-in; an `if` chain on its choice that
     # follows it; a counter chain labelled by ranges.
-    drink, chain, counter = branches[2:]
+    drink, chain, counter = branches[2:5]
     assert (drink["id"], drink["after"]) == ("menu-ask_drink-98",
                                              "bg-room-023")
     assert [(r["label"], r["start"], r["end"], r["result"])
@@ -104,6 +104,30 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
     assert [r["label"] for r in counter["routes"]] == [
         "warmth 2 or more", "warmth exactly 1", "warmth under 1"]
     assert counter["continueAt"] == "candle-034"
+    # The noise in the night (Phase 60 item 9j): `spilled`, which the
+    # outer choice "Call out from bed" and the nested "Feel for the light
+    # switch" both reach before the routes meet at `morning`, is laid out
+    # once, a shared span of the outer menu that rejoins the story there.
+    nested, outer = branches[5:]
+    assert (outer["id"], outer["after"]) == ("menu-night_noise-160",
+                                             "black-036")
+    assert [(r["label"], r["start"], r["end"], r.get("then"))
+            for r in outer["routes"]] == [
+        ("Creep down the stairs", "line-037", "line-040", None),
+        ("Call out from bed", "line-041", "line-041", "shared-spilled"),
+        ("Pull the blanket over your head", "line-042", "line-042", None)]
+    assert outer["shared"] == [{"id": "shared-spilled", "start": "line-043",
+                                "end": "line-044", "result": "continue"}]
+    assert (outer["continuingRoute"], outer["continueAt"]) == (
+        "Pull-the-blanket-over-your-head-3", "bg-room-045")
+    assert (nested["id"], nested["after"]) == ("menu-night_noise-163",
+                                               "line-037")
+    assert [(r["label"], r["start"], r["end"], r.get("then"))
+            for r in nested["routes"]] == [
+        ("Feel for the light switch", "line-038", "line-038",
+         "shared-spilled"),
+        ("Wait for your eyes to adjust", "line-039", "line-040", None)]
+    assert nested["continueAt"] == "bg-room-045"
 
 
 def test_detected_choice_flow_stays_in_the_item_array() -> None:
@@ -122,10 +146,11 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
     notes = ledger["branchDetection"]
     detected = [n for n in notes if n["result"] == "detected"]
     skipped = [n for n in notes if n["result"] == "skipped"]
-    assert len(detected) == 5 and skipped == []
+    assert len(detected) == 7 and skipped == []
     assert [n["source"] for n in detected] == [
         "game/script.rpy:47", "game/script.rpy:63", "game/script.rpy:98",
-        "game/script.rpy:113", "game/script.rpy:118"]
+        "game/script.rpy:113", "game/script.rpy:118", "game/script.rpy:160",
+        "game/script.rpy:163"]
     assert detected[0]["note"] == (
         "decision menu-start-47: 2 routes: 'Warm the room again' continue "
         "(reaches the join at game/script.rpy:59); 'Walk the garden path' "
@@ -146,6 +171,14 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
         "decision if-nightcap-118: 3 routes:")
     assert "start as" not in detected[4]["note"]
     assert "kind ranges" in detected[4]["note"]
+    assert ("'Call out from bed' continue (goes on to the shared span at "
+            "game/script.rpy:178, which for this decision reaches the join "
+            "at game/script.rpy:183)") in detected[5]["note"]
+    assert ("shared span shared-spilled (reaches the join at "
+            "game/script.rpy:183; the content at game/script.rpy:178, laid "
+            "out once)") in detected[5]["note"]
+    assert ("Feel-for-the-light-switch-1 then shared-spilled"
+            in detected[6]["note"])
     reasons = [r["reason"] for r in ledger["report"]]
     assert not any("menu unsupported" in r for r in reasons)
 
@@ -153,7 +186,7 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
 def test_cli_summary_counts_branches(tmp_path: Path, capsys) -> None:
     cli_main([str(FIXTURE), str(tmp_path / "out")])
     out = capsys.readouterr().out
-    assert "branches: 5 detected, 0 menus skipped" in out
+    assert "branches: 7 detected, 0 menus skipped" in out
 
 
 def test_detected_output_validates(tmp_path: Path) -> None:

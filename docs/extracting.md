@@ -561,10 +561,17 @@ game whose story order differs from its file order read out of order.
   span is the innermost decision's enclosing every route reaching it,
   and that route names it, leaving its own menu and the routes holding
   it at the span (Play all routes then offers that menu again at the
-  span's end, docs/content-format.md, "Branches"). The run may hold a
-  menu that stays linear (every choice empty, say, one looping back to
-  it), whose lines read in a row are lines the span holds (item 9o4:
-  before, any menu in the run kept the label a rejoin). That span, and
+  span's end, docs/content-format.md, "Branches"). fixtures/renpy_demo
+  has one (item 9j): `label spilled`, which the choice "Call out from
+  bed" jumps to, and "Feel for the light switch" too, a choice of the
+  menu nested in "Creep down the stairs", whose other choice reads on to
+  the join, is `shared-spilled`, a `"continue"` span of the outer menu
+  going on to `label morning`, where every route meets; `kinetic routes`
+  lists it after that menu's routes, the two routes naming it. The run
+  may hold a menu that stays linear (every choice empty, say, one
+  looping back to it), whose lines read in a row are lines the span
+  holds (item 9o4: before, any menu in the run kept the label a
+  rejoin). That span, and
   one a nested menu's join reaches by a `jump` (above), is taken only
   where the join of each menu whose routes reach it shows an item of
   its own (or that menu continues where an enclosing one does, whose

@@ -31,8 +31,9 @@
 // installed `kinetic`: setup (this checkout's installed media tools are
 // hard-linked into the home first, as tools/test_build_wheel.py does, so
 // setup downloads nothing but still runs the self-test; without them it
-// downloads), extract of fixtures/renpy_demo (its five decisions, one
-// that `follows` another and one with a "return" route, and its animation
+// downloads), extract of fixtures/renpy_demo (its seven decisions, one
+// that `follows` another, one with a "return" route and one with a shared
+// span that a nested decision's route reaches too, and its animation
 // with `frameSeconds` and `holdLastFrame` checked), validate, report, assemble
 // with --mac --windows (--windows alone off macOS), check --steps all, and
 // on macOS the built app's --self-check. Then what Phase 58 added
@@ -604,8 +605,10 @@ function proveWheel() {
     if (extracted.code !== 0) return;
 
     // The demo's Phase 60 shapes came out: a jump menu with a refusal
-    // (a "return" route), an `if` chain that follows it, a counter chain
-    // and an ATL frame list timed per frame and held.
+    // (a "return" route), an `if` chain that follows it, a counter chain,
+    // an ATL frame list timed per frame and held, and a failure scene
+    // laid out once as a shared span, which a route of the menu and a
+    // route of a menu nested in another of its routes name in `then`.
     const shapes = JSON.parse(
       readFileSync(join(converted, "manifest.json"), "utf8"),
     );
@@ -613,6 +616,13 @@ function proveWheel() {
     const following = branches.filter((b) => typeof b.follows === "string");
     const refusals = branches.flatMap((b) =>
       b.routes.filter((r) => r.result === "return"),
+    );
+    const spanned = branches.filter((b) => Array.isArray(b.shared));
+    const span = spanned[0]?.shared?.[0];
+    const thens = branches.flatMap((b) =>
+      b.routes
+        .filter((r) => r.then !== undefined)
+        .map((r) => ({ decision: b.id, then: r.then })),
     );
     const timed = shapes.items.filter(
       (i) =>
@@ -622,18 +632,27 @@ function proveWheel() {
     );
     record(
       "wheel: the conversion has the demo's decisions and animation",
-      branches.length === 5 &&
+      branches.length === 7 &&
         following.length === 1 &&
         branches.some((b) => b.id === following[0].follows) &&
         following[0].routes.every((r) => Array.isArray(r.when)) &&
         refusals.length === 1 &&
         timed.length === 1 &&
-        timed[0].frameSeconds.length === timed[0].frames.length
+        timed[0].frameSeconds.length === timed[0].frames.length &&
+        spanned.length === 1 &&
+        spanned[0].shared.length === 1 &&
+        span.result === "continue" &&
+        thens.length === 2 &&
+        thens.every((t) => t.then === span.id) &&
+        thens.some((t) => t.decision === spanned[0].id) &&
+        thens.some((t) => t.decision !== spanned[0].id)
         ? "PASS"
         : "FAIL",
       `${shapes.items.length} items, ${branches.length} decisions; ` +
         `follows=${JSON.stringify(following.map((b) => `${b.id}->${b.follows}`))}; ` +
         `return routes=${refusals.length}; ` +
+        `shared=${JSON.stringify(spanned.map((b) => `${b.id}: ${b.shared.map((x) => `${x.id} ${x.result}`).join(", ")}`))}; ` +
+        `then=${JSON.stringify(thens.map((t) => `${t.decision}->${t.then}`))}; ` +
         `timed held animations=${JSON.stringify(
           timed.map((i) => `${i.id} ${JSON.stringify(i.frameSeconds)}`),
         )}`,

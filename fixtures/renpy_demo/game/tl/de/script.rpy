@@ -159,6 +159,66 @@ translate de nightcap_4862f7fd:
     # "The house sleeps."
     "Das Haus schläft."
 
+# game/script.rpy:159
+translate de night_noise_d06584f1:
+
+    # "A crash downstairs wakes the house."
+    "Ein Krachen unten weckt das ganze Haus."
+
+# game/script.rpy:162
+translate de night_noise_c65e83d7:
+
+    # a "Every step creaks louder than the last."
+    a "Jede Stufe knarrt lauter als die letzte."
+
+# game/script.rpy:165
+translate de night_noise_feee2e36:
+
+    # "Your hand finds the shelf instead."
+    "Deine Hand findet stattdessen das Regal."
+
+# game/script.rpy:168
+translate de night_noise_a39c76d3:
+
+    # a "Shapes settle out of the dark."
+    a "Aus dem Dunkel schälen sich Umrisse."
+
+# game/script.rpy:169
+translate de night_noise_7fb5f5b2:
+
+    # a "Only the cat, by the empty bowl."
+    a "Nur die Katze, am leeren Napf."
+
+# game/script.rpy:172
+translate de night_noise_b0ba7159:
+
+    # d "Hello? Who is there?"
+    d "Hallo? Wer ist da?"
+
+# game/script.rpy:175
+translate de night_noise_717ac46e:
+
+    # "Sleep comes back, slowly."
+    "Langsam kehrt der Schlaf zurück."
+
+# game/script.rpy:179
+translate de spilled_ecd95fcd:
+
+    # "The cat bolts, and a jar of honey hits the floor."
+    "Die Katze flieht, ein Honigglas zerschellt."
+
+# game/script.rpy:180
+translate de spilled_e6ea967d:
+
+    # d "Well. Now everyone is awake."
+    d "Na gut. Jetzt sind alle wach."
+
+# game/script.rpy:185
+translate de morning_d6b52973:
+
+    # a "Morning comes, grey and kind."
+    a "Der Morgen kommt, grau und sanft."
+
 translate de strings:
 
     # game/script.rpy:47
@@ -188,6 +248,26 @@ translate de strings:
     # game/script.rpy:107
     old "Not yet"
     new "Noch nicht"
+
+    # game/script.rpy:161
+    old "Creep down the stairs"
+    new "Die Treppe hinunterschleichen"
+
+    # game/script.rpy:164
+    old "Feel for the light switch"
+    new "Nach dem Lichtschalter tasten"
+
+    # game/script.rpy:167
+    old "Wait for your eyes to adjust"
+    new "Warten, bis die Augen sich gewöhnen"
+
+    # game/script.rpy:171
+    old "Call out from bed"
+    new "Aus dem Bett rufen"
+
+    # game/script.rpy:174
+    old "Pull the blanket over your head"
+    new "Die Decke über den Kopf ziehen"
 
     # game/script.rpy:7
     old "Ana"

@@ -99,7 +99,9 @@ def test_every_media_entry_matches_its_file(demo) -> None:
         assert entry["kind"] in ("image", "video", "poster", "audio")
         assert entry["steps"], ref
         src = entry["source"]
-        assert ("path" in src) != ("archive" in src)
+        # A file, an archive member, or a solid colour the converter made
+        # (the demo's `scene black`).
+        assert sum(k in src for k in ("path", "archive", "generated")) == 1
         if "path" in src:
             raw = (FIXTURE / src["path"]).read_bytes()
             assert src["sha256"] == _sha(raw) and src["bytes"] == len(raw)

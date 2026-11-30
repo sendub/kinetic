@@ -124,7 +124,7 @@ label nightcap:
     scene candle
     a "A candle gutters on the sill, then holds still."
     "The house sleeps."
-    return
+    jump night_noise
 
 # The nightcap (Phase 60): a menu whose choices jump to a label they share
 # (one an empty choice, one a refusal jumping back through its lead-in);
@@ -149,3 +149,38 @@ image candle:
 # translation identifier with _1. The `extend` line after the television's
 # line continues it in one box: one item, whose translation joins both
 # lines' translations.
+
+# The noise in the night (Phase 60 item 9j): a failure scene, `spilled`,
+# that an outer choice and a choice of a menu nested in another choice
+# both reach before the routes meet at `morning`. The converter lays it
+# out once, as a shared span of the outer menu that rejoins the story.
+label night_noise:
+    scene black
+    "A crash downstairs wakes the house."
+    menu:
+        "Creep down the stairs":
+            a "Every step creaks louder than the last."
+            menu:
+                "Feel for the light switch":
+                    "Your hand finds the shelf instead."
+                    jump spilled
+                "Wait for your eyes to adjust":
+                    a "Shapes settle out of the dark."
+            a "Only the cat, by the empty bowl."
+            jump morning
+        "Call out from bed":
+            d "Hello? Who is there?"
+            jump spilled
+        "Pull the blanket over your head":
+            "Sleep comes back, slowly."
+            jump morning
+
+label spilled:
+    "The cat bolts, and a jar of honey hits the floor."
+    d "Well. Now everyone is awake."
+    jump morning
+
+label morning:
+    scene bg-room
+    a "Morning comes, grey and kind."
+    return

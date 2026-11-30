@@ -100,6 +100,9 @@ def _prefixed(manifest: dict, prefix: str) -> tuple[list, list, dict]:
                    for r in b["routes"]],
     } | ({"continueAt": pid(b["continueAt"])} if "continueAt" in b else {})
       | ({"follows": pid(b["follows"])} if "follows" in b else {})
+      | ({"shared": [{**span, "start": pid(span["start"]),
+                       "end": pid(span["end"])} for span in b["shared"]]}
+         if "shared" in b else {})
         for b in manifest.get("branches", [])]
     tracks = {pid(t): track
               for t, track in manifest.get("audio", {}).get("tracks",
@@ -114,6 +117,17 @@ def test_episode_two_follows_episode_one(made: dict[str, Path]) -> None:
     items1, branches1, tracks1 = _prefixed(one, "ep1-")
     items2, branches2, tracks2 = _prefixed(two, "ep2-")
     assert both["items"] == items1 + items2
+    # Shared span ids are unique game-wide (a nested route's `then` finds
+    # its span by id), so episode 2's copy of the demo's span is the -2.
+    taken = {span["id"] for b in branches1 for span in b.get("shared", [])}
+    assert taken == {"shared-spilled"}
+    renamed = {t: f"{t}-2" for t in taken}
+    branches2 = [b | {
+        "routes": [r | ({"then": renamed.get(r["then"], r["then"])}
+                        if "then" in r else {}) for r in b["routes"]],
+    } | ({"shared": [span | {"id": renamed.get(span["id"], span["id"])}
+                     for span in b["shared"]]} if "shared" in b else {})
+        for b in branches2]
     assert both["branches"] == branches1 + branches2
     assert tracks1 and tracks2
     assert both["audio"]["tracks"] == tracks1 | tracks2
