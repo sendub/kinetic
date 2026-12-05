@@ -8671,3 +8671,40 @@ truthful: an unchecked box means nothing was accepted.
       v1.15.0; `main` fast-forwarded; the wheel built and attached to
       the GitHub release v1.15.0 with the CHANGELOG entry as notes; the
       Pages demo republished from the release commit.)
+
+## Phase 61: Cross-linked menus, per-language pictures, queued sounds, chapters (2026-12-05, converting agents)
+
+- [ ] A resume matrix in the testing library (docs/plan.md Phase 61,
+      item 1). Every kind of screen reloaded and reopened, Play all
+      routes on and off, Chrome and WebKit.
+- [ ] A picture that does not carry on (item 2). `carries: false` in
+      the format, validator, player backdrop rule and tools.
+- [ ] Chapters (item 3). `chapters` in the format and language files;
+      map headings, the Esc screen line, tools.
+- [ ] Queued sounds (item 4). Queued one-shots and ambience `after` in
+      the format and player; the converter's `queue` shapes.
+- [ ] Frame dissolves and frame sounds (item 5). The per-frame arrays
+      in the format and player; ATL dissolves and sound functions read.
+- [ ] Per-language pictures (item 6). The language file's `files`;
+      player resolution, media tools, the converter's `tl/` pictures.
+- [ ] Pictures on choice rows (item 7). A route's `picture` in the
+      format, validator, choice screen and tools.
+- [ ] A choice made on a screen (item 8). `call screen` and `_return`
+      chains as menus; the names file's values; button pictures.
+- [ ] `[name]` fields copied from `_return` (item 9). Each route's
+      returned value fills fields where every way agrees.
+- [ ] "Who to follow first" menus become pure choices (item 10).
+- [ ] A decision following picks at nested menus (item 11). `when`
+      paths in the format and player; no invented "otherwise" route.
+- [ ] Shared spans that hold decisions (item 12). Rule 29 lifted; the
+      format, validator, player, map and tools.
+- [ ] Cross-linked menus become decisions (item 13). Shared scenes
+      with menus laid out once; a corpus recount.
+- [ ] `renpy.movie_cutscene` becomes a video item (item 14).
+- [ ] Stable ids on re-conversion (item 15). `kinetic extract
+      --previous FOLDER`.
+- [ ] Fixtures and docs (item 16). The demos cover the new shapes;
+      package-proof.
+- [ ] Phase-closer (Phase 61): full suites; VERSION 1.16.0, the
+      CHANGELOG dated, tag v1.16.0, `main` fast-forwarded, the wheel
+      attached to the GitHub release, the Pages demo republished.

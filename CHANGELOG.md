@@ -17,6 +17,8 @@ Taking a new release means replacing a game folder's player (CREATE.md,
 "Upgrading to a newer Kinetic"). Bullets marked **Upgrading:** ask
 something more of an author.
 
+## 1.16.0-dev
+
 ## 1.15.0 (2026-12-05)
 
 - A reload, or closing and reopening the game, with a choice open

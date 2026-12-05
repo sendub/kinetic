@@ -5535,3 +5535,296 @@ item 7. Items 1, 2 and 3 stand alone.
 single-slot model serving rule. Phase 12 (perf, packaging, final doc
 pass) had run when Phase 15 (external tester) arrived; a final README
 accuracy pass lands with Phase 15 completion.
+
+## Phase 61: Cross-linked menus, per-language pictures, queued sounds, chapters (2026-12-05, converting agents)
+
+Two converting agents reported on Kinetic 1.15.0 (requests of
+2026-12-05, kept in their own workspaces). The first converted a large
+Ren'Py game whose base language is not English and listed seven losses:
+
+- Menus whose choices jump into scenes that a choice of another
+  decision also reaches stay linear (`choice N rejoins content read at
+  ...`): alternatives read back to back, five endings in a row. The
+  scenes such choices share hold menus of their own, so a shared span
+  cannot take them (validator rule 29); the corpus has 1,262 such menus
+  in 43 games (Phase 60 item 9o4).
+- The translation's per-language picture replacements
+  (`tl/<language>/images/...`, pictures with words drawn in) are ignored
+  (`replacement files`), so every reader sees the base language's
+  pictures.
+- "Who to follow first" menus stay linear: a menu picks which of two
+  storylines comes first, and each storyline ends in an `if` on the
+  menu's variable that jumps to the other storyline or, once both are
+  done, on to the join.
+- A choice made on a screen (`call screen` of `imagebutton`s returning
+  literals, then an `if` chain on `_return`) becomes a words decision
+  labelled `_return is ...`, and the button pictures never ship; a
+  choice that jumps back to the screen stays linear.
+- A variable set at two nested menus, every path setting it, becomes a
+  words decision with an invented "Otherwise" route holding a converter
+  line: `follows` names one decision.
+- `queue sound` and `queue music` are dropped (`queued after another
+  track`), with files used nowhere else.
+- ATL frame lists that dissolve between frames cut, and a frame's
+  `function` that only plays a sound is dropped.
+
+The second agent's trial of 1.15.0 on a 258,913-item game found its
+earlier report fixed and asked, beyond free-roam stories (to
+docs/future.md):
+
+- A way to say a picture is a transition card that does not carry on:
+  a route ending on a title card now shows the card under a join line
+  with no picture of its own (item 9r's path rule, correct in itself).
+- Stable ids for a re-converted game: a reader's place, seen items and
+  bookmarks follow ids, and items after the first change get new ones.
+- Chapters: an optional list of places, for a game joined from
+  episodes or a long novel.
+- A resume matrix in the testing library: open every kind of screen,
+  reload and reopen, compare, with Play all routes on and off.
+
+The user's decisions (2026-12-05):
+
+- **Scope.** All seven conversion requests and the second agent's four
+  non-free-roam requests, plus two docs/future.md entries the requests
+  cover ("Per-language pictures", "Shared spans that hold decisions")
+  and two cosmetic gaps: `renpy.movie_cutscene` calls (304 in 19 corpus
+  games play nothing) and `[name]` fields copied from a `call screen`'s
+  `_return` (about 1,000 kept as written). Ren'Py auto-voice files and
+  the title and About screens stay in docs/future.md.
+- **Cross-linked menus: spans may hold decisions.** A shared scene with
+  its own menu is laid out once, as a span holding that menu's
+  decision, not copied per path.
+- **Per-language pictures by path.** A language file's `files` table
+  maps a manifest media path to its replacement under `lang/<tag>/`,
+  applied wherever the path is used (an image's file, any frame, a
+  poster, a `lastFrame`, thumbnails, route pictures). Pictures only: a
+  replacement video or sound is reported, not shipped.
+- **"Who to follow first" menus become pure choices.** Each route
+  returns to the choice until both have played, then the story goes on
+  past the region; with Play all routes off the reader picks the second
+  storyline on the re-offered choice. No field enters the last route on
+  its own (the user: continuing to it with no explanation reads badly),
+  and nothing goes to docs/future.md.
+- **A choice made on a screen shows its pictures.** A route may name a
+  picture, drawn on its row of the choice screen beside its label.
+- **`when` may name a route of a nested decision**, as a path from the
+  followed decision inwards; the reader's last picks resolve it from
+  the outside in. `follows` stays one decision.
+- **Queued sounds in the format.** A queued one-shot plays when the one
+  before it on its channel ends and is not dropped when the reader
+  moves on; a queued loop is an ambience loop starting when its
+  channel's one-shot ends. No audio files are joined (the user: joining
+  does not cover a queue on a later line and duplicates clips).
+- **Frame dissolves and frame sounds** as per-frame arrays beside
+  `frameSeconds`.
+- **A picture that does not carry on: an item flag** on the picture,
+  not a route field.
+- **Stable ids: `kinetic extract --previous FOLDER`** reuses the
+  shipped folder's ids for matched items, decisions and routes; no
+  format or player change.
+- **Chapters on the branch map**: a heading where each chapter starts,
+  a reached one continuing from its start as a bookmark does, an
+  unreached one doing nothing and named by the map's Spoilers rule; the
+  current chapter named on the Esc screen.
+
+The orchestrator's choices, within those decisions:
+
+- **A decision inside a span is one decision.** Its seen marks, last
+  pick and played-this-pass state are the decision's own, whichever
+  route entered the span; the span already records the route that led
+  in for the pill, `u` and completion.
+- **A route's picture keeps its label.** `label` stays required (the
+  branch map, speech, an older player and the translation tables use
+  it); the converter takes each button's idle picture.
+- **Chapter starts lie on the main line**, outside every route and
+  span, so every reader passes them; the converter writes none.
+- **A frame's dissolve lies inside its own time** (`frameSeconds` or
+  `1/fps`), as ATL's `with` does inside the pause that follows.
+- **`carries: false` is warned on, not refused, when a line in the same
+  route follows the picture directly**: the line then shows the picture
+  before it, which the author may not mean.
+- **Version.** New optional manifest and language-file fields: the phase
+  closes as the minor 1.16.0; `schemaVersion` stays 1.
+
+1. A resume matrix in the testing library (the second agent's request).
+   A table-driven check kept with the testing library
+   (`player/scripts/testing/`) and run as a scenario file: each row
+   reads a built folder to a state, records what is on screen (the
+   stage item, an open choice and its countdown, the end card, the Esc
+   screen, the branch map, a video partway through, an auto-forward
+   countdown, a route inside a shared span, a following decision entered
+   by its pick), reloads, then closes and reopens with `savedState`, and
+   compares what comes back, with Play all routes on and off. A row
+   whose state is not meant to survive a reload says so and what comes
+   back instead (docs/player.md, "Saving and resuming"). Later items
+   that add a state (a decision inside a span, chapters, a queued sound
+   pending, a choice row's picture) add their rows. Tests: the matrix on
+   Chrome and WebKit; a defect it finds becomes an item of this phase.
+2. A picture that does not carry on (the second agent's join request).
+   `carries` (boolean, default true) on `image`, `animation` and `video`
+   items: with `false`, a text item after it never uses it as its
+   backdrop and shows the picture before it on the reader's path, at a
+   join (item 9r's rule) and inside a route alike. Format, schema,
+   validator (a warning when a text item in the same route follows the
+   flagged picture directly), the player's backdrop resolution, the wheel
+   and thumbnails (a bookmark on a line shows that line's backdrop),
+   `kinetic report` and `export`. An older player ignores it. Tests:
+   unit tests of the resolver at a join and inside a route; a scenario
+   part with a three-route folder whose route ends on a flagged card,
+   Chrome and WebKit.
+3. Chapters (the second agent's request). An optional manifest
+   `chapters` array of `{id, label, start}`: ids unique, labels shorter
+   than 120 characters, `start` an item id on the main line (outside
+   every route span and shared span), in array order. A language file's
+   `chapters` table translates labels. The branch map draws a heading
+   on the story line at each start; a click on a reached one (its start
+   seen) continues from there as a bookmark does; an unreached one does
+   nothing and with Spoilers off reads "Chapter not reached". The Esc
+   screen names the current chapter under the title. `kinetic report`,
+   `routes` and `export` list chapters; `translations.py` exports and
+   imports their labels. Tests: validator rules, map model tests, a
+   `branchmap` scenario part (heading drawn, jump from a reached one,
+   an unreached one inert, the Esc screen line, a reload), the matrix
+   row.
+4. Queued sounds (the queue request). An `sfx` entry may set `queued:
+   true`: it starts when the one-shot before it on its `channel` ends
+   (at once if none plays), and a pending queued one-shot is not
+   dropped when the cursor leaves; a later unqueued one-shot on the
+   channel, or a stop of it, drops the queue as Ren'Py's `play` and
+   `stop` do. An `ambience` entry may be `{track, after: CHANNEL}`: the
+   loop joins the set when that channel's one-shot ends. The player
+   rules for the wheel, jumps, skip, reload and a muted page follow
+   one-shots' (docs/plan.md Phase 47). The converter turns `queue
+   sound` after a `play` on its channel into a queued one-shot (several
+   queues chain), `queue ... loop` into an ambience entry with `after`,
+   a queue on an empty channel into a plain one-shot, and `queue music`
+   after `stop music fadeout N` into a music change with that fade; the
+   `queued after another track` report goes. Tests: audio rules unit
+   tests, the `audio` scenario file on Chrome and WebKit, converter tests
+   for each shape, a queued file used nowhere else shipped.
+5. Frame dissolves and frame sounds (the animation request). An
+   animation may give `frameDissolveSeconds` (one number per frame, at
+   least 0 and less than that frame's time; 0 is a cut) and
+   `frameSounds` (one entry per frame, null or an array of track ids
+   played each time that frame shows, as one-shots). An older player
+   cuts and plays nothing. The converter reads ATL `"f" with dissolve`,
+   `Dissolve(t)` and the names it already reads for transitions per
+   frame, and a frame's `function NAME` whose body is one literal
+   `renpy.sound.play(...)` (or `renpy.play`, `renpy.music.play` on the
+   sound channel) as that frame's sound; any other function stays
+   reported. Tests: player unit tests and the `media` scenario file on
+   Chrome and WebKit; converter tests for a dissolving frame list and a
+   sound function; validator rules.
+6. Per-language pictures (the picture request). A language file's
+   `files` maps a manifest media path of a picture to its replacement
+   under `lang/<tag>/media/`, same picture kind. The player resolves
+   every picture path through the chosen language's table: the stage,
+   the preloader, frames, posters, `lastFrame`, map and bookmark
+   thumbnails, route pictures (item 7). `kinetic-media ship`, the
+   ledger, `rebuild` and `posters` handle the replacements;
+   `validate` checks each key is a picture path of the manifest and
+   each replacement exists; `kinetic report` counts replacements per
+   language. The converter ships Ren'Py's `tl/<language>/` replacements
+   of pictures the folder uses into the matching language file, and
+   reports a replacement video or sound as not shipped. Tests: validator
+   rules, player resolver tests, a `languages` scenario part switching
+   language over a replaced picture and frame, extract tests with a
+   `tl/<language>/images/` replacement, a `rebuild` round trip.
+7. Pictures on choice rows (the screen-choice request, the player's
+   part). A route may give `picture`, a picture path drawn on its row of
+   the choice screen beside its label; the language file's `files`
+   swaps it. The item settles the row layout (size, keyboard focus, the
+   countdown's reading time, narrow windows) and records it; the branch
+   map keeps text. Format, schema, validator, player, `export` and
+   `report`. Tests: a `choicelist` scenario part on Chrome and WebKit,
+   the matrix row.
+8. A choice made on a screen (the screen-choice request, the
+   converter's part). A `call screen` whose buttons return literals
+   (`Return("x")`) followed by an `if` chain on `_return` becomes a menu
+   decision: the line before it as the prompt, each value a route
+   labelled from the names file, which may now name values as well as
+   variables (`{"_return": {"x": "Words"}}`, for every language or per
+   language), else by the value as written; each route's picture is its
+   button's idle picture, shipped. A choice that jumps back to the
+   screen is a `"return"` route, as one jumping back to a menu is.
+   Tests: extract tests of the shape, named and unnamed, with a return
+   route; the names file's value form in the docs.
+9. `[name]` fields copied from `_return` (docs/future.md's cosmetic
+   gaps). A variable set from a `call screen`'s `_return` takes, on each
+   route of the decision item 8 makes, the value that route returned,
+   so Phase 60 item 9q fills fields that read it where every way
+   reaching them agrees. Tests: extract tests of a field after such a
+   choice, agreeing and differing.
+10. "Who to follow first" menus become pure choices (the request). A
+    menu that sets a variable, each of whose routes ends in an `if` on
+    it jumping to another route's start or, once every route has been
+    read, on to one join, becomes a pure choice whose routes are the
+    storylines, the join laid after the region; the trailing chains go.
+    Tests: extract tests with two and three storylines; a scenario
+    walk with Play all routes off and on reaching the join once.
+11. A decision following picks at nested menus (the nested-variable
+    request). A `when` entry may be a path: a route id of the followed
+    decision, then a decision nested in that route and one of its route
+    ids, and so on. The player resolves it from the last pick at the
+    followed decision inwards. Format, schema, validator, player,
+    `routes`, `export`, the map's follows note. The converter makes such
+    a decision for a chain on a variable set at nested menus, and adds no
+    "otherwise" route when every path to the chain sets the variable to
+    a value an arm tests. Tests: validator and machine unit tests, a
+    `follows` scenario part, extract tests of the nested shape.
+12. Shared spans that hold decisions (the cross-link request, the
+    format and player's part). Rule 29 goes: a span may hold decisions,
+    their `after` items and routes inside it, their joins inside it, and
+    a route of a decision inside a span may name in `then` a span of any
+    decision enclosing it, through spans as through routes. The item
+    checks whether a span going on to another shared scene needs a
+    `then` of its own and adds it if the request's two cases do. The
+    player: a decision inside a span is one decision (the orchestrator's
+    choice above); Play all routes reads it on the pass's first entry
+    and skips through it as read on later ones; the branch map draws it
+    inside the span's box; the wheel, `u`, the end card, saved state and
+    a reload treat it as a nested decision. An older player never enters
+    the span. Format, schema, validator, `folder_model.py`, player,
+    `routes`, `export`, `report`, docs. Tests: validator, folder model
+    and machine unit tests; `shared`, `playall` and `branchmap` scenario
+    parts on Chrome and WebKit; the matrix row.
+13. Cross-linked menus become decisions (the cross-link request, the
+    converter's part). Where the menus between a first menu and their
+    join form a directed acyclic graph of labels, a scene reached from
+    several paths becomes a span of the nearest decision enclosing every
+    route reaching it, holding its own menus as decisions; the
+    `rejoins content read at` report stays only for shapes the format
+    still cannot hold. Tests: synthetic projects of both request shapes
+    (a cluster ending in several short endings that jump to one join; a
+    second menu's choice going to the first menu's scene); a corpus
+    recount of the 9o4 group without the real archive lookup, its
+    numbers in the evidence note.
+14. `renpy.movie_cutscene` becomes a video item (docs/future.md's
+    cosmetic gaps). A call with a literal file plays that movie as a
+    video item where it stands, shipped as other videos; a computed
+    name stays reported. Tests: extract tests; a `media` check of the
+    shipped video.
+15. Stable ids on re-conversion (the second agent's request). `kinetic
+    extract --previous FOLDER` matches the new items against a shipped
+    folder's in order (type, speaker, text, picture, as a diff aligns
+    two sequences) and reuses each matched item's id; decisions, routes,
+    spans and chapters match the same way. Only new items get new ids,
+    never one the folder used. A summary counts matched, new and
+    dropped; the extract log lists the dropped ids. Tests: extract twice
+    with a line added in between keeps every other id; hand-renamed ids
+    in the previous folder survive; a reader's saved place resolves in
+    the new folder (a scenario part with `savedState`).
+16. Fixtures and docs. `fixtures/renpy_demo` gains the new shapes (a
+    queued sound, a dissolving frame list, a screen choice, a
+    cross-linked cluster, a follow-first menu, a `tl/` picture
+    replacement); `fixtures/demo` gains a chapter, a `carries: false`
+    card and a route picture; CREATE.md, docs/extracting.md and
+    docs/player.md cover them; package-proof.
+17. Phase-closer: full suites; VERSION 1.16.0, the CHANGELOG dated, tag
+    v1.16.0, `main` fast-forwarded, the wheel attached to the GitHub
+    release, the Pages demo republished.
+
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
+-> 13 -> 14 -> 15 -> 16 -> 17, serial. Item 8 needs item 7; item 9 needs
+item 8; item 13 needs item 12; item 15 comes after the converter items
+so it matches their output.

@@ -246,50 +246,36 @@ To settle:
 - The changelog's form (Markdown, plain text, per version) and whether
   `kinetic report` and `validate` check the new fields.
 
-## Shared spans that hold decisions (maybe, 2026-11-29)
+## Shared spans reached through calls or ending in a rejoin (maybe, 2026-11-29)
 
-Phase 60 item 9o4 found that the largest group of menus still kept
-linear because a choice rejoins content read elsewhere is one whose
-shared content holds a menu that is itself a decision: 1,262 menus in
-43 corpus games, 17,703 lines read in a row. A `shared` span holds no
-decision (validator rule 29), so the converter cannot lay that content
-out once for the routes that reach it.
+Phase 61 lets a shared span hold decisions. Two shapes from Phase 60
+item 9o4 stay linear:
 
-To settle:
-
-- Whether a span may hold decisions, and how its decisions' routes,
-  `continueAt` and `follows` resolve when the span is entered from
-  several routes.
-- How the branch map, the wheel, `u`, the end card and Play all routes
-  treat a decision inside a span.
-- Whether saved state needs to know which route entered the span.
-- Related (item 9o4b): a span reached from routes inside called labels,
-  where a route reads on after its call, needs the span's end to go on
-  in each route's own caller.
-- Related (item 9o4d): in hub and sandbox games, a label read past a
-  callee's `return` mostly ends in several ways or a rejoin (1,799
-  labels in 5 corpus games) or holds a decision (873); a span ending in
-  a rejoin would also need a format change.
-
-## Per-language pictures (maybe, 2026-11-16)
-
-Phase 56 keeps pictures the same in every language. Words drawn into a
-picture (a phone screen, a sign, a title card) stay in the original
-language; an author can put them in a text item instead. Ren'Py can
-replace a file per language (`game/tl/<language>/`), but no game in the
-corpus does.
-
-Candidates:
-
-- A language file swapping an `image` item's file, or an animation's
-  frames, for its own.
-- Video swaps, much heavier and rarer.
+- A span reached from routes inside called labels, where a route reads
+  on after its call (item 9o4b): the span's end would need to go on in
+  each route's own caller.
+- In hub and sandbox games, a label read past a callee's `return`
+  mostly ends in several ways or a rejoin (1,799 labels in 5 corpus
+  games, item 9o4d); a span ending in a rejoin would need a format
+  change.
 
 To settle:
 
-- Whether a real game needs it.
+- Whether a span's end may go on in its entering route's caller, and
+  how saved state records the call.
+- What a span ending in a rejoin becomes in the format.
+
+## Per-language videos and sounds (maybe, 2026-11-16)
+
+Phase 61 lets a language file replace pictures by path (`files`), and
+the converter ships Ren'Py's `tl/<language>/` picture replacements. A
+replacement video or sound file is reported and not shipped.
+
+To settle:
+
+- Whether a real game needs them.
 - How `kinetic-media ship`, the media ledger, `rebuild`, poster checks
-  and preloading handle files per language.
+  and preloading handle videos per language.
 
 ## Ren'Py auto-voice files (maybe, 2026-11-17)
 
@@ -304,6 +290,27 @@ To settle:
 - Whether to ship them by default, and how the author confirms the
   pattern.
 - Per-language voice folders, if a game has them.
+
+## Story state (maybe, 2026-12-05)
+
+A converting agent (2026-12-05) pointed out that "Free-roam stories"
+(scenes gated by time of day, money or stats), "Values that differ by
+path" and conditional menu choices all need one thing: the player
+keeping story variables, and the manifest saying which items, routes
+or scenes set and read them. Designing it once keeps the three from
+being designed three ways. The gap shows today: a Ren'Py choice offered
+only when the reader has enough money is shown to every reader, where
+the game shows it disabled to one who cannot afford it.
+
+To settle, before any of the three:
+
+- What is stored: which variables, their types, and their size in saved
+  state.
+- How a bookmark, a jump from the branch map, `u` and a resume rebuild
+  the state at the place they land.
+- What a rewind (the wheel walking back) does to it.
+- How a disabled or hidden choice looks, and what Play all routes does
+  with a route the state does not allow.
 
 ## Free-roam stories (requested, 2026-11-27)
 
@@ -336,7 +343,23 @@ To settle:
   names (the candidates a `jump expression` can reach, the buttons of
   a screen the story calls).
 - What the reader sees for scenes the game gates by state Kinetic does
-  not track (time of day, money, stats).
+  not track (time of day, money, stats); see "Story state".
+- The reader's controls once a scene can be read twice (the same agent,
+  2026-12-05): what the wheel does going back through a hub, what seen
+  marks and Tab's skip mean for a scene read on one visit and not the
+  next, which visit a bookmark restores, what `e` and `u` do, and what
+  Play all routes and the end card mean when the story has no single
+  end. These are decided before the format is.
+- Checking a story with loops: `kinetic check`'s walk and the
+  validator's reachability rule assume a story that ends, so a hub
+  needs a stated coverage rule (each scene once, bounded revisits, each
+  gate state reached) and a report of what was not reached. A full walk
+  of a 258,000-item game already takes 20 to 30 minutes per engine, so
+  a resumable or sharded walk, or sampling options, would help.
+- A first slice: a scene gallery (a list of scenes read in any order,
+  with no state and no unlocking) is the simplest hub. It would let the
+  hub be built and tested before story state, and the same agent plans
+  to ship such a game next and would try it.
 
 ## Dialogue from creator-defined statements (maybe, 2026-11-27)
 
@@ -366,7 +389,8 @@ To settle:
 
 - What the manifest carries: variable sets on items and choices, and
   the fields in each text.
-- How saved state, bookmarks and the branch map hold those values.
+- How saved state, bookmarks and the branch map hold those values (see
+  "Story state").
 - How translations and `kinetic report` treat a field filled at read
   time.
 
@@ -380,7 +404,6 @@ Found by the 2026-11-27 survey; none loses a line:
   or the converter to composite them.
 - Custom text tags (10,375 lines in 13 games) show as text or are
   stripped.
-- `renpy.movie_cutscene` calls (304 in 19 games) play nothing.
 - `nvl` mode, `show text`, and transitions that become cuts.
 - Speakers that are Character objects built by the game's own Python
   keep the dotted name as the speaker where Phase 60 item 9q3 cannot
@@ -422,9 +445,9 @@ Found by the 2026-11-27 survey; none loses a line:
 - `[name]` fields kept as written whose value is set in ways the
   converter does not model (Phase 60 item 9q2): names written through
   `globals()` and `eval` by a say callback (`config.say_arguments_callback`,
-  about 20,000 fields in one corpus game), a `call screen` result copied
-  from `_return` (about 1,000), and an `init` priority overriding a
-  `define` (24).
+  about 20,000 fields in one corpus game) and an `init` priority
+  overriding a `define` (24). Phase 61 fills fields copied from a
+  `call screen`'s `_return`.
 - Say attributes at a join of different pictures on a decision the
   asset pass later withdraws (Phase 60 item 9r): the converter decides
   the join's picture is unknown before the asset pass, so such a
