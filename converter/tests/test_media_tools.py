@@ -383,7 +383,7 @@ def test_pin_file_platform_goldens_are_valid() -> None:
     selftest.check_platform_goldens(pins)
     assert sorted(selftest.cpu_dependent(pins)) == [
         "ffmpeg.audio-loop-aac", "ffmpeg.audio-transcode-opus",
-        "ffmpeg.poster-frame", "ffmpeg.transcode-mp4",
+        "ffmpeg.last-frame", "ffmpeg.poster-frame", "ffmpeg.transcode-mp4",
         "ffmpeg.transcode-odd-mp4", "pillow.poster-jpeg"]
     assert "macos-arm64" not in (pins["selftest"].get("platformGolden")
                                  or {})

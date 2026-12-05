@@ -8607,6 +8607,33 @@ truthful: an unchecked box means nothing was accepted.
       `then shared-spilled` without naming the outer decision ->
       docs/future.md. docs/future.md's "Routes that share a tail"
       removed.)
+- [x] The last-frame self-test case per platform (item 9s).
+      (The user, 2026-12-05, from the pre-closer question: measure
+      `ffmpeg.last-frame` (item 9n4) on the PC and add it to
+      `selftest.cpuDependent` if it differs. A `git archive` of ffae344
+      on the PC, fresh venvs: plain `kinetic setup` refused in WSL
+      (linux-x86_64, got 0a8bb6e0...) and on Windows (windows-x86_64,
+      got b54caa64...) on that case alone, every other case matching.
+      On each platform the PC copy's pin file had the case added to
+      `cpuDependent` and that platform's archive checksums nulled, and
+      `kinetic setup --pin` re-recorded them, each matching its
+      publisher's checksum and the committed value (linux ffmpeg
+      fa8ecf4abbd290d98f7d188b8649cc6b391ae209a98452be955a15aab1909d7f,
+      ffprobe 3f428c49070be3d24ec338602b76d412e401ffcb8a5641ef0e729181a232fc32;
+      windows 60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba
+      for both), and recorded the platform's own golden:
+      linux-x86_64 ffmpeg.last-frame
+      0a8bb6e0b9c3c87484bdceee7076bd5a6b973a4d027ad0c0a9c26ec54a7e28cb,
+      windows-x86_64 ffmpeg.last-frame
+      b54caa649d2d41c6fc0898fa620c1e75a57890ea316dbd914d4ed880b3cacda8;
+      the shared golden 8d3ccb4e2109d9758d8872fcc846de7effd39c48a688b4f9cd0e35bc4f55fcbf
+      unchanged. Plain setup then passed 24 cases on Windows, in WSL
+      and on the Mac. Merged into converter/media-tools.json (3 lines:
+      the list entry and the two goldens; each PC file equal to it but
+      for the other platform's golden); test_media_tools.py's pinned
+      list gains the case. Orchestrator: test_media_tools.py,
+      test_setup_media_tools.py and test_release_version.py 81 passed.
+      PC and WSL cleaned.)
 - [ ] Phase-closer (Phase 60): full suites; VERSION 1.15.0, the
       CHANGELOG dated, tag v1.15.0, `main` fast-forwarded, the wheel
       attached to the GitHub release, the Pages demo republished.
