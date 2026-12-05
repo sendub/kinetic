@@ -5552,10 +5552,10 @@ Ren'Py game whose base language is not English and listed seven losses:
   (`tl/<language>/images/...`, pictures with words drawn in) are ignored
   (`replacement files`), so every reader sees the base language's
   pictures.
-- "Who to follow first" menus stay linear: a menu picks which of two
-  storylines comes first, and each storyline ends in an `if` on the
-  menu's variable that jumps to the other storyline or, once both are
-  done, on to the join.
+- "Which path to follow first" menus stay linear: a menu picks which
+  of two storylines comes first, and each storyline ends in an `if` on
+  the menu's variable that jumps to the other storyline or, once both
+  are done, on to the join.
 - A choice made on a screen (`call screen` of `imagebutton`s returning
   literals, then an `if` chain on `_return`) becomes a words decision
   labelled `_return is ...`, and the button pictures never ship; a
@@ -5599,7 +5599,7 @@ The user's decisions (2026-12-05):
   applied wherever the path is used (an image's file, any frame, a
   poster, a `lastFrame`, thumbnails, route pictures). Pictures only: a
   replacement video or sound is reported, not shipped.
-- **"Who to follow first" menus become pure choices.** Each route
+- **"Which path to follow first" menus become pure choices.** Each route
   returns to the choice until both have played, then the story goes on
   past the region; with Play all routes off the reader picks the second
   storyline on the re-offered choice. No field enters the last route on
@@ -5755,11 +5755,12 @@ The orchestrator's choices, within those decisions:
    so Phase 60 item 9q fills fields that read it where every way
    reaching them agrees. Tests: extract tests of a field after such a
    choice, agreeing and differing.
-10. "Who to follow first" menus become pure choices (the request). A
-    menu that sets a variable, each of whose routes ends in an `if` on
-    it jumping to another route's start or, once every route has been
-    read, on to one join, becomes a pure choice whose routes are the
-    storylines, the join laid after the region; the trailing chains go.
+10. "Which path to follow first" menus become pure choices (the
+    request). A menu that sets a variable, each of whose routes ends in
+    an `if` on it jumping to another route's start or, once every route
+    has been read, on to one join, becomes a pure choice whose routes
+    are the storylines, the join laid after the region; the trailing
+    chains go.
     Tests: extract tests with two and three storylines; a scenario
     walk with Play all routes off and on reaching the join once.
 11. A decision following picks at nested menus (the nested-variable

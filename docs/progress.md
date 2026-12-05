@@ -8693,7 +8693,7 @@ truthful: an unchecked box means nothing was accepted.
       chains as menus; the names file's values; button pictures.
 - [ ] `[name]` fields copied from `_return` (item 9). Each route's
       returned value fills fields where every way agrees.
-- [ ] "Who to follow first" menus become pure choices (item 10).
+- [ ] "Which path to follow first" menus become pure choices (item 10).
 - [ ] A decision following picks at nested menus (item 11). `when`
       paths in the format and player; no invented "otherwise" route.
 - [ ] Shared spans that hold decisions (item 12). Rule 29 lifted; the
