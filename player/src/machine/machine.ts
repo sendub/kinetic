@@ -875,20 +875,35 @@ export function itemHoldMs(
 }
 
 /**
+ * Whether item `index` is a picture a `text` item may show: a media item
+ * that carries on (docs/content-format.md, "Text items"; `carries: false`
+ * says it does not, docs/plan.md Phase 61 item 2).
+ */
+export function carriesOn(items: readonly Item[], index: number): boolean {
+  const item = items[index];
+  return item !== undefined && item.type !== "text" && item.carries !== false;
+}
+
+/**
  * Index of the item whose visual item `index` shows IN ARRAY ORDER: a media
- * item its own; a `text` item the nearest earlier media-bearing item's.
- * That is the rule without decisions, and an older player's everywhere; a
- * player follows the reader's path instead (`Machine.visualIndexAt`,
- * docs/content-format.md "Text items"). A `text` item before any media
- * item is a schema violation; index 0 is returned then, so the result is
- * always a usable index for a non-empty manifest.
+ * item its own; a `text` item the nearest earlier media-bearing item's that
+ * carries on (`carriesOn`), else, with none before it, the nearest earlier
+ * media item's, flagged or not (docs/content-format.md, "Text items").
+ * That is the rule without decisions, and an older player's everywhere
+ * (which knows no flag); a player follows the reader's path instead
+ * (`Machine.visualIndexAt`). A `text` item before any media item is a
+ * schema violation; index 0 is returned then, so the result is always a
+ * usable index for a non-empty manifest.
  */
 export function visualIndexFor(items: readonly Item[], index: number): number {
   if (items[index]?.type !== "text") return index;
+  let media = -1;
   for (let i = index - 1; i >= 0; i -= 1) {
-    if (items[i].type !== "text") return i;
+    if (items[i].type === "text") continue;
+    if (carriesOn(items, i)) return i;
+    if (media < 0) media = i;
   }
-  return 0;
+  return Math.max(media, 0);
 }
 
 /** A route with its item references resolved to indices. */
@@ -2095,8 +2110,13 @@ export function createMachine(options: MachineOptions): Machine {
    * True when the item after `index` is `text`. The two then form a chain
    * that advances on text holds alone: loop completion and the video `ended`
    * event gate nothing while it lasts (docs/content-format.md, "Timing").
+   * A picture that does not carry on (`carries: false`) starts no chain:
+   * the line after it shows another picture, so it keeps its own timing.
    */
   function nextIsText(index: number): boolean {
+    const item = items[index];
+    if (item !== undefined && item.type !== "text" && item.carries === false)
+      return false;
     return items[index + 1]?.type === "text";
   }
 
@@ -2191,9 +2211,11 @@ export function createMachine(options: MachineOptions): Machine {
    * (`itemBefore`), through the route last picked at each decision (with
    * none known, the wheel's own choice), so the line at a join shows the
    * picture the reader's route left on screen (docs/content-format.md,
-   * "Text items"). Without decisions the path is the array order
-   * (`visualIndexFor`), which is also the answer when the path holds no
-   * media item.
+   * "Text items"). A picture that does not carry on (`carries: false`) is
+   * passed over, unless the path holds no other picture before the line:
+   * then the nearest media item stands, flagged or not. Without decisions
+   * the path is the array order (`visualIndexFor`), which is also the
+   * answer when the path holds no media item.
    */
   function visualAt(index: number): number {
     if (items[index]?.type !== "text" || decisions.length === 0)
@@ -2204,10 +2226,11 @@ export function createMachine(options: MachineOptions): Machine {
         linear: linearBack,
         back: itemBefore,
       },
-      [(at) => items[at].type !== "text"],
+      [(at) => carriesOn(items, at), (at) => items[at].type !== "text"],
     );
-    const found = pictures.at(index)[0];
-    return found >= 0 ? found : visualIndexFor(items, index);
+    const [carried, any] = pictures.at(index);
+    if (carried >= 0) return carried;
+    return any >= 0 ? any : visualIndexFor(items, index);
   }
 
   /**

@@ -8697,8 +8697,31 @@ truthful: an unchecked box means nothing was accepted.
       clean, smoke 6/6, resume 88/88 Chrome and WebKit. Orchestrator:
       npm test 2002/2002, check clean, smoke 6/6, resume 88/88 on
       Chrome and 88/88 on WebKit at load 25-109 from other projects.)
-- [ ] A picture that does not carry on (item 2). `carries: false` in
+- [x] A picture that does not carry on (item 2). `carries: false` in
       the format, validator, player backdrop rule and tools.
+      (2026-12-05: `carries` on image, animation and video items in the
+      schema and docs/content-format.md; the player's `carriesOn` makes
+      `visualIndexFor` and the path lookup `visualAt` (item 9r) pass
+      over a flagged picture, so the stage, wheel, reload, jumps, video
+      sound and thumbnails all follow it; with no carrying picture
+      before the line on the path, the nearest media item stands,
+      flagged or not, as an older player would show. Decisions taken: a
+      flagged picture starts no text chain (its loops, passes, media-end
+      gate and `minPlaySeconds` as an item with no line after it, and
+      `loop-once` on the stage), the move to the line is a cut, the
+      validator's warning kind is `backdrop` (a text item in exactly the
+      same route and span set straight after a flagged picture),
+      placed after `unreachable` in `--json`; `kinetic report` counts
+      `transitions.noCarry` and applies the same hold rule; `export`
+      marks such pictures. CREATE.md, verify-player.md and the
+      CHANGELOG updated. Tests: carries.test.ts 15 (13 failed first),
+      validator 7 new, report 2, export 1, a `branches` part on a
+      three-route folder whose route ends on a flagged card. Subagent:
+      npm test 2017, check clean, smoke 6/6, branches 90/90 Chrome and
+      WebKit, resume 88/88, pytest 635. Orchestrator: npm test
+      2017/2017, check clean, smoke 6/6, branches 90/90 on Chrome and
+      90/90 on WebKit, resume 88/88 on Chrome, pytest 635 passed, at
+      load 7-25.)
 - [ ] Chapters (item 3). `chapters` in the format and language files;
       map headings, the Esc screen line, tools.
 - [ ] Queued sounds (item 4). Queued one-shots and ambience `after` in

@@ -19,6 +19,16 @@ something more of an author.
 
 ## 1.16.0-dev
 
+- A picture can be marked as one that does not carry on: `carries:
+  false` on an `image`, `animation` or `video` item, such as a title
+  card between scenes. No line after it shows it: a route ending on the
+  card that joins in a line shows, on that line, the picture from
+  before the card on the reader's path, not the card. `kinetic
+  validate` warns (`backdrop`) about a line straight after such a card
+  in the same route, which shows the picture before the card too;
+  `kinetic report` counts the flagged pictures and `kinetic export`
+  marks them. An older player ignores the flag.
+
 ## 1.15.0 (2026-12-05)
 
 - A reload, or closing and reopening the game, with a choice open

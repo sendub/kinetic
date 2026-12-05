@@ -522,7 +522,8 @@ kinetic report novel-play --json
   are flagged: often a typo or a mis-extracted speaker. A digit for a
   digit (`Guard 1`, `Guard 2`) is not flagged.
 - The `characters` entries, the ones no speaker uses and the speakers
-  without one; how many picture items have a dissolve, a fade or a cut.
+  without one; how many picture items have a dissolve, a fade or a cut,
+  and how many do not carry on (`carries: false`).
 - Text tag problems (an unknown or unclosed tag and the like) in lines,
   prompts, route labels and language files, with where each is.
 - Files in the folder nothing references. The player's own files, the
@@ -1253,9 +1254,10 @@ Kinetic). Each item has a unique
   takes no `segments`.
 - `text`: no media fields; only `id`, `type`, and the optional
   `speaker`, `text`, and `thought`. It shows the visual of the nearest
-  earlier media item, and that video or animation keeps looping
-  underneath it (an animation or a video with `holdLastFrame` plays its
-  loops or passes and then holds its last frame).
+  earlier media item on the reader's path, and that video or animation
+  keeps looping underneath it (an animation or a video with
+  `holdLastFrame` plays its loops or passes and then holds its last
+  frame).
   A `text` chain advances on text holds alone, never gated on media
   end. The first item may not be `text`, and a `text` item needs a
   media item before it.
@@ -1265,8 +1267,15 @@ means a bare visual with nothing drawn. A line may be marked with
 `thought: true` to show it as the `speaker`'s unspoken thoughts rather
 than spoken dialogue; the player draws the two differently. `thought`
 defaults to `false` and needs a non-empty `text`. Beyond these, an item
-takes only `transition` on a picture item (Transitions, below) and
-`audio` (Sound, below). Media paths are relative to the folder, use
+takes only `transition` and `carries` on a picture item and `audio`
+(Sound, below). `transition` is how the picture comes in (Transitions,
+below). `carries: false` marks a picture that does not carry on, such
+as a title card between scenes: no line after it shows it, so a route
+ending on the card that joins in a line shows, on that line, the
+picture before the card on the reader's path, not the card. With no
+other picture before it the line shows the card after all. A line
+straight after such a card in the same route shows the picture before
+the card too, which the validator warns about (Validating). Media paths are relative to the folder, use
 POSIX separators, and contain no spaces and no `..` segments.
 
 A complete minimal manifest: one image, one animation, one video, and
@@ -2020,8 +2029,8 @@ with the same exit status, `--strict` respected:
 {
   "problems": [],
   "warnings": {
-    "unreachable": [], "audio": [], "voice": [], "character": [],
-    "textTag": [],
+    "unreachable": [], "backdrop": [], "audio": [], "voice": [],
+    "character": [], "textTag": [],
     "translation": [
       "warning: lang/de.json: items.floor-2: no translation (base: 'Short line two.')"
     ],
@@ -2058,6 +2067,19 @@ on the main line, or remove it. These are the items a `--steps all`
 walk from the opening reports as never shown, exit 3 (The quick check),
 found without opening a browser; docs/content-format.md, "Rules and
 validator invariants", lists every case.
+
+It warns too about a line straight after a picture with `carries:
+false` in the same route (Manifest, above): that
+line shows the picture before the card, not the card.
+
+```text
+warning: manifest.json: items[12]: text item 'pier-2' follows 'title-card' directly, which does not carry on (carries false): it shows the picture before 'title-card'
+my-novel: 1 backdrop warning
+```
+
+Give the line a picture of its own, move the card, or drop the flag.
+A card that ends a route, whose join, next route or shared span then
+opens with a line, is what the flag is for and draws no warning.
 
 ## Playing the folder
 

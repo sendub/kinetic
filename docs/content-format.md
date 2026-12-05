@@ -265,7 +265,11 @@ Per type:
   (docs/extracting.md, Video policy), so no video ships that either
   browser cannot play.
 - `image`, `animation` and `video` items take an optional `transition`,
-  how the item's picture replaces the one before it (Transitions below).
+  how the item's picture replaces the one before it (Transitions below),
+  and an optional `carries` (boolean, default true): `carries: false`
+  marks a picture that does not carry on, such as a title card between
+  scenes, which the `text` items after it never show (Text items). A
+  player older than 1.16.0 ignores it.
 - `text` takes no media fields. `id` and `type` are required, `speaker`,
   `text`, `thought` and `audio` are optional, and no other fields are
   accepted, `transition` included: a `text` item shows the picture
@@ -328,12 +332,31 @@ and a nested join the picture of the nested route taken. A converter
 gives such a line its own image item only where every reader sees the
 same picture there; where the picture depends on the route taken
 before, the line stays a `text` item and the path decides.
+
+A media item with `carries: false` (Items) is passed over on that path:
+a `text` item never shows it, and shows the latest media item before it
+on the reader's path that carries on. That holds at a join and inside a
+route alike: a route ending on a title card that joins in a line shows,
+on that line, the picture before the card on the reader's path (the
+route's own last picture, or with none the picture the route started
+over, before its decision), and a line straight after such a card in
+the same route shows the picture before the card too, which the
+validator warns about, since an author rarely means it (Rules and
+validator invariants). The line cuts back to that picture: a `text`
+item takes no `transition`. When the path holds no media item before
+the line that carries on (a flagged picture opens the story, say), the
+line shows the nearest media item on the path after all, flagged or
+not, as a player that knows no flag does, so a line is never without a
+picture. The flagged item itself shows its own picture as any media
+item does, and it starts no chain (below, and Timing): it plays as a
+media item with no `text` item after it.
 Rewind, bookmarks and their thumbnails, the branch map's cards and a
 reload resolve the same path, so a line shows what it showed when read.
 A player older than 1.15.0 shows the nearest earlier media item in the
 array everywhere, the last route's picture at a join; the format is the
 same either way. That visual keeps playing while the
-current item is `text` or the next item is `text`: a video loops, an
+current item is `text` or the next item is `text` (and the current item
+carries on): a video loops, an
 animation keeps looping, and an advance within such a chain is never
 gated on media end. An animation or a video with `holdLastFrame` is the
 exception: from its own item it plays its `loopCount` loops (a video,
@@ -1102,7 +1125,10 @@ content:
   does not wait for ends that cannot come; a play cut short by a menu
   opening is not a refusal.
 - A media item followed by `text` items, and the `text` items after
-  it, form a chain; the `text` items that show its visual on the
+  it, form a chain (not one with `carries: false`, whose following
+  `text` items show another picture: it keeps its own loops and passes
+  as a media item with no `text` after it); the `text` items that show
+  its visual on the
   reader's path (Text items) are its lines, so a join's lines belong to
   the chain of the picture the reader's route left. The chain advances
   on text hold times alone. Loop
@@ -1947,6 +1973,18 @@ decision overlapping, a `continueAt` not after every route end, or a
 shared span breaking the same rules, 28): those
 are problems, and such a manifest has no reading to replay.
 `check-game` finds the same items by walking (exit 3, "never shown").
+
+After the unreachable item warnings, before any audio warning, it
+warns about each `text` item that directly follows, in the same route,
+a media item with `carries: false` (Text items): one `warning:
+manifest.json: items[N]: text item '<id>' follows '<card>' directly,
+which does not carry on (carries false): it shows the picture before
+'<card>'` line per such item, followed by a count (`N backdrop
+warnings`). The same route means the two items lie in the same route
+spans and shared spans, the main line being none, so a card that ends a
+route, whose join, next route or shared span then opens with a line, is
+the intended use and draws no warning. Decisions that do not resolve
+count as none.
 
 After the voice warnings it warns about characters (Characters): a key
 in `characters` no item's `speaker` names (`no item's speaker is

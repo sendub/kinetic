@@ -128,7 +128,18 @@ export interface CharacterStyle {
   textColor?: string;
 }
 
-export interface ImageItem extends OverlayFields {
+/** A field every picture item (image, animation, video) takes. */
+interface PictureFields {
+  /**
+   * `false`: the picture does not carry on (docs/content-format.md, "Text
+   * items"): a `text` item after it never shows it and shows the picture
+   * before it on the reader's path instead, and it starts no text chain.
+   * Default true; an older player ignores it.
+   */
+  carries?: boolean;
+}
+
+export interface ImageItem extends OverlayFields, PictureFields {
   id: string;
   type: "image";
   file: string;
@@ -136,7 +147,7 @@ export interface ImageItem extends OverlayFields {
   transition?: Transition;
 }
 
-export interface AnimationItem extends OverlayFields {
+export interface AnimationItem extends OverlayFields, PictureFields {
   id: string;
   type: "animation";
   audio?: ItemAudio;
@@ -164,7 +175,7 @@ export interface AnimationItem extends OverlayFields {
   holdLastFrame?: boolean;
 }
 
-export interface VideoItem extends OverlayFields {
+export interface VideoItem extends OverlayFields, PictureFields {
   id: string;
   type: "video";
   file: string;
@@ -269,8 +280,9 @@ export interface VideoSegment {
 
 /**
  * Dialogue over a visual already on screen. Carries no media fields: the
- * visual displayed is the nearest earlier media-bearing item's, which keeps
- * playing underneath the chain (docs/content-format.md, "Text items").
+ * visual displayed is the latest media-bearing item's on the reader's path
+ * that carries on, which keeps playing underneath the chain
+ * (docs/content-format.md, "Text items").
  */
 export interface TextItem extends OverlayFields {
   id: string;

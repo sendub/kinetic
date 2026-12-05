@@ -18,7 +18,8 @@ the `--json` object:
   2.82 Traditional Chinese, 2.17 Japanese, 1.96 Korean, else 1). An
   animation, or a video, holds at least its loops (a loop its
   `frameSeconds` summed, else its frames over `fps`) or passes unless a
-  `text` item follows it (a chain, which advances on text holds alone);
+  `text` item follows it (a chain, which advances on text holds alone; a
+  picture with `carries: false` starts none);
   the last line of a video's chain waits out its `minPlaySeconds`; an
   item's recorded voice line (`audio.voice`) holds it while it plays.
   Choice screens, transitions, generated voices and translations are
@@ -41,7 +42,10 @@ the `--json` object:
 - `characters`: the `characters` entries, how many set each colour, the
   entries no speaker uses and the speakers with lines but no entry.
 - `transitions`: picture items (image, animation, video) with a dissolve,
-  a fade, or none (a cut).
+  a fade, or none (a cut), and `noCarry`, those that do not carry on
+  (`carries: false`: the lines after them show the picture before them,
+  docs/content-format.md "Text items"), named in the text only when
+  there are any.
 - `textTags`: each text tag problem (text_tags: an unknown tag, an
   unclosed or crossed one, a closer with nothing open, a `{` that never
   ends) in item texts, prompts, route labels and the listed language
@@ -361,8 +365,11 @@ def item_holds(manifest: dict[str, Any]) -> list[float]:
             continue
         kind = item.get("type")
         following = items[i + 1] if i + 1 < len(items) else None
+        # A picture that does not carry on starts no chain: the line after
+        # it shows another picture (docs/content-format.md, "Text items").
         next_is_text = isinstance(following, dict) \
-            and following.get("type") == "text"
+            and following.get("type") == "text" \
+            and item.get("carries") is not False
         hold = text_hold_ms(item.get("text"), factor)
         if not next_is_text:
             if kind == "animation":
@@ -371,7 +378,7 @@ def item_holds(manifest: dict[str, Any]) -> list[float]:
                 hold = max(hold, video_gate_ms(item))
         hold = max(hold, _voice_ms(item, tracks))
         if kind != "text":
-            head = i
+            head = i if item.get("carries") is not False else -1
         elif not next_is_text and head >= 0:
             chain_head = items[head]
             floor = _num(chain_head, "minPlaySeconds", None) \
@@ -675,11 +682,14 @@ def characters_section(manifest: dict[str, Any]) -> dict[str, Any]:
 
 
 def transitions_section(manifest: dict[str, Any]) -> dict[str, Any]:
-    counts = {"pictures": 0, "dissolve": 0, "fade": 0, "cut": 0}
+    counts = {"pictures": 0, "dissolve": 0, "fade": 0, "cut": 0,
+              "noCarry": 0}
     for item in _items(manifest):
         if not isinstance(item, dict) or item.get("type") not in PICTURE_TYPES:
             continue
         counts["pictures"] += 1
+        if item.get("carries") is False:
+            counts["noCarry"] += 1
         transition = item.get("transition")
         kind = transition.get("kind") if isinstance(transition, dict) \
             else None
@@ -1075,8 +1085,11 @@ def format_text(report: dict[str, Any]) -> str:
 
     tr = report["transitions"]
     add("")
+    no_carry = tr.get("noCarry", 0)
+    verb = "does" if no_carry == 1 else "do"
     add(f"Transitions: {tr['pictures']} picture items: {tr['dissolve']} "
-        f"dissolve, {tr['fade']} fade, {tr['cut']} cut")
+        f"dissolve, {tr['fade']} fade, {tr['cut']} cut"
+        + (f"; {no_carry} {verb} not carry on" if no_carry else ""))
 
     problems = report["textTags"]
     add("")

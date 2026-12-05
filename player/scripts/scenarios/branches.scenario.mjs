@@ -28,6 +28,11 @@
 // of its own whose two routes end on different pictures and whose join is
 // a line: read on each route, the join shows that route's picture, not the
 // last one in the item array, and again after a reload.
+// A picture that does not carry on (docs/plan.md Phase 61 item 2), on a
+// small folder of its own whose three routes join in a line, one of them
+// ending on a title card flagged `carries: false`: after that route the
+// join shows the picture from before the decision, not the card; after
+// the others their own last picture; again after a reload.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -183,6 +188,7 @@ export const parts = [
   reloadWalkedChoiceManualSession,
   reloadWalkedChoicePlayAllSession,
   joinPictureSession,
+  carriesPictureSession,
 ];
 
 // ------------------------------------------------------------------
@@ -1865,5 +1871,142 @@ async function joinPictureSession({ check }) {
     "join picture: no console errors",
     viaA.errors.length === 0 && viaB.errors.length === 0,
     [...viaA.errors, ...viaB.errors],
+  );
+}
+
+// ------------------------------------------------------------------
+// Session "carries-picture": a route ending on a title card that does
+// not carry on (`carries: false`, docs/plan.md Phase 61 item 2) joins in
+// a line, which shows the picture before the card on the reader's path:
+// here the decision's own, as route a's only other item is a line. Routes
+// b and c end on pictures that carry on, which their join shows.
+// ------------------------------------------------------------------
+
+/** A fresh copy of the demo folder at `dir` with the title card story. */
+function buildCarriesFolder(dir) {
+  const image = (id, file, more = {}) => ({
+    id,
+    type: "image",
+    file,
+    text: `Line ${id}.`,
+    ...more,
+  });
+  const line = (id) => ({ id, type: "text", text: `Line ${id}.` });
+  const manifest = {
+    schemaVersion: 1,
+    storyId: "kinetic-carriespicture",
+    title: "Kinetic title card",
+    width: 960,
+    height: 540,
+    items: [
+      image("t1", "intro-title.jpg"),
+      image("t2", "branch-decide.jpg"),
+      line("a1"),
+      { id: "a2", type: "image", file: "floor-title.jpg", carries: false },
+      image("b1", "route1-start.jpg"),
+      line("b2"),
+      image("c1", "route2-start.jpg"),
+      line("j1"),
+      line("j2"),
+      image("t3", "after-start.jpg"),
+    ],
+    branches: [
+      {
+        id: "pick",
+        after: "t2",
+        prompt: "Which road home?",
+        routes: [
+          {
+            id: "a",
+            label: "By the old bridge",
+            start: "a1",
+            end: "a2",
+            result: "continue",
+          },
+          {
+            id: "b",
+            label: "Past the mill",
+            start: "b1",
+            end: "b2",
+            result: "continue",
+          },
+          { id: "c", label: "Over the hill", start: "c1", end: "c1" },
+        ],
+        continuingRoute: "c",
+        continueAt: "j1",
+      },
+    ],
+  };
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  cpSync(demoDir, dir, { recursive: true });
+  const json = JSON.stringify(manifest, null, 2);
+  writeFileSync(join(dir, "manifest.json"), json);
+  writeFileSync(
+    join(dir, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+}
+
+/**
+ * Reads route `digit` to its last item, then the join and its second
+ * line, reloading at the join; returns what was on screen.
+ */
+async function readCarriesRoute(folder, digit, last) {
+  const game = await openReloadGame(folder, { playAll: false });
+  try {
+    await game.spaceUntil((now) => now.choice !== null);
+    await game.press(digit);
+    const routeEnd = await game.spaceUntil(last);
+    const atJoin = await game.spaceUntil("j1");
+    await game.reload();
+    const reloaded = await game.waitForItem("j1", { timeout: 5000 });
+    const next = await game.spaceUntil("j2");
+    return {
+      routeEnd: { id: routeEnd.id, file: routeEnd.file },
+      seen: [atJoin, reloaded, next].map((now) => ({
+        id: now.id,
+        file: now.file,
+      })),
+      errors: game.errors(),
+    };
+  } finally {
+    await game.close();
+  }
+}
+
+async function carriesPictureSession({ check }) {
+  const folder = join(dirname(demoDir), "demo-carriespicture");
+  buildCarriesFolder(folder);
+  const viaA = await readCarriesRoute(folder, "1", "a2");
+  const viaB = await readCarriesRoute(folder, "2", "b2");
+  const viaC = await readCarriesRoute(folder, "3", "c1");
+  const joins = (run, file) =>
+    run.seen.length === 3 &&
+    run.seen.every((now, k) => showsPicture(now, k < 2 ? "j1" : "j2", file));
+  check(
+    "carries: the title card that does not carry on shows on its own item",
+    showsPicture(viaA.routeEnd, "a2", "floor-title.jpg"),
+    viaA.routeEnd,
+  );
+  check(
+    "carries: after the route ending on the card the join's lines show the picture from before the decision, read and after a reload",
+    joins(viaA, "branch-decide.jpg"),
+    viaA.seen,
+  );
+  check(
+    "carries: after route b the join's lines show route b's picture",
+    joins(viaB, "route1-start.jpg"),
+    viaB.seen,
+  );
+  check(
+    "carries: after the continuing route c the join's lines show route c's picture",
+    joins(viaC, "route2-start.jpg"),
+    viaC.seen,
+  );
+  check(
+    "carries: no console errors",
+    [viaA, viaB, viaC].every((run) => run.errors.length === 0),
+    [...viaA.errors, ...viaB.errors, ...viaC.errors],
   );
 }

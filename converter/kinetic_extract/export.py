@@ -15,7 +15,9 @@ them, then the line the decision carries on. Each item is:
   item id lands on it;
 - its media as HTML comments: `<!-- image: FILE -->` (and its
   transition), `<!-- animation: FIRST .. LAST, N frames -->`,
-  `<!-- video: FILE -->` (and its range and segments), and its audio
+  `<!-- video: FILE -->` (and its range and segments), each ending
+  `, does not carry on` for a picture with `carries: false` (the lines
+  after it show the picture before it), and its audio
   cues (music, ambience, sound effects, voice, video sound) with the
   tracks' files;
 - its line: `Speaker: text`, `Speaker (thinks): text` for a thought,
@@ -228,6 +230,9 @@ def media_comments(item: dict[str, Any], tracks: dict[str, Any],
         track = tracks.get(track_id) if isinstance(track_id, str) else None
         name = _str(track.get("file")) if isinstance(track, dict) else None
         return name or str(track_id)
+
+    if out and item.get("carries") is False:
+        out[-1] += ", does not carry on"
 
     audio = item.get("audio")
     if isinstance(audio, dict):

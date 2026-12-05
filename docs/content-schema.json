@@ -465,6 +465,10 @@
           "type": "boolean",
           "description": "true marks text as the speaker's unspoken thought rather than spoken dialogue; requires a non-empty text, which the validator enforces"
         },
+        "carries": {
+          "type": "boolean",
+          "description": "false: the picture does not carry on: a text item after it never shows it and shows the picture before it on the reader's path instead (with none there, this one after all), and it starts no text chain; default true; an older player ignores it (docs/content-format.md, Text items)"
+        },
         "transition": { "$ref": "#/$defs/transition" },
         "audio": { "$ref": "#/$defs/itemAudio" }
       }
@@ -504,6 +508,10 @@
         "thought": {
           "type": "boolean",
           "description": "true marks text as the speaker's unspoken thought rather than spoken dialogue; requires a non-empty text, which the validator enforces"
+        },
+        "carries": {
+          "type": "boolean",
+          "description": "false: the picture does not carry on: a text item after it never shows it and shows the picture before it on the reader's path instead (with none there, this one after all), and it starts no text chain; default true; an older player ignores it (docs/content-format.md, Text items)"
         },
         "transition": { "$ref": "#/$defs/transition" },
         "audio": { "$ref": "#/$defs/itemAudio" }
@@ -571,6 +579,10 @@
         "thought": {
           "type": "boolean",
           "description": "true marks text as the speaker's unspoken thought rather than spoken dialogue; requires a non-empty text, which the validator enforces"
+        },
+        "carries": {
+          "type": "boolean",
+          "description": "false: the picture does not carry on: a text item after it never shows it and shows the picture before it on the reader's path instead (with none there, this one after all), and it starts no text chain; default true; an older player ignores it (docs/content-format.md, Text items)"
         },
         "transition": { "$ref": "#/$defs/transition" },
         "audio": { "$ref": "#/$defs/videoItemAudio" }

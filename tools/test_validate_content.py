@@ -4229,7 +4229,7 @@ def test_json_shape(folder: Path) -> None:
     assert list(report) == ["problems", "warnings", "coverage", "exitStatus"]
     assert list(report["warnings"]) == list(validate_content.WARNING_KINDS)
     assert list(report["warnings"]) == [
-        "unreachable", "audio", "voice", "character", "textTag",
+        "unreachable", "backdrop", "audio", "voice", "character", "textTag",
         "translation", "poster"]
     assert report["problems"] == []
     assert report["warnings"]["translation"] == [
@@ -4721,3 +4721,152 @@ def test_tag_warnings_survive_malformed_input(tmp_path: Path) -> None:
         "items": [None, {"text": 7}], "branches": [
             None, {"prompt": 3, "routes": [None, {"label": None}]}]},
         tmp_path) == []
+
+
+# ---------------------------------------------------------------------------
+# A picture that does not carry on (`carries: false`, docs/plan.md Phase 61
+# item 2): the schema takes it on picture items, and a text item following
+# such a picture directly in the same route is a warning
+# ---------------------------------------------------------------------------
+
+def carries_story(routes: bool = True) -> dict[str, Any]:
+    """A manifest whose route `a` ends on a flagged card (joining in a
+    line), whose route `c` holds a line straight after a flagged card,
+    and whose main line has one too."""
+    def image(item_id: str, **more: Any) -> dict[str, Any]:
+        return {"id": item_id, "type": "image", "file": "text-bare.jpg",
+                **more}
+
+    def line(item_id: str) -> dict[str, Any]:
+        return {"id": item_id, "type": "text", "text": f"Line {item_id}."}
+
+    manifest: dict[str, Any] = {
+        "schemaVersion": 1, "width": 960, "height": 540,
+        "items": [
+            image("open"),
+            image("main-card", carries=False),
+            line("main-line"),
+            image("d"),
+            line("a-1"),
+            image("a-card", carries=False),
+            image("c-1"),
+            image("c-card", carries=False),
+            line("c-2"),
+            line("join"),
+            image("last", carries=True),
+        ],
+    }
+    if routes:
+        manifest["branches"] = [{
+            "id": "pick", "after": "d", "prompt": "Which?",
+            "routes": [
+                {"id": "a", "label": "A", "start": "a-1", "end": "a-card",
+                 "result": "continue"},
+                {"id": "c", "label": "C", "start": "c-1", "end": "c-2"},
+            ],
+            "continuingRoute": "c", "continueAt": "join",
+        }]
+    return manifest
+
+
+def test_carries_passes_the_schema_on_every_picture_item(
+        folder: Path) -> None:
+    manifest = read_manifest(folder)
+    for index in (IMAGE, ANIM, VIDEO):
+        manifest["items"][index]["carries"] = False
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+
+
+def test_carries_must_be_a_boolean(folder: Path) -> None:
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["carries"] = "no"
+    write_manifest(folder, manifest)
+    problems = problems_of(folder)
+    assert problems and all(f"items[{IMAGE}]" in p for p in problems)
+    assert any("carries" in p for p in problems)
+
+
+def test_carries_is_refused_on_a_text_item(folder: Path) -> None:
+    manifest = read_manifest(folder)
+    manifest["items"][TEXT]["carries"] = False
+    write_manifest(folder, manifest)
+    problems = problems_of(folder)
+    assert problems and all(f"items[{TEXT}]" in p for p in problems)
+
+
+def test_a_line_straight_after_a_flagged_picture_in_its_route_warns() -> None:
+    """The main line's and route c's lines follow their cards in the same
+    route; route a's card ends the route, so the join after it is fine."""
+    assert validate_content.backdrop_warnings(carries_story()) == [
+        "warning: manifest.json: items[2]: text item 'main-line' follows "
+        "'main-card' directly, which does not carry on (carries false): "
+        "it shows the picture before 'main-card'",
+        "warning: manifest.json: items[8]: text item 'c-2' follows "
+        "'c-card' directly, which does not carry on (carries false): it "
+        "shows the picture before 'c-card'",
+    ]
+
+
+def test_without_decisions_every_line_after_a_card_warns() -> None:
+    manifest = carries_story(routes=False)
+    manifest["items"].insert(6, {"id": "x", "type": "text", "text": "X."})
+    lines = validate_content.backdrop_warnings(manifest)
+    assert [line.split(": ")[2] for line in lines] == [
+        "items[2]", "items[6]", "items[9]"]
+    # With route a ending on its card and the line opening route c, that
+    # line does not warn.
+    manifest["branches"] = carries_story()["branches"]
+    manifest["branches"][0]["routes"][1]["start"] = "x"
+    lines = validate_content.backdrop_warnings(manifest)
+    assert [line.split(": ")[2] for line in lines] == [
+        "items[2]", "items[9]"]
+
+
+def test_a_card_before_a_route_start_or_a_span_does_not_warn() -> None:
+    manifest = carries_story()
+    # The card is the decision's `after` item: the line is route a's first.
+    manifest["items"][3]["carries"] = False
+    manifest["items"][7].pop("carries")
+    manifest["items"][1].pop("carries")
+    assert validate_content.backdrop_warnings(manifest) == []
+    # A route ending on a card, then, next in the array, a shared span
+    # opening with a line.
+    manifest = carries_story()
+    manifest["items"][1].pop("carries")
+    manifest["items"][7].pop("carries")
+    branch = manifest["branches"][0]
+    branch["routes"][0]["then"] = "tail"
+    branch["routes"][0].pop("result")
+    manifest["items"].insert(6, {"id": "t-1", "type": "text", "text": "T."})
+    branch["shared"] = [{"id": "tail", "start": "t-1", "end": "t-1",
+                         "result": "continue"}]
+    assert validate_content.backdrop_warnings(manifest) == []
+
+
+def test_backdrop_warnings_reach_the_cli_and_json(folder: Path) -> None:
+    manifest = read_manifest(folder)
+    manifest["items"][VIDEO]["carries"] = False
+    write_manifest(folder, manifest)
+    proc = run_cli(folder)
+    assert (proc.returncode, proc.stdout) == (0, "")
+    expected = (f"warning: manifest.json: items[{TEXT}]: text item "
+                f"'video-chain-2' follows 'video-chain' directly, which does "
+                f"not carry on (carries false): it shows the picture before "
+                f"'video-chain'")
+    assert proc.stderr == f"{expected}\n{folder}: 1 backdrop warning\n"
+    assert run_cli(folder, "--strict").returncode == 3
+    _proc, report = run_json(folder)
+    assert report["warnings"]["backdrop"] == [expected]
+
+
+def test_backdrop_warnings_survive_malformed_manifests() -> None:
+    assert validate_content.backdrop_warnings(None) == []
+    assert validate_content.backdrop_warnings({"items": "x"}) == []
+    assert validate_content.backdrop_warnings({"items": [
+        None, {"type": "image", "carries": False}, {"type": "text"},
+        {"type": "video", "carries": "no"}, {"type": "text"}],
+        "branches": "x"}) == [
+        "warning: manifest.json: items[2]: text item None follows None "
+        "directly, which does not carry on (carries false): it shows the "
+        "picture before None"]

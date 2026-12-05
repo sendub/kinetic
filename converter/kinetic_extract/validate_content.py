@@ -25,8 +25,9 @@ on stderr unless the folder cannot be read (exit 2, as above):
 
     {
       "problems": ["manifest.json: items[1].fps: must be ..."],
-      "warnings": {"unreachable": [], "audio": [], "voice": [],
-                   "character": [], "textTag": [], "translation": [
+      "warnings": {"unreachable": [], "backdrop": [], "audio": [],
+                   "voice": [], "character": [], "textTag": [],
+                   "translation": [
                      "warning: lang/de.json: items.floor-2: no ..."],
                    "poster": []},
       "coverage": {"de": {"strings": 44, "translated": 43, "missing": 1,
@@ -67,6 +68,14 @@ prints none, nor does one whose decisions break the span rules
 overlapping routes, a `continueAt` not past every route end, a shared
 span breaking the same rules), which are problems and leave no reading
 to walk.
+
+Backdrop warnings, `backdrop_warnings`, need no flag and follow the
+unreachable item warnings: one `warning: manifest.json: items[N]: text
+item '<id>' follows '<card>' directly, which does not carry on (carries
+false): it shows the picture before '<card>'` line on stderr per `text`
+item directly after a picture with `carries: false` in the same route
+spans and shared spans (docs/content-format.md, "Text items"), then a
+count. A card ending a route whose join opens with a line draws none.
 
 Audio warnings, `audio_warnings`, need no flag: one `warning: <file>:
 <location>: <reason>` line on stderr per Ogg track file, per looping track
@@ -1054,6 +1063,55 @@ def reach_warnings(manifest: Any) -> list[str]:
                    f", {bound}), which no reading enters")
         warnings.append(WARNING_PREFIX + _line(
             f"items[{i}]", f"item {item_id!r} is never shown: {why}"))
+    return warnings
+
+
+# ---------------------------------------------------------------------------
+# A line straight after a picture that does not carry on (a warning)
+# ---------------------------------------------------------------------------
+
+def backdrop_warnings(manifest: Any) -> list[str]:
+    """One warning line per `text` item that directly follows, in the same
+    route, a picture item with `carries: false` (docs/content-format.md,
+    "Text items"; docs/plan.md Phase 61 item 2), in item order.
+
+    Such a line never shows the flagged picture: it shows the picture
+    before it on the reader's path, which the author may not mean. The
+    same route means the two items lie in exactly the same route spans
+    and shared spans (the main line being none), so a card ending a route
+    whose join, next route or shared span opens with a line is the
+    intended use and is not warned on. Decisions that do not resolve
+    (the problems report them) count as none. Warnings never change the
+    exit status."""
+    items = manifest.get("items") if isinstance(manifest, dict) else None
+    if not isinstance(items, list):
+        return []
+    branches = manifest.get("branches")
+    decisions = (_resolve_decisions(items, branches)
+                 if isinstance(branches, list) else [])
+    spans = [(start, end) for decision in decisions
+             for start, end, _result in decision.routes]
+    spans += [(span.start, span.end) for decision in decisions
+              for span in decision.shared]
+
+    def holders(index: int) -> set[tuple[int, int]]:
+        return {span for span in spans if span[0] <= index <= span[1]}
+
+    warnings: list[str] = []
+    for i, item in enumerate(items[:-1]):
+        following = items[i + 1]
+        if not isinstance(item, dict) or not isinstance(following, dict) \
+                or item.get("type") not in MEDIA_ITEM_TYPES \
+                or item.get("carries") is not False \
+                or following.get("type") != "text" \
+                or holders(i) != holders(i + 1):
+            continue
+        card = item.get("id")
+        warnings.append(WARNING_PREFIX + _line(
+            f"items[{i + 1}]",
+            f"text item {following.get('id')!r} follows {card!r} directly, "
+            f"which does not carry on (carries false): it shows the picture "
+            f"before {card!r}"))
     return warnings
 
 
@@ -2567,6 +2625,7 @@ def poster_warnings(manifest: Any, media: dict[str, Any]) -> list[str]:
 # words of its count line; `--json` groups its warnings under these names.
 WARNING_KINDS = {
     "unreachable": "unreachable item warning",
+    "backdrop": "backdrop warning",
     "audio": "audio warning",
     "voice": "voice warning",
     "character": "character warning",
@@ -2593,6 +2652,7 @@ def warnings_by_kind(manifest: Any, content_dir: Path,
         unlisted, reports = language_reports(manifest, content_dir)
     return {
         "unreachable": reach_warnings(manifest),
+        "backdrop": backdrop_warnings(manifest),
         "audio": audio_warnings(manifest, content_dir),
         "voice": voice_warnings(manifest),
         "character": character_warnings(manifest),

@@ -121,6 +121,28 @@ Second line."""
     assert '<a id="z1"></a>\nLine z1.' in parts
 
 
+def test_a_picture_that_does_not_carry_on_says_so(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Phase 61 item 2: `carries: false` ends the picture's comment."""
+    folder = tmp_path / "card"
+    folder.mkdir()
+    (folder / "manifest.json").write_text(json.dumps({
+        "schemaVersion": 1, "width": 10, "height": 10, "items": [
+            {"id": "p", "type": "image", "file": "p.jpg"},
+            {"id": "card", "type": "image", "file": "card.jpg",
+             "carries": False,
+             "transition": {"kind": "dissolve", "seconds": 1}},
+            {"id": "t", "type": "text", "text": "Line t."},
+            {"id": "q", "type": "image", "file": "q.jpg", "carries": True},
+        ]}), encoding="utf-8")
+    code, out, err = run_cli(["export", str(folder)], capsys)
+    assert code == 0 and err == ""
+    parts = blocks(out)
+    assert ('<a id="card"></a>\n<!-- image: card.jpg, dissolve 1 s, does '
+            'not carry on -->') in parts
+    assert '<a id="q"></a>\n<!-- image: q.jpg -->' in parts
+
+
 def test_routes_follow_their_choice_nested_inline(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _code, out, _err = run_cli(["export", str(nested_folder(tmp_path))],

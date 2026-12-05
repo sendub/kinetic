@@ -1,7 +1,8 @@
 // The visual surface (docs/plan.md Phases 5-6). Draws `items[machine
 // .visualIndex()]`: a media item draws its own visual, a `text` item draws the
-// visual of the nearest earlier media-bearing item, which keeps playing
-// underneath the chain (docs/content-format.md, "Text items").
+// visual of the latest media-bearing item on the reader's path that carries
+// on, which keeps playing underneath the chain (docs/content-format.md,
+// "Text items").
 //
 // Playback is derived from machine state alone:
 //   playing = !skipping && (cursor >= frontier - 1 || the step that arrived
@@ -16,7 +17,7 @@
 //   setting's `skipVideo` state flag overrides skip's still: the video (and
 //   its chain) plays as an advance would (docs/plan.md Phase 18).
 //   In a chain — the cursor item is `text`, or the next manifest item is
-//   `text` — the visual loops continuously and media end gates nothing,
+//   `text` and the cursor item carries on — the visual loops continuously and media end gates nothing,
 //   except an animation or a video that holds its last frame: it plays its
 //   loops or passes from its own item on beneath its lines and stops there.
 //   A standalone animation cycles its frames, each for its `frameSeconds`
@@ -102,7 +103,8 @@ export type PlaybackMode = "still" | "loop-once" | "loop-forever";
  * (a step, a join, a route entered by a pick) plays it
  * again (docs/content-format.md, "Timing"). It plays continuously —
  * `loop-forever`, media end ignored — while the cursor item is `text` or the
- * next manifest item is: the chain's visual loops under the whole chain.
+ * next manifest item is (unless the cursor item does not carry on,
+ * `carries: false`): the chain's visual loops under the whole chain.
  * Otherwise a media visual runs its fixed cycle once (for a video, its
  * declared passes — see `videoPlanFor`). `skipVideo` (the machine state's
  * flag, the `skipPlaysVideos` setting — docs/plan.md Phase 18) means skip is
@@ -121,7 +123,10 @@ export function playbackModeFor(
   if (cursorItem === undefined) return "still";
   const held = skipping || (cursor < frontier - 1 && transition === "nav");
   if (held && !skipVideo) return "still";
-  if (cursorItem.type === "text" || nextItem?.type === "text") {
+  if (cursorItem.type === "text") return "loop-forever";
+  // A picture that does not carry on (`carries: false`) starts no chain:
+  // the line after it shows another picture.
+  if (nextItem?.type === "text" && cursorItem.carries !== false) {
     return "loop-forever";
   }
   return "loop-once";

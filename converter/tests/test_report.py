@@ -157,7 +157,7 @@ def test_characters_transitions_and_tags(tmp_path: Path) -> None:
         "entries": 2, "nameColor": 1, "textColor": 1, "unused": ["Nobody"],
         "uncoloured": ["Guard 1", "Guard 2", "Mai"]}
     assert data["transitions"] == {"pictures": 3, "dissolve": 1, "fade": 0,
-                                   "cut": 2}
+                                   "cut": 2, "noCarry": 0}
     (problem,) = data["textTags"]
     assert problem["file"] == "manifest.json"
     assert problem["where"] == "item right-1"
@@ -297,6 +297,35 @@ def test_animation_and_video_hold_for_their_loops_unless_a_line_follows(
     assert holds([{**video, "holdSeconds": 2.5}]) == [2500]
     # In a chain, the line's hold alone.
     assert holds([animation, _text("t", "x")]) == [1500, 1500]
+
+
+def test_a_picture_that_does_not_carry_on_starts_no_chain() -> None:
+    """Phase 61 item 2: with `carries: false` the line after a picture
+    shows another one, so the picture holds for its loops or passes as
+    with no line after it, and its minPlaySeconds floor binds no line."""
+    animation = {"id": "a", "type": "animation", "fps": 8, "loopCount": 10,
+                 "frames": ["f0.jpg", "f1.jpg", "f2.jpg", "f3.jpg"],
+                 "carries": False}
+    assert holds([_image("p"), animation, _text("t", "x")]) \
+        == [1500, 5000, 1500]
+    video = {"id": "v", "type": "video", "file": "v.mp4",
+             "poster": "v.jpg", "durationSeconds": 3, "minPlaySeconds": 10,
+             "carries": False}
+    assert holds([_image("p"), video, _text("t1", "x")]) \
+        == [1500, 3000, 1500]
+
+
+def test_pictures_that_do_not_carry_on_are_counted(tmp_path: Path) -> None:
+    manifest = {"schemaVersion": 1, "width": 1280, "height": 720,
+                "items": [_image("p"), _image("card", carries=False),
+                          _text("t", "x"), _image("q", carries=True)]}
+    folder = _write_folder(tmp_path / "game", manifest,
+                           ["p.jpg", "card.jpg", "q.jpg"])
+    data = report.build_report(folder)
+    assert data["transitions"] == {"pictures": 3, "dissolve": 0, "fade": 0,
+                                   "cut": 3, "noCarry": 1}
+    assert ("Transitions: 3 picture items: 0 dissolve, 0 fade, 3 cut; 1 "
+            "does not carry on") in report.format_text(data)
 
 
 def test_animation_frame_seconds_set_its_loop_time() -> None:
