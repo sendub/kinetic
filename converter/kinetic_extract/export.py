@@ -253,14 +253,21 @@ def media_comments(item: dict[str, Any], tracks: dict[str, Any],
             out.append("music: " + ("stop" if music is None
                                     else track_name(music)))
         ambience = audio.get("ambience")
+        waits = audio.get("ambienceAfter")
+        waits = waits if isinstance(waits, dict) else {}
+
+        def after(name: str, channel: Any) -> str:
+            return f"{name} (after {channel})" if channel else name
+
         if isinstance(ambience, list):
-            out.append("ambience: " + (", ".join(map(track_name, ambience))
-                                       or "stop"))
+            out.append("ambience: " + (", ".join(
+                after(track_name(t), waits.get(t)) for t in ambience)
+                or "stop"))
         sfx = audio.get("sfx")
         if isinstance(sfx, list) and sfx:
             out.append("sfx: " + ", ".join(
-                track_name(s.get("track")) for s in sfx
-                if isinstance(s, dict)))
+                after(track_name(s.get("track")), s.get("after"))
+                for s in sfx if isinstance(s, dict)))
         sound = audio.get("videoSound")
         if isinstance(sound, dict):
             out.append(f"video sound: {track_name(sound.get('track'))}")

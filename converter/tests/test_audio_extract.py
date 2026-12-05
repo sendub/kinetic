@@ -659,6 +659,228 @@ def test_audio_in_an_unsupported_menu_is_reported(tmp_path: Path) -> None:
     assert has(reasons, "audio inside an unsupported menu: not converted")
 
 
+# --- queued sounds (docs/plan.md Phase 61 item 4) ----------------------------
+
+def test_queue_after_a_play_waits_on_its_channel(tmp_path: Path) -> None:
+    """Ren'Py's `queue` plays its file when the one playing on the
+    channel ends (renpy/audio/music.py queue: enqueue, the queue kept
+    within one interaction), so several chain."""
+    result, reasons = walk(tmp_path, """
+        play sound "knock.ogg"
+        queue sound "bell.ogg"
+        queue sound "chime.ogg"
+        "One."
+        """, files=("knock.ogg", "bell.ogg", "chime.ogg"))
+    assert cues(result) == [{"sfx": [
+        {"track": "knock", "channel": "sound"},
+        {"track": "bell", "after": "sound"},
+        {"track": "chime", "after": "sound"},
+    ]}]
+    assert reasons == []
+
+
+def test_queue_with_statements_between(tmp_path: Path) -> None:
+    result, reasons = walk(tmp_path, """
+        play sound "knock.ogg"
+        pause 0.5
+        $ knocked = True
+        with dissolve
+        queue sound "bell.ogg"
+        "One."
+        """, files=("knock.ogg", "bell.ogg"))
+    assert cues(result) == [{"sfx": [
+        {"track": "knock", "channel": "sound"},
+        {"track": "bell", "after": "sound"},
+    ]}]
+    assert reasons == []
+
+
+def test_queue_on_a_later_line_still_waits(tmp_path: Path) -> None:
+    """A queue on a later line goes on that line's item, still queued:
+    the knock may still be playing when the reader gets there."""
+    result, reasons = walk(tmp_path, """
+        play sound "knock.ogg"
+        "One."
+        queue sound "bell.ogg"
+        "Two."
+        $ renpy.sound.queue("chime.ogg")
+        "Three."
+        """, files=("knock.ogg", "bell.ogg", "chime.ogg"))
+    assert cues(result) == [
+        {"sfx": [{"track": "knock", "channel": "sound"}]},
+        {"sfx": [{"track": "bell", "after": "sound"}]},
+        {"sfx": [{"track": "chime", "after": "sound"}]},
+    ]
+    assert reasons == []
+
+
+def test_queued_loop_joins_the_ambience_after_its_channel(
+        tmp_path: Path) -> None:
+    result, reasons = walk(tmp_path, """
+        init python:
+            renpy.music.register_channel("amb", "sfx", True)
+        label start:
+            play sound "knock.ogg"
+            queue sound "hum.ogg" loop
+            "One."
+            "Two."
+            play amb "creak.ogg" noloop
+            "Three."
+            queue amb "wind.ogg"
+            "Four."
+        """, files=("knock.ogg", "hum.ogg", "creak.ogg", "wind.ogg"))
+    assert cues(result) == [
+        {"ambience": ["hum"], "ambienceAfter": {"hum": "sound"},
+         "sfx": [{"track": "knock", "channel": "sound"}]},
+        None,
+        {"sfx": [{"track": "creak", "channel": "amb"}]},
+        # A queue on a channel that loops by default is a loop too.
+        {"ambience": ["hum", "wind"], "ambienceAfter": {"wind": "amb"}},
+    ]
+    assert reasons == []
+
+
+def test_queue_on_an_idle_channel_plays_at_once(tmp_path: Path) -> None:
+    result, reasons = walk(tmp_path, """
+        init python:
+            renpy.music.register_channel("nature", "sfx", True)
+        label start:
+            queue sound "bell.ogg"
+            "One."
+            stop sound
+            queue sound "chime.ogg"
+            "Two."
+            queue nature "hum.ogg"
+            "Three."
+            play audio "a.ogg"
+            queue audio "b.ogg"
+            "Four."
+        """, files=("bell.ogg", "chime.ogg", "hum.ogg", "a.ogg", "b.ogg"))
+    assert cues(result) == [
+        {"sfx": [{"track": "bell", "channel": "sound"}]},
+        {"sfx": [{"track": "chime", "channel": "sound"}]},
+        {"ambience": ["hum"]},
+        # Each sound on `audio` takes a free sub-channel: it overlaps.
+        {"sfx": [{"track": "a"}, {"track": "b"}]},
+    ]
+    assert reasons == []
+
+
+def test_a_play_or_stop_after_a_queue_drops_it(tmp_path: Path) -> None:
+    result, reasons = walk(tmp_path, """
+        play sound "a.ogg"
+        queue sound "b.ogg"
+        play sound "c.ogg"
+        "One."
+        queue sound "d.ogg"
+        stop sound
+        "Two."
+        "Three."
+        """, files=("a.ogg", "b.ogg", "c.ogg", "d.ogg"))
+    assert cues(result) == [
+        {"sfx": [{"track": "c", "channel": "sound"}]},
+        None,
+        None,
+    ]
+    assert reasons == []
+
+
+def test_queue_after_a_menu_waits_if_any_route_left_a_sound(
+        tmp_path: Path) -> None:
+    result, reasons = walk(tmp_path, """
+        play sound "knock.ogg"
+        "Lead."
+        menu:
+            "A":
+                queue sound "bell.ogg"
+                "A1."
+            "B":
+                stop sound
+                "B1."
+        queue sound "chime.ogg"
+        "After."
+        """, files=("knock.ogg", "bell.ogg", "chime.ogg"))
+    assert by_text(result) == {
+        "Lead.": {"sfx": [{"track": "knock", "channel": "sound"}]},
+        "A1.": {"sfx": [{"track": "bell", "after": "sound"}]},
+        "B1.": None,
+        "After.": {"sfx": [{"track": "chime", "after": "sound"}]},
+    }
+    assert reasons == []
+
+
+def test_queue_music(tmp_path: Path) -> None:
+    """After `stop music fadeout N`, Ren'Py starts the queued track as
+    the fade ends: a music change with that fade. While a track plays it
+    waits for that track's end, which the format cannot say: the change
+    comes at its item, reported."""
+    result, reasons = walk(tmp_path, """
+        play music "a.ogg"
+        "One."
+        stop music fadeout 2.0
+        queue music "b.ogg"
+        "Two."
+        queue music "c.ogg" fadein 0.5
+        "Three."
+        """, files=("a.ogg", "b.ogg", "c.ogg"))
+    assert cues(result) == [
+        {"music": "a"},
+        {"music": "b", "fadeMs": 2000},
+        {"music": "c", "fadeMs": 500},
+    ]
+    assert reasons == [
+        "queue music while music plays: it changes at its item, not when "
+        "the track playing ends"]
+
+
+def test_ambience_after_follows_its_loops_through_merge_rename_and_drop(
+        ) -> None:
+    from kinetic_extract.audio_cues import (drop_tracks, merge_audio,
+                                            rename_tracks)
+
+    earlier = {"ambience": ["hum"], "ambienceAfter": {"hum": "sound"}}
+    # A later set that keeps the loop keeps it waiting; one that drops
+    # it drops the wait.
+    assert merge_audio(earlier, {"ambience": ["hum", "rain"]}) == {
+        "ambience": ["hum", "rain"], "ambienceAfter": {"hum": "sound"}}
+    assert merge_audio(earlier, {"ambience": ["rain"]}) == {
+        "ambience": ["rain"]}
+    assert merge_audio(earlier, {"sfx": [{"track": "a"}]}) == {
+        **earlier, "sfx": [{"track": "a"}]}
+    assert rename_tracks(earlier, {"hum": "ep1-hum"}) == {
+        "ambience": ["ep1-hum"], "ambienceAfter": {"ep1-hum": "sound"}}
+    assert drop_tracks(earlier, {"hum"}) == {"ambience": []}
+
+
+def test_cli_ships_a_queued_file_used_nowhere_else(tmp_path: Path) -> None:
+    game = make_game(tmp_path, """
+        image bg = "bg.png"
+        label start:
+            scene bg
+            play sound "knock.ogg"
+            queue sound "bell.ogg"
+            queue sound "hum.ogg" loop
+            "One."
+        """)
+    for name, hz in (("knock.ogg", 440), ("bell.ogg", 880),
+                     ("hum.ogg", 220)):
+        ogg(game / name, hz)
+    (game / "bg.png").write_bytes(png())
+    out = tmp_path / "out"
+    assert cli_main([str(game.parent), str(out)]) == 0
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    audio = [item["audio"] for item in manifest["items"] if "audio" in item]
+    assert audio == [{
+        "ambience": ["hum"], "ambienceAfter": {"hum": "sound"},
+        "sfx": [{"track": "knock", "channel": "sound"},
+                {"track": "bell", "after": "sound"}]}]
+    assert sorted(manifest["audio"]["tracks"]) == ["bell", "hum", "knock"]
+    proc = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "tools" / "validate_content.py"),
+         str(out)], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
 # --- forms not converted -----------------------------------------------------
 
 def test_each_unconverted_form_is_reported(tmp_path: Path) -> None:
@@ -689,12 +911,12 @@ def test_each_unconverted_form_is_reported(tmp_path: Path) -> None:
             "Four."
             play sound "a.ogg"
         """, files=("a.ogg", "b.ogg", "ring.ogg"))
-    assert cues(result) == [{"music": "a"}, {"music": "b"}, {"music": "a"},
+    assert cues(result) == [{"music": "a"}, {"music": "b"}, {"music": "b"},
                             None]
     for fragment in (
             "playlist: only the first track converted",
             "<silence> not converted",
-            "queued after another track: not converted (the first plays)",
+            "queue music while music plays: it changes at its item",
             "set_volume not converted",
             "audio name 'song' is not defined",
             "audio file named by an expression or variable",

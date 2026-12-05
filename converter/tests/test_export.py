@@ -121,6 +121,30 @@ Second line."""
     assert '<a id="z1"></a>\nLine z1.' in parts
 
 
+def test_queued_one_shots_and_waiting_loops_say_so(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Phase 61 item 4: a queued one-shot and a loop waiting for a
+    channel name it."""
+    folder = tmp_path / "queued"
+    folder.mkdir()
+    (folder / "manifest.json").write_text(json.dumps({
+        "schemaVersion": 1, "width": 10, "height": 10,
+        "audio": {"tracks": {
+            "knock": {"file": "knock.m4a", "durationSeconds": 1},
+            "bell": {"file": "bell.m4a", "durationSeconds": 1},
+            "hum": {"file": "hum.m4a", "durationSeconds": 1}}},
+        "items": [
+            {"id": "p", "type": "image", "file": "p.jpg", "audio": {
+                "ambience": ["hum"], "ambienceAfter": {"hum": "sound"},
+                "sfx": [{"track": "knock", "channel": "sound"},
+                        {"track": "bell", "after": "sound"}]}},
+        ]}), encoding="utf-8")
+    code, out, err = run_cli(["export", str(folder)], capsys)
+    assert code == 0 and err == ""
+    assert ("<!-- ambience: hum.m4a (after sound) -->\n"
+            "<!-- sfx: knock.m4a, bell.m4a (after sound) -->") in out
+
+
 def test_a_picture_that_does_not_carry_on_says_so(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Phase 61 item 2: `carries: false` ends the picture's comment."""

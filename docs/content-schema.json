@@ -263,6 +263,12 @@
           "items": { "$ref": "#/$defs/id" },
           "description": "the whole set of ambience loops from this item on, distinct track ids (the validator enforces both); [] stops them all"
         },
+        "ambienceAfter": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "type": "string", "minLength": 1 },
+          "description": "loops of this item's ambience (the validator enforces it) that wait for a channel's one-shots: track id to channel name; on a read arrival each joins the set once no one-shot plays or is queued on that channel; this item's alone"
+        },
         "fadeMs": {
           "type": "number",
           "minimum": 0,
@@ -306,7 +312,12 @@
         "channel": {
           "type": "string",
           "minLength": 1,
-          "description": "a one-shot on a channel stops the one already playing on it; without a channel, one-shots overlap"
+          "description": "a one-shot on a channel stops the one already playing on it and drops the ones queued there; without a channel, one-shots overlap"
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "description": "queued on this channel instead of channel (the validator refuses both): it starts once the one-shots playing and queued on the channel have ended, at once if none do, and then plays on that channel; leaving the item does not drop it"
         }
       }
     },

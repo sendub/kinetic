@@ -7,12 +7,16 @@
 // and the context times callers pass.
 //
 // By arrival kind (`Machine.arrival`):
-// - `read`: the target applies at once with the item's `fadeMs`, its voice
-//   starts and its one-shots fire after their `delayMs`; a one-shot still
-//   waiting when the cursor leaves the item is dropped.
+// - `read`: the item's one-shots fire after their `delayMs`, then the
+//   target applies at once with the item's `fadeMs` and its voice starts; a
+//   one-shot still waiting for its delay when the cursor leaves the item is
+//   dropped, but a queued one (`after`, docs/plan.md Phase 61 item 4) is
+//   not. A loop the item's `ambienceAfter` names waits for its channel's
+//   one-shots (`loopWaits`).
 // - `walk` and `jump`: once the cursor has rested `REST_MS`, the target
 //   applies with a `REST_FADE_MS` fade and the voice starts; no one-shots
-//   fire, and those playing fade out.
+//   fire, those playing fade out and the queued ones are dropped; no loop
+//   waits.
 // - `skip`: nothing changes while skip runs (a pick play-all makes inside a
 //   burst included); when it stops, the item it stopped on applies as
 //   after a rest.
@@ -808,19 +812,150 @@ export function createSfxPool(size: number): SfxPool {
   };
 }
 
+/** A one-shot to start now (`OneShots`): its cue, its pool slot, the slots it stops first. */
+export interface ShotStart extends SfxTake {
+  cue: SfxCue;
+}
+
+/**
+ * The one-shots' channels and queues (docs/content-format.md, "Item
+ * audio"), over a pool of `size` elements (`createSfxPool`).
+ */
+export interface OneShots {
+  /**
+   * `cue` fires: the one-shots that start now, in order (none when it waits
+   * in its channel's queue). A queued one (`after`) waits while a one-shot
+   * plays or is queued on its channel, and starts at once on an idle one;
+   * one with a `channel` drops that channel's queue and stops the one-shot
+   * playing there, as Ren'Py's `play` does; one with neither overlaps.
+   */
+  fire(cue: SfxCue): ShotStart[];
+  /**
+   * The one-shot on `slot` played to its end (or could not load): the next
+   * one queued on its channel starts.
+   */
+  ended(slot: number): ShotStart[];
+  /** The one-shot on `slot` was stopped (a fade-out, sound off): its slot frees, no queue moves. */
+  release(slot: number): void;
+  /** A one-shot plays or is queued on `channel`. */
+  busy(channel: string): boolean;
+  /** Every queue dropped: a walk or a jump, sound turned off. */
+  clearQueues(): void;
+}
+
+/** `OneShots` over a pool of `size` elements. */
+export function createOneShots(size: number): OneShots {
+  const pool = createSfxPool(size);
+  const queues = new Map<string, SfxCue[]>();
+  /** Per slot: the channel of the one-shot on it. */
+  const channelOf = new Map<number, string | undefined>();
+
+  function start(cue: SfxCue, channel: string | undefined): ShotStart[] {
+    const before = new Map(channelOf);
+    const take = pool.take(channel);
+    for (const slot of take.stop) channelOf.delete(slot);
+    channelOf.set(take.slot, channel);
+    const starts: ShotStart[] = [{ cue, ...take }];
+    // A stolen slot's channel, idle now, plays its queue on.
+    for (const slot of take.stop) {
+      const stolen = before.get(slot);
+      if (stolen !== undefined && stolen !== channel) {
+        starts.push(...next(stolen));
+      }
+    }
+    return starts;
+  }
+
+  function playing(channel: string): boolean {
+    for (const held of channelOf.values()) if (held === channel) return true;
+    return false;
+  }
+
+  function next(channel: string): ShotStart[] {
+    if (playing(channel)) return [];
+    const queue = queues.get(channel);
+    const cue = queue?.shift();
+    if (queue !== undefined && queue.length === 0) queues.delete(channel);
+    return cue === undefined ? [] : start(cue, channel);
+  }
+
+  return {
+    fire(cue) {
+      if (cue.after !== undefined) {
+        if (playing(cue.after) || queues.has(cue.after)) {
+          const queue = queues.get(cue.after) ?? [];
+          queue.push(cue);
+          queues.set(cue.after, queue);
+          return [];
+        }
+        return start(cue, cue.after);
+      }
+      if (cue.channel !== undefined) queues.delete(cue.channel);
+      return start(cue, cue.channel);
+    },
+    ended(slot) {
+      const channel = channelOf.get(slot);
+      pool.release(slot);
+      channelOf.delete(slot);
+      return channel === undefined ? [] : next(channel);
+    },
+    release(slot) {
+      pool.release(slot);
+      channelOf.delete(slot);
+    },
+    busy(channel) {
+      return playing(channel) || queues.has(channel);
+    },
+    clearQueues() {
+      queues.clear();
+    },
+  };
+}
+
+/**
+ * The channel an ambience loop waits for before it sounds, or null when it
+ * sounds at once (docs/content-format.md, "Item audio", `ambienceAfter`).
+ * `after` is the arrived item's `ambienceAfter` on a read arrival, null on
+ * any other apply (a walk, a jump, a reload, the item a skip stopped on,
+ * sound turned on): then no loop waits. On a read, a loop joining the set
+ * (`joining`) that `after` names waits while a one-shot plays or is queued
+ * on that channel (`busy`); one already waiting (`waiting`, its channel)
+ * keeps waiting while it is still in the set.
+ */
+export function loopWaits(
+  id: string,
+  joining: boolean,
+  waiting: string | null,
+  after: Readonly<Record<string, string>> | null,
+  busy: (channel: string) => boolean,
+): string | null {
+  if (after === null) return null;
+  const channel = joining ? (after[id] ?? null) : waiting;
+  return channel !== null && busy(channel) ? channel : null;
+}
+
 /** What the director drives: the elements (render/audio.ts). */
 export interface SoundOutput {
   /**
    * Make `target` sound: music and ambience change with a `fadeMs` fade,
    * and with `voice` the target's voice starts, unless it is already this
-   * item's (playing or played out).
+   * item's (playing or played out). `after`: on a read arrival the item's
+   * `ambienceAfter` (`{}` without one), null otherwise (`loopWaits`).
    */
-  apply(target: TargetSound, fadeMs: number, voice: boolean): void;
-  /** Start a one-shot now. */
+  apply(
+    target: TargetSound,
+    fadeMs: number,
+    voice: boolean,
+    after: Readonly<Record<string, string>> | null,
+  ): void;
+  /** Fire a one-shot now: it starts, or joins its channel's queue. */
   fire(cue: SfxCue): void;
   /** The cursor left the item: its voice stops. */
   leave(): void;
-  /** Fade out the one-shots playing (a walk or a jump left their item). */
+  /**
+   * Fade out the one-shots playing and drop the queued ones (a walk or a
+   * jump left their item).
+   */
   fadeOutEffects(): void;
   /** Sound was turned off: stop everything. */
   silence(): void;
@@ -855,6 +990,11 @@ export function createSoundDirector(options: {
   let rest: ReturnType<typeof setTimeout> | null = null;
   /** One-shots waiting for their `delayMs`, dropped when the cursor leaves. */
   let pending: ReturnType<typeof setTimeout>[] = [];
+  /**
+   * Queued one-shots (`after`) waiting for their `delayMs`: kept when the
+   * cursor reads on, dropped by a walk or a jump away, as the queues are.
+   */
+  let queued: ReturnType<typeof setTimeout>[] = [];
 
   const cancelRest = (): void => {
     if (rest !== null) clearTimeout(rest);
@@ -864,27 +1004,43 @@ export function createSoundDirector(options: {
     for (const timer of pending) clearTimeout(timer);
     pending = [];
   };
+  const dropQueued = (): void => {
+    for (const timer of queued) clearTimeout(timer);
+    queued = [];
+  };
   const applyRested = (voice: boolean): void => {
-    out.apply(machine.targetSound(), REST_FADE_MS, voice);
+    out.apply(machine.targetSound(), REST_FADE_MS, voice, null);
   };
 
-  /** A read arrival; its one-shots fire only on reaching a new item. */
+  /**
+   * A read arrival; its one-shots fire only on reaching a new item, before
+   * its target applies, so a loop waiting for their channel sees them.
+   */
   function read(cursor: number, moved: boolean): void {
     const audio = items[cursor]?.audio;
-    out.apply(machine.targetSound(), audio?.fadeMs ?? DEFAULT_FADE_MS, true);
-    if (!moved) return;
-    for (const cue of audio?.sfx ?? []) {
-      const delay = cue.delayMs ?? 0;
-      if (delay <= 0) {
-        out.fire(cue); // in the same task: inside the key's own handler
-        continue;
+    if (moved) {
+      for (const cue of audio?.sfx ?? []) {
+        const delay = cue.delayMs ?? 0;
+        if (delay <= 0) {
+          out.fire(cue); // in the same task: inside the key's own handler
+          continue;
+        }
+        const keep = cue.after !== undefined;
+        const timer = setTimeout(() => {
+          if (keep) queued = queued.filter((other) => other !== timer);
+          else pending = pending.filter((other) => other !== timer);
+          out.fire(cue);
+        }, delay);
+        if (keep) queued.push(timer);
+        else pending.push(timer);
       }
-      const timer = setTimeout(() => {
-        pending = pending.filter((other) => other !== timer);
-        out.fire(cue);
-      }, delay);
-      pending.push(timer);
     }
+    out.apply(
+      machine.targetSound(),
+      audio?.fadeMs ?? DEFAULT_FADE_MS,
+      true,
+      moved ? (audio?.ambienceAfter ?? {}) : {},
+    );
   }
 
   function onState(): void {
@@ -920,7 +1076,10 @@ export function createSoundDirector(options: {
       read(state.cursor, moved);
       return;
     }
-    if (left) out.fadeOutEffects();
+    if (left) {
+      dropQueued();
+      out.fadeOutEffects();
+    }
     rest = setTimeout(() => {
       rest = null;
       applyRested(true);
@@ -936,6 +1095,7 @@ export function createSoundDirector(options: {
       soundOn = on;
       cancelRest();
       dropPending();
+      dropQueued();
       skipHeld = false;
       if (!on) {
         out.silence();
@@ -948,6 +1108,7 @@ export function createSoundDirector(options: {
       unsubscribe();
       cancelRest();
       dropPending();
+      dropQueued();
     },
   };
 }

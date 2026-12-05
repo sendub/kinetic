@@ -26,7 +26,19 @@ Mapping (Ren'Py 8.3 rules, read from its renpy/audio and renpy/common):
   not, a registered channel loops unless registered with ``loop=False``;
 - each cue attaches to the next item emitted, with the whole ambience
   set when it changed. ``fadein``/``fadeout`` become ``fadeMs`` (the
-  longest given, for the item's music and ambience changes).
+  longest given, for the item's music and ambience changes);
+- ``queue`` (docs/plan.md Phase 61 item 4; renpy/audio/music.py
+  ``queue``: the file plays when the one playing on the channel ends,
+  at once on an idle channel, and files queued within one interaction
+  chain): on a channel where a one-shot may still play or wait, a
+  one-shot queues there (``after``) and a loop joins the ambience set
+  once the channel is idle (``ambienceAfter``), whether the play came
+  before the same item or an earlier one; on an idle channel, or one
+  whose loop plays, it plays like ``play``. On ``audio`` each sound
+  takes an idle sub-channel, so a queue there overlaps like a play.
+  ``queue music`` changes the music at its item, after ``stop music
+  fadeout N`` with that fade; while music plays (Ren'Py waits for the
+  track's end) it is reported.
 
 Menus: a cue read before a menu reaches the first item of every route,
 each route starts from the state before the menu, and a cue after a
@@ -85,12 +97,14 @@ _BUILTIN_CHANNELS = {
     "audio": AudioChannel("audio", "sfx", False),
     "movie": AudioChannel("movie", "music", False, movie=True),
 }
-_KEY_ORDER = ("music", "ambience", "fadeMs", "sfx", "voice", "videoSound")
+_KEY_ORDER = ("music", "ambience", "ambienceAfter", "fadeMs", "sfx",
+              "voice", "videoSound")
 
 MISSING = "audio file {file!r} missing: cue dropped"
 MISSING_VOICE = "voice file {file!r} missing: cue dropped"
 AFTER_LAST = "audio cue after the last item: not converted"
-QUEUED = "queued after another track: not converted (the first plays)"
+QUEUED_MUSIC = ("queue music while music plays: it changes at its item, "
+                "not when the track playing ends")
 SILENCE = "<silence> not converted"
 TO_SPEC = "<to N> not converted: the track plays to its end"
 UNDEFINED = "audio name {name!r} is not defined: not converted"
@@ -241,6 +255,9 @@ class _Group:
     # Each change to the ambience set, in order: (slot, track), a track
     # None taking the slot out; replayed on another route's set.
     changes: list[tuple[str, str | None]] = field(default_factory=list)
+    # Loops a `queue` put in the set to wait for their channel's one-shots:
+    # track id -> channel (rendered for those still in the set).
+    after: dict[str, str] = field(default_factory=dict)
     # A route's copy of the cues before its menu (CueWalker.route_start):
     # those cues' one-shots, and what the route's own cues set since, for
     # the item that takes them without the menu's (render_own; item
@@ -256,6 +273,10 @@ class _Group:
             out["music"] = self.music
         if self.ambience_set:
             out["ambience"] = list(dict.fromkeys(ambience.values()))
+            waits = {track: channel for track, channel in self.after.items()
+                     if track in out["ambience"]}
+            if waits:
+                out["ambienceAfter"] = waits
         if self.fades and (self.music_set or self.ambience_set):
             out["fadeMs"] = round(max(self.fades) * 1000)
         if self.sfx:
@@ -279,6 +300,7 @@ class _Group:
                        channels=set(self.channels),
                        origins=list(self.origins),
                        changes=list(self.changes),
+                       after=dict(self.after),
                        own_fades=list(self.own_fades))
 
     def route_copy(self) -> _Group:
@@ -318,13 +340,22 @@ class _Group:
 def merge_audio(earlier: dict[str, Any] | None,
                 later: dict[str, Any] | None) -> dict[str, Any] | None:
     """Two items' audio as one: the later music, ambience and voice win,
-    one-shots add up, the longest fade stays."""
+    one-shots add up, the longest fade stays. A loop waiting for its
+    channel (``ambienceAfter``) keeps waiting while the later set keeps
+    it."""
     if not earlier or not later:
         return dict(earlier or later) if (earlier or later) else None
     out = dict(earlier)
     for key in ("music", "ambience", "voice"):
         if key in later:
             out[key] = later[key]
+    if "ambience" in later:
+        waits = {t: c for t, c in earlier.get("ambienceAfter", {}).items()
+                 if t in later["ambience"]}
+        waits.update(later.get("ambienceAfter", {}))
+        out.pop("ambienceAfter", None)
+        if waits:
+            out["ambienceAfter"] = waits
     if "fadeMs" in later:
         out["fadeMs"] = max(later["fadeMs"], earlier.get("fadeMs", 0))
     if "sfx" in later:
@@ -341,6 +372,9 @@ def rename_tracks(audio: dict[str, Any],
             out[key] = new_id[out[key]]
     if "ambience" in out:
         out["ambience"] = [new_id[t] for t in out["ambience"]]
+    if "ambienceAfter" in out:
+        out["ambienceAfter"] = {new_id[t]: c
+                                for t, c in out["ambienceAfter"].items()}
     if "sfx" in out:
         out["sfx"] = [{**e, "track": new_id[e["track"]]} for e in out["sfx"]]
     return out
@@ -368,6 +402,11 @@ def drop_tracks(audio: dict[str, Any],
            if not (key in ("music", "voice") and value in gone)}
     if "ambience" in out:
         out["ambience"] = [t for t in out["ambience"] if t not in gone]
+    if "ambienceAfter" in out:
+        out["ambienceAfter"] = {t: c for t, c in out["ambienceAfter"].items()
+                                if t not in gone}
+        if not out["ambienceAfter"]:
+            del out["ambienceAfter"]
     if "sfx" in out:
         out["sfx"] = [e for e in out["sfx"] if e["track"] not in gone]
         if not out["sfx"]:
@@ -506,6 +545,15 @@ class CueWalker:
         # menu inside one of their routes is open (item 4).
         self._outer: list[tuple[Any, ...]] = []
         self._ambiguous = False
+        # Channels where a one-shot may still play or wait (docs/plan.md
+        # Phase 61 item 4): a `queue` there waits. Each open menu keeps
+        # the channels before it and those each route left; after it, a
+        # channel any route left busy may be.
+        self._shots: set[str] = set()
+        self._shot_stack: list[tuple[set[str], list[set[str]]]] = []
+        # Music plays (a play since the last stop): a `queue music` then
+        # waits in Ren'Py for the track's end.
+        self._music_on = False
         # Each route's or shared span's last item (by id) -> the ambience
         # set there, which a cue past a nested decision's routes is
         # replayed on (docs/plan.md Phase 60 item 9o2i).
@@ -564,9 +612,6 @@ class CueWalker:
     def _play(self, parsed: FileParse, event: Event, stmt: AudioStatement,
               channel: AudioChannel) -> None:
         group, name = self._group, stmt.channel
-        if stmt.action == "queue" and name in group.channels:
-            self._report(parsed, event.source, stmt.statement, QUEUED)
-            return
         loop = stmt.loop if stmt.loop is not None else (
             self._none_loops if channel.loop is None else channel.loop)
         track = self._track(parsed, event, stmt, channel,
@@ -576,15 +621,33 @@ class CueWalker:
         group.channels.add(name)
         group.origins.append((parsed, event.source, stmt.statement))
         if name == "music":
+            if stmt.action == "queue" and self._music_on:
+                self._report(parsed, event.source, stmt.statement,
+                             QUEUED_MUSIC)
+            self._music_on = True
             group.music, group.music_set = track, True
             group.music_own = True
             self._fade(stmt)
+            return
+        # A queue on a channel where a one-shot may still play waits for
+        # it; on an idle channel it plays like a play.
+        queued = (stmt.action == "queue" and name != "audio"
+                  and name in self._shots)
+        if queued and loop:
+            self._ambience[name] = track
+            group.after[track] = name
+            group.changes.append((name, track))
+            self._ambience_changed(parsed, event, stmt)
+            return
+        if queued:
+            group.sfx.append({"track": track, "after": name})
             return
         if name != "audio":
             group.changes.append((name, None))
             if self._ambience.pop(name, None) is not None:
                 self._ambience_changed(parsed, event, stmt)
         if loop:
+            self._shots.discard(name)
             slot = name
             if name == "audio":
                 self._audio_loops += 1
@@ -593,25 +656,31 @@ class CueWalker:
             group.changes.append((slot, track))
             self._ambience_changed(parsed, event, stmt)
             return
-        shot = {"track": track} if name == "audio" else {
-            "track": track, "channel": name}
+        if name == "audio":
+            group.sfx.append({"track": track})
+            return
+        self._shots.add(name)
+        # A play cuts the channel's one-shot and drops its queue.
         group.sfx = [e for e in group.sfx
-                     if name == "audio" or e.get("channel") != name]
-        group.sfx.append(shot)
+                     if name not in (e.get("channel"), e.get("after"))]
+        group.sfx.append({"track": track, "channel": name})
 
     def _stop(self, parsed: FileParse, event: Event,
               stmt: AudioStatement) -> None:
         group, name = self._group, stmt.channel
         group.channels.discard(name)
+        self._shots.discard(name)
         if name == "music":
+            self._music_on = False
             group.music, group.music_set = None, True
             group.music_own = True
             group.origins.append((parsed, event.source, stmt.statement))
             self._fade(stmt)
             return
-        # A sound the same channel started since the last item never
-        # reached the reader.
-        group.sfx = [e for e in group.sfx if e.get("channel") != name]
+        # A sound the same channel started or queued since the last item
+        # never reached the reader.
+        group.sfx = [e for e in group.sfx
+                     if name not in (e.get("channel"), e.get("after"))]
         if name in ("audio", "voice"):
             return
         group.changes.append((name, None))
@@ -794,6 +863,7 @@ class CueWalker:
                             self._lead_copies, self._carried,
                             self._carried_given))
         self._lead = (lead, dict(self._ambience))
+        self._shot_stack.append((set(self._shots), []))
         self._route_states = []
         self._lead_cues = bool(lead.render(self._ambience))
         self._lead_given = False
@@ -806,6 +876,8 @@ class CueWalker:
         if self._lead is not None:
             self._group = self._lead[0].route_copy()
             self._ambience = dict(self._lead[1])
+        if self._shot_stack:
+            self._shots = set(self._shot_stack[-1][0])
 
     def route_end(self, last: ItemRecord | None,
                   keep_state: bool = True,
@@ -840,6 +912,8 @@ class CueWalker:
             self._report_voice(VOICE_NO_LINE)
         if keep_state:
             self._route_states.append(dict(self._ambience))
+            if self._shot_stack:
+                self._shot_stack[-1][1].append(set(self._shots))
         if last is not None and not exits:
             self._end_state[id(last)] = dict(self._ambience)
         self._group = _Group()
@@ -904,6 +978,9 @@ class CueWalker:
         self._ambiguous = any(set(s.values()) != set(states[-1].values())
                               for s in states)
         self._ambience = dict(states[-1])
+        if self._shot_stack:
+            before, left = self._shot_stack.pop()
+            self._shots = set().union(*left) if left else before
         (self._lead, self._route_states, self._lead_cues, self._lead_given,
          self._lead_copies, self._carried, self._carried_given) = (
             self._outer.pop() if self._outer

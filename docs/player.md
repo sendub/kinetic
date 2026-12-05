@@ -394,8 +394,9 @@ half), and **Exit** ends the game.
 ## Sound
 
 A game's sound is optional: music that crossfades when it changes,
-ambience loops (several at once), one-shot effects (delayed, or cutting
-each other off on a named channel), voice lines, and a video's own
+ambience loops (several at once), one-shot effects (delayed, cutting
+each other off on a named channel, or waiting their turn on one, played
+even once you have read on), voice lines, and a video's own
 soundtrack, played in step with the clip and lowering the music while it
 plays. Videos themselves stay muted.
 
@@ -409,7 +410,8 @@ plays. Videos themselves stay muted.
 What plays follows the way you read: after a decision you hear the music
 of the route you read last. A wheel step or a jump plays the music,
 ambience and voice line of where you stop once you rest there for a
-quarter of a second, never its one-shots; skip changes no sound until it
+quarter of a second, never its one-shots, and the one-shots playing fade
+out, those waiting their turn with them; skip changes no sound until it
 stops.
 
 ### Volumes

@@ -72,6 +72,12 @@ export interface SfxCue {
   delayMs?: number;
   /** A one-shot on a channel stops the one already playing on it. */
   channel?: string;
+  /**
+   * Queued on this channel (instead of `channel`): it starts once the
+   * one-shots playing and queued on the channel have ended, at once if none
+   * do, and then plays on that channel. Leaving the item does not drop it.
+   */
+  after?: string;
 }
 
 /** A video item's own soundtrack, played as a separate synced track. */
@@ -91,6 +97,12 @@ export interface ItemAudio {
   music?: string | null;
   /** The whole set of ambience loops from this item on; `[]` stops them. */
   ambience?: readonly string[];
+  /**
+   * Loops of this item's `ambience` that wait for a channel's one-shots: on
+   * a read arrival, each joins the set once no one-shot plays or is queued
+   * on its channel. Track id to channel; this item's alone.
+   */
+  ambienceAfter?: Readonly<Record<string, string>>;
   /** The fade for this item's music and ambience changes, ms, default 1000. */
   fadeMs?: number;
   sfx?: readonly SfxCue[];

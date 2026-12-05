@@ -1404,13 +1404,36 @@ Any item type may carry an `audio` object. Every field is optional:
 - `ambience`: the whole set of ambience loops from this item on, an
   array of distinct track ids. `[]` stops them all. A loop in both the
   old set and the new one plays on unbroken.
+- `ambienceAfter`: loops of this item's own `ambience` that wait for a
+  channel's one-shots, an object from track id to channel name, such as
+  `{"hum": "door"}`. Each key is in the item's `ambience`. Reached by
+  reading on, a loop it names that joins the set here starts once no
+  one-shot plays or is queued on that channel, at once if none does, and
+  fades in with the item's `fadeMs` from then. While it waits, a later
+  item whose set still has it leaves it waiting; one whose set lacks it
+  drops it. It is this item's alone, as one-shots are: reached any other
+  way (What plays at an item), the loop is simply in the set.
 - `fadeMs` (at least 0, default 1000): the fade, in milliseconds, for
   this item's music and ambience changes.
-- `sfx`: one-shots, an array of `{track, delayMs?, channel?}`. `track`
-  is a track id, and `delayMs` (at least 0, default 0) delays the start
-  by that many milliseconds. A one-shot with a `channel` name stops the
-  one-shot already playing on that channel, as Ren'Py's `play sound`
-  does. One-shots without a channel overlap.
+- `sfx`: one-shots, an array of `{track, delayMs?, channel?, after?}`.
+  `track` is a track id, and `delayMs` (at least 0, default 0) delays the
+  start by that many milliseconds. A one-shot with a `channel` name stops
+  the one-shot already playing on that channel and drops those queued
+  there, as Ren'Py's `play sound` does. One-shots without a channel
+  overlap.
+- A queued one-shot names its channel in `after` instead of `channel`
+  (not both), as Ren'Py's `queue sound` does: once its `delayMs` has
+  passed it joins the channel's queue, and it starts when the one-shots
+  playing and queued on the channel before it have ended, at once if
+  none do. It then plays on that channel. Several queued one-shots play
+  in turn, in the order they join, those of one item in array order.
+  Reading on does not drop a queued one-shot, waiting for its delay or
+  in its queue, as it drops a delayed one-shot without `after`; a later
+  one-shot with that `channel` does, and so does whatever stops the
+  one-shots playing (a wheel step or jump away, sound turned off).
+  `after: "door"` after `{"track": "knock", "channel": "door"}` on the
+  same item plays the knock, then itself; on a later item it waits for
+  the knock if the knock still plays.
 - `voice`: a track id, the item's voice line.
 - `videoSound`: video items only, `{track, duck?}`. Videos play muted,
   so a video's own soundtrack is a separate track. The track's time is
@@ -1435,6 +1458,11 @@ channel is silent.
 - An item that sets both `music` and `ambience` pins the state, whatever
   the path.
 - One-shots and voice belong to their own item and never carry over.
+- `ambienceAfter` changes when a loop starts, not which loops are in the
+  set, and only on reading on to its item. Reached by the wheel, a jump
+  (a bookmark, the branch map, `e`, `u`), a reload or a skip that stops
+  there, no one-shot fires, so nothing plays on the channel and the loop
+  starts at once.
 
 So no item has to carry a full snapshot, and there is no per-route
 table. An example: a decision after `ask` has route `a` (`a-1` to
@@ -1459,7 +1487,12 @@ channels, so it sounds the same whichever route came before it.
 
 How the player applies this, its fades and what it does on a wheel
 step, a jump or a skip, is player behaviour (docs/plan.md Phase 47,
-items 4 to 6).
+items 4 to 6, and Phase 61 item 4 for queued sounds).
+
+A player older than 1.16.0 ignores `after` and `ambienceAfter`: a
+queued one-shot plays at once beside the one before it, as a one-shot
+without a channel does, and a loop that would wait starts with the
+item.
 
 ## Voices
 
@@ -1903,7 +1936,9 @@ The validator checks the schema plus these invariants:
     (`music`, each `ambience` entry, each `sfx` `track`, `voice`, the
     `videoSound` `track`) is a key of `audio.tracks`, and one item's
     `ambience` ids are distinct. An item `audio` with no top-level
-    tracks is one problem for that item.
+    tracks is one problem for that item. A one-shot gives `channel` or
+    `after`, not both, and each `ambienceAfter` key is in the same
+    item's `ambience`.
 16. `videoSound` is only on video items (the schema allows it nowhere
     else), and its track's `durationSeconds` is at least the item's
     range end, `endSeconds ?? durationSeconds`, less 0.05 s.

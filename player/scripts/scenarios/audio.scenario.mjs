@@ -21,6 +21,12 @@
 // - one-shots fire only on read arrivals: delayed, cut by a channel,
 //   overlapping without one, dropped when the reader moves on first, faded
 //   out by a walk, and never fired by a walk, a jump or skip;
+// - queued sounds (docs/plan.md Phase 61 item 4), on a copy with queued
+//   items after the one-shots: a one-shot queued after another on its
+//   channel starts as that one ends, though the reader moved on; a later
+//   one-shot on the channel drops the queue; a loop named in
+//   `ambienceAfter` waits while the channel's one-shot plays, then joins;
+//   walked back onto, it plays at once and nothing fires;
 // - the join's music follows the route read last, each route in turn;
 // - with a gesture required (the WebKit driver's option; Chrome always
 //   requires one) nothing plays after a reload until a key, the "Press any
@@ -44,7 +50,13 @@
 //   every language (music is the same in each), and the Voice row joins
 //   the Music row only while the language with recorded lines is shown.
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { openGame } from "../testing/kinetic.mjs";
 import {
@@ -844,6 +856,175 @@ async function oneShots({ check, open, folders }) {
     "skip over the one-shot lines fires none, nor does the line it stops on",
     stop.ok && skipped.length === 0,
     { stoppedOn: stop.s.item, skipped },
+  );
+}
+
+/**
+ * A copy of the audio demo with queued sounds after its one-shots (Phase 61
+ * item 4), on the demo's own pictures and tracks: `knock` is 0.6 s, `siren`
+ * 6 s, `bell` 3 s, `hum` a 4 s loop.
+ */
+function queuedFolder() {
+  const dir = join(scenarioRoot, "sound-queued");
+  rmSync(dir, { recursive: true, force: true });
+  cpSync(audioDemoDir, dir, { recursive: true });
+  const file = join(dir, "manifest.json");
+  const manifest = JSON.parse(readFileSync(file, "utf8"));
+  const at = manifest.items.findIndex((it) => it.id === "sfx-overlap") + 1;
+  const picture = (id, look, text, audio) => ({
+    id,
+    type: "image",
+    file: `${look}.jpg`,
+    text,
+    audio,
+  });
+  const line = (id, text, audio) =>
+    audio === undefined
+      ? { id, type: "text", text }
+      : { id, type: "text", text, audio };
+  manifest.items.splice(
+    at,
+    0,
+    picture("q-chain", "sfx-delay", "A knock, then a bell queued after it.", {
+      sfx: [
+        { track: "knock", channel: "door" },
+        { track: "bell", after: "door" },
+      ],
+    }),
+    line("q-on", "The bell rings as the knock ends, though you moved on."),
+    picture("q-cut", "sfx-channel", "A siren, a bell queued after it.", {
+      sfx: [
+        { track: "siren", channel: "door" },
+        { track: "bell", after: "door" },
+      ],
+    }),
+    line("q-cutter", "A knock cuts the siren and drops the bell.", {
+      sfx: [{ track: "knock", channel: "door" }],
+    }),
+    picture("q-loop", "sfx-overlap", "A knock, then the hum once it ends.", {
+      sfx: [{ track: "knock", channel: "door" }],
+      ambience: ["hum"],
+      ambienceAfter: { hum: "door" },
+    }),
+    line("q-loop-on", "The hum plays on."),
+    line("q-end", "The hum stops.", { ambience: [] }),
+  );
+  const json = JSON.stringify(manifest, null, 2);
+  writeFileSync(file, json);
+  writeFileSync(
+    join(dir, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  return dir;
+}
+
+async function queuedSounds({ check, open, folders }) {
+  if (!built(check, folders)) return;
+  const { page, cdp } = await open("queued", {
+    folder: queuedFolder(),
+    closeHelp: true,
+  });
+  await page.evaluate(INSTALL_SFX_LOG);
+  await spaceToItem(page, cdp, "sfx-overlap");
+  await sleep(300);
+
+  // The bell waits for the knock on its channel, and is not dropped when
+  // the reader reads on before it starts.
+  await pressSpace(cdp); // q-chain
+  const t0 = await pageNow(page);
+  await sleep(200);
+  await pressSpace(cdp); // q-on, while the knock plays
+  const movedAt = await pageNow(page);
+  await sleep(1800);
+  const chain = (await sfxSince(page, t0 - 100)).filter(
+    (e) => e.track === "knock" || e.track === "bell",
+  );
+  const knock = chain.find((e) => e.track === "knock");
+  const bell = chain.find((e) => e.track === "bell");
+  check(
+    "a one-shot queued after another on its channel starts as that one ends, after the reader moved on",
+    knock !== undefined &&
+      bell !== undefined &&
+      bell.at > movedAt &&
+      bell.at - knock.at >= 450 &&
+      bell.at - knock.at <= 1300,
+    {
+      chain: chain.map((e) => ({ track: e.track, ms: Math.round(e.at - t0) })),
+      movedMs: Math.round(movedAt - t0),
+    },
+  );
+  await sleep(2000); // the bell (3 s) ends
+
+  // A later one-shot on the channel cuts the siren and drops the bell.
+  await pressSpace(cdp); // q-cut
+  const t1 = await pageNow(page);
+  await sleep(1000);
+  await pressSpace(cdp); // q-cutter: the knock cuts the siren
+  await sleep(2500);
+  const cut = await sfxSince(page, t1 - 100);
+  const after = await readSound(page);
+  check(
+    "a later one-shot on the channel cuts the one playing and drops the one queued",
+    cut.some((e) => e.track === "siren") &&
+      cut.some((e) => e.track === "knock") &&
+      !cut.some((e) => e.track === "bell") &&
+      playing(after, "sfx").length === 0,
+    {
+      fired: cut.map((e) => ({ track: e.track, ms: Math.round(e.at - t1) })),
+      ...evidence(after),
+    },
+  );
+
+  // The loop waits while the knock plays, then joins.
+  await pressSpace(cdp); // q-loop
+  const t2 = await pageNow(page);
+  const humOf = (s) => s.els.find((e) => e.track === "hum") ?? null;
+  await sleep(150);
+  const held = await readSound(page);
+  const joined = await waitSound(
+    page,
+    (s) => humOf(s) !== null && !humOf(s).paused,
+    3000,
+  );
+  check(
+    "a loop named in ambienceAfter waits while its channel's one-shot plays, then joins the set",
+    playing(held, "sfx").some((e) => e.track === "knock") &&
+      humOf(held)?.paused === true &&
+      held.target?.ambience?.includes("hum") === true &&
+      joined.ok &&
+      joined.s.now - t2 >= 450,
+    {
+      held: evidence(held),
+      joinedMs: Math.round(joined.s.now - t2),
+      joined: evidence(joined.s),
+    },
+  );
+
+  // Walked back onto, the loop is in the set at once and nothing fires.
+  await pressSpace(cdp); // q-loop-on
+  await sleep(200);
+  await pressSpace(cdp); // q-end: the hum fades out
+  await waitSound(page, (s) => playing(s, "ambience").length === 0, 3000);
+  await sleep(300);
+  const walkAt = await pageNow(page);
+  await wheelUntil(page, cdp, true, ON_ITEM, "q-loop", 3);
+  const back = await waitSound(
+    page,
+    (s) =>
+      s.item === "q-loop" &&
+      playing(s, "ambience").some((e) => e.track === "hum"),
+    3000,
+  );
+  await sleep(800);
+  const walked = await sfxSince(page, walkAt);
+  check(
+    "walked back onto an item with ambienceAfter, its loop plays at once and no one-shot fires",
+    back.ok && back.s.now - walkAt < 1500 && walked.length === 0,
+    {
+      ms: Math.round(back.s.now - walkAt),
+      fired: walked,
+      ...evidence(back.s),
+    },
   );
 }
 
@@ -1954,6 +2135,7 @@ export const parts = [
       ]
     : []),
   oneShots,
+  queuedSounds,
   joinMusic,
   unlock,
   soundsAfterUnlock,

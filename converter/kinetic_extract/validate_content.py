@@ -1509,6 +1509,30 @@ def _ambience_duplicates(audio: dict[str, Any], loc: str) -> list[str]:
     return problems
 
 
+def _queued_problems(audio: dict[str, Any], loc: str) -> list[str]:
+    """A queued one-shot names its channel in `after` alone, and each
+    `ambienceAfter` key is a loop of the item's own `ambience`
+    (docs/content-format.md § Item audio)."""
+    problems: list[str] = []
+    sfx = audio.get("sfx")
+    for j, shot in enumerate(sfx if isinstance(sfx, list) else []):
+        if isinstance(shot, dict) and "channel" in shot and "after" in shot:
+            problems.append(_line(
+                f"{loc}.sfx[{j}]",
+                "gives both channel and after; a queued one-shot names its "
+                "channel in after alone"))
+    after = audio.get("ambienceAfter")
+    ambience = audio.get("ambience")
+    loops = set(t for t in ambience if isinstance(t, str)) \
+        if isinstance(ambience, list) else set()
+    for track_id in (after if isinstance(after, dict) else {}):
+        if track_id not in loops:
+            problems.append(_line(
+                f"{loc}.ambienceAfter.{track_id}",
+                f"{track_id!r} is not in this item's ambience"))
+    return problems
+
+
 def _video_sound_problems(item: dict[str, Any], audio: dict[str, Any],
                           tracks: dict[str, Any], loc: str) -> list[str]:
     """A video item's `videoSound` track lasts to the item's range end
@@ -1538,7 +1562,8 @@ def audio_problems(manifest: Any) -> list[str]:
     `loopStartSeconds` are less than its `durationSeconds`; an item's
     `audio` needs top-level tracks (said once per item, with no id
     checks); every track id an item names resolves; an item's ambience
-    ids are distinct; and a video item's `videoSound` track is at least
+    ids are distinct; a one-shot gives `channel` or `after`, not both, and
+    each `ambienceAfter` key is in the item's `ambience`; and a video item's `videoSound` track is at least
     as long as the item's range end, within 0.05 s. The schema keeps
     `videoSound` to video items. Track files go through
     `media_problems` with every other media path.
@@ -1558,6 +1583,7 @@ def audio_problems(manifest: Any) -> list[str]:
         if not isinstance(audio, dict):
             continue  # the schema reports a non-object audio
         problems += _ambience_duplicates(audio, loc)
+        problems += _queued_problems(audio, loc)
         for suffix, track_id in _item_track_refs(audio):
             if isinstance(track_id, str) and track_id not in tracks:
                 problems.append(_line(loc + suffix,

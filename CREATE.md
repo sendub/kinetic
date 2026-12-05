@@ -1858,7 +1858,11 @@ controls. Declare each audio file once as a track under a top-level
 from an item's `audio`: its `music`, its `ambience` (the whole set of
 loops from that item on), one-shots in `sfx`, a `voice` line, and on a
 video item the video's own soundtrack as `videoSound`, since videos always
-play muted. docs/content-format.md, "Audio", has every field, an example,
+play muted. A one-shot can wait for the one before it on its channel
+(`{"track": "bell", "after": "door"}` plays when the `door` channel's
+knock ends, even after the reader moves on), and a loop can wait for a
+channel's one-shots to end (`"ambienceAfter": {"hum": "door"}`).
+docs/content-format.md, "Audio", has every field, an example,
 and the rule for what plays at an item after a decision: no item needs to
 repeat the sound of the one before it. In a browser the sound starts at
 the reader's first key or click, and the Mac and Windows apps play it

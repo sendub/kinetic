@@ -27,6 +27,15 @@
 // the largest set, so a whole set can fade out while the next fades in), a
 // pool of six one-shots, one voice, one sample (item 7) and one video sound.
 //
+// Queued one-shots and loops (docs/plan.md Phase 61 item 4): a one-shot
+// with `after` waits in its channel's queue until the one-shots playing and
+// queued there have ended (audiorules.ts `createOneShots`), the queue
+// moving on as each plays to its end; a walk or a jump away drops the
+// queues, sound off too. A loop an item's `ambienceAfter` names, joining
+// the set on a read arrival, is loaded but held (`waitFor`) until no
+// one-shot plays or is queued on its channel (`loopWaits`), and fades in
+// from then.
+//
 // What may sound (audiorules.ts `maySound`): under the Esc screen nothing,
 // except music, ambience and the pop-out's sample while its Volumes pop-out
 // is open (`setVolumesOpen`); under the branch map everything but the voice;
@@ -142,7 +151,7 @@ import { createDecodeCache, DECODED_CAP_BYTES } from "./audiocache";
 import { bytesOf, createScriptReader, trackDecoder } from "./audioload";
 import {
   type AudioSlot,
-  createSfxPool,
+  createOneShots,
   createSoundDirector,
   DUCK_FADE_MS,
   duckFor,
@@ -155,6 +164,7 @@ import {
   groupVolume,
   holdFade,
   learnSeekLead,
+  loopWaits,
   maySound,
   type PlayPlan,
   planSwitchAt,
@@ -165,6 +175,7 @@ import {
   SAMPLE_MS,
   SEEK_LEARN_FRAMES,
   SFX_POOL_SIZE,
+  type ShotStart,
   sampleTrack,
   seekMovesSound,
   shownAfter,
@@ -427,6 +438,11 @@ interface Sound {
   loads: number;
   /** A streamed spoken line, played from its chunks instead of `buffer`. */
   stream: Stream | null;
+  /**
+   * An ambience loop held until no one-shot plays or is queued on this
+   * channel (`ambienceAfter`); null when it may sound.
+   */
+  waitFor: string | null;
 }
 
 const now = (): number => globalThis.performance.now();
@@ -536,7 +552,7 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
   const ambience: Sound[] = [];
   /** By pool slot. */
   const sfx: (Sound | undefined)[] = [];
-  const pool = createSfxPool(SFX_POOL_SIZE);
+  const shots = createOneShots(SFX_POOL_SIZE);
   let voice: Sound | null = null;
   /** The item whose voice the director started (its arrival), -1 for none. */
   let voiceArrived = -1;
@@ -830,6 +846,7 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
       fadeTimer: undefined,
       loads: 0,
       stream: null,
+      waitFor: null,
     };
     readers.push(() => readSound(s));
     return s;
@@ -972,7 +989,12 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
       return;
     }
     const should =
-      s.wanted && !s.ended && s.buffer !== null && allowed(s.slot) && canRun();
+      s.wanted &&
+      !s.ended &&
+      s.waitFor === null &&
+      s.buffer !== null &&
+      allowed(s.slot) &&
+      canRun();
     if (should && s.source === null) startSource(s);
     else if (!should && s.source !== null) stopSource(s);
   }
@@ -982,7 +1004,14 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
     let waiting = false;
     for (const s of sounds()) {
       syncSound(s);
-      if (s.wanted && !s.ended && allowed(s.slot) && !canRun()) waiting = true;
+      if (
+        s.wanted &&
+        !s.ended &&
+        s.waitFor === null &&
+        allowed(s.slot) &&
+        !canRun()
+      )
+        waiting = true;
     }
     if (waiting) refused = true;
     updateHint();
@@ -1018,6 +1047,7 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
     s.file = track.file;
     s.wanted = true;
     s.ended = false;
+    s.waitFor = null;
     s.fade = still(fade);
     const ready = (buffer: AudioBuffer): void => {
       s.buffer = buffer;
@@ -1037,7 +1067,11 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
           ready(buffer);
           syncSound(s);
         },
-        () => undefined, // it stays silent; a decode failure was reported
+        // It stays silent; a decode failure was reported. A one-shot that
+        // will never play ends, so its channel's queue moves on.
+        () => {
+          if (s.loads === loads && s.slot === "sfx") endSfx(s);
+        },
       );
     }
     setSoundGain(s);
@@ -1053,6 +1087,7 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
     s.loads += 1;
     s.wanted = false;
     s.ended = false;
+    s.waitFor = null;
     s.track = null;
     s.file = null;
     s.plan = null;
@@ -1063,10 +1098,34 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
     cache.trim();
   }
 
+  /** A one-shot stopped (a fade-out, sound off): its slot frees, no queue moves. */
   function releaseSfx(s: Sound): void {
     const slot = sfx.indexOf(s);
-    if (slot >= 0) pool.release(slot);
+    if (slot >= 0) shots.release(slot);
     release(s);
+    wakeLoops();
+  }
+
+  /**
+   * A one-shot played to its end (or will not decode): the next one queued
+   * on its channel starts, and loops waiting for an idle channel join.
+   */
+  function endSfx(s: Sound): void {
+    const slot = sfx.indexOf(s);
+    const starts = slot >= 0 ? shots.ended(slot) : [];
+    release(s);
+    playShots(starts);
+    wakeLoops();
+  }
+
+  /** The loops held for a channel that no one-shot plays or waits on now sound. */
+  function wakeLoops(): void {
+    for (const s of ambience) {
+      if (s.waitFor !== null && !shots.busy(s.waitFor)) {
+        s.waitFor = null;
+        syncSound(s);
+      }
+    }
   }
 
   /** The track played to its end (one that does not loop). */
@@ -1083,7 +1142,7 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
     s.fade = holdFade(s.fade, at);
     clearTimeout(s.fadeTimer);
     s.fadeTimer = undefined;
-    if (s.slot === "sfx") releaseSfx(s);
+    if (s.slot === "sfx") endSfx(s);
     else if (s.slot === "sample") release(s);
     // A video's sound played once stays silent until its video is sought.
     else if (s.slot === "video") return;
@@ -1122,13 +1181,23 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
     if (load(s, id, 0)) fadeTo(s, 1, fadeMs);
   }
 
-  function applyAmbience(ids: readonly string[], fadeMs: number): void {
+  /**
+   * The ambience set `ids`, changing with a `fadeMs` fade; `after` holds
+   * loops for their channel's one-shots (`loopWaits`).
+   */
+  function applyAmbience(
+    ids: readonly string[],
+    fadeMs: number,
+    after: Readonly<Record<string, string>> | null,
+  ): void {
     const want = new Set(ids.filter((id) => tracks[id] !== undefined));
     const at = ctx.currentTime;
+    const busy = (channel: string): boolean => shots.busy(channel);
     for (const s of ambience) {
       if (s.track === null) continue;
       if (want.has(s.track) && s.wanted) {
         want.delete(s.track); // in both sets: it plays on unbroken
+        s.waitFor = loopWaits(s.track, false, s.waitFor, after, busy);
         if (s.fade.to !== 1 || fadeLevel(s.fade, at) < 1) {
           fadeTo(s, 1, fadeMs);
         }
@@ -1146,7 +1215,10 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
         s = makeSound("ambience");
         ambience.push(s);
       }
-      if (load(s, id, 0)) fadeTo(s, 1, fadeMs);
+      if (load(s, id, 0)) {
+        s.waitFor = loopWaits(id, true, null, after, busy);
+        fadeTo(s, 1, fadeMs);
+      }
     }
   }
 
@@ -1312,28 +1384,37 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
 
   function fire(cue: SfxCue): void {
     if (tracks[cue.track] === undefined) return;
-    lastSfx = cue.track;
     if (!canRun()) {
+      lastSfx = cue.track;
       // Its moment passes while sound waits for a key.
       refused = true;
       updateHint();
       return;
     }
-    const { slot, stop } = pool.take(cue.channel);
-    for (const cut of stop) {
-      const s = sfx[cut];
-      if (s !== undefined) release(s); // its pool slot is already retaken
+    playShots(shots.fire(cue));
+  }
+
+  /** Starts each one-shot `starts` gives, stopping the ones it cuts first. */
+  function playShots(starts: readonly ShotStart[]): void {
+    for (const { cue, slot, stop } of starts) {
+      for (const cut of stop) {
+        const s = sfx[cut];
+        if (s !== undefined) release(s); // its pool slot is already retaken
+      }
+      if (tracks[cue.track] === undefined) continue;
+      lastSfx = cue.track;
+      let s = sfx[slot];
+      if (s === undefined) {
+        s = makeSound("sfx");
+        sfx[slot] = s;
+      }
+      load(s, cue.track, 1);
+      syncSound(s);
     }
-    let s = sfx[slot];
-    if (s === undefined) {
-      s = makeSound("sfx");
-      sfx[slot] = s;
-    }
-    load(s, cue.track, 1);
-    syncSound(s);
   }
 
   function silence(): void {
+    shots.clearQueues();
     for (const s of [...music, ...ambience]) release(s);
     for (const s of sfx) if (s !== undefined) releaseSfx(s);
     stopVoice();
@@ -1907,10 +1988,10 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
     items,
     soundOn: settings.soundOn,
     out: {
-      apply(target: TargetSound, fadeMs: number, withVoice: boolean) {
+      apply(target: TargetSound, fadeMs: number, withVoice: boolean, after) {
         hook.dataset.target = JSON.stringify(target);
         applyMusic(target.music, fadeMs);
-        applyAmbience(target.ambience, fadeMs);
+        applyAmbience(target.ambience, fadeMs, after);
         if (withVoice) {
           const cursor = machine.getState().cursor;
           voiceArrived = cursor;
@@ -1926,6 +2007,7 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
         spoken?.leave();
       },
       fadeOutEffects() {
+        shots.clearQueues();
         for (const s of sfx) {
           if (s?.wanted) fadeTo(s, 0, REST_FADE_MS, () => releaseSfx(s));
         }

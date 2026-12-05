@@ -2633,9 +2633,11 @@ def with_audio(folder: Path) -> dict[str, Any]:
                          "fadeMs": 1500}
     items[1]["audio"] = {"sfx": [
         {"track": "door", "delayMs": 250, "channel": "door"},
-        {"track": "door-late"}]}
+        {"track": "door-late"},
+        {"track": "door", "after": "door", "delayMs": 100}]}
     items[2]["audio"] = {"voice": "line"}
-    items[ANIM]["audio"] = {"ambience": ["wind"], "fadeMs": 0}
+    items[ANIM]["audio"] = {"ambience": ["wind"], "fadeMs": 0,
+                            "ambienceAfter": {"wind": "door"}}
     items[VIDEO]["audio"] = {"videoSound": {"track": "clip", "duck": 0.5}}
     items[9]["audio"] = {"music": None, "ambience": []}
     items[12]["audio"] = {"music": "sting"}
@@ -2782,6 +2784,57 @@ def test_video_sound_track_is_measured_against_the_range_end(
     problem = only_problem(folder, manifest)
     assert problem.startswith(
         f"manifest.json: items[{RANGE_A}].audio.videoSound.track:")
+
+
+def test_one_shot_with_both_channel_and_after_is_rejected(
+        folder: Path) -> None:
+    """A queued one-shot names its channel in `after` (docs/plan.md
+    Phase 61 item 4); `channel` beside it is a problem."""
+    manifest = with_audio(folder)
+    manifest["items"][1]["audio"]["sfx"][2]["channel"] = "door"
+    assert only_problem(folder, manifest) == (
+        "manifest.json: items[1].audio.sfx[2]: gives both channel and "
+        "after; a queued one-shot names its channel in after alone")
+
+
+@pytest.mark.parametrize("after, loc", [
+    ({"wind": "door", "rain": "door"}, "ambienceAfter.rain"),
+    ({"wind": "door", "hum": "door"}, "ambienceAfter.hum"),
+])
+def test_ambience_after_must_name_a_loop_of_the_item(
+        folder: Path, after: dict[str, str], loc: str) -> None:
+    manifest = with_audio(folder)
+    manifest["items"][ANIM]["audio"]["ambienceAfter"] = after
+    problem = only_problem(folder, manifest)
+    assert problem.startswith(f"manifest.json: items[{ANIM}].audio.{loc}:")
+    assert "is not in this item's ambience" in problem
+
+
+def test_ambience_after_without_ambience_is_rejected(folder: Path) -> None:
+    manifest = with_audio(folder)
+    manifest["items"][2]["audio"]["ambienceAfter"] = {"rain": "door"}
+    problem = only_problem(folder, manifest)
+    assert problem.startswith(
+        "manifest.json: items[2].audio.ambienceAfter.rain:")
+
+
+@pytest.mark.parametrize("path, value, loc", [
+    (("items", 1, "audio", "sfx", 2, "after"), "",
+     "items[1].audio.sfx[2].after"),
+    (("items", ANIM, "audio", "ambienceAfter", "wind"), "",
+     f"items[{ANIM}].audio.ambienceAfter.wind"),
+    (("items", ANIM, "audio", "ambienceAfter"), ["wind"],
+     f"items[{ANIM}].audio.ambienceAfter"),
+])
+def test_queued_audio_fields_are_shaped_by_the_schema(
+        folder: Path, path: tuple[Any, ...], value: object, loc: str) -> None:
+    manifest = with_audio(folder)
+    target: Any = manifest
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = value
+    problem = only_problem(folder, manifest)
+    assert problem.startswith(f"manifest.json: {loc}:")
 
 
 def test_duplicate_ambience_id_is_rejected(folder: Path) -> None:

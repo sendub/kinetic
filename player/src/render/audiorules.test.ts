@@ -16,6 +16,7 @@ import type {
 } from "../machine/types";
 import { DEFAULT_SETTINGS } from "../machine/types";
 import {
+  createOneShots,
   createSfxPool,
   createSoundDirector,
   DEFAULT_FADE_MS,
@@ -29,6 +30,7 @@ import {
   groupVolume,
   holdFade,
   learnSeekLead,
+  loopWaits,
   maySound,
   planSwitchAt,
   playPlan,
@@ -371,6 +373,112 @@ describe("the one-shot pool", () => {
     pool.take("alarm"); // 0
     pool.release(0);
     expect(pool.take("alarm")).toEqual({ slot: 0, stop: [] });
+  });
+});
+
+describe("queued one-shots on a channel (Phase 61 item 4)", () => {
+  const door = (track: string): SfxCue => ({ track, channel: "door" });
+  const queued = (track: string): SfxCue => ({ track, after: "door" });
+  const tracksOf = (starts: { cue: SfxCue }[]) =>
+    starts.map((x) => x.cue.track);
+
+  it("waits for the one-shot playing on its channel, then starts on its slot", () => {
+    const shots = createOneShots(4);
+    expect(shots.fire(door("knock"))).toEqual([
+      { cue: door("knock"), slot: 0, stop: [] },
+    ]);
+    expect(shots.fire(queued("bell"))).toEqual([]);
+    expect(shots.busy("door")).toBe(true);
+    expect(shots.ended(0)).toEqual([
+      { cue: queued("bell"), slot: 0, stop: [] },
+    ]);
+    expect(shots.busy("door")).toBe(true); // the bell plays there now
+    expect(shots.ended(0)).toEqual([]);
+    expect(shots.busy("door")).toBe(false);
+  });
+
+  it("starts at once on an idle channel, and then holds that channel", () => {
+    const shots = createOneShots(4);
+    expect(tracksOf(shots.fire(queued("bell")))).toEqual(["bell"]);
+    // A play on the channel cuts it, as on any one-shot of the channel.
+    expect(shots.fire(door("knock"))).toEqual([
+      { cue: door("knock"), slot: 0, stop: [0] },
+    ]);
+  });
+
+  it("chains several queued one-shots in order", () => {
+    const shots = createOneShots(4);
+    shots.fire(door("a"));
+    expect(shots.fire(queued("b"))).toEqual([]);
+    expect(shots.fire(queued("c"))).toEqual([]);
+    expect(tracksOf(shots.ended(0))).toEqual(["b"]);
+    expect(tracksOf(shots.ended(0))).toEqual(["c"]);
+    expect(shots.ended(0)).toEqual([]);
+  });
+
+  it("is dropped by a later one-shot on its channel, as Ren'Py's play drops the queue", () => {
+    const shots = createOneShots(4);
+    shots.fire(door("a"));
+    shots.fire(queued("b"));
+    expect(shots.fire(door("x"))).toEqual([
+      { cue: door("x"), slot: 0, stop: [0] },
+    ]);
+    expect(shots.ended(0)).toEqual([]);
+    expect(shots.busy("door")).toBe(false);
+  });
+
+  it("leaves other channels and one-shots without a channel alone", () => {
+    const shots = createOneShots(4);
+    shots.fire(door("a"));
+    shots.fire(queued("b"));
+    expect(tracksOf(shots.fire({ track: "rain-drop" }))).toEqual(["rain-drop"]);
+    expect(tracksOf(shots.fire({ track: "beep", channel: "alarm" }))).toEqual([
+      "beep",
+    ]);
+    expect(shots.ended(1)).toEqual([]); // the one without a channel
+    expect(shots.ended(2)).toEqual([]); // the alarm's
+    expect(tracksOf(shots.ended(0))).toEqual(["b"]);
+  });
+
+  it("does not move a queue when its one-shot is stopped, and drops every queue on clear", () => {
+    const shots = createOneShots(4);
+    shots.fire(door("a"));
+    shots.fire(queued("b"));
+    shots.clearQueues(); // a walk or a jump away, sound off
+    shots.release(0); // the fade-out ends
+    expect(shots.busy("door")).toBe(false);
+    expect(tracksOf(shots.fire(queued("c")))).toEqual(["c"]);
+  });
+
+  it("plays a channel's queue on when the pool steals its one-shot", () => {
+    const shots = createOneShots(2);
+    shots.fire(door("a")); // slot 0
+    shots.fire({ track: "x" }); // slot 1
+    shots.fire(queued("b"));
+    const starts = shots.fire({ track: "y" }); // steals slot 0, a's
+    expect(tracksOf(starts)).toEqual(["y", "b"]);
+    expect(starts[0]).toMatchObject({ slot: 0, stop: [0] });
+  });
+});
+
+describe("a loop that waits for its channel's one-shots (ambienceAfter)", () => {
+  const busy = (channel: string) => channel === "door";
+
+  it("waits on a read arrival while a one-shot plays or is queued on its channel", () => {
+    expect(loopWaits("hum", true, null, { hum: "door" }, busy)).toBe("door");
+    expect(loopWaits("hum", true, null, { hum: "alarm" }, busy)).toBeNull();
+    expect(loopWaits("hum", true, null, {}, busy)).toBeNull();
+  });
+
+  it("keeps waiting while a later read keeps it in the set, until its channel is idle", () => {
+    expect(loopWaits("hum", false, "door", {}, busy)).toBe("door");
+    expect(loopWaits("hum", false, "alarm", {}, busy)).toBeNull();
+    expect(loopWaits("hum", false, null, { hum: "door" }, busy)).toBeNull();
+  });
+
+  it("never waits on a walk, a jump, a reload or after a skip (after null)", () => {
+    expect(loopWaits("hum", true, null, null, busy)).toBeNull();
+    expect(loopWaits("hum", false, "door", null, busy)).toBeNull();
   });
 });
 
@@ -1087,12 +1195,20 @@ type Call =
   | "fadeOutEffects"
   | "silence";
 
-function recorder(): { out: SoundOutput; calls: Call[] } {
+function recorder(): {
+  out: SoundOutput;
+  calls: Call[];
+  /** Each apply's `after`, in order. */
+  afters: (Readonly<Record<string, string>> | null)[];
+} {
   const calls: Call[] = [];
+  const afters: (Readonly<Record<string, string>> | null)[] = [];
   return {
     calls,
+    afters,
     out: {
-      apply(target: TargetSound, fadeMs: number, voice: boolean) {
+      apply(target: TargetSound, fadeMs: number, voice: boolean, after) {
+        afters.push(after);
         calls.push({
           apply: target.music,
           ambience: [...target.ambience],
@@ -1147,14 +1263,14 @@ function setup(
     settings: { ...DEFAULT_SETTINGS, playAllRoutes: false },
     resumeFrontier: opts.frontier,
   });
-  const { out, calls } = recorder();
+  const { out, calls, afters } = recorder();
   const director = createSoundDirector({
     machine,
     items,
     out,
     soundOn: opts.soundOn ?? true,
   });
-  return { machine, director, calls };
+  return { machine, director, calls, afters };
 }
 
 /** Lets the load's own rest pass and forgets what it applied. */
@@ -1168,10 +1284,12 @@ describe("the sound director: reading on", () => {
     const { machine, calls } = setup();
     settle(calls);
     machine.advance(); // onto "knock": a read
+    // The one-shots fire first, so a loop waiting for their channel sees
+    // them (Phase 61 item 4).
     expect(calls).toEqual([
       "leave",
-      { apply: "calm", ambience: [], fadeMs: DEFAULT_FADE_MS, voice: true },
       { fire: "bell" },
+      { apply: "calm", ambience: [], fadeMs: DEFAULT_FADE_MS, voice: true },
     ]);
     vi.advanceTimersByTime(1499);
     expect(calls).toHaveLength(3);
@@ -1384,5 +1502,91 @@ describe("the sound director: a pick while skipping", () => {
     vi.advanceTimersByTime(60_000); // play-all picks inside the burst
     expect(picks.length).toBeGreaterThan(0);
     expect(calls.some((c) => typeof c === "object" && "fire" in c)).toBe(false);
+  });
+});
+
+describe("the sound director: queued one-shots and waiting loops (Phase 61 item 4)", () => {
+  const QUEUED: readonly Item[] = [
+    image("start"),
+    image("knock", {
+      sfx: [
+        { track: "knock", channel: "door" },
+        { track: "bell", after: "door", delayMs: 800 },
+        { track: "creak", delayMs: 800 },
+      ],
+      ambience: ["hum"],
+      ambienceAfter: { hum: "door" },
+    }),
+    image("next"),
+    image("last"),
+  ];
+  const fired = (calls: Call[]) =>
+    calls.flatMap((c) =>
+      typeof c === "object" && "fire" in c ? [c.fire] : [],
+    );
+
+  it("hands the item's ambienceAfter to its read apply, after its one-shots fired", () => {
+    const { machine, calls, afters } = setup(QUEUED);
+    settle(calls);
+    afters.length = 0;
+    machine.advance(); // onto "knock"
+    expect(calls).toEqual([
+      "leave",
+      { fire: "knock" },
+      { apply: null, ambience: ["hum"], fadeMs: DEFAULT_FADE_MS, voice: true },
+    ]);
+    expect(afters).toEqual([{ hum: "door" }]);
+    machine.advance(); // onto "next": a read with none of its own
+    expect(afters[1]).toEqual({});
+  });
+
+  it("keeps a queued one-shot waiting for its delay when the reader reads on; drops a plain one", () => {
+    const { machine, calls } = setup(QUEUED);
+    settle(calls);
+    machine.advance(); // "knock"
+    vi.advanceTimersByTime(300);
+    machine.advance(); // on to "next" before either is due
+    vi.advanceTimersByTime(1000);
+    expect(fired(calls)).toEqual(["knock", "bell"]);
+  });
+
+  it("drops a queued one-shot still waiting for its delay on a walk away, and applies with no wait after the rest", () => {
+    const { machine, calls, afters } = setup(QUEUED);
+    settle(calls);
+    machine.advance(); // "knock"
+    vi.advanceTimersByTime(300);
+    machine.wheelBack(); // back to "start": a walk
+    vi.advanceTimersByTime(2000);
+    expect(fired(calls)).toEqual(["knock"]);
+    expect(calls).toContain("fadeOutEffects");
+    expect(afters[afters.length - 1]).toBeNull();
+  });
+
+  it("walks, jumps and reloads onto an item with ambienceAfter with no wait and no one-shot", () => {
+    const { machine, calls, afters } = setup(QUEUED, { frontier: 4 });
+    // The load (a reload lands as a jump) rests, then applies.
+    vi.advanceTimersByTime(REST_MS);
+    expect(afters).toEqual([null]);
+    machine.wheelBack();
+    machine.wheelBack(); // onto "knock" by the wheel
+    vi.advanceTimersByTime(REST_MS + 2000);
+    expect(calls[calls.length - 1]).toEqual({
+      apply: null,
+      ambience: ["hum"],
+      fadeMs: REST_FADE_MS,
+      voice: true,
+    });
+    expect(afters[afters.length - 1]).toBeNull();
+    expect(fired(calls)).toEqual([]);
+  });
+
+  it("drops a queued one-shot waiting for its delay when sound is turned off", () => {
+    const { machine, director, calls } = setup(QUEUED);
+    settle(calls);
+    machine.advance(); // "knock"
+    director.setSoundOn(false);
+    director.setSoundOn(true);
+    vi.advanceTimersByTime(2000);
+    expect(fired(calls)).toEqual(["knock"]);
   });
 });

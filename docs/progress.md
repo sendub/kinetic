@@ -8753,8 +8753,42 @@ truthful: an unchecked box means nothing was accepted.
       screens catalogue 444/444 on Chrome, WebKit branchmap and screens
       195 pass, 2 partial (headless fullscreen, as in Phase 60's
       closer), pytest 748 passed, at load 6-29.)
-- [ ] Queued sounds (item 4). Queued one-shots and ambience `after` in
+- [x] Queued sounds (item 4). Queued one-shots and ambience `after` in
       the format and player; the converter's `queue` shapes.
+      (2026-12-05: names changed in the item, the plan's text updated:
+      an sfx `after: CHANNEL` in place of `queued: true` with
+      `channel`, and an item's `ambienceAfter` (track to channel) in
+      place of `{track, after}` inside `ambience`, so a player up to
+      1.15.0 overlaps the queued sound and starts the loop with its
+      item, where the first names would cut the first sound and never
+      play the loop. Player: `createOneShots` keeps a queue per
+      channel; the director fires an item's one-shots before applying
+      its target; a queued one-shot, its delay included, survives
+      reading on and drops on a wheel step, a jump, sound off or a
+      later `channel` one-shot; a waiting loop starts when its
+      channel's one-shots end, at once on arrival by jump, wheel or
+      reload (no one-shot fires there, so no resume-matrix row).
+      Converter, from Ren'Py 8.4.2's `music.queue`, `enqueue` and
+      `dequeue`: a queue after a one-shot on its channel (same item,
+      with statements or a line between, after a menu whose route left
+      a sound) is `after`; `queue ... loop` or a looping channel is
+      `ambienceAfter`; an idle channel a plain one-shot or loop; a
+      queue over a playing loop replaces it at once; `queue audio`
+      overlaps; `stop music fadeout N` then `queue music` a music
+      change with that fade; `queue music` over playing music changes
+      at its item, reported; the old report goes. Known differences in
+      docs/extracting.md: Kinetic plays every queued one-shot in turn
+      where Ren'Py's later-line `queue` replaces an unstarted one, and
+      no `stop` reaches a queue. Validator rule 15: not both `channel`
+      and `after`, `ambienceAfter` keys in the item's `ambience`.
+      Tests: audiorules unit tests, an `audio` part `queuedSounds` on a
+      demo copy with seven queued items, converter, export and
+      validator tests. Subagent: npm test 2061, check clean, smoke 6/6,
+      audio 82/82, videosound and screens 144/144, WebKit audio and
+      videosound 120/120, pytest 653, 25 and 43. Orchestrator: npm test
+      2061/2061, check clean, smoke 6/6, audio videosound screens
+      resume 322/322 on Chrome, audio and videosound 120/120 on WebKit,
+      pytest 689 passed, at load 18-41.)
 - [ ] Frame dissolves and frame sounds (item 5). The per-frame arrays
       in the format and player; ATL dissolves and sound functions read.
 - [ ] Per-language pictures (item 6). The language file's `files`;

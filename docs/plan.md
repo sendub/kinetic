@@ -5686,17 +5686,22 @@ The orchestrator's choices, within those decisions:
    `branchmap` scenario part (heading drawn, jump from a reached one,
    an unreached one inert, the Esc screen line, a reload), the matrix
    row.
-4. Queued sounds (the queue request). An `sfx` entry may set `queued:
-   true`: it starts when the one-shot before it on its `channel` ends
-   (at once if none plays), and a pending queued one-shot is not
-   dropped when the cursor leaves; a later unqueued one-shot on the
-   channel, or a stop of it, drops the queue as Ren'Py's `play` and
-   `stop` do. An `ambience` entry may be `{track, after: CHANNEL}`: the
-   loop joins the set when that channel's one-shot ends. The player
+4. Queued sounds (the queue request). An `sfx` entry may give `after:
+   CHANNEL` (in place of `channel`): it starts when the one-shots
+   playing and queued on that channel end (at once if none), and a
+   pending queued one-shot is not dropped when the cursor leaves; a
+   later one-shot with that `channel` drops the queue as Ren'Py's
+   `play` does. An item's `ambienceAfter` (a track of its `ambience`
+   to a channel) holds that loop until the channel's one-shots end.
+   (Named so in the item, not `queued: true` and `{track, after}`
+   inside `ambience` as first planned: a player up to 1.15.0 would cut
+   the first one-shot for a `queued` entry with a `channel`, and never
+   play an object in `ambience`; with these names it overlaps the
+   sound and starts the loop with its item.) The player
    rules for the wheel, jumps, skip, reload and a muted page follow
    one-shots' (docs/plan.md Phase 47). The converter turns `queue
    sound` after a `play` on its channel into a queued one-shot (several
-   queues chain), `queue ... loop` into an ambience entry with `after`,
+   queues chain), `queue ... loop` into an `ambienceAfter` loop,
    a queue on an empty channel into a plain one-shot, and `queue music`
    after `stop music fadeout N` into a music change with that fade; the
    `queued after another track` report goes. Tests: audio rules unit

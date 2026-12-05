@@ -40,6 +40,19 @@ something more of an author.
   chapter's reading time, `kinetic routes` shows the chapters and
   `kinetic export` writes a heading for each. An older player ignores
   the field.
+- Queued sounds: a one-shot may give `after: CHANNEL` instead of
+  `channel`, and it plays once the one-shots playing and queued on that
+  channel have ended, even after the reader reads on; a loop named in
+  an item's new `ambienceAfter` (`{"hum": "door"}`) joins the ambience
+  once that channel's one-shots end. A wheel step or jump onto the item
+  plays the loop at once. kinetic-extract turns Ren'Py's `queue sound`
+  after a sound on its channel (before the same line or an earlier one)
+  into a queued one-shot, `queue ... loop` into such a loop, and `queue
+  music` into a music change, with the fade of a `stop music fadeout`
+  before it; the files of those queues now ship, and only a `queue
+  music` while music plays is reported. `kinetic validate` checks both
+  fields and `kinetic export` marks them. An older player plays a queued
+  one-shot at once and starts the loop with its item.
 
 ## 1.15.0 (2026-12-05)
 

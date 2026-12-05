@@ -2124,8 +2124,32 @@ How a cue maps:
   the asset pass drops passes to the next item kept, except its voice.
 - `fadein` and `fadeout` become the item's `fadeMs`, the longest given;
   a change with neither keeps the format's default.
-- `queue` with nothing before it on its channel plays like `play`.
-  `if_changed` changes nothing: a wanted track is never restarted.
+- `queue` (docs/plan.md Phase 61 item 4). Ren'Py's `queue` plays its
+  file when the one playing on the channel ends, at once on an idle
+  channel (renpy/audio/music.py `queue` and audio.py `enqueue`), and
+  files queued within one interaction play in turn. On a channel where
+  a one-shot may still play or wait (a `play` or `queue` of a one-shot
+  there since the channel last stopped or looped, before the same item
+  or an earlier one; after a menu, in any of its routes), a one-shot
+  queues there, `{"track": ..., "after": CHANNEL}`, and several chain; a
+  loop (`queue sound "hum.ogg" loop`, or a queue on a channel that loops
+  by default) joins the ambience set with `ambienceAfter: {track:
+  CHANNEL}`, so it starts once the channel's one-shots end. A `play` or
+  `stop` on the channel before the same item drops what was queued
+  there. On an idle channel a queue plays like `play`, and on a channel
+  whose loop plays it replaces the loop at once (Ren'Py lets the loop
+  finish its pass first). On `audio` each sound takes an idle
+  sub-channel (audio.py `get_channel`), so a queue there overlaps like a
+  play. Where they differ: a `queue` on a later line while an earlier
+  queued file still waits replaces it in Ren'Py (`clear_queue` defaults
+  to True and keeps only what this interaction queued), while Kinetic
+  plays both in turn; and a `stop` on a later line does not stop a
+  one-shot or its queue, as for any one-shot.
+- `queue music` changes the music at its item. After `stop music
+  fadeout N` it is a change with that fade, as Ren'Py starts it when
+  the fade ends; while music plays, Ren'Py waits for the track's end,
+  which the format cannot say, so the change at the item is reported.
+- `if_changed` changes nothing: a wanted track is never restarted.
 
 Menus. Audio statements in a choice block keep the menu, and a cue there
 attaches to the route's first item; a menu nested in a route does the
@@ -2169,8 +2193,9 @@ route's end (item 9o2l).
 Not converted, each reported with its statement in the ledger `report`
 and the summary:
 
-- playlists (the first file plays; a leading `<silence>` is skipped) and
-  a `queue` after another track on its channel before the same item;
+- playlists (the first file plays; a leading `<silence>` is skipped);
+- `queue music` while music plays (it changes at its item, not when the
+  track playing ends);
 - `<silence N>`, and `<to N>` (the track plays to its end);
 - `set_volume`;
 - a file named by an expression, a variable, an undefined name or a
