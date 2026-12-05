@@ -123,7 +123,9 @@ invariants:
    item ids are unique; the first item is not `text` and every `text` item
    has a media-bearing item (image, animation, or video) before it; an item
    that sets `thought` true has a non-empty `text`; an animation's
-   `frameSeconds` has one entry per frame; a video that holds its last
+   `frameSeconds`, `frameDissolveSeconds` and `frameSounds` have one
+   entry per frame and each dissolve is at most its frame's time; a
+   video that holds its last
    frame has its `lastFrame` and no `segments`, and `lastFrame` comes
    only with `holdLastFrame`; a video item's playback
    range is sound (`startSeconds` not negative, `endSeconds` greater than
@@ -1264,10 +1266,14 @@ def _numeric_field(item: dict[str, Any], field: str) -> int | float | None:
 
 
 def animation_timing_problems(manifest: Any) -> list[str]:
-    """An animation's `frameSeconds` has one entry per entry of `frames`
-    (docs/content-format.md § Items). Each entry above 0, the list shape
-    and `holdLastFrame` a boolean are the schema's; a non-list `frames`
-    or `frameSeconds` is passed over here.
+    """An animation's `frameSeconds`, `frameDissolveSeconds` and
+    `frameSounds` each have one entry per entry of `frames`, and each
+    dissolve is at most its frame's own time, its `frameSeconds` entry or
+    else `1 / fps` (docs/content-format.md § Items). Each entry's own
+    range, the list shapes and `holdLastFrame` a boolean are the schema's;
+    a non-list field, a frame time that is no number above 0 and a
+    `frameSeconds` of the wrong length (reported here) are passed over in
+    the dissolve check. `frameSounds` ids resolve in `audio_problems`.
     """
     items = manifest.get("items") if isinstance(manifest, dict) else None
     if not isinstance(items, list):
@@ -1277,13 +1283,51 @@ def animation_timing_problems(manifest: Any) -> list[str]:
         if not isinstance(item, dict) or item.get("type") != "animation":
             continue
         frames = item.get("frames")
-        seconds = item.get("frameSeconds")
-        if not isinstance(frames, list) or not isinstance(seconds, list):
+        if not isinstance(frames, list):
             continue
-        if len(seconds) != len(frames):
-            problems.append(_line(f"items[{i}].frameSeconds",
-                                  f"must have one entry per frame, "
-                                  f"{len(frames)} (found {len(seconds)})"))
+        for field in ("frameSeconds", "frameDissolveSeconds", "frameSounds"):
+            value = item.get(field)
+            if isinstance(value, list) and len(value) != len(frames):
+                problems.append(_line(f"items[{i}].{field}",
+                                      f"must have one entry per frame, "
+                                      f"{len(frames)} (found {len(value)})"))
+        problems += _dissolve_problems(item, i, len(frames))
+    return problems
+
+
+def _frame_times(item: dict[str, Any], count: int) -> list[float] | None:
+    """Each frame's display time in seconds: its `frameSeconds` when they
+    fit the frames, else `1 / fps`; None when neither reads."""
+    seconds = item.get("frameSeconds")
+    if isinstance(seconds, list):
+        if len(seconds) != count or not all(
+                isinstance(s, (int, float)) and not isinstance(s, bool)
+                and s > 0 for s in seconds):
+            return None
+        return [float(s) for s in seconds]
+    fps = _numeric_field(item, "fps")
+    return [1 / fps] * count if fps is not None and fps > 0 else None
+
+
+def _dissolve_problems(item: dict[str, Any], i: int,
+                       count: int) -> list[str]:
+    """Each `frameDissolveSeconds` entry is at most its frame's time."""
+    dissolves = item.get("frameDissolveSeconds")
+    if not isinstance(dissolves, list) or len(dissolves) != count:
+        return []
+    times = _frame_times(item, count)
+    if times is None:
+        return []
+    problems: list[str] = []
+    for k, (dissolve, time) in enumerate(zip(dissolves, times)):
+        if isinstance(dissolve, bool) \
+                or not isinstance(dissolve, (int, float)):
+            continue  # the schema reports it
+        if dissolve > time:
+            problems.append(_line(
+                f"items[{i}].frameDissolveSeconds[{k}]",
+                f"must be at most the frame's time {time!r} s "
+                f"(found {dissolve!r})"))
     return problems
 
 
@@ -1451,6 +1495,17 @@ OGG_WARNING = ("Safari plays Ogg only from 18.4 (macOS 15.4) and WebKit's "
                "Opus to AAC")
 
 
+def _frame_sound_refs(item: dict[str, Any]) -> Iterator[tuple[str, Any]]:
+    """(location, value) for every track id an animation's `frameSounds`
+    names, the location from the item on (`.frameSounds[k][j]`)."""
+    sounds = item.get("frameSounds") if item.get("type") == "animation" \
+        else None
+    for k, entry in enumerate(sounds if isinstance(sounds, list) else []):
+        for j, track_id in enumerate(entry if isinstance(entry, list)
+                                     else []):
+            yield f".frameSounds[{k}][{j}]", track_id
+
+
 def _item_track_refs(audio: dict[str, Any]) -> Iterator[tuple[str, Any]]:
     """(location suffix, value) for every track id an item's `audio`
     names: music, ambience, one-shots, voice and video sound."""
@@ -1560,19 +1615,32 @@ def audio_problems(manifest: Any) -> list[str]:
 
     Per docs/content-format.md § Audio: a track's `startSeconds` and
     `loopStartSeconds` are less than its `durationSeconds`; an item's
-    `audio` needs top-level tracks (said once per item, with no id
-    checks); every track id an item names resolves; an item's ambience
-    ids are distinct; a one-shot gives `channel` or `after`, not both, and
-    each `ambienceAfter` key is in the item's `ambience`; and a video item's `videoSound` track is at least
-    as long as the item's range end, within 0.05 s. The schema keeps
-    `videoSound` to video items. Track files go through
-    `media_problems` with every other media path.
+    `audio`, and an animation's `frameSounds`, need top-level tracks
+    (said once per item, with no id checks); every track id an item
+    names, in its `audio` or its `frameSounds`, resolves; an item's
+    ambience ids are distinct; a one-shot gives `channel` or `after`, not
+    both, and each `ambienceAfter` key is in the item's `ambience`; and a
+    video item's `videoSound` track is at least as long as the item's
+    range end, within 0.05 s. The schema keeps `videoSound` to video
+    items. Track files go through `media_problems` with every other
+    media path.
     """
     tracks = _audio_tracks(manifest)
     problems = _track_range_problems(tracks)
     items = manifest.get("items") if isinstance(manifest, dict) else None
     for i, item in enumerate(items if isinstance(items, list) else []):
-        if not isinstance(item, dict) or "audio" not in item:
+        if not isinstance(item, dict):
+            continue
+        frame_refs = list(_frame_sound_refs(item))
+        if frame_refs and not tracks:
+            problems.append(_line(f"items[{i}].frameSounds",
+                                  "needs top-level audio.tracks to name "
+                                  "its tracks"))
+        for suffix, track_id in frame_refs if tracks else []:
+            if isinstance(track_id, str) and track_id not in tracks:
+                problems.append(_line(f"items[{i}]{suffix}",
+                                      f"no track has id {track_id!r}"))
+        if "audio" not in item:
             continue
         loc = f"items[{i}].audio"
         if not tracks:
@@ -1737,6 +1805,11 @@ def audio_warnings(manifest: Any, content_dir: Path) -> list[str]:
             if isinstance(item, dict) and isinstance(item.get("audio"), dict)
             for _suffix, track_id in _item_track_refs(item["audio"])
             if isinstance(track_id, str)}
+    used |= {track_id
+             for item in (items if isinstance(items, list) else [])
+             if isinstance(item, dict)
+             for _loc, track_id in _frame_sound_refs(item)
+             if isinstance(track_id, str)}
     looping = _looping_tracks(manifest, tracks)
     warnings: list[str] = []
     for track_id, track in tracks.items():

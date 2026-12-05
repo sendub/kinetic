@@ -124,8 +124,10 @@ describe("fill-the-screen CSS rule", () => {
 
   it("reaches image, animation frame and video through one class", () => {
     // One rule fits every medium only because the renderer gives the same
-    // class to the two elements it creates — the `<img>` carries the
-    // animation's frames too — so nothing may be sized separately.
-    expect(visualSrc.match(/className = "visual"/g)).toHaveLength(2);
+    // class to the elements it creates — the `<img>` carries the
+    // animation's frames too, and the copy of a frame going out under a
+    // frame dissolve (Phase 61 item 5) lies over it in the same box — so
+    // nothing may be sized separately.
+    expect(visualSrc.match(/className = "visual"/g)).toHaveLength(3);
   });
 });

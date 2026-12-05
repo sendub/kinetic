@@ -6,7 +6,8 @@
 // A row shows when something on its volume exists (render/audiorules.ts
 // `groupVolume` names the volume each kind of sound uses):
 // - Music: music or ambience, from a track the game defines;
-// - Effects: one-shots, and a video's own sound (it plays on Effects);
+// - Effects: one-shots, an animation's frame sounds, and a video's own
+//   sound (it plays on Effects);
 // - Voice: a recorded voice line (`audio.voice`), or, in a game app whose
 //   host offers voice, a line the voice model would speak: an item the live
 //   rule (render/spoken.ts `spokenLine`) speaks, so with text, a cast voice
@@ -21,6 +22,7 @@
 // on each language switch.
 
 import type { Manifest } from "../machine/types";
+import { frameSoundTracks } from "./audiorules";
 import { createLineVoices, type LineVoices } from "./linevoice";
 
 export interface SoundContent {
@@ -60,6 +62,11 @@ export function soundContent(
   let recordedVoice = false;
   let needsModel = false;
   for (const [index, item] of manifest.items.entries()) {
+    if (!effects && item.type === "animation") {
+      effects = item.frames.some((_frame, k) =>
+        frameSoundTracks(item, k).some((id) => has(id)),
+      );
+    }
     const audio = item.audio;
     if (audio !== undefined) {
       if (!music) {

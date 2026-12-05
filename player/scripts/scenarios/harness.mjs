@@ -965,6 +965,34 @@ export function soundFolder(name, keep) {
   return dir;
 }
 
+// Every one-shot that starts, seen on the animation frame it first sounds
+// (a sound of the sfx slot holding a track and not paused, after a frame
+// where it did not, held another track or stood further on): the track,
+// and when (page time).
+export const INSTALL_SFX_LOG = () => {
+  window.__sfx = [];
+  const last = new Map();
+  const step = () => {
+    const sounds = document.getElementById("audio")?.sounds?.() ?? [];
+    sounds.forEach((sound, n) => {
+      const was = last.get(n);
+      const sounding = sound.track !== "" && !sound.paused;
+      if (
+        sound.slot === "sfx" &&
+        sounding &&
+        (was === undefined ||
+          !was.sounding ||
+          was.track !== sound.track ||
+          sound.currentTime < was.t)
+      ) {
+        window.__sfx.push({ track: sound.track, at: performance.now() });
+      }
+      last.set(n, { sounding, track: sound.track, t: sound.currentTime });
+    });
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+};
 // The engine every scenario browser runs on: headless Chrome (the default)
 // or, with KINETIC_ENGINE=webkit (the runner's --webkit), the system WebKit
 // set up as the macOS game app sets it up (player/scripts/webkit).

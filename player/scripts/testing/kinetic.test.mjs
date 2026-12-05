@@ -1065,6 +1065,7 @@ describe("referencedFiles (what checkMedia's items reference)", () => {
         theme: { file: "media/theme.m4a", durationSeconds: 9 },
         rain: { file: "media/rain.webm", durationSeconds: 9 },
         door: { file: "media/door.mp3", durationSeconds: 1 },
+        click: { file: "media/click.wav", durationSeconds: 1 },
         mei: { file: "media/mei.mp3", durationSeconds: 2 },
         hum: { file: "media/hum.m4a", durationSeconds: 9 },
         again: { file: "media/theme.m4a", durationSeconds: 9 },
@@ -1097,6 +1098,7 @@ describe("referencedFiles (what checkMedia's items reference)", () => {
         frames: ["spin.f000.jpg", "spin.f001.jpg", "spin.f002.jpg"],
         fps: 12,
         loopCount: 1,
+        frameSounds: [["door"], null, ["click"]],
       },
       { id: "pic-again", type: "image", file: "pic.jpg" },
       { id: "theme-again", type: "text", text: "x", audio: { music: "again" } },
@@ -1104,7 +1106,7 @@ describe("referencedFiles (what checkMedia's items reference)", () => {
     ],
   };
 
-  it("lists each walked item's picture, video, poster, last frame, every frame and its audio tracks' scripts, each file once, in item order", () => {
+  it("lists each walked item's picture, video, poster, last frame, every frame and its audio tracks' scripts (frame sounds too), each file once, in item order", () => {
     const ids = manifest.items
       .map((it) => it.id)
       .filter((id) => id !== "unwalked");
@@ -1121,6 +1123,7 @@ describe("referencedFiles (what checkMedia's items reference)", () => {
       { path: "spin.f000.jpg", kind: "picture" },
       { path: "spin.f001.jpg", kind: "picture" },
       { path: "spin.f002.jpg", kind: "picture" },
+      { path: "media/click.wav.js", kind: "audio" },
     ]);
   });
 

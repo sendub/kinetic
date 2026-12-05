@@ -177,6 +177,21 @@ export interface AnimationItem extends OverlayFields, PictureFields {
    * Ignored when it does not fit `frames` (the validator refuses it).
    */
   frameSeconds?: readonly number[];
+  /**
+   * Each frame's dissolve from the frame before it, in seconds, one per
+   * frame, each at least 0 (a cut) and at most that frame's own time; it
+   * runs from the start of the frame's time. Frame 0's runs at each loop
+   * restart, from the last frame, never at the animation's first showing
+   * (docs/content-format.md, "Items"). Ignored when it does not fit (the
+   * validator refuses it).
+   */
+  frameDissolveSeconds?: readonly number[];
+  /**
+   * Each frame's sounds, one entry per frame: null, or track ids played as
+   * one-shots without a channel each time the frame shows while the
+   * animation plays (docs/content-format.md, "Items").
+   */
+  frameSounds?: readonly (readonly string[] | null)[];
   /** Times the sequence plays before auto-advance, at least 1. */
   loopCount: number;
   /**

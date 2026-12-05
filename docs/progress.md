@@ -8789,8 +8789,38 @@ truthful: an unchecked box means nothing was accepted.
       2061/2061, check clean, smoke 6/6, audio videosound screens
       resume 322/322 on Chrome, audio and videosound 120/120 on WebKit,
       pytest 689 passed, at load 18-41.)
-- [ ] Frame dissolves and frame sounds (item 5). The per-frame arrays
+- [x] Frame dissolves and frame sounds (item 5). The per-frame arrays
       in the format and player; ATL dissolves and sound functions read.
+      (2026-12-05: `frameDissolveSeconds` and `frameSounds` in the
+      schema and docs/content-format.md, validator rules 25 and 15.
+      Decisions taken: a dissolve may be AT MOST its frame's time (the
+      plan's text changed from "less than": Ren'Py's common `with
+      Dissolve(t)` then `pause t` makes them equal); frame 0 dissolves
+      only at a loop restart, the item's `transition` covering its
+      first showing; a frame cuts under reduced motion and while the
+      item's transition runs; drawn as a fading copy of the old frame
+      over the new; frame sounds are channel-less one-shots (they
+      overlap, where Ren'Py's sound channel would cut), dropped not
+      queued while sound is off, skipping, under the Esc screen, map or
+      a panel or a hidden window; a held last frame plays its sounds
+      once; they count for the Effects volume row and preloading.
+      Converter: a frame's `with dissolve`, `Dissolve(t)` or a name
+      defined as one is its dissolve, other transitions cut and are
+      reported, one longer than its frame is shortened (reported),
+      except on a held last frame whose time grows to fit; `function
+      NAME` whose top-level `def` body is one literal
+      `renpy.sound.play`, `renpy.play` or `renpy.music.play(...,
+      channel="sound")` is that frame's sound (before a frame's pause
+      that frame, after it the next), others reported with the reason;
+      the reports moved to the timeline, so only shown images report.
+      `export` marks both. Tests: visual, audio, audiorules and
+      soundrows unit tests, a `media` part `frameDissolves`, validator,
+      export and new converter tests. Subagent: npm test 2077, check
+      clean, smoke 6/6, media 40/40 Chrome and WebKit, audio and
+      presentation 112/112, WebKit audio 89/89, full pytest 3085.
+      Orchestrator: npm test 2077/2077, check clean, smoke 6/6, media
+      audio presentation 152/152 on Chrome, media and audio 129/129 on
+      WebKit, pytest 752 passed, at load 8-43.)
 - [ ] Per-language pictures (item 6). The language file's `files`;
       player resolution, media tools, the converter's `tl/` pictures.
 - [ ] Pictures on choice rows (item 7). A route's `picture` in the

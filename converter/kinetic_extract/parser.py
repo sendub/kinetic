@@ -109,6 +109,7 @@ _NAME_ARG_RE = re.compile(
     r"""\s*(\))?""", re.DOTALL)
 _KEYWORD_ARG_RE = re.compile(r"([A-Za-z_]\w*)\s*=(?!=)\s*(.*)", re.DOTALL)
 _DOTTED_NAME_RE = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*")
+_PLAIN_NAME_RE = re.compile(r"[A-Za-z_]\w*")
 # The project settings that name the story (docs/plan.md Phase 21, Story
 # ID): `define config.save_directory = "..."` (or the older
 # `config.save_directory = "..."` inside an `init python` block), and
@@ -1026,11 +1027,17 @@ def _image_statement(raw_lines: list[str], i: int, line: str, rest: str,
 class AtlFrame:
     """One frame of an ATL frame list: the quoted string (a file when it
     has a dot, as Ren'Py's ``renpy.easy.displayable`` reads it, else an
-    image name resolved as `show` resolves one) and how long it shows."""
+    image name resolved as `show` resolves one) and how long it shows;
+    the expression of its `with`, as written (``transition``, None for
+    none), and the `function` statements run as it shows (``functions``:
+    each name and its ``file:line``), which kinetic_extract.timeline
+    reads (docs/plan.md Phase 61 item 5)."""
 
     ref: str
     seconds: float
     source: str
+    transition: str | None = None
+    functions: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def is_file(self) -> bool:
@@ -1050,13 +1057,19 @@ class AtlImage:
     loop_count: int = 1
     hold: bool = True
     still: bool = False
+    # The last frame had no pause after it and took the block's shortest
+    # (a block with no `repeat`, which Ren'Py holds on that frame).
+    held_time: bool = False
 
-    def timing(self) -> dict[str, Any]:
+    def timing(self, seconds: list[float] | None = None
+               ) -> dict[str, Any]:
         """The animation item's timing fields (docs/content-format.md,
         Items): `fps` alone when every frame shows as long, else
         `frameSeconds` with `fps` their average; `loopCount`;
-        `holdLastFrame` when it holds."""
-        seconds = [f.seconds for f in self.frames]
+        `holdLastFrame` when it holds. ``seconds``: the frames' times
+        (default their own)."""
+        if seconds is None:
+            seconds = [f.seconds for f in self.frames]
         out: dict[str, Any] = {"fps": len(seconds) / sum(seconds)}
         if len(set(seconds)) == 1:
             out["fps"] = 1 / seconds[0]
@@ -1105,22 +1118,34 @@ def read_atl_image(block: list[tuple[int, str, int]], relname: str,
     strings, either quote, each followed by `pause N` or a bare number,
     in any parentheses (`pause (0.5)`, item 9n2), summed when
     several; a last `repeat` or `repeat N` sets the loops. A frame's
-    `with` is a cut and a `function` is dropped, each reported; a frame
-    with no time after it shows for none and is left out, except the
-    last frame of a block with no `repeat`, which Ren'Py shows from then
-    on: it takes the block's shortest pause and is the held frame. One
-    frame is a still, its transform properties reported as not applied;
-    over several frames a property is not converted."""
+    `with` expression and the `function` statements run as it shows
+    are kept on it for the timeline to read (Phase 61 item 5): a
+    `function` before the frame's pause is the frame's, one after it
+    the next frame's (Ren'Py runs it as that frame shows); one before
+    any frame, one between two pauses of a frame and one after the last
+    pause are dropped, reported. A frame with no time after it shows for
+    none and is left out, except the last frame of a block with no
+    `repeat`, which Ren'Py shows from then on: it takes the block's
+    shortest pause and is the held frame. One frame is a still, its
+    transform properties reported as not applied; over several frames a
+    property is not converted."""
     reports: list[Report] = []
     frames: list[AtlFrame] = []
     props: list[tuple[str, str]] = []   # (source, clause)
     repeat: int | None = None
     repeated = False
+    # The `function`s after a frame's pause: the next frame's, if one
+    # comes before any further pause; (name, at, clause) each.
+    waiting: list[tuple[str, str, str]] = []
 
     def reject(clause: str, at: str) -> tuple[None, list[Report]]:
         """The block stays `image without a file`, reported at its
         `image` statement, the statement that is not converted named."""
         return None, [Report(source, "", NOT_CONVERTED.format(clause, at))]
+
+    def drop_function(at: str, clause: str, why: str) -> None:
+        reports.append(Report(at, clause, (
+            f"ATL `{clause}` not converted: dropped ({why})")))
 
     if not block:
         return None, [Report(source, "", "image without a file")]
@@ -1139,16 +1164,26 @@ def read_atl_image(block: list[tuple[int, str, int]], relname: str,
             pause = _atl_pause(clause) if parsed is None else None
             if parsed is not None:
                 tail = clause[parsed[1]:].strip()
-                if tail.startswith("with ") or tail == "with":
+                frame = AtlFrame(parsed[0], 0.0, at)
+                if tail.startswith("with ") and tail[5:].strip():
+                    frame.transition = tail[5:].strip()
+                elif tail == "with":
                     reports.append(Report(at, clause, (
                         f"ATL frame transition `{tail}` not converted: "
                         "a cut")))
                 elif tail:
                     props.append((at, tail))
-                frames.append(AtlFrame(parsed[0], 0.0, at))
+                frame.functions += [(name, fn_at)
+                                    for name, fn_at, _c in waiting]
+                waiting = []
+                frames.append(frame)
             elif pause is not None:
                 if not frames:
                     return reject(clause, at)
+                for _name, fn_at, fn_clause in waiting:
+                    drop_function(fn_at, fn_clause,
+                                  "it runs partway through a frame")
+                waiting = []
                 frames[-1].seconds += pause
             elif word == "repeat" and (not value or value.isdigit()):
                 repeated, repeat = True, int(value) if value else None
@@ -1157,13 +1192,22 @@ def read_atl_image(block: list[tuple[int, str, int]], relname: str,
             elif word in ("pass", "animation") and not value:
                 continue
             elif word == "function" and value:
-                reports.append(Report(at, clause, (
-                    f"ATL `{clause}` not converted: dropped")))
+                name = value.strip()
+                if not frames:
+                    drop_function(at, clause, "before any frame")
+                elif not _PLAIN_NAME_RE.fullmatch(name):
+                    drop_function(at, clause, "not a plain function name")
+                elif frames[-1].seconds <= 0:
+                    frames[-1].functions.append((name, at))
+                else:
+                    waiting.append((name, at, clause))
             elif word and value and not _is_motion(word) \
                     and word not in ("pause", "repeat"):
                 props.append((at, clause))
             else:
                 return reject(clause, at)
+    for _name, fn_at, fn_clause in waiting:
+        drop_function(fn_at, fn_clause, "after the last frame's pause")
     if not frames:
         return None, [Report(source, "", "image without a file")]
     if len(frames) == 1:
@@ -1186,13 +1230,17 @@ def read_atl_image(block: list[tuple[int, str, int]], relname: str,
             reports.append(Report(frame.source, f"\"{frame.ref}\"", (
                 "ATL frame with no pause after it shows for no time: "
                 "left out")))
+            for name, fn_at in frame.functions:
+                drop_function(fn_at, f"function {name}",
+                              "its frame is left out")
     frames = [f for f in frames if f.seconds > 0]
     if not frames:
         return reject(block[-1][1], f"{relname}:{block[-1][0]}")
     image = AtlImage(source, frames,
                      loop_count=repeat or 1,
                      hold=not repeated or repeat is not None,
-                     still=len(frames) == 1)
+                     still=len(frames) == 1,
+                     held_time=held is not None and held in frames)
     return image, reports
 
 

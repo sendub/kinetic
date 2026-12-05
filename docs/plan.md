@@ -5709,7 +5709,7 @@ The orchestrator's choices, within those decisions:
    for each shape, a queued file used nowhere else shipped.
 5. Frame dissolves and frame sounds (the animation request). An
    animation may give `frameDissolveSeconds` (one number per frame, at
-   least 0 and less than that frame's time; 0 is a cut) and
+   least 0 and at most that frame's time; 0 is a cut) and
    `frameSounds` (one entry per frame, null or an array of track ids
    played each time that frame shows, as one-shots). An older player
    cuts and plays nothing. The converter reads ATL `"f" with dissolve`,

@@ -24,6 +24,7 @@
 
 import type { Machine } from "../machine/machine";
 import type {
+  AnimationItem,
   AudioTrack,
   Item,
   MachineSettings,
@@ -932,6 +933,25 @@ export function loopWaits(
   if (after === null) return null;
   const channel = joining ? (after[id] ?? null) : waiting;
   return channel !== null && busy(channel) ? channel : null;
+}
+
+/**
+ * The track ids frame `frame` of an animation plays as it shows
+ * (`frameSounds`, docs/content-format.md "Items"): its entry's strings, or
+ * none for null, a missing entry or a malformed list.
+ */
+export function frameSoundTracks(
+  item: Pick<AnimationItem, "frames" | "frameSounds">,
+  frame: number,
+): readonly string[] {
+  const sounds = item.frameSounds;
+  if (!Array.isArray(sounds) || sounds.length !== item.frames.length) {
+    return [];
+  }
+  const entry = sounds[frame];
+  return Array.isArray(entry)
+    ? entry.filter((id): id is string => typeof id === "string")
+    : [];
 }
 
 /** What the director drives: the elements (render/audio.ts). */

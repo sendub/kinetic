@@ -1,14 +1,15 @@
 """Ship the sound kinetic-extract read (docs/plan.md Phase 47, item 9;
 docs/extracting.md, "Shipping the sound").
 
-After the item pass, every track a kept item's cues name and every kept
-video item's file become ``audio`` records for a second run of the one
-asset pass (``assets.run_asset_pass``): one record per distinct source,
-loose or an ``.rpa`` member, through the decoder hooks, so each ships by
-the Audio policy into ``media/`` and the ledger's ``media`` exactly as a
-kinetic-media ``audio`` request would. A source that some track plays as
-music (not ``loop: false``) or ambience, and every video's file, is a
-looping request (``loops``), so it ships in a loop-safe format. Then:
+After the item pass, every track a kept item's cues or frame sounds name
+and every kept video item's file become ``audio`` records for a second
+run of the one asset pass (``assets.run_asset_pass``): one record per
+distinct source, loose or an ``.rpa`` member, through the decoder hooks,
+so each ships by the Audio policy into ``media/`` and the ledger's
+``media`` exactly as a kinetic-media ``audio`` request would. A source
+that some track plays as music (not ``loop: false``) or ambience, and
+every video's file, is a looping request (``loops``), so it ships in a
+loop-safe format. Then:
 
 - A shipped track becomes a manifest track: ``file``, the decoded
   ``durationSeconds`` and the cue's ``fields()``. A track whose source
@@ -26,6 +27,8 @@ looping request (``loops``), so it ships in a loop-safe format. Then:
 - The items' cues move into their manifest ``audio``. When no track
   ships at all, what is left can only stop sound that never played, so
   no item keeps ``audio``.
+- An animation's ``frameSounds`` (docs/plan.md Phase 61 item 5) ship as
+  one-shots do and keep the tracks that shipped.
 
 A shipped file no track uses (a too-short soundtrack, a track dropped
 for its start) stays in ``media/`` and the ledger, like any output: the
@@ -40,7 +43,8 @@ from pathlib import Path
 from typing import Any
 
 from .assets import NO_AUDIO, SILENT, run_asset_pass
-from .audio_cues import AudioTrack, drop_tracks, fresh_track_id, track_ids
+from .audio_cues import (AudioTrack, drop_tracks, frame_sound_ids,
+                         fresh_track_id, track_ids)
 from .decoders import Decoder
 from .media_cache import MediaCache
 from .parser import Report
@@ -103,6 +107,7 @@ def ship_sound(result: TimelineResult, out_dir: Path,
     changed track."""
     kept = [r for r in result.items if not r.skipped]
     used = {t for r in kept if r.audio for t in track_ids(r.audio)}
+    used |= {t for r in kept for t in frame_sound_ids(r.item)}
     tracks = {t: track for t, track in result.audio_tracks.items()
               if t in used}
     looping = _looping_tracks(kept, tracks)
@@ -138,6 +143,7 @@ def ship_sound(result: TimelineResult, out_dir: Path,
     for video, rec in of_video:
         _place_video_sound(video, rec, shipment, taken, sound_ids)
     for record in kept:
+        _place_frame_sounds(record, gone if shipment.tracks else None)
         if record.audio and gone.intersection(track_ids(record.audio)):
             record.audio = drop_tracks(record.audio, gone)
         if not shipment.tracks:
@@ -149,6 +155,23 @@ def ship_sound(result: TimelineResult, out_dir: Path,
             record.item["audio"] = record.audio
             shipment.cued += 1
     return shipment
+
+
+def _place_frame_sounds(record: ItemRecord, gone: set[str] | None) -> None:
+    """An animation's `frameSounds` (docs/plan.md Phase 61 item 5) keep
+    the tracks that shipped: a frame left with none plays none, and with
+    none left anywhere, or no track shipped at all (``gone`` None), the
+    field goes."""
+    sounds = record.item.get("frameSounds")
+    if not isinstance(sounds, list):
+        return
+    kept = [None if gone is None or not entry else
+            [t for t in entry if t not in gone] or None
+            for entry in sounds]
+    if any(kept):
+        record.item["frameSounds"] = kept
+    else:
+        del record.item["frameSounds"]
 
 
 def _looping_tracks(kept: list[ItemRecord],

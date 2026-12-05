@@ -7,19 +7,23 @@
 // animation timed per frame that holds its last frame under its lines
 // (docs/plan.md Phase 60 item 7), played again when read forward onto over
 // seen items, at a join or a route picked again too (item 9d), and a video
-// that plays once and holds its last frame under its lines (item 9n4).
-// Each part starts from its own fresh browser.
+// that plays once and holds its last frame under its lines (item 9n4), and
+// an animation whose frames dissolve into each other and play a sound as
+// they show (docs/plan.md Phase 61 item 5), on the audio demo's pictures
+// and tracks. Each part starts from its own fresh browser.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  audioDemoDir,
   CHAIN_PROBE,
   choiceOpen,
   clickCenter,
   closeSettings,
   demoDir,
   FIT_STATE,
+  INSTALL_SFX_LOG,
   item,
   judgeFit,
   manifest,
@@ -44,7 +48,7 @@ import {
 } from "./harness.mjs";
 
 export const title =
-  "animation, video chain, ranges, fit, minPlay floor, loopCount, holdSeconds, held frames";
+  "animation, video chain, ranges, fit, minPlay floor, loopCount, holdSeconds, held frames, frame dissolves and sounds";
 
 const MS_PER_CHAR = 60; // DEFAULT_SETTINGS reading speed 1.00x
 const MIN_HOLD_MS = 1500; // DEFAULT_SETTINGS minHoldMs
@@ -1747,6 +1751,170 @@ async function heldVideo({ check, open }) {
   );
 }
 
+// An animation whose frames dissolve into each other and play a sound as
+// they show (docs/plan.md Phase 61 item 5), on a copy of the audio demo:
+// two of its pictures as frames of 1.2 s each, each dissolving in over
+// 0.8 s (frame 0 only at a loop restart), the 0.6 s `knock` as frame 0's
+// sound, looping under the line after it.
+const FD_FRAME_SECONDS = 1.2;
+const FD_DISSOLVE_SECONDS = 0.8;
+const FD_LOOP_MS = 2 * FD_FRAME_SECONDS * 1000;
+const FD_BUILD_HINT =
+  "fixtures/audio-demo is missing: build it with .venv/bin/python fixtures/build_audio_demo.py";
+
+function dissolveFolder() {
+  const dir = join(scenarioRoot, "frame-dissolve");
+  rmSync(dir, { recursive: true, force: true });
+  cpSync(audioDemoDir, dir, { recursive: true });
+  const frames = ["music-start.jpg", "branch-join.jpg"];
+  const story = {
+    schemaVersion: 1,
+    storyId: "frame-dissolve",
+    title: "Frame dissolves",
+    width: 960,
+    height: 540,
+    audio: {
+      tracks: { knock: { file: "knock.wav", durationSeconds: 0.6 } },
+    },
+    items: [
+      { id: "fd-before", type: "image", file: "intro-title.jpg" },
+      {
+        id: "fd-anim",
+        type: "animation",
+        frames,
+        fps: 1 / FD_FRAME_SECONDS,
+        loopCount: 1,
+        frameDissolveSeconds: [FD_DISSOLVE_SECONDS, FD_DISSOLVE_SECONDS],
+        frameSounds: [["knock"], null],
+        text: "Frames that dissolve.",
+      },
+      { id: "fd-line", type: "text", text: "They dissolve on." },
+      {
+        id: "fd-after",
+        type: "image",
+        file: "intro-title.jpg",
+        text: "After them.",
+      },
+    ],
+  };
+  const json = JSON.stringify(story, null, 2);
+  writeFileSync(join(dir, "manifest.json"), json);
+  writeFileSync(
+    join(dir, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  return { dir, frames };
+}
+
+// Samples, on every animation frame, the shared <img>'s src and the copy
+// of the frame going out under a dissolve: its src and its opacity as the
+// compositor's ramp has it (getComputedStyle reads the animated value).
+const INSTALL_DISSOLVE_SAMPLER = () => {
+  window.__kineticFade = [];
+  const step = () => {
+    const img = document.getElementById("visual-image");
+    const out = document.getElementById("visual-frame-out");
+    window.__kineticFade.push({
+      at: performance.now(),
+      img: img?.getAttribute("src") ?? null,
+      out: out?.getAttribute("src") ?? null,
+      opacity: out === null ? null : Number(getComputedStyle(out).opacity),
+    });
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+};
+
+async function frameDissolves({ check, open, folders }) {
+  if (!folders.audioDemo) {
+    check("fixtures/audio-demo is built", false, FD_BUILD_HINT);
+    return;
+  }
+  const { dir, frames } = dissolveFolder();
+  const { page, cdp } = await open("frame-dissolve", {
+    closeHelp: true,
+    folder: dir,
+  });
+  await page.evaluate(INSTALL_SFX_LOG);
+  await page.evaluate(INSTALL_DISSOLVE_SAMPLER);
+  await sleep(300);
+  // Onto the animation (the key unlocks sound in a browser), then its
+  // line, mid-run: the chain loops on beneath it.
+  await pressSpace(cdp);
+  const t0 = await page.evaluate(() => performance.now());
+  await sleep(400);
+  await pressSpace(cdp);
+  // Two loops and most of a third: knocks at 0, 2.4 and 4.8 s.
+  await sleep(2.3 * FD_LOOP_MS);
+  const samples = await page.evaluate(() => window.__kineticFade);
+  const knocks = (
+    await page.evaluate((t) => window.__sfx.filter((e) => e.at >= t), t0 - 100)
+  ).filter((e) => e.track === "knock");
+  const after = samples.filter((x) => x.at >= t0);
+  // A crossfade: the old frame laid over the new one, partway through
+  // its ramp.
+  const mid = (from, to) =>
+    after.filter(
+      (x) =>
+        x.out === frames[from] &&
+        x.img === frames[to] &&
+        x.opacity > 0.1 &&
+        x.opacity < 0.9,
+    );
+  const into1 = mid(0, 1);
+  const restart = mid(1, 0);
+  // Nothing laid over the first showing: the animation's first 1 s.
+  const firstShowing = after.filter(
+    (x) => x.at < t0 + FD_FRAME_SECONDS * 1000 - 200 && x.out !== null,
+  );
+  // The ramp falls: opacity later in a dissolve is below earlier.
+  const falls = (run) =>
+    run.length >= 2 && run.at(-1).opacity < run[0].opacity - 0.2;
+  const startOf = (run) => (run.length > 0 ? Math.round(run[0].at - t0) : null);
+  check(
+    "an animation's frames dissolve into each other over frameDissolveSeconds, frame 0 from the last frame at a loop restart only",
+    into1.length >= 3 &&
+      restart.length >= 3 &&
+      falls(into1) &&
+      falls(restart) &&
+      firstShowing.length === 0 &&
+      Math.abs(startOf(into1) - FD_FRAME_SECONDS * 1000) <= 300 &&
+      Math.abs(startOf(restart) - FD_LOOP_MS) <= 300,
+    {
+      into1: { n: into1.length, startMs: startOf(into1) },
+      restart: { n: restart.length, startMs: startOf(restart) },
+      firstShowing: firstShowing.length,
+      opacities: into1.map((x) => Math.round(x.opacity * 100) / 100),
+    },
+  );
+  const gaps = knocks.slice(1).map((k, i) => Math.round(k.at - knocks[i].at));
+  check(
+    "frame 0's sound plays each time it shows, every loop, under the line too",
+    knocks.length === 3 &&
+      knocks[0].at - t0 < 500 &&
+      gaps.every((gap) => Math.abs(gap - FD_LOOP_MS) <= 300),
+    {
+      knocks: knocks.map((k) => Math.round(k.at - t0)),
+      gaps,
+    },
+  );
+  // Read on to a picture: the animation and its sounds stop.
+  await pressSpace(cdp);
+  const leftAt = await page.evaluate(() => performance.now());
+  await sleep(FD_LOOP_MS + 600);
+  const later = (
+    await page.evaluate((t) => window.__sfx.filter((e) => e.at >= t), leftAt)
+  ).filter((e) => e.track === "knock");
+  const copy = await page.evaluate(
+    () => document.getElementById("visual-frame-out") !== null,
+  );
+  check(
+    "leaving the animation stops its frame sounds and dissolves",
+    later.length === 0 && !copy,
+    { later: later.length, copy },
+  );
+}
+
 export const parts = [
   animationAndChain,
   ranges,
@@ -1760,4 +1928,5 @@ export const parts = [
   heldJoin,
   heldRepick,
   heldVideo,
+  frameDissolves,
 ];

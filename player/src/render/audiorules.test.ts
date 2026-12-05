@@ -25,6 +25,7 @@ import {
   type Fade,
   fadeLevel,
   followVideo,
+  frameSoundTracks,
   gainStages,
   gestureCounts,
   groupVolume,
@@ -1588,5 +1589,25 @@ describe("the sound director: queued one-shots and waiting loops (Phase 61 item 
     director.setSoundOn(true);
     vi.advanceTimersByTime(2000);
     expect(fired(calls)).toEqual(["knock"]);
+  });
+});
+
+describe("frameSoundTracks (Phase 61 item 5)", () => {
+  const spin = {
+    frames: ["a.jpg", "b.jpg", "c.jpg"],
+    frameSounds: [["knock"], null, ["bell", "knock"]],
+  };
+
+  it("gives a frame's track ids, none for a null entry", () => {
+    expect(frameSoundTracks(spin, 0)).toEqual(["knock"]);
+    expect(frameSoundTracks(spin, 1)).toEqual([]);
+    expect(frameSoundTracks(spin, 2)).toEqual(["bell", "knock"]);
+  });
+
+  it("gives none for a list that does not fit the frames, or none at all", () => {
+    expect(frameSoundTracks({ ...spin, frameSounds: [["knock"]] }, 0)).toEqual(
+      [],
+    );
+    expect(frameSoundTracks({ frames: spin.frames }, 0)).toEqual([]);
   });
 });

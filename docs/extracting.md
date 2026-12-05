@@ -1803,8 +1803,31 @@ lines said over it are kept:
   out (reported), except the last frame of a block with no `repeat`,
   which Ren'Py shows from then on: it is the held frame and takes the
   block's shortest pause;
-- a frame's `with` plays as a cut and a `function` is dropped, each
-  reported.
+- a frame's `with` is its `frameDissolveSeconds` entry (docs/plan.md
+  Phase 61 item 5) when it is a dissolve as an item's transition reads
+  one (`dissolve`, `Dissolve(0.5)`, a name defined as one; "Colours and
+  transitions", below); any other transition plays as a cut, reported
+  once per frame list (`with None` silently). A dissolve longer than its frame is
+  shortened to the frame's time, reported, except on the held last frame
+  of a block with no `repeat`, whose time grows to the dissolve's; a
+  bare `with` is a cut, reported;
+- a `function name` is a frame sound (`frameSounds`, the same item) when
+  `name` is a top-level `def` of an `init python` block whose body,
+  after any docstring, is one call of `renpy.sound.play("file")`,
+  `renpy.play("file")` or `renpy.music.play("file", channel="sound")`,
+  with a literal file, only `channel="sound"` or `"audio"` and
+  `loop=False` as keywords, and at most a bare `return` after it. The
+  file is found as a `play sound` file is ("Reading Ren'Py audio") and
+  ships as a track of its own, a one-shot without a channel, so a
+  frame's sound overlaps the one before it where Ren'Py's sound channel
+  would cut it. The
+  function belongs to the frame showing as it runs: after a frame and
+  before its pause, that frame; after a pause, the next frame. Any other
+  function is dropped, reported with why: no `init python` function of
+  that name, a body that does more, a missing file, not a plain name,
+  before the first frame, between two pauses of one frame (it runs
+  partway through it), after the last frame's pause, its frame left out,
+  or the frame list shown as a still.
 
 Its frames ship as images through the usual image rule, so a picture
 several animations or images use ships once; the item's ledger entry

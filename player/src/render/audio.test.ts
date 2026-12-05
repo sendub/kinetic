@@ -48,6 +48,18 @@ describe("hasSound", () => {
       ),
     ).toBe(false);
   });
+
+  it("is true for an animation's frame sounds alone (Phase 61 item 5)", () => {
+    const spin: Item = {
+      id: "spin",
+      type: "animation",
+      frames: ["s0.jpg", "s1.jpg"],
+      fps: 2,
+      loopCount: 1,
+      frameSounds: [["knock"], null],
+    };
+    expect(hasSound(manifest({ audio: { tracks }, items: [spin] }))).toBe(true);
+  });
 });
 
 describe("largestAmbienceSet", () => {
@@ -106,6 +118,21 @@ describe("upcomingSoundFiles (the warm-up)", () => {
         3,
       ),
     ).toEqual(["clock.m4a"]);
+  });
+
+  it("takes an animation's frame sounds (Phase 61 item 5)", () => {
+    const spin: Item = {
+      id: "spin",
+      type: "animation",
+      frames: ["s0.jpg", "s1.jpg", "s2.jpg"],
+      fps: 2,
+      loopCount: 1,
+      frameSounds: [["knock"], null, ["bell", "again"]],
+    };
+    expect(upcomingSoundFiles([image("now"), spin], tracks, 0, 3)).toEqual([
+      "knock.wav",
+      "bell.webm",
+    ]);
   });
 
   it("stops at the story's end and skips unknown tracks", () => {

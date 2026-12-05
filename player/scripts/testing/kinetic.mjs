@@ -1061,7 +1061,8 @@ export function summary(now) {
  * a video's `poster` and `lastFrame`, every animation frame (kind
  * "picture" or "video"),
  * then each audio track the item names (music, ambience, one-shots,
- * voice, video sound) as the script the player reads, `<file>.js` (kind
+ * voice, video sound, an animation's frame sounds) as the script the
+ * player reads, `<file>.js` (kind
  * "audio"). Ids the manifest lacks and undeclared tracks are skipped.
  */
 export function referencedFiles(manifest, ids) {
@@ -1091,6 +1092,11 @@ export function referencedFiles(manifest, ids) {
       ...(Array.isArray(audio.sfx) ? audio.sfx.map((sfx) => sfx?.track) : []),
       audio.voice,
       audio.videoSound?.track,
+      ...(Array.isArray(it.frameSounds)
+        ? it.frameSounds.flatMap((sounds) =>
+            Array.isArray(sounds) ? sounds : [],
+          )
+        : []),
     ];
     for (const track of named) {
       const file = Object.hasOwn(tracks, track) ? tracks[track]?.file : null;

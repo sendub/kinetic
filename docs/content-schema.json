@@ -533,6 +533,21 @@
           "items": { "type": "number", "exclusiveMinimum": 0 },
           "description": "each frame's display time in seconds, one per entry of frames (a cross-field rule the validator enforces), in place of even timing at fps; one loop is their sum (docs/content-format.md, Timing)"
         },
+        "frameDissolveSeconds": {
+          "type": "array",
+          "items": { "type": "number", "minimum": 0 },
+          "description": "each frame's dissolve from the frame before it, in seconds from the start of its time, one per entry of frames, each at most that frame's own time (cross-field rules the validator enforces); 0 is a cut; frame 0's runs at each loop restart, from the last frame, never at the animation's first showing; an older player cuts (docs/content-format.md, Items)"
+        },
+        "frameSounds": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "null" },
+              { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } }
+            ]
+          },
+          "description": "each frame's sounds, one entry per entry of frames (a cross-field rule the validator enforces): null, or track ids played as one-shots without a channel each time the frame shows while the animation plays; the validator resolves the ids; an older player plays nothing (docs/content-format.md, Items)"
+        },
         "loopCount": {
           "type": "integer",
           "minimum": 1

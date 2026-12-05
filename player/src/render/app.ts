@@ -5,7 +5,7 @@
 
 import { onUiLanguageChange } from "../i18n/catalogue.ts";
 import type { Machine } from "../machine/machine";
-import type { MachineState, Manifest } from "../machine/types";
+import type { AnimationItem, MachineState, Manifest } from "../machine/types";
 import { endCardText } from "./endcard";
 import { createGameWords, type GameWords } from "./gamewords";
 import { createTextOverlayLayer } from "./overlay";
@@ -217,6 +217,8 @@ export interface Shell {
   setMediaPaused(paused: boolean): void;
   /** The stage's video for its sound (render/visual.ts `watchVideo`). */
   watchVideo(listener: (video: StageVideo | null) => void): void;
+  /** Each animation frame shown, for its sounds (visual.ts `watchFrames`). */
+  watchFrames(listener: (item: AnimationItem, frame: number) => void): void;
   /** How long a video's start waits for its sound (visual.ts `setStartDelay`). */
   setVideoStartDelay(
     delay: ((element: HTMLVideoElement) => number) | null,
@@ -622,6 +624,9 @@ export function mountShell({
     },
     watchVideo(listener) {
       visuals.watchVideo(listener);
+    },
+    watchFrames(listener) {
+      visuals.watchFrames(listener);
     },
     setVideoStartDelay(delay) {
       visuals.setStartDelay(delay);

@@ -145,6 +145,33 @@ def test_queued_one_shots_and_waiting_loops_say_so(
             "<!-- sfx: knock.m4a, bell.m4a (after sound) -->") in out
 
 
+def test_frame_dissolves_and_frame_sounds_say_so(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Phase 61 item 5: an animation's frame dissolves and frame sounds."""
+    folder = tmp_path / "frames"
+    folder.mkdir()
+    (folder / "manifest.json").write_text(json.dumps({
+        "schemaVersion": 1, "width": 10, "height": 10,
+        "audio": {"tracks": {
+            "click": {"file": "click.m4a", "durationSeconds": 1},
+            "bell": {"file": "bell.m4a", "durationSeconds": 1}}},
+        "items": [
+            {"id": "a", "type": "animation", "fps": 2, "loopCount": 1,
+             "frames": ["a0.jpg", "a1.jpg", "a2.jpg"],
+             "frameDissolveSeconds": [0, 0.25, 0],
+             "frameSounds": [["click"], None, ["bell", "click"]]},
+            {"id": "b", "type": "animation", "fps": 2, "loopCount": 1,
+             "frames": ["b0.jpg", "b1.jpg"],
+             "frameDissolveSeconds": [0, 0]},
+        ]}), encoding="utf-8")
+    code, out, err = run_cli(["export", str(folder)], capsys)
+    assert code == 0 and err == ""
+    assert ("<!-- animation: a0.jpg .. a2.jpg, 3 frames, frames dissolve "
+            "-->\n<!-- frame sounds: frame 1 click.m4a; frame 3 bell.m4a, "
+            "click.m4a -->") in out
+    assert "<!-- animation: b0.jpg .. b1.jpg, 2 frames -->" in out
+
+
 def test_a_picture_that_does_not_carry_on_says_so(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Phase 61 item 2: `carries: false` ends the picture's comment."""

@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Item, MachineState, Manifest, VideoItem } from "../machine/types";
 import {
   animationFrameAt,
+  animationFrameDissolves,
   animationStepAt,
   createVisualLayer,
   emptyStateNoticeText,
+  frameDissolveMs,
   playbackModeFor,
   type StageVideo,
   upcomingVisualFiles,
@@ -445,19 +447,43 @@ describe("animationStepAt: per-frame durations (Phase 60 item 7)", () => {
   };
 
   it("shows each frame for its own duration, not 1000/fps", () => {
-    expect(animationStepAt(timed, 2, 0)).toEqual({ frame: 0, nextMs: 500 });
-    expect(animationStepAt(timed, 2, 499)).toEqual({ frame: 0, nextMs: 500 });
-    expect(animationStepAt(timed, 2, 500)).toEqual({ frame: 1, nextMs: 750 });
-    expect(animationStepAt(timed, 2, 749)).toEqual({ frame: 1, nextMs: 750 });
-    expect(animationStepAt(timed, 2, 750)).toEqual({ frame: 2, nextMs: 1750 });
+    expect(animationStepAt(timed, 2, 0)).toMatchObject({
+      frame: 0,
+      nextMs: 500,
+    });
+    expect(animationStepAt(timed, 2, 499)).toMatchObject({
+      frame: 0,
+      nextMs: 500,
+    });
+    expect(animationStepAt(timed, 2, 500)).toMatchObject({
+      frame: 1,
+      nextMs: 750,
+    });
+    expect(animationStepAt(timed, 2, 749)).toMatchObject({
+      frame: 1,
+      nextMs: 750,
+    });
+    expect(animationStepAt(timed, 2, 750)).toMatchObject({
+      frame: 2,
+      nextMs: 1750,
+    });
   });
 
   it("loops at the sum of its durations and stops on the last frame", () => {
-    expect(animationStepAt(timed, 2, 1750)).toEqual({ frame: 0, nextMs: 2250 });
-    expect(animationStepAt(timed, 2, 2600)).toEqual({ frame: 2, nextMs: 3500 });
+    expect(animationStepAt(timed, 2, 1750)).toMatchObject({
+      frame: 0,
+      nextMs: 2250,
+    });
+    expect(animationStepAt(timed, 2, 2600)).toMatchObject({
+      frame: 2,
+      nextMs: 3500,
+    });
     // Two loops are 3.5 s: then the last frame, no next change.
-    expect(animationStepAt(timed, 2, 3500)).toEqual({ frame: 2, nextMs: null });
-    expect(animationStepAt(timed, 2, 60_000)).toEqual({
+    expect(animationStepAt(timed, 2, 3500)).toMatchObject({
+      frame: 2,
+      nextMs: null,
+    });
+    expect(animationStepAt(timed, 2, 60_000)).toMatchObject({
       frame: 2,
       nextMs: null,
     });
@@ -465,7 +491,7 @@ describe("animationStepAt: per-frame durations (Phase 60 item 7)", () => {
 
   it("cycles forever with loopCount Infinity", () => {
     // 10 loops in (17.5 s), 0.6 s into the eleventh: frame 1.
-    expect(animationStepAt(timed, Infinity, 18_100)).toEqual({
+    expect(animationStepAt(timed, Infinity, 18_100)).toMatchObject({
       frame: 1,
       nextMs: 18_250,
     });
@@ -473,16 +499,66 @@ describe("animationStepAt: per-frame durations (Phase 60 item 7)", () => {
 
   it("times evenly at fps without frameSeconds, as before", () => {
     const even = { frames: ["a", "b", "c", "d"], fps: 8 };
-    expect(animationStepAt(even, 2, 124)).toEqual({ frame: 0, nextMs: 125 });
-    expect(animationStepAt(even, 2, 625)).toEqual({ frame: 1, nextMs: 750 });
-    expect(animationStepAt(even, 2, 1000)).toEqual({ frame: 3, nextMs: null });
+    expect(animationStepAt(even, 2, 124)).toMatchObject({
+      frame: 0,
+      nextMs: 125,
+    });
+    expect(animationStepAt(even, 2, 625)).toMatchObject({
+      frame: 1,
+      nextMs: 750,
+    });
+    expect(animationStepAt(even, 2, 1000)).toMatchObject({
+      frame: 3,
+      nextMs: null,
+    });
+  });
+
+  it("names the loop a frame is in and when that frame began", () => {
+    expect(animationStepAt(timed, 2, 600)).toEqual({
+      frame: 1,
+      loop: 0,
+      startMs: 500,
+      nextMs: 750,
+    });
+    expect(animationStepAt(timed, 2, 1800)).toEqual({
+      frame: 0,
+      loop: 1,
+      startMs: 1750,
+      nextMs: 2250,
+    });
+    // Stopped: the last frame of the last loop, from when it began.
+    expect(animationStepAt(timed, 2, 9000)).toEqual({
+      frame: 2,
+      loop: 1,
+      startMs: 2500,
+      nextMs: null,
+    });
+    const even = { frames: ["a", "b", "c", "d"], fps: 8 };
+    expect(animationStepAt(even, Infinity, 640)).toEqual({
+      frame: 1,
+      loop: 1,
+      startMs: 625,
+      nextMs: 750,
+    });
+    expect(animationStepAt(even, 2, 5000)).toEqual({
+      frame: 3,
+      loop: 1,
+      startMs: 875,
+      nextMs: null,
+    });
   });
 
   it("ignores frameSeconds that do not fit its frames", () => {
     const short = { frames: ["a", "b", "c", "d"], fps: 8, frameSeconds: [1] };
-    expect(animationStepAt(short, 1, 125)).toEqual({ frame: 1, nextMs: 250 });
+    expect(animationStepAt(short, 1, 125)).toMatchObject({
+      frame: 1,
+      nextMs: 250,
+    });
     const zero = { frames: ["a", "b"], fps: 8, frameSeconds: [0, 1] };
-    expect(animationStepAt(zero, 1, 125)).toEqual({ frame: 1, nextMs: 250 });
+    expect(animationStepAt(zero, 1, 125)).toMatchObject({
+      frame: 1,
+      nextMs: 250,
+    });
   });
 });
 
@@ -627,6 +703,273 @@ describe("an animation that holds its last frame (Phase 60 item 7)", () => {
     expect(shown()).toBe(frames[2]);
     vi.advanceTimersByTime(5000);
     expect(shown()).toBe(frames[2]);
+  });
+});
+
+// A fake stage that keeps what is appended, with images that record their
+// opacity ramps, for frame dissolves and frame sounds (Phase 61 item 5).
+class RampImage {
+  src = "";
+  id = "";
+  className = "";
+  alt = "";
+  draggable = true;
+  style: Record<string, string> = {};
+  removed = false;
+  ramps: { keyframes: unknown; options: KeyframeAnimationOptions }[] = [];
+  cancelled = 0;
+  remove(): void {
+    this.removed = true;
+  }
+  animate(keyframes: unknown, options: KeyframeAnimationOptions) {
+    this.ramps.push({ keyframes, options });
+    return {
+      cancel: () => {
+        this.cancelled += 1;
+      },
+    };
+  }
+}
+
+function frameHarness(items: Item[], reduced = false) {
+  const appended: RampImage[] = [];
+  const doc = {
+    createElement() {
+      return new RampImage();
+    },
+    defaultView: {
+      matchMedia: () => ({ matches: reduced }),
+    },
+  };
+  const stage = {
+    ownerDocument: doc,
+    append(el: RampImage) {
+      appended.push(el);
+    },
+  } as unknown as HTMLElement;
+  const manifest = { schemaVersion: 1, items } as unknown as Manifest;
+  const layer = createVisualLayer(stage, manifest, { onVideoEnded() {} });
+  const heard: [string, number][] = [];
+  layer.watchFrames((it, frame) => heard.push([it.id, frame]));
+  let frontier = 0;
+  const go = (
+    cursor: number,
+    transition: "advance" | "nav" = "advance",
+    skipping = false,
+  ): void => {
+    frontier = Math.max(frontier, cursor + 1);
+    let visual = cursor;
+    while (items[visual].type === "text") visual -= 1;
+    layer.update(items[visual], {
+      cursor,
+      frontier,
+      settled: false,
+      skipping,
+      transition,
+    } as MachineState);
+  };
+  const shown = (): string =>
+    (layer.currentVisual() as unknown as RampImage | null)?.src ?? "";
+  /** The frame copies laid over the stage, in the order laid. */
+  const fades = (): RampImage[] =>
+    appended.filter((el) => el.id === "visual-frame-out");
+  /** The copy on the stage now, if any. */
+  const fading = (): RampImage | undefined => fades().find((el) => !el.removed);
+  return { layer, go, shown, heard, fades, fading };
+}
+
+describe("frame dissolves and frame sounds (Phase 61 item 5)", () => {
+  const frames = ["d.f000.jpg", "d.f001.jpg", "d.f002.jpg"];
+  const anim = (fields: Partial<Item> = {}): Item =>
+    item({
+      id: "d-001",
+      type: "animation",
+      frames,
+      fps: 4,
+      loopCount: 2,
+      frameSeconds: [0.4, 0.2, 0.4],
+      frameDissolveSeconds: [0.3, 0, 0.1],
+      frameSounds: [["chime"], null, ["tick", "tock"]],
+      ...fields,
+    });
+  const lines: Item[] = [
+    item({ id: "t-002", type: "text", text: "First line." }),
+    item({ id: "t-003", type: "text", text: "Second line." }),
+  ];
+
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "performance"],
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("reads frameDissolveSeconds only when they fit the frames and their times", () => {
+    const base = { frames: ["a", "b"], fps: 4 };
+    expect(
+      animationFrameDissolves({ ...base, frameDissolveSeconds: [0, 0.25] }),
+    ).toEqual([0, 0.25]);
+    // Above the frame's time (1 / fps here), the wrong length, negative.
+    expect(
+      animationFrameDissolves({ ...base, frameDissolveSeconds: [0, 0.3] }),
+    ).toBeNull();
+    expect(
+      animationFrameDissolves({ ...base, frameDissolveSeconds: [0.1] }),
+    ).toBeNull();
+    expect(
+      animationFrameDissolves({ ...base, frameDissolveSeconds: [-0.1, 0] }),
+    ).toBeNull();
+    // Measured against frameSeconds when they fit.
+    const timed = { ...base, frameSeconds: [1, 0.1] };
+    expect(
+      animationFrameDissolves({ ...timed, frameDissolveSeconds: [0.9, 0.1] }),
+    ).toEqual([0.9, 0.1]);
+    expect(
+      animationFrameDissolves({ ...timed, frameDissolveSeconds: [0.9, 0.2] }),
+    ).toBeNull();
+    // Frame 0 cuts on the run's first showing, dissolves at a restart.
+    const it3 = { ...timed, frameDissolveSeconds: [0.5, 0.1] };
+    expect(frameDissolveMs(it3, 0, true)).toBe(0);
+    expect(frameDissolveMs(it3, 0, false)).toBe(500);
+    expect(frameDissolveMs(it3, 1, false)).toBe(100);
+    expect(frameDissolveMs(base, 1, false)).toBe(0);
+  });
+
+  it("dissolves into each frame from the start of its time, over its entry", () => {
+    const { go, shown, fades, fading } = frameHarness([anim()]);
+    go(0);
+    // First showing: frame 0 cuts in, no copy laid over it.
+    expect(shown()).toBe(frames[0]);
+    expect(fades()).toHaveLength(0);
+    vi.advanceTimersByTime(400); // frame 1: its entry is 0, a cut
+    expect(shown()).toBe(frames[1]);
+    expect(fades()).toHaveLength(0);
+    vi.advanceTimersByTime(200); // 600 ms: frame 2 dissolves over 0.1 s
+    expect(shown()).toBe(frames[2]);
+    const into2 = fading();
+    expect(into2?.src).toBe(frames[1]); // the frame going out, laid over
+    expect(into2?.style.position).toBe("absolute");
+    expect(into2?.ramps).toEqual([
+      {
+        keyframes: [{ opacity: 1 }, { opacity: 0 }],
+        options: { delay: -0, duration: 100, fill: "both", easing: "linear" },
+      },
+    ]);
+    vi.advanceTimersByTime(160); // the ramp and its slack are over
+    expect(fading()).toBeUndefined();
+    expect(into2?.removed).toBe(true);
+  });
+
+  it("frame 0 dissolves from the last frame at each loop restart, never at the first showing", () => {
+    const { go, shown, fading } = frameHarness([anim()]);
+    go(0);
+    expect(fading()).toBeUndefined();
+    vi.advanceTimersByTime(1000); // the second loop begins
+    expect(shown()).toBe(frames[0]);
+    const restart = fading();
+    expect(restart?.src).toBe(frames[2]);
+    expect(restart?.ramps[0].options.duration).toBe(300);
+    // The fixed loops end on the last frame: no restart after it.
+    vi.advanceTimersByTime(1000);
+    expect(shown()).toBe(frames[2]);
+    vi.advanceTimersByTime(200);
+    expect(fading()).toBeUndefined();
+    vi.advanceTimersByTime(5000);
+    expect(fading()).toBeUndefined();
+    expect(shown()).toBe(frames[2]);
+  });
+
+  it("cuts under the reader's reduced-motion setting", () => {
+    const { go, shown, fades } = frameHarness([anim()], true);
+    go(0);
+    vi.advanceTimersByTime(600);
+    expect(shown()).toBe(frames[2]);
+    vi.advanceTimersByTime(400);
+    expect(shown()).toBe(frames[0]);
+    expect(fades()).toHaveLength(0);
+  });
+
+  it("leaving the animation mid-dissolve drops the copy", () => {
+    const { go, fading } = frameHarness([
+      anim(),
+      item({ id: "i-002", type: "image", file: "i.jpg" }),
+    ]);
+    go(0);
+    vi.advanceTimersByTime(1000);
+    const copy = fading();
+    expect(copy).toBeDefined();
+    go(1);
+    expect(fading()).toBeUndefined();
+    expect(copy?.removed).toBe(true);
+  });
+
+  it("tells each frame as it shows, every loop, under the lines of its chain too", () => {
+    const { go, heard } = frameHarness([anim({ loopCount: 1 }), ...lines]);
+    go(0);
+    expect(heard).toEqual([["d-001", 0]]);
+    vi.advanceTimersByTime(400);
+    go(1); // a line: the chain loops on beneath it
+    vi.advanceTimersByTime(600); // 1000 ms: the second loop's frame 0
+    vi.advanceTimersByTime(400);
+    expect(heard).toEqual([
+      ["d-001", 0],
+      ["d-001", 1],
+      ["d-001", 2],
+      ["d-001", 0],
+      ["d-001", 1],
+    ]);
+    go(2); // the next line: the same run, nothing told again
+    expect(heard).toHaveLength(5);
+  });
+
+  it("a held last frame is told once, as it first shows, and never after the loops", () => {
+    const { go, heard } = frameHarness([
+      anim({ holdLastFrame: true }),
+      ...lines,
+    ]);
+    go(0);
+    go(1);
+    vi.advanceTimersByTime(2000); // both loops played: held on frame 2
+    expect(heard.map(([, f]) => f)).toEqual([0, 1, 2, 0, 1, 2]);
+    vi.advanceTimersByTime(5000);
+    go(2);
+    vi.advanceTimersByTime(5000);
+    expect(heard).toHaveLength(6);
+  });
+
+  it("a held last frame reached with no run of it shows silently", () => {
+    const { go, heard } = frameHarness([
+      anim({ holdLastFrame: true }),
+      ...lines,
+    ]);
+    go(2); // opened on its last line (a reload there)
+    vi.advanceTimersByTime(5000);
+    expect(heard).toEqual([]);
+  });
+
+  it("a still tells nothing: skip and a wheel step below the seen edge", () => {
+    const { go, heard } = frameHarness([anim(), ...lines]);
+    go(2, "advance", true); // skip lands on the last line
+    go(0, "nav");
+    vi.advanceTimersByTime(3000);
+    expect(heard).toEqual([]);
+  });
+
+  it("tells nothing while a menu holds the stage, and frames after it again", () => {
+    const { layer, go, heard } = frameHarness([anim(), ...lines]);
+    go(0);
+    go(1);
+    layer.setPaused(true);
+    vi.advanceTimersByTime(1000);
+    expect(heard).toEqual([["d-001", 0]]);
+    layer.setPaused(false);
+    vi.advanceTimersByTime(400); // the second loop's frame 1
+    expect(heard).toEqual([
+      ["d-001", 0],
+      ["d-001", 1],
+    ]);
   });
 });
 

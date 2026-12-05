@@ -223,7 +223,10 @@ def media_comments(item: dict[str, Any], tracks: dict[str, Any],
         frames = [str(f) for f in item["frames"]]
         span = frames[0] if len(frames) == 1 \
             else f"{frames[0]} .. {frames[-1]}"
-        out.append(f"animation: {span}, {len(frames)} frames"
+        dissolves = item.get("frameDissolveSeconds")
+        fades = ", frames dissolve" if isinstance(dissolves, list) and any(
+            isinstance(d, (int, float)) and d > 0 for d in dissolves) else ""
+        out.append(f"animation: {span}, {len(frames)} frames{fades}"
                    f"{_transition(item)}")
     elif kind == "video" and _str(item.get("file")):
         extra = ""
@@ -245,6 +248,13 @@ def media_comments(item: dict[str, Any], tracks: dict[str, Any],
 
     if out and item.get("carries") is False:
         out[-1] += ", does not carry on"
+
+    sounds = item.get("frameSounds") if kind == "animation" else None
+    if isinstance(sounds, list) and any(sounds):
+        out.append("frame sounds: " + "; ".join(
+            f"frame {k + 1} " + ", ".join(track_name(t) for t in entry)
+            for k, entry in enumerate(sounds)
+            if isinstance(entry, list) and entry))
 
     audio = item.get("audio")
     if isinstance(audio, dict):

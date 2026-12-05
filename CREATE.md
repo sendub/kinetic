@@ -435,8 +435,12 @@ Ren'Py runs the story in and what Ren'Py draws:
   item that `show name` shows, its lines kept: even pauses set `fps`,
   uneven ones `frameSeconds`; a bare `repeat` loops, `repeat N` plays N
   loops and holds the last frame, no `repeat` plays once and holds. A
-  frame's `with` plays as a cut and a `function` is dropped, both
-  reported. A block of one frame is that picture, its transform
+  frame's `with dissolve` (or `Dissolve(t)`, or a name defined as one)
+  dissolves into it, and a `function` whose `init python` body only
+  plays one sound file (`renpy.sound.play("knock.ogg")`) plays that
+  sound each time its frame shows; other transitions cut and other
+  functions are dropped, both reported (docs/extracting.md, "ATL frame
+  lists"). A block of one frame is that picture, its transform
   properties reported as not applied; a block with other ATL (motion
   such as `linear`, `parallel`, `block`, properties over several
   frames) stays `image without a file`, the report naming the
@@ -1229,7 +1233,13 @@ Kinetic). Each item has a unique
   frame, to time the frames unevenly; keep an `fps` near their average,
   which a player older than 1.15.0 plays them at. Set `holdLastFrame:
   true` to stop on the last frame after the loops, under the lines
-  after it too, instead of looping on.
+  after it too, instead of looping on. Set `frameDissolveSeconds`, one
+  number per frame (0 a cut, at most the frame's time), to dissolve
+  into each frame from the one before over the start of its time; frame
+  0's entry plays where a loop restarts. Set `frameSounds`, one entry
+  per frame, `null` or an array of track ids, to play those tracks as
+  one-shots each time the frame shows. A player older than 1.16.0 cuts
+  the frames and plays no frame sound.
 - `video`: `file` (any video file, any extension; playability is
   the browser's call, so pick a format Safari and Chrome both play:
   H.264 in `.mp4`/`.mov`/`.m4v`/`.3gp`, HEVC tagged `hvc1` in

@@ -53,6 +53,18 @@ something more of an author.
   music` while music plays is reported. `kinetic validate` checks both
   fields and `kinetic export` marks them. An older player plays a queued
   one-shot at once and starts the loop with its item.
+- Frame dissolves and frame sounds: an `animation` item may give
+  `frameDissolveSeconds`, one per frame, to dissolve into each frame
+  from the one before (frame 0's where a loop restarts; a cut under
+  reduced motion), and `frameSounds`, one per frame, `null` or track
+  ids played as one-shots each time that frame shows, every loop, at
+  the Effects volume. kinetic-extract turns an ATL frame's `with
+  dissolve` (or `Dissolve(t)`, or a name defined as one) into its
+  dissolve, and a frame's `function NAME` whose `init python` body only
+  plays one sound file into its frame sound, where both were dropped
+  before; other transitions and functions are still reported.
+  `kinetic validate` checks both fields and `kinetic export` marks
+  them. An older player cuts the frames and plays no frame sound.
 
 ## 1.15.0 (2026-12-05)
 

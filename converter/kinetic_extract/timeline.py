@@ -91,7 +91,7 @@ from typing import Any
 
 from . import conditions
 from .audio_cues import (AudioFiles, AudioLog, AudioTrack, CueWalker,
-                         collapse_copies)
+                         collapse_copies, sound_function)
 from .flow import follow_labels
 from .media import probe_duration_seconds
 from .parser import (_KEYWORD_ARG_RE, ID_MAX, Event, FileParse, Report,
@@ -781,6 +781,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             movie_channels.add(string_literal(
                 movie_args.get("channel", '"movie"')) or "movie")
     defines = transition_defines(parses)
+    # The store's functions, for a frame's `function` that plays a sound
+    # (docs/plan.md Phase 61 item 5): a later `def` replaces an earlier.
+    py_functions = {d.name: d for _rel, p in parses for d in p.py_defs
+                    if d.kind == "def"}
+    # Each ATL frame list's item fields, read once (its reports with it).
+    atl_fields: dict[int, dict[str, Any]] = {}
     # Whether the pending visual changed since the last interaction, so
     # a bare `with` applies to it.
     fresh = False
@@ -1118,6 +1124,97 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return "solid", got.found
         return None
 
+    def frame_dissolve(parsed: FileParse, atl: Any, k: int,
+                       seconds: list[float]) -> float:
+        """Frame ``k``'s dissolve (`frameDissolveSeconds`, docs/plan.md
+        Phase 61 item 5): its `with`, a dissolve as an item's transition
+        reads one (`dissolve`, `Dissolve(t)`, a name defined as one),
+        else a cut, reported unless `None`. A dissolve longer than the
+        frame is shortened to it, reported, except on a held last frame
+        (Ren'Py shows it on), whose time grows to the dissolve's."""
+        frame = atl.frames[k]
+        expr = frame.transition
+        if expr is None:
+            return 0.0
+        statement = f'"{frame.ref}" with {expr}'
+        got = resolve_transition(expr, defines).transition
+        if got is None or got.get("kind") != "dissolve":
+            if expr != "None":
+                parsed.reports.append(Report(frame.source, statement, (
+                    f"ATL frame transition `with {expr}` not converted: a "
+                    "cut (a frame takes only a dissolve)")))
+            return 0.0
+        dissolve = float(got["seconds"])
+        if dissolve > seconds[k]:
+            if k == len(seconds) - 1 and atl.held_time:
+                seconds[k] = dissolve
+            else:
+                parsed.reports.append(Report(frame.source, statement, (
+                    f"ATL frame dissolve {dissolve:g} s is longer than its "
+                    f"frame's {seconds[k]:g} s: shortened to it")))
+                dissolve = seconds[k]
+        return dissolve
+
+    def frame_sounds(parsed: FileParse, frame: Any) -> list[str]:
+        """The tracks a frame's `function`s play (`frameSounds`,
+        docs/plan.md Phase 61 item 5): each a store function whose body
+        only plays one literal file once on a sound channel
+        (audio_cues.sound_function); any other is dropped, reported."""
+        ids: list[str] = []
+        for fn_name, at in frame.functions:
+            statement = f"function {fn_name}"
+            pydef = py_functions.get(fn_name)
+            play = sound_function(pydef.text) if pydef is not None else None
+            if play is None:
+                why = ("no `init python` function of that name"
+                       if pydef is None else
+                       "its body is not one renpy.sound.play, renpy.play "
+                       "or renpy.music.play of a file on a sound channel")
+                parsed.reports.append(Report(at, statement, (
+                    f"ATL `{statement}` not converted: dropped ({why})")))
+                continue
+            track, why = cues.one_shot(*play)
+            if track is None:
+                parsed.reports.append(Report(at, statement,
+                                             f"ATL `{statement}`: {why}"))
+                continue
+            ids.append(track)
+        return ids
+
+    def atl_item_fields(parsed: FileParse, atl: Any) -> dict[str, Any]:
+        """An ATL frame list's animation fields (parser.AtlImage.timing)
+        with its frames' dissolves and sounds (docs/plan.md Phase 61 item
+        5), read once per frame list, which reports once."""
+        key = id(atl)
+        if key not in atl_fields:
+            seconds = [f.seconds for f in atl.frames]
+            dissolves = [frame_dissolve(parsed, atl, k, seconds)
+                         for k in range(len(atl.frames))]
+            sounds = [frame_sounds(parsed, f) for f in atl.frames]
+            fields = atl.timing(seconds)
+            if any(dissolves):
+                fields["frameDissolveSeconds"] = dissolves
+            if any(sounds):
+                fields["frameSounds"] = [ids or None for ids in sounds]
+            atl_fields[key] = fields
+        fields = atl_fields[key]
+        return {k: list(v) if isinstance(v, list) else v
+                for k, v in fields.items()}
+
+    def atl_still_reports(parsed: FileParse, atl: Any) -> None:
+        """A frame list shown as a still plays none of its frames'
+        sound functions: each is reported once."""
+        key = id(atl)
+        if key in atl_fields:
+            return
+        atl_fields[key] = {}
+        for frame in atl.frames:
+            for fn_name, at in frame.functions:
+                statement = f"function {fn_name}"
+                parsed.reports.append(Report(at, statement, (
+                    f"ATL `{statement}` not converted: dropped (the frame "
+                    "list shows as a still)")))
+
     def atl_pending(parsed: FileParse, source: str, name: str,
                     atl: Any) -> _Pending:
         """The visual an ATL frame list shows (parser.AtlImage): an
@@ -1157,10 +1254,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 f"ATL image ({atl.source}) with one frame: a still"
                 if atl.still else
                 f"ATL frames ({atl.source}) all show one picture: a still")
+            atl_still_reports(parsed, atl)
         else:
             pend = _Pending("animation", name, None, None, source)
             pend.frames = frames
-            pend.timing = atl.timing()
+            pend.timing = atl_item_fields(parsed, atl)
             pend.notes.append(
                 f"ATL frame list ({atl.source}): {len(frames)} frames")
         colours = sorted({f[3] for f in frames if f[3] is not None})

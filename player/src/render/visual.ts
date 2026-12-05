@@ -265,17 +265,22 @@ export function animationFrameAt(
 /** Where an animation run stands: its frame and when that frame ends. */
 export interface AnimationStep {
   frame: number;
+  /** The loop it is in, from 0 (the last once it has stopped). */
+  loop: number;
+  /** Elapsed ms at which this frame began showing. */
+  startMs: number;
   /** Elapsed ms at which the next frame shows; null once it has stopped. */
   nextMs: number | null;
 }
 
 /**
  * Pure frame-sequence math (docs/content-format.md, "Timing"): the frame
- * index `elapsedMs` after the run started, and when it changes next. Each
- * frame shows for its `frameSeconds` when they fit the frames
- * (`animationFrameSeconds`), else `1000 / fps` ms. With `loopCount ===
- * Infinity` (a chain's looping visual) it cycles forever; otherwise, once
- * `loopCount` loops have elapsed, it stops on the final frame.
+ * index `elapsedMs` after the run started, the loop it is in, when it
+ * began and when it changes next. Each frame shows for its
+ * `frameSeconds` when they fit the frames (`animationFrameSeconds`), else
+ * `1000 / fps` ms. With `loopCount === Infinity` (a chain's looping
+ * visual) it cycles forever; otherwise, once `loopCount` loops have
+ * elapsed, it stops on the final frame.
  */
 export function animationStepAt(
   item: Pick<AnimationItem, "frames" | "fps" | "frameSeconds">,
@@ -283,18 +288,30 @@ export function animationStepAt(
   elapsedMs: number,
 ): AnimationStep {
   const count = item.frames.length;
-  const stopped = { frame: Math.max(0, count - 1), nextMs: null };
   const seconds = animationFrameSeconds(item);
+  const none = { frame: 0, loop: 0, startMs: 0, nextMs: null };
   if (count <= 0 || elapsedMs < 0 || (seconds === null && !(item.fps > 0))) {
-    return { frame: 0, nextMs: null };
+    return none;
   }
   if (seconds === null) {
     // Even timing: the original step math, exact at every boundary.
     const frameMs = 1000 / item.fps;
     const step = Math.floor(elapsedMs / frameMs);
     const total = loopCount === Infinity ? Infinity : count * loopCount;
-    if (step >= total) return stopped;
-    return { frame: step % count, nextMs: (step + 1) * frameMs };
+    if (step >= total) {
+      return {
+        frame: count - 1,
+        loop: Math.max(0, loopCount - 1),
+        startMs: (total - 1) * frameMs,
+        nextMs: null,
+      };
+    }
+    return {
+      frame: step % count,
+      loop: Math.floor(step / count),
+      startMs: step * frameMs,
+      nextMs: (step + 1) * frameMs,
+    };
   }
   const ends: number[] = [];
   let sum = 0;
@@ -303,11 +320,75 @@ export function animationStepAt(
     ends.push(sum);
   }
   const loop = Math.floor(elapsedMs / sum);
-  if (loop >= loopCount) return stopped;
+  if (loop >= loopCount) {
+    const last = Math.max(0, loopCount - 1);
+    return {
+      frame: count - 1,
+      loop: last,
+      startMs: last * sum + (count > 1 ? ends[count - 2] : 0),
+      nextMs: null,
+    };
+  }
   const into = elapsedMs - loop * sum;
   let frame = 0;
   while (frame < count - 1 && into >= ends[frame]) frame += 1;
-  return { frame, nextMs: loop * sum + ends[frame] };
+  return {
+    frame,
+    loop,
+    startMs: loop * sum + (frame > 0 ? ends[frame - 1] : 0),
+    nextMs: loop * sum + ends[frame],
+  };
+}
+
+/**
+ * An animation's `frameDissolveSeconds` when they fit its frames
+ * (docs/content-format.md, "Items"): one finite number per frame, at least
+ * 0 and at most that frame's own time (its `frameSeconds` entry when they
+ * fit, else `1 / fps`); else null, every frame a cut, as a folder the
+ * validator refuses plays.
+ */
+export function animationFrameDissolves(
+  item: Pick<
+    AnimationItem,
+    "frames" | "fps" | "frameSeconds" | "frameDissolveSeconds"
+  >,
+): readonly number[] | null {
+  const dissolves = item.frameDissolveSeconds;
+  if (!Array.isArray(dissolves) || dissolves.length !== item.frames.length) {
+    return null;
+  }
+  const seconds = animationFrameSeconds(item);
+  const even = item.fps > 0 ? 1 / item.fps : 0;
+  return dissolves.every(
+    (d, i) =>
+      typeof d === "number" &&
+      Number.isFinite(d) &&
+      d >= 0 &&
+      d <= (seconds === null ? even : seconds[i]),
+  )
+    ? dissolves
+    : null;
+}
+
+/**
+ * How long, in ms, frame `frame` dissolves in from the frame before it
+ * when it shows (docs/content-format.md, "Items"): its
+ * `frameDissolveSeconds` entry, from the start of its time. `first`: the
+ * run's first showing, frame 0 as the animation comes on screen, which
+ * cuts (the item's own `transition` brings it in); frame 0 at a loop
+ * restart dissolves from the last frame.
+ */
+export function frameDissolveMs(
+  item: Pick<
+    AnimationItem,
+    "frames" | "fps" | "frameSeconds" | "frameDissolveSeconds"
+  >,
+  frame: number,
+  first: boolean,
+): number {
+  if (first) return 0;
+  const dissolves = animationFrameDissolves(item);
+  return dissolves === null ? 0 : (dissolves[frame] ?? 0) * 1000;
 }
 
 /**
@@ -438,6 +519,17 @@ export interface VisualLayer {
    * its poster as a still, shows another item, or shows no video.
    */
   videoTime(item: Item | undefined): number | null;
+  /**
+   * Frame sounds follow the frames shown (docs/content-format.md, "Items",
+   * `frameSounds`): `listener` hears each frame of an animation as it
+   * shows while the animation plays, its first frame as the run starts and
+   * every frame of every loop after, under the lines of its chain too;
+   * never a still (skip, rewind, a held last frame reached with no run),
+   * never a frame shown while a menu holds the stage (`setPaused`), and
+   * nothing once fixed loops have stopped. One listener; a new one
+   * replaces it.
+   */
+  watchFrames(listener: (item: AnimationItem, frame: number) => void): void;
   /** Stop all playback and drop the video element. Idempotent. */
   destroy(): void;
 }
@@ -457,6 +549,8 @@ interface AnimationRun {
   /** Loops it plays: Infinity for a chain's looping visual. */
   loops: number;
   startedAt: number;
+  /** The step last shown, `loop * frames + frame`; -1 before the first. */
+  shown: number;
 }
 
 const now = (): number => globalThis.performance.now();
@@ -526,6 +620,15 @@ export function createVisualLayer(
 
   let animation: AnimationRun | null = null;
   let animationTimer: ReturnType<typeof setTimeout> | null = null;
+  // `watchFrames`: told each frame an animation run shows.
+  let frameListener: ((item: AnimationItem, frame: number) => void) | null =
+    null;
+  // A frame dissolve under way (`startFrameDissolve`).
+  let frameFade: {
+    element: HTMLImageElement;
+    animation: Animation;
+    timer: ReturnType<typeof setTimeout>;
+  } | null = null;
 
   // --- decode preload (docs/plan.md Phase 12, docs/perf.md) ---------------
   //
@@ -647,6 +750,7 @@ export function createVisualLayer(
       clearTimeout(animationTimer);
       animationTimer = null;
     }
+    endFrameDissolve();
     animation = null;
   }
 
@@ -659,21 +763,107 @@ export function createVisualLayer(
     warmFile(file); // the cycling frames stay at the LRU's fresh end
   }
 
+  // --- frame dissolves (docs/content-format.md "Items") -------------------
+  //
+  // A frame with a `frameDissolveSeconds` entry dissolves in from the frame
+  // before it: the shared `<img>` takes the new frame at once, as a cut
+  // would, and a copy of the old frame laid over it (absolute, in the same
+  // box, later in the stage) ramps its opacity from 1 to 0 with the Web
+  // Animations API, so the old frame fades out over the new one. Both are
+  // whole frames of one size, so this is the new one fading in over the old.
+  // The `<img>` always shows the frame the run is on: a thumbnail, a
+  // transition's outgoing picture or a still taken mid-dissolve is that
+  // frame, and ending a dissolve early only drops the copy. A dissolve
+  // cuts under the reader's reduced-motion setting and while the item's
+  // own transition runs (the copy would sit over its ramp); a dissolve not
+  // finished when the next frame shows ends there.
+
+  function endFrameDissolve(): void {
+    if (frameFade === null) return;
+    const ending = frameFade;
+    frameFade = null;
+    clearTimeout(ending.timer);
+    ending.animation.cancel();
+    ending.element.remove();
+  }
+
+  /**
+   * Lays `from`, the frame going out, over the shared `<img>` and fades it
+   * out over `durationMs`, `lateMs` of which have passed already (the
+   * timer came late).
+   */
+  function startFrameDissolve(
+    from: string,
+    durationMs: number,
+    lateMs: number,
+  ): void {
+    endFrameDissolve();
+    const late = Math.max(0, lateMs);
+    if (late >= durationMs) return;
+    const element = doc.createElement("img");
+    if (typeof element.animate !== "function") return; // no ramps: a cut
+    element.id = "visual-frame-out";
+    element.className = "visual";
+    element.alt = "";
+    element.draggable = false;
+    element.src = from;
+    element.style.position = "absolute";
+    element.style.top = "0";
+    element.style.left = "0";
+    stage.append(element);
+    frameFade = {
+      element,
+      animation: element.animate([{ opacity: 1 }, { opacity: 0 }], {
+        delay: -late,
+        duration: durationMs,
+        fill: "both",
+        easing: "linear",
+      }),
+      timer: setTimeout(
+        endFrameDissolve,
+        durationMs - late + TRANSITION_END_SLACK_MS,
+      ),
+    };
+  }
+
   /**
    * Per-callback self-rescheduling timer: each tick computes the frame from
    * elapsed time via the pure `animationStepAt` (not from a tick count), so
    * timing never drifts with callback delay, and schedules the next tick for
    * the exact frame boundary. A run of fixed loops stops the timer on the
-   * final frame.
+   * final frame. A step not shown before shows: with its dissolve
+   * (`frameDissolveMs`) from the frame on screen, and told to
+   * `watchFrames`'s listener, unless a menu holds the stage.
    */
   function animationTick(): void {
     animationTimer = null;
-    const run = animation;
-    if (run === null) return;
-    const step = animationStepAt(run.item, run.loops, now() - run.startedAt);
-    setFrame(run.item.frames[step.frame]);
+    const anim = animation;
+    if (anim === null) return;
+    const elapsed = now() - anim.startedAt;
+    const step = animationStepAt(anim.item, anim.loops, elapsed);
+    const index = step.loop * anim.item.frames.length + step.frame;
+    if (index !== anim.shown) {
+      const first = anim.shown < 0;
+      anim.shown = index;
+      const from = drawnFile;
+      const file = anim.item.frames[step.frame];
+      setFrame(file);
+      const fadeMs = frameDissolveMs(anim.item, step.frame, first);
+      if (
+        fadeMs > 0 &&
+        from !== null &&
+        from !== file &&
+        run === null &&
+        !reducedMotion()
+      ) {
+        startFrameDissolve(from, fadeMs, elapsed - step.startMs);
+      } else {
+        endFrameDissolve();
+      }
+      if (!held) frameListener?.(anim.item, step.frame);
+    }
     if (step.nextMs === null) return; // stopped on the final frame
-    const due = run.startedAt + step.nextMs;
+    const due = anim.startedAt + step.nextMs;
     animationTimer = setTimeout(animationTick, Math.max(0, due - now()));
   }
 
@@ -713,6 +903,7 @@ export function createVisualLayer(
       item,
       loops: runMode === "loop-forever" ? Infinity : item.loopCount,
       startedAt: now(),
+      shown: -1,
     };
     animationTick();
   }
@@ -1619,6 +1810,10 @@ export function createVisualLayer(
     watchVideo(listener) {
       videoListener = listener;
       listener(stageVideo);
+    },
+
+    watchFrames(listener) {
+      frameListener = listener;
     },
 
     setStartDelay(delay) {

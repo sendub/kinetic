@@ -217,6 +217,24 @@ Per type:
   the last frame once `loopCount` loops have played, under the `text`
   items after the animation too, instead of looping on (Text items); an
   older player loops it on there.
+  Optional `frameDissolveSeconds` (an array of numbers at least 0,
+  exactly one per entry of `frames`, each at most that frame's time, its
+  `frameSeconds` entry or else `1 / fps`) dissolves into frame i from
+  the frame before it over the first that many seconds of frame i's
+  time; 0 is a cut. Frame 0's entry applies where a loop restarts from
+  the last frame, not where the animation first shows, which the item's
+  own `transition` covers. A frame cuts in instead while the item's
+  `transition` still plays and when the reader asks for reduced motion.
+  Optional `frameSounds` (an array, exactly one entry per entry of
+  `frames`, each `null` or a non-empty array of track ids, Audio) plays
+  that frame's tracks as one-shots without a channel each time the frame
+  shows: every loop, and on under the `text` items after it while the
+  animation plays there. They follow the one-shot rules (Audio): they
+  overlap, and sound off, a skip, the Esc screen, the branch map or a
+  hidden window plays none (a frame that shows meanwhile stays silent;
+  nothing is saved for later). A last frame held after the loops (`holdLastFrame`) plays its
+  sounds once, as it first shows, not again while it holds. A player
+  older than 1.16.0 ignores both: its frames cut and play no sound.
 - `video` with `file` (a video file with any extension: there is no
   video extension list, and playability is the browser's call; the
   converter ships `.mp4`, `.mov`, `.m4v`, `.3gp`, `.webm` or `.mkv`),
@@ -1161,7 +1179,8 @@ content:
   shows for its `frameSeconds` entry, else `1000 / fps` ms. Auto-advance
   fires at the later of loop time and text hold time, so the loops
   complete before the item advances on its own. `holdLastFrame` changes
-  no hold, an animation's or a video's.
+  no hold, an animation's or a video's, and nor do `frameDissolveSeconds`
+  and `frameSounds`: a dissolve runs within its frame's time.
 - A video's media gate is `holdSeconds` when present: the hold is
   time driven only, its pass ends are ignored, and the video plays as
   background. Otherwise auto-advance fires at the later of the end of
@@ -1934,7 +1953,8 @@ The validator checks the schema plus these invariants:
     `durationSeconds`.
 15. Audio references resolve: every track id an item's `audio` names
     (`music`, each `ambience` entry, each `sfx` `track`, `voice`, the
-    `videoSound` `track`) is a key of `audio.tracks`, and one item's
+    `videoSound` `track`, each track of an animation's `frameSounds`) is
+    a key of `audio.tracks`, and one item's
     `ambience` ids are distinct. An item `audio` with no top-level
     tracks is one problem for that item. A one-shot gives `channel` or
     `after`, not both, and each `ambienceAfter` key is in the same
@@ -1988,11 +2008,15 @@ The validator checks the schema plus these invariants:
     `hold` and `in`, each from 0 to 5, and no other keys. The schema
     enforces these. A fade's `out` or `in` is above 0, which the
     validator reports.
-25. An animation's `frameSeconds` has exactly one entry per entry of
-    `frames`. The schema keeps it to animation items, and
-    `holdLastFrame` to animation and video items (31), each entry above
-    0; the validator reports a length that
-    differs (`must have one entry per frame, N (found M)`).
+25. An animation's `frameSeconds`, `frameDissolveSeconds` and
+    `frameSounds` each have exactly one entry per entry of `frames`. The
+    schema keeps them to animation items, and `holdLastFrame` to
+    animation and video items (31), each `frameSeconds` entry above 0,
+    each `frameDissolveSeconds` entry at least 0 and each `frameSounds`
+    entry `null` or a non-empty array of track ids; the validator
+    reports a length that differs (`must have one entry per frame, N
+    (found M)`) and a dissolve longer than its frame's time (`must be at
+    most the frame's time T s (found D)`).
 26. A decision's `follows` (Branches) names a decision of `branches`
     other than itself, whose `after` item comes before this decision's
     `after` item in array order and in none of whose route spans this

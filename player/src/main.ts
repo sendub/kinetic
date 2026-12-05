@@ -502,9 +502,11 @@ function start(): void {
         hasVoices(manifest) &&
         (bootContent.needsModel || gameLanguages.length > 0);
       // A video's sound plays with the stage's video (item 6), which follows
-      // it and starts as it is heard (item 19).
+      // it and starts as it is heard (item 19); an animation's frame sounds
+      // with the frames it shows (Phase 61 item 5).
       if (audio !== null) {
         shell.watchVideo((video) => audio.setVideo(video));
+        shell.watchFrames((item, frame) => audio.frameShown(item, frame));
         shell.setVideoStartDelay((element) => audio.videoStartDelay(element));
       }
 

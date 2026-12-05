@@ -617,6 +617,87 @@ def test_animation_hold_last_frame_must_be_boolean(folder: Path) -> None:
         f"manifest.json: items[{ANIM}].holdLastFrame:")
 
 
+# Phase 61 item 5: an animation's frame dissolves and frame sounds.
+
+def test_animation_frame_dissolves_within_their_frames_pass(
+        folder: Path) -> None:
+    item = read_manifest(folder)["items"][ANIM]
+    count, fps = len(item["frames"]), item["fps"]
+    # At most each frame's time: 1 / fps evenly, then each frameSeconds.
+    assert animation_problems(
+        folder, frameDissolveSeconds=[1 / fps] + [0] * (count - 1)) == []
+    seconds = [0.25 + 0.125 * i for i in range(count)]
+    assert animation_problems(folder, frameSeconds=seconds,
+                              frameDissolveSeconds=seconds) == []
+
+
+def test_animation_frame_dissolve_longer_than_its_frame_is_rejected(
+        folder: Path) -> None:
+    count = len(read_manifest(folder)["items"][ANIM]["frames"])
+    dissolves = [0.0] * count
+    dissolves[1] = 0.6
+    problems = animation_problems(folder, frameSeconds=[0.5] * count,
+                                  frameDissolveSeconds=dissolves)
+    assert problems == [
+        f"manifest.json: items[{ANIM}].frameDissolveSeconds[1]: must be at "
+        "most the frame's time 0.5 s (found 0.6)"]
+
+
+def test_animation_frame_dissolve_is_measured_against_fps(
+        folder: Path) -> None:
+    item = read_manifest(folder)["items"][ANIM]
+    count, fps = len(item["frames"]), item["fps"]
+    problems = animation_problems(
+        folder, frameDissolveSeconds=[1 / fps + 0.01] + [0] * (count - 1))
+    assert len(problems) == 1
+    assert problems[0].startswith(
+        f"manifest.json: items[{ANIM}].frameDissolveSeconds[0]: must be at "
+        "most the frame's time")
+
+
+@pytest.mark.parametrize("field", ["frameDissolveSeconds", "frameSounds"])
+def test_animation_frame_fields_one_per_frame(folder: Path,
+                                              field: str) -> None:
+    count = len(read_manifest(folder)["items"][ANIM]["frames"])
+    value = [0.0] * (count + 1) if field == "frameDissolveSeconds" \
+        else [None] * (count + 1)
+    problems = animation_problems(folder, **{field: value})
+    assert problems == [
+        f"manifest.json: items[{ANIM}].{field}: must have one entry per "
+        f"frame, {count} (found {count + 1})"]
+
+
+def test_animation_frame_dissolve_below_zero_is_rejected(
+        folder: Path) -> None:
+    count = len(read_manifest(folder)["items"][ANIM]["frames"])
+    problems = animation_problems(
+        folder, frameDissolveSeconds=[-0.1] + [0.0] * (count - 1))
+    assert len(problems) == 1
+    assert problems[0].startswith(
+        f"manifest.json: items[{ANIM}].frameDissolveSeconds[0]:")
+
+
+@pytest.mark.parametrize("entry", [[], "door", [3]])
+def test_animation_frame_sound_entry_shape_is_the_schema_s(
+        folder: Path, entry: Any) -> None:
+    manifest = with_audio(folder)
+    count = len(manifest["items"][ANIM]["frames"])
+    manifest["items"][ANIM]["frameSounds"] = [entry] + [None] * (count - 1)
+    write_manifest(folder, manifest)
+    problems = problems_of(folder)
+    assert problems and all(
+        p.startswith(f"manifest.json: items[{ANIM}].frameSounds[0]")
+        for p in problems), problems
+
+
+def test_animation_frame_sounds_are_not_on_other_items(folder: Path) -> None:
+    manifest = with_audio(folder)
+    manifest["items"][IMAGE]["frameSounds"] = [["door"]]
+    problem = only_problem(folder, manifest)
+    assert problem.startswith(f"manifest.json: items[{IMAGE}]")
+    assert "frameSounds" in problem
+
+
 # Phase 60 item 9n4: a video that plays once and holds its last frame.
 
 VID = f"manifest.json: items[{VIDEO}]"
@@ -2734,6 +2815,49 @@ def test_unknown_id_left_unused_track_warns(folder: Path) -> None:
     assert warning_lines(proc) == [
         "warning: manifest.json: audio.tracks.line: no item uses this "
         "track"]
+
+
+def frame_sounds(manifest: dict[str, Any],
+                 first: list[str] | None) -> dict[str, Any]:
+    """``manifest`` with the animation's first frame playing ``first``
+    (None for no sound) and its others none."""
+    count = len(manifest["items"][ANIM]["frames"])
+    manifest["items"][ANIM]["frameSounds"] = [first] + [None] * (count - 1)
+    return manifest
+
+
+def test_animation_frame_sounds_naming_tracks_pass(folder: Path) -> None:
+    manifest = frame_sounds(with_audio(folder), ["door", "door-late"])
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+    proc = run_cli(folder)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
+
+
+def test_animation_frame_sound_unknown_track_is_reported(
+        folder: Path) -> None:
+    manifest = frame_sounds(with_audio(folder), ["door", "nope"])
+    problem = only_problem(folder, manifest)
+    assert problem == (f"manifest.json: items[{ANIM}].frameSounds[0][1]: "
+                       "no track has id 'nope'")
+
+
+def test_animation_frame_sounds_without_tracks_are_rejected(
+        folder: Path) -> None:
+    manifest = frame_sounds(read_manifest(folder), ["door"])
+    problem = only_problem(folder, manifest)
+    assert problem.startswith(f"manifest.json: items[{ANIM}].frameSounds:")
+    assert "audio.tracks" in problem
+
+
+def test_a_track_only_a_frame_plays_is_used(folder: Path) -> None:
+    manifest = with_audio(folder)
+    manifest["audio"]["tracks"]["spare"] = {"file": AUDIO_FILES["door"],
+                                            "durationSeconds": 1.5}
+    frame_sounds(manifest, ["spare"])
+    write_manifest(folder, manifest)
+    proc = run_cli(folder)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
 
 
 def test_video_sound_on_an_image_item_is_rejected(folder: Path) -> None:

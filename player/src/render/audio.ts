@@ -140,6 +140,7 @@
 import { localized, t } from "../i18n/catalogue.ts";
 import type { Machine } from "../machine/machine";
 import type {
+  AnimationItem,
   AudioTrack,
   Item,
   MachineSettings,
@@ -159,6 +160,7 @@ import {
   type Fade,
   fadeLevel,
   followVideo,
+  frameSoundTracks,
   gainStages,
   gestureCounts,
   groupVolume,
@@ -257,19 +259,33 @@ export function largestAmbienceSet(items: readonly Item[]): number {
   return most;
 }
 
-/** Whether a manifest has anything to play: tracks, and items naming them. */
+/**
+ * Whether a manifest has anything to play: tracks, and items naming them
+ * (an item's `audio`, an animation's `frameSounds`).
+ */
 export function hasSound(manifest: Manifest): boolean {
   const tracks = manifest.audio?.tracks;
   return (
     tracks !== undefined &&
     Object.keys(tracks).length > 0 &&
-    manifest.items.some((item) => item.audio !== undefined)
+    manifest.items.some(
+      (item) =>
+        item.audio !== undefined ||
+        (item.type === "animation" && item.frameSounds !== undefined),
+    )
   );
+}
+
+/** Every track id an animation's `frameSounds` names. */
+export function frameSoundIds(item: Item): string[] {
+  if (item.type !== "animation") return [];
+  return item.frames.flatMap((_frame, k) => frameSoundTracks(item, k));
 }
 
 /**
  * The files of every track the `ahead` items after `cursor` name (music,
- * ambience, one-shots, voice, a video's sound), in array order (a route's
+ * ambience, one-shots, voice, a video's sound, an animation's frame
+ * sounds), in array order (a route's
  * start is a guess, like the image warm-up's), each once.
  */
 export function upcomingSoundFiles(
@@ -292,6 +308,7 @@ export function upcomingSoundFiles(
       ...(audio?.sfx ?? []).map((cue) => cue.track),
       ...(voice === null ? [] : [voice]),
       ...(video === undefined ? [] : [video.track]),
+      ...frameSoundIds(item),
     ];
     for (const id of ids) {
       const file = tracks[id]?.file;
@@ -355,6 +372,13 @@ export interface AudioPlayer {
    * video should wait (ms) to begin as the sound is heard.
    */
   videoStartDelay(element: HTMLVideoElement): number;
+  /**
+   * An animation frame showed (render/visual.ts `watchFrames`): its
+   * `frameSounds` start as one-shots without a channel, when a one-shot
+   * may sound now (sound on, no skip, the page shown, no Esc screen);
+   * otherwise their moment passes and nothing waits for later.
+   */
+  frameShown(item: AnimationItem, frame: number): void;
   destroy(): void;
 }
 
@@ -2071,6 +2095,11 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
   });
 
   return {
+    frameShown(item, frame) {
+      if (!settings.soundOn || machine.getState().skipping) return;
+      if (!allowed("sfx")) return;
+      for (const track of frameSoundTracks(item, frame)) fire({ track });
+    },
     setScreens(next) {
       screens = { esc: next.esc, map: next.map };
       sync();

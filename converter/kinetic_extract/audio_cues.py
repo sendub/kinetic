@@ -60,6 +60,7 @@ way to the cue on the route's last item alone (``collapse_copies``; item
 
 from __future__ import annotations
 
+import ast
 import os
 import re
 from collections.abc import Callable, Container
@@ -77,7 +78,8 @@ if TYPE_CHECKING:
 
 __all__ = ["AudioFiles", "AudioSource", "AudioTrack", "CueWalker",
            "carry_dropped_audio", "drop_tracks", "fresh_track_id",
-           "merge_audio", "rename_tracks", "track_ids"]
+           "frame_sound_ids", "merge_audio", "rename_tracks",
+           "sound_function", "track_ids"]
 
 # renpy/common/00audio.rpy `_scan_audio_directory`: the files under
 # game/audio/ that get an automatic `audio.<name>`.
@@ -773,6 +775,27 @@ class CueWalker:
             self._ids[key] = track_id
         return self._ids[key]
 
+    def one_shot(self, name: str, channel: str) -> tuple[str | None,
+                                                         str | None]:
+        """The track of a sound a frame plays as it shows (docs/plan.md
+        Phase 61 item 5): file ``name`` played once on ``channel``, as
+        ``sound_function`` read it, with the channel's prefix and suffix;
+        ``(track id, None)``, or ``(None, why)`` when nothing can play."""
+        chan = self._channels.get(channel)
+        if chan is None:
+            return None, UNKNOWN_CHANNEL.format(channel=channel)
+        spec = _split_spec(name)
+        if spec is None:
+            return None, UNPARSEABLE
+        filename, start, _loop, _to, silence = spec
+        if silence:
+            return None, SILENCE
+        file = chan.file_prefix + filename + chan.file_suffix
+        source = self.files.find(file)
+        if source is None:
+            return None, MISSING.format(file=file)
+        return self._track_for(source, start, None, 1.0, False), None
+
     # --- items ---------------------------------------------------------------
 
     def attach(self, record: ItemRecord) -> None:
@@ -1002,6 +1025,83 @@ class CueWalker:
         _track, parsed, source, statement = self._voice
         self._voice = None
         return self._report(parsed, source, statement, reason)
+
+
+# The calls a frame's sound function may be (docs/plan.md Phase 61 item 5;
+# Ren'Py 8: renpy/audio/sound.py `play(filename, channel="sound", ...,
+# loop=False)`, renpy/exports `play(filename, channel=None)` on
+# `config.play_channel`, "audio", and renpy/audio/music.py `play(filenames,
+# channel="music", loop=None, ...)`), each with its default channel; None:
+# the channel must be given.
+_SOUND_CALLS = {"renpy.sound.play": "sound", "renpy.play": "audio",
+                "renpy.music.play": None}
+_SOUND_CHANNELS = ("sound", "audio")
+
+
+def _dotted(node: ast.expr) -> str | None:
+    """`a.b.c` as written, else None."""
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        head = _dotted(node.value)
+        return None if head is None else f"{head}.{node.attr}"
+    return None
+
+
+def sound_function(text: str) -> tuple[str, str] | None:
+    """``(file, channel)`` when ``text``, a function's source (the `def`
+    line first, as parser.PyDef keeps it), only plays one literal file
+    once on a sound channel: its body, after any docstring, is one call
+    of `renpy.sound.play("f")`, `renpy.play("f")` or
+    `renpy.music.play("f", channel="sound")`, a `channel` of "sound" or
+    "audio" and `loop=False` the only keywords allowed, optionally
+    followed by a bare `return` or `return None` (so ATL's `function`
+    goes on to the next statement at once). None for anything else."""
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return None
+    if len(tree.body) != 1 or not isinstance(tree.body[0], ast.FunctionDef):
+        return None
+    body = list(tree.body[0].body)
+    if body and isinstance(body[0], ast.Expr) \
+            and isinstance(body[0].value, ast.Constant) \
+            and isinstance(body[0].value.value, str):
+        body = body[1:]
+    if len(body) == 2 and isinstance(body[1], ast.Return) and (
+            body[1].value is None or (isinstance(body[1].value, ast.Constant)
+                                      and body[1].value.value is None)):
+        body = body[:1]
+    if len(body) != 1 or not isinstance(body[0], ast.Expr) \
+            or not isinstance(body[0].value, ast.Call):
+        return None
+    call = body[0].value
+    name = _dotted(call.func)
+    if name not in _SOUND_CALLS or len(call.args) != 1:
+        return None
+    file = call.args[0]
+    if not isinstance(file, ast.Constant) or not isinstance(file.value, str) \
+            or not file.value:
+        return None
+    channel = _SOUND_CALLS[name]
+    for keyword in call.keywords:
+        value = keyword.value
+        if keyword.arg == "channel" and isinstance(value, ast.Constant) \
+                and value.value in _SOUND_CHANNELS:
+            channel = value.value
+        elif keyword.arg == "loop" and isinstance(value, ast.Constant) \
+                and value.value is False:
+            continue
+        else:
+            return None
+    return None if channel is None else (file.value, channel)
+
+
+def frame_sound_ids(item: dict[str, Any]) -> list[str]:
+    """Every track id an animation item's `frameSounds` names."""
+    sounds = item.get("frameSounds")
+    return [t for entry in (sounds if isinstance(sounds, list) else [])
+            if isinstance(entry, list) for t in entry]
 
 
 def _split_spec(value: str) -> tuple[str, float, float | None, bool,

@@ -53,7 +53,9 @@ without stretching. An animation or a video loops under the lines said
 over it, or plays its loops (a video, its passes) and then holds its
 last picture under them; skipping, rewinding, reloading or jumping onto
 one of those lines shows that last picture.
-A picture can dissolve in over the one before, or fade through black.
+A picture can dissolve in over the one before, or fade through black,
+and an animation's frames can dissolve one into the next (under a
+reduced-motion setting they cut) and play a sound as a frame shows.
 A transition never holds up the text: the line shows at once, any key
 ends the transition and does its own job, and skip, the wheel, jumps, a
 reload and a reduced-motion setting cut.

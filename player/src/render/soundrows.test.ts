@@ -93,6 +93,23 @@ describe("soundContent (rows by what the game has)", () => {
     expect([video.music, video.effects]).toEqual([false, true]);
   });
 
+  it("shows Effects for an animation's frame sounds (Phase 61 item 5)", () => {
+    const spin = {
+      id: "s",
+      type: "animation",
+      frames: ["s0.png", "s1.png"],
+      fps: 2,
+      loopCount: 1,
+      frameSounds: [null, ["bang"]],
+    } as Item;
+    const content = soundContent(game([spin], withTracks), false);
+    expect([content.music, content.effects]).toEqual([false, true]);
+    const unknown = { ...spin, frameSounds: [null, ["missing"]] } as Item;
+    expect(soundContent(game([unknown], withTracks), false).effects).toBe(
+      false,
+    );
+  });
+
   it("ignores a name no track defines", () => {
     const m = game([image("a", { audio: { music: "missing" } })], withTracks);
     expect(soundContent(m, false).any).toBe(false);

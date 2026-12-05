@@ -119,26 +119,51 @@ def test_several_pauses_after_a_frame_add_up() -> None:
     assert frames(image) == [("a.png", 0.75), ("b.png", 0.75)]
 
 
-def test_a_frame_with_a_transition_is_a_cut_and_reported() -> None:
+def test_a_frame_keeps_its_transition_as_written() -> None:
+    # Phase 61 item 5: the timeline reads it (a dissolve, else a cut).
     parsed, image = atl('image fade:\n'
                         '    "a.png" with dissolve\n    pause 1\n'
                         '    "b.png" with Dissolve(0.5)\n    pause 1\n'
+                        '    "c.png"\n    pause 1\n'
                         '    repeat\n')
-    assert frames(image) == [("a.png", 1.0), ("b.png", 1.0)]
-    cuts = [r for r in parsed.reports if "a cut" in r.reason]
-    assert [r.source for r in cuts] == ["game/x.rpy:2", "game/x.rpy:4"]
-    assert "with dissolve" in cuts[0].reason
+    assert frames(image) == [("a.png", 1.0), ("b.png", 1.0), ("c.png", 1.0)]
+    assert [f.transition for f in image.frames] == [
+        "dissolve", "Dissolve(0.5)", None]
+    assert not any("a cut" in r for r in reasons(parsed))
 
 
-def test_a_function_is_dropped_and_reported() -> None:
+def test_a_function_belongs_to_the_frame_showing_as_it_runs() -> None:
+    # Before its frame's pause it is that frame's; after it, the next
+    # frame's (Ren'Py runs it as that frame shows).
     parsed, image = atl('image shake:\n'
-                        '    "a.png"\n    pause 0.1\n'
-                        '    function shake_it\n'
+                        '    "a.png"\n    function knock_it\n'
+                        '    pause 0.1\n'
+                        '    function ring_it\n'
                         '    "b.png"\n    pause 0.1\n    repeat\n')
     assert frames(image) == [("a.png", 0.1), ("b.png", 0.1)]
-    (dropped,) = [r for r in parsed.reports if "dropped" in r.reason]
-    assert dropped.source == "game/x.rpy:4"
-    assert "function shake_it" in dropped.reason
+    assert [f.functions for f in image.frames] == [
+        [("knock_it", "game/x.rpy:3")], [("ring_it", "game/x.rpy:5")]]
+    assert reasons(parsed) == []
+
+
+def test_a_function_no_frame_takes_is_dropped_and_reported() -> None:
+    parsed, image = atl('image shake:\n'
+                        '    function too_soon\n'
+                        '    "a.png"\n    pause 0.1\n'
+                        '    function midway\n    pause 0.1\n'
+                        '    "b.png"\n    pause 0.1\n'
+                        '    function too_late\n'
+                        '    repeat\n')
+    assert frames(image) == [("a.png", 0.2), ("b.png", 0.1)]
+    assert all(not f.functions for f in image.frames)
+    dropped = [(r.source, r.reason) for r in parsed.reports]
+    assert dropped == [
+        ("game/x.rpy:2", "ATL `function too_soon` not converted: dropped "
+                         "(before any frame)"),
+        ("game/x.rpy:5", "ATL `function midway` not converted: dropped "
+                         "(it runs partway through a frame)"),
+        ("game/x.rpy:9", "ATL `function too_late` not converted: dropped "
+                         "(after the last frame's pause)")]
 
 
 def test_comma_joined_statements_read_as_their_own_lines() -> None:
@@ -312,8 +337,12 @@ def test_extract_ships_animations_and_keeps_their_lines(
                                                   "text")} == {
         "fps": 2 / 0.75, "frameSeconds": [0.5, 0.25], "loopCount": 2,
         "holdLastFrame": True}
-    assert once["fps"] == 4.0 and once["loopCount"] == 1
-    assert once["holdLastFrame"] is True and "frameSeconds" not in once
+    # Its held last frame dissolves in over 0.5 s (Phase 61 item 5), and
+    # Ren'Py shows it on: it takes the dissolve's time, longer than the
+    # 0.25 s it would hold for.
+    assert once["loopCount"] == 1 and once["holdLastFrame"] is True
+    assert once["frameSeconds"] == [0.25, 0.5]
+    assert once["frameDissolveSeconds"] == [0, 0.5]
     # Frames are content-addressed shipped images; a frame several
     # animations share ships once.
     for item in (glow, door, once):
@@ -329,8 +358,7 @@ def test_extract_ships_animations_and_keeps_their_lines(
     assert not any("droppedUnresolved" in reason for _s, reason in reports)
     assert not any(reason.startswith("image without a file")
                    for _s, reason in reports)
-    assert any(s == "game/script.rpy:17" and "a cut" in reason
-               for s, reason in reports)
+    assert not any("a cut" in reason for _s, reason in reports)
     assert any(s == "game/script.rpy:18" and "zoom 1.5" in reason
                for s, reason in reports)
     entry = ledger["items"]["glow-002"]

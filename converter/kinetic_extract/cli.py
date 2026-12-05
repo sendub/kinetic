@@ -189,6 +189,11 @@ SIMPLIFICATIONS = [
     "as those; every other transition, and `with None`, is a cut "
     "(ledger `transitions`); speaker colours come only from literal "
     "Character colours",
+    "an ATL frame list's frame `with` becomes its `frameDissolveSeconds` "
+    "only for a dissolve (as above), any other is a cut; a frame's "
+    "`function` becomes its `frameSounds` only when the function's body "
+    "is one renpy.sound.play, renpy.play or renpy.music.play of a "
+    "literal file on the sound or audio channel",
 ]
 
 
@@ -1680,6 +1685,12 @@ def _mark_episode(n: int, episode: _Episode) -> None:
         record.item["id"] = prefix_id(f"{tag}-", record.item["id"])
         if record.audio:
             record.audio = rename_tracks(record.audio, new_id)
+        sounds = record.item.get("frameSounds")
+        if isinstance(sounds, list):
+            # An animation's frame sounds (Phase 61 item 5).
+            record.item["frameSounds"] = [
+                None if entry is None else [new_id[t] for t in entry]
+                for entry in sounds]
         record.source = f"{tag}:{record.source}"
         for media in [record, *record.frames]:
             if media.source_ref is not None:
