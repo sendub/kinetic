@@ -34,7 +34,7 @@ job:
 
 `kinetic --help` lists them, `kinetic <subcommand> --help` gives each
 one's options, and `kinetic --version` prints the version, as `Kinetic
-1.14.0`.
+1.15.0`.
 
 ### From a release
 
@@ -415,12 +415,16 @@ Ren'Py runs the story in and what Ren'Py draws:
   `default`, a `$` line or `python:` block along the story (through
   calls and menus, an `if` the values decide taking its one way), a
   Character's name, `renpy.input` with its `default=` (what a reader
-  pressing Enter gets) or the name the script puts in its place. Flags
+  pressing Enter gets) or the name the script puts in its place, and
+  the game's own Python where the converter can follow it (a function
+  of an `init python` block a `$` line calls, a dict changed by literal
+  keys, an attribute a class's `__init__` sets). A picture named with a
+  field changes when the value does while it shows. Flags
   and formats apply as in Ren'Py (`[name!u]`, `[gold:.2f]`), `[[` shows
   `[`, and a translation keeping the field is filled the same. A field
   the converter does not know (a name the reader types with no default,
-  a function's result, an object's attribute, a value that differs on
-  the ways reaching the line) stays as written; `kinetic report` lists
+  a value Python it cannot follow sets, a value that differs on the
+  ways reaching the line) stays as written; `kinetic report` lists
   each (below). Give those values with `--values FILE`, a JSON object
   such as `{"mc_name": "Alex", "persistent.nick": "Al"}`, kept with the
   game and passed on every conversion; it never replaces a value the
@@ -466,13 +470,21 @@ Ren'Py runs the story in and what Ren'Py draws:
   `Another choice follows.` (or `Your earlier choice decides what
   follows.`) before it, as a menu there does, so chains back to back are
   each a decision. A `label` inside an arm is read as Ren'Py flows
-  through it. A test on Ren'Py's or persistent state, a call of the
-  game's own function, or a subscript (`flags["x"]`) stays as before,
-  its blocks skipped and reported `if chain not converted (why)`, and so
-  does a chain of the new kinds on a label parameter, `_return`, a
-  value set in Python or a list set from a call, whose arms show no
-  line, with an arm that jumps, calls or returns, or heading a loop (a label's first test that a `jump` later
-  in the file goes back to).
+  through it, and an arm that jumps, calls or returns as a menu
+  choice's is. A part of a collection by literal keys (`flags["met"]`,
+  said `flags['met'] is set`) is read when every change to the
+  collection sets a literal there. A chain on its own label's parameter
+  whose every call gives a literal is no decision: each call reads the
+  arm its value picks. A chain testing one variable the converter
+  cannot read (a roll, `renpy.input`, `_return`, a function's result)
+  is a decision the reader picks, and `kinetic report` says why. A test
+  on Ren'Py's or persistent state, a call of the game's own function,
+  or a subscript by a computed key stays as before, its blocks skipped
+  and reported `if chain not converted (why)`, and so does a chain of
+  the new kinds on a label parameter, `_return` or a value a roll, a
+  function's result or a screen sets, one whose arms show no line, or
+  one heading a loop (a label's first test that a `jump` later in the
+  file goes back to).
 
 docs/extracting.md, "The walk follows labels", "Conditions", "ATL frame
 lists" and "Colours and transitions", has every rule. A folder
@@ -518,14 +530,17 @@ kinetic report novel-play --json
   licence and readme files are not listed.
 - The 20 longest lines by shown characters, with id, speaker, length and
   their first 60 characters.
-- Each decision the converter made from an `if` chain, from the build
-  ledger: its id and kind, the chain as written, its route labels, and
+- Decisions made from conditions: each decision the converter made
+  from an `if` chain, from the build ledger, with its id and kind, the
+  chain as written, its route labels, why the reader picks when the
+  converter cannot read the variable (`r is set from a call to
+  renpy.random.randint at game/script.rpy:12: the reader picks`), and
   the languages whose words are English because the catalogue lacks
   them (`English words for: de`).
-- The converter's own words in the story, counted by kind: default
-  prompts (`What happens next?`, a menu with no caption), choice labels
-  (a decision whose conditional choices' route labels say their
-  condition, `Kiss her (love 3 or more)`), lines (`Another choice
+- Converter words: the converter's own words in the story, by kind:
+  default prompts (`What happens next?`, a menu with no caption),
+  choice labels (a decision whose conditional choices' route labels say
+  their condition, `Kiss her (love 3 or more)`), lines (`Another choice
   follows.` or `Your earlier choice decides what follows.` before a
   decision) and conditions (the decisions above). Then, for each
   language whose words are English because the converter's catalogue
@@ -544,10 +559,11 @@ kinetic report novel-play --json
   `converterWords` (its kind, `decision` or `item` id, source, a
   label's `routes` and a line's `text`, and `englishFor`), the
   conditions under `conditions`.
-- The `[name]` fields the converter kept as written, from the build
-  ledger, per expression, the most first: how many, in lines, speakers,
-  prompts and labels, why the converter does not know the value, and
-  the first items or decisions that show it:
+- Interpolations kept as written: the `[name]` fields the converter
+  kept as written, from the build ledger, per expression, the most
+  first: how many, in lines, speakers, prompts and labels, why the
+  converter does not know the value, and the first items or decisions
+  that show it:
 
   ```text
   Interpolations kept as written: 412 (2 expressions; kinetic extract --values FILE gives their values)
@@ -1613,6 +1629,36 @@ both fields and shows an ordinary choice. After the example's
   "continuingRoute": "left", "continueAt": "walk-011"
 }
 ```
+
+A scene that several routes go on to, a failure scene say, is written
+once as a shared span: a decision's `shared` lists spans, each with an
+`id`, `start`, `end` and a `result` as a route's, laid after its
+routes, and a route's `then` names the span it reads on into after its
+own end, one of its own decision or of a decision enclosing it. The
+reader stays in the route they picked through the span, and at its end
+the span's `result` acts in place of the route's; give the route the
+`result` an older player, which ignores both fields, should act on. A
+span holds no decision. With Play all routes on, a span an earlier
+route of the same pass read is skipped through. For instance, two
+routes that both end in one scene:
+
+```json
+{
+  "id": "ambush", "after": "ambush-019", "prompt": "What do you do?",
+  "routes": [
+    { "id": "fight", "label": "Fight", "start": "fight-020",
+      "end": "fight-021", "then": "caught" },
+    { "id": "run", "label": "Run", "start": "run-022", "end": "run-022",
+      "then": "caught" }
+  ],
+  "shared": [
+    { "id": "caught", "start": "caught-023", "end": "caught-025",
+      "result": "return" }
+  ]
+}
+```
+
+docs/content-format.md, "Branches", has every rule (rules 28 to 30).
 
 ### Text tags
 
@@ -3990,7 +4036,7 @@ validates the copy, with the same exit status as a plain upgrade:
 
 ```text
 my-novel-next: a copy of my-novel, 4,210 files (1.2 GB) hard-linked and 12 files (31.0 MB) copied
-Kinetic 1.13.0 -> 1.14.0
+Kinetic 1.14.0 -> 1.15.0
 my-novel-next: replaced index.html, app.js
 ```
 

@@ -8634,6 +8634,40 @@ truthful: an unchecked box means nothing was accepted.
       list gains the case. Orchestrator: test_media_tools.py,
       test_setup_media_tools.py and test_release_version.py 81 passed.
       PC and WSL cleaned.)
-- [ ] Phase-closer (Phase 60): full suites; VERSION 1.15.0, the
+- [x] Phase-closer (Phase 60): full suites; VERSION 1.15.0, the
       CHANGELOG dated, tag v1.15.0, `main` fast-forwarded, the wheel
       attached to the GitHub release, the Pages demo republished.
+      (2026-12-05 on 0846c92 with the docs pass, load 19-93 from other
+      work (another project's Go tests and headless Chrome, Mail): full
+      pytest converter and tools 2966 passed; apps/voice 114; Go test
+      and Windows vet clean; npm test 2001/2002, the one failure
+      mapmodel.test.ts's timed bookmark-card overlap test (6 s), then
+      92/92 alone at load 14; check clean; full `npm run verify`
+      6220/6226 on Chrome, failures uilanguages' ms-nb-nl-pl part (a
+      5 s wait), videosound (3), audio (1) and segments (1), all
+      80 ms sync or timeouts; `npm run verify -- --webkit` 6749 pass,
+      5 partial (the headless fullscreen checks), 3 fail (videosound,
+      media's animation fps, audio's amb-shrink); rerun at load 6-22:
+      Chrome videosound audio segments uilanguages 5517/5517, WebKit
+      videosound media audio 151/151; package-proof 34/34. Docs pass
+      (a subagent): README's install line names v1.15.0 and its
+      conversion bullet the decisions, shared scenes and `[name]`
+      values; docs/player.md gains Space playing animations and videos
+      on read content and the converter's words a reader sees;
+      CREATE.md's version examples 1.15.0, "Variables in text", the
+      Conditions bullet (item 9p2's lifted limits), report sections by
+      name, hand-authored `shared`/`then`; docs/extracting.md's
+      "Several episodes" names span ids' `-2` suffix; perf.mjs's demo
+      counts (36 and 45 items); the CHANGELOG entry de-duplicated and
+      its contradictions removed, Upgrading naming `shared`/`then`,
+      the changed route ids, `--condition-names` and `--values`;
+      converter/README.md and docs/stack.md current. No screenshot
+      shows anything this phase changed (Esc screen code unchanged
+      since v1.14.0, the map draws spans only in stories that have
+      them, the showcase demo has none; reading.png precedes the first
+      decision). docs/perf.md's Results keep their measured counts.
+      VERSION, package.json, its lockfile and pyproject 1.15.0,
+      test_release_version 12 passed; the CHANGELOG entry dated; tag
+      v1.15.0; `main` fast-forwarded; the wheel built and attached to
+      the GitHub release v1.15.0 with the CHANGELOG entry as notes; the
+      Pages demo republished from the release commit.)

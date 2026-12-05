@@ -44,13 +44,18 @@ from what Kinetic does instead:
 - **A conversion you can check without watching.** `kinetic extract`
   reads a Ren'Py game as Ren'Py runs it (`.rpy`, compiled `.rpyc`,
   `.rpa` archives) and keeps its speaker colours, dissolves, fades, text
-  tags, translations and sound. `kinetic report`, `routes`, `validate`
-  and `check` print what you, or an AI agent doing the conversion, need
-  to compare it with the original, and `kinetic media rebuild` remakes
-  every media file byte for byte from the original game.
+  tags, translations and sound. Its menus become decisions whose routes
+  meet again where the game's do, a scene several choices lead to shows
+  once, and its `if` tests on the story's variables become decisions
+  too. `kinetic report`, `routes`, `validate` and `check` print what
+  you, or an AI agent doing the conversion, need to compare it with the
+  original, and `kinetic media rebuild` remakes every media file byte
+  for byte from the original game.
 
 What Kinetic leaves out: game logic, variables, and title or menu
-screens. A title card or credits are pictures and text in the story.
+screens. The converter fills a `[name]` in a line with the variable's
+value where it knows it. A title card or credits are pictures and text
+in the story.
 
 ## A look around
 
@@ -95,7 +100,7 @@ later). `kinetic setup` then fetches the pinned media tools once:
 
 ```sh
 python3 -m venv ~/kinetic-venv
-~/kinetic-venv/bin/pip install https://github.com/sendub/kinetic/releases/download/v1.14.0/kinetic-1.14.0-py3-none-any.whl
+~/kinetic-venv/bin/pip install https://github.com/sendub/kinetic/releases/download/v1.15.0/kinetic-1.15.0-py3-none-any.whl
 ~/kinetic-venv/bin/kinetic setup
 ```
 

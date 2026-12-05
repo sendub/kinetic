@@ -17,7 +17,7 @@ Taking a new release means replacing a game folder's player (CREATE.md,
 "Upgrading to a newer Kinetic"). Bullets marked **Upgrading:** ask
 something more of an author.
 
-## 1.15.0-dev
+## 1.15.0 (2026-12-05)
 
 - A reload, or closing and reopening the game, with a choice open
   shows the choice again, waiting for an answer (with Play all routes
@@ -102,8 +102,8 @@ something more of an author.
   that opens with a nested menu, shows its choice text as a line,
   translated from the language's `strings` block. Menus inside routes
   become nested decisions. A menu stays linear, reported, when every
-  choice is empty, when a choice's path rejoins another's content away
-  from the join, or when a choice is conditional (`"x" if cond:`). The
+  choice is empty or when a choice's path rejoins another's content in
+  a shape a shared span cannot hold (below). The
   ledger's `branchDetection` note says how each route's result was
   proven (docs/extracting.md, "The walk follows labels").
 - A menu of one plain choice keeps the choice, often the protagonist's
@@ -117,50 +117,49 @@ something more of an author.
   become routes that go on where they meet. A variable only one menu's
   choices set gives a decision that `follows` that menu, its routes
   labelled `If you chose: Wake Robin`, also when label flow gives it a
-  starting value before the menu (`$ pick = ""`) that nothing sets
-  again after it; a counter gives an ordinary
-  decision labelled by ranges (`love 3 or more`, `love 1 or 2`, `love
-  under 1`); any other test one labelled by the choices that set it or
-  in words (`met is set`); the prompt is `Which fits your story so
-  far?`. The words come from the player's catalogue, in the game's base
-  language and each language file's own (English where the catalogue
-  lacks a language). `kinetic extract --condition-names FILE` names the
-  variables in the labels, for every language or per language. An arm
-  no value takes is left out, reported. A chain whose tests join with
-  `and`/`or`, compare two values (`love > trust`), name a value by an
-  attribute (`p.love`), `len(...)`, `abs`, `min`, `max` or arithmetic
-  (`love + trust >= 3`), ask what a value includes (`"alex" in seen`)
-  or test different variables in different arms is a decision the
-  reader picks too, each route labelled by its whole test (`met is set
-  and love 2 or more`, `love is more than trust`, `seen includes
-  alex`), and a conditional menu choice with such a test says it in
-  the same words where it said `not always offered`. A `label` inside
-  an arm no longer keeps the chain unconverted: it is read as Ren'Py
-  flows through it, and an arm that jumps, calls or returns is read as
-  a menu choice's is. Such a test may name Python setting a value to a
-  literal (`won = True`), a copy of a story variable (`$ mood =
-  first_mood`) and a part of a collection the story writes out, by
-  literal keys (`flags["met"]`, said `flags['met'] is set`), when its
-  every change sets a literal there. A chain on Ren'Py's or persistent
-  state, a call of the game's own function or a subscript by a
-  computed key stays as before, reported `if chain not converted
-  (why)`, and so does such a newly read chain on a label parameter,
-  `_return` or a value a roll, a function's result or a screen sets
-  (or on a list set from a call, such as a random sample, or a
-  collection changed in ways the converter does not read), one whose
-  arms show no line, or one at the head of a
-  loop (a label's first test, which a `jump` later in the file goes
-  back to). A `class` body's attribute and a name a function sets
-  without declaring it `global` are no longer read as a story variable
-  of the same name. The ledger's `conditions` and a new
-  `kinetic report` section list each such decision with the languages
-  whose words fell back to English (docs/extracting.md, "Conditions").
+  starting value before the menu (`$ pick = ""`) that nothing sets again
+  after it; a counter gives an ordinary decision labelled by ranges
+  (`love 3 or more`, `love 1 or 2`, `love under 1`); any other test one
+  labelled by the choices that set it or in words (`met is set`); the
+  prompt is `Which fits your story so far?`. The words come from the
+  player's catalogue, in the game's base language and each language
+  file's own (English where the catalogue lacks a language). `kinetic
+  extract --condition-names FILE` names the variables in the labels, for
+  every language or per language. An arm no value takes is left out,
+  reported. A chain whose tests join with `and`/`or`, compare two values
+  (`love > trust`), name a value by an attribute (`p.love`), `len(...)`,
+  `abs`, `min`, `max` or arithmetic (`love + trust >= 3`), ask what a
+  value includes (`"alex" in seen`) or test different variables in
+  different arms is a decision the reader picks too, each route labelled
+  by its whole test (`met is set and love 2 or more`, `love is more than
+  trust`, `seen includes alex`), and a conditional menu choice with such
+  a test says it in the same words where it said `not always offered`. A
+  `label` inside an arm no longer keeps the chain unconverted: it is
+  read as Ren'Py flows through it, and an arm that jumps, calls or
+  returns is read as a menu choice's is. Such a test may name Python
+  setting a value to a literal (`won = True`), a copy of a story
+  variable (`$ mood = first_mood`) and a part of a collection the story
+  writes out, by literal keys (`flags["met"]`, said `flags['met'] is
+  set`), when its every change sets a literal there. A chain on Ren'Py's
+  or persistent state, a call of the game's own function or a subscript
+  by a computed key stays as before, reported `if chain not converted
+  (why)`, and so does a chain named whole (the kinds above) on a label
+  parameter, `_return` or a value a roll, a function's result or a
+  screen sets (or on a list set from a call, such as a random sample, or
+  a collection changed in ways the converter does not read), one whose
+  arms show no line, or one at the head of a loop (a label's first test,
+  which a `jump` later in the file goes back to). A `class` body's
+  attribute and a name a function sets without declaring it `global` are
+  no longer read as a story variable of the same name. The ledger's
+  `conditions` and a new `kinetic report` section, "Decisions made from
+  conditions", list each such decision with the languages whose words
+  fell back to English (docs/extracting.md, "Conditions").
 - A chain on its own label's parameter (`label scene(n):` then `if n ==
-  1:`) is no decision when every call of the label gives the parameter
-  a literal (an argument or the default): at each call the story reads
-  the arm that call's value picks. A chain on a variable set where the
-  converter cannot read the value (a label parameter some call gives an
-  expression, a loop variable, a random roll or another call's value,
+  1:`) is no decision when every call of the label gives the parameter a
+  literal (an argument or the default): at each call the story reads the
+  arm that call's value picks. A chain testing one variable set where
+  the converter cannot read the value (a label parameter some call gives
+  an expression, a loop variable, a random roll or another call's value,
   `renpy.input`, `_return`, another variable, Python code, a screen
   action) is a decision as before, and its `branchDetection` note, the
   ledger's `conditions` (`readerPicks`) and `kinetic report` say why the
@@ -217,8 +216,8 @@ something more of an author.
   choices meet at the scene joins at it, the route holding that menu
   going on to it, and a nested menu's route, at any depth, may go on to
   a scene of an enclosing menu while its sibling routes go elsewhere. A
-  scene holding a menu of its own still keeps the menu linear, reported
-  as before. The validator's never-shown
+  scene holding a decision of its own still keeps the menu linear,
+  reported as before. The validator's never-shown
   warning for an item in a shared span no route reaches says so
   (docs/extracting.md, "The walk follows labels").
 - The Ren'Py demo (fixtures/renpy_demo) shows a shared span: after the
@@ -232,8 +231,10 @@ something more of an author.
   the story, and a menu's choices meet where they meet through returns.
   A menu at the end of a called label, whose choices meet at its
   `return`, and one whose choices `call` scenes that `return`, continue
-  at the caller's next line instead of being pure choices; so does a
-  decision whose join opens with a `call` of a label that shows nothing
+  at the caller's next line instead of being pure choices, also when
+  the `call` ends an `if` arm or a menu choice, where they continue
+  where the enclosing decision does; so does a decision whose join
+  opens with a `call` of a label that shows nothing
   or with an `if` that shows nothing, and one in a `call expression`
   candidate, which goes on into the next candidate. Only a `return`
   with no call under way ends the story. A menu the walk reaches the
@@ -360,19 +361,14 @@ something more of an author.
   linear keeps every choice's lines in a row, reported, where they
   were lost. The new words are in every interface language
   (docs/extracting.md, "The walk follows labels").
-- A menu or `if` chain that opens straight after a scene several
-  choices share (a shared span) no longer hangs off the scene's last
-  line, which the validator refused (`shared span holds decision`): it
-  gets a line of its own before it, its caption or `Another choice
-  follows.`, and the decision before it goes on into it there when its
-  choices lead there, as Ren'Py's do (docs/extracting.md, "The walk
-  follows labels").
 - A menu or `if` chain that opens with no line since another decision,
   past a `return` or an `if` that shows nothing, or after a choice
   whose story the walk left for another place, no longer hangs off
   that decision's last route, where the player offered it from that
   route only and a reading stopped, never showing the rest of the
-  story: it gets a line of its own before it, its caption or `Another
+  story, nor one straight after a shared span off the span's last
+  line, which the validator refused (`shared span holds decision`): it
+  gets a line of its own before it, its caption or `Another
   choice follows.` (before an `if` chain on what an earlier menu's
   choice set, whose route the player takes without showing a choice,
   `Your earlier choice decides what follows.`, or `Another choice
@@ -416,12 +412,6 @@ something more of an author.
   Character with an empty name, `Character("")`, now gives narration
   instead of the empty speaker name and `characters` entry the schema
   refused (docs/extracting.md, "Say statements" and "Output layout").
-- A menu in a called label whose choices meet at its `return`, nothing
-  shown between, now goes on where that `return` does, in the caller:
-  called at the end of an `if` arm or a menu choice, its routes no
-  longer end the story (a pure choice) where Ren'Py goes on, but
-  continue where the enclosing decision does (docs/extracting.md, "The
-  walk follows labels").
 - A decision whose choices meet past a `return` or an `if` that shows
   nothing, at a menu or `if` chain the converter keeps linear (a lone
   conditional choice, an arm that leads back to its condition), now
@@ -480,8 +470,9 @@ something more of an author.
 - A converted menu with no question of its own now has its prompt,
   `What happens next?`, in the game's base language, and in each
   language file in that language's words, as the condition phrases
-  are, instead of in English everywhere; `kinetic report` names,
-  per language the catalogue lacks and kind, the places the
+  are, instead of in English everywhere; `kinetic report`'s new
+  "Converter words" section names, per language the catalogue lacks
+  and kind, the places the
   converter's words are English: default prompts, conditional choices'
   labels, the lines saying a choice follows and conditions
   (docs/extracting.md, "The walk follows labels" and
@@ -593,21 +584,25 @@ something more of an author.
   hub game's) about twice as fast, with the same output, and probes
   each video's length once however many items show it.
 - **Upgrading:** a folder you keep as converted needs nothing; its
-  player reads `follows`, `frameSeconds`, `holdLastFrame` and
-  `lastFrame`, and shows each reader's own picture where routes meet,
-  once upgraded (`kinetic upgrade`). Converting a Ren'Py game again with this release gains its
-  jump menus, conditions, one-choice lines and frame-by-frame
-  animations, with the lines and sound that went with them, and its
-  converted menus continue at their joins instead of being pure
-  choices: more items come out, items after the first change get new
-  ids, and a reader's saved place, seen items and bookmarks follow item
-  ids, so check them before shipping the game again under the same
-  `storyId`. Read `kinetic report`'s "Decisions made from conditions",
-  name the variables there in a `--condition-names` file kept with the
-  game, and pass it on every conversion. Read its "Interpolations kept
-  as written" too: give the names a reader types (and any other value
-  you know) in a `--values` file kept with the game, passed the same
-  way.
+  player reads `follows`, `shared`, `then`, `frameSeconds`,
+  `holdLastFrame` and `lastFrame`, and shows each reader's own picture
+  where routes meet, once upgraded (`kinetic upgrade`). Converting a
+  Ren'Py game again with this release gains its jump menus, conditions,
+  shared scenes, one-choice lines, frame-by-frame animations and the
+  values of `[name]` fields, with the lines and sound that went with
+  them, and its converted menus continue at their joins instead of being
+  pure choices: more items come out, items after the first change get
+  new ids, and a reader's saved place, seen items and bookmarks follow
+  item ids, so check them before shipping the game again under the same
+  `storyId`. A route label made from a choice over 119 characters is now
+  cut with an ellipsis and its text tags kept whole, so in some games
+  the route ids made from such labels changed too: a re-converted game
+  forgets a reader's saved pick on those routes. Read `kinetic report`'s
+  "Decisions made from conditions", name the variables there in a
+  `--condition-names` file kept with the game, and pass it on every
+  conversion. Read its "Interpolations kept as written" too: give the
+  names a reader types (and any other value you know) in a `--values`
+  file kept with the game, passed the same way.
 
 ## 1.14.0 (2026-11-21)
 

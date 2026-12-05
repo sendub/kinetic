@@ -225,10 +225,19 @@ decision (docs/plan.md Phase 60 item 6), one that `follows` the menu
 whose choices alone set it (with a starting value in label flow before
 that menu, item 6c) or an ordinary one labelled by ranges or in
 words, in the base language and each language file's words (the
-player's catalogue, `converter/condition-words.json`). `--condition-names
-FILE` (a JSON object of variable to reader words, one string or an
-object of language tag to words) names the variables in the labels.
-Details: docs/extracting.md, "Conditions".
+player's catalogue, `converter/condition-words.json`). A chain whose
+tests join with `and`/`or`, compare two values or test different
+variables is a decision labelled by its whole test (item 9p).
+`--condition-names FILE` (a JSON object of variable to reader words,
+one string or an object of language tag to words) names the variables
+in the labels. Details: docs/extracting.md, "Conditions".
+
+A `[name]` field in a line, a speaker's name, a menu's caption or
+choice, or an image's file name shows the variable's value where the
+converter knows it (item 9q); `--values FILE` (a JSON object of
+expression to value) gives values for the fields it does not, which
+`kinetic report` lists. Details: docs/extracting.md, "Variables in
+text".
 
 ### kinetic-media ship
 
@@ -313,14 +322,19 @@ docs/extracting.md, "Reuse cache".
   each choice's path is walked to where the choices meet, and each
   route's `result` is how its path ended (docs/extracting.md, "The walk follows labels").
   A route may hold any item: pictures, animations, videos and lines.
-  A menu of one plain choice becomes its choice text as a line, its
-  block read on in place. Any other menu is skipped, the linear flow is
-  kept, and `branchDetection` in the ledger says why.
+  A conditional choice is a route labelled with its condition, and a
+  scene two or more choices reach before the paths meet is laid out
+  once, as a shared span the routes go on to. A menu of one plain
+  choice becomes its choice text as a line, its block read on in place.
+  Any other menu is skipped, the linear flow is kept, and
+  `branchDetection` in the ledger says why.
 - The first dialogue line under a `scene`/`show`/`movie` attaches to the
   media item; later lines become `text` items over the same visual. A
   route's first line said over the visual on screen at the menu repeats
-  that visual when an earlier route showed another, since a `text` item
-  shows the nearest earlier media item in the item array.
+  that visual when an earlier route showed another. Where routes meet,
+  the join's picture is the one every route left, or unknown where they
+  differ, and the player shows each reader the picture their own route
+  left (docs/extracting.md, "Menus").
 - Audio statements attach to the next item emitted. A video's own sound
   is used only when audible and as long as the item's range; a track
   that does not ship drops its cues (`audioTracks` in the ledger says

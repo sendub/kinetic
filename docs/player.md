@@ -76,6 +76,13 @@ reload and a reduced-motion setting cut.
   exists, a quiet notice says so: "Earlier content you haven't seen -
   press U."
 
+Space plays an animation or a video each time you read onto it, content
+read before included: where routes meet again, past a decision that
+reads on, and into a route you or Play all routes pick. The wheel, a
+jump (`e`, a bookmark, the branch map) or skip onto one you have read
+shows it still instead: an animation's first picture, a video's
+poster.
+
 Navigation shows the new screen within 1/24 s (docs/perf.md).
 
 ## Auto-forward
@@ -146,6 +153,16 @@ one for a new earlier pick. Its other routes stay reachable from its
 choice screen with the mouse wheel, from the branch map and with `u`.
 With Play all routes on it is an ordinary choice, and the route for
 your earlier pick plays last.
+
+A game converted from Ren'Py can carry the converter's own words, in
+the game's language rather than the player's. A decision the game makes
+from what happened earlier asks "Which fits your story so far?", its
+routes named by what decides them ("If you chose: <choice>", "love 3 or
+more", "met is set"); a choice the game offers only sometimes names its
+condition in brackets ("Kiss her (love 3 or more)"); and a choice that
+comes straight after another has a line before it, "Another choice
+follows.", or "Your earlier choice decides what follows." before a
+decision that follows an earlier one.
 
 Several routes can end in one shared scene (a failure scene, say,
 reached from a choice and from a choice inside another route), written

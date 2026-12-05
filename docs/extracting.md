@@ -1330,6 +1330,10 @@ then the output folder.
   the end changes no earlier id). An id that would pass 64 characters
   loses characters from its name part, never from its trailing number.
   A single project gets no prefix: its output is exactly as before.
+  Shared span ids take no prefix: they come from the scene's label and
+  are unique across the whole game, so a later episode's span of a
+  label an earlier one used takes a suffix (`shared-<label>-2`). Route
+  ids are unique only within their decision and take neither.
 - One `media/` folder: identical media across episodes is one file (one
   ledger `media` entry, the later episodes' sources under `alsoFrom`).
 - `storyId`, `title` and `version` come from the first project unless
