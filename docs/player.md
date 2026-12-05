@@ -495,7 +495,10 @@ choice), bookmarks and settings are saved as you read, under the story's
 ID (the manifest's `storyId`), so moving or renaming the folder keeps
 them, and the next visit resumes on the screen you left. A choice you
 left open comes back open, waiting for your answer (with Play all routes
-on, its countdown starts again). In a browser
+on, its countdown starts again). An open Esc screen or branch map is not
+kept (the screen beneath comes back), nor is auto-forward (reading starts
+manual), and a video comes back from its start: playing, or held on its
+poster when you had read past it before. In a browser
 they are saved in that browser; the apps keep them on the computer.
 Export and Import on the Esc screen move them to another browser or
 machine.

@@ -8674,9 +8674,29 @@ truthful: an unchecked box means nothing was accepted.
 
 ## Phase 61: Cross-linked menus, per-language pictures, queued sounds, chapters (2026-12-05, converting agents)
 
-- [ ] A resume matrix in the testing library (docs/plan.md Phase 61,
+- [x] A resume matrix in the testing library (docs/plan.md Phase 61,
       item 1). Every kind of screen reloaded and reopened, Play all
       routes on and off, Chrome and WebKit.
+      (2026-12-05: `player/scripts/testing/resume.mjs` holds the table
+      `RESUME_ROWS` (its header says how to add a row), `screenOf`,
+      `sameScreen` and `runResumeRow`; `scenarios/resume.scenario.mjs`
+      runs one part per row on a folder built at run time from the
+      demo's pictures and `floor-clip.mp4` (a main-line video, a
+      three-route decision with two routes going on to a shared span, a
+      following decision, an end), Play all routes off then on, each
+      compared after a reload and after a reopen with `savedState`.
+      Kept: a plain item, an item in a route, an open choice (waiting;
+      with Play all on its countdown restarted), the end card, a route
+      inside a span, a following decision's route entered by its pick.
+      Marked not kept, with what comes instead checked: an open Esc
+      screen or map (the item beneath), a video partway (from its
+      start), a video read before (held on its poster, a load being a
+      jump), auto-forward (every load manual); docs/player.md "Saving
+      and resuming" says so. No player defect found. The testing
+      library's public API unchanged. Subagent: npm test 2002, check
+      clean, smoke 6/6, resume 88/88 Chrome and WebKit. Orchestrator:
+      npm test 2002/2002, check clean, smoke 6/6, resume 88/88 on
+      Chrome and 88/88 on WebKit at load 25-109 from other projects.)
 - [ ] A picture that does not carry on (item 2). `carries: false` in
       the format, validator, player backdrop rule and tools.
 - [ ] Chapters (item 3). `chapters` in the format and language files;
