@@ -33,7 +33,12 @@ the `--json` object:
   routes included, and with `then` its span's) and each decision's shared
   spans (the routes reaching each named), with the items no reading
   reaches counted apart. A span's items count once in the total, however
-  many routes reach it.
+  many routes reach it. With `chapters` (docs/content-format.md,
+  "Chapters"), each chapter the player shows, with the items a reading
+  from the opening shows from its start up to the next chapter's
+  (routes included), and those before the first chapter
+  (`beforeChapters`, None without chapters); with malformed branches
+  the chapters are listed without figures.
 - `speakers`: lines (items with text) per speaker, the narration count,
   and pairs of names that differ only in case or spacing or by one
   letter (an edit distance of 1, a digit for a digit excepted, since
@@ -142,6 +147,7 @@ from kinetic_extract.folder_model import (
     Decision,
     audio_tracks,
     iter_media_paths,
+    resolve_chapters,
     resolve_decisions,
     scripted_files,
     shown_by_play_all,
@@ -496,10 +502,15 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
     decisions = resolve_decisions(items, branches) \
         if items and isinstance(branches, list) else []
     problems = span_problems(decisions)
+    chapters = resolve_chapters(manifest)
     if problems:
         return {"rule": rule, "branchProblems": problems,
                 "everything": None, "shortestMs": None, "mainLine": None,
-                "decisions": [], "unreachable": []}
+                "decisions": [], "unreachable": [],
+                "chapters": [{"id": c.id, "label": c.label,
+                              "start": _item_id(items[c.start], c.start),
+                              "items": None, "ms": None} for c in chapters],
+                "beforeChapters": None}
     holds = item_holds(manifest)
     shown = shown_by_play_all(items, decisions) if decisions \
         else set(range(len(items)))
@@ -587,9 +598,25 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
                           if i in shown]),
             } for k, span in enumerate(d.shared)],
         })
+    # Each chapter runs from its start to the next one's (Chapters): the
+    # shown items in that range of the array, routes included.
+    ordered = sorted(shown)
+    bounds = [c.start for c in chapters] + [len(items)]
+
+    def shown_in(lo: int, hi: int) -> list[int]:
+        return [k for k in ordered if lo <= k < hi]
+
+    chapter_rows = [{
+        "id": c.id, "label": c.label,
+        "start": _item_id(items[c.start], c.start),
+        **figure(shown_in(c.start, bounds[i + 1])),
+    } for i, c in enumerate(chapters)]
     return {
         "rule": rule,
         "branchProblems": [],
+        "chapters": chapter_rows,
+        "beforeChapters": (figure(shown_in(0, chapters[0].start))
+                           if chapters else None),
         "everything": figure(sorted(shown)),
         "shortestMs": round(_shortest_ms(holds, decisions)),
         "mainLine": figure([k for k in sorted(shown) if k not in in_routes]),
@@ -1027,6 +1054,17 @@ def format_text(report: dict[str, Any]) -> str:
             f"{_figure(timing['everything'])}")
         add(f"  shortest reading to an ending: "
             f"{duration(timing['shortestMs'])}")
+    if timing["chapters"]:
+        add("  chapters:")
+        before = timing["beforeChapters"]
+        if before is not None and before["items"] > 0:
+            add(f"    before the first chapter: {_figure(before)}")
+        for chapter in timing["chapters"]:
+            line = (f"    chapter {chapter['id']} "
+                    f"\"{_one_line(chapter['label'])}\" "
+                    f"(from {chapter['start']})")
+            add(line if chapter["items"] is None
+                else f"{line}: {_figure(chapter)}")
     if timing["decisions"]:
         add(f"  main line (in no route): {_figure(timing['mainLine'])}")
     for decision in timing["decisions"]:

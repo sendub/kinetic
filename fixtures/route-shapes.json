@@ -1,24 +1,24 @@
 {
-  "about": "Branch shapes and what the branch map draws for each: decisions resolved, decisions drawn, route pills, stretches, end marks, join dots and shared span boxes. player/src/render/routeshape.test.ts holds the map (mapmodel.ts layOutStrip) to these counts and converter/tests/test_routes.py holds kinetic routes to them. A case names a built fixture folder (skipped when it is not built) or lists item ids (text items) and branches.",
+  "about": "Branch shapes and what the branch map draws for each: decisions resolved, decisions drawn, route pills, stretches, end marks, join dots, shared span boxes and chapter headings (a case may list `chapters`, the manifest's). player/src/render/routeshape.test.ts holds the map (mapmodel.ts layOutStrip) to these counts and converter/tests/test_routes.py holds kinetic routes to them. A case names a built fixture folder (skipped when it is not built) or lists item ids (text items) and branches.",
   "cases": [
     {
       "name": "demo",
       "folder": "fixtures/demo",
       "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 7,
-                 "endings": 2, "joins": 2, "spans": 0}
+                 "endings": 2, "joins": 2, "spans": 0, "chapters": 0}
     },
     {
       "name": "lang-demo",
       "folder": "fixtures/lang-demo",
       "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 7,
-                 "endings": 2, "joins": 2, "spans": 0}
+                 "endings": 2, "joins": 2, "spans": 0, "chapters": 0}
     },
     {
       "name": "linear",
       "items": ["a", "b", "c"],
       "branches": [],
       "expect": {"resolved": 0, "decisions": 0, "routes": 0, "stretches": 1,
-                 "endings": 1, "joins": 0, "spans": 0}
+                 "endings": 1, "joins": 0, "spans": 0, "chapters": 0}
     },
     {
       "name": "nested decisions and rejoins",
@@ -60,7 +60,7 @@
          ]}
       ],
       "expect": {"resolved": 4, "decisions": 3, "routes": 8, "stretches": 12,
-                 "endings": 4, "joins": 3, "spans": 0}
+                 "endings": 4, "joins": 3, "spans": 0, "chapters": 0}
     },
     {
       "name": "a nested join past its route's end",
@@ -80,7 +80,7 @@
          ]}
       ],
       "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 5,
-                 "endings": 2, "joins": 2, "spans": 0}
+                 "endings": 2, "joins": 2, "spans": 0, "chapters": 0}
     },
     {
       "name": "pure choice to the end",
@@ -94,7 +94,7 @@
          ]}
       ],
       "expect": {"resolved": 1, "decisions": 1, "routes": 2, "stretches": 3,
-                 "endings": 1, "joins": 1, "spans": 0}
+                 "endings": 1, "joins": 1, "spans": 0, "chapters": 0}
     },
     {
       "name": "a decision that follows another",
@@ -119,7 +119,7 @@
          ]}
       ],
       "expect": {"resolved": 2, "decisions": 2, "routes": 5, "stretches": 8,
-                 "endings": 1, "joins": 2, "spans": 0}
+                 "endings": 1, "joins": 2, "spans": 0, "chapters": 0}
     },
     {
       "name": "shared spans",
@@ -157,7 +157,27 @@
          "shared": [{"id": "tail", "start": "t0", "end": "t0"}]}
       ],
       "expect": {"resolved": 3, "decisions": 3, "routes": 8, "stretches": 15,
-                 "endings": 3, "joins": 3, "spans": 3}
+                 "endings": 3, "joins": 3, "spans": 3, "chapters": 0}
+    },
+    {
+      "name": "chapters",
+      "items": ["a0", "a1", "a2", "d0", "r1", "r2", "j0", "j1", "j2"],
+      "branches": [
+        {"id": "pick", "after": "d0", "prompt": "Which?",
+         "continuingRoute": "r1", "continueAt": "j0",
+         "routes": [
+           {"id": "r1", "label": "One", "start": "r1", "end": "r1"},
+           {"id": "r2", "label": "Two", "start": "r2", "end": "r2"}
+         ]}
+      ],
+      "chapters": [
+        {"id": "c1", "label": "First", "start": "a0"},
+        {"id": "c2", "label": "Second", "start": "a2"},
+        {"id": "c3", "label": "Third", "start": "j0"},
+        {"id": "c4", "label": "Fourth", "start": "j2"}
+      ],
+      "expect": {"resolved": 1, "decisions": 1, "routes": 2, "stretches": 6,
+                 "endings": 2, "joins": 1, "spans": 0, "chapters": 4}
     }
   ]
 }

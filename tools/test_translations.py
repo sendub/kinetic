@@ -663,3 +663,92 @@ def test_version_and_help(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as done:
         run()
     assert done.value.code == 2
+
+
+# --- chapters (docs/plan.md Phase 61 item 3) ---------------------------------
+
+CHAPTERS = [
+    {"id": "ch-open", "label": "The Opening", "start": "intro-title"},
+    {"id": "ch-looks", "label": "Looks", "start": "look-dissolve"},
+    {"id": "ch-after", "label": "Afterwards", "start": "after-start"},
+]
+
+
+def chaptered(game: Path) -> dict:
+    manifest = manifest_of(game)
+    manifest["chapters"] = CHAPTERS
+    save_manifest(game, manifest)
+    return manifest
+
+
+def test_export_names_each_chapter_before_its_first_item(
+        game: Path, tmp_path: Path) -> None:
+    manifest = chaptered(game)
+    catalog = export(game, "de", tmp_path)
+    contexts = [e.msgctxt for e in catalog.entries]
+    ids = [item["id"] for item in manifest["items"]]
+
+    # Each label comes just before its start item's line (and before that
+    # line's speaker, when it is the speaker's first).
+    for chapter in CHAPTERS:
+        at = contexts.index(f"chapter:{chapter['id']}")
+        assert f"item:{chapter['start']}" in contexts[at + 1:at + 3]
+    assert contexts.index("chapter:ch-open") == 2  # after title, version
+    assert ids.index("look-dissolve") < ids.index("after-start")
+    entry = by_context(catalog)["chapter:ch-looks"]
+    assert entry.msgid == "Looks" and entry.msgstr == ""
+    assert any("chapter ch-looks, which starts at item look-dissolve" in c
+               for c in entry.extracted_comments)
+    assert any("shorter than 120" in c for c in entry.extracted_comments)
+    # The same strings the validator counts.
+    _unlisted, reports = validate_content.language_reports(manifest, game)
+    assert len(contexts) == reports[0].total
+
+
+def test_chapter_labels_import_round_trip_and_turn_obsolete(
+        game: Path, tmp_path: Path) -> None:
+    chaptered(game)
+    catalog = export(game, "de", tmp_path)
+    by_context(catalog)["chapter:ch-after"].msgstr = "Danach"
+    by_context(catalog)["chapter:ch-open"].msgstr = "Der Anfang"
+    assert run("import", game, write_po(catalog, tmp_path / "de.po")) == 0
+    german = lang_of(game, "de")
+    assert german["chapters"] == {
+        "ch-open": {"text": "Der Anfang",
+                    "from": language_file.base_hash("The Opening")},
+        "ch-after": {"text": "Danach",
+                     "from": language_file.base_hash("Afterwards")}}
+    assert list(german).index("chapters") == \
+        list(german).index("decisions") + 1
+    assert validate_content.validate_folder(game) == []
+    # Exported again, the translations fill the msgstrs; once the chapter
+    # is gone from the manifest its translation is kept as obsolete.
+    again = by_context(export(game, "de", tmp_path))
+    assert again["chapter:ch-after"].msgstr == "Danach"
+    manifest = manifest_of(game)
+    manifest["chapters"] = CHAPTERS[:2]
+    save_manifest(game, manifest)
+    obsolete = [e for e in export(game, "de", tmp_path).entries
+                if e.obsolete]
+    assert [(e.msgctxt, e.msgstr) for e in obsolete
+            if e.msgctxt.startswith("chapter:")] == [
+        ("chapter:ch-after", "Danach")]
+
+
+@pytest.mark.parametrize("length, ok", [(119, True), (120, False)])
+def test_a_chapter_label_keeps_its_limit(
+        game: Path, tmp_path: Path, length: int, ok: bool,
+        capsys: pytest.CaptureFixture[str]) -> None:
+    chaptered(game)
+    catalog = export(game, "de", tmp_path)
+    by_context(catalog)["chapter:ch-open"].msgstr = "x" * length
+    capsys.readouterr()
+    status = run("import", game, write_po(catalog, tmp_path / "de.po"))
+    if ok:
+        assert status == 0
+        assert validate_content.validate_folder(game) == []
+    else:
+        err = capsys.readouterr().err
+        assert status == 1
+        assert ("chapter:ch-open\": the translation must be shorter than "
+                "120 characters (found 120)") in err

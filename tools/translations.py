@@ -13,9 +13,10 @@ Usage:
 `export` writes one language's PO file (gettext, the format Poedit,
 Weblate, Crowdin and every translation tool read) holding each string a
 reader sees: the game's title and version, each speaker's name once, each
-item's text, and each decision's question and route labels, in story
-order. `msgctxt` names the string (`title`, `version`, `speaker:NAME`,
-`item:ID`, `prompt:DECISION`, `label:DECISION/ROUTE`), `msgid` is the
+item's text, each decision's question and route labels, and each
+chapter's label, in story order. `msgctxt` names the string (`title`,
+`version`, `speaker:NAME`, `item:ID`, `prompt:DECISION`,
+`label:DECISION/ROUTE`, `chapter:ID`), `msgid` is the
 game's own text and `msgstr` the translation; `#.` comments give the
 speaker, the item's type, the lines around it, the route it sits in and
 the base length. When the game already has that language
@@ -37,8 +38,8 @@ translations of strings the PO file does not mention. TAG is added to
 the manifest's `languages`, and `manifest.js` rewritten. A PO file made for
 another game (its `X-Kinetic-Story` header) is refused unless `--force`;
 one for the game's own language is refused. A question of 200 characters
-or more, or a route label of 120 or more, is an error and nothing is
-written. Then the validator's checks for that language run, its warnings
+or more, or a route or chapter label of 120 or more, is an error and
+nothing is written. Then the validator's checks for that language run, its warnings
 are printed and its coverage line ends the output; the exit status is 1
 only on an error.
 
@@ -77,6 +78,7 @@ SHIM_NAME = validate_content.SHIM_NAME
 SHIM_PREFIX = validate_content.SHIM_PREFIX
 PROMPT_MAX = validate_content.BRANCH_PROMPT_MAX  # a prompt is shorter
 LABEL_MAX = validate_content.BRANCH_LABEL_MAX    # a label is shorter
+CHAPTER_MAX = validate_content.CHAPTER_LABEL_MAX  # a chapter's too
 TITLE_MAX = 200    # at most, as the schemas say
 VERSION_MAX = 40
 CONTEXT_CHARS = 60  # a neighbouring line in a comment is cut to this
@@ -87,7 +89,7 @@ NEVER_MATCHES = language_file.base_hash("")
 # Where each top-level key of a language file goes when the file is
 # written anew.
 LANG_KEYS = ("$schema", "language", "name", "title", "version", "speakers",
-             "items", "decisions", "voice", "keepOriginalVoice")
+             "items", "decisions", "chapters", "voice", "keepOriginalVoice")
 ITEM_KINDS = {"text": "a text item", "image": "an image item",
               "video": "a video item", "animation": "an animation item"}
 
@@ -107,7 +109,8 @@ class GameString:
     """One translatable string of the manifest."""
 
     context: str      # its msgctxt
-    kind: str         # title, version, speaker, item, prompt or label
+    kind: str         # title, version, speaker, item, prompt, label or
+    #                   chapter
     base: str         # the manifest's text
     loc: str          # where a language file keeps it (validator form)
     comments: list[str] = field(default_factory=list)
@@ -134,9 +137,10 @@ def _length(text: str, limit: int | None = None,
 def game_strings(manifest: dict[str, Any]) -> list[GameString]:
     """Every translatable string of `manifest`, in story order: the title
     and version, then the items in order, each speaker's name before the
-    first line it speaks, and each decision's question and route labels
-    after the item it opens on (a decision whose item is missing last).
-    The same strings as the validator's (validate_content._Base)."""
+    first line it speaks, each decision's question and route labels
+    after the item it opens on, and each chapter's label before the item
+    it starts at (a decision or chapter whose item is missing last). The
+    same strings as the validator's (validate_content._Base)."""
     items = [item for item in manifest.get("items") or []
              if isinstance(item, dict) and isinstance(item.get("id"), str)]
     index = {item["id"]: i for i, item in reversed(list(enumerate(items)))}
@@ -156,6 +160,19 @@ def game_strings(manifest: dict[str, Any]) -> list[GameString]:
                     and route.get("end") in index:
                 spans.append((index[route["start"]], index[route["end"]],
                               branch, route))
+
+    chapters: list[dict[str, Any]] = []
+    chapter_ids: set[str] = set()
+    for chapter in manifest.get("chapters") or []:
+        if isinstance(chapter, dict) and isinstance(chapter.get("id"), str) \
+                and chapter["id"] not in chapter_ids \
+                and isinstance(chapter.get("label"), str):
+            chapter_ids.add(chapter["id"])
+            chapters.append(chapter)
+    starts: dict[int, list[dict[str, Any]]] = {}
+    for chapter in chapters:
+        if chapter.get("start") in index:
+            starts.setdefault(index[chapter["start"]], []).append(chapter)
 
     speaker_lines: dict[str, list[str]] = {}
     for _i, item in texts:
@@ -206,9 +223,22 @@ def game_strings(manifest: dict[str, Any]) -> list[GameString]:
                 [about + ".", _length(label, shorter_than=LABEL_MAX)],
                 LABEL_MAX - 1))
 
+    def add_chapter(chapter: dict[str, Any]) -> None:
+        label = chapter["label"]
+        out.append(GameString(
+            f"chapter:{chapter['id']}", "chapter", label,
+            f"chapters.{chapter['id']}",
+            [f"The name of chapter {chapter['id']}, which starts at item "
+             f"{chapter.get('start')}: a heading on the branch map and the "
+             "line under the game's title on the Esc screen. Plain text: "
+             "text tags show as written.",
+             _length(label, shorter_than=CHAPTER_MAX)], CHAPTER_MAX - 1))
+
     seen_speakers: set[str] = set()
     text_at = {i: n for n, (i, _item) in enumerate(texts)}
     for i, item in enumerate(items):
+        for chapter in starts.get(i, []):
+            add_chapter(chapter)
         if i in text_at:
             n = text_at[i]
             text = item["text"]
@@ -255,6 +285,9 @@ def game_strings(manifest: dict[str, Any]) -> list[GameString]:
     for branch in branches:
         if branch["id"] not in placed:
             add_decision(branch)
+    for chapter in chapters:
+        if chapter.get("start") not in index:
+            add_chapter(chapter)
     return out
 
 
@@ -375,6 +408,11 @@ def obsolete_entries(data: dict[str, Any], strings: list[GameString]
                                 else ()):
             if f"decisions.{decision_id}.routes.{route_id}" not in current:
                 found.append((f"label:{decision_id}/{route_id}", value))
+    chapters = data.get("chapters")
+    for chapter_id, value in (chapters.items()
+                              if isinstance(chapters, dict) else ()):
+        if f"chapters.{chapter_id}" not in current:
+            found.append((f"chapter:{chapter_id}", value))
     out = []
     for context, value in found:
         text = entry_text(value)
@@ -527,7 +565,7 @@ def read_entries(catalog: po.Catalog, strings: list[GameString],
             continue
         if s.limit is not None and len(text) > s.limit:
             rule = (f"must be shorter than {s.limit + 1}"
-                    if s.kind in ("prompt", "label")
+                    if s.kind in ("prompt", "label", "chapter")
                     else f"may have at most {s.limit}")
             result.errors.append(
                 f"{at}: {name}: the translation {rule} characters (found "
@@ -621,6 +659,14 @@ def build_language(tag: str, manifest: dict[str, Any],
             decisions[branch["id"]] = entry
     if decisions:
         values["decisions"] = decisions
+    chapters = {s.loc[len("chapters."):]: v for s in strings
+                if s.kind == "chapter" if (v := value_of(s)) is not None}
+    if chapters:
+        # In the manifest's order, as the validator lists them.
+        order = [c.get("id") for c in manifest.get("chapters") or []
+                 if isinstance(c, dict)]
+        values["chapters"] = dict(sorted(
+            chapters.items(), key=lambda kv: order.index(kv[0])))
 
     old = data or {}
     values["language"] = tag
@@ -840,10 +886,11 @@ def parser() -> argparse.ArgumentParser:
         help="write one language's PO file for translators",
         description="Write a PO file with each string a reader sees (the "
                     "title and version, each speaker's name, each item's "
-                    "text, each decision's question and route labels), in "
-                    "story order. msgctxt names the string (title, "
-                    "version, speaker:NAME, item:ID, prompt:DECISION, "
-                    "label:DECISION/ROUTE), msgid is the game's text and "
+                    "text, each decision's question and route labels, "
+                    "each chapter's label), in story order. msgctxt names "
+                    "the string (title, version, speaker:NAME, item:ID, "
+                    "prompt:DECISION, label:DECISION/ROUTE, chapter:ID), "
+                    "msgid is the game's text and "
                     "#. comments give context: the speaker, the item's "
                     "type, the lines around it, its route and the base "
                     "length. When lang/TAG.json exists its translations "

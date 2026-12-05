@@ -28,6 +28,18 @@ something more of an author.
   in the same route, which shows the picture before the card too;
   `kinetic report` counts the flagged pictures and `kinetic export`
   marks them. An older player ignores the flag.
+- Chapters: an optional top-level `chapters` list names stretches of
+  the main line, each with an `id`, a `label` and the `start` item it
+  begins at. The branch map draws a heading where each chapter starts,
+  and a click on one the reader has reached carries on from there, as a
+  bookmark does (with Spoilers off one not reached reads "Chapter not
+  reached"); the Esc screen names the chapter the reader is in under
+  the game's title. A language file translates the labels in its own
+  `chapters` table, which `tools/translations.py` exports and imports;
+  `kinetic validate` checks the list, `kinetic report` gives each
+  chapter's reading time, `kinetic routes` shows the chapters and
+  `kinetic export` writes a heading for each. An older player ignores
+  the field.
 
 ## 1.15.0 (2026-12-05)
 

@@ -619,3 +619,69 @@ def test_the_lang_demo_reports_its_coverage(
         "  ar: 44 of 44 strings (100%); 0 missing, 0 stale, 0 unchecked, "
         "0 long",
     ]
+
+
+# ---------------------------------------------------------------------------
+# Chapters (docs/plan.md Phase 61 item 3): each chapter's reading time, the
+# items a reading from the opening shows from its start to the next one's
+# ---------------------------------------------------------------------------
+
+def chaptered(tmp_path: Path, chapters: list) -> Path:
+    folder = synthetic(tmp_path)
+    manifest = json.loads((folder / "manifest.json").read_text())
+    manifest["chapters"] = chapters
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    return folder
+
+
+def test_reading_time_per_chapter(tmp_path: Path) -> None:
+    folder = chaptered(tmp_path, [
+        {"id": "c1", "label": "The Start", "start": "intro"},
+        {"id": "c2", "label": "The {i}End{/i}", "start": "end"}])
+    timing = report.build_report(folder)["timing"]
+    # c1 holds intro, ask and both routes: 3000 + 1500 + 8400 + 1500.
+    assert timing["chapters"] == [
+        {"id": "c1", "label": "The Start", "start": "intro", "items": 5,
+         "ms": 14400},
+        {"id": "c2", "label": "The {i}End{/i}", "start": "end", "items": 1,
+         "ms": 1800}]
+    assert timing["beforeChapters"] == {"items": 0, "ms": 0}
+    lines = report.format_text(report.build_report(folder)).splitlines()
+    assert "  chapters:" in lines
+    assert '    chapter c1 "The Start" (from intro): 14 s, 5 items' in lines
+    assert '    chapter c2 "The {i}End{/i}" (from end): 2 s, 1 item' in lines
+    assert not any("before the first chapter" in line for line in lines)
+
+
+def test_items_before_the_first_chapter_count_apart(tmp_path: Path) -> None:
+    folder = chaptered(tmp_path, [
+        {"id": "c1", "label": "Asking", "start": "ask"},
+        # Breaks the rules (in a route): the player shows no such chapter.
+        {"id": "c2", "label": "Left", "start": "left-1"}])
+    data = report.build_report(folder)
+    assert data["timing"]["beforeChapters"] == {"items": 1, "ms": 3000}
+    assert [c["id"] for c in data["timing"]["chapters"]] == ["c1"]
+    assert "    before the first chapter: 3 s, 1 item" in \
+        report.format_text(data).splitlines()
+
+
+def test_no_chapters_print_nothing(tmp_path: Path) -> None:
+    data = report.build_report(synthetic(tmp_path))
+    assert data["timing"]["chapters"] == []
+    assert data["timing"]["beforeChapters"] is None
+    assert "chapters:" not in report.format_text(data)
+
+
+def test_chapters_with_malformed_branches_have_no_figures(tmp_path: Path
+                                                          ) -> None:
+    folder = chaptered(tmp_path, [
+        {"id": "c1", "label": "The Start", "start": "intro"}])
+    manifest = json.loads((folder / "manifest.json").read_text())
+    manifest["branches"][0]["routes"][1]["start"] = "left-2"
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    data = report.build_report(folder)
+    assert data["timing"]["chapters"] == [
+        {"id": "c1", "label": "The Start", "start": "intro", "items": None,
+         "ms": None}]
+    assert '    chapter c1 "The Start" (from intro)' in \
+        report.format_text(data).splitlines()

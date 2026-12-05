@@ -14,7 +14,8 @@ decision's `after` item, then the decision, then on from where its line
 carries on (`continueAt`, or past the whole menu region for a pure
 choice). Each route is a line of its own from its `start` to its `end`,
 laid out the same way with the decisions nested in it. So the counts here
-(decisions drawn, routes, stretches, endings, joins) are the map's, which
+(decisions drawn, routes, stretches, endings, joins, chapters) are the
+map's, which
 player/src/render/routeshape.test.ts and converter/tests/test_routes.py
 both hold to fixtures/route-shapes.json.
 
@@ -27,6 +28,13 @@ validator's reachability, folder_model.shown_by_play_all).
 A decision that follows an earlier one (docs/content-format.md,
 "Branches") names it, each of its routes the picks there it takes, and
 any pick no route takes, which passes the decision on to `continueAt`.
+
+Each chapter the player shows (docs/content-format.md, "Chapters") is a
+heading on the main line where it starts, the stretch it falls in split
+there, as the map draws it; the outline, the JSON (a `chapter` element
+of the main line, and `chapters` listing every one) and DOT (a `cds`
+node in the line) name it. A chapter whose start lies on no line is
+listed with `drawn` false.
 
 A decision's shared spans (`shared`, the same "Branches") come after its
 routes, each once, as the map draws them: where it leads (its `result`)
@@ -59,8 +67,10 @@ from typing import Any, Callable
 
 from kinetic_extract import text_tags
 from kinetic_extract.folder_model import (
+    Chapter,
     Decision,
     SharedSpan,
+    resolve_chapters,
     resolve_decisions,
     shown_by_play_all,
 )
@@ -102,6 +112,19 @@ class Stretch:
 
 
 @dataclass
+class ChapterMark:
+    """Where a chapter starts on the main line (docs/content-format.md,
+    "Chapters"): the map draws its heading there, and the stretch it
+    falls in is split at it."""
+
+    chapter: Chapter
+
+    @property
+    def start(self) -> int:
+        return self.chapter.start
+
+
+@dataclass
 class Route:
     """One route of a drawn decision and its own line."""
 
@@ -112,7 +135,8 @@ class Route:
     end: int
     result: str  # "continuing", "continue", "return" or "ending"
     outcome: str  # CONTINUES, RETURNS, ENDS or SHARED
-    line: list[Stretch | DecisionNode] = field(default_factory=list)
+    line: list[Stretch | DecisionNode | ChapterMark] = field(
+        default_factory=list)
     # On a following decision: the followed decision's route ids its
     # `when` names; None for a route without `when` (it takes the rest)
     # and on any other decision.
@@ -157,24 +181,31 @@ class DecisionNode:
         return self.decision.continuing < 0
 
 
+Element = Stretch | DecisionNode | ChapterMark
+
+
 @dataclass
 class Model:
     items: list[Any]
-    line: list[Stretch | DecisionNode]
+    line: list[Element]
     story_end: bool  # the main line ends in a stretch at the last item
     decisions: list[Decision]  # every decision the player resolves
     drawn: list[DecisionNode]  # the ones on a line, in resolved order
     dropped: list[Any]  # ids of `branches` entries the player drops
     unreachable: list[int]  # item indices no reading from the opening shows
+    # The chapters the player shows (resolve_chapters), and those drawn
+    # on the main line, in order.
+    chapters: list[Chapter] = field(default_factory=list)
+    drawn_chapters: list[Chapter] = field(default_factory=list)
 
     def stretches(self) -> list[Stretch]:
         out: list[Stretch] = []
 
-        def walk(line: list[Stretch | DecisionNode]) -> None:
+        def walk(line: list[Element]) -> None:
             for element in line:
                 if isinstance(element, Stretch):
                     out.append(element)
-                else:
+                elif isinstance(element, DecisionNode):
                     for route in element.routes:
                         walk(route.line)
                     for span in element.spans:
@@ -190,9 +221,9 @@ class Model:
 
     def counts(self) -> dict[str, int]:
         """What the branch map draws (mapmodel.ts `MapStrip`): decision
-        nodes, route pills, stretches, end marks, join dots and shared
-        span boxes; and how many decisions the player resolves, drawn or
-        not."""
+        nodes, route pills, stretches, end marks, join dots, shared span
+        boxes and chapter headings; and how many decisions the player
+        resolves, drawn or not."""
         routes = [r for d in self.drawn for r in d.routes]
         spans = [span for d in self.drawn for span in d.spans]
         joining = (CONTINUES, RETURNS)
@@ -210,6 +241,7 @@ class Model:
                        + (1 if self.story_end else 0),
             "joins": joins,
             "spans": len(spans),
+            "chapters": len(self.drawn_chapters),
         }
 
 
@@ -254,14 +286,33 @@ def build_model(manifest: dict[str, Any]) -> Model:
     afters = {parent: [d.after for d in siblings]
               for parent, siblings in children.items()}
     placed: dict[int, DecisionNode] = {}
+    chapters = resolve_chapters(manifest)
+    starts = [c.start for c in chapters]
+    drawn_chapters: list[Chapter] = []
 
     def branch_of(decision: Decision) -> dict[str, Any]:
         return by_id.get(decision.id, {}) \
             if isinstance(decision.id, str) else {}
 
-    def line(start: int, end: int, parent: int
-             ) -> list[Stretch | DecisionNode]:
-        elements: list[Stretch | DecisionNode] = []
+    def stretch(elements: list[Element], lo: int, hi: int,
+                parent: int) -> None:
+        """Items lo..hi as one stretch, on the main line split where a
+        chapter starts, its heading before the stretch it opens
+        (mapmodel.ts `addMainRun`)."""
+        if parent < 0:
+            for k in range(bisect_left(starts, lo), len(starts)):
+                chapter = chapters[k]
+                if chapter.start > hi:
+                    break
+                if chapter.start > lo:
+                    elements.append(Stretch(lo, chapter.start - 1))
+                    lo = chapter.start
+                elements.append(ChapterMark(chapter))
+                drawn_chapters.append(chapter)
+        elements.append(Stretch(lo, hi))
+
+    def line(start: int, end: int, parent: int) -> list[Element]:
+        elements: list[Element] = []
         idx = start
         siblings = children.get(parent, [])
         # Siblings are in `after` order: start at the first inside the
@@ -275,7 +326,7 @@ def build_model(manifest: dict[str, Any]) -> Model:
                 continue
             if decision.index in placed:
                 continue
-            elements.append(Stretch(idx, decision.after))
+            stretch(elements, idx, decision.after, parent)
             elements.append(lay_out(decision))
             nxt = _carries_on(decision)
             if nxt <= decision.after or nxt > end:
@@ -283,7 +334,7 @@ def build_model(manifest: dict[str, Any]) -> Model:
                 break
             idx = nxt
         if idx <= end:
-            elements.append(Stretch(idx, end))
+            stretch(elements, idx, end, parent)
         return elements
 
     def lay_out(decision: Decision) -> DecisionNode:
@@ -347,7 +398,8 @@ def build_model(manifest: dict[str, Any]) -> Model:
         items=items, line=main, story_end=story_end, decisions=decisions,
         drawn=[placed[d.index] for d in decisions if d.index in placed],
         dropped=dropped,
-        unreachable=[k for k in range(len(items)) if k not in shown])
+        unreachable=[k for k in range(len(items)) if k not in shown],
+        chapters=chapters, drawn_chapters=drawn_chapters)
 
 
 # ---------------------------------------------------------------------------
@@ -390,13 +442,18 @@ def model_json(model: Model, folder: Path, manifest: dict[str, Any]
             "line": line_json(span.line),
         }
 
-    def line_json(line: list[Stretch | DecisionNode]) -> list[Any]:
+    def line_json(line: list[Element]) -> list[Any]:
         out: list[Any] = []
         for element in line:
             if isinstance(element, Stretch):
                 out.append({"kind": "items", "first": iid(element.start),
                             "last": iid(element.end),
                             "items": element.end - element.start + 1})
+                continue
+            if isinstance(element, ChapterMark):
+                out.append({"kind": "chapter", "id": element.chapter.id,
+                            "label": element.chapter.label,
+                            "start": iid(element.start)})
                 continue
             d = element.decision
             out.append({
@@ -444,6 +501,9 @@ def model_json(model: Model, folder: Path, manifest: dict[str, Any]
         "dropped": model.dropped,
         "offLine": _ids(model, model.off_line()),
         "unreachable": _ids(model, model.unreachable),
+        "chapters": [{"id": c.id, "label": c.label, "start": iid(c.start),
+                      "drawn": c in model.drawn_chapters}
+                     for c in model.chapters],
     }
 
 
@@ -514,10 +574,12 @@ def format_outline(data: dict[str, Any]) -> str:
     add(f"kinetic routes: {data['folder']} (Kinetic {data['kinetic']})")
     spans = f", {_plural(counts['spans'], 'shared span')}" \
         if counts["spans"] else ""
+    chapters = f", {_plural(len(data['chapters']), 'chapter')}" \
+        if data["chapters"] else ""
     add(f"{data['title'] or '(no title)'}: {_plural(data['items'], 'item')}, "
         f"{_plural(counts['decisions'], 'decision')}, "
         f"{_plural(counts['routes'], 'route')}, "
-        f"{_plural(counts['endings'], 'ending')}{spans}")
+        f"{_plural(counts['endings'], 'ending')}{spans}{chapters}")
     add("")
 
     def line(elements: list[Any], depth: int) -> None:
@@ -526,6 +588,10 @@ def format_outline(data: dict[str, Any]) -> str:
             if e["kind"] == "items":
                 add(f"{pad}items {_span(e['first'], e['last'])} "
                     f"({_plural(e['items'], 'item')})")
+                continue
+            if e["kind"] == "chapter":
+                add(f"{pad}chapter {e['id']} {_quote(e['label'])} from "
+                    f"{e['start']}")
                 continue
             follows = f"follows {e['follows']}, " \
                 if e["follows"] is not None else ""
@@ -615,7 +681,9 @@ def format_dot(model: Model, manifest: dict[str, Any]) -> str:
         add(f'  {name} [shape=doublecircle, label="end", width=0.3];')
         return name
 
-    def first_node(element: Stretch | DecisionNode) -> str:
+    def first_node(element: Element) -> str:
+        if isinstance(element, ChapterMark):
+            return f"c{element.chapter.index}"
         return f"s{element.start}" if isinstance(element, Stretch) \
             else f"d{element.decision.index}"
 
@@ -642,7 +710,7 @@ def format_dot(model: Model, manifest: dict[str, Any]) -> str:
             dst, attrs = target
             add(f"  {src} -> {dst}{attrs};")
 
-    def line(elements: list[Stretch | DecisionNode], follow: Follow) -> None:
+    def line(elements: list[Element], follow: Follow) -> None:
         for k, element in enumerate(elements):
             after: Follow
             if k + 1 < len(elements):
@@ -657,6 +725,13 @@ def format_dot(model: Model, manifest: dict[str, Any]) -> str:
                 add(f"  s{element.start} [shape=box, "
                     f"label={_dot_str(label)}];")
                 edge(f"s{element.start}", after)
+                continue
+            if isinstance(element, ChapterMark):
+                name = first_node(element)
+                label = f"chapter {element.chapter.id}\n" \
+                    f"{_cut(element.chapter.label)}"
+                add(f"  {name} [shape=cds, label={_dot_str(label)}];")
+                edge(name, after)
                 continue
             node = element
             name = f"d{node.decision.index}"

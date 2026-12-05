@@ -444,3 +444,81 @@ describe("the heading in a shown language (docs/plan.md Phase 56 item 3)", () =>
     ).toBe(false);
   });
 });
+
+describe("the chapter line (docs/plan.md Phase 61 item 3)", () => {
+  /** A mount whose fake panel can insert before an element. */
+  function mountForChapter(title?: string) {
+    const root = new FakeDocument().createElement("div");
+    const help = mountHelpOverlay({
+      root: root as unknown as HTMLElement,
+      gameTitle: title,
+      gameVersion: "Episode 2",
+    });
+    const [panel] = root.children as (FakeElement & {
+      insertBefore?: unknown;
+    })[];
+    if (panel === undefined) throw new Error("no #help panel");
+    panel.insertBefore = (node: FakeElement, before: FakeElement) => {
+      const at = panel.children.indexOf(before);
+      panel.children.splice(at, 0, node);
+      panel.nodes.splice(panel.nodes.indexOf(before), 0, node);
+      return node;
+    };
+    return { help, panel };
+  }
+  type Marked = FakeElement & { lang?: string; dir?: string };
+
+  it("adds nothing until there is a chapter", () => {
+    const { help, panel } = mountForChapter("The Lantern");
+    help.setChapter(null);
+    expect(panel.children.map((el) => el.className)).toEqual([
+      "help-game",
+      "help-hint",
+      "help-title",
+      "help-list",
+      "help-kinetic",
+    ]);
+  });
+
+  it("names the chapter in its own line under the heading, as text, marked with its language", () => {
+    const { help, panel } = mountForChapter("The Lantern");
+    help.setChapter({ text: "<b>Chapter 2</b>: The quay", lang: "ar" });
+    const [heading, line, hint] = panel.children as Marked[];
+    expect(heading?.className).toBe("help-game");
+    expect(line?.tagName).toBe("P");
+    expect(line?.className).toBe("help-chapter");
+    expect(line?.textContent).toBe("<b>Chapter 2</b>: The quay");
+    expect(line?.innerHTML).toBe("");
+    expect([line?.lang, line?.dir]).toEqual(["ar", "rtl"]);
+    expect(line?.hidden).toBe(false);
+    expect(hint?.className).toBe("help-hint");
+  });
+
+  it("follows the reader: a new chapter replaces the text, none hides the line", () => {
+    const { help, panel } = mountForChapter();
+    help.setChapter({ text: "Chapter 1", lang: "en" });
+    help.setChapter({ text: "Kapitel 2", lang: "de" });
+    const lines = panel.children.filter(
+      (el) => el.className === "help-chapter",
+    );
+    expect(lines).toHaveLength(1);
+    const [line] = lines as Marked[];
+    expect(line?.textContent).toBe("Kapitel 2");
+    expect(line?.lang).toBe("de");
+    help.setChapter(null);
+    expect(line?.hidden).toBe(true);
+    help.setChapter({ text: "Chapter 3", lang: "en" });
+    expect(line?.hidden).toBe(false);
+    expect(line?.textContent).toBe("Chapter 3");
+  });
+
+  it("with no name, the line follows the release where the heading would be", () => {
+    const { help, panel } = mountForChapter();
+    help.setChapter({ text: "Chapter 1", lang: "en" });
+    expect(panel.children.map((el) => el.className).slice(0, 3)).toEqual([
+      "help-version",
+      "help-chapter",
+      "help-hint",
+    ]);
+  });
+});

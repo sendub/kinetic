@@ -71,7 +71,9 @@ const MS_PER_CHAR = 60;
  * North and South go on to the shared span `halt` (a red signal), East
  * is the continuing route; all meet at `station`. `later` follows `fork`:
  * After North for North, After South for South (its continuing route);
- * East passes it. Then `night` and `final`, the story's end.
+ * East passes it. Then `night` and `final`, the story's end. Three
+ * chapters (docs/plan.md Phase 61 item 3) start at `open`, `decide` and
+ * `night`.
  */
 export function resumeManifest() {
   const image = (id, file, text, extra = {}) => ({
@@ -164,6 +166,11 @@ export function resumeManifest() {
         continuingRoute: "s-later",
         continueAt: "night",
       },
+    ],
+    chapters: [
+      { id: "ch-dawn", label: "Chapter 1: Dawn", start: "open" },
+      { id: "ch-signal", label: "Chapter 2: The signal", start: "decide" },
+      { id: "ch-night", label: "Chapter 3: Night", start: "night" },
     ],
   };
 }
@@ -338,6 +345,22 @@ async function playedTo(game, seconds) {
       `the video did not play to ${seconds} s: ${JSON.stringify(at.video)}`,
     );
   }
+}
+
+/**
+ * The chapter the Esc screen names (its `.help-chapter` line), read with
+ * the screen opened by Escape and closed again; null when it names none.
+ */
+async function escChapter(game) {
+  await game.press("Escape");
+  await game.waitForItem((now) => now.screen === "esc", { timeout: 5000 });
+  const line = await game.page.evaluate(() => {
+    const el = document.querySelector("#help .help-chapter");
+    return el === null || el.hidden ? null : el.textContent;
+  });
+  await game.press("Escape");
+  await game.waitForItem((now) => now.screen === null, { timeout: 5000 });
+  return line;
 }
 
 /** Wheel notches back (one step each, render/wheel.ts) until the item `id` shows. */
@@ -533,6 +556,26 @@ export const RESUME_ROWS = [
       await pickTo(game, 1, "n-1");
       await spaceTo(game, "n-2");
       await spaceTo(game, "h-1");
+    },
+  },
+  {
+    name: "chapterLine",
+    state:
+      "inside a route in the second chapter, the Esc screen naming that chapter",
+    startAt: "decide",
+    async reach(game, ctx) {
+      await ctx.playAll();
+      await pickTo(game, 2, "s-1");
+      const line = await escChapter(game);
+      if (line !== "Chapter 2: The signal") {
+        throw new Error(`the Esc screen named ${JSON.stringify(line)} before`);
+      }
+    },
+    async verify(game) {
+      const line = await escChapter(game);
+      return line === "Chapter 2: The signal"
+        ? null
+        : `the Esc screen names ${JSON.stringify(line)}, not "Chapter 2: The signal"`;
     },
   },
   {

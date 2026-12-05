@@ -56,6 +56,12 @@
       "additionalProperties": { "$ref": "#/$defs/decision" },
       "description": "decision id -> the translation of its prompt and route labels; ids must resolve, which the validator enforces"
     },
+    "chapters": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/translation" },
+      "description": "chapter id -> the translation of its label; the id must name a chapter of the manifest and the text keep the label limit, which the validator enforces"
+    },
     "voice": {
       "type": "object",
       "additionalProperties": false,

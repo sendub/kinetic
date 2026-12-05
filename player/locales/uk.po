@@ -1037,6 +1037,16 @@ msgctxt "map.hidden.route"
 msgid "Unseen route"
 msgstr "Непереглянута гілка"
 
+#. Branch map, Spoilers off: stands for a chapter's label not reached.
+msgctxt "map.hidden.chapter"
+msgid "Chapter not reached"
+msgstr "Розділ не досягнуто"
+
+#. Branch map tooltip and accessible name, a chapter heading's status (after its label).
+msgctxt "map.chapter.status"
+msgid "chapter"
+msgstr "розділ"
+
 #. Branch map, beside a stretch of story: its length in screens.
 #. Placeholders: {count}.
 #. Plural form "one" (CLDR), chosen by {count}.

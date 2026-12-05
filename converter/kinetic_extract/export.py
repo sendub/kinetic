@@ -27,6 +27,12 @@ them, then the line the decision carries on. Each item is:
   and `{p}` is a line break. Nothing is escaped, so a line compares
   character for character with the shown text.
 
+Each chapter the player shows (docs/content-format.md, "Chapters") starts
+under a `## Chapter ID: label` heading where its start item comes on the
+main line (its label as written: chapter labels read no text tags); one
+starting where a choice's line carries on takes the place of the `Main
+line, after choice ID` heading.
+
 A choice is a `### Choice` heading with the prompt and a numbered list of
 the route labels, each with its route's result; a decision that follows
 an earlier one (docs/content-format.md, "Branches") adds the pick each
@@ -39,8 +45,8 @@ DECISION/SPAN: reached from routes ...` heading naming every route whose
 goes on to the span. Items on no line (kinetic routes lists them) close
 the export under their own heading.
 
-`--lang TAG` reads the texts, speaker names, prompts, labels and title
-from that language file (docs/content-format.md, "Translations"), each
+`--lang TAG` reads the texts, speaker names, prompts, labels, chapter
+labels and title from that language file (docs/content-format.md, "Translations"), each
 falling back on its own to the manifest's, marked `[base] ` where it
 does. `--out DIR` writes one file per route in place of stdout:
 `main.md`, the main line with each choice's labels linking to its
@@ -78,7 +84,9 @@ from kinetic_extract.report import (
 from kinetic_extract.routes import (
     CONTINUES,
     RETURNS,
+    ChapterMark,
     DecisionNode,
+    Element,
     Model,
     Route,
     SpanNode,
@@ -145,6 +153,10 @@ class Words:
         entry = routes.get(route_id) if isinstance(routes, dict) \
             and isinstance(route_id, str) else None
         return self._pick(self._translation(entry), base)
+
+    def chapter(self, chapter_id: str, base: str) -> str:
+        return self._pick(self._translation(
+            self._table("chapters").get(chapter_id)), base)
 
     def voice_file(self, item_id: str) -> str | None:
         """This language's own recording of the item, if it has one."""
@@ -427,15 +439,24 @@ class Writer:
                 f"<!-- end of shared span {name} ({span.span.result}): "
                 f"{self.leads(node, span)} -->"]
 
-    def line(self, elements: list[Stretch | DecisionNode], name: str,
+    def line(self, elements: list[Element], name: str,
              inline: bool) -> list[str]:
         """A line's blocks. With `inline`, each decision's routes follow
-        its choice and the line resumes under `NAME, after choice ID`;
-        without, the choice links to the routes' files."""
+        its choice and the line resumes under `NAME, after choice ID`
+        (or under the heading of a chapter starting there); without, the
+        choice links to the routes' files. A chapter starts under its
+        `## Chapter ID: label` heading."""
         out: list[str] = []
         for element in elements:
             if isinstance(element, Stretch):
                 out.extend(self.stretch(element))
+                continue
+            if isinstance(element, ChapterMark):
+                if inline and out and out[-1].startswith(f"## {name}, after "):
+                    out.pop()  # the chapter's heading says where it resumes
+                chapter = element.chapter
+                out.append(f"## Chapter {chapter.id}: "
+                           f"{self.words.chapter(chapter.id, chapter.label)}")
                 continue
             out.extend(self.choice(element, link_files=not inline))
             if inline:

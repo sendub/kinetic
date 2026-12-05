@@ -50,6 +50,15 @@
 // same capsule with its figure. Screenshots land in .tmp/branchmap-shots/:
 // fit-*.png, spoil-*.png, mark-*.png, simp-*.png, hint-*.png, lines-*.png,
 // views-*.png and look-*.png.
+//
+// Chapters (Phase 61 item 3), on a folder built at run time (three
+// chapters, one decision; invented text): a heading on the main line at
+// each start, in story order; a click on a reached one lands on its start
+// and closes the map, one not reached is inert and reads "Chapter not
+// reached" with Spoilers off and its label with them on; hover shows the
+// whole of a label the box cuts; a reached heading takes focus and Enter
+// continues from it; the Esc screen names the chapter the reader is in
+// (inside a route, the one holding its decision), and again after a reload.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -68,6 +77,7 @@ import {
   openSettings,
   pressB,
   pressDigit,
+  pressEnter,
   pressEscape,
   pressKey,
   pressNavKey,
@@ -270,6 +280,7 @@ export const parts = [
   memory,
   lineWidths,
   oneLook,
+  chapters,
 ];
 
 async function mainView({ check, open }) {
@@ -2280,4 +2291,271 @@ async function oneLook({ check, open }) {
       decision,
     },
   );
+}
+
+// ---- Chapters (Phase 61 item 3) -------------------------------------------
+
+const CHAPTER_TWO = "Chapter 2: The island beyond the grey water";
+
+/** A small story with three chapters and one decision (invented text). */
+function chapterStory() {
+  const line = (id, text) => ({ id, type: "text", text });
+  return {
+    schemaVersion: 1,
+    storyId: "kinetic-chapter-check",
+    title: "Chapter check",
+    width: 1280,
+    height: 720,
+    items: [
+      line("c1-a", "The ferry leaves the pier at first light."),
+      line("c1-b", "Gulls circle the mast."),
+      line("decide", "The boat slows by two landings."),
+      line("r1-a", "The market smells of bread and tar."),
+      line("r1-b", "You buy a paper bag of figs."),
+      line("r2-a", "The lighthouse stair winds up and up."),
+      line("c2-a", "The island is quiet in the afternoon."),
+      line("c2-b", "A path runs along the cliffs."),
+      line("c3-a", "The evening ferry waits at the jetty."),
+      line("c3-b", "The lights of home come into view."),
+    ],
+    branches: [
+      {
+        id: "stop",
+        after: "decide",
+        prompt: "Where to first?",
+        routes: [
+          { id: "market", label: "The market", start: "r1-a", end: "r1-b" },
+          {
+            id: "light",
+            label: "The lighthouse",
+            start: "r2-a",
+            end: "r2-a",
+            result: "continue",
+          },
+        ],
+        continuingRoute: "market",
+        continueAt: "c2-a",
+      },
+    ],
+    chapters: [
+      { id: "ch-pier", label: "Chapter 1: The pier", start: "c1-a" },
+      { id: "ch-island", label: CHAPTER_TWO, start: "c2-a" },
+      { id: "ch-home", label: "Chapter 3: Home again", start: "c3-a" },
+    ],
+  };
+}
+
+// The chapter headings as drawn: each group's key, look, focusability,
+// accessible name, box on screen and the label text beside it.
+const READ_CHAPTERS = () => {
+  const panel = document.getElementById("branchmap");
+  return Array.from(panel?.querySelectorAll(".map-detail [data-c]") ?? []).map(
+    (el) => {
+      const key = el.getAttribute("data-c");
+      const r = el.getBoundingClientRect();
+      const label = panel.querySelector(`.map-labels [data-chapter="${key}"]`);
+      return {
+        key,
+        reached: el.classList.contains("map-reached"),
+        inert: el.classList.contains("map-inert"),
+        tabindex: el.getAttribute("tabindex"),
+        aria: el.getAttribute("aria-label") ?? "",
+        box: { x: r.x, y: r.y, w: r.width, h: r.height },
+        text: label?.textContent ?? null,
+      };
+    },
+  );
+};
+const LINE_TEXT = () =>
+  document.getElementById("overlay-text")?.textContent ?? "";
+const ESC_CHAPTER = () => {
+  const el = document.querySelector("#help .help-chapter");
+  return el === null || el.hidden ? null : el.textContent;
+};
+
+async function chapters({ check, open }) {
+  const folder = join(demoDir, "..", "chapter-check");
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(folder, { recursive: true });
+  for (const file of ["index.html", "app.js"])
+    cpSync(join(demoDir, file), join(folder, file));
+  const story = chapterStory();
+  const json = JSON.stringify(story);
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  const textOf = (id) => story.items.find((it) => it.id === id).text;
+  const { page, cdp } = await open("chapters", {
+    closeHelp: true,
+    manualChoices: true,
+    folder,
+  });
+  await page.setViewport({ width: 1600, height: 900 });
+  const onLine = (id) =>
+    page
+      .waitForFunction(
+        (text) => document.getElementById("overlay-text")?.textContent === text,
+        { timeout: 3000 },
+        textOf(id),
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+  const spaceToLine = async (id) => {
+    for (let n = 0; n < 12; n += 1) {
+      if ((await page.evaluate(LINE_TEXT)) === textOf(id)) return true;
+      await pressSpace(cdp);
+      await sleep(120);
+    }
+    return onLine(id);
+  };
+  const escChapter = async () => {
+    await pressEscape(cdp);
+    await page.waitForFunction(HELP_OPEN, { timeout: 3000 });
+    const line = await page.evaluate(ESC_CHAPTER);
+    await pressEscape(cdp);
+    await page.waitForFunction(HELP_CLOSED, { timeout: 3000 });
+    return line;
+  };
+
+  // Chapter 1, then into the market route: the Esc screen names chapter 1
+  // there too (the chapter holding the route's decision).
+  const atStart = await escChapter();
+  await spaceToLine("decide");
+  await pressSpace(cdp);
+  await page.waitForFunction(CHOICE_OPEN, { timeout: 3000 });
+  await pressDigit(cdp, "1");
+  await onLine("r1-a");
+  const inRoute = await escChapter();
+  await spaceToLine("c2-b");
+  const inTwo = await escChapter();
+  check(
+    "the Esc screen names the chapter the reader is in: chapter 1 at its start and inside its decision's route, chapter 2 on its second line",
+    atStart === "Chapter 1: The pier" &&
+      inRoute === "Chapter 1: The pier" &&
+      inTwo === CHAPTER_TWO,
+    { atStart, inRoute, inTwo },
+  );
+
+  // The map: a heading on the main line at each start, in story order.
+  await openMap(page, cdp);
+  await showMapView(page, cdp, "full");
+  const drawn = await page.evaluate(READ_CHAPTERS);
+  const start = await page.evaluate(() => {
+    const d = document.querySelector("#branchmap .map-detail .map-dot");
+    return d === null ? null : d.getBoundingClientRect().y;
+  });
+  const mid = (h) => h.box.y + h.box.h / 2;
+  check(
+    "the map draws a heading for each chapter on the main line, left to right in story order",
+    drawn.length === 3 &&
+      drawn.every((h) => Math.abs(mid(h) - mid(drawn[0])) < 0.5) &&
+      drawn[0].box.x < drawn[1].box.x &&
+      drawn[1].box.x < drawn[2].box.x &&
+      start !== null,
+    { drawn },
+  );
+  const [one, two, three] = drawn;
+  check(
+    "reached chapters are buttons with their labels (a long one cut with an ellipsis); the one not reached is inert and reads 'Chapter not reached' with Spoilers off",
+    one?.reached &&
+      one.tabindex === "0" &&
+      one.text === "Chapter 1: The pier" &&
+      two?.reached &&
+      two.text?.endsWith("…") &&
+      CHAPTER_TWO.startsWith(two.text.slice(0, -1)) &&
+      three?.inert &&
+      three.tabindex === null &&
+      three.text === "Chapter not reached" &&
+      !three.aria.includes("Home again"),
+    { one, two, three },
+  );
+  // Hover: the whole label in the tooltip.
+  await mouse(cdp, "mouseMoved", centre(two.box).x, centre(two.box).y, 0);
+  await sleep(100);
+  const tip = await page.evaluate(
+    () => document.querySelector(".map-tip")?.textContent ?? "",
+  );
+  check(
+    "hovering a heading shows the whole label",
+    tip.startsWith(CHAPTER_TWO),
+    { tip },
+  );
+  // A click on the chapter not reached does nothing.
+  await click(cdp, centre(three.box).x, centre(three.box).y);
+  await sleep(150);
+  const stillOpen = await page.evaluate(MAP_OPEN);
+  const stillLine = await page.evaluate(LINE_TEXT);
+  // Spoilers on: its label, still inert.
+  await pressS(cdp);
+  await sleep(120);
+  const spoiled = (await page.evaluate(READ_CHAPTERS))[2];
+  await pressS(cdp);
+  await sleep(120);
+  check(
+    "a click on a chapter not reached leaves the map open on the same line; with Spoilers on it shows its label and stays inert",
+    stillOpen &&
+      stillLine === textOf("c2-b") &&
+      spoiled?.text === "Chapter 3: Home again" &&
+      spoiled.inert &&
+      spoiled.tabindex === null,
+    { stillOpen, stillLine, spoiled },
+  );
+  // A click on chapter 1 lands on its start and closes the map.
+  const first = (await page.evaluate(READ_CHAPTERS))[0];
+  await click(cdp, centre(first.box).x, centre(first.box).y);
+  await sleep(200);
+  const closed = await page.evaluate(MAP_CLOSED);
+  const landed = await onLine("c1-a");
+  const afterJump = await escChapter();
+  check(
+    "a click on a reached chapter closes the map and continues from its start, and the Esc screen names it",
+    closed && landed && afterJump === "Chapter 1: The pier",
+    { closed, line: await page.evaluate(LINE_TEXT), afterJump },
+  );
+  // Keyboard, as for the map's nodes (Tab is the story's skip key, so a
+  // node is focused as assistive tech focuses it): a reached heading takes
+  // focus, shows its tooltip, and Enter continues from its start.
+  await openMap(page, cdp);
+  const focused = await page.evaluate(() => {
+    const el = document.querySelector('#branchmap [data-c="1"]');
+    el?.focus();
+    return document.activeElement?.getAttribute("data-c") ?? null;
+  });
+  await sleep(80);
+  const focusTip = await page.evaluate(
+    () => document.querySelector(".map-tip")?.textContent ?? "",
+  );
+  await pressEnter(cdp);
+  await sleep(200);
+  const keyLanded = await onLine("c2-a");
+  check(
+    "a reached chapter's heading takes keyboard focus with its tooltip, and Enter continues from its start",
+    focused === "1" &&
+      focusTip.startsWith(CHAPTER_TWO) &&
+      keyLanded &&
+      (await page.evaluate(MAP_CLOSED)),
+    { focused, focusTip, line: await page.evaluate(LINE_TEXT) },
+  );
+  // A reload: the Esc screen still names chapter 2.
+  await page.reload();
+  await page.waitForFunction(
+    (text) => document.getElementById("overlay-text")?.textContent === text,
+    { timeout: 10000 },
+    textOf("c2-a"),
+  );
+  if (await helpOpen(page)) {
+    await pressEscape(cdp);
+    await page.waitForFunction(HELP_CLOSED, { timeout: 3000 });
+  }
+  const reloaded = await escChapter();
+  check(
+    "after a reload the Esc screen names the same chapter",
+    reloaded === CHAPTER_TWO,
+    { reloaded },
+  );
+  rmSync(folder, { recursive: true, force: true });
 }

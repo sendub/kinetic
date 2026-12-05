@@ -3,7 +3,7 @@
 // language's text; a language file, `lang/<tag>.js`, translates some or
 // all of it. `createGameWords` answers, for each string the player draws
 // (an item's text, a speaker's name, a decision's prompt, a route's label,
-// the game's name and release), the text to draw and the language it is
+// a chapter's label, the game's name and release), the text to draw and the language it is
 // in: the language file's when it has that string, else the base's, so a
 // missing line shows the original marked with the base's tag. Pure: the
 // DOM half below only loads a file.
@@ -36,6 +36,8 @@ export interface GameWords {
   prompt(decisionId: string, base: string): ShownText;
   /** A route's label (`base`, the manifest's, when untranslated). */
   label(decisionId: string, routeId: string, base: string): ShownText;
+  /** A chapter's label (`base`, the manifest's, when untranslated). */
+  chapter(chapterId: string, base: string): ShownText;
   /** The game's name: null when the manifest names none. */
   title(): ShownText | null;
   /** The game's release: null when the manifest gives none. */
@@ -119,6 +121,9 @@ export function createGameWords(
     label(decisionId, routeId, fallback) {
       const routes = own(own(file?.decisions, decisionId), "routes");
       return pick(own(routes, routeId), fallback);
+    },
+    chapter(chapterId, fallback) {
+      return pick(own(file?.chapters, chapterId), fallback);
     },
     title() {
       const name = plain(manifest.title);

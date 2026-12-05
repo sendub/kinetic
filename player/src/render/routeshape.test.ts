@@ -3,11 +3,12 @@
 // as well (converter/tests/test_routes.py; docs/plan.md Phase 57 item 6):
 // both lay the tree out from the same resolved decisions, so the map and
 // the text outline agents read draw the same decisions, routes, stretches,
-// end marks, joins and shared span boxes.
+// end marks, joins, shared span boxes and chapter headings.
 
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { Branch, Item } from "../machine/types";
+import type { Branch, Chapter, Item } from "../machine/types";
+import { resolveChapters } from "./chapters";
 import { layOutStrip } from "./mapmodel";
 
 interface Counts {
@@ -18,6 +19,7 @@ interface Counts {
   endings: number;
   joins: number;
   spans: number;
+  chapters: number;
 }
 
 interface ShapeCase {
@@ -25,6 +27,7 @@ interface ShapeCase {
   folder?: string;
   items?: string[];
   branches?: Branch[];
+  chapters?: Chapter[];
   expect: Counts;
 }
 
@@ -36,16 +39,22 @@ const SHAPES: { cases: ShapeCase[] } = JSON.parse(
 function manifestOf(shape: ShapeCase): {
   items: Item[];
   branches: Branch[];
+  chapters: Chapter[];
 } {
   if (shape.folder !== undefined) {
     const manifest = JSON.parse(
       readFileSync(new URL(`${shape.folder}/manifest.json`, REPO), "utf8"),
     );
-    return { items: manifest.items, branches: manifest.branches ?? [] };
+    return {
+      items: manifest.items,
+      branches: manifest.branches ?? [],
+      chapters: manifest.chapters ?? [],
+    };
   }
   return {
     items: (shape.items ?? []).map((id) => ({ id, type: "text", text: id })),
     branches: shape.branches ?? [],
+    chapters: shape.chapters ?? [],
   };
 }
 
@@ -59,8 +68,9 @@ function built(shape: ShapeCase): boolean {
 describe("the branch map's counts on fixtures/route-shapes.json", () => {
   for (const shape of SHAPES.cases) {
     it.skipIf(!built(shape))(shape.name, () => {
-      const { items, branches } = manifestOf(shape);
-      const strip = layOutStrip(items, branches);
+      const manifest = manifestOf(shape);
+      const { items, branches } = manifest;
+      const strip = layOutStrip(items, branches, [], resolveChapters(manifest));
       const counts: Counts = {
         resolved: strip.decisionCount,
         decisions: strip.nodes.length,
@@ -69,6 +79,7 @@ describe("the branch map's counts on fixtures/route-shapes.json", () => {
         endings: strip.ends.length,
         joins: strip.joins.length,
         spans: strip.spans.length,
+        chapters: strip.chapters.length,
       };
       expect(counts).toEqual(shape.expect);
     });

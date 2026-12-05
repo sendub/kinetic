@@ -69,6 +69,12 @@
       "description": "optional table of branch decisions over the item array; a decision fires on the forward settle of its `after` item and offers 2..N contiguous route spans; see docs/content-format.md § Branches",
       "items": { "$ref": "#/$defs/branch" }
     },
+    "chapters": {
+      "type": "array",
+      "minItems": 0,
+      "description": "optional chapters of the story (docs/content-format.md, Chapters): each names the item it starts at, and runs to the next one's start. Ids are unique and distinct from every item and decision id, labels shorter than 120 characters, each start an item on the main line (in no decision's region) after the start before it, which the validator enforces. The branch map draws a heading at each start and the Esc screen names the current chapter; an older player ignores it",
+      "items": { "$ref": "#/$defs/chapter" }
+    },
     "audio": {
       "type": "object",
       "required": ["tracks"],
@@ -399,6 +405,27 @@
         "then": {
           "$ref": "#/$defs/id",
           "description": "id of a shared span read after this route's end (docs/content-format.md, Branches): a span of this route's decision or of one enclosing it, the innermost when two have the id; the span's result then acts in place of this route's. On the continuing route it names a span of its own decision whose result is \"continue\", which the validator enforces. A player older than 1.15.0 ignores it and acts on this route's result"
+        }
+      }
+    },
+    "chapter": {
+      "type": "object",
+      "required": ["id", "label", "start"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "chapter id; unique across chapters and distinct from every item and decision id, which the validator enforces; a language file's chapters table translates the label by it"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "the chapter's name as the branch map and the Esc screen show it; plain text, never HTML, text tags shown as written; the validator caps its length"
+        },
+        "start": {
+          "$ref": "#/$defs/id",
+          "description": "the item the chapter starts at: an item on the main line, outside every decision's region (so outside every route and shared span), after the previous chapter's start, which the validator enforces"
         }
       }
     },

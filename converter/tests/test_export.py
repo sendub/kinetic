@@ -456,3 +456,40 @@ def test_exit_2_for_bad_arguments() -> None:
     with pytest.raises(SystemExit) as stop:
         kinetic_cli.main(["export"])
     assert stop.value.code == 2
+
+
+def test_a_heading_per_chapter(tmp_path: Path,
+                               capsys: pytest.CaptureFixture[str]) -> None:
+    """A chapter starts under its heading on the main line; one starting
+    where a choice's line carries on takes the resuming heading's place;
+    --lang reads its label from the language file."""
+    folder = nested_folder(tmp_path)
+    manifest = json.loads((folder / "manifest.json").read_text())
+    manifest["chapters"] = [
+        {"id": "ch-one", "label": "The {i}Start{/i}", "start": "s0"},
+        {"id": "ch-two", "label": "After the Way", "start": "t0"},
+        {"id": "ch-lost", "label": "Lost", "start": "p0"},  # in a route
+    ]
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    german = json.loads((folder / "lang" / "de.json").read_text())
+    german["chapters"] = {"ch-two": {"text": "Nach dem Weg"}}
+    (folder / "lang" / "de.json").write_text(json.dumps(german))
+    _code, out, _err = run_cli(["export", str(folder)], capsys)
+    headings = [line for line in out.splitlines()
+                if line.startswith("## ")]
+    assert headings[:2] == ["## Main line", "## Chapter ch-one: The {i}Start{/i}"]
+    assert "## Main line, after choice outer" not in headings
+    at = headings.index("## Chapter ch-two: After the Way")
+    assert headings[at - 1] == "## Route outer/r3: Give up"
+    assert out.index("## Chapter ch-two: After the Way") < out.index(
+        '<a id="t0"></a>')
+    assert "Lost" not in out
+    _code, out, _err = run_cli(["export", str(folder), "--lang", "de"],
+                               capsys)
+    assert "## Chapter ch-two: Nach dem Weg" in out
+    assert "## Chapter ch-one: [base] The {i}Start{/i}" in out
+    # One file per route: main.md has the headings.
+    code, _out, _err = run_cli(
+        ["export", str(folder), "--out", str(tmp_path / "out")], capsys)
+    main = (tmp_path / "out" / "main.md").read_text()
+    assert code == 0 and "## Chapter ch-two: After the Way" in main

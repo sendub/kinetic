@@ -242,6 +242,8 @@ The map shows:
   ending); the box fills in as a pill does once you have played through
   it;
 - the stretches between them as lines with their screen counts;
+- in a game with chapters, a heading on the story line where each
+  chapter starts, with the chapter's name (a long one cut short);
 - your bookmarks on those lines (a stretch holding some grows to fit
   them side by side);
 - a gold "you are here" marker;
@@ -252,7 +254,11 @@ reached to go to its choice screen, one of its routes to play that
 route from its start (a pick, as on the choice screen), or one of its
 shared scene boxes to play that scene from its start, as one of the
 routes going on to it (the one you picked last, if any); unreached ones
-do nothing.
+do nothing. Click a chapter heading whose start you have seen to carry
+on reading from there, as a click on a bookmark at that screen would
+(you keep everything you have seen and played); a chapter you have not
+reached is faded and does nothing. A focused node or heading also
+answers Enter.
 
 ### Full size and Fit
 
@@ -283,7 +289,8 @@ middle of the window there, and Fit fits again.
 **Spoilers** (the header button, or **S**) is off by default: until you
 reach a decision, its question and its routes' labels read "Decision not
 reached" and "Unseen route" (a decision you have reached shows all its
-routes, played or not). Turn it on to see everything. The setting is
+routes, played or not), and a chapter you have not reached reads
+"Chapter not reached". Turn it on to see everything. The setting is
 kept like the Esc screen's settings and travels with exported progress.
 
 ### Sound under the map
@@ -303,7 +310,10 @@ closes it even with a setting's button focused). Click a setting to
 change it.
 
 The screen is headed by the game's name when the manifest has a `title`,
-followed, smaller, by the game's `version` when it has one. Kinetic's
+followed, smaller, by the game's `version` when it has one. In a game
+with chapters, the line under it names the chapter you are in (inside a
+route, the chapter its decision is in); before the first chapter there
+is none. Kinetic's
 own version sits small in the bottom-right corner. In a game with
 several languages the title bar also has the Language control
 (Languages, below).

@@ -36,7 +36,9 @@ def shape_manifest(case: dict) -> dict:
     return {"schemaVersion": 1, "title": case["name"],
             "items": [{"id": i, "type": "text", "text": i}
                       for i in case["items"]],
-            "branches": case["branches"]}
+            "branches": case["branches"],
+            **({"chapters": case["chapters"]} if "chapters" in case
+               else {})}
 
 
 def write_folder(tmp_path: Path, manifest: dict) -> Path:
@@ -420,3 +422,61 @@ def test_no_items_and_no_branches(tmp_path: Path,
     code, out, _err = run_cli(["routes", str(folder)], capsys)
     assert code == 0
     assert "(no title): 0 items, 0 decisions, 0 routes, 0 endings" in out
+
+
+CHAPTERS = next(c for c in SHAPES if c["name"] == "chapters")
+
+
+def test_outline_json_and_dot_of_chapters(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Each chapter is a heading on the main line where it starts, the
+    stretch it falls in split there, as the branch map draws it."""
+    manifest = shape_manifest(CHAPTERS)
+    manifest["chapters"].append(  # in a route: the player shows none
+        {"id": "c5", "label": "Lost", "start": "r2"})
+    folder = write_folder(tmp_path, manifest)
+    code, out, err = run_cli(["routes", str(folder)], capsys)
+    assert code == 0 and err == ""
+    body = out.split("\n", 1)[1]
+    assert body == """\
+chapters: 9 items, 1 decision, 2 routes, 2 endings, 4 chapters
+
+main line: 7 items
+  chapter c1 "First" from a0
+  items a0..a1 (2 items)
+  chapter c2 "Second" from a2
+  items a2..d0 (2 items)
+  decision pick after d0, carries on at j0: "Which?"
+    1. route r1 "One": continuing, 1 item, r1; joins at j0
+      items r1 (1 item)
+    2. route r2 "Two": ending, 1 item, r2; an ending (the choice is offered again)
+      items r2 (1 item)
+  chapter c3 "Third" from j0
+  items j0..j1 (2 items)
+  chapter c4 "Fourth" from j2
+  items j2 (1 item)
+  the story ends at j2
+
+every item is reached from the opening
+"""
+    code, out, _err = run_cli(["routes", str(folder), "--json"], capsys)
+    data = json.loads(out)
+    assert data["counts"]["chapters"] == 4
+    assert data["mainLine"]["line"][0] == {
+        "kind": "chapter", "id": "c1", "label": "First", "start": "a0"}
+    assert [c["id"] for c in data["chapters"]] == ["c1", "c2", "c3", "c4"]
+    assert all(c["drawn"] for c in data["chapters"])
+    code, out, _err = run_cli(["routes", str(folder), "--dot"], capsys)
+    lines = out.splitlines()
+    for line in [
+        'c0 [shape=cds, label="chapter c1\\nFirst"];',
+        'c0 -> s0;',
+        's0 -> c1;',
+        'c1 -> s2;',
+        'd0 -> s4 [label="1. One"];',
+        's4 -> c2;',
+        'c2 -> s6;',
+        's6 -> c3;',
+        'c3 -> s8;',
+    ]:
+        assert f"  {line}" in lines, (line, lines)

@@ -728,6 +728,7 @@
           [top] minmax(var(--g-outv), 1fr)
           [sheet-top] var(--g-padv)
           [title] auto
+          [chapter] auto
           [hint] auto
           [gap1] clamp(14px, 2.4vh, 30px)
           [keyshead] var(--k-head-h)
@@ -789,6 +790,18 @@
       .help-game .help-version {
         display: inline-block;
         max-width: 100%;
+      }
+      /* The chapter the reader is in (docs/plan.md Phase 61 item 3), its
+         label as the manifest gives it: a line of its own under the
+         heading, as quiet as the release; absent in a game with no
+         chapters or before the first. */
+      .help-chapter {
+        margin: clamp(4px, 0.8vh, 8px) 0 0;
+        color: var(--k-t2);
+        font-size: var(--k-t-body);
+        font-weight: var(--k-w-2);
+        line-height: 1.3;
+        overflow-wrap: anywhere;
       }
       /* Kinetic's own release: small and dim in the screen's bottom-right
          corner, on the ground under the sheet (placement below), so it
@@ -1337,6 +1350,10 @@
         grid-row: title;
         align-self: center;
       }
+      #help > .help-chapter {
+        grid-column: main-start / main-end;
+        grid-row: chapter;
+      }
       /* Kinetic's release in the bottom-right corner of the screen, in the
          ground's last row, whose least height (--g-stamp-row) holds it, so
          it stays below the sheet at every size; in a window too short for
@@ -1409,6 +1426,7 @@
             [top] minmax(var(--g-outv), 1fr)
             [sheet-top] var(--g-padv)
             [title] auto
+            [chapter] auto
             [gap1] clamp(16px, 2.8vh, 32px)
             [keyshead] var(--k-head-h)
             [keys] auto
@@ -1422,6 +1440,9 @@
         #help > .help-hint {
           grid-column: main-start / main-end;
           margin: 0;
+        }
+        #help > .help-chapter {
+          grid-column: side-start / main-start;
         }
         #help > .help-title {
           grid-column: side-start / side-end;
@@ -2512,6 +2533,29 @@
          pill's looks, as a box with rounded corners, not a capsule. */
       .map-span rect {
         rx: 5px;
+      }
+      /* A chapter's heading (docs/plan.md Phase 61 item 3; render/
+         branchmap.ts `CHAPTER_RX`): a plate on the main line, its label
+         inside (`.map-chapter-c`); ringed in ink once its start is seen,
+         when a click continues from there. */
+      .map-chapter rect {
+        rx: 4px;
+      }
+      .map-chapter.map-reached rect,
+      .map-box.map-chapter.map-reached {
+        stroke: rgb(var(--k-ink));
+        stroke-width: calc(2.5px * var(--line-px, 1));
+      }
+      .map-svg .map-chapter-c {
+        fill: rgb(var(--k-ink));
+        font-family: var(--k-script) var(--k-font);
+        font-size: 12px;
+        font-weight: var(--k-w-2);
+        text-anchor: middle;
+        pointer-events: none;
+      }
+      .map-svg .map-chapter-c.map-inert {
+        fill: rgba(var(--k-ink), 0.6);
       }
       .map-node.map-reached {
         cursor: pointer;

@@ -154,14 +154,16 @@ my-novel/
   characters' voices for spoken lines (Voices).
 - `characters` (optional): the colours each speaker's name and lines are
   drawn in (Characters).
+- `chapters` (optional): named stretches of the main line, headings on
+  the branch map and a line on the Esc screen (Chapters).
 
 ### Schema version
 
 A new optional field, at the top level or on an item, never changes
 `schemaVersion`: a folder without it means what it meant before. That
 is how `audio`, video `segments`, the game's `version`, `$schema`,
-`voices`, `narrator`, `language`, `languages`, `characters` and an
-item's `transition` arrived after Kinetic 1.0.0 with `schemaVersion`
+`voices`, `narrator`, `language`, `languages`, `characters`,
+`chapters` and an item's `transition` arrived after Kinetic 1.0.0 with `schemaVersion`
 still 1. Text tags (Text tags) needed no field at all: an older player
 shows them as written.
 `schemaVersion` changes only when a folder that was valid stops being
@@ -955,6 +957,59 @@ docs/plan.md Phase 13):
   put a `text`-only item or a title image at a route span's start or
   end.
 
+## Chapters
+
+`chapters` (optional) names stretches of the main line, the story every
+reader passes through, so a reader can find their way about a long
+game (docs/plan.md Phase 61 item 3):
+
+```jsonc
+{
+  "chapters": [
+    { "id": "ch-1", "label": "Chapter 1: The pier", "start": "pier-001" },
+    { "id": "ch-2", "label": "Chapter 2: The island", "start": "island-001" }
+  ]
+}
+```
+
+- `id`: unique among the chapters and distinct from every item id and
+  decision id. A language file keys its translation of the label by it.
+- `label`: the chapter's name as readers see it, plain text with a
+  non-space character, shorter than 120 characters. It is shown as
+  written: markup and text tags show literally. Name the chapter in it
+  ("Chapter 2: The island"); the player adds no number or prefix.
+- `start`: the id of the chapter's first item, on the main line: in no
+  decision's region (after the decision's `after` item and before its
+  `continueAt`, or for a pure choice up to its last route or shared span
+  end), so in no route span and no shared span.
+- Chapters come in story order: each `start` is later in `items` than
+  the one before. A chapter runs from its start to the next chapter's
+  start, or to the story's end. Items before the first chapter's start
+  belong to none.
+
+The player:
+
+- Branch map: draws a heading, a plate with the label in it, on the
+  main line where each chapter starts, between the stretch before it
+  and the one it opens. A label too long for the plate is cut with "…";
+  hovering or focusing the heading shows the whole label. A click (or
+  Enter on the focused heading) on a chapter whose start item the reader
+  has seen continues from there, as a click on a bookmark at that item
+  would: the place moves, the seen set, routes played and picks stay
+  the reader's. A chapter not reached is faded and does nothing; with
+  Spoilers off its label reads "Chapter not reached".
+- Esc screen: names the chapter the reader is in under the game's title
+  and version: the last chapter whose start is at or before the item on
+  screen; inside a route, the chapter holding the route's decision.
+  Before the first chapter, or in a game without chapters, nothing is
+  shown.
+- A label is translated by a language file's `chapters` table
+  (Translations).
+
+An older player ignores `chapters`. `kinetic report` gives each
+chapter's reading time, `kinetic routes` shows the chapters in its
+outline, DOT and JSON, and `kinetic export` writes a heading for each.
+
 ## Characters
 
 `characters` (optional) is an object from speaker name to the colours
@@ -1549,6 +1604,9 @@ A language file:
       }
     }
   },
+  "chapters": {
+    "ch-1": { "text": "Kapitel 1: Der Kai", "from": "4c5d6e7f" }
+  },
   "voice": {
     "tracks": {
       "rec-01": { "file": "lang/de/lines/rec-01.webm", "durationSeconds": 2.1 }
@@ -1580,6 +1638,9 @@ A language file:
   `label`. A route id is unique only within its decision, hence the
   nesting. The branch limits hold in every language: a prompt is
   shorter than 200 characters and a label shorter than 120.
+- `chapters` (optional): a chapter id to the translation of its
+  `label` (Chapters), shorter than 120 characters as there. The player
+  shows a chapter label as written, so its text tags are not read.
 - `voice` (optional): this language's own recorded voice lines.
   `tracks` maps a track id to a track, exactly as the manifest's
   `audio.tracks` does (Tracks): a media path, its `durationSeconds` and
@@ -1621,7 +1682,8 @@ A translation is an object with:
 Rules of meaning:
 
 - What is translatable: item `text`, speaker names, decision prompts,
-  route labels, and the manifest's `title` and `version`. Nothing else
+  route labels, chapter labels, and the manifest's `title` and
+  `version`. Nothing else
   is: `thought`, media, timing, audio, branches and every id stay the
   manifest's, the same in every language, apart from voice lines, which
   a language may record for itself (`voice`; Spoken lines per language).
@@ -1629,8 +1691,8 @@ Rules of meaning:
   screens or merges items, so saves, bookmarks, the seen set and
   progress, all kept by id, hold in every language.
 - At play time each string falls back to the base on its own: an item,
-  speaker, prompt, label, title or version the chosen language file
-  lacks shows the manifest's text. A stale translation still shows.
+  speaker, prompt, label, chapter, title or version the chosen language
+  file lacks shows the manifest's text. A stale translation still shows.
 - Pictures are the same in every language, and a language file can
   neither name nor ship a font.
 - The player opens a game in the reader's own pick, saved with their
@@ -1870,14 +1932,17 @@ The validator checks the schema plus these invariants:
 21. Each language file validates against `docs/lang.schema.json`: a
     `language` tag, translations with a non-blank `text` and an
     optional 8-hex-digit `from`, non-blank speaker names, a `title` of
-    at most 200 characters and a `version` of at most 40, and no other
-    keys. Its `language` equals its file name.
+    at most 200 characters and a `version` of at most 40, a `chapters`
+    table of translations, and no other keys. Its `language` equals its
+    file name.
 22. A language file names only what the manifest has: each `items` key
     is the id of an item whose base `text` is not blank; each
     `speakers` key is the `speaker` of an item with text; each
     `decisions` key is a decision id, and each of its `routes` keys a
-    route of that decision. A translated prompt is shorter than 200
-    characters and a translated label shorter than 120, as in 13.
+    route of that decision; each `chapters` key is the id of a chapter
+    in `chapters`. A translated prompt is shorter than 200 characters, a
+    translated route label shorter than 120, as in 13, and a translated
+    chapter label shorter than 120, as in 32.
 23. `characters` (Characters): each key is a non-empty string; each
     entry is an object with an optional `nameColor` and `textColor`,
     each `#` and six hex digits in either case, and no other keys. The
@@ -1931,6 +1996,18 @@ The validator checks the schema plus these invariants:
     reports `holdLastFrame: not allowed with segments`, `lastFrame:
     required when holdLastFrame is true` and `lastFrame: only with
     holdLastFrame true`.
+32. `chapters` (Chapters) are sound: each `id` appears once among the
+    chapters and is no item's or decision's id; each `label` is shorter
+    than 120 characters; each `start` names an existing item on the
+    main line, in no decision's region (a decision that does not
+    resolve counts as none); and each `start` comes after the previous
+    chapter's in array order. The schema keeps `chapters` an array of
+    objects with an id `id`, a `label` holding a non-space character,
+    an id `start` and no other keys. A start off the main line reads
+    `must lie on the main line, in no decision's region: it is in route
+    '<route>' of decision '<id>'` (or `in shared span '<span>' of
+    decision '<id>'`, or `inside decision '<id>' in none of its
+    routes`).
 
 The validator also warns about three things that are not problems: an
 Ogg track file (Audio says why), a looping track in a format that is

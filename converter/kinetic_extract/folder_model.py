@@ -691,3 +691,119 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
             break  # a backward join: the moves would repeat from here
         seen.add(state)
     return shown
+
+
+# ---------------------------------------------------------------------------
+# Chapters (docs/content-format.md, "Chapters"; docs/plan.md Phase 61
+# item 3)
+# ---------------------------------------------------------------------------
+
+CHAPTER_LABEL_MAX = 120
+
+
+class Chapter(NamedTuple):
+    """A manifest chapter the player shows: `start` its item's index,
+    `index` its entry's place in `chapters`."""
+
+    id: str
+    label: str
+    start: int
+    index: int
+
+
+class RegionHolder(NamedTuple):
+    """Where an item off the main line lies: the outermost decision whose
+    region holds it, and the route or shared span of that decision holding
+    it (`kind` "route", "span" or "region" for neither, `id` the route's
+    or span's id, None for "region")."""
+
+    decision: Decision
+    kind: str
+    id: Any
+
+
+def region_last(decision: Decision) -> int:
+    """The last item of a decision's region: the item before its
+    `continueAt`, or for a pure choice its last route or shared span end
+    (machine.ts `regionEnd`)."""
+    return decision.continue_at - 1 if decision.continue_at >= 0 \
+        else decision.menu_end
+
+
+def off_main_line(decisions: list[Decision], branches: list[Any],
+                  index: int) -> RegionHolder | None:
+    """None when item `index` lies on the main line, in no decision's
+    region (after its `after` item, up to `region_last`), so every reader
+    passes it; else where it lies, by the outermost such decision. A
+    nested decision's region lies inside its enclosing route, so only
+    the outermost ones are tested."""
+    for decision in decisions:
+        if decision.parent >= 0 \
+                or not decision.after < index <= region_last(decision):
+            continue
+        branch = branches[decision.branch] \
+            if 0 <= decision.branch < len(branches) else {}
+        routes = branch.get("routes") if isinstance(branch, dict) else None
+        for ri, (start, end, _result) in enumerate(decision.routes):
+            if start <= index <= end:
+                route = routes[ri] if isinstance(routes, list) \
+                    and ri < len(routes) else {}
+                return RegionHolder(decision, "route",
+                                    route.get("id")
+                                    if isinstance(route, dict) else None)
+        for span in decision.shared:
+            if span.start <= index <= span.end:
+                return RegionHolder(decision, "span", span.id)
+        return RegionHolder(decision, "region", None)
+    return None
+
+
+def resolve_chapters(manifest: Any) -> list[Chapter]:
+    """The manifest's chapters as the player shows them
+    (player/src/render/chapters.ts `resolveChapters`): each entry with an
+    id not used by an earlier one, a label holding a non-space character
+    and a `start` naming an item on the main line (`off_main_line`) after
+    the start of the last chapter kept. Any other entry is skipped, so a
+    malformed manifest still reads."""
+    if not isinstance(manifest, dict):
+        return []
+    chapters = manifest.get("chapters")
+    items = manifest.get("items")
+    if not isinstance(chapters, list) or not isinstance(items, list):
+        return []
+    branches = manifest.get("branches")
+    branches = branches if isinstance(branches, list) else []
+    decisions = resolve_decisions(items, branches)
+    by_id: dict[str, int] = {}
+    for i, item in enumerate(items):
+        if isinstance(item, dict) and isinstance(item.get("id"), str):
+            by_id.setdefault(item["id"], i)
+    kept: list[Chapter] = []
+    ids: set[str] = set()
+    for at, entry in enumerate(chapters):
+        if not isinstance(entry, dict):
+            continue
+        chapter_id, label = entry.get("id"), entry.get("label")
+        start = by_id.get(entry.get("start"), -1) \
+            if isinstance(entry.get("start"), str) else -1
+        if not isinstance(chapter_id, str) or chapter_id in ids \
+                or not isinstance(label, str) or not label.strip() \
+                or start < 0 or (kept and start <= kept[-1].start) \
+                or off_main_line(decisions, branches, start) is not None:
+            continue
+        ids.add(chapter_id)
+        kept.append(Chapter(chapter_id, label, start, at))
+    return kept
+
+
+def chapter_at(chapters: list[Chapter], index: int) -> Chapter | None:
+    """The chapter holding item `index`: the last whose start is at or
+    before it in array order, None before the first. A chapter's start
+    lies on the main line, so inside a route this is the chapter holding
+    the route's decision."""
+    found = None
+    for chapter in chapters:
+        if chapter.start > index:
+            break
+        found = chapter
+    return found

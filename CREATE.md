@@ -1724,6 +1724,32 @@ with the text band is below 4.5:1, which is hard to read over a bright
 picture. An older player draws every speaker alike.
 docs/content-format.md, "Characters", has the rules.
 
+### Chapters
+
+The optional top-level `chapters` names stretches of the main line, the
+story every reader passes through, in story order:
+
+```json
+"chapters": [
+  { "id": "ch-1", "label": "Chapter 1: The pier", "start": "pier-001" },
+  { "id": "ch-2", "label": "Chapter 2: The island", "start": "island-001" }
+]
+```
+
+Each `start` is the id of the chapter's first item, which must lie on
+the main line: in no decision's region, so in no route and no shared
+span (start a chapter at a decision's `continueAt`, not inside its
+routes). Each start comes later in `items` than the one before, and a
+chapter runs to the next one's start. The `id` is unique and no item's
+or decision's; the `label` is plain text shorter than 120 characters,
+shown as written, so put the chapter's number in it yourself. The
+branch map draws a heading at each start (a click on one the reader has
+reached carries on from there, as a bookmark does), and the Esc screen
+names the chapter the reader is in. A language file translates a label
+in its `chapters` table, and `kinetic report`, `kinetic routes` and
+`kinetic export` show the chapters too. An older player ignores the
+field. docs/content-format.md, "Chapters", has the rules.
+
 ### Transitions
 
 A picture item (`image`, `animation` or `video`) may set `transition`,

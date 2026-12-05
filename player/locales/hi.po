@@ -995,6 +995,16 @@ msgctxt "map.hidden.route"
 msgid "Unseen route"
 msgstr "अनदेखा रास्ता"
 
+#. Branch map, Spoilers off: stands for a chapter's label not reached.
+msgctxt "map.hidden.chapter"
+msgid "Chapter not reached"
+msgstr "अध्याय तक नहीं पहुँचे"
+
+#. Branch map tooltip and accessible name, a chapter heading's status (after its label).
+msgctxt "map.chapter.status"
+msgid "chapter"
+msgstr "अध्याय"
+
 #. Branch map, beside a stretch of story: its length in screens.
 #. Placeholders: {count}.
 #. Plural form "one" (CLDR), chosen by {count}.

@@ -420,6 +420,13 @@ export interface Manifest {
   items: readonly Item[];
   /** Optional branch decisions over the same item array; absent is linear. */
   branches?: readonly Branch[];
+  /**
+   * Optional chapters (docs/content-format.md, "Chapters"): each starts at
+   * an item on the main line and runs to the next one's start. The branch
+   * map draws a heading at each start; the Esc screen names the current
+   * one (render/chapters.ts).
+   */
+  chapters?: readonly Chapter[];
   /** Optional sound; absent plays silent (docs/content-format.md, "Audio"). */
   audio?: ManifestAudio;
   /**
@@ -436,6 +443,16 @@ export interface Manifest {
    * table changes only the name drawn, so a translated name keeps them.
    */
   characters?: Readonly<Record<string, CharacterStyle>>;
+}
+
+/**
+ * A chapter of the story (docs/content-format.md, "Chapters"): its id, its
+ * name as drawn (plain text), and the id of the item it starts at.
+ */
+export interface Chapter {
+  id: string;
+  label: string;
+  start: string;
 }
 
 /**
@@ -474,6 +491,8 @@ export interface LanguageFile {
   speakers?: Readonly<Record<string, string>>;
   /** Decision id to its prompt and labels. */
   decisions?: Readonly<Record<string, TranslatedDecision>>;
+  /** Chapter id to its label. */
+  chapters?: Readonly<Record<string, Translation>>;
   /**
    * This language's own recorded voice lines (docs/plan.md Phase 56 item
    * 6): its tracks, ids of its own, and item id to the track speaking the

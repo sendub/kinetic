@@ -8722,8 +8722,37 @@ truthful: an unchecked box means nothing was accepted.
       2017/2017, check clean, smoke 6/6, branches 90/90 on Chrome and
       90/90 on WebKit, resume 88/88 on Chrome, pytest 635 passed, at
       load 7-25.)
-- [ ] Chapters (item 3). `chapters` in the format and language files;
+- [x] Chapters (item 3). `chapters` in the format and language files;
       map headings, the Esc screen line, tools.
+      (2026-12-05: `chapters` `{id, label, start}` in the schema, a
+      language file's `chapters` table in lang.schema.json; validator
+      rule 32 (ids unique and no item's or decision's, labels under 120
+      characters, starts on the main line in no decision's region, in
+      array order) and the language-file rules; `folder_model.py`
+      resolves them. The map splits main-line stretches at each start
+      and draws a station-like plate there: a reached one is a
+      focusable button continuing from its start through the bookmark
+      path (`importContext`), an unreached one faded and inert, "Chapter
+      not reached" with Spoilers off (catalogue phrases `map.chapter.*`
+      in all 38 PO files). The Esc screen names the current chapter
+      under the title. `report` gives reading time per chapter
+      (`timing.chapters`, `beforeChapters`), `routes` marks them (DOT
+      `shape=cds`), `export` heads each, `translations.py` carries
+      `msgctxt chapter:ID`. Decisions taken: chapter ids also differ
+      from item and decision ids; labels plain text with no "Chapter"
+      prefix added; a chapter jump keeps only decisions before its
+      start as played this pass; the player skips unusable entries;
+      Tab stays the skip key, so headings take focus as other map nodes
+      do and answer Enter. route-shapes.json counts chapters, with a
+      new case. No README screenshot changes (the showcase demo has no
+      chapters). Subagent: npm test 2046, check clean, smoke 6/6,
+      branchmap 74/74 Chrome and WebKit, resume 96/96, screens and
+      catalogue 274/274, WebKit screens 121 pass and 2 partial (the
+      headless fullscreen checks), pytest 718 and 111. Orchestrator:
+      npm test 2046/2046, check clean, smoke 6/6, branchmap resume
+      screens catalogue 444/444 on Chrome, WebKit branchmap and screens
+      195 pass, 2 partial (headless fullscreen, as in Phase 60's
+      closer), pytest 748 passed, at load 6-29.)
 - [ ] Queued sounds (item 4). Queued one-shots and ambience `after` in
       the format and player; the converter's `queue` shapes.
 - [ ] Frame dissolves and frame sounds (item 5). The per-frame arrays

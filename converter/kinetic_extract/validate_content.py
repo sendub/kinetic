@@ -135,7 +135,10 @@ invariants:
    `branches` table obeys its reference, span, continuingRoute/
    continueAt, `"continue"` result, `follows`/`when`, and `shared`/`then`
    rules
-   (docs/content-format.md § Branches); the optional audio obeys its track range, id, ambience
+   (docs/content-format.md § Branches); the optional `chapters` have
+   unique ids apart from item and decision ids, labels under 120
+   characters and starts on the main line in array order
+   (docs/content-format.md § Chapters); the optional audio obeys its track range, id, ambience
    and `videoSound` length rules, and each track file and each voice's
    reference clip has its script beside it holding the file's bytes, or
    ships as that script alone (docs/content-format.md § Audio,
@@ -143,7 +146,8 @@ invariants:
    a present `manifest.js` shim embeds JSON equal to `manifest.json`;
    and each language file the manifest's `languages` lists exists with
    its script, passes `docs/lang.schema.json`, and names only items,
-   speakers, decisions and routes the manifest has, and its recorded
+   speakers, decisions, routes and chapters the manifest has, and its
+   recorded
    voice lines (`voice`) check as the manifest's tracks do, each naming
    an item with text and a track of that file (docs/content-format.md
    § Translations).
@@ -849,6 +853,98 @@ def shared_problems(manifest: Any) -> list[str]:
                 loc,
                 f"the continuing route's then must name a shared span of "
                 f'its own decision whose result is "continue" ({why})'))
+    return problems
+
+
+CHAPTER_LABEL_MAX = folder_model.CHAPTER_LABEL_MAX
+
+
+def chapter_problems(manifest: Any) -> list[str]:
+    """The rules for the optional top-level `chapters`
+    (docs/content-format.md, "Chapters", rule 32): a chapter id appears
+    once in `chapters` and is distinct from every item id and every
+    decision id; a label is shorter than 120 characters; `start` names an
+    existing item on the main line, in no decision's region (so in no
+    route span or shared span), and comes after the previous chapter's
+    start in array order. Decisions that do not resolve count as none
+    (the branch rules report them); a start that does not resolve is
+    reported once and not compared."""
+    if not isinstance(manifest, dict):
+        return []
+    chapters = manifest.get("chapters")
+    if not isinstance(chapters, list):
+        return []  # absent, or the schema reports a non-array
+    items = manifest.get("items")
+    items = items if isinstance(items, list) else []
+    branches = manifest.get("branches")
+    branches = branches if isinstance(branches, list) else []
+    item_index: dict[str, int] = {}
+    for i, item in enumerate(items):
+        if isinstance(item, dict) and isinstance(item.get("id"), str):
+            item_index.setdefault(item["id"], i)
+    decision_ids = {branch["id"] for branch in branches
+                    if isinstance(branch, dict)
+                    and isinstance(branch.get("id"), str)}
+    decisions = _resolve_decisions(items, branches)
+    problems: list[str] = []
+    seen: dict[str, int] = {}
+    previous: tuple[int, int] | None = None  # (chapter, start index)
+    for ci, chapter in enumerate(chapters):
+        if not isinstance(chapter, dict):
+            continue  # the schema reports non-object chapters
+        base = f"chapters[{ci}]"
+        chapter_id = chapter.get("id")
+        if isinstance(chapter_id, str):
+            if chapter_id in item_index:
+                problems.append(_line(
+                    f"{base}.id",
+                    f"duplicate id {chapter_id!r} (already used by an "
+                    f"item)"))
+            elif chapter_id in decision_ids:
+                problems.append(_line(
+                    f"{base}.id",
+                    f"duplicate id {chapter_id!r} (already used by a "
+                    f"decision)"))
+            elif chapter_id in seen:
+                problems.append(_line(
+                    f"{base}.id",
+                    f"duplicate id {chapter_id!r} (first used by "
+                    f"chapters[{seen[chapter_id]}])"))
+            else:
+                seen[chapter_id] = ci
+        label = chapter.get("label")
+        if isinstance(label, str) and len(label) >= CHAPTER_LABEL_MAX:
+            problems.append(_line(
+                f"{base}.label",
+                f"must be shorter than {CHAPTER_LABEL_MAX} characters "
+                f"(found {len(label)})"))
+        start_id = chapter.get("start")
+        if not isinstance(start_id, str):
+            continue  # absent, or the schema reports a non-string
+        start = item_index.get(start_id)
+        if start is None:
+            problems.append(_line(f"{base}.start",
+                                  f"no item has id {start_id!r}"))
+            continue
+        holder = folder_model.off_main_line(decisions, branches, start)
+        if holder is not None:
+            decision = repr(holder.decision.id)
+            where = (f"in route {holder.id!r} of decision {decision}"
+                     if holder.kind == "route" else
+                     f"in shared span {holder.id!r} of decision {decision}"
+                     if holder.kind == "span" else
+                     f"inside decision {decision} in none of its routes")
+            problems.append(_line(
+                f"{base}.start",
+                f"items[{start}] {start_id!r} must lie on the main line, "
+                f"in no decision's region: it is {where}"))
+        if previous is not None and start <= previous[1]:
+            problems.append(_line(
+                f"{base}.start",
+                f"must come after the start of chapters[{previous[0]}] "
+                f"items[{previous[1]}] in array order (found "
+                f"items[{start}])"))
+        previous = (ci, start)
     return problems
 
 
@@ -1951,15 +2047,23 @@ class _Base:
                       and isinstance(route.get("id"), str)}
             self.decisions.setdefault(branch["id"],
                                       (branch.get("prompt"), labels))
+        # Chapter id -> its label (docs/content-format.md, "Chapters").
+        self.chapters: dict[str, Any] = {}
+        chapters = manifest.get("chapters")
+        for chapter in chapters if isinstance(chapters, list) else []:
+            if isinstance(chapter, dict) \
+                    and isinstance(chapter.get("id"), str):
+                self.chapters.setdefault(chapter["id"], chapter.get("label"))
         self.title = manifest.get("title")
         self.version = manifest.get("version")
         self.longest = max((len(t) for t in self.texts.values()), default=0)
 
     def strings(self) -> Iterator[tuple[str, str, Any]]:
         """(location in a language file, kind, base string) for every
-        translatable string: title, version, speakers, item texts, then
-        each decision's prompt and route labels. A speaker's base is its
-        name; a speaker entry is a plain string, not a translation."""
+        translatable string: title, version, speakers, item texts, each
+        decision's prompt and route labels, then each chapter's label. A
+        speaker's base is its name; a speaker entry is a plain string, not
+        a translation."""
         for key in ("title", "version"):
             value = getattr(self, key)
             if isinstance(value, str):
@@ -1975,6 +2079,9 @@ class _Base:
                 if isinstance(label, str):
                     yield (f"decisions.{decision_id}.routes.{route_id}",
                            "text", label)
+        for chapter_id, label in self.chapters.items():
+            if isinstance(label, str):
+                yield f"chapters.{chapter_id}", "text", label
 
 
 def _languages(manifest: Any) -> tuple[str, list[tuple[int, str]]]:
@@ -2022,7 +2129,7 @@ def _lookup(data: dict[str, Any], loc: str) -> Any:
     container = data.get(table)
     if not isinstance(container, dict):
         return None
-    if table in ("speakers", "items"):
+    if table in ("speakers", "items", "chapters"):
         return container.get(rest)
     decision_id, _, tail = rest.partition(".")
     decision = container.get(decision_id)
@@ -2042,9 +2149,10 @@ def language_problems(content_dir: Path, manifest: Any,
     no tag is the base language; each listed tag has its lang/<tag>.json
     and lang/<tag>.js, the script's JSON equals the file's, the file
     passes docs/lang.schema.json, its `language` is its own tag, every
-    item, speaker, decision and route it names exists (an item with
-    text, a speaker of one, a route of that decision), and translated
-    prompts and labels keep the branch length limits."""
+    item, speaker, decision, route and chapter it names exists (an item
+    with text, a speaker of one, a route of that decision), and
+    translated prompts and labels keep the branch and chapter length
+    limits."""
     base_tag, listed = _languages(manifest)
     problems: list[str] = []
     tags = manifest.get("languages") if isinstance(manifest, dict) else None
@@ -2251,6 +2359,20 @@ def _language_file_problems(data: dict[str, Any], tag: str, base: _Base,
                     f"{rloc}.text",
                     f"must be shorter than {BRANCH_LABEL_MAX} characters "
                     f"(found {len(label)})", file))
+    chapters = data.get("chapters")
+    for chapter_id, entry in (chapters.items()
+                              if isinstance(chapters, dict) else ()):
+        loc = f"chapters.{chapter_id}"
+        if chapter_id not in base.chapters:
+            problems.append(_line(loc, f"no chapter has id {chapter_id!r}",
+                                  file))
+            continue
+        label = _entry_text(entry)
+        if label is not None and len(label) >= CHAPTER_LABEL_MAX:
+            problems.append(_line(
+                f"{loc}.text",
+                f"must be shorter than {CHAPTER_LABEL_MAX} characters "
+                f"(found {len(label)})", file))
     return problems
 
 
@@ -2486,6 +2608,7 @@ def _validate(content_dir: Path, schema_path: Path,
         problems += branches_problems(manifest)
         problems += following_problems(manifest)
         problems += shared_problems(manifest)
+        problems += chapter_problems(manifest)
         problems += audio_problems(manifest)
         problems += audio_script_problems(content_dir, manifest, schema_locs)
 

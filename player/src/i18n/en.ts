@@ -422,6 +422,10 @@ export const EN = {
   "map.hidden.prompt": "Decision not reached",
   /** Branch map, Spoilers off: stands for a route's name not reached. */
   "map.hidden.route": "Unseen route",
+  /** Branch map, Spoilers off: stands for a chapter's label not reached. */
+  "map.hidden.chapter": "Chapter not reached",
+  /** Branch map tooltip and accessible name, a chapter heading's status (after its label). */
+  "map.chapter.status": "chapter",
   /** Branch map, beside a stretch of story: its length in screens. */
   "map.count.screens": {
     one: "{count} screen",

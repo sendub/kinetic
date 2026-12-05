@@ -61,6 +61,14 @@
 // in story order. A stretch holding bookmarks is as long as its cards side
 // by side; stretches without bookmarks keep the compact geometry.
 //
+// Chapters head the main line (docs/plan.md Phase 61 item 3): the main
+// line's stretches are split at each chapter's start, and a chapter's
+// heading, a box with its label on a short lead of line at each side,
+// sits on the line between the stretch before its start and the one it
+// opens, like a station. It takes the same room whatever the reader has
+// seen, so the layout never moves as they read; a band cut never falls
+// through one.
+//
 // Lines are spaced by what lies between them (docs/plan.md Phase 42). The
 // layout stacks every route's line on a row of the decision it leaves,
 // then gives each line, once for the whole strip, its height below the
@@ -103,6 +111,8 @@ export interface MapShownText {
 export interface MapWords {
   prompt(decision: number, base: string): MapShownText;
   label(decision: number, route: number, base: string): MapShownText;
+  /** A chapter's label, by its index among the resolved chapters. */
+  chapter?(chapter: number, base: string): MapShownText;
 }
 
 /**
@@ -153,6 +163,13 @@ export const CARD_BELOW = CARD.h / 2 + 24;
 /** Where a carded stretch's count line sits, below its line. */
 export const CARD_COUNT_DY = CARD.h / 2 + 15;
 
+/**
+ * A chapter's heading on the main line (Phase 61 item 3), world units: `w`
+ * along the line, a `lead` of line at each side and the box between, `h`
+ * tall, its label in `font` px type with `pad` inside the box's ends.
+ */
+export const CHAPTER = { w: 200, h: 24, lead: 10, pad: 8, font: 12 } as const;
+
 /** How far right of a line's end its end mark reaches. */
 const END_REACH = 17;
 /** How far right of a line's end its end mark's centre sits. */
@@ -194,6 +211,7 @@ export const DRAWN_REACH = {
   card: CARD.h / 2 + 3,
   cardCount: CARD_COUNT_DY + 4,
   decision: MAP_GEOMETRY.decH / 2 + 1.75,
+  chapter: CHAPTER.h / 2 + 1.75,
   join: 6.5,
   tick: TICK.rise + 2.5,
 } as const;
@@ -319,6 +337,23 @@ export interface MapSpan {
 }
 
 /**
+ * A chapter's heading (`CHAPTER`) on the main line: the chapter as the
+ * player resolved it (render/chapters.ts) and where its heading's left end
+ * (its left lead's start) and line are.
+ */
+export interface MapChapter {
+  /** Its index among the resolved chapters (what `MapWords.chapter` takes). */
+  readonly index: number;
+  readonly id: string;
+  /** The manifest's label (the base `MapWords.chapter` translates). */
+  readonly label: string;
+  /** The item it starts at. */
+  readonly start: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
  * A "continues" tick (`TICK`): where a band cut crosses a line, `out` at
  * the band's right edge and `in` at the next band's left edge, at the
  * line's height in each. Drawn in that line's own look: a stretch's (by
@@ -364,6 +399,8 @@ export interface MapModel {
   readonly routes: readonly MapRoute[];
   /** The shared span boxes, each decision's after its routes. */
   readonly spans: readonly MapSpan[];
+  /** The chapters' headings, in story order (`layOutStrip`). */
+  readonly chapters: readonly MapChapter[];
   /**
    * The connectors, each with its bounding box (for culling): decision ->
    * route pill curves (`branch`), continuing and `continue` routes (and
@@ -595,6 +632,27 @@ export interface StripPoint extends OnLine {
   readonly x: number;
 }
 
+/** A chapter's heading on the strip (always on the main line). */
+export interface StripChapter extends OnLine {
+  readonly index: number;
+  readonly id: string;
+  readonly label: string;
+  readonly start: number;
+  readonly x: number;
+}
+
+/**
+ * A chapter as `layOutStrip` takes it: render/chapters.ts
+ * `ResolvedChapter`, its start an item index on the main line, in
+ * ascending order of start.
+ */
+export interface ChapterStart {
+  readonly index: number;
+  readonly id: string;
+  readonly label: string;
+  readonly start: number;
+}
+
 /**
  * The tree laid out as one long strip, before it is cut into bands
  * (`cutBands`): every element at an x from the story's start (0) and a
@@ -619,6 +677,8 @@ export interface MapStrip {
   readonly routes: readonly StripRoute[];
   /** Its shared span boxes (what `StripNode.spans` and `MapModel.spans` index). */
   readonly spans: readonly StripSpan[];
+  /** Its chapters' headings, in story order. */
+  readonly chapters: readonly StripChapter[];
   readonly links: readonly StripLink[];
   readonly joins: readonly StripPoint[];
   readonly ends: readonly StripPoint[];
@@ -667,16 +727,21 @@ export interface MapStrip {
  * holds (say, one between a choice's routes that no route covers) goes at
  * the end of the stretch `runAt` names for it, the nearest one before it,
  * as the "you are here" marker does: never dropped from the map.
+ *
+ * Each of `chapters` (render/chapters.ts `resolveChapters`) gets its
+ * heading on the main line at its start; one whose start the main line
+ * does not pass (the resolver keeps none such) is left off.
  */
 export function layOutStrip(
   items: readonly Item[],
   branches: readonly Branch[] | undefined,
   bookmarkItems: readonly number[] = [],
+  chapters: readonly ChapterStart[] = [],
 ): MapStrip {
   const valid = bookmarkItems.filter(
     (i) => Number.isInteger(i) && i >= 0 && i < items.length,
   );
-  const strip = stripOf(items, branches, valid);
+  const strip = stripOf(items, branches, valid, chapters);
   // Stretches never depend on the bookmarks (only their lengths do), so
   // a second pass with the stray screens moved onto a stretch's last one
   // gives the same stretches; it runs only when there is a stray.
@@ -694,6 +759,7 @@ export function layOutStrip(
       if (run === undefined) return i;
       return i < run.start ? run.start : run.end;
     }),
+    chapters,
   );
 }
 
@@ -701,6 +767,7 @@ function stripOf(
   items: readonly Item[],
   branches: readonly Branch[] | undefined,
   bookmarkItems: readonly number[],
+  chapterStarts: readonly ChapterStart[],
 ): MapStrip {
   const g = MAP_GEOMETRY;
   // The bookmarks' item indices, ascending: a stretch takes the ones in its
@@ -739,6 +806,7 @@ function stripOf(
   const raw: (RawLink & { lineA: number; lineB: number })[] = [];
   const joins: Laid<StripPoint>[] = [];
   const ends: Laid<StripPoint>[] = [];
+  const chapters: Laid<StripChapter>[] = [];
   const placed = new Set<number>();
   let lineCount = 1;
   // The routes with `then` laid out so far whose span is not yet: by
@@ -1071,6 +1139,43 @@ function stripOf(
     };
   }
 
+  // A stretch of the main line from item `from` to `to` at x: split at
+  // each chapter start in it, the chapter's heading between the two parts
+  // (a start the main line skips, as a region the line passes by, is left
+  // off). Returns where it ends.
+  let nextChapter = 0;
+  const mainRun = (from: number, to: number, at: number): number => {
+    let x0 = at;
+    let first = from;
+    while (
+      nextChapter < chapterStarts.length &&
+      chapterStarts[nextChapter].start < first
+    )
+      nextChapter += 1;
+    while (
+      nextChapter < chapterStarts.length &&
+      chapterStarts[nextChapter].start <= to
+    ) {
+      const chapter = chapterStarts[nextChapter];
+      nextChapter += 1;
+      if (chapter.start > first) {
+        x0 = addRun(first, chapter.start - 1, x0, 0, 0);
+        first = chapter.start;
+      }
+      chapters.push({
+        index: chapter.index,
+        id: chapter.id,
+        label: chapter.label,
+        start: chapter.start,
+        x: x0,
+        y: 0,
+        line: 0,
+      });
+      x0 += CHAPTER.w;
+    }
+    return addRun(first, to, x0, 0, 0);
+  };
+
   // The main line along row 0 from x 0, one top-level decision after
   // another, the story's tail and end mark after the last.
   const last = items.length - 1;
@@ -1079,7 +1184,7 @@ function stripOf(
   for (const decision of children.get(-1) ?? []) {
     if (decision.afterIndex < idx || decision.afterIndex > last) continue;
     if (placed.has(decision.index)) continue;
-    x = addRun(idx, decision.afterIndex, x, 0, 0);
+    x = mainRun(idx, decision.afterIndex, x);
     x = layoutDecision(decision, x, 0, 0).x;
     const next = continuationOf(decision);
     if (next <= decision.afterIndex || next > last) {
@@ -1090,7 +1195,7 @@ function stripOf(
   }
   let storyEnd = -1;
   if (idx <= last) {
-    x = addRun(idx, last, x, 0, 0);
+    x = mainRun(idx, last, x);
     storyEnd = ends.length;
     ends.push({ x: x + END_MARK_DX, y: 0, line: 0 });
   }
@@ -1118,6 +1223,7 @@ function stripOf(
       );
   }
   for (const d of mapDecisions) span(d.line, d.x, d.x + g.decW);
+  for (const c of chapters) span(c.line, c.x, c.x + CHAPTER.w);
   for (const r of routes) {
     rows[r.line] = Math.round(r.y / g.rowH);
     span(r.line, r.x - g.gap, r.x + g.routeW);
@@ -1136,7 +1242,7 @@ function stripOf(
   for (const p of ends) span(p.line, p.x - 7, p.x + DRAWN_REACH.here);
   rows[0] = 0;
   const offset = lineOffsets(rows, from, to, cardRanges);
-  for (const list of [runs, mapDecisions, routes, spans, joins, ends])
+  for (const list of [runs, mapDecisions, routes, spans, joins, ends, chapters])
     for (const e of list) e.y = offset[e.line];
   for (const l of raw) {
     l.ay = offset[l.lineA];
@@ -1151,6 +1257,7 @@ function stripOf(
   const links: readonly StripLink[] = raw;
   const stripJoins: readonly StripPoint[] = joins;
   const stripEnds: readonly StripPoint[] = ends;
+  const stripChapters: readonly StripChapter[] = chapters;
 
   // What a band holds (x extent, lowest line's height), and where a cut
   // may not fall: open x ranges, so two touching ones (two cards' halves
@@ -1159,7 +1266,11 @@ function stripOf(
   let cardCount = 0;
   for (const r of stripRuns) cardCount += r.bookmarks.length;
   const elements =
-    nodes.length + stripSpans.length + stripJoins.length + stripEnds.length;
+    nodes.length +
+    stripSpans.length +
+    stripJoins.length +
+    stripEnds.length +
+    stripChapters.length;
   const held = new Float64Array(
     4 * (1 + stripRuns.length + 2 * links.length + elements),
   );
@@ -1224,6 +1335,11 @@ function stripOf(
   for (const sp of stripSpans) {
     hold(sp.x, sp.x + g.routeW, sp.y, reach.decision);
     block(sp.x - CUT_CLEAR, sp.x + g.routeW + CUT_CLEAR);
+  }
+  // A chapter's heading, its leads and box as one: a cut never splits it.
+  for (const c of stripChapters) {
+    hold(c.x, c.x + CHAPTER.w, c.y, reach.chapter);
+    block(c.x - CUT_CLEAR, c.x + CHAPTER.w + CUT_CLEAR);
   }
   // A pill and its branch curve need no record: its route's first stretch
   // starts at the pill, on its line, in the same band. A join, return or
@@ -1328,6 +1444,7 @@ function stripOf(
     nodes,
     routes: stripRoutes,
     spans: stripSpans,
+    chapters: stripChapters,
     links,
     joins: stripJoins,
     ends: stripEnds,
@@ -1845,6 +1962,17 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
   };
   const joins = strip.joins.map(pointOf);
   const ends = strip.ends.map(pointOf);
+  const chapters: MapChapter[] = strip.chapters.map((c) => {
+    const b = bandOf(c.x);
+    return {
+      index: c.index,
+      id: c.id,
+      label: c.label,
+      start: c.start,
+      x: wx(b, c.x),
+      y: wy(b, c.y),
+    };
+  });
   const start = { x: g.pad, y: plan.mainY[0] };
   const bands: MapBand[] = from.map((_, b) => ({
     x0: g.pad,
@@ -1865,6 +1993,7 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
     decisions,
     routes,
     spans,
+    chapters,
     links,
     ticks,
     joins,
@@ -1880,6 +2009,7 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
       ends,
       start,
       ticks,
+      chapters,
     ),
     width: plan.width,
     height: plan.height,
@@ -1933,6 +2063,7 @@ function boundsOf(
   ends: readonly { x: number; y: number }[],
   start: { x: number; y: number },
   ticks: readonly MapTick[],
+  chapters: readonly MapChapter[],
 ): { x0: number; y0: number; x1: number; y1: number } {
   const g = MAP_GEOMETRY;
   const box = {
@@ -1962,6 +2093,8 @@ function boundsOf(
     const b = tickBox(t);
     add(b.x0, b.y0, b.x1, b.y1);
   }
+  for (const c of chapters)
+    add(c.x, c.y - CHAPTER.h / 2, c.x + CHAPTER.w, c.y + CHAPTER.h / 2);
   return box;
 }
 
@@ -2017,6 +2150,17 @@ export interface MapMarks {
   readonly spans: readonly RouteMark[];
   /** Per `MapModel.runs` entry. */
   readonly runs: readonly RunMark[];
+  /**
+   * Per `MapModel.chapters` entry: its start item has been seen, so a
+   * click continues from there (`jumpFor`).
+   */
+  readonly chapterReached: readonly boolean[];
+  /**
+   * Per `MapModel.chapters` entry: not reached and Spoilers is off, so the
+   * map shows the catalogue's placeholder instead of its label
+   * (`chapterText`).
+   */
+  readonly chapterHidden: readonly boolean[];
   /** The "you are here" point, in world units. */
   readonly here: { x: number; y: number; decision: number };
   /** The words shown (`MapReader.words`); absent: the manifest's. */
@@ -2090,6 +2234,12 @@ export function markMap(model: MapModel, reader: MapReader): MapMarks {
     if (n === 0) return "unseen";
     return n === run.end - run.start + 1 ? "seen" : "partly";
   });
+  const chapterReached = model.chapters.map(
+    (chapter) => seen[chapter.start] === 1,
+  );
+  const chapterHidden = chapterReached.map(
+    (r) => !r && reader.spoilers !== true,
+  );
   return {
     reached,
     hidden,
@@ -2098,6 +2248,8 @@ export function markMap(model: MapModel, reader: MapReader): MapMarks {
     lastPick,
     spans,
     runs,
+    chapterReached,
+    chapterHidden,
     here: hereOf(model, reader),
     ...(reader.words === undefined ? {} : { words: reader.words }),
   };
@@ -2172,6 +2324,90 @@ export function routeText(
   return marks.hidden[route.decision]
     ? t("map.hidden.route")
     : (routeShown(model, marks, key)?.text ?? shownText(route.label));
+}
+
+/**
+ * A chapter's label in the shown language and the language it is in, or
+ * null while it is hidden (or not in the model). Plain text: a label is
+ * drawn as written, its text tags never read.
+ */
+export function chapterShown(
+  model: MapModel,
+  marks: MapMarks,
+  key: number,
+): MapShownText | null {
+  const chapter = model.chapters[key];
+  if (chapter === undefined || marks.chapterHidden[key]) return null;
+  return (
+    marks.words?.chapter?.(chapter.index, chapter.label) ?? {
+      text: chapter.label,
+      lang: "",
+    }
+  );
+}
+
+/**
+ * A chapter's label as the map may show it (full, untruncated): with
+ * Spoilers off, the catalogue's `map.hidden.chapter` for one not reached,
+ * whatever its label, so nothing of it reaches the page.
+ */
+export function chapterText(
+  model: MapModel,
+  marks: MapMarks,
+  key: number,
+): string {
+  if (marks.chapterHidden[key]) return t("map.hidden.chapter");
+  return chapterShown(model, marks, key)?.text ?? "";
+}
+
+/**
+ * How wide `char` is drawn, in ems of its type: a wide East Asian one (the
+ * CJK ideographs, kana, Hangul, the full-width forms) a whole em, a
+ * combining mark or a joiner nothing, anything else a little more than an
+ * average Latin letter's share. An estimate on the safe side, for
+ * `fitChapterLabel`.
+ */
+function charEms(char: string): number {
+  const code = char.codePointAt(0) ?? 0;
+  if (/\p{M}|\u200d|\ufe0f/u.test(char)) return 0;
+  if (
+    (code >= 0x1100 && code <= 0x115f) ||
+    (code >= 0x2e80 && code <= 0xa4cf) ||
+    (code >= 0xac00 && code <= 0xd7a3) ||
+    (code >= 0xf900 && code <= 0xfaff) ||
+    (code >= 0xfe30 && code <= 0xfe4f) ||
+    (code >= 0xff00 && code <= 0xff60) ||
+    (code >= 0xffe0 && code <= 0xffe6) ||
+    code >= 0x1f300
+  )
+    return 1;
+  return 0.58;
+}
+
+/**
+ * A chapter label as its heading's box can hold it (`CHAPTER`): whole
+ * when it fits, else cut at a character and ended with "…", its full text
+ * in the heading's tooltip and label. Blanks are folded to single spaces.
+ * Pure.
+ */
+export function fitChapterLabel(text: string): string {
+  const room = (CHAPTER.w - 2 * CHAPTER.lead - 2 * CHAPTER.pad) / CHAPTER.font;
+  const chars = Array.from(text.replace(/\s+/g, " ").trim());
+  let used = 0;
+  for (let i = 0; i < chars.length; i += 1) {
+    used += charEms(chars[i]);
+    if (used > room) {
+      const ellipsis = charEms("…");
+      let cut = i;
+      let width = used - charEms(chars[i]);
+      while (cut > 0 && width + ellipsis > room) {
+        cut -= 1;
+        width -= charEms(chars[cut]);
+      }
+      return `${chars.slice(0, cut).join("").trimEnd()}…`;
+    }
+  }
+  return chars.join("");
 }
 
 /** How far before a decision box the marker sits while its choice is up. */
@@ -2317,7 +2553,8 @@ export function runAt<R extends { readonly start: number }>(
 export type MapTarget =
   | { readonly kind: "decision"; readonly decision: number }
   | { readonly kind: "route"; readonly key: number }
-  | { readonly kind: "span"; readonly key: number };
+  | { readonly kind: "span"; readonly key: number }
+  | { readonly kind: "chapter"; readonly key: number };
 
 /** What a click asks the machine for, or null for an inert target. */
 export type MapJump =
@@ -2331,20 +2568,28 @@ export type MapJump =
       readonly kind: "span";
       readonly decision: number;
       readonly span: number;
-    };
+    }
+  | { readonly kind: "chapter"; readonly start: number };
 
 /**
  * The click rule: a reached decision opens its choice screen; a route of a
  * reached decision is entered at its first screen, as a pick would, and a
  * shared span of one at its first screen, by a route leading in
- * (`Machine.enterSpan`). Anything else — an unreached decision, its routes
- * and spans — is inert (null).
+ * (`Machine.enterSpan`). A reached chapter (its start seen) continues from
+ * its start as a bookmark there would. Anything else — an unreached
+ * decision, its routes and spans, a chapter not reached — is inert (null).
  */
 export function jumpFor(
   model: MapModel,
   marks: MapMarks,
   target: MapTarget,
 ): MapJump | null {
+  if (target.kind === "chapter") {
+    const chapter = model.chapters[target.key];
+    if (chapter === undefined || marks.chapterReached[target.key] !== true)
+      return null;
+    return { kind: "chapter", start: chapter.start };
+  }
   if (target.kind === "decision") {
     if (marks.reached[target.decision] !== true) return null;
     return { kind: "choice", decision: target.decision };
@@ -2370,6 +2615,11 @@ export interface JumpOps {
   showChoice(decision: number): void;
   choose(route: number): void;
   enterSpan(decision: number, span: number): void;
+  /**
+   * Continues from a chapter's start item as a bookmark click restores one
+   * (main.ts: render/chapters.ts `chapterContext`).
+   */
+  goToChapter(start: number): void;
 }
 
 /**
@@ -2379,8 +2629,13 @@ export interface JumpOps {
  * move exactly as they would for a reader who wheeled there and picked.
  * A choice the reading itself opened is left as it is (answered in place).
  * A shared span is entered as `u` enters content (`Machine.enterSpan`).
+ * A chapter is the shell's (`goToChapter`).
  */
 export function runJump(jump: MapJump, ops: JumpOps): void {
+  if (jump.kind === "chapter") {
+    ops.goToChapter(jump.start);
+    return;
+  }
   if (jump.kind === "span") {
     ops.enterSpan(jump.decision, jump.span);
     return;
@@ -2691,6 +2946,10 @@ export function stripSignature(strip: MapStrip): string {
     mix(r.y);
     mix(r.endX);
   }
+  for (const c of strip.chapters) {
+    mix(c.start);
+    mix(c.x);
+  }
   return `${strip.itemCount}:${(hash >>> 0).toString(36)}`;
 }
 
@@ -2867,6 +3126,15 @@ export function hitTest(
       Math.abs(wy - span.y) <= g.routeH / 2
     )
       return { kind: "span", key };
+  }
+  for (let key = 0; key < model.chapters.length; key += 1) {
+    const chapter = model.chapters[key];
+    if (
+      wx >= chapter.x + CHAPTER.lead &&
+      wx <= chapter.x + CHAPTER.w - CHAPTER.lead &&
+      Math.abs(wy - chapter.y) <= CHAPTER.h / 2
+    )
+      return { kind: "chapter", key };
   }
   return null;
 }

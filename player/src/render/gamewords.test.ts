@@ -36,6 +36,10 @@ const GERMAN: LanguageFile = {
       routes: { harbour: { text: "Zum Hafen" } },
     },
   },
+  chapters: {
+    "ch-dock": { text: "Am Kai", from: "0badf00d" },
+    "ch-blank": { text: "  " },
+  },
 };
 
 describe("createGameWords: each string from the language file, else the base", () => {
@@ -103,6 +107,28 @@ describe("createGameWords: each string from the language file, else the base", (
       text: "Which?",
       lang: "en",
     });
+  });
+
+  it("draws a chapter's label by chapter id (docs/plan.md Phase 61 item 3)", () => {
+    expect(words.chapter("ch-dock", "At the quay")).toEqual({
+      text: "Am Kai",
+      lang: "de",
+    });
+    expect(words.chapter("ch-hill", "Up the hill")).toEqual({
+      text: "Up the hill",
+      lang: "en",
+    });
+    expect(words.chapter("ch-blank", "Blank there")).toEqual({
+      text: "Blank there",
+      lang: "en",
+    });
+    expect(words.chapter("constructor", "Built")).toEqual({
+      text: "Built",
+      lang: "en",
+    });
+    expect(
+      createGameWords(manifest, null).chapter("ch-dock", "At the quay"),
+    ).toEqual({ text: "At the quay", lang: "en" });
   });
 
   it("draws the title translated and the version from the base", () => {

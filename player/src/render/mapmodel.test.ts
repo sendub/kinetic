@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { createMachine } from "../machine/machine";
 import type { Branch, Item, Route } from "../machine/types";
 import { DEFAULT_SETTINGS } from "../machine/types";
+import { mergeProgress } from "./bookmarks";
 import {
   boxesMarkup,
   capsulePath,
@@ -20,18 +21,23 @@ import {
   tickClass,
   treeMarkup,
 } from "./branchmap";
+import { chapterContext, resolveChapters } from "./chapters";
 import {
   CARD,
   CARD_ABOVE,
   CARD_BELOW,
   CARD_COUNT_DY,
   type CardSlot,
+  CHAPTER,
   cardSlots,
+  chapterShown,
+  chapterText,
   cutBands,
   FIGURE_INK_PX,
   FIT_MARGIN_PX,
   FULL_SIZE_INSET,
   figuresVisible,
+  fitChapterLabel,
   fitView,
   fitWidth,
   fullSizeView,
@@ -216,6 +222,20 @@ function opsFor(m: DemoMachine, model: MapModel) {
     showChoice: (d: number) => m.showChoice(d),
     choose: (r: number) => m.choose(r),
     enterSpan: (d: number, span: number) => m.enterSpan(d, span),
+    // A chapter click restores as a bookmark card's does (main.ts).
+    goToChapter: (start: number) =>
+      m.importContext(
+        mergeProgress(
+          chapterContext(
+            m.exportContext(),
+            start,
+            model.decisionAt.map((d) => ({
+              afterIndex: d?.afterIndex ?? Number.POSITIVE_INFINITY,
+            })),
+          ),
+          m.exportContext(),
+        ),
+      ),
   };
 }
 
@@ -3735,5 +3755,257 @@ describe("shared spans (docs/plan.md Phase 60 item 9h)", () => {
     expect(markup).toContain('aria-label="Shared scene: not seen · an ending"');
     expect(boxesMarkup(model, marks)).toContain("map-span");
     expect(linesMarkup(model, marks)).toContain('class="map-feed"');
+  });
+});
+
+describe("chapters on the main line (docs/plan.md Phase 61 item 3)", () => {
+  // The demo story: lead decide | ...the outer decision's region... |
+  // after-1 after-2 (0 1 | 2-8 | 9 10). Chapters at lead, after-1 and
+  // after-2, labels invented.
+  const CHAPTERS = [
+    { id: "ch-one", label: "Chapter 1: The yard", start: "lead" },
+    { id: "ch-two", label: "Chapter 2: <i>Rain</i> & dusk", start: "after-1" },
+    { id: "ch-three", label: "Chapter 3", start: "after-2" },
+  ];
+  const resolved = resolveChapters({
+    items: DEMO_ITEMS,
+    branches: DEMO_BRANCHES,
+    chapters: CHAPTERS,
+  });
+  const strip = () => layOutStrip(DEMO_ITEMS, DEMO_BRANCHES, [], resolved);
+  const model = (width = fullSizeWidth(1920)) => cutBands(strip(), width);
+  const reader = (
+    visited: number[],
+    spoilers = false,
+    cursor = visited[visited.length - 1] ?? 0,
+  ): MapReader => ({ visited, playedRoutes: [], cursor, spoilers });
+
+  it("splits the main line at each start, the heading between the two stretches", () => {
+    const m = model();
+    expect(m.chapters.map((c) => [c.id, c.start])).toEqual([
+      ["ch-one", 0],
+      ["ch-two", 9],
+      ["ch-three", 10],
+    ]);
+    const main = m.runs.filter((r) => r.y === m.bands[0].line);
+    // after-1 and after-2 are now a stretch each, each after its heading.
+    for (const c of m.chapters) {
+      const opened = m.runs.find((r) => r.start === c.start);
+      expect(opened?.x0).toBe(c.x + CHAPTER.w);
+      expect(opened?.y).toBe(c.y);
+    }
+    expect(main.map((r) => [r.start, r.end])).toContainEqual([9, 9]);
+    expect(main.map((r) => [r.start, r.end])).toContainEqual([10, 10]);
+    // The first sits at the story's start, the start dot on its lead.
+    expect(m.chapters[0].x).toBe(m.start.x);
+    // Without chapters the tail is one stretch, the layout shorter.
+    const plain = buildMapModel(DEMO_ITEMS, DEMO_BRANCHES);
+    expect(plain.chapters).toEqual([]);
+    expect(plain.runs.find((r) => r.start === 9)?.end).toBe(10);
+    expect(strip().length).toBeGreaterThan(
+      layOutStrip(DEMO_ITEMS, DEMO_BRANCHES).length + 2 * CHAPTER.w,
+    );
+    expect(stripSignature(strip())).not.toBe(
+      stripSignature(layOutStrip(DEMO_ITEMS, DEMO_BRANCHES)),
+    );
+  });
+
+  it("the bounds hold every heading", () => {
+    const m = model();
+    for (const c of m.chapters) {
+      expect(c.x).toBeGreaterThanOrEqual(m.bounds.x0);
+      expect(c.x + CHAPTER.w).toBeLessThanOrEqual(m.bounds.x1);
+      expect(c.y - CHAPTER.h / 2).toBeGreaterThanOrEqual(m.bounds.y0);
+    }
+  });
+
+  it("a band cut never falls through a heading, at any width", () => {
+    const s = strip();
+    for (const c of s.chapters)
+      for (let i = 0; i < s.windows.length; i += 2) {
+        const from = s.windows[i];
+        const to = s.windows[i + 1];
+        expect(to < c.x || from > c.x + CHAPTER.w).toBe(true);
+      }
+    for (const width of [200, 320, 480, 700]) {
+      const m = cutBands(s, width);
+      for (const c of m.chapters) {
+        const band = m.bands.find((b) => b.line === c.y);
+        expect(band).toBeDefined();
+        expect(c.x + CHAPTER.w).toBeLessThanOrEqual((band?.x1 ?? 0) + 1e-9);
+      }
+    }
+  });
+
+  it("marks a chapter reached once its start is seen; with Spoilers off one not reached is hidden", () => {
+    const m = model();
+    const marks = markMap(m, reader([0, 1]));
+    expect(marks.chapterReached).toEqual([true, false, false]);
+    expect(marks.chapterHidden).toEqual([false, true, true]);
+    expect(chapterText(m, marks, 0)).toBe("Chapter 1: The yard");
+    expect(chapterText(m, marks, 1)).toBe("Chapter not reached");
+    expect(chapterShown(m, marks, 1)).toBeNull();
+    const spoiled = markMap(m, reader([0, 1], true));
+    expect(spoiled.chapterHidden).toEqual([false, false, false]);
+    expect(chapterText(m, spoiled, 1)).toBe("Chapter 2: <i>Rain</i> & dusk");
+  });
+
+  it("the layout is the same whatever the reader has seen", () => {
+    const before = model();
+    const marksA = markMap(before, reader([0]));
+    const marksB = markMap(before, reader([0, 1, 2, 3, 9, 10], true));
+    expect(marksA.chapterReached).not.toEqual(marksB.chapterReached);
+    expect(model()).toEqual(before);
+  });
+
+  it("draws the shown language's label when a translation is given", () => {
+    const m = model();
+    const words = {
+      prompt: (_d: number, base: string) => ({ text: base, lang: "en" }),
+      label: (_d: number, _r: number, base: string) => ({
+        text: base,
+        lang: "en",
+      }),
+      chapter: (index: number, base: string) =>
+        index === 0
+          ? { text: "الفصل الأول", lang: "ar" }
+          : { text: base, lang: "en" },
+    };
+    const marks = markMap(m, { ...reader([0]), words });
+    expect(chapterShown(m, marks, 0)).toEqual({
+      text: "الفصل الأول",
+      lang: "ar",
+    });
+    const labels = labelsMarkup(m, marks);
+    expect(labels).toContain('lang="ar" direction="rtl"');
+    expect(labels).toContain(">الفصل الأول</text>");
+  });
+
+  it("hit-tests a heading's box (not its leads)", () => {
+    const m = model();
+    const c = m.chapters[1];
+    expect(hitTest(m, c.x + CHAPTER.w / 2, c.y)).toEqual({
+      kind: "chapter",
+      key: 1,
+    });
+    expect(hitTest(m, c.x + 2, c.y)).toBeNull();
+    expect(hitTest(m, c.x + CHAPTER.w / 2, c.y + CHAPTER.h)).toBeNull();
+  });
+
+  it("a click on a reached chapter continues from its start; one not reached is inert", () => {
+    const m = model();
+    const machine = createMachine({
+      items: DEMO_ITEMS,
+      branches: DEMO_BRANCHES,
+      settings: { ...DEFAULT_SETTINGS, playAllRoutes: false },
+    });
+    machine.advance();
+    machine.advance(); // the outer choice
+    machine.choose(1); // route 2, the ending: r2-start
+    expect(
+      jumpFor(m, markMap(m, readerOf(machine)), { kind: "chapter", key: 1 }),
+    ).toBeNull();
+    const marks = markMap(m, readerOf(machine));
+    const jump = jumpFor(m, marks, { kind: "chapter", key: 0 });
+    expect(jump).toEqual({ kind: "chapter", start: 0 });
+    if (jump === null) throw new Error("inert");
+    const seen = machine.exportContext().visited;
+    runJump(jump, opsFor(machine, m));
+    expect(machine.getState().cursor).toBe(0);
+    expect(machine.getState().choice).toBeUndefined();
+    expect(machine.exportContext().stack).toEqual([]);
+    expect(machine.exportContext().visited).toEqual(
+      expect.arrayContaining([...seen]),
+    );
+  });
+
+  it("runJump hands a chapter to the shell and nothing else", () => {
+    const calls: string[] = [];
+    runJump(
+      { kind: "chapter", start: 9 },
+      {
+        openChoice: () => -1,
+        walkedChoice: () => false,
+        showChoice: (d) => calls.push(`show ${d}`),
+        choose: (r) => calls.push(`choose ${r}`),
+        enterSpan: (d, sp) => calls.push(`span ${d} ${sp}`),
+        goToChapter: (start) => calls.push(`chapter ${start}`),
+      },
+    );
+    expect(calls).toEqual(["chapter 9"]);
+  });
+
+  it("draws a reached heading as a focusable button, one not reached faded and out of the tab order", () => {
+    const m = model();
+    const marks = markMap(m, reader([0, 1]));
+    const detail = detailMarkup(m, marks);
+    expect(detail).toMatch(
+      /<g class="map-node map-chapter map-reached" data-c="0"[^>]*tabindex="0" role="button" aria-label="Chapter 1: The yard: chapter"/,
+    );
+    const inert =
+      detail.match(
+        /<g class="map-node map-chapter map-inert" data-c="1"[^>]*>/,
+      )?.[0] ?? "";
+    expect(inert).not.toContain("tabindex");
+    expect(inert).toContain(
+      'aria-label="Chapter not reached: chapter · not reached yet"',
+    );
+    // Nothing of a hidden label reaches the page.
+    const all = detail + labelsMarkup(m, marks) + boxesMarkup(m, marks);
+    expect(all).not.toContain("Rain");
+    expect(describeTarget(m, marks, { kind: "chapter", key: 1 })).toEqual({
+      title: "Chapter not reached",
+      status: "chapter · not reached yet",
+    });
+    // Spoilers on: the label, escaped, in the label and its text.
+    const spoiled = markMap(m, reader([0, 1], true));
+    expect(detailMarkup(m, spoiled)).toContain(
+      'aria-label="Chapter 2: &lt;i&gt;Rain&lt;/i&gt; &amp; dusk: chapter · not reached yet"',
+    );
+    // Cut to its box, then escaped.
+    expect(labelsMarkup(m, spoiled)).toContain(
+      ">Chapter 2: &lt;i&gt;Rain&lt;/i&gt;…</text>",
+    );
+    // The merged drawing draws the same plates.
+    expect(boxesMarkup(m, marks)).toContain("map-box map-chapter map-reached");
+    expect(boxesMarkup(m, marks)).toContain("map-box map-chapter map-inert");
+  });
+
+  it("draws each lead in the look of the stretch it meets", () => {
+    const m = model();
+    const lines = linesMarkup(m, markMap(m, reader([0, 1])));
+    const c = m.chapters[0];
+    const seen =
+      lines.match(/class="map-run map-run-seen" d="([^"]*)"/)?.[1] ?? "";
+    expect(seen).toContain(`M${c.x} ${c.y}h${CHAPTER.lead}`);
+    expect(seen).toContain(
+      `M${c.x + CHAPTER.w - CHAPTER.lead} ${c.y}h${CHAPTER.lead}`,
+    );
+  });
+});
+
+describe("fitChapterLabel: a label cut to its heading's box", () => {
+  it("keeps a label that fits, folding blanks", () => {
+    expect(fitChapterLabel("Chapter 1")).toBe("Chapter 1");
+    expect(fitChapterLabel("  Chapter \n 1 ")).toBe("Chapter 1");
+  });
+
+  it("cuts a long one at a character and ends it with an ellipsis", () => {
+    const long = "Chapter 12: The long walk home through the hills";
+    const cut = fitChapterLabel(long);
+    expect(cut.endsWith("…")).toBe(true);
+    expect(long.startsWith(cut.slice(0, -1))).toBe(true);
+    expect(cut.length).toBeLessThan(long.length);
+  });
+
+  it("wide characters take a whole em each", () => {
+    const wide = "第一章".repeat(10);
+    const cut = fitChapterLabel(wide);
+    const room =
+      (CHAPTER.w - 2 * CHAPTER.lead - 2 * CHAPTER.pad) / CHAPTER.font;
+    expect(Array.from(cut.slice(0, -1)).length).toBeLessThanOrEqual(
+      Math.floor(room),
+    );
+    expect(cut.endsWith("…")).toBe(true);
   });
 });

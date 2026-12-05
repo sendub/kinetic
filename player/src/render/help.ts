@@ -99,6 +99,12 @@ export interface HelpOverlay {
    */
   setHeading(title: ShownText | null, version: ShownText | null): void;
   /**
+   * Names the chapter the reader is in under the heading (docs/plan.md
+   * Phase 61 item 3), its label as given, marked with its language; null
+   * hides the line (a game with no chapters, or a place before the first).
+   */
+  setChapter(chapter: ShownText | null): void;
+  /**
    * Puts a control at the end of the title bar, after the hint (the
    * Language control, Phase 56 item 3): the hint and the control share
    * one bar (`.help-bar`), and the panel is marked `help-has-bar` so
@@ -287,6 +293,11 @@ export function mountHelpOverlay({
   const kinetic = doc.createElement("p");
   kinetic.className = "help-kinetic";
   panel.append(hint, title, list, kinetic);
+  // The chapter the reader is in (Phase 61 item 3): its own line under the
+  // heading, set by the shell each time the screen opens (`setChapter`),
+  // added the first time there is one and hidden whenever there is none.
+  let chapterLine: HTMLElement | null = null;
+  let titleBar: HTMLElement | null = null;
   root.appendChild(panel);
 
   // The screen's words, drawn again in each new UI language.
@@ -325,11 +336,26 @@ export function mountHelpOverlay({
         markLanguage(versionText, shownVersion.lang);
       }
     },
+    setChapter(chapter) {
+      if (chapter === null) {
+        if (chapterLine !== null) chapterLine.hidden = true;
+        return;
+      }
+      if (chapterLine === null) {
+        chapterLine = doc.createElement("p");
+        chapterLine.className = "help-chapter";
+        panel.insertBefore(chapterLine, titleBar ?? hint);
+      }
+      chapterLine.textContent = chapter.text;
+      markLanguage(chapterLine, chapter.lang);
+      chapterLine.hidden = false;
+    },
     addTitleControl(control) {
       // The bar takes the hint's place, so the panel's order holds.
       const bar = doc.createElement("div");
       bar.className = "help-bar";
       panel.insertBefore(bar, hint);
+      titleBar = bar;
       bar.append(hint, control);
       panel.classList.add("help-has-bar");
       // Under 620px the control shares the name's line and the name keeps

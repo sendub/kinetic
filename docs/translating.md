@@ -33,8 +33,9 @@ not yet imported.
 
 The file holds one entry per string a reader sees, in story order: the
 title and version, then the items in order, each speaker's name just
-before the first line they speak, and each decision's question and its
-route labels just after the item the decision opens on.
+before the first line they speak, each decision's question and its
+route labels just after the item the decision opens on, and each
+chapter's label just before the item the chapter starts at.
 
 | `msgctxt` | The string | Language file |
 | --- | --- | --- |
@@ -44,6 +45,7 @@ route labels just after the item the decision opens on.
 | `item:ID` | the item's `text` | `items.ID` |
 | `prompt:DECISION` | the decision's `prompt` | `decisions.DECISION.prompt` |
 | `label:DECISION/ROUTE` | the route's `label` | `decisions.DECISION.routes.ROUTE` |
+| `chapter:ID` | the chapter's `label` | `chapters.ID` |
 
 `msgid` is the manifest's text exactly, line breaks included, and
 `msgstr` the translation. Extracted comments (`#.`) give the context: for
@@ -52,7 +54,9 @@ thought, the two lines before and after it (`id: text`, cut to 60
 characters), the innermost route it sits in, the decision it opens, and
 its length in characters; for a question or label, its decision, route
 and items, and the limit (shorter than 200 for a question, 120 for a
-label); for the title and version, their limits (200 and 40).
+label); for a chapter, its id, the item it starts at and the limit
+(shorter than 120); for the title and version, their limits (200 and
+40).
 
 The header names the language (`Language`), the game (`X-Kinetic-Story`:
 the `storyId`, else the title, else the folder's name), the base language
@@ -98,9 +102,9 @@ Per entry, by `msgctxt`:
   translated to itself is fine);
 - an unknown `msgctxt`, an entry with none, and a plural entry are
   skipped with a warning; obsolete entries are ignored;
-- a `msgctxt` given twice, a question of 200 characters or more, a label
-  of 120 or more, a title over 200 or a version over 40 is an error, and
-  nothing is written.
+- a `msgctxt` given twice, a question of 200 characters or more, a route
+  or chapter label of 120 or more, a title over 200 or a version over 40
+  is an error, and nothing is written.
 
 The language file's `name`, `keepOriginalVoice` and `voice` lines are
 kept, as are its translations of strings the PO file does not mention at

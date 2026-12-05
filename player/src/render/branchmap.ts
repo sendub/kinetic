@@ -23,7 +23,11 @@
 // Fit), each naming its key in a hover/focus hint (index.html
 // `[data-hint]`). A click on a reached decision, one of its routes or one
 // of its shared span boxes asks the shell to jump there (the machine does
-// the moving; see mapmodel.ts `runJump`).
+// the moving; see mapmodel.ts `runJump`). A chapter's heading on the main
+// line (Phase 61 item 3), its label cut to the box with the whole of it in
+// the tooltip, is clicked like a node once its start is seen: the shell
+// continues from there as from a bookmark. With Spoilers off one not
+// reached reads "Chapter not reached".
 //
 // Bookmarks (Phase 35, replacing the `t` screen): each is a card centred
 // on its stretch's line at its screen's place (mapmodel.ts `cardSlots`),
@@ -81,6 +85,7 @@
 // only applies them.
 
 import { localized, type MessageKey, t } from "../i18n/catalogue.ts";
+import { textDirection } from "../i18n/languages.ts";
 import type { BookmarkSummary } from "../storage/types";
 import { DELETE_CROSS, formatTimestamp } from "./bookmarks";
 import { markLanguage } from "./gamewords";
@@ -98,9 +103,13 @@ import {
   CARD,
   CARD_COUNT_DY,
   type CardSlot,
+  CHAPTER,
   cardSlots,
+  chapterShown,
+  chapterText,
   countText,
   cutBands,
+  fitChapterLabel,
   fitWidth,
   fullSizeView,
   fullSizeWidth,
@@ -343,6 +352,19 @@ export function describeTarget(
   marks: MapMarks,
   target: MapTarget,
 ): { title: string; status: string; lang?: string } {
+  if (target.kind === "chapter") {
+    // The label, or with Spoilers off the placeholder for one not reached
+    // (in the UI language, so no `lang`).
+    const parts = [t("map.chapter.status")];
+    if (!marks.chapterReached[target.key])
+      parts.push(t("map.decision.notReached"));
+    const lang = chapterShown(model, marks, target.key)?.lang;
+    return {
+      title: chapterText(model, marks, target.key),
+      status: parts.join(" · "),
+      ...(lang ? { lang } : {}),
+    };
+  }
   if (target.kind === "decision") {
     const node = model.decisionAt[target.decision];
     const total = node?.routes.length ?? 0;
@@ -467,6 +489,29 @@ export function linesMarkup(
     paths[`${cls} map-tick`] ??= [];
     paths[`${cls} map-tick`].push(slash);
   }
+  // A chapter's leads (mapmodel.ts `CHAPTER`), each in the look of the
+  // stretch it meets: the left one the stretch ending at it (after a join,
+  // or at the start dot, the right one's), the right one the stretch it
+  // opens.
+  if (model.chapters.length > 0) {
+    const lookAt = new Map<string, string>();
+    model.runs.forEach((run, i) => {
+      const first = run.pieces[0];
+      const last = run.pieces[run.pieces.length - 1];
+      lookAt.set(`>${first.x0} ${first.y}`, marks.runs[i]);
+      lookAt.set(`<${last.x1} ${last.y}`, marks.runs[i]);
+    });
+    const { w, lead } = CHAPTER;
+    for (const c of model.chapters) {
+      if (!within(rect, c.x, c.y, c.x + w, c.y)) continue;
+      const right = lookAt.get(`>${c.x + w} ${c.y}`) ?? "unseen";
+      const left = lookAt.get(`<${c.x} ${c.y}`) ?? right;
+      paths[`map-run map-run-${left}`].push(`M${c.x} ${c.y}h${lead}`);
+      paths[`map-run map-run-${right}`].push(
+        `M${c.x + w - lead} ${c.y}h${lead}`,
+      );
+    }
+  }
   for (const p of model.joins)
     if (within(rect, p.x - 5, p.y - 5, p.x + 5, p.y + 5))
       paths["map-dot"].push(
@@ -553,9 +598,28 @@ export function boxesMarkup(
       SPAN_RX,
     );
   });
+  const { w, h, lead } = CHAPTER;
+  model.chapters.forEach((c, key) => {
+    add(
+      `map-chapter ${chapterLook(marks, key)}`,
+      c.x + lead,
+      c.y,
+      w - 2 * lead,
+      h,
+      CHAPTER_RX,
+    );
+  });
   return Object.entries(paths)
     .map(([cls, d]) => `<path class="map-box ${cls}" d="${d.join("")}"/>`)
     .join("");
+}
+
+/** A chapter heading box's corner radius (index.html `.map-chapter`). */
+export const CHAPTER_RX = 4;
+
+/** A chapter heading's look: reached (clickable) or not. */
+function chapterLook(marks: MapMarks, key: number): string {
+  return marks.chapterReached[key] ? "map-reached" : "map-inert";
 }
 
 /** A decision node's figure: "played/total", or "?" when not reached. */
@@ -626,6 +690,22 @@ export function detailMarkup(
         `<rect x="0" y="${-g.routeH / 2}" width="${g.routeW}" height="${g.routeH}" rx="${SPAN_RX}"/></g>`,
     );
   });
+  // A chapter's heading: a focusable group once reached (Tab, Enter or a
+  // click continues from its start); its label is `labelsMarkup`'s.
+  const { w, h, lead } = CHAPTER;
+  model.chapters.forEach((c, key) => {
+    const x = c.x + lead;
+    if (!within(rect, x, c.y - h / 2, x + w - 2 * lead, c.y + h / 2)) return;
+    const reached = marks.chapterReached[key];
+    const { title, status } = describeTarget(model, marks, {
+      kind: "chapter",
+      key,
+    });
+    out.push(
+      `<g class="map-node map-chapter ${chapterLook(marks, key)}" data-c="${key}" transform="translate(${x} ${c.y})"${reached ? ' tabindex="0" role="button"' : ""} aria-label="${escapeXml(nodeLabel(title, status))}">` +
+        `<rect x="0" y="${-h / 2}" width="${w - 2 * lead}" height="${h}" rx="${CHAPTER_RX}"/></g>`,
+    );
+  });
   return out.join("");
 }
 
@@ -694,6 +774,19 @@ export function labelsMarkup(
       `<text class="map-route-c ${routeClasses(marks, key, route.decision)}" data-pill="${key}" aria-hidden="true" x="${route.x + g.routeW / 2}" y="${route.y + NODE_FIGURE_BASELINE}">${route.route + 1}</text>`,
     );
   });
+  // Each chapter's label, cut to its box (`fitChapterLabel`), in its own
+  // language and direction; the placeholder for one hidden.
+  const { w, h } = CHAPTER;
+  model.chapters.forEach((c, key) => {
+    if (!within(rect, c.x, c.y - h / 2, c.x + w, c.y + h / 2)) return;
+    const lang = chapterShown(model, marks, key)?.lang;
+    const marked = lang
+      ? ` lang="${lang}" direction="${textDirection(lang)}"`
+      : "";
+    out.push(
+      `<text class="map-chapter-c ${chapterLook(marks, key)}" data-chapter="${key}" aria-hidden="true"${marked} x="${c.x + w / 2}" y="${c.y + NODE_FIGURE_BASELINE}">${escapeXml(fitChapterLabel(chapterText(model, marks, key)))}</text>`,
+    );
+  });
   return out.join("");
 }
 
@@ -755,8 +848,10 @@ function targetOf(element: Element | null): {
   node: Element;
   target: MapTarget;
 } | null {
-  const node = element?.closest("[data-d],[data-r],[data-s]") ?? null;
+  const node = element?.closest("[data-d],[data-r],[data-s],[data-c]") ?? null;
   if (node === null) return null;
+  const c = node.getAttribute("data-c");
+  if (c !== null) return { node, target: { kind: "chapter", key: Number(c) } };
   const d = node.getAttribute("data-d");
   if (d !== null)
     return { node, target: { kind: "decision", decision: Number(d) } };
@@ -1547,7 +1642,7 @@ export function mountBranchMap({
     const key =
       target.kind === "decision"
         ? `d${target.decision}`
-        : `${target.kind === "span" ? "s" : "r"}${target.key}`;
+        : `${target.kind === "span" ? "s" : target.kind === "chapter" ? "c" : "r"}${target.key}`;
     placeTip(
       key,
       () => {

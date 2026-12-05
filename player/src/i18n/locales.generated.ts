@@ -211,6 +211,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "لم تصل إليه بعد",
     "map.hidden.prompt": "اختيار لم تصل إليه",
     "map.hidden.route": "مسار غير مشاهَد",
+    "map.hidden.chapter": "فصل لم تصل إليه",
+    "map.chapter.status": "فصل",
     "map.count.screens": {
       "zero": "{count} شاشة",
       "one": "شاشة واحدة",
@@ -471,6 +473,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "още не е достигнато",
     "map.hidden.prompt": "Недостигнато решение",
     "map.hidden.route": "Невидян път",
+    "map.hidden.chapter": "Недостигната глава",
+    "map.chapter.status": "глава",
     "map.count.screens": {
       "one": "{count} екран",
       "other": "{count} екрана"
@@ -726,6 +730,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "encara no assolida",
     "map.hidden.prompt": "Decisió no assolida",
     "map.hidden.route": "Ruta no vista",
+    "map.hidden.chapter": "Capítol no assolit",
+    "map.chapter.status": "capítol",
     "map.count.screens": {
       "one": "{count} pantalla",
       "many": "{count} de pantalles",
@@ -986,6 +992,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "ještě nedosaženo",
     "map.hidden.prompt": "Rozhodnutí nedosaženo",
     "map.hidden.route": "Nezhlédnutá cesta",
+    "map.hidden.chapter": "Kapitola nedosažena",
+    "map.chapter.status": "kapitola",
     "map.count.screens": {
       "one": "{count} obrazovka",
       "few": "{count} obrazovky",
@@ -1242,6 +1250,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "ikke nået endnu",
     "map.hidden.prompt": "Valg ikke nået",
     "map.hidden.route": "Uset rute",
+    "map.hidden.chapter": "Kapitel ikke nået",
+    "map.chapter.status": "kapitel",
     "map.count.screens": {
       "one": "{count} skærm",
       "other": "{count} skærme"
@@ -1494,6 +1504,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "noch nicht erreicht",
     "map.hidden.prompt": "Entscheidung nicht erreicht",
     "map.hidden.route": "Ungesehene Route",
+    "map.hidden.chapter": "Kapitel nicht erreicht",
+    "map.chapter.status": "Kapitel",
     "map.count.screens": {
       "one": "{count} Bildschirm",
       "other": "{count} Bildschirme"
@@ -1746,6 +1758,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "δεν έχετε φτάσει ακόμη",
     "map.hidden.prompt": "Επιλογή που δεν έχετε φτάσει",
     "map.hidden.route": "Διαδρομή που δεν έχετε δει",
+    "map.hidden.chapter": "Κεφάλαιο που δεν έχετε φτάσει",
+    "map.chapter.status": "κεφάλαιο",
     "map.count.screens": {
       "one": "{count} οθόνη",
       "other": "{count} οθόνες"
@@ -2001,6 +2015,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "aún no alcanzada",
     "map.hidden.prompt": "Decisión no alcanzada",
     "map.hidden.route": "Ruta no vista",
+    "map.hidden.chapter": "Capítulo no alcanzado",
+    "map.chapter.status": "capítulo",
     "map.count.screens": {
       "one": "{count} pantalla",
       "many": "{count} de pantallas",
@@ -2258,6 +2274,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "aún no alcanzada",
     "map.hidden.prompt": "Decisión no alcanzada",
     "map.hidden.route": "Ruta no vista",
+    "map.hidden.chapter": "Capítulo no alcanzado",
+    "map.chapter.status": "capítulo",
     "map.count.screens": {
       "one": "{count} pantalla",
       "many": "{count} pantallas",
@@ -2512,6 +2530,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "هنوز نرسیده‌اید",
     "map.hidden.prompt": "انتخابی که به آن نرسیده‌اید",
     "map.hidden.route": "مسیر دیده‌نشده",
+    "map.hidden.chapter": "فصلی که به آن نرسیده‌اید",
+    "map.chapter.status": "فصل",
     "map.count.screens": {
       "one": "{count} صفحه",
       "other": "{count} صفحه"
@@ -2764,6 +2784,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "ei vielä saavutettu",
     "map.hidden.prompt": "Valintaa ei saavutettu",
     "map.hidden.route": "Näkemätön reitti",
+    "map.hidden.chapter": "Lukua ei saavutettu",
+    "map.chapter.status": "luku",
     "map.count.screens": {
       "one": "{count} ruutu",
       "other": "{count} ruutua"
@@ -3019,6 +3041,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "pas encore atteint",
     "map.hidden.prompt": "Choix non atteint",
     "map.hidden.route": "Parcours non vu",
+    "map.hidden.chapter": "Chapitre non atteint",
+    "map.chapter.status": "chapitre",
     "map.count.screens": {
       "one": "{count} écran",
       "many": "{count} d’écrans",
@@ -3276,6 +3300,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "טרם הגעת אליו",
     "map.hidden.prompt": "צומת שטרם הגעת אליו",
     "map.hidden.route": "מסלול שלא נצפה",
+    "map.hidden.chapter": "פרק שטרם הגעת אליו",
+    "map.chapter.status": "פרק",
     "map.count.screens": {
       "one": "מסך אחד",
       "two": "{count} מסכים",
@@ -3530,6 +3556,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "अभी नहीं पहुँचे",
     "map.hidden.prompt": "चुनाव तक नहीं पहुँचे",
     "map.hidden.route": "अनदेखा रास्ता",
+    "map.hidden.chapter": "अध्याय तक नहीं पहुँचे",
+    "map.chapter.status": "अध्याय",
     "map.count.screens": {
       "one": "{count} स्क्रीन",
       "other": "{count} स्क्रीन"
@@ -3785,6 +3813,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "još nije dosegnuta",
     "map.hidden.prompt": "Odluka nije dosegnuta",
     "map.hidden.route": "Neviđena ruta",
+    "map.hidden.chapter": "Poglavlje nije dosegnuto",
+    "map.chapter.status": "poglavlje",
     "map.count.screens": {
       "one": "{count} zaslon",
       "few": "{count} zaslona",
@@ -4039,6 +4069,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "még nem érte el",
     "map.hidden.prompt": "Még el nem ért választás",
     "map.hidden.route": "Nem látott ág",
+    "map.hidden.chapter": "Még el nem ért fejezet",
+    "map.chapter.status": "fejezet",
     "map.count.screens": {
       "one": "{count} képernyő",
       "other": "{count} képernyő"
@@ -4288,6 +4320,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "belum tercapai",
     "map.hidden.prompt": "Pilihan belum tercapai",
     "map.hidden.route": "Rute belum dilihat",
+    "map.hidden.chapter": "Bab belum tercapai",
+    "map.chapter.status": "bab",
     "map.count.screens": {
       "other": "{count} layar"
     },
@@ -4541,6 +4575,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "non ancora raggiunta",
     "map.hidden.prompt": "Scelta non raggiunta",
     "map.hidden.route": "Percorso non visto",
+    "map.hidden.chapter": "Capitolo non raggiunto",
+    "map.chapter.status": "capitolo",
     "map.count.screens": {
       "one": "{count} schermata",
       "many": "{count} di schermate",
@@ -4792,6 +4828,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "未到達",
     "map.hidden.prompt": "未到達の選択肢",
     "map.hidden.route": "未読のルート",
+    "map.hidden.chapter": "未到達の章",
+    "map.chapter.status": "章",
     "map.count.screens": {
       "other": "{count} 画面"
     },
@@ -5039,6 +5077,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "아직 도달하지 않음",
     "map.hidden.prompt": "도달하지 않은 선택지",
     "map.hidden.route": "보지 않은 루트",
+    "map.hidden.chapter": "도달하지 않은 장",
+    "map.chapter.status": "장",
     "map.count.screens": {
       "other": "화면 {count}개"
     },
@@ -5286,6 +5326,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "belum dicapai",
     "map.hidden.prompt": "Pilihan belum dicapai",
     "map.hidden.route": "Laluan belum dilihat",
+    "map.hidden.chapter": "Bab belum dicapai",
+    "map.chapter.status": "bab",
     "map.count.screens": {
       "other": "{count} skrin"
     },
@@ -5536,6 +5578,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "ikke nådd ennå",
     "map.hidden.prompt": "Valg ikke nådd",
     "map.hidden.route": "Usett rute",
+    "map.hidden.chapter": "Kapittel ikke nådd",
+    "map.chapter.status": "kapittel",
     "map.count.screens": {
       "one": "{count} skjerm",
       "other": "{count} skjermer"
@@ -5788,6 +5832,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "nog niet bereikt",
     "map.hidden.prompt": "Keuze niet bereikt",
     "map.hidden.route": "Ongeziene route",
+    "map.hidden.chapter": "Hoofdstuk niet bereikt",
+    "map.chapter.status": "hoofdstuk",
     "map.count.screens": {
       "one": "{count} scherm",
       "other": "{count} schermen"
@@ -6046,6 +6092,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "jeszcze nieosiągnięta",
     "map.hidden.prompt": "Decyzja nieosiągnięta",
     "map.hidden.route": "Nieobejrzana ścieżka",
+    "map.hidden.chapter": "Rozdział nieosiągnięty",
+    "map.chapter.status": "rozdział",
     "map.count.screens": {
       "one": "{count} ekran",
       "few": "{count} ekrany",
@@ -6305,6 +6353,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "ainda não alcançada",
     "map.hidden.prompt": "Decisão não alcançada",
     "map.hidden.route": "Rota não vista",
+    "map.hidden.chapter": "Capítulo não alcançado",
+    "map.chapter.status": "capítulo",
     "map.count.screens": {
       "one": "{count} tela",
       "many": "{count} telas",
@@ -6562,6 +6612,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "ainda não alcançada",
     "map.hidden.prompt": "Decisão não alcançada",
     "map.hidden.route": "Rota por ver",
+    "map.hidden.chapter": "Capítulo não alcançado",
+    "map.chapter.status": "capítulo",
     "map.count.screens": {
       "one": "{count} ecrã",
       "many": "{count} ecrãs",
@@ -6819,6 +6871,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "neatinsă încă",
     "map.hidden.prompt": "Decizie neatinsă",
     "map.hidden.route": "Rută nevăzută",
+    "map.hidden.chapter": "Capitol neatins",
+    "map.chapter.status": "capitol",
     "map.count.screens": {
       "one": "{count} ecran",
       "few": "{count} ecrane",
@@ -7079,6 +7133,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "ещё не достигнут",
     "map.hidden.prompt": "Выбор не достигнут",
     "map.hidden.route": "Непросмотренная ветка",
+    "map.hidden.chapter": "Глава не достигнута",
+    "map.chapter.status": "глава",
     "map.count.screens": {
       "one": "{count} экран",
       "few": "{count} экрана",
@@ -7341,6 +7397,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "ešte nedosiahnuté",
     "map.hidden.prompt": "Rozhodnutie nedosiahnuté",
     "map.hidden.route": "Nevidená cesta",
+    "map.hidden.chapter": "Kapitola nedosiahnutá",
+    "map.chapter.status": "kapitola",
     "map.count.screens": {
       "one": "{count} obrazovka",
       "few": "{count} obrazovky",
@@ -7597,6 +7655,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "inte nått än",
     "map.hidden.prompt": "Valet är inte nått",
     "map.hidden.route": "Osedd rutt",
+    "map.hidden.chapter": "Kapitlet är inte nått",
+    "map.chapter.status": "kapitel",
     "map.count.screens": {
       "one": "{count} skärm",
       "other": "{count} skärmar"
@@ -7849,6 +7909,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "bado halijafikiwa",
     "map.hidden.prompt": "Chaguo ambalo halijafikiwa",
     "map.hidden.route": "Njia ambayo haijaonwa",
+    "map.hidden.chapter": "Sura ambayo haijafikiwa",
+    "map.chapter.status": "sura",
     "map.count.screens": {
       "one": "skrini {count}",
       "other": "skrini {count}"
@@ -8098,6 +8160,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "ยังไปไม่ถึง",
     "map.hidden.prompt": "ทางเลือกที่ยังไปไม่ถึง",
     "map.hidden.route": "เส้นทางที่ยังไม่ได้ดู",
+    "map.hidden.chapter": "บทที่ยังไปไม่ถึง",
+    "map.chapter.status": "บท",
     "map.count.screens": {
       "other": "{count} หน้าจอ"
     },
@@ -8348,6 +8412,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "henüz ulaşılmadı",
     "map.hidden.prompt": "Ulaşılmamış seçim",
     "map.hidden.route": "Görülmemiş rota",
+    "map.hidden.chapter": "Ulaşılmamış bölüm",
+    "map.chapter.status": "bölüm",
     "map.count.screens": {
       "one": "{count} ekran",
       "other": "{count} ekran"
@@ -8606,6 +8672,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "ще не досягнуто",
     "map.hidden.prompt": "Рішення не досягнуто",
     "map.hidden.route": "Непереглянута гілка",
+    "map.hidden.chapter": "Розділ не досягнуто",
+    "map.chapter.status": "розділ",
     "map.count.screens": {
       "one": "{count} екран",
       "few": "{count} екрани",
@@ -8862,6 +8930,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "ابھی نہیں پہنچے",
     "map.hidden.prompt": "انتخاب جس تک نہیں پہنچے",
     "map.hidden.route": "اَن دیکھا راستہ",
+    "map.hidden.chapter": "باب جس تک نہیں پہنچے",
+    "map.chapter.status": "باب",
     "map.count.screens": {
       "one": "{count} اسکرین",
       "other": "{count} اسکرینیں"
@@ -9111,6 +9181,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "chưa đến",
     "map.hidden.prompt": "Lựa chọn chưa đến",
     "map.hidden.route": "Tuyến chưa xem",
+    "map.hidden.chapter": "Chương chưa đến",
+    "map.chapter.status": "chương",
     "map.count.screens": {
       "other": "{count} màn hình"
     },
@@ -9358,6 +9430,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "尚未到达",
     "map.hidden.prompt": "未到达的选择点",
     "map.hidden.route": "未读路线",
+    "map.hidden.chapter": "未到达的章节",
+    "map.chapter.status": "章节",
     "map.count.screens": {
       "other": "{count} 个画面"
     },
@@ -9605,6 +9679,8 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.decision.notReached": "尚未到達",
     "map.hidden.prompt": "未到達的選擇點",
     "map.hidden.route": "未讀路線",
+    "map.hidden.chapter": "未到達的章節",
+    "map.chapter.status": "章節",
     "map.count.screens": {
       "other": "{count} 個畫面"
     },

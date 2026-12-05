@@ -3632,6 +3632,9 @@ def full_language(manifest: dict[str, Any], tag: str) -> dict[str, Any]:
                        for route in branch["routes"]}}
             for branch in manifest.get("branches", [])},
     }
+    if manifest.get("chapters"):
+        data["chapters"] = {chapter["id"]: tr(chapter["label"])
+                            for chapter in manifest["chapters"]}
     for key in ("title", "version"):
         if key in manifest:
             data[key] = tr(manifest[key])
@@ -4870,3 +4873,271 @@ def test_backdrop_warnings_survive_malformed_manifests() -> None:
         "warning: manifest.json: items[2]: text item None follows None "
         "directly, which does not carry on (carries false): it shows the "
         "picture before None"]
+
+
+# ---------------------------------------------------------------------------
+# Chapters (docs/content-format.md, "Chapters"; docs/plan.md Phase 61 item
+# 3): the optional top-level `chapters` and a language file's `chapters`
+# table
+# ---------------------------------------------------------------------------
+
+DEMO_CHAPTERS = [
+    {"id": "ch-open", "label": "The Opening", "start": "intro-title"},
+    {"id": "ch-looks", "label": "Looks and Floors", "start": "look-dissolve"},
+    {"id": "ch-choice", "label": "A Choice", "start": "branch-decide"},
+    {"id": "ch-after", "label": "Afterwards", "start": "after-start"},
+]
+
+
+def with_chapters(folder: Path, chapters: Any) -> dict[str, Any]:
+    manifest = read_manifest(folder)
+    manifest["chapters"] = chapters
+    write_manifest(folder, manifest)
+    return manifest
+
+
+def test_chapters_on_the_main_line_pass(folder: Path) -> None:
+    """Starts on the main line in order, one on a decision's `after` item
+    and one on its `continueAt`, pass; so does an empty list."""
+    with_chapters(folder, DEMO_CHAPTERS)
+    assert problems_of(folder) == []
+    with_chapters(folder, [])
+    assert problems_of(folder) == []
+
+
+@pytest.mark.parametrize("chapter, location", [
+    ({"id": "c", "label": "A"}, "chapters[0]"),
+    ({"id": "c", "start": "intro-title"}, "chapters[0]"),
+    ({"label": "A", "start": "intro-title"}, "chapters[0]"),
+    ({"id": "c", "label": "", "start": "intro-title"}, "chapters[0].label"),
+    ({"id": "c", "label": "   ", "start": "intro-title"},
+     "chapters[0].label"),
+    ({"id": "c", "label": 7, "start": "intro-title"}, "chapters[0].label"),
+    ({"id": "-c", "label": "A", "start": "intro-title"}, "chapters[0].id"),
+    ({"id": "c", "label": "A", "start": "intro-title", "page": 1},
+     "chapters[0]"),
+])
+def test_a_chapter_breaking_the_schema_is_reported(
+        folder: Path, chapter: dict[str, Any], location: str) -> None:
+    with_chapters(folder, [chapter])
+    problems = problems_of(folder)
+    assert problems, chapter
+    assert problems[0].startswith(f"manifest.json: {location}: "), problems
+
+
+def test_chapters_must_be_an_array(folder: Path) -> None:
+    with_chapters(folder, {"id": "c"})
+    problems = problems_of(folder)
+    assert problems and problems[0].startswith("manifest.json: chapters: ")
+
+
+def test_a_chapter_id_is_unique_and_apart_from_items_and_decisions(
+        folder: Path) -> None:
+    with_chapters(folder, [
+        {"id": "ch", "label": "A", "start": "intro-title"},
+        {"id": "ch", "label": "B", "start": "text-bare"},
+        {"id": "floor-2", "label": "C", "start": "floor-title"},
+        {"id": "outer", "label": "D", "start": "branch-title"},
+    ])
+    assert problems_of(folder) == [
+        "manifest.json: chapters[1].id: duplicate id 'ch' (first used by "
+        "chapters[0])",
+        "manifest.json: chapters[2].id: duplicate id 'floor-2' (already "
+        "used by an item)",
+        "manifest.json: chapters[3].id: duplicate id 'outer' (already used "
+        "by a decision)",
+    ]
+
+
+@pytest.mark.parametrize("length, ok", [(119, True), (120, False)])
+def test_a_chapter_label_is_shorter_than_120(folder: Path, length: int,
+                                             ok: bool) -> None:
+    with_chapters(folder, [{"id": "c", "label": "ü" * length,
+                            "start": "intro-title"}])
+    assert problems_of(folder) == ([] if ok else [
+        "manifest.json: chapters[0].label: must be shorter than 120 "
+        "characters (found 120)"])
+
+
+def test_a_chapter_start_must_name_an_item(folder: Path) -> None:
+    with_chapters(folder, [{"id": "c", "label": "A", "start": "nowhere"},
+                           {"id": "d", "label": "B", "start": "text-bare"}])
+    assert problems_of(folder) == [
+        "manifest.json: chapters[0].start: no item has id 'nowhere'"]
+
+
+@pytest.mark.parametrize("start, where", [
+    ("route1-start", "in route 'route1' of decision 'outer'"),
+    ("route2-end", "in route 'route2' of decision 'outer'"),
+    # A nested decision's route is named by the outermost decision's.
+    ("nest-continue", "in route 'route1' of decision 'outer'"),
+])
+def test_a_chapter_start_in_a_route_is_reported(folder: Path, start: str,
+                                                where: str) -> None:
+    manifest = with_chapters(folder, [{"id": "c", "label": "A",
+                                       "start": start}])
+    index = [item["id"] for item in manifest["items"]].index(start)
+    assert problems_of(folder) == [
+        f"manifest.json: chapters[0].start: items[{index}] {start!r} must "
+        f"lie on the main line, in no decision's region: it is {where}"]
+
+
+def region_story() -> dict[str, Any]:
+    """A pure choice with a shared span, an item in its region in no route
+    (never shown), and a tail past the region."""
+    items = [{"id": i, "type": "image", "file": "a.jpg"} for i in (
+        "open", "ask", "a-1", "gap", "b-1", "tail-1", "past")]
+    return {
+        "schemaVersion": 1, "width": 960, "height": 540, "items": items,
+        "branches": [{
+            "id": "pick", "after": "ask", "prompt": "Which?",
+            "routes": [
+                {"id": "a", "label": "A", "start": "a-1", "end": "a-1",
+                 "then": "tail"},
+                {"id": "b", "label": "B", "start": "b-1", "end": "b-1"},
+            ],
+            "shared": [{"id": "tail", "start": "tail-1", "end": "tail-1"}],
+        }],
+    }
+
+
+@pytest.mark.parametrize("start, problem", [
+    ("open", None),
+    ("ask", None),
+    ("past", None),
+    ("tail-1", "items[5] 'tail-1' must lie on the main line, in no "
+               "decision's region: it is in shared span 'tail' of decision "
+               "'pick'"),
+    ("gap", "items[3] 'gap' must lie on the main line, in no decision's "
+            "region: it is inside decision 'pick' in none of its routes"),
+])
+def test_a_chapter_start_in_a_span_or_a_region_gap_is_reported(
+        start: str, problem: str | None) -> None:
+    manifest = region_story()
+    manifest["chapters"] = [{"id": "c", "label": "A", "start": start}]
+    assert validate_content.chapter_problems(manifest) == (
+        [] if problem is None else
+        [f"manifest.json: chapters[0].start: {problem}"])
+
+
+def test_a_chapter_inside_a_decision_that_does_not_resolve_is_not_compared(
+        ) -> None:
+    manifest = region_story()
+    manifest["branches"][0]["routes"][1]["start"] = "nowhere"
+    manifest["chapters"] = [{"id": "c", "label": "A", "start": "a-1"}]
+    assert validate_content.chapter_problems(manifest) == []
+
+
+def test_chapter_starts_come_in_array_order(folder: Path) -> None:
+    with_chapters(folder, [
+        {"id": "c1", "label": "A", "start": "text-bare"},
+        {"id": "c2", "label": "B", "start": "intro-title"},
+        {"id": "c3", "label": "C", "start": "intro-title"},
+        {"id": "c4", "label": "D", "start": "floor-title"},
+    ])
+    assert problems_of(folder) == [
+        "manifest.json: chapters[1].start: must come after the start of "
+        "chapters[0] items[4] in array order (found items[0])",
+        "manifest.json: chapters[2].start: must come after the start of "
+        "chapters[1] items[0] in array order (found items[0])",
+    ]
+
+
+def test_chapter_problems_survive_malformed_manifests() -> None:
+    assert validate_content.chapter_problems(None) == []
+    assert validate_content.chapter_problems({"chapters": "x"}) == []
+    assert validate_content.chapter_problems({
+        "items": "x", "branches": 3,
+        "chapters": [None, 7, {"id": 3, "label": None, "start": 4},
+                     {"id": "c", "label": "A", "start": "x"}]}) == [
+        "manifest.json: chapters[3].start: no item has id 'x'"]
+
+
+def test_resolve_chapters_keeps_what_the_player_shows() -> None:
+    """The player's reading (folder_model.resolve_chapters): entries that
+    break a rule are skipped, so the rest still read."""
+    from kinetic_extract import folder_model
+    manifest = region_story()
+    manifest["chapters"] = [
+        {"id": "c1", "label": "One", "start": "open"},
+        {"id": "c1", "label": "Again", "start": "ask"},
+        {"id": "c2", "label": "  ", "start": "ask"},
+        {"id": "c3", "label": "Span", "start": "tail-1"},
+        {"id": "c4", "label": "Two", "start": "ask"},
+        {"id": "c5", "label": "Back", "start": "open"},
+        {"id": "c6", "label": "Three", "start": "past"},
+        "x",
+    ]
+    chapters = folder_model.resolve_chapters(manifest)
+    assert [(c.id, c.start, c.index) for c in chapters] == [
+        ("c1", 0, 0), ("c4", 1, 4), ("c6", 6, 6)]
+    assert folder_model.chapter_at(chapters, 0).id == "c1"
+    assert folder_model.chapter_at(chapters, 3).id == "c4"  # in a route
+    assert folder_model.chapter_at(chapters, 6).id == "c6"
+    manifest["chapters"][0]["start"] = "ask"
+    chapters = folder_model.resolve_chapters(manifest)
+    assert folder_model.chapter_at(chapters, 0) is None
+    assert folder_model.resolve_chapters(None) == []
+    assert folder_model.resolve_chapters({"chapters": [], "items": 3}) == []
+
+
+def test_a_language_file_translates_chapter_labels(folder: Path) -> None:
+    with_chapters(folder, DEMO_CHAPTERS)
+    add_languages(folder, "de")
+    assert problems_of(folder) == []
+    assert lang_warnings(folder) == []
+    # 43 strings and the four labels
+    assert coverage_of(folder) == [
+        "de: 47 of 47 strings (100%), 0 stale, 0 unchecked"]
+
+
+def test_a_missing_or_stale_chapter_label_warns(folder: Path) -> None:
+    with_chapters(folder, DEMO_CHAPTERS)
+    _manifest, files = add_languages(folder, "de")
+    del files["de"]["chapters"]["ch-open"]
+    files["de"]["chapters"]["ch-after"]["from"] = "00000000"
+    write_language(folder, files["de"])
+    assert problems_of(folder) == []
+    now = language_file.base_hash("Afterwards")
+    assert lang_warnings(folder) == [
+        "warning: lang/de.json: chapters.ch-open: no translation (base: "
+        "'The Opening')",
+        f"warning: lang/de.json: chapters.ch-after.from: stale: translated "
+        f"from a text hashing to '00000000', the base now hashes to {now!r} "
+        "(base: 'Afterwards')",
+    ]
+
+
+def test_a_language_file_names_only_chapters_the_manifest_has(
+        folder: Path) -> None:
+    with_chapters(folder, DEMO_CHAPTERS)
+    _manifest, files = add_languages(folder, "de")
+    files["de"]["chapters"]["ch-gone"] = {"text": "Weg"}
+    write_language(folder, files["de"])
+    assert problems_of(folder) == [
+        "lang/de.json: chapters.ch-gone: no chapter has id 'ch-gone'"]
+
+
+@pytest.mark.parametrize("length, ok", [(119, True), (120, False)])
+def test_a_translated_chapter_label_keeps_the_limit(
+        folder: Path, length: int, ok: bool) -> None:
+    with_chapters(folder, DEMO_CHAPTERS)
+    _manifest, files = add_languages(folder, "de")
+    files["de"]["chapters"]["ch-open"] = {"text": "語" * length}
+    write_language(folder, files["de"])
+    assert problems_of(folder) == ([] if ok else [
+        "lang/de.json: chapters.ch-open.text: must be shorter than 120 "
+        "characters (found 120)"])
+
+
+@pytest.mark.parametrize("entry", [{"text": "  "}, {"from": "00000000"},
+                                   "Kapitel", {"text": "x", "extra": 1}])
+def test_a_chapter_translation_breaking_the_schema_is_reported(
+        folder: Path, entry: Any) -> None:
+    with_chapters(folder, DEMO_CHAPTERS)
+    _manifest, files = add_languages(folder, "de")
+    files["de"]["chapters"]["ch-open"] = entry
+    write_language(folder, files["de"])
+    problems = problems_of(folder)
+    assert problems and problems[0].startswith(
+        "lang/de.json: chapters.ch-open"), problems

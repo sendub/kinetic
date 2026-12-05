@@ -89,6 +89,7 @@ import {
 } from "./render/bookmarks";
 import { mountBranchMap } from "./render/branchmap";
 import { captureVisualThumbnail } from "./render/capture";
+import { chapterAt, chapterContext, resolveChapters } from "./render/chapters";
 import { inputOwnerFor, mountChoiceOverlay } from "./render/choice";
 import { isSettingsControl, mountConfigOverlay } from "./render/config";
 import {
@@ -356,6 +357,9 @@ function start(): void {
         manifest.items,
         manifest.branches ?? [],
       );
+      // The chapters (docs/plan.md Phase 61 item 3): headings on the map, a
+      // line on the Esc screen naming the one the reader is in.
+      const chapters = resolveChapters(manifest, resolvedDecisions);
       const machineWordsOf = (
         shown: GameWords,
         voices: LineVoices,
@@ -384,6 +388,8 @@ function start(): void {
             base,
           );
         },
+        chapter: (chapter, base) =>
+          shown.chapter(chapters[chapter]?.id ?? "", base),
       });
       const routeLabelOf =
         (shown: GameWords) =>
@@ -635,6 +641,24 @@ function start(): void {
         sound: sound.shown(),
       });
       help.setHeading(words.title(), words.version());
+      // The chapter the reader is in, under the heading (docs/plan.md Phase
+      // 61 item 3): the last whose start is at or before the item on
+      // screen (inside a route, the chapter holding its decision), in the
+      // language shown; none before the first or in a game without them.
+      // Drawn on each open, on a language change and on every state change
+      // while the screen is up (an Import lands there).
+      const drawChapter = (): void => {
+        const chapter = chapterAt(chapters, machine.getState().cursor);
+        help.setChapter(
+          chapter === null || words === undefined
+            ? null
+            : words.chapter(chapter.id, chapter.label),
+        );
+      };
+      if (chapters.length > 0)
+        machine.subscribe(() => {
+          if (help.isOpen()) drawChapter();
+        });
       // The Language control (docs/plan.md Phase 56 item 3): in the title
       // bar of a game with more than one language, the base first, each
       // named in itself (a file's own `name` where the browser has none).
@@ -696,6 +720,7 @@ function start(): void {
         // client made if it is the first language that needs the model.
         sound.set(contentFor(lineVoices));
         help.setHeading(next.title(), next.version());
+        drawChapter();
         drawPageTitle();
         languageControl?.refresh();
       }
@@ -937,6 +962,7 @@ function start(): void {
       // (render/help.ts).
       const openHelp = (): void => {
         if (help.isOpen()) return;
+        drawChapter();
         help.open();
         config.open(); // the values in force, every "?" tip idle
         windowControls.refresh();
@@ -1034,10 +1060,17 @@ function start(): void {
       // own operations (mapmodel.ts `runJump`): the choice screen as a
       // wheel step shows it — a walk, so no route pill — and a route
       // entered by a real pick from it, whose pill names the route; a
-      // shared span entered at its first screen by a route leading in.
+      // shared span entered at its first screen by a route leading in; a
+      // reached chapter continued from its start as a bookmark there would
+      // be (render/chapters.ts `chapterContext`).
       let mapStrip: MapStrip | null = null;
       const mapStripNow = (): MapStrip => {
-        mapStrip ??= layOutStrip(manifest.items, manifest.branches);
+        mapStrip ??= layOutStrip(
+          manifest.items,
+          manifest.branches,
+          [],
+          chapters,
+        );
         return mapStrip;
       };
       const itemIndexById = new Map(
@@ -1066,6 +1099,7 @@ function start(): void {
             manifest.items,
             manifest.branches,
             bookmarkItems,
+            chapters,
           );
           return mapStrip;
         },
@@ -1173,6 +1207,18 @@ function start(): void {
             // A map click arrives as a jump, not a read (Machine.arrival).
             choose: (route) => machine.choose(route, "map"),
             enterSpan: (decision, span) => machine.enterSpan(decision, span),
+            // As a bookmark card's restore (above): the place a bookmark
+            // at the chapter's start would hold, merged with the reader's
+            // progress, through importContext.
+            goToChapter: (start) => {
+              const current = machine.exportContext();
+              machine.importContext(
+                mergeProgress(
+                  chapterContext(current, start, resolvedDecisions),
+                  current,
+                ),
+              );
+            },
           });
           syncMenuPause();
         },
