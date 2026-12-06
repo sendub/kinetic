@@ -361,9 +361,12 @@ export interface Route {
    * route takes (docs/content-format.md, "Branches"). With Play all routes
    * off, the reader's last pick there enters this route with no choice
    * screen. Absent on at most one route, which takes every followed route
-   * no other route names.
+   * no other route names. An entry may be a path (since 1.16.0): a route
+   * id of the followed decision, then a decision nested in that route and
+   * one of its route ids, and so on (`["r", "inner", "a"]`), naming the
+   * outcome the reader's last picks there resolve to, from the outside in.
    */
-  when?: readonly string[];
+  when?: readonly (string | readonly string[])[];
   /**
    * Id of a shared span read after this route's end (docs/content-format.md,
    * "Branches"): a span of this route's decision or of one enclosing it. The

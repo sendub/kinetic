@@ -486,7 +486,11 @@ def withdrawn_candidates(result: TimelineResult
         followed = cand.get("follows")
         if followed is None or id(cand) in withdrawn:
             continue
-        if id(followed) in withdrawn:
+        # The menus inside it its `when` paths go through (Phase 61 item
+        # 11) are as needed as the one it follows.
+        if id(followed) in withdrawn or any(
+                id(inner) in withdrawn
+                for inner in cand.get("follows_nested", {}).values()):
             if cand.get("dropped"):
                 withdrawn.add(id(cand))
                 why_withdrawn[id(cand)] = ("the decision it follows was "
@@ -495,8 +499,7 @@ def withdrawn_candidates(result: TimelineResult
                 cand["follows"] = None
             continue
         cond = cand["record"].condition
-        taken = {c for k in cand["arms"] for c in cond.when[k]}
-        if len(taken) < len(followed["route_spans"]) \
+        if cond.leaves_untaken(cand["arms"]) \
                 and cand.get("continuing") is None:
             withdrawn.add(id(cand))
             why_withdrawn[id(cand)] = (
@@ -962,17 +965,22 @@ def finalize_branches(result: TimelineResult,
         followed = cand.get("follows")
         if followed is not None and "branch" in followed:
             cond = rec.condition
-            theirs = followed["branch"]["routes"]
-            for route, k in zip(routes, cand["arms"]):
-                route["when"] = [theirs[c]["id"] for c in cond.when[k]]
-            taken = {c for k in cand["arms"] for c in cond.when[k]}
-            if len(taken) == len(theirs) or continuing is not None:
+            whens = [when_entries(cond.when[k], followed,
+                                  cand.get("follows_nested", {}))
+                     for k in cand["arms"]]
+            passes = cond.leaves_untaken(cand["arms"])
+            if all(when is not None for when in whens) \
+                    and (not passes or continuing is not None):
+                for route, when in zip(routes, whens):
+                    route["when"] = when
                 decision["follows"] = followed["branch"]["id"]
-                cond.passes = len(taken) < len(theirs)
-            else:
-                # Its join item was dropped: an ordinary decision.
-                for route in routes:
-                    del route["when"]
+                cond.passes = passes
+                nested = [inner["branch"]["id"] for inner
+                          in cand.get("follows_nested", {}).values()]
+                if nested:
+                    cand["follows_through"] = nested
+            # Else its join item was dropped, or a route a path names: an
+            # ordinary decision.
         lead_phrase_for(cand, decision, result)
         branches.append(decision)
         # The decision the candidate became, for its translations.
@@ -1057,6 +1065,36 @@ def finalize_branches(result: TimelineResult,
 
 
 
+def when_entries(paths: list[tuple[int, ...]], followed: dict[str, Any],
+                 nested: dict[tuple[int, ...], dict[str, Any]]
+                 ) -> list[Any] | None:
+    """A route's `when` from a chain arm's ways through the followed menu
+    (conditions.ChainCondition.when): a route id of the followed decision
+    for a choice of it, a path (route id, nested decision id, route id,
+    ...) for a way through the menus inside it (docs/plan.md Phase 61
+    item 11), each choice index mapped to its decision's route by the
+    candidate's kept choices. None when a choice is no route."""
+    out: list[Any] = []
+    for path in paths:
+        ids: list[str] = []
+        holder = followed
+        for n, k in enumerate(path):
+            if n:
+                holder = nested.get(path[:n])
+                if holder is None or "branch" not in holder:
+                    return None
+                ids.append(holder["branch"]["id"])
+            kept = holder.get("kept")
+            at = kept.index(k) if kept is not None and k in kept \
+                else (k if kept is None else -1)
+            routes = holder["branch"]["routes"]
+            if not 0 <= at < len(routes):
+                return None
+            ids.append(routes[at]["id"])
+        out.append(ids[0] if len(ids) == 1 else ids)
+    return out
+
+
 def condition_kind(cond: Any, decision: dict[str, Any]) -> str:
     """`follows`, `ranges` or `words`: what a decision made from a
     condition became (a chain on one menu's choices whose menu did not
@@ -1072,6 +1110,13 @@ def _condition_note(cond: Any, decision: dict[str, Any]) -> str:
     if kind == "follows":
         note += (f"it follows {decision['follows']}, each route taking "
                  "the choices there whose value meets its arm")
+        through = sorted({pick[k] for route in decision["routes"]
+                          for pick in route.get("when", [])
+                          if isinstance(pick, list)
+                          for k in range(1, len(pick), 2)})
+        if through:
+            note += (", through the choices of " + ", ".join(through)
+                     + " inside its routes")
     elif kind == "ranges":
         note += "an ordinary decision labelled by the counter's ranges"
     else:
@@ -1124,6 +1169,10 @@ def condition_ledger(candidates: list[dict[str, Any]], base: str,
             "condition": list(cond.written),
             "kind": condition_kind(cond, branch),
             "follows": branch.get("follows"),
+            # The decisions inside it whose picks its `when` paths read
+            # (docs/plan.md Phase 61 item 11), [] for none.
+            "followsThrough": list(cand.get("follows_through", []))
+            if "follows" in branch else [],
             "labels": [route["label"] for route in branch["routes"]],
             "englishFor": sorted(tag for tag in cond.english_for
                                  if tag == base or tag in written),

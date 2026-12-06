@@ -28,6 +28,10 @@ validator's reachability, folder_model.shown_by_play_all).
 A decision that follows an earlier one (docs/content-format.md,
 "Branches") names it, each of its routes the picks there it takes, and
 any pick no route takes, which passes the decision on to `continueAt`.
+A pick that a `when` path names through a nested decision shows as the
+path, its ids joined by " > " ("house > rooms > attic"); the JSON keeps
+`when` and `passesOn` as the manifest writes them (a route id, or a path
+list).
 
 Each chapter the player shows (docs/content-format.md, "Chapters") is a
 heading on the main line where it starts, the stretch it falls in split
@@ -73,6 +77,7 @@ from kinetic_extract.folder_model import (
     resolve_chapters,
     resolve_decisions,
     shown_by_play_all,
+    untaken_outcomes,
 )
 from kinetic_extract.report import (
     ReportError,
@@ -137,9 +142,10 @@ class Route:
     outcome: str  # CONTINUES, RETURNS, ENDS or SHARED
     line: list[Stretch | DecisionNode | ChapterMark] = field(
         default_factory=list)
-    # On a following decision: the followed decision's route ids its
-    # `when` names; None for a route without `when` (it takes the rest)
-    # and on any other decision.
+    # On a following decision: the outcomes its `when` names, each a
+    # route id of the followed decision or a path list through decisions
+    # nested in its routes; None for a route without `when` (it takes the
+    # rest) and on any other decision.
     when: list[Any] | None = None
     # The shared span its `then` names, as (decision index, place in that
     # decision's resolved `shared`); None without one (outcome SHARED).
@@ -174,8 +180,9 @@ class DecisionNode:
     # past the last item.
     carries_on: int
     # The id of the decision it follows (docs/content-format.md,
-    # "Branches"), None for none; and that decision's route ids no route
-    # of this one takes, where a reader's pick passes it on to continueAt.
+    # "Branches"), None for none; and the outcomes there no route of this
+    # one takes (route ids, or path lists through nested decisions), where
+    # a reader's pick passes it on to continueAt.
     follows: Any = None
     passes: list[Any] = field(default_factory=list)
     spans: list[SpanNode] = field(default_factory=list)
@@ -353,8 +360,7 @@ def build_model(manifest: dict[str, Any]) -> Model:
             node.follows = followed.id
             followed_ids = [route.get("id") for route
                             in branch_of(followed).get("routes", [])]
-            node.passes = [followed_ids[k] for k, taker
-                           in enumerate(decision.takes) if taker < 0]
+            node.passes = untaken_outcomes(decision, decisions, branches)
         placed[decision.index] = node
         for ri, (start, end, result) in enumerate(decision.routes):
             route = route_defs[ri] if ri < len(route_defs) else {}
@@ -549,7 +555,9 @@ def route_then(route: dict[str, Any], decision: Any = None) -> str:
 
 
 def _picks(ids: list[Any]) -> str:
-    return " or ".join(map(str, ids))
+    """Outcomes in words: route ids, a path's ids joined by " > "."""
+    return " or ".join(" > ".join(map(str, pick)) if isinstance(pick, list)
+                       else str(pick) for pick in ids)
 
 
 def route_after(route: dict[str, Any], decision: dict[str, Any]) -> str:

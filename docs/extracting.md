@@ -886,6 +886,31 @@ What the decision is depends on where the variable is set:
   with the same labels, every arm a route, or is withdrawn too when it
   had left out its missing `else`.
 
+  Since 1.16.0 the choice blocks may be those of one menu and of menus
+  written in its choice blocks (docs/plan.md Phase 61 item 11): the
+  outer menu's first choice sets the variable, its second leads to an
+  inner menu whose choices set it either way. The followed menu is the
+  innermost one whose blocks hold every assignment, and each way through
+  the menus (a choice, or a choice then a choice of the menu in its
+  block, and so on) gives a value as a choice does above. A route's
+  `when` names a choice whose ways all take its arm by the choice's
+  route id, and each other way by a path through the nested decisions
+  (`["House-2", "menu-start-11", "Kitchen-1"]`; docs/content-format.md,
+  "Branches"); its label names the last choice of each way, `If you
+  chose: Garden or Kitchen`. A choice block may hold one such menu, and
+  a choice that sets the variable holds none (else the chain is a words
+  decision); a menu reached by a `jump` from a choice is not written in
+  its block. Two menus neither of which is written in the other's
+  choices (one after the other) are not nested: the chain stays a words
+  decision. When a nested menu did not become a decision inside its
+  route, the chain is an ordinary decision as above. As for one menu, a
+  missing `else` no way takes is no route: when every way sets a value
+  an arm tests, no `Otherwise` route is added (before 1.16.0 such a
+  chain was a words decision with an `Otherwise` route holding the
+  converter's line). The ledger's `conditions` entry lists the nested
+  decisions in `followsThrough`, and `kinetic report` says `follows D
+  through N`.
+
   A literal `$ x = ...` in label flow (outside every menu choice and
   `if` arm), such as `$ pick = ""` early in the story, is the value as
   the menu opens, as the default is (item 6c), when the walk's program
@@ -1134,7 +1159,9 @@ The ledger's `branchDetection` note for such a decision ends `from a
 condition on love, kind ranges (...)`, and the ledger's `conditions`
 lists each one: `decision`, `source`, `condition` (the chain's heads as
 written), `kind` (`follows`, `ranges` or `words`), `follows` (the
-decision it follows, or null), `labels`, `englishFor`, the languages
+decision it follows, or null), `followsThrough` (the decisions inside
+that one whose picks its `when` paths read, since 1.16.0; `[]` for
+none), `labels`, `englishFor`, the languages
 (the base and each language file written) whose words fell back to
 English, `readerPicks` when the reader picks (above; left out
 otherwise), and `startingValue`. That is null unless the decision follows a

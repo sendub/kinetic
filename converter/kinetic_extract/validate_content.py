@@ -167,7 +167,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 import jsonschema
 from jsonschema import Draft202012Validator, validators
@@ -977,13 +977,21 @@ def following_problems(manifest: Any) -> list[str]:
     does not enclose this decision (its `after` item in one of that
     decision's route spans). A route's `when` is allowed only on a
     decision with `follows`; each entry names a route of the followed
-    decision, and no route of it is named by two routes' `when`. At most
-    one route has no `when`. A route of the followed decision that no
-    `when` names, with no route lacking `when` to take it, passes the
-    decision on to `continueAt`, so the decision then needs
-    `continuingRoute` and `continueAt`. A `follows` that does not resolve
-    is reported once and its `when` entries are not compared; the shape
-    of `when` (a non-empty array of distinct ids) is the schema's.
+    decision, or is a path (since 1.16.0): an array of an odd number of
+    ids, a route id of the followed decision, then a decision whose
+    `after` item lies in that route's span and one of its route ids, and
+    so on. No outcome is named twice: not the same route or path in two
+    places, not a route id and a path below it (a route id covers every
+    outcome under it), and the paths through one route all name the same
+    nested decision next. At most one route has no `when`. An outcome no
+    `when` names (a route of the followed decision none names, or a route
+    of a nested decision a path refines into that none names), with no
+    route lacking `when` to take it, passes the decision on to
+    `continueAt`, so the decision then needs `continuingRoute` and
+    `continueAt`. A `follows` that does not resolve is reported once and
+    its `when` entries are not compared; the shape of `when` (a non-empty
+    array of distinct ids and paths of three ids or more) is the
+    schema's.
     """
     if not isinstance(manifest, dict):
         return []
@@ -1065,9 +1073,7 @@ def following_problems(manifest: Any) -> list[str]:
                     f"after item items[{own_after}] lies in route "
                     f"{holder.get('id')!r})"))
                 continue
-        followed_ids = [route.get("id") for route in routes_of(target)
-                        if isinstance(route.get("id"), str)]
-        taken: dict[str, int] = {}
+        taken: dict[tuple[str, ...], int] = {}
         rest = -1
         shapely = True  # every `when` a non-empty array the gap check reads
         for ri, route in enumerate(routes):
@@ -1088,33 +1094,39 @@ def following_problems(manifest: Any) -> list[str]:
             if not isinstance(when, list) or not when:
                 shapely = False
                 continue  # the schema reports it
-            mine: set[str] = set()
+            mine: list[Any] = []
             for wi, entry in enumerate(when):
-                if not isinstance(entry, str) or entry in mine:
-                    continue  # the schema reports these
-                mine.add(entry)
-                if entry not in followed_ids:
+                if entry in mine:
+                    continue  # the schema reports it
+                mine.append(entry)
+                path = _when_path(entry)
+                if path is None:
+                    continue  # the schema reports it
+                problem = _path_problem(path, named, target, branches,
+                                        by_id, after_of, routes_of, span_of)
+                if problem is not None:
+                    where, why = problem
+                    problems.append(_line(f"{rbase}.when[{wi}]{where}", why))
+                    continue
+                clash = _outcome_clash(path, taken)
+                if clash is not None:
+                    other, why = clash
                     problems.append(_line(
                         f"{rbase}.when[{wi}]",
-                        f"names no route of decision {named!r} "
-                        f"({entry!r})"))
-                elif entry in taken:
-                    problems.append(_line(
-                        f"{rbase}.when[{wi}]",
-                        f"route {entry!r} is already taken by "
-                        f"{base}.routes[{taken[entry]}]"))
-                else:
-                    taken[entry] = ri
+                        f"{why} {base}.routes[{taken[other]}]"))
+                    continue
+                taken[path] = ri
         if rest >= 0 or not shapely:
             continue
-        gaps = [route_id for route_id in followed_ids
-                if route_id not in taken]
+        gaps = _untaken(target, taken, branches, by_id, routes_of)
         joins = isinstance(branch.get("continuingRoute"), str) \
             and "continueAt" in branch
         if gaps and not joins:
-            names = ", ".join(repr(route_id) for route_id in gaps)
-            which = (f"route {names}" if len(gaps) == 1
-                     else f"routes {names}")
+            plain = all(len(gap) == 1 for gap in gaps)
+            names = ", ".join(_outcome_text(gap) for gap in gaps)
+            kind = "route" if plain else "outcome"
+            which = (f"{kind} {names}" if len(gaps) == 1
+                     else f"{kind}s {names}")
             one = "it" if len(gaps) == 1 else "one"
             problems.append(_line(
                 f"{base}.follows",
@@ -1122,6 +1134,129 @@ def following_problems(manifest: Any) -> list[str]:
                 f"reader who picked {one} passes this decision on to its "
                 f"continueAt: it needs continuingRoute and continueAt"))
     return problems
+
+
+def _when_path(entry: Any) -> tuple[str, ...] | None:
+    """A `when` entry as a path of ids (a route id alone is one id); None
+    for a shape the schema reports (not an id or an array of ids, or a
+    path of fewer than three)."""
+    if isinstance(entry, str):
+        return (entry,)
+    if isinstance(entry, list) and len(entry) >= 3 \
+            and all(isinstance(part, str) for part in entry):
+        return tuple(entry)
+    return None
+
+
+def _outcome_text(path: tuple[str, ...]) -> str:
+    """An outcome as the validator words it: a route id quoted, a path as
+    its list of ids."""
+    return repr(path[0]) if len(path) == 1 else repr(list(path))
+
+
+def _path_problem(path: tuple[str, ...], named: str, target: dict[str, Any],
+                  branches: list[Any], by_id: dict[str, int],
+                  after_of: Callable[[dict[str, Any]], int | None],
+                  routes_of: Callable[[dict[str, Any]],
+                                      list[dict[str, Any]]],
+                  span_of: Callable[[dict[str, Any]],
+                                    tuple[int, int] | None],
+                  ) -> tuple[str, str] | None:
+    """Where (an index suffix, "" for the entry) and why a `when` entry
+    does not name an outcome of the followed decision ``target``: a route
+    it lacks, a path of an even length, a decision that is none or not
+    nested in the route before it, a route that decision lacks; None
+    when it names one."""
+    if len(path) % 2 == 0:
+        return "", (f"a path must end on a route id: a route, then a "
+                    f"decision nested in it and one of its routes, and so "
+                    f"on (found {len(path)} ids)")
+    holder, holder_id = target, named
+    for step in range(0, len(path), 2):
+        where = "" if len(path) == 1 else f"[{step}]"
+        route = next((r for r in routes_of(holder)
+                      if r.get("id") == path[step]), None)
+        if route is None:
+            return where, (f"names no route of decision {holder_id!r} "
+                           f"({path[step]!r})")
+        if step + 1 == len(path):
+            return None
+        inner_id = path[step + 1]
+        at = by_id.get(inner_id)
+        if at is None or not isinstance(branches[at], dict):
+            return f"[{step + 1}]", f"names no decision ({inner_id!r})"
+        inner = branches[at]
+        span, after = span_of(route), after_of(inner)
+        if span is not None and after is not None \
+                and not span[0] <= after <= span[1]:
+            return f"[{step + 1}]", (
+                f"decision {inner_id!r} is not nested in route "
+                f"{path[step]!r} of decision {holder_id!r} (its after item "
+                f"items[{after}] lies outside items[{span[0]}].."
+                f"items[{span[1]}])")
+        holder, holder_id = inner, inner_id
+    return None
+
+
+def _outcome_clash(path: tuple[str, ...], taken: dict[tuple[str, ...], int]
+                   ) -> tuple[tuple[str, ...], str] | None:
+    """The outcome already named that ``path`` names again, and the words
+    for it ending before the route holding it: the same route or path, a
+    route id and a path below it, or a route refined by another nested
+    decision; None when it names a new outcome."""
+    def said(outcome: tuple[str, ...]) -> str:
+        kind = "route" if len(outcome) == 1 else "path"
+        return f"{kind} {_outcome_text(outcome)}"
+
+    if path in taken:
+        return path, f"{said(path)} is already taken by"
+    for other in taken:
+        shorter, longer = sorted((path, other), key=len)
+        if longer[:len(shorter)] == shorter:
+            return other, (
+                f"{said(path)} overlaps {said(other)} (a route id covers "
+                f"every outcome under it), taken by")
+        common = 0
+        while common < min(len(path), len(other)) \
+                and path[common] == other[common]:
+            common += 1
+        if common % 2 == 1:
+            # They share a route, then name different decisions in it.
+            return other, (
+                f"{said(path)} refines route {path[common - 1]!r} by "
+                f"decision {path[common]!r}, but {said(other)} refines it "
+                f"by decision {other[common]!r} (one nested decision per "
+                f"route), taken by")
+    return None
+
+
+def _untaken(target: dict[str, Any], taken: dict[tuple[str, ...], int],
+             branches: list[Any], by_id: dict[str, int],
+             routes_of: Callable[[dict[str, Any]], list[dict[str, Any]]],
+             prefix: tuple[str, ...] = ()) -> list[tuple[str, ...]]:
+    """The outcomes of ``target`` no path of ``taken`` names: each of its
+    routes named neither whole nor through a nested decision, and, where
+    paths refine a route by a nested decision, that decision's routes the
+    same way, as paths from the followed decision."""
+    gaps: list[tuple[str, ...]] = []
+    for route in routes_of(target):
+        route_id = route.get("id")
+        if not isinstance(route_id, str):
+            continue
+        here = prefix + (route_id,)
+        if here in taken:
+            continue
+        below = [path for path in taken
+                 if len(path) > len(here) and path[:len(here)] == here]
+        if not below:
+            gaps.append(here)
+            continue
+        inner_id = below[0][len(here)]
+        at = by_id.get(inner_id)
+        if at is not None and isinstance(branches[at], dict):
+            gaps += _untaken(branches[at], taken, branches, by_id,
+                             routes_of, here + (inner_id,))
+    return gaps
 
 
 # ---------------------------------------------------------------------------

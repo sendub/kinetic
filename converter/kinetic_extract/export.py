@@ -93,6 +93,7 @@ from kinetic_extract.routes import (
     Route,
     SpanNode,
     Stretch,
+    _picks,
     build_model,
 )
 from kinetic_extract.version import kinetic_version
@@ -411,20 +412,25 @@ class Writer:
             return ""
         if route.when is None:
             return f"; after any other pick at {node.follows}"
-        picks = " or ".join(map(str, route.when))
-        return f"; after {picks} at {node.follows}"
+        return f"; after {_picks(route.when)} at {node.follows}"
 
     def follows(self, node: DecisionNode) -> list[str]:
         """What a following decision does in place of its choice screen
         (docs/content-format.md, "Branches")."""
         if node.follows is None:
             return []
+        nested = list(dict.fromkeys(
+            pick[k] for route in node.routes for pick in route.when or []
+            if isinstance(pick, list) for k in range(1, len(pick), 2)))
+        picks = (f"the pick at {node.follows}" if not nested else
+                 f"the picks at {node.follows} and, inside its routes, at "
+                 + " and ".join(map(str, nested)))
         what = (f"<!-- choice {node.decision.id} follows {node.follows}: "
                 f"with Play all routes off it shows no choice and plays the "
-                f"route taking the pick at {node.follows}")
+                f"route taking {picks}")
         if node.passes:
-            picks = " or ".join(map(str, node.passes))
-            what += (f"; after {picks} there: no route, carries on at "
+            what += (f"; after {_picks(node.passes)} there: no route, "
+                     f"carries on at "
                      f"{self.iid(node.decision.continue_at)}")
         return [what + " -->"]
 

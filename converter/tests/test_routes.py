@@ -23,6 +23,8 @@ NESTED = next(c for c in SHAPES if c["name"] == "nested decisions and rejoins")
 FOLLOWS = next(c for c in SHAPES
                if c["name"] == "a decision that follows another")
 SPANS = next(c for c in SHAPES if c["name"] == "shared spans")
+NESTED_FOLLOWS = next(c for c in SHAPES
+                      if c["name"] == "a decision that follows a nested pick")
 
 needs_demo = pytest.mark.skipif(
     not (DEMO / "manifest.json").is_file(),
@@ -178,6 +180,62 @@ def test_json_and_dot_of_a_decision_that_follows_another(
         'd1 -> s8 [style=dotted, label="after b: passes on"];',
     ]:
         assert f"  {line}" in lines, (line, out)
+
+
+def test_when_paths_through_a_nested_decision(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A pick a `when` path names (docs/plan.md Phase 61 item 11) shows as
+    its ids joined by " > ", in the outline and DOT; the JSON keeps the
+    manifest's path lists, and the outcome no route takes passes on."""
+    folder = write_folder(tmp_path, shape_manifest(NESTED_FOLLOWS))
+    code, out, err = run_cli(["routes", str(folder)], capsys)
+    assert code == 0 and err == ""
+    for line in [
+        '    1. route x "After the garden": continue, 1 item, x0; after a '
+        'at first; joins at j0',
+        '    2. route y "After the kitchen": continuing, 1 item, y0; after '
+        'b > rooms > k at first; joins at j0',
+        '    after b > rooms > t at first: no route, the decision passes on '
+        'to j0',
+    ]:
+        assert line in out.splitlines(), (line, out)
+    code, out, _err = run_cli(["routes", str(folder), "--json"], capsys)
+    second = [e for e in json.loads(out)["mainLine"]["line"]
+              if e["kind"] == "decision"][1]
+    assert second["passesOn"] == [["b", "rooms", "t"]]
+    assert [r["when"] for r in second["routes"]] == [
+        ["a"], [["b", "rooms", "k"]]]
+    code, out, _err = run_cli(["routes", str(folder), "--dot"], capsys)
+    lines = out.splitlines()
+    for line in [
+        'd2 -> s8 [label="2. After the kitchen (after b > rooms > k)"];',
+        'd2 -> s9 [style=dotted, label="after b > rooms > t: passes on"];',
+    ]:
+        assert f"  {line}" in lines, (line, out)
+
+
+def test_folder_model_resolves_when_paths_as_the_player() -> None:
+    """folder_model's `takes`, as machine.ts `takesFor`: a refined route
+    is the nested decision and its takes; an unsound path leaves an
+    ordinary decision; a nested decision all of whose routes go to one
+    route is that route."""
+    from kinetic_extract.folder_model import resolve_decisions, takes_pass
+    manifest = shape_manifest(NESTED_FOLLOWS)
+    items, branches = manifest["items"], manifest["branches"]
+    decisions = resolve_decisions(items, branches)
+    assert [d.id for d in decisions] == ["first", "rooms", "second"]
+    assert decisions[2].follows == 0
+    assert decisions[2].takes == [0, (1, [1, -1])]
+    assert takes_pass(decisions[2].takes)
+    for when in ([["a", "rooms", "k"]], [["b", "rooms"]],
+                 [["b", "ghost", "k"]], [["b", "rooms", "k"], "b"]):
+        broken = copy.deepcopy(branches)
+        broken[2]["routes"][1]["when"] = when
+        assert resolve_decisions(items, broken)[2].follows == -1, when
+    whole = copy.deepcopy(branches)
+    whole[2]["routes"][1]["when"] = [["b", "rooms", "k"],
+                                     ["b", "rooms", "t"]]
+    assert resolve_decisions(items, whole)[2].takes == [0, 1]
 
 
 def test_a_follows_the_player_ignores_is_not_printed(

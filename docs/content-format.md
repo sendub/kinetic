@@ -738,25 +738,46 @@ and items always use ids, never array positions.
   decision's `after` item in array order, and it does not enclose this
   decision (this decision's `after` item lies in none of its route
   spans). Each route of a following decision may give `when`, a
-  non-empty array of route ids of the followed decision: the picks there
-  that this route takes. No id is in two routes' `when`, and at most one
-  route has no `when`; that route takes every followed route no other
-  route names. A followed route that no route takes passes the decision
-  (below), so a decision where one does, with no route without `when`,
-  needs `continuingRoute` and `continueAt`. `when` is allowed only on a
-  decision with `follows`.
+  non-empty array of the OUTCOMES of the followed decision that this
+  route takes. An entry is a route id of the followed decision (the
+  reader picked that route), or, since 1.16.0, a PATH: an array of an
+  odd number of ids, at least three, alternating route and decision ids
+  and ending on a route id, `["house", "rooms", "attic"]`: route `house`
+  of the followed decision, then decision `rooms`, whose `after` item
+  lies in that route's span (at any depth), and its route `attic`; a
+  longer path goes on inwards the same way. A path is for content an
+  earlier pick chose where the pick was made at a menu nested in a route
+  of the followed one (a variable set at nested menus). The paths
+  through one route all name the same decision next: a route's outcomes
+  are refined by one nested decision. No outcome is named twice: not the
+  same route id or path in two places (one route's `when` or two), and
+  not a route id together with a path below it, since a route id covers
+  every outcome under it. At most one route has no `when`; that route
+  takes every outcome no other route names: each route of the followed
+  decision no entry names, and each route of a nested decision that
+  paths refine into and no path names. An outcome that no route takes
+  passes the decision (below), so a decision where one does, with no
+  route without `when`, needs `continuingRoute` and `continueAt`. `when`
+  is allowed only on a decision with `follows`. `follows` names one
+  decision; the decisions a path names inside it are not followed in
+  their own right.
 
   With `Play all routes` off, a following decision that fires while the
-  reader's last pick at the followed decision is known (the timeline's
-  LAST PICK, below) shows no choice screen: the route taking that pick
-  is entered at once, as a pick (played, made the last pick, its frame
-  open, the "Route: <label>" pill shown as for any entry); a pick no
-  route takes passes the decision and flow goes on at `continueAt`, as
-  if a continuing route had joined there. A skip burst carries on
-  through it as through a join, stopping before it when what it would
-  show is unseen. With no pick known at the followed decision (the
-  reader came by a bookmark or a jump), it shows its choice screen as an
-  ordinary decision. With `Play all routes` on it is an ordinary
+  reader's outcome is known shows no choice screen. The outcome is
+  resolved from the outside in from the reader's last picks (the
+  timeline's LAST PICK, below): the last pick at the followed decision;
+  where paths refine the route picked there, the last pick at the
+  decision they name next; and so on until a route a plain id names, or
+  no path refines, decides. The route taking that outcome is entered at
+  once, as a pick (played, made the last pick, its frame open, the
+  "Route: <label>" pill shown as for any entry); an outcome no route
+  takes passes the decision and flow goes on at `continueAt`, as if a
+  continuing route had joined there. A skip burst carries on through it
+  as through a join, stopping before it when what it would show is
+  unseen. With no pick known at a level the outcome needs (the reader
+  came by a bookmark or a jump), it shows its choice screen as an
+  ordinary decision. A nested decision whose every route goes to the
+  same route of this one needs no pick there: that route decides. With `Play all routes` on it is an ordinary
   decision, except that play-all plays the route matching the pick last,
   in the continuing route's usual last place (the continuing route's
   end then re-offers the choice while a route is unplayed this pass, as
@@ -764,7 +785,10 @@ and items always use ids, never array positions.
   seen marks, the return row, `u`, the end card and a reload treat them
   as any decision's, and a route's `result` acts at its end as ever. A
   player older than 1.15.0 ignores both fields and shows an ordinary
-  choice.
+  choice; a player of 1.15.x shows an ordinary choice for a decision
+  whose `when` holds a path, as for any table it cannot read. Saved
+  progress needs nothing new for paths: the last pick at each decision,
+  nested ones included, is saved already.
 - `picture` (optional, on a route, since 1.16.0): a picture drawn on the
   route's row of the choice screen beside its label, for a choice a game
   makes on a screen of picture buttons. A picture path (Naming
@@ -875,10 +899,11 @@ docs/plan.md Phase 13):
   play-all auto-pick, a following decision's entry or a `u` landing;
   saved with the progress), and the walk follows the last-picked route
   through each decision; with no pick known it takes, at a following
-  decision, the route matching the pick at the decision it follows, else
-  the longest route (most items) holding seen content. A following
-  decision passed for a pick no route takes, with no pick of its own, is
-  a step from its `after` item straight to `continueAt` and back. A
+  decision, the route matching the outcome at the decision it follows
+  (resolved from the outside in, as above), else the longest route (most
+  items) holding seen content. A following decision passed for an
+  outcome no route takes, with no pick of its own, is a step from its
+  `after` item straight to `continueAt` and back. A
   decision's choice screen is a step of its own that the wheel passes
   through like any screen, never halting there: it shows the current seen
   marks and return-row rule with the walk's route highlighted (the look
@@ -2100,13 +2125,25 @@ The validator checks the schema plus these invariants:
     decision's `after` item lies (one enclosing it). The schema keeps
     `follows` to an id.
 27. A route's `when` (Branches) is only on a decision with `follows`;
-    each entry names a route of the followed decision, and no route of
-    it is named by two routes' `when`; at most one route of a following
-    decision has no `when`. When a route of the followed decision is
-    named by no `when` and every route has one, the decision passes for
-    that pick, so it needs `continuingRoute` and `continueAt`. The
-    schema keeps `when` a non-empty array of distinct ids; a `follows`
-    that breaks 26 is reported alone, its `when` entries not compared.
+    each entry names a route of the followed decision, or is a path
+    (since 1.16.0) of an odd number of ids: a route of the followed
+    decision, then a decision of `branches` whose `after` item lies in
+    that route's span (`decision 'D' is not nested in route 'R' of
+    decision 'F' ...`) and one of its routes, and so on, ending on a
+    route id (`a path must end on a route id ...`). No outcome is named
+    twice: the same route or path in two places (`... is already taken
+    by ...`), a route id and a path below it (`... overlaps ... (a route
+    id covers every outcome under it) ...`), or paths through one route
+    naming different decisions next (`... (one nested decision per
+    route) ...`); at most one route of a following decision has no
+    `when`. When an outcome (a route of the followed decision, or of a
+    nested decision a path refines into) is named by no `when` and every
+    route has one, the decision passes for that pick, so it needs
+    `continuingRoute` and `continueAt` (`no route takes outcome
+    ['R', 'D', 'r'] of decision 'F' ...`). The schema keeps `when` a
+    non-empty array of distinct ids and paths of three ids or more; a
+    `follows` that breaks 26 is reported alone, its `when` entries not
+    compared.
 28. A decision's `shared` spans (Branches) are sound: each span `id` is
     unique among the decision's route ids and span ids; `start` and
     `end` name existing item ids, `start` not after `end`; each span

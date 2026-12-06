@@ -661,3 +661,384 @@ describe("`u` and the end card treat its routes as any decision's", () => {
     m.destroy();
   });
 });
+
+// `when` paths (docs/plan.md Phase 61 item 11): a route of the followed
+// decision refined by the routes of a decision nested in it.
+//
+// intro d1 | a-1 | b-1 | k-1 | t-1 | b-2 | mid | x-1 | y-1 | z-1 | join end
+//  0     1 | 2   | 3   | 4   | 5   | 6   | 7   | 8   | 9   | 10  | 11   12
+// d1 off `d1`: A, then B (the continuing route), rejoining at `mid`.
+// `rooms` off `b-1`, inside B: K, then T (the continuing route), rejoining
+// at `b-2`. d2 off `mid` follows d1: X takes A, Y takes B then K, Z (the
+// continuing route) takes B then T.
+const NEST_ITEMS = [
+  "intro",
+  "d1",
+  "a-1",
+  "b-1",
+  "k-1",
+  "t-1",
+  "b-2",
+  "mid",
+  "x-1",
+  "y-1",
+  "z-1",
+  "join",
+  "end",
+];
+const NEST_D1: Branch = {
+  id: "d1",
+  after: "d1",
+  prompt: "Garden or house?",
+  routes: [
+    {
+      id: "r-a",
+      label: "Garden",
+      start: "a-1",
+      end: "a-1",
+      result: "continue",
+    },
+    { id: "r-b", label: "House", start: "b-1", end: "b-2" },
+  ],
+  continuingRoute: "r-b",
+  continueAt: "mid",
+};
+const ROOMS: Branch = {
+  id: "rooms",
+  after: "b-1",
+  prompt: "Which room?",
+  routes: [
+    {
+      id: "r-k",
+      label: "Kitchen",
+      start: "k-1",
+      end: "k-1",
+      result: "continue",
+    },
+    { id: "r-t", label: "Attic", start: "t-1", end: "t-1" },
+  ],
+  continuingRoute: "r-t",
+  continueAt: "b-2",
+};
+const NEST_D2: Branch = {
+  id: "d2",
+  after: "mid",
+  prompt: "Which fits your story so far?",
+  follows: "d1",
+  routes: [
+    {
+      id: "x",
+      label: "After the garden",
+      start: "x-1",
+      end: "x-1",
+      result: "continue",
+      when: ["r-a"],
+    },
+    {
+      id: "y",
+      label: "After the kitchen",
+      start: "y-1",
+      end: "y-1",
+      result: "continue",
+      when: [["r-b", "rooms", "r-k"]],
+    },
+    {
+      id: "z",
+      label: "After the attic",
+      start: "z-1",
+      end: "z-1",
+      when: [["r-b", "rooms", "r-t"]],
+    },
+  ],
+  continuingRoute: "z",
+  continueAt: "join",
+};
+const N_MID = 7;
+const N_JOIN = 11;
+const N_END = 12;
+const ROOMS_INDEX = 1; // resolved order: d1, rooms, d2
+
+function nested(
+  opts: {
+    d2?: Branch;
+    settings?: MachineSettings;
+    resumeContext?: MachineContext;
+    resumeFrontier?: number;
+  } = {},
+) {
+  return machine({
+    items: NEST_ITEMS,
+    branches: [NEST_D1, ROOMS, opts.d2 ?? NEST_D2],
+    settings: opts.settings,
+    resumeContext: opts.resumeContext,
+    resumeFrontier: opts.resumeFrontier,
+  });
+}
+
+/** From the opening: the garden, or the house and `room` (0 K, 1 T), to `mid`. */
+function toNestMid(m: M, room: number | null): void {
+  m.advance(); // 0 -> 1
+  m.advance(); // fires d1
+  if (room === null) {
+    m.choose(0); // a-1
+    m.advance(); // joins at mid
+  } else {
+    m.choose(1); // b-1
+    m.advance(); // fires rooms
+    expect(m.getState().choice?.decisionId).toBe("rooms");
+    m.choose(room);
+    m.advance(); // off the room: K joins at b-2; T, continuing, joins too
+    expect(m.getState().cursor).toBe(6);
+    m.advance(); // off B's end: joins at mid
+  }
+  expect(m.getState().cursor).toBe(N_MID);
+}
+
+describe("`when` paths through a nested decision", () => {
+  it("a route refined by a nested decision resolves to that decision's takes", () => {
+    const resolved = resolveDecisions(NEST_ITEMS.map(image), [
+      NEST_D1,
+      ROOMS,
+      NEST_D2,
+    ]);
+    expect(resolved[2].follows).toBe(0);
+    expect(resolved[2].takes).toEqual([
+      0,
+      { decision: ROOMS_INDEX, takes: [1, 2] },
+    ]);
+  });
+
+  it("the `when`-less route takes the outcomes no path names, at any depth", () => {
+    const d2: Branch = {
+      ...NEST_D2,
+      routes: [
+        NEST_D2.routes[0],
+        NEST_D2.routes[1],
+        { ...NEST_D2.routes[2], when: undefined },
+      ],
+    };
+    const resolved = resolveDecisions(NEST_ITEMS.map(image), [
+      NEST_D1,
+      ROOMS,
+      d2,
+    ]);
+    expect(resolved[2].takes).toEqual([
+      0,
+      { decision: ROOMS_INDEX, takes: [1, 2] },
+    ]);
+  });
+
+  it("a nested decision whose every route goes to one route is that route", () => {
+    const d2: Branch = {
+      ...NEST_D2,
+      routes: [
+        NEST_D2.routes[0],
+        {
+          ...NEST_D2.routes[1],
+          when: [
+            ["r-b", "rooms", "r-k"],
+            ["r-b", "rooms", "r-t"],
+          ],
+        },
+        { ...NEST_D2.routes[2], when: undefined },
+      ],
+    };
+    const resolved = resolveDecisions(NEST_ITEMS.map(image), [
+      NEST_D1,
+      ROOMS,
+      d2,
+    ]);
+    expect(resolved[2].takes).toEqual([0, 1]);
+  });
+
+  it("an unsound path leaves an ordinary decision", () => {
+    const withWhen = (
+      y: readonly (string | readonly string[])[],
+      z: readonly (string | readonly string[])[] | undefined = [
+        ["r-b", "rooms", "r-t"],
+      ],
+    ): Branch => ({
+      ...NEST_D2,
+      routes: [
+        NEST_D2.routes[0],
+        { ...NEST_D2.routes[1], when: y },
+        { ...NEST_D2.routes[2], when: z },
+      ],
+    });
+    const cases: Branch[] = [
+      withWhen(["r-b"]), // a route named whole and a path below it
+      withWhen([["r-a", "rooms", "r-k"]]), // rooms is not in route A
+      withWhen([["r-b", "rooms"]]), // a path ending on a decision
+      withWhen([["r-b"]]), // a one-id path
+      withWhen([["r-b", "ghost", "r-k"]]), // no such decision
+      withWhen([["r-b", "rooms", "r-z"]]), // no such route of rooms
+      withWhen([["r-b", "rooms", "r-t"]]), // the same path as Z's
+      withWhen([
+        ["r-b", "rooms", "r-k"],
+        ["r-b", "rooms", "r-k"],
+      ]), // the same path twice
+      withWhen([["r-b", "d1", "r-a"]]), // d1 is not nested in its route
+    ];
+    for (const d2 of cases) {
+      const resolved = resolveDecisions(NEST_ITEMS.map(image), [
+        NEST_D1,
+        ROOMS,
+        d2,
+      ]);
+      expect(resolved[2].id).toBe("d2");
+      expect(resolved[2].follows).toBe(-1);
+    }
+  });
+
+  it("play all routes off: the picks at d1 and rooms enter the matching route with no choice screen", () => {
+    for (const [room, route, at] of [
+      [null, 0, 8],
+      [0, 1, 9],
+      [1, 2, 10],
+    ] as const) {
+      const m = nested();
+      toNestMid(m, room);
+      const states = statesDuring(m, () => m.advance());
+      expect(states.every((s) => s.choice === undefined)).toBe(true);
+      expect(m.getState().cursor).toBe(at);
+      expect(m.exportContext().stack).toEqual([{ decision: 2, route }]);
+      m.destroy();
+    }
+  });
+
+  it("the outer pick alone decides where its route is not refined", () => {
+    // The garden: no pick at rooms is needed, and none is known.
+    const m = nested();
+    toNestMid(m, null);
+    expect(m.exportContext().lastPicks).toEqual([{ decision: 0, route: 0 }]);
+    m.advance();
+    expect(m.getState().cursor).toBe(8);
+    m.destroy();
+  });
+
+  it("with no pick known at the nested decision it shows its choice screen", () => {
+    const m = nested({
+      resumeContext: {
+        lastShown: N_MID,
+        visited: [0, 1, 3, 6, 7],
+        stack: [],
+        playedRoutes: [{ decision: 0, routes: [1] }],
+        lastPicks: [{ decision: 0, route: 1 }],
+      },
+    });
+    expect(m.getState().cursor).toBe(N_MID);
+    m.advance();
+    expect(m.getState().cursor).toBe(N_MID);
+    expect(m.getState().choice?.decisionId).toBe("d2");
+    m.choose(0);
+    expect(m.getState().cursor).toBe(8);
+    m.destroy();
+  });
+
+  it("an outcome no route takes passes the decision on to continueAt", () => {
+    const d2: Branch = {
+      ...NEST_D2,
+      routes: [NEST_D2.routes[0], NEST_D2.routes[1]],
+      continuingRoute: "y",
+    };
+    const resolved = resolveDecisions(NEST_ITEMS.map(image), [
+      NEST_D1,
+      ROOMS,
+      d2,
+    ]);
+    expect(resolved[2].takes).toEqual([
+      0,
+      { decision: ROOMS_INDEX, takes: [1, -1] },
+    ]);
+    const m = nested({ d2 });
+    toNestMid(m, 1); // the attic: no route takes it
+    const states = statesDuring(m, () => m.advance());
+    expect(states.every((s) => s.choice === undefined)).toBe(true);
+    expect(m.getState().cursor).toBe(N_JOIN);
+    expect(m.exportContext().stack).toEqual([]);
+    m.destroy();
+  });
+
+  it("play all routes on: the route matching the resolved outcome plays last", () => {
+    vi.useFakeTimers();
+    const m = nested();
+    toNestMid(m, 0); // the kitchen, with play-all off
+    m.setSettings(ALL);
+    const picks: number[] = [];
+    m.subscribe((s) => {
+      if (s.choice?.decisionId === "d2" && s.choice.autoPick?.picked === false)
+        picks.push(s.choice.autoPick.routeIdx);
+    });
+    for (let press = 0; press < 60 && m.getState().cursor !== N_END; press += 1)
+      m.advance();
+    // X, then Z (the continuing route, no longer held last), then Y.
+    expect(picks).toEqual([0, 2, 1]);
+    m.destroy();
+  });
+
+  it("the wheel's walk, with no pick of d2's own, takes the route the nested pick matches", () => {
+    const m = nested({
+      resumeContext: {
+        lastShown: N_MID,
+        visited: NEST_ITEMS.map((_, index) => index),
+        stack: [],
+        playedRoutes: [
+          { decision: 0, routes: [1] },
+          { decision: ROOMS_INDEX, routes: [0] },
+        ],
+        lastPicks: [
+          { decision: 0, route: 1 },
+          { decision: ROOMS_INDEX, route: 0 },
+        ],
+      },
+    });
+    m.wheelForward(); // d2's choice screen, leading into Y
+    expect(m.getState().choice).toMatchObject({
+      decisionId: "d2",
+      walkRoute: 1,
+    });
+    m.wheelForward();
+    expect(m.getState().cursor).toBe(9);
+    m.destroy();
+  });
+
+  it("a reload inside the matching route resumes in it; the saved last picks are all it needs", () => {
+    const m = nested();
+    toNestMid(m, 1); // the attic
+    const atMid = m.exportContext();
+    expect(atMid.lastPicks).toEqual([
+      { decision: 0, route: 1 },
+      { decision: ROOMS_INDEX, route: 1 },
+    ]);
+    m.advance(); // into Z at 10
+    const saved = m.exportContext();
+    m.destroy();
+    const again = nested({ resumeContext: saved });
+    expect(again.getState().cursor).toBe(10);
+    expect(again.getState().choice).toBeUndefined();
+    again.advance(); // off Z, the continuing route: joins
+    expect(again.getState().cursor).toBe(N_JOIN);
+    again.destroy();
+    // A reload at `mid` resolves the same way from the saved picks.
+    const atAfter = nested({ resumeContext: atMid });
+    atAfter.advance();
+    expect(atAfter.getState().cursor).toBe(10);
+    atAfter.destroy();
+  });
+
+  it("`u` reaches past a decision passed by a nested outcome no route takes", () => {
+    const d2: Branch = {
+      ...NEST_D2,
+      routes: [NEST_D2.routes[0], NEST_D2.routes[1]],
+      continuingRoute: "y",
+    };
+    const m = nested({ d2 });
+    toNestMid(m, 1);
+    m.advance(); // passes on to join
+    m.advance(); // end
+    expect(m.getState().cursor).toBe(N_END);
+    // Unplayed: d1's garden, rooms' kitchen, d2's X and Y.
+    expect(m.getState().endCard?.unseenRoutes).toBe(4);
+    m.destroy();
+  });
+});

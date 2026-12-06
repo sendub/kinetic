@@ -451,7 +451,10 @@ Ren'Py runs the story in and what Ren'Py draws:
   kept as routes that go on where the arms meet. A variable only one
   menu's choices set gives a decision that follows that menu: with Play
   all routes off the reader's pick there decides, and its routes read
-  `If you chose: Wake Robin`. A `$ x = ""` in label flow before that menu
+  `If you chose: Wake Robin`. So does a variable set in that menu's
+  choices and in menus written inside them, every way setting it: the
+  picks at the nested menus decide too, and no `Otherwise` route is
+  added. A `$ x = ""` in label flow before that menu
   (and never again after it) is the starting value, as a `default` is. A counter gives an ordinary decision
   labelled by ranges (`love 3 or more`, `love 1 or 2`, `love under 1`),
   and any other test one labelled by the choices that set the value or
@@ -559,8 +562,9 @@ kinetic report novel-play --json
 - The 20 longest lines by shown characters, with id, speaker, length and
   their first 60 characters.
 - Decisions made from conditions: each decision the converter made
-  from an `if` chain, from the build ledger, with its id and kind, the
-  chain as written, its route labels, why the reader picks when the
+  from an `if` chain, from the build ledger, with its id and kind (a
+  decision following picks at nested menus says `follows D through N`),
+  the chain as written, its route labels, why the reader picks when the
   converter cannot read the variable (`r is set from a call to
   renpy.random.randint at game/script.rpy:12: the reader picks`), and
   the languages whose words are English because the catalogue lacks
@@ -1656,6 +1660,12 @@ on the variable a choice set does, can name that earlier decision in
 and not one enclosing it). Each of its routes then gives `when`, the
 ids of the earlier decision's routes it belongs to; no id is in two
 routes' lists, and at most one route has no `when` and takes the rest.
+Where the pick that matters was made at a decision nested in one of
+those routes, an entry may be a path instead (since 1.16.0): the route
+id, then the nested decision's id and its route id, and so on inwards,
+`["house", "rooms", "attic"]`; a route id covers every pick under it,
+so it is not given together with a path below it. The reader's last
+picks resolve a path from the outside in.
 With Play all routes off it shows no choice: the route matching the
 reader's last pick there starts at once, as a pick, or, when no route
 takes that pick, the story goes on at `continueAt`, so such a decision

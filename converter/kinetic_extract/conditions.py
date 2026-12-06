@@ -18,7 +18,12 @@ kind of decision each chain becomes and words its routes:
   each arm's routes are the choices whose value takes it (the first arm
   whose test holds), labelled "If you chose: A or B", and the decision
   `follows` that menu's (kinetic_extract.timeline checks it became one;
-  else the decision is ordinary with the same labels). An absent `else`
+  else the decision is ordinary with the same labels). The choice blocks
+  may be those of one menu and of menus written in them (docs/plan.md
+  Phase 61 item 11; ChoiceTree): each way through the menus gives a
+  value, and a route's `when` names a way through a nested menu as a
+  path (the CLI writes it once timeline checks each nested menu became a
+  decision inside its route). An absent `else`
   that some choice takes is laid out as a line, its label in
   parentheses, and dropped when the decision follows, unless it is
   needed as the second route.
@@ -725,10 +730,14 @@ class ChainCondition:
     record: Any = field(default=None, compare=False, repr=False)
     prepared: bool = False
     kind: str | None = None
-    # follows: the menu record followed, and per arm its choices that take
-    # the arm; an absent else dropped when the decision follows.
+    # follows: the menu record followed, and per arm the ways that take
+    # the arm, each the choice indices from that menu inwards ((k,) a
+    # choice of it, (k, j) choice j of the menu written in choice k's
+    # block, and so on: ``tree``; docs/plan.md Phase 61 item 11); an
+    # absent else dropped when the decision follows.
     follow: Any = field(default=None, compare=False, repr=False)
-    when: list[list[int]] = field(default_factory=list)
+    when: list[list[tuple[int, ...]]] = field(default_factory=list)
+    tree: Any = field(default=None, compare=False, repr=False)
     # follows, when label flow resets the variable before the menu and a
     # choice there sets nothing (item 6c): the value that choice keeps,
     # the resets last on a way to the menu and the `default` when a way
@@ -763,6 +772,25 @@ class ChainCondition:
     # Whether an arm leaves the chain by a `jump`, `call` or `return`
     # (the parser sets it; item 9p).
     leaves: bool = False
+
+    def leaves_untaken(self, arms: list[int]) -> bool:
+        """Whether some way through the followed menus takes none of
+        ``arms`` (each the arm's place in ``when``): a choice there
+        passes the decision."""
+        named = [path for k in arms for path in self.when[k]]
+        return any(not any(way[:len(path)] == path for path in named)
+                   for way, _value in self.tree.leaves())
+
+    def nested_menus(self) -> list[tuple[tuple[int, ...], Any]]:
+        """The menus inside the followed one that its `when` paths go
+        through, as (the choice indices leading to it, the menu), outer
+        first."""
+        out: dict[tuple[int, ...], Any] = {}
+        for paths in self.when:
+            for path in paths:
+                for n in range(1, len(path)):
+                    out.setdefault(path[:n], self.tree.menu_at(path[:n + 1]))
+        return sorted(out.items(), key=lambda kv: (len(kv[0]), kv[0]))
 
     def arm_of(self, value: Any) -> int:
         """The arm a value takes: the first whose test holds."""
@@ -1332,17 +1360,119 @@ Before = Callable[[Any, dict[str, Any], Any],
                   list[tuple[Any, str | None]] | None]
 
 
+@dataclass
+class ChoiceTree:
+    """What each choice of a menu leaves a variable as when a chain after
+    it reads it (_followed): per choice, its value (``values[k]``, with
+    ``nested[k]`` None), or the tree of the one menu written in its block
+    whose choices set it (docs/plan.md Phase 61 item 11: a variable set at
+    nested menus), the value then that menu's choices leave."""
+
+    record: Any
+    values: list[Any]
+    nested: list["ChoiceTree | None"]
+
+    def leaves(self, prefix: tuple[int, ...] = ()
+               ) -> list[tuple[tuple[int, ...], Any]]:
+        """Every way through the menus, as (the choice indices from this
+        menu inwards, the value it leaves), in choice order."""
+        out: list[tuple[tuple[int, ...], Any]] = []
+        for k, value in enumerate(self.values):
+            inner = self.nested[k]
+            if inner is None:
+                out.append((prefix + (k,), value))
+            else:
+                out += inner.leaves(prefix + (k,))
+        return out
+
+    def menu_at(self, path: tuple[int, ...]) -> Any:
+        """The menu the choices of ``path`` (from this menu inwards) end
+        in: this one for (k,), the nested one for (k, j), and so on."""
+        tree = self
+        for k in path[:-1]:
+            inner = tree.nested[k]
+            assert inner is not None, path
+            tree = inner
+        return tree.record
+
+    def ways(self, arm_of: Callable[[Any], int]
+             ) -> list[tuple[tuple[int, ...], int]]:
+        """Each choice, or path through nested menus, with the arm its
+        value takes, as few as say it: a choice whose nested menu's ways
+        all take one arm is that choice alone."""
+        out: list[tuple[tuple[int, ...], int]] = []
+        for k, value in enumerate(self.values):
+            inner = self.nested[k]
+            if inner is None:
+                out.append(((k,), arm_of(value)))
+                continue
+            arms = {arm_of(v) for _path, v in inner.leaves()}
+            if len(arms) == 1:
+                out.append(((k,), arms.pop()))
+            else:
+                out += [((k,) + path, arm)
+                        for path, arm in inner.ways(arm_of)]
+        return out
+
+
+def _ancestors(record: Any) -> list[Any]:
+    """The record, then each menu whose choice block holds the one
+    before (the parser's ``parent_menu``), outwards."""
+    chain = [record]
+    while getattr(chain[-1], "parent_menu", None) is not None \
+            and len(chain) < 1000:
+        chain.append(chain[-1].parent_menu)
+    return chain
+
+
+def _choice_tree(record: Any, chosen: list[Assignment],
+                 choice_of: dict[str, tuple[Any, int]],
+                 holding: list[Any], initial: Any) -> ChoiceTree | None:
+    """``record``'s ChoiceTree: a choice's value is its last assignment in
+    its block, else the tree of the one menu of ``holding`` (the menus
+    that set the variable and those holding them) written in that block,
+    else ``initial``. None when a choice both sets it and holds such a
+    menu, or holds two, or a menu on the way is a chain."""
+    if getattr(record, "condition", None) is not None:
+        return None
+    count = len(record.choices)
+    values: list[Any] = [initial] * count
+    nested: list[ChoiceTree | None] = [None] * count
+    direct = [False] * count
+    for a in chosen:
+        holder, k = choice_of[a.source]
+        if holder is record and k < count:
+            values[k], direct[k] = a.literal(), True
+    for k in range(count):
+        inside = [menu for menu in holding
+                  if menu.parent_menu is record and menu.parent_choice == k]
+        if not inside:
+            continue
+        if direct[k] or len(inside) > 1:
+            return None
+        inner = _choice_tree(inside[0], chosen, choice_of, holding, initial)
+        if inner is None:
+            return None
+        nested[k] = inner
+    return ChoiceTree(record, values, nested)
+
+
 def _followed(var: str, sets: list[Assignment],
               choice_of: dict[str, tuple[Any, int]],
               before: Before | None = None,
-              ) -> tuple[Any, list[Any], dict[str, Any] | None] | None:
-    """(the menu record, each choice's value, where the value of the
-    choices that set nothing came from when label flow reset it, as
+              ) -> tuple[ChoiceTree, dict[str, Any] | None] | None:
+    """(the followed menu's ChoiceTree, where the value of the choices
+    that set nothing came from when label flow reset it, as
     ChainCondition.start) when every assignment of ``var`` but one
-    `default`/`define` is a literal, in that one menu's choice blocks or
-    in label flow before it (item 6c: ``before``, the walk's
-    Resets.values_before, gives the one value those leave as the menu
-    opens, which the choices that set nothing keep); else None."""
+    `default`/`define` is a literal, in the choice blocks of one menu
+    and of menus written in its choice blocks (docs/plan.md Phase 61 item
+    11: one menu per choice, at any depth), or in label flow before the
+    menu (item 6c: ``before``, the walk's Resets.values_before, gives the
+    one value those leave as the menu opens, which the choices that set
+    nothing keep); else None. The menu followed is the innermost one
+    whose blocks hold every choice that sets it, so a variable one menu's
+    choices set follows that menu, as before; two menus not nested in one
+    another's choices (siblings) follow none."""
     defaults = [a for a in sets if a.op in ("default", "define")]
     others = [a for a in sets if a.op not in ("default", "define")]
     if len(defaults) > 1 or not others:
@@ -1352,11 +1482,25 @@ def _followed(var: str, sets: list[Assignment],
         return None
     chosen = [a for a in others if a.source in choice_of]
     resets = [a for a in others if a.source not in choice_of]
-    if not chosen or len({id(choice_of[a.source][0]) for a in chosen}) != 1:
+    if not chosen:
         return None
     if any(a.op != "=" or a.literal() is UNKNOWN for a in others):
         return None
-    record = choice_of[chosen[0].source][0]
+    setters = list({id(choice_of[a.source][0]): choice_of[a.source][0]
+                    for a in chosen}.values())
+    chains = [_ancestors(menu) for menu in setters]
+    common = [menu for menu in chains[0]
+              if all(any(menu is m for m in chain) for chain in chains[1:])]
+    if not common:
+        return None
+    record = common[0]
+    holding: list[Any] = []
+    for chain in chains:
+        for menu in chain:
+            if menu is record:
+                break
+            if all(menu is not m for m in holding):
+                holding.append(menu)
     if getattr(record, "condition", None) is not None:
         return None
     initial = default
@@ -1374,12 +1518,24 @@ def _followed(var: str, sets: list[Assignment],
                  "resets": [s for _v, s in got if s is not None],
                  "default": defaults[0].source
                  if defaults and any(s is None for _v, s in got) else None}
-    values = [initial] * len(record.choices)
-    for a in chosen:
-        values[choice_of[a.source][1]] = a.literal()
-    if len({choice_of[a.source][1] for a in chosen}) == len(values):
+    tree = _choice_tree(record, chosen, choice_of, holding, initial)
+    if tree is None:
+        return None
+    if _every_way_sets(tree, chosen, choice_of):
         start = None   # every choice sets it: no choice keeps the start
-    return record, values, start
+    return tree, start
+
+
+def _every_way_sets(tree: ChoiceTree, chosen: list[Assignment],
+                    choice_of: dict[str, tuple[Any, int]]) -> bool:
+    """Whether every way through ``tree``'s menus passes a choice that
+    sets the variable, so no way keeps the value it had before."""
+    setting = {(id(choice_of[a.source][0]), choice_of[a.source][1])
+               for a in chosen}
+    return all((id(tree.record), k) in setting
+               or (inner is not None
+                   and _every_way_sets(inner, chosen, choice_of))
+               for k, inner in enumerate(tree.nested))
 
 
 def start_sources(start: dict[str, Any]) -> str:
@@ -1408,16 +1564,19 @@ def classify(cond: ChainCondition, sets: list[Assignment],
     cond.phrases = [("otherwise",)] * count
     followed = _followed(var, sets, choice_of, before)
     if followed is not None:
-        record, values, cond.start = followed
-        taken: list[list[int]] = [[] for _ in range(count)]
-        for c, value in enumerate(values):
-            taken[cond.arm_of(value)].append(c)
-        cond.kind, cond.follow, cond.when = "follows", record, taken
+        tree, cond.start = followed
+        taken: list[list[tuple[int, ...]]] = [[] for _ in range(count)]
+        for path, arm in tree.ways(cond.arm_of):
+            taken[arm].append(path)
+        cond.kind, cond.follow, cond.when = "follows", tree.record, taken
+        cond.tree = tree
         for k in range(count):
             if taken[k]:
-                # Each choice whole, cut where it is said (render).
+                # Each choice whole, cut where it is said (render): the
+                # last choice of a path through nested menus.
                 cond.phrases[k] = ("chose", or_join(
-                    [("text", record.whole_choice(c)) for c in taken[k]]))
+                    [("text", tree.menu_at(path).whole_choice(path[-1]))
+                     for path in taken[k]]))
         explicit = sum(1 for k in range(count - 1) if taken[k])
         if cond.absent_else and taken[-1] and explicit >= 2:
             cond.drop_when_following[-1] = True

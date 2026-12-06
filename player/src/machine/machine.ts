@@ -981,11 +981,27 @@ export interface ResolvedDecision {
   follows: number;
   /**
    * With `follows`: for each route of the followed decision, by position,
-   * the route of this one that takes it (the one whose `when` names it,
-   * else the `when`-less route), or -1 where none does and the decision
-   * passes on to `continueAt`. Empty without `follows`.
+   * what this one takes there (`Take`): the route whose `when` names it
+   * (else the `when`-less route), -1 where none does and the decision
+   * passes on to `continueAt`, or a nested decision whose own picks decide
+   * (a `when` path). Empty without `follows`.
    */
-  takes: number[];
+  takes: Take[];
+}
+
+/**
+ * What a following decision takes at one outcome of the decision it
+ * follows: a route index (-1 none: it passes on to `continueAt`), or,
+ * where `when` paths name routes of a decision nested in that outcome's
+ * route, that decision and what it takes at each of its routes.
+ */
+export type Take = number | { decision: number; takes: Take[] };
+
+/** Whether some outcome of `takes`, at any depth, takes no route. */
+function takesPass(takes: readonly Take[]): boolean {
+  return takes.some((take) =>
+    typeof take === "number" ? take < 0 : takesPass(take.takes),
+  );
 }
 
 /** One open decision context: the route of it the reader is inside. */
@@ -1191,10 +1207,11 @@ function resolveThens(
  * Sets each decision's `follows` and `takes` from its entry's `follows` and
  * its routes' `when` (docs/content-format.md, "Branches"), where the table
  * is sound: the followed decision is another, earlier in array order (its
- * `after` first) and not one enclosing this decision; every `when` names
- * routes of it, no route twice; at most one route has no `when`; and a
- * followed route no route takes has a `continueAt` to pass on to. Anything
- * else leaves the decision ordinary.
+ * `after` first) and not one enclosing this decision; every `when` entry
+ * names a route of it, or is a path through decisions nested in its routes
+ * (`takesFor`), no outcome twice; at most one route has no `when`; and an
+ * outcome no route takes has a `continueAt` to pass on to. Anything else
+ * leaves the decision ordinary.
  */
 function resolveFollows(
   resolved: ResolvedDecision[],
@@ -1218,23 +1235,35 @@ function resolveFollows(
     ) {
       if (parent === followed.index) return; // it encloses this decision
     }
-    const takes = takesFor(followed, sources[position].routes);
+    const takes = takesFor(followed, sources[position].routes, resolved, byId);
     if (takes === null) return;
-    if (takes.includes(-1) && decision.continueAt < 0) return;
+    if (takesPass(takes) && decision.continueAt < 0) return;
     decision.follows = followed.index;
     decision.takes = takes;
   });
 }
 
+/** `Take` while `takesFor` builds it: undefined where nothing names it yet. */
+type DraftTake = number | undefined | { decision: number; takes: DraftTake[] };
+
 /**
- * For each route of `followed`, the route among `routes` that takes it; -1
- * where none does. Null when the `when` lists are unsound.
+ * For each route of `followed`, what the routes among `routes` take there
+ * (`Take`). A `when` entry is a route id of `followed`, or a path: that
+ * route id, then a decision whose `after` item lies in the route's span and
+ * one of its route ids, and so on, ending on a route id. An outcome is
+ * named once: a route named whole, or the same path twice, or a route
+ * named whole and a path below it, or one route refined by two different
+ * nested decisions, is unsound. The `when`-less route takes every outcome
+ * no route names, at any depth; a nested decision whose routes all go to
+ * one route is that route. Null when the `when` lists are unsound.
  */
 function takesFor(
   followed: ResolvedDecision,
   routes: readonly Route[],
-): number[] | null {
-  const takes = followed.routes.map(() => -1);
+  resolved: readonly ResolvedDecision[],
+  byId: ReadonlyMap<string, number>,
+): Take[] | null {
+  const root: DraftTake[] = followed.routes.map(() => undefined);
   let rest = -1;
   for (let routeIdx = 0; routeIdx < routes.length; routeIdx += 1) {
     const when = routes[routeIdx].when;
@@ -1244,13 +1273,64 @@ function takesFor(
       continue;
     }
     if (!Array.isArray(when) || when.length === 0) return null;
-    for (const id of when) {
-      const at = followed.routes.findIndex((route) => route.id === id);
-      if (at < 0 || takes[at] >= 0) return null;
-      takes[at] = routeIdx;
+    for (const entry of when as readonly unknown[]) {
+      const path = typeof entry === "string" ? [entry] : entry;
+      if (
+        !Array.isArray(path) ||
+        path.length % 2 === 0 ||
+        (typeof entry !== "string" && path.length < 3) ||
+        !path.every((id) => typeof id === "string")
+      )
+        return null;
+      let decision = followed;
+      let draft = root;
+      for (let step = 0; ; step += 2) {
+        const at = decision.routes.findIndex(
+          (route) => route.id === path[step],
+        );
+        if (at < 0) return null;
+        const slot = draft[at];
+        if (step + 1 === path.length) {
+          if (slot !== undefined) return null; // named twice, or below too
+          draft[at] = routeIdx;
+          break;
+        }
+        const nested = byId.get(path[step + 1]);
+        if (nested === undefined) return null;
+        const inner = resolved[nested];
+        const route = decision.routes[at];
+        if (
+          inner.afterIndex < route.startIndex ||
+          inner.afterIndex > route.endIndex
+        )
+          return null; // not nested in that route
+        if (slot === undefined) {
+          const node = {
+            decision: nested,
+            takes: inner.routes.map((): DraftTake => undefined),
+          };
+          draft[at] = node;
+          draft = node.takes;
+        } else if (typeof slot === "object" && slot.decision === nested) {
+          draft = slot.takes;
+        } else {
+          return null; // named whole, or refined by another decision
+        }
+        decision = inner;
+      }
     }
   }
-  return takes.map((routeIdx) => (routeIdx < 0 ? rest : routeIdx));
+  const fill = (draft: readonly DraftTake[]): Take[] =>
+    draft.map((slot): Take => {
+      if (slot === undefined) return rest;
+      if (typeof slot === "number") return slot;
+      const takes = fill(slot.takes);
+      const first = takes[0];
+      return typeof first === "number" && takes.every((take) => take === first)
+        ? first
+        : { decision: slot.decision, takes };
+    });
+  return fill(root);
 }
 
 type Listener = (state: MachineState) => void;
@@ -2590,7 +2670,7 @@ export function createMachine(options: MachineOptions): Machine {
     if (passesTo === null) {
       const map = new Map<number, ResolvedDecision[]>();
       for (const decision of decisions) {
-        if (!decision.takes.includes(-1)) continue;
+        if (!takesPass(decision.takes)) continue;
         if (decisionAt(decision.afterIndex) !== decision.index) continue;
         const target = passOn(decision, decision.continueAt);
         if (target?.kind !== "item") continue;
@@ -3291,16 +3371,29 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /**
-   * What a following decision takes (docs/content-format.md, "Branches"):
-   * the route taking the reader's last pick at the decision it follows, -1
+   * What a following decision takes (docs/content-format.md, "Branches"),
+   * resolved from the outside in: the reader's last pick at the decision it
+   * follows, and where `when` paths refine that route, the last pick at the
+   * nested decision they name, and so on. The route taking the outcome, -1
    * where no route takes it (the decision passes on to `continueAt`), or
-   * undefined when it follows none or no pick is known there.
+   * undefined when it follows none or no pick is known at a level needed.
+   * The one resolver: the forward settle, play-all's last route, the
+   * wheel's walk, `u` and the end card all read it.
    */
   function followedRoute(decision: ResolvedDecision): number | undefined {
     if (decision.follows < 0) return undefined;
-    const picked = lastPick.get(decision.follows);
-    if (picked === undefined) return undefined;
-    return decision.takes[picked] ?? -1;
+    let at = decision.follows;
+    let takes: readonly Take[] = decision.takes;
+    for (let depth = 0; depth <= decisions.length; depth += 1) {
+      const picked = lastPick.get(at);
+      if (picked === undefined) return undefined;
+      const take = takes[picked];
+      if (take === undefined) return -1;
+      if (typeof take === "number") return take;
+      at = take.decision;
+      takes = take.takes;
+    }
+    return undefined;
   }
 
   /**

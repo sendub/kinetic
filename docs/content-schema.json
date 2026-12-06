@@ -414,8 +414,18 @@
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "items": { "$ref": "#/$defs/id" },
-          "description": "on a decision with follows: the ids of the followed decision's routes this route takes (docs/content-format.md, Branches); allowed only with follows, each naming a route of the followed decision and none named by two routes' when, at most one route without when, which takes the rest, which the validator enforces"
+          "items": {
+            "oneOf": [
+              { "$ref": "#/$defs/id" },
+              {
+                "type": "array",
+                "minItems": 3,
+                "items": { "$ref": "#/$defs/id" },
+                "description": "a path (since 1.16.0): a route id of the followed decision, then a decision nested in that route and one of its route ids, and so on, ending on a route id (odd length); the validator checks the nesting"
+              }
+            ]
+          },
+          "description": "on a decision with follows: the outcomes of the followed decision this route takes (docs/content-format.md, Branches), each a route id of the followed decision or a path through decisions nested in its routes; allowed only with follows, no outcome named twice (a route id and a path below it overlap), at most one route without when, which takes the rest, which the validator enforces"
         },
         "then": {
           "$ref": "#/$defs/id",

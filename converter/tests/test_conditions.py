@@ -77,22 +77,34 @@ def extract(tmp_path: Path, script: str, *args: str,
 def decision_shape(manifest: dict, index: int = -1) -> dict[str, Any]:
     """A decision by text: prompt, follows (the followed decision's index),
     each route's (label, first text, last text, result, when as the
-    followed routes' labels), continueAt."""
+    followed routes' labels, a path as the tuple of its routes' labels),
+    continueAt."""
     text_of = {i["id"]: i.get("text") for i in manifest["items"]}
     branches = manifest["branches"]
+    by_id = {d["id"]: d for d in branches}
     b = branches[index]
     followed = None
-    labels: dict[str, str] = {}
+
+    def label_of(decision: dict, route_id: str) -> str:
+        return next(r["label"] for r in decision["routes"]
+                    if r["id"] == route_id)
+
+    def said(entry: Any) -> Any:
+        if isinstance(entry, str):
+            return label_of(branches[followed], entry)
+        return tuple(label_of(by_id[entry[n - 1]] if n else
+                              branches[followed], entry[n])
+                     for n in range(0, len(entry), 2))
+
     if "follows" in b:
         followed = next(k for k, d in enumerate(branches)
                         if d["id"] == b["follows"])
-        labels = {r["id"]: r["label"] for r in branches[followed]["routes"]}
     return {
         "prompt": b["prompt"],
         "follows": followed,
         "routes": [(r["label"], text_of[r["start"]], text_of[r["end"]],
                     r.get("result", "ending"),
-                    [labels[w] for w in r["when"]] if "when" in r else None)
+                    [said(w) for w in r["when"]] if "when" in r else None)
                    for r in b["routes"]],
         "continueAt": text_of.get(b.get("continueAt")),
     }
@@ -407,6 +419,156 @@ def test_a_chain_inside_a_choice_of_the_menu_it_reads_is_ordinary(
     assert "follows" not in chain
     assert [r["label"] for r in chain["routes"]] == [
         "If you chose: Wake Robin", "If you chose: Leave"]
+    check_folder(tmp_path, out, manifest)
+
+
+# --- a variable set at nested menus: `when` paths (Phase 61 item 11) ---------
+
+# The outer menu's first choice sets `spot`; its second leads to an inner
+# menu whose choices set it either way: every way sets it.
+NESTED = ('default spot = "none"\n' + LEAD +
+          '    menu "Where?":\n'
+          '        "Garden":\n'
+          '            $ spot = "garden"\n'
+          '            "You walk to the garden."\n'
+          '        "House":\n'
+          '            "You go inside."\n'
+          '            menu "Which room?":\n'
+          '                "Kitchen":\n'
+          '                    $ spot = "kitchen"\n'
+          '                    "You enter the kitchen."\n'
+          '                "Attic":\n'
+          '                    $ spot = "attic"\n'
+          '                    "You climb to the attic."\n'
+          '            "Inside a while."\n'
+          '    "Later."\n')
+
+
+def test_a_variable_set_at_nested_menus_follows_through_paths(
+        tmp_path: Path) -> None:
+    """Each way through the nested menus is a `when` path, and no
+    "Otherwise" route is invented: every way sets a value an arm tests."""
+    script = NESTED + (
+        '    if spot == "garden":\n'
+        '        "Flowers remembered."\n'
+        '    elif spot == "kitchen":\n'
+        '        "Bread remembered."\n'
+        '    elif spot == "attic":\n'
+        '        "Dust remembered."\n'
+        '    "The end."\n'
+        '    return\n')
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    assert texts(manifest) == [
+        "Lead.", "You walk to the garden.", "You go inside.",
+        "You enter the kitchen.", "You climb to the attic.",
+        "Inside a while.", "Later.", "Flowers remembered.",
+        "Bread remembered.", "Dust remembered.", "The end."]
+    rooms, where, chain = manifest["branches"]
+    assert (rooms["prompt"], where["prompt"]) == ("Which room?", "Where?")
+    assert decision_shape(manifest) == {
+        "prompt": PROMPT, "follows": 1,
+        "routes": [
+            ("If you chose: Garden", "Flowers remembered.",
+             "Flowers remembered.", "continue", ["Garden"]),
+            ("If you chose: Kitchen", "Bread remembered.",
+             "Bread remembered.", "continue", [("House", "Kitchen")]),
+            ("If you chose: Attic", "Dust remembered.", "Dust remembered.",
+             "continue", [("House", "Attic")])],
+        "continueAt": "The end."}
+    assert chain["routes"][1]["when"] == [
+        [where["routes"][1]["id"], rooms["id"], rooms["routes"][0]["id"]]]
+    assert condition_reports(ledger) == []
+    record = ledger["conditions"][0]
+    assert (record["kind"], record["follows"], record["followsThrough"]) == (
+        "follows", where["id"], [rooms["id"]])
+    note = next(n for n in detection(ledger)
+                if n["source"] == f"game/script.rpy:{line_of(script, 'if spot')}")
+    assert f"through the choices of {rooms['id']}" in note["note"]
+    proc = run_kinetic("report", str(out))
+    assert proc.returncode == 0, proc.stderr
+    assert (f"  {chain['id']} (follows {where['id']} through {rooms['id']})"
+            in proc.stdout)
+    proc = run_kinetic("report", str(out), "--json")
+    (listed,) = json.loads(proc.stdout)["conditions"]
+    assert listed["followsThrough"] == [rooms["id"]]
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_nested_way_no_arm_takes_passes_the_decision(
+        tmp_path: Path) -> None:
+    """The attic takes no arm: a reader who climbed there passes the
+    decision at its join."""
+    out, manifest, ledger, _err = extract(tmp_path, NESTED + (
+        '    if spot == "garden":\n'
+        '        "Flowers remembered."\n'
+        '    elif spot == "kitchen":\n'
+        '        "Bread remembered."\n'
+        '    "The end."\n'
+        '    return\n'))
+    assert decision_shape(manifest)["routes"] == [
+        ("If you chose: Garden", "Flowers remembered.",
+         "Flowers remembered.", "continue", ["Garden"]),
+        ("If you chose: Kitchen", "Bread remembered.", "Bread remembered.",
+         "continue", [("House", "Kitchen")])]
+    assert "(Otherwise)" not in texts(manifest)
+    note = detection(ledger)[-1]["note"]
+    assert "the choices there no arm takes pass it" in note
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_nested_menu_whose_ways_take_one_arm_is_its_route_alone(
+        tmp_path: Path) -> None:
+    """Both rooms take the house's arm: the route names the outer choice
+    whole, and the decision reads no pick at the inner menu."""
+    out, manifest, _ledger, _err = extract(tmp_path, NESTED + (
+        '    if spot == "garden":\n'
+        '        "Flowers remembered."\n'
+        '    else:\n'
+        '        "Rooms remembered."\n'
+        '    "The end."\n'
+        '    return\n'))
+    assert decision_shape(manifest)["routes"] == [
+        ("If you chose: Garden", "Flowers remembered.",
+         "Flowers remembered.", "continue", ["Garden"]),
+        ("If you chose: House", "Rooms remembered.", "Rooms remembered.",
+         "continue", ["House"])]
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_variable_set_at_two_sibling_menus_stays_words(
+        tmp_path: Path) -> None:
+    """Two menus one after the other, neither in the other's choices,
+    both setting `spot`: an ordinary decision, as before Phase 61 item 11,
+    its absent `else` the default's "Otherwise" route."""
+    out, manifest, _ledger, _err = extract(tmp_path, (
+        'default spot = "none"\n' + LEAD +
+        '    menu:\n'
+        '        "Garden":\n'
+        '            $ spot = "garden"\n'
+        '            "You walk to the garden."\n'
+        '        "Yard":\n'
+        '            $ spot = "yard"\n'
+        '            "You walk to the yard."\n'
+        '    "Then."\n'
+        '    menu:\n'
+        '        "Kitchen":\n'
+        '            $ spot = "kitchen"\n'
+        '            "You enter the kitchen."\n'
+        '        "Attic":\n'
+        '            $ spot = "attic"\n'
+        '            "You climb to the attic."\n'
+        '    "Later."\n'
+        '    if spot == "kitchen":\n'
+        '        "Bread remembered."\n'
+        '    elif spot == "attic":\n'
+        '        "Dust remembered."\n'
+        '    "The end."\n'
+        '    return\n'))
+    shape = decision_shape(manifest)
+    assert shape["follows"] is None
+    assert [r[0] for r in shape["routes"]] == [
+        "If you chose: Kitchen", "If you chose: Attic", "Otherwise"]
+    assert "(Otherwise)" in texts(manifest)
     check_folder(tmp_path, out, manifest)
 
 
@@ -998,7 +1160,7 @@ def test_a_base_language_the_catalogue_lacks_gets_english(
     assert listed == {
         "decision": chain["id"], "source": record["source"],
         "condition": ["if love >= 3:", "elif love >= 1:", "else:"],
-        "kind": "ranges", "follows": None,
+        "kind": "ranges", "follows": None, "followsThrough": [],
         "labels": ["love 3 or more", "love 1 or 2", "love under 1"],
         "englishFor": ["eo"], "startingValue": None}
 

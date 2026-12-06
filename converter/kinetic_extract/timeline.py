@@ -2386,6 +2386,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             # candidate) and whether an arm was left out for it.
             cand["arms"] = kept
             cand["follows"] = ms.get("follows")
+            cand["follows_nested"] = ms.get("follows_nested") or {}
             cand["dropped"] = bool(dropped)
         for key in ("caption_line", "caption_probe", "caption_voice"):
             if key in ms:
@@ -2447,6 +2448,28 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return None
         return followed
 
+    def nested_for(record: Any, followed: dict[str, Any]
+                   ) -> dict[tuple[int, ...], dict[str, Any]] | None:
+        """The candidates of the menus inside the followed one that the
+        chain's `when` paths go through (docs/plan.md Phase 61 item 11),
+        by the choice indices leading to each: each a candidate laid out
+        inside the route of the choice before it; None when one is not,
+        and the chain is an ordinary decision."""
+        out: dict[tuple[int, ...], dict[str, Any]] = {}
+        for prefix, menu in record.condition.nested_menus():
+            holder = out[prefix[:-1]] if len(prefix) > 1 else followed
+            inner = next((c for c in reversed(result.branch_candidates)
+                          if c["record"] is menu), None)
+            kept = holder.get("kept") or []
+            if inner is None or prefix[-1] not in kept:
+                return None
+            _label, start, end = holder["route_spans"][
+                kept.index(prefix[-1])]
+            if not start <= inner["after_idx"] <= end:
+                return None
+            out[prefix] = inner
+        return out
+
     def follows_menu(ms: dict[str, Any]) -> None:
         """A chain following a decision (followed_for) leaves out the
         absent `else` such a decision passes; else the chain is an
@@ -2454,7 +2477,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         followed = followed_for(ms["record"])
         if followed is None:
             return
+        nested = nested_for(ms["record"], followed)
+        if nested is None:
+            return
         ms["follows"] = followed
+        ms["follows_nested"] = nested
         ms["drop"] = {k for k, drop in enumerate(
             ms["record"].condition.drop_when_following) if drop}
 

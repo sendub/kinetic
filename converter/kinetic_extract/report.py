@@ -91,9 +91,13 @@ the `--json` object:
   (docs/extracting.md, "Conditions"), from the folder's build ledger
   (`build-ledger.json`, its `conditions`) for the decisions the manifest
   still has: its id, the chain's source and heads as written, its kind
-  (`follows`, `ranges` or `words`), the decision it follows, its route
-  labels, and the languages whose words fell back to English (`[]` for a
-  folder without a ledger or such decisions).
+  (`follows`, `ranges` or `words`), the decision it follows, the
+  decisions inside that one whose picks its `when` paths read too
+  (`followsThrough`, docs/content-format.md, "Branches"; `[]` for none,
+  and for a ledger from before 1.16.0), its route labels, and the
+  languages whose words fell back to English (`[]` for a folder without
+  a ledger or such decisions). The text report says "follows D through
+  N" for such a decision.
 - `screenChoices`: each decision the converter made from a choice on a
   screen (docs/extracting.md, "Choices made on a screen"), from the
   build ledger's `screenChoices` for the decisions the manifest still
@@ -955,6 +959,7 @@ def conditions_section(folder: Path, manifest: dict[str, Any]
     keys = ("decision", "source", "condition", "kind", "follows", "labels",
             "englishFor", "startingValue")
     return [{**{key: record.get(key) for key in keys},
+             "followsThrough": list(record.get("followsThrough") or []),
              **({"readerPicks": record["readerPicks"]}
                 if isinstance(record.get("readerPicks"), str) else {})}
             for record in _ledger_decisions(folder, manifest, "conditions")]
@@ -1241,6 +1246,8 @@ def format_text(report: dict[str, Any]) -> str:
     add(f"Decisions made from conditions: {len(made) or 'none'}")
     for c in made:
         kind = f"follows {c['follows']}" if c["follows"] else c["kind"]
+        if c["follows"] and c.get("followsThrough"):
+            kind += " through " + ", ".join(c["followsThrough"])
         add(f"  {c['decision']} ({kind}) at {c['source']}: "
             + " / ".join(c["condition"] or []))
         add("    labels: " + "; ".join(

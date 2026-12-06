@@ -771,6 +771,12 @@ class MenuRecord:
     # `_return` after it, its routes the arms the values take
     # (kinetic_extract.screen_choices).
     screen: screen_mod.ScreenRecord | None = None
+    # The menu whose choice block this one (or this chain, or screen
+    # choice) is written in, directly, and that choice's index; None and
+    # -1 outside every menu (docs/plan.md Phase 61 item 11).
+    parent_menu: MenuRecord | None = field(default=None, compare=False,
+                                           repr=False)
+    parent_choice: int = -1
     # A 'which path to follow first' menu (docs/plan.md Phase 61 item 10;
     # kinetic_extract.follow_first): the sources of the `if` chains its
     # storylines end in and the join's label, which the CLI makes a pure
@@ -2423,8 +2429,15 @@ def _handle_menu(raw_lines: list[str], i: int, relname: str,
         stop = next((n - 1 for n, _text, indent in block
                      if n > start and indent <= base), j)
         body: list[Event] = []
+        inside = len(result.menus)
         _scan_lines(raw_lines, start, stop, relname, result, body,
                     cur_label, cur_global)
+        for nested in result.menus[inside:]:
+            # The menus written in the choice's block, not in one of
+            # theirs (docs/plan.md Phase 61 item 11: a variable set at
+            # nested menus).
+            if nested.parent_menu is None:
+                nested.parent_menu, nested.parent_choice = record, k
         bodies.append(body)
         found = _choice_assignments(
             [entry for entry in block if start < entry[0] <= stop])

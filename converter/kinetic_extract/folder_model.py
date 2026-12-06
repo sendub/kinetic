@@ -13,7 +13,7 @@ parsed JSON and tolerates a malformed one: the schema reports that.
 from __future__ import annotations
 
 import heapq
-from typing import Any, Iterator, NamedTuple
+from typing import Any, Iterator, NamedTuple, Union
 
 
 def audio_tracks(manifest: Any) -> dict[str, Any]:
@@ -173,10 +173,11 @@ class Decision:
         self.parent = -1
         self.region_end = max(end for _start, end, _result in routes)
         # The decision this one follows (`follows`), -1 for none, and for
-        # each route of that decision the route of this one taking it, -1
-        # where none does and the decision passes on (`_resolve_follows`).
+        # each route of that decision what this one takes there (`Take`):
+        # the route taking it, -1 where none does and the decision passes
+        # on, or a nested decision whose picks decide (`_resolve_follows`).
         self.follows = -1
-        self.takes: list[int] = []
+        self.takes: list[Take] = []
         # Its `shared` spans that resolve (`_resolve_shared`), and for each
         # route the span its `then` names, as (decision index, place in
         # that decision's `shared`), None without one that resolves.
@@ -295,9 +296,10 @@ def _resolve_follows(decisions: list[Decision], branches: list[Any]
     """Set each decision's `follows` and `takes`, as machine.ts
     `resolveFollows`: where its `follows` names another resolved decision
     whose `after` comes first and which does not enclose it, every `when`
-    names routes of it with none named twice, at most one route has no
-    `when`, and a route of it no route takes has a `continueAt` to pass on
-    to. Anything else leaves an ordinary decision."""
+    entry names a route of it or a path through decisions nested in its
+    routes with no outcome named twice (`_takes_for`), at most one route
+    has no `when`, and an outcome no route takes has a `continueAt` to
+    pass on to. Anything else leaves an ordinary decision."""
     by_id: dict[str, Decision] = {}
     for decision in decisions:
         if isinstance(decision.id, str):
@@ -314,35 +316,127 @@ def _resolve_follows(decisions: list[Decision], branches: list[Any]
             parent, depth = decisions[parent].parent, depth + 1
         if parent == followed.index:
             continue  # it encloses this decision
-        followed_ids = [route.get("id") for route in
-                        branches[followed.branch]["routes"]]
-        takes = [-1] * len(followed_ids)
-        rest = -1
-        sound = True
-        for ri, route in enumerate(branch["routes"]):
-            if "when" not in route:
-                sound = rest < 0
-                rest = ri
-            else:
-                when = route.get("when")
-                sound = isinstance(when, list) and bool(when)
-                for entry in when if sound else []:
-                    at = next((k for k, route_id in enumerate(followed_ids)
-                               if isinstance(entry, str)
-                               and route_id == entry), -1)
-                    if at < 0 or takes[at] >= 0:
-                        sound = False
-                        break
-                    takes[at] = ri
-            if not sound:
-                break
-        if not sound:
+        takes = _takes_for(followed, branch["routes"], branches, by_id)
+        if takes is None:
             continue
-        takes = [rest if taker < 0 else taker for taker in takes]
-        if -1 in takes and decision.continue_at < 0:
+        if takes_pass(takes) and decision.continue_at < 0:
             continue
         decision.follows = followed.index
         decision.takes = takes
+
+
+# What a following decision takes at one outcome of the decision it follows
+# (machine.ts `Take`): a route index (-1 none: it passes on), or a nested
+# decision's index and what it takes at each of its routes.
+Take = Union[int, tuple[int, list["Take"]]]
+
+
+def takes_pass(takes: list[Take]) -> bool:
+    """Whether some outcome, at any depth, takes no route."""
+    return any(take < 0 if isinstance(take, int) else takes_pass(take[1])
+               for take in takes)
+
+
+def _route_ids(decision: Decision, branches: list[Any]) -> list[Any]:
+    return [route.get("id") for route in branches[decision.branch]["routes"]]
+
+
+def _takes_for(followed: Decision, routes: list[Any], branches: list[Any],
+               by_id: dict[str, Decision]) -> list[Take] | None:
+    """As machine.ts `takesFor`: for each route of ``followed`` what the
+    routes take there, a `when` entry being a route id or a path (route,
+    nested decision, route, ...) each decision's `after` in the route
+    before it; an outcome named twice, a route named whole and below, or
+    one route refined by two decisions is unsound (None). The `when`-less
+    route takes what none names; a nested decision whose routes all go to
+    one route is that route."""
+    root: list[Any] = [None] * len(followed.routes)
+    rest = -1
+    for ri, route in enumerate(routes):
+        if "when" not in route:
+            if rest >= 0:
+                return None  # two routes without `when`
+            rest = ri
+            continue
+        when = route.get("when")
+        if not isinstance(when, list) or not when:
+            return None
+        for entry in when:
+            if isinstance(entry, str):
+                path = [entry]
+            elif isinstance(entry, list) and len(entry) >= 3 \
+                    and len(entry) % 2 == 1 \
+                    and all(isinstance(part, str) for part in entry):
+                path = entry
+            else:
+                return None
+            holder, draft = followed, root
+            for step in range(0, len(path), 2):
+                ids = _route_ids(holder, branches)
+                at = next((k for k, route_id in enumerate(ids)
+                           if route_id == path[step]), -1)
+                if at < 0:
+                    return None
+                slot = draft[at]
+                if step + 1 == len(path):
+                    if slot is not None:
+                        return None  # named twice, or below too
+                    draft[at] = ri
+                    break
+                inner = by_id.get(path[step + 1])
+                start, end, _result = holder.routes[at]
+                if inner is None or not start <= inner.after <= end:
+                    return None  # no such decision, or not in that route
+                if slot is None:
+                    slot = draft[at] = [inner.index,
+                                        [None] * len(inner.routes)]
+                elif not isinstance(slot, list) or slot[0] != inner.index:
+                    return None  # named whole, or refined by another one
+                holder, draft = inner, slot[1]
+
+    def fill(draft: list[Any]) -> list[Take]:
+        out: list[Take] = []
+        for slot in draft:
+            if slot is None:
+                out.append(rest)
+            elif isinstance(slot, int):
+                out.append(slot)
+            else:
+                takes = fill(slot[1])
+                first = takes[0]
+                out.append(first if isinstance(first, int)
+                           and all(take == first for take in takes)
+                           else (slot[0], takes))
+        return out
+
+    return fill(root)
+
+
+def untaken_outcomes(decision: Decision, decisions: list[Decision],
+                     branches: list[Any]) -> list[Any]:
+    """A following decision's outcomes of the decision it follows that no
+    route takes (it passes on there), as `when` writes them: a route id,
+    or a path list through the nested decisions."""
+    if decision.follows < 0:
+        return []
+
+    def walk(holder: Decision, takes: list[Take],
+             prefix: list[str]) -> list[list[str]]:
+        ids = _route_ids(holder, branches)
+        out: list[list[str]] = []
+        for route_id, take in zip(ids, takes):
+            here = prefix + [route_id]
+            if isinstance(take, int):
+                if take < 0:
+                    out.append(here)
+            else:
+                inner = decisions[take[0]]
+                out += walk(inner, take[1], here + [inner.id])
+        return out
+
+    return [path[0] if len(path) == 1 else path
+            for path in walk(decisions[decision.follows], decision.takes,
+                             [])]
 
 
 def span_problems(decisions: list[Decision]) -> list[str]:

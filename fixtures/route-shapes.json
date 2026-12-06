@@ -122,6 +122,37 @@
                  "endings": 1, "joins": 2, "spans": 0, "chapters": 0}
     },
     {
+      "name": "a decision that follows a nested pick",
+      "items": ["s0", "a0", "b0", "k0", "t0", "b1", "m0", "x0", "y0", "j0",
+                "e0"],
+      "branches": [
+        {"id": "first", "after": "s0", "prompt": "Garden or house?",
+         "continuingRoute": "b", "continueAt": "m0",
+         "routes": [
+           {"id": "a", "label": "Garden", "start": "a0", "end": "a0",
+            "result": "continue"},
+           {"id": "b", "label": "House", "start": "b0", "end": "b1"}
+         ]},
+        {"id": "rooms", "after": "b0", "prompt": "Which room?",
+         "continuingRoute": "t", "continueAt": "b1",
+         "routes": [
+           {"id": "k", "label": "Kitchen", "start": "k0", "end": "k0",
+            "result": "continue"},
+           {"id": "t", "label": "Attic", "start": "t0", "end": "t0"}
+         ]},
+        {"id": "second", "after": "m0", "prompt": "So far?",
+         "follows": "first", "continuingRoute": "y", "continueAt": "j0",
+         "routes": [
+           {"id": "x", "label": "After the garden", "start": "x0",
+            "end": "x0", "result": "continue", "when": ["a"]},
+           {"id": "y", "label": "After the kitchen", "start": "y0",
+            "end": "y0", "when": [["b", "rooms", "k"]]}
+         ]}
+      ],
+      "expect": {"resolved": 3, "decisions": 3, "routes": 6, "stretches": 10,
+                 "endings": 1, "joins": 3, "spans": 0, "chapters": 0}
+    },
+    {
       "name": "shared spans",
       "items": ["s0", "a0", "a1", "b0", "x0", "y0", "w0", "k0", "b2", "c0",
                 "f0", "f1", "j0", "u1a", "u2a", "t0", "e0"],

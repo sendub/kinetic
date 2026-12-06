@@ -9003,8 +9003,41 @@ truthful: an unchecked box means nothing was accepted.
       flow, condition, menu and related files, 154 after its last edits,
       at `-n 1`. Orchestrator: full `pytest converter/ tools/` without
       the wheel test at `-n 1` 3166 passed.)
-- [ ] A decision following picks at nested menus (item 11). `when`
+- [x] A decision following picks at nested menus (item 11). `when`
       paths in the format and player; no invented "otherwise" route.
+      (2026-12-06: a `when` entry is a route id or an array path
+      (`["route", "nestedDecision", "route", ...]`, odd length at least
+      3, each decision's `after` in the preceding route's span at any
+      depth); schema `oneOf`, validator rule 27 extended. Decisions
+      taken: arrays (no splitting or escaping, and a 1.15 player shows
+      an ordinary choice); overlap is an error (a route id with a path
+      below it, two paths naming different decisions under one route,
+      any outcome twice); the `when`-less route takes every unnamed
+      outcome; a nested decision all of whose routes go to one route
+      collapses to it; only menus written in a choice block count as
+      nested, not ones reached by a jump; the branch map draws no
+      follows note, so `kinetic routes` shows paths (`b > rooms > k`).
+      Player: `takes` is a tree and `followedRoute` resolves outside
+      in, no pick at a needed level giving the ordinary choice; every
+      caller (entry, play-all's last place, the wheel, pass-on, skip,
+      `u`, the end card) follows it; saved state unchanged. Converter:
+      the parser records each menu's enclosing choice block; a
+      variable set by one menu and menus written in its choice blocks
+      on every way makes a following decision with path `when`s
+      (`ChoiceTree`), labelled by each way's last choice, checked in
+      the timeline, `followsThrough` in the ledger and report; an
+      absent `else` no way takes adds no route, so no invented
+      "Otherwise" line; sibling menus stay a words decision.
+      route-shapes.json gains a nested-follows case. Tests: 12 machine
+      tests (failing first), `follows` parts `nested` and
+      `nestedPlayall`, validator, routes, export and conditions tests.
+      Subagent: npm test 2108, check clean, follows 15/15 Chrome and
+      WebKit, branches branchmap 164/164, smoke 6/6, pytest 727 and 254
+      at `-n 1`. Orchestrator, one browser job at a time: npm test
+      2108/2108, check clean, smoke 6/6, follows branches branchmap
+      179/179 on Chrome, follows 15/15 on WebKit, full `pytest
+      converter/ tools/` without the wheel test at `-n 1` 3187
+      passed.)
 - [ ] Shared spans that hold decisions (item 12). Rule 29 lifted; the
       format, validator, player, map and tools.
 - [ ] Cross-linked menus become decisions (item 13). Shared scenes

@@ -1921,6 +1921,8 @@ def test_a_pick_no_route_takes_needs_continue_at(branch_folder: Path) -> None:
     ([], "branches[1].routes[0].when"),
     (["p", "p"], "branches[1].routes[0].when"),
     ("p", "branches[1].routes[0].when"),
+    ([["p", "first"]], "branches[1].routes[0].when[0]"),
+    ([["p", 3, "x"]], "branches[1].routes[0].when[0]"),
 ])
 def test_when_shape_is_the_schemas(branch_folder: Path, routes_when: Any,
                                    field: str) -> None:
@@ -1931,6 +1933,143 @@ def test_when_shape_is_the_schemas(branch_folder: Path, routes_when: Any,
     assert problems, problems
     assert all(p.startswith(f"manifest.json: {field}") for p in problems), \
         problems
+
+
+def nested_follows_manifest(folder: Path) -> dict[str, Any]:
+    """`when` paths (docs/plan.md Phase 61 item 11): `first` off item 0
+    (p at 1, q at 2..5, the continuing route, joining at 6); `inner` off
+    item 2 inside q (k at 3, t at 4, the continuing route, joining at 5);
+    `second` off item 6 following `first`: x at 7 when p, y at 8 when q
+    then k, z at 9 when q then t, the continuing route, joining at 10."""
+    manifest = read_manifest(folder)
+    ids = [item["id"] for item in manifest["items"]]
+    manifest["branches"] = [
+        {
+            "id": "first", "after": ids[0], "prompt": "Which?",
+            "routes": [
+                {"id": "p", "label": "P", "start": ids[1], "end": ids[1],
+                 "result": "continue"},
+                {"id": "q", "label": "Q", "start": ids[2], "end": ids[5]},
+            ],
+            "continuingRoute": "q", "continueAt": ids[6],
+        },
+        {
+            "id": "inner", "after": ids[2], "prompt": "Inside?",
+            "routes": [
+                {"id": "k", "label": "K", "start": ids[3], "end": ids[3],
+                 "result": "continue"},
+                {"id": "t", "label": "T", "start": ids[4], "end": ids[4]},
+            ],
+            "continuingRoute": "t", "continueAt": ids[5],
+        },
+        {
+            "id": "second", "after": ids[6], "prompt": "So far?",
+            "follows": "first",
+            "routes": [
+                {"id": "x", "label": "After P", "start": ids[7],
+                 "end": ids[7], "result": "continue", "when": ["p"]},
+                {"id": "y", "label": "After K", "start": ids[8],
+                 "end": ids[8], "result": "continue",
+                 "when": [["q", "inner", "k"]]},
+                {"id": "z", "label": "After T", "start": ids[9],
+                 "end": ids[9], "when": [["q", "inner", "t"]]},
+            ],
+            "continuingRoute": "z", "continueAt": ids[10],
+        },
+    ]
+    return manifest
+
+
+def test_a_when_path_names_a_nested_decisions_route(
+        branch_folder: Path) -> None:
+    manifest = nested_follows_manifest(branch_folder)
+    assert follows_problems(branch_folder, manifest) == []
+    proc = run_cli(branch_folder, "--strict")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_the_route_without_when_takes_the_paths_none_names(
+        branch_folder: Path) -> None:
+    manifest = nested_follows_manifest(branch_folder)
+    del manifest["branches"][2]["routes"][2]["when"]
+    assert follows_problems(branch_folder, manifest) == []
+
+
+def test_a_nested_outcome_no_route_takes_passes_on(
+        branch_folder: Path) -> None:
+    manifest = nested_follows_manifest(branch_folder)
+    second = manifest["branches"][2]
+    second["routes"] = second["routes"][:2]
+    second["routes"][1]["end"] = manifest["items"][9]["id"]
+    second["continuingRoute"] = "y"
+    assert follows_problems(branch_folder, manifest) == []
+    for route in second["routes"]:
+        del route["result"]
+    del second["continuingRoute"]
+    del second["continueAt"]
+    assert follows_problems(branch_folder, manifest) == [
+        "manifest.json: branches[2].follows: no route takes outcome "
+        "['q', 'inner', 't'] of decision 'first', so a reader who picked "
+        "it passes this decision on to its continueAt: it needs "
+        "continuingRoute and continueAt"]
+
+
+@pytest.mark.parametrize("when, problem", [
+    ([["q", "inner", "k", "t"]],
+     "branches[2].routes[1].when[0]: a path must end on a route id: a "
+     "route, then a decision nested in it and one of its routes, and so on "
+     "(found 4 ids)"),
+    ([["p", "inner", "k"]],
+     "branches[2].routes[1].when[0][1]: decision 'inner' is not nested in "
+     "route 'p' of decision 'first' (its after item items[2] lies outside "
+     "items[1]..items[1])"),
+    ([["q", "ghost", "k"]],
+     "branches[2].routes[1].when[0][1]: names no decision ('ghost')"),
+    ([["q", "inner", "zz"]],
+     "branches[2].routes[1].when[0][2]: names no route of decision "
+     "'inner' ('zz')"),
+    ([["zz", "inner", "k"]],
+     "branches[2].routes[1].when[0][0]: names no route of decision "
+     "'first' ('zz')"),
+])
+def test_a_when_path_that_names_no_outcome_rejected(
+        branch_folder: Path, when: list[Any], problem: str) -> None:
+    manifest = nested_follows_manifest(branch_folder)
+    manifest["branches"][2]["routes"][1]["when"] = when
+    problems = follows_problems(branch_folder, manifest)
+    assert f"manifest.json: {problem}" in problems, problems
+
+
+def test_a_route_id_and_a_path_below_it_overlap(branch_folder: Path) -> None:
+    manifest = nested_follows_manifest(branch_folder)
+    manifest["branches"][2]["routes"][1]["when"] = ["q"]
+    assert follows_problems(branch_folder, manifest) == [
+        "manifest.json: branches[2].routes[2].when[0]: path ['q', 'inner', "
+        "'t'] overlaps route 'q' (a route id covers every outcome under "
+        "it), taken by branches[2].routes[1]"]
+
+
+def test_a_path_in_two_whens_rejected(branch_folder: Path) -> None:
+    manifest = nested_follows_manifest(branch_folder)
+    manifest["branches"][2]["routes"][1]["when"] = [["q", "inner", "t"]]
+    assert follows_problems(branch_folder, manifest) == [
+        "manifest.json: branches[2].routes[2].when[0]: path ['q', 'inner', "
+        "'t'] is already taken by branches[2].routes[1]"]
+
+
+def test_one_route_refined_by_two_decisions_rejected() -> None:
+    """Paths through one route name one nested decision next."""
+    clash = validate_content._outcome_clash(
+        ("q", "other", "m"), {("q", "inner", "k"): 1})
+    assert clash is not None
+    other, why = clash
+    assert other == ("q", "inner", "k")
+    assert why == (
+        "path ['q', 'other', 'm'] refines route 'q' by decision 'other', "
+        "but path ['q', 'inner', 'k'] refines it by decision 'inner' (one "
+        "nested decision per route), taken by")
+    assert validate_content._outcome_clash(
+        ("q", "inner", "t"), {("q", "inner", "k"): 1}) is None
 
 
 def test_follows_must_be_an_id(branch_folder: Path) -> None:

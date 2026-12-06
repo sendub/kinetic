@@ -21,6 +21,8 @@ NESTED = next(c for c in SHAPES if c["name"] == "nested decisions and rejoins")
 FOLLOWS = next(c for c in SHAPES
                if c["name"] == "a decision that follows another")
 SPANS = next(c for c in SHAPES if c["name"] == "shared spans")
+NESTED_FOLLOWS = next(c for c in SHAPES
+                      if c["name"] == "a decision that follows a nested pick")
 
 needs_demo = pytest.mark.skipif(
     not (DEMO / "manifest.json").is_file(),
@@ -276,6 +278,27 @@ route, carries on at j0 -->
 <!-- choice second: carries on at j0 -->""" in out
     assert ("1. Door A (first/a, continue: joins at m0)\n") in out
     assert "<!-- choice first follows" not in out
+
+
+def test_a_decision_following_a_nested_pick(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A `when` path (docs/plan.md Phase 61 item 11) reads as its ids
+    joined by " > ", and the comment names the nested decision whose pick
+    it reads too."""
+    manifest = {"schemaVersion": 1, "title": "Nested follows",
+                "items": [{"id": i, "type": "text", "text": f"Line {i}."}
+                          for i in NESTED_FOLLOWS["items"]],
+                "branches": NESTED_FOLLOWS["branches"]}
+    folder = tmp_path / "game"
+    folder.mkdir()
+    (folder / "manifest.json").write_text(json.dumps(manifest),
+                                          encoding="utf-8")
+    code, out, _err = run_cli(["export", str(folder)], capsys)
+    assert code == 0
+    assert """1. After the garden (second/x, continue: joins at j0; after a at first)
+2. After the kitchen (second/y, continuing: joins at j0; after b > rooms > k at first)
+
+<!-- choice second follows first: with Play all routes off it shows no choice and plays the route taking the picks at first and, inside its routes, at rooms; after b > rooms > t there: no route, carries on at j0 -->""" in out
 
 
 def spans_folder(tmp_path: Path) -> Path:

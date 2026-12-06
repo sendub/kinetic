@@ -18,6 +18,22 @@
 //   the hall the choice counts down, and play-all takes A's route, then
 //   C's (the continuing route, no longer held last), then B's, the match,
 //   last; its end joins the rest of the day with no choice.
+//
+// A second folder (docs/plan.md Phase 61 item 11) follows a pick made at a
+// nested decision: `where` offers the garden or the house (the continuing
+// route), the house holding `rooms` (kitchen, then attic, the continuing
+// route); `after-where` off the hall follows `where`, its routes' `when`
+// naming the garden, and the paths house > rooms > kitchen and house >
+// rooms > attic.
+//
+// - nested: with Play all routes off, the house then the kitchen picked,
+//   the hall's Space enters "After the kitchen" with no choice screen and
+//   its route pill shows; a reload inside the route resumes there and
+//   reading on joins the rest of the day.
+// - nestedPlayall: the house then the kitchen picked with Play all routes
+//   off, then turned on: at the hall play-all takes the garden's route,
+//   then the attic's (the continuing route, no longer held last), then
+//   the kitchen's, the match, last.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -128,13 +144,105 @@ function manifestFor() {
   };
 }
 
+const NEST = {
+  decide: "The garden gate or the house door?",
+  garden: "You walk among the roses.",
+  inside: "You step into the house.",
+  kitchen: "The kitchen smells of soup.",
+  attic: "The attic is full of trunks.",
+  inside2: "You stay inside a while.",
+  hall: "Later, everyone meets in the hall.",
+  x1: "Petals cling to your coat.",
+  y1: "You still taste the soup.",
+  z1: "Dust covers your hands.",
+  day: "The day goes on.",
+};
+
+/** The nested folder's manifest: `after-where` follows `where` through `rooms`. */
+function nestedManifest() {
+  const at = (id, file, text) => ({ id, type: "image", file, text });
+  const route = (id, label, start, end, extra = {}) => ({
+    id,
+    label,
+    start,
+    end,
+    ...extra,
+  });
+  return {
+    schemaVersion: 1,
+    storyId: "kinetic-follows-nested",
+    title: "Kinetic follows nested",
+    width: 960,
+    height: 540,
+    items: [
+      at("lead", "intro-title.jpg", TEXT.lead),
+      at("decide", "branch-decide.jpg", NEST.decide),
+      at("g-1", "route1-start.jpg", NEST.garden),
+      at("h-1", "route2-start.jpg", NEST.inside),
+      at("k-1", "text-bare.jpg", NEST.kitchen),
+      at("t-1", "route1-start.jpg", NEST.attic),
+      at("h-2", "route2-start.jpg", NEST.inside2),
+      at("hall", "after-start.jpg", NEST.hall),
+      at("x-1", "route1-start.jpg", NEST.x1),
+      at("y-1", "text-bare.jpg", NEST.y1),
+      at("z-1", "route2-start.jpg", NEST.z1),
+      at("day", "after-start.jpg", NEST.day),
+    ],
+    branches: [
+      {
+        id: "where",
+        after: "decide",
+        prompt: "Where to?",
+        routes: [
+          route("garden", "The garden", "g-1", "g-1", { result: "continue" }),
+          route("house", "The house", "h-1", "h-2"),
+        ],
+        continuingRoute: "house",
+        continueAt: "hall",
+      },
+      {
+        id: "rooms",
+        after: "h-1",
+        prompt: "Which room?",
+        routes: [
+          route("kitchen", "The kitchen", "k-1", "k-1", { result: "continue" }),
+          route("attic", "The attic", "t-1", "t-1"),
+        ],
+        continuingRoute: "attic",
+        continueAt: "h-2",
+      },
+      {
+        id: "after-where",
+        after: "hall",
+        prompt: PROMPT,
+        follows: "where",
+        routes: [
+          route("x", "After the garden", "x-1", "x-1", {
+            result: "continue",
+            when: ["garden"],
+          }),
+          route("y", "After the kitchen", "y-1", "y-1", {
+            result: "continue",
+            when: [["house", "rooms", "kitchen"]],
+          }),
+          route("z", "After the attic", "z-1", "z-1", {
+            when: [["house", "rooms", "attic"]],
+          }),
+        ],
+        continuingRoute: "z",
+        continueAt: "day",
+      },
+    ],
+  };
+}
+
 /** A fresh copy of the demo folder for one part, with this manifest. */
-function buildFolder(name) {
+function buildFolder(name, manifest = manifestFor()) {
   const dir = join(dirname(demoDir), `demo-follows-${name}`);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   cpSync(demoDir, dir, { recursive: true });
-  const json = JSON.stringify(manifestFor(), null, 2);
+  const json = JSON.stringify(manifest, null, 2);
   writeFileSync(join(dir, "manifest.json"), json);
   writeFileSync(
     join(dir, "manifest.js"),
@@ -331,5 +439,109 @@ async function playall({ check, open }) {
   );
 }
 
+/** From the lead: the house, then the kitchen, read on to the hall. */
+async function pickHouseKitchen(page, cdp) {
+  const onDecide = await spaceOnto(page, cdp, NEST.decide);
+  await pressSpace(cdp);
+  const opened = await waitFor(page, CHOICE_OPEN);
+  await sleep(150);
+  await pressDigit(cdp, "2");
+  const inside = await waitFor(page, ON_TEXT, NEST.inside);
+  await pressSpace(cdp);
+  const rooms = await waitFor(page, CHOICE_OPEN);
+  await sleep(150);
+  const roomChoice = await page.evaluate(READ_CHOICE);
+  await pressDigit(cdp, "1");
+  const kitchen = await waitFor(page, ON_TEXT, NEST.kitchen);
+  const inside2 = await spaceOnto(page, cdp, NEST.inside2);
+  const hall = await spaceOnto(page, cdp, NEST.hall);
+  return (
+    onDecide &&
+    opened &&
+    inside &&
+    rooms &&
+    roomChoice.prompt === "Which room?" &&
+    kitchen &&
+    inside2 &&
+    hall
+  );
+}
+
+async function nested({ check, open }) {
+  const folder = buildFolder("nested", nestedManifest());
+  const { page, cdp } = await open("nested", {
+    closeHelp: true,
+    manualChoices: true,
+    folder,
+  });
+  const picked = await pickHouseKitchen(page, cdp);
+  const entry = await spaceFromHall(page, cdp, NEST.y1);
+  check(
+    "play all routes off: the house, then the kitchen at the nested decision: Space at the hall enters After the kitchen with no choice screen, and its route pill shows",
+    picked &&
+      entry.arrived &&
+      entry.noChoice &&
+      entry.pills.includes("Route: After the kitchen"),
+    { picked, ...entry },
+  );
+
+  await sleep(400); // every change is saved as it happens
+  await page.reload();
+  const resumed = await waitFor(page, ON_TEXT, NEST.y1, 5000);
+  await sleep(300);
+  const resumedChoice = await page.evaluate(CHOICE_OPEN);
+  const onDay = await spaceOnto(page, cdp, NEST.day);
+  const dayChoice = await page.evaluate(CHOICE_OPEN);
+  check(
+    "a reload inside the route a nested pick chose resumes there, and reading on joins the rest of the day",
+    resumed && !resumedChoice && onDay && !dayChoice,
+    { resumed, resumedChoice, onDay, dayChoice },
+  );
+}
+
+async function nestedPlayall({ check, open }) {
+  const folder = buildFolder("nestedplayall", nestedManifest());
+  const { page, cdp } = await open("nestedplayall", {
+    closeHelp: true,
+    manualChoices: true,
+    folder,
+  });
+  const picked = await pickHouseKitchen(page, cdp);
+  const { after, closed } = await setPlayAll(page, cdp, true);
+  const turnedOn = after.playPressed === "true" && closed;
+  const nextRow = async () => {
+    const opened = await waitFor(page, CHOICE_OPEN);
+    await sleep(150);
+    const choice = await page.evaluate(READ_CHOICE);
+    return opened
+      ? (choice.rows?.find((row) => row.next)?.label ?? null)
+      : null;
+  };
+  const order = [];
+  await pressSpace(cdp); // the hall: the choice counts down
+  order.push(await nextRow());
+  const onX1 = await spaceOnto(page, cdp, NEST.x1);
+  await pressSpace(cdp); // off x-1: the re-offer
+  order.push(await nextRow());
+  const onZ1 = await spaceOnto(page, cdp, NEST.z1);
+  await pressSpace(cdp); // off the continuing route: the re-offer
+  order.push(await nextRow());
+  const onY1 = await spaceOnto(page, cdp, NEST.y1);
+  const joined = await spaceFromHall(page, cdp, NEST.day);
+  check(
+    "play all routes on: the route the nested pick matches plays last: After the garden, After the attic (the continuing route), then After the kitchen, whose end joins the rest of the day",
+    picked &&
+      turnedOn &&
+      order.join("|") ===
+        "After the garden|After the attic|After the kitchen" &&
+      onX1 &&
+      onZ1 &&
+      onY1 &&
+      joined.arrived &&
+      joined.noChoice,
+    { picked, turnedOn, order, steps: { onX1, onZ1, onY1 }, joined },
+  );
+}
+
 // Independent parts (each opens its own browser and folder).
-export const parts = [matched, passed, unknown, playall];
+export const parts = [matched, passed, unknown, playall, nested, nestedPlayall];

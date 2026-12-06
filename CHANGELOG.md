@@ -133,6 +133,20 @@ something more of an author.
   converter cannot prove (an arm going elsewhere, a test on other
   state) is read as before. The build ledger's `followFirst` and
   `kinetic report` list them.
+- A following decision can follow picks made at nested menus: a route's
+  `when` entry may be a path, a route id of the followed decision, then
+  a decision nested in that route and one of its route ids
+  (`["house", "rooms", "attic"]`), resolved from the reader's last picks
+  from the outside in; with no pick known at a level it needs, the
+  choice screen shows. `kinetic validate` checks the nesting and that no
+  outcome is named twice (a route id covers every path below it);
+  `kinetic routes` and `kinetic export` show paths as `house > rooms >
+  attic`. kinetic-extract turns a chain on a variable set in a menu's
+  choices and in menus written inside them into such a decision, where
+  it was a words decision, and adds no "Otherwise" route when every way
+  sets a value an arm tests; the build ledger's `followsThrough` and
+  `kinetic report` name the nested decisions. A player of 1.15 shows a
+  choice there.
 
 ## 1.15.0 (2026-12-05)
 
