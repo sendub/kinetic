@@ -8948,8 +8948,28 @@ truthful: an unchecked box means nothing was accepted.
       Subagent: converter pytest 2024, touched files 247. Orchestrator:
       full `pytest converter/ tools/` without the wheel test 3149
       passed.)
-- [ ] `[name]` fields copied from `_return` (item 9). Each route's
+- [x] `[name]` fields copied from `_return` (item 9). Each route's
       returned value fills fields where every way agrees.
+      (2026-12-06: `values.py` tracks `_return`: unknown at the start
+      ("is the value a call or `call screen` returned, which the
+      converter does not know here"), set per route at an item 8
+      screen-choice fork to the value its buttons return (unknown on a
+      route several values take), unknown again after a called label's
+      return, an unknown call or an unconverted `call screen`; `_step`
+      returns per-route environments. Copies (`$ x = _return`) are then
+      ordinary values under item 9q's rule, and `[_return]` itself
+      follows the same rule (before, both were wrongly "never set by
+      the script"). Decision taken: item 8 now allows `$` lines between
+      the `call screen` and the chain (the usual corpus shape is
+      `call screen X` then `$ x = _return`), read at the start of each
+      route; one that assigns `_return` or jumps, calls or returns in
+      Python keeps the screen as before. Not modelled: narrowing
+      `_return` inside an unconverted chain's arms, `$ renpy.call(...)`
+      inside a route. docs/extracting.md and the CHANGELOG bullet
+      updated. Tests: 7 new in test_screen_choices.py (6 failed
+      first). Subagent: pytest 160 and 48 at `-n 1`. Orchestrator: full
+      `pytest converter/ tools/` without the wheel test at `-n 1` (the
+      shared-memory rule) 3156 passed.)
 - [ ] "Which path to follow first" menus become pure choices (item 10).
 - [ ] A decision following picks at nested menus (item 11). `when`
       paths in the format and player; no invented "otherwise" route.

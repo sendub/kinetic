@@ -1204,6 +1204,14 @@ The decision:
   back to the label holding the `call screen`, or to one that only
   leads back to it, is `"return"`, back at the choice; one that reaches
   where the arms meet `"continue"`.
+- **lines between** (item 9): `$` lines may stand between the `call
+  screen` and the chain (`$ shade = _return`). Ren'Py runs them once the
+  reader has picked, so each route reads them first. A `$` line that
+  sets `_return` itself, or jumps or calls, is not one of them: the
+  chain then does not follow directly.
+- **`_return`** (item 9): on each route, the value its buttons return,
+  so a `[_return]` field, or one reading a copy of it, shows that value
+  (Variables in text, below).
 
 The ledger's `branchDetection` note says `a choice made on screen NAME
 (source), the if chain on _return at ...` with each route's values and
@@ -1237,7 +1245,8 @@ not fit, `screen choice not converted (why)`:
 - the chain tests more than `_return` (an arm on another variable), an
   arm's head does not end in a colon, every value takes one arm, or a
   `label` stands in an arm no value takes;
-- no `if` chain on `_return` follows the `call screen` directly.
+- no `if` chain on `_return` follows the `call screen` directly (only
+  `$` lines between, as above).
 
 A screen choice the walk keeps linear (a route rejoining content read
 elsewhere, say) or that the asset pass withdraws reads its arms in a
@@ -1344,6 +1353,19 @@ and 9q2; `kinetic_extract/values.py`, `interpolation.py`, `fill.py`):
   renpy.input(...)`) is that text, and its lines show it as the
   speaker's name, as Ren'Py shows a text there, with no Character's
   colours.
+- **A choice made on a screen** (Phase 61 item 9; Choices made on a
+  screen, above): `_return` is, on each route, the value that route's buttons
+  return, shown as Ren'Py's `str()` shows it (`red`, `7`, `True`), so
+  `[_return]` and a field reading a copy of it (`$ shade = _return`,
+  between the `call screen` and the chain or in an arm) are filled on
+  that route, and after the arms meet where every way reaching the line
+  agrees (a route that goes back to the screen does not reach it); where
+  the routes differ the field stays as written (`differs on the ways
+  ...`). A route several values take (an `else`, `in ("a", "b")`) gives
+  no one value. A called label's `return`, a `call screen` the converter
+  does not convert and a call it does not follow leave `_return`
+  unknown, the ledger's why ``is the value a call or `call screen`
+  returned, which the converter does not know here``.
 - **`renpy.input(...)`** gives its `default=`, what a reader who presses
   Enter gets (the player has no text input); with none, or an empty
   one, it is what the reader types, which the converter does not know,

@@ -51,7 +51,8 @@ Design notes:
   as label flow, an absent ``else`` an empty arm. Any other chain is
   reported, ``if chain not converted (why)``.
 - A `call screen` whose screen's buttons each return a literal, with an
-  `if` chain on `_return` directly after it, is read as a menu (docs/
+  `if` chain on `_return` directly after it (only `$` lines between,
+  read at the start of each route, item 9), is read as a menu (docs/
   plan.md Phase 61 item 8; _handle_screen_choice, kinetic_extract.
   screen_choices): a MenuRecord with its ``screen`` and a ``fork`` event
   whose ``bodies`` hold the arms the values take.
@@ -1911,9 +1912,7 @@ def _handle_screen_choice(raw_lines: list[str], i: int, relname: str,
     chain does not fit or the screen fits but no such chain follows."""
     source = f"{relname}:{lineno}"
     name = screen_shown(line)
-    j = i
-    while j < len(raw_lines) and not strip_comment(raw_lines[j]).strip():
-        j += 1
+    gap, j = _screen_gap(raw_lines, i, indent, cur_global)
     content = strip_comment(raw_lines[j]) if j < len(raw_lines) else ""
     head = content.strip()
     chained = False
@@ -1936,7 +1935,8 @@ def _handle_screen_choice(raw_lines: list[str], i: int, relname: str,
         why = f"screen {name}: {screen}"
     else:
         built = _screen_fork(raw_lines, j, relname, source, line, indent,
-                             screen, result, events, cur_label, cur_global)
+                             screen, result, events, cur_label, cur_global,
+                             gap)
         why = built if isinstance(built, str) else None
     if why is not None:
         result.reports.append(Report(source, line,
@@ -1945,14 +1945,54 @@ def _handle_screen_choice(raw_lines: list[str], i: int, relname: str,
     return built
 
 
+def _screen_gap(raw_lines: list[str], i: int, indent: int,
+                cur_global: str | None) -> tuple[tuple[int, int], int]:
+    """The `$` lines standing between a `call screen` (``i`` the index
+    after it) and an `if` chain on `_return` (Phase 61 item 9): the span
+    of raw line indexes they take and the index of the first line past
+    them. Such a line runs once the reader has picked, so it is read at
+    the start of each route; one that sets `_return` itself, or jumps or
+    calls, ends the span, as any other statement does."""
+    j = i
+    while j < len(raw_lines) and not strip_comment(raw_lines[j]).strip():
+        j += 1
+    start = end = j
+    while j < len(raw_lines):
+        content = strip_comment(raw_lines[j])
+        text = content.strip()
+        if not text:
+            j += 1
+            continue
+        if len(content) - len(content.lstrip(" \t")) != indent \
+                or not text.startswith("$"):
+            break
+        whole, after = _continued(raw_lines, j, text)
+        if isinstance(flow_statement(whole, "", cur_global), FlowStep) \
+                or _sets_return(whole[1:]):
+            break
+        j = end = after
+    return (start, end), j
+
+
+def _sets_return(code: str) -> bool:
+    """Whether Python ``code`` may set `_return` (unreadable code may)."""
+    try:
+        tree = ast.parse(code.strip())
+    except (SyntaxError, ValueError):
+        return True
+    return any(isinstance(n, ast.Name) and n.id == "_return"
+               and not isinstance(n.ctx, ast.Load) for n in ast.walk(tree))
+
+
 def _screen_fork(raw_lines: list[str], j: int, relname: str, source: str,
                  line: str, indent: int, screen: screen_mod.Screen,
                  result: FileParse, events: list[Event],
-                 cur_label: str | None, cur_global: str | None
-                 ) -> int | str:
+                 cur_label: str | None, cur_global: str | None,
+                 gap: tuple[int, int] = (0, 0)) -> int | str:
     """The choice made on ``screen`` whose `_return` chain's `if` is raw
     line index ``j`` (_handle_screen_choice): the index after the chain,
-    or why the chain does not fit."""
+    or why the chain does not fit. The `$` lines of ``gap`` (raw line
+    indexes, _screen_gap) open each route."""
     head = strip_comment(raw_lines[j]).strip()
     heads, end = _chain_heads(raw_lines, j + 1, j + 1, head, indent)
     if not all(text.endswith(":") for _n, text in heads):
@@ -1998,9 +2038,16 @@ def _screen_fork(raw_lines: list[str], j: int, relname: str, source: str,
     bodies: list[list[Event]] = []
     assignments: list[list[tuple[str, str, str]]] = []
     assignment_sources: list[list[str]] = []
-    for arm in groups:
+    for k, arm in enumerate(groups):
         body: list[Event] = []
         found: list[tuple[int, tuple[str, str, str]]] = []
+        # The lines between the screen and the chain run after the pick:
+        # each route reads them first, their reports once.
+        heard = len(result.reports)
+        _scan_lines(raw_lines, gap[0], gap[1], relname, result, body,
+                    cur_label, cur_global)
+        if k:
+            del result.reports[heard:]
         if arm is not None:
             start, stop = spans[arm]
             _scan_lines(raw_lines, start, stop, relname, result, body,

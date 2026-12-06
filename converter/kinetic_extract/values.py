@@ -37,7 +37,12 @@ reach it:
   (Objects); an `if` chain the walk does not convert is read as the
   Python it runs (parser._chain_code), an arm holding a jump, a menu or
   a loop leaving what it sets unknown; Ren'Py's own `_in_replay` and
-  `main_menu` are as for a reader of a new game (RENPY_NEW_GAME).
+  `main_menu` are as for a reader of a new game (RENPY_NEW_GAME);
+- (Phase 61 item 9) `_return` is, on each route of a choice made on a
+  screen, the value that route's buttons return (one value, else
+  unknown), so a copy of it (`$ x = _return`) is known there; a called
+  label's return, a `call screen` the converter does not convert or a
+  call it does not follow leaves it unknown (RETURN_UNKNOWN).
 
 A value is a plain literal (text, a number, True, False or None, or a
 list, tuple or dict of them), a CharacterValue, a Typed (what the reader
@@ -69,6 +74,12 @@ UNSET = "is not set yet on a way the story reaches this point"
 OBJECT = "is an attribute of an object the converter does not read"
 SKIPPED = ("is set in a block the walk does not read (a jump, a menu or a "
            "loop in an if the walk does not convert)")
+# `_return` (Phase 61 item 9): known on each route of a choice made on a
+# screen (the value its buttons return), unknown wherever else a screen,
+# a called label or a call the walk does not follow may set it.
+RETURN = "_return"
+RETURN_UNKNOWN = conditions.RETURNED + ", which the converter does not " \
+    "know here"
 # parser._chain_code's mark of a statement it does not read.
 CHAIN_SKIP = "__kinetic_skip__"
 # Ren'Py's own variables as they are for a reader playing a new game (not
@@ -1444,7 +1455,7 @@ class Values:
             if var in self.constants:
                 continue
             sets = self._sets_of(var)
-            if not sets:
+            if not sets and var != RETURN:
                 self.why[var] = Unknown(self.reason_for(var))
                 continue
             root = var.split(".", 1)[0]
@@ -1626,13 +1637,15 @@ class Values:
         self._in = state
 
     def _step(self, n: int, env: dict[str, Any], succ: list[list[int]]
-              ) -> tuple[dict[str, Any], list[int]]:
-        """The values after op ``n`` and where it goes next (a call's,
+              ) -> list[tuple[int, dict[str, Any]]]:
+        """Where op ``n`` goes next, each with the values there (a call's,
         return's or file end's next steps are the caller's)."""
         nexts = succ[n]
         if n >= len(self._ops):
-            return env, nexts   # the computed targets' hub
+            return [(m, env) for m in nexts]   # the computed targets' hub
         op = self._ops[n]
+        if RETURN in env and _sets_return(op):
+            env = self._one({**env, RETURN: Unknown(RETURN_UNKNOWN)})
         if op.kind == "set":
             tree = self._code.get(n)
             if tree is not None:
@@ -1645,7 +1658,20 @@ class Values:
             record = self.parses[op.file][1].menus[op.menu]
             if record.condition is not None:
                 nexts = self._arms(op, record, env, self._outside) or nexts
-        return env, nexts
+            elif record.screen is not None and RETURN in env:
+                return [(m, self._returned(env, buttons))
+                        for m, buttons in zip(op.alts,
+                                              record.screen.routes)]
+        return [(m, env) for m in nexts]
+
+    def _returned(self, env: dict[str, Any], buttons: list[Any]
+                  ) -> dict[str, Any]:
+        """``env`` on a route of a choice made on a screen: `_return` the
+        value its buttons return, unknown when they return several."""
+        value = buttons[0].value
+        if any(not same(b.value, value) for b in buttons):
+            value = Unknown(DIFFERS)
+        return self._one({**env, RETURN: value})
 
     def _one(self, env: dict[str, Any]) -> dict[str, Any]:
         """The one copy of ``env`` (values alike, alike in type): the
@@ -1719,6 +1745,9 @@ class Values:
             elif op.kind in ("return", "end"):
                 if ctx == top:
                     continue   # the story's end
+                if RETURN in env:
+                    # What the label returns, which is not followed.
+                    env = self._one({**env, RETURN: Unknown(RETURN_UNKNOWN)})
                 have = returned.get(ctx)
                 merged = env if have is None else _meet(have, env)
                 if merged is not have:
@@ -1726,9 +1755,8 @@ class Values:
                     for caller in callers.get(ctx, ()):
                         push(ctx, caller, merged)
                 continue
-            env, nexts = self._step(n, env, succ)
-            for m in nexts:
-                push(m, ctx, env)
+            for m, after in self._step(n, env, succ):
+                push(m, ctx, after)
         out: list[dict[str, Any] | None] = []
         for at in state[:len(ops)]:
             if at is None:
@@ -1776,6 +1804,8 @@ class Values:
         """Each tracked name's value as the story starts: its `define` or
         `default`, worked out (a few rounds, defines reading defines)."""
         env: dict[str, Any] = {var: Unknown(UNSET) for var in self.tracked}
+        if RETURN in env and not self._sets_of(RETURN):
+            env[RETURN] = Unknown(RETURN_UNKNOWN)
 
         def get(name: str) -> Any:
             return env[name] if name in env else self._outside(name)
@@ -1815,6 +1845,18 @@ class Values:
         n = self._menus.get(id(record))
         return Scope(self, self._in[n] if n is not None
                      and n < len(self._in) else None)
+
+
+def _sets_return(op: Any) -> bool:
+    """Whether op ``op`` sets `_return` to a value the walk does not
+    follow: a call of no label the walk knows (a called label's own
+    `return` sets it there), or a screen a `call screen` shows that is
+    not a choice made on a screen."""
+    if op.kind == "call":
+        return True
+    statement = (op.statement or "").split()
+    return op.kind in ("fork", "goto") and op.menu is None \
+        and statement[:2] == ["call", "screen"]
 
 
 def _meet(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:

@@ -3,7 +3,8 @@ docs/extracting.md, "Choices made on a screen").
 
 A `call screen NAME` whose screen's buttons each return a literal
 (`action Return("x")`), followed directly by an `if`/`elif`/`else`
-chain on `_return`, is a menu: kinetic_extract.parser reads the screen
+chain on `_return` (only `$` lines between, which each route reads
+first, item 9), is a menu: kinetic_extract.parser reads the screen
 (read_screen, for every `screen` statement of the project) and, at the
 `call screen`, makes a MenuRecord whose ``screen`` is a ScreenRecord and
 a ``fork`` event whose bodies are the arms the returned values take, as

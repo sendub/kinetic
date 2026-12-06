@@ -115,7 +115,12 @@ something more of an author.
   north road"}}`); without, a route reads its text button's text or the
   value. A screen of another form stays as before, its reason reported;
   the build ledger's `screenChoices` and `kinetic report` list the
-  screen choices with their values.
+  screen choices with their values. `$` lines may stand between the
+  screen and the chain (each route reads them first), and `_return`,
+  and a copy of it (`$ shade = _return`), is on each route the value
+  that route's button returned, so `[_return]` and `[shade]` fields are
+  filled there and after the join where every route reaching it
+  agrees.
 
 ## 1.15.0 (2026-12-05)
 

@@ -544,3 +544,194 @@ def test_an_older_image_button_names_its_picture_first() -> None:
                                                "game/s.rpy", 1)
     assert [b.picture for b in screen.buttons] == ["x_idle.png",
                                                    "y_idle.png"]
+
+
+# --- fields copied from `_return` (item 9) -----------------------------------
+
+def kept(ledger: dict) -> dict[str, tuple[int, str]]:
+    """The ledger's kept expressions: count and why."""
+    return {e["expression"]: (e["count"], e["why"])
+            for e in ledger["interpolations"]["byVariable"]}
+
+
+COLOUR_SCREEN = '''\
+screen paint():
+    textbutton "Red" action Return("red")
+    textbutton "Blue" action Return("blue")
+'''
+
+
+def test_a_copy_of_return_takes_each_routes_value(tmp_path: Path) -> None:
+    """`$ x = _return` directly after the screen, before the chain: each
+    route shows its own button's value; after the join the two differ,
+    so the field stays, reported."""
+    script = COLOUR_SCREEN + '''
+label start:
+    scene bg
+    "Pick a colour."
+    call screen paint
+    $ shade = _return
+    if _return == "red":
+        "Warm [shade]."
+    elif _return == "blue":
+        "Cool [shade]."
+    "Painted [shade]."
+'''
+    out, manifest, ledger, _printed = extract(tmp_path,
+                                              project(tmp_path, script))
+    (branch,) = manifest["branches"]
+    assert branch["id"].startswith("screen-")
+    assert routes_of(manifest) == [("Red", "Warm red.", "continue"),
+                                   ("Blue", "Cool blue.", "continue")]
+    assert texts(manifest)[-1] == "Painted [shade]."
+    assert kept(ledger) == {
+        "shade": (1, "differs on the ways the story reaches this point")}
+    assert not any(r.startswith("screen choice not converted")
+                   for r in reasons(ledger))
+    validate(out)
+
+
+def test_a_copy_inside_a_route_and_return_itself(tmp_path: Path) -> None:
+    """A copy made inside an arm, and `[_return]` read directly: each is
+    the value that route's button returned."""
+    script = COLOUR_SCREEN + '''
+label start:
+    scene bg
+    "Pick a colour."
+    call screen paint
+    if _return == "red":
+        $ shade = _return
+        "Warm [shade], [_return!u]."
+    else:
+        "Cool [_return]."
+    "Painted [_return]."
+'''
+    out, manifest, ledger, _printed = extract(tmp_path,
+                                              project(tmp_path, script))
+    assert routes_of(manifest) == [("Red", "Warm red, RED.", "continue"),
+                                   ("Blue", "Cool blue.", "continue")]
+    assert texts(manifest)[-1] == "Painted [_return]."
+    assert kept(ledger) == {
+        "_return": (1, "differs on the ways the story reaches this point")}
+    validate(out)
+
+
+def test_routes_that_agree_fill_the_field_after_the_join(tmp_path: Path
+                                                         ) -> None:
+    """The red route goes back to the screen: only the blue route
+    reaches the join, so the copy is known there."""
+    script = COLOUR_SCREEN + '''
+label start:
+    scene bg
+label easel:
+    "Pick a colour."
+    call screen paint
+    $ shade = _return
+    if _return == "red":
+        "Too warm. Again."
+        jump easel
+    "Painted [shade], [_return]."
+'''
+    out, manifest, ledger, _printed = extract(tmp_path,
+                                              project(tmp_path, script))
+    assert routes_of(manifest)[0] == ("Red", "Too warm. Again.", "return")
+    assert texts(manifest)[-1] == "Painted blue, blue."
+    assert "interpolations" not in ledger or not kept(ledger)
+    validate(out)
+
+
+def test_number_and_bool_values_show_as_renpy_shows_them(tmp_path: Path
+                                                         ) -> None:
+    script = '''\
+screen count():
+    textbutton "Seven" action Return(7)
+    textbutton "Yes" action Return(True)
+    textbutton "Half" action Return(0.5)
+
+label start:
+    scene bg
+    "How many?"
+    call screen count
+    $ got = _return
+    if _return == 7:
+        "Seven: [got]."
+    elif _return is True:
+        "Yes: [got]."
+    else:
+        "Half: [got], [got + 1]."
+'''
+    out, manifest, _ledger, _printed = extract(tmp_path,
+                                               project(tmp_path, script))
+    assert [t for _l, t, _r in routes_of(manifest)] == [
+        "Seven: 7.", "Yes: True.", "Half: 0.5, 1.5."]
+    validate(out)
+
+
+def test_return_after_a_called_label_is_unknown_again(tmp_path: Path
+                                                      ) -> None:
+    """A label called inside a route returns: `_return` is what it
+    returned from there, which the converter does not know."""
+    script = COLOUR_SCREEN + '''
+label start:
+    scene bg
+    "Pick a colour."
+    call screen paint
+    if _return == "red":
+        "Warm [_return]."
+        call mix
+        "Mixed [_return]."
+    else:
+        "Cool [_return]."
+    "Done."
+    return
+
+label mix:
+    "Stirring."
+    return
+'''
+    _out, manifest, ledger, _printed = extract(tmp_path,
+                                               project(tmp_path, script))
+    assert "Warm red." in texts(manifest)
+    assert "Mixed [_return]." in texts(manifest)
+    assert kept(ledger)["_return"][1] == (
+        "is the value a call or `call screen` returned, which the "
+        "converter does not know here")
+
+
+def test_a_copy_after_a_screen_not_converted_stays(tmp_path: Path) -> None:
+    """A screen that stays as before (a Jump action): the copy's value is
+    not known, as before item 9."""
+    script = '''\
+screen paint():
+    textbutton "Red" action Return("red")
+    textbutton "Away" action Jump("elsewhere")
+
+label start:
+    scene bg
+    "Pick a colour."
+    call screen paint
+    $ shade = _return
+    "Painted [shade] ([_return])."
+    return
+
+label elsewhere:
+    "Gone."
+    return
+'''
+    _out, manifest, ledger, _printed = extract(tmp_path,
+                                               project(tmp_path, script))
+    assert "Painted [shade] ([_return])." in texts(manifest)
+    why = ("is the value a call or `call screen` returned, which the "
+           "converter does not know here")
+    assert kept(ledger) == {"shade": (1, why), "_return": (1, why)}
+
+
+def test_a_line_setting_return_between_keeps_the_screen(tmp_path: Path
+                                                        ) -> None:
+    """A `$` line that sets `_return` itself between the screen and the
+    chain: the chain no longer tests what the screen returned."""
+    after = ('    $ _return = "a"\n'
+             '    if _return == "a":\n        "Took a."\n'
+             '    else:\n        "Took b."\n')
+    stays(tmp_path, "screen pick():\n" + BUTTONS,
+          "no if chain on _return directly after it", after)
