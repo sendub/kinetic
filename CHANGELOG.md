@@ -102,6 +102,20 @@ something more of an author.
   with pictured routes and names each picture, `kinetic export` notes it
   on the route's row, and the testing library's `current()` gives each
   choice row's `picture`. An older player shows the label alone.
+- A choice made on a screen: kinetic-extract turns a `call screen` whose
+  buttons each `Return` a literal (image buttons, text buttons, a
+  `button`, an imagemap's hotspots), followed directly by an `if` chain
+  on `_return`, into a menu decision, where it was a decision labelled
+  `_return is ...` without the button pictures. The say line before the
+  screen is the prompt, each arm a route with its image button's idle
+  picture on its row (shipped as any picture, and replaced by a
+  language's `tl/` picture), and a route that jumps back to the screen
+  returns to the choice. `--condition-names` may name the returned
+  values, one string or per language (`{"_return": {"north": "Take the
+  north road"}}`); without, a route reads its text button's text or the
+  value. A screen of another form stays as before, its reason reported;
+  the build ledger's `screenChoices` and `kinetic report` list the
+  screen choices with their values.
 
 ## 1.15.0 (2026-12-05)
 

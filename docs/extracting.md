@@ -1115,8 +1115,20 @@ variable's name):
 {"love": {"en": "Love", "fr": "Amour"}, "met_x": "Robin met"}
 ```
 
-A key no chain the converter read tests is a warning on stderr; a file
-that is not such an object stops the run (exit 2).
+`_return` alone maps an object of values instead, naming the values a
+screen's buttons return (Choices made on a screen, below), each one
+string or an object of language tag to words; a value is its text as
+written in `Return(...)` for a string, the literal as Python writes it
+otherwise (`1`, `True`):
+
+```json
+{"_return": {"north": "Take the north road",
+             "south": {"en": "Go south", "de": "Nach Süden"}}}
+```
+
+A key no chain the converter read tests is a warning on stderr, and so
+is a `_return` value no screen choice returns; a file that is not such
+an object stops the run (exit 2).
 
 The ledger's `branchDetection` note for such a decision ends `from a
 condition on love, kind ranges (...)`, and the ledger's `conditions`
@@ -1136,6 +1148,100 @@ where it came from, `{"value": "", "resets": ["game/script.rpy:94"],
 game/script.rpy:94`). The summary counts them (`conditions: ...`), and
 `kinetic report` lists them (Decisions made from conditions), a starting
 value under its labels.
+
+### Choices made on a screen
+
+A `call screen NAME` (with or without arguments) followed directly by an
+`if`/`elif`/`else` chain on `_return` (docs/plan.md Phase 61 item 8;
+`kinetic_extract/screen_choices.py`) becomes a menu decision when the
+screen, a `screen NAME` statement in any walked script, offers a choice
+of buttons each returning a literal (a string, number or `True`/`False`
+in `Return("x")`):
+
+- `imagebutton`, its picture its `idle` (or its `auto` pattern with
+  `%s` made `idle`, or the older form's first picture); the `hover`,
+  `insensitive` and `selected` pictures are not read;
+- `textbutton "Label"` (or `_("Label")`);
+- `button:` with its `action`, the first literal `text` inside it its
+  text and the first literal `add` its picture;
+- each `hotspot` of an `imagemap`, with no text or picture.
+
+A button with no action is passed over, and so is a `key` returning a
+value a button returns; the screen's other displayables (`add
+"bg.png"`, `text`, boxes) are not read, and nothing it draws ships but
+the buttons' pictures. Two buttons returning one value are one.
+
+The decision:
+
+- **prompt**: the say line just before the `call screen` in its block
+  (pictures, sound, `with`, `pause` and `$` lines may stand between),
+  cut at 199 characters, a language file's from that line's dialogue
+  block; it stays a line of its own before the decision. With no such
+  line, the converter's `What happens next?`, as a menu with no caption.
+- **routes**: each arm a returned value takes (the first whose test
+  holds; a test is any the Conditions section reads on `_return`), in
+  the order of the arm's first button. Values taking one arm (an `else`,
+  `in ("a", "b")`) are one route, labelled by their words joined with
+  "or" (`south or east`) and with no picture. Values no arm takes, with
+  no `else`, are one route with nothing of its own: its label is its
+  line, and it goes on after the chain. An arm no value takes is left
+  out with its lines, reported `if arm never taken: no button of screen
+  NAME returns a value it takes`.
+- **labels**: a value's words in the `--condition-names` file
+  (`{"_return": {"x": "Words"}}`, Conditions above), else a text
+  button's (or button's) text, its translation from a language's
+  `strings`, else the value as written (`north`, `1`).
+- **pictures**: each route of one image button (or button with an
+  `add`) gets its idle picture as the route's `picture`, found as an ATL
+  frame's picture is (a file, under `images/`, in an archive, or an
+  image name), shipped as any picture with its own ledger entry (`kinetic
+  media rebuild` remakes it), and a language's `tl/` replacement of it
+  goes in that language file's `files` (Translations). A picture that
+  shows no file is reported (`screen choice picture ... shows no picture
+  file`), its route left with none. A route of a text button, a hotspot
+  or several values has none.
+- **results**: as a menu's choices' (Menus, above): a route that jumps
+  back to the label holding the `call screen`, or to one that only
+  leads back to it, is `"return"`, back at the choice; one that reaches
+  where the arms meet `"continue"`.
+
+The ledger's `branchDetection` note says `a choice made on screen NAME
+(source), the if chain on _return at ...` with each route's values and
+where the prompt came from, and the ledger's `screenChoices` lists each
+such decision: `decision`, `source` (the `call screen` line), `screen`,
+`screenSource`, `chain`, `prompt` (the prompt line's source, null for
+the converter's words) and per route its `route`, `label`, `labelFrom`
+(`names`, `text` or `value`), `values`, `arm` (its head as written, null
+for values no arm takes) and `picture`. `kinetic report` lists them
+(Choices made on a screen).
+
+Any other `call screen` stays as before (reported `call screen: a
+screen, not converted`, the walk going on after it, the chain on
+`_return` after it a decision the reader picks, Conditions above). When
+an `if` chain on `_return` follows it, or its screen is of this form
+but no such chain follows directly, a second report says which part did
+not fit, `screen choice not converted (why)`:
+
+- a button's action is `Return` of an expression (`Return(pick)`),
+  `Return()` with no value, a list of actions, or another action
+  (`Jump`, `SetVariable`);
+- a button is inside an `if`, `elif`, `else` or `showif` block, or has
+  `sensitive`: offered only sometimes, as a conditional menu choice;
+- a button is made in a `for` loop;
+- the screen `use`s another screen;
+- a `timer`, or any line but a button or a `key`, returns a value; a
+  `key` returns a value no button returns;
+- fewer than two buttons return a literal;
+- no `screen NAME` statement the converter reads defines it (a screen
+  made in Python, `renpy.define_screen`);
+- the chain tests more than `_return` (an arm on another variable), an
+  arm's head does not end in a colon, every value takes one arm, or a
+  `label` stands in an arm no value takes;
+- no `if` chain on `_return` follows the `call screen` directly.
+
+A screen choice the walk keeps linear (a route rejoining content read
+elsewhere, say) or that the asset pass withdraws reads its arms in a
+row, reported `screen choice unsupported (...)`, as a menu.
 
 ### Variables in text
 
@@ -1419,7 +1525,8 @@ with the current schema.
 ignore it. Besides the walk's record (`inputs`, `items`, `report`,
 `branchDetection`, the `rpyc*`/`rpa*` source lists, `slice`, `walk`:
 The walk follows labels, above, `conditions` and `converterWords`:
-Conditions, above, the sound's `audioTracks` and video items' `sound`: Shipping the sound,
+Conditions, above, `screenChoices`: Choices made on a screen, above,
+the sound's `audioTracks` and video items' `sound`: Shipping the sound,
 below, `transitions`: Colours and transitions, below,
 `interpolations`: Variables in text, above, and
 `translations`: Translations, below), it holds

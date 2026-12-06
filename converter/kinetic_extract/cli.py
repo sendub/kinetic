@@ -110,7 +110,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from . import __version__, conditions
+from . import __version__, conditions, screen_choices
 from .assets import run_asset_pass, ship_generated
 from .language_pictures import (Lookups, search_prefixes,
                                 ship_language_pictures, with_files)
@@ -553,7 +553,9 @@ def drop_withdrawn_leads(result: TimelineResult,
         if lead.skipped or lead.converter_phrase != rec.lead_phrase:
             continue
         lead.skipped = lead.lead_dropped = True
-        what = "if chain" if rec.condition is not None else "menu"
+        what = ("if chain" if rec.condition is not None
+                else "screen choice" if rec.screen is not None
+                else "menu")
         lead.notes.append(f"the line before the {what} at {rec.source}, "
                           "dropped with its decision, which was withdrawn: "
                           "its lines are read in a row")
@@ -655,6 +657,33 @@ def ship_caption_pictures(pictures: list[ItemRecord], out_dir: Path,
     return media
 
 
+def route_pictures(result: TimelineResult) -> list[ItemRecord]:
+    """The pictures of the routes of choices made on a screen
+    (docs/plan.md Phase 61 item 8), each an image record kept off the
+    items."""
+    return [picture for cand in result.branch_candidates
+            for picture in cand.get("pictures") or []
+            if picture is not None]
+
+
+def ship_route_pictures(result: TimelineResult, out_dir: Path,
+                        tools: dict[str, Any], decoders: list[Decoder],
+                        media: dict[str, dict[str, Any]], cache: Any
+                        ) -> dict[str, dict[str, Any]]:
+    """Ship the button pictures of choices made on a screen as any
+    picture (docs/plan.md Phase 61 item 8), on top of ``media``, which is
+    returned with theirs. Not counted in the display-size probe: a
+    button is no screen's picture. finalize_branches gives each route
+    its shipped picture; one the pass cannot ship leaves its route with
+    none."""
+    pictures = route_pictures(result)
+    if not pictures:
+        return media
+    _skipped, media = run_asset_pass(pictures, out_dir, tools, decoders,
+                                     [], media=media, cache=cache)
+    return media
+
+
 def lead_phrase_for(cand: dict[str, Any], decision: dict[str, Any],
                     result: TimelineResult) -> None:
     """The converter's line before a decision says what the player shows
@@ -694,7 +723,9 @@ def held_note(cand: dict[str, Any], decision: dict[str, Any],
     if held is None or id(held[0]) in decision_of:
         return ""
     rec, kind = held
-    what = "if chain" if rec.condition is not None else "menu"
+    what = ("if chain" if rec.condition is not None
+            else "screen choice" if rec.screen is not None
+            else "menu")
     at = source_of[decision["continueAt"]]
     if kind == "stranded":
         return (f"; its join shows nothing before the end of its route of "
@@ -757,7 +788,9 @@ def finalize_branches(result: TimelineResult,
         if id(cand) in withdrawn_ids:
             rec.skip_reason = why_withdrawn.get(
                 id(cand), "route item dropped by the asset pass")
-            what = "if chain" if rec.condition is not None else "menu"
+            what = ("if chain" if rec.condition is not None
+                    else "screen choice" if rec.screen is not None
+                    else "menu")
             reports.append(Report(
                 rec.source, rec.statement,
                 f"{what} unsupported ({rec.skip_reason}): decision "
@@ -804,6 +837,19 @@ def finalize_branches(result: TimelineResult,
             "end": result.items[end].item["id"],
             "result": results[k],
         } for k, (label, start, end) in enumerate(cand["route_spans"])]
+        unshipped: list[str] = []
+        for route, picture in zip(routes, cand.get("pictures") or []):
+            # A choice made on a screen: its button's picture on the
+            # route's row (docs/plan.md Phase 61 item 8).
+            if picture is None:
+                continue
+            if picture.skipped or not picture.asset_meta.get("file"):
+                unshipped.append(f"{route['id']}'s picture {picture.asset} "
+                                 "was not shipped")
+            else:
+                route["picture"] = picture.asset_meta["file"]
+        if unshipped:
+            cand["unshipped"] = unshipped
         decision: dict[str, Any] = {
             "id": decision_id,
             "after": result.items[after_idx].item["id"],
@@ -924,6 +970,10 @@ def finalize_branches(result: TimelineResult,
                         src for src, _text in rec.passed)
                 if rec.condition is not None:
                     note += "; " + _condition_note(rec.condition, decision)
+                if rec.screen is not None:
+                    note += "; " + screen_choices.note(rec, decision)
+                    for said in cand.get("unshipped", []):
+                        note += "; " + said
                 notes.append({"source": rec.source, "result": "detected",
                               "note": note})
             else:
@@ -1342,8 +1392,9 @@ def main(argv: list[str] | None = None) -> int:
                       help="a JSON object naming the variables of if "
                            "chains in route labels: variable to words, one "
                            "string for every language or an object of "
-                           "language tag to words (docs/extracting.md, "
-                           "\"Conditions\")")
+                           "language tag to words; _return to an object "
+                           "naming the values a screen's buttons return "
+                           "(docs/extracting.md, \"Conditions\")")
     argp.add_argument("--values", type=values_option, default={},
                       metavar="FILE",
                       help="a JSON object giving the value a variable's "
@@ -1382,6 +1433,18 @@ def main(argv: list[str] | None = None) -> int:
     read_vars.update(name for c in conditions.chains(parses)
                      for p in (c.named or []) + [c.named_else]
                      for name in conditions.phrase_names(p))
+    returned = {screen_choices.value_key(button.value)
+                for _rel, parsed in parses for record in parsed.menus
+                if getattr(record, "screen", None) is not None
+                for button in record.screen.screen.buttons}
+    if returned:
+        # A choice made on a screen reads `_return` (Phase 61 item 8).
+        read_vars.add(conditions.RETURN_NAME)
+    values_named = args.condition_names.get(conditions.RETURN_NAME)
+    for value in (values_named if isinstance(values_named, dict) else {}):
+        if value not in returned:
+            print(f"kinetic-extract: warning: --condition-names: no "
+                  f"screen choice returns {value!r}", file=sys.stderr)
     for name in args.condition_names:
         if name not in read_vars:
             print(f"kinetic-extract: warning: --condition-names: no if "
@@ -1410,6 +1473,10 @@ def main(argv: list[str] | None = None) -> int:
         media = ship_caption_pictures(
             lay_out_withdrawn_captions(result, withdrawn[0], reports),
             args.out_dir, tools, args.decoder, result, media, cache)
+        # The pictures on the choice rows of choices made on a screen
+        # (docs/plan.md Phase 61 item 8).
+        media = ship_route_pictures(result, args.out_dir, tools,
+                                    args.decoder, media, cache)
         carry_dropped_audio(result.items)
         sound = ship_sound(result, args.out_dir, tools, args.decoder,
                            media, cache, reports)
@@ -1519,7 +1586,7 @@ def main(argv: list[str] | None = None) -> int:
         # Phase 61 item 6), found by the names the script wrote (item
         # 6b).
         lang_pictures, sound.media = ship_language_pictures(
-            manifest, result.items,
+            manifest, result.items + route_pictures(result),
             [(n, e.translations) for n, e in enumerate(episodes, start=1)
              if e.translations is not None],
             [d["language"] for d in lang_files], lang_stats, args.out_dir,
@@ -1565,6 +1632,12 @@ def main(argv: list[str] | None = None) -> int:
         # Each place the story shows the converter's words, and the
         # languages whose words are English (items 9o3b, 9o3d).
         ledger["converterWords"] = converter_words
+    screens = screen_choices.ledger(result.branch_candidates)
+    if screens:
+        # Each decision made from a choice on a screen (docs/
+        # extracting.md, "Choices made on a screen"): its screen, chain,
+        # prompt and each route's values, label and picture.
+        ledger["screenChoices"] = screens
     # What the walk reached from label start and what it left
     # (docs/extracting.md, "The walk follows labels"): one object, or one
     # per project with its number.
@@ -1716,6 +1789,11 @@ def _mark_episode(n: int, episode: _Episode) -> None:
             if media.source_ref is not None:
                 media.source_ref = {**media.source_ref, "project": n}
     for cand in episode.result.branch_candidates:
+        for picture in cand.get("pictures") or []:
+            # A screen choice's button picture (Phase 61 item 8).
+            if picture is not None and picture.source_ref is not None:
+                picture.source = f"{tag}:{picture.source}"
+                picture.source_ref = {**picture.source_ref, "project": n}
         # A menu's caption line kept off the items (item 9o3e).
         line = cand.get("caption_line")
         if line is not None:

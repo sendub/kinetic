@@ -1267,7 +1267,9 @@ def name_for(names: dict[str, Any], var: str, tag: str, base: str) -> str:
     entry = names.get(var)
     if isinstance(entry, str):
         return entry
-    if isinstance(entry, dict):
+    if isinstance(entry, dict) and var != RETURN_NAME:
+        # (`_return`'s object names the values a screen returns,
+        # kinetic_extract.screen_choices.)
         for want in (tag, base):
             found = match_tag(want, list(entry))
             if found is not None:
@@ -1275,10 +1277,27 @@ def name_for(names: dict[str, Any], var: str, tag: str, base: str) -> str:
     return var
 
 
+# The names file's key whose object names values, not languages: the
+# values a screen's buttons return (docs/plan.md Phase 61 item 8).
+RETURN_NAME = "_return"
+
+
+def _words_entry(entry: Any) -> bool:
+    """Whether a names file entry is words: a string, or an object of
+    language tag to string."""
+    if isinstance(entry, str) and entry.strip():
+        return True
+    return isinstance(entry, dict) and bool(entry) and all(
+        isinstance(k, str) and isinstance(v, str) and v.strip()
+        for k, v in entry.items())
+
+
 def names_option(text: str) -> dict[str, Any]:
     """`--condition-names FILE`: a JSON object mapping a variable to its
     reader words, a string for every language or an object of language
-    tag to string. ValueError (argparse's message) when it is not."""
+    tag to string; `_return` may map instead an object of returned value
+    to such words (docs/plan.md Phase 61 item 8). ValueError (argparse's
+    message) when it is not."""
     try:
         data = json.loads(Path(text).read_text(encoding="utf-8"))
     except OSError as exc:
@@ -1289,11 +1308,15 @@ def names_option(text: str) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError(f"{text} is not a JSON object of variable names")
     for var, entry in data.items():
-        if isinstance(entry, str) and entry.strip():
-            continue
-        if isinstance(entry, dict) and entry and all(
-                isinstance(k, str) and isinstance(v, str) and v.strip()
-                for k, v in entry.items()):
+        if var == RETURN_NAME and isinstance(entry, dict) and entry:
+            bad = [value for value, words in entry.items()
+                   if not _words_entry(words)]
+            if not bad:
+                continue
+            raise ValueError(
+                f"{text}: {var!r} value {bad[0]!r} must be named in words: "
+                "a string, or an object of language tag to string")
+        if _words_entry(entry):
             continue
         raise ValueError(
             f"{text}: {var!r} must name the variable in words: a string, "
@@ -1675,6 +1698,12 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
         parsed.events[:] = process(parsed.events, parsed)
     for _rel, parsed in parses:
         for record in parsed.menus:
+            if getattr(record, "screen", None) is not None \
+                    and not record.worded:
+                # A choice made on a screen (Phase 61 item 8).
+                from .screen_choices import word
+                word(record, base, names)
+                continue
             if getattr(record, "condition", None) is not None \
                     or record.worded:
                 continue

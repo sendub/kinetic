@@ -94,6 +94,14 @@ the `--json` object:
   (`follows`, `ranges` or `words`), the decision it follows, its route
   labels, and the languages whose words fell back to English (`[]` for a
   folder without a ledger or such decisions).
+- `screenChoices`: each decision the converter made from a choice on a
+  screen (docs/extracting.md, "Choices made on a screen"), from the
+  build ledger's `screenChoices` for the decisions the manifest still
+  has: its id, the `call screen` line's source, the screen and its
+  source, the `if` chain's source, the prompt line's source (null for
+  the converter's words) and per route its id, label, where the label
+  came from (`names`, `text`, `value`), the values returned and its
+  picture (`[]` as `conditions`).
 - `converterWords`: each place the story shows the converter's own
   words, from the build ledger's `converterWords` for the decisions and
   items the manifest still has: its `kind`, `prompt` (a decision's
@@ -946,6 +954,18 @@ def conditions_section(folder: Path, manifest: dict[str, Any]
             for record in _ledger_decisions(folder, manifest, "conditions")]
 
 
+def screen_choices_section(folder: Path, manifest: dict[str, Any]
+                           ) -> list[dict[str, Any]]:
+    """The build ledger's decisions made from choices on a screen that
+    the manifest still has (docs/plan.md Phase 61 item 8), as the ledger
+    records them."""
+    keys = ("decision", "source", "screen", "screenSource", "chain",
+            "prompt", "routes")
+    return [{key: record.get(key) for key in keys}
+            for record in _ledger_decisions(folder, manifest,
+                                            "screenChoices")]
+
+
 def converter_words_section(folder: Path, manifest: dict[str, Any]
                             ) -> list[dict[str, Any]]:
     """The build ledger's places the converter's words show that the
@@ -1038,6 +1058,7 @@ def build_report(folder: Path) -> dict[str, Any]:
         "coverage": validate_content.language_coverage(manifest, folder),
         "pictures": pictures_section(manifest, languages),
         "conditions": conditions_section(folder, manifest),
+        "screenChoices": screen_choices_section(folder, manifest),
         "converterWords": converter_words_section(folder, manifest),
         "interpolations": interpolations_section(folder, manifest),
     }
@@ -1215,6 +1236,22 @@ def format_text(report: dict[str, Any]) -> str:
             add(f"    {c['readerPicks']}: the reader picks")
         if c["englishFor"]:
             add(f"    English words for: {', '.join(c['englishFor'])}")
+
+    screens = report.get("screenChoices") or []
+    add("")
+    add(f"Choices made on a screen: {len(screens) or 'none'}")
+    for c in screens:
+        add(f"  {c['decision']} at {c['source']}: screen {c['screen']} "
+            f"({c['screenSource']}), if chain at {c['chain']}")
+        add("    prompt: " + (f"the line at {c['prompt']}" if c["prompt"]
+                              else "the converter's words"))
+        for route in c["routes"] or []:
+            values = ", ".join(json.dumps(v, ensure_ascii=False)
+                               for v in route.get("values") or [])
+            picture = route.get("picture")
+            add(f"    {values} -> \"{_one_line(route.get('label') or '')}\""
+                f" ({route.get('labelFrom')})"
+                + (f", picture {picture}" if picture else ""))
 
     words = report["converterWords"] + [
         {"kind": "condition", "decision": c["decision"],

@@ -8917,8 +8917,37 @@ truthful: an unchecked box means nothing was accepted.
       catalogue resume 533/533 on Chrome, choicelist and branches
       116/116 on WebKit, pytest 915 passed, at load 16-216 from other
       projects.)
-- [ ] A choice made on a screen (item 8). `call screen` and `_return`
+- [x] A choice made on a screen (item 8). `call screen` and `_return`
       chains as menus; the names file's values; button pictures.
+      (2026-12-06: new `screen_choices.py` reads a `screen` block's
+      buttons (`imagebutton` idle, `auto` made `_idle`, or the older
+      form's first picture; `textbutton`; `button:` with its first
+      literal `text` and `add`; imagemap `hotspot`s), and the parser
+      turns a `call screen` whose buttons each `Return` a literal,
+      followed directly by an `if` chain on `_return`, into a menu fork
+      whose bodies are the arms. Prompt: the say line just before the
+      screen (only pictures, sound, `with`, `pause`, `$` between), else
+      the menu's default; one route per arm the values take, in button
+      order; labels from the names file's new `_return` value form
+      (`{"_return": {"v": "Words"}}`, per language as an object of
+      tags), else the button's text from `strings`, else the value;
+      a single image button's route gets its picture, shipped with its
+      own ledger entry and given to `ship_language_pictures`; a jump
+      back to the screen's label is the existing return route.
+      Decisions taken: values sharing an arm (an `else`, `in (...)`)
+      make one "or"-joined route with no picture; a button under
+      `if`/`showif` or with `sensitive` keeps the whole screen as
+      before; default prompt "What happens next?"; ids
+      `screen-<label>-<line>`; an arm no value takes is dropped and
+      reported; the `_return` value names apply to screen choices
+      only. A screen of any other form stays as before with `screen
+      choice not converted (why)`, 15 reasons. `report` gains
+      "Choices made on a screen", the ledger `screenChoices`;
+      docs/extracting.md "Choices made on a screen", CREATE.md and the
+      CHANGELOG. Tests: test_screen_choices.py 29 (26 failed first).
+      Subagent: converter pytest 2024, touched files 247. Orchestrator:
+      full `pytest converter/ tools/` without the wheel test 3149
+      passed.)
 - [ ] `[name]` fields copied from `_return` (item 9). Each route's
       returned value fills fields where every way agrees.
 - [ ] "Which path to follow first" menus become pure choices (item 10).

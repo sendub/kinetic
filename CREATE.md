@@ -489,9 +489,25 @@ Ren'Py runs the story in and what Ren'Py draws:
   function's result or a screen sets, one whose arms show no line, or
   one heading a loop (a label's first test that a `jump` later in the
   file goes back to).
+- A choice made on a screen: a `call screen` whose buttons
+  (`imagebutton`, `textbutton`, `button`, an imagemap's `hotspot`) each
+  `Return` a literal, followed directly by an `if` chain on `_return`,
+  becomes a menu decision. The say line just before the `call screen` is
+  its prompt; each arm the values take is a route, an image button's
+  idle picture on its row; a route that jumps back to the screen's label
+  is a return to the choice. A route's label is the names file's words
+  for its value, which `_return` maps value by value: `{"_return":
+  {"north": "Take the north road", "south": {"en": "Go south", "de":
+  "Nach Süden"}}}`; else a text button's text; else the value as
+  written. A screen of another form (a computed return, another action,
+  a button inside an `if` or `showif`, a screen made in Python, no chain
+  on `_return` straight after) stays as before, its reason reported
+  (`screen choice not converted (...)`), and `kinetic report` lists the
+  screen choices with their values (Choices made on a screen).
 
-docs/extracting.md, "The walk follows labels", "Conditions", "ATL frame
-lists" and "Colours and transitions", has every rule. A folder
+docs/extracting.md, "The walk follows labels", "Conditions", "Choices
+made on a screen", "ATL frame lists" and "Colours and transitions", has
+every rule. A folder
 converted before Kinetic 1.12.0 gains colours and transitions, and one
 converted before 1.15.0 its jump menus, conditions, one-choice lines and
 frame-by-frame animations, only by converting it again (Upgrading to a
@@ -542,6 +558,11 @@ kinetic report novel-play --json
   renpy.random.randint at game/script.rpy:12: the reader picks`), and
   the languages whose words are English because the catalogue lacks
   them (`English words for: de`).
+- Choices made on a screen: each decision the converter made from a
+  `call screen` and the `_return` chain after it, with its id, the
+  screen, the chain's and the prompt line's sources, and per route the
+  values returned, its label, where the label came from (`names`,
+  `text`, `value`) and its picture.
 - Converter words: the converter's own words in the story, by kind:
   default prompts (`What happens next?`, a menu with no caption),
   choice labels (a decision whose conditional choices' route labels say

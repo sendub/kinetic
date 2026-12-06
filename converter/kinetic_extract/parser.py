@@ -50,6 +50,11 @@ Design notes:
   ``condition`` and a ``fork`` event whose ``bodies`` hold each arm read
   as label flow, an absent ``else`` an empty arm. Any other chain is
   reported, ``if chain not converted (why)``.
+- A `call screen` whose screen's buttons each return a literal, with an
+  `if` chain on `_return` directly after it, is read as a menu (docs/
+  plan.md Phase 61 item 8; _handle_screen_choice, kinetic_extract.
+  screen_choices): a MenuRecord with its ``screen`` and a ``fork`` event
+  whose ``bodies`` hold the arms the values take.
 - ``jump``, ``call`` and ``return`` become flow events (``Event.flow``, a
   ``FlowStep``), and so do the jumps and calls inside an ``if`` chain
   that is not read, a ``while`` or a menu that is no decision (a
@@ -84,6 +89,7 @@ from pathlib import Path
 from typing import Any
 
 from . import conditions, text_tags
+from . import screen_choices as screen_mod
 from .audio_statements import (AudioChannel, AudioStatement, mentions_audio,
                                read_audio_define, read_channel, read_python,
                                read_statement)
@@ -262,6 +268,10 @@ _AUDIO_KEYWORDS = frozenset({"play", "queue", "stop", "voice"})
 CREATOR_STATEMENT = "creator-defined statement: not converted"
 SHOW_SCREEN = "show screen: a screen, not an image; not converted"
 CALL_SCREEN = "call screen: a screen, not converted; the walk goes on after it"
+# A `call screen` with an `if` chain on `_return` after it that is no
+# choice made on a screen (docs/plan.md Phase 61 item 8): why.
+SCREEN_NOT_CHOICE = ("screen choice not converted ({why}): the screen "
+                     "and the if chain after it stay as before")
 AUDIO_IN_MENU = "audio inside an unsupported menu: not converted"
 
 # Block-opening keywords whose contents the walker skips silently (the
@@ -748,6 +758,11 @@ class MenuRecord:
     # arms are the "choices", ``choices`` their labels once
     # kinetic_extract.conditions.prepare has worded them.
     condition: conditions.ChainCondition | None = None
+    # A choice made on a screen (docs/plan.md Phase 61 item 8): a `call
+    # screen` of buttons returning literals and the `if` chain on
+    # `_return` after it, its routes the arms the values take
+    # (kinetic_extract.screen_choices).
+    screen: screen_mod.ScreenRecord | None = None
 
     def line_of(self, k: int) -> tuple[str, bool]:
         """The line choice ``k`` with no item of its own becomes, and
@@ -881,6 +896,11 @@ class FileParse:
     # Screen name -> its literal `Jump`/`Call` actions as jump and call
     # steps, in order, and the screens it includes with `use`.
     screens: dict[str, tuple[list[FlowStep], list[str]]] = field(
+        default_factory=dict)
+    # Screen name -> its buttons when each returns a literal, else why it
+    # is no choice (screen_choices.read_screen), the project's
+    # (parse_project gathers them; this file's own when parsed alone).
+    screen_choices: dict[str, screen_mod.Screen | str] = field(
         default_factory=dict)
     # Index of the first report the statement walk made: those before it
     # are settings read on every line, which hold whether or not the walk
@@ -1831,6 +1851,197 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
     result.menus.append(record)
     events.append(Event("fork", source, text=line, flow=step))
     return j
+
+
+def _scan_screens(raw_lines: list[str], relname: str
+                  ) -> dict[str, screen_mod.Screen | str]:
+    """Each `screen` statement of a file read as a choice's buttons
+    (screen_choices.read_screen): its name -> its Screen, or why it is
+    none; the first of a name kept."""
+    out: dict[str, screen_mod.Screen | str] = {}
+    for j, raw in enumerate(raw_lines):
+        content = strip_comment(raw)
+        head = content.strip()
+        if statement_word(head) != "screen" or not head.endswith(":"):
+            continue
+        indent = len(content) - len(content.lstrip(" \t"))
+        block, _end = _gather_block(raw_lines, j + 1, indent)
+        read = screen_mod.read_screen(head, block, relname, j + 1)
+        if read is not None:
+            out.setdefault(read[0], read[1])
+    return out
+
+
+# Events that show nothing of their own, which may stand between the
+# say line that is a screen choice's prompt and its `call screen`.
+_QUIET_EVENTS = frozenset({"visual", "audio", "with", "interact", "set",
+                           "assign"})
+
+
+def _prompt_line(events: list[Event]) -> Event | None:
+    """The say line just before a `call screen` in its block (only
+    pictures, sound, `with`, `pause` and `$` lines between), the screen
+    choice's prompt; None when there is none: another statement first, a
+    line that is a monologue's later paragraph, an `extend` or no say
+    statement's own."""
+    for event in reversed(events):
+        if event.kind in _QUIET_EVENTS:
+            continue
+        if event.kind == "dialogue" and not event.from_strings \
+                and event.phrase is None and event.paragraph == 0 \
+                and event.speaker != "extend" and event.text.strip():
+            return event
+        return None
+    return None
+
+
+def _handle_screen_choice(raw_lines: list[str], i: int, relname: str,
+                          lineno: int, line: str, indent: int,
+                          result: FileParse, events: list[Event],
+                          cur_label: str | None, cur_global: str | None
+                          ) -> int | None:
+    """Read the `call screen` line just read (``i`` the index after it)
+    as a choice made on a screen when it is one (docs/plan.md Phase 61
+    item 8; screen_choices): the screen's buttons each return a literal,
+    and an `if` chain on `_return` follows it directly. Then a MenuRecord
+    with its ``screen`` and a ``fork`` event whose bodies are the arms
+    the values take, each arm read as label flow; the index the scan
+    resumes at, after the chain. None for any other `call screen`, which
+    stays as before: reported, when the chain is there but the screen or
+    chain does not fit or the screen fits but no such chain follows."""
+    source = f"{relname}:{lineno}"
+    name = screen_shown(line)
+    j = i
+    while j < len(raw_lines) and not strip_comment(raw_lines[j]).strip():
+        j += 1
+    content = strip_comment(raw_lines[j]) if j < len(raw_lines) else ""
+    head = content.strip()
+    chained = False
+    if head and len(content) - len(content.lstrip(" \t")) == indent \
+            and statement_word(head) == "if" and head.endswith(":"):
+        test, _why = conditions.read_test(head[2:].rstrip()[:-1])
+        chained = test is not None and test.var == "_return"
+    screen = result.screen_choices.get(name) if name else None
+    if not chained:
+        if isinstance(screen, screen_mod.Screen):
+            result.reports.append(Report(
+                source, line, SCREEN_NOT_CHOICE.format(
+                    why="no if chain on _return directly after it")))
+        return None
+    built = None
+    if screen is None:
+        why = (f"screen {name} is not defined by a `screen` statement the "
+               "converter reads (one defined in Python, say)")
+    elif isinstance(screen, str):
+        why = f"screen {name}: {screen}"
+    else:
+        built = _screen_fork(raw_lines, j, relname, source, line, indent,
+                             screen, result, events, cur_label, cur_global)
+        why = built if isinstance(built, str) else None
+    if why is not None:
+        result.reports.append(Report(source, line,
+                                     SCREEN_NOT_CHOICE.format(why=why)))
+        return None
+    return built
+
+
+def _screen_fork(raw_lines: list[str], j: int, relname: str, source: str,
+                 line: str, indent: int, screen: screen_mod.Screen,
+                 result: FileParse, events: list[Event],
+                 cur_label: str | None, cur_global: str | None
+                 ) -> int | str:
+    """The choice made on ``screen`` whose `_return` chain's `if` is raw
+    line index ``j`` (_handle_screen_choice): the index after the chain,
+    or why the chain does not fit."""
+    head = strip_comment(raw_lines[j]).strip()
+    heads, end = _chain_heads(raw_lines, j + 1, j + 1, head, indent)
+    if not all(text.endswith(":") for _n, text in heads):
+        return "an arm's head of the if chain after it does not end in a colon"
+    tests: list[conditions.Test | None] = []
+    for _n, text in heads:
+        keyword = statement_word(text)
+        if keyword == "else":
+            tests.append(None)
+            continue
+        test, _why = conditions.read_test(text[len(keyword):].rstrip()[:-1])
+        if test is None or test.var != "_return":
+            return ("the if chain after it tests more than _return against "
+                    f"literals ({text})")
+        tests.append(test)
+    spans = [(n, heads[k + 1][0] - 1 if k + 1 < len(heads) else end)
+             for k, (n, _text) in enumerate(heads)]
+
+    def arm_of(value: Any) -> int | None:
+        for k, test in enumerate(tests):
+            if test is None or test.holds(value):
+                return k
+        return None
+
+    # Each arm the values take, in the order of its first button.
+    groups: dict[int | None, list[screen_mod.Button]] = {}
+    for button in screen.buttons:
+        groups.setdefault(arm_of(button.value), []).append(button)
+    if len(groups) < 2:
+        return "every button's value takes one arm of the if chain after it"
+    dropped = [k for k in range(len(heads)) if k not in groups]
+    for k in dropped:
+        start, stop = spans[k]
+        if any(statement_word(strip_comment(raw_lines[m]).strip())
+               == "label" for m in range(start, stop)):
+            return (f"a label inside the arm at {relname}:{heads[k][0]}, "
+                    "which no button's value takes")
+    for k in dropped:
+        result.reports.append(Report(
+            f"{relname}:{heads[k][0]}", heads[k][1],
+            f"if arm never taken: no button of screen {screen.name} "
+            "returns a value it takes; its lines left out"))
+    bodies: list[list[Event]] = []
+    assignments: list[list[tuple[str, str, str]]] = []
+    assignment_sources: list[list[str]] = []
+    for arm in groups:
+        body: list[Event] = []
+        found: list[tuple[int, tuple[str, str, str]]] = []
+        if arm is not None:
+            start, stop = spans[arm]
+            _scan_lines(raw_lines, start, stop, relname, result, body,
+                        cur_label, cur_global)
+            found = _choice_assignments(
+                _gather_block(raw_lines[:stop], start, indent)[0])
+        bodies.append(body)
+        assignments.append([a for _n, a in found])
+        assignment_sources.append([f"{relname}:{n}" for n, _a in found])
+    said = _prompt_line(events)
+    routes = list(groups.values())
+    lineno = int(source.rsplit(":", 1)[1])
+    labels = [buttons[0].text or screen_mod.value_key(buttons[0].value)
+              for buttons in routes]
+    record = MenuRecord(
+        source=source, statement=line,
+        decision_id=f"screen-{slug(cur_label, Path(relname).stem)}"
+                    f"-{lineno}"[:ID_MAX],
+        # The say line before it, else the converter's words in the base
+        # language once screen_choices.word knows it.
+        prompt=(text_tags.cut(said.text, PROMPT_MAX) if said is not None
+                else conditions.default_prompt(conditions.ENGLISH)),
+        prompt_defaulted=said is None,
+        choices=labels, whole_choices=list(labels),
+        choice_sources=[buttons[0].source for buttons in routes],
+        choice_tests=[None] * len(routes),
+        assignments=assignments, assignment_sources=assignment_sources,
+        # The line is a say statement, translated in its dialogue block.
+        caption_strings=said is None,
+        caption_source=said.source if said is not None else source,
+        screen=screen_mod.ScreenRecord(
+            screen, f"{relname}:{j + 1}", routes,
+            [heads[arm][1] if arm is not None else "" for arm in groups],
+            said.text if said is not None else None,
+            said.source if said is not None else None))
+    menu_idx = len(result.menus)
+    result.menus.append(record)
+    events.append(Event(
+        "fork", source, text=line,
+        flow=FlowStep("fork", source, line, menu=menu_idx, bodies=bodies)))
+    return end
 
 
 @dataclass
@@ -2826,13 +3037,16 @@ def parse_file(text: str, relname: str,
                creator_statements: set[str] = frozenset(),
                variables: dict[str, list[conditions.Assignment]]
                | None = None,
-               function_refs: dict[str, int] | None = None) -> FileParse:
+               function_refs: dict[str, int] | None = None,
+               screen_choices: dict[str, screen_mod.Screen | str]
+               | None = None) -> FileParse:
     """Parse one .rpy source; never raises on unknown statements.
     ``creator_statements`` are statement names other files register;
     ``variables`` every assignment of the project by variable (default:
     this file's own), which an `if` chain is read by; ``function_refs``
     how often the project names each store function (FileParse.
-    function_refs; default: this file's own count)."""
+    function_refs; default: this file's own count); ``screen_choices``
+    the project's screens read as choices (default: this file's own)."""
     result = FileParse(relname=relname,
                        creator_statements=set(creator_statements))
     raw_lines = parser_lines(text)
@@ -2846,6 +3060,8 @@ def parse_file(text: str, relname: str,
                                 raw_lines, {d.name for d in result.py_defs
                                             if d.kind == "def"}))
     _scan_labels(raw_lines, relname, result)
+    result.screen_choices = (screen_choices if screen_choices is not None
+                             else _scan_screens(raw_lines, relname))
     result.known_variables = (variables if variables is not None else
                               conditions.by_variable(result.assignment_scan))
     _scan_settings(raw_lines, relname, result)
@@ -3075,6 +3291,16 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
             continue
         if keyword in {"jump", "call"}:
             step = flow_statement(line, source, cur_global)
+            if step == CALL_SCREEN:
+                # A choice made on a screen (docs/plan.md Phase 61 item
+                # 8): the screen and the `_return` chain after it, a
+                # menu.
+                resume = _handle_screen_choice(
+                    raw_lines, i, relname, lineno, line, indent, result,
+                    events, cur_label, cur_global)
+                if resume is not None:
+                    i = resume
+                    continue
             if isinstance(step, FlowStep):
                 events.append(Event(keyword, source, text=line,
                                            flow=step))
@@ -3421,13 +3647,20 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
     for _rel, lines in lines_of:
         for name, count in function_references(lines, names).items():
             function_refs[name] = function_refs.get(name, 0) + count
+    # A `call screen` may name a screen of any file (docs/plan.md Phase
+    # 61 item 8).
+    screens: dict[str, screen_mod.Screen | str] = {}
+    for rel, lines in lines_of:
+        for name, read in _scan_screens(lines, rel).items():
+            screens.setdefault(name, read)
     del lines_of
     parses: list[tuple[str, FileParse]] = []
     image_defs: dict[str, tuple[str, Any]] = {}
     characters: dict[str, str] = {}
     kinds: dict[str, str] = {}
     for rel, text in texts:
-        parsed = parse_file(text, rel, creator, variables, function_refs)
+        parsed = parse_file(text, rel, creator, variables, function_refs,
+                            screens)
         parses.append((rel, parsed))
         image_defs.update(parsed.image_defs)
         for var in parsed.character_defs:

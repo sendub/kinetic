@@ -2258,6 +2258,31 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                      if open_ms["parsed"] is link[0]
                      and open_ms["index"] == link[1]), None)
 
+    def route_picture(parsed: FileParse, record: Any, k: int
+                      ) -> ItemRecord | None:
+        """Route ``k`` of a choice made on a screen (docs/plan.md Phase
+        61 item 8): its button's idle picture, found as an ATL frame's
+        is (resolve_frame), as an image record kept off the items for
+        the CLI to ship; None for a route of several buttons, a button
+        with no picture, or one that shows no picture file (reported)."""
+        buttons = record.screen.routes[k]
+        if len(buttons) != 1 or buttons[0].picture is None:
+            return None
+        button = buttons[0]
+        found = resolve_frame(button.picture)
+        if not (isinstance(found, tuple) and found and found[0] == "image"):
+            parsed.reports.append(Report(
+                button.source, button.picture,
+                f"screen choice picture {button.picture!r} shows no picture "
+                "file the converter finds: its route has no picture"))
+            return None
+        _kind, ledger_rel, abs_path, src_ref, _n = found
+        return ItemRecord(
+            item={"id": f"{record.decision_id}-picture-{k + 1}",
+                  "type": "image"},
+            source=button.source, asset=ledger_rel, asset_abs=abs_path,
+            source_ref=src_ref)
+
     def close_menu(parsed: FileParse, ms: dict[str, Any],
                    outcome: dict[str, Any] | None) -> None:
         """Judge an opened menu region when its `menu-close` arrives.
@@ -2311,7 +2336,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 # at the first item after it (release_held; docs/plan.md
                 # Phase 60 item 9p2: before, a pure choice).
                 ms.setdefault("held", []).append((cand, count, "stranded"))
-            what = "if chain" if record.condition is not None else "menu"
+            what = ("if chain" if record.condition is not None
+                    else "screen choice" if record.screen is not None
+                    else "menu")
             parsed.reports.append(Report(
                 record.source, record.statement,
                 f"{what} unsupported ({reason}): branch skipped, "
@@ -2363,6 +2390,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         for key in ("caption_line", "caption_probe", "caption_voice"):
             if key in ms:
                 cand[key] = ms[key]
+        if getattr(record, "screen", None) is not None:
+            # A choice made on a screen (docs/plan.md Phase 61 item 8):
+            # each route's button picture, for the CLI to ship.
+            cand["pictures"] = [route_picture(parsed, record, k)
+                                for k in kept]
         result.branch_candidates.append(cand)
         ms["cand"] = cand
         region_ends.add(len(result.items) - 1)

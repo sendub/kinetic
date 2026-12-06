@@ -1054,6 +1054,11 @@ def cut_prompt(record: Any) -> bool:
     PROMPT_MAX, the caption being longer (docs/plan.md Phase 60 item
     9o3d)."""
     caption = getattr(record, "caption", None)
+    screen = getattr(record, "screen", None)
+    if caption is None and screen is not None:
+        # A choice made on a screen: the say line before it (Phase 61
+        # item 8).
+        caption = screen.prompt_text
     return caption is not None and len(caption) > PROMPT_MAX
 
 
@@ -1290,7 +1295,20 @@ def language_files(manifest: dict[str, Any], records: list[Any],
             kept = cand.get("kept") or range(len(branch["routes"]))
             phrases = getattr(record, "choice_phrases", None) or []
             wholes = getattr(record, "whole_choices", None) or []
+            screen = getattr(record, "screen", None)
             for route, k in zip(branch["routes"], kept):
+                if screen is not None:
+                    # A choice made on a screen (Phase 61 item 8): the
+                    # names file's words in the tag's language, a
+                    # button's text from `strings`.
+                    from .screen_choices import route_label
+                    new = route_label(
+                        record, k, tag,
+                        lambda t: lookup(t, LABEL_MAX, "route label"))[0]
+                    if new is not None:
+                        routes[route["id"]] = _entry(
+                            fill(new, scope, LABEL_MAX), route["label"])
+                    continue
                 # A choice over the label's limit, its route label cut:
                 # its translation looked up whole, as `strings` has it,
                 # and cut as the label is, its tags whole (item 9o3h).
