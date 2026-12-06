@@ -244,3 +244,205 @@ def test_a_language_with_no_file_ships_no_pictures(project: Path,
     assert len(record["not_shipped"]["unwritten"]) == 9
     assert ", of a language with no file 9 (paths in build-ledger.json)" \
         in printed
+
+
+# Replacements found by the name the script wrote (docs/plan.md Phase 61
+# item 6b). Ren'Py's loader looks a picture's name up under each search
+# prefix in turn (``config.search_prefixes``, default ``""``, then the
+# ``images/`` directory an image loads with), trying
+# ``tl/<language>/<prefix><name>`` before ``<prefix><name>`` and stopping
+# at the first file found. So a script naming ``card.png`` that plays
+# ``images/card.png`` is replaced by ``tl/<language>/card.png`` first,
+# else by ``tl/<language>/images/card.png``; a script naming
+# ``images/card.png`` only by the latter.
+
+CARD_LINES = ["A card."]
+CARD_GERMAN = ["Eine Karte."]
+
+
+def card_project(root: Path, show: str, defines: str = "",
+                 files: dict[str, bytes] | None = None,
+                 archive: dict[str, bytes] | None = None) -> Path:
+    """A one-line project showing `show` (a `scene` target) over
+    ``images/card.png``, with German `files` under ``game/`` (paths
+    relative to it) and an optional ``images.rpa``."""
+    rpa_mod.reset_cache()
+    game = root / "game"
+    _write(game / "script.rpy",
+           f"{defines}label start:\n    scene {show}\n    \"A card.\"\n")
+    _write(game / "images" / "card.png", tiny_png_bytes((10, 10, 10)))
+    _write(game / "tl" / "german" / "script.rpy", "".join(
+        f'translate german {ident("start", json.dumps(line))}:\n'
+        f'    "{german}"\n\n'
+        for line, german in zip(CARD_LINES, CARD_GERMAN)))
+    for rel, data in (files or {}).items():
+        _write(game / rel, data)
+    if archive:
+        write_rpa(game / "images.rpa", archive)
+    return root
+
+
+def card_result(project: Path, out: Path) -> tuple[str | None, dict]:
+    """(the ledger source of the card's German picture or None, the
+    German translations record)."""
+    extract(project, out)
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    ledger = json.loads((out / "build-ledger.json").read_text("utf-8"))
+    record = ledger["translations"]["languages"]["de"]
+    de = json.loads((out / "lang" / "de.json").read_text("utf-8"))
+    card = next(i["file"] for i in manifest["items"]
+                if i["type"] == "image")
+    replacement = de.get("files", {}).get(card)
+    if replacement is None:
+        return None, record
+    source = ledger["media"][replacement]["source"]
+    return (source.get("path")
+            or f"{source['archive']}!{source['member']}"), record
+
+
+RED = tiny_png_bytes((240, 20, 20))
+GREEN = tiny_png_bytes((20, 240, 20))
+BLUE = tiny_png_bytes((20, 20, 240))
+
+
+@pytest.fixture
+def cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("KINETIC_EXTRACT_CACHE", str(tmp_path / "cache"))
+
+
+def test_a_bare_name_takes_the_replacement_at_that_name(
+        tmp_path: Path, cache: None) -> None:
+    project = card_project(tmp_path / "proj", "card",
+                           'image card = "card.png"\n',
+                           {"tl/german/card.png": RED})
+    source, record = card_result(project, tmp_path / "out")
+    assert source == "game/tl/german/card.png"
+    assert record["pictures_shipped"] == 1
+    assert "not_shipped" not in record or not record["not_shipped"]
+
+
+def test_the_name_ren_py_tries_first_wins(tmp_path: Path,
+                                          cache: None) -> None:
+    files = {"tl/german/card.png": RED, "tl/german/images/card.png": GREEN}
+    bare = card_project(tmp_path / "bare", "card",
+                        'image card = "card.png"\n', files)
+    source, record = card_result(bare, tmp_path / "out1")
+    assert source == "game/tl/german/card.png"
+    # The other is never reached for that picture: a picture the story
+    # does not show.
+    assert record["not_shipped"] == {
+        "pictures": ["game/tl/german/images/card.png"]}
+    # A script naming images/card.png never tries tl/german/card.png.
+    full = card_project(tmp_path / "full", "card",
+                        'image card = "images/card.png"\n', files)
+    source, record = card_result(full, tmp_path / "out2")
+    assert source == "game/tl/german/images/card.png"
+    assert record["not_shipped"] == {
+        "pictures": ["game/tl/german/card.png"]}
+
+
+def test_an_auto_defined_image_is_looked_up_by_its_path(
+        tmp_path: Path, cache: None) -> None:
+    """Ren'Py defines `card` from images/card.png as that path, so only
+    tl/<language>/images/card.png replaces it."""
+    files = {"tl/german/card.png": RED, "tl/german/images/card.png": GREEN}
+    both = card_project(tmp_path / "both", "card", "", files)
+    source, _record = card_result(both, tmp_path / "out1")
+    assert source == "game/tl/german/images/card.png"
+    bare_only = card_project(tmp_path / "bare", "card", "",
+                             {"tl/german/card.png": RED})
+    source, record = card_result(bare_only, tmp_path / "out2")
+    assert source is None
+    assert record["not_shipped"] == {"pictures": ["game/tl/german/card.png"]}
+
+
+def test_an_archived_replacement_at_the_bare_name(tmp_path: Path,
+                                                  cache: None) -> None:
+    project = card_project(
+        tmp_path / "proj", "card", 'image card = "card.png"\n',
+        archive={"tl/german/card.png": BLUE,
+                 "tl/german/images/card.png": GREEN})
+    source, record = card_result(project, tmp_path / "out")
+    assert source == "game/images.rpa!tl/german/card.png"
+    assert record["not_shipped"] == {
+        "pictures": ["game/images.rpa!tl/german/images/card.png"]}
+
+
+def test_a_frame_named_bare_takes_the_bare_replacement(
+        tmp_path: Path, cache: None) -> None:
+    project = card_project(
+        tmp_path / "proj", "spin",
+        'image spin:\n    "card.png"\n    pause 0.1\n    "f2.png"\n'
+        '    pause 0.1\n    repeat\n',
+        {"images/f2.png": tiny_png_bytes((0, 90, 0)),
+         "tl/german/f2.png": RED})
+    out = tmp_path / "out"
+    extract(project, out)
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    de = json.loads((out / "lang" / "de.json").read_text("utf-8"))
+    ledger = json.loads((out / "build-ledger.json").read_text("utf-8"))
+    spin = next(i for i in manifest["items"] if i["type"] == "animation")
+    replacement = de["files"][spin["frames"][1]]
+    assert ledger["media"][replacement]["source"]["path"] == \
+        "game/tl/german/f2.png"
+
+
+def test_a_literal_search_prefixes_is_honoured(tmp_path: Path,
+                                               cache: None) -> None:
+    """`config.search_prefixes = ["", "art/"]`: `art/` is tried before
+    the images/ directory, so tl/<language>/art/card.png wins over
+    tl/<language>/images/card.png for a script naming card.png."""
+    files = {"tl/german/art/card.png": BLUE,
+             "tl/german/images/card.png": GREEN}
+    for n, setting in enumerate((
+            'define config.search_prefixes = [ "", "art/" ]\n',
+            'init python:\n    config.search_prefixes = ["", \'art/\']\n')):
+        project = card_project(tmp_path / f"p{n}", "card",
+                               setting + 'image card = "card.png"\n', files)
+        source, _record = card_result(project, tmp_path / f"out{n}")
+        assert source == "game/tl/german/art/card.png", setting
+
+
+def test_search_prefixes_it_cannot_read_are_reported(tmp_path: Path,
+                                                     cache: None) -> None:
+    files = {"tl/german/art/card.png": BLUE,
+             "tl/german/images/card.png": GREEN}
+    project = card_project(
+        tmp_path / "proj", "card",
+        'init python:\n    config.search_prefixes.append("art/")\n'
+        'image card = "card.png"\n', files)
+    out = tmp_path / "out"
+    source, _record = card_result(project, out)
+    # Ren'Py's default is assumed.
+    assert source == "game/tl/german/images/card.png"
+    ledger = json.loads((out / "build-ledger.json").read_text("utf-8"))
+    text = json.dumps(ledger)
+    assert "config.search_prefixes" in text
+    assert "default" in text
+
+
+def test_replacement_candidates_follow_the_loader() -> None:
+    from kinetic_extract.language_pictures import replacement_candidates
+    assert replacement_candidates(["card.png"], "images/card.png",
+                                  [""]) == ["card.png", "images/card.png"]
+    assert replacement_candidates(["images/card.png"], "images/card.png",
+                                  [""]) == ["images/card.png"]
+    # Found at the first prefix: nothing after it is tried.
+    assert replacement_candidates(["card.png"], "Card.PNG", [""]) == \
+        ["card.png"]
+    # Several names of one picture: each one's paths, in name order.
+    assert replacement_candidates(["images/card.png", "card.png"],
+                                  "images/card.png", [""]) == \
+        ["images/card.png", "card.png"]
+    # The older default names images/ as a search prefix too.
+    assert replacement_candidates(["card.png"], "images/card.png",
+                                  ["", "images/"]) == \
+        ["card.png", "images/card.png"]
+    assert replacement_candidates(["card.png"], "images/card.png",
+                                  ["", "art/"]) == \
+        ["card.png", "art/card.png", "images/card.png"]
+    # A name that does not lead to the file (no name kept): its own path.
+    assert replacement_candidates([], "images/card.png", [""]) == \
+        ["images/card.png"]
+    assert replacement_candidates(["other.png"], "images/card.png",
+                                  [""]) == ["images/card.png"]

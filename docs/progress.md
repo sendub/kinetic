@@ -8862,8 +8862,29 @@ truthful: an unchecked box means nothing was accepted.
       2086/2086, check clean, kinetic.test 73/73, smoke 6/6, the four
       files 5533/5533 on Chrome, languages and media 5503/5503 on
       WebKit, pytest 1059 passed over the touched files, at load 8-45.)
-- [ ] Replacements found by the name the script wrote (item 6b, a lead
+- [x] Replacements found by the name the script wrote (item 6b, a lead
       from item 6). Ren'Py's search-prefix order for `tl/` files.
+      (2026-12-06: Ren'Py's loader (8.5 and two older copies) tidies the
+      name, then per prefix (`config.search_prefixes`, default `[""]`,
+      then `images/` for images) tries `tl/<lang>/<prefix><name>` and
+      `<prefix><name>`, first found wins; auto-defined images load by
+      their full `images/...` path. The timeline records each found
+      file with the names it was looked up by (`loader_names`; image
+      definitions, displayable strings, ATL frames; `source_ref`
+      untouched); the parser reads a literal `config.search_prefixes`
+      (the last in file order, `define`, `$` or python) and reports any
+      other form, the default then assumed; `replacement_candidates`
+      walks each name's prefixes up to the found path, first present
+      candidate wins, the found path as fallback. Decisions taken: an
+      outranked replacement counts as not-shipped `pictures`;
+      several names merge in walk order; `search_prefixes` is used for
+      replacements only (finding base pictures under a custom prefix is
+      an older gap); init priorities ignored. docs/extracting.md's gap
+      paragraph replaced by the order; the CHANGELOG bullet names it.
+      Tests: 8 new in test_language_pictures.py (7 failed first).
+      Subagent: pytest 151, 171 with the parser, 65. Orchestrator: full
+      `pytest converter/ tools/` without the wheel test 3111 passed, at
+      load 5-18.)
 - [ ] Pictures on choice rows (item 7). A route's `picture` in the
       format, validator, choice screen and tools.
 - [ ] A choice made on a screen (item 8). `call screen` and `_return`

@@ -124,6 +124,14 @@ _CONFIG_STRING_RE = re.compile(
     r"""\s*=\s*"""
     r"""(_\(\s*)?(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')""")
 _WHOLE_VALUE_SETTINGS = frozenset({"version"})
+# `config.search_prefixes`, the folders Ren'Py's loader looks a file name
+# up under (docs/plan.md Phase 61 item 6b): a literal list of strings
+# assigned to it (`define`, `$` or a python block) is read; any other
+# line naming it is reported, and Ren'Py's default assumed.
+_SEARCH_PREFIXES_RE = re.compile(r"(?<![\w.])config\.search_prefixes\b")
+_SEARCH_PREFIXES_SET_RE = re.compile(
+    r"(?:(?:define|\$)\s+)?config\.search_prefixes\s*=(?!=)\s*(.*)",
+    re.DOTALL)
 # A say line the say grammar (renpy_lexer.parse_say) does not take, read
 # as before: a narration line whose quoted text comes first, or any
 # identifier at the line head followed by a quoted string. The space
@@ -810,6 +818,9 @@ class FileParse:
     # (the manifest version) or `config.voice_filename_format` in this
     # file, by setting name.
     config: dict[str, str] = field(default_factory=dict)
+    # The last literal list assigned to `config.search_prefixes` in this
+    # file, None when there is none (kinetic_extract.language_pictures).
+    search_prefixes: list[str] | None = None
     # `define audio.NAME = "file"` names; None when the value is not a
     # string literal (an expression the converter cannot follow).
     audio_defs: dict[str, str | None] = field(default_factory=dict)
@@ -2244,6 +2255,8 @@ def _scan_settings(raw_lines: list[str], relname: str,
         if m and m.group(1) not in result.config and _whole_enough(m, text):
             value = m.group(3) if m.group(3) is not None else m.group(4)
             result.config[m.group(1)] = value
+        if _SEARCH_PREFIXES_RE.search(text):
+            _read_search_prefixes(raw_lines, n, stripped, relname, result)
         defined = read_audio_define(text)
         if defined is not None:
             result.audio_defs[defined[0]] = defined[1]
@@ -2263,6 +2276,31 @@ def _scan_settings(raw_lines: list[str], relname: str,
                     "literals: channel not read"))
             else:
                 result.channels[channel.name] = channel
+
+
+def _read_search_prefixes(raw_lines: list[str], n: int, stripped: str,
+                          relname: str, result: FileParse) -> None:
+    """Record line ``n``'s literal list of strings assigned to
+    `config.search_prefixes` (written over several lines or not); report
+    any other line naming it, which the converter does not follow."""
+    m = _SEARCH_PREFIXES_SET_RE.fullmatch(stripped)
+    value = None
+    if m is not None:
+        whole = _SEARCH_PREFIXES_SET_RE.fullmatch(
+            _continued(raw_lines, n, stripped)[0])
+        try:
+            value = ast.literal_eval((whole or m).group(1).strip())
+        except (ValueError, SyntaxError, MemoryError, RecursionError):
+            value = None
+    if isinstance(value, (list, tuple)) and all(
+            isinstance(v, str) for v in value):
+        result.search_prefixes = list(value)
+        return
+    result.reports.append(Report(
+        f"{relname}:{n + 1}", stripped,
+        "config.search_prefixes not read (not a literal list of "
+        "strings): per-language pictures are looked up with the "
+        "prefixes of a literal one, else Ren'Py's default [\"\"]"))
 
 
 # `renpy.image(` where a line's code calls it (docs/plan.md Phase 60 item

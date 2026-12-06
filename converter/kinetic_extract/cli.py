@@ -112,7 +112,8 @@ from typing import Any
 
 from . import __version__, conditions
 from .assets import run_asset_pass, ship_generated
-from .language_pictures import ship_language_pictures, with_files
+from .language_pictures import (Lookups, search_prefixes,
+                                ship_language_pictures, with_files)
 from .audio_cues import (AudioFiles, carry_dropped_audio, collapse_copies,
                          rename_tracks)
 from .audio_ship import SoundShipment, ship_sound
@@ -1515,13 +1516,16 @@ def main(argv: list[str] | None = None) -> int:
     try:
         # Each language's own pictures, from its tl/ folder's
         # replacements of the pictures the manifest shows (docs/plan.md
-        # Phase 61 item 6).
+        # Phase 61 item 6), found by the names the script wrote (item
+        # 6b).
         lang_pictures, sound.media = ship_language_pictures(
             manifest, result.items,
             [(n, e.translations) for n, e in enumerate(episodes, start=1)
              if e.translations is not None],
             [d["language"] for d in lang_files], lang_stats, args.out_dir,
-            tools, args.decoder, sound.media, cache, several)
+            tools, args.decoder, sound.media, cache, several,
+            {n: Lookups(e.result.loader_names, search_prefixes(e.parses))
+             for n, e in enumerate(episodes, start=1)})
     except (DecoderError, ExistingFileError) as exc:
         print(f"kinetic-extract: {exc}", file=sys.stderr)
         return 1

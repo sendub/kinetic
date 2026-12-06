@@ -73,7 +73,10 @@ something more of an author.
   and a language switch redraws the picture on screen; a bookmark's
   captured thumbnail keeps what it captured. kinetic-extract ships a
   Ren'Py game's `game/tl/<language>/` replacements of the pictures the
-  story shows into `lang/<tag>/media/` with their own ledger entries,
+  story shows, each the one Ren'Py's loader opens for the name the
+  script wrote (`tl/<language>/x.png` before
+  `tl/<language>/images/x.png` for `x.png`), into `lang/<tag>/media/`
+  with their own ledger entries,
   which `kinetic media rebuild` checks, where it counted and ignored
   them before; replaced videos and sounds are counted and left out.
   `kinetic media ship` takes a request's `"language": TAG` for such a

@@ -3395,32 +3395,47 @@ What is read, per language:
   `Character(_("Ana") + x)`, gives the literal, `Ana`, as before item
   9b. A name the converter cannot read (any other expression, `None`)
   leaves the speaker as the variable's name, as before.
-- **Replaced pictures** (docs/plan.md Phase 61 item 6). Every other
-  file under `tl/<language>/` is a per-language file replacement:
-  Ren'Py's loader opens `tl/<language>/<path>` in place of `<path>`
-  under `game/` while that language is chosen (`get_prefixes` in
-  `renpy/loader.py` tries each of `config.search_prefixes` under
-  `tl/<language>/` first; a name is matched lower case and
-  NFC-normalised, among loose files and every archive's members alike),
+- **Replaced pictures** (docs/plan.md Phase 61 items 6 and 6b). Every
+  other file under `tl/<language>/` is a per-language file
+  replacement: Ren'Py's loader opens `tl/<language>/<path>` in place of
+  `<path>` under `game/` while that language is chosen
+  (`get_prefixes` in `renpy/loader.py` tries each of
+  `config.search_prefixes` under `tl/<language>/` first; a name is
+  matched lower case and NFC-normalised, among loose files and every
+  archive's members alike),
   for any file: pictures, movies, sounds. For each picture the manifest
-  shows (an image item's file, an animation frame) whose source file
-  has a replacement at the same path under `tl/<language>/` (loose or
-  archived, in any case), the replacement ships through the same asset
-  pass as the base picture into `lang/<tag>/media/`, and the language
-  file's `files` maps the base picture's shipped path to it
+  shows (an image item's file, an animation frame) that a replacement
+  under `tl/<language>/` (loose or archived, in any case) replaces, the
+  replacement ships through the same asset pass as the base picture
+  into `lang/<tag>/media/`, and the language file's `files` maps the
+  base picture's shipped path to it
   (docs/content-format.md, "Per-language pictures"); its build ledger
   `media` entry is keyed by that path, with the replacement as its
   source, so `kinetic media rebuild` makes it again. A replacement with
-  the base picture's bytes ships nothing. The rest are not shipped and
-  counted by kind, their paths in the ledger: a replaced video or
-  sound (the folder replaces pictures only), a picture nothing the
-  manifest shows comes from, any other file (fonts, scripts' data).
-  The match is the path the picture was found at: Ren'Py would also
-  take `tl/<language>/x.png` for a script naming `x.png` found as
-  `images/x.png` (the `images/` search prefix comes after `""`), which
-  the converter does not match, since it keeps not the name the script
-  wrote but where it was found; translation folders mirror `game/`,
-  which this matches. With several projects, each project's `tl/`
+  the base picture's bytes ships nothing.
+  The replacement is the one Ren'Py's loader opens (docs/plan.md Phase
+  61 item 6b), found by the name the script or `image` definition wrote
+  (an ATL frame's included): for each of `config.search_prefixes`
+  (Ren'Py's default `[""]`) and then the `images/` folder a picture
+  loads from, the loader tries `tl/<language>/<prefix><name>`, then
+  `<prefix><name>`, and stops at the first file found. So a script
+  naming `x.png` that plays `images/x.png` takes `tl/<language>/x.png`,
+  else `tl/<language>/images/x.png`; one naming `images/x.png` takes
+  only the latter. A picture named by several names tries each name's
+  paths in the order the walk met the names. An image Ren'Py defines
+  from the `images/` folder (`scene x` showing `images/x.png` with no
+  definition) loads by that path, so only `tl/<language>/images/x.png`
+  replaces it; any other picture the converter found by no name it
+  keeps (the implicit image index) takes the replacement at its own
+  path. A literal list assigned to `config.search_prefixes` (`define`,
+  `$` or an `init python` block; the last one in file order) replaces
+  the default; any other line naming it is reported and the default
+  assumed. The rest are not shipped and counted by kind, their paths
+  in the ledger: a replaced video or sound (the folder replaces
+  pictures only), a picture no shipped
+  picture reaches first (nothing the manifest shows comes from it, or
+  an earlier path replaces that picture), any other file (fonts,
+  scripts' data). With several projects, each project's `tl/`
   replaces its own pictures, and of two replacements of the same
   shipped picture the earlier project's wins (the later counted as
   "replaced already by an earlier project"). A language that gets no

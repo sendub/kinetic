@@ -516,6 +516,12 @@ class TimelineResult:
     # The values the texts show (kinetic_extract.values.Values; docs/
     # plan.md Phase 60 item 9q), which the CLI fills the fields from.
     values: Any = None
+    # Each file a script or image definition named, by its path under
+    # game/ (an archive member's key), -> the names it was looked up by,
+    # in the order the walk met them: the names Ren'Py's loader tries
+    # each language's replacements by (kinetic_extract.language_pictures;
+    # docs/plan.md Phase 61 item 6b).
+    loader_names: dict[str, list[str]] = field(default_factory=dict)
 
     def _next_id(self, slug: str) -> str:
         """``slug`` then the item's place, within the 64-character id
@@ -921,6 +927,27 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     def asset_paths(rel: str | None, kind: str,
                     ) -> tuple[str | None, Path | None,
                                dict[str, str] | None]:
+        """find_asset's answer for ``rel``, keeping the name it was
+        found by for the file it found (``loader_names``)."""
+        got = find_asset(rel, kind)
+        _ledger_rel, abs_path, src_ref = got
+        if rel is None or src_ref is None:
+            return got
+        if "member" in src_ref:
+            found = src_ref["member"]
+        elif abs_path is not None and abs_path.is_file():
+            found = src_ref["path"][len("game/"):]
+        else:
+            return got
+        name = re.sub(r"/+", "/", rel).lstrip("/") or rel
+        names = result.loader_names.setdefault(found, [])
+        if name not in names:
+            names.append(name)
+        return got
+
+    def find_asset(rel: str | None, kind: str,
+                   ) -> tuple[str | None, Path | None,
+                              dict[str, str] | None]:
         """(ledger rel, file path, source ref) for a script reference:
         the loose file under game/, else under game/images/, else an
         archive member, a name that differs only in case matching

@@ -22,12 +22,21 @@ and, of several projects, one replacing a picture
 an earlier project's replacement already replaces) with its path, for
 the summary and the build ledger.
 
-The match is the file's own path under tl/<language>/: the loader also
-tries a name under ``tl/<language>/`` before the ``images/`` search
-prefix, so a script naming ``x.png`` that plays ``images/x.png`` would
-take ``tl/<language>/x.png`` too; the converter does not keep which
-name the script wrote, and matches the path the picture was found at
-(the layout Ren'Py's own translation folders mirror).
+The replacement is found as the loader finds it (docs/plan.md Phase 61
+item 6b): by the name the script or image definition wrote, which the
+timeline keeps for each file it found (``TimelineResult.loader_names``).
+``load(name)`` tries, for each of ``config.search_prefixes`` (default
+``[""]``; an older Ren'Py's ``["", "images/"]``) and then the
+``images/`` directory an image is loaded with,
+``tl/<language>/<prefix><name>`` and then ``<prefix><name>``, and stops
+at the first file found. So a script naming ``x.png`` that plays
+``images/x.png`` is replaced by ``tl/<language>/x.png``, else by
+``tl/<language>/images/x.png``; one naming ``images/x.png`` only by the
+latter. An image Ren'Py defines from the images directory loads by its
+path (``renpy.image(base, fn)`` in ``00images.rpy``), as does a picture
+the converter found by no name it kept: its replacement is the one at
+its own path. A replacement no shipped picture reaches first is counted
+with the pictures nothing shows.
 """
 
 from __future__ import annotations
@@ -48,13 +57,63 @@ from .translations import (LanguageStats, ProjectTranslations,
                            replacement_key)
 
 
+# The folder an image is loaded from after the search prefixes
+# (``renpy.display.im`` loads with ``directory="images"``).
+IMAGES_DIRECTORY = "images/"
+# Ren'Py's ``config.search_prefixes``.
+DEFAULT_SEARCH_PREFIXES = [""]
+
+
+@dataclass
+class Lookups:
+    """How one project's pictures were looked up: the names each file
+    was found by (``TimelineResult.loader_names``) and the game's
+    ``config.search_prefixes``."""
+
+    names: dict[str, list[str]] = field(default_factory=dict)
+    prefixes: list[str] = field(
+        default_factory=lambda: list(DEFAULT_SEARCH_PREFIXES))
+
+
 @dataclass
 class _Base:
-    """The shipped pictures one source file under game/ became, and the
-    file holding its bytes."""
+    """The shipped pictures one source file under game/ became, the file
+    holding its bytes, and the replacement paths Ren'Py's loader tries
+    for it, first first (replacement_key form)."""
 
     asset_abs: Path | None
+    candidates: list[str]
     shipped: list[str] = field(default_factory=list)
+
+
+def search_prefixes(parses: list[tuple[str, Any]]) -> list[str]:
+    """A project's ``config.search_prefixes``: the last literal list the
+    parsed files assign, in file order, else Ren'Py's default."""
+    found = [parsed.search_prefixes for _rel, parsed in parses
+             if parsed.search_prefixes is not None]
+    return list(found[-1]) if found else list(DEFAULT_SEARCH_PREFIXES)
+
+
+def replacement_candidates(names: list[str], found: str,
+                           prefixes: list[str]) -> list[str]:
+    """The paths under ``tl/<language>/`` Ren'Py's loader tries, in
+    order, for a file found at ``found`` under game/ by each of `names`
+    (renpy/loader.py ``load`` over ``get_prefixes(directory="images")``:
+    ``tl/<language>/<prefix><name>`` then ``<prefix><name>`` for each
+    search prefix and then the images directory, up to the prefix the
+    file is found at); each name's in turn, without repeats. A name that
+    does not lead to ``found``, or none, gives ``found`` itself."""
+    target = replacement_key(found)
+    out: list[str] = []
+    for name in names:
+        tried: list[str] = []
+        for prefix in [*prefixes, IMAGES_DIRECTORY]:
+            path = prefix + name
+            tried.append(path)
+            if replacement_key(path) == target:
+                out += [p for p in tried if p not in out]
+                break
+    return out or [found]
 
 
 def _source_path(ref: dict[str, Any] | None) -> str | None:
@@ -82,22 +141,49 @@ def _picture_records(records: list[ItemRecord]):
             yield media
 
 
-def _bases(records: list[ItemRecord], used: set[str]
-           ) -> dict[int, dict[str, _Base]]:
+def _bases(records: list[ItemRecord], used: set[str],
+           lookups: dict[int, Lookups]) -> dict[int, dict[str, _Base]]:
     """Per project number, the source files of the pictures the manifest
-    shows (`used`), by replacement_key of their path under game/."""
+    shows (`used`), by replacement_key of their path under game/, each
+    with the replacement paths tried for it (`lookups`)."""
     found: dict[int, dict[str, _Base]] = {}
+    # Per project, the names by replacement_key of the file's path (two
+    # spellings of one path are one file to the loader).
+    names: dict[int, dict[str, list[str]]] = {}
+    for n, how in lookups.items():
+        table = names.setdefault(n, {})
+        for path, written in how.names.items():
+            have = table.setdefault(replacement_key(path), [])
+            have += [w for w in written if w not in have]
     for media in _picture_records(records):
         shipped = media.asset_meta.get("file")
         path = _source_path(media.source_ref)
         if shipped not in used or path is None:
             continue
         project = (media.source_ref or {}).get("project", 1)
-        base = found.setdefault(project, {}).setdefault(
-            replacement_key(path), _Base(media.asset_abs))
-        if shipped not in base.shipped:
-            base.shipped.append(shipped)
+        key = replacement_key(path)
+        own = found.setdefault(project, {})
+        if key not in own:
+            how = lookups.get(project, Lookups())
+            own[key] = _Base(media.asset_abs, [
+                replacement_key(c) for c in replacement_candidates(
+                    names.get(project, {}).get(key, []), path,
+                    how.prefixes)])
+        if shipped not in own[key].shipped:
+            own[key].shipped.append(shipped)
     return found
+
+
+def _chosen(bases: dict[str, _Base], replacements: dict[str, Any]
+            ) -> dict[str, list[_Base]]:
+    """Replacement key -> the bases whose first candidate present among
+    `replacements` it is (the one Ren'Py's loader opens for them)."""
+    chosen: dict[str, list[_Base]] = {}
+    for _key, base in sorted(bases.items()):
+        hit = next((c for c in base.candidates if c in replacements), None)
+        if hit is not None:
+            chosen.setdefault(hit, []).append(base)
+    return chosen
 
 
 def _kind(key: str) -> str:
@@ -130,18 +216,21 @@ def ship_language_pictures(manifest: dict[str, Any],
                            decoders: list[Decoder],
                            media: dict[str, dict[str, Any]], cache: Any,
                            several: bool,
+                           lookups: dict[int, Lookups] | None = None,
                            ) -> tuple[dict[str, dict[str, str]],
                                       dict[str, dict[str, Any]]]:
     """Ship the replacement pictures of each language in `tags` (the
     language files written) and count every replacement file in
     `stats`. `projects` pairs each project's number (1 for a single
-    project) with its translations; `records` are the walked item
-    records, `manifest` the built manifest, `media` the ledger's
+    project) with its translations, `lookups` each project's number
+    with how its pictures were looked up (none kept: each picture's
+    replacement is the one at its own path); `records` are the walked
+    item records, `manifest` the built manifest, `media` the ledger's
     ``media`` so far. Returns (tag -> its ``files`` table, base shipped
     path -> replacement, in path order; the ``media`` with the
     replacements' entries)."""
     used = folder_model.picture_paths(manifest)
-    bases = _bases(records, used)
+    bases = _bases(records, used, lookups or {})
     wanted = set(tags)
     to_ship: list[tuple[ItemRecord, str, list[str]]] = []
     # (tag, base shipped path) already given a replacement -> its sha256:
@@ -154,6 +243,7 @@ def ship_language_pictures(manifest: dict[str, Any],
             s = stats.get(tag)
             if s is None:
                 continue
+            chosen = _chosen(own, project.replacements[tag])
             for key, f in sorted(project.replacements[tag].items()):
                 where = f"ep{n}:{f.rel}" if several else f.rel
                 if tag not in wanted:
@@ -161,8 +251,7 @@ def ship_language_pictures(manifest: dict[str, Any],
                     # string).
                     s.not_shipped.setdefault("unwritten", []).append(where)
                     continue
-                base = own.get(key)
-                if base is None:
+                if key not in chosen:
                     s.not_shipped.setdefault(_kind(key), []).append(where)
                     continue
                 path = _replacement_file(f)
@@ -170,12 +259,15 @@ def ship_language_pictures(manifest: dict[str, Any],
                     s.not_shipped.setdefault("unreadable", []).append(where)
                     continue
                 sha = _sha(path)
-                if sha == _sha(base.asset_abs):
+                differ = [b for b in chosen[key] if sha != _sha(b.asset_abs)]
+                if not differ:
                     s.pictures_same += 1
                     continue
-                free = [b for b in base.shipped if (tag, b) not in claimed]
+                shipped = list(dict.fromkeys(
+                    p for b in differ for p in b.shipped))
+                free = [b for b in shipped if (tag, b) not in claimed]
                 if not free:
-                    if all(claimed[tag, b] == sha for b in base.shipped):
+                    if all(claimed[tag, b] == sha for b in shipped):
                         s.pictures_shipped += 1
                     else:
                         s.not_shipped.setdefault("shadowed", []).append(
