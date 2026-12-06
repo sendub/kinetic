@@ -19,7 +19,10 @@ import { DEFAULT_SETTINGS } from "./types";
 // seeded generated manifests (decisions, nested decisions, every route
 // result, continuing routes and pure choices, gaps, joins that land far
 // on, shared spans read by routes of their decision and of nested ones,
-// two or more levels in too, whose ends offer those decisions again),
+// two or more levels in too, whose ends offer those decisions again;
+// spans holding decisions of their own, whose routes name later spans of
+// the decisions enclosing them, and spans whose own `then` goes on into
+// another),
 // the items the validator warns on are exactly the items the machine's
 // play-all walk from the opening never shows. One Python process takes the
 // whole batch; the CLI's wiring of the warning is tools/
@@ -56,6 +59,17 @@ interface Coverage {
   nestedThens: number;
   /** Nested `then`s naming a span two or more decisions out (item 9i2). */
   deepThens: number;
+  /** Decisions a shared span holds (Phase 61 item 12). */
+  held: number;
+  /** `then`s of routes inside a span naming a later span of its holder. */
+  heldThens: number;
+  /** Spans whose own `then` names a later span (Phase 61 item 12). */
+  spanThens: number;
+}
+
+/** A decision's spans: `shared`'s, then `sharedHolding`'s. */
+function spansOf(branch: Branch): SharedSpan[] {
+  return [...(branch.shared ?? []), ...(branch.sharedHolding ?? [])];
 }
 
 function generate(rand: () => number, coverage: Coverage): Manifest {
@@ -67,6 +81,12 @@ function generate(rand: () => number, coverage: Coverage): Manifest {
    */
   const made: { route: Route; continuing: boolean; depth: number }[] = [];
   const fixups: (() => void)[] = [];
+  /** The decisions whose span is being laid out, outermost first. */
+  const holding: Branch[] = [];
+  /** Routes made inside spans, with the decisions holding them. */
+  const inSpans: { route: Route; continuing: boolean; holders: Branch[] }[] =
+    [];
+  const at = (id: string) => Number(id.slice(1));
   const int = (low: number, high: number) =>
     low + Math.floor(rand() * (high - low + 1));
   const item = () => {
@@ -110,6 +130,12 @@ function generate(rand: () => number, coverage: Coverage): Manifest {
     const nested = made.slice(nestedFrom);
     routes.forEach((route, r) => {
       made.push({ route, continuing: r === continuing, depth });
+      if (holding.length > 0)
+        inSpans.push({
+          route,
+          continuing: r === continuing,
+          holders: [...holding],
+        });
     });
     const branch: Branch = {
       id: `d${branches.length}`,
@@ -122,30 +148,44 @@ function generate(rand: () => number, coverage: Coverage): Manifest {
     // routes and now and then by a route of a decision nested in them.
     if (rand() < 0.35) {
       const shared: SharedSpan[] = [];
+      const holdingSpans: SharedSpan[] = [];
       for (let k = int(1, 2); k > 0; k -= 1) {
         gap(0.15);
         const first = item();
-        for (let n = int(0, 1); n > 0; n -= 1) item();
+        let holds = false;
+        if (depth < 2 && rand() < 0.5) {
+          // A span holding decisions of its own (since 1.16.0).
+          const before = branches.length;
+          holding.push(branch);
+          sequence(depth + 1);
+          holding.pop();
+          coverage.held += branches.length - before;
+          holds = branches.length > before;
+        } else for (let n = int(0, 1); n > 0; n -= 1) item();
         const result = choices[int(0, choices.length - 1)];
-        shared.push({
-          id: `s${branch.id}-${shared.length}`,
+        // One that holds a decision goes in `sharedHolding`; now and then
+        // one that holds none does too.
+        (holds || rand() < 0.2 ? holdingSpans : shared).push({
+          id: `s${branch.id}-${shared.length + holdingSpans.length}`,
           start: ids[first],
           end: ids[ids.length - 1],
           ...(result === undefined ? {} : { result }),
         });
         coverage.spans += 1;
       }
-      branch.shared = shared;
+      if (shared.length > 0) branch.shared = shared;
+      if (holdingSpans.length > 0) branch.sharedHolding = holdingSpans;
+      const spans = spansOf(branch);
       routes.forEach((route, r) => {
         if (rand() >= 0.5) return;
-        const span = shared[int(0, shared.length - 1)];
+        const span = spans[int(0, spans.length - 1)];
         // The continuing route reads only a "continue" span of its own.
         if (r === continuing && span.result !== "continue") return;
         route.then = span.id;
       });
       for (const { route, continuing: joins, depth: inner } of nested) {
         if (joins || route.then !== undefined || rand() >= 0.3) continue;
-        route.then = shared[int(0, shared.length - 1)].id;
+        route.then = spans[int(0, spans.length - 1)].id;
         coverage.nestedThens += 1;
         if (inner >= depth + 2) coverage.deepThens += 1;
       }
@@ -180,6 +220,33 @@ function generate(rand: () => number, coverage: Coverage): Manifest {
   sequence(0);
   item(); // so every `continueAt` has an item to name
   for (const fixup of fixups) fixup();
+  // Routes inside a span naming a span of a decision holding it, and spans
+  // naming another of their decision's, always one laid out later, so no
+  // `then` leads back into a span holding it.
+  for (const { route, continuing, holders } of inSpans) {
+    if (continuing || route.then !== undefined || rand() >= 0.7) continue;
+    const holder = holders[int(0, holders.length - 1)];
+    const later = spansOf(holder).filter(
+      (span) => at(span.start) > at(route.end),
+    );
+    if (later.length === 0) continue;
+    route.then = later[int(0, later.length - 1)].id;
+    coverage.heldThens += 1;
+  }
+  for (const branch of branches) {
+    const named = branch.routes.find(
+      (route) => route.id === branch.continuingRoute,
+    )?.then;
+    for (const span of spansOf(branch)) {
+      if (span.id === named || rand() >= 0.3) continue;
+      const later = spansOf(branch).filter(
+        (other) => at(other.start) > at(span.end),
+      );
+      if (later.length === 0) continue;
+      span.then = later[int(0, later.length - 1)].id;
+      coverage.spanThens += 1;
+    }
+  }
   const items: Item[] = ids.map((id) => ({
     id,
     type: "image",
@@ -223,7 +290,8 @@ out = []
 for manifest in json.load(sys.stdin):
     lines = v.reach_warnings(manifest)
     out.append({
-        "problems": v.id_problems(manifest) + v.branches_problems(manifest),
+        "problems": v.id_problems(manifest) + v.branches_problems(manifest)
+                    + v.shared_problems(manifest),
         "warned": [int(re.match(r"warning: manifest\\.json: items\\[(\\d+)\\]",
                                 line)[1]) for line in lines],
     })
@@ -268,6 +336,9 @@ describe("the validator's unreachable items match the machine", () => {
       spans: 0,
       nestedThens: 0,
       deepThens: 0,
+      held: 0,
+      heldThens: 0,
+      spanThens: 0,
     };
     const manifests = Array.from({ length: MANIFESTS }, () =>
       generate(rand, coverage),
@@ -294,6 +365,15 @@ describe("the validator's unreachable items match the machine", () => {
     expect(coverage.nestedThens).toBeGreaterThan(MANIFESTS / 20);
     expect(coverage.deepThens, JSON.stringify(coverage)).toBeGreaterThan(
       MANIFESTS / 100,
+    );
+    expect(coverage.held, JSON.stringify(coverage)).toBeGreaterThan(
+      MANIFESTS / 4,
+    );
+    expect(coverage.heldThens, JSON.stringify(coverage)).toBeGreaterThan(
+      MANIFESTS / 20,
+    );
+    expect(coverage.spanThens, JSON.stringify(coverage)).toBeGreaterThan(
+      MANIFESTS / 20,
     );
   });
 });

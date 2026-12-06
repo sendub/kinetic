@@ -4009,3 +4009,195 @@ describe("fitChapterLabel: a label cut to its heading's box", () => {
     expect(cut.endsWith("…")).toBe(true);
   });
 });
+
+describe("spans holding decisions (docs/plan.md Phase 61 item 12)", () => {
+  // intro d | a0 | b0 | c0 | s0 n x0 y0 s1 | k0 | join end
+  //  0    1 | 2  | 3  | 4  | 5  6 7  8  9  | 10 | 11   12
+  // `fork` off d: a and b going on to `scene`, c (continuing, joining at
+  // join); `scene` (s0..s1) goes on into `coda` (k0, "continue"). `inside`
+  // off n, inside `scene`: x going on to `coda`, y (continuing, joining at
+  // s1).
+  const ITEMS = [
+    "intro",
+    "d",
+    "a0",
+    "b0",
+    "c0",
+    "s0",
+    "n",
+    "x0",
+    "y0",
+    "s1",
+    "k0",
+    "join",
+    "end",
+  ].map(image);
+  const branchesOf = (sceneFirst = true): Branch[] => {
+    const scene = { id: "scene", start: "s0", end: "s1", then: "coda" };
+    const coda = {
+      id: "coda",
+      start: "k0",
+      end: "k0",
+      result: "continue" as const,
+    };
+    return [
+      {
+        id: "fork",
+        after: "d",
+        prompt: "Which door?",
+        routes: [
+          { id: "a", label: "Left", start: "a0", end: "a0", then: "scene" },
+          { id: "b", label: "Right", start: "b0", end: "b0", then: "scene" },
+          { id: "c", label: "Stay", start: "c0", end: "c0" },
+        ],
+        continuingRoute: "c",
+        continueAt: "join",
+        // `scene` holds `inside`: so in `sharedHolding` (since 1.16.0),
+        // with `coda` there too when it comes first.
+        sharedHolding: sceneFirst ? [scene, coda] : [coda, scene],
+      },
+      {
+        id: "inside",
+        after: "n",
+        prompt: "Wait or leave?",
+        routes: [
+          { id: "x", label: "Leave", start: "x0", end: "x0", then: "coda" },
+          { id: "y", label: "Wait", start: "y0", end: "y0" },
+        ],
+        continuingRoute: "y",
+        continueAt: "s1",
+      },
+    ];
+  };
+  const FORK = 0;
+  const INSIDE = 1;
+  const holdingMachine = () =>
+    createMachine({
+      items: ITEMS,
+      branches: branchesOf(),
+      settings: { ...DEFAULT_SETTINGS, playAllRoutes: false },
+    });
+
+  it("draws a decision a span holds inside the span's box, as one inside a route", () => {
+    const model = buildMapModel(ITEMS, branchesOf());
+    const [scene, coda] = model.spans;
+    expect([scene.id, coda.id]).toEqual(["scene", "coda"]);
+    const inside = model.decisionAt[INSIDE];
+    if (inside === undefined) throw new Error("not drawn");
+    // On the span's line, right of its box: its first stretch (s0..n),
+    // the decision, its routes below, and the span's line on after its
+    // join (s1).
+    expect(inside.y).toBe(scene.y);
+    expect(inside.x).toBeGreaterThan(scene.x);
+    expect(runAt(model.runs, 5)?.y).toBe(scene.y);
+    expect(runAt(model.runs, 9)?.y).toBe(scene.y);
+    const y = model.routes[routeKey(model, INSIDE, 1)];
+    expect(y.y).toBeGreaterThan(scene.y);
+    expect(scene.endX).toBe(runAt(model.runs, 9)?.x1);
+    // The next span goes below everything the first one holds.
+    expect(coda.y).toBeGreaterThan(y.y);
+  });
+
+  it("feeds a span from a span's then and from a route inside a span, its box right of both", () => {
+    const model = buildMapModel(ITEMS, branchesOf());
+    const [scene, coda] = model.spans;
+    expect(scene.outcome).toBe("shared");
+    expect(scene.feeds).toBe(1);
+    expect(coda.feeds).toBe(-1);
+    const a = routeKey(model, FORK, 0);
+    const b = routeKey(model, FORK, 1);
+    const x = routeKey(model, INSIDE, 0);
+    expect(scene.leads).toEqual([a, b]);
+    // coda is reached by x directly and by a and b through scene.
+    expect([...coda.leads].sort((p, q) => p - q)).toEqual(
+      [a, b, x].sort((p, q) => p - q),
+    );
+    expect(model.routes[x].span).toBe(1);
+    expect(coda.x).toBeGreaterThan(scene.endX);
+    expect(coda.x).toBeGreaterThan(model.routes[x].endX);
+    // A feed line leaves scene's end and one leaves x's, each turning down
+    // to coda's row.
+    const feeds = model.links.filter((l) => l.kind === "feed");
+    for (const from of [scene, model.routes[x]])
+      expect(feeds).toContainEqual(
+        expect.objectContaining({ x0: from.endX, y0: from.y, y1: coda.y }),
+      );
+    // scene draws no line of its own to the join or an end mark.
+    expect(
+      model.links.some((l) => l.kind !== "feed" && l.x0 === scene.endX),
+    ).toBe(false);
+    expect(model.ends.some((e) => e.y === scene.y)).toBe(false);
+  });
+
+  it("lays a span fed from inside another out below it, whatever their order in shared", () => {
+    const model = buildMapModel(ITEMS, branchesOf(false));
+    const coda = model.spans.find((s) => s.id === "coda");
+    const scene = model.spans.find((s) => s.id === "scene");
+    if (coda === undefined || scene === undefined) throw new Error("unset");
+    expect(coda.span).toBe(0);
+    expect(scene.span).toBe(1);
+    expect(coda.y).toBeGreaterThan(scene.y);
+    expect(model.decisionAt[FORK]?.spans).toEqual([
+      model.spans.indexOf(coda),
+      model.spans.indexOf(scene),
+    ]);
+  });
+
+  it("marks the spans played through a route that led in, and the held decision's routes as its own", () => {
+    const model = buildMapModel(ITEMS, branchesOf());
+    const m = holdingMachine();
+    const marks = () => markMap(model, readerOf(m));
+    m.advance();
+    m.advance(); // fork's choice
+    m.choose(0); // a0
+    m.advance(); // s0: into scene
+    m.advance(); // n
+    m.advance(); // inside's choice
+    expect(m.getState().choice?.decisionId).toBe("inside");
+    m.choose(1); // y0
+    m.advance(); // s1
+    m.advance(); // k0: coda, by scene's then
+    expect(m.getState().cursor).toBe(10);
+    expect(marks().spans).toEqual(["played", "played"]);
+    expect(marks().routes[routeKey(model, INSIDE, 1)]).toBe("played");
+    expect(marks().routes[routeKey(model, INSIDE, 0)]).toBe("unseen");
+    m.advance(); // coda continues: join
+    expect(m.getState().cursor).toBe(11);
+  });
+
+  it("a click on a held decision's route picks it there, the span's lead route open around it", () => {
+    const model = buildMapModel(ITEMS, branchesOf());
+    const m = holdingMachine();
+    m.advance();
+    m.advance();
+    m.choose(1); // b0
+    m.advance(); // s0
+    m.advance(); // n: inside reached
+    const marks = markMap(model, readerOf(m));
+    const key = routeKey(model, INSIDE, 0);
+    const jump = jumpFor(model, marks, { kind: "route", key });
+    if (jump === null) throw new Error("inert");
+    runJump(jump, opsFor(m, model));
+    expect(m.getState().cursor).toBe(7);
+    expect(m.exportContext().stack).toEqual([
+      { decision: FORK, route: 1 },
+      { decision: INSIDE, route: 0 },
+    ]);
+  });
+
+  it("keeps the span boxes and the decision inside whole at any band width", () => {
+    const strip = layOutStrip(ITEMS, branchesOf());
+    for (let width = 200; width <= 1400; width += 37) {
+      const model = cutBands(strip, width);
+      for (const span of model.spans) {
+        const band = model.bands.find(
+          (b) => span.y >= b.y0 && span.y <= b.y1 && span.x >= b.x0,
+        );
+        expect(band).toBeDefined();
+        expect(span.x + MAP_GEOMETRY.routeW).toBeLessThanOrEqual(band?.x1 ?? 0);
+      }
+      const inside = model.decisionAt[INSIDE];
+      expect(inside).toBeDefined();
+    }
+  });
+});

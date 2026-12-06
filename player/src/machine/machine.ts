@@ -95,18 +95,30 @@
 // Shared spans (docs/content-format.md, "Branches"; docs/plan.md Phase 60
 // item 9f): a route with `then` goes on at its end into a span of its own
 // decision or of one enclosing it, laid out once after the routes. The
-// route's frame stays open through the span (`inSpan`: the cursor in the
-// span its route's `then` names), so the route pill, `u`, the played mark
-// and a save are the route's, and a reload keeps it; the frames of the
-// span's decision and of every decision inside it close on the way in. At
-// the span's end the route completes and the span's `result` acts at the
-// span's decision as a route's would (`endSpan`). The wheel walks a span
-// after the last-picked route reaching it (`spanLead`). Under Play all
-// routes a span another route of this pass has reached already is skipped
-// through by a burst of its own (`spanSkip`, `MachineState.readAgain`),
-// and the end of a span a nested route led into first offers again the
-// innermost decision between them with a route unplayed this pass, the
-// routes holding it reopened (`spanReturn`, item 9i2).
+// route's frame stays open through the span (`currentSpan`: the span of
+// its route's `then` chain holding the cursor), so the route pill, `u`,
+// the played mark and a save are the route's, and a reload keeps it; the
+// frames of the span's decision and of every decision inside it close on
+// the way in (`closeInside`). At the span's end the route completes and
+// the span's `result` acts at the span's decision as a route's would
+// (`endSpan`), or, for a span with its own `then` (1.16.0), the reading
+// goes on into the span that names, the lead route's frame still open.
+// The wheel walks a span after the last-picked route reaching it
+// (`spanLead`). Under Play all routes a span another route of this pass
+// has reached already is skipped through by a burst of its own
+// (`spanSkip`, `MachineState.readAgain`), and the end of a span a nested
+// route led into first offers again the innermost decision between them
+// with a route unplayed this pass, the routes holding it reopened
+// (`spanReturn`, item 9i2).
+//
+// A span may hold decisions (docs/plan.md Phase 61 item 12): one inside a
+// span fires as a nested decision does, its frames pushed over the lead
+// route's, and is one decision whichever route led in (`holderAt`: the
+// narrowest route or span holding an item, for `framesAround` and the
+// walks). A route inside a span may name in `then` a span of any decision
+// enclosing it, through spans as through routes. A play-all skip through
+// a span read already this pass passes each decision inside it as
+// play-all passes one every route of which has played this pass.
 //
 // Skip mode (tab) paces by pictures (docs/plan.md Phase 18): a `text` item
 // takes ZERO time — the renderer hides the caption while skipping — so one
@@ -170,6 +182,7 @@ import type {
   RouteSet,
   Scheduler,
   SegmentView,
+  SharedSpan,
   TargetSound,
   TransitionKind,
   VideoItem,
@@ -941,6 +954,12 @@ export interface ResolvedSpan {
   startIndex: number;
   endIndex: number;
   result: RouteResult;
+  /**
+   * The shared span its own `then` names (since 1.16.0): read after its
+   * end in place of acting on its `result`. Absent without a `then` that
+   * resolves (`resolveThens`).
+   */
+  then?: SpanRef;
 }
 
 /**
@@ -963,16 +982,26 @@ export interface ResolvedDecision {
   afterIndex: number;
   routes: ResolvedRoute[];
   /**
-   * Its `shared` spans that resolve (docs/content-format.md, "Branches"):
-   * both ends name items, in order, and a `"continue"` one has a join.
+   * Its `shared` spans that resolve, then its `sharedHolding` ones
+   * (docs/content-format.md, "Branches"): both ends name items, in
+   * order, and a `"continue"` one has a join.
    */
   shared: ResolvedSpan[];
   /** Index into `routes` of the continuing route; -1 without one. */
   continuingRoute: number;
   /** Item index the continuing route proceeds to; -1 without one. */
   continueAt: number;
-  /** Decision whose route span contains this one; -1 at the top level. */
+  /**
+   * The decision enclosing this one: the one whose narrowest route span or
+   * shared span holds its `after` item; -1 at the top level.
+   */
   parent: number;
+  /**
+   * The place in the parent's `shared` of the span holding this decision
+   * (since 1.16.0, docs/content-format.md "Branches"), -1 when a route of
+   * it does (or at the top level).
+   */
+  holderSpan: number;
   /**
    * The decision this one follows (`follows`, docs/content-format.md,
    * "Branches"), -1 for none: a table the validator would reject leaves
@@ -1009,6 +1038,12 @@ interface Frame {
   decision: number;
   route: number;
 }
+
+/**
+ * What an item is read inside (`holderAt`): a route, by its frame, or a
+ * shared span.
+ */
+type Holder = { readonly frame: Frame } | { readonly ref: SpanRef };
 
 /**
  * A decision's menu-region end: the max `end` over all of its routes and
@@ -1112,38 +1147,95 @@ export function resolveDecisions(
       continuingRoute,
       continueAt,
       parent: -1,
+      holderSpan: -1,
       follows: -1,
       takes: [],
     });
     sources.push(branch);
   }
-  // Nesting: a decision belongs to the decision whose route span contains its
-  // `after` item. Spans nest or are disjoint, so the tightest containing span
-  // is its parent, and a top-level decision is contained by none.
-  for (const child of resolved) {
-    let tightest = Infinity;
-    for (const outer of resolved) {
-      if (outer.index === child.index) continue;
-      for (const route of outer.routes) {
-        const inside =
-          child.afterIndex >= route.startIndex &&
-          child.afterIndex <= route.endIndex;
-        const width = route.endIndex - route.startIndex;
-        if (inside && width < tightest) {
-          tightest = width;
-          child.parent = outer.index;
-        }
-      }
-    }
-  }
-  resolveFollows(resolved, sources);
-  resolveThens(resolved, sources);
-  return resolved;
+  const kept = keepInsideSpans(resolved, sources);
+  resolveFollows(kept.decisions, kept.sources);
+  resolveThens(kept.decisions, kept.sources);
+  return kept.decisions;
 }
 
 /**
- * A decision's `shared` spans that resolve (docs/content-format.md,
- * "Branches"): an id, both ends naming items in order, a known `result`,
+ * The narrowest route span (or, with `spans`, route or shared span) of a
+ * decision other than `child` holding `child`'s `after` item: that
+ * decision and the span's place in its `shared` (-1 for a route); the
+ * earliest decision on a tie. Spans nest or are disjoint, so the tightest
+ * is the enclosing one, and a top-level decision has none ({-1, -1}).
+ */
+function holderOf(
+  decisions: readonly ResolvedDecision[],
+  child: ResolvedDecision,
+  spans: boolean,
+): { decision: number; span: number } {
+  let tightest = Infinity;
+  let found = { decision: -1, span: -1 };
+  const at = child.afterIndex;
+  for (const outer of decisions) {
+    if (outer.index === child.index) continue;
+    const parts: { startIndex: number; endIndex: number }[] = spans
+      ? [...outer.routes, ...outer.shared]
+      : outer.routes;
+    parts.forEach((part, place) => {
+      const width = part.endIndex - part.startIndex;
+      if (at < part.startIndex || at > part.endIndex || width >= tightest)
+        return;
+      tightest = width;
+      found = {
+        decision: outer.index,
+        span: place < outer.routes.length ? -1 : place - outer.routes.length,
+      };
+    });
+  }
+  return found;
+}
+
+/**
+ * Nests the decisions (`parent`, `holderSpan`), dropping each one a shared
+ * span holds that does not lie inside it, a route or span of it outside
+ * the span (docs/content-format.md, "Branches"; folder_model.py
+ * `_keep_inside_spans`): where such a decision's routes belong is not
+ * known, so they play as plain items. Dropping one can change another's
+ * holder, so the nesting is worked out again until every decision a span
+ * holds lies inside it. Returns the kept decisions, re-indexed, with
+ * their `branches` entries.
+ */
+function keepInsideSpans(
+  decisions: ResolvedDecision[],
+  sources: Branch[],
+): { decisions: ResolvedDecision[]; sources: Branch[] } {
+  let table = decisions;
+  let entries = sources;
+  for (;;) {
+    const holders = table.map((child) => holderOf(table, child, true));
+    table.forEach((child, at) => {
+      child.parent = holders[at].decision;
+      child.holderSpan = holders[at].span;
+    });
+    const inside = table.map((child) => {
+      if (child.holderSpan < 0) return true;
+      const span = table[child.parent].shared[child.holderSpan];
+      return [...child.routes, ...child.shared].every(
+        (part) =>
+          part.startIndex >= span.startIndex && part.endIndex <= span.endIndex,
+      );
+    });
+    if (inside.every(Boolean)) return { decisions: table, sources: entries };
+    entries = entries.filter((_, at) => inside[at]);
+    table = table.filter((_, at) => inside[at]);
+    table.forEach((decision, at) => {
+      decision.index = at;
+    });
+  }
+}
+
+/**
+ * A decision's `shared` and `sharedHolding` spans that resolve, in that
+ * order (docs/content-format.md, "Branches"; `spanEntries`): an id, both
+ * ends naming items in order, a known `result`,
  * and a join for a `"continue"` one. Any other is left out, so a route
  * naming it acts on its own `result`, as a player older than 1.15.0 does
  * (folder_model.py `_shared_spans`).
@@ -1154,7 +1246,7 @@ function resolveShared(
   continueAt: number,
 ): ResolvedSpan[] {
   const spans: ResolvedSpan[] = [];
-  for (const span of Array.isArray(branch.shared) ? branch.shared : []) {
+  for (const span of spanEntries(branch)) {
     if (typeof span?.id !== "string") continue;
     const startIndex = byId.get(span.start);
     const endIndex = byId.get(span.end);
@@ -1170,37 +1262,140 @@ function resolveShared(
 }
 
 /**
- * Sets each route's `then` (docs/content-format.md, "Branches"): the span
- * of that id of its own decision or, failing that, of the nearest
- * enclosing decision that has one (up the `parent` chain). The continuing
- * route's names only a `"continue"` span of its own decision, so that it
- * still joins at `continueAt`. Any other `then` reads as absent
- * (folder_model.py `_resolve_thens`).
+ * A decision's span entries as written: its `shared` spans, then its
+ * `sharedHolding` ones (since 1.16.0), the order `ResolvedDecision.shared`
+ * keeps.
+ */
+function spanEntries(branch: Branch): readonly SharedSpan[] {
+  return [
+    ...(Array.isArray(branch.shared) ? branch.shared : []),
+    ...(Array.isArray(branch.sharedHolding) ? branch.sharedHolding : []),
+  ];
+}
+
+/**
+ * Sets each route's and shared span's `then` (docs/content-format.md,
+ * "Branches"; folder_model.py `_resolve_thens`): the span of that id of
+ * its own decision or, failing that, of the nearest enclosing decision
+ * that has one (up the `parent` chain, through routes and spans). The
+ * continuing route's names a span of its own decision whose span `then`s,
+ * each naming a span of its own decision, lead to a `"continue"` one, so
+ * that it still joins at `continueAt`. A span's never names itself, and
+ * no `then` names a span that leads back, through `then`s inside or of
+ * the spans it reaches, into a span holding the route or span naming it
+ * (a reading would go round for ever). Any other `then` reads as absent,
+ * as a player older than 1.15.0 reads every route's and one older than
+ * 1.16.0 every span's.
  */
 function resolveThens(
   resolved: ResolvedDecision[],
   sources: readonly Branch[],
 ): void {
+  const find = (decision: ResolvedDecision, name: unknown): SpanRef | null => {
+    if (typeof name !== "string") return null;
+    let holder = decision;
+    for (let depth = 0; depth <= resolved.length; depth += 1) {
+      const at = holder.shared.findIndex((span) => span.id === name);
+      if (at >= 0) return { decision: holder.index, span: at };
+      if (holder.parent < 0) return null;
+      holder = resolved[holder.parent];
+    }
+    return null;
+  };
+  type Site = {
+    decision: ResolvedDecision;
+    span: boolean;
+    at: number;
+    target: SpanRef;
+  };
+  const sites: Site[] = [];
+  // Spans' `then`s first, so the continuing route's chain is known when
+  // its own `then` is checked.
   resolved.forEach((decision, position) => {
-    sources[position].routes.forEach((route, routeIdx) => {
-      const name = route.then;
-      if (typeof name !== "string") return;
-      let holder = decision;
-      let at = -1;
-      for (let depth = 0; depth <= resolved.length; depth += 1) {
-        at = holder.shared.findIndex((span) => span.id === name);
-        if (at >= 0 || holder.parent < 0) break;
-        holder = resolved[holder.parent];
-      }
-      if (at < 0) return;
+    const entries = spanEntries(sources[position]);
+    decision.shared.forEach((span, at) => {
+      const entry = entries.find((raw) => raw?.id === span.id);
+      const target = find(decision, entry?.then);
       if (
-        routeIdx === decision.continuingRoute &&
-        (holder !== decision || holder.shared[at].result !== "continue")
+        target !== null &&
+        !(target.decision === decision.index && target.span === at)
       )
-        return;
-      decision.routes[routeIdx].then = { decision: holder.index, span: at };
+        sites.push({ decision, span: true, at, target });
     });
   });
+  resolved.forEach((decision, position) => {
+    sources[position].routes.forEach((route, routeIdx) => {
+      const target = find(decision, route.then);
+      if (target === null) return;
+      if (
+        routeIdx === decision.continuingRoute &&
+        !continuesAt(resolved, decision, target)
+      )
+        return;
+      sites.push({ decision, span: false, at: routeIdx, target });
+    });
+  });
+  const key = (ref: SpanRef) => `${ref.decision}:${ref.span}`;
+  const edges = new Map<string, SpanRef[]>();
+  const reaches = (start: SpanRef, goals: ReadonlySet<string>): boolean => {
+    const todo = [start];
+    const met = new Set([key(start)]);
+    while (todo.length > 0) {
+      const here = todo.pop() as SpanRef;
+      if (goals.has(key(here))) return true;
+      for (const next of edges.get(key(here)) ?? []) {
+        if (met.has(key(next))) continue;
+        met.add(key(next));
+        todo.push(next);
+      }
+    }
+    return false;
+  };
+  for (const site of sites) {
+    const part = site.span
+      ? site.decision.shared[site.at]
+      : site.decision.routes[site.at];
+    const holders: SpanRef[] = [];
+    for (const decision of resolved) {
+      decision.shared.forEach((span, at) => {
+        if (site.span && decision === site.decision && at === site.at) return;
+        if (
+          span.startIndex <= part.startIndex &&
+          part.endIndex <= span.endIndex
+        )
+          holders.push({ decision: decision.index, span: at });
+      });
+    }
+    if (site.span)
+      holders.push({ decision: site.decision.index, span: site.at });
+    if (reaches(site.target, new Set(holders.map(key)))) continue;
+    for (const holder of holders) {
+      const list = edges.get(key(holder)) ?? [];
+      list.push(site.target);
+      edges.set(key(holder), list);
+    }
+    if (site.span) site.decision.shared[site.at].then = site.target;
+    else site.decision.routes[site.at].then = site.target;
+  }
+}
+
+/**
+ * Whether the span chain from `ref` (each span's `then`) stays in
+ * `decision`'s own spans and ends in a `"continue"` one.
+ */
+function continuesAt(
+  resolved: readonly ResolvedDecision[],
+  decision: ResolvedDecision,
+  ref: SpanRef,
+): boolean {
+  let at: SpanRef | undefined = ref;
+  for (let depth = 0; depth <= decision.shared.length; depth += 1) {
+    if (at === undefined || at.decision !== decision.index) return false;
+    const span: ResolvedSpan = resolved[at.decision].shared[at.span];
+    if (span.then === undefined) return span.result === "continue";
+    at = span.then;
+  }
+  return false;
 }
 
 /**
@@ -1228,10 +1423,12 @@ function resolveFollows(
     if (followedIndex === undefined) return;
     const followed = resolved[followedIndex];
     if (followed.afterIndex >= decision.afterIndex) return; // itself too
+    // Enclosing counts route spans only here (a decision inside a span of
+    // the followed one may follow it): the route parents.
     for (
-      let parent = decision.parent, depth = 0;
+      let parent = holderOf(resolved, decision, false).decision, depth = 0;
       parent >= 0 && depth < resolved.length;
-      parent = resolved[parent].parent, depth += 1
+      parent = holderOf(resolved, resolved[parent], false).decision, depth += 1
     ) {
       if (parent === followed.index) return; // it encloses this decision
     }
@@ -1402,6 +1599,11 @@ interface Join {
   readonly from: Screen;
   readonly decision: number;
   readonly route: number;
+  /**
+   * Set on a join from a shared span's end (or a pure choice's screen past
+   * its region reached from one): that span, whose way in `route` is.
+   */
+  readonly span?: SpanRef;
 }
 
 /**
@@ -1474,7 +1676,8 @@ export function createMachine(options: MachineOptions): Machine {
       if (ends) endings.add(route.endIndex);
     }
     for (const span of decision.shared) {
-      if (span.result === "ending") endings.add(span.endIndex);
+      if (span.result === "ending" && span.then === undefined)
+        endings.add(span.endIndex);
     }
   }
   /**
@@ -1529,34 +1732,73 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /**
-   * The shared span holding each item, or null (docs/content-format.md,
-   * "Branches"): the spans of one decision are disjoint, and a span lies
-   * outside every route of its decision.
+   * The narrowest shared span holding each item, or null
+   * (docs/content-format.md, "Branches"): the spans of one decision are
+   * disjoint and lie outside every route of it, and since 1.16.0 a span
+   * may hold decisions with spans of their own, inside it.
    */
   const spanAt: (SpanRef | null)[] = new Array<SpanRef | null>(count).fill(
     null,
   );
   /**
-   * The routes whose `then` names each span, by decision and span (the
-   * LEADS of the span): any of them may be the route a reader in the span
-   * picked. And, by decision, the leads of its `"continue"` spans: a
-   * completed one has passed the decision (`decisionPassed`).
+   * The narrowest route span or shared span holding each item, or null on
+   * the main line: what the item is read inside (`framesAround`).
+   */
+  const holderAt: (Holder | null)[] = new Array<Holder | null>(count).fill(
+    null,
+  );
+  {
+    const width = new Array<number>(count).fill(Infinity);
+    const spanWidth = new Array<number>(count).fill(Infinity);
+    for (const decision of decisions) {
+      decision.routes.forEach((route, routeIdx) => {
+        const span = route.endIndex - route.startIndex;
+        for (let i = route.startIndex; i <= route.endIndex; i += 1) {
+          if (span < width[i]) {
+            width[i] = span;
+            holderAt[i] = {
+              frame: { decision: decision.index, route: routeIdx },
+            };
+          }
+        }
+      });
+      decision.shared.forEach((span, at) => {
+        const wide = span.endIndex - span.startIndex;
+        const ref = { decision: decision.index, span: at };
+        for (let i = span.startIndex; i <= span.endIndex; i += 1) {
+          if (wide < spanWidth[i]) {
+            spanWidth[i] = wide;
+            spanAt[i] = ref;
+          }
+          if (wide < width[i]) {
+            width[i] = wide;
+            holderAt[i] = { ref };
+          }
+        }
+      });
+    }
+  }
+  /**
+   * The routes reading each span, by decision and span (the LEADS of the
+   * span): a route whose `then` names it, or names a span whose own `then`
+   * goes on to it, and so on (`chainOf`); any of them may be the route a
+   * reader in the span picked. And, by decision, the leads of its
+   * `"continue"` spans that end a chain: a completed one has passed the
+   * decision (`decisionPassed`).
    */
   const leads: Frame[][][] = decisions.map((decision) =>
     decision.shared.map(() => []),
   );
   const passers: Frame[][] = decisions.map(() => []);
   for (const decision of decisions) {
-    decision.shared.forEach((span, at) => {
-      for (let i = span.startIndex; i <= span.endIndex; i += 1)
-        spanAt[i] = { decision: decision.index, span: at };
-    });
     decision.routes.forEach((route, routeIdx) => {
       if (route.then === undefined) return;
       const frame = { decision: decision.index, route: routeIdx };
-      leads[route.then.decision][route.then.span].push(frame);
-      if (spanOf(route.then).result === "continue")
-        passers[route.then.decision].push(frame);
+      const chain = chainOf(route.then);
+      for (const ref of chain) leads[ref.decision][ref.span].push(frame);
+      const last = chain[chain.length - 1];
+      if (spanOf(last).result === "continue")
+        passers[last.decision].push(frame);
     });
   }
 
@@ -2453,7 +2695,13 @@ export function createMachine(options: MachineOptions): Machine {
   function decisionAt(index: number): number {
     const candidates = byAfter.get(index);
     if (candidates === undefined) return -1;
-    const level = innermost[index]?.decision ?? -1;
+    const holder = holderAt[index] ?? null;
+    const level =
+      holder === null
+        ? -1
+        : "frame" in holder
+          ? holder.frame.decision
+          : holder.ref.decision;
     return candidates.find((at) => decisions[at].parent === level) ?? -1;
   }
 
@@ -2533,7 +2781,8 @@ export function createMachine(options: MachineOptions): Machine {
    */
   function afterSpanEnd(ref: SpanRef): Screen | null {
     const decision = decisions[ref.decision];
-    const { result } = spanOf(ref);
+    const { result, then } = spanOf(ref);
+    if (then !== undefined) return itemScreen(spanOf(then).startIndex);
     if (result === "continue") return passOn(decision, decision.continueAt);
     if (decision.continuingRoute >= 0 && result !== "return") return null;
     return {
@@ -2561,6 +2810,12 @@ export function createMachine(options: MachineOptions): Machine {
    * leaves that route too (nested routes sharing an ending, as `join`).
    */
   function passOn(decision: ResolvedDecision, target: number): Screen | null {
+    // Past the end of a span holding the decision it ends that span too.
+    if (decision.holderSpan >= 0) {
+      const ref = { decision: decision.parent, span: decision.holderSpan };
+      if (target > spanOf(ref).endIndex) return afterSpanEnd(ref);
+      return target >= 0 && target < count ? itemScreen(target) : null;
+    }
     const holder = innermost[decision.afterIndex];
     // A holder is an enclosing decision; a malformed table whose route
     // holds its own `after` would loop, so only a parent counts.
@@ -2591,15 +2846,17 @@ export function createMachine(options: MachineOptions): Machine {
         ? null
         : { kind: "choice", decision: fires, next, via: -1 };
     }
-    const span = spanAt[index];
-    if (span !== null && spanOf(span).endIndex === index)
-      return afterSpanEnd(span);
-    const frame = innermost[index];
-    if (
-      frame !== null &&
-      decisions[frame.decision].routes[frame.route].endIndex === index
-    )
-      return afterRouteEnd(frame.decision, frame.route);
+    // The narrowest route or span holding the item: where its end leads (a
+    // nested end leads on through the ends around it, `passOn`).
+    const holder = holderAt[index] ?? null;
+    if (holder !== null && "ref" in holder) {
+      if (spanOf(holder.ref).endIndex === index)
+        return afterSpanEnd(holder.ref);
+    } else if (holder !== null) {
+      const { frame } = holder;
+      if (decisions[frame.decision].routes[frame.route].endIndex === index)
+        return afterRouteEnd(frame.decision, frame.route);
+    }
     return index + 1 < count ? itemScreen(index + 1) : null;
   }
 
@@ -2641,6 +2898,7 @@ export function createMachine(options: MachineOptions): Machine {
         // reached from the span.
         decision.shared.forEach((span, at) => {
           const end = itemScreen(span.endIndex);
+          const ref = { decision: decision.index, span: at };
           const past: Screen = {
             kind: "choice",
             decision: decision.index,
@@ -2648,9 +2906,9 @@ export function createMachine(options: MachineOptions): Machine {
             via: decision.routes.length + at,
           };
           for (const lead of leads[decision.index][at]) {
-            add(forwardOf(end), { from: end, ...lead });
-            if (decision.continuingRoute < 0)
-              add(forwardOf(past), { from: past, ...lead });
+            add(afterSpanEnd(ref), { from: end, ...lead, span: ref });
+            if (decision.continuingRoute < 0 && span.then === undefined)
+              add(forwardOf(past), { from: past, ...lead, span: ref });
           }
         });
       }
@@ -2704,9 +2962,8 @@ export function createMachine(options: MachineOptions): Machine {
     if (!routeSeen(decisions[join.decision].routes[join.route])) return false;
     const anchor = anchorOf(join.from);
     // From a shared span's end: the join's route is the way into the span.
-    const span = spanAt[anchor];
-    if (span !== null) {
-      const lead = spanLead(span);
+    if (join.span !== undefined) {
+      const lead = spanLead(join.span);
       if (lead?.decision !== join.decision || lead.route !== join.route)
         return false;
     }
@@ -3460,15 +3717,12 @@ export function createMachine(options: MachineOptions): Machine {
         continue;
       }
       // Inside an open route, two decisions are candidates: one the route
-      // contains, and the decision the reader is inside re-asked at its own
-      // `after` item — backing into `after` and pressing forward again
-      // re-fires the overlay (docs/content-format.md, "Branches").
-      const route = decisions[frame.decision].routes[frame.route];
-      const inside =
-        decision.parent === frame.decision &&
-        index >= route.startIndex &&
-        index <= route.endIndex;
-      if (inside || decision.index === frame.decision) return decision.index;
+      // contains (or the span it led into, `holdsDecision`), and the
+      // decision the reader is inside re-asked at its own `after` item —
+      // backing into `after` and pressing forward again re-fires the
+      // overlay (docs/content-format.md, "Branches").
+      if (holdsDecision(frame, decision) || decision.index === frame.decision)
+        return decision.index;
     }
     return -1;
   }
@@ -3629,8 +3883,8 @@ export function createMachine(options: MachineOptions): Machine {
     const frame = stack[stack.length - 1];
     if (
       frame !== undefined &&
-      frame.decision === decision.parent &&
-      next > decisions[frame.decision].routes[frame.route].endIndex
+      holdsDecision(frame, decision) &&
+      next > frameEnd(frame)
     ) {
       handleRouteEnd(flow);
       return true;
@@ -3658,9 +3912,8 @@ export function createMachine(options: MachineOptions): Machine {
     const frame = stack[stack.length - 1];
     if (
       frame !== undefined &&
-      frame.decision === decision.parent &&
-      decision.continueAt >
-        decisions[frame.decision].routes[frame.route].endIndex
+      holdsDecision(frame, decision) &&
+      decision.continueAt > frameEnd(frame)
     ) {
       handleRouteEnd(flow);
       return;
@@ -3684,61 +3937,151 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /**
-   * Whether the cursor is in the shared span a frame's route led into
-   * (docs/content-format.md, "Branches"): through the span the open frame
-   * stays the route the reader picked, and a span lies outside every
-   * route, so the cursor inside it says the route's end is behind.
+   * The spans read one after another from span `ref`: it, the span its
+   * `then` names, and so on (`resolveThens` leaves no loop).
    */
-  function inSpan(frame: Frame): boolean {
+  function chainOf(ref: SpanRef): SpanRef[] {
+    const chain = [ref];
+    let total = 0;
+    for (const decision of decisions) total += decision.shared.length;
+    for (let next = spanOf(ref).then; next !== undefined; ) {
+      if (chain.length > total) break;
+      chain.push(next);
+      next = spanOf(next).then;
+    }
+    return chain;
+  }
+
+  /**
+   * The span of a frame's route's chain (`chainOf` its `then`) the cursor
+   * is in, or null (docs/content-format.md, "Branches"): through the spans
+   * the open frame stays the route the reader picked, and a span lies
+   * outside every route reading it, so the cursor inside it says the
+   * route's end is behind. The spans of a chain are disjoint.
+   */
+  function currentSpan(frame: Frame): SpanRef | null {
     const then = decisions[frame.decision].routes[frame.route].then;
-    if (then === undefined) return false;
-    const span = spanOf(then);
-    return cursor >= span.startIndex && cursor <= span.endIndex;
+    if (then === undefined) return null;
+    for (const ref of chainOf(then)) {
+      const span = spanOf(ref);
+      if (cursor >= span.startIndex && cursor <= span.endIndex) return ref;
+    }
+    return null;
   }
 
   /** The last item of a frame's route, or of its span when the cursor is in it. */
   function frameEnd(frame: Frame): number {
+    const here = currentSpan(frame);
+    return here !== null
+      ? spanOf(here).endIndex
+      : decisions[frame.decision].routes[frame.route].endIndex;
+  }
+
+  /**
+   * Whether the open frame `frame` holds `decision` (docs/content-format.md,
+   * "Branches"): the cursor is in the span the decision lies in, entered
+   * from the frame's route, or the frame's route holds the decision.
+   */
+  function holdsDecision(frame: Frame, decision: ResolvedDecision): boolean {
+    const here = currentSpan(frame);
+    if (here !== null)
+      return (
+        decision.holderSpan >= 0 &&
+        decision.parent === here.decision &&
+        decision.holderSpan === here.span
+      );
     const route = decisions[frame.decision].routes[frame.route];
-    return route.then !== undefined && inSpan(frame)
-      ? spanOf(route.then).endIndex
-      : route.endIndex;
+    return (
+      decision.holderSpan < 0 &&
+      decision.parent === frame.decision &&
+      decision.afterIndex >= route.startIndex &&
+      decision.afterIndex <= route.endIndex
+    );
+  }
+
+  /**
+   * The last item of the route or shared span holding a nested decision,
+   * -1 for a top-level one.
+   */
+  function holderEnd(decision: ResolvedDecision): number {
+    if (decision.parent < 0) return -1;
+    const parent = decisions[decision.parent];
+    if (decision.holderSpan >= 0)
+      return parent.shared[decision.holderSpan].endIndex;
+    const route = parent.routes.find(
+      (r) =>
+        decision.afterIndex >= r.startIndex &&
+        decision.afterIndex <= r.endIndex,
+    );
+    return route === undefined ? -1 : route.endIndex;
+  }
+
+  /** Whether `outer` is `inner` or encloses it (the `parent` chain). */
+  function encloses(outer: number, inner: number): boolean {
+    for (
+      let at = inner, depth = 0;
+      at >= 0 && depth <= decisions.length;
+      at = decisions[at].parent, depth += 1
+    )
+      if (at === outer) return true;
+    return false;
+  }
+
+  /**
+   * Drops the open frames of decision `outer` and of every decision it
+   * encloses, through routes and spans: the frames a span of `outer`
+   * leaves on the way in (`enterSpan`).
+   */
+  function closeInside(outer: number): void {
+    const at = stack.findIndex((frame) => encloses(outer, frame.decision));
+    if (at >= 0) stack.length = at;
   }
 
   /**
    * The item the forward step off a frame's end shows next (`frameEnd`),
    * or -1 where it opens a choice or closes a decision instead: a route
-   * with `then` its span's first item; a span its decision's `continueAt`
-   * when it joins there (`spanJoins`); any other route `continueAt` when
-   * it joins (`endJoins`). Skip's reveal check and `u`'s continuation
-   * read it.
+   * with `then` its span's first item; a span with `then` the next span's
+   * first item; any other span its decision's `continueAt` when it joins
+   * there (`spanJoins`); any other route `continueAt` when it joins
+   * (`endJoins`). Skip's reveal check and `u`'s continuation read it.
    */
   function endStep(frame: Frame): number {
     const decision = decisions[frame.decision];
     const then = decision.routes[frame.route].then;
     if (then !== undefined) {
-      if (!inSpan(frame)) return spanOf(then).startIndex;
-      if (spanReturn(frame, then) !== null) return -1;
-      const owner = decisions[then.decision];
-      return spanJoins(owner, then, frame) ? owner.continueAt : -1;
+      const here = currentSpan(frame);
+      if (here === null) return spanOf(then).startIndex;
+      const next = spanOf(here).then;
+      if (next !== undefined) return spanOf(next).startIndex;
+      if (spanReturn(frame, here) !== null) return -1;
+      const owner = decisions[here.decision];
+      return spanJoins(owner, here, frame) ? owner.continueAt : -1;
     }
     return endJoins(decision, frame.route) ? decision.continueAt : -1;
   }
 
-  /** The route frames enclosing item `index`, outermost first (copies). */
+  /**
+   * The route frames enclosing item `index`, outermost first (copies):
+   * each route holding it, and for each shared span holding it the route
+   * that led in (`spanLead`), which the span lies outside; the frames
+   * around a span are those around its decision, whose own frame a span
+   * closes.
+   */
   function framesAround(index: number): Frame[] {
     const found: Frame[] = [];
-    for (
-      let frame = innermost[index];
-      frame !== null && frame !== undefined && found.length < decisions.length;
-      frame = innermost[decisions[frame.decision].afterIndex]
-    ) {
-      found.unshift({ ...frame });
+    let at = index;
+    for (let depth = 0; depth <= 2 * decisions.length; depth += 1) {
+      const holder = holderAt[at] ?? null;
+      if (holder === null) break;
+      if ("frame" in holder) {
+        found.unshift({ ...holder.frame });
+        at = decisions[holder.frame.decision].afterIndex;
+      } else {
+        const lead = spanLead(holder.ref);
+        if (lead !== null) found.unshift({ ...lead });
+        at = decisions[holder.ref.decision].afterIndex;
+      }
     }
-    // Inside a shared span the innermost frame is the route that led in
-    // (`spanLead`), which the span lies outside.
-    const span = spanAt[index] ?? null;
-    const lead = span === null ? null : spanLead(span);
-    if (lead !== null) found.push({ ...lead });
     return found;
   }
 
@@ -3806,12 +4149,7 @@ export function createMachine(options: MachineOptions): Machine {
       if (index <= regionEnds[decision.index]) continue;
       if (decisionPassed(decision)) continue;
       if (decision.parent < 0) return true;
-      const holder = decisions[decision.parent].routes.find(
-        (route) =>
-          decision.afterIndex >= route.startIndex &&
-          decision.afterIndex <= route.endIndex,
-      );
-      if (holder !== undefined && index <= holder.endIndex) return true;
+      if (index <= holderEnd(decision)) return true;
     }
     return false;
   }
@@ -3932,7 +4270,8 @@ export function createMachine(options: MachineOptions): Machine {
     const decision = decisions[frame.decision];
     const then = decision.routes[frame.route].then;
     if (then !== undefined) {
-      if (inSpan(frame)) endSpan(frame, then, flow);
+      const here = currentSpan(frame);
+      if (here !== null) endSpan(frame, here, flow);
       else enterSpan(frame, then, flow);
       return;
     }
@@ -3955,19 +4294,21 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /**
-   * The end of a route with `then` (docs/content-format.md, "Branches"):
-   * flow enters the span in place of acting on the route's `result`. The
-   * route's frame stays open, so the reader stays in it through the span
-   * (`inSpan`); the frames of the span's decision and of every decision
-   * inside it are left (a span of an enclosing decision leaves the routes
-   * holding this one there, not completed). Reading on is an `advance`,
-   * skip's step `nav`. Under Play all routes a span another route of this
-   * pass has reached already is skipped through, as Tab would: the burst
-   * is the span's own (`spanSkip`), unless one was running.
+   * The end of a route with `then` (docs/content-format.md, "Branches"),
+   * or of a span with `then` the route led into: flow enters the span in
+   * place of acting on the route's or span's `result`. The route's frame
+   * stays open, so the reader stays in it through the span (`currentSpan`);
+   * the frames of the span's decision and of every decision inside it,
+   * through routes and spans, are left (a span of an enclosing decision
+   * leaves the routes holding this one there, not completed). Reading on
+   * is an `advance`, skip's step `nav`. Under Play all routes a span
+   * another route of this pass has reached already is skipped through, as
+   * Tab would: the burst is the span's own (`spanSkip`), unless one was
+   * running.
    */
   function enterSpan(frame: Frame, then: SpanRef, flow: Flow): void {
     stack.pop();
-    closeFramesFor(then.decision);
+    closeInside(then.decision);
     stack.push(frame);
     if (!skipping && settings.playAllRoutes && readThisPass(then, frame)) {
       skipArmed = true; // `showItem` starts it, or not, on the span's first item
@@ -3990,17 +4331,25 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /**
-   * The end of a shared span (docs/content-format.md, "Branches"): the
-   * route that led in completes now, its frame closes, and the span's
-   * `result` acts at the span's decision as a route of it ending that way
-   * would (`handleRouteEnd`): a pure choice with every route played
-   * closes past its region; `"continue"` joins at `continueAt` (under play
-   * all, once no route is unplayed this pass); otherwise the choice is
-   * offered again, the return row by its rule. A span's own burst ends
-   * here, with no flip reported: its pill said it was read already, and
-   * the reader reads on from the result.
+   * The end of a shared span (docs/content-format.md, "Branches"): a span
+   * with `then` goes on into the span it names (`enterSpan`), the route
+   * that led in still open. Otherwise the route that led in completes
+   * now, its frame closes, and the span's `result` acts at the span's
+   * decision as a route of it ending that way would (`handleRouteEnd`): a
+   * pure choice with every route played closes past its region;
+   * `"continue"` joins at `continueAt` (under play all, once no route is
+   * unplayed this pass); otherwise the choice is offered again, the
+   * return row by its rule. A span's own burst ends here, with no flip
+   * reported: its pill said it was read already, and the reader reads on
+   * from the result. The decisions the span holds have closed by now:
+   * each one's join, or close, lies inside the span or ends it here.
    */
   function endSpan(frame: Frame, then: SpanRef, flow: Flow): void {
+    const onward = spanOf(then).then;
+    if (onward !== undefined) {
+      enterSpan(frame, onward, flow);
+      return;
+    }
     completedOf(frame.decision).add(frame.route);
     stack.pop();
     const decision = decisions[then.decision];
@@ -4013,10 +4362,11 @@ export function createMachine(options: MachineOptions): Machine {
     spanSkip = false;
     const back = spanReturn(frame, then);
     if (back !== null) {
-      // The routes holding the decision offered again are open again.
+      // The routes holding the decision offered again are open again: from
+      // the span's decision's (or the route led into a span of it) inwards.
       const around = framesAround(back.decision.afterIndex);
-      const from = around.findIndex((f) => f.decision === then.decision);
-      for (const open of around.slice(from)) stack.push(open);
+      const from = around.findIndex((f) => encloses(then.decision, f.decision));
+      for (const open of around.slice(Math.max(0, from))) stack.push(open);
       if (back.close) closeIfPureAndComplete(back.decision, next);
       else openChoice(back.decision.index, -1, true, frame, cursor);
       return;
@@ -4074,10 +4424,8 @@ export function createMachine(options: MachineOptions): Machine {
    * rather than ending that route).
    */
   function closesInside(decision: ResolvedDecision): boolean {
-    const holder = innermost[decision.afterIndex];
-    if (holder === null || holder.decision !== decision.parent) return false;
-    const route = decisions[holder.decision].routes[holder.route];
-    return regionEnd(decision) + 1 <= route.endIndex;
+    if (decision.parent < 0) return false;
+    return regionEnd(decision) + 1 <= holderEnd(decision);
   }
 
   /**
@@ -4220,9 +4568,11 @@ export function createMachine(options: MachineOptions): Machine {
    */
   function reachedEnd(decision: ResolvedDecision, routeIdx: number): boolean {
     const route = decision.routes[routeIdx];
-    // A route with `then` completes at its span's end, and only there.
-    if (route.then !== undefined)
-      return visited.has(spanOf(route.then).endIndex);
+    // A route with `then` completes at its last span's end, and only there.
+    if (route.then !== undefined) {
+      const chain = chainOf(route.then);
+      return visited.has(spanOf(chain[chain.length - 1]).endIndex);
+    }
     if (visited.has(route.endIndex)) return true;
     return decisions.some(
       (inner) =>

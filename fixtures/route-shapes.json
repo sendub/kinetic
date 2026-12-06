@@ -209,6 +209,62 @@
       ],
       "expect": {"resolved": 1, "decisions": 1, "routes": 2, "stretches": 6,
                  "endings": 2, "joins": 1, "spans": 0, "chapters": 4}
+    },
+    {
+      "name": "a span holding a decision, and a span's then",
+      "items": ["i0", "a0", "b0", "c0", "s0", "n0", "x0", "y0", "s1", "k0",
+                "j0", "e0"],
+      "branches": [
+        {"id": "fork", "after": "i0", "prompt": "Which door?",
+         "continuingRoute": "c", "continueAt": "j0",
+         "routes": [
+           {"id": "a", "label": "Left", "start": "a0", "end": "a0",
+            "then": "scene"},
+           {"id": "b", "label": "Right", "start": "b0", "end": "b0",
+            "then": "scene"},
+           {"id": "c", "label": "Stay", "start": "c0", "end": "c0"}
+         ],
+         "shared": [
+           {"id": "coda", "start": "k0", "end": "k0", "result": "continue"}
+         ],
+         "sharedHolding": [
+           {"id": "scene", "start": "s0", "end": "s1", "then": "coda"}
+         ]},
+        {"id": "inside", "after": "n0", "prompt": "Wait or leave?",
+         "continuingRoute": "y", "continueAt": "s1",
+         "routes": [
+           {"id": "x", "label": "Leave", "start": "x0", "end": "x0",
+            "then": "coda"},
+           {"id": "y", "label": "Wait", "start": "y0", "end": "y0"}
+         ]}
+      ],
+      "expect": {"resolved": 2, "decisions": 2, "routes": 5, "stretches": 10,
+                 "endings": 1, "joins": 2, "spans": 2, "chapters": 0}
+    },
+    {
+      "name": "a span holding a pure choice",
+      "items": ["i0", "a0", "b0", "s0", "p0", "u0", "v0", "s1", "e0"],
+      "branches": [
+        {"id": "pick", "after": "i0", "prompt": "Which way?",
+         "routes": [
+           {"id": "a", "label": "North", "start": "a0", "end": "a0",
+            "then": "rest"},
+           {"id": "b", "label": "South", "start": "b0", "end": "b0",
+            "then": "rest"}
+         ],
+         "sharedHolding": [
+           {"id": "rest", "start": "s0", "end": "s1", "result": "return"}
+         ]},
+        {"id": "aside", "after": "p0", "prompt": "Look where?",
+         "routes": [
+           {"id": "u", "label": "Up", "start": "u0", "end": "u0",
+            "result": "return"},
+           {"id": "v", "label": "Down", "start": "v0", "end": "v0",
+            "result": "return"}
+         ]}
+      ],
+      "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 8,
+                 "endings": 1, "joins": 2, "spans": 1, "chapters": 0}
     }
   ]
 }

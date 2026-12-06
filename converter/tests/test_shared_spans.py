@@ -223,3 +223,140 @@ def test_the_reach_walk_closes_a_pure_choice_past_its_span() -> None:
                  "shared": [{"id": "tail", "start": "e", "end": "f"}]}]
     shown = folder_model.shown_by_play_all(ITEMS, decisions_of(branches))
     assert sorted(shown) == [0, 1, 2, 4, 5] + list(range(6, 11))
+
+
+# Spans that hold decisions (docs/plan.md Phase 61 item 12). `fork` off
+# a: r1 at b and r2 at c going on to `scene`, r3 at d (continuing,
+# joining at j); `scene` at e..i ("continue"). `inner` off f, inside
+# `scene`: x at g, y at h (continuing, joining at i).
+HOLDING: list[Any] = [
+    {"id": "fork", "prompt": "?", "after": "a", "continuingRoute": "r3",
+     "continueAt": "j",
+     "routes": [route("r1", "b", "b", then="scene"),
+                route("r2", "c", "c", then="scene"), route("r3", "d", "d")],
+     "sharedHolding": [{"id": "scene", "start": "e", "end": "i",
+                        "result": "continue"}]},
+    {"id": "inner", "prompt": "?", "after": "f", "continuingRoute": "y",
+     "continueAt": "i",
+     "routes": [route("x", "g", "g"), route("y", "h", "h")]},
+]
+
+
+def holding() -> list[Any]:
+    return json.loads(json.dumps(HOLDING))
+
+
+def test_shared_holding_spans_resolve_after_shared_ones() -> None:
+    """A decision's spans resolve `shared`'s first, then
+    `sharedHolding`'s, each keeping its list and place for messages."""
+    branches = holding()
+    branches[0]["shared"] = [{"id": "coda", "start": "j", "end": "j"}]
+    branches[0]["continueAt"] = "k"
+    fork = decisions_of(branches)[0]
+    assert [(s.id, s.where) for s in fork.shared] == [
+        ("coda", "shared[0]"), ("scene", "sharedHolding[0]")]
+    assert decisions_of(branches)[1].holder_span == 1
+
+
+def test_a_span_encloses_the_decision_it_holds() -> None:
+    fork, inner = decisions_of(HOLDING)
+    assert (inner.parent, inner.holder_span) == (fork.index, 0)
+    # `follows` still counts route spans only.
+    assert inner.route_parent == -1
+    assert (fork.parent, fork.holder_span) == (-1, -1)
+    assert folder_model.holder_end(decisions_of(HOLDING), inner) == 8
+
+
+def test_a_held_decision_leaving_its_span_is_dropped() -> None:
+    branches = holding()
+    branches[0]["sharedHolding"][0]["end"] = "g"  # y at h is outside it now
+    branches[0]["continueAt"] = "j"
+    assert [d.id for d in decisions_of(branches)] == ["fork"]
+
+
+def test_the_reach_walk_plays_a_held_decision() -> None:
+    """r1 reads `scene` and plays `inner`'s x and y; r2 reaches `scene`
+    again (skipped through as read, `inner` passed as every route of it
+    played); r3 joins at j."""
+    shown = folder_model.shown_by_play_all(ITEMS, decisions_of(HOLDING))
+    assert sorted(shown) == list(range(11))
+
+
+def test_the_reach_walk_ends_a_span_at_a_held_join_past_it() -> None:
+    """`inner` joins past `scene`'s end, which ends the span there; i, in
+    `fork`'s region but in none of its routes or spans, is never shown."""
+    branches = holding()
+    branches[0]["sharedHolding"][0]["end"] = "h"
+    branches[1]["continueAt"] = "j"
+    shown = folder_model.shown_by_play_all(ITEMS, decisions_of(branches))
+    assert sorted(shown) == [k for k in range(11) if k != 8]
+
+
+def test_a_route_inside_a_span_reaches_an_enclosing_span() -> None:
+    """x names `coda`, a span of `fork`, the decision holding `scene`;
+    coda's end ("return") offers `inner` again first, `scene`'s lead open
+    again, so y joins inside `scene`."""
+    branches = holding()
+    fork, inner = branches
+    fork["routes"] = [route("r1", "b", "b", then="scene"),
+                      route("r2", "c", "c")]
+    fork["continuingRoute"] = "r2"
+    fork["sharedHolding"] = [
+        {"id": "scene", "start": "d", "end": "h", "result": "continue"},
+        {"id": "coda", "start": "i", "end": "i", "result": "return"}]
+    inner.update({"after": "e", "continueAt": "h",
+                  "routes": [route("x", "f", "f", then="coda"),
+                             route("y", "g", "g")]})
+    decisions = decisions_of(branches)
+    assert decisions[1].thens == [(0, 1), None]
+    shown = folder_model.shown_by_play_all(ITEMS, decisions)
+    assert sorted(shown) == list(range(11))
+
+
+def test_a_span_goes_on_into_another() -> None:
+    """`coda` names `scene` in its own `then`: r2 reads coda, then scene
+    (inner played there), whose "continue" joins at j."""
+    branches = holding()
+    fork, inner = branches
+    fork["routes"][1]["then"] = "coda"
+    fork["sharedHolding"] = [
+        {"id": "scene", "start": "e", "end": "h", "result": "continue"},
+        {"id": "coda", "start": "i", "end": "i", "then": "scene"}]
+    fork["routes"][0]["start"] = fork["routes"][0]["end"] = "b"
+    inner["continueAt"] = "h"
+    inner["routes"] = [route("x", "g", "g"), route("y", "h", "h")]
+    # y at h ends `scene` with its join past it.
+    inner["continueAt"] = "j"
+    decisions = decisions_of(branches)
+    assert decisions[0].span_thens == [None, (0, 0)]
+    assert folder_model.span_chain(decisions, (0, 1)) == [(0, 1), (0, 0)]
+    shown = folder_model.shown_by_play_all(ITEMS, decisions)
+    assert sorted(shown) == list(range(11))
+
+
+def test_a_then_leading_back_into_its_span_is_dropped() -> None:
+    branches = holding()
+    branches[1]["routes"][0]["then"] = "scene"
+    decisions = decisions_of(branches)
+    assert decisions[1].thens == [None, None]
+    assert folder_model.then_loops(ITEMS, branches) == [
+        (1, "routes", 0, "scene", "scene", "fork")]
+
+
+@pytest.mark.parametrize("args", [
+    ["report"], ["report", "--json"], ["routes"], ["routes", "--dot"],
+    ["routes", "--json"], ["export"]])
+def test_the_tools_run_on_spans_holding_decisions(tmp_path: Path,
+                                                  args: list[str]) -> None:
+    folder = write(tmp_path, HOLDING)
+    proc = kinetic(args[0], str(folder), *args[1:])
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "Traceback" not in proc.stderr
+
+
+def test_the_validator_finds_no_problem_or_unshown_item() -> None:
+    from kinetic_extract import validate_content
+    manifest = {"schemaVersion": 1, "items": ITEMS, "branches": HOLDING}
+    assert validate_content.branches_problems(manifest) == []
+    assert validate_content.shared_problems(manifest) == []
+    assert validate_content.reach_warnings(manifest) == []

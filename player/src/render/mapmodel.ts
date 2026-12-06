@@ -24,7 +24,13 @@
 // to the box (a `feed` line), a route nested in another decision as well
 // (its line feeds out past its own decision to the span's). A span's
 // result is drawn as a route's is: it joins or returns at its decision's
-// join, or stops in an end mark.
+// join, or stops in an end mark. A decision a span holds is drawn on the
+// span's line as one inside a route, and the span takes as many rows as
+// that needs; a span whose own `then` names another feeds that one's box
+// as a route does. A span fed by another, or by a route inside one, is
+// laid out on a row below it, its box right of the feeder's end (lines
+// are then spaced by what lies between them, so it may share a height
+// with a line it does not overlap).
 //
 // Two rules keep a large game screen-shaped and its connectors short:
 //
@@ -90,6 +96,7 @@ import {
   joinsAtContinue,
   type ResolvedDecision,
   resolveDecisions,
+  type SpanRef,
 } from "../machine/machine";
 import { shownText } from "../machine/texttags.ts";
 import type { Branch, ContextFrame, Item, RouteSet } from "../machine/types";
@@ -324,7 +331,7 @@ export interface MapSpan {
   readonly id: string;
   readonly startIndex: number;
   readonly endIndex: number;
-  /** By its `result`: never `shared`. */
+  /** By its `result`; `shared` when its `then` goes on into another span. */
   readonly outcome: RouteOutcome;
   /** Left edge and row centre of the box. */
   readonly x: number;
@@ -332,8 +339,13 @@ export interface MapSpan {
   /** Where its line ends, as a route's (`MapRoute.endX`). */
   readonly endX: number;
   readonly endY: number;
-  /** The routes feeding it, by position in `MapModel.routes`. */
+  /**
+   * The routes leading in, by position in `MapModel.routes`: the ones
+   * feeding it and, through a span's `then`, the ones leading into that.
+   */
   readonly leads: readonly number[];
+  /** The shared span its `then` feeds, by position in `MapModel.spans`; else -1. */
+  readonly feeds: number;
 }
 
 /**
@@ -615,6 +627,7 @@ export interface StripSpan extends OnLine {
   readonly x: number;
   readonly endX: number;
   readonly leads: readonly number[];
+  readonly feeds: number;
 }
 
 /** A connector on the strip: from (ax, ay) to (bx, by) (`RawLink`). */
@@ -792,6 +805,52 @@ function stripOf(
   }
   for (const list of children.values())
     list.sort((a, b) => a.afterIndex - b.afterIndex);
+  // Every decision by its `after` item, for the `then`s inside a span.
+  const byAfter = [...decisions].sort((a, b) => a.afterIndex - b.afterIndex);
+  const firstAfter = (index: number) => {
+    let lo = 0;
+    let hi = byAfter.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (byAfter[mid].afterIndex < index) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  // A decision's spans in the order they go down the map: a span after
+  // every span feeding it, by its own `then` or one of a route or span
+  // inside it (the machine drops a `then` that would go round, so there
+  // is always one to take; the earliest in `shared` when several are).
+  function spanOrder(decision: ResolvedDecision): number[] {
+    const n = decision.shared.length;
+    const feeds = decision.shared.map(() => new Set<number>());
+    decision.shared.forEach((span, a) => {
+      const add = (then: SpanRef | undefined) => {
+        if (then?.decision === decision.index && then.span !== a)
+          feeds[a].add(then.span);
+      };
+      add(span.then);
+      for (
+        let i = firstAfter(span.startIndex);
+        i < byAfter.length && byAfter[i].afterIndex <= span.endIndex;
+        i += 1
+      ) {
+        for (const route of byAfter[i].routes) add(route.then);
+        for (const inner of byAfter[i].shared) add(inner.then);
+      }
+    });
+    const done = decision.shared.map(() => false);
+    const order: number[] = [];
+    while (order.length < n) {
+      let pick = done.findIndex(
+        (d, a) => !d && !feeds.some((to, b) => !done[b] && to.has(a)),
+      );
+      if (pick < 0) pick = done.indexOf(false);
+      done[pick] = true;
+      order.push(pick);
+    }
+    return order;
+  }
 
   // Laid out on rows (y at whole multiples of rowH), each element on a
   // line: the main line (0), or a route's that leaves its decision's line
@@ -812,7 +871,7 @@ function stripOf(
   // The routes with `then` laid out so far whose span is not yet: by
   // "decision:span", the routes' keys (a nested route's span is its
   // enclosing decision's, laid out after it).
-  const feeds = new Map<string, number[]>();
+  const feeds = new Map<string, { route: boolean; key: number }[]>();
 
   // Everything is laid out where its block starts and then moved as a
   // block: `mark` notes how much of each list exists, `shift` moves what
@@ -1002,91 +1061,120 @@ function stripOf(
       if (route.then !== undefined) {
         const at = `${route.then.decision}:${route.then.span}`;
         const list = feeds.get(at) ?? [];
-        list.push(key);
+        list.push({ route: true, key });
         feeds.set(at, list);
       } else pending.push({ key, endX: inner.x, y: ry });
       if (inner.x > furthest) furthest = inner.x;
     });
-    // The shared spans: each on a row of its own under every route, the
-    // boxes in one column right of every route's line (nested lines
-    // included), each with its own column down for its feed lines, a
-    // lower span's further left. A route of this decision feeds along its
-    // row to that column, down it and into the box; a nested route's row
-    // goes on past its end (its own decision's join, the enclosing
-    // route's line), so its feed turns down at once and runs along the
-    // span's row, which nothing else is on.
+    // The shared spans: each on rows of its own under every route (as
+    // many as its line takes, a decision it holds drawn inside it as one
+    // inside a route), the boxes in one column right of every route's line
+    // (nested lines included), each with its own column down for its feed
+    // lines, a lower span's further left. A route of this decision feeds
+    // along its row to that column, down it and into the box; a nested
+    // route's row goes on past its end (its own decision's join, the
+    // enclosing route's line), so its feed turns down at once and runs
+    // along the span's row, which nothing else is on. Spans go down in the
+    // order their feeds run (`spanOrder`), so a span fed by another span,
+    // or by a route inside one, is laid out on a row below it, its box
+    // right of that feeder's end.
     const n = decision.shared.length;
     const spanX = furthest + g.gap + Math.max(0, n - 1) * FEED_STEP;
     let reach = furthest;
-    const spanKeys: number[] = [];
-    decision.shared.forEach((span, at) => {
+    const firstLate = { route: routes.length, span: spans.length };
+    const spanKeys: number[] = new Array(n);
+    spanOrder(decision).forEach((at, pos) => {
+      const span = decision.shared[at];
       const sy = y + bottom * g.rowH;
-      bottom += 1;
       const own = lineCount++;
-      const endX = addRun(
+      const feeders = feeds.get(`${decision.index}:${at}`) ?? [];
+      feeds.delete(`${decision.index}:${at}`);
+      const fed = feeders.map((f) => (f.route ? routes[f.key] : spans[f.key]));
+      // A feeder laid out inside a span above (or that span itself) may end
+      // right of the column: the box goes past it.
+      let boxX = spanX;
+      feeders.forEach((f, i) => {
+        if (f.key < (f.route ? firstLate.route : firstLate.span)) return;
+        boxX = Math.max(boxX, fed[i].endX + 2 * FEED_R + g.gap);
+      });
+      const block = line(
         span.startIndex,
         span.endIndex,
-        spanX + g.routeW,
+        decision.index,
+        boxX + g.routeW,
         sy,
         own,
       );
+      bottom += block.rows;
       const key = spans.length;
-      const leads = feeds.get(`${decision.index}:${at}`) ?? [];
-      feeds.delete(`${decision.index}:${at}`);
-      const column = spanX - FEED_R - (n - 1 - at) * FEED_STEP;
-      for (const lead of leads) {
-        const route = routes[lead];
-        route.span = key;
-        if (route.decision === decision.index) {
+      const leads: number[] = [];
+      const column = boxX - FEED_R - (n - 1 - pos) * FEED_STEP;
+      feeders.forEach((f, i) => {
+        const from = fed[i];
+        if (f.route) {
+          routes[f.key].span = key;
+          leads.push(f.key);
+        } else {
+          spans[f.key].feeds = key;
+          leads.push(...spans[f.key].leads);
+        }
+        if (f.route && from.decision === decision.index) {
           raw.push({
             kind: "feed",
-            ax: route.endX,
-            ay: route.y,
-            bx: spanX,
+            ax: from.endX,
+            ay: from.y,
+            bx: boxX,
             by: sy,
             mx: column,
-            lineA: route.line,
+            lineA: from.line,
             lineB: own,
           });
-          continue;
+          return;
         }
-        const down = route.endX + 2 * FEED_R;
+        const down = from.endX + 2 * FEED_R;
         raw.push({
           kind: "feed",
-          ax: route.endX,
-          ay: route.y,
+          ax: from.endX,
+          ay: from.y,
           bx: down,
           by: sy,
-          mx: route.endX + FEED_R,
-          lineA: route.line,
+          mx: from.endX + FEED_R,
+          lineA: from.line,
           lineB: own,
         });
         raw.push({
           kind: "feed",
           ax: down,
           ay: sy,
-          bx: spanX,
+          bx: boxX,
           by: sy,
-          mx: spanX,
+          mx: boxX,
           lineA: own,
           lineB: own,
         });
-      }
+      });
       spans.push({
         decision: decision.index,
         span: at,
         id: span.id,
         startIndex: span.startIndex,
         endIndex: span.endIndex,
-        outcome: spanOutcome(span.result),
-        x: spanX,
-        endX,
+        outcome: span.then === undefined ? spanOutcome(span.result) : "shared",
+        x: boxX,
+        endX: block.x,
         y: sy,
-        leads,
+        leads: [...new Set(leads)].sort((a, b) => a - b),
+        feeds: -1,
         line: own,
       });
-      spanKeys.push(key);
-      if (endX > reach) reach = endX;
+      spanKeys[at] = key;
+      if (span.then !== undefined) {
+        const to = `${span.then.decision}:${span.then.span}`;
+        const list = feeds.get(to) ?? [];
+        list.push({ route: false, key });
+        feeds.set(to, list);
+      }
+      if (block.x > reach) reach = block.x;
     });
     const joinX = reach + g.gap;
     let joined = false;
@@ -1099,7 +1187,9 @@ function stripOf(
         y: at,
         line: routes[key].line,
       })),
-      ...spanKeys.map((key) => spans[key]),
+      ...spanKeys
+        .map((key) => spans[key])
+        .filter((span) => span.outcome !== "shared"),
     ];
     for (const { outcome, endX, y: lineY, line: lineOf } of ending) {
       if (outcome === "ends") {
@@ -1911,6 +2001,7 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
       endX: wx(e, sp.endX),
       endY: wy(e, sp.y),
       leads: sp.leads,
+      feeds: sp.feeds,
     };
   });
   // A branch curve is never cut. A join, return or feed line is cut only

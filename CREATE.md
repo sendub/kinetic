@@ -1698,9 +1698,9 @@ own end, one of its own decision or of a decision enclosing it. The
 reader stays in the route they picked through the span, and at its end
 the span's `result` acts in place of the route's; give the route the
 `result` an older player, which ignores both fields, should act on. A
-span holds no decision. With Play all routes on, a span an earlier
-route of the same pass read is skipped through. For instance, two
-routes that both end in one scene:
+span in `shared` holds no decision. With Play all routes on, a span an
+earlier route of the same pass read is skipped through. For instance,
+two routes that both end in one scene:
 
 ```json
 {
@@ -1715,6 +1715,61 @@ routes that both end in one scene:
     { "id": "caught", "start": "caught-023", "end": "caught-025",
       "result": "return" }
   ]
+}
+```
+
+A shared scene with a menu of its own goes in the decision's
+`sharedHolding` (since 1.16.0) in place of `shared`: the same span
+objects, but a decision may fire inside one. That inner decision lies
+wholly inside its span (its routes, its own spans and its join), is one
+decision whichever route led in, and its routes may name in `then` a
+span of any decision enclosing it, through spans as through routes. A
+span of either list may name another span in a `then` of its own: at
+its end the reading goes on into that one, with no choice between,
+and the last span's `result` acts. No `then` may lead back into a span
+holding it. A player older than 1.16.0 ignores `sharedHolding` and a
+span's `then`, so routes naming a `sharedHolding` span act on their
+own `result` there and never enter it, and a span with `then` acts on
+its own `result`: give each the result that player should act on. For
+instance, a camp two paths reach, with its own choice, going on into a
+dawn scene that joins the story:
+
+```json
+{
+  "id": "ways", "after": "decide-040", "prompt": "Which way on?",
+  "routes": [
+    { "id": "ridge", "label": "The ridge path", "start": "ridge-041",
+      "end": "ridge-041", "then": "camp" },
+    { "id": "ford", "label": "The ford", "start": "ford-042",
+      "end": "ford-042", "then": "camp" },
+    { "id": "road", "label": "The road", "start": "road-043",
+      "end": "road-043" }
+  ],
+  "continuingRoute": "road", "continueAt": "home-049",
+  "shared": [
+    { "id": "dawn", "start": "dawn-048", "end": "dawn-048",
+      "result": "continue" }
+  ],
+  "sharedHolding": [
+    { "id": "camp", "start": "camp-044", "end": "camp-047",
+      "then": "dawn" }
+  ]
+}
+```
+
+with the camp's own decision, `after` its first item and joining
+inside it:
+
+```json
+{
+  "id": "fire", "after": "camp-044", "prompt": "What now, by the fire?",
+  "routes": [
+    { "id": "tend", "label": "Tend the fire", "start": "tend-045",
+      "end": "tend-045" },
+    { "id": "sleep", "label": "Sleep", "start": "sleep-046",
+      "end": "sleep-046" }
+  ],
+  "continuingRoute": "sleep", "continueAt": "camp-047"
 }
 ```
 
@@ -1747,8 +1802,8 @@ it (`kinetic media ship`, docs/extracting.md) with its ledger entry, so
 counts the decisions with route pictures and names each route's, and
 `kinetic export` notes it on the route's row.
 
-docs/content-format.md, "Branches", has every rule (rules 28 to 30, and
-33 for `picture`).
+docs/content-format.md, "Branches", has every rule (rules 28 to 30 and
+34, and 33 for `picture`).
 
 ### Text tags
 

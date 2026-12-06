@@ -452,6 +452,70 @@ def test_shortest_reading_plays_every_route_of_a_pure_choice(
     assert report.build_report(folder)["timing"]["shortestMs"] == 2 * 1500
 
 
+def test_a_span_holding_a_decision_and_a_span_then(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A route with `then` counts its span and every span read after it
+    through a span's `then`; a span lists the decisions it holds and its
+    own `then`, and the routes reaching it through a chain; the shortest
+    reading walks a span as a route (fixtures/route-shapes.json, "a span
+    holding a decision, and a span's then"; every item 1.5 s)."""
+    shapes = json.loads((REPO_ROOT / "fixtures" / "route-shapes.json")
+                        .read_text(encoding="utf-8"))["cases"]
+    shape = next(c for c in shapes if c["name"]
+                 == "a span holding a decision, and a span's then")
+    items = [_image(shape["items"][0], "x")] + [
+        _text(i, "x") for i in shape["items"][1:]]
+    folder = _write_folder(tmp_path / "holding", {
+        "schemaVersion": 1, "width": 10, "height": 10, "items": items,
+        "branches": shape["branches"]}, ["i0.jpg"])
+    timing = report.build_report(folder)["timing"]
+    assert timing["unreachable"] == []
+    # i0, c0, j0, e0.
+    assert timing["shortestMs"] == 4 * 1500
+    fork, inside = timing["decisions"]
+    a = fork["routes"][0]
+    # a0, then scene (s0, n0, x0, y0, s1) and coda (k0).
+    assert (a["then"], a["items"]) == ("scene", 7)
+    coda, scene = fork["shared"]  # `shared`'s, then `sharedHolding`'s
+    assert (scene["then"], scene["nested"]) == ("coda", ["inside"])
+    assert coda["reachedFrom"] == ["fork/a", "fork/b", "inside/x"]
+    x = inside["routes"][0]
+    assert (x["then"], x["items"]) == ("coda", 2)
+    code, out, _err = run_cli(["report", str(folder)], capsys)
+    assert code == 0
+    assert ("    shared span scene (s0..s1, ending, then coda): 8 s, 5 "
+            "items; reached from routes fork/a, fork/b; holds decision "
+            "inside") in out.splitlines()
+
+
+def test_the_shortest_reading_ends_inside_a_held_route(
+        tmp_path: Path) -> None:
+    """An ending route of a decision a span holds is the quickest way to
+    an ending: i0, a0, s0, n0, x0 (no `then` on x now)."""
+    shapes = json.loads((REPO_ROOT / "fixtures" / "route-shapes.json")
+                        .read_text(encoding="utf-8"))["cases"]
+    shape = json.loads(json.dumps(next(
+        c for c in shapes
+        if c["name"] == "a span holding a decision, and a span's then")))
+    del shape["branches"][1]["routes"][0]["then"]
+    items = [_image(shape["items"][0], "x")] + [
+        _text(i, "x") for i in shape["items"][1:]]
+    folder = _write_folder(tmp_path / "holding", {
+        "schemaVersion": 1, "width": 10, "height": 10, "items": items,
+        "branches": shape["branches"]}, ["i0.jpg"])
+    timing = report.build_report(folder)["timing"]
+    # c0 stays the quickest way on: i0, c0, j0, e0 (4) against i0, a0,
+    # s0, n0, x0 (5).
+    assert timing["shortestMs"] == 4 * 1500
+    folder2 = _write_folder(tmp_path / "longer", {
+        "schemaVersion": 1, "width": 10, "height": 10,
+        "items": items + [_text(f"z{k}", "x") for k in range(3)],
+        "branches": shape["branches"]}, ["i0.jpg"])
+    # The story's tail is 3 items longer, so the held ending wins: 5.
+    assert report.build_report(folder2)["timing"]["shortestMs"] == \
+        5 * 1500
+
+
 def test_shared_spans_count_once_and_per_route_with_then(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A shared span's items count once in the story's total and not in
@@ -482,6 +546,7 @@ def test_shared_spans_count_once_and_per_route_with_then(
     assert (b["then"], b["items"]) == (None, 6)
     assert fight["shared"] == [{
         "id": "fail", "start": "f0", "end": "f1", "result": "ending",
+        "then": None, "nested": [],
         "reachedFrom": ["fight/a", "sneak/x"], "items": 2, "ms": 3000}]
     x = sneak["routes"][0]
     assert (x["then"], x["items"]) == ("fail", 3)

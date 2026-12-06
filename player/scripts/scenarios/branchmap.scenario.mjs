@@ -59,6 +59,13 @@
 // whole of a label the box cuts; a reached heading takes focus and Enter
 // continues from it; the Esc screen names the chapter the reader is in
 // (inside a route, the one holding its decision), and again after a reload.
+//
+// heldSpan (Phase 61 item 12, the folder of heldspan.mjs): a decision a
+// shared span holds is drawn inside the span's box, right of it on its
+// row with its routes below, and the span its `then` names after all of
+// that, its box right of the first span's line; the inner decision's
+// routes carry their own marks, and a click on one lands in it with the
+// route that led into the span still open.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -92,6 +99,12 @@ import {
   spaceTo,
   wheel,
 } from "./harness.mjs";
+import {
+  buildHeldFolder,
+  HELD_FIRE,
+  HELD_LABELS,
+  HELD_TEXT,
+} from "./heldspan.mjs";
 
 export const title =
   "branch map: open, here-marker (endings too), Full size scrolling (wheel, scroll bar, drag, keys) and nothing else moving, Fit still, the Full size | Fit button and F, C and N, fit fills and refits on resize, no text selection, jumps, Esc, M over Esc, spoilers, header, instant key hints, remembered view (C rule, reload, resize, layout change), marker on the start after reset, line widths in both views, one look either side of 0.6x";
@@ -281,6 +294,7 @@ export const parts = [
   lineWidths,
   oneLook,
   chapters,
+  heldSpan,
 ];
 
 async function mainView({ check, open }) {
@@ -2556,6 +2570,132 @@ async function chapters({ check, open }) {
     "after a reload the Esc screen names the same chapter",
     reloaded === CHAPTER_TWO,
     { reloaded },
+  );
+  rmSync(folder, { recursive: true, force: true });
+}
+
+async function heldSpan({ check, open }) {
+  const folder = buildHeldFolder("map");
+  const { page, cdp } = await open("held", {
+    closeHelp: true,
+    manualChoices: true,
+    folder,
+    trace: true,
+  });
+  await page.setViewport({ width: 1600, height: 900 });
+  const T = HELD_TEXT;
+  const onLine = (text) =>
+    page
+      .waitForFunction(
+        (want) => document.getElementById("overlay-text")?.textContent === want,
+        { timeout: 3000 },
+        text,
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+  const pickOnto = async (digit, text) => {
+    await pressSpace(cdp);
+    await page.waitForFunction(CHOICE_OPEN, { timeout: 3000 });
+    await sleep(150);
+    const prompt = (await page.evaluate(READ_CHOICE)).prompt;
+    await pressDigit(cdp, digit);
+    return { prompt, landed: await onLine(text) };
+  };
+  await pressSpace(cdp);
+  const onDecide = await onLine(T.decide);
+  const ridge = await pickOnto("1", T.ridge);
+  await pressSpace(cdp);
+  const onCamp = await onLine(T.camp);
+  const tend = await pickOnto("1", T.tend);
+  const reached =
+    onDecide && ridge.landed && onCamp && tend.prompt === HELD_FIRE;
+
+  await openMap(page, cdp);
+  await showMapView(page, cdp, "full");
+  const drawn = await page.evaluate(() => {
+    const box = (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    };
+    const panel = document.getElementById("branchmap");
+    const all = (sel) => Array.from(panel?.querySelectorAll(sel) ?? []);
+    return {
+      decisions: all("[data-d]").map((el) => ({
+        d: el.getAttribute("data-d"),
+        text: el.getAttribute("aria-label") ?? "",
+        box: box(el),
+      })),
+      routes: all("[data-r]").map((el) => ({
+        r: el.getAttribute("data-r"),
+        state: el.getAttribute("data-state"),
+        text: el.getAttribute("aria-label") ?? "",
+        box: box(el),
+      })),
+      spans: all("[data-s]").map((el) => ({
+        s: el.getAttribute("data-s"),
+        state: el.getAttribute("data-state"),
+        text: el.getAttribute("aria-label") ?? "",
+        box: box(el),
+      })),
+      feeds: all(".map-feed").length,
+    };
+  });
+  const mid = (b) => b.y + b.h / 2;
+  const fire = drawn.decisions.find((d) => d.d === "1");
+  const [camp, dawn] = drawn.spans;
+  const routeOf = (label) => drawn.routes.find((r) => r.text.includes(label));
+  const tendPill = routeOf(HELD_LABELS.tend);
+  const sleepPill = routeOf(HELD_LABELS.sleep);
+  check(
+    "the map draws fire inside camp's box: on camp's row right of its box, its routes below; dawn, which camp's then names, after all of it, right of camp's line and no higher, fed by a line",
+    reached &&
+      fire !== undefined &&
+      camp !== undefined &&
+      dawn !== undefined &&
+      tendPill !== undefined &&
+      sleepPill !== undefined &&
+      Math.abs(mid(fire.box) - mid(camp.box)) < 1 &&
+      fire.box.x > camp.box.x + camp.box.w &&
+      sleepPill.box.y > camp.box.y + camp.box.h &&
+      dawn.box.y >= camp.box.y - 1 &&
+      dawn.box.x > sleepPill.box.x + sleepPill.box.w &&
+      drawn.feeds > 0,
+    { reached, fire, camp, dawn, tendPill, sleepPill, feeds: drawn.feeds },
+  );
+  check(
+    "the inner decision's routes carry their own marks (Tend the fire played, Sleep not seen), camp partly read, dawn not seen",
+    tendPill?.state === "played" &&
+      sleepPill?.state === "unseen" &&
+      camp?.state === "partly" &&
+      dawn?.state === "unseen",
+    { tendPill, sleepPill, camp, dawn },
+  );
+  // A click on Sleep: the map closes on its line, the ridge still open.
+  if (sleepPill !== undefined)
+    await click(cdp, centre(sleepPill.box).x, centre(sleepPill.box).y);
+  await sleep(200);
+  const closed = await page.evaluate(MAP_CLOSED);
+  const onSleep = await onLine(T.sleep);
+  const routes = await page.evaluate(
+    () =>
+      window.__kineticTrace
+        ?.at(-1)
+        ?.routeStack.map((frame) => `${frame.decision}/${frame.route}`) ?? null,
+  );
+  await pressSpace(cdp);
+  const onCamp2 = await onLine(T.camp2);
+  await pressSpace(cdp);
+  const onDawn = await onLine(T.dawn);
+  check(
+    "a click on the inner decision's route closes the map on its line with the route that led into the span still open, and reading on goes through camp into dawn",
+    closed &&
+      onSleep &&
+      JSON.stringify(routes) === JSON.stringify(["ways/ridge", "fire/sleep"]) &&
+      onCamp2 &&
+      onDawn,
+    { closed, onSleep, routes, onCamp2, onDawn },
   );
   rmSync(folder, { recursive: true, force: true });
 }

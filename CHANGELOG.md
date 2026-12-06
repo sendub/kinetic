@@ -147,6 +147,22 @@ something more of an author.
   sets a value an arm tests; the build ledger's `followsThrough` and
   `kinetic report` name the nested decisions. A player of 1.15 shows a
   choice there.
+- A shared scene can hold a menu of its own: a decision's
+  `sharedHolding` lists spans as `shared` does, but a decision may fire
+  inside one, its routes, spans and join inside it too. Whichever route
+  led into the scene, its menu is one decision, with one set of seen
+  marks and one last pick; under Play all routes the first route of a
+  run into the scene plays the menu's routes and a later one's skip
+  through the scene passes it. A route inside such a scene may name in
+  `then` a span of any decision around it, and a span may name another
+  in a `then` of its own, read after its end in place of its `result`.
+  The branch map draws the menu inside the scene's box and a line from
+  a scene into the one it goes on to; `kinetic validate` checks that a
+  menu lies inside its scene, that a scene holding one is in
+  `sharedHolding` and that no `then` goes round; `kinetic routes`,
+  `export` and `report` show the menus inside scenes. A player older
+  than 1.16.0 never enters a `sharedHolding` scene (a route naming one
+  acts on its own `result`) and ignores a span's `then`.
 
 ## 1.15.0 (2026-12-05)
 

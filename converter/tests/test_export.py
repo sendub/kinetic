@@ -21,6 +21,8 @@ NESTED = next(c for c in SHAPES if c["name"] == "nested decisions and rejoins")
 FOLLOWS = next(c for c in SHAPES
                if c["name"] == "a decision that follows another")
 SPANS = next(c for c in SHAPES if c["name"] == "shared spans")
+HOLDING = next(c for c in SHAPES if c["name"]
+               == "a span holding a decision, and a span's then")
 NESTED_FOLLOWS = next(c for c in SHAPES
                       if c["name"] == "a decision that follows a nested pick")
 
@@ -379,6 +381,45 @@ from routes fight/a, sneak/x)
     # Every item exactly once: a span's items only under its heading.
     ids = ANCHOR.findall(out)
     assert sorted(ids) == sorted(SPANS["items"])
+
+
+def test_a_span_holding_a_decision_prints_it_inline(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A decision a shared span holds comes inside the span's part, its
+    routes after its choice, and the span resumes after it; a span's
+    `then` ends it going on to the span it names (Phase 61 item 12)."""
+    manifest = {"schemaVersion": 1, "title": "Holding",
+                "items": [{"id": i, "type": "text", "text": f"Line {i}."}
+                          for i in HOLDING["items"]],
+                "branches": HOLDING["branches"]}
+    folder = tmp_path / "game"
+    folder.mkdir()
+    (folder / "manifest.json").write_text(json.dumps(manifest),
+                                          encoding="utf-8")
+    code, out, _err = run_cli(["export", str(folder)], capsys)
+    assert code == 0
+    headings = [line for line in out.splitlines()
+                if line.startswith("## ") or line.startswith("### ")
+                or line.startswith("<!-- end of shared")]
+    # `shared`'s spans first, then `sharedHolding`'s.
+    assert headings[headings.index(
+        "## Shared span fork/coda: reached from routes fork/a, fork/b, "
+        "inside/x"):] == [
+        "## Shared span fork/coda: reached from routes fork/a, fork/b, "
+        "inside/x",
+        "<!-- end of shared span fork/coda (continue): joins at j0 -->",
+        "## Shared span fork/scene: reached from routes fork/a, fork/b",
+        "### Choice inside: Wait or leave?",
+        "## Route inside/x: Leave",
+        "## Route inside/y: Wait",
+        "## Shared span fork/scene, after choice inside",
+        "<!-- end of shared span fork/scene (ending): goes on to shared "
+        "span fork/coda -->",
+        "## Main line, after choice fork",
+    ]
+    assert ("1. Leave (inside/x, ending: goes on to shared span "
+            "fork/coda)") in out
+    assert sorted(ANCHOR.findall(out)) == sorted(HOLDING["items"])
 
 
 def test_out_writes_a_file_per_shared_span(

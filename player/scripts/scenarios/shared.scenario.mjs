@@ -22,6 +22,12 @@
 //   road next, and the road reaches home: every line read once.
 // - reload: in the fall by the left door, a reload resumes there, and the
 //   fall's end still offers the outer choice (the route that led in kept).
+// - holding (Phase 61 item 12, the folder of heldspan.mjs): with Play all
+//   routes off, the ridge's span `camp` fires its own decision `fire`, the
+//   ridge still the open route under it; a reload inside Tend the fire
+//   resumes there and its end offers `fire` again with Tend the fire
+//   seen; Sleep joins inside the span, whose `then` goes on into `dawn`
+//   with no choice screen, and dawn's "continue" joins at home.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -38,9 +44,15 @@ import {
   readPills,
   sleep,
 } from "./harness.mjs";
+import {
+  buildHeldFolder,
+  HELD_FIRE,
+  HELD_TEXT,
+  HELD_WAYS,
+} from "./heldspan.mjs";
 
 export const title =
-  "shared spans: a route's end reads its span, Play all routes skips a span read already and offers a nested route's choice again after it, a reload in a span keeps its route";
+  "shared spans: a route's end reads its span, Play all routes skips a span read already and offers a nested route's choice again after it, a reload in a span keeps its route, a span holds a decision and goes on into another span";
 
 const TEXT = {
   lead: "Dusk on the mountain path.",
@@ -380,5 +392,79 @@ async function reload({ check, open }) {
   );
 }
 
+/** The open routes as the item trace has them, `decision/route`. */
+const READ_ROUTES = () =>
+  window.__kineticTrace
+    ?.at(-1)
+    ?.routeStack.map((frame) => `${frame.decision}/${frame.route}`) ?? null;
+
+async function holding({ check, open }) {
+  const folder = buildHeldFolder("shared");
+  const { page, cdp } = await open("holding", {
+    closeHelp: true,
+    manualChoices: true,
+    folder,
+    trace: true,
+  });
+  const T = HELD_TEXT;
+  const onDecide = await spaceOnto(page, cdp, T.decide);
+  const ridge = await pick(page, cdp, "1", T.ridge);
+  const onCamp = await spaceOnto(page, cdp, T.camp);
+  await sleep(300); // a choice screen would have shown by now
+  const campChoice = await page.evaluate(CHOICE_OPEN);
+  const tend = await pick(page, cdp, "1", T.tend);
+  check(
+    "play all routes off: the ridge's end goes on into its span camp with no choice screen, and camp fires its own decision, fire",
+    onDecide &&
+      ridge.prompt === HELD_WAYS &&
+      ridge.landed &&
+      onCamp &&
+      !campChoice &&
+      tend.prompt === HELD_FIRE &&
+      tend.landed,
+    { onDecide, ridge, onCamp, campChoice, tend },
+  );
+
+  // A reload inside Tend the fire: back on its line, and its end (an
+  // ending) offers fire again with Tend the fire seen.
+  await sleep(400); // every change is saved as it happens
+  await page.reload();
+  const resumed = await waitFor(page, ON_TEXT, T.tend, 5000);
+  await sleep(300);
+  const resumedChoice = await page.evaluate(CHOICE_OPEN);
+  await pressSpace(cdp);
+  const again = await openPrompt(page);
+  const rows = (await page.evaluate(READ_CHOICE)).rows ?? [];
+  check(
+    "a reload inside a route of the decision camp holds resumes there, and that route's end offers the decision again, its route seen",
+    resumed &&
+      !resumedChoice &&
+      again === HELD_FIRE &&
+      rows[0]?.seen !== null &&
+      rows[1]?.seen === null,
+    { resumed, resumedChoice, again, rows },
+  );
+
+  await pressDigit(cdp, "2");
+  const onSleep = await waitFor(page, ON_TEXT, T.sleep);
+  const routes = await page.evaluate(READ_ROUTES);
+  const onCamp2 = await spaceOnto(page, cdp, T.camp2);
+  await page.evaluate(INSTALL_BRANCH_LOG);
+  const onDawn = await spaceOnto(page, cdp, T.dawn);
+  await sleep(300);
+  const log = await readBranchLog(page);
+  const onHome = await spaceOnto(page, cdp, T.home);
+  check(
+    "Sleep, the ridge still open under it, joins inside camp; camp's then goes on into dawn with no choice screen, and dawn's continue joins at home",
+    onSleep &&
+      JSON.stringify(routes) === JSON.stringify(["ways/ridge", "fire/sleep"]) &&
+      onCamp2 &&
+      onDawn &&
+      log.every((line) => line.endsWith("|choice-shut")) &&
+      onHome,
+    { onSleep, routes, onCamp2, onDawn, log, onHome },
+  );
+}
+
 // Independent parts (each opens its own browser and folder).
-export const parts = [read, playall, nested, reload];
+export const parts = [read, playall, nested, reload, holding];

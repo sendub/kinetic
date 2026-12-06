@@ -2284,24 +2284,204 @@ def test_a_continue_span_needs_the_join(branch_folder: Path) -> None:
         "is no join to continue to"]
 
 
-def test_a_span_holds_no_decision(branch_folder: Path) -> None:
-    manifest = shared_manifest(branch_folder)
+def holding_manifest(folder: Path) -> dict[str, Any]:
+    """`fork` off item 0 (a at 1 and b at 2 going on to `scene`, c at 3
+    the continuing route, joining at 10; `scene` at 4..8, "continue", and
+    `coda` at 9, "ending"), and `inside` off item 5, inside `scene` (x at
+    6, y at 7 the continuing route, joining at 8): a shared span holding a
+    decision (since 1.16.0), so in `sharedHolding`; `coda` in `shared`."""
+    manifest = read_manifest(folder)
     ids = [item["id"] for item in manifest["items"]]
-    decision = manifest["branches"][0]
-    del decision["shared"][1]
-    del decision["routes"][1]["then"]
-    decision["shared"][0]["end"] = ids[7]
-    manifest["branches"].append({
-        "id": "inside", "after": ids[5], "prompt": "Inside?",
-        "routes": [
-            {"id": "x", "label": "X", "start": ids[6], "end": ids[6]},
-            {"id": "y", "label": "Y", "start": ids[7], "end": ids[7]},
-        ],
-    })
+    manifest["branches"] = [
+        {
+            "id": "fork", "after": ids[0], "prompt": "Fork?",
+            "routes": [
+                {"id": "a", "label": "A", "start": ids[1], "end": ids[1],
+                 "then": "scene"},
+                {"id": "b", "label": "B", "start": ids[2], "end": ids[2],
+                 "then": "scene"},
+                {"id": "c", "label": "C", "start": ids[3], "end": ids[3]},
+            ],
+            "shared": [{"id": "coda", "start": ids[9], "end": ids[9]}],
+            "sharedHolding": [
+                {"id": "scene", "start": ids[4], "end": ids[8],
+                 "result": "continue"},
+            ],
+            "continuingRoute": "c", "continueAt": ids[10],
+        },
+        {
+            "id": "inside", "after": ids[5], "prompt": "Inside?",
+            "routes": [
+                {"id": "x", "label": "X", "start": ids[6], "end": ids[6]},
+                {"id": "y", "label": "Y", "start": ids[7], "end": ids[7]},
+            ],
+            "continuingRoute": "y", "continueAt": ids[8],
+        },
+    ]
+    return manifest
+
+
+def test_a_span_may_hold_a_decision(branch_folder: Path) -> None:
+    manifest = holding_manifest(branch_folder)
+    assert shared_problems(branch_folder, manifest) == []
+
+
+def test_a_span_holding_a_decision_goes_in_shared_holding(
+        branch_folder: Path) -> None:
+    """A player older than 1.16.0 enters a `shared` span, so one holding a
+    decision is refused there."""
+    manifest = holding_manifest(branch_folder)
+    fork = manifest["branches"][0]
+    fork["shared"] = fork.pop("sharedHolding") + fork["shared"]
     assert shared_problems(branch_folder, manifest) == [
-        "manifest.json: branches[0].shared[0]: shared span "
-        "items[5]..items[7] holds decision 'inside' (its after item "
-        "items[5]): a shared span holds no decision"]
+        "manifest.json: branches[0].shared[0]: shared span 'scene' holds "
+        "decision 'inside' (after items[5]): a span holding a decision goes "
+        "in sharedHolding, which a player older than 1.16.0 never enters"]
+
+
+def test_shared_holding_spans_follow_the_span_rules(
+        branch_folder: Path) -> None:
+    """Rule 28 over both lists: one id space, no overlap between them."""
+    manifest = holding_manifest(branch_folder)
+    ids = [item["id"] for item in manifest["items"]]
+    fork = manifest["branches"][0]
+    fork["sharedHolding"].append(
+        {"id": "coda", "start": ids[8], "end": ids[9]})
+    assert shared_problems(branch_folder, manifest) == [
+        "manifest.json: branches[0].sharedHolding[1].id: duplicate span id "
+        "'coda' (first used by branches[0].shared[0])",
+        "manifest.json: branches[0].sharedHolding[1]: shared span "
+        "items[8]..items[9] overlaps the span items[9]..items[9] of "
+        "branches[0].shared[0]",
+        "manifest.json: branches[0].sharedHolding[1]: shared span "
+        "items[8]..items[9] overlaps the span items[4]..items[8] of "
+        "branches[0].sharedHolding[0]"]
+
+
+def test_a_held_decision_may_join_past_its_spans_end(
+        branch_folder: Path) -> None:
+    """A join past the span's last item ends the span there, as a join
+    past the end of the route holding a nested decision ends that
+    route."""
+    manifest = holding_manifest(branch_folder)
+    ids = [item["id"] for item in manifest["items"]]
+    manifest["branches"][0]["sharedHolding"][0]["end"] = ids[7]
+    manifest["branches"][1]["continueAt"] = ids[10]
+    assert shared_problems(branch_folder, manifest) == []
+
+
+def test_a_held_decision_lies_inside_its_span(branch_folder: Path) -> None:
+    manifest = holding_manifest(branch_folder)
+    ids = [item["id"] for item in manifest["items"]]
+    manifest["branches"][0]["sharedHolding"][0]["end"] = ids[6]
+    manifest["branches"][0]["shared"][0]["start"] = ids[8]
+    manifest["branches"][0]["shared"][0]["end"] = ids[9]
+    assert shared_problems(branch_folder, manifest) == [
+        "manifest.json: branches[1].routes[1]: route span items[7]..items[7] "
+        "leaves shared span 'scene' of decision 'fork' (items[4]..items[6]), "
+        "which holds this decision: a decision inside a shared span lies "
+        "inside it"]
+
+
+def test_a_held_decisions_span_lies_inside_too(branch_folder: Path) -> None:
+    manifest = holding_manifest(branch_folder)
+    ids = [item["id"] for item in manifest["items"]]
+    manifest["branches"][0]["sharedHolding"][0]["end"] = ids[7]
+    manifest["branches"][1]["shared"] = [
+        {"id": "late", "start": ids[8], "end": ids[8]}]
+    manifest["branches"][1]["continueAt"] = ids[9]
+    manifest["branches"][1]["routes"][0]["then"] = "late"
+    assert shared_problems(branch_folder, manifest) == [
+        "manifest.json: branches[1].shared[0]: shared span items[8]..items[8] "
+        "leaves shared span 'scene' of decision 'fork' (items[4]..items[7]), "
+        "which holds this decision: a decision inside a shared span lies "
+        "inside it"]
+
+
+def test_then_reaches_an_enclosing_span_through_a_span(
+        branch_folder: Path) -> None:
+    """A route of a decision inside a span may name a span of the
+    decision holding that span."""
+    manifest = holding_manifest(branch_folder)
+    manifest["branches"][1]["routes"][0]["then"] = "coda"
+    assert shared_problems(branch_folder, manifest) == []
+
+
+def test_then_may_not_name_the_span_holding_it(branch_folder: Path) -> None:
+    manifest = holding_manifest(branch_folder)
+    manifest["branches"][1]["routes"][0]["then"] = "scene"
+    assert shared_problems(branch_folder, manifest) == [
+        "manifest.json: branches[1].routes[0].then: names 'scene', which "
+        "leads back to shared span 'scene' of decision 'fork', which holds "
+        "this route: a reading would go round for ever"]
+
+
+def test_a_span_may_go_on_to_another(branch_folder: Path) -> None:
+    manifest = holding_manifest(branch_folder)
+    manifest["branches"][0]["shared"][0]["then"] = "scene"
+    manifest["branches"][0]["routes"][1]["then"] = "coda"
+    assert shared_problems(branch_folder, manifest) == []
+
+
+@pytest.mark.parametrize("name, why", [
+    ("ghost", "names no shared span of this decision or of one enclosing "
+              "it ('ghost')"),
+    ("coda", "names its own span ('coda'); it must name another"),
+])
+def test_a_spans_then_names_another_span(branch_folder: Path, name: str,
+                                         why: str) -> None:
+    manifest = holding_manifest(branch_folder)
+    manifest["branches"][0]["shared"][0]["then"] = name
+    assert shared_problems(branch_folder, manifest) == [
+        f"manifest.json: branches[0].shared[0].then: {why}"]
+
+
+def test_span_thens_may_not_go_round(branch_folder: Path) -> None:
+    manifest = holding_manifest(branch_folder)
+    manifest["branches"][0]["sharedHolding"][0]["then"] = "coda"
+    manifest["branches"][0]["shared"][0]["then"] = "scene"
+    assert shared_problems(branch_folder, manifest) == [
+        "manifest.json: branches[0].sharedHolding[0].then: names 'coda', "
+        "which leads back to this span: a reading would go round for ever"]
+
+
+def test_a_span_may_not_lead_back_to_a_span_holding_it(
+        branch_folder: Path) -> None:
+    """`inside`, a pure choice, gets a span of its own whose then names
+    `scene`, the span holding it: a loop."""
+    manifest = holding_manifest(branch_folder)
+    ids = [item["id"] for item in manifest["items"]]
+    inside = manifest["branches"][1]
+    del inside["continuingRoute"], inside["continueAt"]
+    inside["routes"][0]["then"] = "aside"
+    inside["shared"] = [{"id": "aside", "start": ids[8], "end": ids[8],
+                         "then": "scene"}]
+    assert shared_problems(branch_folder, manifest) == [
+        "manifest.json: branches[1].shared[0].then: names 'scene', which "
+        "leads back to shared span 'scene' of decision 'fork', which holds "
+        "this span: a reading would go round for ever"]
+
+
+def test_the_continuing_routes_span_chain_must_continue(
+        branch_folder: Path) -> None:
+    manifest = holding_manifest(branch_folder)
+    fork = manifest["branches"][0]
+    fork["sharedHolding"][0]["then"] = "coda"
+    fork["routes"][2]["then"] = "scene"
+    assert shared_problems(branch_folder, manifest) == [
+        "manifest.json: branches[0].routes[2].then: the continuing route's "
+        "then must name a shared span of its own decision whose result is "
+        "\"continue\" (found 'scene', which goes on to 'coda', whose "
+        "result is \"ending\")"]
+
+
+def test_the_continuing_route_may_reach_a_continue_span_through_another(
+        branch_folder: Path) -> None:
+    manifest = holding_manifest(branch_folder)
+    fork = manifest["branches"][0]
+    fork["shared"][0]["then"] = "scene"
+    fork["routes"][2]["then"] = "coda"
+    assert shared_problems(branch_folder, manifest) == []
 
 
 @pytest.mark.parametrize("name", ["ghost", "c"])

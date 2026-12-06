@@ -158,14 +158,20 @@ class Route:
 
 @dataclass
 class SpanNode:
-    """A shared span of a drawn decision, drawn once after its routes."""
+    """A shared span of a drawn decision, drawn once after its routes, a
+    decision it holds drawn on its line as one inside a route."""
 
     span: SharedSpan
-    outcome: str  # CONTINUES, RETURNS or ENDS, by its `result`
-    line: list[Stretch]
+    # CONTINUES, RETURNS or ENDS, by its `result`; SHARED with `then`.
+    outcome: str
+    line: list[Element]
     # The routes reaching it: (their decision's node, the route), in the
-    # order the map lays them out.
+    # order the map lays them out; one leading into a span whose `then`
+    # names this one reaches it too (mapmodel.ts `MapSpan.leads`).
     leads: list[tuple[DecisionNode, Route]] = field(default_factory=list)
+    # The shared span its own `then` names, as (decision index, place in
+    # that decision's resolved `shared`); None without one.
+    then: tuple[int, int] | None = None
 
 
 @dataclass
@@ -297,6 +303,9 @@ def build_model(manifest: dict[str, Any]) -> Model:
     afters = {parent: [d.after for d in siblings]
               for parent, siblings in children.items()}
     placed: dict[int, DecisionNode] = {}
+    # Each route's place in the order the map lays them out (a route after
+    # the routes nested in it, mapmodel.ts `routes`).
+    laid_out: dict[int, int] = {}
     chapters = resolve_chapters(manifest)
     starts = [c.start for c in chapters]
     drawn_chapters: list[Chapter] = []
@@ -375,23 +384,51 @@ def build_model(manifest: dict[str, Any]) -> Model:
                 when=list(when) if isinstance(when, list) else None,
                 then=then, picture=_str(route.get("picture"))))
         # Each route's line after the route records exist, in route order,
-        # as the map lays them out; then the shared spans, each one
-        # stretch (a span holds no decision).
+        # as the map lays them out; then the shared spans' lines, a
+        # decision a span holds on its line.
         for route in node.routes:
             route.line = line(route.start, route.end, decision.index)
-        node.spans = [SpanNode(span, _outcome(span.result),
-                               [Stretch(span.start, span.end)])
-                      for span in decision.shared]
+            laid_out[id(route)] = len(laid_out)
+        node.spans = [SpanNode(span, _outcome(span.result), [],
+                               then=decision.span_thens[at])
+                      for at, span in enumerate(decision.shared)]
+        for span in node.spans:
+            if span.then is not None:
+                span.outcome = SHARED
+            span.line = line(span.span.start, span.span.end, decision.index)
         return node
 
     main = line(0, len(items) - 1, -1) if items else []
     story_end = bool(main) and isinstance(main[-1], Stretch)
-    # Each route with `then` reaches its span, once both are drawn.
-    for node in (placed[d.index] for d in decisions if d.index in placed):
+    # Each route with `then` reaches its span, once both are drawn; and,
+    # through a span's `then`, the span it names (a chain never goes
+    # round: the player drops such a `then`).
+    drawn_nodes = [placed[d.index] for d in decisions if d.index in placed]
+    fed_by: dict[int, list[SpanNode]] = {}
+    for node in drawn_nodes:
         for route in node.routes:
             if route.then is not None and route.then[0] in placed:
                 placed[route.then[0]].spans[route.then[1]].leads.append(
                     (node, route))
+        for span in node.spans:
+            if span.then is not None and span.then[0] in placed:
+                target = placed[span.then[0]].spans[span.then[1]]
+                fed_by.setdefault(id(target), []).append(span)
+    done: set[int] = set()
+
+    def chain_leads(span: SpanNode) -> list[tuple[DecisionNode, Route]]:
+        if id(span) not in done:
+            done.add(id(span))
+            for feeder in fed_by.get(id(span), []):
+                for lead in chain_leads(feeder):
+                    if all(lead[1] is not r for _, r in span.leads):
+                        span.leads.append(lead)
+        return span.leads
+
+    for node in drawn_nodes:
+        for span in node.spans:
+            chain_leads(span)
+            span.leads.sort(key=lambda lead: laid_out[id(lead[1])])
     shown = shown_by_play_all(items, decisions) if decisions and items \
         else set(range(len(items)))
     resolved_ids = {d.id for d in decisions if _hashable(d.id)}
@@ -430,8 +467,9 @@ def model_json(model: Model, folder: Path, manifest: dict[str, Any]
     def maybe(k: int) -> str | None:
         return iid(k) if 0 <= k < len(items) else None
 
-    def then_of(route: Route) -> tuple[Any, Any]:
-        """The span a route's `then` names and the decision holding it."""
+    def then_of(route: Route | SpanNode) -> tuple[Any, Any]:
+        """The span a route's (or a span's) `then` names and the decision
+        holding it."""
         if route.then is None:
             return None, None
         holder = model.decisions[route.then[0]]
@@ -447,6 +485,8 @@ def model_json(model: Model, folder: Path, manifest: dict[str, Any]
             "last": iid(span.span.end),
             "joinsAt": (maybe(d.continue_at)
                         if span.outcome == CONTINUES else None),
+            "then": then_of(span)[0],
+            "thenDecision": then_of(span)[1],
             "reachedFrom": [route_name(node.decision.id, route.id)
                             for node, route in span.leads],
             "line": line_json(span.line),
@@ -622,7 +662,8 @@ def format_outline(data: dict[str, Any]) -> str:
                 add(f"{pad}  shared span {span['id']}: {span['result']}, "
                     f"{_plural(span['items'], 'item')}, "
                     f"{_span(span['first'], span['last'])}; "
-                    f"{route_then(span)}; reached from routes {reached}")
+                    f"{route_then(span, e['id'])}; reached from routes "
+                    f"{reached}")
                 line(span["line"], depth + 2)
             if e["passesOn"]:
                 add(f"{pad}  after {_picks(e['passesOn'])} at "
@@ -777,16 +818,28 @@ def format_dot(model: Model, manifest: dict[str, Any]) -> str:
                 add(f"  {name} -> {first_node(route.line[0])} "
                     f"[label={_dot_str(text)}];")
                 line(route.line, route_follow)
-            # A shared span is one node, its items.
+            # A shared span is one node, its items; one holding a decision
+            # is a node before its line.
             for k, span in enumerate(node.spans):
                 span_name = f"x{node.decision.index}_{k}"
                 first, last = span.span.start, span.span.end
+                span_follow: Follow
+                if span.then is not None:
+                    onward = f"x{span.then[0]}_{span.then[1]}"
+                    span_follow = (lambda onward=onward: (
+                        onward, ' [label="then"]'))
+                else:
+                    span_follow = lead_on(span.outcome)
                 label = (f"shared span {span.span.id}\n"
                          f"{_span(iid(first), iid(last))}\n"
                          f"{_plural(last - first + 1, 'item')}")
                 add(f'  {span_name} [shape=box, style="rounded,bold", '
                     f"label={_dot_str(label)}];")
-                edge(span_name, lead_on(span.outcome))
+                if len(span.line) == 1 and isinstance(span.line[0], Stretch):
+                    edge(span_name, span_follow)
+                    continue
+                add(f"  {span_name} -> {first_node(span.line[0])};")
+                line(span.line, span_follow)
             if node.pure:
                 target = after()
                 if target is not None:

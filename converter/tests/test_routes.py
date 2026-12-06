@@ -25,6 +25,8 @@ FOLLOWS = next(c for c in SHAPES
 SPANS = next(c for c in SHAPES if c["name"] == "shared spans")
 NESTED_FOLLOWS = next(c for c in SHAPES
                       if c["name"] == "a decision that follows a nested pick")
+HOLDING = next(c for c in SHAPES if c["name"]
+               == "a span holding a decision, and a span's then")
 
 needs_demo = pytest.mark.skipif(
     not (DEMO / "manifest.json").is_file(),
@@ -299,6 +301,63 @@ every item is reached from the opening
 """
 
 
+def test_outline_of_a_span_holding_a_decision(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A decision a shared span holds is drawn on the span's line, as one
+    inside a route; a span's `then` names the span it goes on to, and the
+    routes leading into the first span reach the second too (Phase 61
+    item 12)."""
+    folder = write_folder(tmp_path, shape_manifest(HOLDING))
+    code, out, err = run_cli(["routes", str(folder)], capsys)
+    assert code == 0 and err == ""
+    body = out.split("\n", 2)[2]
+    assert body == """\
+
+main line: 3 items
+  items i0 (1 item)
+  decision fork after i0, carries on at j0: "Which door?"
+    1. route a "Left": ending, 1 item, a0; then scene
+      items a0 (1 item)
+    2. route b "Right": ending, 1 item, b0; then scene
+      items b0 (1 item)
+    3. route c "Stay": continuing, 1 item, c0; joins at j0
+      items c0 (1 item)
+    shared span coda: continue, 1 item, k0; joins at j0; reached from routes fork/a, fork/b, inside/x
+      items k0 (1 item)
+    shared span scene: ending, 5 items, s0..s1; then coda; reached from routes fork/a, fork/b
+      items s0..n0 (2 items)
+      decision inside after n0, carries on at s1: "Wait or leave?"
+        1. route x "Leave": ending, 1 item, x0; then coda (decision fork)
+          items x0 (1 item)
+        2. route y "Wait": continuing, 1 item, y0; joins at s1
+          items y0 (1 item)
+      items s1 (1 item)
+  items j0..e0 (2 items)
+  the story ends at e0
+
+every item is reached from the opening
+"""
+    code, out, _err = run_cli(["routes", "--json", str(folder)], capsys)
+    fork = json.loads(out)["mainLine"]["line"][1]
+    # `shared`'s spans first, then `sharedHolding`'s.
+    coda, scene = fork["shared"]
+    assert (scene["outcome"], scene["then"], scene["thenDecision"]) == \
+        ("shared", "coda", "fork")
+    assert [e["kind"] for e in scene["line"]] == ["items", "decision",
+                                                  "items"]
+    assert coda["reachedFrom"] == ["fork/a", "fork/b", "inside/x"]
+    code, out, _err = run_cli(["routes", "--dot", str(folder)], capsys)
+    lines = out.splitlines()
+    for expected in [
+        "  x0_1 -> s4;",  # the span's box, then its line
+        "  s4 -> d1;",  # the decision it holds
+        '  s6 -> x0_0 [label="then"];',  # inside/x out to fork's coda
+        '  s8 -> x0_0 [label="then"];',  # scene's own then
+        "  x0_0 -> s10;",  # coda continues: joins at j0
+    ]:
+        assert expected in lines
+
+
 def test_json_and_dot_of_shared_spans(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     folder = write_folder(tmp_path, shape_manifest(SPANS))
@@ -318,6 +377,7 @@ def test_json_and_dot_of_shared_spans(
     assert fight["shared"] == [{
         "id": "fail", "result": "ending", "outcome": "ends", "items": 2,
         "first": "f0", "last": "f1", "joinsAt": None,
+        "then": None, "thenDecision": None,
         "reachedFrom": ["fight/a", "sneak/x"],
         "line": [{"kind": "items", "first": "f0", "last": "f1",
                   "items": 2}]}]

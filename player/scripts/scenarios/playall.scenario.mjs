@@ -12,9 +12,16 @@
 // Tab during a countdown (docs/plan.md Phase 43) shows "Skip on" over the
 // choice and changes nothing there; the auto-pick is the answer, and skip
 // runs on through the route it enters when that route was read.
+// heldSpan (Phase 61 item 12, the folder of heldspan.mjs): a shared span
+// holding a decision is read whole by the first route of the pass to reach
+// it, its decision's routes included; a later route skips through it as
+// read, under its pill, passing the decision inside with no choice screen,
+// and the span its `then` names after it; then the outer choice comes back
+// with its continuing route next.
 
 import {
   branch,
+  CHOICE_OPEN,
   CONFIG_CONTROL,
   CONFIG_OPEN,
   clickCenter,
@@ -24,20 +31,30 @@ import {
   INSTALL_BRANCH_LOG,
   INSTALL_PILL_LOG,
   item,
+  ON_TEXT,
   openSettings,
   pressA,
   pressC,
   pressDigit,
   pressSpace,
   pressTab,
+  READ_CHOICE,
   READ_CONFIG_OVERLAY,
   readBranchLog,
   readPills,
   sleep,
   wheel,
 } from "./harness.mjs";
+import {
+  buildHeldFolder,
+  HELD_FIRE,
+  HELD_LABELS,
+  HELD_TEXT,
+  HELD_WAYS,
+} from "./heldspan.mjs";
 
-export const title = "play all routes: on-screen auto-picks, countdown, skip";
+export const title =
+  "play all routes: on-screen auto-picks, countdown, skip, a span holding a decision read once per pass";
 
 const AUTO_PICK_MIN_MS = 2500; // machine.ts
 const AUTO_PICK_SHOW_MS = 700; // machine.ts
@@ -307,7 +324,80 @@ export const parts = [
   menuSession,
   rewindSession,
   choiceSkipSession,
+  heldSpan,
 ];
+
+// ---- 6. a shared span holding a decision, once per pass --------------
+async function heldSpan({ check, open }) {
+  const folder = buildHeldFolder("playall");
+  const { page, cdp } = await open("held", { closeHelp: true, folder });
+  const waitFor = async (fn, arg, timeout = 3000) => {
+    try {
+      await page.waitForFunction(fn, { timeout }, arg);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  /** The open choice: its prompt and the row play-all takes. */
+  const offer = async () => {
+    const opened = await waitFor(CHOICE_OPEN);
+    await sleep(150);
+    const choice = await page.evaluate(READ_CHOICE);
+    return opened
+      ? {
+          prompt: choice.prompt,
+          next: choice.rows?.find((row) => row.next)?.label ?? null,
+        }
+      : null;
+  };
+  const read = [];
+  /** Space onto each text in turn, noting the ones reached. */
+  const through = async (...texts) => {
+    for (const text of texts) {
+      await pressSpace(cdp);
+      if (await waitFor(ON_TEXT, text)) read.push(text);
+    }
+  };
+  const T = HELD_TEXT;
+  await through(T.decide);
+  await pressSpace(cdp); // the ways count down
+  const first = await offer();
+  await through(T.ridge, T.camp);
+  await pressSpace(cdp); // fire counts down
+  const fire = await offer();
+  await through(T.tend);
+  await pressSpace(cdp); // Tend the fire ends: fire again
+  const fireAgain = await offer();
+  await through(T.sleep, T.camp2, T.dawn);
+  await pressSpace(cdp); // dawn joins: the ways again, the ford next
+  const second = await offer();
+  await through(T.ford);
+  await page.evaluate(INSTALL_PILL_LOG);
+  await page.evaluate(INSTALL_BRANCH_LOG);
+  await pressSpace(cdp); // into camp, read already: it skips itself
+  const third = await offer(); // past camp and dawn: the ways, the road next
+  const pills = await readPills(page);
+  const log = await readBranchLog(page);
+  await through(T.road, T.home, T.night);
+  check(
+    "play all routes on: the ridge reads camp whole, fire's two routes included, and dawn after it; the ford reaches camp read already and a skip runs through it on its own under its pill, passing fire with no choice screen, and through dawn; then the ways come back with the road next, and every line is read",
+    first?.prompt === HELD_WAYS &&
+      first.next === HELD_LABELS.ridge &&
+      fire?.prompt === HELD_FIRE &&
+      fire.next === HELD_LABELS.tend &&
+      fireAgain?.prompt === HELD_FIRE &&
+      fireAgain.next === HELD_LABELS.sleep &&
+      second?.prompt === HELD_WAYS &&
+      second.next === HELD_LABELS.ford &&
+      third?.prompt === HELD_WAYS &&
+      third.next === HELD_LABELS.road &&
+      pills.includes("Read already: skipping") &&
+      !log.some((line) => line.endsWith(`|${T.camp}|choice-open`)) &&
+      read.length === 11,
+    { first, fire, fireAgain, second, third, pills, log, read },
+  );
+}
 
 // ---- 1. play-all + skip-all: one Tab, highlights only ----------------
 async function burstSession({ check, open }) {

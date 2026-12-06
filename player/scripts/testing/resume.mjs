@@ -69,7 +69,10 @@ const MS_PER_CHAR = 60;
  * The folder's manifest: a short train journey. The main line (`open` to
  * `clip`, a video) reaches `decide`, where `fork` offers three lines:
  * North and South go on to the shared span `halt` (a red signal), East
- * is the continuing route; all meet at `station`. `later` follows `fork`:
+ * is the continuing route; all meet at `station`. Inside `halt`, `signal`
+ * offers Step down (an ending: the choice again) and Stay aboard (its
+ * continuing route, joining at the signal's change, h-2), a decision a
+ * shared span holds (Phase 61 item 12). `later` follows `fork`:
  * After North for North, After South for South (its continuing route);
  * East passes it. Then `night` and `final`, the story's end. Three
  * chapters (docs/plan.md Phase 61 item 3) start at `open`, `decide` and
@@ -123,6 +126,8 @@ export function resumeManifest() {
       image("e-1", "text-bare.jpg", "The eastern line crosses a plain."),
       line("e-2", "Wheat fields roll past for an hour."),
       image("h-1", "look-fade.jpg", "A red signal holds the train."),
+      line("hd-1", "You step down onto the gravel to stretch your legs."),
+      line("hs-1", "You stay in your seat and read."),
       line("h-2", "At last the signal turns green."),
       image("station", "after-start.jpg", "Every line meets at the junction."),
       image("nl-1", "chain-still.jpg", "Your coat still smells of snow."),
@@ -148,9 +153,23 @@ export function resumeManifest() {
           }),
           route("east", "The eastern line", "e-1", "e-2"),
         ],
-        shared: [{ id: "halt", start: "h-1", end: "h-2", result: "continue" }],
+        // `halt` holds `signal`, so it is a `sharedHolding` span.
+        sharedHolding: [
+          { id: "halt", start: "h-1", end: "h-2", result: "continue" },
+        ],
         continuingRoute: "east",
         continueAt: "station",
+      },
+      {
+        id: "signal",
+        after: "h-1",
+        prompt: "The train waits at the signal.",
+        routes: [
+          route("step-down", "Step down", "hd-1", "hd-1"),
+          route("stay", "Stay aboard", "hs-1", "hs-1"),
+        ],
+        continuingRoute: "stay",
+        continueAt: "h-2",
       },
       {
         id: "later",
@@ -601,6 +620,19 @@ export const RESUME_ROWS = [
     },
   },
   {
+    name: "heldRoute",
+    state:
+      "a route of a decision inside a shared span (North gone on to the halt, then Step down at the signal)",
+    startAt: "decide",
+    async reach(game, ctx) {
+      await ctx.playAll();
+      await pickTo(game, 1, "n-1");
+      await spaceTo(game, "n-2");
+      await spaceTo(game, "h-1");
+      await pickTo(game, 1, "hd-1");
+    },
+  },
+  {
     name: "chapterLine",
     state:
       "inside a route in the second chapter, the Esc screen naming that chapter",
@@ -627,7 +659,10 @@ export const RESUME_ROWS = [
     startAt: "decide",
     async reach(game, ctx) {
       await pickTo(game, 1, "n-1");
-      for (const id of ["n-2", "h-1", "h-2", "station"]) {
+      await spaceTo(game, "n-2");
+      await spaceTo(game, "h-1");
+      await pickTo(game, 2, "hs-1");
+      for (const id of ["h-2", "station"]) {
         await spaceTo(game, id);
       }
       await spaceTo(game, "nl-1");

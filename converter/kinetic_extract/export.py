@@ -343,15 +343,16 @@ class Writer:
     def iid(self, k: int) -> str:
         return _item_id(self.items[k], k)
 
-    def span_name(self, route: Route) -> str:
-        """The shared span a route's `then` names, by its decision."""
+    def span_name(self, route: Route | SpanNode) -> str:
+        """The shared span a route's (or a span's) `then` names, by its
+        decision."""
         assert route.then is not None
         holder = self.model.decisions[route.then[0]]
         return f"{holder.id}/{holder.shared[route.then[1]].id}"
 
     def leads(self, decision: DecisionNode, route: Route | SpanNode) -> str:
         """Where a route, or a shared span, leads once read."""
-        if isinstance(route, Route) and route.then is not None:
+        if route.then is not None:
             return f"goes on to shared span {self.span_name(route)}"
         if route.outcome == CONTINUES:
             return f"joins at {self.iid(decision.decision.continue_at)}"

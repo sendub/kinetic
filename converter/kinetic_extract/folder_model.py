@@ -141,24 +141,51 @@ def language_pictures(data: Any) -> dict[str, str]:
             if isinstance(key, str) and isinstance(value, str)}
 
 
+# A decision's span lists, in the order they resolve: `shared`, then
+# `sharedHolding` (since 1.16.0), whose spans may hold decisions and which
+# a player older than 1.16.0 never reads.
+SPAN_KEYS = ("shared", "sharedHolding")
+
+
 class SharedSpan(NamedTuple):
-    """A decision's `shared` span resolved to item indices
+    """A decision's shared span resolved to item indices
     (docs/content-format.md, "Branches"): `index` is its entry's place in
-    the decision's `shared` list."""
+    the decision's list `key`, `shared` or `sharedHolding`."""
 
     start: int
     end: int
     result: str
     id: str
     index: int
+    key: str = "shared"
+
+    @property
+    def where(self) -> str:
+        """Its entry's place in its decision, as `shared[0]`."""
+        return f"{self.key}[{self.index}]"
+
+
+def span_entries(branch: Any) -> list[tuple[str, int, Any]]:
+    """A `branches` entry's span entries as written, in the order they
+    resolve: (list name, place in it, entry) for each of `shared`'s, then
+    `sharedHolding`'s."""
+    if not isinstance(branch, dict):
+        return []
+    out: list[tuple[str, int, Any]] = []
+    for key in SPAN_KEYS:
+        entries = branch.get(key)
+        if isinstance(entries, list):
+            out += [(key, k, entry) for k, entry in enumerate(entries)]
+    return out
 
 
 class Decision:
     """A decision resolved to item indices, as machine.ts `ResolvedDecision`."""
 
     __slots__ = ("index", "id", "after", "routes", "continuing",
-                 "continue_at", "parent", "region_end", "branch", "follows",
-                 "takes", "shared", "thens", "menu_end")
+                 "continue_at", "parent", "holder_span", "route_parent",
+                 "region_end", "branch", "follows", "takes", "shared",
+                 "thens", "span_thens", "menu_end")
 
     def __init__(self, index: int, branch_id: Any, after: int,
                  routes: list[tuple[int, int, str]], continuing: int,
@@ -170,7 +197,14 @@ class Decision:
         self.routes = routes  # (start, end, result) per route
         self.continuing = continuing
         self.continue_at = continue_at
+        # The decision enclosing it: the one whose narrowest route span or
+        # shared span holds its `after` item (`_resolve_nesting`), -1 at
+        # the top level; `holder_span` the place in that decision's
+        # resolved `shared` of the span holding it, -1 when a route does.
+        # `route_parent` counts route spans only, as `follows` does.
         self.parent = -1
+        self.holder_span = -1
+        self.route_parent = -1
         self.region_end = max(end for _start, end, _result in routes)
         # The decision this one follows (`follows`), -1 for none, and for
         # each route of that decision what this one takes there (`Take`):
@@ -183,13 +217,16 @@ class Decision:
         # that decision's `shared`), None without one that resolves.
         self.shared: list[SharedSpan] = []
         self.thens: list[tuple[int, int] | None] = [None] * len(routes)
+        # For each of its resolved `shared` spans, the span its own `then`
+        # names (since 1.16.0), as `thens` holds a route's.
+        self.span_thens: list[tuple[int, int] | None] = []
         # The menu region's end counting its shared spans too, as machine.ts
         # `regionEnd`: a pure choice's close continues past both.
         self.menu_end = self.region_end
 
 
-def resolve_decisions(items: list[Any], branches: list[Any]
-                       ) -> list[Decision]:
+def resolve_decisions(items: list[Any], branches: list[Any],
+                      loops: list[Any] | None = None) -> list[Decision]:
     """The decisions the player plays, as machine.ts `resolveDecisions`:
     one with an unresolvable reference, an inverted span, fewer than two
     routes, half a continuingRoute/continueAt pair or a `"continue"`
@@ -234,23 +271,81 @@ def resolve_decisions(items: list[Any], branches: list[Any]
         resolved.append(Decision(len(resolved), branch.get("id"), after,
                                   spans, continuing, continue_at, bi))
         resolved[-1].shared = _shared_spans(branch, ref, continue_at)
+        resolved[-1].span_thens = [None] * len(resolved[-1].shared)
         resolved[-1].menu_end = max([resolved[-1].region_end]
                                     + [span.end for span in
                                        resolved[-1].shared])
-    _resolve_nesting(resolved)
+    resolved = _keep_inside_spans(resolved)
     _resolve_follows(resolved, branches)
-    _resolve_thens(resolved, branches)
+    _resolve_thens(resolved, branches, loops)
     return resolved
+
+
+def _keep_inside_spans(decisions: list[Decision]) -> list[Decision]:
+    """Nest the decisions (`_resolve_nesting`), dropping each one a shared
+    span holds that does not lie inside it (a route or span of it outside
+    the span), as machine.ts `keepInsideSpans`: the player cannot tell
+    where such a decision's routes belong, so it plays them as plain
+    items. Dropping one can change another's holder, so the nesting is
+    worked out again until every decision held by a span lies inside it."""
+    while True:
+        _resolve_nesting(decisions)
+        kept = [d for d in decisions if _inside_holder(d, decisions)]
+        if len(kept) == len(decisions):
+            return decisions
+        decisions = kept
+        for at, decision in enumerate(decisions):
+            decision.index = at
+
+
+def _inside_holder(decision: Decision, decisions: list[Decision]) -> bool:
+    """Whether a decision a shared span holds lies inside that span: each
+    of its routes and spans (`region_parts`). Any other decision passes."""
+    if decision.holder_span < 0:
+        return True
+    span = decisions[decision.parent].shared[decision.holder_span]
+    return all(span.start <= start and end <= span.end
+               for start, end in region_parts(decision))
+
+
+def region_parts(decision: Decision) -> list[tuple[int, int]]:
+    """A decision's route spans and shared spans, as (start, end)."""
+    return [(start, end) for start, end, _result in decision.routes] + \
+        [(span.start, span.end) for span in decision.shared]
+
+
+def holder_end(decisions: list[Decision], decision: Decision) -> int:
+    """The last item of the route or shared span holding a nested
+    decision's `after` item; -1 for a top-level one."""
+    if decision.parent < 0:
+        return -1
+    parent = decisions[decision.parent]
+    if decision.holder_span >= 0:
+        return parent.shared[decision.holder_span].end
+    return next((end for start, end, _r in parent.routes
+                 if start <= decision.after <= end), -1)
+
+
+def encloses(decisions: list[Decision], outer: Decision,
+             inner: Decision) -> bool:
+    """Whether ``outer`` is ``inner`` or encloses it, through routes and
+    shared spans (the `parent` chain)."""
+    at, depth = inner.index, 0
+    while at >= 0 and depth <= len(decisions):
+        if at == outer.index:
+            return True
+        at, depth = decisions[at].parent, depth + 1
+    return False
 
 
 def _shared_spans(branch: dict[str, Any], ref: Any, continue_at: int
                   ) -> list[SharedSpan]:
-    """A decision's `shared` spans that resolve: both ends name items in
-    order, with an id, and a `"continue"` one has a join. Any other is
-    left out, so a route naming it reads as one without `then`."""
-    shared = branch.get("shared")
+    """A decision's `shared` and `sharedHolding` spans that resolve, in
+    that order: both ends name items in order, with an id, and a
+    `"continue"` one has a join. Any other is left out, so a route naming
+    it reads as one without `then`."""
     spans: list[SharedSpan] = []
-    for si, span in enumerate(shared if isinstance(shared, list) else []):
+    for key, si, span in span_entries(branch):
         if not isinstance(span, dict) or not isinstance(span.get("id"), str):
             continue
         start, end = ref(span.get("start")), ref(span.get("end"))
@@ -259,36 +354,126 @@ def _shared_spans(branch: dict[str, Any], ref: Any, continue_at: int
                 or result not in ("ending", "return", "continue") \
                 or (result == "continue" and continue_at < 0):
             continue
-        spans.append(SharedSpan(start, end, result, span["id"], si))
+        spans.append(SharedSpan(start, end, result, span["id"], si, key))
     return spans
 
 
-def _resolve_thens(decisions: list[Decision], branches: list[Any]) -> None:
-    """Set each decision's `thens`: a route's `then` names a span of its
-    own decision or, failing that, of the nearest enclosing decision that
-    has one of that id (up the `parent` chain). The continuing route's
-    names only a `"continue"` span of its own decision. Any other `then`
-    reads as absent, as a player older than 1.15.0 reads every one."""
+def _resolve_thens(decisions: list[Decision], branches: list[Any],
+                   loops: list[Any] | None = None) -> None:
+    """Set each decision's `thens` and `span_thens`, as machine.ts
+    `resolveThens`: a route's or a shared span's `then` names a span of
+    its own decision or, failing that, of the nearest enclosing decision
+    that has one of that id (up the `parent` chain, through routes and
+    spans). The continuing route's names a span of its own decision whose
+    span `then`s, each a span of its own decision, lead to a `"continue"`
+    one. A span names neither itself nor (`_loops`) one that leads back
+    into a span holding the route or span naming it, which would read
+    forever. Any other `then` reads as absent, as a player older than
+    1.15.0 reads every route's and one older than 1.16.0 every span's."""
+    def find(decision: Decision, name: Any) -> tuple[int, int] | None:
+        if not isinstance(name, str):
+            return None
+        holder, depth = decision, 0
+        while True:
+            at = next((k for k, span in enumerate(holder.shared)
+                       if span.id == name), -1)
+            if at >= 0:
+                return holder.index, at
+            if holder.parent < 0 or depth >= len(decisions):
+                return None
+            holder, depth = decisions[holder.parent], depth + 1
+
+    # Spans' `then`s first, so the continuing route's chain is known when
+    # its own `then` is checked.
+    sites: list[tuple[Decision, str, int, tuple[int, int]]] = []
     for decision in decisions:
-        routes = branches[decision.branch]["routes"]
-        for ri, route in enumerate(routes):
-            name = route.get("then")
-            if not isinstance(name, str):
-                continue
-            holder, depth = decision, 0
-            while True:
-                at = next((k for k, span in enumerate(holder.shared)
-                           if span.id == name), -1)
-                if at >= 0 or holder.parent < 0 or depth >= len(decisions):
-                    break
-                holder, depth = decisions[holder.parent], depth + 1
-            if at < 0:
-                continue
-            if ri == decision.continuing and (
-                    holder is not decision
-                    or holder.shared[at].result != "continue"):
-                continue
-            decision.thens[ri] = (holder.index, at)
+        branch = branches[decision.branch]
+        for k, span in enumerate(decision.shared):
+            found = find(decision, branch[span.key][span.index].get("then"))
+            if found is not None and found != (decision.index, k):
+                sites.append((decision, "span", k, found))
+    for decision in decisions:
+        for ri, route in enumerate(branches[decision.branch]["routes"]):
+            found = find(decision, route.get("then"))
+            if found is not None and (ri != decision.continuing or
+                                      _continues(decisions, decision,
+                                                 found)):
+                sites.append((decision, "route", ri, found))
+    edges: dict[tuple[int, int], set[tuple[int, int]]] = {}
+    for decision, kind, at, target in sites:
+        start, end = (decision.routes[at][:2] if kind == "route"
+                      else (decision.shared[at].start,
+                            decision.shared[at].end))
+        holders = [(d.index, k) for d in decisions
+                   for k, span in enumerate(d.shared)
+                   if span.start <= start and end <= span.end
+                   and (kind == "route" or (d.index, k) != (decision.index,
+                                                            at))]
+        own = [(decision.index, at)] if kind == "span" else []
+        back = _reaches(edges, target, set(holders + own))
+        if back is not None:
+            if loops is not None:  # it would read a span holding it again
+                place = (decision.shared[at].index if kind == "span"
+                         else at)
+                held = decisions[back[0]]
+                loops.append((decision.branch,
+                              decision.shared[at].key if kind == "span"
+                              else "routes",
+                              place, decisions[target[0]].shared[
+                                  target[1]].id,
+                              held.shared[back[1]].id, held.id))
+            continue
+        for holder in holders + own:
+            edges.setdefault(holder, set()).add(target)
+        if kind == "span":
+            decision.span_thens[at] = target
+        else:
+            decision.thens[at] = target
+
+
+def _reaches(edges: dict[tuple[int, int], set[tuple[int, int]]],
+             start: tuple[int, int], goals: set[tuple[int, int]]
+             ) -> tuple[int, int] | None:
+    """The first of ``goals`` that span ``start`` is, or leads on to
+    through ``edges`` (a `then` inside or of a span); None for none."""
+    todo, met = [start], {start}
+    while todo:
+        here = todo.pop()
+        if here in goals:
+            return here
+        for nxt in sorted(edges.get(here, ())):
+            if nxt not in met:
+                met.add(nxt)
+                todo.append(nxt)
+    return None
+
+
+def _continues(decisions: list[Decision], decision: Decision,
+               then: tuple[int, int]) -> bool:
+    """Whether the span chain from ``then`` (span `then`s) stays in
+    ``decision``'s own spans and ends in a `"continue"` one."""
+    at: tuple[int, int] | None = then
+    for _depth in range(len(decision.shared) + 1):
+        if at is None or at[0] != decision.index:
+            return False
+        nxt = decision.span_thens[at[1]]
+        if nxt is None:
+            return decision.shared[at[1]].result == "continue"
+        at = nxt
+    return False
+
+
+def span_chain(decisions: list[Decision], then: tuple[int, int]
+               ) -> list[tuple[int, int]]:
+    """The spans read one after another from span ``then``: it, then the
+    span its `then` names, and so on (no loops: `_resolve_thens`)."""
+    chain = [then]
+    while len(chain) <= sum(len(d.shared) for d in decisions):
+        nxt = decisions[chain[-1][0]].span_thens[chain[-1][1]]
+        if nxt is None:
+            break
+        chain.append(nxt)
+    return chain
 
 
 def _resolve_follows(decisions: list[Decision], branches: list[Any]
@@ -310,12 +495,12 @@ def _resolve_follows(decisions: list[Decision], branches: list[Any]
         followed = by_id.get(named) if isinstance(named, str) else None
         if followed is None or followed.after >= decision.after:
             continue
-        parent, depth = decision.parent, 0
+        parent, depth = decision.route_parent, 0
         while parent >= 0 and parent != followed.index \
                 and depth < len(decisions):
-            parent, depth = decisions[parent].parent, depth + 1
+            parent, depth = decisions[parent].route_parent, depth + 1
         if parent == followed.index:
-            continue  # it encloses this decision
+            continue  # it encloses this decision by its route spans
         takes = _takes_for(followed, branch["routes"], branches, by_id)
         if takes is None:
             continue
@@ -486,8 +671,8 @@ def _shared_span_problems(decision: Decision, base: str) -> list[str]:
     """`span_problems` for a decision's resolved `shared` spans."""
     problems: list[str] = []
     after = decision.after
-    for span in decision.shared:
-        sbase = f"{base}.shared[{span.index}]"
+    for k, span in enumerate(decision.shared):
+        sbase = f"{base}.{span.where}"
         if span.start <= after:
             where = (f"shared span items[{span.start}]..items[{span.end}] "
                      f"contains the decision's after item items[{after}]"
@@ -497,8 +682,8 @@ def _shared_span_problems(decision: Decision, base: str) -> list[str]:
             problems.append(f"{sbase}.start: {where}")
         others = [(start, end, f"routes[{ri}]") for ri, (start, end, _r)
                   in enumerate(decision.routes)]
-        others += [(other.start, other.end, f"shared[{other.index}]")
-                   for other in decision.shared if other.index < span.index]
+        others += [(other.start, other.end, other.where)
+                   for other in decision.shared[:k]]
         for start, end, where in others:
             if max(span.start, start) <= min(span.end, end):
                 problems.append(
@@ -511,6 +696,71 @@ def _shared_span_problems(decision: Decision, base: str) -> list[str]:
                 f"continueAt items[{decision.continue_at}] (found "
                 f"items[{span.end}])")
     return problems
+
+
+def enclosing_holders(items: list[Any], branches: list[Any]
+                      ) -> dict[int, tuple[int, tuple[str, int] | None]]:
+    """For the validator: each `branches` entry's index -> (the index of
+    the entry enclosing it, the span holding it as its list's name and its
+    place there, or None when a route does): the narrowest route span or
+    shared span holding its `after` item (`_resolve_nesting`), over every
+    entry whose `after` and at least one route or span resolve, kept or
+    not by `resolve_decisions`."""
+    loose = _loose_decisions(items, branches)
+    _resolve_nesting(loose, spans=True)
+    out: dict[int, tuple[int, tuple[str, int] | None]] = {}
+    for d in loose:
+        if d.parent < 0:
+            continue
+        span = loose[d.parent].shared[d.holder_span] \
+            if d.holder_span >= 0 else None
+        out[d.branch] = (loose[d.parent].branch,
+                         None if span is None else (span.key, span.index))
+    return out
+
+
+def _loose_decisions(items: list[Any], branches: list[Any]
+                     ) -> list[Decision]:
+    """Every `branches` entry whose `after` and one route resolve, as a
+    Decision with its resolving routes and shared spans."""
+    by_id: dict[str, int] = {}
+    for i, item in enumerate(items):
+        if isinstance(item, dict) and isinstance(item.get("id"), str):
+            by_id.setdefault(item["id"], i)
+
+    def ref(value: Any) -> int:
+        return by_id.get(value, -1) if isinstance(value, str) else -1
+
+    loose: list[Decision] = []
+    for bi, branch in enumerate(branches):
+        if not isinstance(branch, dict):
+            continue
+        after = ref(branch.get("after"))
+        routes = branch.get("routes")
+        spans = [(start, end, "ending")
+                 for route in (routes if isinstance(routes, list) else [])
+                 if isinstance(route, dict)
+                 for start, end in [(ref(route.get("start")),
+                                     ref(route.get("end")))]
+                 if 0 <= start <= end]
+        if after >= 0 and spans:
+            loose.append(Decision(len(loose), branch.get("id"), after,
+                                  spans, -1, -1, bi))
+            loose[-1].shared = _shared_spans(branch, ref, 0)
+    return loose
+
+
+def then_loops(items: list[Any], branches: list[Any]
+               ) -> list[tuple[int, str, int, Any, Any, Any]]:
+    """For the validator: each `then` the player drops because it would
+    read a span holding it again (`_resolve_thens`), as (entry index in
+    `branches`, "routes", "shared" or "sharedHolding", the index in that
+    list, the span id
+    it names, the id of the held span it leads back to and that span's
+    decision's id)."""
+    found: list[tuple[int, str, int, Any, Any, Any]] = []
+    resolve_decisions(items, branches, found)
+    return found
 
 
 def enclosing_parents(items: list[Any], branches: list[Any]
@@ -543,44 +793,72 @@ def enclosing_parents(items: list[Any], branches: list[Any]
         if after >= 0 and spans:
             loose.append(Decision(len(loose), branch.get("id"), after,
                                   spans, -1, -1, bi))
-    _resolve_nesting(loose)
+    _resolve_nesting(loose, spans=False)
     return {d.branch: loose[d.parent].branch for d in loose
             if d.parent >= 0}
 
 
-def _resolve_nesting(decisions: list[Decision]) -> None:
-    """Set each decision's parent: the other decision with the narrowest
-    route span holding its `after` item, the earliest decision on a tie.
+def _resolve_nesting(decisions: list[Decision], spans: bool = True
+                     ) -> None:
+    """Set each decision's `route_parent`: the other decision with the
+    narrowest route span holding its `after` item, the earliest decision
+    on a tie; and with ``spans`` its `parent` and `holder_span`: the same
+    counting shared spans too (a span holding a decision encloses it, as
+    a route does; docs/content-format.md, "Branches"). Without ``spans``
+    `parent` is `route_parent`."""
+    for decision, (parent, _k) in zip(decisions,
+                                      _narrowest(decisions, False)):
+        decision.route_parent = parent
+    holders = _narrowest(decisions, True) if spans \
+        else [(d.route_parent, -1) for d in decisions]
+    for decision, (parent, k) in zip(decisions, holders):
+        decision.parent, decision.holder_span = parent, k
 
-    One sweep in item order, near-linear in routes and decisions for any
-    shape (overlapping spans of a malformed manifest included): route
-    spans join a heap keyed (width, decision) when the sweep reaches
-    their start and leave it once past their end, so the heap's top at
-    each `after` item is the parent, unless it is the child's own route,
-    set aside for that one query."""
-    spans = sorted((start, end, decision.index)
-                   for decision in decisions
-                   for start, end, _result in decision.routes)
-    open_spans: list[tuple[int, int, int]] = []  # (width, decision, end)
-    next_span = 0
+
+def _narrowest(decisions: list[Decision], spans: bool
+               ) -> list[tuple[int, int]]:
+    """Per decision, (decision, span place or -1) of the narrowest route
+    span, or with ``spans`` route or shared span, of another decision
+    holding its `after` item, the earliest decision on a tie; (-1, -1) for
+    none.
+
+    One sweep in item order, near-linear in spans and decisions for any
+    shape (overlapping spans of a malformed manifest included): spans
+    join a heap keyed (width, decision) when the sweep reaches their start
+    and leave it once past their end, so the heap's top at each `after`
+    item is the holder, unless it is the child's own, set aside for that
+    one query."""
+    parts = [(start, end, decision.index, -1)
+             for decision in decisions
+             for start, end, _result in decision.routes]
+    if spans:
+        parts += [(span.start, span.end, decision.index, k)
+                  for decision in decisions
+                  for k, span in enumerate(decision.shared)]
+    parts.sort()
+    found = [(-1, -1)] * len(decisions)
+    # (width, decision, span place, end)
+    open_parts: list[tuple[int, int, int, int]] = []
+    next_part = 0
     for child in sorted(decisions, key=lambda d: d.after):
         at = child.after
-        while next_span < len(spans) and spans[next_span][0] <= at:
-            start, end, owner = spans[next_span]
-            heapq.heappush(open_spans, (end - start, owner, end))
-            next_span += 1
-        own: list[tuple[int, int, int]] = []
-        while open_spans:
-            top = open_spans[0]
-            if top[2] < at:
-                heapq.heappop(open_spans)  # past its end for good
+        while next_part < len(parts) and parts[next_part][0] <= at:
+            start, end, owner, k = parts[next_part]
+            heapq.heappush(open_parts, (end - start, owner, k, end))
+            next_part += 1
+        own: list[tuple[int, int, int, int]] = []
+        while open_parts:
+            top = open_parts[0]
+            if top[3] < at:
+                heapq.heappop(open_parts)  # past its end for good
             elif top[1] == child.index:
-                own.append(heapq.heappop(open_spans))
+                own.append(heapq.heappop(open_parts))
             else:
-                child.parent = top[1]
+                found[child.index] = (top[1], top[2])
                 break
-        for span in own:
-            heapq.heappush(open_spans, span)
+        for part in own:
+            heapq.heappush(open_parts, part)
+    return found
 
 
 def shown_by_play_all(items: list[Any], decisions: list[Decision]
@@ -625,6 +903,8 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
                    for span in decision.shared}
 
     stack: list[tuple[Decision, int]] = []  # open (decision, route) frames
+    # The frame whose route last led into each span (decision, place).
+    entered: dict[tuple[int, int], tuple[Decision, int]] = {}
     played: dict[int, set[int]] = {}  # routes entered this pass
     shown = {0}
     cursor = 0
@@ -645,13 +925,24 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
                 if decision.parent < 0:
                     return decision
                 continue
-            frame_decision, route_idx = stack[-1]
-            start, end, _result = frame_decision.routes[route_idx]
-            inside = decision.parent == frame_decision.index \
-                and start <= index <= end
-            if inside or decision is frame_decision:
+            frame = stack[-1]
+            if decision is frame[0] or holds(frame, decision):
                 return decision
         return None
+
+    def holds(frame: tuple[Decision, int], decision: Decision) -> bool:
+        """Whether the open frame holds a decision: it is in the span the
+        decision lies in (the frame's route led into it), or in the route
+        holding it."""
+        here = current_span(frame)
+        if here is not None:
+            return decision.holder_span >= 0 \
+                and (decision.parent, decision.holder_span) == here
+        frame_decision, route_idx = frame
+        start, end, _result = frame_decision.routes[route_idx]
+        return decision.holder_span < 0 \
+            and decision.parent == frame_decision.index \
+            and start <= decision.after <= end
 
     def next_auto_route(decision: Decision) -> int:
         done = played.get(decision.index, set())
@@ -674,6 +965,14 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
                 del stack[depth:]
                 return
 
+    def close_inside(decision: Decision) -> None:
+        """Drop the open frames of ``decision`` and of every decision it
+        encloses (machine.ts `closeInside`)."""
+        for depth, (frame_decision, _route) in enumerate(stack):
+            if encloses(decisions, decision, frame_decision):
+                del stack[depth:]
+                return
+
     def enter_route(decision: Decision, route_idx: int) -> None:
         seen.clear()  # a route not played before: no earlier state recurs
         close_frames_for(decision)
@@ -682,11 +981,8 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
         show(decision.routes[route_idx][0])
 
     def leaves_enclosing(decision: Decision, target: int) -> bool:
-        if not stack:
-            return False
-        frame_decision, route_idx = stack[-1]
-        return frame_decision.index == decision.parent \
-            and target > frame_decision.routes[route_idx][1]
+        return bool(stack) and holds(stack[-1], decision) \
+            and target > frame_end(stack[-1])
 
     def close_if_pure_and_complete(decision: Decision) -> bool:
         if decision.continuing >= 0 or next_auto_route(decision) >= 0:
@@ -719,27 +1015,34 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
         else:
             auto_resolve(decision)
 
-    def span_of(frame: tuple[Decision, int]) -> SharedSpan | None:
-        """The span a frame's route leads into (its `then`), or None."""
+    def current_span(frame: tuple[Decision, int]) -> tuple[int, int] | None:
+        """The span of the frame route's chain (its `then`, then each
+        span's `then`) the cursor is in, or None (machine.ts
+        `currentSpan`)."""
         then = frame[0].thens[frame[1]]
-        return None if then is None else decisions[then[0]].shared[then[1]]
+        if then is None:
+            return None
+        for ref in reversed(span_chain(decisions, then)):
+            span = decisions[ref[0]].shared[ref[1]]
+            if span.start <= cursor <= span.end:
+                return ref
+        return None
 
     def in_span(frame: tuple[Decision, int]) -> bool:
-        span = span_of(frame)
-        return span is not None and span.start <= cursor <= span.end
+        return current_span(frame) is not None
 
     def frame_end(frame: tuple[Decision, int]) -> int:
-        span = span_of(frame)
-        if span is not None and in_span(frame):
-            return span.end
+        here = current_span(frame)
+        if here is not None:
+            return decisions[here[0]].shared[here[1]].end
         return frame[0].routes[frame[1]][1]
 
-    def enter_span(frame: tuple[Decision, int]) -> None:
-        then = frame[0].thens[frame[1]]
-        assert then is not None
+    def enter_span(frame: tuple[Decision, int], then: tuple[int, int]
+                   ) -> None:
         stack.pop()
-        close_frames_for(decisions[then[0]])
+        close_inside(decisions[then[0]])
         stack.append(frame)
+        entered[then] = frame
         show(decisions[then[0]].shared[then[1]].start)
 
     def holder_route(decision: Decision) -> int:
@@ -747,6 +1050,14 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
         parent = decisions[decision.parent]
         return next(ri for ri, (start, end, _r) in enumerate(parent.routes)
                     if start <= decision.after <= end)
+
+    def holder_frame(decision: Decision) -> tuple[Decision, int] | None:
+        """The frame open around a nested decision: the route of its
+        parent holding it, or for one a span holds the route that last led
+        into that span (machine.ts `framesAround`'s `spanLead`)."""
+        if decision.holder_span >= 0:
+            return entered.get((decision.parent, decision.holder_span))
+        return decisions[decision.parent], holder_route(decision)
 
     def span_return(frame: tuple[Decision, int], owner: Decision
                     ) -> tuple[Decision, bool] | None:
@@ -761,25 +1072,30 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
             if next_auto_route(decision) >= 0:
                 return decision, False
             if decision.continuing < 0 and decision.menu_end + 1 <= \
-                    decisions[decision.parent].routes[
-                        holder_route(decision)][1]:
+                    holder_end(decisions, decision):
                 return decision, True
             decision = decisions[decision.parent]
         return None
 
     def reopen_around(decision: Decision, owner: Decision) -> None:
         """Push the frames of the routes holding ``decision``, from the
-        route of ``owner`` inwards."""
+        route of ``owner`` (or the one led into its span) inwards."""
         frames: list[tuple[Decision, int]] = []
         inner = decision
         while inner is not owner and inner.parent >= 0:
-            frames.insert(0, (decisions[inner.parent], holder_route(inner)))
+            frame = holder_frame(inner)
+            if frame is not None:
+                frames.insert(0, frame)
             inner = decisions[inner.parent]
         stack.extend(frames)
 
     def end_span(frame: tuple[Decision, int]) -> None:
-        then = frame[0].thens[frame[1]]
+        then = current_span(frame)
         assert then is not None
+        nxt = decisions[then[0]].span_thens[then[1]]
+        if nxt is not None:
+            enter_span(frame, nxt)  # the span goes on into another
+            return
         stack.pop()
         owner = decisions[then[0]]
         back = span_return(frame, owner)
@@ -802,11 +1118,12 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
 
     def handle_route_end() -> None:
         decision, route_idx = stack[-1]
-        if decision.thens[route_idx] is not None:
+        then = decision.thens[route_idx]
+        if then is not None:
             if in_span(stack[-1]):
                 end_span(stack[-1])
             else:
-                enter_span(stack[-1])
+                enter_span(stack[-1], then)
             return
         if close_if_pure_and_complete(decision):
             return

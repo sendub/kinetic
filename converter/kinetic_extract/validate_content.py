@@ -716,23 +716,21 @@ def _shared_span_rules(branch: dict[str, Any], base: str,
                        route_spans: list[tuple[int, int, str]],
                        after_idx: int | None, continue_idx: int | None,
                        joins: bool, resolve: Any) -> list[str]:
-    """One decision's `shared` spans (docs/content-format.md § Branches,
-    rule 28): ids unique among its route and span ids, `start`/`end`
-    resolving in order, each span after `after`, overlapping none of its
-    routes or other spans, ending before `continueAt`, and a
-    `"continue"` result only with the join. `resolve` reports a
-    reference that does not resolve, once."""
-    shared = branch.get("shared")
-    if not isinstance(shared, list):
-        return []  # absent, or the schema reports a non-array
+    """One decision's `shared` and `sharedHolding` spans
+    (docs/content-format.md § Branches, rule 28): ids unique among its
+    route and span ids, `start`/`end` resolving in order, each span after
+    `after`, overlapping none of its routes or other spans, ending before
+    `continueAt`, and a `"continue"` result only with the join. `resolve`
+    reports a reference that does not resolve, once. A list that is not
+    an array the schema reports."""
     problems: list[str] = []
     first_use = {route_id: f"{base}.routes[{ri}]"
                  for route_id, ri in route_ids.items()}
     laid: list[tuple[int, int, str]] = []
-    for si, span in enumerate(shared):
+    for key, si, span in folder_model.span_entries(branch):
         if not isinstance(span, dict):
             continue  # the schema reports non-object spans
-        sbase = f"{base}.shared[{si}]"
+        sbase = f"{base}.{key}[{si}]"
         span_id = span.get("id")
         if isinstance(span_id, str):
             if span_id in first_use:
@@ -779,12 +777,16 @@ def _shared_span_rules(branch: dict[str, Any], base: str,
 
 def shared_problems(manifest: Any) -> list[str]:
     """The rules on shared spans that look past one decision
-    (docs/content-format.md § Branches, rules 29 and 30): a span holds no
-    decision's `after` item, and a route's `then` names a span of its own
-    decision or of one enclosing it (the nearest with that id), on the
-    continuing route a `"continue"` span of its own decision. A span or
-    `then` the schema or `branches_problems` reports for its own shape
-    is passed over here."""
+    (docs/content-format.md § Branches, rules 29, 30 and 34): a decision a
+    span holds lies inside it, and that span is a `sharedHolding` one; a
+    route's or a span's `then` names a span
+    of its own decision or of one enclosing it (the nearest with that id,
+    through routes and spans), a span's not itself, and on the continuing
+    route a span of its own decision whose span `then`s, each its own
+    decision's, lead to a `"continue"` one; and no `then` leads back into
+    a span holding the route or span that names it. A span or `then` the
+    schema or `branches_problems` reports for its own shape is passed over
+    here."""
     if not isinstance(manifest, dict):
         return []
     branches = manifest.get("branches")
@@ -799,80 +801,148 @@ def shared_problems(manifest: Any) -> list[str]:
     def index_of(value: Any) -> int | None:
         return item_index.get(value) if isinstance(value, str) else None
 
-    def spans_of(branch: Any) -> list[dict[str, Any]]:
-        shared = branch.get("shared") if isinstance(branch, dict) else None
-        return [span for span in shared if isinstance(span, dict)] \
-            if isinstance(shared, list) else []
+    def spans_of(branch: Any) -> list[Any]:
+        """Its span entries, `shared`'s then `sharedHolding`'s."""
+        return [span for _k, _i, span in folder_model.span_entries(branch)]
+
+    def span_at(branch: Any, where: tuple[str, int]) -> Any:
+        return branch[where[0]][where[1]]
+
+    def bounds(part: Any) -> tuple[int, int] | None:
+        if not isinstance(part, dict):
+            return None
+        start, end = index_of(part.get("start")), index_of(part.get("end"))
+        return None if start is None or end is None or start > end \
+            else (start, end)
 
     problems: list[str] = []
-    afters = sorted((index, bi) for bi, branch in enumerate(branches)
-                    if isinstance(branch, dict)
-                    and (index := index_of(branch.get("after"))) is not None)
-    keys = [index for index, _bi in afters]
-    for bi, branch in enumerate(branches):
-        if not isinstance(branch, dict):
+    holders = folder_model.enclosing_holders(items, branches)
+    # Rule 29: a decision a span holds lies inside it, and that span is a
+    # `sharedHolding` one (an older player would enter a `shared` one).
+    for bi, (outer, where) in sorted(holders.items()):
+        if where is None:
             continue
-        shared = branch.get("shared")
-        for si, span in enumerate(shared if isinstance(shared, list)
-                                  else []):
-            if not isinstance(span, dict):
+        span = span_at(branches[outer], where)
+        held = bounds(span)
+        if held is None:
+            continue
+        branch = branches[bi]
+        if where[0] != "sharedHolding":
+            after = index_of(branch.get("after"))
+            problems.append(_line(
+                f"branches[{outer}].{where[0]}[{where[1]}]",
+                f"shared span {span.get('id')!r} holds decision "
+                f"{branch.get('id')!r} (after items[{after}]): a span "
+                f"holding a decision goes in sharedHolding, which a player "
+                f"older than 1.16.0 never enters"))
+        routes = branch.get("routes")
+        parts = [(f"routes[{ri}]", "route span", route) for ri, route
+                 in enumerate(routes if isinstance(routes, list) else [])]
+        parts += [(f"{key}[{sj}]", "shared span", other)
+                  for key, sj, other in folder_model.span_entries(branch)]
+        for where, what, part in parts:
+            got = bounds(part)
+            if got is None or (held[0] <= got[0] and got[1] <= held[1]):
                 continue
-            start, end = index_of(span.get("start")), index_of(
-                span.get("end"))
-            if start is None or end is None or start > end:
-                continue
-            for at in range(bisect.bisect_left(keys, start),
-                            bisect.bisect_right(keys, end)):
-                index, held = afters[at]
-                if held == bi:
-                    continue  # its own after: branches_problems says so
-                problems.append(_line(
-                    f"branches[{bi}].shared[{si}]",
-                    f"shared span items[{start}]..items[{end}] holds "
-                    f"decision {branches[held].get('id')!r} (its after item "
-                    f"items[{index}]): a shared span holds no decision"))
+            problems.append(_line(
+                f"branches[{bi}].{where}",
+                f"{what} items[{got[0]}]..items[{got[1]}] leaves shared "
+                f"span {span.get('id')!r} of decision "
+                f"{branches[outer].get('id')!r} (items[{held[0]}].."
+                f"items[{held[1]}]), which holds this decision: a decision "
+                f"inside a shared span lies inside it"))
 
-    parents: dict[int, int] | None = None
+    def lookup(bi: int, name: str) -> tuple[int, Any] | None:
+        holder, depth = bi, 0
+        while True:
+            found = next((span for span in spans_of(branches[holder])
+                          if isinstance(span, dict)
+                          and span.get("id") == name), None)
+            if found is not None:
+                return holder, found
+            if holder not in holders or depth >= len(branches):
+                return None
+            holder, depth = holders[holder][0], depth + 1
+
+    def continues(bi: int, span: Any) -> str | None:
+        """Why the continuing route's chain from ``span`` (its own
+        decision's) does not end in a `"continue"` span; None when it
+        does."""
+        path = [span.get("id")]
+        for _depth in range(len(spans_of(branches[bi])) + 1):
+            name = span.get("then")
+            through = "".join(f", which goes on to {step!r}"
+                              for step in path[1:])
+            if not isinstance(name, str):
+                result = span.get("result", "ending")
+                return None if result == "continue" else (
+                    f"found {path[0]!r}{through}, whose result is "
+                    f"{json.dumps(result)}")
+            nxt = lookup(bi, name)
+            if nxt is None or nxt[1] is span:
+                return None  # reported at that span's then
+            if nxt[0] != bi:
+                return (f"found {path[0]!r}{through}, which goes on to "
+                        f"{name!r} of decision "
+                        f"{branches[nxt[0]].get('id')!r}")
+            path.append(name)
+            span = nxt[1]
+        return None
+
+    # Rule 30: a route's or a span's then names a span it can reach.
     for bi, branch in enumerate(branches):
         if not isinstance(branch, dict) \
                 or not isinstance(branch.get("routes"), list):
             continue
-        for ri, route in enumerate(branch["routes"]):
-            if not isinstance(route, dict) \
-                    or not isinstance(route.get("then"), str):
+        sites = [(f"routes[{ri}]", route) for ri, route
+                 in enumerate(branch["routes"])]
+        sites += [(f"{key}[{si}]", span)
+                  for key, si, span in folder_model.span_entries(branch)]
+        for where, site in sites:
+            if not isinstance(site, dict) \
+                    or not isinstance(site.get("then"), str):
                 continue  # absent, or the schema reports a non-id
-            name = route["then"]
-            if parents is None:
-                parents = folder_model.enclosing_parents(items, branches)
-            holder, found, depth = bi, None, 0
-            while found is None:
-                found = next((span for span in spans_of(branches[holder])
-                              if span.get("id") == name), None)
-                if found is not None or holder not in parents \
-                        or depth >= len(branches):
-                    break
-                holder, depth = parents[holder], depth + 1
-            loc = f"branches[{bi}].routes[{ri}].then"
+            name = site["then"]
+            loc = f"branches[{bi}].{where}.then"
+            found = lookup(bi, name)
             if found is None:
                 problems.append(_line(
                     loc,
                     f"names no shared span of this decision or of one "
                     f"enclosing it ({name!r})"))
                 continue
-            if route.get("id") != branch.get("continuingRoute"):
+            if where.startswith("shared") and found == (bi, site):
+                problems.append(_line(
+                    loc, f"names its own span ({name!r}); it must name "
+                    f"another"))
                 continue
-            result = found.get("result", "ending")
-            if holder != bi:
-                why = (f"found {name!r} of decision "
-                       f"{branches[holder].get('id')!r}")
-            elif result != "continue":
-                why = f"found {name!r}, whose result is {json.dumps(result)}"
-            else:
+            if where.startswith("shared") \
+                    or site.get("id") != branch.get("continuingRoute"):
+                continue
+            why = (f"found {name!r} of decision "
+                   f"{branches[found[0]].get('id')!r}"
+                   if found[0] != bi else continues(bi, found[1]))
+            if why is None:
                 continue
             problems.append(_line(
                 loc,
                 f"the continuing route's then must name a shared span of "
-                f'its own decision whose result is "continue" ({why})'))
+                f"its own decision whose result is \"continue\" ({why})"))
+
+    # Rule 34: no then leads back into a span holding what names it.
+    for bi, kind, at, name, held, owner in folder_model.then_loops(
+            items, branches):
+        what = "route" if kind == "routes" else "span"
+        own = kind != "routes" and \
+            span_at(branches[bi], (kind, at)).get("id") == held \
+            and branches[bi].get("id") == owner
+        back = (f"this span" if own else
+                f"shared span {held!r} of decision {owner!r}, which holds "
+                f"this {what}")
+        problems.append(_line(
+            f"branches[{bi}].{kind}[{at}].then",
+            f"names {name!r}, which leads back to {back}: a reading would "
+            f"go round for ever"))
     return problems
 
 
@@ -1382,6 +1452,8 @@ def _innermost_regions(decisions: list[_Decision], indices: list[int]
     for decision in decisions:
         last = decision.continue_at - 1 if decision.continue_at >= 0 \
             else decision.menu_end
+        if decision.holder_span >= 0:  # a join past its span ends there
+            last = min(last, folder_model.holder_end(decisions, decision))
         if last > decision.after:
             regions.append((decision.after + 1, last, decision.index))
     regions.sort()

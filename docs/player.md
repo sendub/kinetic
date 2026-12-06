@@ -176,7 +176,13 @@ route pill shows, and the route is finished when the scene is. The
 scene's end then carries on as a route's end does: back to the
 decision, on past it, or the end. The mouse wheel walks the scene after
 the route you last picked that leads there, and a bookmark or a reload
-inside it keeps that route. The converted Ren'Py demo has one: after
+inside it keeps that route. A shared scene can hold a choice of its
+own (since 1.16.0): it comes up inside the scene whichever route led
+there, and it is one choice, so its seen marks and your last pick there
+are the same from every route; the route you picked into the scene
+stays yours under it, for a bookmark, a reload or `u` too. A shared
+scene can also go on into another shared scene at its end, with no
+choice between. The converted Ren'Py demo has one: after
 "The house sleeps.", "Call out from bed" and, inside "Creep down the
 stairs", "Feel for the light switch" both read on into the scene of the
 spilled honey with no new route pill.
@@ -217,7 +223,10 @@ you read the scene there), then the story carries on from the scene's
 end. When the route that went on to the scene was one of a choice
 inside another route, that inner choice comes back first for its routes
 not yet played, then each choice around it, before the scene's end
-carries on. With Play all routes off the scene is read every time. It
+carries on. A choice inside a shared scene plays all its routes the
+first time the scene is read in a run; when a later route skips through
+the scene, the skip passes that choice without showing it. With Play
+all routes off the scene is read every time. It
 picks even with auto-forward off: you still press Space through the
 text, but no decision waits for an answer. The auto-forward speed also
 times the countdown. Turn it off on the Esc screen to choose every route
@@ -260,7 +269,9 @@ The map shows:
   nested in another one included, and from the box its screens lead on
   as a route's would (back to the story, back to the choice, or to an
   ending); the box fills in as a pill does once you have played through
-  it;
+  it. A choice inside the scene is drawn on the box's line, its routes
+  below, as a choice inside a route is; a scene that goes on into
+  another has a line from its end into that one's box;
 - the stretches between them as lines with their screen counts;
 - in a game with chapters, a heading on the story line where each
   chapter starts, with the chapter's name (a long one cut short);

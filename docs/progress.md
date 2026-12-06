@@ -9038,8 +9038,44 @@ truthful: an unchecked box means nothing was accepted.
       179/179 on Chrome, follows 15/15 on WebKit, full `pytest
       converter/ tools/` without the wheel test at `-n 1` 3187
       passed.)
-- [ ] Shared spans that hold decisions (item 12). Rule 29 lifted; the
+- [x] Shared spans that hold decisions (item 12). Rule 29 lifted; the
       format, validator, player, map and tools.
+      (2026-12-06: spans that may hold decisions go in a new optional
+      decision field `sharedHolding` (since 1.16.0), and a span may
+      carry its own `then`; rule 29 now says a decision inside a span
+      lies inside it and the span is a `sharedHolding` one; rules 28
+      and 30 cover both lists; new rule 34 refuses a `then` leading
+      back into a span that holds its route (the player drops one).
+      Decisions taken: a separate field rather than lifting rule 29 on
+      `shared`, because a copy of the 1.15.0 machine stuck on a
+      `shared` span holding a decision, while it skips a
+      `sharedHolding` span and acts on the route's own result, so
+      "an older player never enters the span" holds; span `then`
+      added, since span-to-span chains need it (a 1.15 player acts on
+      the span's own `result`); a span's result acts after its inner
+      decision's frames close, and an inner join past the span's end
+      ends the span; Play all routes skips through a read span,
+      passing each inner decision as one whose routes all played this
+      pass, and stops at an inner decision with an unplayed route; the
+      inner decision's seen marks and last pick are its own whichever
+      route led in; every tool and the map list spans in resolved
+      order (`shared`, then `sharedHolding`) and the map places spans
+      in topological order with feed lines; the report's
+      shortest-reading walk goes through spans and span `then`s;
+      saved state unchanged (span indices run over the combined list).
+      Converter output unchanged, so item 13 updates docs/extracting.md
+      and flow.py's "a span holds no decision". route-shapes.json
+      gains two cases; resume matrix row `heldRoute`. Tests:
+      `held.test.ts`, reach and mapmodel tests, `holding`/`heldSpan`
+      parts in shared, playall and branchmap, validator, shared spans,
+      routes, export and report tests. Subagent: npm test 2133, check
+      clean, smoke 6/6, shared playall branchmap branches follows
+      resume 339 on Chrome, shared playall branchmap 122 on WebKit,
+      pytest 867 at `-n 1`. Orchestrator, one browser job at a time:
+      npm test 2133/2133, check clean, smoke 6/6, shared playall
+      branchmap branches follows resume 339/339 on Chrome, shared
+      playall branchmap 122/122 on WebKit, full `pytest converter/
+      tools/` without the wheel test at `-n 1` 3222 passed.)
 - [ ] Cross-linked menus become decisions (item 13). Shared scenes
       with menus laid out once; a corpus recount.
 - [ ] `renpy.movie_cutscene` becomes a video item (item 14).

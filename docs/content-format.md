@@ -815,15 +815,15 @@ and items always use ids, never array positions.
   `"ending"` (the default), `"return"` or `"continue"`. Each span lies
   after the decision's `after` item, overlaps none of the decision's
   routes and none of its other spans, and ends before its `continueAt`
-  when it has one; the usual place is after the last route. A span
-  holds no decision: no decision's `after` item lies inside one, so a
-  scene with its own menu stays each route's own content. A route's
-  `then` names a span of its own decision or of a decision enclosing it
-  (one whose route span holds this route's decision, and so on
-  outwards), the nearest one with that id. The continuing route's
-  `then` names a span of its own decision whose `result` is
-  `"continue"`, so that the continuing route still joins at
-  `continueAt`.
+  when it has one; the usual place is after the last route. A span in
+  `shared` holds no decision: no decision's `after` item lies inside
+  one. A route's `then` names a span of its own decision or of a
+  decision enclosing it (one whose route span or shared span holds this
+  route's decision, and so on outwards), the nearest one with that id.
+  The continuing route's `then` names a span of its own decision whose
+  `result` is `"continue"`, or one whose span `then`s (below), each
+  naming a span of that decision, lead to such a span, so that the
+  continuing route still joins at `continueAt`.
 
   After the end of a route with `then`, flow enters the span in place
   of acting on the route's `result`. At the span's end the span's
@@ -880,6 +880,52 @@ and items always use ids, never array positions.
   `then` acts on its own `result`, and flow never enters a span, whose
   items only a bookmark or `u` reaches, except that a pure choice's
   close past its last route falls through into a span laid after it.
+- `sharedHolding` (optional, since 1.16.0): shared spans that may hold
+  decisions of their own, a scene with its own menu laid out once. Its
+  spans are span objects as `shared`'s and follow every rule above,
+  ids unique across the decision's routes and both lists, but a
+  decision's `after` item may lie inside one. Such a decision lies
+  inside its span: its routes, its own spans and its join
+  (`continueAt`) or close; a join past the span's last item ends the
+  span there, as a join past the end of the route holding a nested
+  decision ends that route. A route of a decision inside a span may
+  name in `then` a span of any decision enclosing it, through spans as
+  through routes; no `then` may name a span holding the route or span
+  that names it, or one that leads back into such a span through the
+  `then`s inside or of the spans it reaches (a reading would go round
+  for ever). `sharedHolding`'s spans resolve after `shared`'s. A player
+  older than 1.16.0 ignores the field and so never enters these spans:
+  a route whose `then` names one acts on its own `result`, and a
+  decision inside one is reached only as content no route holds is
+  (a bookmark, `u`, or a pure choice's close falling through).
+
+  A decision inside a span (since 1.16.0) fires when its `after` item
+  is read, as a nested decision does, its route frames over the route
+  that led into the span. It is one decision whichever route led in:
+  its seen marks, its last pick and its played-this-pass state are its
+  own. Its routes end by its own rules; once its frames have closed, at
+  the span's end, the span's `result` acts (or its `then` goes on).
+  Under `Play all routes` the pass's first route into the span reads it
+  with the decisions inside it, each playing its routes as any
+  decision does; a later route's skip through the span passes each
+  decision inside as `Play all routes` passes one every route of which
+  has played this pass: on to its join, or past its menu region for a
+  pure choice, with no choice screen. A decision inside with a route
+  unplayed this pass stops the skip and is offered. The wheel walks
+  back through the inner decision's last pick to the route that led
+  into the span; `u` enters an unplayed inner route with the span's way
+  in open around it; the end card counts the inner decision's routes
+  as a nested decision's; and a save, reload, bookmark or resume
+  inside an inner route keeps both the route that led in and the inner
+  route.
+- A span's own `then` (optional, since 1.16.0), on a span of either
+  list: the id of another span, of its own decision or of one
+  enclosing it as a route's `then` resolves, never itself. At the
+  span's end the reading goes on into that span in place of acting on
+  this span's `result`, the route that led in still the reader's; the
+  last span of such a chain acts on its own `result`. A player older
+  than 1.16.0 ignores it and acts on this span's `result`, so give it
+  the result that player should act on.
 
 Player-side notes, the format's promises (machine rules in
 docs/plan.md Phase 13):
@@ -2144,24 +2190,39 @@ The validator checks the schema plus these invariants:
     non-empty array of distinct ids and paths of three ids or more; a
     `follows` that breaks 26 is reported alone, its `when` entries not
     compared.
-28. A decision's `shared` spans (Branches) are sound: each span `id` is
-    unique among the decision's route ids and span ids; `start` and
-    `end` name existing item ids, `start` not after `end`; each span
-    starts after the decision's `after` item, overlaps none of the
-    decision's route spans and none of its other spans, and ends before
-    its `continueAt` when it has one; and a span whose `result` is
+28. A decision's `shared` and `sharedHolding` spans (Branches) are
+    sound: each span `id` is unique among the decision's route ids and
+    the span ids of both lists; `start` and `end` name existing item
+    ids, `start` not after `end`; each span starts after the decision's
+    `after` item, overlaps none of the decision's route spans and none
+    of its other spans in either list, and ends before its
+    `continueAt` when it has one; and a span whose `result` is
     `"continue"` needs the decision's `continuingRoute` and
-    `continueAt`, as a route's does (12). The schema keeps `shared` a
-    non-empty array of objects with `id`, `start`, `end` and an
-    optional `result`, one of a route's, and no other keys.
-29. A shared span holds no decision: no other decision's `after` item
-    lies inside it (its own decision's is 28's).
-30. A route's `then` names a span of its own decision or of a decision
-    enclosing it: the decision whose narrowest route span holds this
-    decision's `after` item, then the one enclosing that, and so on,
-    the nearest with a span of that id taken. The continuing route's
-    `then` names a span of its own decision whose `result` is
-    `"continue"`. The schema keeps `then` an id.
+    `continueAt`, as a route's does (12). The schema keeps `shared` and
+    `sharedHolding` non-empty arrays of objects with `id`, `start`,
+    `end`, an optional `result`, one of a route's, an optional `then`,
+    an id, and no other keys.
+29. A decision a shared span holds (its `after` item inside the span,
+    the span the narrowest route span or shared span holding it) lies
+    inside that span: each of its route spans and shared spans, which
+    reads `route span items[a]..items[b] leaves shared span 'S' of
+    decision 'D' (items[s]..items[e]), which holds this decision: a
+    decision inside a shared span lies inside it`. The span is a
+    `sharedHolding` one: on a `shared` span it reads `shared span 'S'
+    holds decision 'H' (after items[a]): a span holding a decision goes
+    in sharedHolding, which a player older than 1.16.0 never enters`.
+30. A route's or a span's `then` names a span of its own decision or of
+    a decision enclosing it: the decision whose narrowest route span or
+    shared span holds this decision's `after` item, then the one
+    enclosing that, and so on, the nearest with a span of that id
+    taken (`names no shared span of this decision or of one enclosing
+    it ('X')`); a span's names another span (`names its own span ('X');
+    it must name another`). The continuing route's `then` names a span
+    of its own decision whose `result` is `"continue"`, or whose span
+    `then`s, each naming a span of that decision, lead to one (`the
+    continuing route's then must name a shared span of its own decision
+    whose result is "continue" (found 'S', which goes on to 'T', whose
+    result is "ending")`). The schema keeps `then` an id.
 31. A video's `holdLastFrame` (Text items), a boolean the schema keeps to
     video and animation items, comes with the video's `lastFrame` and
     without `segments`, and `lastFrame`, an image path the schema keeps
@@ -2186,6 +2247,14 @@ The validator checks the schema plus these invariants:
     and to the picture extensions, reported as `must be a picture file:
     png, jpg, jpeg, webp, gif or jxl (found '<path>')`; its file exists,
     as 2 requires of every path.
+34. No `then` leads back into a span holding the route or span naming
+    it (Branches): the span a `then` names is not such a span, and
+    neither is any span that one reaches through its own `then` or the
+    `then` of a route or span inside it, and so on. It reads `names
+    'T', which leads back to shared span 'S' of decision 'D', which
+    holds this route: a reading would go round for ever` (`this span`
+    for a span, or `which leads back to this span` when the chain comes
+    back to the span naming it). The player drops such a `then`.
 
 The validator also warns about three things that are not problems: an
 Ogg track file (Audio says why), a looping track in a format that is

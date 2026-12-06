@@ -379,7 +379,9 @@ export interface Route {
 
 /**
  * A stretch of items several routes read after their ends, laid out once
- * (docs/content-format.md, "Branches"): a decision's `shared` entry.
+ * (docs/content-format.md, "Branches"): a decision's `shared` entry, or,
+ * since 1.16.0, its `sharedHolding` entry, which may hold decisions of its
+ * own.
  */
 export interface SharedSpan {
   /** Unique among its decision's route and span ids. */
@@ -390,6 +392,12 @@ export interface SharedSpan {
   end: string;
   /** What happens at the span's end, as a route's result; `"ending"` by default. */
   result?: RouteResult;
+  /**
+   * Id of another shared span read after this one's end (since 1.16.0): a
+   * span of its own decision or of one enclosing it, whose `result` then
+   * acts in place of this one's.
+   */
+  then?: string;
 }
 
 /**
@@ -420,6 +428,11 @@ export interface Branch {
   follows?: string;
   /** Spans its routes (or those of decisions it encloses) read via `then`. */
   shared?: readonly SharedSpan[];
+  /**
+   * Spans as `shared`'s that may hold decisions (since 1.16.0): a player
+   * older than 1.16.0 never enters them. Resolved after `shared`'s.
+   */
+  sharedHolding?: readonly SharedSpan[];
 }
 
 export interface Manifest {

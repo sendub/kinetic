@@ -180,6 +180,7 @@ from kinetic_extract.folder_model import (
     resolve_decisions,
     scripted_files,
     shown_by_play_all,
+    span_chain,
     span_problems,
 )
 from kinetic_extract.schema_copy import COPY_NAMES
@@ -433,9 +434,10 @@ def _shortest_ms(holds: list[float], decisions: list[Decision]) -> float:
     then acts (docs/content-format.md, "Branches"): a span of its own
     decision makes the route and the span one way through that decision;
     one of an enclosing decision is a way through that decision, from its
-    route's start to the nested route's end, then the span. A pure
-    choice reads each of its spans once. The manifest's last item is an
-    ending.
+    route's start to the nested route's end, then the span. A span is
+    walked as a route is (a decision it holds included), and one with
+    `then` goes on into the span it names. A pure choice reads each of
+    its spans once. The manifest's last item is an ending.
 
     Malformed branches (`span_problems`) cannot hang it: a decision
     whose line carries on at or before its own `after` item ends the span
@@ -445,17 +447,13 @@ def _shortest_ms(holds: list[float], decisions: list[Decision]) -> float:
     infinity = float("inf")
     active: set[int] = set()  # the decisions being walked
 
-    def span_ms(ref: tuple[int, int]) -> float:
-        span = decisions[ref[0]].shared[ref[1]]
-        return sum(holds[k] for k in range(span.start, span.end + 1))
-
     Exits = dict[tuple[int, int], float]
 
     def walk(lo: int, hi: int, parent: int) -> tuple[float, float, Exits]:
         """(through, stop, exits) of the span lo..hi: the time to step off
         its end, the shortest time to an ending inside it, and for each
-        shared span of an enclosing decision a route in it goes on to,
-        the shortest time from lo to that route's end."""
+        shared span of an enclosing decision a route or span in it goes
+        on to, the shortest time from lo to that route's end."""
         acc, stop, i = 0.0, infinity, lo
         exits: Exits = {}
 
@@ -473,7 +471,36 @@ def _shortest_ms(holds: list[float], decisions: list[Decision]) -> float:
             # result), the routes' and the spans' they go on to.
             ways: list[tuple[float, str]] = []
             reached: set[int] = set()
+            span_through: dict[int, float] = {}
+            span_walks: dict[int, tuple[float, float, Exits]] = {}
             throughs = 0.0
+
+            def deliver(ref: tuple[int, int], ms: float,
+                        decision: Decision = decision) -> None:
+                """A route or span going on to span `ref` after `ms`: a
+                span of this decision is read (a decision it holds
+                walked, its own `then` followed); one of an enclosing
+                decision is an exit."""
+                nonlocal stop
+                if ref[0] != decision.index:
+                    exit_to(ref, acc + ms)
+                    return
+                reached.add(ref[1])
+                span = decision.shared[ref[1]]
+                if ref[1] not in span_walks:
+                    span_walks[ref[1]] = walk(span.start, span.end,
+                                              decision.index)
+                through, inner, inner_exits = span_walks[ref[1]]
+                span_through[ref[1]] = through
+                stop = min(stop, acc + ms + inner)
+                for out, at in inner_exits.items():
+                    deliver(out, ms + at)
+                onward = decision.span_thens[ref[1]]
+                if onward is None:
+                    ways.append((ms + through, span.result))
+                else:
+                    deliver(onward, ms + through)
+
             for ri, (start, end, result) in enumerate(decision.routes):
                 through, inner, inner_exits = walk(start, end,
                                                    decision.index)
@@ -487,12 +514,7 @@ def _shortest_ms(holds: list[float], decisions: list[Decision]) -> float:
                 else:
                     outs.append((then, through))
                 for ref, ms in outs:
-                    if ref[0] == decision.index:
-                        reached.add(ref[1])
-                        ways.append((ms + span_ms(ref),
-                                     decision.shared[ref[1]].result))
-                    else:
-                        exit_to(ref, acc + ms)
+                    deliver(ref, ms)
             active.discard(decision.index)
             for ms, result in ways:
                 if result == "ending":
@@ -503,8 +525,7 @@ def _shortest_ms(holds: list[float], decisions: list[Decision]) -> float:
                            default=infinity)
                 nxt = decision.continue_at
             else:
-                acc += throughs + sum(span_ms((decision.index, k))
-                                      for k in reached)
+                acc += throughs + sum(span_through.values())
                 nxt = decision.menu_end + 1
             if nxt <= i:
                 break  # a backward join: the span ends here
@@ -574,17 +595,29 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
         return branch.get("routes") if isinstance(
             branch.get("routes"), list) else []
 
+    # A route reaches its span and, through a span's `then`, the spans
+    # read after it; a route inside a span reaches those of the spans
+    # leading into its own as well.
+    def chain_from(then: tuple[int, int]) -> list[tuple[int, int]]:
+        return span_chain(decisions, then)
+
     for d in decisions:
         defs = route_defs_of(d)
         for ri, then in enumerate(d.thens):
             if then is not None:
                 route = defs[ri] if ri < len(defs) else {}
-                reached_from.setdefault(then, []).append(
-                    f"{d.id}/{route.get('id')}")
+                for ref in chain_from(then):
+                    names = reached_from.setdefault(ref, [])
+                    name = f"{d.id}/{route.get('id')}"
+                    if name not in names:
+                        names.append(name)
 
     def span_items(ref: tuple[int, int]) -> range:
         span = decisions[ref[0]].shared[ref[1]]
         return range(span.start, span.end + 1)
+
+    def chain_items(then: tuple[int, int]) -> list[int]:
+        return [k for ref in chain_from(then) for k in span_items(ref)]
 
     decision_rows = []
     for d in sorted(decisions, key=lambda d: (d.after, d.index)):
@@ -597,7 +630,7 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
             then = d.thens[ri]
             own = [k for k in range(start, end + 1) if k in shown]
             if then is not None:
-                own += [k for k in span_items(then) if k in shown]
+                own += [k for k in chain_items(then) if k in shown]
             routes.append({
                 "id": _str(route.get("id")),
                 "label": text_tags.plain_text(label),
@@ -623,6 +656,11 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
                 "start": _item_id(items[span.start], span.start),
                 "end": _item_id(items[span.end], span.end),
                 "result": span.result,
+                "then": (decisions[d.span_thens[k][0]]
+                         .shared[d.span_thens[k][1]].id
+                         if d.span_thens[k] is not None else None),
+                "nested": [n.id for n in children.get(d.index, [])
+                           if span.start <= n.after <= span.end],
                 "reachedFrom": reached_from.get((d.index, k), []),
                 **figure([i for i in span_items((d.index, k))
                           if i in shown]),
@@ -1170,9 +1208,13 @@ def format_text(report: dict[str, Any]) -> str:
                 f"{then}{picture}): {_figure(route)}{nested}")
         for span in decision["shared"]:
             reached = ", ".join(span["reachedFrom"]) or "none"
+            nested = (f"; holds decision{'s' if len(span['nested']) > 1 else ''} "
+                      f"{', '.join(map(str, span['nested']))}"
+                      if span["nested"] else "")
+            then = f", then {span['then']}" if span["then"] else ""
             add(f"    shared span {span['id']} ({span['start']}.."
-                f"{span['end']}, {span['result']}): {_figure(span)}; "
-                f"reached from routes {reached}")
+                f"{span['end']}, {span['result']}{then}): {_figure(span)}; "
+                f"reached from routes {reached}{nested}")
     if timing["unreachable"]:
         ids = timing["unreachable"]
         add(f"  never reached from the opening, not counted: "
