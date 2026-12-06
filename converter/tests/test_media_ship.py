@@ -340,6 +340,41 @@ def test_a_language_picture_ships_under_its_language(
     assert media_main(["rebuild", str(project), str(out)]) == 1
 
 
+# --- route pictures (Phase 61 item 7) ----------------------------------------
+
+def test_a_picture_used_only_on_a_choice_row_ships_and_rebuilds(
+        project: Path, tmp_path: Path) -> None:
+    """An `image` request makes a picture that only a route's `picture`
+    uses (docs/content-format.md, "Branches"): the folder validates, and
+    rebuild makes it again from its source, as it does every ledger
+    entry, whatever uses it."""
+    from kinetic_extract import validate_content
+    out = tmp_path / "out"
+    row = {**LOOSE, "id": "row-picture"}
+    assert ship(project, out, [MEMBER, row]) == 0
+    stage, picture = (e["result"]["file"]
+                      for e in ledger_of(out)["requests"])
+    items = [{"id": f"i{n}", "type": "image", "file": stage,
+              "text": f"Line {n}."} for n in range(4)]
+    manifest = {
+        "schemaVersion": 1, "width": 64, "height": 64, "items": items,
+        "branches": [{"id": "d", "after": "i0", "prompt": "Which?",
+                      "routes": [
+                          {"id": "a", "label": "A", "start": "i1",
+                           "end": "i1", "picture": picture},
+                          {"id": "b", "label": "B", "start": "i2",
+                           "end": "i2"}],
+                      "continuingRoute": "a", "continueAt": "i3"}]}
+    (out / "manifest.json").write_text(json.dumps(manifest),
+                                       encoding="utf-8")
+    assert validate_content.validate_folder(out) == []
+    assert media_main(["rebuild", str(project), str(out)]) == 0
+    redo = tmp_path / "redo"
+    assert media_main(["rebuild", str(project), str(out), "--out",
+                       str(redo)]) == 0
+    assert (redo / picture).read_bytes() == (out / picture).read_bytes()
+
+
 # --- bad lists ---------------------------------------------------------------
 
 @pytest.mark.parametrize(("requests", "message"), [

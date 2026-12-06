@@ -340,6 +340,13 @@ export interface Route {
   id: string;
   /** Text shown in the route list. */
   label: string;
+  /**
+   * A picture drawn on the route's row of the choice screen beside its
+   * label (docs/content-format.md, "Branches"), a manifest media path; the
+   * shown language's `files` may replace it. A player before 1.16.0 shows
+   * the label alone.
+   */
+  picture?: string;
   /** Id of the span's first item. */
   start: string;
   /** Id of the span's last item. */
@@ -694,6 +701,12 @@ export interface ChoiceRoute {
   readonly id: string;
   readonly label: string;
   readonly seen: boolean;
+  /**
+   * The route's `picture` as the manifest names it, when it has one (the
+   * renderer resolves it through the shown language and draws it on the
+   * row; render/choice.ts).
+   */
+  readonly picture?: string;
 }
 
 /**

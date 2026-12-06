@@ -1474,6 +1474,7 @@ function gameHandle(
                 seen: row.seen !== null,
                 next: row.next,
                 continue: row.isContinue,
+                picture: row.picture ?? null,
               })),
             }
           : null,

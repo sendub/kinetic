@@ -1677,7 +1677,37 @@ routes that both end in one scene:
 }
 ```
 
-docs/content-format.md, "Branches", has every rule (rules 28 to 30).
+A choice the game makes with picture buttons can show each button's
+picture on its row of the choice screen: give the route `picture`, a
+picture file of the folder, beside its `label`, which stays required
+(the branch map, the route pill and an older player show the label
+only). Routes without a picture may sit in the same choice; their rows
+keep the picture's place empty so the labels line up. Make the pictures
+one shape, as the buttons were: each is fitted whole into a 16:9 frame
+(docs/player.md, "Decisions"). A language file's `files` may replace a
+route's picture as any other (Per-language pictures, below). For
+instance:
+
+```json
+{
+  "id": "gift", "after": "market-030", "prompt": "Which gift?",
+  "routes": [
+    { "id": "lamp", "label": "The brass lamp", "start": "lamp-031",
+      "end": "lamp-031", "picture": "media/4a/4a1c.png" },
+    { "id": "map", "label": "The old map", "start": "map-032",
+      "end": "map-032", "picture": "media/9e/9e07.png" }
+  ]
+}
+```
+
+To make such a picture with the media tools, an `image` request ships
+it (`kinetic media ship`, docs/extracting.md) with its ledger entry, so
+`kinetic media rebuild` checks it whatever uses it. `kinetic report`
+counts the decisions with route pictures and names each route's, and
+`kinetic export` notes it on the route's row.
+
+docs/content-format.md, "Branches", has every rule (rules 28 to 30, and
+33 for `picture`).
 
 ### Text tags
 
@@ -2686,8 +2716,9 @@ language file's `files`:
 ```
 
 A key is a picture the manifest uses: an image item's `file`, an
-animation frame, or a video's `poster` or `lastFrame`; videos and
-sounds stay the same in every language. Make the replacement the same
+animation frame, a video's `poster` or `lastFrame`, or a route's
+`picture` on the choice screen; videos and sounds stay the same in every
+language. Make the replacement the same
 size as the picture it replaces. The player draws it wherever the
 picture appears, in the story, the branch map and bookmarks, and
 redraws the screen when the reader switches language; a bookmark's
@@ -3891,8 +3922,10 @@ The game:
   - `text` and `speaker` are the line on screen (`null` when none).
   - `file` is the picture or video on screen.
   - `choice` is `null`, or `{ prompt, rows }` while a choice is open.
-    Each row is `{ number, label, seen, next, continue }`: `next` marks
-    the route Space takes, `continue` the "Return to main route" row.
+    Each row is `{ number, label, seen, next, continue, picture }`:
+    `next` marks the route Space takes, `continue` the "Return to main
+    route" row, and `picture` is the picture drawn on the row as the
+    page loads it (the shown language's), or `null`.
   - `screen` is `"esc"` or `"map"` while one is over the story.
   - `endCard` is the words of the player's end card while it shows, at
     the story's end (`"You have seen everything."` once every route has

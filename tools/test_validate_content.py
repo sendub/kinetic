@@ -4700,7 +4700,7 @@ def test_lang_picture_keys_must_be_pictures_the_manifest_uses(
         "pictures are replaced",
         "lang/de.json: files.nowhere.jpg: no item uses the picture "
         "'nowhere.jpg' (an image's file, an animation frame, a video's "
-        "poster or lastFrame)"]
+        "poster or lastFrame, or a route's picture)"]
 
 
 def test_lang_picture_replacements_exist_under_their_language(
@@ -4750,6 +4750,101 @@ def test_lang_pictures_must_be_an_object_of_paths(folder: Path) -> None:
     write_language(folder, files["de"])
     assert problems_of(folder) == [
         "lang/de.json: files: must be of type object"]
+
+
+# Pictures on choice rows (docs/content-format.md, "Branches"; docs/plan.md
+# Phase 61 item 7): a route's optional `picture`, drawn on its row of the
+# choice screen beside its label. The demo's `outer` decision is
+# branches[1].
+
+def set_route_pictures(folder: Path, pictures: dict[int, Any],
+                       decision: int = 1) -> dict[str, Any]:
+    """Give routes of the demo's decision `decision` a `picture`, by
+    route index; the manifest written."""
+    manifest = read_manifest(folder)
+    for route, picture in pictures.items():
+        manifest["branches"][decision]["routes"][route]["picture"] = picture
+    write_manifest(folder, manifest)
+    return manifest
+
+
+def test_route_pictures_pass(folder: Path) -> None:
+    """One route with a picture and one without: valid, and no warning.
+    Not every route of a decision needs one."""
+    set_route_pictures(folder, {0: "route1-start.jpg"})
+    assert problems_of(folder) == []
+    proc = run_cli(folder)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert proc.stderr == ""
+
+
+def test_route_picture_must_exist(folder: Path) -> None:
+    set_route_pictures(folder, {1: "media/ab/missing.png"})
+    assert problems_of(folder) == [
+        "manifest.json: branches[1].routes[1].picture: media file "
+        "'media/ab/missing.png' does not exist in the folder"]
+
+
+def test_route_picture_must_be_a_picture_path(folder: Path) -> None:
+    """A video and a malformed path are the schema's to report, once."""
+    set_route_pictures(folder, {0: "video-chain.mp4", 1: "../x.jpg"})
+    found = problems_of(folder)
+    assert ("manifest.json: branches[1].routes[0].picture: must be a "
+            "picture file: png, jpg, jpeg, webp, gif or jxl (found "
+            "'video-chain.mp4')") in found, found
+    assert any(p.startswith("manifest.json: branches[1].routes[1].picture: "
+                            "invalid media path '../x.jpg'")
+               for p in found), found
+    assert len(found) == 2, found
+
+
+def test_only_routes_have_pictures(folder: Path) -> None:
+    """A shared span and the decision itself take no picture: the return
+    row and a span are no choice row of their own."""
+    manifest = read_manifest(folder)
+    outer = manifest["branches"][1]
+    outer["picture"] = "route1-start.jpg"
+    write_manifest(folder, manifest)
+    found = problems_of(folder)
+    assert any("branches[1]" in p and "'picture' was unexpected" in p
+               for p in found), found
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))["$defs"]
+    assert "picture" not in schema["sharedSpan"]["properties"]
+    assert schema["sharedSpan"]["additionalProperties"] is False
+    assert schema["route"]["properties"]["picture"] == {
+        "$ref": "#/$defs/imagePath",
+        "description": schema["route"]["properties"]["picture"][
+            "description"]}
+
+
+def test_route_pictures_are_media_and_picture_paths(folder: Path) -> None:
+    """folder_model names a route's picture among the media paths (so the
+    validator checks the file, `kinetic report` counts it as used and
+    `upgrade` links it) and among the picture paths a language may
+    replace."""
+    from kinetic_extract import folder_model
+    manifest = set_route_pictures(folder, {1: "route2-start.jpg"})
+    assert ("branches[1].routes[1].picture", "route2-start.jpg") in list(
+        folder_model.iter_media_paths(manifest))
+    assert ("branches[1].routes[1].picture", "route2-start.jpg") in list(
+        folder_model.picture_locations(manifest))
+
+
+def test_lang_picture_may_replace_a_route_picture(folder: Path) -> None:
+    """A route picture used nowhere else is a key a language may replace;
+    a path nothing uses names route pictures among the kinds."""
+    picture = "media/rp/row.png"
+    (folder / "media" / "rp").mkdir(parents=True)
+    shutil.copyfile(folder / "route1-start.jpg", folder / picture)
+    set_route_pictures(folder, {0: picture})
+    _manifest, files = add_languages(folder, "de")
+    add_pictures(folder, files["de"], {
+        picture: "lang/de/media/row-de.png",
+        "nowhere.jpg": "lang/de/media/c.jpg"})
+    assert problems_of(folder) == [
+        "lang/de.json: files.nowhere.jpg: no item uses the picture "
+        "'nowhere.jpg' (an image's file, an animation frame, a video's "
+        "poster or lastFrame, or a route's picture)"]
 
 
 # ---------------------------------------------------------------------------

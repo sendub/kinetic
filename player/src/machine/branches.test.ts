@@ -245,6 +245,43 @@ describe("a decision fires on the forward settle of its after item", () => {
     m.destroy();
   });
 
+  it("a route's picture rides on its row of the choice, as the manifest names it (Phase 61 item 7)", () => {
+    const [d1] = CANON.branches;
+    const pictured: Shape = {
+      ...CANON,
+      branches: [
+        {
+          ...d1,
+          routes: d1.routes.map((route, index) =>
+            index === 1 ? route : { ...route, picture: `rows/${route.id}.png` },
+          ),
+        },
+      ],
+    };
+    const m = machine(pictured);
+    step(m);
+    step(m);
+    m.advance();
+    expect(m.getState().choice?.routes).toEqual([
+      {
+        routeIdx: 0,
+        id: "r-a",
+        label: "Route A",
+        seen: false,
+        picture: "rows/r-a.png",
+      },
+      { routeIdx: 1, id: "r-b", label: "Route B", seen: false },
+      {
+        routeIdx: 2,
+        id: "r-c",
+        label: "Route C",
+        seen: false,
+        picture: "rows/r-c.png",
+      },
+    ]);
+    m.destroy();
+  });
+
   it("a manual press on the after item fires it in the same press", () => {
     // Manual is the player's start, and docs/plan.md Phase 16 makes one
     // press one step: the forward settle a decision hangs off IS that

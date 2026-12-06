@@ -11,6 +11,19 @@
 // the demo fixture keeps its two-route decisions, which every other
 // scenario counts on. Screenshots land in .tmp/choice-overflow/.
 //
+// Pictures on choice rows (docs/plan.md Phase 61 item 7), the parts
+// `pictured` and `picturedLanguages`, on a folder of their own built from
+// the demo's images: a three-route decision whose rows each draw a
+// picture between the number and the label, and a later decision mixing
+// pictured and plain rows. Each row shows its picture, loaded, in a frame
+// of one size with the labels lined up; a digit and the arrows with Enter
+// pick a pictured row; Play all routes marks and picks one; the seen
+// marker shows beside a picture; at 600 wide the label keeps its room; a
+// German language file swaps one route's picture; right to left (an
+// Arabic system) the number, picture and label run from the right; a plain
+// row in a pictured choice keeps the column, its label in line. Their
+// screenshots land in .tmp/choice-pictures/.
+//
 // The route pill never covers a choice screen (docs/progress.md): route 13
 // is one item long, so the decision re-opens while its "Route: …" pill
 // still shows; the pill goes as the choice opens. Its screenshot lands in
@@ -26,6 +39,7 @@ import {
   CHOICE_OPEN,
   clickCenter,
   demoDir,
+  pressDigit,
   pressEnter,
   pressKey,
   pressSpace,
@@ -36,7 +50,7 @@ import {
 } from "./harness.mjs";
 
 export const title =
-  "a 13-route decision at 800x600: fits, scrolls, clicks and keys reach every row";
+  "a 13-route decision at 800x600: fits, scrolls, clicks and keys reach every row; pictures on choice rows";
 
 const ROUTES = 13;
 const folder = join(dirname(demoDir), "demo-choicelist");
@@ -249,7 +263,7 @@ async function fireDecision(page, cdp) {
   return onDecide && opened;
 }
 
-export default async function ({ check, open }) {
+async function longList({ check, open }) {
   buildFolder();
   mkdirSync(shots, { recursive: true });
   mkdirSync(flashShots, { recursive: true });
@@ -415,3 +429,443 @@ export default async function ({ check, open }) {
     );
   }
 }
+
+// ----------------------------------------------------------------------
+// Pictures on choice rows (docs/plan.md Phase 61 item 7)
+// ----------------------------------------------------------------------
+
+const picturesFolder = join(dirname(demoDir), "demo-choicepictures");
+const pictureShots = join(repoRoot, ".tmp", "choice-pictures");
+const P_LEAD = "A walk begins at the edge of the village.";
+const P_DECIDE = "Three paths leave the square.";
+const P_PROMPT = "Where does the walk lead?";
+const P_AFTER = "The paths meet again at the well.";
+const P_ROUTES = [
+  ["forest", "Into the forest", "route1-start.jpg", "Pines close in overhead."],
+  [
+    "harbour",
+    "Down to the harbour",
+    "route2-start.jpg",
+    "Boats knock at the pier.",
+  ],
+  ["tower", "Up the old tower", "branch-title.jpg", "The stairs wind upwards."],
+];
+const GERMAN_HARBOUR = "lang/de/media/harbour-de.jpg";
+const MIXED_PROMPT = "What do you take home?";
+const MIXED = [
+  ["shell", "A shell", "route1-start.jpg"],
+  ["nothing", "Nothing at all", null],
+  ["stone", "A smooth stone", "branch-title.jpg"],
+];
+
+/** The pictured folder: `path` (three pictured routes), then `mixed`. */
+function buildPicturesFolder() {
+  rmSync(picturesFolder, { recursive: true, force: true });
+  mkdirSync(picturesFolder, { recursive: true });
+  cpSync(demoDir, picturesFolder, { recursive: true });
+  const image = (id, file, text) => ({ id, type: "image", file, text });
+  const manifest = {
+    schemaVersion: 1,
+    storyId: "kinetic-choice-pictures",
+    title: "Kinetic choice pictures",
+    width: 960,
+    height: 540,
+    languages: ["de"],
+    items: [
+      image("lead", "intro-title.jpg", P_LEAD),
+      image("decide", "branch-decide.jpg", P_DECIDE),
+      ...P_ROUTES.map(([id, , file, text]) => image(`r-${id}`, file, text)),
+      image("after", "after-start.jpg", P_AFTER),
+      ...MIXED.map(([id, label]) =>
+        image(`m-${id}`, "text-bare.jpg", `You chose: ${label}.`),
+      ),
+    ],
+    branches: [
+      {
+        id: "path",
+        after: "decide",
+        prompt: P_PROMPT,
+        routes: P_ROUTES.map(([id, label, picture]) => ({
+          id,
+          label,
+          picture,
+          start: `r-${id}`,
+          end: `r-${id}`,
+          ...(id === "tower" ? {} : { result: "return" }),
+        })),
+        continuingRoute: "tower",
+        continueAt: "after",
+      },
+      {
+        id: "mixed",
+        after: "after",
+        prompt: MIXED_PROMPT,
+        routes: MIXED.map(([id, label, picture]) => ({
+          id,
+          label,
+          ...(picture === null ? {} : { picture }),
+          start: `m-${id}`,
+          end: `m-${id}`,
+        })),
+      },
+    ],
+  };
+  const json = JSON.stringify(manifest, null, 2);
+  writeFileSync(join(picturesFolder, "manifest.json"), json);
+  writeFileSync(
+    join(picturesFolder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  // German draws its own harbour picture (Phase 61 item 6's `files`).
+  mkdirSync(join(picturesFolder, "lang", "de", "media"), { recursive: true });
+  cpSync(
+    join(picturesFolder, "chain-still.jpg"),
+    join(picturesFolder, GERMAN_HARBOUR),
+  );
+  const german = JSON.stringify(
+    {
+      language: "de",
+      name: "Deutsch",
+      decisions: {
+        path: {
+          prompt: { text: "Wohin führt der Weg?" },
+          routes: {
+            forest: { text: "In den Wald" },
+            harbour: { text: "Hinunter zum Hafen" },
+            tower: { text: "Auf den alten Turm" },
+          },
+        },
+      },
+      files: { "route2-start.jpg": GERMAN_HARBOUR },
+    },
+    null,
+    2,
+  );
+  writeFileSync(join(picturesFolder, "lang", "de.json"), german);
+  writeFileSync(
+    join(picturesFolder, "lang", "de.js"),
+    `window.KINETIC_LANGUAGES["de"] = ${german};\n`,
+  );
+}
+
+// Each row as laid out: its boxes (row, number, picture frame, label), its
+// picture's src and whether it has loaded, and its marks.
+const READ_PICTURED = () => {
+  const box = (el) => {
+    if (el === null) return null;
+    const r = el.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+  };
+  const panel = document.getElementById("choice");
+  const list = document.querySelector(".choice-list");
+  return {
+    open: panel !== null && !panel.hidden,
+    pictured: panel?.classList.contains("choice-pictured") ?? false,
+    dir: document.documentElement.dir || "ltr",
+    vw: window.innerWidth,
+    vh: window.innerHeight,
+    overflows: list !== null && list.scrollHeight > list.clientHeight,
+    list: box(list),
+    title: box(document.querySelector(".choice-title")),
+    auto: (() => {
+      const el = document.querySelector(".choice-auto");
+      return el === null || el.hidden ? null : box(el);
+    })(),
+    rows: [...document.querySelectorAll(".choice-row")].map((row) => {
+      const img = row.querySelector(".choice-picture img");
+      return {
+        idx: row.getAttribute("data-choice-idx"),
+        label: row.querySelector(".choice-label")?.textContent ?? "",
+        seen: row.querySelector(".choice-seen") !== null,
+        next: row.classList.contains("choice-next"),
+        picked: row.classList.contains("choice-picked"),
+        cursor: row.classList.contains("choice-cursor"),
+        empty: row.querySelector(".choice-picture-none") !== null,
+        src: img?.getAttribute("src") ?? null,
+        loaded: img?.complete === true && img.naturalWidth > 0,
+        row: box(row),
+        num: box(row.querySelector(".choice-num")),
+        frame: box(row.querySelector(".choice-picture")),
+        labelBox: box(row.querySelector(".choice-label")),
+      };
+    }),
+    text: document.getElementById("overlay-text")?.textContent ?? "",
+  };
+};
+const readPictured = (page) => page.evaluate(READ_PICTURED);
+
+/** Polls until every pictured row's picture has loaded; the last read. */
+async function loadedRows(page, count) {
+  await waitFor(
+    page,
+    (n) => {
+      const imgs = [...document.querySelectorAll(".choice-picture img")];
+      return (
+        imgs.length === n &&
+        imgs.every((img) => img.complete && img.naturalWidth > 0)
+      );
+    },
+    count,
+    5000,
+  );
+  return readPictured(page);
+}
+
+const near = (a, b, slack = 1) => Math.abs(a - b) <= slack;
+const width = (r) => r.right - r.left;
+const height = (r) => r.bottom - r.top;
+const insideBox = (r, outer) =>
+  r !== null &&
+  outer !== null &&
+  r.left >= outer.left - 0.5 &&
+  r.right <= outer.right + 0.5 &&
+  r.top >= outer.top - 0.5 &&
+  r.bottom <= outer.bottom + 0.5;
+
+/**
+ * Left to right: number, then picture frame, then label, each inside its
+ * row; right to left the same from the right.
+ */
+const rowOrder = (row, rtl) =>
+  row.frame !== null &&
+  insideBox(row.frame, row.row) &&
+  insideBox(row.num, row.row) &&
+  (rtl
+    ? row.frame.right <= row.num.left && row.labelBox.right <= row.frame.left
+    : row.num.right <= row.frame.left && row.frame.right <= row.labelBox.left);
+
+/** Every frame one size and every label starting at one edge. */
+const linedUp = (rows, rtl) =>
+  rows.every(
+    (r) =>
+      near(width(r.frame), width(rows[0].frame)) &&
+      (rtl
+        ? near(r.labelBox.right, rows[0].labelBox.right)
+        : near(r.labelBox.left, rows[0].labelBox.left)),
+  );
+
+/** From the lead, Space onto `decide` and Space again fires `path`. */
+async function firePath(page, cdp) {
+  await pressSpace(cdp);
+  const onDecide = await waitFor(page, ON_TEXT, P_DECIDE);
+  await pressSpace(cdp);
+  const opened = await waitFor(page, CHOICE_OPEN);
+  return onDecide && opened;
+}
+
+async function pictured({ check, open }) {
+  buildPicturesFolder();
+  mkdirSync(pictureShots, { recursive: true });
+  const files = P_ROUTES.map(([, , file]) => file);
+
+  // Play all routes off: the rows, a digit, the seen marker, the arrows.
+  {
+    const { page, cdp } = await open("pictures-manual", {
+      closeHelp: true,
+      manualChoices: true,
+      folder: picturesFolder,
+    });
+    const fired = await firePath(page, cdp);
+    const l = await loadedRows(page, 3);
+    await page.screenshot({ path: join(pictureShots, "manual-800x600.png") });
+    check(
+      "a three-route choice draws each route's picture on its row, loaded, between the number and the label",
+      fired &&
+        l.pictured &&
+        l.rows.length === 3 &&
+        JSON.stringify(l.rows.map((r) => r.src)) === JSON.stringify(files) &&
+        l.rows.every((r) => r.loaded && rowOrder(r, false)) &&
+        JSON.stringify(l.rows.map((r) => r.label)) ===
+          JSON.stringify(P_ROUTES.map(([, label]) => label)),
+      { fired, rows: l.rows },
+    );
+    const frame = l.rows[0].frame;
+    check(
+      "the frames are one 16:9 size, the labels line up, and the panel fits 800x600 with no scrolling",
+      linedUp(l.rows, false) &&
+        near(width(frame) / height(frame), 16 / 9, 0.03) &&
+        height(frame) >= 40 &&
+        !l.overflows &&
+        l.rows.every((r) => insideBox(r.row, l.list)) &&
+        l.title.top >= 0 &&
+        l.list.bottom <= l.vh,
+      { frame, overflows: l.overflows, list: l.list, vh: l.vh },
+    );
+
+    await pressDigit(cdp, 2);
+    const picked = await waitFor(page, ON_TEXT, P_ROUTES[1][3]);
+    await pressSpace(cdp); // the route returns: the choice is offered again
+    const reopened = await waitFor(page, CHOICE_OPEN);
+    const again = await loadedRows(page, 3);
+    check(
+      "2 picks the pictured row's route; offered again, that row keeps its picture beside its seen marker",
+      picked &&
+        reopened &&
+        again.rows[1].seen &&
+        again.rows[1].loaded &&
+        again.rows[1].src === files[1] &&
+        !again.rows[0].seen,
+      { picked, reopened, rows: again.rows },
+    );
+    await pressDown(cdp);
+    await sleep(150);
+    const k = await readPictured(page);
+    await page.screenshot({ path: join(pictureShots, "cursor-800x600.png") });
+    const cursorRows = k.rows.filter((r) => r.cursor).map((r) => r.idx);
+    const ring = await page.evaluate(() => {
+      const row = document.querySelector(".choice-cursor");
+      return row === null ? null : getComputedStyle(row).outlineStyle;
+    });
+    await pressEnter(cdp);
+    const entered = await waitFor(page, ON_TEXT, P_ROUTES[0][3]);
+    check(
+      "ArrowDown puts the cursor ring on the first pictured row and Enter picks it",
+      JSON.stringify(cursorRows) === JSON.stringify(["0"]) &&
+        ring !== null &&
+        ring !== "none" &&
+        entered,
+      { cursorRows, ring, entered },
+    );
+
+    // 600 wide: the picture gives way, the label keeps its room.
+    await page.setViewport({ width: 600, height: 800, deviceScaleFactor: 1 });
+    await pressSpace(cdp); // forest returns: offered again
+    await waitFor(page, CHOICE_OPEN);
+    const n = await loadedRows(page, 3);
+    await page.screenshot({ path: join(pictureShots, "narrow-600x800.png") });
+    check(
+      "at 600 wide each frame takes at most 40% of its row, the label keeps at least 150 px, and every row fits the window",
+      n.vw === 600 &&
+        n.rows.length === 3 &&
+        n.rows.every(
+          (r) =>
+            r.loaded &&
+            rowOrder(r, false) &&
+            width(r.frame) <= 0.4 * width(r.row) + 1 &&
+            width(r.labelBox) >= 150 &&
+            r.row.left >= 0 &&
+            r.row.right <= n.vw,
+        ) &&
+        linedUp(n.rows, false),
+      { vw: n.vw, rows: n.rows },
+    );
+  }
+
+  // Play all routes on: the next pick is marked on a pictured row, then
+  // picked there.
+  {
+    const { page, cdp } = await open("pictures-playall", {
+      closeHelp: true,
+      folder: picturesFolder,
+    });
+    const fired = await firePath(page, cdp);
+    const l = await loadedRows(page, 3);
+    await page.screenshot({ path: join(pictureShots, "playall-800x600.png") });
+    const next = l.rows.find((r) => r.next);
+    const pickedRow = await waitFor(
+      page,
+      () => document.querySelector(".choice-row.choice-picked") !== null,
+      undefined,
+      15000,
+    );
+    const p = await readPictured(page);
+    await page.screenshot({ path: join(pictureShots, "picked-800x600.png") });
+    const picked = p.rows.find((r) => r.picked);
+    check(
+      "under Play all routes the status line shows, the next pick is marked on a pictured row, and the pick lights that row with its picture",
+      fired &&
+        l.auto !== null &&
+        next?.loaded === true &&
+        pickedRow &&
+        picked !== undefined &&
+        picked.idx === next.idx &&
+        picked.src === next.src,
+      { fired, auto: l.auto, next, picked },
+    );
+  }
+}
+
+async function picturedLanguages({ check, open }) {
+  buildPicturesFolder();
+  mkdirSync(pictureShots, { recursive: true });
+
+  // German: its file swaps the harbour's picture, the others stay.
+  {
+    const { page, cdp } = await open("pictures-german", {
+      closeHelp: true,
+      manualChoices: true,
+      languages: ["de-DE", "de"],
+      folder: picturesFolder,
+    });
+    const fired = await firePath(page, cdp);
+    const l = await loadedRows(page, 3);
+    check(
+      "in German the language file's picture replaces the harbour row's, the other rows keep the manifest's",
+      fired &&
+        JSON.stringify(l.rows.map((r) => r.src)) ===
+          JSON.stringify([P_ROUTES[0][2], GERMAN_HARBOUR, P_ROUTES[2][2]]) &&
+        l.rows.every((r) => r.loaded) &&
+        l.rows[1].label === "Hinunter zum Hafen",
+      { fired, rows: l.rows },
+    );
+  }
+
+  // Right to left: an Arabic system mirrors the row.
+  {
+    const { page, cdp } = await open("pictures-rtl", {
+      closeHelp: true,
+      manualChoices: true,
+      languages: ["ar"],
+      folder: picturesFolder,
+    });
+    const fired = await firePath(page, cdp);
+    const l = await loadedRows(page, 3);
+    await page.screenshot({ path: join(pictureShots, "rtl-800x600.png") });
+    check(
+      "right to left the number, the picture and the label run from the right, the labels lined up at their right edge",
+      fired &&
+        l.dir === "rtl" &&
+        l.rows.length === 3 &&
+        l.rows.every((r) => r.loaded && rowOrder(r, true)) &&
+        linedUp(l.rows, true),
+      { fired, dir: l.dir, rows: l.rows },
+    );
+  }
+
+  // A pictured choice with a plain row: the plain row keeps the column.
+  {
+    const { page, cdp } = await open("pictures-mixed", {
+      closeHelp: true,
+      manualChoices: true,
+      folder: picturesFolder,
+      hash: "#start=after",
+    });
+    await waitFor(page, ON_TEXT, P_AFTER);
+    await pressSpace(cdp);
+    const opened = await waitFor(page, CHOICE_OPEN);
+    const l = await loadedRows(page, 2);
+    await page.screenshot({ path: join(pictureShots, "mixed-800x600.png") });
+    const [shell, nothing, stone] = l.rows;
+    check(
+      "a plain row among pictured ones draws no picture, keeps the column so its label lines up, and is no taller than it needs",
+      opened &&
+        l.pictured &&
+        l.rows.length === 3 &&
+        shell.loaded &&
+        stone.loaded &&
+        nothing.src === null &&
+        nothing.empty &&
+        near(nothing.labelBox.left, shell.labelBox.left) &&
+        near(nothing.labelBox.left, stone.labelBox.left) &&
+        height(nothing.row) < height(shell.row),
+      { opened, rows: l.rows },
+    );
+    await pressDigit(cdp, 2);
+    check(
+      "2 picks the plain row's route",
+      await waitFor(page, ON_TEXT, "You chose: Nothing at all."),
+    );
+  }
+}
+
+export const parts = [longList, pictured, picturedLanguages];

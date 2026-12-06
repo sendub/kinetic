@@ -34,7 +34,9 @@ starting where a choice's line carries on takes the place of the `Main
 line, after choice ID` heading.
 
 A choice is a `### Choice` heading with the prompt and a numbered list of
-the route labels, each with its route's result; a decision that follows
+the route labels, each with its route's result and, for a route with a
+picture on its choice row, `; picture FILE` (the manifest's path, as an
+item's media comment gives it); a decision that follows
 an earlier one (docs/content-format.md, "Branches") adds the pick each
 route takes and a comment saying what it follows. A route starts at a
 `## Route DECISION/ROUTE: label` heading and ends in a comment saying
@@ -378,9 +380,11 @@ class Writer:
             where = f"[{route_name(node, route)}]" \
                 f"({route_file(node, route)})" if link_files \
                 else route_name(node, route)
+            picture = f"; picture {route.picture}" if route.picture \
+                else ""
             rows.append(f"{route.index + 1}. {label} ({where}, "
                         f"{route.result}: {self.leads(node, route)}"
-                        f"{self.after(node, route)})")
+                        f"{self.after(node, route)}{picture})")
         spans = []
         for span in node.spans:
             where = f"[{route_name(node, span)}]" \

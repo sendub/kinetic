@@ -136,7 +136,7 @@ invariants:
    `transition` has `out` or `in` above 0; the optional
    `branches` table obeys its reference, span, continuingRoute/
    continueAt, `"continue"` result, `follows`/`when`, and `shared`/`then`
-   rules
+   rules, and a route's `picture` is a picture file of the folder
    (docs/content-format.md § Branches); the optional `chapters` have
    unique ids apart from item and decision ids, labels under 120
    characters and starts on the main line in array order
@@ -153,7 +153,8 @@ invariants:
    voice lines (`voice`) check as the manifest's tracks do, each naming
    an item with text and a track of that file, and each of its
    per-language pictures (`files`) replaces a picture path the manifest
-   uses with a picture file under lang/<tag>/ (docs/content-format.md
+   uses (a route's `picture` among them) with a picture file under
+   lang/<tag>/ (docs/content-format.md
    § Translations, § Per-language pictures).
 """
 
@@ -281,6 +282,12 @@ def _path_rule(value: str) -> str | None:
     return None
 
 
+def _picture_field(path: list[Any]) -> bool:
+    """A language file's `files` value or a route's `picture`."""
+    return path[:1] == ["files"] or (path[:1] == ["branches"]
+                                     and path[-1:] == ["picture"])
+
+
 def _decorate(error: jsonschema.ValidationError,
               path_pattern: str | None) -> str:
     """Plain-language reason for a schema violation."""
@@ -305,8 +312,9 @@ def _decorate(error: jsonschema.ValidationError,
         return f"must have at least {error.validator_value} entries (found {len(value)})"
     if kind == "pattern" and error.validator_value == IMAGE_EXT_PATTERN \
             and isinstance(value, str) \
-            and list(error.absolute_path)[:1] == ["files"]:
-        # A language file's picture replacement (Phase 61 item 6).
+            and _picture_field(list(error.absolute_path)):
+        # A language file's picture replacement (Phase 61 item 6) or a
+        # route's picture (item 7).
         return (f"must be a picture file: png, jpg, jpeg, webp, gif or jxl "
                 f"(found {value!r})")
     if kind == "pattern" and error.validator_value == COLOR_PATTERN \
@@ -2326,8 +2334,8 @@ def language_picture_problems(content_dir: Path, manifest: Any,
     """A language file's per-language pictures (`files`,
     docs/content-format.md "Per-language pictures"): each key is a
     picture path the manifest uses (an image item's file, an animation
-    frame, a video's poster or lastFrame; never a video's file or an
-    audio file), and each replacement is a file in the folder under
+    frame, a video's poster or lastFrame, a route's picture; never a
+    video's file or an audio file), and each replacement is a file in the folder under
     lang/<tag>/. Its picture extension and path rules are the schema's.
     The pixel size is free: the stage fits any picture."""
     problems: list[str] = []
@@ -2349,7 +2357,8 @@ def language_picture_problems(content_dir: Path, manifest: Any,
                 why = f"{key!r} is an audio file: only pictures are replaced"
             else:
                 why = (f"no item uses the picture {key!r} (an image's file, "
-                       "an animation frame, a video's poster or lastFrame)")
+                       "an animation frame, a video's poster or lastFrame, "
+                       "or a route's picture)")
             problems.append(_line(loc, why, file))
         if loc in schema_locs or _path_rule(value):
             continue  # the schema reports a malformed path

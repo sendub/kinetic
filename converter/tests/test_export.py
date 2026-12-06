@@ -399,6 +399,33 @@ def test_lang_reads_the_language_file_marking_the_base(
     assert "## Route outer/r1: Der lange Weg" in parts
 
 
+def test_a_route_picture_is_noted_on_its_row(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Pictures on choice rows (Phase 61 item 7): a route's picture is
+    noted on its row of the choice, the manifest's path under `--lang`
+    too, as an item's media comment is."""
+    folder = nested_folder(tmp_path)
+    manifest = json.loads((folder / "manifest.json").read_text())
+    outer = next(b for b in manifest["branches"] if b["id"] == "outer")
+    outer["routes"][0]["picture"] = "media/rp/long.png"
+    outer["routes"][2]["picture"] = "media/rp/stop.png"
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    german = json.loads((folder / "lang" / "de.json").read_text())
+    german["files"] = {"media/rp/long.png": "lang/de/media/long.png"}
+    (folder / "lang" / "de.json").write_text(json.dumps(german))
+    _code, out, _err = run_cli(["export", str(folder)], capsys)
+    assert ("1. The long way (outer/r1, continuing: joins at t0; picture "
+            "media/rp/long.png)\n"
+            "2. The short cut (outer/r2, continue: joins at t0)\n"
+            "3. Give up (outer/r3, ending: the choice is offered again; "
+            "picture media/rp/stop.png)") in out
+    _code, out, _err = run_cli(["export", str(folder), "--lang", "de"],
+                               capsys)
+    assert ("1. Der lange Weg (outer/r1, continuing: joins at t0; picture "
+            "media/rp/long.png)") in out
+    assert "picture media/rp/stop.png)" in out
+
+
 def test_lang_naming_the_base_reads_the_manifest(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     folder = nested_folder(tmp_path)

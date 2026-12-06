@@ -9,7 +9,9 @@ import {
   emptyStateNoticeText,
   frameDissolveMs,
   playbackModeFor,
+  routePictureStops,
   type StageVideo,
+  upcomingRoutePictures,
   upcomingVisualFiles,
   videoPlanFor,
 } from "./visual";
@@ -1151,6 +1153,79 @@ describe("empty-state notice (docs/extracting.md BUG 1)", () => {
 
   it("distinguishes a folder with items but no drawable visual", () => {
     expect(emptyStateNoticeText(4)).toBe("No content to show.");
+  });
+});
+
+describe("route pictures warm as their choice approaches (Phase 61 item 7)", () => {
+  // lead decide | a-1 a-2 | b-1 b-2 | after ... far
+  //  0    1     | 2   3   | 4   5   | 6
+  const ids = ["lead", "decide", "a-1", "a-2", "b-1", "b-2", "after"];
+  const far = Array.from({ length: 20 }, (_, n) => `far-${String(n)}`);
+  const items: Item[] = [...ids, ...far].map((id) =>
+    item({ id, type: "image", file: `${id}.jpg` }),
+  );
+  const branches = [
+    {
+      id: "d",
+      after: "decide",
+      prompt: "Which?",
+      routes: [
+        {
+          id: "a",
+          label: "A",
+          start: "a-1",
+          end: "a-2",
+          picture: "rows/a.png",
+        },
+        { id: "b", label: "B", start: "b-1", end: "b-2" },
+      ],
+      continuingRoute: "a",
+      continueAt: "after",
+    },
+    {
+      id: "plain",
+      after: "far-10",
+      prompt: "No pictures here",
+      routes: [
+        { id: "x", label: "X", start: "far-11", end: "far-11" },
+        { id: "y", label: "Y", start: "far-12", end: "far-12" },
+      ],
+    },
+  ];
+  const stops = routePictureStops(items, branches);
+
+  it("keeps only the decisions with a usable route picture, by item index", () => {
+    expect(stops).toEqual([
+      {
+        after: 1,
+        spans: [
+          [2, 3],
+          [4, 5],
+        ],
+        pictures: ["rows/a.png"],
+      },
+    ]);
+    expect(routePictureStops(items, undefined)).toEqual([]);
+  });
+
+  it("warms them within `ahead` items of the decision's after item, the cursor on it included", () => {
+    expect(upcomingRoutePictures(stops, 0, 8)).toEqual(["rows/a.png"]);
+    expect(upcomingRoutePictures(stops, 1, 8)).toEqual(["rows/a.png"]);
+    expect(upcomingRoutePictures(stops, 0, 0)).toEqual([]);
+  });
+
+  it("warms them again inside a route nearing its end, where the choice is offered again", () => {
+    expect(upcomingRoutePictures(stops, 4, 1)).toEqual(["rows/a.png"]);
+    // Past the region nothing of it is near.
+    expect(upcomingRoutePictures(stops, 6, 8)).toEqual([]);
+  });
+
+  it("warms the picture the shown language draws", () => {
+    const de = (path: string) =>
+      path === "rows/a.png" ? "lang/de/media/a.png" : path;
+    expect(upcomingRoutePictures(stops, 0, 8, de)).toEqual([
+      "lang/de/media/a.png",
+    ]);
   });
 });
 

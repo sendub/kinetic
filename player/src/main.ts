@@ -1009,6 +1009,9 @@ function start(): void {
         root,
         onPick: (routeIdx) => machine.choose(routeIdx),
         onContinue: () => machine.chooseContinue(),
+        // A route's picture in the shown language (Phase 61 item 7); a
+        // switch redraws an open choice through `machine.setWords`.
+        pictures: () => pictures,
         words: () => words ?? createGameWords(manifest, null),
       });
       const syncChoice = (state: MachineState): void => {

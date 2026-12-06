@@ -81,6 +81,7 @@ import {
 import type {
   AnimationItem,
   Arrival,
+  Branch,
   Item,
   MachineState,
   Manifest,
@@ -89,6 +90,7 @@ import type {
   VideoItem,
   VideoSegment,
 } from "../machine/types";
+import { rowPicture } from "./choice";
 import { BASE_PICTURES, type PictureResolver } from "./pictures";
 import { transitionFor, transitionPlan } from "./transition";
 
@@ -442,6 +444,80 @@ export function upcomingVisualFiles(
   return files;
 }
 
+/**
+ * A decision whose routes draw pictures on its choice rows (docs/plan.md
+ * Phase 61 item 7), by item index: its `after` item, its route spans, and
+ * the pictures as the manifest names them (each once, usable ones only,
+ * render/choice.ts `rowPicture`).
+ */
+export interface RoutePictureStop {
+  readonly after: number;
+  readonly spans: readonly (readonly [number, number])[];
+  readonly pictures: readonly string[];
+}
+
+/**
+ * The decisions of `branches` with route pictures, resolved to item indices
+ * once (a decision naming an item the manifest lacks is left out: it never
+ * fires).
+ */
+export function routePictureStops(
+  items: readonly Item[],
+  branches: readonly Branch[] | undefined,
+): RoutePictureStop[] {
+  const stops: RoutePictureStop[] = [];
+  if (branches === undefined || branches.length === 0) return stops;
+  const pictured = branches.filter((branch) =>
+    branch.routes.some((route) => rowPicture(route.picture) !== null),
+  );
+  if (pictured.length === 0) return stops;
+  const index = new Map(items.map((item, i) => [item.id, i]));
+  for (const branch of pictured) {
+    const after = index.get(branch.after);
+    if (after === undefined) continue;
+    const spans: (readonly [number, number])[] = [];
+    for (const route of branch.routes) {
+      const start = index.get(route.start);
+      const end = index.get(route.end);
+      if (start !== undefined && end !== undefined) spans.push([start, end]);
+    }
+    const pictures = [
+      ...new Set(
+        branch.routes
+          .map((route) => rowPicture(route.picture))
+          .filter((path): path is string => path !== null),
+      ),
+    ];
+    stops.push({ after, spans, pictures });
+  }
+  return stops;
+}
+
+/**
+ * The route pictures to warm at `cursor` (docs/plan.md Phase 61 item 7), so
+ * a choice screen's rows paint with it: those of each decision whose choice
+ * may open within the next `ahead` items, where its `after` item lies
+ * (`cursor` itself included: the next press fires it) or where a route of
+ * it that holds the cursor ends (its end re-offers the choice). Each in the
+ * shown language (`picture`), each once.
+ */
+export function upcomingRoutePictures(
+  stops: readonly RoutePictureStop[],
+  cursor: number,
+  ahead: number,
+  picture: PictureResolver = BASE_PICTURES,
+): string[] {
+  const files = new Set<string>();
+  const near = (index: number) => index >= cursor && index <= cursor + ahead;
+  for (const stop of stops) {
+    const opens =
+      near(stop.after) ||
+      stop.spans.some(([start, end]) => start <= cursor && near(end));
+    if (opens) for (const path of stop.pictures) files.add(picture(path));
+  }
+  return [...files];
+}
+
 /** The stage's video as `VisualLayer.watchVideo` reports it. */
 export interface StageVideo {
   /** The `<video>` element: a fresh one per file (`retireVideo`). */
@@ -676,6 +752,36 @@ export function createVisualLayer(
   const PRELOAD_AHEAD = 3;
   const PRELOAD_CAP = 8;
   const warm = new Map<string, HTMLImageElement>();
+  // Route pictures (docs/plan.md Phase 61 item 7): the rows of a choice
+  // that may open within ROUTE_PICTURES_AHEAD items, warmed apart from the
+  // stage's LRU so a many-row choice evicts no upcoming stage picture, and
+  // held only while that choice is near.
+  const ROUTE_PICTURES_AHEAD = 8;
+  const routeStops = routePictureStops(manifest.items, manifest.branches);
+  let rowWarm = new Map<string, HTMLImageElement>();
+
+  /** An off-DOM image fetching and decoding `file` (see `warmFile`). */
+  function decodeAhead(file: string): HTMLImageElement {
+    const img = doc.createElement("img");
+    img.src = file;
+    if (typeof img.decode === "function") img.decode().catch(() => undefined);
+    return img;
+  }
+
+  /** Holds the route pictures near `cursor`, dropping the rest. */
+  function warmRoutePictures(cursor: number): void {
+    if (routeStops.length === 0) return;
+    const next = new Map<string, HTMLImageElement>();
+    for (const file of upcomingRoutePictures(
+      routeStops,
+      cursor,
+      ROUTE_PICTURES_AHEAD,
+      picture,
+    )) {
+      next.set(file, rowWarm.get(file) ?? decodeAhead(file));
+    }
+    rowWarm = next;
+  }
 
   /** Fetch+decode `file` (or touch it if already warm) and mark it newest. */
   function warmFile(file: string): void {
@@ -1800,6 +1906,7 @@ export function createVisualLayer(
       )) {
         warmFile(file);
       }
+      warmRoutePictures(cursor);
     },
 
     currentVisual() {

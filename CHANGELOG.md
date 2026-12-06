@@ -85,6 +85,23 @@ something more of an author.
   links `lang/<tag>/media/` as it links `media/`, and `posters --fix`
   names a language entry whose key a remap moves. An older player draws
   the manifest's pictures.
+- Pictures on choice rows: a route may give `picture`, drawn on its row
+  of the choice screen between the number and the label (which stays
+  required), for a choice a game makes with picture buttons. The
+  picture sits whole in a 16:9 frame whose height follows the window
+  and the number of rows (large for two to four rows, small for a long
+  list, which scrolls as before), at most 40% of the row in a narrow
+  window; in a choice mixing pictured and plain rows, the plain rows and
+  "Return to main route" keep the picture's place so the labels line
+  up. Digits, the arrows, Play all routes' marks and countdown and the
+  seen marker work on a pictured row as on any; the picture adds no
+  countdown time. A language file's `files` may replace it, the player
+  loads a choice's pictures as it nears, and the branch map keeps the
+  labels. `kinetic validate` checks the picture (an image path, on
+  routes only, the file there), `kinetic report` counts the decisions
+  with pictured routes and names each picture, `kinetic export` notes it
+  on the route's row, and the testing library's `current()` gives each
+  choice row's `picture`. An older player shows the label alone.
 
 ## 1.15.0 (2026-12-05)
 

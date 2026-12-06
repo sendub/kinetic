@@ -393,6 +393,10 @@
           "minLength": 1,
           "description": "text shown in the route list; the validator caps its length; Ren'Py text tags apply (docs/content-format.md, Text tags)"
         },
+        "picture": {
+          "$ref": "#/$defs/imagePath",
+          "description": "a picture drawn on the route's row of the choice screen beside its label (docs/content-format.md, Branches); the file must exist, which the validator enforces, and a language file's files may replace it. The label stays required: the branch map, an older player and the translations use it"
+        },
         "start": {
           "$ref": "#/$defs/id",
           "description": "first item of the route's inclusive contiguous span; must resolve to an item id at or before `end`, after the decision's `after` item, which the validator enforces"

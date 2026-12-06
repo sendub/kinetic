@@ -39,6 +39,10 @@ the `--json` object:
   (routes included), and those before the first chapter
   (`beforeChapters`, None without chapters); with malformed branches
   the chapters are listed without figures.
+- `picturedDecisions`: how many decisions have a route with a picture on
+  its choice row (docs/content-format.md, "Branches"); each route of
+  `timing` names its `picture` (None without one), and the text names
+  it on the route's line.
 - `speakers`: lines (items with text) per speaker, the narration count,
   and pairs of names that differ only in case or spacing or by one
   letter (an edit distance of 1, a digit for a digit excepted, since
@@ -56,7 +60,7 @@ the `--json` object:
   ends) in item texts, prompts, route labels and the listed language
   files' texts, where it is.
 - `unusedFiles`: files in the folder nothing references: no item's file,
-  frame or poster, no track, voice clip or recorded line (nor its
+  frame or poster, no route's picture, no track, voice clip or recorded line (nor its
   `.js` script), no listed language file or its script. The player's
   and the tools' own files are not listed: index.html, app.js,
   manifest.json, manifest.js, the schema copies, the build and media
@@ -78,7 +82,7 @@ the `--json` object:
   language and the listed tags.
 - `pictures`: for each listed language whose file reads, how many of
   the manifest's picture paths (image files, animation frames, video
-  posters and last frames) its `files` replaces (`replaced`), of how
+  posters and last frames, route pictures) its `files` replaces (`replaced`), of how
   many (`pictures`); docs/content-format.md, "Per-language pictures".
   The text report adds a `pictures replaced: N of M` line under a
   language's coverage when it replaces any.
@@ -584,6 +588,7 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
                 "result": "continuing" if ri == d.continuing else result,
                 "then": (decisions[then[0]].shared[then[1]].id
                          if then is not None else None),
+                "picture": _str(route.get("picture")),
                 "nested": [n.id for n in children.get(d.index, [])
                            if start <= n.after <= end],
                 **figure(own),
@@ -996,6 +1001,15 @@ def pictures_section(manifest: dict[str, Any],
             for tag, data in languages}
 
 
+def pictured_decisions(manifest: dict[str, Any]) -> int:
+    """How many decisions have a route with a `picture` on its choice row
+    (docs/content-format.md, "Branches")."""
+    pictured = {loc.split(".", 1)[0] for loc, value
+                in folder_model.route_pictures(manifest)
+                if isinstance(value, str)}
+    return len(pictured)
+
+
 def build_report(folder: Path) -> dict[str, Any]:
     """The whole report as JSON-ready data. Raises ReportError."""
     manifest = read_manifest(folder)
@@ -1010,6 +1024,7 @@ def build_report(folder: Path) -> dict[str, Any]:
         "height": manifest.get("height"),
         "items": len(items),
         "decisions": len(branches) if isinstance(branches, list) else 0,
+        "picturedDecisions": pictured_decisions(manifest),
         "language": _str(manifest.get("language"))
         or language_file.DEFAULT_LANGUAGE,
         "languages": list(dict.fromkeys(_listed_languages(manifest))),
@@ -1052,9 +1067,12 @@ def format_text(report: dict[str, Any]) -> str:
     add(f"kinetic report: {report['folder']} (Kinetic {report['kinetic']})")
     size = (f"{report['width']} x {report['height']}"
             if report["width"] is not None else "no size")
+    pictured = report.get("picturedDecisions", 0)
     add(f"{report['title'] or '(no title)'}: "
         f"{_plural(report['items'], 'item')}, "
-        f"{_plural(report['decisions'], 'decision')}, {size}")
+        f"{_plural(report['decisions'], 'decision')}"
+        + (f" ({pictured} with route pictures)" if pictured else "")
+        + f", {size}")
 
     timing = report["timing"]
     rule = timing["rule"]
@@ -1101,9 +1119,11 @@ def format_text(report: dict[str, Any]) -> str:
                       f"{', '.join(map(str, route['nested']))}"
                       if route["nested"] else "")
             then = f", then {route['then']}" if route["then"] else ""
+            picture = (f", picture {route['picture']}"
+                       if route.get("picture") else "")
             add(f"    route {route['id']} \"{_one_line(route['label'])}\" "
                 f"({route['start']}..{route['end']}, {route['result']}"
-                f"{then}): {_figure(route)}{nested}")
+                f"{then}{picture}): {_figure(route)}{nested}")
         for span in decision["shared"]:
             reached = ", ".join(span["reachedFrom"]) or "none"
             add(f"    shared span {span['id']} ({span['start']}.."

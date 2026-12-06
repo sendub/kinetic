@@ -509,8 +509,8 @@ const dismissHelp = async (page, cdp) => {
 };
 
 // The `#choice` decision overlay (Phase 13) as the reader sees it: the
-// prompt, and each row's number, label, `seen` marker and whether it is
-// the unnumbered return offer. Purely the DOM render/choice.ts writes —
+// prompt, and each row's number, label, `seen` marker, picture and whether
+// it is the unnumbered return offer. Purely the DOM render/choice.ts writes —
 // the driver asserts the screen, never machine state.
 const READ_CHOICE = () => {
   const panel = document.getElementById("choice");
@@ -529,6 +529,10 @@ const READ_CHOICE = () => {
       // The play-all next pick, or the route a wheel walk takes through
       // this screen (docs/plan.md Phase 27).
       next: el.classList.contains("choice-next"),
+      // The picture drawn on the row (docs/plan.md Phase 61 item 7), its
+      // src as drawn (the shown language's), else null.
+      picture:
+        el.querySelector(".choice-picture img")?.getAttribute("src") ?? null,
     })),
   };
 };

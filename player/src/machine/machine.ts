@@ -916,6 +916,11 @@ export interface ResolvedRoute {
   /** True for the decision's `continuingRoute`, whose `result` is moot. */
   continuing: boolean;
   /**
+   * The picture on its choice row (`Route.picture`), as the manifest names
+   * it; the renderer checks and resolves it.
+   */
+  picture?: string;
+  /**
    * The shared span this route's `then` names (docs/content-format.md,
    * "Branches"), read after its end in place of acting on its `result`:
    * a span of its own decision or of one enclosing it. Absent without a
@@ -1075,6 +1080,9 @@ export function resolveDecisions(
         endIndex,
         result: route.result ?? "ending",
         continuing: index === continuingRoute,
+        ...(typeof route.picture === "string"
+          ? { picture: route.picture }
+          : {}),
       });
     });
     if (!sound || routes.length !== branch.routes.length) continue;
@@ -1894,6 +1902,9 @@ export function createMachine(options: MachineOptions): Machine {
         id: route.id,
         label: labelOf(decision, route),
         seen: isPlayed(decision.index, index),
+        ...(typeof route.picture === "string"
+          ? { picture: route.picture }
+          : {}),
       }),
     );
     const held = autoPick?.decision === pending.decision ? autoPick : null;

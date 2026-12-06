@@ -4,12 +4,17 @@
 // end-to-end screen is walked with the branch fixture (docs/verify-player.md).
 
 import { describe, expect, it } from "vitest";
-import { choiceScreenText } from "../machine/choicetext";
+import {
+  choiceCountdownMs,
+  choiceRowCount,
+  choiceScreenText,
+} from "../machine/choicetext";
 import type { ChoiceRoute, ChoiceView } from "../machine/types";
 import {
   autoPickSeconds,
   autoPickStatus,
   choiceHint,
+  choicePictured,
   choiceRows,
   inputOwnerFor,
   moveCursor,
@@ -67,6 +72,7 @@ describe("choiceRows (the overlay's row model)", () => {
       label: "Return to main route",
       seen: false,
       pick: "none",
+      picture: null,
     });
     // The routes keep their numbers under the offer.
     expect(rows.slice(0, 2).map((row) => row.number)).toEqual([1, 2]);
@@ -74,6 +80,79 @@ describe("choiceRows (the overlay's row model)", () => {
 
   it("draws nothing without a pending decision", () => {
     expect(choiceRows(undefined)).toEqual([]);
+  });
+});
+
+describe("pictures on choice rows (docs/plan.md Phase 61 item 7)", () => {
+  const pictured = (idx: number, picture: string): ChoiceRoute => ({
+    ...route(idx),
+    picture,
+  });
+
+  it("each route row carries its picture as the manifest names it; a plain row and the return row carry none", () => {
+    const rows = choiceRows(
+      choice([pictured(0, "media/ab/a.png"), route(1)], true),
+    );
+    expect(rows.map((row) => row.picture)).toEqual([
+      "media/ab/a.png",
+      null,
+      null,
+    ]);
+  });
+
+  it("a picture that is no usable picture path draws the label alone", () => {
+    const rows = choiceRows(
+      choice([
+        pictured(0, "../outside.png"),
+        pictured(1, "clip.mp4"),
+        pictured(2, "/abs.png"),
+        pictured(3, "rows/ok.webp"),
+        pictured(4, "rows/B.JXL"),
+        pictured(5, "rows/b.jxl"),
+      ]),
+    );
+    // The schema's extensions, as written there (lower case).
+    expect(rows.map((row) => row.picture)).toEqual([
+      null,
+      null,
+      null,
+      "rows/ok.webp",
+      null,
+      "rows/b.jxl",
+    ]);
+  });
+
+  it("a choice is pictured when any row has a picture, so mixed rows share one layout", () => {
+    expect(choicePictured(choice([route(0), route(1)]))).toBe(false);
+    expect(choicePictured(choice([route(0), pictured(1, "a.png")]))).toBe(true);
+    expect(choicePictured(choice([pictured(0, "../a.png"), route(1)]))).toBe(
+      false,
+    );
+    expect(choicePictured(undefined)).toBe(false);
+  });
+
+  it("a picture adds no countdown time: the label's words and the per-row second already time its row", () => {
+    const plain = choice([route(0), route(1), route(2)]);
+    const withPictures = choice([
+      pictured(0, "a.png"),
+      pictured(1, "b.png"),
+      route(2),
+    ]);
+    const settings = { msPerChar: 60, readingSpeed: 1 };
+    expect(choiceScreenText(withPictures)).toBe(choiceScreenText(plain));
+    expect(
+      choiceCountdownMs(
+        choiceScreenText(withPictures),
+        choiceRowCount(withPictures),
+        settings,
+      ),
+    ).toBe(
+      choiceCountdownMs(
+        choiceScreenText(plain),
+        choiceRowCount(plain),
+        settings,
+      ),
+    );
   });
 });
 

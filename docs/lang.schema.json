@@ -66,7 +66,7 @@
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/path" },
       "additionalProperties": { "$ref": "#/$defs/imagePath" },
-      "description": "optional per-language pictures: a picture path the manifest uses (an image item's file, an animation frame, a video's poster or lastFrame) -> the picture shown in its place in this language, a file under lang/<tag>/ (the tools write lang/<tag>/media/); the key must be a picture of the manifest and the file must exist under lang/<tag>/, which the validator enforces"
+      "description": "optional per-language pictures: a picture path the manifest uses (an image item's file, an animation frame, a video's poster or lastFrame, a route's picture) -> the picture shown in its place in this language, a file under lang/<tag>/ (the tools write lang/<tag>/media/); the key must be a picture of the manifest and the file must exist under lang/<tag>/, which the validator enforces"
     },
     "voice": {
       "type": "object",

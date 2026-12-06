@@ -8885,8 +8885,38 @@ truthful: an unchecked box means nothing was accepted.
       Subagent: pytest 151, 171 with the parser, 65. Orchestrator: full
       `pytest converter/ tools/` without the wheel test 3111 passed, at
       load 5-18.)
-- [ ] Pictures on choice rows (item 7). A route's `picture` in the
+- [x] Pictures on choice rows (item 7). A route's `picture` in the
       format, validator, choice screen and tools.
+      (2026-12-06: `route.picture` in the schema (routes only, mixing
+      allowed), rule 33 and rule 22 in docs/content-format.md; route
+      pictures in `picture_locations` and `iter_media_paths`, so
+      `files` may replace one, a missing file is rule 2's, `report`
+      and `upgrade` count it. Player: `ChoiceRoute.picture` drawn by
+      `choice.ts` through the shown language's resolver, redrawn on a
+      language switch; preloaded as the decision's `after` item, or a
+      route end, comes within 8 items, in a cache apart from the
+      stage's. Layout settled: number, a 16:9 frame (`object-fit:
+      contain`), label, seen marker; frame height
+      `clamp(40px, 50vh / rows - 20px, min(22vh, 200px))`, width at
+      most 40% of the row; no grid, pictures shrink then the list
+      scrolls; in a pictured choice plain rows and the return row keep
+      an empty column; RTL mirrors as flex; no countdown time added for
+      a picture (1 s per row covers it). `report` counts
+      `picturedDecisions`, `export` notes the picture; `routes`
+      unchanged (the map keeps text); an image ship request already
+      ships a route-only picture and `rebuild` covers it (a test).
+      `READ_CHOICE` and `current()` give each row's picture. A 9-row
+      pictured list was not looked at by eye. Tests: 7 validator tests,
+      report, export and media tests, branches, choice and visual unit
+      tests, `choicelist` parts `pictured` and `picturedLanguages`, the
+      resume row `picturedChoice` (the matrix's fork now mixed).
+      Subagent: npm test 2095, check clean, smoke 6/6, choicelist 26/26
+      Chrome and WebKit, branches playall rtl catalogue 403/403, resume
+      104/104, WebKit branches 90/90, pytest 915. Orchestrator: npm test
+      2095/2095, check clean, smoke 6/6, choicelist branches playall rtl
+      catalogue resume 533/533 on Chrome, choicelist and branches
+      116/116 on WebKit, pytest 915 passed, at load 16-216 from other
+      projects.)
 - [ ] A choice made on a screen (item 8). `call screen` and `_return`
       chains as menus; the names file's values; button pictures.
 - [ ] `[name]` fields copied from `_return` (item 9). Each route's

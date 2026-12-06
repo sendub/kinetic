@@ -183,6 +183,22 @@ A list too long for the window scrolls inside the choice screen: with
 the pointer over it the mouse wheel scrolls the list; elsewhere on the
 screen the wheel moves through the story as usual.
 
+A choice a game makes with picture buttons can show a picture on each
+row, between the number and the label, in the game's language when the
+language has its own picture. The picture sits in a 16:9 frame, whole
+and with its shape kept. Its height shares half the window's height
+among the rows, between 40 pixels and a little under a quarter of the
+window (200 pixels at most), so two to four rows get large pictures and
+a long list small ones; a list that still does not fit scrolls as any
+long list does. In a narrow window the frame takes at most 40% of the
+row and the label keeps the rest. In a choice where only some routes
+have pictures, the other rows, and "Return to main route", leave the
+picture's place empty so the labels line up. A pictured row is picked,
+highlighted and marked "seen" as any row is, and right to left it runs
+from the right. Play all routes gives a pictured row no extra time:
+its label's words and the second each row gets already time it. The
+branch map shows the labels only.
+
 ### Play all routes
 
 Kinetic plays interaction-free kinetic novels, so the "Play all routes"

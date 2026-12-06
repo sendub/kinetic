@@ -656,7 +656,8 @@ and items always use ids, never array positions.
   exactly like Ren'Py menus. Each route has an `id` unique within its
   decision, a non-empty `label` shorter than 120 characters, and
   `start`/`end`: an inclusive, contiguous span of items in array
-  order, `start` not after `end`. The spans of one decision are
+  order, `start` not after `end`. A route may also give `picture` (see
+  below). The spans of one decision are
   pairwise disjoint and none contains that decision's `after` item.
   A route may contain other decisions (nested branches): the nested
   decision's `after` and routes lie inside the enclosing route's
@@ -760,6 +761,23 @@ and items always use ids, never array positions.
   as any decision's, and a route's `result` acts at its end as ever. A
   player older than 1.15.0 ignores both fields and shows an ordinary
   choice.
+- `picture` (optional, on a route, since 1.16.0): a picture drawn on the
+  route's row of the choice screen beside its label, for a choice a game
+  makes on a screen of picture buttons. A picture path (Naming
+  conventions) with a picture extension (`.png`, `.jpg`, `.jpeg`,
+  `.webp`, `.gif` or `.jxl`); the file must exist. The `label` stays
+  required: the branch map, the "Route: <label>" pill, the countdown's
+  reading time, the translations and an older player use it, and the
+  row shows it beside the picture. A language file's `files` may
+  replace the picture (Per-language pictures). Routes only: a shared
+  span and the return row have no row picture of their own. Any number
+  of a decision's routes may have one; in a choice that mixes pictured
+  and plain rows every row keeps the picture's column, so the labels
+  line up. No pixel size: the player fits the picture to the row's frame
+  with its aspect kept (docs/player.md, "Decisions", gives the layout).
+  A picture adds no countdown time under `Play all routes`: the label's
+  words and each row's comprehension second already time its row. A
+  player older than 1.16.0 ignores `picture` and shows the label alone.
 - `shared` and `then` (optional, since 1.15.0): a scene that several
   routes go on to (a failure scene, say, reached from a choice and from
   a choice nested in another route), laid out once. `shared` is a
@@ -1778,8 +1796,8 @@ path to the replacement:
 ```
 
 - A key is a picture path the manifest uses: an image item's `file`,
-  any frame of an animation's `frames`, or a video's `poster` or
-  `lastFrame`. A video's or audio file's path is never a key: a
+  any frame of an animation's `frames`, a video's `poster` or
+  `lastFrame`, or a route's `picture` (Branches). A video's or audio file's path is never a key: a
   language replaces pictures only. Every item that uses the path shows
   the replacement, so one entry replaces a picture wherever it appears.
 - A value is a picture file of the folder under `lang/<tag>/`, the
@@ -1794,8 +1812,9 @@ path to the replacement:
   would be. Make it the base picture's size to keep the frame the same.
 - In the player every place that draws one of the manifest's pictures
   draws the chosen language's: the stage (an image, an animation's
-  frames, a video's poster and held `lastFrame`), the preloading ahead,
-  and the stills of the branch map's cards and bookmark rows. Switching
+  frames, a video's poster and held `lastFrame`), the choice screen's
+  row pictures, the preloading ahead, and the stills of the branch map's
+  cards and bookmark rows. Switching
   language on the Esc screen redraws the picture on screen, a running
   animation from the frame it is on. A bookmark's captured thumbnail is
   a picture of the screen as it was when the bookmark was made, and
@@ -2049,8 +2068,8 @@ The validator checks the schema plus these invariants:
     translated route label shorter than 120, as in 13, and a translated
     chapter label shorter than 120, as in 32. Each `files` key is a
     picture path the manifest uses (an image's `file`, an animation
-    frame, a video's `poster` or `lastFrame`), never a video's or audio
-    file's path, and each value an existing file under `lang/<tag>/`,
+    frame, a video's `poster` or `lastFrame`, a route's `picture`),
+    never a video's or audio file's path, and each value an existing file under `lang/<tag>/`,
     inside the folder (Per-language pictures).
 23. `characters` (Characters): each key is a non-empty string; each
     entry is an object with an optional `nameColor` and `textColor`,
@@ -2121,6 +2140,11 @@ The validator checks the schema plus these invariants:
     '<route>' of decision '<id>'` (or `in shared span '<span>' of
     decision '<id>'`, or `inside decision '<id>' in none of its
     routes`).
+33. A route's `picture` (Branches) is a picture path: the schema keeps
+    it to routes (on a decision or a shared span it is an unknown key)
+    and to the picture extensions, reported as `must be a picture file:
+    png, jpg, jpeg, webp, gif or jxl (found '<path>')`; its file exists,
+    as 2 requires of every path.
 
 The validator also warns about three things that are not problems: an
 Ogg track file (Audio says why), a looping track in a format that is

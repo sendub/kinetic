@@ -118,7 +118,7 @@ def test_reading_time_per_route_main_line_and_shortest(tmp_path: Path
     left, right = decision["routes"]
     assert left == {"id": "left", "label": "Left", "start": "left-1",
                     "end": "left-2", "result": "continuing", "then": None,
-                    "nested": [], "items": 2, "ms": 8400}
+                    "picture": None, "nested": [], "items": 2, "ms": 8400}
     assert right["result"] == "ending"
     assert (right["items"], right["ms"]) == (1, 1500)
 
@@ -220,6 +220,31 @@ def test_per_language_pictures_count_and_are_referenced(
         "1 long",
         "    pictures replaced: 2 of 3",
         "  fr: no readable lang/fr.json"]
+
+
+def test_route_pictures_are_counted_named_and_referenced(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Pictures on choice rows (Phase 61 item 7): the report counts the
+    decisions with a pictured route, names each route's picture, and a
+    route picture is a referenced file and a picture a language may
+    replace."""
+    folder = synthetic(tmp_path)
+    manifest = json.loads((folder / "manifest.json").read_text())
+    manifest["branches"][0]["routes"][1]["picture"] = "stray.jpg"
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    data = report.build_report(folder)
+    assert data["picturedDecisions"] == 1
+    left, right = data["timing"]["decisions"][0]["routes"]
+    assert (left["picture"], right["picture"]) == (None, "stray.jpg")
+    assert data["unusedFiles"] == ["media/ab/old.webm"]
+    _code, out, _err = run_cli(["report", str(folder)], capsys)
+    lines = out.splitlines()
+    assert lines[1] == ("Synthetic: 6 items, 1 decision (1 with route "
+                        "pictures), 1280 x 720")
+    assert ('    route right "Right" (right-1..right-1, ending, picture '
+            'stray.jpg): 2 s, 1 item') in lines
+    assert '    route left "Left" (left-1..left-2, continuing): 8 s, ' \
+        '2 items' in lines
 
 
 def test_no_pictures_line_without_replacements(

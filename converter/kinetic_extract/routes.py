@@ -144,6 +144,10 @@ class Route:
     # The shared span its `then` names, as (decision index, place in that
     # decision's resolved `shared`); None without one (outcome SHARED).
     then: tuple[int, int] | None = None
+    # The picture drawn on its choice row (docs/content-format.md,
+    # "Branches"), the manifest's path; None without one. The map, and so
+    # `kinetic routes`, keeps text.
+    picture: str | None = None
 
 
 @dataclass
@@ -363,7 +367,7 @@ def build_model(manifest: dict[str, Any]) -> Model:
                 ri, route.get("id"), _str(route.get("label")) or "", start,
                 end, "continuing" if continuing else str(result), outcome,
                 when=list(when) if isinstance(when, list) else None,
-                then=then))
+                then=then, picture=_str(route.get("picture"))))
         # Each route's line after the route records exist, in route order,
         # as the map lays them out; then the shared spans, each one
         # stretch (a span holds no decision).

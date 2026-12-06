@@ -73,7 +73,8 @@ const MS_PER_CHAR = 60;
  * After North for North, After South for South (its continuing route);
  * East passes it. Then `night` and `final`, the story's end. Three
  * chapters (docs/plan.md Phase 61 item 3) start at `open`, `decide` and
- * `night`.
+ * `night`. North and South draw pictures on their choice rows, East none
+ * (Phase 61 item 7).
  */
 export function resumeManifest() {
   const image = (id, file, text, extra = {}) => ({
@@ -138,10 +139,12 @@ export function resumeManifest() {
           route("north", "The northern line", "n-1", "n-2", {
             result: "continue",
             then: "halt",
+            picture: "route1-start.jpg",
           }),
           route("south", "The southern line", "s-1", "s-2", {
             result: "continue",
             then: "halt",
+            picture: "route2-start.jpg",
           }),
           route("east", "The eastern line", "e-1", "e-2"),
         ],
@@ -241,12 +244,20 @@ const READ_MORE = () => {
   };
 };
 
+// Read in the page: each picture drawn on the open choice's rows, its src
+// and whether it has loaded and decoded (a picture with a size).
+const READ_ROW_PICTURES = () =>
+  [...document.querySelectorAll("#choice .choice-picture img")].map((img) => ({
+    src: img.getAttribute("src"),
+    loaded: img.complete && img.naturalWidth > 0,
+  }));
+
 /**
  * What the game `game` (an openGame handle opened with `trace: true`)
  * shows: `item` (the stage's item id), `routes` (the open routes,
  * `decision/route`), `choice` (null, or its prompt and each row as
- * `<number> <label>` with ` (seen)` and ` (next)`, the row Play all
- * routes will take), `countdown` (the seconds Play all routes' status
+ * `<number> <label>` with ` [<picture>]` for a row's picture as drawn,
+ * ` (seen)` and ` (next)`, the row Play all routes will take), `countdown` (the seconds Play all routes' status
  * line shows, null for none), `endCard` (its words, or null), `screen`
  * ("esc", "map" or null), `playAll` (the setting) and `video` (the
  * stage's video file, or null). `videoTime` and `videoPaused` say where
@@ -266,7 +277,7 @@ export async function screenOf(game) {
             prompt: now.choice.prompt,
             rows: now.choice.rows.map(
               (row) =>
-                `${row.continue ? "0" : row.number} ${row.label}${row.seen ? " (seen)" : ""}${row.next ? " (next)" : ""}`,
+                `${row.continue ? "0" : row.number} ${row.label}${row.picture ? ` [${row.picture}]` : ""}${row.seen ? " (seen)" : ""}${row.next ? " (next)" : ""}`,
             ),
           },
     countdown: more.countdown,
@@ -426,6 +437,37 @@ export const RESUME_ROWS = [
       return after.countdown !== null && after.countdown > before.countdown
         ? null
         : `the countdown did not start again: ${before.countdown} s left before, ${after.countdown} s after`;
+    },
+  },
+  {
+    name: "picturedChoice",
+    state:
+      "an open choice whose rows draw pictures, two pictured and one plain",
+    startAt: "decide",
+    async reach(game, ctx) {
+      await ctx.playAll();
+      await game.press("Space");
+      await game.waitForChoice({ timeout: 5000 });
+      const pictures = (await game.current()).choice.rows.map(
+        (row) => row.picture,
+      );
+      if (
+        JSON.stringify(pictures) !==
+        JSON.stringify(["route1-start.jpg", "route2-start.jpg", null])
+      ) {
+        throw new Error(
+          `the rows drew ${JSON.stringify(pictures)} before the comeback`,
+        );
+      }
+    },
+    async verify(game) {
+      const drawn = await until(
+        () => game.page.evaluate(READ_ROW_PICTURES),
+        (rows) => rows.length === 2 && rows.every((row) => row.loaded),
+      );
+      return drawn.length === 2 && drawn.every((row) => row.loaded)
+        ? null
+        : `the row pictures are not drawn: ${JSON.stringify(drawn)}`;
     },
   },
   {

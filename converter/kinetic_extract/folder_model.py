@@ -40,11 +40,28 @@ def voice_entries(manifest: Any) -> Iterator[tuple[str, Any]]:
 
 def iter_media_paths(manifest: Any) -> Iterator[tuple[str, Any]]:
     """(location, value) for every media path the manifest references:
-    the items' files, frames and posters, then the audio track files and
-    the voices' reference clips."""
+    the items' files, frames and posters, the routes' pictures, then the
+    audio track files and the voices' reference clips."""
     items = manifest.get("items") if isinstance(manifest, dict) else None
     yield from item_media_paths(items if isinstance(items, list) else [])
+    yield from route_pictures(manifest)
     yield from scripted_files(manifest)
+
+
+def route_pictures(manifest: Any) -> Iterator[tuple[str, Any]]:
+    """(location, value) for each route's `picture`, the picture drawn on
+    its row of the choice screen (docs/content-format.md, "Branches"), in
+    the order of `branches` and their routes. Malformed containers yield
+    nothing; the schema reports them."""
+    branches = manifest.get("branches") if isinstance(manifest, dict) \
+        else None
+    for d, branch in enumerate(branches if isinstance(branches, list)
+                               else []):
+        routes = branch.get("routes") if isinstance(branch, dict) else None
+        for r, route in enumerate(routes if isinstance(routes, list)
+                                  else []):
+            if isinstance(route, dict) and "picture" in route:
+                yield f"branches[{d}].routes[{r}].picture", route["picture"]
 
 
 def scripted_files(manifest: Any) -> Iterator[tuple[str, Any]]:
@@ -87,8 +104,9 @@ def picture_locations(manifest: Any) -> Iterator[tuple[str, Any]]:
     """(location, value) for every picture path the manifest uses, the
     paths a language file's `files` may replace (docs/content-format.md,
     "Per-language pictures"): an image item's `file`, each animation
-    frame, a video's `poster` and `lastFrame`. A video's own `file` and
-    the audio files are not pictures."""
+    frame, a video's `poster` and `lastFrame`, then each route's
+    `picture`. A video's own `file` and the audio files are not
+    pictures."""
     items = manifest.get("items") if isinstance(manifest, dict) else None
     for i, item in enumerate(items if isinstance(items, list) else []):
         if not isinstance(item, dict):
@@ -104,6 +122,7 @@ def picture_locations(manifest: Any) -> Iterator[tuple[str, Any]]:
             for field in ("poster", "lastFrame"):
                 if field in item:
                     yield f"{base}.{field}", item[field]
+    yield from route_pictures(manifest)
 
 
 def picture_paths(manifest: Any) -> set[str]:

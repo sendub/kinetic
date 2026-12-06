@@ -62,6 +62,16 @@
 // (`scrollIntoListDelta`). A newly opened decision starts scrolled to the
 // top with no cursor.
 //
+// PICTURES ON CHOICE ROWS (docs/plan.md Phase 61 item 7): a route may name
+// a `picture`, drawn on its row between the number and the label in the
+// shown language (`pictures`, render/pictures.ts). A choice with any
+// pictured route gives every row the picture's column, so labels line up
+// in a mix of pictured and plain rows; the picture's height follows the
+// row count (index.html, "Pictures on choice rows"). The row is the same
+// button: digits, the cursor, the play-all marks and the seen marker work
+// on it as on any row, and a long list scrolls as ever. A picture adds no
+// countdown time (machine/choicetext.ts).
+//
 // Like every panel here, the decisions are pure exports and the DOM half
 // only applies them; the verify walk proves the screen (its branch steps
 // arrive with the branch fixture, docs/plan.md Phase 13).
@@ -76,6 +86,8 @@ import {
 } from "../machine/choicetext.ts";
 import type { ChoiceView } from "../machine/types";
 import { type GameWords, markLanguage } from "./gamewords.ts";
+import { mediaPathError } from "./manifest.ts";
+import type { PictureResolver } from "./pictures.ts";
 import { drawTagged } from "./tagged.ts";
 
 // The screen's strings live with the machine, which counts them for the
@@ -139,6 +151,40 @@ export interface ChoiceRowModel {
    * walked choice screen the walk's route is `next` too.
    */
   readonly pick: "none" | "next" | "picked";
+  /**
+   * The picture drawn beside the label (docs/plan.md Phase 61 item 7), the
+   * route's `picture` as the manifest names it when it is a usable picture
+   * path (`rowPicture`); null on a plain row and on the return row. The
+   * overlay draws it in the shown language (`PictureResolver`).
+   */
+  readonly picture: string | null;
+}
+
+/** The picture extensions the schema allows (`imagePath`), as written there. */
+const PICTURE_EXTENSION = /\.(png|jpg|jpeg|webp|gif|jxl)$/;
+
+/**
+ * A route's `picture` when it can be drawn: a media path the folder could
+ * hold (`mediaPathError`) with a picture extension. Anything else, which
+ * the validator reports, draws the label alone, as an older player does.
+ */
+export function rowPicture(value: unknown): string | null {
+  return typeof value === "string" &&
+    PICTURE_EXTENSION.test(value) &&
+    mediaPathError(value) === null
+    ? value
+    : null;
+}
+
+/**
+ * Whether the choice draws pictures: any route has one. Then every row,
+ * a plain one and the return row too, keeps the picture's column, so the
+ * labels line up (index.html, "Pictures on choice rows").
+ */
+export function choicePictured(choice: ChoiceView | undefined): boolean {
+  return (
+    choice?.routes.some((route) => rowPicture(route.picture) !== null) === true
+  );
 }
 
 /**
@@ -165,6 +211,7 @@ export function choiceRows(choice: ChoiceView | undefined): ChoiceRowModel[] {
           : auto.picked
             ? "picked"
             : "next",
+    picture: rowPicture(route.picture),
   }));
   if (choice.continueOption === true) {
     rows.push({
@@ -174,6 +221,7 @@ export function choiceRows(choice: ChoiceView | undefined): ChoiceRowModel[] {
       label: continueLabel(),
       seen: false,
       pick: "none",
+      picture: null,
     });
   }
   return rows;
@@ -264,6 +312,12 @@ export interface ChoiceOverlayOptions {
   /** The "Return to main route" row: `machine.chooseContinue()`. */
   onContinue(): void;
   /**
+   * The pictures shown (docs/plan.md Phase 61 items 6 and 7): a route's
+   * picture is drawn as the shown language draws that path. Absent: the
+   * manifest's own.
+   */
+  pictures?: () => PictureResolver;
+  /**
    * The words shown (docs/plan.md Phase 56 item 3): the machine already
    * hands over the prompt and labels in the shown language; this says
    * which language each is in, so the prompt and every label are marked
@@ -277,6 +331,7 @@ export function mountChoiceOverlay({
   root,
   onPick,
   onContinue,
+  pictures,
   words,
 }: ChoiceOverlayOptions): ChoiceOverlay {
   const doc = root.ownerDocument;
@@ -441,7 +496,14 @@ export function mountChoiceOverlay({
       // The `0` hint follows the row: shown only when `continueOption`
       // is set, so the panel never promises a return it does not offer.
       hint.textContent = choiceHint(choice);
-      const rows = choiceRows(choice).map((row) => {
+      // Pictures on choice rows (Phase 61 item 7): the panel's look and the
+      // row count its picture height follows (index.html).
+      const pictured = choicePictured(choice);
+      const picture: PictureResolver = pictures?.() ?? ((path) => path);
+      const rowModels = choiceRows(choice);
+      panel.classList.toggle("choice-pictured", pictured);
+      list.style.setProperty("--choice-rows", String(rowModels.length));
+      const rows = rowModels.map((row) => {
         const line = doc.createElement("button");
         line.className = "choice-row";
         line.type = "button";
@@ -474,7 +536,25 @@ export function mountChoiceOverlay({
             );
           }
         }
-        line.append(number, label);
+        if (pictured) {
+          // Every row keeps the column (an empty one on a plain row and the
+          // return row), so the labels line up.
+          const frame = doc.createElement("span");
+          frame.className = "choice-picture";
+          if (row.picture === null) {
+            frame.classList.add("choice-picture-none");
+          } else {
+            const img = doc.createElement("img");
+            img.alt = ""; // the label beside it says what the row is
+            img.draggable = false;
+            img.decoding = "async";
+            img.src = picture(row.picture);
+            frame.appendChild(img);
+          }
+          line.append(number, frame, label);
+        } else {
+          line.append(number, label);
+        }
         if (row.seen) {
           const marker = doc.createElement("span");
           marker.className = "choice-seen";

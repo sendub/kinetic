@@ -2178,6 +2178,53 @@
         background: rgba(27, 27, 32, 0.14);
         color: var(--k-stamp);
       }
+      /* Pictures on choice rows (docs/plan.md Phase 61 item 7,
+         render/choice.ts): a route's picture sits between its number and
+         its label, in a 16:9 frame with the picture contained (aspect
+         kept, letterboxed in the frame's dark ground). The frame's height
+         shares half the window's height among the rows
+         (`--choice-rows`, set by the overlay), between 40px and the
+         smaller of 22vh and 200px: two to four rows get large pictures,
+         a long list small ones, and a list that still does not fit
+         scrolls as any long list does. Its width is 16:9 of that, never
+         over 40% of the row, so a narrow window keeps room for the label
+         (the picture shrinks inside its frame). Every row of a pictured
+         choice keeps the column, a plain row and the return row as an
+         empty one, so the labels line up. The row is the same button:
+         its hover, cursor ring, play-all marks and seen marker are the
+         row's, and right to left the row mirrors as any row does. */
+      #choice.choice-pictured {
+        --choice-pic-h: clamp(
+          40px,
+          calc(50vh / var(--choice-rows, 3) - 20px),
+          min(22vh, 200px)
+        );
+      }
+      #choice.choice-pictured .choice-row {
+        padding-block: clamp(6px, 1vh, 10px);
+      }
+      .choice-picture {
+        flex: none;
+        display: block;
+        width: min(calc(var(--choice-pic-h) * 16 / 9), 40%);
+        height: var(--choice-pic-h);
+        overflow: hidden;
+        border-radius: var(--k-r-sm);
+        background: rgba(0, 0, 0, 0.28);
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+      }
+      .choice-picture > img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      .choice-picture.choice-picture-none {
+        height: auto;
+        align-self: stretch;
+        background: none;
+        box-shadow: none;
+      }
 
       /* ==== The branch map (docs/plan.md Phase 31, render/branchmap.ts) ====
          The decision tree on the Esc screen's grey, drawn like a transit
