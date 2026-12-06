@@ -6,6 +6,7 @@ import base64
 import binascii
 import copy
 import hashlib
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -44,6 +45,16 @@ def declared_media(manifest: dict[str, Any]) -> list[str]:
     tracks = manifest.get("audio", {}).get("tracks", {})
     paths.extend(track["file"] for track in tracks.values())
     return paths
+
+
+def language_pictures(out: Path) -> set[str]:
+    """Every language's own pictures (docs/plan.md Phase 61 item 6): the
+    values of the folder's language files' ``files`` tables."""
+    found: set[str] = set()
+    for path in sorted((out / "lang").glob("*.json")):
+        files = json.loads(path.read_text("utf-8")).get("files") or {}
+        found.update(files.values())
+    return found
 
 
 def audio_scripts(manifest: dict[str, Any]) -> set[str]:

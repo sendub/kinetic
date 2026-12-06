@@ -83,7 +83,9 @@ as ``ship``, writes item id -> new poster to ``--remap FILE`` and the
 requests to ``--out FILE``; a failing last frame ships one per (video
 source, startSeconds, endSeconds) and its item id -> new lastFrame goes
 to ``--last-frame-remap FILE`` (without it the last frame is not
-fixable); the caller applies the remaps. Exit 0 when
+fixable); the caller applies the remaps (a ``note:`` line names each
+language file whose ``files`` replaces a remapped path, whose key the
+caller moves too). Exit 0 when
 nothing fails (with ``--fix``: everything was fixed), 1 when anything
 fails (or is not fixable), 2 when it cannot start (no manifest or
 ledger, tools not ready, bad arguments, a bad ``--items`` file or an
@@ -343,6 +345,8 @@ def posters_cmd(args: argparse.Namespace) -> int:
         unfixed += missed
     for finding, why in unfixed:
         print(f"NOT FIXABLE {finding.label}: {why}")
+    for line in posters.language_notes(folder, manifest, remap, lasts):
+        print(line)
     _write_json(args.remap, remap)
     if args.last_frame_remap is not None:
         _write_json(args.last_frame_remap, lasts)

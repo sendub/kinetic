@@ -33,7 +33,8 @@ becomes a translation recording the hash of the msgid it was made from; an
 empty msgstr leaves the string untranslated (the original shows); a
 `fuzzy` entry is imported as stale, so the validator lists it until a
 translator clears the flag and it is imported again. The file's `name`,
-`keepOriginalVoice` and recorded `voice` lines are kept, as are its
+`keepOriginalVoice`, recorded `voice` lines and own pictures (`files`)
+are kept, as are its
 translations of strings the PO file does not mention. TAG is added to
 the manifest's `languages`, and `manifest.js` rewritten. A PO file made for
 another game (its `X-Kinetic-Story` header) is refused unless `--force`;
@@ -89,7 +90,8 @@ NEVER_MATCHES = language_file.base_hash("")
 # Where each top-level key of a language file goes when the file is
 # written anew.
 LANG_KEYS = ("$schema", "language", "name", "title", "version", "speakers",
-             "items", "decisions", "chapters", "voice", "keepOriginalVoice")
+             "items", "decisions", "chapters", "files", "voice",
+             "keepOriginalVoice")
 ITEM_KINDS = {"text": "a text item", "image": "an image item",
               "video": "a video item", "animation": "an animation item"}
 
@@ -670,7 +672,7 @@ def build_language(tag: str, manifest: dict[str, Any],
 
     old = data or {}
     values["language"] = tag
-    for key in ("$schema", "name", "voice", "keepOriginalVoice"):
+    for key in ("$schema", "name", "files", "voice", "keepOriginalVoice"):
         if key in old:
             values[key] = old[key]
     if "$schema" not in values and manifest.get("$schema") == SCHEMA_REF:

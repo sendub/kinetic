@@ -18,12 +18,15 @@
 // pick changes the story alone, never them or the page's `lang`/`dir`.
 // The WebKit driver shows the page only the first of the reader's
 // languages, with a region added (`de-AT, de` reads as `de-DE`), which
-// every check allows.
+// every check allows. Since Phase 61 item 6 a language may replace
+// pictures (`files`): an image's picture and an animation frame swap on
+// screen and in the map's bookmark still as the language switches.
 
 import {
   copyFileSync,
   cpSync,
   existsSync,
+  mkdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -873,6 +876,152 @@ async function unavailable({ check, open }) {
   session.errors.splice(0, session.errors.length, ...others);
 }
 
+/** The stage's picture and the map's first bookmark still, as drawn. */
+const READ_PICTURES = () => ({
+  stage: document.getElementById("visual-image")?.getAttribute("src") ?? null,
+  card:
+    document
+      .querySelector(".bm-card .bm-thumb > .bm-pic")
+      ?.getAttribute("data-still-src") ?? null,
+});
+
+/**
+ * Drops the story's bookmark captures from the player's storage
+ * (src/storage/idb.ts, db `kinetic`, store `bookmarks`), so each card
+ * shows its manifest still: a capture keeps what it captured.
+ */
+const DROP_CAPTURES = async () => {
+  const story = window.KINETIC_MANIFEST?.storyId;
+  const content = `story:${story}`;
+  const db = await new Promise((resolve, reject) => {
+    const req = indexedDB.open("kinetic", 1);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction("bookmarks", "readwrite");
+      const store = tx.objectStore("bookmarks");
+      const req = store.index("content").getAll(IDBKeyRange.only(content));
+      req.onsuccess = () => {
+        for (const row of req.result) store.put({ ...row, thumbDataUrl: null });
+      };
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+};
+
+/**
+ * Per-language pictures (Phase 61 item 6): a copy of the language demo
+ * whose German file replaces the `text-speech` image's picture and the
+ * animation's second frame (pictures of the demo's own, under
+ * lang/de/media/). Switching to German swaps the picture on screen and the
+ * map's bookmark still, and a running animation's frame, at once.
+ */
+async function pictures({ check, open }) {
+  if (!needsDemo(check)) return;
+  const SPEECH = "lang/de/media/text-speech-de.jpg";
+  const FRAME = "lang/de/media/orbit-1-de.jpg";
+  const folder = langFolder("pictures", (manifest, dir) => {
+    // The animation loops long enough to switch while it runs.
+    manifest.items.find((it) => it.id === "anim-orbit").loopCount = 1000;
+    mkdirSync(join(dir, "lang", "de", "media"), { recursive: true });
+    copyFileSync(join(dir, "chain-still.jpg"), join(dir, SPEECH));
+    copyFileSync(join(dir, "branch-title.jpg"), join(dir, FRAME));
+    const de = read(join(dir, "lang", "de.json"));
+    de.files = { "text-speech.jpg": SPEECH, "anim-orbit.f001.jpg": FRAME };
+    const json = JSON.stringify(de, null, 2);
+    writeFileSync(join(dir, "lang", "de.json"), json);
+    writeFileSync(
+      join(dir, "lang", "de.js"),
+      `window.KINETIC_LANGUAGES["de"] = ${json};\n`,
+    );
+  });
+  const { page, cdp } = await open("pictures", {
+    folder,
+    closeHelp: true,
+    languages: ["en-US", "en"],
+    hash: "#start=text-speech",
+  });
+  await pressB(cdp);
+  await until(page, () => document.getElementById("flash") !== null, 3000);
+  await sleep(600);
+  await page.evaluate(DROP_CAPTURES);
+  const openMap = async () => {
+    await pressM(cdp);
+    await until(page, MAP_CARDS_LOADED, 6000);
+    const shown = await page.evaluate(READ_PICTURES);
+    await pressM(cdp);
+    await until(page, MAP_CLOSED, 3000);
+    return shown;
+  };
+  const englishStage = (await page.evaluate(READ_PICTURES)).stage;
+  const english = { ...(await openMap()), stage: englishStage };
+  check(
+    "in English the image and its bookmark's still are the manifest's picture",
+    english.stage === "text-speech.jpg" && english.card === "text-speech.jpg",
+    english,
+  );
+  await pickLanguage(page, cdp, "de");
+  await closeHelp(page, cdp);
+  const swapped = await until(
+    page,
+    (want) =>
+      document.getElementById("visual-image")?.getAttribute("src") === want,
+    3000,
+    SPEECH,
+  );
+  const german = await openMap();
+  check(
+    "switched to German, the image on screen and the bookmark's still on the map are German's replacement",
+    swapped &&
+      (await page.evaluate(READ_PICTURES)).stage === SPEECH &&
+      german.card === SPEECH,
+    german,
+  );
+  await pickLanguage(page, cdp, "en");
+  await closeHelp(page, cdp);
+  check(
+    "back in English the manifest's picture shows again",
+    await until(
+      page,
+      () =>
+        document.getElementById("visual-image")?.getAttribute("src") ===
+        "text-speech.jpg",
+      3000,
+    ),
+    await page.evaluate(READ_PICTURES),
+  );
+
+  const orbit = await open("pictures-orbit", {
+    folder,
+    closeHelp: true,
+    languages: ["en-US", "en"],
+    hash: "#start=anim-orbit",
+  });
+  const frameShown = (want) =>
+    until(
+      orbit.page,
+      (file) =>
+        document.getElementById("visual-image")?.getAttribute("src") === file,
+      4000,
+      want,
+    );
+  const baseFrame = await frameShown("anim-orbit.f001.jpg");
+  await pickLanguage(orbit.page, orbit.cdp, "de");
+  await closeHelp(orbit.page, orbit.cdp);
+  const replaced = await frameShown(FRAME);
+  const others = await frameShown("anim-orbit.f002.jpg");
+  check(
+    "a running animation's second frame turns German's when the language switches, its other frames the manifest's",
+    baseFrame && replaced && others,
+    await orbit.page.evaluate(READ_PICTURES),
+  );
+}
+
 export const parts = [
   presence,
   startup,
@@ -883,4 +1032,5 @@ export const parts = [
   persistence,
   turkish,
   unavailable,
+  pictures,
 ];

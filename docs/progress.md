@@ -8821,8 +8821,49 @@ truthful: an unchecked box means nothing was accepted.
       Orchestrator: npm test 2077/2077, check clean, smoke 6/6, media
       audio presentation 152/152 on Chrome, media and audio 129/129 on
       WebKit, pytest 752 passed, at load 8-43.)
-- [ ] Per-language pictures (item 6). The language file's `files`;
+- [x] Per-language pictures (item 6). The language file's `files`;
       player resolution, media tools, the converter's `tl/` pictures.
+      (2026-12-06: `files` in lang.schema.json and a "Per-language
+      pictures" subsection of docs/content-format.md, rules 21 and 22:
+      keys are picture paths the manifest uses (an image's file, a
+      frame, a video's poster or `lastFrame`; a video's own file or an
+      audio path refused with its own message), values picture files
+      under `lang/<tag>/`; no size rule. `folder_model.picture_locations`
+      lists picture paths for item 7. Player: `pictureResolver`
+      (pictures.ts) resolves the stage (file, still, frames, poster,
+      held `lastFrame`), the preloader, map and bookmark stills and the
+      testing library's media check; a language switch redraws through
+      `shell.setPictures`; stored bookmark captures keep what they
+      captured. Media tools: a ship request's `language` key places a
+      picture under `lang/<tag>/media/` with its own ledger record
+      (encoded once when shared); `rebuild` checks every
+      `lang/*/media/`; a language's poster is not checked against the
+      video, `posters --fix` notes keys to move; `report` counts
+      `pictures replaced: N of M`; `upgrade --to` links named language
+      pictures and `--link-media` all of `lang/<tag>/media/`;
+      `translations.py import` keeps `files`. Converter, from Ren'Py's
+      loader (`tl/<language>/` tried first per search prefix, lower
+      case, NFC, loose or archived): a replacement of a shown picture at
+      the same path ships into `lang/<tag>/media/` with its `files`
+      entry; byte-identical ones ship nothing; videos, sounds, unshown
+      pictures and other files are counted as not shipped in the
+      summary line and the ledger. Decisions taken: a language with
+      pictures but no text gets no file (`unwritten`); with several
+      projects the earlier one's replacement wins (`shadowed`); a bare
+      script name's `tl/<language>/x.png` form is not matched, now item
+      6b. The demo's existing `tl/de` picture now ships. Tests:
+      pictures.test.ts, visual and bookmarks tests, a `languages` part
+      `pictures`, test_language_pictures.py and the media, report,
+      upgrade, assemble, translation and validator tests. Subagent: npm
+      test 2086, check clean, kinetic.test 73, smoke 6/6, languages
+      uilanguages bookmarkmap media 5533/5533 Chrome, WebKit languages
+      media 5503/5503, full pytest 3102 with one failure then fixed (a
+      validator message), validator 614. Orchestrator: npm test
+      2086/2086, check clean, kinetic.test 73/73, smoke 6/6, the four
+      files 5533/5533 on Chrome, languages and media 5503/5503 on
+      WebKit, pytest 1059 passed over the touched files, at load 8-45.)
+- [ ] Replacements found by the name the script wrote (item 6b, a lead
+      from item 6). Ren'Py's search-prefix order for `tl/` files.
 - [ ] Pictures on choice rows (item 7). A route's `picture` in the
       format, validator, choice screen and tools.
 - [ ] A choice made on a screen (item 8). `call screen` and `_return`

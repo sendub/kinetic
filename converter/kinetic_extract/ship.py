@@ -20,6 +20,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from . import media_tools
+from .language_file import canonical_tag
 from .media import image_size, probe_duration_seconds
 from .rpa import RpaError, extract_cached, open_archive
 from .timeline import ItemRecord, set_video_duration
@@ -27,7 +28,7 @@ from .timeline import ItemRecord, set_video_duration
 LEDGER_NAME = "media-ledger.json"
 KINDS = ("image", "video", "audio")
 _KEYS = {"source", "kind", "startSeconds", "lastFrame", "endSeconds",
-         "loops", "id"}
+         "loops", "id", "language"}
 _SOURCE_SHAPE = 'either {"path"} or {"archive", "member"}'
 
 
@@ -69,7 +70,7 @@ def _check_request(entry: Any) -> dict[str, Any]:
     unknown = sorted(set(entry) - _KEYS)
     if unknown:
         raise ListError(f"unknown key {unknown[0]!r} (allowed: endSeconds, "
-                        "id, kind, lastFrame, loops, source, "
+                        "id, kind, language, lastFrame, loops, source, "
                         "startSeconds)")
     if "source" not in entry:
         raise ListError("source is required")
@@ -115,6 +116,18 @@ def _check_request(entry: Any) -> dict[str, Any]:
             raise ListError(f"loops must be true or false, got "
                             f"{entry['loops']!r}")
         request["loops"] = entry["loops"]
+    if "language" in entry:
+        # A per-language picture (docs/plan.md Phase 61 item 6): ships
+        # under lang/<tag>/media/, for a language file's `files`.
+        if kind != "image":
+            raise ListError("language is for images only (a language "
+                            "replaces pictures, never videos or sounds)")
+        tag = entry["language"]
+        if not isinstance(tag, str) or canonical_tag(tag) != tag:
+            raise ListError(f"language must be a language tag in "
+                            f"canonical casing (e.g. \"de\", \"pt-BR\"), "
+                            f"got {tag!r}")
+        request["language"] = tag
     if "id" in entry:
         if not isinstance(entry["id"], str) or not entry["id"]:
             raise ListError("id must be a non-empty string")
@@ -214,7 +227,7 @@ def request_records(requests: list[dict[str, Any]], root: Path,
                                 notes)
         record = ItemRecord(item=item, source=asset, asset=asset,
                             asset_abs=path, source_ref=dict(source),
-                            notes=notes)
+                            notes=notes, language=request.get("language"))
         records.append(record)
     videos = [r for r in records if r.item["type"] == "video"
               and r.asset_abs is not None and r.asset_abs.is_file()]

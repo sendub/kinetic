@@ -1435,7 +1435,9 @@ files (docs/plan.md Phase 25), which `kinetic-media rebuild` reads:
   under the test-only `KINETIC_MEDIA_TOOLS_DIR` override, whose output
   is not reproducible).
 - `media`: one entry per shipped file, keyed by its path
-  (`media/<h[:2]>/<h>.<ext>`), posters included:
+  (`media/<h[:2]>/<h>.<ext>`, or `lang/<tag>/media/<h[:2]>/<h>.<ext>`
+  for a language's own picture: Translations, below), posters
+  included:
   - `kind`: `image`, `video`, `poster`, `lastFrame` or `audio`;
     `sha256` and `bytes`
     of the shipped file.
@@ -2423,6 +2425,14 @@ in POSIX form, and may not be absolute or contain `..`:
   loops, as music, ambience or a video's sound do, so it ships in a
   loop-safe format (Audio policy, above). Leave it out for one-shots
   and voice lines.
+- `language` (images only, a language tag in canonical casing such as
+  `"de"` or `"pt-BR"`): the picture is that language's own, a
+  replacement for a language file's `files` (docs/content-format.md,
+  "Per-language pictures"; docs/plan.md Phase 61 item 6). It ships under
+  `<out>/lang/<tag>/media/` instead of `<out>/media/`, its result's
+  `file` and its `media` entry keyed by that path, so `rebuild` makes
+  it again. The same picture asked for the base and a language, or two
+  languages, is made once and placed in each folder.
 - `id` (optional, a non-empty string): the helper's own key. It must be
   unique within one list.
 
@@ -2660,7 +2670,9 @@ files, and checks every hash (docs/plan.md Phase 25):
 - `<folder>` holds `build-ledger.json` (kinetic-extract),
   `media-ledger.json` (kinetic-media ship), or both. With both, both
   `media` sections are rebuilt, and together they must account for the
-  folder's `media/`.
+  folder's `media/` and each language's `lang/<tag>/media/` (its own
+  pictures; a language's recorded lines, `lang/<tag>/lines/`, are not
+  checked).
 - `<game_root>` is the original game. A build ledger's `game/...`
   sources resolve against the project as kinetic-extract takes it (the
   project dir, `game/` itself, or a macOS `.app`). A generated source
@@ -3038,7 +3050,14 @@ Without `--last-frame-remap`, each failing last frame is `NOT FIXABLE
 shipped for it, and the posters are still fixed.
 
 It does not edit the manifest: set each remapped item's `poster` (and
-`lastFrame`), then run the check again, which exits 0. The run ends
+`lastFrame`), then run the check again, which exits 0. A language's own
+picture for a poster or last frame (a language file's `files`,
+docs/content-format.md, "Per-language pictures") is drawn by hand and
+never checked against the video; when the fix remaps a path such an
+entry replaces, a line `note: lang/<tag>.json replaces '<old path>':
+move its key to '<new path>'` says so, since the old path is no longer
+the manifest's once the remap is applied (the validator reports a key
+the manifest does not use). The run ends
 `fix: N failing items, M requests shipped (one per video source and
 startSeconds), K items remapped in FILE`; with failing last frames it
 also says `L failing last frames` after the items, `and per held
@@ -3376,14 +3395,43 @@ What is read, per language:
   `Character(_("Ana") + x)`, gives the literal, `Ana`, as before item
   9b. A name the converter cannot read (any other expression, `None`)
   leaves the speaker as the variable's name, as before.
+- **Replaced pictures** (docs/plan.md Phase 61 item 6). Every other
+  file under `tl/<language>/` is a per-language file replacement:
+  Ren'Py's loader opens `tl/<language>/<path>` in place of `<path>`
+  under `game/` while that language is chosen (`get_prefixes` in
+  `renpy/loader.py` tries each of `config.search_prefixes` under
+  `tl/<language>/` first; a name is matched lower case and
+  NFC-normalised, among loose files and every archive's members alike),
+  for any file: pictures, movies, sounds. For each picture the manifest
+  shows (an image item's file, an animation frame) whose source file
+  has a replacement at the same path under `tl/<language>/` (loose or
+  archived, in any case), the replacement ships through the same asset
+  pass as the base picture into `lang/<tag>/media/`, and the language
+  file's `files` maps the base picture's shipped path to it
+  (docs/content-format.md, "Per-language pictures"); its build ledger
+  `media` entry is keyed by that path, with the replacement as its
+  source, so `kinetic media rebuild` makes it again. A replacement with
+  the base picture's bytes ships nothing. The rest are not shipped and
+  counted by kind, their paths in the ledger: a replaced video or
+  sound (the folder replaces pictures only), a picture nothing the
+  manifest shows comes from, any other file (fonts, scripts' data).
+  The match is the path the picture was found at: Ren'Py would also
+  take `tl/<language>/x.png` for a script naming `x.png` found as
+  `images/x.png` (the `images/` search prefix comes after `""`), which
+  the converter does not match, since it keeps not the name the script
+  wrote but where it was found; translation folders mirror `game/`,
+  which this matches. With several projects, each project's `tl/`
+  replaces its own pictures, and of two replacements of the same
+  shipped picture the earlier project's wins (the later counted as
+  "replaced already by an earlier project"). A language that gets no
+  language file (no translated string) ships no pictures. The
+  replacements are never story flow or image names: `tl/` is left out
+  of the script walk, whatever `--files` says, and out of the implicit
+  image index.
 - **Ignored and counted**: `translate <language> style` blocks (fonts:
-  Kinetic draws with system fonts), `translate <language> python`
-  blocks, and every other file under `tl/<language>/` (Ren'Py's
-  per-language file replacements, such as images: pictures are the same
-  in every language). A compiled `.rpyc` with no `.rpy` beside it (loose
-  or in an archive) is not read, and counted. The replacements are never story flow or image
-  names: `tl/` is left out of the script walk, whatever `--files` says,
-  and out of the implicit image index.
+  Kinetic draws with system fonts) and `translate <language> python`
+  blocks. A compiled `.rpyc` with no `.rpy` beside it (loose or in an
+  archive) is not read, and counted.
 
 Each translated string records `from`, the hash of the manifest's base
 text (or of the old English, for a block kept as stale), so the
@@ -3450,18 +3498,26 @@ disagreements (up to five examples); the strings used of those read;
 the blocks of several lines joined, duplicates, translations equal to
 the base text and, when there are any, items of `extend` lines with a
 part untranslated; the coverage in the words `tools/translations.py
-status` uses (its stale count the translations kept as stale); and the
-ignored style blocks, python blocks and replacement files:
+status` uses (its stale count the translations kept as stale); the
+ignored style blocks and python blocks; and, for a language with
+replacement files, one line of what became of them (pictures shipped,
+pictures the same as the base picture, and those not shipped by kind,
+their paths in the ledger's `not_shipped`):
 
 ```text
 translations: 2 language file(s) written (de, zh-Hans); skipped: klingon (unknown name)
   de (tl/de): dialogue blocks 13: matched to items 9 (by comment only 1), kept as stale 0, lines not in the story 2, pass or empty 1, unmatched 1; identifier and comment: agree 11, disagree 0, no comment 0
-    strings used 4 of 5; several lines joined 1, duplicates 0, same as the base text 0; coverage de: 12 of 28 strings (42.8%), 0 stale, 0 unchecked; ignored: style blocks 1, python blocks 1, replacement files 1
+    strings used 4 of 5; several lines joined 1, duplicates 0, same as the base text 0; coverage de: 12 of 28 strings (42.8%), 0 stale, 0 unchecked; ignored: style blocks 1, python blocks 1
+    replacement files 1: pictures shipped 1, same as the base picture 0; not shipped: videos 0, sounds 0, pictures the story does not show 0, other files 0
     unmatched: game/tl/de/script.rpy:77 (inside_deadbeef)
 ```
 
 The ledger's `translations` holds the same counts per tag
-(`languages`) and the names skipped (`skipped`).
+(`languages`, with `pictures_shipped`, `pictures_same` and
+`not_shipped`, kind -> paths: `videos`, `sounds`, `pictures`, `others`,
+and, when there are any, `unreadable`, `unwritten`, of a language that
+gets no file, and `shadowed`) and the names
+skipped (`skipped`).
 
 Not read: compiled-only `tl/` scripts, the lines of compiled-only game
 scripts (no identifiers are computed from a `.rpyc`), and translations

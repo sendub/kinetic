@@ -824,6 +824,38 @@ def test_link_media_links_every_file_under_media(
     assert leftovers(new.parent) == []
 
 
+def test_a_languages_pictures_are_linked_when_named_and_with_link_media(
+        tmp_path: Path, dist: Path,
+        capsys: pytest.CaptureFixture[str]) -> None:
+    """Per-language pictures (Phase 61 item 6): a replacement the language
+    file names is linked like the manifest's media; one under
+    lang/<tag>/media/ that nothing names is copied, or linked with
+    --link-media."""
+    from kinetic_extract import language_file
+    folder = rich_game(tmp_path)
+    data = json.loads((folder / "lang" / "de.json").read_text("utf-8"))
+    data["files"] = {"media/first.png": "lang/de/media/first-de.png"}
+    language_file.write_language_file(folder, data)
+    pictures = folder / "lang" / "de" / "media"
+    pictures.mkdir()
+    (pictures / "first-de.png").write_bytes(b"German picture")
+    (pictures / "old-de.png").write_bytes(b"older German one")
+    named, spare = "lang/de/media/first-de.png", "lang/de/media/old-de.png"
+    plain = tmp_path / "plain"
+    assert run(str(folder), "--to", str(plain)) == 0
+    assert (plain / named).stat().st_ino == (folder / named).stat().st_ino
+    assert (plain / spare).stat().st_ino != (folder / spare).stat().st_ino
+    assert capsys.readouterr().out.splitlines()[1] == (
+        "2 files (34 bytes) under media/ or lang/<tag>/media/ are named by "
+        "nothing and were copied; --link-media links them")
+    linked = tmp_path / "linked"
+    assert run(str(folder), "--to", str(linked), "--link-media") == 0
+    for rel in (named, spare, UNNAMED):
+        assert (linked / rel).stat().st_ino == (folder / rel).stat().st_ino
+    assert not any("named by nothing" in line
+                   for line in capsys.readouterr().out.splitlines())
+
+
 def test_without_link_media_an_unnamed_file_is_a_separate_copy(
         tmp_path: Path, dist: Path,
         capsys: pytest.CaptureFixture[str]) -> None:

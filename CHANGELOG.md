@@ -65,6 +65,23 @@ something more of an author.
   before; other transitions and functions are still reported.
   `kinetic validate` checks both fields and `kinetic export` marks
   them. An older player cuts the frames and plays no frame sound.
+- Per-language pictures: a language file's optional `files` maps a
+  picture the manifest uses (an image's file, an animation frame, a
+  video's poster or last frame) to that language's own picture under
+  `lang/<tag>/`, such as a sign with its words. The player draws it on
+  the stage, in the preloading, on the branch map and in bookmark rows,
+  and a language switch redraws the picture on screen; a bookmark's
+  captured thumbnail keeps what it captured. kinetic-extract ships a
+  Ren'Py game's `game/tl/<language>/` replacements of the pictures the
+  story shows into `lang/<tag>/media/` with their own ledger entries,
+  which `kinetic media rebuild` checks, where it counted and ignored
+  them before; replaced videos and sounds are counted and left out.
+  `kinetic media ship` takes a request's `"language": TAG` for such a
+  picture, `kinetic validate` checks the table, `kinetic report` counts
+  each language's replaced pictures, `kinetic upgrade --link-media`
+  links `lang/<tag>/media/` as it links `media/`, and `posters --fix`
+  names a language entry whose key a remap moves. An older player draws
+  the manifest's pictures.
 
 ## 1.15.0 (2026-12-05)
 

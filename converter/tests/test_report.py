@@ -194,6 +194,43 @@ def test_language_files_and_their_lines_are_referenced(tmp_path: Path
             ("lang/de.json", "item ask", "{bad}")]
 
 
+def test_per_language_pictures_count_and_are_referenced(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A language file's `files` (Phase 61 item 6): the replacements are
+    referenced files, and the report counts how many of the manifest's
+    pictures each language replaces."""
+    folder = with_languages(tmp_path)
+    lang = json.loads((folder / "lang" / "de.json").read_text())
+    lang["files"] = {"intro.jpg": "lang/de/media/intro.jpg",
+                     "end.jpg": "lang/de/media/end.jpg",
+                     "nowhere.jpg": "lang/de/media/nowhere.jpg"}
+    language_file.write_language_file(folder, lang)
+    for name in ("intro.jpg", "end.jpg", "spare.jpg"):
+        (folder / "lang" / "de" / "media").mkdir(parents=True,
+                                                 exist_ok=True)
+        (folder / "lang" / "de" / "media" / name).write_text("x")
+    data = report.build_report(folder)
+    # intro, right-1 and end are the pictures; de replaces two of them.
+    assert data["pictures"] == {"de": {"replaced": 2, "pictures": 3}}
+    assert data["unusedFiles"] == ["lang/de/media/spare.jpg",
+                                   "media/ab/old.webm", "stray.jpg"]
+    _code, out, _err = run_cli(["report", str(folder)], capsys)
+    assert out.splitlines()[-3:] == [
+        "  de: 5 of 14 strings (35.7%); 9 missing, 1 stale, 1 unchecked, "
+        "1 long",
+        "    pictures replaced: 2 of 3",
+        "  fr: no readable lang/fr.json"]
+
+
+def test_no_pictures_line_without_replacements(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    folder = with_languages(tmp_path)
+    assert report.build_report(folder)["pictures"] == {
+        "de": {"replaced": 0, "pictures": 3}}
+    _code, out, _err = run_cli(["report", str(folder)], capsys)
+    assert "pictures replaced" not in out
+
+
 def with_languages(tmp_path: Path) -> Path:
     """The synthetic folder listing de, partly translated, and fr, whose
     file is missing."""

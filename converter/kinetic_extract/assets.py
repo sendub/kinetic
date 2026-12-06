@@ -1632,9 +1632,12 @@ class _Placed:
             tmp.unlink(missing_ok=True)
             raise
 
-    def put_bytes(self, data: bytes, ext: str) -> tuple[str, bool]:
-        """Ship in-memory bytes; returns (ref, already written this run)."""
-        ref = content_ref(hashlib.sha256(data).hexdigest(), ext)
+    def put_bytes(self, data: bytes, ext: str, language: str | None = None
+                  ) -> tuple[str, bool]:
+        """Ship in-memory bytes; returns (ref, already written this run).
+        `language`: under that language's ``lang/<tag>/media/`` (a
+        per-language picture), not ``media/``."""
+        ref = content_ref(hashlib.sha256(data).hexdigest(), ext, language)
         if ref in self.written:
             return ref, True
         target = self._target(ref)
@@ -1643,10 +1646,11 @@ class _Placed:
         self.written.add(ref)
         return ref, False
 
-    def copy_file(self, source: Path, digest: str, ext: str
-                  ) -> tuple[str, bool]:
-        """Ship a source file unchanged; ``digest`` is its streamed sha256."""
-        ref = content_ref(digest, ext)
+    def copy_file(self, source: Path, digest: str, ext: str,
+                  language: str | None = None) -> tuple[str, bool]:
+        """Ship a source file unchanged; ``digest`` is its streamed sha256
+        (`language` as for ``put_bytes``)."""
+        ref = content_ref(digest, ext, language)
         if ref in self.written:
             return ref, True
         target = self._target(ref)
@@ -1669,6 +1673,19 @@ class _Placed:
             os.replace(made, target)
         self.written.add(ref)
         return ref, False
+
+    def place_as(self, ref: str, language: str | None) -> tuple[str, bool]:
+        """The output `ref`, already shipped, for a record of `language`
+        (None: the base): `ref` itself when it is that language's, else
+        a copy of its bytes under that language's folder, so the same
+        picture shared by a language and the base, or by two languages,
+        is made once and placed in each."""
+        name = ref.rsplit("/", 1)[-1]
+        digest, ext = name.split(".", 1)
+        target = content_ref(digest, ext, language)
+        if target == ref:
+            return ref, True
+        return self.copy_file(self.out_dir / ref, digest, ext, language)
 
     def put_script(self, ref: str) -> None:
         """Write the script beside the audio output `ref` (once a run:
@@ -2319,15 +2336,16 @@ def _ship_image(record: ItemRecord, found: _Input, run: _Pass) -> int:
         record.skipped = True
         return 1
     effective = data[offset:]
+    language = record.language
     if digest in share:
-        shipped, decision, steps = share[digest]
-        already = True
+        first, decision, steps = share[digest]
+        shipped, already = placed.place_as(first, language)
     else:
         made = run.ahead.take_image(digest, effective) if run.ahead \
             else None
         ext, out_bytes, decision, notes, steps = made or decide_image_cached(
             run.cache, effective, digest, fmt, offset > 0)
-        shipped, already = placed.put_bytes(out_bytes, ext)
+        shipped, already = placed.put_bytes(out_bytes, ext, language)
         share[digest] = (shipped, decision, steps)
         record.notes.extend(notes)
     carve = [{"step": "carve", "offset": offset}] if offset else []

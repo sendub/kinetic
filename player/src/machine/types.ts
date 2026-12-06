@@ -521,6 +521,12 @@ export interface LanguageFile {
   /** Chapter id to its label. */
   chapters?: Readonly<Record<string, Translation>>;
   /**
+   * Per-language pictures (docs/plan.md Phase 61 item 6): a picture path
+   * of the manifest to the picture drawn in its place, under
+   * `lang/<tag>/` (render/pictures.ts).
+   */
+  files?: Readonly<Record<string, string>>;
+  /**
    * This language's own recorded voice lines (docs/plan.md Phase 56 item
    * 6): its tracks, ids of its own, and item id to the track speaking the
    * item's translated text.

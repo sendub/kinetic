@@ -2663,9 +2663,41 @@ coverage. Three options change it:
 
 A game with recorded voice lines gets `"keepOriginalVoice": true` in
 each language file, as Ren'Py plays the original voices under a
-translation. Ren'Py's per-language fonts and replacement files are left
-out. `status` then shows what the converted languages cover, and
-`export` hands the rest to a translator.
+translation. A picture the game replaces for a language (a file under
+`game/tl/<language>/` at the path of a picture the story shows, such as
+`game/tl/german/images/sign.png` for `game/images/sign.png`) ships
+under `lang/<tag>/media/` as that language's picture (Per-language
+pictures, below); replaced videos and sounds, and Ren'Py's
+per-language fonts, are left out, and the summary counts them.
+`status` then shows what the converted languages cover, and `export`
+hands the rest to a translator.
+
+### Per-language pictures
+
+A language can show its own picture in place of one of the game's: a
+sign, a letter or a title card with words on it. Put the picture under
+`lang/<tag>/media/` and map the manifest's picture path to it in the
+language file's `files`:
+
+```json
+"files": {
+  "media/3f/3f9a.jxl": "lang/de/media/sign-de.jxl"
+}
+```
+
+A key is a picture the manifest uses: an image item's `file`, an
+animation frame, or a video's `poster` or `lastFrame`; videos and
+sounds stay the same in every language. Make the replacement the same
+size as the picture it replaces. The player draws it wherever the
+picture appears, in the story, the branch map and bookmarks, and
+redraws the screen when the reader switches language; a bookmark's
+captured thumbnail keeps the picture it captured. `kinetic validate`
+checks each entry, and `kinetic report` counts each language's
+replaced pictures. To ship a picture you made with the media tools,
+give its request `"language": "de"` (`kinetic media ship`, docs/
+extracting.md): it goes to `lang/de/media/` with its own ledger entry,
+so `kinetic media rebuild` checks it. `kinetic upgrade` and `kinetic
+assemble` carry `lang/<tag>/media/` with the rest of the folder.
 
 ### Spoken lines per language
 
@@ -4118,8 +4150,11 @@ my-novel-next: a copy of my-novel, 4,210 files (1.2 GB) hard-linked and 2,612 fi
 ```
 
 (`would be copied` in a dry run; no such line when there are none.)
-Add `--link-media` to hard-link every file under the folder's `media/`,
-named or not, as well as the named media elsewhere. Symbolic links
+Add `--link-media` to hard-link every file under the folder's `media/`
+and each language's `lang/<tag>/media/` (its own pictures), named or
+not, as well as the named media elsewhere (the second line then reads
+`under media/ or lang/<tag>/media/` when some of those files are a
+language's). Symbolic links
 under `media/` stay links, and the files that are never linked (the
 player, the schema copies, `manifest.json`, `manifest.js`) stay copied.
 A folder with no `media/` folder is copied as without the flag. The

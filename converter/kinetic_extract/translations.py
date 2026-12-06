@@ -26,8 +26,12 @@ loose or inside its ``.rpa`` archives:
   (prompts), character names (speakers), the title and version, and the
   lines a one-choice menu's choice and caption became (items);
 - ``translate <language> style`` and ``translate <language> python``
-  blocks (fonts and code) and the per-language file replacements (any
-  other file under ``tl/<language>/``): ignored, and counted.
+  blocks (fonts and code): ignored, and counted;
+- the per-language file replacements (any other file under
+  ``tl/<language>/``, which Ren'Py's loader opens in place of the file
+  at the same path under game/): kept, by that path, for
+  kinetic_extract.language_pictures, which ships the pictures the
+  folder shows (docs/plan.md Phase 61 item 6) and counts the rest.
 
 This module computes the identifiers from the game's ``.rpy`` sources
 itself, with a small Ren'Py lexer (logical lines, string literals, say
@@ -48,6 +52,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -502,7 +507,16 @@ class LanguageRead:
     replacement_files: int = 0
     compiled_only: int = 0
     folders: set[str] = field(default_factory=set)
+    # The replacement files by the path they replace, under game/
+    # (replacement_key), as Ren'Py's loader finds them.
+    replacements: dict[str, "_GameFile"] = field(default_factory=dict)
 
+
+def replacement_key(path: str) -> str:
+    """The form a path under game/ is looked up in, as Ren'Py's loader
+    looks a file up (``renpy.loader``'s ``lower_map``): lower case, NFC,
+    so ``tl/<language>/Images/X.png`` replaces ``images/x.png``."""
+    return unicodedata.normalize("NFC", path.lower())
 
 def norm_key(text: str) -> str:
     """The form strings are matched in: whitespace runs one space."""
@@ -632,9 +646,14 @@ def read_tl(game_dir: Path) -> dict[str, LanguageRead]:
                     others.compiled_only += 1
             else:
                 others.replacement_files += 1
+                # The path it replaces: its own under tl/<folder>/.
+                key = replacement_key(f.key.split("/", 2)[2])
+                others.replacements.setdefault(key, f)
         lang = languages.setdefault(folder, LanguageRead(folder))
         lang.folders.add(folder)
         lang.replacement_files += others.replacement_files
+        for key, f in others.replacements.items():
+            lang.replacements.setdefault(key, f)
         lang.compiled_only += others.compiled_only
     return languages
 
@@ -675,6 +694,16 @@ class LanguageStats:
     style_blocks: int = 0
     python_blocks: int = 0
     replacement_files: int = 0
+    # Of those (kinetic_extract.language_pictures): pictures shipped
+    # under lang/<tag>/media/, pictures the same as the one they replace
+    # (not shipped), and the files not shipped by what they are, their
+    # paths in ``not_shipped`` ("videos", "sounds", "pictures": pictures
+    # no shipped picture is, "others", "unreadable", "unwritten": of a
+    # language that gets no file, and "shadowed": of several projects, a
+    # picture an earlier one's replacement replaces).
+    pictures_shipped: int = 0
+    pictures_same: int = 0
+    not_shipped: dict[str, list[str]] = field(default_factory=dict)
     compiled_only: int = 0
     done: int = 0
     total: int = 0
@@ -697,6 +726,10 @@ class ProjectTranslations:
     strings_used: dict[str, set[str]] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
+    # Per tag the replacement files of its Ren'Py language
+    # (LanguageRead.replacements).
+    replacements: dict[str, dict[str, _GameFile]] = field(
+        default_factory=dict)
 
 
 def join_texts(texts: list[str], whos: list[str | None]) -> str:
@@ -861,6 +894,7 @@ def read_project(game_dir: Path, records: list[Any],
                               compiled_only=lang.compiled_only)
         project.stats[tag] = stats
         project.strings[tag] = lang.strings
+        project.replacements[tag] = lang.replacements
         found: dict[int, dict[int, _Part]] = {}
         # Blocks of English changed since: kept, as stale, once every
         # block of the current English has had its line.
@@ -1312,6 +1346,27 @@ def percent(done: int, total: int) -> str:
     return f"{done * 1000 // total / 10:.1f}%"
 
 
+def replacement_line(s: LanguageStats) -> str:
+    """A language's replacement files (tl/<language>/ files other than
+    scripts): the pictures shipped as its own, those the same as the
+    picture they replace, and the files not shipped by kind, whose paths
+    the build ledger lists (docs/plan.md Phase 61 item 6)."""
+    gone = {kind: len(paths) for kind, paths in s.not_shipped.items()}
+    return (f"    replacement files {s.replacement_files}: pictures shipped "
+            f"{s.pictures_shipped}, same as the base picture "
+            f"{s.pictures_same}; not shipped: videos "
+            f"{gone.get('videos', 0)}, sounds {gone.get('sounds', 0)}, "
+            f"pictures the story does not show {gone.get('pictures', 0)}, "
+            f"other files {gone.get('others', 0)}"
+            + (f", unreadable {gone['unreadable']}" if "unreadable" in gone
+               else "")
+            + (f", replaced already by an earlier project "
+               f"{gone['shadowed']}" if "shadowed" in gone else "")
+            + (f", of a language with no file {gone['unwritten']}"
+               if "unwritten" in gone else "")
+            + (" (paths in build-ledger.json)" if gone else ""))
+
+
 def summary_lines(stats: dict[str, LanguageStats], written: list[str],
                   skipped: list[str]) -> list[str]:
     """The report's translation lines (kinetic-extract's summary): per
@@ -1320,7 +1375,8 @@ def summary_lines(stats: dict[str, LanguageStats], written: list[str],
     pass or empty; unmatched), whether each block's identifier and its
     comment name the same line, the strings used, the items of extend
     lines with a part untranslated, the coverage as the validator counts
-    it and what was ignored, then a few unmatched blocks by file:line."""
+    it and what was ignored, its replacement files (replacement_line),
+    then a few unmatched blocks by file:line."""
     if not stats and not skipped:
         return []
     head = (f"translations: {len(written)} language file(s) written"
@@ -1348,10 +1404,11 @@ def summary_lines(stats: dict[str, LanguageStats], written: list[str],
             f"{s.done} of {s.total} strings ({percent(s.done, s.total)}), "
             f"{s.stale} stale, 0 unchecked; ignored: style blocks "
             f"{s.style_blocks}, "
-            f"python blocks {s.python_blocks}, replacement files "
-            f"{s.replacement_files}"
+            f"python blocks {s.python_blocks}"
             + (f", compiled-only scripts {s.compiled_only}"
                if s.compiled_only else ""))
+        if s.replacement_files:
+            lines.append(replacement_line(s))
         for example in s.unmatched_examples:
             lines.append(f"    unmatched: {example}")
         for example in s.disagree_examples:

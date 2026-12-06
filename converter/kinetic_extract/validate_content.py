@@ -151,8 +151,10 @@ invariants:
    speakers, decisions, routes and chapters the manifest has, and its
    recorded
    voice lines (`voice`) check as the manifest's tracks do, each naming
-   an item with text and a track of that file (docs/content-format.md
-   § Translations).
+   an item with text and a track of that file, and each of its
+   per-language pictures (`files`) replaces a picture path the manifest
+   uses with a picture file under lang/<tag>/ (docs/content-format.md
+   § Translations, § Per-language pictures).
 """
 
 from __future__ import annotations
@@ -197,6 +199,8 @@ SHIM_PREFIX = "window.KINETIC_MANIFEST = "
 # `_path_rule` re-derives the same rules one clause at a time so a failure can
 # name the clause it broke.
 _SEGMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+# $defs/imagePath's extension list (both schemas): a browser picture.
+IMAGE_EXT_PATTERN = "\\.(png|jpg|jpeg|webp|gif|jxl)$"
 # $defs/color in docs/content-schema.json: a #rrggbb colour.
 COLOR_PATTERN = "^#[0-9A-Fa-f]{6}$"
 _BASENAME = re.compile(
@@ -299,6 +303,12 @@ def _decorate(error: jsonschema.ValidationError,
         return f"must be at most {error.validator_value} (found {value!r})"
     if kind == "minItems" and isinstance(value, list):
         return f"must have at least {error.validator_value} entries (found {len(value)})"
+    if kind == "pattern" and error.validator_value == IMAGE_EXT_PATTERN \
+            and isinstance(value, str) \
+            and list(error.absolute_path)[:1] == ["files"]:
+        # A language file's picture replacement (Phase 61 item 6).
+        return (f"must be a picture file: png, jpg, jpeg, webp, gif or jxl "
+                f"(found {value!r})")
     if kind == "pattern" and error.validator_value == COLOR_PATTERN \
             and isinstance(value, str):
         return f"must be a colour written #rrggbb (found {value!r})"
@@ -2303,6 +2313,59 @@ def language_problems(content_dir: Path, manifest: Any,
             problems += _language_file_problems(data, tag, base, json_rel)
             problems += _language_voice_problems(content_dir, data, base,
                                                  json_rel, schema_locs)
+            problems += language_picture_problems(content_dir, manifest,
+                                                  data, tag, json_rel,
+                                                  schema_locs)
+    return problems
+
+
+def language_picture_problems(content_dir: Path, manifest: Any,
+                              data: dict[str, Any], tag: str, file: str,
+                              schema_locs: set[str] = frozenset()
+                              ) -> list[str]:
+    """A language file's per-language pictures (`files`,
+    docs/content-format.md "Per-language pictures"): each key is a
+    picture path the manifest uses (an image item's file, an animation
+    frame, a video's poster or lastFrame; never a video's file or an
+    audio file), and each replacement is a file in the folder under
+    lang/<tag>/. Its picture extension and path rules are the schema's.
+    The pixel size is free: the stage fits any picture."""
+    problems: list[str] = []
+    pictures = folder_model.picture_paths(manifest)
+    items = manifest.get("items") if isinstance(manifest, dict) else None
+    videos = {item.get("file") for item in
+              (items if isinstance(items, list) else [])
+              if isinstance(item, dict) and item.get("type") == "video"}
+    audio = {value for _loc, value in _scripted_files(manifest)}
+    root = content_dir.resolve()
+    under = f"{language_file.LANG_DIR}/{tag}/"
+    for key, value in folder_model.language_pictures(data).items():
+        loc = f"files.{key}"
+        if key not in pictures:
+            if key in videos:
+                why = (f"{key!r} is a video's file: only pictures are "
+                       "replaced (its poster and lastFrame may be)")
+            elif key in audio:
+                why = f"{key!r} is an audio file: only pictures are replaced"
+            else:
+                why = (f"no item uses the picture {key!r} (an image's file, "
+                       "an animation frame, a video's poster or lastFrame)")
+            problems.append(_line(loc, why, file))
+        if loc in schema_locs or _path_rule(value):
+            continue  # the schema reports a malformed path
+        target = content_dir / value
+        if not value.startswith(under):
+            problems.append(_line(loc, f"replacement {value!r} must be under "
+                                       f"{under}", file))
+        elif not target.exists():
+            problems.append(_line(loc, f"replacement {value!r} does not "
+                                       "exist in the folder", file))
+        elif not target.is_file():
+            problems.append(_line(loc, f"{value!r} is a directory, not a "
+                                       "file", file))
+        elif not target.resolve().is_relative_to(root):
+            problems.append(_line(loc, f"replacement {value!r} resolves "
+                                       "outside the content folder", file))
     return problems
 
 

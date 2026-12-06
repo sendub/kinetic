@@ -112,6 +112,7 @@ from typing import Any
 
 from . import __version__, conditions
 from .assets import run_asset_pass, ship_generated
+from .language_pictures import ship_language_pictures, with_files
 from .audio_cues import (AudioFiles, carry_dropped_audio, collapse_copies,
                          rename_tracks)
 from .audio_ship import SoundShipment, ship_sound
@@ -1511,6 +1512,21 @@ def main(argv: list[str] | None = None) -> int:
                                   languages=[d["language"]
                                              for d in lang_files],
                                   characters=characters)
+    try:
+        # Each language's own pictures, from its tl/ folder's
+        # replacements of the pictures the manifest shows (docs/plan.md
+        # Phase 61 item 6).
+        lang_pictures, sound.media = ship_language_pictures(
+            manifest, result.items,
+            [(n, e.translations) for n, e in enumerate(episodes, start=1)
+             if e.translations is not None],
+            [d["language"] for d in lang_files], lang_stats, args.out_dir,
+            tools, args.decoder, sound.media, cache, several)
+    except (DecoderError, ExistingFileError) as exc:
+        print(f"kinetic-extract: {exc}", file=sys.stderr)
+        return 1
+    lang_files = [with_files(d, lang_pictures.get(d["language"], {}))
+                  for d in lang_files]
     slice_opts = {"label": args.label, "maxItems": args.max_items,
                   "files": args.files}
     if args.also_label:

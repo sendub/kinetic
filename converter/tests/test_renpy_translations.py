@@ -553,7 +553,7 @@ def test_demo_german_language_file(demo: dict) -> None:
     base = {i["id"]: i.get("text") for i in manifest["items"]}
     de = lang_file(demo["out"], "de")
     assert list(de) == ["$schema", "language", "speakers", "items",
-                        "decisions", "keepOriginalVoice"]
+                        "decisions", "files", "keepOriginalVoice"]
     assert de["$schema"] == "../lang.schema.json"
     assert de["language"] == "de"
     assert de["speakers"] == {"Ana": "Anna"}
@@ -645,7 +645,19 @@ def test_demo_german_language_file(demo: dict) -> None:
         "Feel-for-the-light-switch-1": "Nach dem Lichtschalter tasten",
         "Wait-for-your-eyes-to-adjust-2":
             "Warten, bis die Augen sich gewöhnen"}
+    # tl/de/data/bg-room.png replaces the room's picture (Phase 61 item
+    # 6): shipped under lang/de/media/ from its own source.
+    room = {i["file"] for i in manifest["items"]
+            if i["id"].startswith("bg-room")}
+    assert len(room) == 1
+    (replaced,) = de["files"].values()
+    assert de["files"] == {room.pop(): replaced}
+    assert replaced.startswith("lang/de/media/")
+    assert (demo["out"] / replaced).is_file()
+    assert demo["ledger"]["media"][replaced]["source"]["path"] == \
+        "game/tl/de/data/bg-room.png"
     zh = lang_file(demo["out"], "zh-Hans")
+    assert "files" not in zh
     assert {k: v["text"] for k, v in zh["items"].items()} == {
         "bg-room-001": "欢迎来到这所房子。"}
     assert not (demo["out"] / "lang" / "klingon.json").exists()
@@ -688,7 +700,10 @@ def test_demo_report(demo: dict) -> None:
     assert ("    strings used 13 of 13; several lines joined 1, duplicates "
             "0, same as the base text 0; coverage de: 57 of 74 strings "
             "(77.0%), 0 stale, 0 unchecked; ignored: style blocks 1, "
-            "python blocks 1, replacement files 1") in printed
+            "python blocks 1") in printed
+    assert ("    replacement files 1: pictures shipped 1, same as the base "
+            "picture 0; not shipped: videos 0, sounds 0, pictures the "
+            "story does not show 0, other files 0") in printed
     assert ("    unmatched: game/tl/de/script.rpy:77 (inside_deadbeef)"
             in printed)
     ledger = demo["ledger"]["translations"]

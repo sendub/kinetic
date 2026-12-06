@@ -282,6 +282,31 @@ def test_a_translated_folder_carries_every_language_file_and_script(
 
 
 @needs_lang_demo
+def test_a_languages_own_pictures_reach_the_folder(
+        tmp_path: Path, fake_dist: Path) -> None:
+    """A language's own pictures (docs/plan.md Phase 61 item 6), under
+    lang/<tag>/media/, are carried as they are, and the folder
+    validates."""
+    import shutil
+    folder = translated(tmp_path)
+    manifest = json.loads((folder / "manifest.json").read_text("utf-8"))
+    picture = next(i["file"] for i in manifest["items"]
+                   if i["type"] == "image")
+    own = folder / "lang" / "de" / "media" / "ab" / "sign.png"
+    own.parent.mkdir(parents=True)
+    shutil.copyfile(folder / picture, own)
+    german = json.loads((folder / "lang" / "de.json").read_text("utf-8"))
+    german["files"] = {picture: "lang/de/media/ab/sign.png"}
+    assemble_folder.language_file.write_language_file(folder, german)
+    out = tmp_path / "play"
+    assemble(folder, out)
+    assert (out / "lang" / "de" / "media" / "ab" / "sign.png").read_bytes() \
+        == own.read_bytes()
+    import validate_content
+    assert validate_content.validate_folder(out) == []
+
+
+@needs_lang_demo
 def test_a_language_file_without_its_script_gets_one(
         tmp_path: Path, fake_dist: Path,
         capsys: pytest.CaptureFixture[str]) -> None:

@@ -27,6 +27,7 @@ import {
 import type { Item, MachineContext } from "../machine/types";
 import type { Bookmark, BookmarkSummary, SavedContext } from "../storage/types";
 import { thumbSize } from "./capture";
+import { BASE_PICTURES, type PictureResolver } from "./pictures";
 
 /**
  * The delete control's x (its accessible name is the catalogue's
@@ -147,14 +148,17 @@ export function formatTimestamp(ms: number): string {
  * `text` item the still of the media item `visualOf` names for it (the
  * last frame of one that holds it, `holdLastFrame`). The player passes
  * `machine.visualIndexAt`, the reader's path, so the card shows what a
- * restore shows; the default is the array order. Null when nothing
- * resolvable exists (an item no longer in the manifest).
+ * restore shows; the default is the array order. A still is the picture
+ * the shown language draws for it (`picture`, render/pictures.ts); a
+ * capture keeps what it captured, in whatever language that was. Null
+ * when nothing resolvable exists (an item no longer in the manifest).
  */
 export function entryThumbSrc(
   bookmark: { readonly itemId: string; readonly thumbDataUrl?: string | null },
   items: readonly Item[],
   index: number = bookmarkItemIndex(bookmark, items),
   visualOf: (index: number) => number = (at) => visualIndexFor(items, at),
+  picture: PictureResolver = BASE_PICTURES,
 ): string | null {
   const dataUrl = bookmark.thumbDataUrl;
   if (typeof dataUrl === "string" && dataUrl !== "") return dataUrl;
@@ -162,11 +166,14 @@ export function entryThumbSrc(
   const visual = visualOf(index);
   const item: Item | undefined = items[visual];
   if (item === undefined) return null;
-  if (item.type === "image") return item.file;
+  if (item.type === "image") return picture(item.file);
   if (item.type === "animation") {
-    return animationStillFrame(item, visual !== index) ?? null;
+    const still = animationStillFrame(item, visual !== index);
+    return still === undefined ? null : picture(still);
   }
-  if (item.type === "video") return videoStillFrame(item, visual !== index);
+  if (item.type === "video") {
+    return picture(videoStillFrame(item, visual !== index));
+  }
   return null;
 }
 
@@ -240,6 +247,7 @@ export function cardPictures({
   itemIndex,
   visualIndex,
   readCapture,
+  pictures = () => BASE_PICTURES,
   shrink = (src) => shrinkStill(doc, src),
 }: {
   doc: Document;
@@ -253,6 +261,11 @@ export function cardPictures({
   visualIndex(index: number): number;
   /** The capture's data URL, read from storage (null: none). */
   readCapture(row: BookmarkSummary): Promise<string | null>;
+  /**
+   * The shown language's pictures (render/pictures.ts), asked when the
+   * card's picture is made; absent, the manifest's own.
+   */
+  pictures?: () => PictureResolver;
   shrink?: (src: string) => Promise<StillPicture | null>;
 }): (row: BookmarkSummary) => Promise<HTMLElement | null> {
   const stills = new Map<string, Promise<StillPicture | null>>();
@@ -272,6 +285,7 @@ export function cardPictures({
       items,
       itemIndex(row),
       visualIndex,
+      pictures(),
     );
     if (src === null) return null;
     if (src.startsWith("data:")) {

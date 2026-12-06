@@ -134,6 +134,7 @@ import {
   type MapWords,
   runJump,
 } from "./render/mapmodel";
+import { pictureResolver } from "./render/pictures";
 import { mountRouteAnnouncements } from "./render/routes";
 import { mountSegmentNotes } from "./render/segmentnote";
 import { mountSkipAnnouncements } from "./render/skip";
@@ -343,6 +344,10 @@ function start(): void {
         }
       }
       words = createGameWords(manifest, loadedFiles.get(shownLanguage) ?? null);
+      // Its pictures (docs/plan.md Phase 61 item 6): a picture the
+      // language file replaces is drawn in its place, on the stage, in the
+      // preloader and on the map's bookmark stills (render/pictures.ts).
+      let pictures = pictureResolver(loadedFiles.get(shownLanguage) ?? null);
       // Each item's voice in the language shown (docs/plan.md Phase 56 item
       // 6): its recording, its live line or nothing (render/linevoice.ts).
       let lineVoices: LineVoices = createLineVoices(
@@ -432,7 +437,7 @@ function start(): void {
         ...resumeOptionsFor(persisted, codec),
         ...(startAt >= 0 ? { startAt } : {}),
       });
-      const shell = mountShell({ root, manifest, machine, words });
+      const shell = mountShell({ root, manifest, machine, words, pictures });
       // What sound the game has, and so which sound controls show (docs/plan.md
       // Phase 52 item 10), in the language shown (Phase 56 items 6 and 6b):
       // decided here for the starting language and again on each switch
@@ -706,6 +711,12 @@ function start(): void {
         shownLanguage = tag;
         currentSettings = { ...currentSettings, language: tag };
         lineVoices = createLineVoices(manifest, file);
+        // The pictures follow (Phase 61 item 6): the stage at once, the
+        // map's bookmark stills on its next open; a bookmark's capture
+        // keeps what it captured.
+        pictures = pictureResolver(file);
+        shell.setPictures(pictures);
+        map.forgetPictures();
         showWords(createGameWords(manifest, file));
         persistUrgently();
       }
@@ -1088,6 +1099,7 @@ function start(): void {
         items: manifest.items,
         itemIndex: (row) => itemIndexById.get(row.itemId) ?? -1,
         visualIndex: (index) => machine.visualIndexAt(index),
+        pictures: () => pictures,
         readCapture: (row) =>
           storage
             .getBookmark(row.key)

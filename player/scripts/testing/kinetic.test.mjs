@@ -1127,6 +1127,28 @@ describe("referencedFiles (what checkMedia's items reference)", () => {
     ]);
   });
 
+  it("lists a language's replacement in place of each picture it replaces, never a video's file (Phase 61 item 6)", () => {
+    const files = {
+      "pic.jpg": "lang/de/media/pic.jpg",
+      "spin.f001.jpg": "lang/de/media/spin1.jpg",
+      "clip.poster.jpg": "lang/de/media/poster.jpg",
+      "clip.mp4": "lang/de/media/clip.jpg",
+    };
+    expect(
+      referencedFiles(manifest, ["pic", "clip", "spin"], files)
+        .filter((file) => file.kind !== "audio")
+        .map((file) => file.path),
+    ).toEqual([
+      "lang/de/media/pic.jpg",
+      "clip.mp4",
+      "lang/de/media/poster.jpg",
+      "clip.last.jpg",
+      "spin.f000.jpg",
+      "lang/de/media/spin1.jpg",
+      "spin.f002.jpg",
+    ]);
+  });
+
   it("skips ids the manifest lacks and tracks it does not declare", () => {
     expect(
       referencedFiles(

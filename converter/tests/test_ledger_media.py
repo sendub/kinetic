@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from helpers import declared_media
+from helpers import declared_media, language_pictures
 from kinetic_extract import media_tools
 from kinetic_extract.cli import main as cli_main
 from test_rpa import tiny_png_bytes, write_rpa
@@ -91,7 +91,11 @@ def test_archive_member_source_names_archive_and_member(
 def test_every_media_entry_matches_its_file(demo) -> None:
     out, manifest, ledger = demo
     media = ledger["media"]
-    assert set(media) == set(declared_media(manifest))
+    # The manifest's media, and the German picture the demo's tl/de
+    # replaces (Phase 61 item 6).
+    assert language_pictures(out)
+    assert set(media) == set(declared_media(manifest)) | \
+        language_pictures(out)
     for ref, entry in media.items():
         data = (out / ref).read_bytes()
         assert entry["sha256"] == _sha(data), ref

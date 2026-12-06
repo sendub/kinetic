@@ -318,6 +318,12 @@ export interface BranchMap {
   close(): void;
   /** Over the map the wheel is the map's (no story step behind it). */
   ownsWheel(): boolean;
+  /**
+   * Forgets the cards' pictures read so far, so the next open reads them
+   * again: a language switched to draws its own stills (docs/plan.md
+   * Phase 61 item 6).
+   */
+  forgetPictures(): void;
 }
 
 /** One route's status word, as the tooltip and aria label say it. */
@@ -1937,6 +1943,9 @@ export function mountBranchMap({
     },
     ownsWheel() {
       return !panel.hidden;
+    },
+    forgetPictures() {
+      pictures.clear();
     },
     open() {
       onOpenChange?.(true);

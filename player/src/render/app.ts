@@ -9,6 +9,7 @@ import type { AnimationItem, MachineState, Manifest } from "../machine/types";
 import { endCardText } from "./endcard";
 import { createGameWords, type GameWords } from "./gamewords";
 import { createTextOverlayLayer } from "./overlay";
+import type { PictureResolver } from "./pictures";
 import { createVisualLayer, type StageVideo } from "./visual";
 
 /** A route announcement pill's visible hold (docs/plan.md Phase 18). */
@@ -270,6 +271,12 @@ export interface Shell {
    * screen is drawn again in it, nothing else moves.
    */
   setWords(words: GameWords): void;
+  /**
+   * A new language's pictures (docs/plan.md Phase 61 item 6,
+   * render/pictures.ts): the picture on screen is drawn again in it, a
+   * running animation and a playing video going on as they were.
+   */
+  setPictures(pictures: PictureResolver): void;
   unmount(): void;
 }
 
@@ -280,6 +287,8 @@ export interface ShellOptions {
   machine: Machine;
   /** The words shown at mount; absent: the manifest's own. */
   words?: GameWords;
+  /** The pictures shown at mount; absent: the manifest's own. */
+  pictures?: PictureResolver;
 }
 
 export function mountShell({
@@ -287,6 +296,7 @@ export function mountShell({
   manifest,
   machine,
   words: initialWords,
+  pictures,
 }: ShellOptions): Shell {
   let words = initialWords ?? createGameWords(manifest, null);
   const doc = root.ownerDocument;
@@ -366,6 +376,7 @@ export function mountShell({
     // A standalone video's `ended` (or an autoplay rejection, see
     // render/visual.ts) is the machine's media-end signal.
     onVideoEnded: () => machine.mediaEnded(),
+    ...(pictures === undefined ? {} : { pictures }),
   });
   // The machine's segment step reads where the stage's video is (docs/
   // plan.md Phase 49): its time while the stage plays the video of the
@@ -646,6 +657,10 @@ export function mountShell({
     showNotice,
     setWords(next) {
       words = next;
+      render(machine.getState());
+    },
+    setPictures(next) {
+      visuals.setPictures(next);
       render(machine.getState());
     },
     unmount() {

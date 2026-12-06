@@ -92,11 +92,12 @@ upgrade untested:
   wherever that text leads from NEW). Folders keep their permissions,
   made readable and writable by their owner;
 - with `--link-media`, every regular file under the folder's `media/`
-  (the converter's one media folder) is hard-linked too, named or not,
-  for a game that keeps every media file it ever shipped so readers'
-  saved places still find them. Symbolic links under `media/` stay
-  links, and the files never linked are never under `media/`. A folder
-  with no `media/` folder is copied as without the flag;
+  (the converter's one media folder) and under each language's
+  `lang/<tag>/media/` (its per-language pictures) is hard-linked too,
+  named or not, for a game that keeps every media file it ever shipped
+  so readers' saved places still find them. Symbolic links under them
+  stay links, and the files never linked are never under them. A folder
+  with neither is copied as without the flag;
 - it upgrades the temporary folder as a plain upgrade does and renames
   it to NEW only then, so a failure (a full disk, a file it cannot read,
   a hard link refused) or an interrupt (Ctrl-C) removes it and leaves no
@@ -107,8 +108,8 @@ upgrade untested:
   and <m> files (<size>) copied`: counts with thousands separators,
   sizes in decimal units (`999 bytes`, `1.0 kB`, `31.0 MB`, `40.2 GB`)
   as lstat gives them, symbolic links counting as copied. Without
-  `--link-media`, when regular files under `media/` that nothing names
-  are copied, a second line says `<k> files (<size>) under media/ are
+  `--link-media`, when regular files under `media/` (or a
+  `lang/<tag>/media/`) that nothing names are copied, a second line says `<k> files (<size>) under media/ are
   named by nothing and were copied; --link-media links them`. Then come
   the lines a plain upgrade prints for NEW, and it validates NEW, with
   the same exit status.
@@ -134,6 +135,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import stat
 import sys
@@ -317,6 +319,8 @@ class Copy:
         self.linked = self.linked_bytes = 0
         self.copied = self.copied_bytes = 0
         self.unnamed = self.unnamed_bytes = 0
+        # Some of those lie under a language's lang/<tag>/media/.
+        self.unnamed_in_lang = False
         self._walk(folder, "", media, link_media)
 
     def _walk(self, root: Path, prefix: str, media: set[str],
@@ -325,7 +329,7 @@ class Copy:
             entries = sorted(found, key=lambda entry: entry.name)
         for entry in entries:
             rel = f"{prefix}{entry.name}"
-            under_media, named = rel.startswith(MEDIA_DIR), rel in media
+            under_media, named = in_media_dir(rel), rel in media
             if entry.is_symlink():
                 how = "symlink"
             elif entry.is_dir(follow_symlinks=False):
@@ -350,6 +354,8 @@ class Copy:
                 if how == "copy" and under_media and not named:
                     self.unnamed += 1
                     self.unnamed_bytes += size
+                    if not rel.startswith(MEDIA_DIR):
+                        self.unnamed_in_lang = True
 
     def summary(self) -> str:
         return (f"{counted(self.linked, self.linked_bytes)} hard-linked and "
@@ -363,8 +369,10 @@ class Copy:
         one = self.unnamed == 1
         copied = "would be copied" if dry else (
             "was copied" if one else "were copied")
+        where = (f"{MEDIA_DIR} or lang/<tag>/media/" if self.unnamed_in_lang
+                 else MEDIA_DIR)
         return (f"{counted(self.unnamed, self.unnamed_bytes)} under "
-                f"{MEDIA_DIR} {'is' if one else 'are'} named by nothing and "
+                f"{where} {'is' if one else 'are'} named by nothing and "
                 f"{copied}; --link-media links {'it' if one else 'them'}")
 
     def make(self, folder: Path, into: Path) -> None:
@@ -388,8 +396,16 @@ class Copy:
 NEVER_LINKED = frozenset((*BUNDLE_NAMES, *COPY_NAMES, MANIFEST_NAME,
                           SHIM_NAME))
 # The converter's one media folder (media/<h[:2]>/<h>.<ext>), all of
-# which --link-media links.
+# which --link-media links, as it does each language's
+# (lang/<tag>/media/, its per-language pictures).
 MEDIA_DIR = "media/"
+_LANG_MEDIA = re.compile(r"lang/[^/]+/media/")
+
+
+def in_media_dir(rel: str) -> bool:
+    """Whether the folder path `rel` lies under media/ or a language's
+    lang/<tag>/media/."""
+    return rel.startswith(MEDIA_DIR) or _LANG_MEDIA.match(rel) is not None
 
 
 def writable_dir_mode(source: Path) -> int:

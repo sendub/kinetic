@@ -23,12 +23,15 @@ VIDEO_EXTS = {"mp4", "webm", "mkv", "mov", "m4v"}
 DEFAULT_SIZE = (1280, 720)
 
 MEDIA_DIR = "media"
+LANG_DIR = "lang"
 HASH_CHUNK = 1 << 20
 
 
-def content_ref(digest: str, ext: str) -> str:
+def content_ref(digest: str, ext: str, language: str | None = None) -> str:
     """Where shipped bytes with this sha256 live, relative to the content
-    folder: ``media/<h[:2]>/<h>.<ext>`` (docs/plan.md Phase 25).
+    folder: ``media/<h[:2]>/<h>.<ext>`` (docs/plan.md Phase 25), or for a
+    language's own picture (a per-language replacement, docs/plan.md
+    Phase 61 item 6) ``lang/<language>/media/<h[:2]>/<h>.<ext>``.
 
     The name is the hash of the bytes actually shipped, so the same bytes
     get the same path on every run and machine, and identical outputs
@@ -38,7 +41,21 @@ def content_ref(digest: str, ext: str) -> str:
     built here, so the file on disk and the path pointing at it cannot
     drift.
     """
-    return f"{MEDIA_DIR}/{digest[:2]}/{digest}.{ext}"
+    ref = f"{MEDIA_DIR}/{digest[:2]}/{digest}.{ext}"
+    return ref if language is None else f"{LANG_DIR}/{language}/{ref}"
+
+
+def media_dirs(folder: Path) -> list[Path]:
+    """The folder's content-addressed media folders that exist: its
+    ``media/``, then each language's ``lang/<tag>/media/`` in name
+    order (a language's recorded lines, ``lang/<tag>/lines/``, are not
+    shipped media)."""
+    found = [folder / MEDIA_DIR] if (folder / MEDIA_DIR).is_dir() else []
+    lang = folder / LANG_DIR
+    if lang.is_dir():
+        found += sorted(d / MEDIA_DIR for d in lang.iterdir()
+                        if (d / MEDIA_DIR).is_dir())
+    return found
 
 
 def sha256_file(path: Path, chunk: int = HASH_CHUNK) -> str:

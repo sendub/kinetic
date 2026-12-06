@@ -76,6 +76,12 @@ the `--json` object:
   language whose file does not load reads `no readable lang/<tag>.json`
   there. The top-level `language` and `languages` keys hold the base
   language and the listed tags.
+- `pictures`: for each listed language whose file reads, how many of
+  the manifest's picture paths (image files, animation frames, video
+  posters and last frames) its `files` replaces (`replaced`), of how
+  many (`pictures`); docs/content-format.md, "Per-language pictures".
+  The text report adds a `pictures replaced: N of M` line under a
+  language's coverage when it replaces any.
 
 - `conditions`: each decision the converter made from an `if` chain
   (docs/extracting.md, "Conditions"), from the folder's build ledger
@@ -139,6 +145,7 @@ from kinetic_extract import (
     audio_format,
     conditions,
     fill,
+    folder_model,
     language_file,
     text_tags,
     validate_content,
@@ -825,7 +832,8 @@ def referenced_files(folder: Path, manifest: dict[str, Any],
                      languages: list[tuple[str, dict[str, Any]]]
                      ) -> set[str]:
     """Every folder path (POSIX, relative) the manifest and its listed
-    language files reference, with each audio file's script."""
+    language files reference (their recorded lines and per-language
+    pictures too), with each audio file's script."""
     refs = {value for _loc, value in iter_media_paths(manifest)
             if isinstance(value, str)}
     audio = {value for _loc, value in scripted_files(manifest)
@@ -834,6 +842,7 @@ def referenced_files(folder: Path, manifest: dict[str, Any],
         refs.add(language_file.json_path(tag))
         refs.add(language_file.script_path(tag))
     for _tag, data in languages:
+        refs.update(folder_model.language_pictures(data).values())
         voice = data.get("voice")
         tracks = voice.get("tracks") if isinstance(voice, dict) else None
         for track in (tracks.values() if isinstance(tracks, dict) else ()):
@@ -973,6 +982,20 @@ def interpolations_section(folder: Path, manifest: dict[str, Any]
             "expressions": expressions}
 
 
+def pictures_section(manifest: dict[str, Any],
+                     languages: list[tuple[str, dict[str, Any]]]
+                     ) -> dict[str, dict[str, int]]:
+    """Each listed language whose file reads: how many of the manifest's
+    picture paths its `files` replaces (docs/content-format.md,
+    "Per-language pictures"), of how many. Only replacements of a picture
+    the manifest uses count; the validator reports the others."""
+    pictures = folder_model.picture_paths(manifest)
+    return {tag: {"replaced": len(set(folder_model.language_pictures(data))
+                                  & pictures),
+                  "pictures": len(pictures)}
+            for tag, data in languages}
+
+
 def build_report(folder: Path) -> dict[str, Any]:
     """The whole report as JSON-ready data. Raises ReportError."""
     manifest = read_manifest(folder)
@@ -998,6 +1021,7 @@ def build_report(folder: Path) -> dict[str, Any]:
         "unusedFiles": unused_files(folder, manifest, languages),
         "longestLines": longest_section(manifest),
         "coverage": validate_content.language_coverage(manifest, folder),
+        "pictures": pictures_section(manifest, languages),
         "conditions": conditions_section(folder, manifest),
         "converterWords": converter_words_section(folder, manifest),
         "interpolations": interpolations_section(folder, manifest),
@@ -1231,6 +1255,10 @@ def format_text(report: dict[str, Any]) -> str:
             add(f"  {tag}: {c['translated']} of {c['strings']} strings "
                 f"({shown}); {c['missing']} missing, {c['stale']} stale, "
                 f"{c['unchecked']} unchecked, {c['long']} long")
+            replaced = report["pictures"].get(tag)
+            if replaced is not None and replaced["replaced"]:
+                add(f"    pictures replaced: {replaced['replaced']} of "
+                    f"{replaced['pictures']}")
     return "\n".join(out) + "\n"
 
 

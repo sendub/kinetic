@@ -49,7 +49,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import assets, media_tools
+from . import assets, folder_model, media_tools
 from .decoders import Decoder, describe
 from .media import sha256_file
 from .rebuild import RebuildError, load_ledgers, read_ledger, source_ref
@@ -843,6 +843,36 @@ def _made_as(made: dict[str, Any], key: tuple[str, ...]) -> bool:
         return is_last and end is not _NO_END and end_key(end) == key[2]
     start = _poster_start(made)[1]
     return start is not None and start_key(start) == key[1]
+
+
+def language_notes(folder: Path, manifest: dict[str, Any],
+                   remap: dict[str, str], lasts: dict[str, str]
+                   ) -> list[str]:
+    """A line per language file whose ``files`` replaces a poster or
+    last frame the fix remaps (docs/plan.md Phase 61 item 6): its key
+    names the old path, which no item uses once the caller applies the
+    remap, so the key moves to the new one. A language's own picture is
+    drawn by hand and never checked against the video."""
+    by_id = {item.get("id"): item for item in manifest["items"]
+             if isinstance(item, dict)}
+    moved: dict[str, str] = {}
+    for field_name, table in (("poster", remap), ("lastFrame", lasts)):
+        for item_id, new in table.items():
+            old = by_id.get(item_id, {}).get(field_name)
+            if isinstance(old, str) and old != new:
+                moved[old] = new
+    lang = folder / "lang"
+    lines: list[str] = []
+    for path in sorted(lang.glob("*.json")) if lang.is_dir() else ():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for old in sorted(folder_model.language_pictures(data)):
+            if old in moved:
+                lines.append(f"note: lang/{path.name} replaces {old!r}: "
+                             f"move its key to {moved[old]!r}")
+    return lines
 
 
 def fixed_stills(plan: FixPlan, entries: list[dict[str, Any]],

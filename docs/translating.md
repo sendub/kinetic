@@ -20,6 +20,11 @@ rest to a translator.
 Exit status: 0 on success, 1 on a refusal or an error, 2 on bad
 arguments. `--version` prints `Kinetic <VERSION>`.
 
+PO files carry text only. A language's own pictures (its language
+file's `files`, docs/content-format.md, "Per-language pictures") are
+not exported; `import` keeps the file's `files` as it stands, and
+`kinetic report` counts each language's replaced pictures.
+
 ## export
 
 Writes one language's PO file, TAG a language tag in canonical case

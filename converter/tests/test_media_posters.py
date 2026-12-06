@@ -306,6 +306,27 @@ def test_poster_of_another_video_fails(root: Path, tmp_path: Path,
     assert json.loads(remap.read_text("utf-8")) == {"mixed": a1["poster"]}
 
 
+def test_fix_names_a_language_picture_keyed_by_a_remapped_poster(
+        root: Path, tmp_path: Path,
+        capsys: pytest.CaptureFixture[str]) -> None:
+    # Phase 61 item 6: a language's own poster is not checked against the
+    # video; its `files` key moves with the remap, and the fix says so.
+    folder = tmp_path / "folder"
+    a1, b1 = ship(root, folder, [at(A, 1.0), at(B, 1.0)])
+    write_manifest(folder / "manifest.json", [
+        dict(video("mixed", a1, 1.0), poster=b1["poster"])])
+    (folder / "lang").mkdir()
+    (folder / "lang" / "de.json").write_text(json.dumps(
+        {"language": "de",
+         "files": {b1["poster"]: "lang/de/media/poster.png"}}),
+        encoding="utf-8")
+    capsys.readouterr()
+    remap = tmp_path / "remap.json"
+    assert run(root, folder, "--fix", "--remap", str(remap)) == 0
+    assert (f"note: lang/de.json replaces {b1['poster']!r}: move its key "
+            f"to {a1['poster']!r}") in capsys.readouterr().out.splitlines()
+
+
 def test_check_reads_a_staged_manifest(root: Path, tmp_path: Path,
                                        capsys: pytest.CaptureFixture[str]
                                        ) -> None:

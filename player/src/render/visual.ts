@@ -89,6 +89,7 @@ import type {
   VideoItem,
   VideoSegment,
 } from "../machine/types";
+import { BASE_PICTURES, type PictureResolver } from "./pictures";
 import { transitionFor, transitionPlan } from "./transition";
 
 /** How the current visual plays, per docs/content-format.md "Timing". */
@@ -404,11 +405,14 @@ export function frameDissolveMs(
  * contributes ONLY its poster — the first paint of a video item is the
  * poster through the same img decode path (docs/verify-player.md step 9);
  * the file itself is the element's `preload=auto` business, never a gate.
+ * Each picture is the one the shown language draws (`picture`,
+ * render/pictures.ts).
  */
 export function upcomingVisualFiles(
   items: readonly Item[],
   cursor: number,
   ahead: number,
+  picture: PictureResolver = BASE_PICTURES,
 ): string[] {
   const files: string[] = [];
   let media = 0;
@@ -417,18 +421,18 @@ export function upcomingVisualFiles(
     switch (item.type) {
       case "image":
         media += 1;
-        files.push(item.file);
+        files.push(picture(item.file));
         break;
       case "animation":
         media += 1;
-        files.push(...item.frames);
+        files.push(...item.frames.map(picture));
         break;
       case "video":
         media += 1;
-        files.push(item.poster);
+        files.push(picture(item.poster));
         // The still its lines show once it holds its last frame.
         if (item.holdLastFrame === true && item.lastFrame !== undefined) {
-          files.push(item.lastFrame);
+          files.push(picture(item.lastFrame));
         }
         break;
       case "text":
@@ -530,6 +534,14 @@ export interface VisualLayer {
    * replaces it.
    */
   watchFrames(listener: (item: AnimationItem, frame: number) => void): void;
+  /**
+   * The pictures of a language switched to (render/pictures.ts): every
+   * picture drawn from now on resolves through `pictures`, and the one on
+   * screen that `update` would not redraw changes at once (a running
+   * animation's frame, a video's poster); the caller then calls `update`
+   * for the rest (an image, a still).
+   */
+  setPictures(pictures: PictureResolver): void;
   /** Stop all playback and drop the video element. Idempotent. */
   destroy(): void;
 }
@@ -540,6 +552,11 @@ export interface VisualLayerOptions {
    * which counts to `loopCount` (or ignores ends for background videos).
    */
   onVideoEnded(): void;
+  /**
+   * The pictures drawn, by manifest path (render/pictures.ts): the shown
+   * language's replacements; absent, the manifest's own.
+   */
+  pictures?: PictureResolver;
 }
 
 interface AnimationRun {
@@ -578,6 +595,8 @@ export function createVisualLayer(
   // instead of blanking it for a frame.
   let drawnFile: string | null = null;
   let drawnNotice: string | null = null;
+  // The manifest path to the picture drawn (`setPictures`).
+  let picture = options.pictures ?? BASE_PICTURES;
 
   // The current <video> (one per source file, see `retireVideo`).
   // `drawnVideoSrc` is the file it loads and `drawnVideoItem` the item it
@@ -594,6 +613,8 @@ export function createVisualLayer(
   let video: HTMLVideoElement | null = null;
   let drawnVideoSrc: string | null = null;
   let drawnVideoItem: string | null = null;
+  // The poster that item names (a manifest path), repainted on a switch.
+  let drawnVideoPoster: string | null = null;
   let videoMode: PlaybackMode | null = null;
   let videoSegment: number | null = null;
   let videoPlan: VideoPlan | null = null;
@@ -846,7 +867,7 @@ export function createVisualLayer(
       const first = anim.shown < 0;
       anim.shown = index;
       const from = drawnFile;
-      const file = anim.item.frames[step.frame];
+      const file = picture(anim.item.frames[step.frame]);
       setFrame(file);
       const fadeMs = frameDissolveMs(anim.item, step.frame, first);
       if (
@@ -890,13 +911,13 @@ export function createVisualLayer(
     stopAnimation();
     const still = animationStillFrame(item, onText);
     if (mode === "still" || (held && onText)) {
-      setFrame(still); // rewind/skip: a still, never play
+      setFrame(picture(still)); // rewind/skip: a still, never play
       return;
     }
-    setFrame(item.frames[0]); // a run's first paint is frame 0
+    setFrame(picture(item.frames[0])); // a run's first paint is frame 0
     // Warm the decode cache so looped swaps never wait on the file (the
     // same LRU the Phase 12 preload uses).
-    for (const frame of item.frames) warmFile(frame);
+    for (const frame of item.frames) warmFile(picture(frame));
     animation = {
       id: item.id,
       mode: runMode,
@@ -1429,7 +1450,7 @@ export function createVisualLayer(
         videoMode !== null &&
         videoMode !== "still";
       if (!live && item.lastFrame !== undefined) {
-        showImage(videoStillFrame(item, true));
+        showImage(picture(videoStillFrame(item, true)));
         return;
       }
       // No `lastFrame` (a folder the validator refuses): its poster.
@@ -1462,11 +1483,8 @@ export function createVisualLayer(
       // Set in the same task as the element is added, so the stage never
       // paints it without its poster.
       drawnVideoItem = item.id;
-      element.poster = item.poster;
-      warmFile(item.poster); // first paint is the poster: same img decode path
-      // Poster as a CSS background: painted instantly while the file loads
-      // or while autoplay is pending, so the first frame is never a blank.
-      element.style.backgroundImage = `url("${item.poster}")`;
+      drawnVideoPoster = item.poster;
+      paintPoster(element, picture(item.poster));
       element.style.backgroundSize = "contain";
       element.style.backgroundRepeat = "no-repeat";
       element.style.backgroundPosition = "center";
@@ -1478,6 +1496,17 @@ export function createVisualLayer(
     }
   }
 
+  /**
+   * `poster` as the video element's poster, and as its CSS background:
+   * painted instantly while the file loads or while autoplay is pending,
+   * so the first frame is never a blank.
+   */
+  function paintPoster(element: HTMLVideoElement, poster: string): void {
+    element.poster = poster;
+    warmFile(poster); // first paint is the poster: same img decode path
+    element.style.backgroundImage = `url("${poster}")`;
+  }
+
   function hideVideo(): void {
     if (video === null) return;
     tellVideo(null);
@@ -1487,6 +1516,7 @@ export function createVisualLayer(
     video.style.display = "none";
     drawnVideoSrc = null;
     drawnVideoItem = null;
+    drawnVideoPoster = null;
     videoMode = null;
     videoSegment = null;
     videoPlan = null;
@@ -1562,6 +1592,7 @@ export function createVisualLayer(
       video = null;
       drawnVideoSrc = null;
       drawnVideoItem = null;
+      drawnVideoPoster = null;
       videoMode = null;
       videoSegment = null;
       videoPlan = null;
@@ -1690,7 +1721,7 @@ export function createVisualLayer(
     );
     switch (item.type) {
       case "image":
-        showImage(item.file);
+        showImage(picture(item.file));
         return;
       case "animation":
         showAnimation(
@@ -1765,6 +1796,7 @@ export function createVisualLayer(
         manifest.items,
         cursor,
         PRELOAD_AHEAD,
+        picture,
       )) {
         warmFile(file);
       }
@@ -1816,6 +1848,28 @@ export function createVisualLayer(
       frameListener = listener;
     },
 
+    setPictures(next) {
+      picture = next;
+      // A running animation keeps its timing: the frame on screen is
+      // redrawn in the new language, the next ones follow by themselves.
+      const anim = animation;
+      if (anim !== null && anim.shown >= 0) {
+        endFrameDissolve();
+        setFrame(
+          picture(anim.item.frames[anim.shown % anim.item.frames.length]),
+        );
+      }
+      // A video keeps playing; its poster (shown while it loads, and as a
+      // still) is the new language's.
+      if (
+        video !== null &&
+        drawnVideoSrc !== null &&
+        drawnVideoPoster !== null
+      ) {
+        paintPoster(video, picture(drawnVideoPoster));
+      }
+    },
+
     setStartDelay(delay) {
       startDelay = delay;
     },
@@ -1842,6 +1896,7 @@ export function createVisualLayer(
         retireVideo();
         drawnVideoSrc = null;
         drawnVideoItem = null;
+        drawnVideoPoster = null;
         videoMode = null;
         videoSegment = null;
         videoPlan = null;

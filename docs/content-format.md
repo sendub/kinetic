@@ -1659,6 +1659,9 @@ A language file:
   "chapters": {
     "ch-1": { "text": "Kapitel 1: Der Kai", "from": "4c5d6e7f" }
   },
+  "files": {
+    "media/3f/3f9a.jxl": "lang/de/media/8c/8c21.jxl"
+  },
   "voice": {
     "tracks": {
       "rec-01": { "file": "lang/de/lines/rec-01.webm", "durationSeconds": 2.1 }
@@ -1693,6 +1696,9 @@ A language file:
 - `chapters` (optional): a chapter id to the translation of its
   `label` (Chapters), shorter than 120 characters as there. The player
   shows a chapter label as written, so its text tags are not read.
+- `files` (optional): a picture path the manifest uses to the picture
+  drawn in its place in this language, a file under `lang/<tag>/`
+  (Per-language pictures).
 - `voice` (optional): this language's own recorded voice lines.
   `tracks` maps a track id to a track, exactly as the manifest's
   `audio.tracks` does (Tracks): a media path, its `durationSeconds` and
@@ -1738,14 +1744,16 @@ Rules of meaning:
   `version`. Nothing else
   is: `thought`, media, timing, audio, branches and every id stay the
   manifest's, the same in every language, apart from voice lines, which
-  a language may record for itself (`voice`; Spoken lines per language).
+  a language may record for itself (`voice`; Spoken lines per language),
+  and pictures, which it may replace (`files`; Per-language pictures).
 - One item, one text. A translation never splits an item over several
   screens or merges items, so saves, bookmarks, the seen set and
   progress, all kept by id, hold in every language.
 - At play time each string falls back to the base on its own: an item,
   speaker, prompt, label, chapter, title or version the chosen language
   file lacks shows the manifest's text. A stale translation still shows.
-- Pictures are the same in every language, and a language file can
+- Videos and sounds are the same in every language, a picture is the
+  manifest's unless the language replaces it, and a language file can
   neither name nor ship a font.
 - The player opens a game in the reader's own pick, saved with their
   settings for that `storyId`, while the game still offers it; else in
@@ -1755,6 +1763,48 @@ Rules of meaning:
   title bar has a Language control to switch, which keeps the place,
   picks, seen set and bookmarks. Each string drawn is marked with the
   language it is in, so a fallback line carries the base's tag.
+
+### Per-language pictures
+
+A language may draw its own picture in place of one the manifest uses
+(docs/plan.md Phase 61 item 6): a sign with its words, a letter, a
+title card. Its language file's `files` maps the manifest's picture
+path to the replacement:
+
+```jsonc
+"files": {
+  "media/3f/3f9a.jxl": "lang/de/media/8c/8c21.jxl"
+}
+```
+
+- A key is a picture path the manifest uses: an image item's `file`,
+  any frame of an animation's `frames`, or a video's `poster` or
+  `lastFrame`. A video's or audio file's path is never a key: a
+  language replaces pictures only. Every item that uses the path shows
+  the replacement, so one entry replaces a picture wherever it appears.
+- A value is a picture file of the folder under `lang/<tag>/`, the
+  file's own language: a media path (Naming conventions) with a picture
+  extension (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif` or `.jxl`). The
+  tools write content-addressed paths under `lang/<tag>/media/`, as
+  `media/` is laid out, and `kinetic media ship` and `rebuild` treat that
+  folder as they treat `media/`.
+- No pixel-size rule: the player draws a replacement where the base
+  picture would be drawn, fitted to the stage as any picture is, so a
+  replacement of another size or aspect is letterboxed as such a picture
+  would be. Make it the base picture's size to keep the frame the same.
+- In the player every place that draws one of the manifest's pictures
+  draws the chosen language's: the stage (an image, an animation's
+  frames, a video's poster and held `lastFrame`), the preloading ahead,
+  and the stills of the branch map's cards and bookmark rows. Switching
+  language on the Esc screen redraws the picture on screen, a running
+  animation from the frame it is on. A bookmark's captured thumbnail is
+  a picture of the screen as it was when the bookmark was made, and
+  keeps what it captured.
+- A player older than this ignores `files` and draws the manifest's
+  pictures.
+- The validator checks that each key is a picture path the manifest
+  uses and each value a picture under `lang/<tag>/` that exists, and
+  `kinetic report` counts each language's replaced pictures.
 
 ### Spoken lines per language
 
@@ -1988,8 +2038,8 @@ The validator checks the schema plus these invariants:
     `language` tag, translations with a non-blank `text` and an
     optional 8-hex-digit `from`, non-blank speaker names, a `title` of
     at most 200 characters and a `version` of at most 40, a `chapters`
-    table of translations, and no other keys. Its `language` equals its
-    file name.
+    table of translations, a `files` table of paths to picture paths,
+    and no other keys. Its `language` equals its file name.
 22. A language file names only what the manifest has: each `items` key
     is the id of an item whose base `text` is not blank; each
     `speakers` key is the `speaker` of an item with text; each
@@ -1997,7 +2047,11 @@ The validator checks the schema plus these invariants:
     route of that decision; each `chapters` key is the id of a chapter
     in `chapters`. A translated prompt is shorter than 200 characters, a
     translated route label shorter than 120, as in 13, and a translated
-    chapter label shorter than 120, as in 32.
+    chapter label shorter than 120, as in 32. Each `files` key is a
+    picture path the manifest uses (an image's `file`, an animation
+    frame, a video's `poster` or `lastFrame`), never a video's or audio
+    file's path, and each value an existing file under `lang/<tag>/`,
+    inside the folder (Per-language pictures).
 23. `characters` (Characters): each key is a non-empty string; each
     entry is an object with an optional `nameColor` and `textColor`,
     each `#` and six hex digits in either case, and no other keys. The

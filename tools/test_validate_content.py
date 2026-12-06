@@ -4645,8 +4645,111 @@ def test_lang_schema_track_matches_the_manifest_s() -> None:
     rules; they must stay the same."""
     content = json.loads(SCHEMA.read_text(encoding="utf-8"))["$defs"]
     lang = json.loads(LANG_SCHEMA.read_text(encoding="utf-8"))["$defs"]
-    for name in ("track", "path", "audioPath"):
+    for name in ("track", "path", "audioPath", "imagePath"):
         assert lang[name] == content[name], name
+
+
+# Per-language pictures (docs/content-format.md, "Per-language pictures";
+# docs/plan.md Phase 61 item 6): a language file's `files` maps a picture
+# path of the manifest to its replacement under lang/<tag>/.
+
+def add_pictures(folder: Path, data: dict[str, Any],
+                 files: dict[str, str], make: bool = True) -> None:
+    """Give language file `data` the `files` table `files`, writing each
+    replacement as a copy of the demo's chain-still.jpg unless `make` is
+    false."""
+    if make:
+        for value in files.values():
+            target = folder / value
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(folder / "chain-still.jpg", target)
+    data["files"] = files
+    write_language(folder, data)
+
+
+def test_lang_pictures_pass(folder: Path) -> None:
+    """An image's file, an animation frame and a video's poster replaced
+    by pictures under lang/de/media/: valid, and no warning."""
+    _manifest, files = add_languages(folder, "de")
+    add_pictures(folder, files["de"], {
+        "text-speech.jpg": "lang/de/media/text-speech-de.jpg",
+        "anim-orbit.f001.jpg": "lang/de/media/orbit-1.png",
+        "video-chain.poster.jpg": "lang/de/media/poster.jpg"})
+    assert problems_of(folder) == []
+    assert lang_warnings(folder) == []
+
+
+def test_lang_picture_keys_must_be_pictures_the_manifest_uses(
+        folder: Path) -> None:
+    manifest = read_manifest(folder)
+    manifest["audio"] = {"tracks": {"rain": {"file": "rain.wav",
+                                             "durationSeconds": 1}}}
+    manifest["items"][0]["audio"] = {"music": "rain"}
+    write_manifest(folder, manifest)
+    put_track(folder, "rain.wav")
+    _manifest, files = add_languages(folder, "de")
+    add_pictures(folder, files["de"], {
+        "video-chain.mp4": "lang/de/media/a.jpg",
+        "rain.wav": "lang/de/media/b.jpg",
+        "nowhere.jpg": "lang/de/media/c.jpg"})
+    assert problems_of(folder) == [
+        "lang/de.json: files.video-chain.mp4: 'video-chain.mp4' is a "
+        "video's file: only pictures are replaced (its poster and lastFrame "
+        "may be)",
+        "lang/de.json: files.rain.wav: 'rain.wav' is an audio file: only "
+        "pictures are replaced",
+        "lang/de.json: files.nowhere.jpg: no item uses the picture "
+        "'nowhere.jpg' (an image's file, an animation frame, a video's "
+        "poster or lastFrame)"]
+
+
+def test_lang_picture_replacements_exist_under_their_language(
+        folder: Path) -> None:
+    _manifest, files = add_languages(folder, "de", "ja")
+    (folder / "lang" / "de" / "media" / "dir.jpg").mkdir(parents=True)
+    (folder / "lang" / "ja").mkdir()
+    shutil.copyfile(folder / "chain-still.jpg",
+                    folder / "lang" / "ja" / "theirs.jpg")
+    add_pictures(folder, files["de"], {
+        "text-speech.jpg": "lang/de/media/missing.jpg",
+        "intro-title.jpg": "lang/de/media/dir.jpg",
+        "chain-still.jpg": "lang/ja/theirs.jpg",
+        "text-bare.jpg": "text-speech.jpg"}, make=False)
+    assert problems_of(folder) == [
+        "lang/de.json: files.text-speech.jpg: replacement "
+        "'lang/de/media/missing.jpg' does not exist in the folder",
+        "lang/de.json: files.intro-title.jpg: 'lang/de/media/dir.jpg' is a "
+        "directory, not a file",
+        "lang/de.json: files.chain-still.jpg: replacement "
+        "'lang/ja/theirs.jpg' must be under lang/de/",
+        "lang/de.json: files.text-bare.jpg: replacement 'text-speech.jpg' "
+        "must be under lang/de/"]
+
+
+def test_lang_picture_replacement_must_be_a_picture_path(
+        folder: Path) -> None:
+    """A video, sound or malformed path as the replacement is the
+    schema's to report, once."""
+    _manifest, files = add_languages(folder, "de")
+    add_pictures(folder, files["de"], {
+        "text-speech.jpg": "lang/de/media/clip.mp4",
+        "intro-title.jpg": "lang/de/../x.jpg"}, make=False)
+    found = problems_of(folder)
+    assert ("lang/de.json: files.text-speech.jpg: must be a picture file: "
+            "png, jpg, jpeg, webp, gif or jxl (found "
+            "'lang/de/media/clip.mp4')") in found
+    assert ("lang/de.json: files.intro-title.jpg: invalid media path "
+            "'lang/de/../x.jpg': path must contain no \"..\" segments"
+            ) in found
+    assert len(found) == 2, found
+
+
+def test_lang_pictures_must_be_an_object_of_paths(folder: Path) -> None:
+    _manifest, files = add_languages(folder, "de")
+    files["de"]["files"] = ["text-speech.jpg"]
+    write_language(folder, files["de"])
+    assert problems_of(folder) == [
+        "lang/de.json: files: must be of type object"]
 
 
 # ---------------------------------------------------------------------------

@@ -5735,6 +5735,16 @@ The orchestrator's choices, within those decisions:
    rules, player resolver tests, a `languages` scenario part switching
    language over a replaced picture and frame, extract tests with a
    `tl/<language>/images/` replacement, a `rebuild` round trip.
+6b. Replacements found by the name the script wrote (a lead from item
+    6). Ren'Py's loader tries `tl/<language>/<prefix><name>` for each
+    search prefix (`""`, then `"images/"`), so a script naming `x.png`
+    found as `images/x.png` is replaced by `tl/<language>/x.png` as well
+    as by `tl/<language>/images/x.png`. Item 6 matches only the path the
+    picture was found at. The converter keeps, for each shipped picture,
+    the name the script or image definition wrote, and tries the
+    replacement paths in Ren'Py's order. Tests: a synthetic project
+    whose script names a picture by its bare name, replaced at
+    `tl/<language>/x.png`; both forms present, Ren'Py's first wins.
 7. Pictures on choice rows (the screen-choice request, the player's
    part). A route may give `picture`, a picture path drawn on its row of
    the choice screen beside its label; the language file's `files`
@@ -5830,7 +5840,7 @@ The orchestrator's choices, within those decisions:
     v1.16.0, `main` fast-forwarded, the wheel attached to the GitHub
     release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
--> 13 -> 14 -> 15 -> 16 -> 17, serial. Item 8 needs item 7; item 9 needs
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10 -> 11
+-> 12 -> 13 -> 14 -> 15 -> 16 -> 17, serial. Item 8 needs item 7; item 9 needs
 item 8; item 13 needs item 12; item 15 comes after the converter items
 so it matches their output.

@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 from helpers import (audio_scripts, content_ref, declared_media,
-                     is_content_addressed, open_image)
+                     is_content_addressed, language_pictures, open_image)
 from kinetic_extract import assets, media_tools
 from kinetic_extract.cli import main as cli_main
 
@@ -173,6 +173,14 @@ def test_every_declared_path_is_the_sha256_of_its_bytes(tmp_path: Path) -> None:
                if p.is_file() and p.name not in FOLDER_FILES]
     assert languages <= set(on_disk)
     on_disk = [ref for ref in on_disk if ref not in languages]
+    # A language's own pictures (Phase 61 item 6) sit under its
+    # lang/<tag>/media/, content-addressed the same way.
+    own = language_pictures(out)
+    assert own and all(ref.startswith("lang/de/media/") for ref in own)
+    for ref in own:
+        ext = ref.rsplit(".", 1)[-1]
+        assert ref == "lang/de/" + content_ref((out / ref).read_bytes(), ext)
+    on_disk = [ref for ref in on_disk if ref not in own]
     assert all(len(ref.split("/")) == 3 and ref.startswith("media/")
                for ref in on_disk), on_disk
     assert set(on_disk) == set(declared) | audio_scripts(manifest)

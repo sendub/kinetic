@@ -453,6 +453,11 @@ class ItemRecord:
     # video's, and the asset pass ships the video's `lastFrame` as its
     # `file` (kinetic_extract.assets._ship_held_still).
     last_frame_of: "ItemRecord | None" = None
+    # A per-language picture (docs/plan.md Phase 61 item 6): the tag of
+    # the language whose ``lang/<tag>/media/`` the asset pass ships this
+    # image record's picture into, in place of the folder's media/; None
+    # for every other record.
+    language: str | None = None
 
 
 def set_video_duration(record: ItemRecord,

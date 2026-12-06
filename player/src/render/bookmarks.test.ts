@@ -102,6 +102,29 @@ describe("entryThumbSrc (data URL, else the manifest still)", () => {
     );
   });
 
+  it("a still is the shown language's picture; a capture stays as captured (Phase 61 item 6)", () => {
+    const de = (path: string): string =>
+      path === "b-002.f000.jpg" || path === "c-003.poster.jpg"
+        ? `lang/de/media/${path}`
+        : path;
+    const at = (id: string) => items.findIndex((it) => it.id === id);
+    const visual = (index: number) => visualIndexFor(items, index);
+    const thumb = (id: string, dataUrl: string | null = null) =>
+      entryThumbSrc(
+        bookmark({ itemId: id, thumbDataUrl: dataUrl }),
+        items,
+        at(id),
+        visual,
+        de,
+      );
+    expect(thumb("a-001")).toBe("a-001.jpg");
+    expect(thumb("b-002")).toBe("lang/de/media/b-002.f000.jpg");
+    expect(thumb("line-004")).toBe("lang/de/media/c-003.poster.jpg");
+    expect(thumb("c-003", "data:image/jpeg;base64,AA")).toBe(
+      "data:image/jpeg;base64,AA",
+    );
+  });
+
   it("a text item after a held animation shows its last frame (Phase 60 item 7)", () => {
     const held: readonly Item[] = [
       {
@@ -315,9 +338,11 @@ describe("cardPictures (a card's picture: capture, else the still shrunk)", () =
   ) {
     const shrunk: string[] = [];
     const reads: string[] = [];
+    const shown = { pictures: (path: string) => path };
     const picture = cardPictures({
       doc,
       items,
+      pictures: () => shown.pictures,
       itemIndex: (r) => items.findIndex((item) => item.id === r.itemId),
       visualIndex: (index) => visualIndexFor(items, index),
       readCapture: (r) => {
@@ -334,8 +359,21 @@ describe("cardPictures (a card's picture: capture, else the still shrunk)", () =
     });
     const of = (r: BookmarkSummary) =>
       picture(r) as unknown as Promise<FakeElement | null>;
-    return { of, shrunk, reads };
+    return { of, shrunk, reads, shown };
   }
+
+  it("a still follows the language shown when the card is made (Phase 61 item 6)", async () => {
+    const { of, shrunk, shown } = setup();
+    expect(
+      (await of(row("bk-1", "a-001")))?.getAttribute("data-still-src"),
+    ).toBe("a-001.jpg");
+    shown.pictures = (path) =>
+      path === "a-001.jpg" ? "lang/de/media/a.jpg" : path;
+    expect(
+      (await of(row("bk-1", "a-001")))?.getAttribute("data-still-src"),
+    ).toBe("lang/de/media/a.jpg");
+    expect(shrunk).toEqual(["a-001.jpg", "lang/de/media/a.jpg"]);
+  });
 
   it("shows a capture, decoded before it goes in, read only when the summary has one", async () => {
     const { of, reads, shrunk } = setup((r) =>

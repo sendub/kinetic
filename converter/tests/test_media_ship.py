@@ -302,6 +302,44 @@ def test_identical_output_from_two_sources_is_one_entry(
         "game/pics/copy.png"]
 
 
+# --- per-language pictures (Phase 61 item 6) --------------------------------
+
+def test_a_language_picture_ships_under_its_language(
+        project: Path, tmp_path: Path) -> None:
+    game = project / "game"
+    (game / "tl" / "german" / "pics").mkdir(parents=True)
+    (game / "tl" / "german" / "pics" / "a.png").write_bytes(
+        tiny_png_bytes((200, 40, 40)))
+    replaced = {"source": {"path": "game/tl/german/pics/a.png"},
+                "kind": "image", "language": "de"}
+    # The base's own picture shipped again for French (a language that
+    # keeps it): placed under lang/fr/media/ from the one encode.
+    kept = {**LOOSE, "id": "fr-pic", "language": "fr"}
+    out = tmp_path / "out"
+    assert ship(project, out, [LOOSE, replaced, kept]) == 0
+    base, de, fr = (e["result"]["file"] for e in ledger_of(out)["requests"])
+    assert base.startswith("media/")
+    assert de.startswith("lang/de/media/")
+    assert fr == f"lang/fr/{base}"
+    assert (out / fr).read_bytes() == (out / base).read_bytes()
+    media = ledger_of(out)["media"]
+    assert media[de]["source"]["path"] == "game/tl/german/pics/a.png"
+    assert media[fr]["source"]["path"] == "game/pics/a.png"
+    assert set(media) == {base, de, fr}
+    # rebuild reproduces each language's pictures from their sources
+    assert media_main(["rebuild", str(project), str(out)]) == 0
+    redo = tmp_path / "redo"
+    assert media_main(["rebuild", str(project), str(out), "--out",
+                       str(redo)]) == 0
+    assert (redo / de).read_bytes() == (out / de).read_bytes()
+    assert (redo / fr).read_bytes() == (out / fr).read_bytes()
+    # an extra file in a language's media folder is reported as in media/
+    stray = out / "lang" / "de" / "media" / "zz" / "stray.png"
+    stray.parent.mkdir(parents=True)
+    stray.write_bytes(b"x")
+    assert media_main(["rebuild", str(project), str(out)]) == 1
+
+
 # --- bad lists ---------------------------------------------------------------
 
 @pytest.mark.parametrize(("requests", "message"), [
@@ -341,6 +379,12 @@ def test_identical_output_from_two_sources_is_one_entry(
      "id must be a non-empty string"),
     ([{"source": {"path": "a.png"}, "kind": "image", "poster": "x"}],
      "unknown key 'poster'"),
+    ([{"source": {"path": "a.mp4"}, "kind": "video", "language": "de"}],
+     "language is for images only"),
+    ([{"source": {"path": "a.png"}, "kind": "image", "language": "DE"}],
+     "language must be a language tag in canonical casing"),
+    ([{"source": {"path": "a.png"}, "kind": "image", "language": 3}],
+     "language must be a language tag in canonical casing"),
     ([{"source": {"path": "a.png"}, "kind": "image", "id": "k"},
       {"source": {"path": "b.png"}, "kind": "image", "id": "k"}],
      "request 2: id 'k' already used by request 1"),

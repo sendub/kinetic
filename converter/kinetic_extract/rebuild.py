@@ -27,7 +27,9 @@ colour, the black a line before any picture shows over or a shown solid
 colour) names no game file: its one recorded step makes the output from nothing
 (``assets.run_generated``), which must match as any other.
 
-The folder's own ``media/`` is checked too: a file the ledgers do not
+The folder's own ``media/``, and each language's ``lang/<tag>/media/``
+(per-language pictures, docs/plan.md Phase 61 item 6, whose entries are
+keyed by that path), is checked too: a file the ledgers do not
 list (a script counts as listed by its entry), an entry whose file is
 absent, or a file whose bytes differ from its entry are failures. With
 ``--out``, a matching output is written there unless its
@@ -52,7 +54,7 @@ from . import assets, audio_format
 from .assets import hook_func
 from .media_tools import ledger_tools
 from .decoders import Decoder, describe
-from .media import MEDIA_DIR, existing_problem, sha256_file, write_whole
+from .media import existing_problem, media_dirs, sha256_file, write_whole
 from .rpa import RpaError, extract_cached, open_archive
 from .workers import Workers
 
@@ -335,7 +337,7 @@ def rebuild(folder: Path, game_roots: list[Path], decoders: list[Decoder],
     entries: dict[str, dict[str, Any]] = {}
     # --out into the folder itself: the folder check below already names
     # a wrong file there, once.
-    checked = out_dir is not None and (folder / MEDIA_DIR).is_dir() \
+    checked = out_dir is not None and bool(media_dirs(folder)) \
         and out_dir.resolve() == folder.resolve()
     todo: list[tuple[str, dict[str, Any], _Sources]] = []
     for name, ledger in ledgers:
@@ -365,7 +367,7 @@ def rebuild(folder: Path, game_roots: list[Path], decoders: list[Decoder],
                 report.failures += part.failures
                 if progress is not None:
                     progress(done)
-    if out_dir is None or (folder / MEDIA_DIR).is_dir():
+    if out_dir is None or media_dirs(folder):
         _check_folder(folder, entries, report)
     return report
 
@@ -468,13 +470,13 @@ def _rebuild_script(ref: str, entry: dict[str, Any], out: Path,
 
 def _check_folder(folder: Path, entries: dict[str, dict[str, Any]],
                   report: Report) -> None:
-    """The folder's media/ against the ledgers: unlisted files, absent
+    """The folder's media/, and each language's lang/<tag>/media/ (its
+    per-language pictures), against the ledgers: unlisted files, absent
     files, and files whose bytes differ from their entry (an audio
     entry's script: from its ``script``)."""
-    media = folder / MEDIA_DIR
     present = {p.relative_to(folder).as_posix(): p
-               for p in media.rglob("*") if p.is_file()} \
-        if media.is_dir() else {}
+               for media in media_dirs(folder)
+               for p in media.rglob("*") if p.is_file()}
     expected = {ref: entry.get("sha256") for ref, entry in entries.items()}
     for ref, entry in entries.items():
         script = entry.get("script") if isinstance(entry, dict) else None

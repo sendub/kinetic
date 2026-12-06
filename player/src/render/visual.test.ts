@@ -592,7 +592,7 @@ function animationHarness(items: Item[]) {
   };
   const shown = (): string =>
     (layer.currentVisual() as unknown as FakeImage | null)?.src ?? "";
-  return { go, shown };
+  return { go, shown, layer };
 }
 
 describe("an animation that holds its last frame (Phase 60 item 7)", () => {
@@ -2893,5 +2893,115 @@ describe("a video held at its file's end stays held when a menu closes (Phase 50
     expect(v.paused).toBe(false);
     expect(v.currentTime).toBe(2);
     expect(ends).toEqual([0]);
+  });
+});
+
+describe("per-language pictures (Phase 61 item 6)", () => {
+  // The German table: an image's file, one animation frame, a poster and
+  // a last frame replaced; everything else drawn as the manifest names it.
+  const de = (path: string): string =>
+    ({
+      "p.jpg": "lang/de/media/p.jpg",
+      "a.f001.jpg": "lang/de/media/a1.jpg",
+      "v.poster.jpg": "lang/de/media/vp.jpg",
+      "v.last.jpg": "lang/de/media/vl.jpg",
+    })[path] ?? path;
+  const frames = ["a.f000.jpg", "a.f001.jpg", "a.f002.jpg"];
+  const anim = item({
+    id: "a-001",
+    type: "animation",
+    frames,
+    fps: 10,
+    loopCount: 1,
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "performance"],
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("the preloader warms each upcoming picture as the language draws it", () => {
+    const items: Item[] = [
+      text,
+      item({ file: "p.jpg" }),
+      anim,
+      vid({
+        file: "v.mp4",
+        poster: "v.poster.jpg",
+        lastFrame: "v.last.jpg",
+        holdLastFrame: true,
+      }),
+    ];
+    expect(upcomingVisualFiles(items, 0, 3, de)).toEqual([
+      "lang/de/media/p.jpg",
+      "a.f000.jpg",
+      "lang/de/media/a1.jpg",
+      "a.f002.jpg",
+      "lang/de/media/vp.jpg",
+      "lang/de/media/vl.jpg",
+    ]);
+    // Without a resolver, the manifest's paths, as before.
+    expect(upcomingVisualFiles(items, 0, 1)).toEqual(["p.jpg"]);
+  });
+
+  it("an image and a running animation's frames switch in place, its timing kept", () => {
+    const { go, shown, layer } = animationHarness([
+      item({ id: "p-001", file: "p.jpg" }),
+      text,
+      anim,
+    ]);
+    go(0);
+    expect(shown()).toBe("p.jpg");
+    layer.setPictures(de);
+    go(0); // the shell draws again on a switch
+    expect(shown()).toBe("lang/de/media/p.jpg");
+    layer.setPictures((path) => path);
+    go(2);
+    expect(shown()).toBe(frames[0]);
+    vi.advanceTimersByTime(100);
+    expect(shown()).toBe(frames[1]);
+    layer.setPictures(de); // mid-run: the frame on screen redrawn
+    expect(shown()).toBe("lang/de/media/a1.jpg");
+    go(2);
+    expect(shown()).toBe("lang/de/media/a1.jpg"); // the same run, not restarted
+    vi.advanceTimersByTime(100);
+    expect(shown()).toBe(frames[2]);
+  });
+
+  it("a still frame, a video's poster and its held last frame draw the language's", () => {
+    const { go, shown, layer } = animationHarness([
+      anim,
+      item({ id: "t-1", type: "text", text: "A line." }),
+    ]);
+    layer.setPictures(de);
+    go(1);
+    go(0, "nav"); // a still: frame 0, not replaced
+    expect(shown()).toBe(frames[0]);
+    const held = vid({
+      id: "v-held",
+      file: "v.mp4",
+      poster: "v.poster.jpg",
+      lastFrame: "v.last.jpg",
+      holdLastFrame: true,
+    });
+    const life = lifecycleHarness([
+      held,
+      item({ id: "t-2", type: "text", text: "A line." }),
+      item({ id: "t-3", type: "text", text: "Another line." }),
+    ]);
+    life.show(0);
+    const v = life.videos[0];
+    expect(v.poster).toBe("v.poster.jpg");
+    life.layer.setPictures(de); // the playing video's poster repainted
+    expect(v.poster).toBe("lang/de/media/vp.jpg");
+    expect(v.paused).toBe(false);
+    life.show(1, "nav"); // its line, below the seen edge: the held frame
+    expect((life.layer.currentVisual() as { src?: string } | null)?.src).toBe(
+      "lang/de/media/vl.jpg",
+    );
   });
 });

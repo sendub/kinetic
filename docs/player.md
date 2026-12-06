@@ -467,7 +467,11 @@ A game can come in several languages in one folder. It opens in your
 system language when it has it, and the Esc screen's title bar then has
 a Language control (a globe and the language's name) that switches at
 any moment, keeping your place, picks and bookmarks. A line not yet
-translated shows in the original.
+translated shows in the original. A language may also have its own
+pictures (a sign or a letter with its words): switching redraws the
+picture on screen, and the branch map's cards and bookmark rows show
+the language's pictures too, except a bookmark's captured thumbnail,
+which keeps the screen it captured.
 
 The player's own words (the Esc screen and its notes, pills,
 confirmation boxes, choice hints, the end card, the branch map and the

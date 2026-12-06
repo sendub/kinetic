@@ -1064,8 +1064,12 @@ export function summary(now) {
  * voice, video sound, an animation's frame sounds) as the script the
  * player reads, `<file>.js` (kind
  * "audio"). Ids the manifest lacks and undeclared tracks are skipped.
+ * `pictures`, a language file's `files` table (docs/content-format.md,
+ * "Per-language pictures"), names the picture the game shows in that
+ * language in place of each picture it replaces (a video's own file and
+ * the audio stay the manifest's).
  */
-export function referencedFiles(manifest, ids) {
+export function referencedFiles(manifest, ids, pictures = {}) {
   const items = Array.isArray(manifest?.items) ? manifest.items : [];
   const byId = new Map(items.map((it) => [it?.id, it]));
   const tracks = manifest?.audio?.tracks ?? {};
@@ -1076,14 +1080,21 @@ export function referencedFiles(manifest, ids) {
     listed.add(path);
     out.push({ path, kind });
   };
+  const table =
+    pictures !== null && typeof pictures === "object" ? pictures : {};
+  const picture = (path) => {
+    const shown = Object.hasOwn(table, path) ? table[path] : null;
+    return typeof shown === "string" ? shown : path;
+  };
   for (const id of ids) {
     const it = byId.get(id);
     if (it === undefined) continue;
-    add(it.file, it.type === "video" ? "video" : "picture");
-    add(it.poster, "picture");
-    add(it.lastFrame, "picture");
+    if (it.type === "video") add(it.file, "video");
+    else add(picture(it.file), "picture");
+    add(picture(it.poster), "picture");
+    add(picture(it.lastFrame), "picture");
     for (const frame of Array.isArray(it.frames) ? it.frames : []) {
-      add(frame, "picture");
+      add(picture(frame), "picture");
     }
     const audio = it.audio ?? {};
     const named = [
@@ -1710,7 +1721,13 @@ function gameHandle(
       if (items.length > 0) {
         added = await page.evaluate(
           (list) => window.__kineticMedia.add(list),
-          referencedFiles(manifest, items),
+          referencedFiles(
+            manifest,
+            items,
+            fields.language === null
+              ? {}
+              : (readLanguageFile(fields.folder, fields.language)?.files ?? {}),
+          ),
         );
       }
       const checked = status.open + added.added;

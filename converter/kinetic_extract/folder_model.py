@@ -83,6 +83,45 @@ def item_media_paths(items: list[Any]) -> Iterator[tuple[str, Any]]:
                 yield f"{base}.{field}", item[field]
 
 
+def picture_locations(manifest: Any) -> Iterator[tuple[str, Any]]:
+    """(location, value) for every picture path the manifest uses, the
+    paths a language file's `files` may replace (docs/content-format.md,
+    "Per-language pictures"): an image item's `file`, each animation
+    frame, a video's `poster` and `lastFrame`. A video's own `file` and
+    the audio files are not pictures."""
+    items = manifest.get("items") if isinstance(manifest, dict) else None
+    for i, item in enumerate(items if isinstance(items, list) else []):
+        if not isinstance(item, dict):
+            continue
+        base = f"items[{i}]"
+        kind = item.get("type")
+        if kind == "image" and "file" in item:
+            yield f"{base}.file", item["file"]
+        elif kind == "animation" and isinstance(item.get("frames"), list):
+            for f, frame in enumerate(item["frames"]):
+                yield f"{base}.frames[{f}]", frame
+        elif kind == "video":
+            for field in ("poster", "lastFrame"):
+                if field in item:
+                    yield f"{base}.{field}", item[field]
+
+
+def picture_paths(manifest: Any) -> set[str]:
+    """The picture paths the manifest uses (`picture_locations`)."""
+    return {value for _loc, value in picture_locations(manifest)
+            if isinstance(value, str)}
+
+
+def language_pictures(data: Any) -> dict[str, str]:
+    """A language file's `files` table, its string pairs only ({} when
+    absent or malformed: the schema reports that)."""
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, dict):
+        return {}
+    return {key: value for key, value in files.items()
+            if isinstance(key, str) and isinstance(value, str)}
+
+
 class SharedSpan(NamedTuple):
     """A decision's `shared` span resolved to item indices
     (docs/content-format.md, "Branches"): `index` is its entry's place in

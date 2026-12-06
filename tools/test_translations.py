@@ -498,6 +498,13 @@ def test_name_voice_settings_and_schema_are_kept(
     german = lang_of(game, "de")
     german["keepOriginalVoice"] = True
     german["name"] = "Deutsch (Test)"
+    # A language's own picture (Phase 61 item 6) is kept too.
+    picture = next(i["file"] for i in manifest_of(game)["items"]
+                   if i["type"] == "image")
+    own = game / "lang" / "de" / "media" / "sign.png"
+    own.parent.mkdir(parents=True)
+    shutil.copyfile(game / picture, own)
+    german["files"] = {picture: "lang/de/media/sign.png"}
     language_file.write_language_file(game, german)
     catalog = export(game, "de", tmp_path)
     by_context(catalog)[f"item:{MISSING_ID}"].msgstr = "Kurze Zeile zwei."
@@ -505,9 +512,10 @@ def test_name_voice_settings_and_schema_are_kept(
     after = lang_of(game, "de")
     assert after["keepOriginalVoice"] is True
     assert after["name"] == "Deutsch (Test)"
+    assert after["files"] == {picture: "lang/de/media/sign.png"}
     assert list(after) == ["language", "name", "title", "version",
                            "speakers", "items", "decisions",
-                           "keepOriginalVoice"]
+                           "keepOriginalVoice", "files"]  # the old order
 
 
 def test_a_manifest_naming_its_schema_copy_gets_the_language_copy(
