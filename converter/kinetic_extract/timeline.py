@@ -678,8 +678,21 @@ def finish_candidates(candidates: list[dict[str, Any]]) -> None:
         # decision that continues (docs/content-format.md, rule 30).
         own = {span["key"]: span for span in cand.get("shared", [])}
         then = cand.get("then") or [None] * len(cand["results"])
+
+        def stays(key: str | None) -> bool:
+            """The span ``key`` and each span its `then` goes on to (a
+            cross-linked menus' scene, Phase 61 item 13) are this
+            decision's own, each continuing."""
+            for _hop in range(len(own) + 1):
+                if key is None:
+                    return True
+                if key not in own or own[key]["result"] != "continue":
+                    return False
+                key = own[key].get("then")
+            return False
+
         eligible = [k for k in joining if then[k] is None or (
-            then[k] in own and own[then[k]]["result"] == "continue")]
+            then[k] in own and stays(then[k]))]
         if cand["continue_idx"] is None or not eligible:
             cand["continue_idx"] = None
             for k in joining:
@@ -862,6 +875,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     span_marks: dict[str, dict[str, Any]] = {}
     # Each shared span's key -> the decisions whose choices meet at it.
     span_joins: dict[str, list[dict[str, Any]]] = {}
+    # Each shared span's key -> what every route and span going on to it
+    # (its `then`) left on screen, for a span of cross-linked menus
+    # (docs/plan.md Phase 61 item 13; span_lead_screens).
+    then_screens: dict[str, list[tuple[list[_Pending | None], Any]]] = {}
     # The index of each laid-out shared span's last item, which no
     # decision may hang off (item 9o2), and of each decision's last item
     # (its last route's or span's), which no later decision may hang off
@@ -1472,10 +1489,21 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     def screen_ended(ms: dict[str, Any]) -> None:
         """Record what the route or shared span ending at this boundary
         of menu region ``ms`` leaves on screen (route_end_screen)."""
+        outcome = ms.get("outcome") or {}
         if ms.get("spans"):
-            ms["span_screens"][ms["spans"][-1][0]] = route_end_screen()
+            key = ms["spans"][-1][0]
+            ms["span_screens"][key] = screen = route_end_screen()
+            onward = next((span.get("then") for span in
+                           outcome.get("shared") or ()
+                           if span["key"] == key), None)
         elif ms["starts"]:
-            ms["route_screens"][len(ms["starts"]) - 1] = route_end_screen()
+            k = len(ms["starts"]) - 1
+            ms["route_screens"][k] = screen = route_end_screen()
+            onward = (outcome.get("then") or {}).get(k)
+        else:
+            return
+        if onward is not None:
+            then_screens.setdefault(onward, []).append(screen)
 
     def join_screen(ms: dict[str, Any],
                     outcome: dict[str, Any] | None) -> None:
@@ -1529,9 +1557,16 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         none (item 9r2). None when they left one picture, or fewer than
         two are known: the span's first line repeats the picture where
         the walk first read it."""
-        then = (ms.get("outcome") or {}).get("then") or {}
+        outcome = ms.get("outcome") or {}
+        then = outcome.get("then") or {}
         ends = [ms["route_screens"][k] for k, name in then.items()
                 if name == key and k in ms["route_screens"]]
+        if any(span["key"] == key and span.get("cross")
+               for span in outcome.get("shared") or ()):
+            # A scene of cross-linked menus: every route and span going
+            # on to it, the menus' nested in other spans included (laid
+            # out before it; Phase 61 item 13).
+            ends = then_screens.get(key, [])
         if len(ends) < 2:
             return None
         shown: dict[Any, _Pending] = {}
@@ -2313,6 +2348,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         elif reason is None and len(menu_stack) > 1 \
                 and ms["after"] < menu_stack[-2]["starts"][-1]:
             reason = "no item of its enclosing route precedes the menu"
+        elif reason is None and len(menu_stack) > 1 \
+                and menu_stack[-2].get("spans") \
+                and ms["after"] < menu_stack[-2]["spans"][-1][1]:
+            # A menu a span holds (docs/plan.md Phase 61 item 13): its
+            # `after` item inside that span.
+            reason = "no item of its enclosing span precedes the menu"
         elif reason is None and len(starts) != len(record.choices):
             reason = "choice count does not match the walked blocks"
         elif reason is None:
@@ -2404,6 +2445,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         through = [cand]
         for k, (_label, _start, end) in zip(kept, cand["route_spans"]):
             span = span_of.get(then_of.get(k))
+            hops = 0
+            while span is not None and span.get("then") in span_of \
+                    and hops < len(span_of):
+                # A scene going on into the next (Phase 61 item 13).
+                span, hops = span_of[span["then"]], hops + 1
             if span is not None:
                 end = span["end"] if span["result"] == "continue" else -1
             if results[k] == "continue" and end >= 0:

@@ -387,7 +387,8 @@ game whose story order differs from its file order read out of order.
   whose route the player takes by the pick there with no choice shown,
   `Your earlier choice decides what follows.` instead; item 9o3): a
   shared span's last item (Phase 60 item
-  9o2: a span holds no decision), or the end of its last route (item
+  9o2: the decision follows the span, not inside it), or the end of
+  its last route (item
   9o2b: hanging inside that route, the decision would be offered from
   that route only, and a reading from the opening would stop there,
   showing nothing after it). When the earlier decision still waits on
@@ -629,12 +630,74 @@ game whose story order differs from its file order read out of order.
   own inside that run stays a rejoin, so that nested decision keeps its
   span rather than becoming lines of the outer one (item 9o4b). A label
   stays a rejoin when its run holds a menu of its own that is a
-  decision (a span holds no decision), ends in more than one way, or
-  goes on to content read elsewhere, when a route reaches it on some
-  paths only, when a call cuts a route reaching it off the menu
-  (above), or when it is content read before the menu opened (a scene
-  an earlier decision's route read, or a jump back whose way to the
-  menu is no lead-in, below), which no span of this menu can hold.
+  decision, ends in more than one way, or goes on to content read
+  elsewhere, when a route reaches it on some paths only, when a call
+  cuts a route reaching it off the menu (above), or when it is content
+  read before the menu opened (a scene an earlier decision's route
+  read, or a jump back whose way to the menu is no lead-in, below),
+  which no span of this menu can hold, unless the region is laid out
+  as cross-linked menus (next).
+
+  **Cross-linked menus** (Phase 61 item 13): where the shared tails
+  above leave a menu linear for a rejoin, the converter tries the
+  menu's whole region (the outermost menu and every menu inside it) as
+  a cluster of scenes. Each choice's lines are cut at every label a
+  path elsewhere in the region rejoins: what comes before the first
+  such label is the route, and the run from each label to the next one
+  (or to where the choice's lines end) is a scene, laid out once. A
+  route, or a scene, that goes on into another scene (falling or
+  jumping into it) names it in `then`; a scene's own `then` is the
+  span `then` of docs/content-format.md (since 1.16.0), and its own
+  `result` is where the chain of scenes ends for its decision, what a
+  player older than 1.16.0, which ignores a span's `then`, acts on.
+  Every menu in the region becomes a decision, the menus a scene holds
+  inside that scene: a scene holding one is a `sharedHolding` span,
+  which a player older than 1.16.0 never enters (a route going on to
+  it acts on its own `result`), the others `shared` spans. A scene is
+  a span of the nearest decision enclosing every route and scene going
+  on to it, worked out in the layout, not in the walk's order: a scene
+  laid out as a span takes the menus it holds with it, so a route of
+  one of those going on to another scene makes that scene a span of
+  the decision the first scene's span belongs to. So a cluster of menus
+  each offering to go on, turn or stop, whose choices jump
+  between scenes and end in a few short endings that jump to one
+  join, is a decision whose spans are those scenes and endings, each
+  laid out once; and a second menu's choice going to the first menu's
+  scene (leave, or stay and then leave) names that scene, a span of
+  the first decision, which goes on into the scene after it by its own
+  `then`. Spans of one decision are laid out in an order putting a
+  span after every span holding a way into it, so the player's picture
+  for its first line is known from each route and span leading in. A
+  scene with nothing to show (a label that only sets values and jumps
+  on) is no span: a path rejoining it goes on where it does. The
+  cluster is laid out only where it holds: no call cutting a route off
+  its menu, every path ending at a join, back at its own menu, at the
+  story's end or at a label first read in the region at the top level
+  of a choice's lines (not in an `if` block), the scenes forming a
+  directed acyclic graph (a scene leading back into itself, as a loop
+  does, cannot be a span), every menu a decision by the rules here,
+  each with every path ending at its own join, way back or the story's
+  end (none in another route), a menu a scene holds after an item of
+  that scene, a scene with nothing to show playing no sound, no sound
+  read after a route's or scene's last item as it goes on into a scene
+  (it would play on that scene's first line, which other ways in
+  share), a scene going on into a scene of its own decision only (a
+  continuing route's chain of spans stays in its decision, rule 30 of
+  docs/content-format.md), no menu whose route goes on into a scene of
+  another decision having, in that scene or the scenes it leads on to,
+  a menu whose route goes on into a scene not its own (the end of that
+  last scene would act at its decision, and Play all routes would never
+  come back to offer the first menu's other routes: the player goes
+  back out from the menu a span was entered from by the menus enclosing
+  it, not by the route that led into its scene), and, as for the spans
+  above, the join of every menu with a route or span going on to it
+  showing an item (or going on, before any item, where an enclosing
+  decision's does whose join shows one). Anything else keeps the
+  region as the shared tails above leave it, the menus linear and
+  reported `choice N rejoins content read at ...`. The
+  `branchDetection` note marks a span holding decisions (`laid out
+  once, holding decisions`) and gives a span's `then` (`, then
+  shared-scene-c`).
 
   Linear and reported (`menu unsupported (...): branch skipped, its
   choices' lines kept in a row`, `skipped` in `branchDetection`): a

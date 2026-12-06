@@ -28,12 +28,13 @@ span has a join that shows an item: a menu that was linear, made a pure
 choice, would end the story where its lines read in a row read on (as
 item 9o2m keeps item 9o2j's).
 
-Guards: a label whose run holds a decision, a label read in an earlier
-decision's route (content read before the menu, which no span of this
-menu can hold), and a nested join that passes a sound before the
-`jump` stay linear, reported as before; a nested route into an
-enclosing span holding a linear menu leaves nothing never shown (item
-9i2).
+Guards: a label read in an earlier decision's route (content read
+before the menu, which no span of this menu can hold) and a nested join
+that passes a sound before the `jump` stay linear, reported as before;
+a nested route into an enclosing span holding a linear menu leaves
+nothing never shown (item 9i2). A label whose run holds a decision, a
+guard here too, is a span holding that decision since Phase 61 item 13
+(test_cross_linked_menus.py).
 
 Item 9o4b adds: a label reached from menus in labels two routes call,
 whose `return` goes back into each route with nothing more before the
@@ -41,8 +42,10 @@ join (guard: a route reading on after its call stays a rejoin); a menu
 the parser keeps linear keeps its caption, and `"Name" "text"` is a
 say menuitem; a route looping back into content it read is a loop
 inside it, not a rejoin (guards: a route that only loops, a join that
-shows nothing, a nested decision linked past more of the route, a span
-that would swallow a decision with its own span).
+shows nothing, a nested decision linked past more of the route); a
+span holding a decision with its own span, refused here as one that
+would swallow that decision, is a `sharedHolding` span since Phase 61
+item 13.
 
 Item 9o4c adds: a path in a label a route calls that jumps to content
 read before the menu or in another route rejoins it for that route
@@ -213,20 +216,39 @@ def test_a_new_span_where_the_join_shows_nothing_stays_linear(
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_span_would_hold_a_decision_stays_linear(tmp_path: Path) -> None:
-    """Guard: a menu in the run that is a decision (its choices read
-    lines of their own) keeps the label a rejoin, as before."""
+def test_a_span_holding_a_decision_of_its_own(tmp_path: Path) -> None:
+    """A menu in the run that is a decision (its choices read lines of
+    their own) kept the label a rejoin; since Phase 61 item 13 the label
+    is a `sharedHolding` span holding that decision, which goes on where
+    the outer decision does."""
     out, manifest, ledger = extract(tmp_path, held(
         '    menu:\n'
         '        "Stay":\n            "You stay down."\n'
         '            jump after\n'
         '        "Get up":\n            "You get up."\n'
         '            jump after\n'))
+    assert texts(manifest) == ["Lead.", "You swing.", "You run.",
+                               "You talk.", "You lose.", "You stay down.",
+                               "You get up.", "After."]
+    assert shape(manifest) == [
+        {"after": "You lose.",
+         "routes": [("Stay", "You stay down.", "You stay down.",
+                     "continue"),
+                    ("Get up", "You get up.", "You get up.", "continue")],
+         "continuing": "Get up", "continueAt": "After."},
+        {"after": "Lead.",
+         "routes": [("Fight", "You swing.", "You swing.", "continue"),
+                    ("Run", "You run.", "You run.", "continue"),
+                    ("Talk", "You talk.", "You talk.", "continue")],
+         "continuing": "Talk", "continueAt": "After."}]
     assert spans(manifest) == {}
-    assert all(b["after"] != manifest["items"][0]["id"]
-               for b in manifest.get("branches", []))
-    assert any("choice 2 (Run) rejoins content read at" in r
-               for r in menu_reports(ledger))
+    outer = manifest["branches"][1]
+    text_of = {i["id"]: i.get("text") for i in manifest["items"]}
+    assert [(s["id"], text_of[s["start"]], text_of[s["end"]], s["result"])
+            for s in outer["sharedHolding"]] == [
+        ("shared-lose", "You lose.", "You get up.", "continue")]
+    assert thens(manifest) == {"Fight": "shared-lose", "Run": "shared-lose"}
+    assert menu_reports(ledger) == []
     check_folder(tmp_path, out, manifest)
 
 
@@ -525,14 +547,14 @@ def test_a_looping_route_where_the_join_shows_nothing_stays_linear(
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_span_never_swallows_a_decision_with_a_span_of_its_own(
+def test_a_span_holding_a_decision_with_a_span_of_its_own(
         tmp_path: Path) -> None:
-    """Guard: A jumps to `spank`, in B's block, whose nested menu's x
-    and y go on to `hard` inside it. Its y reaching `hard` is no longer
-    a rejoin for the outer menu (a loop inside route A), so `spank`
-    could be the outer decision's span; but that span would hold the
-    nested menu, a decision with its own span, as lines: the nested
-    decision is kept and `spank` stays a rejoin, as before."""
+    """A jumps to `spank`, in B's block, whose nested menu's x and y go
+    on to `hard` inside it. A span of the outer decision holding the
+    nested menu as lines was refused (`spank` stayed a rejoin, the outer
+    menu linear); since Phase 61 item 13 `spank` is a `sharedHolding`
+    span of the outer decision holding the nested decision, whose x and
+    y go on to `hard`, its own span."""
     out, manifest, ledger = extract(tmp_path, LEAD + (
         '    menu:\n'
         '        "A":\n            "A1."\n            jump spank\n'
@@ -548,11 +570,19 @@ def test_a_span_never_swallows_a_decision_with_a_span_of_its_own(
         '                    "Hard."\n'
         '                "z":\n                    "Z."\n'
         '    "After."\n    return\n'))
-    (decision,) = manifest["branches"]
-    assert [r["label"] for r in decision["routes"]] == ["x", "y", "z"]
-    assert thens(manifest) == {"x": "shared-hard", "y": "shared-hard"}
-    assert any("choice 2 (B) rejoins content read at" in r
-               for r in menu_reports(ledger))
+    assert texts(manifest) == ["Lead.", "A1.", "B1.", "S.", "x", "Y.",
+                               "Z.", "Hard.", "After."]
+    inner, outer = manifest["branches"]
+    assert [r["label"] for r in inner["routes"]] == ["x", "y", "z"]
+    assert thens(manifest) == {"x": "shared-hard", "y": "shared-hard",
+                               "A": "shared-spank", "B": "shared-spank"}
+    assert spans(manifest) == {"S.": [
+        ("shared-hard", "Hard.", "Hard.", "continue")]}
+    text_of = {i["id"]: i.get("text") for i in manifest["items"]}
+    assert [(s["id"], text_of[s["start"]], text_of[s["end"]], s["result"])
+            for s in outer["sharedHolding"]] == [
+        ("shared-spank", "S.", "Hard.", "continue")]
+    assert menu_reports(ledger) == []
     check_folder(tmp_path, out, manifest)
 
 

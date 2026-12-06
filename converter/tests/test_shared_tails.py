@@ -7,9 +7,11 @@ reaching it gets `then` naming the span, and the span's `result` follows
 where the label goes: `"continue"` to the join, `"ending"` at the story's
 end, `"return"` back to the menu's lead-in. A route's own `result` is what
 an older player, which ignores `then`, acts on. A label whose run holds a
-menu of its own (a span holds no decision) stays linear, reported as
-before ("rejoins content read at ..."), and a decision opening straight
-after a span's last item hangs off a line of its own (item 9o2).
+menu of its own was reported and kept linear ("rejoins content read at
+..."); since Phase 61 item 13 it is a `sharedHolding` span holding that
+menu's decision (test_cross_linked_menus.py). A decision opening
+straight after a span's last item hangs off a line of its own (item
+9o2).
 
 Each case is a synthetic project extracted end to end; every folder
 validates `--strict` with nothing printed (no never-shown item), and one
@@ -353,7 +355,12 @@ def test_a_shared_label_returning_to_the_menu(tmp_path: Path) -> None:
     validates_clean(out)
 
 
-def test_a_shared_label_holding_a_menu_stays_linear(tmp_path: Path) -> None:
+def test_a_shared_label_holding_a_menu_holds_its_decision(tmp_path: Path
+                                                         ) -> None:
+    """A label whose run holds a menu of its own stayed linear (a shared
+    tail holds no decision); since Phase 61 item 13 it is a
+    `sharedHolding` span holding that menu's decision, whose join's path
+    goes on, before any item, where the outer decision's does."""
     out, manifest, ledger = extract(tmp_path, LEAD + (
         '    menu:\n'
         '        "Fight":\n            "You swing."\n            jump lose\n'
@@ -366,23 +373,28 @@ def test_a_shared_label_holding_a_menu_stays_linear(tmp_path: Path) -> None:
         '        "Give up":\n            "No."\n'
         '    jump after\n'
         'label after:\n    "After."\n    return\n'))
-    assert texts(manifest) == ["Lead.", "You swing.", "You lose.", "Again.",
-                               "No.", "You run.", "You talk.", "After."]
+    assert texts(manifest) == ["Lead.", "You swing.", "You run.",
+                               "You talk.", "You lose.", "Again.", "No.",
+                               "After."]
     assert spans(manifest) == {}
-    assert thens(manifest) == {}
-    assert all(b["after"] != manifest["items"][0]["id"]
-               for b in manifest.get("branches", []))
-    reasons = menu_reports(ledger)
-    assert any("choice 2 (Run) rejoins content read at game/script.rpy:"
-               in r for r in reasons), reasons
+    inner, outer = manifest["branches"]
+    text_of = {i["id"]: i.get("text") for i in manifest["items"]}
+    assert text_of[inner["after"]] == "You lose."
+    assert text_of[inner["continueAt"]] == "After."
+    assert [(s["id"], text_of[s["start"]], text_of[s["end"]], s["result"])
+            for s in outer["sharedHolding"]] == [
+        ("shared-lose", "You lose.", "No.", "continue")]
+    assert thens(manifest) == {"Fight": "shared-lose", "Run": "shared-lose"}
+    assert menu_reports(ledger) == []
     validates_clean(out)
 
 
 # --- a decision right after a shared tail (Phase 60 item 9o2) --------------
 #
 # A decision opening with no item since a shared tail's last item would
-# hang off it, and a span holds no decision: it gets a line before it, its
-# caption or the converter's words (a chain's always), which it hangs off.
+# hang off it, and the decision follows the span, not inside it: it gets
+# a line before it, its caption or the converter's words (a chain's
+# always), which it hangs off.
 # A decision still waiting on its join's path, past an `if` that shows
 # nothing, takes that line as its `continueAt`, as Ren'Py flows on into
 # the next decision.

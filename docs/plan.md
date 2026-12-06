@@ -5815,6 +5815,22 @@ The orchestrator's choices, within those decisions:
     second menu's choice going to the first menu's scene); a corpus
     recount of the 9o4 group without the real archive lookup, its
     numbers in the evidence note.
+13b. A span's end returns through the route that led in (leads from
+    item 13). When a shared span ends, the player's `spanReturn` and
+    `folder_model.shown_by_play_all` walk outward from the decision
+    that entered it through `decision.parent`, not through the route
+    frame that led into the span, so when a nested decision's route
+    goes into an enclosing decision's span, Play all routes never offers
+    the outer decision's other routes again (two corpus games would
+    lose 360 and 686 items). Return through the entering frame, in the
+    player and the folder model alike; then drop item 13's refusal of
+    a route going into another decision's scene whose chain leads to a
+    scene not its own (62 corpus menus), and relax its refusal of a
+    scene `then` leaving its decision to the case rule 30 forbids, a
+    continuing route's chain (11 menus). Tests: machine tests and a
+    `playall` scenario part for the shape (Chrome and WebKit), the
+    folder model's play-all count, item 13's cluster test in its
+    natural form, a corpus recount of the two refusals.
 14. `renpy.movie_cutscene` becomes a video item (docs/future.md's
     cosmetic gaps). A call with a literal file plays that movie as a
     video item where it stands, shipped as other videos; a computed
@@ -5841,6 +5857,6 @@ The orchestrator's choices, within those decisions:
     release, the Pages demo republished.
 
 Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10 -> 11
--> 12 -> 13 -> 14 -> 15 -> 16 -> 17, serial. Item 8 needs item 7; item 9 needs
+-> 12 -> 13 -> 13b -> 14 -> 15 -> 16 -> 17, serial. Item 8 needs item 7; item 9 needs
 item 8; item 13 needs item 12; item 15 comes after the converter items
 so it matches their output.

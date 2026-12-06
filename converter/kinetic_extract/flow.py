@@ -76,6 +76,16 @@ story events in that order, each statement once:
   at the end of the enclosing choice's block, past statements that show
   nothing (a sound, a bare `with`; item 9o2i), meets where the enclosing
   menu's choices do, those statements laid out after its `menu-close`.
+- Cross-linked menus (docs/plan.md Phase 61 item 13; plan_cluster): where
+  the shared tails leave a menu linear for a rejoin, the region of the
+  outermost menu open is laid out as scenes: each choice's events are
+  cut at every label a path elsewhere in the region rejoins, the head
+  its route and each run from such a label a scene, a span of the
+  nearest decision enclosing (in the layout) every route and scene
+  going on to it, holding the menus inside it as decisions (a
+  `sharedHolding` span), a route or scene going on into another naming
+  it in ``then``. lay_out_spans lays out a scene inside another's run
+  where its decision's `menu-close` falls in that run.
 - A 'which path to follow first' menu (docs/plan.md Phase 61 item 10;
   kinetic_extract.follow_first proves it): before the walk, the `if`
   chain each storyline ends in becomes a `jump` to the join
@@ -127,7 +137,8 @@ NOT_LAID_OUT = ("inside a block the walk does not read (an if chain not "
                 "converted, a loop or another statement's block): its "
                 "lines are not laid out")
 # Markers a shared tail's run may not hold (docs/plan.md Phase 60 item
-# 9i): a span holds no decision.
+# 9i): a shared tail holds no decision (plan_span), only cross-linked
+# menus' scenes do (plan_cluster; Phase 61 item 13).
 _MARKER_KINDS = frozenset({"menu-open", "choice-open", "menu-close",
                            "choice-text", "route-lead", "menu-lead",
                            "path-end",
@@ -137,6 +148,10 @@ _SPAN_RESULT = {"join": "continue", "exit": "ending", "menu": "return"}
 # Keys of shared tails, unique in a run of the converter: a route's
 # `then` and its span meet by key (kinetic_extract.cli gives the ids).
 _SPAN_KEYS = itertools.count(1)
+
+
+class _Cycle(Exception):
+    """A scene leads back into itself (plan_cluster): no span holds it."""
 
 
 @dataclass
@@ -378,25 +393,36 @@ def lay_out_spans(events: list[tuple[FileParse, Event]],
     leaving its ``marks`` (a `shared-mark`, after the route's choice text
     when the run was all that route read), and laid out again before the
     `menu-close` of the decision it belongs to (``at``), behind its
-    `shared-open` marker, after the decision's last route. Runs never
-    overlap and hold no menu marker, so no cut holds another's place."""
+    `shared-open` marker, after the decision's last route, in ``rank``
+    order where given, then in the order the walk read them. A run may
+    hold another's cut or the place another is laid out (a scene in a
+    span holding decisions; Phase 61 item 13): both are laid out as the
+    run is. A run ending where another starts (a scene falling into the
+    next) ends with that one's ``then_mark``, a `shared-mark` of where
+    the screen is as it starts. Runs hold no menu markers but those of
+    whole menus, and never a part of another run."""
     cuts = {move["e0"]: move for move in moves}
     inserts: dict[int, list[dict[str, Any]]] = {}
-    for move in sorted(moves, key=lambda m: m["e0"]):
+    for move in sorted(moves, key=lambda m: (m.get("rank", 0), m["e0"])):
         inserts.setdefault(move["at"], []).append(move)
     out: list[tuple[FileParse, Event]] = []
-    i = 0
-    while i < len(events):
-        for move in inserts.pop(i, ()):
-            out.append(move["open"])
-            out.extend(events[move["e0"]:move["e1"]])
-        move = cuts.get(i)
-        if move is not None:
-            out.extend(move["marks"])
-            i = move["e1"]
-            continue
-        out.append(events[i])
-        i += 1
+
+    def lay(i: int, end: int, own: dict[str, Any] | None) -> None:
+        while i < end:
+            for move in inserts.pop(i, ()):
+                out.append(move["open"])
+                lay(move["e0"], move["e1"], move)
+                if move.get("then_mark") is not None:
+                    out.append(move["then_mark"])
+            move = cuts.get(i)
+            if move is not None and move is not own:
+                out.extend(move["marks"])
+                i = move["e1"]
+                continue
+            out.append(events[i])
+            i += 1
+
+    lay(0, len(events), None)
     events[:] = out
 
 
@@ -950,6 +976,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 return
             pending, at = awaiting[0], n
             lifted = None
+            moved = False
             if kind == "stop" and n in via \
                     and any(c is via[n][2] for c in rets):
                 # A `return` a menu's join follows (item 9o2f), in the
@@ -958,7 +985,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 if n in took_via:
                     lifted = n
                 n, floor, _cont = via[n]
-                returned = True
+                returned = moved = True
             steps = 0
             while kind == "stop" and n < exit_ and steps < _LEAD_IN_MAX:
                 if ops[n].kind == "goto" and n not in stops:
@@ -970,6 +997,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                     # A statement showing nothing that a menu's join
                     # passed on to an enclosing menu's join (item 9o2i).
                     n = skip_to[n]
+                    moved = True
                 else:
                     break
                 steps += 1
@@ -994,9 +1022,16 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                      if outer is None else {"link": (
                                          parsed_of[ops[outer].file],
                                          ops[outer].menu)})))
-            record: dict[str, Any] = {"n": n, "kind": kind, "ctx": ctx,
-                                      "floor": floor, "rets": rets,
-                                      "got": {}}
+            # Where the path ended in the events and whether it stopped at
+            # a fork's join inside its choice (an `if` the walk does not
+            # convert), for plan_cluster; ``moved``: its op is where a
+            # `return` or a statement showing nothing led on to.
+            record: dict[str, Any] = {
+                "n": n, "kind": kind, "ctx": ctx, "floor": floor,
+                "rets": rets, "got": {}, "at": len(events),
+                "moved": moved, "returned": returned,
+                "internal": kind == "stop" and n in stops
+                and (not ctx or n not in ctx[-1][2])}
             ends_log.append(record)
             # A stop inside a call made in a choice ends that choice too
             # (docs/plan.md Phase 60 item 9o4c): Ren'Py reads the content
@@ -1385,8 +1420,10 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 return None
             e1, r1 = run_end
             # The menus the run holds, which may stay in it only if each
-            # stays linear (resolve_region): a span holds no decision,
-            # but a menu read in a row is lines (item 9o4). One with no
+            # stays linear (resolve_region): a shared tail holds no
+            # decision (plan_cluster lays out cross-linked menus' scenes
+            # that do), but a menu read in a row is lines (item 9o4). One
+            # with no
             # rejoin that is a decision at its close stays one.
             held = [f for f in menus_in if e0 <= menus[f]["open_at"] < e1]
             if any(menus[f].get("close_at") is None
@@ -1648,7 +1685,8 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 if plan is not None:
                     plans[x] = plan
             # A tail whose run holds a menu that owns a tail inside it
-            # would make that decision lines (a span holds no decision):
+            # would make that decision lines (a shared tail holds no
+            # decision):
             # the inner tail is kept, the outer one stays a rejoin (item
             # 9o4b).
             swallowing = [x for x, plan in plans.items() if plan["story"]
@@ -1697,6 +1735,12 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 for x in gone:
                     del plans[x]
                     unplanned(x)
+            if any(reasons[f] and " rejoins content read at " in reasons[f]
+                   for f in menus_in) and plan_cluster(menus_in):
+                # Cross-linked menus (docs/plan.md Phase 61 item 13): the
+                # scenes their choices share laid out once, as spans
+                # that may hold the menus inside them as decisions.
+                return
             then_of: dict[tuple[int, int], tuple[str, str]] = {}
             owned: dict[int, list[dict[str, Any]]] = {}
             # A nested decision whose choices meet at a shared tail joins
@@ -1719,6 +1763,514 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             for plan in sorted(plans.values(), key=lambda p: p["e0"]):
                 if plan["story"]:
                     move_span(plan)
+
+        def plan_cluster(menus_in: list[int]) -> bool:
+            """Lay out the region of the outermost menu open, which a
+            choice rejoining content read elsewhere keeps linear, as
+            decisions whose shared scenes are spans laid out once
+            (docs/plan.md Phase 61 item 13); True when it does, else
+            nothing changes. Each choice's body in the walk's events is
+            cut at every label a path elsewhere in the region rejoins:
+            the body's head is its route, and the run from each such
+            label to the next (or to where the body ends) is a scene.
+            A route or scene going on into another scene, by falling or
+            jumping into it, names it in `then`; every menu in the
+            region is a decision, wherever its scene is laid out. A
+            scene is a span of the nearest decision enclosing every
+            route and scene going on to it, in the layout rather than
+            the walk's order (a scene laid out as a span moves the
+            menus it holds with it), laid out after that decision's
+            routes; one holding a menu goes in `sharedHolding`. A scene
+            with nothing to show is passed through to where it goes.
+
+            It holds only for a region the walk read without calls
+            cutting its paths, every path ending at a join, back at its
+            menu, at the story's end or at a label first read in the
+            region at a choice's top level (not in an `if` block), the
+            scenes forming a directed acyclic graph, each menu a
+            decision by menu_reason's rules with every path ending at
+            its own join, way back or the story's end (none ending in
+            another route), a menu held in a scene after an item of
+            that scene, no sound after the last item of a piece going
+            on into a scene, a scene's own `then` staying in its
+            decision, no menu held on the chain of a route going on
+            into another decision's scene going on into a scene not its
+            own (Play all routes would not come back to that route's
+            menu), and, as for item 9o4's spans, every menu with a route
+            or span going on to its join having a join that shows an
+            item (join_shows), so no route reads `continue` as
+            `ending`. Anything else keeps item 9o4's outcome (the menus
+            linear, `rejoins content read at`)."""
+            outer = menus_in[-1]
+            top = menus[outer]
+            lo, hi = top["open_at"], top["close_at"]
+            base = top["rets"]
+
+            def same_rets(rets: tuple[_Cont, ...]) -> bool:
+                return len(rets) == len(base) \
+                    and all(a is b for a, b in zip(rets, base))
+
+            # Each choice's body: (fork, choice) -> [first event, end).
+            key_of = {(id(parsed_of[ops[f].file]), str(ops[f].menu)): f
+                      for f in menus_in}
+            body: dict[tuple[int, int], list[int]] = {}
+            open_menus: list[list[int]] = []
+            for at in range(lo, hi + 1):
+                owner, event = events[at]
+                if event.kind == "menu-open":
+                    f = key_of.get((id(owner), event.name))
+                    if f is None:
+                        return False
+                    open_menus.append([f, -1])
+                elif event.kind == "choice-open" and open_menus:
+                    f, k = open_menus[-1]
+                    if k >= 0:
+                        body[(f, k)][1] = at
+                    open_menus[-1][1] = k + 1
+                    body[(f, k + 1)] = [at + 1, -1]
+                elif event.kind == "menu-close" and open_menus:
+                    f, k = open_menus.pop()
+                    if k >= 0:
+                        body[(f, k)][1] = at
+            if open_menus or any((f, k) not in body or body[(f, k)][1] < 0
+                                 for f in menus_in
+                                 for k in range(len(ops[f].alts))):
+                return False
+
+            def read_here(n: int) -> bool:
+                v = visit_at.get(n)
+                return v is not None and ops[n].kind == "label" \
+                    and lo <= v[0] <= hi and bool(v[4]) \
+                    and v[4][0][0] == outer
+
+            # How each choice's paths end: (event index, target), a
+            # target ("label", op) for a label read in the region, else
+            # (kind, op) as classify takes it.
+            ends: dict[tuple[int, int], list[tuple[int, tuple[str, int]]]] \
+                = {}
+            for r in range(top["r_open"], len(ends_log)):
+                rec = ends_log[r]
+                ctx = rec["ctx"]
+                if not ctx or ctx[0][0] != outer or rec["floor"] \
+                        or rec["moved"] or rec["returned"] \
+                        or not same_rets(rec["rets"]) or "called" in rec:
+                    return False
+                if rec["internal"]:
+                    continue   # an `if` block's end: its join goes on
+                kind, n = rec["kind"], rec["n"]
+                inside = {g for g, _k, _s in ctx}
+                if kind == "exit" and not rec["rets"]:
+                    target = ("exit", -1)
+                elif kind != "stop":
+                    return False
+                elif any(menus[g]["join"] == n for g in inside):
+                    target = ("stop", n)
+                elif read_here(n):
+                    target = ("label", n)
+                elif way_end(n) in inside:
+                    target = ("stop", n)
+                else:
+                    return False
+                ends.setdefault(ctx[-1][:2], []).append((rec["at"], target))
+            # Where each label a path rejoins was first read: at the top
+            # level of a choice's body, its run going on to the body's
+            # end (a choice's text the walk adds there aside).
+            cut_at: dict[int, tuple[int, int, tuple[int, int]]] = {}
+            for got in ends.values():
+                for _at, (what, x) in got:
+                    if what != "label" or x in cut_at:
+                        continue
+                    e0, _r0, left, p0, c0, _w, v_rets = visit_at[x]
+                    if not same_rets(v_rets):
+                        return False
+                    fk = c0[-1][:2]
+                    s, e = body[fk]
+                    q = first_below(p0, left)
+                    run_end = pops[q][0] if q >= 0 else len(events)
+                    if not s <= e0 < run_end <= e or any(
+                            events[i][1].kind != "choice-text"
+                            for i in range(run_end, e)):
+                        return False
+                    cut_at[x] = (e0, run_end, fk)
+            if not cut_at:
+                return False
+
+            cuts: set[int] = set(cut_at)
+            cuts_in: dict[tuple[int, int], list[int]] = {}
+            span_of: dict[tuple[str, Any], tuple[int, int]] = {}
+            following: dict[tuple[str, Any], int | None] = {}
+
+            def piece_at(fk: tuple[int, int], at: int) -> tuple[str, Any]:
+                """The piece of body ``fk`` holding event ``at``: its head
+                (``("r", fk)``) or a scene (``("s", label op)``)."""
+                found: tuple[str, Any] = ("r", fk)
+                for x in cuts_in.get(fk, ()):
+                    if cut_at[x][0] > at:
+                        break
+                    found = ("s", x)
+                return found
+
+            def cut_bodies() -> None:
+                cuts_in.clear()
+                span_of.clear()
+                following.clear()
+                for x in sorted(cuts, key=lambda x: cut_at[x][0]):
+                    cuts_in.setdefault(cut_at[x][2], []).append(x)
+                for fk, (s, e) in body.items():
+                    xs = cuts_in.get(fk, [])
+                    pieces = [("r", fk)] + [("s", x) for x in xs]
+                    starts = [s] + [cut_at[x][0] for x in xs]
+                    stops = starts[1:] + [cut_at[xs[-1]][1] if xs else e]
+                    for i, p in enumerate(pieces):
+                        span_of[p] = (starts[i], stops[i])
+                        following[p] = xs[i] if i < len(xs) else None
+
+            held: dict[tuple[str, Any], list[int]] = {}
+
+            def shows(p: tuple[str, Any]) -> bool:
+                a, b = span_of[p]
+                return bool(held.get(p)) or any(
+                    events[i][1].kind in _STORY_KINDS for i in range(a, b))
+
+            # A scene with nothing to show (a label that only sets
+            # values and jumps on) is no span: it stays where the walk
+            # read it, and a path rejoining it goes on where it does.
+            while True:
+                cut_bodies()
+                held.clear()
+                for g in menus_in[:-1]:
+                    p = piece_at(menus[g]["ctx"][-1][:2], menus[g]["open_at"])
+                    held.setdefault(p, []).append(g)
+                bare = {x for x in cuts if not shows(("s", x))}
+                if any(events[i][1].kind == "audio" for x in bare
+                       for i in range(*span_of[("s", x)])):
+                    return False
+                if not bare:
+                    break
+                cuts -= bare
+            parent: dict[int, tuple[str, Any]] = {}
+            for p, gs in held.items():
+                a, b = span_of[p]
+                for g in gs:
+                    if not (a <= menus[g]["open_at"]
+                            and menus[g]["close_at"] < b):
+                        return False
+                    parent[g] = p
+            last: dict[tuple[str, Any], tuple[str, int]] = {}
+            for fk, got in ends.items():
+                for at, target in got:
+                    p = piece_at(fk, at)
+                    if p in last or following[p] is not None:
+                        return False
+                    last[p] = target
+
+            def onward(target: tuple[str, int], depth: int = 0
+                       ) -> tuple[str, Any] | None:
+                """Where a path reaching ``target`` goes: ("then", label
+                op) into a scene, ("end", target) a join, way back or
+                the story's end, ("link", menus) on in menus whose join
+                the walk did not take; None for none."""
+                what, x = target
+                if what != "label":
+                    return ("end", target)
+                if x in cuts:
+                    return ("then", x)
+                if depth > len(cut_at):
+                    return None
+                # Passed through: where its body's piece goes.
+                fk = cut_at[x][2]
+                return exit_of(piece_at(fk, cut_at[x][0]), depth + 1)
+
+            def exit_of(p: tuple[str, Any], depth: int = 0
+                        ) -> tuple[str, Any] | None:
+                if following[p] is not None:
+                    return ("then", following[p])
+                if p in last:
+                    return onward(last[p], depth)
+                links = [g for g in held.get(p, ())
+                         if not menus[g]["walk_join"]]
+                return ("link", links) if links else None
+
+            exits = {p: exit_of(p) for p in span_of}
+            if any(ex is None for ex in exits.values()):
+                return False
+            # A sound read after a piece's last item, going on into a
+            # scene, would play on that scene's first line, which other
+            # ways in share (as item 9i's spans refuse it).
+            for p, ex in exits.items():
+                if ex[0] != "then":
+                    continue
+                a, b = span_of[p]
+                tail = max([i for i in range(a, b)
+                            if events[i][1].kind in _STORY_KINDS]
+                           + [menus[g]["close_at"] for g in held.get(p, ())]
+                           + [a - 1])
+                if any(events[i][1].kind == "audio"
+                       for i in range(tail + 1, b)):
+                    return False
+            refs: dict[int, list[tuple[str, Any]]] = {x: [] for x in cuts}
+            for p, ex in exits.items():
+                if ex[0] == "then":
+                    refs[ex[1]].append(p)
+            # Each scene's decision: the nearest enclosing every route and
+            # scene going on to it, through the scenes laid out as spans.
+            owner_of: dict[int, int | None] = {}
+            chains: dict[int, list[int]] = {}
+
+            def owner(x: int) -> int:
+                if x in owner_of:
+                    if owner_of[x] is None:
+                        raise _Cycle
+                    return owner_of[x]
+                owner_of[x] = None
+                ways = [chain_of(container(p)) for p in refs[x]]
+                found = next(d for d in ways[0]
+                             if all(d in way for way in ways[1:]))
+                owner_of[x] = found
+                return found
+
+            def container(p: tuple[str, Any]) -> int:
+                return p[1][0] if p[0] == "r" else owner(p[1])
+
+            def chain_of(f: int) -> list[int]:
+                if f not in chains:
+                    chains[f] = [f] if f == outer \
+                        else [f] + chain_of(container(parent[f]))
+                return chains[f]
+
+            try:
+                for x in cuts:
+                    owner(x)
+                for g in menus_in:
+                    chain_of(g)
+            except (_Cycle, RecursionError):
+                return False
+            # A scene's own `then` stays in its decision (a continuing
+            # route's chain of spans may not leave it, rule 30). A route
+            # going on into a span not its decision's comes back to offer
+            # its decision's other routes only from the span it entered
+            # and that span's `then`s (the player's spanReturn): a menu
+            # held on that chain whose route goes on into a span not its
+            # own would join the enclosing decision with those routes
+            # never offered.
+            for x in cuts:
+                ex = exits[("s", x)]
+                if ex[0] == "then" and owner_of[ex[1]] != owner_of[x]:
+                    return False
+            for g in menus_in:
+                for k in range(len(ops[g].alts)):
+                    ex = exits[("r", (g, k))]
+                    if ex[0] != "then" or owner_of[ex[1]] == g:
+                        continue
+                    todo: list[tuple[str, Any]] = [("s", ex[1])]
+                    seen: set[tuple[str, Any]] = set()
+                    while todo:
+                        p = todo.pop()
+                        if p in seen:
+                            continue
+                        seen.add(p)
+                        nxt = exits[p]
+                        if nxt[0] == "then":
+                            todo.append(("s", nxt[1]))
+                        for h in held.get(p, ()):
+                            for j in range(len(ops[h].alts)):
+                                hx = exits[("r", (h, j))]
+                                if hx[0] == "then" and owner_of[hx[1]] != h:
+                                    return False
+                                todo.append(("r", (h, j)))
+            # Where each piece's paths end, through scenes and the menus
+            # going on where it does.
+            ends_of: dict[tuple[str, Any], frozenset[tuple[str, int]]] = {}
+
+            def terminals(p: tuple[str, Any]) -> frozenset[tuple[str, int]]:
+                if p not in ends_of:
+                    ex = exits[p]
+                    if ex[0] == "then":
+                        got = terminals(("s", ex[1]))
+                    elif ex[0] == "end":
+                        got = frozenset([ex[1]])
+                    else:
+                        got = frozenset().union(*(
+                            terminals(("r", (g, k))) for g in ex[1]
+                            for k in range(len(ops[g].alts))))
+                    ends_of[p] = got
+                return ends_of[p]
+
+            def classes(p: tuple[str, Any], f: int) -> set[str]:
+                return {classify(n, kind, f) for kind, n in terminals(p)}
+
+            try:
+                endings = {f: [classes(("r", (f, k)), f)
+                               for k in range(len(ops[f].alts))]
+                           for f in menus_in}
+                span_got = {x: classes(("s", x), owner_of[x]) for x in cuts}
+            except RecursionError:
+                return False
+            if any("other" in got for es in endings.values() for got in es) \
+                    or any("other" in got or {"join", "menu"} <= got
+                           for got in span_got.values()):
+                return False
+            # A menu a scene holds needs an item of that scene before it.
+            for p, gs in held.items():
+                if p[0] == "s" and any(
+                        not any(events[i][1].kind in _STORY_KINDS
+                                for i in range(span_of[p][0],
+                                               menus[g]["open_at"]))
+                        for g in gs):
+                    return False
+            # Each menu goes on, its join not taken, where the nearest
+            # decision enclosing it in the layout with that join does.
+            links: dict[int, int | None] = {}
+            for g in menus_in[:-1]:
+                info = menus[g]
+                if info["walk_join"] or info["join"] < 0:
+                    links[g] = info["link"]
+                    continue
+                links[g] = next((d for d in chain_of(container(parent[g]))
+                                 if menus[d]["join"] == info["join"]), None)
+                if links[g] is None:
+                    return False
+            kept = {f: (list(menus[f]["story"]), menus[f]["link"])
+                    for f in menus_in}
+            own_story = {fk: shows(("r", fk)) for fk in body}
+            for g, link in links.items():
+                menus[g]["link"] = link
+            for f in menus_in:
+                menus[f]["story"] = [
+                    own_story[(f, k)] or exits[("r", (f, k))][0] == "then"
+                    for k in range(len(ops[f].alts))]
+            continues = {f for f in menus_in
+                         if any("join" in got for got in endings[f])}
+            continues |= {owner_of[x] for x, got in span_got.items()
+                          if "join" in got}
+
+            def shows_on(f: int, depth: int = 0) -> bool:
+                """join_shows, where a menu's join's path that ends at an
+                enclosing menu's join before any item (item 9o2k's
+                `path-end` link) goes on to that menu's join, if that menu
+                encloses it in the layout too."""
+                info = menus[f]
+                if f == outer or depth > _UP_MAX or not 0 <= info["join"] \
+                        < exit_:
+                    return f == outer and join_shows(f, outer)
+                if not info["walk_join"]:
+                    return info["link"] is not None and info["link"] != f \
+                        and shows_on(info["link"], depth + 1)
+                for at in range(info["close_at"] + 1, len(events)):
+                    event = events[at][1]
+                    if event.kind in _STORY_KINDS:
+                        return True
+                    link = (event.outcome or {}).get("link") \
+                        if event.kind == "path-end" else None
+                    if link is not None:
+                        up = key_of.get((id(link[0]), str(link[1])))
+                        return up is not None and up != f \
+                            and up in chain_of(container(parent[f])) \
+                            and shows_on(up, depth + 1)
+                    if event.kind in _MARKER_KINDS \
+                            or event.kind == "interact":
+                        return False
+                return False
+
+            if any(menu_reason(f, set(), endings[f]) is not None
+                   for f in menus_in) \
+                    or not all(shows_on(f) for f in continues):
+                for f, (story, link) in kept.items():
+                    menus[f]["story"], menus[f]["link"] = story, link
+                return False
+            # The plan holds: each scene a span, in an order laying the
+            # spans a scene's own ways reach after it.
+            order = sorted(cuts, key=lambda x: cut_at[x][0])
+            keys = {x: f"shared{next(_SPAN_KEYS)}" for x in order}
+
+            def scene_of(p: tuple[str, Any]) -> int | None:
+                while p[0] == "r" and p[1][0] != outer:
+                    p = parent[p[1][0]]
+                return p[1] if p[0] == "s" else None
+
+            before: dict[int, set[int]] = {x: set() for x in cuts}
+            for x in cuts:
+                for p in refs[x]:
+                    y = scene_of(p)
+                    if y is not None and y != x:
+                        before[x].add(y)
+            rank: dict[int, int] = {}
+            while len(rank) < len(order):
+                ready = [x for x in order if x not in rank
+                         and all(y in rank for y in before[x])]
+                if not ready:
+                    for f, (story, link) in kept.items():
+                        menus[f]["story"], menus[f]["link"] = story, link
+                    return False
+                for x in ready:
+                    rank[x] = len(rank)
+            then_of: dict[tuple[int, int], tuple[str, str]] = {}
+            for fk in body:
+                ex = exits[("r", fk)]
+                if ex[0] == "then":
+                    then_of[fk] = (keys[ex[1]], ops[ex[1]].source)
+            spans: dict[int, list[dict[str, Any]]] = {}
+            for x in sorted(order, key=lambda x: rank[x]):
+                got = span_got[x]
+                kind = ("join" if "join" in got else "menu" if "menu" in got
+                        else "exit")
+                end = next(((n, k) for k, n in terminals(("s", x))
+                            if classify(n, k, owner_of[x]) == kind),
+                           (-1, "exit"))
+                ex = exits[("s", x)]
+                spans.setdefault(owner_of[x], []).append({
+                    "x": x, "key": keys[x], "got": kind, "end": end,
+                    "then": ((keys[ex[1]], ops[ex[1]].source)
+                             if ex[0] == "then" else None),
+                    "holding": bool(held.get(("s", x))), "cross": True})
+            for f in menus_in:
+                finish_menu(f, None, endings[f], then_of, spans.get(f, []))
+                info = menus[f]
+                for k, marker in info["texts"]:
+                    if k is not None and not own_story[(f, k)]:
+                        # A route that only goes on into a scene reads its
+                        # choice's text, as a shared tail's route does.
+                        marker.kind = "dialogue"
+            for g in menus_in[:-1]:
+                info = menus[g]
+                p = parent[g]
+                ex = exits[p]
+                if info["walk_join"] and ex[0] == "then" and not any(
+                        events[i][1].kind in _STORY_KINDS
+                        or events[i][1].kind == "menu-open"
+                        for i in range(info["close_at"] + 1, span_of[p][1])):
+                    # Its choices meet where nothing shows before a scene:
+                    # it joins at that scene's span (item 9i's
+                    # join_span).
+                    info["outcome"]["join_span"] = keys[ex[1]]
+            for x in order:
+                e0, e1 = span_of[("s", x)]
+                fk = cut_at[x][2]
+                f, k = fk
+                parsed = parsed_of[ops[x].file]
+                marks: list[tuple[FileParse, Event]] = []
+                first = cuts_in[fk][0] == x
+                if first and not own_story[fk]:
+                    record = parsed_of[ops[f].file].menus[ops[f].menu]
+                    marker = choice_marker(record, k)
+                    marker.kind = "dialogue"
+                    menus[f]["texts"].append((None, marker))
+                    marks.append((parsed_of[ops[f].file], marker))
+                marks.append((parsed, Event("shared-mark", ops[x].source,
+                                            name=keys[x])))
+                nxt = following[("s", x)]
+                moves.append({
+                    "e0": e0, "e1": e1, "marks": marks,
+                    "at": menus[owner_of[x]]["close_at"], "rank": rank[x],
+                    "open": (parsed, Event("shared-open", ops[x].source,
+                                           name=keys[x])),
+                    # The scene it falls into is first read here: where
+                    # the screen is as that one starts.
+                    "then_mark": None if nxt is None else (
+                        parsed_of[ops[nxt].file],
+                        Event("shared-mark", ops[nxt].source,
+                              name=keys[nxt]))})
+            return True
 
         def unreached() -> None:
             """A call in a route whose callee's every path that says how
@@ -2051,12 +2603,29 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                             f" through its lead-in at {way}" if way else "")
                     else:
                         said = "reaches the story's end"
-                    shared.append({
+                    if plan.get("then") is not None:
+                        # A span going on to another (docs/plan.md Phase
+                        # 61 item 13): its own result is the chain's end,
+                        # for a player older than 1.16.0.
+                        said = (f"goes on to the shared span at "
+                                f"{plan['then'][1]}, which for this "
+                                f"decision {said}")
+                    span = {
                         "key": plan["key"],
                         "result": _SPAN_RESULT[plan["got"]],
                         "how": said, "source": ops[x].source,
                         "label": (ops[x].event.name if ops[x].kind == "label"
-                                  and ops[x].event is not None else None)})
+                                  and ops[x].event is not None else None)}
+                    if plan.get("then") is not None:
+                        span["then"] = plan["then"][0]
+                    if plan.get("holding"):
+                        # It holds decisions: `sharedHolding`.
+                        span["holding"] = True
+                    if plan.get("cross"):
+                        # A scene of cross-linked menus, which routes of
+                        # menus inside other spans may reach.
+                        span["cross"] = True
+                    shared.append(span)
             link = info["link"]
             info["outcome"].update({
                 "linear": linear, "results": results, "how": how,
@@ -2579,7 +3148,8 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                 "inner": [[] for _ in range(count)],
                                 "ends": [[] for _ in range(count)],
                                 "open_at": len(events), "depth": len(ctx),
-                                "ctx": ctx,
+                                "ctx": ctx, "rets": rets,
+                                "r_open": len(ends_log),
                                 "past_return": level > found_at,
                                 "into_caller": level > 0,
                                 "lifted": {},

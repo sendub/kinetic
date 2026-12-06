@@ -9076,8 +9076,65 @@ truthful: an unchecked box means nothing was accepted.
       branchmap branches follows resume 339/339 on Chrome, shared
       playall branchmap 122/122 on WebKit, full `pytest converter/
       tools/` without the wheel test at `-n 1` 3222 passed.)
-- [ ] Cross-linked menus become decisions (item 13). Shared scenes
+- [x] Cross-linked menus become decisions (item 13). Shared scenes
       with menus laid out once; a corpus recount.
+      (2026-12-06: flow.py `plan_cluster`, a fallback `resolve_region`
+      tries only where the existing plan leaves a menu linear with
+      `rejoins content read at`, taken only when every menu in the
+      region becomes a decision: each choice's lines are cut at every
+      rejoined label, the part before the first cut the route, each
+      label's run a scene laid out once, owned by the nearest decision
+      enclosing every way in; a scene holding a menu is a
+      `sharedHolding` span, a scene falling into the next names it in
+      its own `then`, spans ordered after every span leading in;
+      `lay_out_spans` recursive. cli.py writes `sharedHolding` and span
+      `then`s, ledger notes `laid out once, holding decisions` and
+      `then shared-X`; timeline.py follows span `then` chains and keeps
+      the continuing route eligible only when its chain stays in its
+      decision and continues (rule 30). Decisions taken: fallback only,
+      so regions already handled keep their exact output; nested menus
+      whose routes all go into enclosing spans become pure choices; a
+      scene with nothing to show is dissolved (refused if it plays a
+      sound); a scene's own `result` is where its chain finally goes,
+      for older players; the join-shows gate relaxed only for a join
+      reaching an item 9o2k `path-end` link that the enclosing menu
+      also encloses; a held menu needs a scene line before it; refused:
+      a sound read after a part's last line before a jump into a
+      scene, a scene `then` leaving its decision, and a route going
+      into another decision's scene whose chain reaches a scene not its
+      own (Play all routes would miss the outer routes: lead, item
+      13b). Corpus recount (84 projects with readable scripts, one
+      process, archive lookup stubbed, no media): menus linear with
+      `rejoins content read at` 10,934 -> 10,901; 15 regions in 10
+      games convert, 102 menus, 33 of them linear before; decisions
+      39,369 -> 39,402; `sharedHolding` spans 0 -> 14 holding 30
+      decisions; `shared` spans 280 -> 286; route `then`s 669 -> 719;
+      span `then`s 0 -> 1; lines in a route or span +970 (23 new
+      choice-text lines); never-shown items and rule problems
+      unchanged. Still refused, menus (regions): a path ending below a
+      call floor 4,774 (31), a path end moved by `via`/skip 3,242 (8),
+      a path ending in content read outside the region 2,676 (109), a
+      rejoined label inside an `if` block 282 (14), other path ends
+      108 (3), Play all would skip a nested route 62 (9), a loop 54
+      (17), a part ending several ways 40 (8), a path returning past
+      the call 31 (4), no cut 24 (9), a sound before a jump into a
+      scene 17 (7), the join-shows gate 12 (7), a scene `then` leaving
+      its decision 11 (2), a held menu before any scene line 8 (4), a
+      path ending in another route 8 (3), every choice empty 6 (2).
+      Leads: item 13b (span return through the entering route, then
+      the two refusals relaxed); the call-floor and `via` hub regions
+      to docs/future.md's calls entry. Tests: test_cross_linked_menus.py
+      (both request shapes read path by path, a loop, a nested menu
+      into an enclosing scene chain, a join showing nothing), the
+      rejoin and shared-tail guards now expecting `sharedHolding`.
+      Subagent: related converter files 786 at `-n 1`, renpy_demo
+      extracts and validates clean. Orchestrator: full `pytest
+      converter/ tools/` at `-n 1` 3227 passed and the 2 wheel tests
+      failed only on a missing `MAC_CHROMIUM_TMPDIR` folder;
+      `tools/test_build_wheel.py` 10/10 with it present.)
+- [ ] A span's end returns through the route that led in (item 13b).
+      Play all routes offers the outer routes again; item 13's two
+      refusals relaxed.
 - [ ] `renpy.movie_cutscene` becomes a video item (item 14).
 - [ ] Stable ids on re-conversion (item 15). `kinetic extract
       --previous FOLDER`.

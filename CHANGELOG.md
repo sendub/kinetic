@@ -163,6 +163,19 @@ something more of an author.
   `export` and `report` show the menus inside scenes. A player older
   than 1.16.0 never enters a `sharedHolding` scene (a route naming one
   acts on its own `result`) and ignores a span's `then`.
+- Cross-linked menus: kinetic-extract lays out a cluster of menus whose
+  choices jump into each other's scenes (several short endings that jump
+  to one join, or a second menu's choice going to the first menu's
+  scene) as decisions, each shared scene laid out once as a span of the
+  nearest decision around every way into it, a scene holding a menu in
+  `sharedHolding` with that menu a decision inside it, and a scene
+  falling into the next naming it in its own `then`. Before, every menu
+  of such a cluster stayed linear (`choice N rejoins content read at
+  ...`), its alternatives read back to back. A cluster the format still
+  cannot hold (a loop, a call cutting a route off its menu, a path into
+  another route's lines, a nested menu's choice into a scene whose menu
+  goes on into the enclosing decision's scenes, which Play all routes
+  would not come back from) is read and reported as before.
 
 ## 1.15.0 (2026-12-05)
 

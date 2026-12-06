@@ -840,7 +840,7 @@ def finalize_branches(result: TimelineResult,
     # before the one whose span it names).
     span_ids: dict[str, tuple[dict[str, Any], str]] = {}
     pending_then: list[tuple[dict[str, Any], dict[str, Any], str]] = []
-    span_notes: dict[int, list[str]] = {}
+    span_notes: dict[int, list[tuple[dict[str, Any], dict[str, Any]]]] = {}
 
     withdrawn_ids, why_withdrawn = (withdrawn if withdrawn is not None
                                     else withdrawn_candidates(result))
@@ -927,6 +927,7 @@ def finalize_branches(result: TimelineResult,
             "prompt": rec.prompt,
             "routes": routes,
         }
+        made_spans: list[dict[str, Any]] = []
         if spans:
             # Shared spans (Phase 60 item 9i), ids from the label's name,
             # unique manifest-wide so a nested route's `then` finds its
@@ -937,7 +938,6 @@ def finalize_branches(result: TimelineResult,
             # Ids a span key of this decision takes over from an earlier
             # one: free for later decisions, not for this one's spans.
             replaced: list[str] = []
-            decision["shared"] = []
             for k, span in enumerate(spans):
                 base = f"shared-{slug(span.get('label'), str(k + 1))}"
                 span_id, n = base[:ID_MAX], 2
@@ -950,12 +950,23 @@ def finalize_branches(result: TimelineResult,
                     replaced.append(span_ids[span["key"]][1])
                 span_ids[span["key"]] = (decision, span_id)
                 span_made.add(span_id)
-                decision["shared"].append({
-                    "id": span_id,
-                    "start": result.items[span["start"]].item["id"],
-                    "end": result.items[span["end"]].item["id"],
-                    "result": span["result"]})
+                made = {"id": span_id,
+                        "start": result.items[span["start"]].item["id"],
+                        "end": result.items[span["end"]].item["id"],
+                        "result": span["result"]}
+                made_spans.append(made)
+                if span.get("then") is not None:
+                    # A scene going on into another (docs/plan.md Phase
+                    # 61 item 13): set once every span is made.
+                    pending_then.append((decision, made, span["then"]))
             span_made.difference_update(replaced)
+            for key, holding in (("shared", False), ("sharedHolding", True)):
+                # A span holding decisions goes in `sharedHolding`, which
+                # a player older than 1.16.0 never enters.
+                listed = [made for made, span in zip(made_spans, spans)
+                          if bool(span.get("holding")) == holding]
+                if listed:
+                    decision[key] = listed
         for route, key in zip(routes, cand.get("then") or []):
             if key is not None:
                 pending_then.append((decision, route, key))
@@ -986,13 +997,11 @@ def finalize_branches(result: TimelineResult,
         # The decision the candidate became, for its translations.
         cand["branch"] = branches[-1]
         decision_of[id(rec)] = (decision, how, cand)
-        span_notes[id(decision)] = [
-            f"shared span {made['id']} ({span['how']}; the content at "
-            f"{span['source']}, laid out once)"
-            for made, span in zip(decision.get("shared", []), spans)]
+        span_notes[id(decision)] = list(zip(made_spans, spans))
     for decision, route, key in pending_then:
         # A span withdrawn, or dropped with its items, is none: the
-        # route acts on its own result, as an older player does.
+        # route (or span) acts on its own result, as an older player
+        # does.
         if key in span_ids:
             route["then"] = span_ids[key][1]
     notes: list[dict[str, str]] = []
@@ -1016,8 +1025,13 @@ def finalize_branches(result: TimelineResult,
                          for route in decision["routes"] if "then" in route]
                 if thens:
                     note += "; " + ", ".join(thens)
-                for said in span_notes.get(id(decision), []):
-                    note += "; " + said
+                for made, span in span_notes.get(id(decision), []):
+                    note += (f"; shared span {made['id']} ({span['how']}; "
+                             f"the content at {span['source']}, laid out "
+                             "once" + (", holding decisions"
+                                       if span.get("holding") else "")
+                             + ")" + (f", then {made['then']}"
+                                      if "then" in made else ""))
                 if "continuingRoute" in decision:
                     note += (f"; continuingRoute {decision['continuingRoute']}"
                              f", continueAt {decision['continueAt']}")

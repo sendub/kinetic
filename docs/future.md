@@ -258,6 +258,11 @@ item 9o4 stay linear:
   mostly ends in several ways or a rejoin (1,799 labels in 5 corpus
   games, item 9o4d); a span ending in a rejoin would need a format
   change.
+- Phase 61 item 13's corpus recount: in cross-linked menu regions,
+  4,774 menus (31 regions) have a path ending below a call floor and
+  3,242 (8 regions) a path end moved by a `via` or skip link, almost
+  all in a few hub loops of 1,200 to 1,500 menus each; a survey of
+  those regions would come first.
 
 To settle:
 
