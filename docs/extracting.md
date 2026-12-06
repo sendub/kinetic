@@ -1252,6 +1252,67 @@ A screen choice the walk keeps linear (a route rejoining content read
 elsewhere, say) or that the asset pass withdraws reads its arms in a
 row, reported `screen choice unsupported (...)`, as a menu.
 
+### Which path to follow first
+
+A menu may pick which storyline comes first: each choice jumps to its
+storyline (setting a variable, `$ first = "river"`, or not), and each
+storyline ends in an `if` chain that jumps to another storyline's start
+or, once every storyline has been read, on to one join (with three or
+more storylines, often by flags each storyline sets, `$ seen_mill =
+True`). Ren'Py reads every storyline once, in an order the first pick
+sets, then goes on at the join. Read as label flow, each chain's jump to
+another storyline rejoined content read elsewhere, so the menu stayed
+linear (`choice N rejoins content read at ...`) or became a tangle of
+chains (docs/plan.md Phase 61 item 10; `kinetic_extract/follow_first.py`).
+
+Such a menu is a pure choice (no `continuingRoute`;
+docs/content-format.md, "Branches") whose routes are the storylines,
+each the storyline's content up to its chain, which goes; the join's
+content is laid out once, straight after the last route. Each route
+returns to the choice until every route has played, then the choice
+closes and the story goes on at the join: with Play all routes on, in
+the choices' order; with it off, the reader picks the next storyline
+on the choice offered again, so the reader sets the order where
+Ren'Py's first pick did. A menu nested in a storyline stays a decision
+inside its route.
+
+The converter proves the shape before the walk, on its program:
+
+- the menu is a decision of two or more choices with no condition on
+  any choice, each choice passing nothing a reader sees (`$` lines, a
+  sound) to a `jump` to its own storyline's label;
+- every way from a storyline's start reaches its chain (a fork of `if`
+  arms each passing nothing but labels to a literal `jump`), past
+  nothing that returns, jumps to a computed label, or reaches another
+  storyline, the menu or the join; nothing outside (an earlier `jump`
+  or `call`, a computed jump's candidates) enters a storyline, and past
+  its last nested menu, `if` or `call` the storyline shows a line, a
+  picture or a video before its chain;
+- every chain's arms go to other storylines' starts or to the join,
+  the same for every chain, reached by a literal `jump` and leading to
+  a line, a picture or a video;
+- the chains' tests read only variables the menu's choices set to
+  literals, label flow sets to literals on every way through a
+  storyline, a literal `default` or `define` gives, or label flow sets
+  before the menu to one value there (as for "follows", Conditions,
+  above); played from each choice with those values, the chains read
+  every storyline once and then go on to the join.
+
+The menu's `branchDetection` note says `a pure choice, a 'which path to
+follow first' menu`, lists the chains and the join, and ends `read
+every route in the reader's order, then the story goes on at ...`; the
+ledger's `followFirst` lists each such decision (`decision`, `source`,
+`routes`, `chains`, `join`, `joinItem`), and `kinetic report` under
+`Which path to follow first`; each
+chain that was a decision candidate is `skipped`, `ends a storyline of
+the menu at ...`, and the parser's `if chain not converted` report of a
+chain named whole that only jumps goes with it. Anything like the shape
+but not proven (an arm going elsewhere, a test on a value the script
+rolls or sets in Python, a storyline entered from elsewhere, a nested
+menu whose choices meet where the storyline ends, chains that would
+read a storyline twice) is read as before, with its reports. A menu the
+asset pass withdraws reads its storylines in a row, then the join.
+
 ### Variables in text
 
 Ren'Py fills `[name]` in every text it shows, from the game's variables
@@ -1548,6 +1609,7 @@ ignore it. Besides the walk's record (`inputs`, `items`, `report`,
 `branchDetection`, the `rpyc*`/`rpa*` source lists, `slice`, `walk`:
 The walk follows labels, above, `conditions` and `converterWords`:
 Conditions, above, `screenChoices`: Choices made on a screen, above,
+`followFirst`: Which path to follow first, above,
 the sound's `audioTracks` and video items' `sound`: Shipping the sound,
 below, `transitions`: Colours and transitions, below,
 `interpolations`: Variables in text, above, and

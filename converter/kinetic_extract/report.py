@@ -102,6 +102,12 @@ the `--json` object:
   the converter's words) and per route its id, label, where the label
   came from (`names`, `text`, `value`), the values returned and its
   picture (`[]` as `conditions`).
+- `followFirst`: each "which path to follow first" menu the converter
+  made a pure choice (docs/extracting.md, "Which path to follow
+  first"), from the build ledger's `followFirst` for the decisions the
+  manifest still has: its id, the menu's source, its routes (the
+  storylines), the sources of the `if` chains they ended in, the join's
+  label and the item the choice closes onto (`[]` as `conditions`).
 - `converterWords`: each place the story shows the converter's own
   words, from the build ledger's `converterWords` for the decisions and
   items the manifest still has: its `kind`, `prompt` (a decision's
@@ -966,6 +972,17 @@ def screen_choices_section(folder: Path, manifest: dict[str, Any]
                                             "screenChoices")]
 
 
+def follow_first_section(folder: Path, manifest: dict[str, Any]
+                         ) -> list[dict[str, Any]]:
+    """The build ledger's 'which path to follow first' menus made pure
+    choices that the manifest still has (docs/plan.md Phase 61 item 10),
+    as the ledger records them."""
+    keys = ("decision", "source", "routes", "chains", "join", "joinItem")
+    return [{key: record.get(key) for key in keys}
+            for record in _ledger_decisions(folder, manifest,
+                                            "followFirst")]
+
+
 def converter_words_section(folder: Path, manifest: dict[str, Any]
                             ) -> list[dict[str, Any]]:
     """The build ledger's places the converter's words show that the
@@ -1059,6 +1076,7 @@ def build_report(folder: Path) -> dict[str, Any]:
         "pictures": pictures_section(manifest, languages),
         "conditions": conditions_section(folder, manifest),
         "screenChoices": screen_choices_section(folder, manifest),
+        "followFirst": follow_first_section(folder, manifest),
         "converterWords": converter_words_section(folder, manifest),
         "interpolations": interpolations_section(folder, manifest),
     }
@@ -1252,6 +1270,17 @@ def format_text(report: dict[str, Any]) -> str:
             add(f"    {values} -> \"{_one_line(route.get('label') or '')}\""
                 f" ({route.get('labelFrom')})"
                 + (f", picture {picture}" if picture else ""))
+
+    first = report.get("followFirst") or []
+    add("")
+    add(f"Which path to follow first: {len(first) or 'none'}")
+    for c in first:
+        add(f"  {c['decision']} at {c['source']}: a pure choice of "
+            f"{len(c['routes'] or [])} storylines, read every route in "
+            "the reader's order, then the join at "
+            f"{c['joinItem']} (label {c['join']})")
+        add(f"    the if chains the storylines ended in: "
+            f"{', '.join(c['chains'] or [])}")
 
     words = report["converterWords"] + [
         {"kind": "condition", "decision": c["decision"],

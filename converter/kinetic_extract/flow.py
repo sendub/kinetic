@@ -76,6 +76,11 @@ story events in that order, each statement once:
   at the end of the enclosing choice's block, past statements that show
   nothing (a sound, a bare `with`; item 9o2i), meets where the enclosing
   menu's choices do, those statements laid out after its `menu-close`.
+- A 'which path to follow first' menu (docs/plan.md Phase 61 item 10;
+  kinetic_extract.follow_first proves it): before the walk, the `if`
+  chain each storyline ends in becomes a `jump` to the join
+  (_follow_first), so the menu is a decision whose routes are the
+  storylines, all meeting there; the CLI makes it a pure choice.
 - An `if` chain the parser reads as a fork (docs/plan.md Phase 60 item 6)
   is laid out as such a menu, its arms the choices: an arm with nothing
   of its own gets its label in parentheses as its line
@@ -158,6 +163,10 @@ class _Op:
     # A chain whose arm each call of its label picks (docs/plan.md Phase
     # 60 item 9k; parser.FlowStep.pick): its ChainCondition.
     pick: Any = None
+    # An `if` chain the walk does not convert: its heads and whether its
+    # arms only jump (parser.FlowStep.heads, ``bare``).
+    heads: list[str] = field(default_factory=list)
+    bare: bool = False
 
 
 class _Cont:
@@ -251,7 +260,9 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
                        step.target, to=len(ops) + 1,
                        candidates=list(step.candidates), scope=step.scope,
                        menu=step.menu if kind == "fork" else None,
-                       pick=step.pick if kind == "fork" else None))
+                       pick=step.pick if kind == "fork" else None,
+                       heads=list(step.heads) if kind == "fork" else [],
+                       bare=step.bare))
 
     def add_event(event: Event, f: int) -> None:
         if event.kind == "set" or event.kind == "assign":
@@ -624,6 +635,42 @@ def _tied_names(statement: str, scope: str | None,
     return out
 
 
+FOLLOW_FIRST = ("ends a storyline of the menu at {menu}, a 'which path "
+                "to follow first' menu: a pure choice whose routes are the "
+                "storylines, read in the reader's order, then the join")
+
+
+def _follow_first(parses: list[tuple[str, FileParse]], ops: list[_Op],
+                  start: str) -> None:
+    """Rewrite each 'which path to follow first' menu's storyline ends
+    (docs/plan.md Phase 61 item 10; kinetic_extract.follow_first): the
+    `if` chain a storyline ends in becomes a `jump` to the join, so the
+    walk reads the menu as a decision whose routes are the storylines,
+    all meeting there; the menu's record says so for the CLI, which makes
+    it a pure choice, and each chain's record why it is no decision. The
+    parser's report of a chain it did not convert goes: the chain is the
+    menu's now."""
+    from .follow_first import recognise
+
+    parsed_of = [parsed for _rel, parsed in parses]
+    for plan in recognise(parses, start):
+        at = {(f, source): statement for f, source, statement in plan.chains}
+        for n, op in enumerate(ops):
+            if op.kind == "fork" and (op.file, op.source) in at:
+                ops[n] = _Op("jump", op.file, source=op.source,
+                             statement=op.statement, target=plan.join_label)
+        plan.record.follow_first = {
+            "chains": [source for _f, source, _s in plan.chains],
+            "join": plan.join_label}
+        for record in plan.chain_records:
+            record.skip_reason = FOLLOW_FIRST.format(menu=plan.menu_source)
+        for f, source, _statement in plan.chains:
+            parsed_of[f].reports[:] = [
+                r for r in parsed_of[f].reports
+                if not (r.source == source
+                        and r.reason.startswith("if chain not converted"))]
+
+
 def follow_labels(parses: list[tuple[str, FileParse]],
                   start_label: str | None = None,
                   also_labels: list[str] | None = None,
@@ -645,6 +692,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
         if name not in labels:
             raise SystemExit(f"kinetic-extract: --also-label {name!r} not "
                              "found in the parsed script")
+    _follow_first(parses, ops, start)
     exit_ = len(ops)
     parsed_of = [parsed for _rel, parsed in parses]
     in_order = sorted(labels.items(), key=lambda kv: kv[1])

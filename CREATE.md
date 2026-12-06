@@ -504,9 +504,16 @@ Ren'Py runs the story in and what Ren'Py draws:
   on `_return` straight after) stays as before, its reason reported
   (`screen choice not converted (...)`), and `kinetic report` lists the
   screen choices with their values (Choices made on a screen).
+- A menu that picks which storyline to read first, each storyline
+  ending in an `if` that jumps to another storyline or, once all are
+  read, on to the join, becomes a pure choice of the storylines: each
+  returns to the choice until all have played, then the story goes on
+  at the join, in the order the reader picks. `kinetic report` lists
+  them (Which path to follow first).
 
 docs/extracting.md, "The walk follows labels", "Conditions", "Choices
-made on a screen", "ATL frame lists" and "Colours and transitions", has
+made on a screen", "Which path to follow first", "ATL frame lists" and
+"Colours and transitions", has
 every rule. A folder
 converted before Kinetic 1.12.0 gains colours and transitions, and one
 converted before 1.15.0 its jump menus, conditions, one-choice lines and
@@ -563,6 +570,9 @@ kinetic report novel-play --json
   screen, the chain's and the prompt line's sources, and per route the
   values returned, its label, where the label came from (`names`,
   `text`, `value`) and its picture.
+- Which path to follow first: each such menu the converter made a pure
+  choice, with its id, its storylines, the `if` chains they ended in and
+  the join.
 - Converter words: the converter's own words in the story, by kind:
   default prompts (`What happens next?`, a menu with no caption),
   choice labels (a decision whose conditional choices' route labels say

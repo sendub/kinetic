@@ -570,6 +570,13 @@ class FlowStep:
     # (docs/plan.md Phase 60 item 9k): the ChainCondition whose arm the
     # walk takes at each call (``bodies`` the arms), no decision.
     pick: Any = None
+    # An `if` chain the walk does not convert: each arm's head as written
+    # (`if x:`, `elif y:`, `else:`; an `else` the parser adds goes on
+    # after the fork, with no head), and whether its arms hold nothing
+    # but `jump` and `pass` lines (kinetic_extract.follow_first reads a
+    # storyline's end so; docs/plan.md Phase 61 item 10).
+    heads: list[str] = field(default_factory=list)
+    bare: bool = False
 
 
 @dataclass
@@ -764,6 +771,11 @@ class MenuRecord:
     # `_return` after it, its routes the arms the values take
     # (kinetic_extract.screen_choices).
     screen: screen_mod.ScreenRecord | None = None
+    # A 'which path to follow first' menu (docs/plan.md Phase 61 item 10;
+    # kinetic_extract.follow_first): the sources of the `if` chains its
+    # storylines end in and the join's label, which the CLI makes a pure
+    # choice of.
+    follow_first: dict[str, Any] | None = None
 
     def line_of(self, k: int) -> tuple[str, bool]:
         """The line choice ``k`` with no item of its own becomes, and
@@ -1465,7 +1477,15 @@ def _block_steps(entries: list[tuple[int, str, int]], relname: str,
             if keyword == "while" or not ends:
                 alts.append([])
             if any(alts):
-                steps.append(FlowStep("fork", src, text, alternatives=alts))
+                heads = [] if keyword == "while" else [text] + [
+                    t for _n, t, d in entries[k + 1:j]
+                    if d == indent and statement_word(t) in ("elif", "else")]
+                if heads and not ends:
+                    heads.append("")
+                bare = all(statement_word(t) in ("jump", "pass")
+                           for _n, t, d in entries[k + 1:j] if d > indent)
+                steps.append(FlowStep("fork", src, text, alternatives=alts,
+                                      heads=heads, bare=bare))
         elif keyword == "menu" and text.endswith(":"):
             named = _NAMED_MENU_RE.match(text)
             if named:

@@ -727,7 +727,11 @@ and items always use ids, never array positions.
   the join's first item `continueAt`, and the other routes reaching it
   are `"continue"`; it writes a pure choice only when no item follows
   the join (since 1.15.0; before, every converted menu was a pure
-  choice; docs/extracting.md, "The walk follows labels").
+  choice; docs/extracting.md, "The walk follows labels"), or for a
+  menu that picks which storyline to read first, each storyline going
+  on to the others before the join: its routes are the storylines and
+  the join's first item comes straight after the last (since 1.16.0;
+  docs/extracting.md, "Which path to follow first").
 - `follows` (optional): the id of another decision this one follows,
   for content an earlier pick chose (a Ren'Py `if` on what a menu
   set). The followed decision's `after` item comes before this

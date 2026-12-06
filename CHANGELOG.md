@@ -121,6 +121,18 @@ something more of an author.
   that route's button returned, so `[_return]` and `[shade]` fields are
   filled there and after the join where every route reaching it
   agrees.
+- "Which path to follow first" menus: kinetic-extract turns a menu
+  whose choices each jump to a storyline, every storyline ending in an
+  `if` (on the menu's variable or on flags the storylines set) that
+  jumps to another storyline or, once all are read, on to one join,
+  into a pure choice of the storylines, the join laid out once after
+  them. Each storyline returns to the choice until all have played,
+  then the story goes on at the join, in the order the reader picks;
+  before, the menu stayed linear, its storylines read in a row, or its
+  chains became decisions of their own. A menu like it that the
+  converter cannot prove (an arm going elsewhere, a test on other
+  state) is read as before. The build ledger's `followFirst` and
+  `kinetic report` list them.
 
 ## 1.15.0 (2026-12-05)
 

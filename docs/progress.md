@@ -8970,7 +8970,39 @@ truthful: an unchecked box means nothing was accepted.
       first). Subagent: pytest 160 and 48 at `-n 1`. Orchestrator: full
       `pytest converter/ tools/` without the wheel test at `-n 1` (the
       shared-memory rule) 3156 passed.)
-- [ ] "Which path to follow first" menus become pure choices (item 10).
+- [x] "Which path to follow first" menus become pure choices (item 10).
+      (2026-12-06: new `follow_first.py` proves the shape before the
+      walk: a plain menu whose choices jump to distinct storylines;
+      each storyline's first post-dominating `if` chain (before the
+      menu's join, with a story event after its last nested fork or
+      call) has arms that only jump, to other storylines' starts or one
+      common join leading to a line or picture; storylines disjoint,
+      entered only from the menu and the chains (call targets and
+      computed-jump candidates counted), with no exit, return or
+      computed jump; every setter of a tested variable a literal in the
+      choices, on a storyline's sure path, a `default`/`define`, or a
+      reset proven single-valued; then a small `ast` evaluator runs the
+      chains from each choice, which must read every storyline once and
+      reach the join. `flow._follow_first` replaces each trailing chain
+      with a jump to the join, so the walk lays out an ordinary
+      decision; `cli._follow_first_close` makes it a pure choice when
+      the join is the first item past the routes and it has no spans.
+      Near misses (an arm elsewhere, a rolled value, a storyline entered
+      from outside, a nested menu meeting at the storyline's end, a
+      loop) stay as before with their reports. `report` gains "Which
+      path to follow first", the ledger `followFirst`; docs/extracting.md,
+      content-format.md (the pure-choice exception), CREATE.md and the
+      CHANGELOG. Decisions taken: recognise and rewrite before the walk
+      rather than post-process its output; evaluate the chains rather
+      than only match their shape; a withdrawn menu reads its
+      storylines in a row then the join. Recognition on the three local
+      corpus games with sources found no such shape and changed no walk
+      (at most 0.6 s a game). Tests: test_follow_first_menus.py 10 (two
+      storylines, three by read flags, nested menu, five near misses, a
+      Play-all-off walk through `openGame`). Subagent: 539 over the
+      flow, condition, menu and related files, 154 after its last edits,
+      at `-n 1`. Orchestrator: full `pytest converter/ tools/` without
+      the wheel test at `-n 1` 3166 passed.)
 - [ ] A decision following picks at nested menus (item 11). `when`
       paths in the format and player; no invented "otherwise" route.
 - [ ] Shared spans that hold decisions (item 12). Rule 29 lifted; the

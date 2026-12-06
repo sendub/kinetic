@@ -742,6 +742,65 @@ def held_note(cand: dict[str, Any], decision: dict[str, Any],
             f"({at}) as that {what}'s lines read in a row")
 
 
+def _follow_first_close(rec: Any, cand: dict[str, Any],
+                        continuing: int | None, at: int | None,
+                        spans: list[dict[str, Any]],
+                        result: TimelineResult) -> str | None:
+    """The item a 'which path to follow first' menu's pure choice closes
+    onto (docs/plan.md Phase 61 item 10), recorded on its record for the
+    ledger note, or None to keep the walk's decision: a menu that is no
+    such one, or one whose join item is not the first kept item past its
+    region (a shared span of its own, or its join's item dropped), which
+    a pure choice's close would miss."""
+    if rec.follow_first is None or continuing is None or at is None \
+            or spans or at >= len(result.items):
+        return None
+    last = max(end for _label, _start, end in cand["route_spans"])
+    past = last + 1
+    while past < len(result.items) and result.items[past].skipped:
+        past += 1
+    if past != at:
+        rec.follow_first["kept"] = (
+            "its join item is not the first item past its routes")
+        return None
+    rec.follow_first["pureAt"] = result.items[at].item["id"]
+    return rec.follow_first["pureAt"]
+
+
+def follow_first_note(rec: Any) -> str:
+    """The ledger note's words for a 'which path to follow first' menu
+    made a pure choice (docs/plan.md Phase 61 item 10)."""
+    got = rec.follow_first
+    return ("a pure choice, a 'which path to follow first' menu: each "
+            "storyline ends in an if chain ("
+            + ", ".join(got["chains"])
+            + ") going on to another storyline's start or, once every "
+            f"storyline is read, to label {got['join']}: read every route "
+            "in the reader's order, then the story goes on at "
+            f"{got['pureAt']}")
+
+
+def follow_first_ledger(candidates: list[dict[str, Any]]
+                        ) -> list[dict[str, Any]]:
+    """The build ledger's `followFirst`: each 'which path to follow
+    first' menu made a pure choice (docs/plan.md Phase 61 item 10), its
+    decision, source, routes (the storylines), the chains they ended in,
+    the join's label and the item the choice closes onto."""
+    out = []
+    for cand in candidates:
+        branch = cand.get("branch")
+        got = cand["record"].follow_first
+        if branch is None or got is None or "pureAt" not in got:
+            continue
+        out.append({"decision": branch["id"],
+                    "source": cand["record"].source,
+                    "routes": [route["id"] for route in branch["routes"]],
+                    "chains": list(got["chains"]),
+                    "join": got["join"],
+                    "joinItem": got["pureAt"]})
+    return out
+
+
 def finalize_branches(result: TimelineResult,
                       parses: list[tuple[str, object]],
                       reports: list[Report],
@@ -828,6 +887,15 @@ def finalize_branches(result: TimelineResult,
                 if span["result"] == "continue":
                     span["result"] = "ending"
                     span["how"] += lost
+        follow_first = _follow_first_close(rec, cand, continuing, at,
+                                           spans, result)
+        if follow_first is not None:
+            # A 'which path to follow first' menu (docs/plan.md Phase 61
+            # item 10): a pure choice whose region's close lands on the
+            # join, laid out right after the last storyline.
+            continuing = None
+            results = ["ending" if got == "continue" else got
+                       for got in results]
         routes = [{
             # The caption's slug cut, never the number (item 9o2e): an
             # id of 64 characters or fewer is as it was.
@@ -947,6 +1015,9 @@ def finalize_branches(result: TimelineResult,
                              f", continueAt {decision['continueAt']}")
                     note += held_note(cand, decision, decision_of,
                                       source_of)
+                elif rec.follow_first is not None \
+                        and "pureAt" in rec.follow_first:
+                    note += "; " + follow_first_note(rec)
                 else:
                     note += "; a pure choice (no join item to continue at)"
                 if rec.prompt_defaulted:
@@ -1638,6 +1709,11 @@ def main(argv: list[str] | None = None) -> int:
         # extracting.md, "Choices made on a screen"): its screen, chain,
         # prompt and each route's values, label and picture.
         ledger["screenChoices"] = screens
+    follow_first = follow_first_ledger(result.branch_candidates)
+    if follow_first:
+        # Each 'which path to follow first' menu made a pure choice
+        # (docs/extracting.md, "Which path to follow first").
+        ledger["followFirst"] = follow_first
     # What the walk reached from label start and what it left
     # (docs/extracting.md, "The walk follows labels"): one object, or one
     # per project with its number.
