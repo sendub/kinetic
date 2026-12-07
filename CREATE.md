@@ -743,6 +743,38 @@ kinetic media rebuild ~/games/RainyDay/Ep1 ~/games/RainyDay/Ep2 \
 
 Reference: docs/extracting.md, "Several episodes, one game".
 
+### Converting again for a new episode: keeping the ids
+
+Readers' places, seen lines, picks and bookmarks, translations and your
+own edits are all kept by id, and the converter numbers items in story
+order, so a changed script would renumber everything after the change.
+When you convert the game again (a new episode, a fixed line), name the
+folder you shipped last with `--previous` and convert into a new
+folder:
+
+```sh
+kinetic extract ~/games/RainyDay/Ep1 ~/games/RainyDay/Ep2 \
+    ~/games/RainyDay/Ep3 ~/games/RainyDay-Kinetic-3 \
+    --title "Rainy Day" --previous ~/games/RainyDay-Kinetic
+```
+
+Every item, decision, route, shared scene and chapter that matches one
+in the shipped folder (items by type, speaker, text and picture, in
+story order) keeps that one's id, including ids you renamed by hand
+there; a line reworded in place keeps its id too. Only new ones get new
+ids, never one the shipped folder used, and its `storyId` stays. The
+summary ends with a line such as `previous ids (from
+~/games/RainyDay-Kinetic): items 9120 matched (2 reworded in place), 640
+new, 3 dropped; ...`, then one line per dropped id (`dropped item
+line-0412`): a reader whose saved place was a dropped line starts that
+game again. The shipped folder is only read. Hand edits other than ids
+(chapters, a changed label) are not carried over: make them again in
+the new folder, and import your PO files again
+(`tools/translations.py import`): their entries are kept by id, so they
+find their lines. Then check the new folder as above.
+
+Reference: docs/extracting.md, "Re-converting: stable ids".
+
 ### A game that wraps its media: decoder hooks
 
 Some games wrap or obfuscate their image or video files. The

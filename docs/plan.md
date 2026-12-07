@@ -5870,6 +5870,21 @@ The orchestrator's choices, within those decisions:
     with a line added in between keeps every other id; hand-renamed ids
     in the previous folder survive; a reader's saved place resolves in
     the new folder (a scenario part with `savedState`).
+15b. Retired ids and hand-added chapters (leads from item 15, and a
+    test limit from item 13d). An id dropped one conversion back is not
+    in the shipped folder, so a later `--previous` run could hand it to
+    a new item and an old save would land on the wrong line: the
+    ledger keeps the ids every earlier conversion used (`previousIds`
+    carries the shipped ledger's list forward) and new ids avoid them.
+    Chapters the converting agent added by hand to the shipped folder
+    carry over through the id map (a chapter whose first item was
+    dropped is dropped and listed), since the converter writes none.
+    And the reach generator's wheel round-trip tests run near vitest's
+    5 s default limit (4.8 s with Play all routes on; one `npm test`
+    run failed): give the long generator tests an explicit limit.
+    Tests: three conversions with a line dropped then a line added
+    keep the dropped id unused; a hand-added chapter survives a
+    re-conversion; `npm test` under load.
 16. Fixtures and docs. `fixtures/renpy_demo` gains the new shapes (a
     queued sound, a dissolving frame list, a screen choice, a
     cross-linked cluster, a follow-first menu, a `tl/` picture
@@ -5881,6 +5896,6 @@ The orchestrator's choices, within those decisions:
     release, the Pages demo republished.
 
 Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10 -> 11
--> 12 -> 13 -> 13b -> 13c -> 13d -> 14 -> 15 -> 16 -> 17, serial. Item 8 needs item 7; item 9 needs
+-> 12 -> 13 -> 13b -> 13c -> 13d -> 14 -> 15 -> 15b -> 16 -> 17, serial. Item 8 needs item 7; item 9 needs
 item 8; item 13 needs item 12; item 15 comes after the converter items
 so it matches their output.

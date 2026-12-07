@@ -9279,8 +9279,52 @@ truthful: an unchecked box means nothing was accepted.
       silent). Subagent: 21 passed, related converter files 266 at `-n
       1`, renpy_demo extracts and validates as before. Orchestrator:
       full `pytest converter/ tools/` at `-n 1` 3254 passed.)
-- [ ] Stable ids on re-conversion (item 15). `kinetic extract
+- [x] Stable ids on re-conversion (item 15). `kinetic extract
       --previous FOLDER`.
+      (2026-12-07: new `previous_ids.py`: `read_previous` (read only),
+      `align` (patience diff, `difflib` without autojunk between
+      anchors) on type, speaker, text and picture (an image's `file`,
+      an animation's `frames`, a video's `file` and bounds), `match`
+      giving an `IdMap` with matched/new/dropped per kind, and rewrites
+      of the manifest (item ids, `after`, `continueAt`,
+      `continuingRoute`, `follows`, route and span ids, bounds and
+      `then`s, `when` ids and paths, chapters), the language files and
+      the ledger (keys, id fields, ids inside notes and reasons as
+      whole tokens in one pass); 260,000 items match in about 0.6 s.
+      cli.py: `--previous FOLDER` (unreadable or the output folder ->
+      exit 2), the summary line and a `  dropped <kind> <id>` line each,
+      a `previousIds` ledger section. Decisions taken: one alignment
+      over the whole item array (routes are contiguous stretches of
+      it); a line edited in place (same place in an equal-length
+      stretch, same type and speaker, same text or same picture)
+      keeps its id, so its translation shows stale rather than lost,
+      counted as reworded; decisions match by `after` item, else by
+      most shared route first items; routes by first item, label, last
+      item; spans by first then last item; chapters by first item then
+      label; a colliding new id gets the first free `-2`, `-3` suffix
+      within 64 characters (items, decisions and chapters share one
+      space, routes and spans per decision), dropped ledger items
+      renamed too; the previous `storyId` kept unless `--story-id`;
+      hand-added chapters not carried (lead, item 15b); the ledger
+      records the folder path as given. Leads: an id dropped one
+      conversion back could be reused (item 15b); hand-imported
+      language files are not copied (docs say to import the PO file
+      again, keyed by id). Tests: `test_previous_ids.py` (22: an
+      unchanged re-run byte-identical, lines added at the start, in a
+      route and in the span keep every other id with a control run
+      showing they would move, hand-renamed ids and storyId survive,
+      a dropped line listed, a reworded line kept, usage errors,
+      alignment and collision units), scenario `stableids` (a save
+      from the old folder resumes on the same line in the new one).
+      Subagent: pytest 100 at `-n 1`, npm test 2177, check clean,
+      stableids 8/8 Chrome and WebKit, the demo re-extracted with
+      `--previous` byte-identical, both validate clean. Orchestrator:
+      npm test 2177/2177 (one earlier run had one failure, not
+      repeated in four runs: item 13d's round-trip test runs 4.8 s
+      against vitest's 5 s default, item 15b), check clean, stableids
+      resume 120/120 Chrome, stableids 8/8 WebKit, full `pytest
+      converter/ tools/` at `-n 1` 3271 passed.)
+- [ ] Retired ids and hand-added chapters (item 15b).
 - [ ] Fixtures and docs (item 16). The demos cover the new shapes;
       package-proof.
 - [ ] Phase-closer (Phase 61): full suites; VERSION 1.16.0, the

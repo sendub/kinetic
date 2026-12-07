@@ -10,6 +10,7 @@ Usage:
                     [--decoder MODULE:FUNC ...]
                     [--no-translations] [--language-map NAME=TAG ...]
                     [--base-language TAG] [--condition-names FILE]
+                    [--values FILE] [--previous FOLDER]
 
 <renpy_project> may be a directory containing ``game/``, a ``game/``
 directory itself, or a macOS ``.app`` bundle (the ``game`` dir is resolved
@@ -95,6 +96,17 @@ base language and each language file's words. ``--condition-names FILE``
 language tag to string) names the variables in those labels; a key no
 chain reads is a warning. The ledger's ``conditions`` lists each such
 decision, and the languages whose words fell back to English.
+
+``--previous FOLDER`` (docs/plan.md Phase 61 item 15; docs/extracting.md,
+"Re-converting: stable ids") names the folder shipped from an earlier
+conversion of the game: the new items, decisions, routes, spans and
+chapters that match its own (kinetic_extract.previous_ids) take its ids,
+hand-renamed ones included, so readers' places, seen lines, bookmarks
+and translations keyed by id carry over; only new ones get new ids,
+never one that folder used. Its `storyId` is kept unless `--story-id`
+is given. The summary counts matched, new and dropped, lists the
+dropped ids, and the ledger's `previousIds` records the same. The
+folder is only read.
 """
 
 from __future__ import annotations
@@ -110,7 +122,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from . import __version__, conditions, screen_choices
+from . import __version__, conditions, previous_ids, screen_choices
 from .assets import run_asset_pass, ship_generated
 from .language_pictures import (Lookups, search_prefixes,
                                 ship_language_pictures, with_files)
@@ -203,6 +215,14 @@ SIMPLIFICATIONS = [
     "`stop_music` a `duck` of 0 on its own sound; a file named by an "
     "expression, or a call elsewhere in Python, is reported",
 ]
+
+
+def same_folder(a: Path, b: Path) -> bool:
+    """Whether two paths name one folder (the second need not exist)."""
+    try:
+        return a.expanduser().resolve() == b.expanduser().resolve()
+    except OSError:
+        return False
 
 
 def resolve_game_dir(project: Path) -> Path:
@@ -387,6 +407,15 @@ def values_option(text: str) -> dict[str, Any]:
                 f"--values {text}: the value of {name!r} is not a text or "
                 "a number")
     return data
+
+
+def previous_option(text: str) -> previous_ids.Previous:
+    """argparse type for `--previous`: the shipped folder's manifest, or
+    a usage error saying why it cannot be read."""
+    try:
+        return previous_ids.read_previous(Path(text).expanduser())
+    except previous_ids.PreviousError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
 
 
 def decoder_option(text: str) -> Decoder:
@@ -1543,9 +1572,20 @@ def main(argv: list[str] | None = None) -> int:
                            "say): variable or dotted name to a text or "
                            "number (docs/extracting.md, \"Variables in "
                            "text\")")
+    argp.add_argument("--previous", type=previous_option, default=None,
+                      metavar="FOLDER",
+                      help="the folder shipped from an earlier conversion "
+                           "of this game: items, decisions, routes, spans "
+                           "and chapters that match its own keep its ids, "
+                           "and its storyId stays (docs/extracting.md, "
+                           "\"Re-converting: stable ids\"); only read")
     add_version_option(argp)
     args = argp.parse_args(argv)
     args.language_map = dict(args.language_map)
+    if args.previous is not None and same_folder(args.previous.folder,
+                                                 args.out_dir):
+        argp.error("--previous names the output folder: extract into "
+                   "another folder, so the shipped one stays as it is")
     projects: list[Path] = args.renpy_project
     several = len(projects) > 1
     if several and (args.label is not None or args.max_items is not None
@@ -1672,8 +1712,14 @@ def main(argv: list[str] | None = None) -> int:
     first = episodes[0]
     configs = _identity_configs(first, args.files)
     derived_ids = [derive_story_id(configs, first.project)[0]]
+    previous_story = (args.previous.manifest.get("storyId")
+                      if args.previous is not None else None)
     if args.story_id:
         story_id, story_source = args.story_id, "--story-id"
+    elif isinstance(previous_story, str):
+        # Readers' progress is keyed by the story id: keep the shipped
+        # folder's (docs/plan.md Phase 61 item 15).
+        story_id, story_source = previous_story, "--previous"
     else:
         story_id, story_source = derive_story_id(configs, first.project)
         if several:
@@ -1799,6 +1845,20 @@ def main(argv: list[str] | None = None) -> int:
                           for tag in sorted(lang_stats)},
             "skipped": skipped_tl,
         }
+    id_lines: list[str] = []
+    if args.previous is not None:
+        # The shipped folder's ids for what matches it (docs/plan.md
+        # Phase 61 item 15), rewritten wherever an id appears.
+        ids = previous_ids.match(
+            manifest, args.previous.manifest,
+            [r.item["id"] for r in result.items if r.skipped])
+        ids.apply_manifest(manifest)
+        ids.apply_ledger(ledger)
+        lang_files = [ids.apply_language(d) for d in lang_files]
+        reports = [replace(r, reason=ids.rewrite_text(r.reason))
+                   for r in reports]
+        ledger["previousIds"] = ids.record(args.previous.folder)
+        id_lines = ids.summary_lines(args.previous.folder)
     write_outputs(args.out_dir, manifest, ledger, lang_files)
     if several:
         print(f"projects: {len(folders)} ({', '.join(folders)})")
@@ -1814,6 +1874,8 @@ def main(argv: list[str] | None = None) -> int:
                   [(f"ep{n}: " if several else "") + line
                    for n, e in enumerate(episodes, start=1)
                    for line in e.result.walk_summary])
+    for line in id_lines:
+        print(line)
     if len(derived_ids) > 1:
         print("note: the projects derive different story ids ("
               + ", ".join(derived_ids) + "); using the first; --story-id "

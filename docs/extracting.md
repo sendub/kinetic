@@ -1636,6 +1636,68 @@ folder as `<game_root>` (sources such as `Ep1/game/images/a.png`), so the
 merged media ledger rebuilds from that one root (kinetic-media ship,
 below).
 
+## Re-converting: stable ids
+
+The converter numbers items in story order (`line-002`), so converting
+a game again after its script changed (a new episode, a fixed line)
+gives every item after the first change another id, and a decision
+whose menu moved down a line another id too. A reader's place, seen
+lines, picks and bookmarks, the translations kept by id (language
+files' tables, a PO file's `item:ID` contexts) and an author's edits
+by id all follow ids. `--previous FOLDER` (docs/plan.md Phase 61 item
+15) names the folder shipped from the last conversion, and the new
+folder takes that folder's ids for everything that matches:
+
+```sh
+.venv/bin/kinetic extract <project> [<project> ...] <new-out> \
+    --previous <shipped-folder> [other options as before]
+```
+
+- Items match by type, speaker, text and picture (an image's `file`, an
+  animation's `frames`, a video's `file` and range), in story order,
+  as a diff lines up two files: items that occur once on each side
+  anchor the match, and the stretches between anchors are lined up the
+  same way. In a stretch the same length on both sides, an item in the
+  same place with the same type and speaker and the same text or the
+  same picture matches too: a line reworded in place keeps its id (a
+  translation of it then reads as stale, by its `from`, instead of
+  being lost), as does a picture whose bytes changed.
+- A decision matches by its `after` item, else by the first items of
+  its routes, so a line added just before a menu leaves its decision
+  matched. Within a matched decision a route matches by its first item,
+  else its label, else its last item; a shared span by its first item,
+  else its last. A chapter matches by its first item, else its label.
+- A match takes the previous folder's id, whatever it is: an id renamed
+  by hand there survives. Everything else keeps the converter's id
+  unless the previous folder used it (item, decision and chapter ids
+  are one space; route and span ids are checked within their decision)
+  or a match now holds it; then it takes the first free suffix, `-2`,
+  `-3` (`line-002-2`). So no new id is one the previous folder used,
+  and a reader's saved id never lands on another line.
+- Every reference follows: `after`, `continueAt`, `continuingRoute`,
+  `follows`, each route's and span's `start`, `end`, `then` and `when`,
+  `chapters`, the language files' `items`, `decisions`, `chapters` and
+  `voice.items`, and the build ledger (its `items`, the id fields of
+  `conditions`, `converterWords`, `screenChoices`, `followFirst` and
+  `interpolations`, and the ids in its notes).
+- The new manifest keeps the previous folder's `storyId` (readers'
+  progress is stored under it) unless `--story-id` is given; the summary
+  says `story id: ... (from --previous)`.
+- The summary counts, for items, decisions, routes, spans and chapters,
+  how many matched, how many are new and how many were dropped, with
+  the items reworded in place, then lists each dropped id (`dropped
+  item line-007`, a route or span as `decision/route`). The build
+  ledger's `previousIds` records the folder and the same counts and
+  lists. A reader whose saved place is a dropped item starts the game
+  again, as for any id a folder lacks.
+- The previous folder is only read: its `manifest.json`, which must be
+  a manifest of schemaVersion 1 with an id on every item (a folder that
+  is not is a usage error, exit 2). Give another output folder; naming
+  the previous one as the output is a usage error too. The converter
+  writes no chapters, so a chapter list added by hand to the shipped
+  folder is not carried over: copy it into the new manifest and check
+  with `kinetic validate`.
+
 ## Output layout
 
 Every shipped media file, posters included, is content-addressed
@@ -1700,7 +1762,8 @@ Conditions, above, `screenChoices`: Choices made on a screen, above,
 `followFirst`: Which path to follow first, above,
 the sound's `audioTracks` and video items' `sound`: Shipping the sound,
 below, `transitions`: Colours and transitions, below,
-`interpolations`: Variables in text, above, and
+`interpolations`: Variables in text, above, `previousIds`:
+Re-converting: stable ids, above, and
 `translations`: Translations, below), it holds
 enough to make every shipped media file again from the original game
 files (docs/plan.md Phase 25), which `kinetic-media rebuild` reads:

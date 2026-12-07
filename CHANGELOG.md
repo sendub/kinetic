@@ -208,6 +208,20 @@ something more of an author.
   inside the other, end on one line, the step forward after a step back
   stopped short; and a far join onto the first line of a scene or route
   opened that route on the walk back to it, though reading never had.
+- Stable ids when a game is converted again: `kinetic extract
+  --previous FOLDER`, naming the folder shipped from the last
+  conversion, gives every item, decision, route, shared scene and
+  chapter that matches one there that one's id, a hand-renamed one
+  included; items match by type, speaker, text and picture, in story
+  order as a diff lines up two files, and a line reworded in place
+  keeps its id too. Only new ones get new ids, never one that folder
+  used, and the folder's `storyId` stays. Readers' places, seen lines,
+  picks and bookmarks, translations kept by id (language files, PO
+  files) and the author's edits by id carry over to the new folder.
+  The summary counts what matched, what is new and what was dropped,
+  and lists the dropped ids; the build ledger's `previousIds` records
+  the same. Before, a line added near the start gave every later item
+  another id.
 
 ## 1.15.0 (2026-12-05)
 
