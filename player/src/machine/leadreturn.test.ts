@@ -218,6 +218,43 @@ describe("Play all routes: a span's end returns through the route that led in", 
     again.destroy();
   });
 
+  it("a wheel notch back from that re-offer, though A leads into the holding span too, still goes out through X (item 13c)", () => {
+    vi.useFakeTimers();
+    const m = machine({ settings: ALL, aThen: true });
+    playAll(m, (offer) => offer === "n:Y<Q");
+    m.wheelBack(); // k-1, the end of `coda`
+    expect(m.getState().cursor).toBe(K1);
+    expect(m.getState().choice).toBeUndefined();
+    expect(playAll(m)).toEqual(["n:Y<Q"]);
+    expect(unseen(m)).toEqual([]);
+    expect(m.getState().cursor).toBe(END);
+    m.destroy();
+  });
+
+  it("the map's jump from that re-offer into the holding span keeps X, though A leads in too (item 13c)", () => {
+    vi.useFakeTimers();
+    const m = machine({ settings: ALL, aThen: true });
+    playAll(m, (offer) => offer === "n:Y<Q");
+    m.enterSpan(O, 1); // `scene` (spans resolve `shared` first)
+    expect(m.exportContext().stack).toEqual([{ decision: N, route: X }]);
+    m.destroy();
+  });
+
+  it("after a reload on that re-offer, a wheel notch back still goes out through X (item 13c)", () => {
+    vi.useFakeTimers();
+    const m = machine({ settings: ALL, aThen: true });
+    playAll(m, (offer) => offer === "n:Y<Q");
+    const saved = m.exportContext();
+    m.destroy();
+    const again = machine({ settings: ALL, aThen: true, resumeContext: saved });
+    expect(again.getState().choice?.decisionId).toBe("n");
+    again.wheelBack(); // k-1
+    expect(again.getState().cursor).toBe(K1);
+    expect(playAll(again)).toEqual(["n:Y<Q"]);
+    expect(unseen(again)).toEqual([]);
+    again.destroy();
+  });
+
   it("a reload on that re-offer carries the pass on", () => {
     vi.useFakeTimers();
     const m = machine({ settings: ALL });

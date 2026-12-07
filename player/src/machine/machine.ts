@@ -103,8 +103,11 @@
 // the span's `result` acts at the span's decision as a route's would
 // (`endSpan`), or, for a span with its own `then` (1.16.0), the reading
 // goes on into the span that names, the lead route's frame still open.
-// The wheel walks a span after the last-picked route reaching it
-// (`spanLead`). Under Play all routes a span another route of this pass
+// The wheel walks a span after the route that led into it (`leadInto`,
+// Phase 61 item 13c): the one the reading came in by, or the one a walk
+// or a jump landed in on its way (a span walked or jumped into keeps the
+// lead it had), else the last-picked route reaching it (`spanLead`).
+// Under Play all routes a span another route of this pass
 // has reached already is skipped through by a burst of its own
 // (`spanSkip`, `MachineState.readAgain`), and the end of a span a nested
 // route led into first offers again the innermost decision between them
@@ -1912,13 +1915,17 @@ export function createMachine(options: MachineOptions): Machine {
   /** `skipArmed` was set by `enterSpan`: the burst it starts is the span's. */
   let spanSkipArm = false;
   /**
-   * The route frame that last led into each shared span in this reading
-   * (`enterSpan`), by `spanKey`: where a span's end walks out to and which
-   * routes it opens again (`spanReturn`, `endSpan`; docs/plan.md Phase 61
-   * item 13b). Not saved: cleared wherever the open frames are rebuilt
-   * from the story (a walk, a jump, a restore), where `spanLead` stands in
-   * (`leadInto`); a restore takes it back from the saved frames holding
-   * the cursor in a span (`applyContext`).
+   * The route frame that last led into each shared span (`leadInto`), by
+   * `spanKey`: where a span's end walks out to and which routes it opens
+   * again (`spanReturn`, `endSpan`; docs/plan.md Phase 61 item 13b), the
+   * frames a walk or a jump into the span opens and the walk's way back
+   * out of its start and its end (`framesAround`, `lastPickJoin`; item
+   * 13c). Set by reading into the span (`enterSpan`) and by the open
+   * frames a walk or a jump leaves and lands in (`noteLeads`): a route
+   * walked or jumped into is the lead, and a span walked or jumped into
+   * keeps the lead it had. Not saved: a restore rebuilds it from the saved
+   * frames (`applyContext`), and a span no record names falls back to
+   * `spanLead`.
    */
   const enteredBy = new Map<string, Frame>();
   /** The skip mode last reported to `onSkipChange` (off at construction). */
@@ -2969,34 +2976,91 @@ export function createMachine(options: MachineOptions): Machine {
    * read, and every route around its end is the last pick at its own
    * decision where one is known. A continuing route's end inside a nested
    * decision joins for it too, so the nested last pick decides which of
-   * the two ways in is the reader's.
+   * the two ways in is the reader's. A join out of a shared span's end,
+   * or into item `target` where a span starts, is the reader's only by
+   * that span's lead (`leadInto`, Phase 61 item 13c): an outer route and a
+   * route nested in it can both be last picks.
    */
-  function lastPickJoin(join: Join): boolean {
-    if (lastPick.get(join.decision) !== join.route) return false;
-    if (!routeSeen(decisions[join.decision].routes[join.route])) return false;
-    const anchor = anchorOf(join.from);
-    // From a shared span's end: the join's route is the way into the span.
+  function lastPickJoin(join: Join, target: number): boolean {
+    if (!pickedWay(join)) return false;
     if (join.span !== undefined) {
-      const lead = spanLead(join.span);
+      const lead = leadInto(join.span);
       if (lead?.decision !== join.decision || lead.route !== join.route)
         return false;
     }
-    return framesAround(anchor).every(
+    const into = spanStarting(target);
+    return into === null || entersBy(join, into);
+  }
+
+  /**
+   * Whether the step from `join` into the first item of span `ref` is the
+   * way its lead (`leadInto`) came in: the innermost of the routes around
+   * the join's end and the join's own whose chain reads the span, the one
+   * whose end the step leaves, is the lead. True where no such route is
+   * found.
+   */
+  function entersBy(join: Join, ref: SpanRef): boolean {
+    const around = framesAround(anchorOf(join.from));
+    around.push({ decision: join.decision, route: join.route });
+    for (let at = around.length - 1; at >= 0; at -= 1) {
+      const frame = around[at];
+      const then = decisions[frame.decision].routes[frame.route].then;
+      if (then === undefined) continue;
+      if (!chainOf(then).some((r) => sameSpan(r, ref))) continue;
+      const lead = leadInto(ref);
+      return (
+        lead === null ||
+        (lead.decision === frame.decision && lead.route === frame.route)
+      );
+    }
+    return true;
+  }
+
+  /** Whether two span references name the same span. */
+  function sameSpan(a: SpanRef, b: SpanRef): boolean {
+    return a.decision === b.decision && a.span === b.span;
+  }
+
+  /** The span whose first item is item `index`, or null. Static. */
+  let spanStarts: Map<number, SpanRef> | null = null;
+  function spanStarting(index: number): SpanRef | null {
+    if (spanStarts === null) {
+      const map = new Map<number, SpanRef>();
+      for (const decision of decisions)
+        decision.shared.forEach((span, at) => {
+          if (!map.has(span.startIndex))
+            map.set(span.startIndex, { decision: decision.index, span: at });
+        });
+      spanStarts = map;
+    }
+    return spanStarts.get(index) ?? null;
+  }
+
+  /**
+   * `lastPickJoin` short of its span lead check: the join's route is the
+   * last pick at its decision and holds anything read, and every route
+   * around its end is the last pick at its own decision where one is known.
+   */
+  function pickedWay(join: Join): boolean {
+    if (lastPick.get(join.decision) !== join.route) return false;
+    if (!routeSeen(decisions[join.decision].routes[join.route])) return false;
+    return framesAround(anchorOf(join.from)).every(
       (frame) => (lastPick.get(frame.decision) ?? frame.route) === frame.route,
     );
   }
 
   /**
-   * The route the walk takes into shared span `ref` (docs/content-format.md,
-   * "Branches"), its frame inside the span: the lead whose end is the way
-   * the reader last came (`lastPickJoin`), else a played one, else the
+   * The route the story says leads into shared span `ref`
+   * (docs/content-format.md, "Branches"), where no reading or landing has
+   * said (`leadInto`): the first lead whose end is the way the reader last
+   * came by the last picks (`pickedWay`), else a played one, else the
    * first; null for a span no route leads into.
    */
   function spanLead(ref: SpanRef): Frame | null {
     const all = leads[ref.decision][ref.span];
     return (
       all.find((lead) =>
-        lastPickJoin({
+        pickedWay({
           from: itemScreen(
             decisions[lead.decision].routes[lead.route].endIndex,
           ),
@@ -3056,7 +3120,7 @@ export function createMachine(options: MachineOptions): Machine {
     // continuing route, else by the plain step from the item before, else
     // by the first joining route.
     const all = joinsTo(index);
-    const lastPicked = all.find((join) => lastPickJoin(join));
+    const lastPicked = all.find((join) => lastPickJoin(join, index));
     if (lastPicked !== undefined) return lastPicked.from;
     const joins = all.filter((join) => read(anchorOf(join.from)));
     const preferred =
@@ -3077,7 +3141,7 @@ export function createMachine(options: MachineOptions): Machine {
    * The `via` of the choice screen the walk passes on the way back from a
    * decision's continuing route: a returning last pick there whose end was
    * read (`read`), else a `"return"` shared span of the decision whose way
-   * in is the reader's (`spanLead`) and whose end was read; -1 for the
+   * in is the reader's (`leadInto`) and whose end was read; -1 for the
    * choice screen over the `after` item.
    */
   function returnVia(
@@ -3091,10 +3155,10 @@ export function createMachine(options: MachineOptions): Machine {
       return returns(route) && read(route.endIndex) ? picked : -1;
     const at = decision.shared.findIndex((span, index) => {
       if (span.result !== "return" || !read(span.endIndex)) return false;
-      const lead = spanLead({ decision: decision.index, span: index });
+      const lead = leadInto({ decision: decision.index, span: index });
       return (
         lead !== null &&
-        lastPickJoin({
+        pickedWay({
           from: itemScreen(
             decisions[lead.decision].routes[lead.route].endIndex,
           ),
@@ -3206,11 +3270,13 @@ export function createMachine(options: MachineOptions): Machine {
     skipping = false;
     skipArmed = false;
     cancelAutoPick();
+    // The span walked into keeps the route that led in; a route walked into
+    // leads into its spans from now on (`noteLeads`).
+    noteLeads();
     if (passBase === null) passBase = passNow();
     const anchor = anchorOf(screen);
     restorePass(passAt(anchor));
     stack.length = 0;
-    enteredBy.clear();
     // A loop, not a spread: the frames are bounded only by the decisions.
     for (const frame of framesAround(
       screen.kind === "item"
@@ -3218,6 +3284,7 @@ export function createMachine(options: MachineOptions): Machine {
         : decisions[screen.decision].afterIndex,
     ))
       stack.push(frame);
+    noteLeads();
     cursor = anchor;
     transition = "nav";
     arrive(arrives);
@@ -4078,14 +4145,11 @@ export function createMachine(options: MachineOptions): Machine {
   /**
    * The route frames enclosing item `index`, outermost first (copies):
    * each route holding it, and for each shared span holding it the route
-   * that led in (`lead`, by default `spanLead`), which the span lies
-   * outside; the frames around a span are those around its decision,
-   * whose own frame a span closes.
+   * that led in (`leadInto`), which the span lies outside; the frames
+   * around a span are those around its decision, whose own frame a span
+   * closes.
    */
-  function framesAround(
-    index: number,
-    lead: (ref: SpanRef) => Frame | null = spanLead,
-  ): Frame[] {
+  function framesAround(index: number): Frame[] {
     const found: Frame[] = [];
     let at = index;
     for (let depth = 0; depth <= 2 * decisions.length; depth += 1) {
@@ -4095,7 +4159,7 @@ export function createMachine(options: MachineOptions): Machine {
         found.unshift({ ...holder.frame });
         at = decisions[holder.frame.decision].afterIndex;
       } else {
-        const led = lead(holder.ref);
+        const led = leadInto(holder.ref);
         if (led !== null) found.unshift({ ...led });
         at = decisions[holder.ref.decision].afterIndex;
       }
@@ -4109,20 +4173,23 @@ export function createMachine(options: MachineOptions): Machine {
    * (a jump, not an answer), any open choice is left, and the open frames
    * become the item's own, each route marked played and made its
    * decision's last pick, so a forward press carries on inside the route
-   * and the route rows' seen marks agree. The caller shows the item.
+   * and the route rows' seen marks agree. The caller shows the item. A
+   * span it lands in keeps the route that led in before the jump, and a
+   * route it lands in leads into its spans from now on (`noteLeads`).
    */
   function enterRoutesAround(index: number): void {
+    noteLeads(); // before the choice goes: one over a span's end notes none
     cancelAutoPick();
     skipping = false;
     skipArmed = false;
     pendingChoice = null;
     stack.length = 0;
-    enteredBy.clear();
     for (const frame of framesAround(index)) {
       markPlayed(frame.decision, frame.route);
       setLastPick(frame.decision, frame.route);
       stack.push(frame);
     }
+    noteLeads();
   }
 
   /**
@@ -4329,10 +4396,7 @@ export function createMachine(options: MachineOptions): Machine {
     stack.pop();
     closeInside(then.decision);
     stack.push(frame);
-    enteredBy.set(spanKey(then), {
-      decision: frame.decision,
-      route: frame.route,
-    });
+    noteLead(then, frame);
     if (!skipping && settings.playAllRoutes && readThisPass(then, frame)) {
       skipArmed = true; // `showItem` starts it, or not, on the span's first item
       spanSkipArm = true;
@@ -4388,7 +4452,7 @@ export function createMachine(options: MachineOptions): Machine {
       // The routes holding the decision offered again are open again: from
       // the span's decision's (or the route led into a span of it) inwards,
       // each span's the route that led into it in this reading.
-      const around = framesAround(back.decision.afterIndex, leadInto);
+      const around = framesAround(back.decision.afterIndex);
       const from = around.findIndex((f) => encloses(then.decision, f.decision));
       for (const open of around.slice(Math.max(0, from))) stack.push(open);
       if (back.close) closeIfPureAndComplete(back.decision, next);
@@ -4450,11 +4514,49 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /**
-   * The route that led into span `ref` in this reading (`enteredBy`), else
-   * the one the story says (`spanLead`).
+   * The route that led into span `ref` (`enteredBy`: by reading, or by
+   * where a walk, a jump or a restore landed), else the one the story says
+   * (`spanLead`).
    */
   function leadInto(ref: SpanRef): Frame | null {
     return enteredBy.get(spanKey(ref)) ?? spanLead(ref);
+  }
+
+  /**
+   * Records `frame` as the route that led into span `ref` (`enteredBy`).
+   * The walk's way back through a span reads it (`lastPickJoin`), so a
+   * change forgets the sound's and the pictures' answers.
+   */
+  function noteLead(ref: SpanRef, frame: Frame): void {
+    const key = spanKey(ref);
+    const known = enteredBy.get(key);
+    if (known?.decision === frame.decision && known.route === frame.route)
+      return;
+    enteredBy.set(key, { decision: frame.decision, route: frame.route });
+    sound?.invalidate();
+    pictures?.invalidate();
+  }
+
+  /**
+   * Each open frame whose route has `then` leads into every span of its
+   * chain (`noteLead`), outermost first, so a route nested in another that
+   * leads into the same span wins (docs/plan.md Phase 61 item 13c). Called
+   * on the frames a walk or a jump leaves, so the span it lands in keeps
+   * the route the reader was in, and on the frames it lands in, so a route
+   * walked or jumped into is the lead from then on. A restore notes its
+   * saved frames, and a reload on a decision offered again over a span's
+   * end works out that span's lead (`noteOverLead`).
+   */
+  function noteLeads(): void {
+    // A decision offered again over a span's end (`spanReturn`) has the
+    // routes holding it open again: the reader stands at the span's end,
+    // not in those routes, so they lead into nothing yet.
+    if (pendingChoice?.over !== undefined) return;
+    for (const frame of stack) {
+      const then = decisions[frame.decision].routes[frame.route].then;
+      if (then === undefined) continue;
+      for (const ref of chainOf(then)) noteLead(ref, frame);
+    }
   }
 
   /**
@@ -4609,13 +4711,11 @@ export function createMachine(options: MachineOptions): Machine {
     }
     pendingChoice = null;
     cursor = clamp(asIndex(context.lastShown, 0), 0, count - 1);
-    // A restored frame whose route's chain holds the cursor led into that
-    // span (`enteredBy`, item 13b): the save keeps it, so a span's end
-    // walks out through it after a reload too.
-    for (const frame of stack) {
-      const here = currentSpan(frame);
-      if (here !== null) enteredBy.set(spanKey(here), { ...frame });
-    }
+    // The restored frames lead into their spans (`noteLeads`, items 13b
+    // and 13c): the save keeps them, so a span's end walks out through the
+    // route that led in after a reload too, and a jump into a span from a
+    // route leading into it takes that route.
+    noteLeads();
     // The landing item is shown, so it counts as seen.
     markShown(cursor);
   }
@@ -4705,6 +4805,66 @@ export function createMachine(options: MachineOptions): Machine {
       via,
       ...(over === undefined ? {} : { over }),
     };
+    if (over !== undefined && span !== null) {
+      // The restored frames are those around the decision offered again,
+      // not the ones that led in (`noteLeads`).
+      enteredBy.clear();
+      sound?.invalidate();
+      pictures?.invalidate();
+      noteOverLead(decisionIndex, span, new Set());
+    }
+  }
+
+  /**
+   * After a reload on decision `offered`, offered again over the end of
+   * span `ref` (`reopenChoice`), the route that led into the span, which
+   * the save does not keep (its frame closed at the span's end): a lead
+   * from whose decision the walk out (`spanReturn`, through `ledFrom`)
+   * reaches `offered`, the one the last picks say first (`pickedWay`). A
+   * span holding a decision on that walk gets its lead the same way first
+   * (`visiting` stops a loop). Whether one was found.
+   */
+  function noteOverLead(
+    offered: number,
+    ref: SpanRef,
+    visiting: Set<string>,
+  ): boolean {
+    const key = spanKey(ref);
+    if (enteredBy.has(key)) return true;
+    if (visiting.has(key)) return false;
+    visiting.add(key);
+    const reaches = (lead: Frame): boolean => {
+      for (
+        let at = lead.decision, depth = 0;
+        at >= 0 && at !== ref.decision && depth <= 2 * decisions.length;
+        depth += 1
+      ) {
+        if (at === offered) return true;
+        const decision = decisions[at];
+        if (decision.holderSpan >= 0)
+          noteOverLead(
+            offered,
+            { decision: decision.parent, span: decision.holderSpan },
+            visiting,
+          );
+        at = ledFrom(decision);
+      }
+      return false;
+    };
+    const all = leads[ref.decision][ref.span];
+    const picked = (frame: Frame): boolean =>
+      pickedWay({
+        from: itemScreen(
+          decisions[frame.decision].routes[frame.route].endIndex,
+        ),
+        ...frame,
+      });
+    const lead =
+      all.find((frame) => picked(frame) && reaches(frame)) ??
+      all.find((frame) => reaches(frame));
+    if (lead === undefined) return false;
+    noteLead(ref, lead);
+    return true;
   }
 
   /**

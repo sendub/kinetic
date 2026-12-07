@@ -9175,7 +9175,43 @@ truthful: an unchecked box means nothing was accepted.
       shared branchmap branches follows resume 341/341 Chrome, playall
       shared branchmap 124/124 WebKit, full `pytest converter/ tools/`
       at `-n 1` 3233 passed.)
-- [ ] The lead into a span after a wheel walk or a jump (item 13c).
+- [x] The lead into a span after a wheel walk or a jump (item 13c).
+      (2026-12-07: real. Decision d's Go left and Go right both go on
+      into span `cellar`; Go right holds decision e whose trapdoor also
+      goes into `cellar`. After Go right then the trapdoor, `spanLead`
+      took Go right: a wheel walk in the span, a map jump, the URL
+      start, `u` or a reload then a jump lost the trapdoor (with Play
+      all on, the span's end closed d and skipped the stairs and the
+      passage; off, it completed Go right), and the same with two
+      sibling decisions in Go right and on a re-offer over a span's
+      end. Fix in machine.ts: `enteredBy` kept through walks and jumps,
+      `leadInto` the one source (`framesAround`, `returnVia`);
+      `noteLeads()` on the frames a walk or jump leaves and lands in
+      and on restore makes each open frame whose route has `then` the
+      lead of every span in its chain, innermost winning, nothing
+      noted under a re-offer; `lastPickJoin` also checks a span-end
+      join against `leadInto` and a join onto a span's first item
+      against that span's lead; a reload at a re-offer works the lead
+      out (`noteOverLead`). Decisions taken: a jump into the span from
+      inside a route leading into it makes that route the lead; with
+      nothing led in this session the old `spanLead` default stands
+      (documented); landing in a route before its nested choice makes
+      that route the lead; re-opened frames under a re-offer are no
+      leads, and after a reload there the lead is worked out, so saved
+      state is unchanged; bookmarks keep the lead they saved; the
+      folder model unchanged (its play-all walk only reads forward,
+      its record set by reading); the reach test disturbs with map
+      jumps only (wheel round trips fail on older shapes: item 13d).
+      Tests: `leadwalk.test.ts` (15, 13 failing on the old machine),
+      3 more in `leadreturn.test.ts`, reach jumps at every span start
+      (old machine fails 56 of 1000), `playall` part `leadWalk` (fails
+      on the old machine). Subagent: npm test 2158, check clean,
+      playall shared branchmap resume 238/238 Chrome, playall shared
+      48/48 WebKit. Orchestrator, one heavy job at a time: npm test
+      2158/2158, check clean, smoke 6/6, playall shared branchmap
+      branches follows resume 343/343 and bookmarkmap 30/30 on Chrome,
+      playall shared branchmap 126/126 on WebKit; no Python changed.)
+- [ ] Wheel round trips through spans (item 13d).
 - [ ] `renpy.movie_cutscene` becomes a video item (item 14).
 - [ ] Stable ids on re-conversion (item 15). `kinetic extract
       --previous FOLDER`.

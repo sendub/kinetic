@@ -213,6 +213,93 @@ export function leadManifest() {
   };
 }
 
+// A third folder (docs/plan.md Phase 61 item 13c): an outer route and a
+// route of a decision nested in it both go on into one span, so the last
+// picks alone cannot say which led in. Invented text:
+//
+// lead decide | left | right rug trapdoor stairs passage | cellar barrels |
+//   dawn
+//
+// `hall` off decide, a pure choice: Go left and Go right, both then
+// `cellar`. `down` off rug, inside Go right, a pure choice: the trapdoor
+// (then `cellar`) and the stairs, whose close reads on to the passage.
+// Under Play all routes the end of `cellar` after the trapdoor offers
+// `down` again for the stairs, also after a wheel notch back into the span.
+export const WALK_TEXT = {
+  lead: "Night falls on the old house.",
+  decide: "A long hall runs left and right.",
+  left: "You go left, past the kitchen.",
+  right: "You go right, into the study.",
+  rug: "A trapdoor lies under the rug.",
+  trapdoor: "You lift the trapdoor and drop down.",
+  stairs: "You take the back stairs instead.",
+  passage: "A narrow passage leads down.",
+  cellar: "You reach the cellar.",
+  barrels: "Old barrels line the walls.",
+  dawn: "Dawn comes through the cellar grate.",
+};
+export const WALK_HALL = "Which way along the hall?";
+export const WALK_DOWN = "Which way down?";
+export const WALK_LABELS = {
+  left: "Go left",
+  right: "Go right",
+  trapdoor: "The trapdoor",
+  stairs: "The stairs",
+};
+
+export function walkManifest() {
+  const at = (id, file, text) => ({ id, type: "image", file, text });
+  const route = (id, start, end, extra = {}) => ({
+    id,
+    label: WALK_LABELS[id],
+    start,
+    end,
+    ...extra,
+  });
+  const T = WALK_TEXT;
+  return {
+    schemaVersion: 1,
+    storyId: "kinetic-lead-walk",
+    title: "Kinetic lead walk",
+    width: 960,
+    height: 540,
+    items: [
+      at("lead", "intro-title.jpg", T.lead),
+      at("decide", "branch-decide.jpg", T.decide),
+      at("left-1", "route1-start.jpg", T.left),
+      at("right-1", "route2-start.jpg", T.right),
+      at("rug", "branch-lead.jpg", T.rug),
+      at("trapdoor-1", "route1-start.jpg", T.trapdoor),
+      at("stairs-1", "text-bare.jpg", T.stairs),
+      at("passage", "after-start.jpg", T.passage),
+      at("cellar", "branch-lead.jpg", T.cellar),
+      at("barrels", "route2-start.jpg", T.barrels),
+      at("dawn", "branch-title.jpg", T.dawn),
+    ],
+    branches: [
+      {
+        id: "hall",
+        after: "decide",
+        prompt: WALK_HALL,
+        routes: [
+          route("left", "left-1", "left-1", { then: "cellar" }),
+          route("right", "right-1", "passage", { then: "cellar" }),
+        ],
+        shared: [{ id: "cellar", start: "cellar", end: "barrels" }],
+      },
+      {
+        id: "down",
+        after: "rug",
+        prompt: WALK_DOWN,
+        routes: [
+          route("trapdoor", "trapdoor-1", "trapdoor-1", { then: "cellar" }),
+          route("stairs", "stairs-1", "stairs-1"),
+        ],
+      },
+    ],
+  };
+}
+
 /**
  * A fresh copy of the demo folder named `name`, with `manifest` (by default
  * heldManifest()).

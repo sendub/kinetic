@@ -174,9 +174,14 @@ once. After such a route's end the story reads on into that scene with
 no choice between, and you are still in the route you picked: no new
 route pill shows, and the route is finished when the scene is. The
 scene's end then carries on as a route's end does: back to the
-decision, on past it, or the end. The mouse wheel walks the scene after
-the route you last picked that leads there, and a bookmark or a reload
-inside it keeps that route. A shared scene can hold a choice of its
+decision, on past it, or the end. The route you came into the scene by
+stays your way in (since 1.16.0): the mouse wheel walks the scene and
+back out of it by that route, and the map's jump into the scene, `u`,
+a bookmark and a reload inside it keep it, so the scene's end goes on
+as it would have. Walking or jumping into a route that leads to the
+scene makes that route your way in; if nothing has led you into the
+scene yet, it is the route you last picked that leads there. A shared
+scene can hold a choice of its
 own (since 1.16.0): it comes up inside the scene whichever route led
 there, and it is one choice, so its seen marks and your last pick there
 are the same from every route; the route you picked into the scene
@@ -288,7 +293,9 @@ Hover a node, pill or box for its full text. Click a decision you have
 reached to go to its choice screen, one of its routes to play that
 route from its start (a pick, as on the choice screen), or one of its
 shared scene boxes to play that scene from its start, as one of the
-routes going on to it (the one you picked last, if any); unreached ones
+routes going on to it (the one you are in, if it goes there, else the
+one you last came into the scene by, else the one you picked last);
+unreached ones
 do nothing. Click a chapter heading whose start you have seen to carry
 on reading from there, as a click on a bookmark at that screen would
 (you keep everything you have seen and played); a chapter you have not

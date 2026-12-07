@@ -877,13 +877,29 @@ and items always use ids, never array positions.
   plays every route once a pass, the innermost menu's first. The
   re-offer stands over the span's last item: the wheel steps back from
   it onto that item, and a reload with it open reopens it there. With
-  `Play all routes` off the span's `result` acts at once, as above. The
-  wheel walks a span after the last-picked route that reaches it, and a
-  save, reload, bookmark or resume inside a span keeps the route that
-  led in. A player older than 1.15.0 ignores both fields: a route with
-  `then` acts on its own `result`, and flow never enters a span, whose
-  items only a bookmark or `u` reaches, except that a pure choice's
-  close past its last route falls through into a span laid after it.
+  `Play all routes` off the span's `result` acts at once, as above. A
+  player older than 1.15.0 ignores both fields: a route with `then`
+  acts on its own `result`, and flow never enters a span, whose items
+  only a bookmark or `u` reaches, except that a pure choice's close
+  past its last route falls through into a span laid after it.
+
+  The route that led into a span stays the reader's way in through a
+  wheel walk, a jump and a reload (since 1.16.0; before, a walk or a
+  jump went by the last picks alone, so where an outer route and a
+  route of a decision nested in it both go on into one span, both last
+  picks, it could take the outer route and skip the nested decision's
+  other routes at the span's end). A walk inside the span, back out of
+  its first or last item, or back from a decision offered again over
+  its end keeps the route that led in; so do the map's jump into the
+  span, `u`, and a reload inside it or on a decision offered again
+  over its end, and a bookmark inside it keeps the route that led in
+  when it was taken. A walk or a jump into a route leading into the
+  span (the URL start and a reload included), or a jump into the span
+  from inside such a route, makes that route the way in from then on,
+  the innermost where an outer route and a route nested in it both
+  lead in. Where nothing has led into a span yet, the way in is the
+  route reaching it whose end is the way the reader last came by the
+  last picks, else one played, else the first.
 - `sharedHolding` (optional, since 1.16.0): shared spans that may hold
   decisions of their own, a scene with its own menu laid out once. Its
   spans are span objects as `shared`'s and follow every rule above,
@@ -970,7 +986,11 @@ docs/plan.md Phase 13):
   holding seen content, or at a following decision the route matching
   the pick it follows) when its end was read (Phase 60 item 9r: before,
   the continuing route's); else the continuing route's end, else another
-  joining route end that was read.
+  joining route end that was read. Into and out of a shared span the
+  walk goes by the route that led into it (`shared`, above; since
+  1.16.0): back from the span's first item to that route's end, and
+  back from the item after its end into the span only when that route
+  is the last pick there.
   A pure choice (no continuing route)
   closes past its menu region once every route has played, so each of
   its routes, whatever its `result`, leads back to its choice screen and

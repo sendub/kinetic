@@ -5842,6 +5842,19 @@ The orchestrator's choices, within those decisions:
     through the wrong route at the span's end, fix it so the place
     jumped to or walked to decides the lead. Tests: machine tests, the
     reach generator, a scenario part if the player changes.
+13d. Wheel round trips through spans (leads from item 13c, shapes the
+    validator accepts). The wheel cannot step back from a span's first
+    item when a nested decision inside a `sharedHolding` span has a far
+    `continueAt` past the span's end onto that start (the span-end join
+    from an unseen end wins, so `wheelBack` finds no seen screen); when
+    a held decision's span ends on the item ending the span holding
+    it, a walk back onto that item lands inside the inner span and the
+    step forward does not come back; and a far `continueAt` onto a
+    span's first item opens the span's lead frames on a walk, which
+    reading never opened. Fix each so a wheel step back then forward
+    returns to the same screen, with the same frames. Tests: machine
+    tests, and a wheel round trip at every screen of the reach
+    generator's walks.
 14. `renpy.movie_cutscene` becomes a video item (docs/future.md's
     cosmetic gaps). A call with a literal file plays that movie as a
     video item where it stands, shipped as other videos; a computed
@@ -5868,6 +5881,6 @@ The orchestrator's choices, within those decisions:
     release, the Pages demo republished.
 
 Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10 -> 11
--> 12 -> 13 -> 13b -> 13c -> 14 -> 15 -> 16 -> 17, serial. Item 8 needs item 7; item 9 needs
+-> 12 -> 13 -> 13b -> 13c -> 13d -> 14 -> 15 -> 16 -> 17, serial. Item 8 needs item 7; item 9 needs
 item 8; item 13 needs item 12; item 15 comes after the converter items
 so it matches their output.

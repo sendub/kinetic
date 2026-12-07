@@ -23,6 +23,12 @@
 // choice's routes go on into another of its spans; that span's end goes
 // back out through the route that led in, so the nested choice comes back
 // for its other route before the story carries on.
+// leadWalk (Phase 61 item 13c, heldspan.mjs's third folder): an outer route
+// and a route of a choice nested in it both go on into one span; after
+// the nested route's skip through the span, a wheel notch back from the
+// nested choice offered again into the span keeps the nested route as the
+// way in, so the span's end offers the nested choice again for its other
+// route, not the outer choice.
 
 import {
   branch,
@@ -62,10 +68,15 @@ import {
   LEAD_PATHS,
   LEAD_TEXT,
   leadManifest,
+  WALK_DOWN,
+  WALK_HALL,
+  WALK_LABELS,
+  WALK_TEXT,
+  walkManifest,
 } from "./heldspan.mjs";
 
 export const title =
-  "play all routes: on-screen auto-picks, countdown, skip, a span holding a decision read once per pass, a span's end back through the route that led in";
+  "play all routes: on-screen auto-picks, countdown, skip, a span holding a decision read once per pass, a span's end back through the route that led in, also after a wheel notch";
 
 const AUTO_PICK_MIN_MS = 2500; // machine.ts
 const AUTO_PICK_SHOW_MS = 700; // machine.ts
@@ -337,7 +348,76 @@ export const parts = [
   choiceSkipSession,
   heldSpan,
   leadReturn,
+  leadWalk,
 ];
+
+// ---- 8. the way into a span survives a wheel notch back into it -------
+async function leadWalk({ check, open }) {
+  const folder = buildHeldFolder("leadwalk", walkManifest());
+  const { page, cdp } = await open("walk", { closeHelp: true, folder });
+  const waitFor = async (fn, arg, timeout = 3000) => {
+    try {
+      await page.waitForFunction(fn, { timeout }, arg);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  /** The open choice: its prompt and the row play-all takes. */
+  const offer = async () => {
+    const opened = await waitFor(CHOICE_OPEN);
+    await sleep(150);
+    const choice = await page.evaluate(READ_CHOICE);
+    return opened
+      ? {
+          prompt: choice.prompt,
+          next: choice.rows?.find((row) => row.next)?.label ?? null,
+        }
+      : null;
+  };
+  const read = [];
+  /** Space onto each text in turn, noting the ones reached. */
+  const through = async (...texts) => {
+    for (const text of texts) {
+      await pressSpace(cdp);
+      if (await waitFor(ON_TEXT, text)) read.push(text);
+    }
+  };
+  const T = WALK_TEXT;
+  await through(T.decide);
+  await pressSpace(cdp); // the hall counts down: Go left, the shorter
+  const first = await offer();
+  await through(T.left, T.cellar, T.barrels);
+  await pressSpace(cdp); // the cellar ends: the hall again, Go right
+  const second = await offer();
+  await through(T.right, T.rug);
+  await pressSpace(cdp); // the way down counts down: the trapdoor
+  const down = await offer();
+  await through(T.trapdoor);
+  await pressSpace(cdp); // into the cellar, read already: it skips itself
+  const downAgain = await offer(); // the stairs next
+  await wheel(cdp, true, 1); // back onto the cellar's last line
+  const walked = await waitFor(ON_TEXT, T.barrels);
+  await pressSpace(cdp); // the cellar ends again: still the trapdoor's
+  const afterWalk = await offer();
+  await through(T.stairs, T.passage, T.dawn);
+  check(
+    "play all routes on: Go right holds the way down, whose trapdoor goes on into the cellar as Go right does; after the trapdoor's skip through the cellar, a wheel notch back from the way down offered again onto the cellar's last line keeps the trapdoor as the way in, so the cellar's end offers the way down again with the stairs next, not the hall; every line is read",
+    first?.prompt === WALK_HALL &&
+      first.next === WALK_LABELS.left &&
+      second?.prompt === WALK_HALL &&
+      second.next === WALK_LABELS.right &&
+      down?.prompt === WALK_DOWN &&
+      down.next === WALK_LABELS.trapdoor &&
+      downAgain?.prompt === WALK_DOWN &&
+      downAgain.next === WALK_LABELS.stairs &&
+      walked &&
+      afterWalk?.prompt === WALK_DOWN &&
+      afterWalk.next === WALK_LABELS.stairs &&
+      read.length === 10,
+    { first, second, down, downAgain, walked, afterWalk, read },
+  );
+}
 
 // ---- 7. a span's end goes back through the route that led in ---------
 async function leadReturn({ check, open }) {

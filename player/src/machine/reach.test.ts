@@ -24,9 +24,10 @@ import { DEFAULT_SETTINGS } from "./types";
 // the decisions enclosing them, also where a nested route led into the
 // span, and spans whose own `then` goes on into another),
 // the items the validator warns on are exactly the items the machine's
-// play-all walk from the opening never shows. One Python process takes the
-// whole batch; the CLI's wiring of the warning is tools/
-// test_validate_content.py's.
+// play-all walk from the opening never shows, and still are when the walk
+// jumps by the map to the start of each span it enters (item 13c). One
+// Python process takes the whole batch; the CLI's wiring of the warning
+// is tools/test_validate_content.py's.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..", "..", "..");
@@ -302,8 +303,41 @@ function generate(rand: () => number, coverage: Coverage): Manifest {
   return { schemaVersion: 1, width: 1280, height: 720, items, branches };
 }
 
-/** The items the machine's play-all walk from the opening never shows. */
-function neverShown(manifest: Manifest): number[] {
+/**
+ * The items the machine's play-all walk from the opening never shows. With
+ * `jump`, each time reading enters a shared span through a route leading
+ * in, the map's jump to that span's start is taken there (docs/plan.md
+ * Phase 61 item 13c): it keeps the route that led in, so the walk shows
+ * the same items. `entries` counts those jumps.
+ */
+function neverShown(
+  manifest: Manifest,
+  jump = false,
+  entries: { count: number } = { count: 0 },
+): number[] {
+  const table = resolveDecisions(manifest.items, manifest.branches ?? []);
+  const starts = new Map<number, { decision: number; span: number }>();
+  for (const decision of table)
+    decision.shared.forEach((span, at) => {
+      if (!starts.has(span.startIndex))
+        starts.set(span.startIndex, { decision: decision.index, span: at });
+    });
+  /**
+   * Whether the innermost open route reads span `ref` (its `then` chain):
+   * reading entered the span through a route leading in, not by a join
+   * landing on its first item from elsewhere (a far `continueAt`).
+   */
+  const ledIn = (ref: { decision: number; span: number }): boolean => {
+    const stack = m.exportContext().stack;
+    const top = stack[stack.length - 1];
+    if (top === undefined) return false;
+    let next = table[top.decision].routes[top.route].then;
+    for (let n = 0; next !== undefined && n <= manifest.items.length; n += 1) {
+      if (next.decision === ref.decision && next.span === ref.span) return true;
+      next = table[next.decision].shared[next.span].then;
+    }
+    return false;
+  };
   const m = createMachine({
     items: manifest.items,
     branches: manifest.branches,
@@ -320,6 +354,18 @@ function neverShown(manifest: Manifest): number[] {
     const before = m.getState();
     m.advance();
     const state = m.getState();
+    const span = starts.get(state.cursor);
+    if (
+      jump &&
+      span !== undefined &&
+      state.cursor !== before.cursor &&
+      state.choice === undefined &&
+      ledIn(span)
+    ) {
+      entries.count += 1;
+      m.enterSpan(span.decision, span.span);
+      continue;
+    }
     if (before.skipping) continue;
     if (state.cursor === before.cursor && state.choice === undefined) break;
   }
@@ -393,6 +439,7 @@ describe("the validator's unreachable items match the machine", () => {
     );
     const verdicts = validate(manifests);
     let unshown = 0;
+    const entries = { count: 0 };
     manifests.forEach((manifest, index) => {
       coverage.leadThens += leadThens(manifest);
       const never = neverShown(manifest);
@@ -400,7 +447,13 @@ describe("the validator's unreachable items match the machine", () => {
       const where = `manifest ${index} (seed ${SEED}): ${JSON.stringify(manifest)}`;
       expect(verdicts[index].problems, where).toEqual([]);
       expect(verdicts[index].warned, where).toEqual(never);
+      // A map jump to a span just entered keeps the route that led in
+      // (item 13c): the walk shows the same items.
+      expect(neverShown(manifest, true, entries), `jump: ${where}`).toEqual(
+        never,
+      );
     });
+    expect(entries.count).toBeGreaterThan(MANIFESTS / 2);
     // The batch exercised every shape it is meant to.
     expect(unshown).toBeGreaterThan(MANIFESTS / 4);
     expect(coverage.nested).toBeGreaterThan(MANIFESTS / 4);

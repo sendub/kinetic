@@ -181,6 +181,16 @@ something more of an author.
   A cluster the format still cannot hold (a loop, a call cutting a
   route off its menu, a path into another route's lines) is read and
   reported as before.
+- The way into a shared scene survives the wheel, a jump and a reload.
+  Where a route and a choice inside it both lead into one scene, a
+  wheel notch inside the scene, back out of it or back from a choice
+  offered again at its end, the branch map's jump into it, `u`, and a
+  reload inside it or on that choice keep the route that led in; a
+  walk or a jump into a route leading there makes that route the way
+  in. Before, they went by the last picks alone and could take the
+  outer route: the scene's end then skipped the inner choice's other
+  routes under Play all routes, and the wheel stepped back from the
+  scene's first line into the wrong route.
 
 ## 1.15.0 (2026-12-05)
 
