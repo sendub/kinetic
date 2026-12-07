@@ -59,6 +59,7 @@ import {
   CONFIG_CONTROL,
   CONFIRM_OPEN,
   clickCenter,
+  HELP_CLOSED,
   HELP_OPEN,
   openSettings,
   pressA,
@@ -68,7 +69,8 @@ import {
   pressKey,
   pressM,
   pressSpace,
-  sleep,
+  resizeTo,
+  settle,
 } from "./harness.mjs";
 import {
   HINT as LANG_HINT,
@@ -97,7 +99,7 @@ const SIZES = [
   ["600 wide", NARROW],
 ];
 
-/** Languages per part: each takes about 15 s in Chrome. */
+/** Languages per part: each takes about 8 s in Chrome, 4 s in WebKit. */
 const PER_PART = 4;
 
 /** Every catalogue language but English, by its PO file. */
@@ -194,6 +196,17 @@ const GLYPHS = (chars, selectors) => {
   });
 };
 
+/**
+ * Presses with `press`, then waits (at most 3 s) for the page's pill log
+ * to grow: the pill it shows is read as it showed, so its hold is not
+ * waited out. `checkPills` judges what was met.
+ */
+async function pressForPill(page, press) {
+  const before = await page.evaluate(() => window.__kPills.length);
+  await press();
+  await until(page, (n) => window.__kPills.length > n, 3000, before);
+}
+
 /** Waits for a fresh load's Esc screen and installs the audit in `tag`. */
 async function ready(page, tag) {
   await page.waitForFunction(HELP_OPEN, { timeout: 8000 });
@@ -248,8 +261,7 @@ async function demoScreens({ check, open }, tag, langDir) {
   }
 
   for (const [size, viewport] of SIZES) {
-    await page.setViewport(viewport);
-    await sleep(150);
+    await resizeTo(page, viewport);
     await audit(page, check, L(`Esc screen at ${size}`), { least: 40 });
     const tips = await auditTips(page, cdp, check, L(`Esc screen at ${size}`));
     check(L(`Esc screen at ${size}: its tips were read`), tips.length === 3);
@@ -258,8 +270,7 @@ async function demoScreens({ check, open }, tag, langDir) {
   await clickCenter(cdp, '[data-config-action="reset-progress"]');
   check(L("the reset box opens"), await until(page, CONFIRM_OPEN));
   for (const [size, viewport] of [SIZES[0], SIZES[2]]) {
-    await page.setViewport(viewport);
-    await sleep(150);
+    await resizeTo(page, viewport);
     await audit(page, check, L(`the reset box at ${size}`), {
       root: "#confirm",
     });
@@ -279,8 +290,7 @@ async function demoScreens({ check, open }, tag, langDir) {
 
   check(L("the decision opens"), await spaceToChoice(page, cdp));
   for (const [size, viewport] of SIZES) {
-    await page.setViewport(viewport);
-    await sleep(150);
+    await resizeTo(page, viewport);
     await audit(page, check, L(`a decision at ${size}`), {
       root: "#choice",
       least: 3,
@@ -310,19 +320,15 @@ async function demoScreens({ check, open }, tag, langDir) {
     hintStyle,
   );
   for (const [size, viewport] of SIZES) {
-    await page.setViewport(viewport);
-    await sleep(150);
+    await resizeTo(page, viewport);
     await audit(page, check, L(`the end card at ${size}`), {
       root: "#end-card",
     });
   }
   await page.setViewport(WIDE);
-  await pressA(cdp);
-  await sleep(300);
-  await pressA(cdp);
-  await sleep(300);
-  await pressB(cdp);
-  await sleep(500);
+  await pressForPill(page, () => pressA(cdp));
+  await pressForPill(page, () => pressA(cdp));
+  await pressForPill(page, () => pressB(cdp));
   checkPills(
     check,
     L("route, auto-forward and bookmark pills"),
@@ -344,15 +350,13 @@ async function demoScreens({ check, open }, tag, langDir) {
     ),
   );
   for (const [size, viewport] of SIZES) {
-    await page.setViewport(viewport);
-    await sleep(250);
+    await resizeTo(page, viewport);
     await audit(page, check, L(`the branch map at ${size}`), {
       root: "#branchmap",
       least: 3,
     });
   }
-  await page.setViewport(WIDE);
-  await sleep(250);
+  await resizeTo(page, WIDE);
   const hoverOn = async (selector) => {
     const at = await page.evaluate((s) => {
       const r = document.querySelector(s)?.getBoundingClientRect();
@@ -398,8 +402,7 @@ async function audioScreens(check, page, cdp, tag) {
   await page.setViewport(WIDE);
   await goto(page, audioDemoDir, tag);
   for (const [size, viewport] of SIZES) {
-    await page.setViewport(viewport);
-    await sleep(150);
+    await resizeTo(page, viewport);
     await audit(page, check, L(`the audio demo's Esc screen at ${size}`), {
       content,
       least: 40,
@@ -422,11 +425,10 @@ async function audioScreens(check, page, cdp, tag) {
   }
   await page.setViewport(WIDE);
   await pressEscape(cdp);
-  await sleep(300);
-  await pressKey(cdp, "v", "KeyV", 86, "v");
-  await sleep(400);
-  await pressKey(cdp, "v", "KeyV", 86, "v");
-  await sleep(400);
+  await page.waitForFunction(HELP_CLOSED, { timeout: 3000 });
+  await settle(page);
+  await pressForPill(page, () => pressKey(cdp, "v", "KeyV", 86, "v"));
+  await pressForPill(page, () => pressKey(cdp, "v", "KeyV", 86, "v"));
   checkPills(check, L("the sound pills"), await pills(page), [1, 2]);
 }
 
@@ -441,8 +443,7 @@ async function langScreens(check, page, cdp, tag, folder) {
   await page.setViewport(WIDE);
   await goto(page, folder, tag);
   for (const [size, viewport] of SIZES) {
-    await page.setViewport(viewport);
-    await sleep(150);
+    await resizeTo(page, viewport);
     await audit(
       page,
       check,
@@ -480,14 +481,13 @@ async function voiceScreens({ check, open }, tag, voice) {
     voiceHost: {
       state: "absent",
       downloadBytes: 3_300_000_000,
-      installMs: 1200,
+      installMs: 100,
       failInstalls: 1,
     },
   });
   await page.evaluate(INSTALL_AUDIT, messagesOf(tag));
   for (const [size, viewport] of SIZES) {
-    await page.setViewport(viewport);
-    await sleep(150);
+    await resizeTo(page, viewport);
     await audit(page, check, L(`the Esc screen in a game app at ${size}`), {
       content,
       least: 40,
@@ -508,8 +508,7 @@ async function voiceScreens({ check, open }, tag, voice) {
     );
   const sheet = async (label, host = []) => {
     for (const [size, viewport] of [SIZES[0], SIZES[2]]) {
-      await page.setViewport(viewport);
-      await sleep(120);
+      await resizeTo(page, viewport);
       await audit(page, check, L(`${label} at ${size}`), {
         content,
         host,
@@ -526,11 +525,18 @@ async function voiceScreens({ check, open }, tag, voice) {
     root: "#volumes",
   });
   await clickCenter(cdp, '[data-config-action="tip-voice-model"]');
+  // The download held at its start until its progress has been read.
+  await page.evaluate(() => {
+    window.__fakeVoice.holdInstall = true;
+  });
   await clickCenter(cdp, '[data-config-action="volume-model-download"]');
   check(L("the download shows its progress"), await row("installing"));
   await audit(page, check, L("the download's progress"), {
     content,
     root: "#volumes",
+  });
+  await page.evaluate(() => {
+    window.__fakeVoice.holdInstall = false;
   });
   check(L("the download fails once"), await row("error"));
   await sheet("the download's error");

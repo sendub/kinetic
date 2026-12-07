@@ -9516,8 +9516,31 @@ truthful: an unchecked box means nothing was accepted.
       checkgame 143/143 (41 units, peak 4, 63.5 s), WebKit branches,
       checkgame and menus 154/154 (46 units, peak 4, 57.5 s), 55% free
       after.)
-- [ ] `uilanguages`' fixed waits (item 4). Frame settles in place of
+- [x] `uilanguages`' fixed waits (item 4). Frame settles in place of
       sleeps; a quicker stand-in voice install.
+      (2026-12-07: `harness.mjs` gains `settle` (two animation frames)
+      and `resizeTo` (set the viewport, wait until the window is that
+      size, throwing after 3 s, then settle). In `uilanguages` the ten
+      viewport sleeps became `resizeTo`; the pill sleeps became
+      `pressForPill`, which waits up to 3 s for the page's pill log
+      `window.__kPills` to grow (each `flash()` makes a new element, so
+      every press is logged once and no hold is waited out); closing
+      the Esc screen waits for it to close, then settles. `installMs`
+      100 in this file; `fakevoice.mjs`'s new live `holdInstall` keeps
+      an install at its start, so the progress audit always reads the
+      installing row. `catalogue`'s `spaceToChoice` (also used by `rtl`
+      and `uilanguages`) waited 700 ms twice per call: it now waits up
+      to 700 ms for the decision to open or the stage's item to change,
+      then settles. All 38 languages and every check kept on both
+      engines. Per language about 15 s to 8 s on Chrome, 13.5 s to 4.3 s
+      on WebKit; whole file 180 s to 84-86 s on Chrome, 162 s to 48 s
+      on WebKit. Lead for item 9: each language starts two Chromes and a
+      part's sessions close only when the part ends. Subagent: npm test
+      2195, check clean, smoke 6/6, uilanguages 5396/5396 twice on each
+      engine, catalogue and rtl 284/284 on each. Orchestrator, 57% free,
+      load 9-23: npm test 2195/2195, check clean; uilanguages, catalogue,
+      rtl and spoken 5757/5757 on Chrome (113.2 s) and 5757/5757 on
+      WebKit (76.7 s), peak 4.)
 - [ ] Shorter test media, one canary each (item 5). `audio`, `fileend`
       and `videosound`.
 - [ ] Story-logic files on Chrome only (item 6). A per-file or per-part

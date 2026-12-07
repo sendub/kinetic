@@ -1214,6 +1214,35 @@ export async function setPageVisible(browser, page, visible) {
   return page.evaluate(() => document.visibilityState);
 }
 
+/**
+ * Resolves once the page has run two more animation frames, so what a key
+ * press or a resize changed has been laid out and drawn, ResizeObserver
+ * callbacks and the work they hand to the next frame included.
+ */
+export function settle(page) {
+  return page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done(true))),
+      ),
+  );
+}
+
+/**
+ * Sets the page's viewport and waits until the page is laid out at that
+ * size: its window that size (throwing after 3 s), then `settle`.
+ */
+export async function resizeTo(page, viewport) {
+  await page.setViewport(viewport);
+  await page.waitForFunction(
+    (w, h) => innerWidth === w && innerHeight === h,
+    { timeout: 3000 },
+    viewport.width,
+    viewport.height,
+  );
+  await settle(page);
+}
+
 // A game app's host object for Chrome sessions opened with `host`: the
 // same `window.kineticHost` and `kinetic-host` event the macOS app's bridge
 // (apps/macos/WebViewSetup.swift, KineticHostBridge) and the Windows exe's

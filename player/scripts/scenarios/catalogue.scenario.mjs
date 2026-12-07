@@ -41,6 +41,7 @@ import {
   pressSpace,
   pressTab,
   scenarioRoot,
+  settle,
   sleep,
   wheel,
 } from "./harness.mjs";
@@ -746,11 +747,25 @@ async function playAll({ check, open }) {
   checkPills(check, "the route pill", await pills(page), [1]);
 }
 
-/** Space until a decision is open (at most `presses`); whether it is. */
+/**
+ * Space until a decision is open (at most `presses`); whether it is. Each
+ * press is waited out (at most 700 ms) until it shows, the decision open
+ * or the stage on another item, then `settle`d before the next.
+ */
 export async function spaceToChoice(page, cdp, presses = 8) {
+  const ITEM_NOW = () =>
+    document.getElementById("stage")?.getAttribute("data-item") ?? null;
+  const TAKEN = (from) => {
+    const choice = document.getElementById("choice");
+    if (choice !== null && !choice.hidden) return true;
+    return document.getElementById("stage")?.getAttribute("data-item") !== from;
+  };
   for (let i = 0; i < presses; i += 1) {
-    if (await until(page, CHOICE_OPEN, 700)) return true;
+    if (await page.evaluate(CHOICE_OPEN)) return true;
+    const from = await page.evaluate(ITEM_NOW);
     await pressSpace(cdp);
+    await until(page, TAKEN, 700, from);
+    await settle(page);
   }
   return until(page, CHOICE_OPEN, 700);
 }

@@ -11,8 +11,9 @@
 // send them: docs/plan.md Phase 56 item 7). `install` runs from absent (or
 // error) through installing, reporting progress every 100 ms over
 // `installMs`, to ready, or to error (`download-failed`) while
-// `failInstalls` is above 0 (each failure counts it down); `cancel`
-// and `remove` go back to absent. `voice` answers with a voice id;
+// `failInstalls` is above 0 (each failure counts it down), held at its
+// start with no progress while `holdInstall` is true; `cancel` and
+// `remove` go back to absent. `voice` answers with a voice id;
 // `speak` answers after the fake's `delayMs` (or `delays[text]`) with a
 // 24 kHz mono 16-bit WAV of a tone `secondsPerChar` long per character
 // (at least `minSeconds`), unless the text is in `failTexts` (an error);
@@ -38,9 +39,10 @@
 // `language` ones), `events` (every event it gave the page), `answered` and
 // `dropped` (speak ids), `voices` (voice id -> { format, bytes, text }),
 // and the settings above, live (`delayMs`, `delays`, `failInstalls`,
-// `failTexts`, `holdTexts`, `chunkSeconds`, `chunkMs`, `replyMs`, `cachedMs`,
-// `cachedTexts`), `release(text)`, and `setStatus(state, message,
-// problem)`, which moves to a state and tells the page as the apps do.
+// `holdInstall`, `failTexts`, `holdTexts`, `chunkSeconds`, `chunkMs`,
+// `replyMs`, `cachedMs`, `cachedTexts`), `release(text)`, and
+// `setStatus(state, message, problem)`, which moves to a state and tells
+// the page as the apps do.
 
 /** The page script; pass it to evaluateOnNewDocument with its options. */
 export const FAKE_VOICE_HOST = (options = {}) => {
@@ -78,6 +80,7 @@ export const FAKE_VOICE_HOST = (options = {}) => {
     delayMs: o.delayMs,
     delays: {},
     failInstalls: o.failInstalls,
+    holdInstall: false,
     failTexts: [],
     holdTexts: [...o.holdTexts],
     chunkSeconds: o.chunkSeconds,
@@ -142,6 +145,7 @@ export const FAKE_VOICE_HOST = (options = {}) => {
     setState("installing");
     const step = (o.downloadBytes * 100) / o.installMs;
     installTimer = setInterval(() => {
+      if (fake.holdInstall) return;
       fake.done = Math.min(o.downloadBytes, fake.done + step);
       if (fake.done < o.downloadBytes) {
         emit(status());
