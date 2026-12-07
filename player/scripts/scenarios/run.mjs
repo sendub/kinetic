@@ -54,6 +54,10 @@
 //                                             KINETIC_ENGINE=webkit)
 //   node scripts/scenarios/run.mjs --engine all branches
 //                                             on Chrome and WebKit, one queue
+//   node scripts/scenarios/run.mjs --help     the options (-h too)
+//
+// The options are options.mjs's table; any other `-` argument is refused
+// (exit 2) before anything is built, locked or launched.
 
 import { fork } from "node:child_process";
 import { mkdirSync, readdirSync } from "node:fs";
@@ -72,13 +76,13 @@ import {
   readShapes,
   refuseEngineShapes,
 } from "./engines.mjs";
+import { parseRunArgs, RUN_USAGE } from "./options.mjs";
 import {
   blockHeading,
   engineRoot,
   headerLine,
   idleHeading,
   orderUnits,
-  parseEngines,
   prunedTimes,
   readTimes,
   timesFile,
@@ -113,20 +117,21 @@ const limitMs = positiveInt(
 // engines left idle (Phase 62 item 9: free memory never under 40% at 4).
 
 const here = dirname(fileURLToPath(import.meta.url));
-let runEngines;
-let args;
+// Usage and refusals come before anything is built, locked or launched.
+let parsed;
 try {
-  ({ engines: runEngines, rest: args } = parseEngines(
-    process.argv.slice(2),
-    process.env.KINETIC_ENGINE,
-  ));
+  parsed = parseRunArgs(process.argv.slice(2), process.env.KINETIC_ENGINE);
 } catch (error) {
   console.error(error.message);
   process.exit(2);
 }
+if (parsed.help) {
+  console.log(RUN_USAGE);
+  process.exit(0);
+}
+const runEngines = parsed.engines;
 const mixed = runEngines.length > 1;
-const option = (name) =>
-  args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const option = (name) => parsed.values[name];
 
 // The engine travels as KINETIC_ENGINE, which each child gets with its
 // unit's engine, so the harness (which reads it) is imported only once a
@@ -284,9 +289,7 @@ async function runAll() {
     capOption("jobs", "KINETIC_SCENARIO_JOBS", DEFAULT_CAP),
     capOption("webkit-jobs", "KINETIC_SCENARIO_WEBKIT_JOBS", undefined),
   );
-  const filters = args.includes("--smoke")
-    ? ["smoke"]
-    : args.filter((a) => !a.startsWith("--"));
+  const filters = parsed.smoke ? ["smoke"] : parsed.filters;
   const everyFile = readdirSync(here)
     .filter((f) => f.endsWith(".scenario.mjs"))
     .sort();

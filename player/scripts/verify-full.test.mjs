@@ -3,14 +3,17 @@
 import { EventEmitter } from "node:events";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { UsageError } from "./scenarios/options.mjs";
 import {
   childRunner,
   LOG_TAIL,
   logReport,
+  parseArgs,
   passed,
   planStages,
   runStages,
   summaryLines,
+  USAGE,
 } from "./verify-full.mjs";
 
 const player = "/repo/player";
@@ -135,6 +138,62 @@ describe("planStages", () => {
 
   it("refuses a --skip- naming no stage", () => {
     expect(() => planStages(["--skip-build"])).toThrow(/--skip-build/);
+  });
+});
+
+describe("parseArgs", () => {
+  it("asks for the usage on --help or -h, whatever else is given", () => {
+    for (const args of [["--help"], ["-h"], ["smoke", "--bogus", "--help"]]) {
+      expect(parseArgs(args)).toEqual({ help: true });
+    }
+    expect(() => planStages(["--help"])).toThrow(UsageError);
+  });
+
+  it("passes on filters and the runner options it forwards", () => {
+    const args = ["smoke", "--smoke", "--jobs=2", "--webkit-jobs=6", "map"];
+    expect(parseArgs(["--skip-pytest", ...args])).toEqual({
+      help: false,
+      skip: new Set(["pytest"]),
+      forScenarios: args,
+    });
+  });
+
+  it("refuses an option it does not know, naming it", () => {
+    for (const arg of ["--bogus", "--skip-build", "-x", "--jobs"]) {
+      expect(() => parseArgs(["smoke", arg])).toThrow(UsageError);
+      expect(() => parseArgs(["smoke", arg])).toThrow(arg);
+    }
+  });
+
+  it("refuses the runner's engine and child-process options", () => {
+    for (const arg of ["--engine=all", "--engine", "--webkit"]) {
+      expect(() => parseArgs([arg])).toThrow(
+        /runs the scenarios with --engine=all/,
+      );
+    }
+    for (const arg of [
+      "--child=a",
+      "--part=0",
+      "--folders={}",
+      "--shapes=[]",
+    ]) {
+      expect(() => parseArgs([arg])).toThrow(/the runner's own/);
+    }
+  });
+
+  it("lists in its usage every option it takes", () => {
+    for (const option of [
+      "--help",
+      "--skip-scenarios",
+      "--skip-pytest",
+      "--skip-package-proof",
+      "--smoke",
+      "--jobs=N",
+      "--webkit-jobs=N",
+    ]) {
+      expect(USAGE).toContain(`  ${option}`);
+    }
+    expect(USAGE).not.toMatch(/^ {2}--(engine|webkit |child)/m);
   });
 });
 

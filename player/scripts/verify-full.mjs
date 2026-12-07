@@ -26,10 +26,12 @@
 // sets the browsers' folder itself and keeps pytest's tmp_path folders
 // out of the checkout, where the repo's node_modules would sit above them.
 // `--skip-scenarios`, `--skip-pytest` (both halves) and
-// `--skip-package-proof` leave stages out. Every stage after the build
-// runs even when an earlier one failed. The other stages' commands run
-// with TMPDIR and MAC_CHROMIUM_TMPDIR set to .tmp/chrome-tmp, as the
-// shared-Mac rule asks of browser jobs.
+// `--skip-package-proof` leave stages out. `--help` (or `-h`) prints the
+// usage and runs nothing; an option neither this script nor the runner's
+// table (scenarios/options.mjs) passes on is refused (exit 2) before the
+// build. Every stage after the build runs even when an earlier one failed.
+// The other stages' commands run with TMPDIR and MAC_CHROMIUM_TMPDIR set
+// to .tmp/chrome-tmp, as the shared-Mac rule asks of browser jobs.
 // The end prints each stage's result and time, the run's wall time, then
 // `verify:full: PASS` or `verify:full: FAIL`. Exit status: 0 when every
 // stage run passed, 1 otherwise, 130 when interrupted (Ctrl-C stops the
@@ -50,12 +52,82 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  optionLines,
+  RUN_OPTIONS,
+  runOption,
+  UsageError,
+} from "./scenarios/options.mjs";
 
 const playerDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = join(playerDir, "..");
 
 /** The stages a run can leave out, by their `--skip-` names. */
 export const SKIPPABLE = ["scenarios", "pytest", "package-proof"];
+
+/**
+ * This script's arguments `args`: `{ help: true }` when they ask for the
+ * usage (whatever else they hold), else `{ help: false, skip,
+ * forScenarios }`, the stages `--skip-` names and the arguments for the
+ * scenario stage. Those are filters and the runner options its table
+ * (scenarios/options.mjs) marks `forward`; the engine is always `all`.
+ * Throws a UsageError for anything else.
+ */
+export function parseArgs(args) {
+  if (args.some((arg) => arg === "--help" || arg === "-h"))
+    return { help: true };
+  const skip = new Set();
+  const forScenarios = [];
+  for (const arg of args) {
+    if (arg.startsWith("--skip-")) {
+      const name = arg.slice("--skip-".length);
+      if (!SKIPPABLE.includes(name)) {
+        throw new UsageError(
+          `verify:full: ${arg}: it can skip only ${SKIPPABLE.map((s) => `--skip-${s}`).join(", ")}`,
+        );
+      }
+      skip.add(name);
+    } else if (arg.startsWith("-")) {
+      const { name, spec } = runOption(arg, "verify:full");
+      if (!spec.forward) {
+        throw new UsageError(
+          `verify:full: ${name} ${spec.internal ? "is the runner's own, for its child processes" : "is not for verify:full, which runs the scenarios with --engine=all"} (--help lists the options)`,
+        );
+      }
+      forScenarios.push(arg);
+    } else forScenarios.push(arg);
+  }
+  return { help: false, skip, forScenarios };
+}
+
+/** This script's usage. */
+export const USAGE = [
+  "Usage: npm run verify:full [-- [--skip-STAGE...] [OPTION...] [FILTER...]]",
+  "",
+  "The full pre-release run: build, the scenarios on both engines with",
+  "pytest's tests without browsers beside them, pytest's browser tests,",
+  "package-proof. FILTERs and OPTIONs go to the scenario stage only",
+  "(scripts/scenarios/run.mjs --engine=all). docs/verify-player.md has",
+  "the details.",
+  "",
+  ...optionLines({
+    "--help": RUN_OPTIONS["--help"],
+    ...Object.fromEntries(
+      SKIPPABLE.map((stage) => [
+        `--skip-${stage}`,
+        {
+          help:
+            stage === "pytest"
+              ? "leave out both pytest stages"
+              : `leave out ${stage}`,
+        },
+      ]),
+    ),
+    ...Object.fromEntries(
+      Object.entries(RUN_OPTIONS).filter(([, spec]) => spec.forward),
+    ),
+  }),
+].join("\n");
 
 /**
  * The run's stages for `args` (this script's arguments), in the order the
@@ -65,22 +137,13 @@ export const SKIPPABLE = ["scenarios", "pytest", "package-proof"];
  * (`ownTmp`: run with the caller's TMPDIR, not .tmp/chrome-tmp; `log`: a
  * file taking its output; `summary`: what marks the log's summary lines).
  * An `alongside` stage starts with the stage before it. `exists` answers
- * whether a path exists then. Throws on a `--skip-` naming no stage.
+ * whether a path exists then. Throws a UsageError for arguments parseArgs
+ * refuses or that ask for the usage.
  */
 export function planStages(args, { player = playerDir, root = repoRoot } = {}) {
-  const skip = new Set();
-  const forScenarios = [];
-  for (const arg of args) {
-    if (arg.startsWith("--skip-")) {
-      const name = arg.slice("--skip-".length);
-      if (!SKIPPABLE.includes(name)) {
-        throw new Error(
-          `${arg}: verify:full can skip only ${SKIPPABLE.map((s) => `--skip-${s}`).join(", ")}`,
-        );
-      }
-      skip.add(name);
-    } else forScenarios.push(arg);
-  }
+  const parsed = parseArgs(args);
+  if (parsed.help) throw new UsageError("verify:full: --help runs no stages");
+  const { skip, forScenarios } = parsed;
   const node = (script, extra = []) => ({
     command: process.execPath,
     args: [join(player, script), ...extra],
@@ -319,8 +382,13 @@ export function childRunner({
 async function main() {
   let stages;
   try {
+    if (parseArgs(process.argv.slice(2)).help) {
+      console.log(USAGE);
+      return;
+    }
     stages = planStages(process.argv.slice(2));
   } catch (error) {
+    if (!(error instanceof UsageError)) throw error;
     console.error(error.message);
     process.exit(2);
   }

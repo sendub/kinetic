@@ -9751,9 +9751,30 @@ truthful: an unchecked box means nothing was accepted.
       clean. `npm run verify:full -- --help` started a real run (the
       runner takes an unknown option as nothing), stopped at once with
       nothing left running: item 9c2.)
-- [ ] `--help` and unknown options (item 9c2). `verify:full` and the
+- [x] `--help` and unknown options (item 9c2). `verify:full` and the
       scenario runner print usage for `--help` and refuse an unknown
       option.
+      (2026-12-07: `player/scripts/scenarios/options.mjs` holds
+      `RUN_OPTIONS`, one table of the runner's options (value, help
+      line, `forward`, `internal`), `runOption`, `parseRunArgs` and the
+      usage. `run.mjs` parses through it before importing the harness:
+      `--help`/`-h` prints usage (exit 0); an unknown option, a flag
+      given a value or a valued option given none exits 2 naming it,
+      single-dash ones included (once taken as filters). The children's
+      `--child=`, `--part=`, `--folders=` and `--shapes=` are accepted
+      and left out of the usage. `verify-full.mjs` checks each option
+      with the same `runOption`, forwards only `--smoke`, `--jobs=` and
+      `--webkit-jobs=`, and refuses `--engine`/`--webkit` (it always runs
+      `--engine=all`; a `--webkit` once overrode that silently) and the
+      internal ones. docs/verify-player.md gains a bullet. Vitest:
+      `options.test.mjs` and a `parseArgs` section in
+      `verify-full.test.mjs`, spawning both scripts with `--help`, `-h`
+      and a made-up option. Subagent: npm test 2280, check clean, the
+      seven commands exiting as specified in under a second with no
+      browser started, smoke 6/6, `--engine all smoke` 12/12.
+      Orchestrator: npm test 2280/2280, check clean, `run.mjs --bogus`
+      exit 2, `verify-full.mjs --help` exit 0, `verify-full.mjs
+      --webkit` exit 2, `--engine all smoke` 12/12.)
 - [ ] Several pages in one Chrome (item 9d).
 - [ ] A second timing trial (item 9e).
 - [ ] Docs (item 10). AGENTS.md's test speed, verify-player.md, the

@@ -27,7 +27,9 @@ From `player/`:
   says `[chrome]` or `[webkit]`, WebKit's folders live under the root
   plus `-webkit`, and the totals give each engine and both.
 - `npm run verify:full [-- filters]` builds once, then runs the scenarios
-  with `--engine all` (filters and runner options go to that stage only)
+  with `--engine all` (filters and the runner options `--smoke`,
+  `--jobs=` and `--webkit-jobs=` go to that stage only; it refuses the
+  engine options)
   and, beside them, `tools/run_pytest.py --half rest -n 2`, pytest's tests
   without browsers at two workers so the timing checks keep their CPU.
   That half's output goes to `.tmp/verify-full-pytest-rest.log`; when it
@@ -54,6 +56,11 @@ From `player/`:
   longest first, by the times the last run left in
   `.tmp/scenario-times.json`. A file's block prints once all its parts
   are done, its checks in the order a one-at-a-time run gives.
+- `node scripts/scenarios/run.mjs --help` (or `-h`) and `npm run
+  verify:full -- --help` print their options and exit, running nothing;
+  `npm run verify -- --help` builds the player first, as that script
+  always does. Each refuses an option it does not know (exit 2, naming
+  it) before any build, lock or browser.
 - `KINETIC_SCENARIO_ROOT=../.tmp/scenarios-<x>` gives a run its own folders
   and profiles, so runs can overlap.
 - `KINETIC_SCENARIO_TIMEOUT_MS=<ms>` sets the wall-clock limit of each
