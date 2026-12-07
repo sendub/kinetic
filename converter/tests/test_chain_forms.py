@@ -33,6 +33,8 @@ from test_conditions import (LEAD, PROMPT, condition_reports, decision_shape,
                              extract)
 from test_jump_menus import check_folder, detection, line_of, texts
 
+pytestmark = pytest.mark.browser
+
 STATE = ('default love = 0\n'
          'default trust = 0\n'
          'default met = False\n'

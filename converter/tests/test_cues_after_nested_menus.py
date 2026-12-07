@@ -34,6 +34,8 @@ import pytest
 from kinetic_extract.cli import main as cli_main
 from test_jump_menus import LEAD, check_folder, extract, ogg, shape, texts
 
+pytestmark = pytest.mark.browser
+
 NESTED = [("Rest", "You rest.", "You rest.", "continue"),
           ("Wait", "You wait.", "You wait.", "continue")]
 

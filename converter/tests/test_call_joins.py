@@ -20,9 +20,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from test_jump_menus import (LEAD, check_folder, detection, extract, ident,
                              menu_reports, ogg, run_kinetic, shape, texts)
 from test_shared_tails import spans, thens
+
+pytestmark = pytest.mark.browser
 
 
 def validates_clean(out: Path) -> None:

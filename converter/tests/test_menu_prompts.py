@@ -40,6 +40,8 @@ from kinetic_extract.cli import main as cli_main
 from test_jump_menus import (LEAD, check_folder, detection, ogg, run_kinetic,
                              shape, texts)
 
+pytestmark = pytest.mark.browser
+
 NEXT = conditions.Words("en").say("menu.next")
 FOLLOWS = conditions.Words("en").say("menu.follows")
 PROMPT = conditions.Words("en").say("menu.prompt")

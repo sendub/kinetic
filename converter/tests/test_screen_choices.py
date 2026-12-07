@@ -28,6 +28,8 @@ from kinetic_extract.cli import main as cli_main
 
 from test_jump_menus import check_folder, run_kinetic
 
+pytestmark = pytest.mark.browser
+
 COLOURS = {"north": (200, 30, 30), "south": (30, 200, 30),
            "east": (30, 30, 200), "west": (200, 200, 30)}
 

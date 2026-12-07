@@ -41,6 +41,8 @@ from kinetic_extract.parser import parse_file
 from test_jump_menus import (check_folder, detection, ident, line_of, ogg,
                              run_kinetic, texts)
 
+pytestmark = pytest.mark.browser
+
 PROMPT = "Which fits your story so far?"
 LEAD = 'label start:\n    scene bg\n    "Lead."\n'
 WHO = ('    menu "Who?":\n'

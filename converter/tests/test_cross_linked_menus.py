@@ -44,6 +44,8 @@ from test_jump_menus import (LEAD, REPO_ROOT, check_folder, detection,
                              extract, menu_reports, run_kinetic, shape,
                              texts)
 
+pytestmark = pytest.mark.browser
+
 
 def menu(*choices: tuple[str, str]) -> str:
     return '    menu:\n' + ''.join(

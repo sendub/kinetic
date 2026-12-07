@@ -26,12 +26,15 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from helpers import is_content_addressed
 from kinetic_extract.cli import main as cli_main
 from kinetic_extract.media_cli import main as media_main
 from kinetic_extract.parser import parse_file
+
+pytestmark = pytest.mark.browser
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 

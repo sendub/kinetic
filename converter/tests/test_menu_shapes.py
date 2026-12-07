@@ -26,12 +26,16 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from kinetic_extract import conditions
 
 from test_conditions import check_translated
 from test_conditions import extract as extract_with
 from test_jump_menus import (LEAD, check_folder, detection, extract,
                              menu_reports, shape, texts)
+
+pytestmark = pytest.mark.browser
 
 NEXT = conditions.Words("en").say("menu.next")
 

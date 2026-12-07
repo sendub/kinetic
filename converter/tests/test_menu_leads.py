@@ -67,6 +67,8 @@ from test_jump_menus import (LEAD, check_folder, extract, menu_reports,
 from test_say_forms import assets, picture
 from test_withdrawn_leads import broken, broken_before
 
+pytestmark = pytest.mark.browser
+
 LABEL_MAX = 119
 
 # --- 1. the picture after a say statement's image attributes -----------------

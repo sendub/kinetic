@@ -28,6 +28,8 @@ from kinetic_extract.parser import slug
 from test_jump_menus import (LEAD, check_folder, extract, run_kinetic,
                              shape, texts)
 
+pytestmark = pytest.mark.browser
+
 ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
 

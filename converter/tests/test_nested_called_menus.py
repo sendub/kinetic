@@ -33,10 +33,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from kinetic_extract import conditions
 
 from test_jump_menus import (LEAD, check_folder, detection, extract, ogg,
                              shape, texts)
+
+pytestmark = pytest.mark.browser
 
 NEXT = conditions.Words("en").say("menu.next")
 DRINKS = [("Tea", "You drink tea.", "You drink tea.", "continue"),

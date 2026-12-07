@@ -76,6 +76,8 @@ from test_jump_menus import check_folder, extract, texts
 from test_route_items import H264, PICTURE, ffmpeg
 from test_rpa import tiny_png_bytes, write_rpa
 
+pytestmark = pytest.mark.browser
+
 
 def picture(game: Path, rel: str, rgb: tuple[int, int, int]) -> None:
     path = game / rel

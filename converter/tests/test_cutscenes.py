@@ -27,6 +27,8 @@ from test_jump_menus import check_folder, extract, run_kinetic, texts
 from test_route_items import H264, PICTURE, TONE, ffmpeg
 from test_rpa import write_rpa
 
+pytestmark = pytest.mark.browser
+
 
 def clip(tmp_path: Path, rel: str, sound: bool = False) -> Path:
     """A 1 s 64x36 H.264 clip under the project's game/, with a tone

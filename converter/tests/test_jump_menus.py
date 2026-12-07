@@ -37,6 +37,8 @@ from kinetic_extract import conditions, routes
 from kinetic_extract.cli import main as cli_main
 from kinetic_extract.parser import parse_file
 
+pytestmark = pytest.mark.browser
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 

@@ -27,6 +27,8 @@ from kinetic_extract.parser import parse_file
 from test_conditions import LEAD, condition_kinds, extract
 from test_jump_menus import check_folder, line_of, run_kinetic, texts
 
+pytestmark = pytest.mark.browser
+
 # A menu whose choices set `x` to a literal: with nothing else setting it,
 # a chain on `x` follows the menu.
 SETS_X = ('    menu:\n'

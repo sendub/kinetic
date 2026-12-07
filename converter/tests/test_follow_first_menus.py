@@ -36,6 +36,8 @@ from kinetic_extract.flow import FOLLOW_FIRST
 from test_jump_menus import (LEAD, REPO_ROOT, detection, extract,
                              run_kinetic, shape, texts)
 
+pytestmark = pytest.mark.browser
+
 # Two storylines picked by a variable each choice sets.
 TWO = LEAD + (
     '    menu:\n'

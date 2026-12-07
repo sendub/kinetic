@@ -9458,9 +9458,34 @@ truthful: an unchecked box means nothing was accepted.
       2177/2177, check clean, smoke 6/6, checkgame 53/53 Chrome; WebKit
       checkgame once 52/53 with the failing check not captured, then
       53/53 three times running at load 6-9 from another app.)
-- [ ] pytest's browser set (item 2). A `browser` marker with a guard;
+- [x] pytest's browser set (item 2). A `browser` marker with a guard;
       `tools/run_pytest.py` runs the rest at `-n auto`, then the
       browser set at `-n 4`.
+      (2026-12-07: `pytest.ini` registers `browser`; 33 modules set
+      `pytestmark` (32 in `converter/tests/`, `tools/test_build_wheel.py`).
+      `tools/test_browser_marker.py` reads every test module's syntax
+      tree and names any that starts a browser unmarked: a runner called
+      with "check" (not `--version`, `--help`, `--library`), "check"
+      after the CLI in a command list, a script string opening the
+      testing library's browser, or a helper doing so, its own or a
+      sibling module's (`check_folder`, `check_translated`); 18 tests.
+      `tools/run_pytest.py`: waits for more than 20% free memory
+      (`memory_pressure`, else /proc/meminfo, else a note), sets
+      `TMPDIR` and `MAC_CHROMIUM_TMPDIR` to `.tmp/chrome-tmp` but
+      `PYTEST_DEBUG_TEMPROOT` to the caller's temp folder (with
+      `tmp_path` inside the checkout the wheel test's "nothing above
+      supplies puppeteer-core" check failed on the root `node_modules/`),
+      runs both halves even when the first fails, exits with the worse
+      status, a half selecting nothing counting as passed; a user's `-m`
+      narrows both halves; 24 tests with a fake runner, plus
+      `--version` in test_release_version. Whole modules are marked, so
+      the browser half holds 811 tests, not 458. Subagent: guard 18,
+      script 24, release version passed; real run 2,513 in 2 min 15 s
+      and 811 in 5 min 42 s, together the 3,324 that `--collect-only`
+      counts. Orchestrator, 59% memory free, load 8-13 from another app:
+      `tools/run_pytest.py -q -p no:cacheprovider` exit 0, 2,513 passed
+      in 1 min 58 s and 811 passed in 5 min 42 s: 7 min 40 s against 51
+      min 29 s at `-n 1` before item 1.)
 - [ ] The scenario runner's memory budget (item 3). 800 MB Chrome, 200
       MB WebKit, a 20% floor, a cap of 4, a lock under `.tmp/`.
 - [ ] `uilanguages`' fixed waits (item 4). Frame settles in place of

@@ -87,6 +87,8 @@ from test_jump_menus import (LEAD, check_folder, detection, extract,
 from test_prompt_lines import captioned, say_menu
 from test_shared_tails import spans, thens
 
+pytestmark = pytest.mark.browser
+
 NOTE = ("laid out as a line: the menu stays linear, so its choices' lines "
         "are read in a row")
 WHO = 'define e = Character("Eve")\n'

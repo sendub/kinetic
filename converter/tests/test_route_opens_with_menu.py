@@ -22,11 +22,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from test_jump_menus import (LEAD, check_folder, detection, extract, ident,
                              menu_reports, shape, texts)
 from test_route_items import by_text, picture, shown
+
+pytestmark = pytest.mark.browser
 
 
 def other_picture(tmp_path: Path) -> None:

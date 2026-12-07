@@ -66,6 +66,8 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 import build_wheel  # noqa: E402
 
+pytestmark = pytest.mark.browser
+
 
 def test_wheel_name_is_the_pep440_version() -> None:
     assert build_wheel.wheel_name("1.12.0-dev") == \

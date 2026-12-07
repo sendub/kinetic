@@ -28,6 +28,8 @@ from kinetic_extract.cli import main as cli_main
 from test_jump_menus import check_folder, ident, run_kinetic, texts
 from test_renpy_translations import lang_file
 
+pytestmark = pytest.mark.browser
+
 
 def extract(tmp_path: Path, script: str, *args: str,
             tl: dict[str, str] | None = None,

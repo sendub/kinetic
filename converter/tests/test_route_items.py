@@ -23,11 +23,14 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
 from PIL import Image
 
 from kinetic_extract import media_tools
 from test_jump_menus import (check_folder, detection, extract,
                              menu_reports, shape)
+
+pytestmark = pytest.mark.browser
 
 PICTURE = ["-f", "lavfi", "-i", "testsrc=size=64x36:rate=10:duration=1"]
 TONE = ["-f", "lavfi", "-i", "sine=frequency=660:sample_rate=22050:"

@@ -27,10 +27,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from test_cues_after_nested_menus import DOOR, audio_of, sounds, withdrawals
 from test_jump_menus import LEAD, detection, shape, texts
 from test_menu_prompts import (CHOOSE, DE, END, FOLLOWS, LONG, NEXT, check,
                                extract, lang)
+
+pytestmark = pytest.mark.browser
+
 
 def broken_before(script: str, line: str) -> str:
     """``script`` with a picture the asset pass drops (broken), and the

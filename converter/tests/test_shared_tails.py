@@ -32,6 +32,8 @@ from test_jump_menus import (LEAD, check_folder, detection, extract, ident,
                              menu_reports, ogg, run_kinetic, shape, texts)
 from test_route_items import picture, shown
 
+pytestmark = pytest.mark.browser
+
 
 def spans(manifest: dict) -> dict[str, list[tuple[str, str, str, str]]]:
     """Each decision's shared spans by its `after` text: (id, first text,

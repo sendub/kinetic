@@ -45,6 +45,8 @@ from test_jump_menus import (REPO_ROOT, check_folder, extract, run_kinetic,
                              texts)
 from test_renpy_translations import ident, lang_file
 
+pytestmark = pytest.mark.browser
+
 
 def dialogue(script: str) -> list[tuple[str | None, str]]:
     """(speaker, text) of each dialogue event parse_file reads, in order,

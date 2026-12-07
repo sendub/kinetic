@@ -66,6 +66,8 @@ from test_menu_prompts import (CHOOSE, DE, END, FOLLOWING, FOLLOWS, LONG,
                                lang, line_text, prompts)
 from test_withdrawn_leads import broken, broken_before
 
+pytestmark = pytest.mark.browser
+
 PROMPT_MAX = 199
 # A caption longer than a prompt may be.
 WHOLE = ("Which one of these two drinks, " + "after a long, long day, " * 8

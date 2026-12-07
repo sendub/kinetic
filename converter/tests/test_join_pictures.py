@@ -10,9 +10,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from test_jump_menus import check_folder, extract
+
+pytestmark = pytest.mark.browser
 
 HEAD = ('define e = Character("Eve", image="eve")\n'
         'image eve casual calm = "c-calm.png"\n'
