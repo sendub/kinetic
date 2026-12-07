@@ -9705,8 +9705,30 @@ truthful: an unchecked box means nothing was accepted.
       8b. Orchestrator, 57% free, load 6-9: npm test 2249/2249, check
       clean, WebKit `audio videosound fileend reading` 187 pass and 1
       partial (reading's fullscreen first key) in 124.1 s at up to 6.)
-- [ ] Engine-only parts in a mixed run (item 8b). `audio`'s and
+- [x] Engine-only parts in a mixed run (item 8b). `audio`'s and
       `videosound`'s key-rule parts declared with `engines`.
+      (2026-12-07: worse than the lead said. `audio`'s key-rule parts
+      sat at indexes 5-7, so in a mixed run the parent numbered its
+      parts from the Chrome list (20) and each WebKit child looked its
+      index up in the WebKit list (23): from index 5 every WebKit unit
+      ran another part under the wrong times key, and `volumeSamples`,
+      `soundKey` and `languageRows` never ran on WebKit in items 9 and
+      9b's mixed runs (item 9e reruns them). Now the three key-rule
+      parts of each file are always listed, as `runsOn(["webkit"],
+      ...)`. No other file's part list depends on the engine. Guard:
+      `run.mjs --shapes=<files>` is a child mode that loads files and
+      reports each one's shape; before taking the lock every run loads
+      the matching files on both engines (`readShapes`, about 0.17 s an
+      engine) and exits 2 naming any file whose parts differ and where
+      (`refuseEngineShapes`, pointing to `runsOn`); the old files were
+      refused so. 6 Vitest tests in `engines.test.mjs`, one loading
+      every real scenario file on both engines. Subagent: npm test
+      2255, check clean; `--engine all audio videosound` 60 units
+      (Chrome 27, 6 skipped; WebKit 33: audio 23, videosound 10),
+      103/103 and 120/120; WebKit alone 33 units 120/120; Chrome alone
+      103/103, 6 skipped. Orchestrator, 58% free: npm test 2255/2255,
+      check clean, `--engine all audio videosound` Chrome 103/103 (27
+      units, 6 skipped), WebKit 120/120 (33 units), 143.4 s.)
 - [ ] pytest's tests without browsers alongside the scenarios (item 9c).
 - [ ] Several pages in one Chrome (item 9d).
 - [ ] A second timing trial (item 9e).

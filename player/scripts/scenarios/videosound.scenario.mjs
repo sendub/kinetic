@@ -49,13 +49,13 @@
 
 import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { runsOn } from "./engines.mjs";
 import {
   audioDemoDir,
   clickCenter,
   closeSettings,
   MAP_CLOSED,
   MAP_OPEN,
-  onWebKit,
   openSettings,
   pressM,
   pressSpace,
@@ -1419,11 +1419,7 @@ export const parts = [
   menus(),
   unlockJoins(),
   // With the key rule the WebKit driver waits for the key, as Safari does.
-  ...(onWebKit
-    ? [
-        sync({ requireGestureForAudio: true }),
-        menus({ requireGestureForAudio: true }),
-        unlockJoins({ requireGestureForAudio: true }),
-      ]
-    : []),
+  runsOn(["webkit"], sync({ requireGestureForAudio: true })),
+  runsOn(["webkit"], menus({ requireGestureForAudio: true })),
+  runsOn(["webkit"], unlockJoins({ requireGestureForAudio: true })),
 ];

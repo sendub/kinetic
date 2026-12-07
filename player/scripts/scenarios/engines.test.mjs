@@ -1,7 +1,19 @@
 // engines.mjs: which units of a scenario file run on an engine, with
-// plain modules standing in for scenario files (no browser).
+// plain modules standing in for scenario files (no browser), and the
+// runner's refusal of a file whose parts the engine changes at load, on
+// stand-ins and on every real scenario file (loaded, not run).
+import { readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ALL_ENGINES, planUnits, runsOn } from "./engines.mjs";
+import {
+  ALL_ENGINES,
+  partShape,
+  planUnits,
+  readShapes,
+  refuseEngineShapes,
+  runsOn,
+} from "./engines.mjs";
 
 const part = (name) => ({ [name]: async () => {} })[name];
 
@@ -75,5 +87,111 @@ describe("planUnits", () => {
     expect(() => planUnits("story", bad, "chrome")).toThrow(
       /story\/p: engines must be/,
     );
+  });
+});
+
+describe("refuseEngineShapes", () => {
+  // A file as loaded on each engine: `build(onWebKit)` gives its module.
+  const loaded = (build) =>
+    Object.fromEntries(
+      ALL_ENGINES.map((e) => [
+        e,
+        { "loops.scenario.mjs": partShape(build(e === "webkit")) },
+      ]),
+    );
+  const keyRule = () => part("loopKeyRule");
+
+  it("refuses parts spread in only on one engine, naming the file and where the lists part", () => {
+    const shapes = loaded((onWebKit) => ({
+      parts: [
+        part("landings"),
+        part("loop"),
+        ...(onWebKit ? [keyRule()] : []),
+        part("oneShots"),
+      ],
+    }));
+    expect(() => refuseEngineShapes(shapes)).toThrow(
+      /^loops\.scenario\.mjs: its parts differ between engines \(3 parts on chrome, 4 on webkit; part 2 is oneShots on chrome, loopKeyRule on webkit\).*runsOn\(engines, part\)/,
+    );
+  });
+
+  it("refuses a same-length list whose part the engine picks", () => {
+    const shapes = loaded((onWebKit) => ({
+      parts: [part("a"), onWebKit ? part("b") : part("c")],
+    }));
+    expect(() => refuseEngineShapes(shapes)).toThrow(
+      /part 1 is c on chrome, b on webkit/,
+    );
+  });
+
+  it("refuses file engines, or a default function, that the engine changes", () => {
+    expect(() =>
+      refuseEngineShapes(
+        loaded((onWebKit) => ({
+          engines: onWebKit ? ["webkit"] : ["chrome"],
+          default: async () => {},
+        })),
+      ),
+    ).toThrow(/file engines \["chrome"\] on chrome, \["webkit"\] on webkit/);
+    expect(() =>
+      refuseEngineShapes(
+        loaded((onWebKit) =>
+          onWebKit ? { parts: [part("a")] } : { default: async () => {} },
+        ),
+      ),
+    ).toThrow(/a default function on chrome, parts on webkit/);
+  });
+
+  it("names every file that differs, one line each", () => {
+    const shapes = {
+      chrome: {
+        "a.scenario.mjs": partShape({ parts: [] }),
+        "b.scenario.mjs": partShape({ parts: [] }),
+      },
+      webkit: {
+        "a.scenario.mjs": partShape({ parts: [part("x")] }),
+        "b.scenario.mjs": partShape({ parts: [part("y")] }),
+      },
+    };
+    expect(() => refuseEngineShapes(shapes)).toThrow(
+      /^a\.scenario\.mjs: .*\nb\.scenario\.mjs: /,
+    );
+  });
+
+  it("accepts an engine-only part declared with runsOn on every engine, which planUnits runs on its engine and counts skipped on the other", () => {
+    const build = () => ({
+      parts: [part("loop"), runsOn(["webkit"], keyRule()), part("oneShots")],
+    });
+    expect(() => refuseEngineShapes(loaded(build))).not.toThrow();
+    expect(planUnits("loops", build(), "webkit").units).toEqual([
+      { part: 0, key: "loops/loop" },
+      { part: 1, key: "loops/loopKeyRule" },
+      { part: 2, key: "loops/oneShots" },
+    ]);
+    expect(planUnits("loops", build(), "chrome")).toEqual({
+      units: [
+        { part: 0, key: "loops/loop" },
+        { part: 2, key: "loops/oneShots" },
+      ],
+      skipped: 1,
+    });
+  });
+
+  it("finds every real scenario file the same on both engines", async () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const files = readdirSync(here).filter((f) => f.endsWith(".scenario.mjs"));
+    const shapes = await readShapes(join(here, "run.mjs"), files);
+    expect(Object.keys(shapes.webkit).sort()).toEqual([...files].sort());
+    expect(() => refuseEngineShapes(shapes)).not.toThrow();
+    // The key-rule parts that once came only on WebKit (item 8b).
+    for (const [file, count] of [
+      ["audio.scenario.mjs", 3],
+      ["videosound.scenario.mjs", 3],
+    ]) {
+      const webkitOnly = shapes.chrome[file].parts.filter(
+        (p) => JSON.stringify(p.engines) === '["webkit"]',
+      );
+      expect(webkitOnly).toHaveLength(count);
+    }
   });
 });

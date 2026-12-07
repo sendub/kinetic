@@ -66,7 +66,12 @@ import {
   readMemory,
   runQueue,
 } from "./budget.mjs";
-import { planUnits } from "./engines.mjs";
+import {
+  partShape,
+  planUnits,
+  readShapes,
+  refuseEngineShapes,
+} from "./engines.mjs";
 import {
   blockHeading,
   engineRoot,
@@ -150,10 +155,20 @@ function positiveInt(label, raw, fallback) {
 const nameOf = (file) => file.replace(/\.scenario\.mjs$/, "");
 const loadScenario = (file) => import(pathToFileURL(join(here, file)).href);
 
-if (option("child") !== undefined) {
+if (option("shapes") !== undefined) {
+  await sendShapes(JSON.parse(option("shapes")));
+} else if (option("child") !== undefined) {
   await runChild(option("child"), option("part"));
 } else {
   await runAll();
+}
+
+/** readShapes's child: each of `files` as loaded on this engine. */
+async function sendShapes(files) {
+  const shapes = {};
+  for (const file of files) shapes[file] = partShape(await loadScenario(file));
+  await new Promise((resolve) => process.send(shapes, resolve));
+  process.disconnect();
 }
 
 /**
@@ -278,6 +293,14 @@ async function runAll() {
   const files = everyFile.filter(
     (f) => filters.length === 0 || filters.some((x) => f.includes(x)),
   );
+  // A file whose parts the engine changes at load would plan the wrong
+  // units in a run of both engines (engines.mjs): refuse it, on any run.
+  try {
+    refuseEngineShapes(await readShapes(fileURLToPath(import.meta.url), files));
+  } catch (error) {
+    console.error(error.message);
+    process.exit(2);
+  }
 
   // One plan per engine: its scenario root and times, and one entry per
   // file, its results filled in by unit index (its parts that run on this

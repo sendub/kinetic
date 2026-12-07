@@ -65,6 +65,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { openGame } from "../testing/kinetic.mjs";
+import { runsOn } from "./engines.mjs";
 import {
   audioDemoDir,
   CHOICE_OPEN,
@@ -2210,13 +2211,9 @@ export const parts = [
   // With the key rule the WebKit driver keeps the context suspended until a
   // key, as Safari does (Chrome always does), and the loops must hold from
   // a context resumed in that key.
-  ...(onWebKit
-    ? [
-        ambienceLoops({ requireGestureForAudio: true }),
-        musicLoop({ requireGestureForAudio: true }),
-        partwayLoop({ requireGestureForAudio: true }),
-      ]
-    : []),
+  runsOn(["webkit"], ambienceLoops({ requireGestureForAudio: true })),
+  runsOn(["webkit"], musicLoop({ requireGestureForAudio: true })),
+  runsOn(["webkit"], partwayLoop({ requireGestureForAudio: true })),
   oneShots,
   queuedSounds,
   joinMusic,
