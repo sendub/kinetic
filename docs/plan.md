@@ -4052,8 +4052,8 @@ The orchestrator's choices, within those decisions:
 11. Phase-closer: full suites; VERSION 1.11.0, the CHANGELOG dated, tag,
     `main` fast-forwarded.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11,
-serial. Items 8 and 9 need only item 1 and may run before 3 if the
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 9b -> 9c ->
+9d -> 9e -> 10 -> 11, serial. Items 8 and 9 need only item 1 and may run before 3 if the
 player items stall.
 
 ## Phase 57: An installable toolchain, and checks for agent conversions (2026-11-17, user)
@@ -6079,6 +6079,37 @@ The orchestrator's choices, within those decisions:
    that reopen a kept profile keeping their own browser) and up to 6
    WebKit units at a time become items 9b and 9c. A timing check that
    fails only under the budget's concurrency becomes an item too.
+9b. Up to 6 units when the extra ones are WebKit (lead from item 9: the
+    trial took 22 min 32 s, its scenario stage 909 s, cap-bound: 3,459 s
+    of unit time over 4 slots, free memory never under 40%). The cap
+    stays 4 for Chrome units; a WebKit unit may start while fewer than 6
+    units run in all, memory allowing. `--jobs` / `KINETIC_SCENARIO_JOBS`
+    keeps setting the Chrome cap, `--webkit-jobs` (default 6) the other;
+    `--jobs=1` stays serial for both. Tests: Vitest for the two caps; a
+    WebKit-only and an `--engine all` run of the timing-heavy files
+    (`audio`, `videosound`, `fileend`, `spoken`, `reading`, `screens`) at
+    the new caps; a timing check that fails only there is reported, and
+    the WebKit cap comes down rather than a check being loosened.
+9c. pytest's tests without browsers alongside the scenarios (lead from
+    item 9: pytest ran 422 s after the scenario stage). `verify:full`
+    starts `run_pytest.py`'s first half, at `-n 2`, when the scenario
+    stage starts, and its browser half once the scenarios have finished;
+    the stage table gives each half's time and the overall wall time.
+    `run_pytest.py` gains a way to run one half (e.g. `--half
+    rest|browser`, `-n` passing through). Tests: the script's and
+    verify-full's tests with fakes; `verify:full -- smoke` end to end.
+9d. Several pages in one Chrome (item 9's planned lead). A scenario
+    session opens a new incognito context in a browser the unit already
+    has, in place of a new Chrome, except sessions that reopen a kept
+    profile (`resume`, `progress`, the reload checks), which keep a
+    browser of their own; `uilanguages` closes each language's sessions
+    when the language is done. Tests: the files whose sessions change,
+    on Chrome; their unit times before and after; a crashed context
+    fails only its own session.
+9e. A second timing trial, as item 9, after 9b-9d. Over 15 minutes:
+    each stage's remaining tail is named in the evidence note and the
+    phase closes with the time it reached; the user hears it at the stop
+    before the closer.
 10. Docs. AGENTS.md's "Test speed" section and Commands figures: the
     budget replaces the fixed job rules, `tools/run_pytest.py` and
     `verify:full` are the commands, the measured times replace "about
@@ -6091,6 +6122,6 @@ The orchestrator's choices, within those decisions:
     the wheel attached to the GitHub release, the Pages demo
     republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11,
-serial. Item 1 first because it shortens every later run; item 8 needs
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 9b -> 9c ->
+9d -> 9e -> 10 -> 11, serial. Item 1 first because it shortens every later run; item 8 needs
 items 2, 3 and 6; item 9 needs every item before it.

@@ -9665,7 +9665,26 @@ truthful: an unchecked box means nothing was accepted.
       branches` 112/112 (Chrome 19 units 96/96, WebKit 2 run, 17
       skipped, 16/16; 27.2 s, peak 4). The full `verify:full` is item
       9.)
-- [ ] The timing trial (item 9). One full run timed on a quiet machine.
+- [x] The timing trial (item 9). One full run timed on a quiet machine.
+      (2026-12-07 20:45-21:08, no other browser jobs, 59% free at the
+      start: `npm run verify:full` PASS in 1351.9 s (22 min 32 s): build
+      0.1 s; scenarios 909.4 s, 552 units (Chrome 292 run, 6 skipped;
+      WebKit 260 run, 38 skipped), peak 4, Chrome 6869/6869, WebKit
+      6766 pass and 5 partial: the WebKit fullscreen checks the Phase 61
+      closer found partial at v1.15.0 too (reading's first key, window's
+      two asks, screens' Keyboard Lock and settings Escape); pytest
+      422.1 s (2,516 passed in 1 min 52 s, 811 in 5 min 9 s);
+      package-proof 34/34 in 20.2 s. Free memory, sampled every 30 s,
+      40-59%; load average up to 16.8. The scenario stage is cap-bound:
+      3,459 s of unit time (Chrome 1,914 s, WebKit 1,545 s) over 4
+      slots, the longest unit `videosound/sync` at 62 s. Over 15
+      minutes, so items 9b (6 units when the extra ones are WebKit),
+      9c (pytest's rest alongside the scenarios) and 9d (pages sharing
+      a Chrome) join the phase, and 9e times the run again.)
+- [ ] Up to 6 units when the extra ones are WebKit (item 9b).
+- [ ] pytest's tests without browsers alongside the scenarios (item 9c).
+- [ ] Several pages in one Chrome (item 9d).
+- [ ] A second timing trial (item 9e).
 - [ ] Docs (item 10). AGENTS.md's test speed, verify-player.md, the
       CHANGELOG.
 - [ ] Phase-closer (Phase 62): full suites through `npm run
