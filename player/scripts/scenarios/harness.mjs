@@ -1363,6 +1363,10 @@ const REDUCED_MOTION = () => {
  * `locale` gives the page the test-only UI language flag
  * (../testing/testlocale.mjs; `PSEUDO_LOCALE` draws the player's words in
  * the pseudo-locale).
+ * `timeScale` (above 0, at most 1) gives every page of the browser the
+ * test time scale (../testing/testtime.mjs; launchBrowser): the player's
+ * auto-forward holds, Play all countdown and spoken-line wait run at that
+ * fraction of their real lengths.
  * `languages` (BCP 47 tags, most wanted first) sets the browser's own
  * languages, `navigator.languages` (launchBrowser; the WebKit driver shows
  * the page only the first, with a region added).
@@ -1385,6 +1389,9 @@ export async function openScenario(name, options = {}) {
     ...(options.languages === undefined
       ? {}
       : { languages: options.languages }),
+    ...(options.timeScale === undefined
+      ? {}
+      : { timeScale: options.timeScale }),
   });
   const page = await browser.newPage();
   const errors = collectErrors(page);

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { TEST_AUDIO_SCRIPT } from "../testing/testaudio.mjs";
+import { testTimeScaleScript } from "../testing/testtime.mjs";
 import { launchWebKit, MUTE_HOOK, REQUIRED_HOOKS } from "./puppet.mjs";
 
 /**
@@ -64,7 +65,8 @@ describe("launchWebKit", () => {
     }
   });
 
-  it("gives its page the test sound flag before anything loads, so the player's master gain stays 0", async () => {
+  /** The driver requests of launching with `options`, one goto and a close. */
+  async function requestsOf(options = {}) {
     const dir = join(
       fileURLToPath(new URL(".", import.meta.url)),
       "..",
@@ -77,6 +79,7 @@ describe("launchWebKit", () => {
     const log = join(dir, `requests-${process.pid}.jsonl`);
     rmSync(log, { force: true });
     const browser = await launchWebKit({
+      ...options,
       command: standIn({ event: "ready", hooks: hooks() }, {}, log),
     });
     const page = await browser.newPage();
@@ -87,11 +90,38 @@ describe("launchWebKit", () => {
       .split("\n")
       .map((line) => JSON.parse(line));
     rmSync(log, { force: true });
+    return requests;
+  }
+
+  it("gives its page the test sound flag before anything loads, so the player's master gain stays 0", async () => {
+    const requests = await requestsOf();
     expect(requests[0]).toMatchObject({
       cmd: "addScript",
       source: TEST_AUDIO_SCRIPT,
     });
     expect(requests.map((r) => r.cmd)).toEqual(["addScript", "goto", "quit"]);
+  });
+
+  it("gives its page the test time scale too when asked, before anything loads", async () => {
+    const requests = await requestsOf({ timeScale: 0.25 });
+    expect(requests.slice(0, 2)).toMatchObject([
+      { cmd: "addScript", source: TEST_AUDIO_SCRIPT },
+      { cmd: "addScript", source: testTimeScaleScript(0.25) },
+    ]);
+    expect(requests.map((r) => r.cmd)).toEqual([
+      "addScript",
+      "addScript",
+      "goto",
+      "quit",
+    ]);
+  });
+
+  it("refuses a time scale the player would not take, before starting the driver", async () => {
+    for (const timeScale of [0, -1, 2, Number.NaN, "0.5"]) {
+      await expect(
+        launchWebKit({ timeScale, command: ["/nonexistent-driver"] }),
+      ).rejects.toThrow("timeScale must be a number above 0 and at most 1");
+    }
   });
 
   it("refuses a ready line with no hook report at all", async () => {

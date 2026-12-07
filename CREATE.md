@@ -4075,6 +4075,14 @@ as a folder, exits 2 before any browser starts.
   items. Anything but a plain object or `null` throws before the
   browser starts. Its shape belongs to the folder's player version:
   for tests only. `null` by default.
+- `timeScale`: a number above 0 and at most 1, for tests only. The
+  player's auto-forward holds on a line, the Play all countdown and the
+  wait for a spoken line still being made run at that fraction of their
+  real lengths, on every load, so a test that waits them out takes less
+  time: `0.25` waits a quarter. Media, voice lines and the highlight on
+  a picked row keep their real lengths, and a player older than the
+  option ignores it. Anything else throws before the browser starts.
+  Without it the game keeps the lengths a reader gets.
 - `log`: a function given openGame's notes (the engine `auto` chose,
   and any links out of the folder, below), printed to stderr by default,
   or `null` for none.

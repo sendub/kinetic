@@ -245,6 +245,9 @@ export function buildFolder(
 }
 
 const READY = { state: "ready" };
+// lateLine's test time scale (docs/plan.md Phase 62 item 7): its 20 s wait
+// and text hold at a quarter, with room left on each side of the check.
+const LATE_SCALE = 0.25;
 
 // --- readers -----------------------------------------------------------------
 
@@ -889,6 +892,8 @@ async function playback({ check, open }) {
 /**
  * Auto-forward waits for a line still being generated, plays it when it
  * comes and moves on at its end; a line that never comes holds it 20 s.
+ * Under the test time scale (LATE_SCALE): the text hold and the 20 s wait
+ * shrink with their margins; the line itself plays at its real length.
  */
 async function lateLine({ check, open }) {
   const { dir, manifest } = buildFolder("late");
@@ -901,6 +906,7 @@ async function lateLine({ check, open }) {
   const { page, cdp } = await open("late", {
     folder: dir,
     closeHelp: true,
+    timeScale: LATE_SCALE,
     // Both lines are held back until released: the first for a while,
     // the second for good.
     voiceHost: {
@@ -916,14 +922,14 @@ async function lateLine({ check, open }) {
     await pressSpace(cdp);
     await sleep(150);
   }
-  const textMs = Math.max(1500, [...text].length * 60);
+  const textMs = Math.max(1500, [...text].length * 60) * LATE_SCALE;
   const lineMs = [...text].length * spc * 1000;
   const lineId = `spoken:${items[target].id}`;
   await pressA(cdp);
   await page
     .waitForFunction(ON_ITEM, { timeout: 20000 }, items[target].id)
     .catch(() => {});
-  await sleep(textMs + 1000);
+  await sleep(textMs + 1000 * LATE_SCALE);
   const waiting = await readSound(page);
   const released = Date.now();
   await page.evaluate((t) => window.__fakeVoice.release(t), text);
@@ -958,8 +964,8 @@ async function lateLine({ check, open }) {
   const waited = Date.now() - lostAt;
   await pressA(cdp);
   check(
-    "a line that never comes holds auto-forward 20 s from arrival, then the item moves on at its text hold",
-    waited >= 19500 && waited <= 21500,
+    `a line that never comes holds auto-forward 20 s from arrival (${20 * LATE_SCALE} s at the test time scale), then the item moves on at its text hold`,
+    waited >= 19500 * LATE_SCALE && waited <= 21500 * LATE_SCALE,
     { waited },
   );
 }

@@ -17,6 +17,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import { TEST_AUDIO_SCRIPT } from "./testaudio.mjs";
+import { isTimeScale, testTimeScaleScript } from "./testtime.mjs";
 
 // --------------------------------------------------------------------------
 // Browsers: one per profile, headless Chrome or the WebKit driver.
@@ -54,10 +55,13 @@ export const CHROME_SCREEN = { width: 1920, height: 1200 };
  * opens no Core Audio output (puppeteer's own `--mute-audio` still opens
  * one and plays zeros; measured on macOS 27.2, 2026-11-10). Every page it
  * opens, in any context, also gets the test sound flag before its first
- * document (testaudio.mjs), so the player holds its master gain at 0.
+ * document (testaudio.mjs), so the player holds its master gain at 0,
+ * and with `timeScale` the test time scale too (testtime.mjs).
  * biome.json keeps every other script off puppeteer-core.
  */
-export async function launchChrome(options = {}) {
+export async function launchChrome(options = {}, { timeScale } = {}) {
+  const scripts = [TEST_AUDIO_SCRIPT];
+  if (timeScale !== undefined) scripts.push(testTimeScaleScript(timeScale));
   const browser = await puppeteer.launch({
     executablePath: chromePath,
     headless: true,
@@ -65,19 +69,22 @@ export async function launchChrome(options = {}) {
     args: [...(options.args ?? []), "--disable-audio-output"],
   });
   // puppeteer's browser.newPage opens a page of the default context.
-  withTestAudio(browser.defaultBrowserContext());
+  withPageScripts(browser.defaultBrowserContext(), scripts);
   const createContext = browser.createBrowserContext.bind(browser);
   browser.createBrowserContext = async (...args) =>
-    withTestAudio(await createContext(...args));
+    withPageScripts(await createContext(...args), scripts);
   return browser;
 }
 
-/** Gives each page `context` opens the test sound flag (testaudio.mjs). */
-function withTestAudio(context) {
+/**
+ * Gives each page `context` opens `scripts` before its first document:
+ * the test sound flag (testaudio.mjs), and the time scale when asked for.
+ */
+function withPageScripts(context, scripts) {
   const newPage = context.newPage.bind(context);
   context.newPage = async (...args) => {
     const page = await newPage(...args);
-    await page.evaluateOnNewDocument(TEST_AUDIO_SCRIPT);
+    for (const script of scripts) await page.evaluateOnNewDocument(script);
     return page;
   };
   return context;
@@ -116,8 +123,12 @@ export function testSystemLanguages(env = process.env) {
  * wanted first) are the reader's languages the page sees as
  * `navigator.languages` (docs/plan.md Phase 56): Chrome's `--lang` and
  * `--accept-lang`, the WebKit driver's AppleLanguages; absent, the
- * system's (or TEST_SYSTEM_LANGUAGES', in a test). Each browser is tracked until
- * closeBrowser or killBrowser, so killLiveBrowsers can reap it.
+ * system's (or TEST_SYSTEM_LANGUAGES', in a test). `timeScale` (test only,
+ * above 0 and at most 1) gives every page the test time scale before its
+ * first document (testtime.mjs): the player's auto-forward holds, Play all
+ * countdown and spoken-line wait run at that fraction of their length.
+ * Each browser is tracked until closeBrowser or killBrowser, so
+ * killLiveBrowsers can reap it.
  */
 export async function launchBrowser(
   engine,
@@ -127,9 +138,16 @@ export async function launchBrowser(
     crashDumpsDir,
     requireGestureForAudio = false,
     languages,
+    timeScale,
   },
 ) {
+  if (timeScale !== undefined && !isTimeScale(timeScale)) {
+    throw new Error(
+      `launchBrowser: timeScale must be a number above 0 and at most 1, not ${timeScale}`,
+    );
+  }
   const system = testSystemLanguages();
+  const scaled = timeScale === undefined ? {} : { timeScale };
   const launch = async () => {
     if (engine === "webkit") {
       const { launchWebKit } = await import("../webkit/puppet.mjs");
@@ -138,30 +156,37 @@ export async function launchBrowser(
         requireGestureForAudio,
         ...(system.length === 0 ? {} : { systemLanguages: system }),
         ...(languages === undefined ? {} : { languages }),
+        ...scaled,
       });
     }
     if (fresh) rmSync(profile, { recursive: true, force: true });
-    return launchChrome({
-      userDataDir: profile,
-      protocolTimeout: 30000,
-      args: [
-        "--no-sandbox",
-        "--disable-gpu",
-        "--disable-crash-reporter",
-        `--crash-dumps-dir=${crashDumpsDir}`,
-        // A reader's browser window sits on a larger screen. Headless
-        // otherwise reports a screen the size of the window, which the
-        // player reads as a window that already fills the screen, and it
-        // would never ask for fullscreen (render/fullscreen.ts).
-        `--screen-info={${CHROME_SCREEN.width}x${CHROME_SCREEN.height}}`,
-        ...(system.length === 0
-          ? []
-          : ["-AppleLanguages", `(${system.join(", ")})`]),
-        ...(languages === undefined || languages.length === 0
-          ? []
-          : [`--lang=${languages[0]}`, `--accept-lang=${languages.join(",")}`]),
-      ],
-    });
+    return launchChrome(
+      {
+        userDataDir: profile,
+        protocolTimeout: 30000,
+        args: [
+          "--no-sandbox",
+          "--disable-gpu",
+          "--disable-crash-reporter",
+          `--crash-dumps-dir=${crashDumpsDir}`,
+          // A reader's browser window sits on a larger screen. Headless
+          // otherwise reports a screen the size of the window, which the
+          // player reads as a window that already fills the screen, and it
+          // would never ask for fullscreen (render/fullscreen.ts).
+          `--screen-info={${CHROME_SCREEN.width}x${CHROME_SCREEN.height}}`,
+          ...(system.length === 0
+            ? []
+            : ["-AppleLanguages", `(${system.join(", ")})`]),
+          ...(languages === undefined || languages.length === 0
+            ? []
+            : [
+                `--lang=${languages[0]}`,
+                `--accept-lang=${languages.join(",")}`,
+              ]),
+        ],
+      },
+      scaled,
+    );
   };
   // A Chrome killed before it is up (seen once on a loaded machine running
   // scenarios side by side: no exit code, no output) gets one more try;

@@ -5,6 +5,8 @@ import { createMemoryStorage } from "../storage/memory";
 import {
   AUTO_PICK_MIN_MS,
   AUTO_PICK_SHOW_MS,
+  CHOICE_BASE_MS,
+  CHOICE_PER_ROW_MS,
   createMachine,
   itemHoldMs,
   textHoldMs,
@@ -273,6 +275,114 @@ describe("hold computation (docs/content-format.md Timing)", () => {
     expect(
       itemHoldMs(item, SETTINGS, false, { text: undefined, factor: 1 }),
     ).toBe(1500);
+  });
+});
+
+describe("the test time scale (docs/plan.md Phase 62 item 7)", () => {
+  // The real constants the scale shortens under test: a change here is a
+  // change to every reader's timing, never a side effect of the scale.
+  it("pins the hold rule's and the Play all countdown's real numbers", () => {
+    expect(DEFAULT_SETTINGS.minHoldMs).toBe(1500);
+    expect(DEFAULT_SETTINGS.msPerChar).toBe(60);
+    expect(DEFAULT_SETTINGS.readingSpeed).toBe(1);
+    expect(CHOICE_BASE_MS).toBe(1500);
+    expect(CHOICE_PER_ROW_MS).toBe(1000);
+    expect(AUTO_PICK_MIN_MS).toBe(2500);
+    expect(AUTO_PICK_SHOW_MS).toBe(700);
+  });
+
+  it("shortens the text hold alone: media gates keep their real lengths", () => {
+    const long = "a".repeat(40); // 2400 ms
+    expect(itemHoldMs(image(long), SETTINGS, false, undefined, 0.25)).toBe(600);
+    expect(itemHoldMs(image(), SETTINGS, false, undefined, 0.25)).toBe(375);
+    expect(itemHoldMs(video(10), SETTINGS, false, undefined, 0.25)).toBe(
+      10_000,
+    );
+    expect(
+      itemHoldMs(animation(10, 5, 2), SETTINGS, false, undefined, 0.25),
+    ).toBe(4000);
+    expect(itemHoldMs(image(long), SETTINGS)).toBe(2400);
+  });
+
+  const lines = (): Item[] =>
+    ["a", "b", "c"].map((id) => ({
+      id,
+      type: "image",
+      file: `${id}.jpg`,
+      text: "x".repeat(40), // 2400 ms
+    }));
+
+  it("an auto-forward hold runs at the scale given, and at its real length without one", () => {
+    vi.useFakeTimers();
+    const scaled = createMachine({
+      items: lines(),
+      settings: SETTINGS,
+      autoAdvance: true,
+      timeScale: 0.25,
+    });
+    const real = createMachine({
+      items: lines(),
+      settings: SETTINGS,
+      autoAdvance: true,
+    });
+    vi.advanceTimersByTime(599);
+    expect(scaled.getState().cursor).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(scaled.getState().cursor).toBe(1);
+    vi.advanceTimersByTime(2399 - 600);
+    expect(real.getState().cursor).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(real.getState().cursor).toBe(1);
+    scaled.destroy();
+    real.destroy();
+  });
+
+  it("the Play all countdown runs at the scale given; the picked row's highlight keeps its length", () => {
+    vi.useFakeTimers();
+    const items: Item[] = ["a", "b", "c", "d"].map((id) => ({
+      id,
+      type: "image",
+      file: `${id}.jpg`,
+    }));
+    const branch: Branch = {
+      id: "d",
+      after: "a",
+      prompt: "Which way now, with the light going?",
+      routes: [
+        { id: "B", label: "Over the bridge", start: "b", end: "b" },
+        { id: "C", label: "Along the river", start: "c", end: "c" },
+      ],
+      continuingRoute: "C",
+      continueAt: "d",
+    };
+    const open = (timeScale?: number) => {
+      const m = createMachine({
+        items,
+        branches: [branch],
+        settings: { ...SETTINGS, playAllRoutes: true },
+        ...(timeScale === undefined ? {} : { timeScale }),
+      });
+      m.advance(); // fires: the choice opens, counting down
+      return m;
+    };
+    const real = open();
+    const countdown = real.getState().choice?.autoPick?.ms ?? 0;
+    expect(countdown).toBeGreaterThan(AUTO_PICK_MIN_MS);
+    real.destroy();
+    const m = open(0.25);
+    expect(m.getState().choice?.autoPick).toMatchObject({
+      picked: false,
+      ms: countdown * 0.25,
+    });
+    vi.advanceTimersByTime(countdown * 0.25);
+    expect(m.getState().choice?.autoPick).toMatchObject({
+      picked: true,
+      ms: AUTO_PICK_SHOW_MS,
+    });
+    vi.advanceTimersByTime(AUTO_PICK_SHOW_MS);
+    expect(m.getState().choice).toBeUndefined();
+    expect(m.getState().cursor).toBe(1);
+    m.destroy();
   });
 });
 

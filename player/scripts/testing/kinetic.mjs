@@ -48,6 +48,7 @@ import {
 } from "./core.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { serveFolder } from "./serve.mjs";
+import { isTimeScale } from "./testtime.mjs";
 
 /** What each engine stands for, as openGame reports its choice. */
 export const ENGINE_NAMES = {
@@ -1200,6 +1201,13 @@ export function countChecked(previous, open) {
  *   (`story:<storyId>` for a manifest with a valid storyId, else the
  *   folder's URL as the page has it) and its savedState() reads the
  *   record back.
+ * - `timeScale`: a number above 0 and at most 1 (tests only). The player's
+ *   auto-forward text holds, Play all countdown and wait for a spoken line
+ *   being generated run at that fraction of their real lengths, on every
+ *   load (the test time scale, testtime.mjs); media, voice lines and the
+ *   picked row's highlight keep theirs, and a player older than the scale
+ *   ignores it. Anything else throws before any browser starts. Default:
+ *   the real lengths, as a reader gets them.
  * - `log`: gets openGame's notes (default: stderr); null for none. Besides
  *   the engine "auto" picked, one note names symbolic links in the folder
  *   that point outside it (outsideLinks), on either engine: WebKit and
@@ -1232,6 +1240,7 @@ export async function openGame(folder, options = {}) {
     trace = false,
     http = false,
     savedState = null,
+    timeScale,
     log = (line) => console.error(line),
   } = options;
   const dir = resolve(folder);
@@ -1265,6 +1274,11 @@ export async function openGame(folder, options = {}) {
     );
   }
   checkSavedState(savedState);
+  if (timeScale !== undefined && !isTimeScale(timeScale)) {
+    throw new Error(
+      "openGame: timeScale must be a number above 0 and at most 1",
+    );
+  }
   if (startAt !== null) checkStartAt(dir, startAt);
   // The story's storage key when its manifest names the story; else the
   // folder's URL keys it, read from the page (FOLDER_KEY).
@@ -1296,6 +1310,7 @@ export async function openGame(folder, options = {}) {
       profile: kept ?? temp,
       crashDumpsDir: join(scratch, "crashdumps"),
       ...(language === null ? {} : { languages: [language] }),
+      ...(timeScale === undefined ? {} : { timeScale }),
     });
   } catch (error) {
     await server?.close();

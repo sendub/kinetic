@@ -9598,14 +9598,46 @@ truthful: an unchecked box means nothing was accepted.
       skipped). Orchestrator, 57% free: npm test 2201/2201, check clean,
       WebKit 65/65 (7 run, 38 skipped, 6.7 s), Chrome 163/163 (39 run,
       `machost`'s 6 skipped, 74.0 s).)
-- [ ] A test-only time scale (item 7). Auto-forward, the Play all
+- [x] A test-only time scale (item 7). Auto-forward, the Play all
       countdown and the voice wait; one real-time canary.
+      (2026-12-07: `player/scripts/testing/testtime.mjs` writes
+      `window.KINETIC_TEST_TIME_SCALE` before the first document, after
+      the sound flag, in every Chrome context (`launchChrome`'s page
+      scripts) and through the WebKit driver's `addScript`;
+      `launchBrowser`, `openGame` and a scenario's `open` take
+      `timeScale` and refuse anything but a number in (0, 1] before a
+      browser starts. `player/src/render/timescale.ts` gives the flag
+      only when it is such a number, else 1; `main.ts` reads it once.
+      Scaled: the auto-forward text hold (`itemHoldMs`,
+      `currentDelayMs`), the Play all countdown (`autoPickCountdownMs`)
+      and `SPOKEN_WAIT_MS`; video and animation gates, voice-line holds
+      and the 700 ms picked-row highlight stay real. `openGame`'s option
+      is public (CREATE.md's option list): `branches`' reloads and the
+      resume matrix reopen games through it, and a flag set after load
+      cannot cover a reopen's first load. Scale 0.25 (at 0.1 key presses
+      and screen reads during a countdown race) in `spoken/lateLine`,
+      `resume/autoForward` (a row's `timeScale`), `playall`'s
+      menu, rewind and choice-skip sessions, and `branches`' two Play
+      all reload sessions; `playall/manualSession` is the canary, still
+      checking the real countdown to 500 ms. Vitest pins the hold rule,
+      countdown and spoken-wait constants, the scale's reach and the
+      flag's parsing; launcher tests on both engines. Units: lateLine
+      38.6 to 12.9 s Chrome, 34.5 to 12.3 s WebKit; autoForward 39.4 to
+      13.5 s and 38.0 to 12.7 s; playall sessions 27.3/33.2/16.1 to
+      11.1/18.2/8.5 s; the reload sessions 21.0/19.7 to 7.4/6.8 s.
+      Subagent: npm test 2217, check clean, smoke 6/6, Chrome spoken,
+      resume, playall and branches 314/314 twice, WebKit spoken, resume
+      and branches 199/199. Orchestrator, 59% free, load 5-8: npm test
+      2217/2217, check clean, smoke 6/6, Chrome 314/314 (58 units,
+      102.3 s), WebKit 199/199 (33 run, 17 skipped, 47.5 s),
+      package-proof 34/34. The new `openGame` option is a library
+      feature, so the phase closes as the minor 1.17.0, not 1.16.1.)
 - [ ] The full run as one command (item 8). `npm run verify:full`, both
       engines in one queue.
 - [ ] The timing trial (item 9). One full run timed on a quiet machine.
 - [ ] Docs (item 10). AGENTS.md's test speed, verify-player.md, the
       CHANGELOG.
 - [ ] Phase-closer (Phase 62): full suites through `npm run
-      verify:full`; VERSION 1.16.1, the CHANGELOG dated, tag v1.16.1,
+      verify:full`; VERSION 1.17.0, the CHANGELOG dated, tag v1.17.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,
       the Pages demo republished.

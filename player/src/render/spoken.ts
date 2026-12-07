@@ -316,6 +316,11 @@ export interface SpokenOptions<B extends SpokenBuffer> {
   /** The buffer the voice plays now, which the cache never drops. */
   playing(): B | null;
   capBytes?: number;
+  /**
+   * Test only (render/timescale.ts): `SPOKEN_WAIT_MS` is multiplied by
+   * it. Absent: 1.
+   */
+  timeScale?: number;
 }
 
 export interface SpokenLines<B extends SpokenBuffer> {
@@ -369,6 +374,8 @@ export function createSpokenLines<B extends SpokenBuffer>(
     ((index: number): SpokenLine | null =>
       spokenLine(items[index], cast, true));
   const capBytes = options.capBytes ?? SPOKEN_CAP_BYTES;
+  /** How long a line being generated holds auto-forward from arrival. */
+  const waitMs = SPOKEN_WAIT_MS * (options.timeScale ?? 1);
   let on = options.on;
   /** The item the reader is on (arrived, not left), and its line. */
   let wanted: {
@@ -578,7 +585,7 @@ export function createSpokenLines<B extends SpokenBuffer>(
     w.line = line;
     w.played = false;
     if (line !== null) {
-      options.hold(w.index, options.now() + SPOKEN_WAIT_MS);
+      options.hold(w.index, options.now() + waitMs);
       const kept = cache.get(line.key);
       if (kept !== undefined) {
         put(line.key, kept); // a use: the most recent now

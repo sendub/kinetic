@@ -5989,9 +5989,11 @@ The orchestrator's choices, within those decisions:
 - **The old manual rules hold until the item replacing them lands**:
   subagents and the orchestrator keep `KINETIC_SCENARIO_JOBS=1` and
   `pytest -n 1` until items 2 and 3 are ticked.
-- **Version.** Faster `kinetic check` on macOS and test tooling only,
-  no feature and no format change: the phase closes as the patch
-  1.16.1; `schemaVersion` stays 1.
+- **Version.** Faster `kinetic check` on macOS and test tooling, plus
+  one new testing-library option (`openGame`'s `timeScale`, item 7),
+  no format change: the phase closes as the minor 1.17.0 (planned as
+  the patch 1.16.1 until item 7 made the option public);
+  `schemaVersion` stays 1.
 
 1. The WebKit close timer. `launchWebKit`'s `browser.close` in
    `player/scripts/webkit/puppet.mjs` clears its 3 s timeout once the
@@ -6085,7 +6087,7 @@ The orchestrator's choices, within those decisions:
     names job counts. The CHANGELOG's bullet for the faster `kinetic
     check` on macOS.
 11. Phase-closer: full suites through `npm run verify:full`; VERSION
-    1.16.1, the CHANGELOG dated, tag v1.16.1, `main` fast-forwarded,
+    1.17.0, the CHANGELOG dated, tag v1.17.0, `main` fast-forwarded,
     the wheel attached to the GitHub release, the Pages demo
     republished.
 

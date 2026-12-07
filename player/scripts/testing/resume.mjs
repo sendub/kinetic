@@ -33,6 +33,9 @@
 // - `reach(game, ctx)`: reads to the state from there, with Play all
 //   routes off, calling `await ctx.playAll()` once (`ctx.on` is the
 //   column's setting);
+// - `timeScale` (optional): the test time scale every open of the row
+//   gets (openGame's `timeScale`), for a row that waits out the player's
+//   timers; its waits scale with it;
 // - `instead` (optional): `{ why, expect(before) }` for a state that is
 //   not kept;
 // - `verify` (optional): `async (game, before, after, ctx)` resolving
@@ -64,6 +67,10 @@ const MEDIA = [
 // The text hold settings' defaults (docs/content-format.md, "Timing").
 const MIN_HOLD_MS = 1500;
 const MS_PER_CHAR = 60;
+// The autoForward row's test time scale (docs/plan.md Phase 62 item 7):
+// its holds at a quarter, still long enough on `plain-2` to record the
+// screen and its state record before auto-forward moves on.
+const AUTO_SCALE = 0.25;
 
 /**
  * The folder's manifest: a short train journey. The main line (`open` to
@@ -587,20 +594,23 @@ export const RESUME_ROWS = [
   {
     name: "autoForward",
     state: "auto-forward running, its hold counting on a line",
+    timeScale: AUTO_SCALE,
     async reach(game, ctx) {
       await ctx.playAll();
       await spaceTo(game, "plain");
       await game.press("a");
       // Auto-forward moves on by itself: on at `plain`, already shown long
       // enough or nearly, it goes on to `plain-2` and holds there.
-      await game.waitForItem("plain-2", { timeout: MIN_HOLD_MS + 3000 });
+      await game.waitForItem("plain-2", {
+        timeout: MIN_HOLD_MS * AUTO_SCALE + 3000,
+      });
     },
     instead: {
       why: "auto-forward is not saved: every load starts manual (docs/player.md, Reading; main.ts creates the machine without autoAdvance), so the line comes back and waits for Space",
       expect: (before) => before,
     },
     async verify(game) {
-      const wait = holdMsOf("plain-2") + 1500;
+      const wait = (holdMsOf("plain-2") + 1500) * AUTO_SCALE;
       await sleep(wait);
       const now = await game.current();
       return now.id === "plain-2"
@@ -687,7 +697,14 @@ export async function runResumeRow(
   const label = `${row.name}, Play all routes ${on ? "on" : "off"}`;
   const kept = row.instead === undefined ? "" : " (not kept)";
   rmSync(profile, { recursive: true, force: true });
-  const base = { engine, log: null, language: "en", profile, trace: true };
+  const base = {
+    engine,
+    log: null,
+    language: "en",
+    profile,
+    trace: true,
+    ...(row.timeScale === undefined ? {} : { timeScale: row.timeScale }),
+  };
   let game = await openGame(folder, {
     ...base,
     playAll: false,

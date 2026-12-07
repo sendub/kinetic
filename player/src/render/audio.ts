@@ -399,6 +399,11 @@ export interface AudioOptions {
    * absent: the manifest's own.
    */
   voices?: LineVoices;
+  /**
+   * Test only (render/timescale.ts): multiplies a spoken line's wait
+   * (spoken.ts `timeScale`). Absent: 1.
+   */
+  timeScale?: number;
 }
 
 /** A spoken line's track id on the voice sound (the hook shows it). */
@@ -2003,6 +2008,9 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
         if (voice !== null && isSpoken(voice)) stopVoice();
       },
       playing: () => (voice !== null && isSpoken(voice) ? voice.buffer : null),
+      ...(options.timeScale === undefined
+        ? {}
+        : { timeScale: options.timeScale }),
     });
   let spoken: SpokenLines<AudioBuffer> | null =
     voiceClient === null ? null : makeSpoken(voiceClient);

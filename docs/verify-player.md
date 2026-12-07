@@ -58,7 +58,14 @@ Chrome also starts with `--disable-audio-output` (media plays to a fake
 output stream, so no audio device opens); and the key helpers send
 Chrome no native key code except for Escape, so a key the
 page leaves unhandled never reaches headless Chrome's app, which would
-play the macOS alert sound. A fresh profile has Play all routes
+play the macOS alert sound. A part that waits out the player's timers
+can open with `open(name, { timeScale: 0.25 })` (openGame and
+`launchBrowser` take it too), which gives every page the test time scale
+before the player starts (`player/scripts/testing/testtime.mjs`), so its
+auto-forward holds on a line, the Play all countdown and the 20 s wait
+for a spoken line run at that fraction while media and voice lines keep
+their real lengths (`playall`'s `manualSession` keeps real timers as the
+canary). A fresh profile has Play all routes
 On (its default); a session that answers decisions itself opens with
 `open(name, { closeHelp: true, manualChoices: true })`, which turns it
 Off on the Esc screen first (`harness.setPlayAll`). `branches` does this.

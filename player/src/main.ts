@@ -141,6 +141,7 @@ import { mountSkipAnnouncements } from "./render/skip";
 import { createSoundControls } from "./render/soundcontrols";
 import { type SoundContent, soundContent } from "./render/soundrows";
 import { hasVoices } from "./render/spoken";
+import { testTimeScale } from "./render/timescale";
 import { mountTrace } from "./render/trace";
 import { takeUrlStart } from "./render/urlstart";
 import { createVoiceClient, type VoiceClient } from "./render/voiceclient";
@@ -240,6 +241,9 @@ function start(): void {
   // Set once: the game's Language control changes the story only, never
   // the controls, the page's `lang` and `dir` or the host's `ui`.
   const pseudo = enablePseudoLocale(window.KINETIC_TEST_LOCALE);
+  // Test only: 1 unless a test launcher set the time scale before the
+  // player started (src/render/timescale.ts).
+  const timeScale = testTimeScale(window.KINETIC_TEST_TIME_SCALE);
   setUiLanguage(
     pseudo ??
       uiLanguageFor({
@@ -436,6 +440,7 @@ function start(): void {
         settings: currentSettings,
         ...resumeOptionsFor(persisted, codec),
         ...(startAt >= 0 ? { startAt } : {}),
+        timeScale,
       });
       const shell = mountShell({ root, manifest, machine, words, pictures });
       // What sound the game has, and so which sound controls show (docs/plan.md
@@ -484,6 +489,7 @@ function start(): void {
         settings: currentSettings,
         voice: voiceClient,
         voices: lineVoices,
+        timeScale,
       });
       // A game whose sound controls may show in some language: the one
       // shown at boot has a sound the reader can turn (a Music, Effects or

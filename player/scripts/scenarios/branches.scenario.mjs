@@ -1610,10 +1610,16 @@ async function reloadChoiceManualSession({ check }) {
   );
 }
 
+// The Play all sessions' test time scale (docs/plan.md Phase 62 item 7):
+// the countdown at a quarter of its length, still long enough to read the
+// choice and its saved state while it counts.
+const RELOAD_SCALE = 0.25;
+
 /**
  * With Play all routes on: the open choice is up and its countdown picks
  * route a (the shortest unplayed one, the continuing b going last) with no
- * key pressed, no sooner than AUTO_PICK_MIN_MS. Returns the evidence.
+ * key pressed, no sooner than AUTO_PICK_MIN_MS (at the test time scale,
+ * RELOAD_SCALE). Returns the evidence.
  */
 async function countdownPicks(game) {
   const start = Date.now();
@@ -1628,7 +1634,11 @@ async function countdownPicks(game) {
   );
   const ms = Date.now() - start;
   return {
-    ok: shown && marked === RELOAD_ROUTES.a && picked && ms >= 2000,
+    ok:
+      shown &&
+      marked === RELOAD_ROUTES.a &&
+      picked &&
+      ms >= 2000 * RELOAD_SCALE,
     record,
     evidence: { shown, marked, picked, ms },
   };
@@ -1639,7 +1649,10 @@ async function reloadChoicePlayAllSession({ check }) {
   buildReloadFolder(folder);
   const errors = [];
   let record = null;
-  const game = await openReloadGame(folder, { playAll: true });
+  const game = await openReloadGame(folder, {
+    playAll: true,
+    timeScale: RELOAD_SCALE,
+  });
   try {
     const before = await game.spaceUntil((now) => now.choice !== null);
     await game.reload();
@@ -1654,7 +1667,10 @@ async function reloadChoicePlayAllSession({ check }) {
   } finally {
     await game.close();
   }
-  const reopened = await openReloadGame(folder, { savedState: record });
+  const reopened = await openReloadGame(folder, {
+    savedState: record,
+    timeScale: RELOAD_SCALE,
+  });
   try {
     const after = await countdownPicks(reopened);
     check(
@@ -1742,7 +1758,10 @@ async function reloadWalkedChoiceManualSession({ check }) {
 async function reloadWalkedChoicePlayAllSession({ check }) {
   const folder = join(dirname(demoDir), "demo-reloadwalked-playall");
   buildReloadFolder(folder);
-  const game = await openReloadGame(folder, { playAll: true });
+  const game = await openReloadGame(folder, {
+    playAll: true,
+    timeScale: RELOAD_SCALE,
+  });
   try {
     const cdp = await game.page.createCDPSession();
     await game.spaceUntil((now) => now.choice !== null);

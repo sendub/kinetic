@@ -365,6 +365,7 @@ function setup({
   capBytes,
   decodeMs = {},
   failDecode = [],
+  timeScale,
 }: {
   /** The story (default `ITEMS`). */
   items?: Item[];
@@ -374,6 +375,8 @@ function setup({
   decodeMs?: Record<string, number>;
   /** WAVs whose decoding fails. */
   failDecode?: string[];
+  /** A test's time scale (render/timescale.ts); default none. */
+  timeScale?: number;
 } = {}) {
   const client = new FakeClient();
   let clock = 1000;
@@ -419,6 +422,7 @@ function setup({
     },
     playing: () => playing,
     ...(capBytes === undefined ? {} : { capBytes }),
+    ...(timeScale === undefined ? {} : { timeScale }),
   });
   const answer = (text: string, seconds = 2.5): void =>
     client.line(text).resolve({ wav: `${text}:${String(seconds)}`, seconds });
@@ -492,6 +496,22 @@ describe("createSpokenLines: asking, playing and holding", () => {
     t.answer("One.", 2.5);
     await flush();
     expect(t.played.map(([i, b]) => [i, b.from])).toEqual([[0, "One.:2.5"]]);
+    t.lines.started(0, 2.5);
+    expect(last(t.holds)).toEqual([0, 4000 + 2500]);
+  });
+
+  it("waits 20 s for a line being generated: the real constant", () => {
+    expect(SPOKEN_WAIT_MS).toBe(20_000);
+  });
+
+  it("under a test's time scale waits that fraction of 20 s, but holds a line that plays for its real length", async () => {
+    const t = setup({ timeScale: 0.25 });
+    t.lines.arrive(0);
+    await flush();
+    expect(t.holds).toEqual([[0, 1000 + 5000]]);
+    t.tick(3000);
+    t.answer("One.", 2.5);
+    await flush();
     t.lines.started(0, 2.5);
     expect(last(t.holds)).toEqual([0, 4000 + 2500]);
   });

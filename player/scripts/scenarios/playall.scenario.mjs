@@ -89,6 +89,12 @@ const CHOICE_BASE_MS = 1500; // machine/choicetext.ts
 const CHOICE_PER_ROW_MS = 1000; // machine/choicetext.ts
 const ROUTE_PILL_MS = 1600; // render/app.ts
 const TOLERANCE_MS = 500;
+// The test time scale (docs/plan.md Phase 62 item 7) of the sessions that
+// only wait a countdown out: the player counts each down at a quarter of
+// its length (the picked row's highlight keeps its own), long enough for
+// the keys they press during one. manualSession, which times countdowns
+// against countdownMs, keeps real timers as the canary.
+const PLAYALL_SCALE = 0.25;
 
 const outer = branch("outer");
 const nested = branch("nested");
@@ -647,6 +653,7 @@ async function burstSession({ check, open }) {
 
 // ---- 2. Manual walk: countdown, highlight, re-offer, Space, digit ----
 async function manualSession({ check, open }) {
+  // canary: real timers, Phase 62 item 7
   const { page, cdp } = await open("manual", { closeHelp: true });
   const { after, closed } = await configure(page, cdp, { skipAll: false });
   const atDecide = await walkTo(page, cdp, "branch-decide");
@@ -837,13 +844,17 @@ async function manualSession({ check, open }) {
 
 // ---- 3. The Esc screen's settings work over a choice; `c` is gone -----
 async function menuSession({ check, open }) {
-  const { page, cdp } = await open("menu", { closeHelp: true });
+  const { page, cdp } = await open("menu", {
+    closeHelp: true,
+    timeScale: PLAYALL_SCALE,
+  });
   await configure(page, cdp, { skipAll: false });
   await walkTo(page, cdp, "branch-decide");
   await pressSpace(cdp); // the choice, counting down
   await sleep(300);
   const cfgUp = await openSettings(page, cdp);
-  await sleep(countdownMs(outer) + AUTO_PICK_SHOW_MS + 500);
+  // Past the scaled countdown and the highlight: frozen, nothing picked.
+  await sleep((countdownMs(outer) + 500) * PLAYALL_SCALE + AUTO_PICK_SHOW_MS);
   const frozen = await page.evaluate(READ_AUTO);
   await pressDigit(cdp, "2"); // inert behind the screen
   await sleep(200);
@@ -854,7 +865,7 @@ async function menuSession({ check, open }) {
   const entered = await waitFor(
     page,
     "route2-start",
-    countdownMs(outer) + 3000,
+    countdownMs(outer) * PLAYALL_SCALE + 3000,
   );
   check(
     "Esc opens the settings over a counting-down choice; the countdown is frozen behind it and digits are inert",
@@ -887,7 +898,10 @@ async function menuSession({ check, open }) {
 // countdown and plays every route again in the same order; the rows keep
 // their seen marks.
 async function rewindSession({ check, open }) {
-  const { page, cdp } = await open("rewind", { closeHelp: true });
+  const { page, cdp } = await open("rewind", {
+    closeHelp: true,
+    timeScale: PLAYALL_SCALE,
+  });
   await configure(page, cdp, { skipAll: false });
   const where = async () => {
     const c = await page.evaluate(READ_AUTO);
@@ -971,7 +985,10 @@ async function rewindSession({ check, open }) {
 // the auto-pick enters Route 2 and skip runs it to its last item, read
 // before, with no key pressed: "Skip off" when it stops there.
 async function choiceSkipSession({ check, open }) {
-  const { page, cdp } = await open("choice-skip", { closeHelp: true });
+  const { page, cdp } = await open("choice-skip", {
+    closeHelp: true,
+    timeScale: PLAYALL_SCALE,
+  });
   await configure(page, cdp, { skipAll: false });
   await walkTo(page, cdp, "branch-decide");
   await pressSpace(cdp); // fires: counting down to Route 2
@@ -1008,7 +1025,7 @@ async function choiceSkipSession({ check, open }) {
   const ran = await waitFor(
     page,
     "route2-end",
-    countdownMs(outer) + AUTO_PICK_SHOW_MS + 3000,
+    countdownMs(outer) * PLAYALL_SCALE + AUTO_PICK_SHOW_MS + 3000,
   );
   await sleep(300);
   const log = await readBranchLog(page);

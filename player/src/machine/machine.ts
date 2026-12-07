@@ -263,6 +263,13 @@ export interface MachineOptions {
   /** Defaults to the global setTimeout/clearTimeout. */
   scheduler?: Scheduler;
   /**
+   * Test only (render/timescale.ts): the auto-forward text hold and the
+   * Play all countdown are multiplied by it; media gates, voice lines and
+   * the picked row's highlight keep their real lengths. Absent: 1, the
+   * real constants.
+   */
+  timeScale?: number;
+  /**
    * The words the reader is shown (docs/plan.md Phase 56 item 3): the
    * text holds and a choice screen's prompt, labels and countdown read
    * them. Absent: the manifest's own.
@@ -873,19 +880,23 @@ export function videoStillFrame(
  * loop time and a video's gate drop out. A standalone video's true advance
  * also waits for its `mediaEnded()` loops unless the chain applies, so the
  * ended count is a second condition the machine checks when this elapses.
+ * `timeScale` (test only, `MachineOptions.timeScale`) multiplies the text
+ * hold alone.
  */
 export function itemHoldMs(
   item: Item,
   settings: MachineSettings,
   nextIsText = false,
   shown?: { readonly text: string | undefined; readonly factor: number },
+  timeScale = 1,
 ): number {
   // The text as drawn, in its language (`MachineWords.itemText`), else
-  // the manifest's.
+  // the manifest's; a test's `timeScale` shortens it, never the media.
   const hold =
-    shown === undefined
+    timeScale *
+    (shown === undefined
       ? textHoldMs(item.text, settings)
-      : textHoldMs(shown.text, settings, shown.factor);
+      : textHoldMs(shown.text, settings, shown.factor));
   if (nextIsText) return hold;
   if (item.type === "animation") {
     return Math.max(hold, animationLoopMs(item) * item.loopCount);
@@ -1643,6 +1654,8 @@ export function createMachine(options: MachineOptions): Machine {
   // of it cannot silently retime the timeline.
   let settings: MachineSettings = { ...options.settings };
   const scheduler = options.scheduler ?? defaultScheduler;
+  /** A test's time scale (`MachineOptions.timeScale`). */
+  const timeScale = options.timeScale ?? 1;
   /** The words shown (`setWords`); null for the manifest's own. */
   let words: MachineWords | null = options.words ?? null;
   /** A decision's prompt as drawn. */
@@ -2149,10 +2162,13 @@ export function createMachine(options: MachineOptions): Machine {
   }): number {
     if (held.resumeSkip || pendingChoice === null) return 0;
     const view = choiceView(pendingChoice);
-    return choiceCountdownMs(
-      choiceScreenText(view, backLabel(held.back)),
-      choiceRowCount(view),
-      settings,
+    return (
+      timeScale *
+      choiceCountdownMs(
+        choiceScreenText(view, backLabel(held.back)),
+        choiceRowCount(view),
+        settings,
+      )
     );
   }
 
@@ -2349,6 +2365,7 @@ export function createMachine(options: MachineOptions): Machine {
         settings,
         nextIsText(cursor) || segment !== null,
         words?.itemText(cursor),
+        timeScale,
       ),
       chainExitFloorMs(),
       voiceHoldMs(),

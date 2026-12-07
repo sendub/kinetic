@@ -5,6 +5,7 @@
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { TEST_AUDIO_SCRIPT } from "../testing/testaudio.mjs";
+import { testTimeScaleScript } from "../testing/testtime.mjs";
 import { ensureDriver } from "./build.mjs";
 
 // Every private WebKit hook the driver relies on (its ready line reports
@@ -496,11 +497,16 @@ class Page {
  * earlier AppleLanguages argument, which `languages` overrides as an app's
  * own language overrides the system's. `env` adds variables to the driver's environment (the voice host's test
  * overrides, KINETIC_VOICE_DIR and the rest: apps/README.md).
- * Its page gets the test sound flag before anything loads (testaudio.mjs).
+ * Its page gets the test sound flag before anything loads (testaudio.mjs),
+ * and with `timeScale` the test time scale (../testing/testtime.mjs).
  * Throws, with the driver killed, when the driver cannot start, would show
  * its window, or lacks a hook.
  */
 export async function launchWebKit(options = {}) {
+  const timeScale =
+    options.timeScale === undefined
+      ? null
+      : testTimeScaleScript(options.timeScale);
   // `command` stands in for the driver in the adapter's own tests.
   const [file, ...args] = options.command ?? [ensureDriver()];
   if (options.profile) args.push(`--profile=${options.profile}`);
@@ -556,6 +562,7 @@ export async function launchWebKit(options = {}) {
   // Before any page loads: the player holds its master gain at 0, as the
   // page mute is not shown to silence Web Audio (testaudio.mjs).
   await rpc.send("addScript", { source: TEST_AUDIO_SCRIPT });
+  if (timeScale !== null) await rpc.send("addScript", { source: timeScale });
   const page = new Page(rpc);
   const contexts = new Set();
   const browser = {

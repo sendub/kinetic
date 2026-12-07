@@ -43,6 +43,7 @@ const { chromePath, killBrowser, launchBrowser, launchChrome } = await import(
   "./core.mjs"
 );
 const { TEST_AUDIO_SCRIPT } = await import("./testaudio.mjs");
+const { testTimeScaleScript } = await import("./testtime.mjs");
 
 // Never created: launchBrowser empties a fresh profile, a no-op here.
 const nowhere = join(
@@ -85,6 +86,53 @@ describe("launchChrome", () => {
     for (const opened of [page, other, tab]) {
       expect(opened.scripts).toEqual([TEST_AUDIO_SCRIPT]);
     }
+  });
+});
+
+describe("the test time scale", () => {
+  it("is a page script setting the player's flag to the scale", () => {
+    expect(testTimeScaleScript(0.25)).toBe(
+      "window.KINETIC_TEST_TIME_SCALE = 0.25;",
+    );
+  });
+
+  it("gives every page launchChrome opens the scale after the sound flag, only when asked", async () => {
+    const browser = await launchChrome({}, { timeScale: 0.1 });
+    const page = await browser.newPage();
+    const context = await browser.createBrowserContext();
+    const other = await context.newPage();
+    for (const opened of [page, other]) {
+      expect(opened.scripts).toEqual([
+        TEST_AUDIO_SCRIPT,
+        testTimeScaleScript(0.1),
+      ]);
+    }
+  });
+
+  it("reaches the pages of launchBrowser's Chrome", async () => {
+    const browser = await launchBrowser("chrome", {
+      profile: nowhere,
+      crashDumpsDir: nowhere,
+      timeScale: 0.5,
+    });
+    const page = await browser.newPage();
+    killBrowser(browser);
+    expect(page.scripts).toEqual([TEST_AUDIO_SCRIPT, testTimeScaleScript(0.5)]);
+  });
+
+  it("refuses a scale the player would not take, before any browser starts", async () => {
+    launched.length = 0;
+    for (const timeScale of [0, -0.5, 1.5, Number.NaN, "0.5", null]) {
+      await expect(
+        launchBrowser("chrome", {
+          profile: nowhere,
+          crashDumpsDir: nowhere,
+          timeScale,
+        }),
+      ).rejects.toThrow("timeScale must be a number above 0 and at most 1");
+      expect(() => testTimeScaleScript(timeScale)).toThrow();
+    }
+    expect(launched).toEqual([]);
   });
 });
 

@@ -622,6 +622,23 @@ describe("openGame before it starts a browser", () => {
     }
   });
 
+  it("refuses a timeScale the player would not take, before any browser starts", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kinetic-open-"));
+    try {
+      writeFileSync(join(dir, "index.html"), "<!doctype html>");
+      writeFileSync(join(dir, "app.js"), "");
+      for (const timeScale of [0, -1, 1.5, Number.NaN, "0.5", null]) {
+        await expect(
+          openGame(dir, { engine: "chrome", timeScale }),
+        ).rejects.toThrow(
+          "openGame: timeScale must be a number above 0 and at most 1",
+        );
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("refuses an http that is not true, false, { port } or { url }, before any browser starts", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kinetic-open-"));
     try {
