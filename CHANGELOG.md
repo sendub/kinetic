@@ -228,6 +228,16 @@ something more of an author.
   was dropped, and lists the dropped ids; the build ledger's
   `previousIds` records the same. Before, a line added near the start
   gave every later item another id.
+- The demos show the new shapes. The online demo (`fixtures/demo`) has
+  four chapters on its branch map and Esc screen, pictures on its
+  decision's rows, and a card in the nested route that does not carry
+  on. `fixtures/renpy_demo` gains a second day that converts to a
+  queued sound, a dissolving frame list with a frame sound, a cutscene,
+  a "which path to follow first" menu, a screen choice with picture
+  buttons and a German replacement picture, an `if` chain following a
+  nested menu, and a cross-linked night walk with a shared scene holding
+  a menu. The testing library's media check no longer stalls on a
+  picture Chrome collected mid-decode.
 
 ## 1.15.0 (2026-12-05)
 

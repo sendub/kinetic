@@ -478,13 +478,21 @@ const TRACK_MEDIA = ({ offPage = true } = {}) => {
     if (file === undefined) files.set(url, { kind, state: "ok" });
     else if (file.state !== "failed") file.state = "ok";
   };
+  // Chrome may collect an image nothing references while its decode() is
+  // pending, and that promise then never settles (seen on an animated GIF
+  // during a long walk): each is held here until it has.
+  const decoding = new Set();
   const checkPicture = (url) => {
     const img = new Image();
+    decoding.add(img);
     img.src = url;
-    return img.decode().then(
-      () => true,
-      () => false,
-    );
+    return img
+      .decode()
+      .then(
+        () => true,
+        () => false,
+      )
+      .finally(() => decoding.delete(img));
   };
   const checkVideo = (url) =>
     new Promise((done) => {

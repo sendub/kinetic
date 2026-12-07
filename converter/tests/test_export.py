@@ -570,7 +570,7 @@ def test_the_language_demo_in_german(
     outer = german["decisions"]["outer"]
     assert f"### Choice outer: {outer['prompt']['text']}" in parts
     assert f"1. {outer['routes']['route1']['text']} (outer/route1, " \
-        "continuing: joins at after-start)" in out
+        "continuing: joins at after-start; picture route1-start.jpg)" in out
     # The one line the German file lacks falls back to the base, marked.
     assert '<a id="floor-2"></a>\n[base] Short line two.' in parts
     assert out.count("[base]") == 1

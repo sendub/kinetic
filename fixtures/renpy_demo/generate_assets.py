@@ -29,7 +29,16 @@ byte-identical (never re-encoded). `candle-1.png` to `candle-3.png` are
 the frames of the script's ATL frame list (`image candle:`), a few
 hundred bytes each. `tl/de/data/bg-room.png` is a
 per-language replacement of `bg-room.png` (Ren'Py's `game/tl/<language>/`
-file replacement), which the converter ignores and counts.
+file replacement), which the converter ships into the German language
+file.
+
+The day's scenes (docs/plan.md Phase 61 item 16) add three files:
+`audio/chime.wav` (1320 Hz, 0.25 s, 8-bit PCM), the queued bell, used
+nowhere else; and the screen choice's two picture buttons,
+`images/walk_lake.png` and `images/walk_woods.png` (96x54, a few colours,
+under 1 KB each), found by the bare names the screen writes. German
+players get their own lake button, `tl/de/walk_lake.png`, the form of
+replacement Ren'Py finds by that bare name.
 """
 
 from __future__ import annotations
@@ -197,12 +206,43 @@ def candle() -> None:
         img.save(DATA_DIR / f"candle-{n}.png", format="PNG", optimize=True)
 
 
+def button(path: Path, sky: tuple[int, int, int],
+           ground: tuple[int, int, int], shape: str) -> None:
+    """A 96x54 picture button: sky, ground and one shape (a lake's
+    ellipse or a row of pine trees), four palette colours."""
+    img = Image.new("P", (96, 54))
+    img.putpalette([*sky, *ground, 230, 236, 240, 30, 60, 40])
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([0, 30, 95, 53], fill=1)
+    if shape == "lake":
+        draw.ellipse([18, 34, 78, 50], fill=2)
+    else:
+        for x in range(8, 96, 20):
+            draw.polygon([(x, 44), (x + 8, 14), (x + 16, 44)], fill=3)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(path, format="PNG", optimize=True)
+
+
+def day() -> None:
+    """The day's files (Phase 61 item 16): the queued bell and the
+    screen choice's buttons, with a German lake button."""
+    tone("audio/chime.wav",
+         "sine=frequency=1320:sample_rate=11025:duration=0.25",
+         ["-c:a", "pcm_u8"])
+    button(GAME_DIR / "images" / "walk_lake.png", (120, 170, 220),
+           (60, 110, 60), "lake")
+    button(GAME_DIR / "images" / "walk_woods.png", (150, 180, 200),
+           (70, 90, 50), "woods")
+    button(GAME_DIR / "tl" / "de" / "walk_lake.png", (220, 170, 120),
+           (110, 90, 50), "lake")
+
+
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     gradient("bg-room.png", (40, 60, 90), (10, 14, 24))
     gradient("bg-yard.png", (30, 90, 50), (8, 20, 12))
-    # Ren'Py's per-language file replacement: German players would see
-    # this room instead; the converter leaves it out and counts it.
+    # Ren'Py's per-language file replacement: German players see this
+    # room instead; the converter ships it into the German language file.
     gradient("bg-room.png", (90, 60, 40), (24, 14, 10),
              GAME_DIR / "tl" / "de" / "data")
     mislabeled()
@@ -212,6 +252,7 @@ def main() -> None:
     clip()
     talk()
     sounds()
+    day()
     for path in sorted(p for p in GAME_DIR.rglob("*")
                        if p.is_file() and p.suffix != ".rpy"):
         print(f"{path.relative_to(GAME_DIR.parent)}: "

@@ -31,10 +31,13 @@
 // installed `kinetic`: setup (this checkout's installed media tools are
 // hard-linked into the home first, as tools/test_build_wheel.py does, so
 // setup downloads nothing but still runs the self-test; without them it
-// downloads), extract of fixtures/renpy_demo (its seven decisions, one
-// that `follows` another, one with a "return" route and one with a shared
-// span that a nested decision's route reaches too, and its animation
-// with `frameSeconds` and `holdLastFrame` checked), validate, report, assemble
+// downloads), extract of fixtures/renpy_demo (its fifteen decisions, two
+// that `follow` another, two with a "return" route, a screen choice's
+// route pictures, a shared span that a nested decision's route reaches
+// too and a cross-linked cluster's `sharedHolding` span, its animations
+// with `frameSeconds` and `holdLastFrame` or `frameDissolveSeconds` and
+// `frameSounds`, a queued sound, a `carries: false` cutscene and the
+// German pictures checked), validate, report, assemble
 // with --mac --windows (--windows alone off macOS), check --steps all, and
 // on macOS the built app's --self-check. Then what Phase 58 added
 // (items 3 to 5): release-status --json against this checkout, upgrade
@@ -64,7 +67,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchChrome, pressKey } from "./testing/core.mjs";
 
@@ -604,11 +607,17 @@ function proveWheel() {
     );
     if (extracted.code !== 0) return;
 
-    // The demo's Phase 60 shapes came out: a jump menu with a refusal
-    // (a "return" route), an `if` chain that follows it, a counter chain,
-    // an ATL frame list timed per frame and held, and a failure scene
-    // laid out once as a shared span, which a route of the menu and a
-    // route of a menu nested in another of its routes name in `then`.
+    // The demo's Phase 60 and 61 shapes came out: two menus with a
+    // refusal (a "return" route; one a screen choice whose routes carry
+    // pictures), two `if` chains that follow a menu (one through a nested
+    // menu, so a `when` path), a counter chain, an ATL frame list timed
+    // per frame and held, one that dissolves with a frame sound, a queued
+    // sound, a cutscene video marked `carries: false`, and two shared
+    // spans: a failure scene a route of a menu and of a menu nested in
+    // another of its routes name in `then`, and a cross-linked cluster
+    // whose decision holds another (`sharedHolding`), with a pure choice
+    // whose routes go straight to its spans. The German folder replaces
+    // two pictures (`files`).
     const shapes = JSON.parse(
       readFileSync(join(converted, "manifest.json"), "utf8"),
     );
@@ -617,12 +626,21 @@ function proveWheel() {
     const refusals = branches.flatMap((b) =>
       b.routes.filter((r) => r.result === "return"),
     );
-    const spanned = branches.filter((b) => Array.isArray(b.shared));
-    const span = spanned[0]?.shared?.[0];
+    const pictured = branches.flatMap((b) =>
+      b.routes.filter((r) => typeof r.picture === "string"),
+    );
+    const spans = branches.flatMap((b) => [
+      ...(b.shared ?? []).map((s) => ({ decision: b.id, ...s })),
+      ...(b.sharedHolding ?? []).map((s) => ({
+        decision: b.id,
+        holding: true,
+        ...s,
+      })),
+    ]);
     const thens = branches.flatMap((b) =>
       b.routes
         .filter((r) => r.then !== undefined)
-        .map((r) => ({ decision: b.id, then: r.then })),
+        .map((r) => ({ decision: b.id, then: r.then, result: r.result })),
     );
     const timed = shapes.items.filter(
       (i) =>
@@ -630,32 +648,67 @@ function proveWheel() {
         Array.isArray(i.frameSeconds) &&
         i.holdLastFrame === true,
     );
+    const dissolving = shapes.items.filter(
+      (i) =>
+        i.type === "animation" &&
+        i.frameDissolveSeconds?.length === i.frames.length &&
+        i.frameSounds?.some((s) => Array.isArray(s)),
+    );
+    const queued = shapes.items.filter((i) =>
+      i.audio?.sfx?.some((s) => typeof s.after === "string"),
+    );
+    const cutscenes = shapes.items.filter(
+      (i) => i.type === "video" && i.carries === false,
+    );
+    const deFile = join(converted, "lang", "de.json");
+    const deFiles = existsSync(deFile)
+      ? Object.keys(JSON.parse(readFileSync(deFile, "utf8")).files ?? {})
+      : [];
+    const spilled = spans.find((s) => s.id === "shared-spilled");
     record(
       "wheel: the conversion has the demo's decisions and animation",
-      branches.length === 7 &&
-        following.length === 1 &&
-        branches.some((b) => b.id === following[0].follows) &&
-        following[0].routes.every((r) => Array.isArray(r.when)) &&
-        refusals.length === 1 &&
+      branches.length === 15 &&
+        following.length === 2 &&
+        following.every(
+          (f) =>
+            branches.some((b) => b.id === f.follows) &&
+            f.routes.every((r) => Array.isArray(r.when)),
+        ) &&
+        following.some((f) =>
+          f.routes.some((r) => r.when.some((w) => Array.isArray(w))),
+        ) &&
+        refusals.length === 2 &&
+        pictured.length === 2 &&
         timed.length === 1 &&
         timed[0].frameSeconds.length === timed[0].frames.length &&
-        spanned.length === 1 &&
-        spanned[0].shared.length === 1 &&
-        span.result === "continue" &&
-        thens.length === 2 &&
-        thens.every((t) => t.then === span.id) &&
-        thens.some((t) => t.decision === spanned[0].id) &&
-        thens.some((t) => t.decision !== spanned[0].id)
+        dissolving.length >= 1 &&
+        queued.length === 1 &&
+        cutscenes.length === 1 &&
+        deFiles.length === 2 &&
+        spans.length === 3 &&
+        spans.filter((s) => s.holding).length === 1 &&
+        spans.every((s) => s.result === "continue") &&
+        spilled !== undefined &&
+        thens.length === 6 &&
+        thens.every((t) => spans.some((s) => s.id === t.then)) &&
+        thens.some(
+          (t) => t.then === spilled.id && t.decision === spilled.decision,
+        ) &&
+        thens.some(
+          (t) => t.then === spilled.id && t.decision !== spilled.decision,
+        ) &&
+        thens.some((t) => t.result === "ending")
         ? "PASS"
         : "FAIL",
       `${shapes.items.length} items, ${branches.length} decisions; ` +
         `follows=${JSON.stringify(following.map((b) => `${b.id}->${b.follows}`))}; ` +
-        `return routes=${refusals.length}; ` +
-        `shared=${JSON.stringify(spanned.map((b) => `${b.id}: ${b.shared.map((x) => `${x.id} ${x.result}`).join(", ")}`))}; ` +
+        `return routes=${refusals.length}; pictured routes=${pictured.length}; ` +
+        `spans=${JSON.stringify(spans.map((s) => `${s.decision}: ${s.id} ${s.result}${s.holding ? " holding" : ""}`))}; ` +
         `then=${JSON.stringify(thens.map((t) => `${t.decision}->${t.then}`))}; ` +
         `timed held animations=${JSON.stringify(
           timed.map((i) => `${i.id} ${JSON.stringify(i.frameSeconds)}`),
-        )}`,
+        )}; dissolving=${dissolving.length}; queued=${queued.length}; ` +
+        `cutscenes=${cutscenes.length}; de files=${deFiles.length}`,
     );
 
     const validated = k("validate", converted);
@@ -830,9 +883,10 @@ function proveWheel() {
     // 11. --to --link-media (Phase 59 item 1) on a copy of the assembled
     // folder with a file nothing names added under media/: that file is
     // hard-linked too, and the copy line's counts match the folder's (the
-    // converter puts every media file under media/, so every regular file
-    // there is linked and everything else is copied, symbolic links
-    // included). The dry run says the same with "would be".
+    // converter puts every media file under media/ or, for a language's
+    // own pictures, lang/<tag>/media/, so every regular file there is
+    // linked and everything else is copied, symbolic links included). The
+    // dry run says the same with "would be".
     const keeper = join(cwd, "play-keeps-media");
     const keeperNext = join(cwd, "play-keeps-media-next");
     cpSync(play, keeper, { recursive: true, verbatimSymlinks: true });
@@ -841,11 +895,14 @@ function proveWheel() {
     writeFileSync(join(keeper, unnamed), "a picture nothing names now");
     let wantLinked = 0;
     let wantCopied = 0;
+    const mediaDir = (path) =>
+      path === join(keeper, "media") ||
+      /^lang\/[^/]+\/media$/.test(relative(keeper, path).split(sep).join("/"));
     const count = (path, underMedia) => {
       const st = lstatSync(path);
       if (st.isDirectory()) {
         for (const name of readdirSync(path)) {
-          count(join(path, name), underMedia || path === join(keeper, "media"));
+          count(join(path, name), underMedia || mediaDir(path));
         }
       } else if (underMedia && st.isFile()) {
         wantLinked += 1;

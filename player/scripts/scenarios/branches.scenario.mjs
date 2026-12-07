@@ -250,6 +250,7 @@ async function walkSession({ check, open }) {
     "route1-start",
     "route1-nest",
     "nest-continue",
+    "nest-card",
     "nest-return",
     "route1-end",
   ];
@@ -323,10 +324,13 @@ async function walkSession({ check, open }) {
   await pressDigit(cdp, "1"); // 1a
   const onA =
     (await waitChoice(page, false)) && (await waitOn(page, nestA.start));
-  // Logged from 1a's own item on: the rejoin must be the very next screen.
+  // Logged from 1a's own item on: its end card, then the rejoin must be
+  // the very next screens.
   await page.evaluate(INSTALL_BRANCH_LOG);
   await pressSpace(cdp);
-  const rejoined = await waitOn(page, nested.continueAt);
+  const onEndA = await waitOn(page, nestA.end);
+  await pressSpace(cdp);
+  const rejoined = onEndA && (await waitOn(page, nested.continueAt));
   const rejoin = await snap(page);
   const logA = await readBranchLog(page);
   check(
@@ -334,9 +338,10 @@ async function walkSession({ check, open }) {
     onA &&
       rejoined &&
       rejoin.choice.hidden === true &&
-      logA.length === 2 &&
+      logA.length === 3 &&
       logA[0].includes(item(nestA.start).text) &&
-      logA[1].includes(item(nested.continueAt).text) &&
+      logA[1].includes(item(nestA.end).text) &&
+      logA[2].includes(item(nested.continueAt).text) &&
       !logHas(logA, "choice-open"),
     { rejoin, logA },
   );
@@ -447,6 +452,7 @@ async function walkSession({ check, open }) {
   const expectBack = [
     outer.continueAt,
     nested.continueAt,
+    nestA.end,
     nestA.start,
     `${nested.after}+choice>1`,
     nested.after,
@@ -494,6 +500,8 @@ async function resumeSession({ check, open }) {
   await pressDigit(cdp, "1"); // 1a
   await waitOn(page, nestA.start);
   await pressSpace(cdp);
+  await waitOn(page, nestA.end);
+  await pressSpace(cdp);
   await waitOn(page, nested.continueAt);
   await pressSpace(cdp);
   await waitOn(page, outer.continueAt);
@@ -531,6 +539,7 @@ async function resumeSession({ check, open }) {
   const expectBack = [
     outer.continueAt,
     nested.continueAt,
+    nestA.end,
     nestA.start,
     `${nested.after}+choice>1`,
     nested.after,
@@ -719,6 +728,8 @@ async function unseenSession({ check, open }) {
 
   await pressDigit(cdp, "1"); // 1a
   await waitOn(page, nestA.start);
+  await pressSpace(cdp);
+  await waitOn(page, nestA.end);
   await pressSpace(cdp);
   await waitOn(page, nested.continueAt);
   await pressSpace(cdp);
@@ -1234,7 +1245,9 @@ async function urlStartRouteSession({ check, open }) {
     saved,
   );
   await pressSpace(cdp);
-  const carried = await waitOn(page, nested.continueAt);
+  const onCard = await waitOn(page, nestA.end);
+  await pressSpace(cdp);
+  const carried = onCard && (await waitOn(page, nested.continueAt));
   const moved = await readStart(page);
   check(
     "Space carries on inside Route 1: 1a's end joins route1-end",

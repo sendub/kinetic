@@ -18,7 +18,12 @@ a loop restart point; presentation (a dissolve, a speaker with her own
 colours in `characters`, a line with the `{i}` and `{b}` text tags, a
 fade); a minimum-play-time clip; branches (an outer
 decision with a continuing route that holds a nested continuing/return
-pair, an ending route, shared aftermath).
+pair, an ending route, shared aftermath). The outer decision's rows show
+pictures of where they lead, the nested continuing route ends on a card
+that does not carry on (`carries: false`), so the line after it shows
+Route 1's picture again, and four chapters (`chapters`) head the
+sections on the branch map and name the current one on the Esc screen
+(docs/plan.md Phase 61 item 16).
 
 The output is deterministic: two runs with fixtures/demo deleted in between
 produce byte-identical files. Everything is drawn with integer arithmetic in
@@ -491,6 +496,12 @@ def section_branches(out: Path) -> tuple[list[dict], list[dict]]:
                  "one."},
         {"id": "nest-continue", "type": "text",
          "text": "Nested 1a: when it ends, Route 1 carries on."},
+        # A card that does not carry on (docs/content-format.md,
+        # "carries"): route1-end, past the join, shows the picture from
+        # before it on the reader's path, route1-start's.
+        card(out, "nest-card",
+             "A card closing 1a, marked carries: false: the line after it "
+             "goes back to Route 1's picture.") | {"carries": False},
         {"id": "nest-return", "type": "text",
          "text": "Nested 1b: when it ends, the nested decision is offered "
                  "again."},
@@ -518,7 +529,7 @@ def section_branches(out: Path) -> tuple[list[dict], list[dict]]:
             "prompt": "Nested decision inside Route 1:",
             "routes": [
                 {"id": "nest-a", "label": "1a: carries on with Route 1",
-                 "start": "nest-continue", "end": "nest-continue"},
+                 "start": "nest-continue", "end": "nest-card"},
                 {"id": "nest-b", "label": "1b: comes back to this decision",
                  "start": "nest-return", "end": "nest-return",
                  "result": "return"},
@@ -529,17 +540,29 @@ def section_branches(out: Path) -> tuple[list[dict], list[dict]]:
             "id": "outer", "after": "branch-decide",
             "prompt": "Demo decision: which route?",
             "routes": [
+                # Each row shows a picture of where it leads (a route's
+                 # `picture`, drawn beside its label).
                 {"id": "route1", "label": "Route 1: continues the story",
                  "start": "route1-start", "end": "route1-end",
-                 "result": "return"},
+                 "result": "return", "picture": "route1-start.jpg"},
                 {"id": "route2", "label": "Route 2: an ending",
                  "start": "route2-start", "end": "route2-end",
-                 "result": "ending"},
+                 "result": "ending", "picture": "route2-start.jpg"},
             ],
             "continuingRoute": "route1", "continueAt": "after-start",
         },
     ]
     return items, branches
+
+
+# The tour's chapters (docs/content-format.md, "Chapters"): each starts on
+# the main line, so every reader passes it; the first at the intro card.
+CHAPTERS = [
+    {"id": "ch-lines", "label": "Lines and pictures", "start": "intro-title"},
+    {"id": "ch-video", "label": "Video", "start": "video-chain"},
+    {"id": "ch-look", "label": "Presentation", "start": "look-dissolve"},
+    {"id": "ch-decisions", "label": "Decisions", "start": "branch-title"},
+]
 
 
 # --------------------------------------------------------------------------
@@ -613,6 +636,7 @@ def warning_problems(manifest: dict, out: Path) -> list[str]:
     language files; build_lang_demo checks its own): the demo means to
     raise none."""
     return (validate_content.reach_warnings(manifest)
+            + validate_content.backdrop_warnings(manifest)
             + validate_content.audio_warnings(manifest, out)
             + validate_content.voice_warnings(manifest)
             + validate_content.character_warnings(manifest)
@@ -658,6 +682,7 @@ def demo_manifest(out: Path) -> dict:
         "characters": CHARACTERS,
         "items": items,
         "branches": branches,
+        "chapters": CHAPTERS,
     }
     return manifest
 

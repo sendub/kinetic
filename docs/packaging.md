@@ -388,10 +388,16 @@ installs it into a fresh venv under `.tmp/pkg-wheel/` and, with
 checkout's installed media tools are hard-linked into the home first,
 so nothing is downloaded but the self-test still runs; without them
 setup downloads), `extract` of `fixtures/renpy_demo`, whose manifest
-must hold its seven decisions (one that `follows` another, one with a
-`"return"` route, one with a shared span that its own route and a route
-of the decision nested in another of its routes name in `then`) and an
-animation with `frameSeconds` and `holdLastFrame`, `validate`, `report`, `assemble --mac --windows`
+must hold its fifteen decisions (two that `follow` another, one of them
+through a nested menu so its routes carry a `when` path; two with a
+`"return"` route, one a screen choice whose other routes carry a
+`picture`; a shared span that its own route and a route of the decision
+nested in another of its routes name in `then`; a cross-linked cluster's
+`sharedHolding` span, with a pure choice whose routes end at their
+spans), an animation with `frameSeconds` and `holdLastFrame`, one with
+`frameDissolveSeconds` and `frameSounds`, a queued sound (an `sfx` entry
+with `after`), a cutscene video with `carries: false`, and two German
+pictures in `lang/de.json`'s `files`, `validate`, `report`, `assemble --mac --windows`
 (`--windows` alone off macOS),
 `check --steps all`, and on macOS the built app's `--self-check`, whose
 settings must name the game and this version. Then `release-status
@@ -405,7 +411,8 @@ accepts, the folder still unchanged; `upgrade --to --link-media`, on a
 copy of the assembled folder with a file nothing names added under
 `media/`, whose copy must share that file's inode, whose copy line's
 counts must match the folder's files (every regular file under `media/`
-linked, the rest copied), as its dry run's must, and which must leave
+or a language's `lang/<tag>/media/` linked, the rest copied), as its dry
+run's must, and which must leave
 that folder unchanged; and a script under the work
 folder, with no puppeteer-core in a `node_modules` above it, that
 imports the path `check --library` prints, opens the game with

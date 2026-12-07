@@ -811,9 +811,11 @@ async function manualSession({ check, open }) {
     nre,
   );
 
-  // The continuing route's end joins with no choice.
+  // The continuing route's end joins with no choice (1a ends on its card).
   await pressSpace(cdp);
-  const onR1End = await waitFor(page, "route1-end");
+  const onCard = await waitFor(page, "nest-card");
+  await pressSpace(cdp);
+  const onR1End = onCard && (await waitFor(page, "route1-end"));
   const tEnd = await pageNow(page);
   await pressSpace(cdp);
   const onAfter = await waitFor(page, "after-start");
@@ -825,7 +827,7 @@ async function manualSession({ check, open }) {
       onAfter &&
       !tl.some((e) => e.t >= tEnd && e.choice) &&
       (await currentItemId(page)) === "after-start",
-    { onR1End, onAfter },
+    { onCard, onR1End, onAfter },
   );
 }
 

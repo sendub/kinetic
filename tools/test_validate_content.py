@@ -116,6 +116,7 @@ def test_empty_items_list_is_valid(folder: Path) -> None:
     manifest = read_manifest(folder)
     manifest["items"] = []
     manifest["branches"] = []  # the demo's branches would dangle refs
+    manifest.pop("chapters")  # and so would its chapters
     write_manifest(folder, manifest)
     assert problems_of(folder) == []
     proc = run_cli(folder)
@@ -1279,6 +1280,7 @@ def test_text_only_manifest_is_rejected(folder: Path) -> None:
         {"id": "line-b", "type": "text", "text": "Another, still no visual."},
     ]
     manifest["branches"] = []  # the demo's branches would dangle refs
+    manifest.pop("chapters")  # and so would its chapters
     write_manifest(folder, manifest)
     problems = problems_of(folder)
     assert len(problems) == 2
@@ -4226,13 +4228,14 @@ def test_a_full_translation_passes_with_full_coverage(folder: Path) -> None:
     manifest, _files = add_languages(folder, "de", "ja", version="Episode 1")
     assert problems_of(folder) == []
     assert lang_warnings(folder) == []
-    # title, version, 3 speakers, 33 item texts, 2 prompts and 4 labels
+    # title, version, 3 speakers, 34 item texts, 2 prompts, 4 labels and
+    # 4 chapter labels
     assert coverage_of(folder) == [
-        "de: 44 of 44 strings (100%), 0 stale, 0 unchecked",
-        "ja: 44 of 44 strings (100%), 0 stale, 0 unchecked"]
+        "de: 49 of 49 strings (100%), 0 stale, 0 unchecked",
+        "ja: 49 of 49 strings (100%), 0 stale, 0 unchecked"]
     assert validate_content.language_coverage(read_manifest(folder),
                                               folder) == {
-        tag: {"strings": 44, "translated": 44, "missing": 0, "stale": 0,
+        tag: {"strings": 49, "translated": 49, "missing": 0, "stale": 0,
               "unchecked": 0, "long": 0, "percent": 100.0}
         for tag in ("de", "ja")}
 
@@ -4262,7 +4265,7 @@ def test_a_minimal_language_file_passes_with_warnings(folder: Path) -> None:
     write_language(folder, {"language": "de"})
     assert problems_of(folder) == []
     assert coverage_of(folder) == [
-        "de: 0 of 43 strings (0.0%), 0 stale, 0 unchecked"]
+        "de: 0 of 48 strings (0.0%), 0 stale, 0 unchecked"]
 
 
 @pytest.mark.parametrize("tag, why", [
@@ -4551,7 +4554,7 @@ def test_each_missing_string_warns(folder: Path) -> None:
         "translation (base: 'Route 2: an ending')",
     ]
     assert coverage_of(folder) == [
-        "de: 38 of 44 strings (86.3%), 0 stale, 0 unchecked"]
+        "de: 43 of 49 strings (87.7%), 0 stale, 0 unchecked"]
 
 
 def test_missing_strings_are_listed_up_to_the_cap(folder: Path) -> None:
@@ -4560,10 +4563,10 @@ def test_missing_strings_are_listed_up_to_the_cap(folder: Path) -> None:
     write_language(folder, files["de"])
     warnings = lang_warnings(folder)
     assert len(warnings) == validate_content.LIST_MAX + 1
-    assert warnings[-1] == ("warning: lang/de.json: <root>: and 13 more "
+    assert warnings[-1] == ("warning: lang/de.json: <root>: and 14 more "
                             "strings without a translation")
     assert coverage_of(folder) == [
-        "de: 10 of 43 strings (23.2%), 0 stale, 0 unchecked"]
+        "de: 14 of 48 strings (29.1%), 0 stale, 0 unchecked"]
 
 
 def test_a_stale_translation_warns(folder: Path) -> None:
@@ -4578,7 +4581,7 @@ def test_a_stale_translation_warns(folder: Path) -> None:
         f"text hashing to {old!r}, the base now hashes to {now!r} (base: "
         "'Line three waits.')"]
     assert coverage_of(folder) == [
-        "de: 43 of 43 strings (100%), 1 stale, 0 unchecked"]
+        "de: 48 of 48 strings (100%), 1 stale, 0 unchecked"]
 
 
 def test_a_stale_label_warns(folder: Path) -> None:
@@ -4611,7 +4614,7 @@ def test_a_translation_without_from_is_unchecked_not_warned(
     assert problems_of(folder) == []
     assert lang_warnings(folder) == []
     assert coverage_of(folder) == [
-        "de: 43 of 43 strings (100%), 0 stale, 2 unchecked"]
+        "de: 48 of 48 strings (100%), 0 stale, 2 unchecked"]
 
 
 def test_a_text_over_one_and_a_half_times_its_base_warns(
@@ -4771,8 +4774,8 @@ def test_json_shape(folder: Path) -> None:
     assert all(lines == [] for kind, lines in report["warnings"].items()
                if kind != "translation")
     assert report["coverage"] == {"de": {
-        "strings": 43, "translated": 42, "missing": 1, "stale": 0,
-        "unchecked": 0, "long": 0, "percent": 97.6}}
+        "strings": 48, "translated": 47, "missing": 1, "stale": 0,
+        "unchecked": 0, "long": 0, "percent": 97.9}}
     assert report["exitStatus"] == 0
 
 
@@ -5814,9 +5817,9 @@ def test_a_language_file_translates_chapter_labels(folder: Path) -> None:
     add_languages(folder, "de")
     assert problems_of(folder) == []
     assert lang_warnings(folder) == []
-    # 43 strings and the four labels
+    # 44 strings and the four labels
     assert coverage_of(folder) == [
-        "de: 47 of 47 strings (100%), 0 stale, 0 unchecked"]
+        "de: 48 of 48 strings (100%), 0 stale, 0 unchecked"]
 
 
 def test_a_missing_or_stale_chapter_label_warns(folder: Path) -> None:

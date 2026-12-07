@@ -20,7 +20,7 @@
 // - `--until` (Phase 48, item 4) walks with `--steps all` unless `--steps`
 //   is given, and on reaching its item reports the span from the start:
 //   `span: X of Y items shown from <start> to <until>`. From inside route
-//   1 to the aftermath the span leaves out route 2 (6 of 6); from a
+//   1 to the aftermath the span leaves out route 2 (7 of 7); from a
 //   main-line start, past 10 steps, it is every item between; a copy with
 //   an item no route reaches inside the span exits 3 naming it; an
 //   explicit `--steps 3` still stops the walk short (exit 1).
@@ -883,13 +883,13 @@ async function untilSpans({ check }) {
     "after-start",
   ]);
   check(
-    "--start-at route1-start --until after-start reports its span without route 2: 6 of 6 items shown, exit 0",
+    "--start-at route1-start --until after-start reports its span without route 2: 7 of 7 items shown, exit 0",
     inRoute.code === 0 &&
       /^stopped after \d+ steps: reached after-start \(--until\)$/m.test(
         inRoute.stdout,
       ) &&
       inRoute.stdout.includes(
-        "\nspan: 6 of 6 items shown from route1-start to after-start\n",
+        "\nspan: 7 of 7 items shown from route1-start to after-start\n",
       ) &&
       !inRoute.stdout.includes("not shown in the span"),
     evidence(inRoute),
@@ -948,8 +948,8 @@ async function untilSpanGap({ check }) {
   check(
     "a span holding an item no route reaches says how many were shown, names the item and exits 3",
     run.code === 3 &&
-      span?.shown === 11 &&
-      span.of === 12 &&
+      span?.shown === 12 &&
+      span.of === 13 &&
       run.stdout.includes(`\nnot shown in the span: ${UNREACHED.id}\n`) &&
       run.stdout.includes("\nno console or page errors"),
     { span, ...evidence(run) },

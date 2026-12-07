@@ -9358,8 +9358,38 @@ truthful: an unchecked box means nothing was accepted.
       check clean. Orchestrator: npm test 2177/2177, check clean,
       test_previous_ids, test_kinetic_cli and test_episodes 81 passed
       at `-n 1`, stableids 8/8 Chrome.)
-- [ ] Fixtures and docs (item 16). The demos cover the new shapes;
+- [x] Fixtures and docs (item 16). The demos cover the new shapes;
       package-proof.
+      (2026-12-07: renpy_demo's `morning` now jumps to a second day
+      appended after it: a queued sound (`after: "sound"`), a lantern
+      frame list with dissolves and a frame sound, a cutscene
+      (`carries: false`), a which-path-first pure choice, a screen
+      choice with pictured buttons and `_return`, a `tl/de` picture
+      replacement, a nested `when`, and a cross-linked night walk with
+      a `shared` span and a `sharedHolding` span reached by a pure
+      choice's `then`; extract gives 80 items, 15 decisions.
+      fixtures/demo: a `carries: false` card ending nested route 1a,
+      pictured outer routes, four chapters; lang-demo translates the
+      card and chapters. Two bugs fixed on the way: an episodes
+      conversion's `_join_results` dropped `follows_nested`, and
+      checkMedia could stall when Chrome collected an Image whose
+      `decode()` was pending (the Image is now held until it settles).
+      Decisions taken: the new content is appended so every existing id
+      stays; no new video (the cutscene reuses clip.mp4, the lantern the
+      candle frames); fixtures/demo gets no `sharedHolding` span, queued
+      sound or frame dissolve and lang-demo no per-language picture
+      (renpy_demo covers them, and the 26 scenario files touring the
+      demo stay stable); the first chapter starts at intro-title, since
+      validator tests rename items[1]; branchmap's route-2 checks accept
+      route 2's line wrapping at 1280x720, which the chapter headings
+      cause. package-proof's wheel stage checks the new shapes and
+      counts `lang/<tag>/media/` as media for `--link-media`, as
+      upgrade has since item 6. Leads: item 16b. Subagent: npm test
+      2177, check clean, pytest subsets at `-n 1`, smoke 6/6,
+      package-proof 34/34. Orchestrator: npm test 2177/2177, check
+      clean, full Chrome suite 6867/6867 at jobs=1, full pytest 3279
+      passed at `-n 1`.)
+- [ ] Frame-sound leftovers and stale `check` examples (item 16b).
 - [ ] Phase-closer (Phase 61): full suites; VERSION 1.16.0, the
       CHANGELOG dated, tag v1.16.0, `main` fast-forwarded, the wheel
       attached to the GitHub release, the Pages demo republished.

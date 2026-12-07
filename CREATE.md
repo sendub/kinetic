@@ -232,15 +232,33 @@ a game can run them all and read what they print.
    fails, below). Here, for fixtures/renpy_demo:
 
    ```text
-   items: 45 (animation 1, image 13, text 29, video 2); media shipped: 18; items skipped: 0
-   walk: from label start; labels reached 7, unreached 0; lines unreached 0
-   branches: 7 detected, 0 menus skipped
+   items: 80 (animation 3, image 18, text 56, video 3); media shipped: 30; items skipped: 0
+   walk: from label start; labels reached 18, unreached 0; lines unreached 0
+   branches: 15 detected, 2 menus skipped (ends a storyline of the menu at game/script.rpy:241, a 'which path to follow first' menu: ...)
    speaker colours: 0 of 4 speakers
    transitions: kept none; with no picture change 2; cut: none
-   conditions: 2 decisions from if chains (follows 1, ranges 1, words 0)
-   audio: 5 items carry sound; 6 tracks shipped (3 copy, 1 extract, 2 transcode), 0 dropped
-   video soundtracks: 1 audible, 0 silent, 1 absent
+   conditions: 3 decisions from if chains (follows 2, ranges 1, words 0)
+   audio: 6 items carry sound; 8 tracks shipped (5 copy, 1 extract, 2 transcode), 0 dropped
+   video soundtracks: 1 audible, 0 silent, 2 absent
    ```
+
+   The two `menus skipped` are the `if` chains that end the demo's
+   "which path to follow first" storylines: the menu itself became a
+   pure choice and the chains went (What the converter carries,
+   "Menus", below).
+
+   The demo's second day shows the shapes added in 1.16.0, each
+   described under What the converter carries, below: a lantern whose
+   ATL frames dissolve with a sound on one frame (`frameDissolveSeconds`,
+   `frameSounds`), a bell queued after the knock (`after`), the old film
+   again by `renpy.movie_cutscene` (`carries: false`), a "which path to
+   follow first" menu, a walk picked on a screen of picture buttons
+   (route `picture`s, and a German lake picture under `game/tl/de/` in
+   the language file's `files`), an `if` chain following a menu through
+   the menu nested in one of its choices (a route `when` path), and a
+   night walk whose menus jump into each other's scenes (shared spans,
+   one holding the orchard's menu as `sharedHolding`). `kinetic routes`
+   and `kinetic report` list them all.
 
    The extractor asks for every video's own sound: an audible one becomes
    its item's `videoSound`, and a `silent` one (digital silence) or an
@@ -313,9 +331,11 @@ manifest's `languages` (docs/content-format.md, "Translations"): each
 found by Ren'Py's own translation identifier, and the `strings` blocks
 give the menus' choices and captions, the speakers' names and the
 title. The summary prints, per language, the blocks matched and not
-(with examples by `file:line`) and the coverage. Ren'Py's fonts (`translate
-... style`), `translate ... python` blocks and per-language replacement
-files are left out. A `tl/` folder name the extractor does not know
+(with examples by `file:line`) and the coverage. A picture the game
+replaces for a language under `tl/<language>/` ships as that language's
+picture (Per-language pictures); Ren'Py's fonts (`translate ... style`),
+`translate ... python` blocks and other per-language replacement files
+are left out. A `tl/` folder name the extractor does not know
 (`klingon`) is skipped with a warning; give its language tag with
 `--language-map klingon=tlh` (repeatable). A game whose script is not
 in English names its language with `--base-language TAG` (`ja`), which
@@ -459,6 +479,12 @@ Ren'Py runs the story in and what Ren'Py draws:
   `delay=S` holds it S seconds, and `stop_music` (the default) silences
   the music under the video's own sound. A file named by an expression
   is reported and plays nothing (docs/extracting.md, "Cutscenes").
+- **Queued sound.** `queue sound "bell.ogg"` while a one-shot may still
+  play on that channel becomes a one-shot with `"after": "sound"`,
+  which waits for the one before it to end, as Ren'Py's queue does; a
+  queued loop waits the same way in `ambienceAfter`. In
+  fixtures/renpy_demo the bell after the knock is one
+  (docs/extracting.md, "Reading Ren'Py audio").
 - **Conditions.** An `if`/`elif`/`else` chain whose tests read one
   variable the script sets (`$ x = ...`, `+=`, `-=`, `default`,
   `define`) becomes a decision, its arms' lines, pictures and sound
@@ -633,9 +659,9 @@ kinetic report novel-play --json
 
   ```text
   Translation coverage: 3 languages, base en
-    de: 43 of 44 strings (97.7%); 1 missing, 1 stale, 0 unchecked, 0 long
-    ja: 44 of 44 strings (100%); 0 missing, 0 stale, 0 unchecked, 0 long
-    ar: 44 of 44 strings (100%); 0 missing, 0 stale, 0 unchecked, 0 long
+    de: 48 of 49 strings (97.9%); 1 missing, 1 stale, 0 unchecked, 0 long
+    ja: 49 of 49 strings (100%); 0 missing, 0 stale, 0 unchecked, 0 long
+    ar: 49 of 49 strings (100%); 0 missing, 0 stale, 0 unchecked, 0 long
   ```
 
 `--json` prints the same report as one JSON object (the coverage under
@@ -661,7 +687,8 @@ each once (`shared span fail: ending, 2 items, f0..f1; an ending (the
 choice is offered again); reached from routes fight/a, sneak/x`), and a
 route that goes on to one says `then fail` in place of where it ends
 (`then fail (decision fight)` for a span of a decision it is nested
-in). Decisions no
+in). In a game with chapters, a `chapter ID "LABEL" from ITEM` line
+stands where each chapter starts. Decisions no
 line reaches, `branches` entries the player drops, and items no reading
 reaches are listed after it. `--dot` prints the same as Graphviz DOT
 (a shared span is one bold rounded box, with a `then` edge from each
@@ -673,9 +700,13 @@ problems, on stderr, and exits 1.
 
 ```text
 main line: 29 items
-  items intro-title..branch-decide (27 items)
+  chapter ch-lines "Lines and pictures" from intro-title
+  items intro-title..anim-orbit (6 items)
+  ...
+  chapter ch-decisions "Decisions" from branch-title
+  items branch-title..branch-decide (3 items)
   decision outer after branch-decide, carries on at after-start: "Demo decision: which route?"
-    1. route route1 "Route 1: continues the story": continuing, 5 items, route1-start..route1-end; joins at after-start
+    1. route route1 "Route 1: continues the story": continuing, 6 items, route1-start..route1-end; joins at after-start
       items route1-start..route1-nest (2 items)
       decision nested after route1-nest, carries on at route1-end: "Nested decision inside Route 1:"
       ...
@@ -2253,8 +2284,8 @@ with the same exit status, `--strict` respected:
     "poster": []
   },
   "coverage": {
-    "de": {"strings": 44, "translated": 43, "missing": 1, "stale": 1,
-           "unchecked": 0, "long": 0, "percent": 97.7}
+    "de": {"strings": 49, "translated": 48, "missing": 1, "stale": 1,
+           "unchecked": 0, "long": 0, "percent": 97.9}
   },
   "exitStatus": 0
 }
@@ -2902,9 +2933,10 @@ a language).
 
 ### What is not translated
 
-- **Pictures** are the same in every language: text drawn into a
-  picture or video stays as drawn. Put words a reader must read into the
-  lines rather than the pictures.
+- **Pictures** are the same in every language unless a language file
+  gives one of its own (Per-language pictures, above): text drawn into
+  any other picture, and into a video, stays as drawn. Put words a
+  reader must read into the lines rather than the pictures.
 - **Fonts**: the player draws every language with the reader's system
   fonts, a readable face per writing system, so Chinese, Japanese and
   Korean each get their own forms of the characters they share. A
@@ -3257,16 +3289,16 @@ webkit: /Users/you/demo-play (Kinetic 1.8.0)
 ```
 
 and ends, on WebKit and Chrome alike but for how the `media:` line
-splits its 26 files (The media check, below):
+splits its 29 files (The media check, below):
 
 ```text
-  33: route1-end "Route 1 again, after the nested decision. Its end leads t..."
-  34: after-start "Shared aftermath: reached by finishing Route 1. Return to..."
-  35: after-end "The end. Also try: u for unseen content, e for the end of..."
-story ended at step 35
-visited 32 of 32 items
+  38: route1-end "Route 1 again, after the nested decision. Its end leads t..."
+  39: after-start "Shared aftermath: reached by finishing Route 1. Return to..."
+  40: after-end "The end. Also try: u for unseen content, e for the end of..."
+story ended at step 40
+visited 37 of 37 items
 line overflow at 960 x 540: none
-media: 26 files: 1 loaded during the walk, 25 checked after it (3 never requested)
+media: 29 files: 1 loaded during the walk, 28 checked after it (3 never requested)
 no console or page errors
 ```
 
@@ -3329,13 +3361,14 @@ webkit: /Users/you/demo-play (Kinetic 1.8.0)
   3: nest-return "Nested 1b: when it ends, the nested decision is offered a..."
   4: nest-return "Nested 1b: when it ends, the nested decision is offered a..." with the choice "Nested decision inside Route 1:" open
   5: nest-continue "Nested 1a: when it ends, Route 1 carries on."
-  6: route1-end "Route 1 again, after the nested decision. Its end leads t..."
-  7: after-start "Shared aftermath: reached by finishing Route 1. Return to..."
-stopped after 7 steps: reached after-start (--until)
-visited 6 of 32 items
-span: 6 of 6 items shown from route1-start to after-start
+  6: nest-card "A card closing 1a, marked carries: false: the line after ..."
+  7: route1-end "Route 1 again, after the nested decision. Its end leads t..."
+  8: after-start "Shared aftermath: reached by finishing Route 1. Return to..."
+stopped after 8 steps: reached after-start (--until)
+visited 7 of 37 items
+span: 7 of 7 items shown from route1-start to after-start
 line overflow at 960 x 540: none
-media: 2 files: 0 loaded during the walk, 2 checked after it (0 never requested)
+media: 3 files: 0 loaded during the walk, 3 checked after it (0 never requested)
 no console or page errors
 ```
 

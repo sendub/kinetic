@@ -5891,11 +5891,21 @@ The orchestrator's choices, within those decisions:
     replacement); `fixtures/demo` gains a chapter, a `carries: false`
     card and a route picture; CREATE.md, docs/extracting.md and
     docs/player.md cover them; package-proof.
+16b. Frame-sound leftovers and stale `check` examples (leads from item
+    16). A frame-sound function defined in `init python` is converted
+    as a frame sound yet still reported as "audio inside a skipped
+    `init` block: not converted"; a frame sound ships a second track
+    (`loop: false`) for a file that already has a one-shot track. Drop
+    the false report and reuse the existing track. CREATE.md's older
+    `check` examples (the unreached copy, a `--steps` walk, the trace
+    and `--lang` examples) show earlier counts: rerun them on the
+    current demo. Tests: the frame-sound extract test asserts no such
+    report and one track.
 17. Phase-closer: full suites; VERSION 1.16.0, the CHANGELOG dated, tag
     v1.16.0, `main` fast-forwarded, the wheel attached to the GitHub
     release, the Pages demo republished.
 
 Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10 -> 11
--> 12 -> 13 -> 13b -> 13c -> 13d -> 14 -> 15 -> 15b -> 16 -> 17, serial. Item 8 needs item 7; item 9 needs
+-> 12 -> 13 -> 13b -> 13c -> 13d -> 14 -> 15 -> 15b -> 16 -> 16b -> 17, serial. Item 8 needs item 7; item 9 needs
 item 8; item 13 needs item 12; item 15 comes after the converter items
 so it matches their output.

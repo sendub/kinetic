@@ -79,7 +79,7 @@ def test_validator_reports_only_the_two_deliberate_warnings(
     assert report["warnings"]["translation"] == warnings
     assert {tag: (c["translated"], c["strings"], c["missing"], c["stale"])
             for tag, c in report["coverage"].items()} == {
-        "de": (43, 44, 1, 1), "ja": (44, 44, 0, 0), "ar": (44, 44, 0, 0)}
+        "de": (48, 49, 1, 1), "ja": (49, 49, 0, 0), "ar": (49, 49, 0, 0)}
 
 
 def test_story_id_title_version_and_languages(manifest: dict) -> None:
@@ -100,6 +100,7 @@ def test_the_demo_story_unchanged(manifest: dict, tmp_path: Path) -> None:
     base = json.loads((demo / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["items"] == base["items"]
     assert manifest["branches"] == base["branches"]
+    assert manifest["chapters"] == base["chapters"]
 
 
 def test_each_language_has_its_file_and_script(built: Path) -> None:
@@ -126,6 +127,7 @@ def test_every_string_translated_but_the_missing_line(
             entry = data["decisions"][branch["id"]]
             assert entry["prompt"]["text"] != branch["prompt"]
             assert set(entry["routes"]) == {r["id"] for r in branch["routes"]}
+        assert set(data["chapters"]) == {c["id"] for c in manifest["chapters"]}
     assert files["ja"]["speakers"] == {"Mei": "メイ", "Theo": "テオ",
                                        "Ines": "イネス"}
 

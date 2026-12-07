@@ -2075,6 +2075,11 @@ def _join_results(results: list[TimelineResult]) -> TimelineResult:
             cand["joins_with"] = copies[id(cand["joins_with"])]
         if cand.get("follows") is not None:
             cand["follows"] = copies[id(cand["follows"])]
+        if cand.get("follows_nested"):
+            # The menus a `when` path goes through (Phase 61 item 11).
+            cand["follows_nested"] = {
+                path: copies[id(inner)]
+                for path, inner in cand["follows_nested"].items()}
     remapped: set[int] = set()
     for entry in joined.audio_log:
         for copy, _alone, _audio in entry.pieces:

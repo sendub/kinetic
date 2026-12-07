@@ -506,7 +506,7 @@ async function routesScenario({ check, open }) {
 
   await page.evaluate(INSTALL_BRANCH_LOG);
   const backIds = [await screen()];
-  for (let i = 0; i < 12; i += 1) {
+  for (let i = 0; i < 13; i += 1) {
     await wheel(cdp, true, 1);
     backIds.push(await screen());
   }
@@ -515,6 +515,7 @@ async function routesScenario({ check, open }) {
     "after-end",
     "after-start",
     "route1-end",
+    "nest-card",
     "nest-continue",
     "route1-nest+choice>1",
     "route1-nest",

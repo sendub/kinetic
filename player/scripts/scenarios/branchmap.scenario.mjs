@@ -187,10 +187,19 @@ const READ_MAP = () => {
 
 const centre = (b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 
-// The marker sits on route 2's end mark (the one on route 2's row).
+// The marker sits on route 2's end mark: the one on route 2's row, or,
+// where route 2's line wraps onto the next row (the demo's chapter
+// headings lengthen its main line), the end mark that is not the
+// story's (the demo has those two).
 const onEnding = (m) => {
   const r2 = m.routes.find((r) => r.text.includes("Route 2"));
-  const mark = m.ends.find((e) => Math.abs(e.y - centre(r2.box).y) < 2);
+  const story = m.ends.reduce(
+    (a, e) => (a === null || e.x > a.x ? e : a),
+    null,
+  );
+  const mark =
+    m.ends.find((e) => Math.abs(e.y - centre(r2.box).y) < 2) ??
+    (m.ends.length === 2 ? m.ends.find((e) => e !== story) : undefined);
   return (
     mark !== undefined &&
     m.here !== null &&
@@ -236,42 +245,43 @@ async function click(cdp, x, y) {
 // pill's number is in the labels layer, in world units (Phase 40, map
 // lines): it is read relative to its pill's place.
 const READ_NODE_FIGURES = () =>
-  Array.from(document.querySelectorAll("#branchmap .map-detail .map-node")).map(
-    (node) => {
-      const rect = node.querySelector("rect");
-      const r = node.getAttribute("data-r");
-      const label =
-        r === null
-          ? null
-          : document.querySelector(`#branchmap .map-labels [data-pill="${r}"]`);
-      const text = label ?? node.querySelector("text");
-      const [, nx, ny] = (node.getAttribute("transform") ?? "")
-        .match(/translate\(([-\d.e]+) ([-\d.e]+)\)/)
-        .map(Number);
-      const at = label === null ? { x: 0, y: 0 } : { x: nx, y: ny };
-      const box = rect.getBBox();
-      const cs = getComputedStyle(text);
-      const ctx = document.createElement("canvas").getContext("2d");
-      ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-      const ink = ctx.measureText(text.textContent.replace("/", ""));
-      const baseline = Number(text.getAttribute("y")) - at.y;
-      return {
-        kind: node.classList.contains("map-dec") ? "decision" : "route",
-        w: box.width,
-        h: box.height,
-        top: box.y,
-        fontSize: cs.fontSize,
-        anchorX:
-          Number(text.getAttribute("x")) - at.x - (box.x + box.width / 2),
-        anchor: cs.textAnchor,
-        inkOffset:
-          baseline -
-          (ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2 -
-          (box.y + box.height / 2),
-        text: text.textContent,
-      };
-    },
-  );
+  Array.from(
+    document.querySelectorAll(
+      "#branchmap .map-detail .map-node:not(.map-chapter)",
+    ),
+  ).map((node) => {
+    const rect = node.querySelector("rect");
+    const r = node.getAttribute("data-r");
+    const label =
+      r === null
+        ? null
+        : document.querySelector(`#branchmap .map-labels [data-pill="${r}"]`);
+    const text = label ?? node.querySelector("text");
+    const [, nx, ny] = (node.getAttribute("transform") ?? "")
+      .match(/translate\(([-\d.e]+) ([-\d.e]+)\)/)
+      .map(Number);
+    const at = label === null ? { x: 0, y: 0 } : { x: nx, y: ny };
+    const box = rect.getBBox();
+    const cs = getComputedStyle(text);
+    const ctx = document.createElement("canvas").getContext("2d");
+    ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const ink = ctx.measureText(text.textContent.replace("/", ""));
+    const baseline = Number(text.getAttribute("y")) - at.y;
+    return {
+      kind: node.classList.contains("map-dec") ? "decision" : "route",
+      w: box.width,
+      h: box.height,
+      top: box.y,
+      fontSize: cs.fontSize,
+      anchorX: Number(text.getAttribute("x")) - at.x - (box.x + box.width / 2),
+      anchor: cs.textAnchor,
+      inkOffset:
+        baseline -
+        (ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2 -
+        (box.y + box.height / 2),
+      text: text.textContent,
+    };
+  });
 
 async function openMap(page, cdp) {
   await pressM(cdp);
@@ -356,8 +366,11 @@ async function mainView({ check, open }) {
     map.here !== null &&
       map.view !== null &&
       inside(map.here, map.view) &&
-      Math.abs(centre(map.here).y - centre(route2.box).y) < 4 &&
-      map.here.x > route2.box.x + route2.box.w,
+      // On its row right of the pill, or where the line wraps onto the
+      // next row, on its ending mark there.
+      ((Math.abs(centre(map.here).y - centre(route2.box).y) < 4 &&
+        map.here.x > route2.box.x + route2.box.w) ||
+        onEnding(map)),
     { here: map.here, route2: route2?.box },
   );
   check(

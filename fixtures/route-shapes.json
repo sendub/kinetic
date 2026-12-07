@@ -4,14 +4,14 @@
     {
       "name": "demo",
       "folder": "fixtures/demo",
-      "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 7,
-                 "endings": 2, "joins": 2, "spans": 0, "chapters": 0}
+      "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 10,
+                 "endings": 2, "joins": 2, "spans": 0, "chapters": 4}
     },
     {
       "name": "lang-demo",
       "folder": "fixtures/lang-demo",
-      "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 7,
-                 "endings": 2, "joins": 2, "spans": 0, "chapters": 0}
+      "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 10,
+                 "endings": 2, "joins": 2, "spans": 0, "chapters": 4}
     },
     {
       "name": "linear",

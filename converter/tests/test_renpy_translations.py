@@ -646,16 +646,22 @@ def test_demo_german_language_file(demo: dict) -> None:
         "Wait-for-your-eyes-to-adjust-2":
             "Warten, bis die Augen sich gewöhnen"}
     # tl/de/data/bg-room.png replaces the room's picture (Phase 61 item
-    # 6): shipped under lang/de/media/ from its own source.
+    # 6), and tl/de/walk_lake.png the lake button the screen names by its
+    # bare name (item 6b): each shipped under lang/de/media/ from its own
+    # source.
     room = {i["file"] for i in manifest["items"]
             if i["id"].startswith("bg-room")}
     assert len(room) == 1
-    (replaced,) = de["files"].values()
-    assert de["files"] == {room.pop(): replaced}
-    assert replaced.startswith("lang/de/media/")
-    assert (demo["out"] / replaced).is_file()
-    assert demo["ledger"]["media"][replaced]["source"]["path"] == \
-        "game/tl/de/data/bg-room.png"
+    (walk,) = [b for b in manifest["branches"]
+               if b["id"] == "screen-pick_walk-274"]
+    lake = walk["routes"][0]["picture"]
+    assert set(de["files"]) == {*room, lake}
+    for shown, source in ((room.pop(), "game/tl/de/data/bg-room.png"),
+                          (lake, "game/tl/de/walk_lake.png")):
+        replaced = de["files"][shown]
+        assert replaced.startswith("lang/de/media/")
+        assert (demo["out"] / replaced).is_file()
+        assert demo["ledger"]["media"][replaced]["source"]["path"] == source
     zh = lang_file(demo["out"], "zh-Hans")
     assert "files" not in zh
     assert {k: v["text"] for k, v in zh["items"].items()} == {
@@ -679,11 +685,12 @@ def validator_coverage(out: Path) -> dict[str, tuple[int, int, int, int]]:
 
 
 def test_demo_output_validates_with_coverage(demo: dict) -> None:
-    # Each language's count holds the demo's four menus with no caption,
+    # Each language's count holds the demo's nine menus with no caption,
     # whose prompt is the converter's words in that language (docs/
-    # plan.md Phase 60 item 9o3).
+    # plan.md Phase 60 item 9o3), and the nested chain's prompt and
+    # labels.
     assert validator_coverage(demo["out"]) == {
-        "de": (57, 74, 0, 0), "zh-Hans": (12, 74, 0, 0)}
+        "de": (66, 134, 0, 0), "zh-Hans": (21, 134, 0, 0)}
 
 
 def test_demo_report(demo: dict) -> None:
@@ -698,10 +705,10 @@ def test_demo_report(demo: dict) -> None:
             "pass or empty 1, unmatched 1; identifier and comment: agree "
             "33, disagree 0, no comment 0") in printed
     assert ("    strings used 13 of 13; several lines joined 1, duplicates "
-            "0, same as the base text 0; coverage de: 57 of 74 strings "
-            "(77.0%), 0 stale, 0 unchecked; ignored: style blocks 1, "
+            "0, same as the base text 0; coverage de: 66 of 134 strings "
+            "(49.2%), 0 stale, 0 unchecked; ignored: style blocks 1, "
             "python blocks 1") in printed
-    assert ("    replacement files 1: pictures shipped 1, same as the base "
+    assert ("    replacement files 2: pictures shipped 2, same as the base "
             "picture 0; not shipped: videos 0, sounds 0, pictures the "
             "story does not show 0, other files 0") in printed
     assert ("    unmatched: game/tl/de/script.rpy:77 (inside_deadbeef)"
@@ -710,7 +717,7 @@ def test_demo_report(demo: dict) -> None:
     assert ledger["skipped"] == ["klingon (unknown name)"]
     de = ledger["languages"]["de"]
     assert (de["name"], de["blocks"], de["matched"], de["done"],
-            de["total"]) == ("de", 35, 32, 57, 74)
+            de["total"]) == ("de", 35, 32, 66, 134)
 
 
 def test_demo_without_translations_is_the_english_golden(

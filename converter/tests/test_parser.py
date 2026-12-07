@@ -41,7 +41,9 @@ def test_golden_manifest(tmp_path: Path) -> None:
 def test_movie_item_gets_duration_via_ffprobe(tmp_path: Path) -> None:
     manifest = extract(tmp_path)
     videos = {i["id"]: i for i in manifest["items"] if i["type"] == "video"}
-    assert list(videos) == ["clip-004", "talk-022"]
+    # The day's renpy.movie_cutscene (Phase 61 item 14) plays the first
+    # clip again, as a video that does not carry on.
+    assert list(videos) == ["clip-004", "talk-022", "clip-048"]
     video = videos["clip-004"]
     # The fixture clip is 1 s; allow a little slack for ffprobe rounding.
     assert 0.9 < video["durationSeconds"] <= 1.1
@@ -49,6 +51,10 @@ def test_movie_item_gets_duration_via_ffprobe(tmp_path: Path) -> None:
     assert video["poster"].rsplit(".", 1)[1] in ("png", "jxl")
     assert is_content_addressed(tmp_path, video["file"])
     assert is_content_addressed(tmp_path, video["poster"])
+    cutscene = videos["clip-048"]
+    assert cutscene["file"] == video["file"]
+    assert cutscene["carries"] is False
+    assert "text" not in cutscene
 
 
 def test_skipped_report_contents(tmp_path: Path) -> None:

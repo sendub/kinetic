@@ -183,4 +183,162 @@ label spilled:
 label morning:
     scene bg-room
     a "Morning comes, grey and kind."
+    jump day_begins
+
+# The day (Phase 61). Everything below sits after the night's scenes, so
+# the ids and line numbers above stay as they were.
+# - A queued sound: the bell rings when the knock ends (`queue sound`
+#   after a `play` on its channel); its file is used nowhere else.
+# - An ATL frame list that dissolves between frames, one frame creaking
+#   through a function whose body is one `renpy.sound.play`.
+# - The old film again, played by `renpy.movie_cutscene`.
+# - A "which path to follow first" menu: each room ends in an `if` on the
+#   menu's variable, jumping to the other room or, once both are read,
+#   on to `midday`. It becomes a pure choice.
+# - A choice made on a screen of picture buttons, the value copied into
+#   a `[walk]` field; staying in jumps back to the screen's label (a
+#   "return" route). German players see their own lake button
+#   (`tl/de/walk_lake.png`, found by the name the screen wrote).
+# - Menus nested in a choice that set one variable on every way; the
+#   chain after them follows the outer menu through the inner one.
+# - A cross-linked cluster: the orchard, reached from the first menu and
+#   from the lane's menu, holds a menu of its own, and two of the menus
+#   end at the porch. The orchard is laid out once, holding its menu.
+
+init python:
+    def creak(trans, st, at):
+        renpy.sound.play("audio/door.wav")
+
+image lantern:
+    "data/candle-1.png"
+    pause 0.4
+    "data/candle-2.png" with Dissolve(0.2)
+    function creak
+    pause 0.4
+    "data/candle-3.png" with Dissolve(0.3)
+    pause 0.4
+    repeat
+
+screen afternoon_walk():
+    button:
+        add "walk_lake.png"
+        text "Down to the lake"
+        action Return("lake")
+    button:
+        add "walk_woods.png"
+        text "Into the woods"
+        action Return("woods")
+    textbutton "Stay in" action Return("stay")
+
+label day_begins:
+    play sound "audio/door.wav"
+    queue sound "audio/chime.wav"
+    d "Someone knocks, and the old bell answers."
+    scene lantern
+    a "The lantern on the porch breathes slowly in and out."
+    $ renpy.movie_cutscene("data/clip.mp4")
+    d "The film runs once more, then the reel clicks off."
+    menu:
+        "Where should the morning start?"
+        "The kitchen":
+            $ first_room = "kitchen"
+            jump kitchen
+        "The garden":
+            $ first_room = "garden"
+            jump garden
+
+label kitchen:
+    scene bg-room
+    a "Bread rises by the warm stove."
+    d "There is flour on every surface."
+    if first_room == "kitchen":
+        jump garden
+    else:
+        jump midday
+
+label garden:
+    scene bg-yard
+    g "Dew on the gravel, cold underfoot."
+    "A blackbird watches from the hedge."
+    if first_room == "garden":
+        jump kitchen
+    else:
+        jump midday
+
+label midday:
+    scene bg-room
+    a "Lunch is cleared away."
+
+label pick_walk:
+    d "Where shall we walk this afternoon?"
+    call screen afternoon_walk
+    $ walk = _return
+    if _return == "lake":
+        g "The [walk], then. The water lies flat and bright."
+    elif _return == "woods":
+        g "The [walk], then. Pine needles soften every step."
+    elif _return == "stay":
+        a "Too sleepy to go anywhere. Ask again in a minute."
+        jump pick_walk
+    "The afternoon slips by."
+    a "Supper outside or in?"
+    menu:
+        "Outside, under the pear tree":
+            $ supper = "tree"
+            g "The table wobbles on the grass."
+        "Inside":
+            d "Then which room?"
+            menu:
+                "The kitchen table":
+                    $ supper = "kitchen"
+                    d "Close to the stove."
+                "By the window":
+                    $ supper = "window"
+                    a "Where the last light comes in."
+            d "Plates and candles, then."
+    "Supper is slow and long."
+    if supper == "tree":
+        g "Pears drop into the grass while we eat."
+    elif supper == "kitchen":
+        d "The stove ticks as it cools."
+    elif supper == "window":
+        a "The window goes dark, pane by pane."
+    "The dishes can wait until morning."
+
+label night_walk:
+    scene black
+    a "One more walk before bed?"
+    menu:
+        "Take the lane":
+            jump lane
+        "Cut through the orchard":
+            jump orchard
+
+label lane:
+    "The lane is lit by a single lamp."
+    menu:
+        "Turn into the orchard":
+            jump orchard
+        "Head home":
+            jump porch
+
+label orchard:
+    g "The orchard smells of fallen apples."
+    menu:
+        "Fill a pocket with apples":
+            jump apples
+        "Head home":
+            jump porch
+
+label apples:
+    a "Three apples, still cold from the night."
+    jump bedtime
+
+label porch:
+    d "The porch light is still on."
+    jump bedtime
+
+label bedtime:
+    scene bg-room
+    a "The house is warm, and the day is done."
     return

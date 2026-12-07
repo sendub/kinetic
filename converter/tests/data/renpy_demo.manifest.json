@@ -33,6 +33,15 @@
         "startSeconds": 0.5,
         "loopStartSeconds": 1.0
       },
+      "chime": {
+        "file": "media/bc/bcf2877b42802699817cb53d476228453f81add71098554473cc69557b98711f.wav",
+        "durationSeconds": 0.249977
+      },
+      "door-2": {
+        "file": "media/a0/a0db64652fce4167735451a41af55f906552ee621becf09c51a773588fe2dc0a.wav",
+        "durationSeconds": 0.300045,
+        "loop": false
+      },
       "talk": {
         "file": "media/39/398eea67039e3385ffbfb3ef902c4b0fb031b0c26b602174d62262883223a155.m4a",
         "durationSeconds": 1.021678
@@ -356,6 +365,264 @@
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Ana",
       "text": "Morning comes, grey and kind."
+    },
+    {
+      "id": "line-046",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "Someone knocks, and the old bell answers.",
+      "audio": {
+        "sfx": [
+          {
+            "track": "door",
+            "channel": "sound"
+          },
+          {
+            "track": "chime",
+            "after": "sound"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lantern-047",
+      "type": "animation",
+      "frames": [
+        "media/05/056d24eefa035765253298862c620164bcdd6b42acd26390728ad8191b0b16cd.jxl",
+        "media/6d/6d4504f1c32280edfca0130fafc48a1dda398a65653210d114fa196e328fdc10.jxl",
+        "media/d9/d953ced4eee42fedb02f61fe9ae6a5cf55c7b8be92580cc320e21200c73eb375.jxl"
+      ],
+      "fps": 2.5,
+      "loopCount": 1,
+      "frameDissolveSeconds": [
+        0.0,
+        0.2,
+        0.3
+      ],
+      "frameSounds": [
+        null,
+        [
+          "door-2"
+        ],
+        null
+      ],
+      "speaker": "Ana",
+      "text": "The lantern on the porch breathes slowly in and out."
+    },
+    {
+      "id": "clip-048",
+      "type": "video",
+      "file": "media/f3/f3f95674ec5ca4acac14de72647a1e926e99f11f852633d46e1b9073a8fd4e3f.mp4",
+      "poster": "media/78/78417a2f84fc75e63ee5c5652fe4fd4769e6a5b7e052b1ee04e00b9fed105b96.jxl",
+      "carries": false,
+      "durationSeconds": 1.0
+    },
+    {
+      "id": "lantern-049",
+      "type": "animation",
+      "frames": [
+        "media/05/056d24eefa035765253298862c620164bcdd6b42acd26390728ad8191b0b16cd.jxl",
+        "media/6d/6d4504f1c32280edfca0130fafc48a1dda398a65653210d114fa196e328fdc10.jxl",
+        "media/d9/d953ced4eee42fedb02f61fe9ae6a5cf55c7b8be92580cc320e21200c73eb375.jxl"
+      ],
+      "fps": 2.5,
+      "loopCount": 1,
+      "frameDissolveSeconds": [
+        0.0,
+        0.2,
+        0.3
+      ],
+      "frameSounds": [
+        null,
+        [
+          "door-2"
+        ],
+        null
+      ],
+      "speaker": "Dmitri",
+      "text": "The film runs once more, then the reel clicks off."
+    },
+    {
+      "id": "bg-room-050",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Ana",
+      "text": "Bread rises by the warm stove."
+    },
+    {
+      "id": "line-051",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "There is flour on every surface."
+    },
+    {
+      "id": "bg-yard-052",
+      "type": "image",
+      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "speaker": "Гостья",
+      "text": "Dew on the gravel, cold underfoot."
+    },
+    {
+      "id": "line-053",
+      "type": "text",
+      "text": "A blackbird watches from the hedge."
+    },
+    {
+      "id": "bg-room-054",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Ana",
+      "text": "Lunch is cleared away."
+    },
+    {
+      "id": "line-055",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "Where shall we walk this afternoon?"
+    },
+    {
+      "id": "line-056",
+      "type": "text",
+      "speaker": "Гостья",
+      "text": "The lake, then. The water lies flat and bright."
+    },
+    {
+      "id": "line-057",
+      "type": "text",
+      "speaker": "Гостья",
+      "text": "The woods, then. Pine needles soften every step."
+    },
+    {
+      "id": "line-058",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Too sleepy to go anywhere. Ask again in a minute."
+    },
+    {
+      "id": "line-059",
+      "type": "text",
+      "text": "The afternoon slips by."
+    },
+    {
+      "id": "line-060",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Supper outside or in?"
+    },
+    {
+      "id": "line-061",
+      "type": "text",
+      "speaker": "Гостья",
+      "text": "The table wobbles on the grass."
+    },
+    {
+      "id": "line-062",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "Then which room?"
+    },
+    {
+      "id": "line-063",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "Close to the stove."
+    },
+    {
+      "id": "line-064",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Where the last light comes in."
+    },
+    {
+      "id": "line-065",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "Plates and candles, then."
+    },
+    {
+      "id": "line-066",
+      "type": "text",
+      "text": "Supper is slow and long."
+    },
+    {
+      "id": "line-067",
+      "type": "text",
+      "speaker": "Гостья",
+      "text": "Pears drop into the grass while we eat."
+    },
+    {
+      "id": "line-068",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "The stove ticks as it cools."
+    },
+    {
+      "id": "line-069",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "The window goes dark, pane by pane."
+    },
+    {
+      "id": "line-070",
+      "type": "text",
+      "text": "The dishes can wait until morning."
+    },
+    {
+      "id": "black-071",
+      "type": "image",
+      "file": "media/0d/0d44768b5ce4cb77344317fa02bc7e572518c42a65531691d69b420ad3b9daa3.png",
+      "speaker": "Ana",
+      "text": "One more walk before bed?"
+    },
+    {
+      "id": "line-072",
+      "type": "text",
+      "text": "The lane is lit by a single lamp."
+    },
+    {
+      "id": "line-073",
+      "type": "text",
+      "text": "Turn into the orchard"
+    },
+    {
+      "id": "line-074",
+      "type": "text",
+      "text": "Head home"
+    },
+    {
+      "id": "line-075",
+      "type": "text",
+      "text": "Cut through the orchard"
+    },
+    {
+      "id": "line-076",
+      "type": "text",
+      "speaker": "Гостья",
+      "text": "The orchard smells of fallen apples."
+    },
+    {
+      "id": "line-077",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Three apples, still cold from the night."
+    },
+    {
+      "id": "line-078",
+      "type": "text",
+      "text": "Head home"
+    },
+    {
+      "id": "line-079",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "The porch light is still on."
+    },
+    {
+      "id": "bg-room-080",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Ana",
+      "text": "The house is warm, and the day is done."
     }
   ],
   "branches": [
@@ -557,6 +824,240 @@
       ],
       "continuingRoute": "Pull-the-blanket-over-your-head-3",
       "continueAt": "bg-room-045"
+    },
+    {
+      "id": "menu-day_begins-241",
+      "after": "lantern-049",
+      "prompt": "Where should the morning start?",
+      "routes": [
+        {
+          "id": "The-kitchen-1",
+          "label": "The kitchen",
+          "start": "bg-room-050",
+          "end": "line-051",
+          "result": "ending"
+        },
+        {
+          "id": "The-garden-2",
+          "label": "The garden",
+          "start": "bg-yard-052",
+          "end": "line-053",
+          "result": "ending"
+        }
+      ]
+    },
+    {
+      "id": "screen-pick_walk-274",
+      "after": "line-055",
+      "prompt": "Where shall we walk this afternoon?",
+      "routes": [
+        {
+          "id": "Down-to-the-lake-1",
+          "label": "Down to the lake",
+          "start": "line-056",
+          "end": "line-056",
+          "result": "continue",
+          "picture": "media/7c/7c37d2a44a8ff6f58d1af0e2e0559becfa707dde719c79332af3cd5735da4bc0.jxl"
+        },
+        {
+          "id": "Into-the-woods-2",
+          "label": "Into the woods",
+          "start": "line-057",
+          "end": "line-057",
+          "result": "continue",
+          "picture": "media/0a/0a6b428da49771ffc5a749dca4936574df624935f39a7b63865b233239d642cc.jxl"
+        },
+        {
+          "id": "Stay-in-3",
+          "label": "Stay in",
+          "start": "line-058",
+          "end": "line-058",
+          "result": "return"
+        }
+      ],
+      "continuingRoute": "Into-the-woods-2",
+      "continueAt": "line-059"
+    },
+    {
+      "id": "menu-pick_walk-291",
+      "after": "line-062",
+      "prompt": "What happens next?",
+      "routes": [
+        {
+          "id": "The-kitchen-table-1",
+          "label": "The kitchen table",
+          "start": "line-063",
+          "end": "line-063",
+          "result": "continue"
+        },
+        {
+          "id": "By-the-window-2",
+          "label": "By the window",
+          "start": "line-064",
+          "end": "line-064",
+          "result": "continue"
+        }
+      ],
+      "continuingRoute": "By-the-window-2",
+      "continueAt": "line-065"
+    },
+    {
+      "id": "menu-pick_walk-285",
+      "after": "line-060",
+      "prompt": "What happens next?",
+      "routes": [
+        {
+          "id": "Outside-under-the-pear-tree-1",
+          "label": "Outside, under the pear tree",
+          "start": "line-061",
+          "end": "line-061",
+          "result": "continue"
+        },
+        {
+          "id": "Inside-2",
+          "label": "Inside",
+          "start": "line-062",
+          "end": "line-065",
+          "result": "continue"
+        }
+      ],
+      "continuingRoute": "Inside-2",
+      "continueAt": "line-066"
+    },
+    {
+      "id": "if-pick_walk-300",
+      "after": "line-066",
+      "prompt": "Which fits your story so far?",
+      "routes": [
+        {
+          "id": "If-you-chose-Outside-under-the-pear-tree-1",
+          "label": "If you chose: Outside, under the pear tree",
+          "start": "line-067",
+          "end": "line-067",
+          "result": "continue",
+          "when": [
+            "Outside-under-the-pear-tree-1"
+          ]
+        },
+        {
+          "id": "If-you-chose-The-kitchen-table-2",
+          "label": "If you chose: The kitchen table",
+          "start": "line-068",
+          "end": "line-068",
+          "result": "continue",
+          "when": [
+            [
+              "Inside-2",
+              "menu-pick_walk-291",
+              "The-kitchen-table-1"
+            ]
+          ]
+        },
+        {
+          "id": "If-you-chose-By-the-window-3",
+          "label": "If you chose: By the window",
+          "start": "line-069",
+          "end": "line-069",
+          "result": "continue",
+          "when": [
+            [
+              "Inside-2",
+              "menu-pick_walk-291",
+              "By-the-window-2"
+            ]
+          ]
+        }
+      ],
+      "continuingRoute": "If-you-chose-By-the-window-3",
+      "continueAt": "line-070",
+      "follows": "menu-pick_walk-285"
+    },
+    {
+      "id": "menu-lane-319",
+      "after": "line-072",
+      "prompt": "What happens next?",
+      "routes": [
+        {
+          "id": "Turn-into-the-orchard-1",
+          "label": "Turn into the orchard",
+          "start": "line-073",
+          "end": "line-073",
+          "result": "ending",
+          "then": "shared-orchard"
+        },
+        {
+          "id": "Head-home-2",
+          "label": "Head home",
+          "start": "line-074",
+          "end": "line-074",
+          "result": "ending",
+          "then": "shared-porch"
+        }
+      ]
+    },
+    {
+      "id": "menu-orchard-327",
+      "after": "line-076",
+      "prompt": "What happens next?",
+      "routes": [
+        {
+          "id": "Fill-a-pocket-with-apples-1",
+          "label": "Fill a pocket with apples",
+          "start": "line-077",
+          "end": "line-077",
+          "result": "continue"
+        },
+        {
+          "id": "Head-home-2",
+          "label": "Head home",
+          "start": "line-078",
+          "end": "line-078",
+          "result": "continue",
+          "then": "shared-porch"
+        }
+      ],
+      "continuingRoute": "Fill-a-pocket-with-apples-1",
+      "continueAt": "bg-room-080"
+    },
+    {
+      "id": "menu-night_walk-311",
+      "after": "black-071",
+      "prompt": "What happens next?",
+      "routes": [
+        {
+          "id": "Take-the-lane-1",
+          "label": "Take the lane",
+          "start": "line-072",
+          "end": "line-074",
+          "result": "continue"
+        },
+        {
+          "id": "Cut-through-the-orchard-2",
+          "label": "Cut through the orchard",
+          "start": "line-075",
+          "end": "line-075",
+          "result": "continue",
+          "then": "shared-orchard"
+        }
+      ],
+      "shared": [
+        {
+          "id": "shared-porch",
+          "start": "line-079",
+          "end": "line-079",
+          "result": "continue"
+        }
+      ],
+      "sharedHolding": [
+        {
+          "id": "shared-orchard",
+          "start": "line-076",
+          "end": "line-078",
+          "result": "continue"
+        }
+      ],
+      "continuingRoute": "Cut-through-the-orchard-2",
+      "continueAt": "bg-room-080"
     }
   ]
 }

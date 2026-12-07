@@ -41,6 +41,10 @@ items keeps the previous picture or video on screen, a video playing on.
 Where routes meet again after a choice, the lines go on over the picture
 your own route left on screen, and rewinding to them, a bookmark of
 them (its card on the map too) and a reload show that same picture.
+A game can mark a picture as one that does not carry on, such as a
+title card between scenes (since 1.16.0): it shows while it is the
+current screen, and the lines after it go back to the picture before
+it on your path.
 A speaker can have colours of their own, one for the name and one for
 the lines; a coloured thought stays italic and is drawn dimmer. A line
 can carry emphasis (italic, bold, underline, strike-through) and line
@@ -190,10 +194,14 @@ there, and it is one choice, so its seen marks and your last pick there
 are the same from every route; the route you picked into the scene
 stays yours under it, for a bookmark, a reload or `u` too. A shared
 scene can also go on into another shared scene at its end, with no
-choice between. The converted Ren'Py demo has one: after
+choice between. The converted Ren'Py demo has both kinds: after
 "The house sleeps.", "Call out from bed" and, inside "Creep down the
 stairs", "Feel for the light switch" both read on into the scene of the
-spilled honey with no new route pill.
+spilled honey with no new route pill; and on its night walk, "Cut
+through the orchard" and the lane's "Turn into the orchard" both lead
+into the orchard scene, whose own choice ("Fill a pocket with apples"
+or "Head home") comes up there whichever way you came, and "Head home"
+from the orchard or the lane reads on into the porch scene.
 
 A list too long for the window scrolls inside the choice screen: with
 the pointer over it the mouse wheel scrolls the list; elsewhere on the
@@ -621,10 +629,15 @@ screen. Its sections:
   and bold from text tags, and a fade through black.
 - A clip with a minimum play time that holds its short dialogue chain in
   auto mode.
-- A decision: Route 1 continues the story and holds a nested decision
-  (1a carries on, 1b comes back to the choice); Route 2 is an ending;
-  both lead back to the choice, and finishing Route 1 reaches the shared
-  aftermath.
+- A decision whose rows show pictures: Route 1 continues the story and
+  holds a nested decision (1a carries on past a card that does not
+  carry on, so the line after it goes back to Route 1's picture; 1b
+  comes back to the choice); Route 2 is an ending; both lead back to
+  the choice, and finishing Route 1 reaches the shared aftermath.
+
+Its four chapters (Lines and pictures, Video, Presentation, Decisions)
+head the branch map's story line and name the chapter you are in under
+the title on the Esc screen.
 
 `fixtures/demo` has no sound, so it shows no sound controls.
 `fixtures/audio-demo` (built by `.venv/bin/python

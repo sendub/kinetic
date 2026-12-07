@@ -92,12 +92,15 @@ def snapshot(folder: Path) -> dict[str, bytes]:
 
 def expected_contexts(manifest: dict) -> list[str]:
     """Story order, written out from the demo: title, version, items in
-    order with a speaker before their first line, decisions after the
-    item they open on."""
+    order with a chapter's name before the item it starts at and a speaker
+    before their first line, decisions after the item they open on."""
     out = ["title", "version"]
     speakers: set[str] = set()
     opens = {b["after"]: b for b in manifest["branches"]}
+    starts = {c["start"]: c["id"] for c in manifest.get("chapters", [])}
     for item in manifest["items"]:
+        if item["id"] in starts:
+            out.append(f"chapter:{starts[item['id']]}")
         if item.get("text", "").strip():
             speaker = item.get("speaker")
             if speaker and speaker not in speakers:
@@ -220,7 +223,7 @@ def test_export_default_path_and_overwrite(
     target = work / f"{STORY}.ja.po"
     assert target.is_file()
     assert capsys.readouterr().out == (
-        f"wrote {target}: 44 strings, 44 translated, 0 fuzzy, 0 obsolete\n")
+        f"wrote {target}: 49 strings, 49 translated, 0 fuzzy, 0 obsolete\n")
     target.write_text("translator's unimported work")
     assert run("export", game, "ja") == 1
     assert target.read_text() == "translator's unimported work"
@@ -232,7 +235,7 @@ def test_export_default_path_and_overwrite(
     assert run("export", game, "ja", "--out", "-") == 0
     out = capsys.readouterr()
     assert po.parse(out.out).header["Language"] == "ja"
-    assert "44 strings" in out.err
+    assert "49 strings" in out.err
 
 
 def test_export_without_story_id_names_the_folder(
@@ -288,11 +291,11 @@ def test_a_translated_file_imports_and_validates(
     capsys.readouterr()
     assert run("import", game, write_po(catalog, tmp_path / "fr.po")) == 0
     out = capsys.readouterr().out.splitlines()
-    assert out[0] == ("wrote lang/fr.json and lang/fr.js: 44 translations "
+    assert out[0] == ("wrote lang/fr.json and lang/fr.js: 49 translations "
                       "from fr.po")
     assert out[1] == ("added fr to manifest.json languages and rewrote "
                       "manifest.js")
-    assert out[-1] == (f"{game}: fr: 44 of 44 strings (100%), 0 stale, "
+    assert out[-1] == (f"{game}: fr: 49 of 49 strings (100%), 0 stale, "
                        "0 unchecked")
     assert validate_content.validate_folder(game) == []
     manifest = manifest_of(game)
@@ -303,7 +306,7 @@ def test_a_translated_file_imports_and_validates(
     assert shim == f"{validate_content.SHIM_PREFIX}{text.strip()};\n"
     french = lang_of(game, "fr")
     assert list(french) == ["language", "title", "version", "speakers",
-                            "items", "decisions"]
+                            "items", "decisions", "chapters"]
     assert french["speakers"] == {"Mei": "Mei", "Theo": "FR Theo",
                                   "Ines": "FR Ines"}
     texts = {i["id"]: i["text"] for i in manifest["items"] if i.get("text")}
@@ -514,7 +517,7 @@ def test_name_voice_settings_and_schema_are_kept(
     assert after["name"] == "Deutsch (Test)"
     assert after["files"] == {picture: "lang/de/media/sign.png"}
     assert list(after) == ["language", "name", "title", "version",
-                           "speakers", "items", "decisions",
+                           "speakers", "items", "decisions", "chapters",
                            "keepOriginalVoice", "files"]  # the old order
 
 
@@ -628,10 +631,10 @@ def test_status_prints_each_language(
         game: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert run("status", game) == 0
     assert capsys.readouterr().out.splitlines() == [
-        f"{game}: base language en, 44 strings to translate",
-        "de: 43 of 44 strings (97.7%), 1 stale, 0 unchecked, 1 missing",
-        "ja: 44 of 44 strings (100%), 0 stale, 0 unchecked, 0 missing",
-        "ar: 44 of 44 strings (100%), 0 stale, 0 unchecked, 0 missing",
+        f"{game}: base language en, 49 strings to translate",
+        "de: 48 of 49 strings (97.9%), 1 stale, 0 unchecked, 1 missing",
+        "ja: 49 of 49 strings (100%), 0 stale, 0 unchecked, 0 missing",
+        "ar: 49 of 49 strings (100%), 0 stale, 0 unchecked, 0 missing",
     ]
 
 
@@ -643,7 +646,7 @@ def test_status_counts_unchecked_and_reports_problems(
     language_file.write_language_file(game, arabic)
     assert run("status", game) == 1
     out = capsys.readouterr()
-    assert "ar: 44 of 44 strings (100%), 0 stale, 1 unchecked, 0 missing" \
+    assert "ar: 49 of 49 strings (100%), 0 stale, 1 unchecked, 0 missing" \
         in out.out.splitlines()
     assert "1 translation problem" in out.err
 
@@ -683,9 +686,14 @@ CHAPTERS = [
 
 
 def chaptered(game: Path) -> dict:
+    """These chapters in place of the demo's own, whose translations go."""
     manifest = manifest_of(game)
     manifest["chapters"] = CHAPTERS
     save_manifest(game, manifest)
+    for tag in manifest["languages"]:
+        data = lang_of(game, tag)
+        if data.pop("chapters", None) is not None:
+            language_file.write_language_file(game, data)
     return manifest
 
 

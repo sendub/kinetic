@@ -60,3 +60,29 @@ def test_the_demo_shows_phase_57s_presentation(built: Path) -> None:
     # Between range-b and floor-title, which the scenarios walk by id.
     assert ids[ids.index("range-b") + 1] == "look-dissolve"
     assert ids[ids.index("floor-title") - 1] == "look-fade"
+
+
+def test_the_demo_shows_phase_61s_chapters_card_and_pictures(
+        built: Path) -> None:
+    """Four chapters on the main line, a card closing a route that does
+    not carry on, so the line past the join shows the picture from before
+    it, and pictures on the outer decision's rows (docs/plan.md Phase 61
+    item 16)."""
+    manifest = json.loads((built / "manifest.json").read_text(
+        encoding="utf-8"))
+    items = {item["id"]: item for item in manifest["items"]}
+    assert [(c["label"], c["start"]) for c in manifest["chapters"]] == [
+        ("Lines and pictures", "intro-title"), ("Video", "video-chain"),
+        ("Presentation", "look-dissolve"), ("Decisions", "branch-title")]
+    branches = {b["id"]: b for b in manifest["branches"]}
+    nest_a = branches["nested"]["routes"][0]
+    assert (nest_a["end"], branches["nested"]["continueAt"]) == (
+        "nest-card", "route1-end")
+    assert items["nest-card"]["carries"] is False
+    assert items["route1-end"]["type"] == "text"
+    assert [r.get("picture") for r in branches["outer"]["routes"]] == [
+        "route1-start.jpg", "route2-start.jpg"]
+    ids = [item["id"] for item in manifest["items"]]
+    # The card sits after nest-continue, before the nested return route.
+    assert ids[ids.index("nest-continue") + 1] == "nest-card"
+    assert ids[ids.index("nest-card") + 1] == "nest-return"

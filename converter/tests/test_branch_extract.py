@@ -46,7 +46,7 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
     assert mask_tracks(manifest, encoded) == mask_tracks(
         json.loads(GOLDEN.read_text("utf-8")), encoded)
     branches = manifest["branches"]
-    assert len(branches) == 7
+    assert len(branches) == 15
     decision = branches[0]
     ids = [i["id"] for i in manifest["items"]]
     assert decision["id"] == "menu-start-47"
@@ -108,7 +108,7 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
     # outer choice "Call out from bed" and the nested "Feel for the light
     # switch" both reach before the routes meet at `morning`, is laid out
     # once, a shared span of the outer menu that rejoins the story there.
-    nested, outer = branches[5:]
+    nested, outer = branches[5:7]
     assert (outer["id"], outer["after"]) == ("menu-night_noise-160",
                                              "black-036")
     assert [(r["label"], r["start"], r["end"], r.get("then"))
@@ -128,6 +128,51 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
          "shared-spilled"),
         ("Wait for your eyes to adjust", "line-039", "line-040", None)]
     assert nested["continueAt"] == "bg-room-045"
+    # The day (Phase 61 item 16): a "which path to follow first" menu, a
+    # pure choice whose routes are the two rooms; a choice made on a
+    # screen of picture buttons, staying in a "return" route; menus nested
+    # in a choice, set `supper` on every way, and the chain on it follows
+    # the outer menu through the inner one; and a cross-linked cluster
+    # whose orchard holds a menu of its own.
+    first, walk, room, supper, chain, lane, orchard, night = branches[7:]
+    assert (first["id"], first["after"]) == ("menu-day_begins-241",
+                                             "lantern-049")
+    assert [(r["label"], r["start"], r["end"], r["result"])
+            for r in first["routes"]] == [
+        ("The kitchen", "bg-room-050", "line-051", "ending"),
+        ("The garden", "bg-yard-052", "line-053", "ending")]
+    assert "continuingRoute" not in first
+    assert ids[ids.index("line-053") + 1] == "bg-room-054"
+    assert (walk["id"], walk["after"]) == ("screen-pick_walk-274", "line-055")
+    assert [(r["label"], r["result"], "picture" in r)
+            for r in walk["routes"]] == [
+        ("Down to the lake", "continue", True),
+        ("Into the woods", "continue", True),
+        ("Stay in", "return", False)]
+    assert [manifest["items"][ids.index(r["start"])]["text"]
+            for r in walk["routes"][:2]] == [
+        "The lake, then. The water lies flat and bright.",
+        "The woods, then. Pine needles soften every step."]
+    assert (room["after"], supper["after"]) == ("line-062", "line-060")
+    assert chain["follows"] == supper["id"]
+    assert [r["when"] for r in chain["routes"]] == [
+        ["Outside-under-the-pear-tree-1"],
+        [["Inside-2", room["id"], "The-kitchen-table-1"]],
+        [["Inside-2", room["id"], "By-the-window-2"]]]
+    assert (night["id"], night["after"]) == ("menu-night_walk-311",
+                                             "black-071")
+    assert night["sharedHolding"] == [{
+        "id": "shared-orchard", "start": "line-076", "end": "line-078",
+        "result": "continue"}]
+    assert night["shared"] == [{"id": "shared-porch", "start": "line-079",
+                                "end": "line-079", "result": "continue"}]
+    assert (orchard["after"], lane["after"]) == ("line-076", "line-072")
+    assert [r.get("then") for r in lane["routes"]] == [
+        "shared-orchard", "shared-porch"]
+    assert [r.get("then") for r in orchard["routes"]] == [
+        None, "shared-porch"]
+    assert [r.get("then") for r in night["routes"]] == [
+        None, "shared-orchard"]
 
 
 def test_detected_choice_flow_stays_in_the_item_array() -> None:
@@ -146,11 +191,19 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
     notes = ledger["branchDetection"]
     detected = [n for n in notes if n["result"] == "detected"]
     skipped = [n for n in notes if n["result"] == "skipped"]
-    assert len(detected) == 7 and skipped == []
+    assert len(detected) == 15
     assert [n["source"] for n in detected] == [
         "game/script.rpy:47", "game/script.rpy:63", "game/script.rpy:98",
         "game/script.rpy:113", "game/script.rpy:118", "game/script.rpy:160",
-        "game/script.rpy:163"]
+        "game/script.rpy:163", "game/script.rpy:241", "game/script.rpy:274",
+        "game/script.rpy:285", "game/script.rpy:291", "game/script.rpy:300",
+        "game/script.rpy:311", "game/script.rpy:319", "game/script.rpy:327"]
+    # The two `if` chains that end the follow-first menu's storylines go
+    # (Phase 61 item 10).
+    assert [(n["source"], n["reason"].startswith(
+        "ends a storyline of the menu at game/script.rpy:241"))
+        for n in skipped] == [("game/script.rpy:254", True),
+                              ("game/script.rpy:263", True)]
     assert detected[0]["note"] == (
         "decision menu-start-47: 2 routes: 'Warm the room again' continue "
         "(reaches the join at game/script.rpy:59); 'Walk the garden path' "
@@ -179,6 +232,13 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
             "out once)") in detected[5]["note"]
     assert ("Feel-for-the-light-switch-1 then shared-spilled"
             in detected[6]["note"])
+    assert "a 'which path to follow first' menu" in detected[7]["note"]
+    assert "a choice made on screen afternoon_walk" in detected[8]["note"]
+    assert ("through the choices of menu-pick_walk-291 inside its routes"
+            in detected[11]["note"])
+    assert ("shared span shared-orchard (reaches the join at "
+            "game/script.rpy:341; the content at game/script.rpy:325, laid "
+            "out once, holding decisions)") in detected[12]["note"]
     reasons = [r["reason"] for r in ledger["report"]]
     assert not any("menu unsupported" in r for r in reasons)
 
@@ -186,7 +246,7 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
 def test_cli_summary_counts_branches(tmp_path: Path, capsys) -> None:
     cli_main([str(FIXTURE), str(tmp_path / "out")])
     out = capsys.readouterr().out
-    assert "branches: 7 detected, 0 menus skipped" in out
+    assert "branches: 15 detected, 2 menus skipped (ends a storyline" in out
 
 
 def test_detected_output_validates(tmp_path: Path) -> None:

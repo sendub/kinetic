@@ -83,6 +83,7 @@ export function gameText(m) {
     texts.push(branch.prompt);
     for (const route of branch.routes) texts.push(route.label);
   }
+  for (const chapter of m.chapters ?? []) texts.push(chapter.label);
   return texts.filter((text) => typeof text === "string" && text !== "");
 }
 
@@ -182,7 +183,11 @@ export const INSTALL_AUDIT = (messages = null) => {
     const isContent = (el, text) => {
       // Words a game app's host supplied (the voice engine's own messages).
       if (host.includes(text.trim())) return true;
-      if (el.closest("#overlay, .choice-title, .help-game, .help-version")) {
+      if (
+        el.closest(
+          "#overlay, .choice-title, .help-game, .help-version, .help-chapter",
+        )
+      ) {
         return true;
       }
       if (el.closest(".choice-label") && !el.closest(".choice-continue")) {
@@ -191,8 +196,10 @@ export const INSTALL_AUDIT = (messages = null) => {
       // A language named in itself (the Language control and its list).
       if (el.closest("[data-autonym]")) return true;
       if (el.closest(".map-labels, .map-tip strong")) {
+        // A label cut short ends in "…": its start is game text or one of
+        // the player's own (a chapter not reached).
         const bare = text.trim().replace(/…$/, "").trim();
-        return content.some((c) => c.includes(bare));
+        return content.some((c) => c.includes(bare)) || !foreign(bare);
       }
       return false;
     };
@@ -768,7 +775,7 @@ async function choices({ check, open }) {
   check("the nested decision opens", await spaceToChoice(page, cdp));
   await pressDigit(cdp, 1); // its continuing route
   await until(page, ON_ITEM, 3000, "nest-continue");
-  for (const id of ["route1-end", "after-start"]) {
+  for (const id of ["nest-card", "route1-end", "after-start"]) {
     await pressSpace(cdp);
     await until(page, ON_ITEM, 3000, id);
   }

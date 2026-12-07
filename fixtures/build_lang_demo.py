@@ -15,8 +15,8 @@ drawn and encoded by build_demo's `demo_manifest`) with its own
 `storyId`, title and `version`, the base `language` "en", and three
 language files (docs/plan.md Phase 56, item 1): German, Japanese and
 Arabic, each with `lang/<tag>.json` and its `lang/<tag>.js`, a speaker
-table, both decisions' prompts and route labels, the title and the
-version. Two faults are deliberate, so the validator's translation
+table, both decisions' prompts and route labels, the chapters' labels,
+the title and the version. Two faults are deliberate, so the validator's translation
 warnings have something to show and the player something to fall back
 on:
 
@@ -174,6 +174,9 @@ ITEMS = {
             "Route 1, zweite Zeile: An ihr hängt die verschachtelte "
             "Entscheidung.",
         "nest-continue": "Verschachtelt 1a: Danach geht Route 1 weiter.",
+        "nest-card":
+            "Eine Karte am Ende von 1a, markiert mit carries: false: Die "
+            "Zeile danach kehrt zum Bild von Route 1 zurück.",
         "nest-return":
             "Verschachtelt 1b: Danach wird die verschachtelte Entscheidung "
             "erneut angeboten.",
@@ -246,6 +249,9 @@ ITEMS = {
         "route1-start": "ルート 1、1 行目。次の行のあとに入れ子の選択肢が開きます。",
         "route1-nest": "ルート 1、2 行目：入れ子の選択肢はこの行のあとに出ます。",
         "nest-continue": "入れ子 1a：終わるとルート 1 が続きます。",
+        "nest-card":
+            "1a を締めくくるカード。carries: false の印があるので、次の行は"
+            "ルート 1 の絵に戻ります。",
         "nest-return": "入れ子 1b：終わると入れ子の選択肢がもう一度表示されます。",
         "route1-end":
             "入れ子の選択肢のあと、再びルート 1。その終わりは共通の結末へ続き"
@@ -320,6 +326,9 @@ ITEMS = {
         "route1-nest":
             "المسار 1، السطر الثاني: الاختيار المتداخل مرتبط بهذا السطر.",
         "nest-continue": "المتداخل 1أ: عند انتهائه يستمر المسار 1.",
+        "nest-card":
+            "بطاقة تختم 1أ، معلّمة بـ carries: false: السطر الذي يليها "
+            "يعود إلى صورة المسار 1.",
         "nest-return": "المتداخل 1ب: عند انتهائه يُعرض الاختيار المتداخل مرة أخرى.",
         "route1-end":
             "المسار 1 مجددًا، بعد الاختيار المتداخل. نهايته تقود إلى قسم "
@@ -336,6 +345,18 @@ ITEMS = {
             "قرأته، وb وt للإشارات المرجعية، وEsc للمفاتيح والإعدادات، وa "
             "للتشغيل التلقائي، وTab لتخطي ما قرأته.",
     },
+}
+
+
+# Chapter id -> its label, per language (fixtures/build_demo.py's
+# CHAPTERS).
+CHAPTERS = {
+    "de": {"ch-lines": "Zeilen und Bilder", "ch-video": "Video",
+           "ch-look": "Darstellung", "ch-decisions": "Entscheidungen"},
+    "ja": {"ch-lines": "行と絵", "ch-video": "動画", "ch-look": "演出",
+           "ch-decisions": "選択肢"},
+    "ar": {"ch-lines": "السطور والصور", "ch-video": "الفيديو",
+           "ch-look": "العرض", "ch-decisions": "القرارات"},
 }
 
 
@@ -374,6 +395,9 @@ def language_data(tag: str, manifest: dict) -> dict:
         "speakers": SPEAKERS[tag],
         "items": items,
         "decisions": decisions,
+        "chapters": {chapter["id"]: translated(CHAPTERS[tag][chapter["id"]],
+                                               chapter["label"])
+                     for chapter in manifest["chapters"]},
     }
 
 
@@ -388,6 +412,7 @@ def warning_problems(manifest: dict, out: Path) -> list[str]:
     """Every validator warning but the expected translation warnings,
     and any expected one that is absent."""
     problems = (validate_content.reach_warnings(manifest)
+                + validate_content.backdrop_warnings(manifest)
                 + validate_content.audio_warnings(manifest, out)
                 + validate_content.voice_warnings(manifest)
                 + validate_content.character_warnings(manifest)

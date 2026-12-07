@@ -91,18 +91,37 @@ def _prefixed(manifest: dict, prefix: str) -> tuple[list, list, dict]:
                                  "track": pid(out["videoSound"]["track"])}
         return out
 
+    def when(entry: str | list[str]) -> str | list[str]:
+        # A path's decision ids (its odd places) are ids of the episode;
+        # route ids are a decision's own.
+        if isinstance(entry, str):
+            return entry
+        return [pid(part) if n % 2 else part for n, part in enumerate(entry)]
+
+    def route(r: dict) -> dict:
+        out = {**r, "start": pid(r["start"]), "end": pid(r["end"])}
+        if "when" in r:
+            out["when"] = [when(entry) for entry in r["when"]]
+        return out
+
+    def spans(key: str, b: dict) -> dict:
+        if key not in b:
+            return {}
+        return {key: [{**span, "start": pid(span["start"]),
+                       "end": pid(span["end"])} for span in b[key]]}
+
     items = [{**item, "id": pid(item["id"])}
              | ({"audio": audio(item["audio"])} if "audio" in item else {})
+             | ({"frameSounds": [None if f is None else [pid(t) for t in f]
+                                 for f in item["frameSounds"]]}
+                if "frameSounds" in item else {})
              for item in manifest["items"]]
     branches = [{
         **b, "id": pid(b["id"]), "after": pid(b["after"]),
-        "routes": [{**r, "start": pid(r["start"]), "end": pid(r["end"])}
-                   for r in b["routes"]],
+        "routes": [route(r) for r in b["routes"]],
     } | ({"continueAt": pid(b["continueAt"])} if "continueAt" in b else {})
       | ({"follows": pid(b["follows"])} if "follows" in b else {})
-      | ({"shared": [{**span, "start": pid(span["start"]),
-                       "end": pid(span["end"])} for span in b["shared"]]}
-         if "shared" in b else {})
+      | spans("shared", b) | spans("sharedHolding", b)
         for b in manifest.get("branches", [])]
     tracks = {pid(t): track
               for t, track in manifest.get("audio", {}).get("tracks",
@@ -118,15 +137,23 @@ def test_episode_two_follows_episode_one(made: dict[str, Path]) -> None:
     items2, branches2, tracks2 = _prefixed(two, "ep2-")
     assert both["items"] == items1 + items2
     # Shared span ids are unique game-wide (a nested route's `then` finds
-    # its span by id), so episode 2's copy of the demo's span is the -2.
-    taken = {span["id"] for b in branches1 for span in b.get("shared", [])}
-    assert taken == {"shared-spilled"}
+    # its span by id), so episode 2's copies of the demo's spans are the
+    # -2s.
+    taken = {span["id"] for b in branches1
+             for key in ("shared", "sharedHolding") for span in b.get(key, [])}
+    assert taken == {"shared-spilled", "shared-orchard", "shared-porch"}
     renamed = {t: f"{t}-2" for t in taken}
+
+    def spans(key: str, b: dict) -> dict:
+        if key not in b:
+            return {}
+        return {key: [span | {"id": renamed.get(span["id"], span["id"])}
+                      for span in b[key]]}
+
     branches2 = [b | {
         "routes": [r | ({"then": renamed.get(r["then"], r["then"])}
                         if "then" in r else {}) for r in b["routes"]],
-    } | ({"shared": [span | {"id": renamed.get(span["id"], span["id"])}
-                     for span in b["shared"]]} if "shared" in b else {})
+    } | spans("shared", b) | spans("sharedHolding", b)
         for b in branches2]
     assert both["branches"] == branches1 + branches2
     assert tracks1 and tracks2

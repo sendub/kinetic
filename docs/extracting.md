@@ -695,7 +695,15 @@ game whose story order differs from its file order read out of order.
   linear and reported `choice N rejoins content read at ...`. The
   `branchDetection` note marks a span holding decisions (`laid out once,
   holding decisions`) and gives a span's `then` (`, then
-  shared-scene-c`).
+  shared-scene-c`). fixtures/renpy_demo has one (`label night_walk`):
+  "Take the lane" leads to the lane's menu, whose "Turn into the
+  orchard" reaches `label orchard` as "Cut through the orchard" does;
+  the orchard holds a menu of its own, and its "Head home" and the
+  lane's both end at `label porch`. The orchard is
+  `sharedHolding` span `shared-orchard` of `menu-night_walk-311`, holding
+  `menu-orchard-327`, and the porch its `shared` span `shared-porch`;
+  the lane's menu, whose two routes both go on into those spans, is a
+  pure choice.
 
   Linear and reported (`menu unsupported (...): branch skipped, its
   choices' lines kept in a row`, `skipped` in `branchDetection`): a
@@ -958,7 +966,11 @@ What the decision is depends on where the variable is set:
   route id, and each other way by a path through the nested decisions
   (`["House-2", "menu-start-11", "Kitchen-1"]`; docs/content-format.md,
   "Branches"); its label names the last choice of each way, `If you
-  chose: Garden or Kitchen`. A choice block may hold one such menu, and
+  chose: Garden or Kitchen`. fixtures/renpy_demo has one: its
+  `if-pick_walk-300` follows `menu-pick_walk-285` through the menu in
+  that menu's "Inside" choice, its last two routes' `when` each a path
+  (`["Inside-2", "menu-pick_walk-291", "The-kitchen-table-1"]`). A
+  choice block may hold one such menu, and
   a choice that sets the variable holds none (else the chain is a words
   decision); a menu reached by a `jump` from a choice is not written in
   its block. Two menus neither of which is written in the other's
@@ -1259,6 +1271,13 @@ value a button returns; the screen's other displayables (`add
 "bg.png"`, `text`, boxes) are not read, and nothing it draws ships but
 the buttons' pictures. Two buttons returning one value are one.
 
+fixtures/renpy_demo's `screen afternoon_walk` is one: two `button:`s
+with a picture and a text each and a text button, called from `label
+pick_walk`, give the decision `screen-pick_walk-274`, whose lake and
+woods routes carry their buttons' pictures (the lake's replaced for
+German by `game/tl/de/walk_lake.png`) and fill `[walk]` from
+`_return`, and whose "Stay in" route returns to the choice.
+
 The decision:
 
 - **prompt**: the say line just before the `call screen` in its block
@@ -1363,6 +1382,12 @@ the choices' order; with it off, the reader picks the next storyline
 on the choice offered again, so the reader sets the order where
 Ren'Py's first pick did. A menu nested in a storyline stays a decision
 inside its route.
+
+fixtures/renpy_demo's `label day_begins` menu is one: its kitchen and
+garden storylines each end in a chain jumping to the other or, once
+both are read, to `label midday`, and convert to the pure choice
+`menu-day_begins-241` (the summary's `2 menus skipped` are those two
+chains).
 
 The converter proves the shape before the walk, on its program:
 
@@ -2150,7 +2175,8 @@ docs/plan.md Phase 60 item 9n5 read solid colours in the last places:
 docs/plan.md Phase 61 item 14. Ren'Py's `renpy.movie_cutscene(filename,
 delay=None, loops=0, stop_music=True)` plays a movie full screen, then
 shows the scene again as it was. A call with a literal file name plays
-that movie as a `video` item where the call stands:
+that movie as a `video` item where the call stands (fixtures/renpy_demo
+plays its old film again so, `clip-048` in `label day_begins`):
 
 - **The forms read.** `$ renpy.movie_cutscene("intro.webm")`, a call on
   a line of its own in a `python:` block of the story, a call whose
@@ -2248,6 +2274,13 @@ lines said over it are kept:
   before the first frame, between two pauses of one frame (it runs
   partway through it), after the last frame's pause, its frame left out,
   or the frame list shown as a still.
+
+fixtures/renpy_demo's `image lantern` has both: it dissolves into its
+second and third frames (`Dissolve(0.2)`, `Dissolve(0.3)`) and plays
+the knock as its second frame shows (`function creak`), so the
+`lantern` animations carry `frameDissolveSeconds` `[0, 0.2, 0.3]` and
+the knock in `frameSounds` (a track of its own, `door-2`, beside the
+`door` one-shot that `play sound` ships for the same file).
 
 Its frames ship as images through the usual image rule, so a picture
 several animations or images use ships once; the item's ledger entry
@@ -2719,15 +2752,21 @@ The build ledger records:
 The summary counts both:
 
 ```text
-audio: 5 items carry sound; 6 tracks shipped (3 copy, 1 extract, 2 transcode), 0 dropped
-video soundtracks: 1 audible, 0 silent, 1 absent
+audio: 6 items carry sound; 8 tracks shipped (5 copy, 1 extract, 2 transcode), 0 dropped
+video soundtracks: 1 audible, 0 silent, 2 absent
 ```
 
 `too short` and `failed` join the second line when there are any.
 fixtures/renpy_demo has music, an ambience loop on a registered channel,
 a one-shot, a voice line, a music change and a stop in a choice block,
-a movie with an audible MP3 soundtrack and one with no audio stream.
-The ambience, the one-shot and the voice line ship byte-identical. The
+a movie with an audible MP3 soundtrack and one with no audio stream
+(played twice, the second time by `renpy.movie_cutscene`), a bell
+queued after a knock on the sound channel (`queue sound`, an `after:
+"sound"` one-shot whose file nothing else plays) and an ATL frame list
+whose second frame plays the knock through a `function` (`frameSounds`;
+a frame sound is a track of its own, `door-2`, even on a file a cue
+already plays). The ambience, the one-shots and the voice line ship
+byte-identical. The
 music loops and the soundtrack is a video's sound, so both MP3s are
 re-encoded to AAC; those bytes, and the length ffmpeg decodes from
 them, depend on the ffmpeg version, so the golden manifest test
@@ -3830,7 +3869,11 @@ What is read, per language:
   (docs/content-format.md, "Per-language pictures"); its build ledger
   `media` entry is keyed by that path, with the replacement as its
   source, so `kinetic media rebuild` makes it again. A replacement with
-  the base picture's bytes ships nothing.
+  the base picture's bytes ships nothing. fixtures/renpy_demo's German
+  folder replaces two: `tl/de/data/bg-room.png` for the room the script
+  names `data/bg-room.png`, and `tl/de/walk_lake.png` for the lake
+  button's picture, which the screen names `walk_lake.png` and which
+  plays `images/walk_lake.png`.
   The replacement is the one Ren'Py's loader opens (docs/plan.md Phase
   61 item 6b), found by the name the script or `image` definition wrote
   (an ATL frame's included): for each of `config.search_prefixes`
