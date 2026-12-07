@@ -4052,8 +4052,8 @@ The orchestrator's choices, within those decisions:
 11. Phase-closer: full suites; VERSION 1.11.0, the CHANGELOG dated, tag,
     `main` fast-forwarded.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 9b -> 8b ->
-9c -> 9d -> 9e -> 10 -> 11, serial. Items 8 and 9 need only item 1 and may run before 3 if the
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11,
+serial. Items 8 and 9 need only item 1 and may run before 3 if the
 player items stall.
 
 ## Phase 57: An installable toolchain, and checks for agent conversions (2026-11-17, user)
