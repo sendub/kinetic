@@ -29,7 +29,10 @@
 // - sync: across ten wraps after the first, every click once within 80 ms
 //   of its hit and every frame in step; after a seek of the video, the
 //   sound moves to it and the same holds; a video whose clock runs fast is
-//   sought back onto its sound, which never moves;
+//   sought back onto its sound, which never moves (on WebKit with the key
+//   rule, on a copy whose video loops 6-8 s: docs/plan.md Phase 62 item 5,
+//   the same checks on a 2 s loop, each wrap still on a wall hit, the seek
+//   in the first pass);
 // - the text chain: the clip plays on under its lines, and so does its
 //   sound, never restarted, every click and frame as for the wraps;
 // - the duck: the music falls to 0.3 of its level while the sound plays,
@@ -44,7 +47,7 @@
 // On WebKit `sync` and `menus` run again with the key rule
 // (`requireGestureForAudio`), the context resumed by a key, as in Safari.
 
-import { readFileSync } from "node:fs";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   audioDemoDir,
@@ -59,6 +62,7 @@ import {
   pressTab,
   pressZ,
   repoRoot,
+  scenarioRoot,
   setPageVisible,
   sleep,
   wheelUntil,
@@ -336,15 +340,18 @@ function videoRuns(f) {
   return runs;
 }
 
-/** The clock track's loop (the video item's range) for wrapping times. */
-function loopOf() {
-  const { endSeconds, loopStartSeconds } = demoItem("video-sync");
+/**
+ * The clock track's loop (the video item's range) for wrapping times: the
+ * demo's, or that of `item`, a copy's video.
+ */
+function loopOf(item = demoItem("video-sync")) {
+  const { endSeconds, loopStartSeconds } = item;
   return { end: endSeconds, start: loopStartSeconds };
 }
 
-/** `off` (s), the short way round the loop. */
-function across(off) {
-  const { end, start } = loopOf();
+/** `off` (s), the short way round `loop`. */
+function across(off, loop = loopOf()) {
+  const { end, start } = loop;
   const span = end - start;
   if (off > span / 2) return off - span;
   if (off < -span / 2) return off + span;
@@ -386,6 +393,7 @@ function clickReport({
   marks = [],
   landMs = 0,
   from = 0,
+  loop = loopOf(),
 }) {
   const { f, stamps } = log;
   const trackEnd = audioDemo().audio.tracks.clock.durationSeconds;
@@ -527,7 +535,7 @@ function clickReport({
   );
   const frameOff = (s) => {
     const c = contextAt(stamps, s.d);
-    return Math.round(across(s.m - (s.t + (c - s.cur))) * 1000);
+    return Math.round(across(s.m - (s.t + (c - s.cur)), loop) * 1000);
   };
   const offsets = judged.map(frameOff);
   const bad = judged
@@ -693,15 +701,15 @@ function wrapsOf(reads) {
 
 /**
  * The sound's own timeline across `reads`: its time less the context's,
- * the short way round the loop, moves only if the sound was restarted or
+ * the short way round `loop`, moves only if the sound was restarted or
  * sought; the most it moved between readings where it played (ms).
  */
-function soundJumps(reads) {
+function soundJumps(reads, loop = loopOf()) {
   const playing = reads.filter((s) => soundPlays(s) && s.cur !== null);
   let most = 0;
   for (let i = 1; i < playing.length; i += 1) {
     const [p, s] = [playing[i - 1], playing[i]];
-    const moved = across(s.a - p.a - (s.cur - p.cur));
+    const moved = across(s.a - p.a - (s.cur - p.cur), loop);
     most = Math.max(most, Math.abs(moved) * 1000);
   }
   return Math.round(most);
@@ -910,89 +918,142 @@ async function skipInFull({ check, open, folders }) {
   await pressTab(cdp);
 }
 
+/**
+ * A copy of the audio demo whose video loops 6-8 s, not 4-8 s: a 2 s loop
+ * whose wraps land on a wall hit as the demo's do, so ten wraps take 20 s,
+ * not 40 (docs/plan.md Phase 62 item 5). Resolves `{ dir, item }`, `item`
+ * the copy's video.
+ */
+function shortLoopFolder() {
+  const dir = join(scenarioRoot, "vs-short-loop");
+  rmSync(dir, { recursive: true, force: true });
+  cpSync(audioDemoDir, dir, { recursive: true });
+  const file = join(dir, "manifest.json");
+  const manifest = JSON.parse(readFileSync(file, "utf8"));
+  const item = manifest.items.find((it) => it.id === "video-sync");
+  item.loopStartSeconds = 6;
+  const json = JSON.stringify(manifest, null, 2);
+  writeFileSync(file, json);
+  writeFileSync(
+    join(dir, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  return { dir, item };
+}
+
+// With `short` (the default) on shortLoopFolder's copy, else on the demo.
 const sync = (options = {}) =>
   named("sync", options, async ({ check, open, folders }) => {
     if (!built(check, folders)) return;
+    const { short = true, ...openOptions } = options;
+    const copy = short ? shortLoopFolder() : null;
+    const item = copy?.item ?? demoItem("video-sync");
+    const loop = loopOf(item);
+    const loopMs = (loop.end - loop.start) * 1000;
     const session = await ontoVideo(
       check,
       open,
       `vs-sync${options.requireGestureForAudio ? "-key" : ""}`,
-      options,
+      copy === null ? openOptions : { ...openOptions, folder: copy.dir },
     );
     if (session === null) return;
     const { page } = session;
-    // From after the first wrap (the video reaches 8 s and wraps to 4 s,
-    // then every 4 s): ten wraps, every click and every frame judged.
-    await waitFor(page, (s) => s.v !== null && s.v > 7.5, 7000);
-    await waitFor(page, (s) => s.v !== null && s.v > 4 && s.v < 4.6, 2000);
-    const run = await record(page, 10 * 4000 + 1500);
-    const report = clickReport(run);
-    const wraps = wrapsOf(run.log.reads);
-    // The sound's own timeline unbroken: never restarted or sought, so no
-    // click is out of place even where the video showed no frame.
-    const timeline = soundJumps(run.log.reads);
-    check(
-      `across ten wraps every click of the sound plays once, within 80 ms of its wall hit, and every frame is within 80 ms of the sound${keyRule(options)}`,
-      wraps >= 10 && timeline <= 5 && clicksInStep(report),
-      {
-        wraps,
-        tapped: run.tapped.ok,
-        soundJumpMs: timeline,
-        ...report,
-      },
-    );
-
-    // A seek of the video, early in a pass: its sound goes to the video's
-    // new place, and every click and frame after it is in step.
-    await waitFor(page, (s) => s.v !== null && s.v > 4.1 && s.v < 4.4, 6000);
-    const seek = await record(page, 5000, async () => {
-      await sleep(300);
-      return page.evaluate(() => {
-        const v = document.getElementById("visual-video");
-        v.currentTime += 1;
-        return { at: performance.now(), to: v.currentTime };
+    const wrapsCheck = async () => {
+      // From after the first wrap (the video reaches its end, 8 s, and wraps
+      // to its loop start, then every loop): ten wraps, every click and
+      // every frame judged.
+      await waitFor(page, (s) => s.v !== null && s.v > loop.end - 0.5, 7000);
+      await waitFor(
+        page,
+        (s) => s.v !== null && s.v > loop.start && s.v < loop.start + 0.6,
+        2000,
+      );
+      const run = await record(page, 10 * loopMs + 1500);
+      const report = clickReport({ ...run, loop });
+      const wraps = wrapsOf(run.log.reads);
+      // The sound's own timeline unbroken: never restarted or sought, so no
+      // click is out of place even where the video showed no frame.
+      const timeline = soundJumps(run.log.reads, loop);
+      check(
+        `across ten wraps every click of the sound plays once, within 80 ms of its wall hit, and every frame is within 80 ms of the sound${keyRule(options)}`,
+        wraps >= 10 && timeline <= 5 && clicksInStep(report),
+        {
+          wraps,
+          tapped: run.tapped.ok,
+          soundJumpMs: timeline,
+          ...report,
+        },
+      );
+    };
+    const seekCheck = async () => {
+      // A seek of the video, early in a pass (4 s before its end, as the
+      // check's second after the landing needs): its sound goes to the
+      // video's new place, and every click and frame after it is in step.
+      await waitFor(
+        page,
+        (s) => s.v !== null && s.v > loop.end - 3.9 && s.v < loop.end - 3.6,
+        6000,
+      );
+      const seek = await record(page, 5000, async () => {
+        await sleep(300);
+        return page.evaluate(() => {
+          const v = document.getElementById("visual-video");
+          v.currentTime += 1;
+          return { at: performance.now(), to: v.currentTime };
+        });
       });
-    });
-    const seekAt = seek.out.at;
-    const seekReport = clickReport({ ...seek, from: seekAt });
-    // The sound moved with it: once the seek has landed (it took 913 ms at
-    // load 48), the video stays where it was sent, and the sound is within
-    // 80 ms of it. A sound left where it was would have the video sought
-    // back onto it, a second short of where it was sent.
-    const sent = (s) => s.v >= seek.out.to - 0.05;
-    const landed = seek.log.reads.find(
-      (s) => s.at > seekAt && soundPlays(s) && videoPlays(s) && sent(s),
-    );
-    const moved =
-      landed === undefined
-        ? []
-        : seek.log.reads.filter(
-            (s) =>
-              s.at > landed.at + 200 &&
-              s.at < landed.at + 1200 &&
-              soundPlays(s) &&
-              videoPlays(s),
-          );
-    const movedOk =
-      moved.length > 0 &&
-      moved.every((s) => sent(s) && Math.abs(across(s.a - s.v)) < SYNC_S);
-    check(
-      `after a seek of the video its sound moves to the video's new place, every click once within 80 ms of its hit and every frame in step${keyRule(options)}`,
-      movedOk && clicksInStep(seekReport),
-      {
-        seekAt: Math.round(seekAt),
-        sentTo: seek.out.to,
-        landedAfterMs:
-          landed === undefined ? null : Math.round(landed.at - seekAt),
-        soundJumpMs: soundJumps(seek.log.reads),
-        moved: moved[0],
-        ...seekReport,
-      },
-    );
+      const seekAt = seek.out.at;
+      const seekReport = clickReport({ ...seek, from: seekAt, loop });
+      // The sound moved with it: once the seek has landed (it took 913 ms at
+      // load 48), the video stays where it was sent, and the sound is within
+      // 80 ms of it. A sound left where it was would have the video sought
+      // back onto it, a second short of where it was sent.
+      const sent = (s) => s.v >= seek.out.to - 0.05;
+      const landed = seek.log.reads.find(
+        (s) => s.at > seekAt && soundPlays(s) && videoPlays(s) && sent(s),
+      );
+      const moved =
+        landed === undefined
+          ? []
+          : seek.log.reads.filter(
+              (s) =>
+                s.at > landed.at + 200 &&
+                s.at < landed.at + 1200 &&
+                soundPlays(s) &&
+                videoPlays(s),
+            );
+      const movedOk =
+        moved.length > 0 &&
+        moved.every(
+          (s) => sent(s) && Math.abs(across(s.a - s.v, loop)) < SYNC_S,
+        );
+      check(
+        `after a seek of the video its sound moves to the video's new place, every click once within 80 ms of its hit and every frame in step${keyRule(options)}`,
+        movedOk && clicksInStep(seekReport),
+        {
+          seekAt: Math.round(seekAt),
+          sentTo: seek.out.to,
+          landedAfterMs:
+            landed === undefined ? null : Math.round(landed.at - seekAt),
+          soundJumpMs: soundJumps(seek.log.reads, loop),
+          moved: moved[0],
+          ...seekReport,
+        },
+      );
+    };
+    // The copy's 2 s loop leaves the seek no room: there it runs in the
+    // first pass (2-8 s), before the wraps.
+    if (copy !== null) await seekCheck();
+    await wrapsCheck();
+    if (copy === null) await seekCheck();
 
     // A video whose clock runs 30% fast for 0.8 s: the player seeks it
     // back onto its sound, which never moves; in step once it runs true.
-    await waitFor(page, (s) => s.v !== null && s.v > 4.2 && s.v < 4.5, 6000);
+    await waitFor(
+      page,
+      (s) => s.v !== null && s.v > loop.start + 0.2 && s.v < loop.start + 0.5,
+      6000,
+    );
     const drift = await record(page, 3800, async () => {
       await page.evaluate(() => {
         window.__vsSeeks = 0;
@@ -1012,8 +1073,9 @@ const sync = (options = {}) =>
     const driftReport = clickReport({
       ...drift,
       from: drift.out.trueAt + 400,
+      loop,
     });
-    const jumps = soundJumps(drift.log.reads);
+    const jumps = soundJumps(drift.log.reads, loop);
     check(
       `a video that strays more than 80 ms from its sound is sought back onto it; the sound never moves${keyRule(options)}`,
       drift.out.seeks > 0 &&
@@ -1350,7 +1412,8 @@ const unlockJoins = (options = {}) =>
 export const parts = [
   posters,
   skipInFull,
-  sync(),
+  // canary: real demo media, full length, Phase 62 item 5
+  sync({ short: false }),
   chain,
   duck,
   menus(),

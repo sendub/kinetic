@@ -17,7 +17,11 @@
 //   tracks' decoded samples looped, sample for sample, through three
 //   wraps of rain and hum, of the calm tune and of `steps` from its loop
 //   point, and `amb-shrink` fades the rain while the hum plays on in the
-//   same phase (on WebKit both with and without the key rule);
+//   same phase (on WebKit both with and without the key rule). Every loop
+//   part but one plays the demo's short copies of its tracks (docs/plan.md
+//   Phase 62 item 5: the same formats and shapes, 1.5-3 s long, waited
+//   out in real time); `partwayLoop` without the key rule is the canary on
+//   the demo's own tracks at full length;
 // - one-shots fire only on read arrivals: delayed, cut by a channel,
 //   overlapping without one, dropped when the reader moves on first, faded
 //   out by a walk, and never fired by a walk, a jump or skip;
@@ -42,7 +46,8 @@
 //   play on and the voice pauses until it closes;
 // - auto-forward waits for the long voice line while it is audible, and
 //   only for the line's text once Voice is at 0 (an imported progress file
-//   carries the setting);
+//   carries the setting), on the voice's 4 s short copy under a shortened
+//   line;
 // - fixtures/demo, a game without audio, makes no <audio> element and no
 //   hook, and openGame's current() reports `audio` (null there);
 // - the Volumes sheet per language (docs/plan.md Phase 56 item 6b), on a
@@ -52,6 +57,7 @@
 
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   rmSync,
@@ -334,6 +340,40 @@ function built(check, folders) {
   return false;
 }
 
+/**
+ * A copy of the audio demo, `sound-<name>`, whose tracks `ids` are their
+ * short copies (fixtures/build_audio_demo.py SHORT_TRACKS, docs/plan.md
+ * Phase 62 item 5: each its track's format and shape, 1.5-4 s long), so a
+ * check that waits sound out in real time waits less; `edit(manifest)`
+ * changes it further. Resolves `{ dir, manifest }`, or null with a FAIL
+ * when the build has no short copies.
+ */
+function shortFolder(check, name, ids, edit = () => {}) {
+  const listed = join(audioDemoDir, "short-tracks.json");
+  if (!existsSync(listed)) {
+    check(
+      "fixtures/audio-demo has its short tracks",
+      false,
+      "fixtures/audio-demo has no short-tracks.json: rebuild it with .venv/bin/python fixtures/build_audio_demo.py",
+    );
+    return null;
+  }
+  const short = JSON.parse(readFileSync(listed, "utf8"));
+  const dir = join(scenarioRoot, `sound-${name}`);
+  rmSync(dir, { recursive: true, force: true });
+  cpSync(audioDemoDir, dir, { recursive: true });
+  const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+  for (const id of ids) manifest.audio.tracks[id] = short[id];
+  edit(manifest);
+  const json = JSON.stringify(manifest, null, 2);
+  writeFileSync(join(dir, "manifest.json"), json);
+  writeFileSync(
+    join(dir, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  return { dir, manifest };
+}
+
 // ---------------------------------------------------------------------------
 
 async function landings({ check, open, folders }) {
@@ -523,10 +563,10 @@ async function trackRules({ check, open, folders }) {
   );
 }
 
-// The audio demo's track `id`: its manifest entry and its file's bytes, the
-// base64 its script (`<file>.js`) holds.
-function trackSource(id, read) {
-  const track = tracks()[id];
+// Track `id` of `manifest` (the audio demo's or a copy's): its entry and its
+// file's bytes, the base64 its script (`<file>.js`) holds.
+function trackSource(manifest, id, read) {
+  const track = manifest.audio.tracks[id];
   const script = readFileSync(
     join(repoRoot, "fixtures", "audio-demo", `${track.file}.js`),
     "utf8",
@@ -607,25 +647,56 @@ const loopPart = (name, options, part) =>
     value: options.requireGestureForAudio ? `${name}KeyRule` : name,
   });
 
-// Rain (6 s, FLAC, at the track's 0.5) and hum (4 s, WAV) loop from 0
-// through three of the rain's lengths over `amb-start` and `amb-carry`;
-// `amb-shrink` drops the rain and keeps the hum (docs/plan.md Phase 47,
-// item 14).
+/**
+ * A loop part's media: with `short` (the default), a copy of the demo with
+ * the short copies of tracks `ids`; else the demo itself, the canary.
+ * Resolves `{ manifest, open }` (`open` the options for tapFrom), or null
+ * with a FAIL.
+ */
+function loopMedia(check, name, options, ids) {
+  const { short = true, ...openOptions } = options;
+  if (!short) return { manifest: audioDemo(), open: openOptions };
+  const copy = shortFolder(check, `loops-${name}`, ids);
+  if (copy === null) return null;
+  return {
+    manifest: copy.manifest,
+    open: { ...openOptions, folder: copy.dir },
+  };
+}
+
+/** Track `id`'s length in `manifest`, in ms. */
+const lengthMs = (manifest, id) =>
+  manifest.audio.tracks[id].durationSeconds * 1000;
+
+// Rain (FLAC, at the track's 0.5) and hum (WAV) loop from 0 through three
+// of the rain's lengths over `amb-start` and `amb-carry`; `amb-shrink`
+// drops the rain and keeps the hum (docs/plan.md Phase 47, item 14). The
+// demo's rain is 6 s and hum 4 s, their short copies 2 s and 1.5 s: the
+// window is three of the rain's lengths and 2 s more, the carry midway.
 const ambienceLoops = (options = {}) =>
   loopPart("ambienceLoops", options, async ({ check, open, folders }) => {
     if (!built(check, folders)) return;
+    const key = options.requireGestureForAudio ? "-key" : "";
+    const media = loopMedia(check, `ambience${key}`, options, ["rain", "hum"]);
+    if (media === null) return;
+    const { manifest } = media;
     const { page, cdp, tap, arrived, read } = await tapFrom(
       open,
-      `loops-ambience${options.requireGestureForAudio ? "-key" : ""}`,
+      `loops-ambience${key}`,
       "amb-title",
       "amb-start",
-      options,
+      media.open,
     );
-    await sleep(10000);
+    const rainMs = lengthMs(manifest, "rain");
+    const spanMs = 3 * rainMs + 2000;
+    await sleep(spanMs / 2);
     await spaceToItem(page, cdp, "amb-carry");
-    await sleep(11000);
+    await sleep(spanMs / 2 + 1000);
     const carried = (await readClock(page)).at;
-    const sources = [trackSource("rain", read), trackSource("hum", read)];
+    const sources = [
+      trackSource(manifest, "rain", read),
+      trackSource(manifest, "hum", read),
+    ];
     const first = await checkLoops(page, {
       sources,
       from: arrived + STEADY_S,
@@ -633,13 +704,19 @@ const ambienceLoops = (options = {}) =>
     });
     check(
       `rain and hum loop on through three of the rain's lengths over amb-start and amb-carry, the mix matching both tracks looped sample for sample at every wrap${keyRule(options)}`,
-      tap.ok && loopsHeld(first, { rain: 3, hum: 4 }) && first.seconds >= 18,
+      tap.ok &&
+        loopsHeld(first, { rain: 3, hum: 4 }) &&
+        first.seconds >= (3 * rainMs) / 1000,
       { tap, ...loopEvidence(first) },
     );
 
     await spaceToItem(page, cdp, "amb-shrink");
     const shrunk = (await readClock(page)).at;
-    await sleep(5000);
+    // The hum alone for its length and a second more (3.5 s at most),
+    // after the rain's fade has settled.
+    await sleep(
+      STEADY_S * 1000 + Math.min(3500, lengthMs(manifest, "hum") + 1000),
+    );
     const end = (await readClock(page)).at;
     await stopTap(page);
     // Both before the arrival, with the rain's level through its fade.
@@ -658,7 +735,7 @@ const ambienceLoops = (options = {}) =>
     const humBegan = (r) => r.sources?.find((x) => x.name === "hum")?.began;
     const rainAt = (k) => before.gains?.[k]?.gains.rain ?? Number.NaN;
     const rain = { before: rainAt(0), mid: rainAt(1), late: rainAt(2) };
-    const rainVolume = tracks().rain.volume ?? 1;
+    const rainVolume = manifest.audio.tracks.rain.volume ?? 1;
     check(
       `amb-shrink fades the rain out over its second while the hum loops on unbroken, in the phase it had since amb-start${keyRule(options)}`,
       loopsHeld(before, { hum: 0 }) &&
@@ -678,61 +755,82 @@ const ambienceLoops = (options = {}) =>
     );
   });
 
-// The calm tune (8 s, AAC) loops from 0 through three of its lengths over
-// `music-start` and `music-carry`.
+// The calm tune (AAC: the demo's 8 s, its short copy 2.56 s) loops from 0
+// through three of its lengths over `music-start` and `music-carry`: the
+// window is three of its lengths and 2 s more, the carry midway.
 const musicLoop = (options = {}) =>
   loopPart("musicLoop", options, async ({ check, open, folders }) => {
     if (!built(check, folders)) return;
+    const key = options.requireGestureForAudio ? "-key" : "";
+    const media = loopMedia(check, `music${key}`, options, ["calm"]);
+    if (media === null) return;
+    const { manifest } = media;
     const { page, cdp, tap, arrived, read } = await tapFrom(
       open,
-      `loops-music${options.requireGestureForAudio ? "-key" : ""}`,
+      `loops-music${key}`,
       "music-title",
       "music-start",
-      options,
+      media.open,
     );
-    await sleep(12500);
+    const calmMs = lengthMs(manifest, "calm");
+    const spanMs = 3 * calmMs + 3000;
+    await sleep(spanMs / 2 - 1000);
     await spaceToItem(page, cdp, "music-carry");
-    await sleep(14500);
+    await sleep(spanMs / 2 + 1000);
     const end = (await readClock(page)).at;
     await stopTap(page);
     const result = await checkLoops(page, {
-      sources: [trackSource("calm", read)],
+      sources: [trackSource(manifest, "calm", read)],
       from: arrived + STEADY_S,
       to: end,
     });
     check(
       `the calm tune loops on through three of its lengths over music-start and music-carry, the mix matching it looped sample for sample at every wrap${keyRule(options)}`,
-      tap.ok && loopsHeld(result, { calm: 3 }) && result.seconds >= 24,
+      tap.ok &&
+        loopsHeld(result, { calm: 3 }) &&
+        result.seconds >= (3 * calmMs) / 1000,
       { tap, ...loopEvidence(result) },
     );
   });
 
-// `steps` (Vorbis in WebM) starts at 6 s and loops back to 3 s at its end
-// (12.001333 s, on its last whole sample): three wraps.
+// `steps` (Vorbis in WebM) starts partway and loops back to an earlier
+// point at its end, on its last whole sample: the demo's from 6 s, back to
+// 3 s at 12.001333 s, its short copy from 1.2 s, back to 0.6 s at
+// 2.401333 s. Its first pass, two loops and 3.5 s more: three wraps.
 const partwayLoop = (options = {}) =>
   loopPart("partwayLoop", options, async ({ check, open, folders }) => {
     if (!built(check, folders)) return;
+    const key = options.requireGestureForAudio ? "-key" : "";
+    const media = loopMedia(check, `partway${key}`, options, ["steps"]);
+    if (media === null) return;
+    const { manifest } = media;
     const { page, tap, arrived, read } = await tapFrom(
       open,
-      `loops-partway${options.requireGestureForAudio ? "-key" : ""}`,
+      `loops-partway${key}`,
       "music-once",
       "music-partway",
-      options,
+      media.open,
     );
-    await sleep(27500);
-    const end = (await readClock(page)).at;
+    const steps = manifest.audio.tracks.steps;
+    const { durationSeconds: end, startSeconds: start } = steps;
+    const loop = end - steps.loopStartSeconds;
+    await sleep(Math.round((end - start + 2 * loop + 3.5) * 1000));
+    const endAt = (await readClock(page)).at;
     await stopTap(page);
     const result = await checkLoops(page, {
-      sources: [trackSource("steps", read)],
+      sources: [trackSource(manifest, "steps", read)],
       from: arrived + STEADY_S,
-      to: end,
+      to: endAt,
     });
     check(
-      `steps loops from its end back to 3 s three times, the mix matching it looped sample for sample at every wrap${keyRule(options)}`,
+      `steps loops from its end back to ${steps.loopStartSeconds} s three times, the mix matching it looped sample for sample at every wrap${keyRule(options)}`,
       tap.ok &&
         loopsHeld(result, { steps: 3 }) &&
         read.sounds.some(
-          (x) => x.track === "steps" && x.currentTime >= 6 && x.currentTime < 7,
+          (x) =>
+            x.track === "steps" &&
+            x.currentTime >= start &&
+            x.currentTime < start + 1,
         ),
       { tap, ...loopEvidence(result) },
     );
@@ -1428,14 +1526,25 @@ function progressFile(settings) {
   return file;
 }
 
+// voice-long's line on the voice's short copy (4 s): held the minimum
+// 1.5 s, so the voice outlasts it as the demo's 8.4 s voice outlasts its
+// 6 s line, with as much room for the checks' bounds.
+const SHORT_LONG_LINE = "Mei chirps on.";
+
 async function voiceHold({ check, open, folders }) {
   if (!built(check, folders)) return;
-  const { items } = audioDemo();
-  const { page, cdp } = await openDemo(open, "voice-hold");
-  const longMs = tracks()["mei-long"].durationSeconds * 1000;
+  const copy = shortFolder(check, "voice-hold", ["mei-long"], (m) => {
+    m.items.find((it) => it.id === "voice-long").text = SHORT_LONG_LINE;
+  });
+  if (copy === null) return;
+  const { items } = copy.manifest;
+  const { page, cdp } = await openDemo(open, "voice-hold", {
+    folder: copy.dir,
+  });
+  const longMs = lengthMs(copy.manifest, "mei-long");
   const textMs = Math.max(
     1500,
-    [...items[indexOf("voice-long")].text].length * 60,
+    [...items.find((it) => it.id === "voice-long").text].length * 60,
   );
   /** Auto-forward from voice-theo: how long voice-long held. */
   const holdOfLongLine = async () => {
@@ -2096,7 +2205,8 @@ export const parts = [
   trackRules,
   ambienceLoops(),
   musicLoop(),
-  partwayLoop(),
+  // canary: real demo media, full length, Phase 62 item 5
+  partwayLoop({ short: false }),
   // With the key rule the WebKit driver keeps the context suspended until a
   // key, as Safari does (Chrome always does), and the loops must hold from
   // a context resumed in that key.

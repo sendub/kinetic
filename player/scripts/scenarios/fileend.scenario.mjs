@@ -6,15 +6,19 @@
 // (plus one frame interval), a `timeupdate` at the duration and the native
 // `ended`, each end handled once.
 //
-// Synthetic clips made by PATH ffmpeg (6 s, 25 fps, no sound, the last
-// frame at 5.96, one frame before the duration): VP9 in `.mkv`, VP9 in
-// `.webm` and H.264 in `.mp4`. Each part copies the demo folder under the
-// scenario root, adds its clip and its case after the demo's items, opens
-// it on a fresh browser and reads the stage video's time every 30 ms in the
-// page. A wrap is the time going back more than 0.5 s; a good one leaves
-// from the file's end (5.8 s or later) and lands on the case's loop start.
+// Synthetic clips made by PATH ffmpeg (25 fps, no sound, the last frame
+// one frame before the duration): VP9 in `.mkv`, VP9 in `.webm` and H.264
+// in `.mp4`. The `.mkv` clip is 6 s, the canary at full length; the
+// others are 3 s, their cases' times scaled to fit (docs/plan.md Phase 62
+// item 5: the same checks, waited out in half the time). Each part copies
+// the demo folder under the scenario root, adds its clip and its case
+// after the demo's items, opens it on a fresh browser and reads the stage
+// video's time every 30 ms in the page. A wrap is the time going back more
+// than 0.5 s; a good one leaves from the file's end (0.2 s before the
+// duration or later) and lands on the case's loop start.
 //
-// Cases, per container:
+// Cases, per container, with the 6 s clip's times (SHAPES has the 3 s
+// clip's):
 // - chain: a range from 1.5 s to the file's end, looping from 4 s, under a
 //   line: 3 wraps to 4 s;
 // - counted: the same range played standalone with `loopCount` 3, auto on
@@ -82,16 +86,53 @@ import {
 export const title =
   "a pass ending at its file's end loops back at every end (.mkv, .webm, .mp4)";
 
-const DURATION = 6;
-const START = 1.5;
-const LOOP = 4;
-// A wrap leaves from the file's end: the last frame is at 5.96.
-const FROM_END = 5.8;
+// Each clip's times, by its length. A wrap leaves from the file's end
+// (`fromEnd`, 0.2 s before the duration: the last frame is 0.04 s before
+// it), and a good one landing up to 0.6 s late still drops by more than
+// 0.5 s (`loop` under `fromEnd` less 1.1 s). `own` is where the `segment`
+// case's own pass ends; `back` the `back` case's own start (its range runs
+// on to the file's end) and its two segments, the last looping from
+// `backLoop` to the own start, as far as at 6 s. `held` is the time a pass
+// held at the end has passed.
+const SHAPES = {
+  6: {
+    start: 1.5,
+    loop: 4,
+    fromEnd: 5.8,
+    held: 5.9,
+    own: 1.5,
+    segment: 3,
+    back: 4.5,
+    backFirst: [1, 2.5],
+    backStart: 3,
+    backLoop: 3.5,
+  },
+  3: {
+    start: 0.75,
+    loop: 1.5,
+    fromEnd: 2.8,
+    held: 2.9,
+    own: 0.5,
+    segment: 1,
+    back: 2,
+    backFirst: [0.1, 0.6],
+    backStart: 0.8,
+    backLoop: 1,
+  },
+};
 
+// canary: real demo media, full length, Phase 62 item 5 (the `.mkv` clip
+// keeps the 6 s it had; these clips are synthetic, not the demo's)
 const CONTAINERS = {
-  mkv: ["-c:v", "libvpx-vp9", "-b:v", "200k", "-deadline", "realtime"],
-  webm: ["-c:v", "libvpx-vp9", "-b:v", "200k", "-deadline", "realtime"],
-  mp4: ["-c:v", "libx264", "-movflags", "+faststart"],
+  mkv: {
+    seconds: 6,
+    codec: ["-c:v", "libvpx-vp9", "-b:v", "200k", "-deadline", "realtime"],
+  },
+  webm: {
+    seconds: 3,
+    codec: ["-c:v", "libvpx-vp9", "-b:v", "200k", "-deadline", "realtime"],
+  },
+  mp4: { seconds: 3, codec: ["-c:v", "libx264", "-movflags", "+faststart"] },
 };
 
 // The largest double below `x` (Math.nextDown).
@@ -102,61 +143,62 @@ function nextDown(x) {
   return f[0];
 }
 
-// A counted item's text: its hold, 180 characters at 60 ms each (the
-// default speed), outlasts its passes (4.5 + 2 + 2 s) by about 2 s.
-const LONG_TEXT =
-  "A counted clip: three passes, each loop from four seconds.".padEnd(
-    180,
+// A counted item's text: its hold, at 60 ms a character (the default
+// speed), outlasts its passes (on the 6 s clip 4.5 + 2 + 2 s, 180
+// characters) by about 2.3 s.
+const longText = (d, shape) =>
+  "A counted clip: three passes, each loop from its loop start.".padEnd(
+    Math.round((d - shape.start + 2 * (d - shape.loop) + 2.3) / 0.06),
     " It holds at its end until this line has been read.",
   );
 
-// The `back` case's last segment: where it starts and loops from.
-const BACK_START = 3;
-const BACK_LOOP = 3.5;
-
+// Each case's items, given `video` and `line` (makers of its items) and
+// its clip's length `d` and `shape`.
 const CASES = {
   chain: {
-    loopStart: LOOP,
     wraps: 3,
     budgetMs: 20000,
-    items: (video, line) => [
-      video({ startSeconds: START, loopStartSeconds: LOOP }, "A chain range."),
+    items: ({ video, line, shape }) => [
+      video(
+        { startSeconds: shape.start, loopStartSeconds: shape.loop },
+        "A chain range.",
+      ),
       line(),
     ],
   },
   counted: {
-    loopStart: LOOP,
     wraps: 2,
     budgetMs: 20000,
-    items: (video) => [
+    items: ({ video, d, shape }) => [
       video(
-        { startSeconds: START, loopStartSeconds: LOOP, loopCount: 3 },
-        LONG_TEXT,
+        {
+          startSeconds: shape.start,
+          loopStartSeconds: shape.loop,
+          loopCount: 3,
+        },
+        longText(d, shape),
       ),
     ],
   },
   startat: {
-    loopStart: LOOP,
     wraps: 2,
     budgetMs: 20000,
-    items: (video) => [
-      video(
-        { startSeconds: START, loopStartSeconds: LOOP, loopCount: 3 },
-        LONG_TEXT,
-      ),
-    ],
+    items: (on) => CASES.counted.items(on),
   },
   segment: {
-    loopStart: LOOP,
     wraps: 3,
     budgetMs: 16000,
-    items: (video) => [
+    items: ({ video, d, shape }) => [
       video(
         {
           startSeconds: 0,
-          endSeconds: 1.5,
+          endSeconds: shape.own,
           segments: [
-            { startSeconds: 3, loopStartSeconds: LOOP, endSeconds: DURATION },
+            {
+              startSeconds: shape.segment,
+              loopStartSeconds: shape.loop,
+              endSeconds: d,
+            },
           ],
         },
         "A clip with one view to its file's end.",
@@ -164,17 +206,20 @@ const CASES = {
     ],
   },
   back: {
-    items: (video) => [
+    items: ({ video, shape }) => [
       video(
         {
-          startSeconds: 4.5,
+          startSeconds: shape.back,
           loopCount: 1,
           segments: [
-            { startSeconds: 1, endSeconds: 2.5 },
             {
-              startSeconds: BACK_START,
-              loopStartSeconds: BACK_LOOP,
-              endSeconds: 4.5,
+              startSeconds: shape.backFirst[0],
+              endSeconds: shape.backFirst[1],
+            },
+            {
+              startSeconds: shape.backStart,
+              loopStartSeconds: shape.backLoop,
+              endSeconds: shape.back,
             },
           ],
         },
@@ -183,24 +228,23 @@ const CASES = {
     ],
   },
   menu: {
-    items: (video) => CASES.back.items(video),
+    items: (on) => CASES.back.items(on),
   },
   free: {
-    loopStart: 0,
+    loopsFromZero: true,
     wraps: 3,
     budgetMs: 30000,
-    items: (video, line) => [video({}, "A clip with no range."), line()],
+    items: ({ video, line }) => [video({}, "A clip with no range."), line()],
   },
   nextdown: {
-    loopStart: LOOP,
     wraps: 3,
     budgetMs: 20000,
-    items: (video, line) => [
+    items: ({ video, line, d, shape }) => [
       video(
         {
-          startSeconds: START,
-          loopStartSeconds: LOOP,
-          endSeconds: nextDown(DURATION),
+          startSeconds: shape.start,
+          loopStartSeconds: shape.loop,
+          endSeconds: nextDown(d),
         },
         "A range ending a float step below the duration.",
       ),
@@ -215,6 +259,7 @@ function buildFolder(ext, kind) {
   rmSync(dir, { recursive: true, force: true });
   cpSync(demoDir, dir, { recursive: true });
   const clip = `fe-clip.${ext}`;
+  const d = CONTAINERS[ext].seconds;
   const ff = (...args) =>
     execFileSync("ffmpeg", ["-loglevel", "error", "-y", ...args], {
       stdio: "pipe",
@@ -223,8 +268,8 @@ function buildFolder(ext, kind) {
     "-f",
     "lavfi",
     "-i",
-    `testsrc2=s=320x180:r=25:d=${DURATION}`,
-    ...CONTAINERS[ext],
+    `testsrc2=s=320x180:r=25:d=${d}`,
+    ...CONTAINERS[ext].codec,
     "-pix_fmt",
     "yuv420p",
     "-an",
@@ -236,7 +281,7 @@ function buildFolder(ext, kind) {
     type: "video",
     file: clip,
     poster: "fe-poster.jpg",
-    durationSeconds: DURATION,
+    durationSeconds: d,
     ...extra,
     text,
   });
@@ -244,7 +289,7 @@ function buildFolder(ext, kind) {
   const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
   manifest.items.push(
     { id: "fe-pre", type: "image", file: "after-start.jpg", text: "Before." },
-    ...CASES[kind].items(video, line),
+    ...CASES[kind].items({ video, line, d, shape: SHAPES[d] }),
     { id: "fe-after", type: "image", file: "after-start.jpg", text: "After." },
   );
   const json = JSON.stringify(manifest, null, 2);
@@ -281,9 +326,10 @@ const ON_ITEM = (id) =>
 
 /**
  * The wraps of the video in `reads` (on the case's item): `good` those
- * leaving from the file's end and landing on `loopStart`, `bad` any other.
+ * leaving from the file's end (`fromEnd` or later) and landing on
+ * `loopStart`, `bad` any other.
  */
-function wrapsOf(reads, loopStart) {
+function wrapsOf(reads, loopStart, fromEnd) {
   const on = reads.filter((r) => r.item === "fe-video" && r.v !== null);
   const good = [];
   const bad = [];
@@ -291,7 +337,7 @@ function wrapsOf(reads, loopStart) {
     const [from, to] = [on[i - 1].v, on[i].v];
     if (to >= from - 0.5) continue;
     const wrap = { at: Math.round(on[i].at), from, to };
-    if (from >= FROM_END && to >= loopStart - 0.05 && to <= loopStart + 0.6) {
+    if (from >= fromEnd && to >= loopStart - 0.05 && to <= loopStart + 0.6) {
       good.push(wrap);
     } else {
       bad.push(wrap);
@@ -316,17 +362,18 @@ const r3 = (x) => (x === null ? null : Math.round(x * 1000) / 1000);
 
 /**
  * From `fe-pre`, Space to the `back` / `menu` item and wait out its one
- * pass, held paused at the file's end. The frame callback can pause it a
- * moment before the engine reaches its end (about 5.99 s, `ended` false),
- * where play() plays on without a restart from 0: then sought to its
- * duration, paused there, it is ended, the state WebKit's own end leaves
- * it in. Returns its time, `paused`, `ended` and whether it was sought.
+ * pass, held paused at the file's end (past `held`). The frame callback can
+ * pause it a moment before the engine reaches its end (about 0.01 s before
+ * it, `ended` false), where play() plays on without a restart from 0: then
+ * sought to its duration, paused there, it is ended, the state WebKit's
+ * own end leaves it in. Returns its time, `paused`, `ended` and whether it
+ * was sought.
  */
-async function holdAtEnd(page, cdp) {
+async function holdAtEnd(page, cdp, held) {
   await page.waitForFunction(ON_ITEM, { timeout: 5000 }, "fe-pre");
   await pressSpace(cdp);
   await page.waitForFunction(ON_ITEM, { timeout: 3000 }, "fe-video");
-  return page.evaluate(async () => {
+  return page.evaluate(async (heldAt) => {
     const until = (test, ms) =>
       new Promise((resolve) => {
         const begin = performance.now();
@@ -338,7 +385,7 @@ async function holdAtEnd(page, cdp) {
         look();
       });
     const el = () => document.getElementById("visual-video");
-    await until(() => el()?.paused && el().currentTime >= 5.9, 8000);
+    await until(() => el()?.paused && el().currentTime >= heldAt, 8000);
     await new Promise((r) => setTimeout(r, 400));
     const v = el();
     if (v === null) return null;
@@ -348,7 +395,7 @@ async function holdAtEnd(page, cdp) {
       await until(() => !v.seeking && v.ended, 3000);
     }
     return { v: v.currentTime, paused: v.paused, ended: v.ended, sought };
-  });
+  }, held);
 }
 
 /**
@@ -356,12 +403,13 @@ async function holdAtEnd(page, cdp) {
  * the last segment, which plays from its start and loops (Phase 50 item 4).
  */
 async function runBack({ check, open }, ext, folder) {
+  const shape = SHAPES[CONTAINERS[ext].seconds];
   const { page, cdp } = await open(`${ext}-back`, {
     folder,
     closeHelp: true,
     hash: "#start=fe-pre",
   });
-  const heldAt = await holdAtEnd(page, cdp);
+  const heldAt = await holdAtEnd(page, cdp, shape.held);
   const held = heldAt?.paused === true && heldAt.ended === true;
   await page.evaluate(START_LOG, 20);
   await sleep(100);
@@ -370,7 +418,7 @@ async function runBack({ check, open }, ext, folder) {
   // of the segment, and its wraps.
   const afterStep = (reads) => {
     const on = reads.filter((r) => r.item === "fe-video" && r.v !== null);
-    const i = on.findIndex((r) => r.v < FROM_END);
+    const i = on.findIndex((r) => r.v < shape.fromEnd);
     return i < 0 ? [] : on.slice(i);
   };
   const wrapsIn = (on) => {
@@ -392,14 +440,16 @@ async function runBack({ check, open }, ext, folder) {
     if (Date.now() - begin > 6000) break;
   }
   const span = on.length > 0 ? on.at(-1).at - on[0].at : 0;
-  const low = on.filter((r) => r.v < BACK_START - 0.05);
+  const low = on.filter((r) => r.v < shape.backStart - 0.05);
   const wraps = wrapsIn(on);
   const loops = wraps.filter(
     ([, from, to]) =>
-      from >= 4.3 && to >= BACK_LOOP - 0.05 && to <= BACK_LOOP + 0.6,
+      from >= shape.back - 0.2 &&
+      to >= shape.backLoop - 0.05 &&
+      to <= shape.backLoop + 0.6,
   );
   check(
-    `${ext}, Left from a counted video held at its file's end: the last segment plays from its start (3 s), never lower, then loops from 3.5 s`,
+    `${ext}, Left from a counted video held at its file's end: the last segment plays from its start (${shape.backStart} s), never lower, then loops from ${shape.backLoop} s`,
     held &&
       span >= 1500 &&
       low.length === 0 &&
@@ -424,12 +474,13 @@ async function runBack({ check, open }, ext, folder) {
  * each close it stays held there (Phase 50 item 5).
  */
 async function runMenu({ check, open }, ext, folder) {
+  const shape = SHAPES[CONTAINERS[ext].seconds];
   const { page, cdp } = await open(`${ext}-menu`, {
     folder,
     closeHelp: true,
     hash: "#start=fe-pre",
   });
-  const heldAt = await holdAtEnd(page, cdp);
+  const heldAt = await holdAtEnd(page, cdp, shape.held);
   const held = heldAt?.paused === true && heldAt.ended === true;
   const screens = [
     ["the Esc screen", pressEscape, HELP_OPEN, pressEscape, HELP_CLOSED],
@@ -482,6 +533,8 @@ async function runMenu({ check, open }, ext, folder) {
 
 async function runCase({ check, open }, ext, kind) {
   const spec = CASES[kind];
+  const shape = SHAPES[CONTAINERS[ext].seconds];
+  const loopStart = spec.loopsFromZero ? 0 : shape.loop;
   const folder = buildFolder(ext, kind);
   if (kind === "back") return runBack({ check, open }, ext, folder);
   if (kind === "menu") return runMenu({ check, open }, ext, folder);
@@ -503,14 +556,15 @@ async function runCase({ check, open }, ext, kind) {
   if (counted) await pressA(cdp);
   let stepped = true;
   if (kind === "segment") {
-    // Its own 0-1.5 s pass holds at its end; Space steps to the view.
+    // Its own pass (0 to `own`) holds at its end; Space steps to the view.
     stepped = await page
       .waitForFunction(
-        () => {
+        (own) => {
           const v = document.getElementById("visual-video");
-          return v?.paused && v.currentTime >= 1.4;
+          return v?.paused && v.currentTime >= own - 0.1;
         },
         { timeout: 6000, polling: 30 },
+        shape.own,
       )
       .then(
         () => true,
@@ -524,20 +578,20 @@ async function runCase({ check, open }, ext, kind) {
   for (;;) {
     await sleep(300);
     reads = await page.evaluate(READ_LOG);
-    const { good, bad } = wrapsOf(reads, spec.loopStart);
+    const { good, bad } = wrapsOf(reads, loopStart, shape.fromEnd);
     if (bad.length > 0) break;
     if (counted) {
       if (reads.at(-1)?.item === "fe-after") break;
     } else if (good.length >= spec.wraps) {
       // Landed and playing on after the last wrap.
       const last = reads.at(-1);
-      if (last.v !== null && last.v > spec.loopStart + 0.3) break;
+      if (last.v !== null && last.v > loopStart + 0.3) break;
     }
     // Stuck on a frame (not a counted hold) for 3 s: it will not wrap.
     if (!counted && stillFor(reads) > 3000) break;
     if (Date.now() - begin > spec.budgetMs) break;
   }
-  const { good, bad } = wrapsOf(reads, spec.loopStart);
+  const { good, bad } = wrapsOf(reads, loopStart, shape.fromEnd);
   const last = reads.filter((r) => r.v !== null).at(-1) ?? null;
   const evidence = {
     stepped,
@@ -552,7 +606,7 @@ async function runCase({ check, open }, ext, kind) {
     const held = onItem.at(-1) ?? null;
     let heldMs = 0;
     for (let i = onItem.length - 1; i >= 0; i -= 1) {
-      if (!onItem[i].paused || onItem[i].v < FROM_END) break;
+      if (!onItem[i].paused || onItem[i].v < shape.fromEnd) break;
       heldMs = held.at - onItem[i].at;
     }
     const movedOn = reads.at(-1)?.item === "fe-after";
@@ -563,7 +617,7 @@ async function runCase({ check, open }, ext, kind) {
         bad.length === 0 &&
         held !== null &&
         held.paused === true &&
-        held.v >= FROM_END &&
+        held.v >= shape.fromEnd &&
         heldMs >= 500 &&
         movedOn,
       {
@@ -582,7 +636,7 @@ async function runCase({ check, open }, ext, kind) {
     nextdown: "a chain range ending a float step below the duration",
   }[kind];
   check(
-    `${ext}, ${what}: ${spec.wraps} wraps from the file's end to its loop start (${spec.loopStart} s)`,
+    `${ext}, ${what}: ${spec.wraps} wraps from the file's end to its loop start (${loopStart} s)`,
     stepped && good.length >= spec.wraps && bad.length === 0,
     evidence,
   );

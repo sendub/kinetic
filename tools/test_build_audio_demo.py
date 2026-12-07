@@ -224,15 +224,19 @@ SCRIPT = re.compile(rb'__kineticAudio\("([^"\\]*)","([A-Za-z0-9+/]*={0,2})"'
                     rb'\);\n')
 
 
+def assert_script(built: Path, file: str) -> None:
+    """Beside `file`, `<file>.js` hands the player its bytes: one line
+    naming the file, its bytes in base64."""
+    found = SCRIPT.fullmatch((built / f"{file}.js").read_bytes())
+    assert found is not None, file
+    assert found.group(1).decode() == file
+    assert base64.b64decode(found.group(2), validate=True) == \
+        (built / file).read_bytes()
+
+
 def test_every_track_has_its_script(built: Path, manifest: dict) -> None:
-    """Beside each track file, `<file>.js` hands the player its bytes:
-    one line naming the file, its bytes in base64."""
     for track in tracks_of(manifest).values():
-        found = SCRIPT.fullmatch((built / f"{track['file']}.js").read_bytes())
-        assert found is not None, track["file"]
-        assert found.group(1).decode() == track["file"]
-        assert base64.b64decode(found.group(2), validate=True) == \
-            (built / track["file"]).read_bytes()
+        assert_script(built, track["file"])
 
 
 def test_track_durations_are_decoded_lengths(built: Path, manifest: dict,
@@ -291,3 +295,55 @@ def test_video_sound_lasts_as_long_as_its_video(manifest: dict) -> None:
     assert {"startSeconds", "endSeconds", "loopStartSeconds"} <= set(video)
     sound = tracks[video["audio"]["videoSound"]["track"]]
     assert abs(sound["durationSeconds"] - video["durationSeconds"]) < 0.001
+
+
+@pytest.fixture(scope="module")
+def short_tracks(built: Path) -> dict[str, dict]:
+    return json.loads((built / "short-tracks.json").read_text(
+        encoding="utf-8"))
+
+
+def test_short_tracks_copy_their_tracks_shorter(
+        built: Path, manifest: dict, short_tracks: dict[str, dict],
+        tmp_path: Path) -> None:
+    """The short copies the scenario checks swap in (docs/plan.md Phase 62
+    item 5): each its demo track's container, codec and fields, 1.5-4 s and
+    shorter than the track, with its script and its decoded length, and
+    named by no item."""
+    tracks = tracks_of(manifest)
+    assert set(short_tracks) == {"calm", "steps", "rain", "hum", "mei-long"}
+    named = {t["file"] for t in tracks.values()}
+    for track_id, short in short_tracks.items():
+        track = tracks[track_id]
+        path = built / short["file"]
+        assert short["file"] not in named
+        assert path.suffix == Path(track["file"]).suffix
+        assert codec_of(path) == codec_of(built / track["file"])
+        assert {k: v for k, v in short.items()
+                if k not in {"file", "durationSeconds", "startSeconds",
+                             "loopStartSeconds"}} == \
+            {k: v for k, v in track.items()
+             if k not in {"file", "durationSeconds", "startSeconds",
+                          "loopStartSeconds"}}
+        assert 1.5 <= short["durationSeconds"] <= 4.01
+        assert short["durationSeconds"] < track["durationSeconds"]
+        assert abs(decoded_seconds(path, tmp_path)
+                   - short["durationSeconds"]) <= 1e-6
+        assert_script(built, short["file"])
+
+
+def test_short_steps_start_partway_and_loop_from_earlier(
+        short_tracks: dict[str, dict]) -> None:
+    steps = short_tracks["steps"]
+    assert 0 < steps["loopStartSeconds"] < steps["startSeconds"] \
+        < steps["durationSeconds"]
+
+
+def test_short_voice_outlasts_the_shortest_hold(
+        short_tracks: dict[str, dict]) -> None:
+    """With Voice at 0 the hold check in audio.scenario.mjs wants a line
+    held under its voice less 1 s; the demo's voice leaves 1.4 s past its
+    text for that, and the short voice, over a line held the minimum
+    1.5 s, leaves more."""
+    assert short_tracks["mei-long"]["durationSeconds"] > \
+        MIN_HOLD_SECONDS + 1.4 + 1

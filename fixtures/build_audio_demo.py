@@ -48,6 +48,14 @@ tracks are 4.8 or 8 s, a whole number of 1024-sample AAC frames, so no
 encoder padding is decoded with them. Beside each track file goes its
 script, `<file>.js`, which hands the player the file's bytes.
 
+Beside them go short copies of some tracks for the scenario checks that
+wait sound out in real time (docs/plan.md Phase 62 item 5): the loops
+`rain`, `hum`, `calm` and `steps` and the voice `mei-long`, each in its
+track's own format and shape, 1.5-4 s long, as `<id>-short.<ext>` with
+its script. No item names them: `short-tracks.json` holds each one's
+`audio.tracks` entry under its track's id, for a copy of the folder to
+swap in.
+
 The output is deterministic: two runs produce byte-identical files.
 Pictures and the video come from fixtures/build_demo.py's helpers; the
 audio is generated from fixed expressions and a fixed noise seed and
@@ -63,6 +71,7 @@ track, an Ogg file or a loop in a format that is not loop-safe). It exits
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 from pathlib import Path
 
@@ -133,13 +142,20 @@ def chirps(period: float, length: float, amp: float, rising: str,
             f"{amp}*sin(PI*ld(0)/{length})*sin(2*PI*({phase})),0)")
 
 
-# Groups of 1, 2, 3, then 4 beeps, one group a second, 3 s per block,
-# each block higher: the start and loop points land on block edges.
-STEPS = ("st(0,floor(t/3));st(1,mod(t,1));"
-         "st(2,floor(ld(1)/0.15));st(3,mod(ld(1),0.15));"
-         "if(lt(ld(2),ld(0)+1)*lt(ld(3),0.1),"
-         "0.3*sin(PI*ld(3)/0.1)*sin(2*PI*"
-         + pick("ld(0)", [330.0, 392.0, 494.0, 587.0]) + "*ld(3)),0)")
+
+def steps(block: float, group: float) -> str:
+    """Groups of 1, 2, 3, then 4 beeps, one group every `group` s, a block
+    of `block` s per group size, each block higher: start and loop points
+    land on block edges."""
+    return (f"st(0,floor(t/{block}));st(1,mod(t,{group}));"
+            "st(2,floor(ld(1)/0.15));st(3,mod(ld(1),0.15));"
+            "if(lt(ld(2),ld(0)+1)*lt(ld(3),0.1),"
+            "0.3*sin(PI*ld(3)/0.1)*sin(2*PI*"
+            + pick("ld(0)", [330.0, 392.0, 494.0, 587.0]) + "*ld(3)),0)")
+
+
+# Three one-second groups per block, 3 s blocks.
+STEPS = steps(3, 1)
 
 # Three short rising notes, then a long ringing top note.
 FANFARE = ("if(lt(t,0.75),"
@@ -158,11 +174,21 @@ CLOCK = ("st(0,floor(t/2));st(1,mod(t,2));st(2,mod(t,1));"
          + pick("ld(0)", [196.0, 262.0, 330.0, 440.0]) + "*ld(1))"
          "+0.6*exp(-120*ld(2))*sin(2*PI*2500*ld(2))")
 
+CALM_FREQS = [220.0, 277.18, 329.63, 440.0, 329.63, 277.18, 246.94, 196.0]
+HUM = "0.18*sin(2*PI*110*t)+0.1*sin(2*PI*220*t)+0.05*sin(2*PI*330*t)"
+MEI_LONG = chirps(0.4, 0.25, 0.35, "600*ld(0)+1200*ld(0)*ld(0)",
+                  "1200*ld(0)-1200*ld(0)*ld(0)")
+
+
+def rain(seconds: float) -> str:
+    return (f"anoisesrc=duration={seconds}:color=pink:sample_rate="
+            f"{SAMPLE_RATE}:amplitude=0.6:seed=7")
+
+
 # (track id, codec, lavfi source, extra -af filters, extra track fields)
 TRACKS = [
-    ("calm", "aac", tone(notes(
-        [220.0, 277.18, 329.63, 440.0, 329.63, 277.18, 246.94, 196.0],
-        0.5, 0.3, (1.0, 0.25)), 8), None, {}),
+    ("calm", "aac", tone(notes(CALM_FREQS, 0.5, 0.3, (1.0, 0.25)), 8),
+     None, {}),
     ("bright", "aac", tone(notes(
         [523.25, 659.25, 783.99, 1046.5, 783.99, 659.25],
         0.2, 0.22, (1.0, 0.5, 0.25)), 4.8), None, {}),
@@ -170,12 +196,8 @@ TRACKS = [
      {"startSeconds": 6, "loopStartSeconds": 3}),
     ("fanfare", "mp3", tone(FANFARE, 3), "afade=t=out:st=2.7:d=0.3",
      {"loop": False}),
-    ("rain", "flac",
-     f"anoisesrc=duration=6:color=pink:sample_rate={SAMPLE_RATE}"
-     ":amplitude=0.6:seed=7", "lowpass=f=2500", {"volume": 0.5}),
-    ("hum", "wav", tone(
-        "0.18*sin(2*PI*110*t)+0.1*sin(2*PI*220*t)+0.05*sin(2*PI*330*t)", 4),
-     None, {}),
+    ("rain", "flac", rain(6), "lowpass=f=2500", {"volume": 0.5}),
+    ("hum", "wav", tone(HUM, 4), None, {}),
     ("knock", "wav", tone(
         "st(0,mod(t,0.22));if(lt(t,0.44),exp(-30*ld(0))"
         "*(0.7*sin(2*PI*140*ld(0))"
@@ -191,9 +213,7 @@ TRACKS = [
         0.4, 0.25, 0.35, "600*ld(0)+1200*ld(0)*ld(0)"), 1.2), None, {}),
     ("theo-1", "mp3", tone(chirps(
         0.55, 0.35, 0.4, "400*ld(0)-285.714*ld(0)*ld(0)"), 1.1), None, {}),
-    ("mei-long", "opus", tone(chirps(
-        0.4, 0.25, 0.35, "600*ld(0)+1200*ld(0)*ld(0)",
-        "1200*ld(0)-1200*ld(0)*ld(0)"), 8.4), None, {}),
+    ("mei-long", "opus", tone(MEI_LONG, 8.4), None, {}),
     ("warm", "aac", tone(notes(
         [130.81, 164.81, 196.0, 164.81], 1.0, 0.4, (1.0, 0.5, 0.2),
         decay=2.5), 8), None, {}),
@@ -231,18 +251,44 @@ def decoded_duration(path: Path) -> float:
     return round(len(samples) / int(rate), 6)
 
 
-def make_tracks(out: Path) -> dict[str, dict]:
-    """Encode every track into `out`, each with its script; the
-    manifest's `audio.tracks`."""
-    tracks: dict[str, dict] = {}
-    for track_id, codec, source, filters, fields in TRACKS:
-        name = track_id + CODECS[codec][0]
+def make_tracks(out: Path, tracks: list[tuple],
+                suffix: str = "") -> dict[str, dict]:
+    """Encode `tracks` into `out` as `<id><suffix>.<ext>`, each with its
+    script; their `audio.tracks` entries by track id."""
+    entries: dict[str, dict] = {}
+    for track_id, codec, source, filters, fields in tracks:
+        name = track_id + suffix + CODECS[codec][0]
         encode_audio(out / name, source, codec, filters)
         audio_format.write_script(out, name)
-        tracks[track_id] = {"file": name,
-                            "durationSeconds": decoded_duration(out / name),
-                            **fields}
-    return tracks
+        entries[track_id] = {"file": name,
+                             "durationSeconds": decoded_duration(out / name),
+                             **fields}
+    return entries
+
+
+# Short copies for the scenario checks (docs/plan.md Phase 62 item 5), in
+# TRACKS' shape: each its track's codec, fields and sound, shorter. `calm`
+# is 2.56 s, 120 whole AAC frames; `steps` keeps a partway start and an
+# earlier loop point on its block edges, and its 2.4 s decode to 64
+# samples more, as its 12 s do; `mei-long` (4 s) outlasts a line held
+# 1.5 s by more than the 1.4 s the hold check allows past its text.
+SHORT_TRACKS = [
+    ("calm", "aac", tone(notes(CALM_FREQS, 0.32, 0.3, (1.0, 0.25)), 2.56),
+     None, {}),
+    ("steps", "vorbis", tone(steps(0.6, 0.6), 2.4), None,
+     {"startSeconds": 1.2, "loopStartSeconds": 0.6}),
+    ("rain", "flac", rain(2), "lowpass=f=2500", {"volume": 0.5}),
+    ("hum", "wav", tone(HUM, 1.5), None, {}),
+    ("mei-long", "opus", tone(MEI_LONG, 4), None, {}),
+]
+SHORT_TRACKS_FILE = "short-tracks.json"
+
+
+def write_short_tracks(out: Path) -> None:
+    """The short copies and `short-tracks.json`, their entries by id."""
+    entries = make_tracks(out, SHORT_TRACKS, "-short")
+    (out / SHORT_TRACKS_FILE).write_text(
+        json.dumps(entries, indent=2) + "\n", encoding="utf-8")
 
 
 # --------------------------------------------------------------------------
@@ -538,12 +584,13 @@ def main() -> None:
         "title": "Kinetic audio demo",
         "width": WIDTH,
         "height": HEIGHT,
-        "audio": {"tracks": make_tracks(out)},
+        "audio": {"tracks": make_tracks(out, TRACKS)},
         "items": items,
         "branches": branches,
     }
 
     write_manifest(out, manifest)
+    write_short_tracks(out)
     report(out, folder_problems(out, items)
            + validate_content.audio_warnings(manifest, out))
 

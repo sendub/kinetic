@@ -9541,8 +9541,40 @@ truthful: an unchecked box means nothing was accepted.
       load 9-23: npm test 2195/2195, check clean; uilanguages, catalogue,
       rtl and spoken 5757/5757 on Chrome (113.2 s) and 5757/5757 on
       WebKit (76.7 s), peak 4.)
-- [ ] Shorter test media, one canary each (item 5). `audio`, `fileend`
+- [x] Shorter test media, one canary each (item 5). `audio`, `fileend`
       and `videosound`.
+      (2026-12-07: `fixtures/build_audio_demo.py` also writes short
+      copies through the same `encode_audio` path, each in its track's
+      codec, as `<id>-short.<ext>` with `short-tracks.json` holding
+      their track entries (rain 2 s FLAC, hum 1.5 s WAV, calm 2.56 s
+      AAC of whole frames, steps 2.4 s Vorbis decoding to the same 64
+      extra samples as the real track, mei-long 4 s Opus, the shortest
+      that keeps the Voice-at-0 hold's 1.4 s room); the demo's own files
+      stay byte-identical; 3 new builder tests. `audio`'s `shortFolder`
+      swaps them into a copy: `ambienceLoops`, `musicLoop`, the WebKit
+      key-rule loop parts and `voiceHold` move to them, waits worked out
+      from the track lengths (the full-length numbers at full length);
+      `partwayLoop` is the canary. A short bell for `queuedSounds` was
+      dropped: its 2 s wait also waits out the overlap siren. `fileend`
+      makes its clips at run time: a `SHAPES` table gives each case's
+      times at 6 s and 3 s (75 frames, last frame at 2.96, loop start
+      1.5); `mkv` is the canary at 6 s, `webm` and `mp4` use 3 s.
+      `videosound`: `syncKeyRule` (WebKit only) uses a copy looping
+      6-8 s, its seek stage run in the first pass so the 1.2 s hold
+      after landing does not cross a wrap; `sync` is the canary.
+      Tolerances and assertions unchanged, each canary marked in a
+      comment. Unit sums before/after, Chrome: audio 296.5 to 258-261
+      s, fileend 296.1 to 228-229 s, videosound 108.8 to 108 s; WebKit:
+      369.5 to 283 s, 289.7 to 225-226 s, 187.8 to 161-162 s; wall at 4
+      units 184.8 to 155 s Chrome, 215.2 to 171 s WebKit. Subagent:
+      builder test 31, npm test 2195, check clean, smoke 6/6, the three
+      files 154/154 Chrome and 171/171 WebKit twice each. Orchestrator,
+      59% free, load 3-8: builder test 31/31, npm test 2195/2195, check
+      clean, smoke 6/6, Chrome 154/154 (155.9 s); WebKit once 170/171,
+      `videosound`'s after-help key-rule check (a part this item did not
+      touch, the one the Phase 61 closer saw fail at v1.15.0 too), then
+      the file alone 31/31 three times and the three files 171/171
+      twice.)
 - [ ] Story-logic files on Chrome only (item 6). A per-file or per-part
       `engines` export.
 - [ ] A test-only time scale (item 7). Auto-forward, the Play all
