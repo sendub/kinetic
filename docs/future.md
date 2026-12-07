@@ -462,6 +462,215 @@ Found by the 2026-11-27 survey; none loses a line:
   outer decision says `then <span>` without naming the outer decision
   (Phase 60 item 9j); `kinetic routes` names it.
 
+## Full test runs in minutes (requested, 2026-12-07)
+
+The Phase 61 closer's full suites took 2 h 27 min (10:41-13:08,
+2026-12-07), all one at a time under the shared-Mac memory rules: one
+heavy job at a time, `KINETIC_SCENARIO_JOBS=1`, `pytest -n 1`, more
+than 20% memory free before a heavy job. The goal is a full
+pre-release run in under 15 minutes on this 16 GB, 8-core M2 Mac with
+those rules kept, or replaced by something just as safe. AGENTS.md's
+figures ("about 45 s" for pytest at `-n auto`, "about 2 minutes" for
+the scenarios at 4 jobs) date from before the rules, and from when the
+suites were smaller: a serial scenario run took 450 s on 2026-11-08
+and its units now add up to 2,366 s on Chrome.
+
+Where the time goes (2026-12-07). The pytest run was measured again
+the same day. The scenario figures come from the runner's per-unit
+times (`.tmp/scenario-times.json`, `-webkit.json`) plus measured
+per-unit overheads, so the split is an estimate that adds up to the
+147 minutes:
+
+- pytest, `converter/ tools/ -n 1`: 3,281 tests, 51 min 29 s. User
+  CPU was 958 s, so the run sat mostly idle. Of the 3,281 tests, 458
+  call `kinetic check --steps all` (mostly through `check_folder` in
+  `converter/tests/test_jump_menus.py`, used by 30 modules). 402 of
+  them walk once and 56 twice, 514 WebKit walks in all, and these 458
+  tests take 2,548 s (42.5 min, 82%). Each walk takes 4.3 s on a
+  four-line story, against 1.5 s for `--engine chrome`. The other
+  ~0.6 s of such a test is the extract plus `validate`, `routes` and
+  `assemble` subprocesses at 0.15-0.45 s each. Media encodes (the
+  `test_media_*`, poster, video policy and audio ship files) take about
+  2.6 min. Extract-pipeline files take about 1.8 min, the wheel and
+  app-host tests about 1 min (the hosts are reused from
+  `.tmp/app-hosts/`) and the other ~2,700 tests about 3 min.
+- `npm run verify`, Chrome: 297 units summing 39.4 min. Each unit's
+  child process adds 0.25 s (measured: 15 units, 31.6 s of units, 35.3
+  s of wall time), so about 41 min.
+- `npm run verify -- --webkit`: 303 units summing 42.6 min. Each unit
+  adds 2.2 s (the same 15 units: 29.2 s of units, 61.7 s of wall time),
+  so about 54 min, 11 of them spent after the unit had finished.
+- `npm test` 6.7 s (2,177 tests), `npm run check` a few seconds,
+  `npm run package-proof` 28 s (34 steps, hosts cached).
+
+Causes, measured:
+
+- The WebKit driver's close leaves a 3 s timer running.
+  `launchWebKit`'s `browser.close` in `player/scripts/webkit/puppet.mjs`
+  races the driver's exit against `setTimeout(r, 3000)` and never clears
+  the timer. The driver exits within about 55 ms, but the Node process
+  stays up until the timer fires: 2.95 s after `closeBrowser` returned,
+  against 0.1 s for Chrome. Every WebKit `kinetic check` therefore takes
+  about 2.9 s longer than its walk, which comes to 514 x 2.9 s = 24.8
+  min of the pytest run. Every WebKit scenario child waits as well, until
+  the runner's unref'd 2 s exit timer: about 11 min of the WebKit run.
+  The check-game children of `checkgame` add more on top: 154 s on
+  WebKit against 69 s on Chrome. Creators running `kinetic check` on
+  macOS lose the same 3 s on each run.
+- Real-time waits fill the slow scenario units, not browser speed.
+  Chrome and WebKit times for the same unit agree within a few percent
+  (`videosound/sync` 62.5 s and 62 s, `uilanguages` parts 51-54 s on
+  both). The waits:
+  - `audio`'s loop parts play 6-12 s tracks through three lengths in
+    real time (`sleep(10000)` to `sleep(27500)`). They take 28-29 s
+    each and run twice on WebKit, with and without the key rule.
+  - `videosound/sync` and `syncKeyRule` wait out ten wraps of a 4 s
+    loop.
+  - `fileend` plays a 6 s clip through three wraps in 24 parts (8 per
+    container).
+  - `spoken/lateLine` (34 s) waits out the player's 20 s wait for a
+    voice line.
+  - `resume/autoForward` (38 s) waits out a text hold plus 1.5 s.
+  - `playall`'s countdown sessions take 26-35 s, at the countdown's real
+    length.
+  - `uilanguages` spends about 13 s on each of its 38 languages. Of
+    that, about 7 s is fixed `sleep(120-500)` calls after viewport
+    changes and key presses, and 2.4 s is the stand-in voice engine's
+    `installMs: 1200`, which runs twice. Two browsers start per
+    language.
+- Starting browsers costs little. A warm headless Chrome launch takes
+  0.35 s (0.86 s cold) and its first load of a small folder 0.07-0.14 s.
+  A WebKit driver launch takes 0.15 s and its first load 0.27 s.
+- Memory, measured as RSS of the browser's processes on the demo:
+  - One headless Chrome with one page: about 700 MB over 8 processes.
+    Each further context with a page adds about 180 MB.
+  - One WebKit driver: 82 MB, plus about 60 MB for its new WebContent
+    process.
+
+  The "800 MB a process" rule fits Chrome. WebKit takes about a fifth
+  of that.
+
+Which files need both engines. AGENTS.md asks for WebKit on rendering,
+input, fullscreen, media, sound and the macOS host:
+
+- Layout and fonts: `reading`, `screens`, `branchmap`, `bookmarkmap`,
+  `catalogue`, `uilanguages`, `rtl`, `languages`, `versions`,
+  `presentation`, `choicelist`, `videofit` and `smoke`.
+- Input, fullscreen and the host: `navigation`, `menus` and `window`.
+  `machost` already runs on WebKit alone.
+- Media and sound: `media`, `fileend`, `segments`, `audio`,
+  `videosound`, `spoken` and `http`.
+- Storage, which differs in a WKWebView: `resume`, `progress` and
+  `storyid`.
+- The creators' tools, which support both engines: `creator`,
+  `checkgame`, `trace` and `stableids`.
+- Story logic only, the same TypeScript on both engines: `branches`
+  (except its route-pill layout part), `playall`, `follows`, `shared`
+  and `continueroute`. These take about 250 s on WebKit.
+
+Proposed fix, ranked by time saved for the effort (savings are
+estimates from the figures above):
+
+1. Clear the close timer in `puppet.mjs` once the driver has exited,
+   or `unref()` it. Add a test that a process exits promptly after
+   `closeBrowser` on WebKit. This is one line, and it proves exactly
+   what it proved before. Saves about 25 min of pytest and about 12
+   min of the WebKit run, and makes each WebKit `kinetic check` about
+   3 s faster for creators.
+2. Split pytest. Mark the browser tests, either with a `browser`
+   marker set in `converter/tests/conftest.py` and in the tools tests
+   that start browsers (`test_build_wheel.py`, `test_build_apps.py`,
+   `test_publish_demo.py`), or per module. Then run the rest
+   (2,823 tests, about 9 min serial) at `-n auto` and the browser set
+   (458 tests, about 16 min serial after item 1) at `-n 2` to `-n 4`.
+   A WebKit walk needs about 150 MB, so 4 workers stay far below one
+   Chrome. Estimated pytest time: about 7 min. The risk is a test that
+   starts a browser but lacks the marker; a collection check that fails
+   on an unmarked module calling `check_folder` or `run_kinetic("check")`
+   covers it.
+3. A memory budget in the scenario runner in place of a fixed job
+   count. `runAll` in `player/scripts/scenarios/run.mjs` would start a
+   unit only while free memory (`vm_stat` or `memory_pressure`) minus
+   that unit's peak stays above 20%, with at most 4 at a time for the
+   timing checks. The runner would record each unit's peak beside its
+   time, or use 800 MB for a Chrome unit and 200 MB for a WebKit unit.
+   Reading the machine's free memory counts other sessions' jobs too;
+   a lock file under `.tmp/` would stop two runs from one checkout
+   stacking. Four jobs ran the suite 3.9 times faster on 2026-11-08,
+   with every check passing. Estimated: Chrome 41 to about 12 min,
+   WebKit (after item 1) 43 to about 12.5 min.
+4. `uilanguages`' fixed waits. Replace each `sleep` after a viewport
+   change or a key press with a two-animation-frame settle (the pills
+   are read from the page's own log of each pill as it showed, so their
+   hold need not be waited out). Set the stand-in host's `installMs` to
+   about 100. Estimated 13 s to 5 s a language: about 4.75 min per
+   engine, serial. Each screen is still audited.
+5. Shorter test media where a check measures loops, not the tracks:
+   - Copies with 1-3 s tracks for `audio`'s loop parts, and the voice
+     and bell timings where checks wait them out.
+   - A 2-3 s synthetic clip in `fileend`, keeping its last frame one
+     frame before the duration.
+   - A shorter loop range on a copy for `videosound/sync`.
+
+   Estimated serial savings: `audio` 40% (about 2 min Chrome, 2.5 min
+   WebKit), `fileend` 50% (about 2.4 min per engine), `videosound`
+   about 40 s Chrome and 80 s WebKit. Each check still holds sample for
+   sample and frame for frame. What is lost: the demo's own listening
+   tracks are no longer the ones measured.
+6. Run the story-logic files on Chrome only, through a per-file
+   `engines` export that the runner reads (`machost` already returns at
+   once on Chrome). Saves about 4 min of the WebKit run. Risk: a
+   WebKit-only timer or storage difference in those flows goes unseen.
+   Storage-heavy files stay on both.
+7. A test-only time scale for the player's own timers, set before the
+   first document as `testaudio.mjs` sets the sound flag: auto-forward
+   holds, the Play all countdown and the 20 s voice wait.
+   `spoken/lateLine`, `resume/autoForward`, `playall`'s countdown
+   sessions and `branches`' Play all reloads would wait a fraction of
+   the time. Estimated 2 min per engine. Risk: these checks would prove
+   scaled timers, and only Vitest would hold the real constants.
+8. Several pages in one browser: a new context per session instead of
+   a new Chrome. Launches save only about 0.5 s per open (about 2.5
+   min per engine), but a context costs about 180 MB against 700 MB,
+   so more units fit the budget in item 3. Sessions that reopen a kept
+   profile (`resume`, `progress`, the reload checks) need a disk profile
+   and keep a browser of their own. Risk: one context's crash or leak
+   reaches the others.
+9. Not worth it. A shared media cache or session-scoped fixtures in
+   pytest: the media-bound tests take about 2.6 min serial (well under
+   1 min at `-n auto`), and each test starting cold is what proves the
+   cold path. Caching the wheel and app-host builds: already done
+   through `.tmp/app-hosts/`, and package-proof takes 28 s.
+
+Estimated totals:
+
+- Items 1-2: about 92 min.
+- Items 1-3: about 32 min.
+- Items 1-6: about 22 min (pytest about 7, Chrome about 8, WebKit
+  about 7).
+- Under 15 min also needs item 7, and either both engines' units in one
+  runner under one budget, so one engine's tail overlaps the other's
+  start, or up to 6 WebKit units at a time. Memory allows that; CPU
+  and the timing checks would need a trial.
+
+To settle:
+
+- Whether a runner-enforced memory budget replaces the fixed rules
+  (`KINETIC_SCENARIO_JOBS=1`, `pytest -n 1`), and its numbers: the 20%
+  floor, measured peaks or fixed per-engine figures, the job cap, and a
+  lock across runs and sessions.
+- How browser tests are marked in pytest (a marker per module, or a
+  fixture), and the browser set's parallelism.
+- Whether shortened test media (tracks, the `fileend` clip, the
+  `videosound` loop) is acceptable proof.
+- Whether a test-only time scale for the player's timers is
+  acceptable.
+- Which files skip WebKit, if any, and whether `uilanguages` keeps
+  all 38 languages on both engines (WebKit, the macOS app's engine,
+  could keep them all and Chrome a sample).
+- Whether the closer still runs everything, or only the
+  engine-sensitive files on both engines.
+
 ## Not wanted
 
 - Supporting web hosts, such as itch.io (the user, 2026-11-14,
