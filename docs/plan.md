@@ -5909,3 +5909,186 @@ Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10 -> 11
 -> 12 -> 13 -> 13b -> 13c -> 13d -> 14 -> 15 -> 15b -> 16 -> 16b -> 17, serial. Item 8 needs item 7; item 9 needs
 item 8; item 13 needs item 12; item 15 comes after the converter items
 so it matches their output.
+
+## Phase 62: Full test runs in minutes (2026-12-07, the user)
+
+The Phase 61 closer's full suites took 2 h 27 min, all run one at a
+time under the shared-Mac memory rules of 2026-12-06 (one heavy job at
+a time, `KINETIC_SCENARIO_JOBS=1`, `pytest -n 1`, more than 20% memory
+free before a heavy job). The user asked for a full pre-release run in
+under 15 minutes on this 16 GB, 8-core M2 Mac, as safe as those rules.
+The measurements behind this phase (2026-12-07):
+
+- pytest at `-n 1`: 3,281 tests, 51 min 29 s, 958 s of user CPU. 458
+  tests walk a story with `kinetic check` on WebKit (514 walks, mostly
+  through `check_folder` in `converter/tests/test_jump_menus.py`) and
+  take 2,548 s of it.
+- `npm run verify`, Chrome: 297 units, about 41 min serial.
+  `--webkit`: 303 units, about 54 min, 11 of them spent after units
+  had finished.
+- The WebKit driver's close in `player/scripts/webkit/puppet.mjs`
+  races the driver's exit against `setTimeout(r, 3000)` and never
+  clears the timer, so every Node process that closes a WebKit browser
+  stays up about 2.9 s longer than its work: 24.8 min of pytest, about
+  11 min of the WebKit run, and 3 s of every creator's `kinetic check`
+  on macOS.
+- The slow scenario units wait in real time, not on the browser:
+  `audio`'s loop parts (28-29 s each), `videosound/sync` (ten wraps of
+  a 4 s loop), `fileend` (a 6 s clip through three wraps, 24 parts),
+  `spoken/lateLine` (the 20 s voice wait), `resume/autoForward`,
+  `playall`'s countdown sessions, and `uilanguages` (about 13 s per
+  language, 7 s of it fixed sleeps).
+- Memory: one headless Chrome with a page about 700 MB, each further
+  context about 180 MB; one WebKit driver 82 MB plus about 60 MB for
+  its page.
+
+The user's decisions (2026-12-07):
+
+- **A memory budget in the scenario runner replaces the fixed job
+  count.** A unit starts only while free memory minus its figure stays
+  above 20%: 800 MB for a Chrome unit, 200 MB for a WebKit unit, at
+  most 4 units at a time, and a lock under `.tmp/` so two runs from one
+  checkout cannot stack. Measured per-unit peaks can come later if a
+  unit proves heavier than its figure.
+- **pytest's browser tests carry a `browser` marker per module**, with
+  a guard test that fails on an unmarked module calling `check_folder`
+  or `run_kinetic("check")`. One script checks for more than 20% free
+  memory, runs the rest at `-n auto`, then the browser set at `-n 4`.
+- **Shorter test media, with one full-length canary per file.**
+  `audio`'s loop parts, `fileend` and `videosound/sync` measure loops
+  on short synthetic media; one `audio` loop part, one `fileend`
+  container and `videosound/sync` itself keep the real demo media.
+- **A test-only time scale for the player's timers, with one canary at
+  real time.** Auto-forward holds, the Play all countdown and the 20 s
+  voice wait run scaled under test; one `playall` countdown session
+  runs at real time, and Vitest pins the real constants. The player
+  ignores the scale unless a test sets it, as with the sound flag.
+- **The story-logic files run on Chrome only; `uilanguages` keeps all
+  38 languages on both engines.** `branches` (except its route-pill
+  layout part), `playall`, `follows`, `shared` and `continueroute` skip
+  WebKit; storage-heavy files (`resume`, `progress`, `storyid`) stay on
+  both.
+- **The closer runs everything through one command**: both engines'
+  scenario units in one runner queue under one budget, then pytest's
+  two halves, then `package-proof`, each stage timed. A real full run
+  on this Mac is timed before the closer; over 15 minutes, several
+  pages sharing one Chrome and up to 6 WebKit units at a time become
+  items of this phase, otherwise neither is scheduled.
+
+The orchestrator's choices, within those decisions:
+
+- **Free memory is what `memory_pressure` reports as free on macOS**
+  (the figure the 2026-12-06 rule uses); elsewhere `os.freemem()` over
+  `os.totalmem()`. The runner reads it before each start, so other
+  sessions' jobs count.
+- **A second run in the same checkout waits for the lock**, printing
+  who holds it every 10 s, rather than refusing. A lock whose process
+  has gone is taken over.
+- **`--jobs=N` and `KINETIC_SCENARIO_JOBS` stay, as the cap** (default
+  4); `--jobs=1` is still the serial path.
+- **The old manual rules hold until the item replacing them lands**:
+  subagents and the orchestrator keep `KINETIC_SCENARIO_JOBS=1` and
+  `pytest -n 1` until items 2 and 3 are ticked.
+- **Version.** Faster `kinetic check` on macOS and test tooling only,
+  no feature and no format change: the phase closes as the patch
+  1.16.1; `schemaVersion` stays 1.
+
+1. The WebKit close timer. `launchWebKit`'s `browser.close` in
+   `player/scripts/webkit/puppet.mjs` clears its 3 s timeout once the
+   driver has exited (or `unref()`s it), so a Node process exits as
+   soon as its work is done. Tests: a process that launches WebKit,
+   opens the demo and calls `closeBrowser` exits within 0.5 s of it;
+   `kinetic check` on the demo on WebKit, timed before and after in the
+   evidence note; `creator` and `checkgame` scenario files on WebKit.
+2. pytest's browser set. A `browser` marker registered for the repo's
+   pytest config and set with `pytestmark` in every module that starts
+   a browser (`check_folder`, `run_kinetic("check")`, the wheel,
+   app-host and publish-demo tests that walk a folder). A guard test
+   fails, naming the module, on any test module that calls
+   `check_folder` or runs `check` without the marker. One script,
+   `tools/run_pytest.py` (`--version` like the other tools), checks for
+   more than 20% free memory (waiting and saying so when there is
+   less), creates `.tmp/chrome-tmp` and sets `MAC_CHROMIUM_TMPDIR` and
+   `TMPDIR` to it, runs `-m "not browser" -n auto`, then `-m browser -n
+   4`, passing other arguments through, and exits non-zero if either
+   half fails. Tests: the guard against a synthetic unmarked module;
+   the script's ordering, memory wait and exit status with a fake
+   pytest; one real run, its two halves' times in the evidence note.
+3. The scenario runner's memory budget. `runAll` in
+   `player/scripts/scenarios/run.mjs` starts a unit only while free
+   memory minus the unit's figure (800 MB Chrome, 200 MB WebKit, counted
+   for every running unit) stays above 20% of the total, and never more
+   than the cap (`--jobs` / `KINETIC_SCENARIO_JOBS`, default 4). It
+   reads free memory as the orchestrator's choice above says, and holds
+   a lock file under `.tmp/` for the run (pid and start time; a dead
+   holder's lock taken over). While a unit waits on memory it says so
+   every 10 s. The end line reports the most units that ran at once.
+   The scheduler is a module the runner imports, so it can be tested
+   with a fake memory reading and fake units. Tests: Vitest for the
+   scheduler (the floor, the cap, per-engine figures, the lock, a stale
+   lock); a full Chrome run at the default cap on a quiet machine, its
+   time and peak concurrency in the evidence note.
+4. `uilanguages`' fixed waits. Each `sleep` after a viewport change or
+   a key press becomes a two-animation-frame settle (the pills are read
+   from the page's own log, so their hold is not waited out), and the
+   stand-in voice host's `installMs` drops to about 100. All 38
+   languages stay on both engines. Tests: `uilanguages` on Chrome and
+   WebKit, per-language time before and after in the evidence note.
+5. Shorter test media, one canary each. Short synthetic copies built
+   with the test fixtures (1-3 s tracks for `audio`'s loop parts and
+   the voice and bell timings where checks wait them out; a 2-3 s clip
+   for `fileend` with its last frame one frame before the duration; a
+   shorter loop range for `videosound`'s sync check). One `audio` loop
+   part, one `fileend` container and `videosound/sync` keep the demo's
+   real media. Each check still holds sample for sample and frame for
+   frame. Tests: `audio`, `fileend` and `videosound` on Chrome and
+   WebKit, file times before and after.
+6. Story-logic files on Chrome only. A scenario file or part may export
+   `engines` (default both); the runner skips a unit whose engines leave
+   out the run's engine and counts it as skipped in the totals.
+   `branches` (its route-pill layout part keeps both), `playall`,
+   `follows`, `shared` and `continueroute` export Chrome only;
+   `machost` exports WebKit only in place of its early return.
+   docs/verify-player.md's scenario table says which engines each file
+   runs on. Tests: Vitest for the runner's filter; `--webkit` on those
+   files reports them skipped and still runs the route-pill part.
+7. A test-only time scale. A flag set before the first document, as
+   `player/scripts/testing/testaudio.mjs` sets the sound flag, scales
+   the player's auto-forward holds, the Play all countdown and the 20 s
+   voice wait; with no flag the player uses its real constants. Both
+   launchers can set it (`launchBrowser`, a scenario's `open`).
+   `spoken/lateLine`, `resume/autoForward`, `playall`'s countdown
+   sessions and `branches`' Play all reloads use it; one `playall`
+   countdown session runs at real time as the canary. Tests: Vitest
+   pins each real constant and that the scale applies only with the
+   flag; the files above on Chrome and WebKit, times before and after.
+8. The full run as one command. The runner takes both engines in one
+   queue (`--engine all`), each unit counted at its own engine's figure,
+   so one engine's tail overlaps the other's start. One command,
+   `npm run verify:full` from `player/`, builds once, runs that queue,
+   then `tools/run_pytest.py`, then `package-proof`, and prints each
+   stage's time and an overall pass or fail. Tests: Vitest for the
+   mixed queue; `verify:full -- smoke` (a filter passed through)
+   end to end.
+9. The timing trial. One `npm run verify:full` on a quiet machine (no
+   other browser jobs, memory over 20% free), with each stage's time,
+   peak concurrency and the load in the evidence note. Over 15 minutes:
+   several pages sharing one Chrome (a context per session, sessions
+   that reopen a kept profile keeping their own browser) and up to 6
+   WebKit units at a time become items 9b and 9c. A timing check that
+   fails only under the budget's concurrency becomes an item too.
+10. Docs. AGENTS.md's "Test speed" section and Commands figures: the
+    budget replaces the fixed job rules, `tools/run_pytest.py` and
+    `verify:full` are the commands, the measured times replace "about
+    45 s" and "about 2 minutes". docs/verify-player.md: the budget, the
+    lock, `engines`, the time scale and the canaries. docs/perf.md if it
+    names job counts. The CHANGELOG's bullet for the faster `kinetic
+    check` on macOS.
+11. Phase-closer: full suites through `npm run verify:full`; VERSION
+    1.16.1, the CHANGELOG dated, tag v1.16.1, `main` fast-forwarded,
+    the wheel attached to the GitHub release, the Pages demo
+    republished.
+
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11,
+serial. Item 1 first because it shortens every later run; item 8 needs
+items 2, 3 and 6; item 9 needs every item before it.

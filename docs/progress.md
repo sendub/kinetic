@@ -9437,3 +9437,30 @@ truthful: an unchecked box means nothing was accepted.
       check after the help; all six repeat on a rerun and identically
       at v1.15.0 in a worktree, so the cause is this Mac's WebKit
       fullscreen now, not the phase.)
+
+## Phase 62: Full test runs in minutes (2026-12-07, the user)
+
+- [ ] The WebKit close timer (docs/plan.md Phase 62, item 1). A Node
+      process exits as soon as its WebKit browser has closed.
+- [ ] pytest's browser set (item 2). A `browser` marker with a guard;
+      `tools/run_pytest.py` runs the rest at `-n auto`, then the
+      browser set at `-n 4`.
+- [ ] The scenario runner's memory budget (item 3). 800 MB Chrome, 200
+      MB WebKit, a 20% floor, a cap of 4, a lock under `.tmp/`.
+- [ ] `uilanguages`' fixed waits (item 4). Frame settles in place of
+      sleeps; a quicker stand-in voice install.
+- [ ] Shorter test media, one canary each (item 5). `audio`, `fileend`
+      and `videosound`.
+- [ ] Story-logic files on Chrome only (item 6). A per-file or per-part
+      `engines` export.
+- [ ] A test-only time scale (item 7). Auto-forward, the Play all
+      countdown and the voice wait; one real-time canary.
+- [ ] The full run as one command (item 8). `npm run verify:full`, both
+      engines in one queue.
+- [ ] The timing trial (item 9). One full run timed on a quiet machine.
+- [ ] Docs (item 10). AGENTS.md's test speed, verify-player.md, the
+      CHANGELOG.
+- [ ] Phase-closer (Phase 62): full suites through `npm run
+      verify:full`; VERSION 1.16.1, the CHANGELOG dated, tag v1.16.1,
+      `main` fast-forwarded, the wheel attached to the GitHub release,
+      the Pages demo republished.
