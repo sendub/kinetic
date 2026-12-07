@@ -9776,7 +9776,7 @@ truthful: an unchecked box means nothing was accepted.
       exit 2, `verify-full.mjs --help` exit 0, `verify-full.mjs
       --webkit` exit 2, `--engine all smoke` 12/12.)
 - [x] Several pages in one Chrome (item 9d).
-      (2026-12-08: `player/scripts/scenarios/browsers.mjs`'s
+      (2026-12-07: `player/scripts/scenarios/browsers.mjs`'s
       `browserPool` keeps a unit's Chromes keyed by launch settings
       (languages, time scale, the test system languages read at open
       time); a Chrome's first session uses its default context on an
@@ -9809,7 +9809,22 @@ truthful: an unchecked box means nothing was accepted.
       2288/2288, check clean, Chrome uilanguages, screens, progress,
       window and audio 5641/5641 (58 units, 135.6 s), no Chrome left
       after.)
-- [ ] A second timing trial (item 9e).
+- [x] A second timing trial (item 9e).
+      (2026-12-07 23:13-23:30, 57% free at the start: `npm run
+      verify:full` 1009.3 s (16 min 49 s), FAIL on one check: build
+      0.2 s; scenarios 673.9 s, 558 units (Chrome 292, 12 skipped;
+      WebKit 266, 38 skipped), peak 6 (Chrome 4, WebKit 6), Chrome
+      6869/6869, WebKit 6785 pass, 5 partial (the known fullscreen
+      checks) and 1 fail: `checkgame`'s "a progress line on stderr while
+      the media check runs" saw no line (`progress: []`); pytest rest
+      alongside 364.5 s (hidden behind the scenarios), pytest browser
+      314.9 s, package-proof 20.2 s. Free memory 51-57%, load up to
+      23.5. The failing check passed in `checkgame` alone on WebKit
+      twice after (53/53): item 9f. Still over 15 minutes; the tail is
+      pytest's browser half (315 s), which starts only once the
+      scenarios end (674 s). No more items for speed: the phase closes
+      at the time it reaches, for the user at the pre-closer stop.)
+- [ ] `checkgame`'s media-progress check under load (item 9f).
 - [ ] Docs (item 10). AGENTS.md's test speed, verify-player.md, the
       CHANGELOG.
 - [ ] Phase-closer (Phase 62): full suites through `npm run

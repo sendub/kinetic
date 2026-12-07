@@ -6127,6 +6127,17 @@ The orchestrator's choices, within those decisions:
     each stage's remaining tail is named in the evidence note and the
     phase closes with the time it reached; the user hears it at the stop
     before the closer.
+9f. `checkgame`'s media-progress check under load (lead from item 9e).
+    In the trial its "while the media check runs, a progress line on
+    stderr says how many files are checked" check saw no line on WebKit;
+    alone it passes. `check-game.mjs` prints media progress from a
+    `setInterval` that only prints once `onProgress` has reported, and
+    clears it when the check ends, so a check that ends before a tick
+    finds progress prints nothing. Find whether the line can be missed
+    by a real user's run too (a short check, a long interval) and fix
+    the cause in the tool or the check, not by loosening it. Tests: the
+    check under load (WebKit `checkgame` beside other WebKit units at
+    the default caps) several times.
 10. Docs. AGENTS.md's "Test speed" section and Commands figures: the
     budget replaces the fixed job rules, `tools/run_pytest.py` and
     `verify:full` are the commands, the measured times replace "about
@@ -6140,5 +6151,5 @@ The orchestrator's choices, within those decisions:
     republished.
 
 Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 9b -> 8b ->
-9c -> 9c2 -> 9d -> 9e -> 10 -> 11, serial. Item 1 first because it shortens every later run; item 8 needs
+9c -> 9c2 -> 9d -> 9e -> 9f -> 10 -> 11, serial. Item 1 first because it shortens every later run; item 8 needs
 items 2, 3 and 6; item 9 needs every item before it.
