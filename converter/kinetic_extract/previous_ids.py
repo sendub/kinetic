@@ -24,10 +24,21 @@ ids wherever its content matches:
   by their first item, else by label.
 - A matched one takes the previous id, a hand-renamed one included.
   Every other keeps the converter's id unless the previous folder used
-  it, or a matched one now holds it, when it takes the first free
-  `-2`, `-3`, ... suffix. So a new id is never one the previous folder
-  used: item, decision and chapter ids share one space, route and span
-  ids are checked within their decision.
+  it, an earlier conversion retired it (`Retired`), or a matched one now
+  holds it, when it takes the first free `-2`, `-3`, ... suffix. So a
+  new id is never one any earlier conversion used: item, decision and
+  chapter ids share one space, route and span ids are checked within
+  their decision.
+- Retired ids (docs/plan.md Phase 61 item 15b): the ids earlier
+  conversions used that the previous folder no longer holds, so that a
+  reader's save from two conversions back never lands on another line.
+  The build ledger's `previousIds.retired` carries them from conversion
+  to conversion, with each conversion's dropped ids added; a ledger
+  written before the list (or none) gives its `dropped` lists only.
+- Chapters: the converter writes none, so the previous folder's
+  chapters, added there by hand, carry over with their ids when their
+  first item matched and still lies on the main line; any other is
+  dropped, and the summary says why.
 
 `match` works out the ids from the new manifest and the previous one;
 `IdMap.apply_manifest`, `apply_language` and `apply_ledger` rewrite
@@ -35,7 +46,8 @@ every reference: the manifest's items and `branches` (`after`,
 `continueAt`, `continuingRoute`, `follows`, each route's `start`,
 `end`, `then` and `when`, each span's), `chapters`, the language files'
 id-keyed tables and the build ledger (its `items`, the id fields of its
-sections and the converter's notes). The previous folder is only read.
+sections and the converter's notes). The previous folder is only read:
+its manifest and, for the retired ids, its build ledger.
 """
 
 from __future__ import annotations
@@ -61,16 +73,73 @@ class PreviousError(Exception):
 
 
 @dataclass
+class Retired:
+    """Ids earlier conversions used that a folder no longer holds: item,
+    decision and chapter ids (one space), and per decision id the route
+    and span ids it no longer has. No new id is one of them."""
+
+    ids: set[str] = field(default_factory=set)
+    routes: dict[str, set[str]] = field(default_factory=dict)
+
+    def record(self) -> dict[str, Any]:
+        """The ledger's `previousIds.retired`: sorted lists, a decision
+        only when it has retired routes or spans."""
+        return {"ids": sorted(self.ids),
+                "routes": {d: sorted(self.routes[d])
+                           for d in sorted(self.routes) if self.routes[d]}}
+
+
+def _strings(value: Any) -> list[str]:
+    return [v for v in value if isinstance(v, str)] \
+        if isinstance(value, list) else []
+
+
+def retired_from_ledger(ledger: Any) -> Retired:
+    """The ids a build ledger's `previousIds` says earlier conversions
+    used and its folder lacks: its `retired` list, and the ids its own
+    conversion dropped (a ledger from before the list has only those). A
+    ledger without `previousIds`, or of another shape, gives none."""
+    out = Retired()
+    record = ledger.get("previousIds") if isinstance(ledger, dict) else None
+    if not isinstance(record, dict):
+        return out
+    kept = record.get("retired")
+    if isinstance(kept, dict):
+        out.ids.update(_strings(kept.get("ids")))
+        routes = kept.get("routes")
+        if isinstance(routes, dict):
+            for decision, names in routes.items():
+                if isinstance(decision, str):
+                    out.routes.setdefault(decision, set()).update(
+                        _strings(names))
+    for kind in ("items", "decisions", "chapters"):
+        tally = record.get(kind)
+        if isinstance(tally, dict):
+            out.ids.update(_strings(tally.get("dropped")))
+    for kind in ("routes", "spans"):
+        tally = record.get(kind)
+        if isinstance(tally, dict):
+            for entry in _strings(tally.get("dropped")):
+                decision, slash, name = entry.partition("/")
+                if slash:
+                    out.routes.setdefault(decision, set()).add(name)
+    return out
+
+
+@dataclass
 class Previous:
-    """The shipped folder `--previous` names: its path and manifest."""
+    """The shipped folder `--previous` names: its path, its manifest and
+    the ids its build ledger says earlier conversions retired."""
 
     folder: Path
     manifest: dict[str, Any]
+    retired: Retired = field(default_factory=Retired)
 
 
 def read_previous(folder: Path) -> Previous:
     """The folder's manifest, checked enough to match against: a JSON
-    object of schemaVersion 1 whose items each have an id."""
+    object of schemaVersion 1 whose items each have an id; and the
+    retired ids of its build ledger (none when it has no ledger)."""
     path = Path(folder) / "manifest.json"
     try:
         manifest = json.loads(path.read_text(encoding="utf-8"))
@@ -86,7 +155,17 @@ def read_previous(folder: Path) -> Previous:
                        for i in manifest["items"]):
         raise PreviousError(f"{path}: not a Kinetic manifest of "
                             "schemaVersion 1 with an id on every item")
-    return Previous(Path(folder), manifest)
+    ledger_path = Path(folder) / "build-ledger.json"
+    try:
+        ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        ledger = None
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        # Without it the ids earlier conversions retired are unknown, and
+        # a new item could take one: refuse rather than guess.
+        raise PreviousError(f"{ledger_path}: cannot read it: {exc}") \
+            from None
+    return Previous(Path(folder), manifest, retired_from_ledger(ledger))
 
 
 # --------------------------------------------------------------------------
@@ -293,6 +372,14 @@ class IdMap:
     then_owner: dict[tuple[str, str, int], str] = field(
         default_factory=dict)
     reworded: int = 0
+    # The previous folder's chapters carried over (copies, ids unchanged),
+    # and why each dropped chapter was dropped.
+    carried: list[dict[str, Any]] = field(default_factory=list)
+    chapter_reasons: dict[str, str] = field(default_factory=dict)
+    # The ids no folder from now on may give a new item, decision, chapter,
+    # route or span: the previous retired ones and those dropped now, less
+    # those the new folder holds.
+    retired: Retired = field(default_factory=Retired)
     tallies: dict[str, Tally] = field(default_factory=lambda: {
         kind: Tally() for kind in ("items", "decisions", "routes", "spans",
                                    "chapters")})
@@ -378,9 +465,17 @@ class IdMap:
             if followed is not None:
                 branch["follows"] = self.decision(followed)
             branch["id"] = self.decision(own)
-        for chapter in manifest.get("chapters", []):
+        chapters = manifest.get("chapters", [])
+        for chapter in chapters:
             chapter["id"] = self.chapters.get(chapter["id"], chapter["id"])
             chapter["start"] = self.item(chapter["start"])
+        if self.carried:
+            # In story order, as the format wants (each start later than
+            # the one before).
+            where = {item["id"]: k for k, item in enumerate(items)}
+            manifest["chapters"] = sorted(
+                [*chapters, *(dict(c) for c in self.carried)],
+                key=lambda c: where.get(c.get("start"), len(items)))
 
     def _when(self, followed: Any, entry: Any) -> Any:
         """A `when` entry: a route id of the followed decision, or a path
@@ -491,6 +586,7 @@ class IdMap:
         for kind, tally in self.tallies.items():
             out[kind] = tally.record()
         out["items"]["reworded"] = self.reworded
+        out["retired"] = self.retired.record()
         return out
 
     def summary_lines(self, folder: Path) -> list[str]:
@@ -506,7 +602,10 @@ class IdMap:
         lines = [f"previous ids (from {folder}): " + "; ".join(parts)]
         for kind, tally in self.tallies.items():
             for gone in tally.dropped:
-                lines.append(f"  dropped {kind[:-1]} {gone}")
+                why = self.chapter_reasons.get(gone) \
+                    if kind == "chapters" else None
+                lines.append(f"  dropped {kind[:-1]} {gone}"
+                             + (f" ({why})" if why else ""))
         return lines
 
 
@@ -602,12 +701,16 @@ def _enclosing(manifest: dict[str, Any]) -> dict[str, list[str]]:
 
 
 def match(new: dict[str, Any], old: dict[str, Any],
-          extra_items: Iterable[str] = ()) -> IdMap:
+          extra_items: Iterable[str] = (),
+          retired: Retired | None = None) -> IdMap:
     """The ids the new manifest's items, decisions, routes, spans and
-    chapters take from the previous manifest `old`. `extra_items` are
-    item ids outside the manifest (items the converter dropped, which the
-    build ledger still lists): they keep their ids unless one is taken."""
+    chapters take from the previous manifest `old`, and the chapters of
+    `old` that carry over. `extra_items` are item ids outside the
+    manifest (items the converter dropped, which the build ledger still
+    lists): they keep their ids unless one is taken. `retired` are the
+    ids earlier conversions used that `old` lacks: no new id is one."""
     ids = IdMap()
+    retired = retired if retired is not None else Retired()
     extra_items = list(extra_items)
     new_items, old_items = new.get("items", []), old.get("items", [])
     found, loose = match_items(old_items, new_items)
@@ -620,6 +723,7 @@ def match(new: dict[str, Any], old: dict[str, Any],
     taken = {i["id"] for i in old_items}
     taken.update(b.get("id") for b in old_branches)
     taken.update(c.get("id") for c in old_chapters)
+    taken.update(retired.ids)
     via = {new_items[j]["id"]: old_items[i]["id"] for j, i in found.items()}
 
     def old_item(new_id: Any) -> Any:
@@ -672,6 +776,7 @@ def match(new: dict[str, Any], old: dict[str, Any],
 
     # Routes and spans, within each decision.
     tallies = ids.tallies
+    dropped_routes: dict[str, set[str]] = {}
     for n, branch in enumerate(new_branches):
         new_routes = [r for r in branch.get("routes", [])
                       if isinstance(r, dict)]
@@ -707,7 +812,8 @@ def match(new: dict[str, Any], old: dict[str, Any],
                  for k, e in enumerate(entries)]
         table = dict(zip(
             [mine for mine, _p in local],
-            assign(local, {e.get("id") for e in old_routes + old_spans})))
+            assign(local, {e.get("id") for e in old_routes + old_spans}
+                   | retired.routes.get(before["id"], set()))))
         ids.routes[branch["id"]] = table
         for kind, entries, olds, pairs in (
                 ("routes", new_routes, old_routes, route_pairs),
@@ -715,9 +821,11 @@ def match(new: dict[str, Any], old: dict[str, Any],
             tallies[kind].matched += len(pairs)
             tallies[kind].new += len(entries) - len(pairs)
             kept = set(pairs.values())
-            tallies[kind].dropped += [f"{before['id']}/{e.get('id')}"
-                                      for k, e in enumerate(olds)
-                                      if k not in kept]
+            gone = [e.get("id") for k, e in enumerate(olds)
+                    if k not in kept]
+            tallies[kind].dropped += [f"{before['id']}/{g}" for g in gone]
+            dropped_routes.setdefault(before["id"], set()).update(
+                g for g in gone if isinstance(g, str))
     kept_branches = set(paired.values())
     for k, before in enumerate(old_branches):
         if k in kept_branches:
@@ -741,12 +849,53 @@ def match(new: dict[str, Any], old: dict[str, Any],
     tallies["decisions"].dropped = [b.get("id") for k, b
                                     in enumerate(old_branches)
                                     if k not in kept_branches]
-    tallies["chapters"].matched = len(chapter_pairs)
-    tallies["chapters"].new = len(new_chapters) - len(chapter_pairs)
+    # The previous folder's other chapters were added there by hand (the
+    # converter writes none): each carries over, its id and label as
+    # they were, when its first item matched and still lies on the main
+    # line (docs/plan.md Phase 61 item 15b).
     kept_chapters = set(chapter_pairs.values())
+    at_new = {old_items[i]["id"]: j for j, i in found.items()}
+    resolved = folder_model.resolve_decisions(new_items, new_branches)
+    for k, chapter in enumerate(old_chapters):
+        if k in kept_chapters:
+            continue
+        start = chapter.get("start")
+        j = at_new.get(start) if isinstance(start, str) else None
+        holder = folder_model.off_main_line(resolved, new_branches, j) \
+            if j is not None else None
+        if j is None:
+            ids.chapter_reasons[chapter.get("id")] = (
+                f"its first item {start} was dropped")
+        elif holder is not None:
+            decision = new_branches[holder.decision.branch]["id"]
+            ids.chapter_reasons[chapter.get("id")] = (
+                f"its first item {start} now lies inside decision "
+                f"{ids.decisions.get(decision, decision)}")
+        else:
+            ids.carried.append(dict(chapter))
+            kept_chapters.add(k)
+    tallies["chapters"].matched = len(chapter_pairs) + len(ids.carried)
+    tallies["chapters"].new = len(new_chapters) - len(chapter_pairs)
     tallies["chapters"].dropped = [c.get("id") for k, c
                                    in enumerate(old_chapters)
                                    if k not in kept_chapters]
+
+    # What no later conversion may give out again: the ids retired before
+    # and those dropped now, less what the new folder holds.
+    holders = set(ids.items.values()) | set(ids.decisions.values()) \
+        | set(ids.chapters.values()) | {c.get("id") for c in ids.carried}
+    gone_ids = set(retired.ids)
+    for kind in ("items", "decisions", "chapters"):
+        gone_ids.update(g for g in tallies[kind].dropped
+                        if isinstance(g, str))
+    ids.retired.ids = gone_ids - holders
+    for branch in new_branches:
+        final = ids.decisions.get(branch["id"], branch["id"])
+        names = (retired.routes.get(final, set())
+                 | dropped_routes.get(final, set())) \
+            - set(ids.routes[branch["id"]].values())
+        if names:
+            ids.retired.routes[final] = names
 
     # What the rewriting needs of the new manifest's nesting.
     ids.then_owner = _then_owners(new)

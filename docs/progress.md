@@ -9324,7 +9324,40 @@ truthful: an unchecked box means nothing was accepted.
       against vitest's 5 s default, item 15b), check clean, stableids
       resume 120/120 Chrome, stableids 8/8 WebKit, full `pytest
       converter/ tools/` at `-n 1` 3271 passed.)
-- [ ] Retired ids and hand-added chapters (item 15b).
+- [x] Retired ids and hand-added chapters (item 15b).
+      (2026-12-07: previous_ids.py `Retired` (item, decision and
+      chapter ids in one space; route and span ids per decision) read
+      by `retired_from_ledger` from the shipped ledger's
+      `previousIds.retired` plus its `dropped` lists; `match` adds them
+      to the taken set; the new ledger's `previousIds.retired` is the
+      earlier list plus this run's dropped ids, less any id the folder
+      holds again. A hand-added chapter carries over (same id and
+      label) when its first item matched and lies on the main line,
+      else is dropped, its reason in the summary and its id retired.
+      Decisions taken: `retired` holds only ids the folder no longer
+      has (folder ids plus the list are every id used); a dropped
+      decision's route ids are not kept, since no new decision takes
+      its id; an item-15 ledger falls back to its `dropped` lists, not
+      its skipped-item ids (readers never saw those, and counting them
+      would suffix unchanged re-runs); an unreadable ledger is a usage
+      error, a missing one retires nothing; language files still not
+      copied (a carried chapter keeps its id, so a PO re-import brings
+      its label back, tested). Ledger size on a 260,000-item story:
+      `previousIds` 119 kB after one conversion with 1% dropped and 1%
+      added, 238 kB after three, 12.2 MB if every line is rewritten
+      (ledger 45 MB -> 57.6 MB); `match` 0.77-0.97 s. Test limits: 60 s
+      on reach.test.ts's two generator describes (checked effective),
+      30 s on mapmodel's bookmark-card overlap test and kinetic.test's
+      matchItems test, no assertion changed. Tests: 7 new in
+      `test_previous_ids.py` (three conversions keep a dropped id
+      unused with controls, the retired list carried forward, an
+      item-15 ledger, an unreadable ledger exits 2, three hand-added
+      chapters survive and a PO import labels one, a chapter whose
+      first item dropped is listed and retired, unit tests). Subagent:
+      pytest 66 at `-n 1`, npm test 2177 twice and twice side by side,
+      check clean. Orchestrator: npm test 2177/2177, check clean,
+      test_previous_ids, test_kinetic_cli and test_episodes 81 passed
+      at `-n 1`, stableids 8/8 Chrome.)
 - [ ] Fixtures and docs (item 16). The demos cover the new shapes;
       package-proof.
 - [ ] Phase-closer (Phase 61): full suites; VERSION 1.16.0, the

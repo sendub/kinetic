@@ -368,6 +368,8 @@ function generatedItems(count) {
 }
 
 describe("indexItems and lookupItems", () => {
+  // Every screen of a 3000-item story, under a second alone: room for a
+  // busy machine.
   it("give matchItems's hits, in its order, for every item's screen of a story with repeats, and for screens no item makes", () => {
     const story = generatedItems(3000);
     const index = indexItems(story);
@@ -397,7 +399,7 @@ describe("indexItems and lookupItems", () => {
     );
     expect(repeats).toBeGreaterThan(1000);
     expect(differ).toEqual([]);
-  });
+  }, 30_000);
 
   it("matches the synthetic story's cases, and hands out copies", () => {
     const index = indexItems(items);

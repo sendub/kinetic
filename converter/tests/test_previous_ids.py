@@ -4,8 +4,10 @@ stable ids").
 
 The new folder's items, decisions, routes, spans and chapters that match
 the previous folder's take its ids, hand-renamed ones included; only new
-ones get new ids, never one the previous folder used. Every reference
-follows (branches, language files, the build ledger), the summary counts
+ones get new ids, never one the previous folder or an earlier conversion
+used (the ledger's retired ids, item 15b). Chapters added by hand to the
+previous folder carry over (item 15b). Every reference follows
+(branches, language files, the build ledger), the summary counts
 matched, new and dropped and lists the dropped ids, and the previous
 folder is only read.
 """
@@ -15,6 +17,8 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import subprocess
+import sys
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
@@ -24,7 +28,8 @@ import pytest
 
 from kinetic_extract import previous_ids
 from kinetic_extract.cli import main as extract_main
-from kinetic_extract.previous_ids import align, item_key, match
+from kinetic_extract.previous_ids import (
+    Retired, align, item_key, match, retired_from_ledger)
 
 from test_jump_menus import run_kinetic
 
@@ -34,6 +39,8 @@ FIXTURE = REPO_ROOT / "fixtures" / "renpy_demo"
 ADDED_START = "The harbour lights are out tonight."
 ADDED_ROUTE = "A gull calls over the harbour."
 ADDED_SPAN = "Honey runs along the floorboards."
+HOME_LINE = '    g "It almost feels like home."\n'
+BELL_LINE = '    g "The harbour bell rings twice."\n'
 
 
 # --------------------------------------------------------------------------
@@ -108,6 +115,24 @@ def rename(folder: Path, names: dict[str, str]) -> None:
         assert f'"{old}"' in text, old
         text = text.replace(f'"{old}"', f'"{new}"')
     path.write_text(text, "utf-8")
+
+
+def add_chapters(folder: Path, chapters: list[dict]) -> None:
+    """Add chapters by hand to a folder's manifest (and its script), as
+    a converting agent would."""
+    manifest = read(folder)
+    manifest["chapters"] = chapters
+    (folder / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", "utf-8")
+    (folder / "manifest.js").write_text(
+        "window.KINETIC_MANIFEST = "
+        + json.dumps(manifest, ensure_ascii=False) + ";\n", "utf-8")
+
+
+def translations(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(REPO_ROOT / "tools" / "translations.py"),
+         *args], capture_output=True, text=True, cwd=REPO_ROOT, timeout=300)
 
 
 @pytest.fixture(scope="module")
@@ -302,6 +327,158 @@ def test_previous_must_be_another_readable_folder(first: Path,
 
 
 # --------------------------------------------------------------------------
+# Retired ids and hand-added chapters (item 15b)
+# --------------------------------------------------------------------------
+
+def test_a_dropped_id_is_never_given_out_again(first: Path,
+                                               tmp_path: Path) -> None:
+    home = [k for k, v in text_of(read(first)).items()
+            if v == "It almost feels like home."]
+    assert home
+    gone = home[0]
+    # Two: the line dropped.
+    second = tmp_path / "second"
+    extract(project(tmp_path, "two", [(HOME_LINE, "")]), second,
+            "--previous", str(first))
+    assert gone not in by_id(read(second))
+    retired = read(second, "build-ledger.json")["previousIds"]["retired"]
+    assert gone in retired["ids"]
+    # Three: a new line where it was. Converted afresh it would take the
+    # dropped line's id...
+    game = project(tmp_path, "three", [(HOME_LINE, BELL_LINE)])
+    fresh = tmp_path / "fresh"
+    extract(game, fresh)
+    assert text_of(read(fresh))[gone] == "The harbour bell rings twice."
+    # ... and so it would with --previous, were the shipped folder's
+    # ledger not there to say the id was used.
+    bare = tmp_path / "bare"
+    shutil.copytree(second, bare)
+    (bare / "build-ledger.json").unlink()
+    no_ledger = tmp_path / "no-ledger"
+    extract(game, no_ledger, "--previous", str(bare))
+    assert text_of(read(no_ledger))[gone] == "The harbour bell rings twice."
+    # With it, the id stays unused and the new line takes another.
+    third = tmp_path / "third"
+    said = extract(game, third, "--previous", str(second))
+    new = read(third)
+    assert gone not in by_id(new)
+    bell = [k for k, v in text_of(new).items()
+            if v == "The harbour bell rings twice."]
+    assert bell == [f"{gone}-2"]
+    assert (f"items {len(read(second)['items'])} matched, 1 new, 0 "
+            "dropped") in said
+    # Every other id is the second folder's, and the retired list goes
+    # on to the next conversion.
+    assert set(by_id(new)) == set(by_id(read(second))) | {f"{gone}-2"}
+    ledger = read(third, "build-ledger.json")["previousIds"]
+    assert ledger["items"]["dropped"] == []
+    assert gone in ledger["retired"]["ids"]
+    validate(third)
+
+    # A shipped folder from before the retired list (item 15's first
+    # release) still says, by its dropped lists, which ids went.
+    old = tmp_path / "old-ledger"
+    shutil.copytree(second, old)
+    record = read(old, "build-ledger.json")
+    del record["previousIds"]["retired"]
+    (old / "build-ledger.json").write_text(json.dumps(record, indent=2),
+                                           "utf-8")
+    from_old = tmp_path / "from-old"
+    extract(game, from_old, "--previous", str(old))
+    assert read(from_old) == new
+    assert gone in read(from_old, "build-ledger.json")[
+        "previousIds"]["retired"]["ids"]
+
+
+def test_an_unreadable_ledger_is_a_usage_error(first: Path, tmp_path: Path,
+                                               capsys) -> None:
+    shipped = tmp_path / "shipped"
+    shutil.copytree(first, shipped)
+    (shipped / "build-ledger.json").write_text("{", "utf-8")
+    with pytest.raises(SystemExit) as exc:
+        extract_main([str(project(tmp_path, "harbour")),
+                      str(tmp_path / "out"), "--previous", str(shipped)])
+    assert exc.value.code == 2
+    assert "build-ledger.json: cannot read it" in capsys.readouterr().err
+
+
+CHAPTERS = [
+    {"id": "harbour-arrival", "label": "Chapter 1: The harbour",
+     "start": "bg-room-001"},
+    {"id": "harbour-night", "label": "Chapter 2: Night on the quay",
+     "start": "line-012"},
+    {"id": "harbour-sleep", "label": "Chapter 3: The harbour sleeps",
+     "start": "line-035"},
+]
+
+
+def test_hand_added_chapters_carry_over(first: Path, tmp_path: Path) -> None:
+    shipped = tmp_path / "shipped"
+    shutil.copytree(first, shipped)
+    add_chapters(shipped, CHAPTERS)
+    validate(shipped)
+    # A German label for the second chapter, imported as a PO file.
+    po = tmp_path / "harbour.de.po"
+    proc = translations("export", str(shipped), "de", "--out", str(po))
+    assert proc.returncode == 0, proc.stderr
+    text = po.read_text("utf-8")
+    entry = ('msgctxt "chapter:harbour-night"\n'
+             'msgid "Chapter 2: Night on the quay"\nmsgstr ""\n')
+    assert entry in text
+    po.write_text(text.replace(entry, entry.replace(
+        'msgstr ""', 'msgstr "Kapitel 2: Nacht am Kai"')), "utf-8")
+    # Lines added before every chapter but the first.
+    game = project(tmp_path, "harbour", [
+        ('    a "Welcome to the house."\n',
+         f'    a "Welcome to the house."\n    a "{ADDED_START}"\n'),
+        ('            g "The gravel sounds louder at night."\n',
+         '            g "The gravel sounds louder at night."\n'
+         f'            "{ADDED_ROUTE}"\n')])
+    out = tmp_path / "next"
+    said = extract(game, out, "--previous", str(shipped))
+    new = read(out)
+    assert new["chapters"] == CHAPTERS
+    items = by_id(new)
+    assert items["line-012"]["text"] == "The night settles over the house."
+    assert items["line-035"]["text"] == "The house sleeps."
+    assert "chapters 3 matched, 0 new, 0 dropped" in said
+    assert read(out, "build-ledger.json")["previousIds"]["chapters"] == {
+        "matched": 3, "new": 0, "dropped": []}
+    validate(out)
+    # The PO file imported again finds the chapter by its id.
+    proc = translations("import", str(out), str(po))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert read(out, "lang/de.json")["chapters"]["harbour-night"][
+        "text"] == "Kapitel 2: Nacht am Kai"
+    validate(out)
+
+
+def test_a_chapter_whose_first_item_went_is_dropped(first: Path,
+                                                    tmp_path: Path) -> None:
+    home = next(k for k, v in text_of(read(first)).items()
+                if v == "It almost feels like home.")
+    shipped = tmp_path / "shipped"
+    shutil.copytree(first, shipped)
+    chapters = [CHAPTERS[0],
+                {"id": "harbour-home", "label": "Chapter 2: Home",
+                 "start": home},
+                CHAPTERS[2]]
+    add_chapters(shipped, chapters)
+    validate(shipped)
+    out = tmp_path / "next"
+    said = extract(project(tmp_path, "harbour", [(HOME_LINE, "")]), out,
+                   "--previous", str(shipped))
+    assert read(out)["chapters"] == [CHAPTERS[0], CHAPTERS[2]]
+    assert (f"  dropped chapter harbour-home (its first item {home} was "
+            "dropped)") in said.splitlines()
+    record = read(out, "build-ledger.json")["previousIds"]
+    assert record["chapters"] == {"matched": 2, "new": 0,
+                                  "dropped": ["harbour-home"]}
+    assert {"harbour-home", home} <= set(record["retired"]["ids"])
+    validate(out)
+
+
+# --------------------------------------------------------------------------
 # The matching itself
 # --------------------------------------------------------------------------
 
@@ -464,3 +641,69 @@ def test_long_ids_keep_their_suffix_within_the_limit() -> None:
     got = previous_ids.free_id(base, lambda c: c == base)
     assert len(got) == 64 and got.endswith("-2")
     assert re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", got)
+
+
+def test_retired_routes_decisions_and_items_stay_unused() -> None:
+    old = nested()
+    # Two: the following decision and its lines dropped, and a route of
+    # the nested decision.
+    second = nested("n-")
+    second["items"] = [i for i in second["items"]
+                       if i["id"] not in ("n-h", "n-i")]
+    del second["branches"][2]
+    second["branches"][1]["routes"].pop()
+    ids = match(second, old)
+    ids.apply_manifest(second)
+    record = ids.record(Path("shipped"))
+    assert record["retired"] == {"ids": ["follow", "h", "i"],
+                                 "routes": {"inner": ["no"]}}
+    assert record["routes"]["dropped"] == ["inner/no", "follow/took-left",
+                                           "follow/took-right"]
+    # Three: all of it back, as the converter numbers it afresh. The
+    # retired ids come from the second folder's ledger.
+    third = nested()
+    ids = match(third, second, retired=retired_from_ledger(
+        {"previousIds": record}))
+    ids.apply_manifest(third)
+    assert [i["id"] for i in third["items"]][-3:] == ["h-2", "i-2", "j"]
+    assert [b["id"] for b in third["branches"]] == ["outer", "inner",
+                                                    "follow-2"]
+    assert [r["id"] for r in third["branches"][1]["routes"]] == ["yes",
+                                                                 "no-2"]
+    # The new decision's routes are its own: its id was never used.
+    assert [r["id"] for r in third["branches"][2]["routes"]] == [
+        "took-left", "took-right"]
+    # Still retired for the next conversion; nothing in the folder is.
+    assert ids.record(Path("x"))["retired"] == {
+        "ids": ["follow", "h", "i"], "routes": {"inner": ["no"]}}
+
+
+def test_a_ledger_from_before_the_retired_list() -> None:
+    record = {"previousIds": {
+        "folder": "shipped",
+        "items": {"matched": 3, "new": 0, "dropped": ["line-007"],
+                  "reworded": 0},
+        "decisions": {"matched": 1, "new": 0, "dropped": ["menu-a"]},
+        "routes": {"matched": 2, "new": 0, "dropped": ["menu-b/Stay-2"]},
+        "spans": {"matched": 0, "new": 0, "dropped": ["menu-b/shared-x"]},
+        "chapters": {"matched": 0, "new": 0, "dropped": ["ch-2"]}}}
+    got = retired_from_ledger(record)
+    assert got == Retired({"line-007", "menu-a", "ch-2"},
+                          {"menu-b": {"Stay-2", "shared-x"}})
+    assert retired_from_ledger({}) == Retired()
+    assert retired_from_ledger({"previousIds": "odd"}) == Retired()
+
+
+def test_a_chapter_now_inside_a_decision_is_dropped() -> None:
+    old = nested()
+    old["chapters"] = [{"id": "ch", "label": "One", "start": "a"},
+                       {"id": "later", "label": "Two", "start": "g"}]
+    new = nested("n-")
+    del new["chapters"]
+    new["branches"][2]["after"] = "n-f"
+    ids = match(new, old)
+    ids.apply_manifest(new)
+    assert new["chapters"] == [old["chapters"][0]]
+    assert ids.tallies["chapters"].dropped == ["later"]
+    assert "  dropped chapter later (its first item g now lies inside " \
+        "decision follow)" in ids.summary_lines(Path("shipped"))

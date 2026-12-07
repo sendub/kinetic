@@ -103,10 +103,12 @@ conversion of the game: the new items, decisions, routes, spans and
 chapters that match its own (kinetic_extract.previous_ids) take its ids,
 hand-renamed ones included, so readers' places, seen lines, bookmarks
 and translations keyed by id carry over; only new ones get new ids,
-never one that folder used. Its `storyId` is kept unless `--story-id`
-is given. The summary counts matched, new and dropped, lists the
-dropped ids, and the ledger's `previousIds` records the same. The
-folder is only read.
+never one that folder or an earlier conversion used (its ledger's
+`previousIds.retired`, item 15b). Chapters added there by hand carry
+over when their first item does. Its `storyId` is kept unless
+`--story-id` is given. The summary counts matched, new and dropped,
+lists the dropped ids, and the ledger's `previousIds` records the same
+with the retired ids carried forward. The folder is only read.
 """
 
 from __future__ import annotations
@@ -1851,7 +1853,8 @@ def main(argv: list[str] | None = None) -> int:
         # Phase 61 item 15), rewritten wherever an id appears.
         ids = previous_ids.match(
             manifest, args.previous.manifest,
-            [r.item["id"] for r in result.items if r.skipped])
+            [r.item["id"] for r in result.items if r.skipped],
+            args.previous.retired)
         ids.apply_manifest(manifest)
         ids.apply_ledger(ledger)
         lang_files = [ids.apply_language(d) for d in lang_files]

@@ -215,13 +215,19 @@ something more of an author.
   included; items match by type, speaker, text and picture, in story
   order as a diff lines up two files, and a line reworded in place
   keeps its id too. Only new ones get new ids, never one that folder
-  used, and the folder's `storyId` stays. Readers' places, seen lines,
-  picks and bookmarks, translations kept by id (language files, PO
-  files) and the author's edits by id carry over to the new folder.
-  The summary counts what matched, what is new and what was dropped,
-  and lists the dropped ids; the build ledger's `previousIds` records
-  the same. Before, a line added near the start gave every later item
-  another id.
+  or any conversion before it used: the build ledger's
+  `previousIds.retired` carries the ids dropped along the way from one
+  conversion to the next, so a save from two conversions back never
+  lands on another line (a folder shipped without that list gives its
+  dropped ids). The folder's `storyId` stays, and chapters added to it
+  by hand carry over to the new folder, each dropped and listed when
+  its first item was dropped or now lies inside a choice. Readers'
+  places, seen lines, picks and bookmarks, translations kept by id
+  (language files, PO files) and the author's edits by id carry over to
+  the new folder. The summary counts what matched, what is new and what
+  was dropped, and lists the dropped ids; the build ledger's
+  `previousIds` records the same. Before, a line added near the start
+  gave every later item another id.
 
 ## 1.15.0 (2026-12-05)
 

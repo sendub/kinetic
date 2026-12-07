@@ -1916,6 +1916,7 @@ describe("bookmark cards on the line (docs/plan.md Phase 35)", () => {
     }
   });
 
+  // A crowded map, over a second alone: room for a busy machine.
   it("never overlaps at 100%: no card on another, on a box, or across another line", () => {
     const { model, slots } = crowded();
     const placed = slots.filter((s): s is CardSlot => s !== null);
@@ -1960,7 +1961,7 @@ describe("bookmark cards on the line (docs/plan.md Phase 35)", () => {
       expect(card.y0).toBeGreaterThanOrEqual(model.bounds.y0);
       expect(card.y1).toBeLessThanOrEqual(model.bounds.y1);
     }
-  });
+  }, 30_000);
 
   it("gives a route nested in a route its own cards on its own line, moved down by their room, and leaves a line beside it where it was", () => {
     // Item 5 is the nested decision's second route (nest-ret), on the row

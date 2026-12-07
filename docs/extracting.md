@@ -1670,10 +1670,38 @@ folder takes that folder's ids for everything that matches:
 - A match takes the previous folder's id, whatever it is: an id renamed
   by hand there survives. Everything else keeps the converter's id
   unless the previous folder used it (item, decision and chapter ids
-  are one space; route and span ids are checked within their decision)
-  or a match now holds it; then it takes the first free suffix, `-2`,
-  `-3` (`line-002-2`). So no new id is one the previous folder used,
-  and a reader's saved id never lands on another line.
+  are one space; route and span ids are checked within their decision),
+  an earlier conversion retired it, or a match now holds it; then it
+  takes the first free suffix, `-2`, `-3` (`line-002-2`). So no new id
+  is one any earlier conversion used, and a reader's saved id never
+  lands on another line.
+- Retired ids (docs/plan.md Phase 61 item 15b): an id dropped one
+  conversion back is no longer in the shipped folder, but a reader may
+  still have it saved. The build ledger's `previousIds.retired` keeps
+  every id the earlier conversions used that the folder no longer
+  holds: `ids`, the item, decision and chapter ids, and `routes`, per
+  decision id the route and span ids it no longer has. Each `--previous`
+  run reads the shipped folder's `build-ledger.json`, avoids those ids
+  too, and writes the list forward with this run's dropped ids added
+  (less any id the new folder holds again, a hand-renamed one say). A
+  dropped decision's id is retired, and its route ids with it: a new
+  decision never takes that id, so its own route ids are free. A
+  shipped folder whose ledger has no `retired` list (one converted with
+  `--previous` by Kinetic before it) gives the ids its `dropped` lists
+  name; one with no ledger, or a ledger without `previousIds`, gives
+  none beyond its manifest. A ledger that is there but cannot be read
+  is a usage error (exit 2), since a new id could otherwise take a
+  retired one. Keep each conversion's folder, or at least its
+  `build-ledger.json`, as the one shipped, so the next run reads it.
+- Chapters: the converter writes none, so a folder's chapters were
+  added by hand. Each chapter of the previous folder carries over to
+  the new manifest with its id and label as they were, at the item its
+  first item matched, in story order. A chapter whose first item was
+  dropped, or now lies inside a decision (off the main line, which the
+  format forbids), is dropped: the summary lists it with why (`dropped
+  chapter ch-2 (its first item line-040 was dropped)`), and the ledger
+  counts it under `chapters` and retires its id. Check the new folder
+  with `kinetic validate`.
 - Every reference follows: `after`, `continueAt`, `continuingRoute`,
   `follows`, each route's and span's `start`, `end`, `then` and `when`,
   `chapters`, the language files' `items`, `decisions`, `chapters` and
@@ -1684,19 +1712,22 @@ folder takes that folder's ids for everything that matches:
   progress is stored under it) unless `--story-id` is given; the summary
   says `story id: ... (from --previous)`.
 - The summary counts, for items, decisions, routes, spans and chapters,
-  how many matched, how many are new and how many were dropped, with
-  the items reworded in place, then lists each dropped id (`dropped
-  item line-007`, a route or span as `decision/route`). The build
-  ledger's `previousIds` records the folder and the same counts and
-  lists. A reader whose saved place is a dropped item starts the game
-  again, as for any id a folder lacks.
+  how many matched (for chapters, carried over), how many are new and
+  how many were dropped, with the items reworded in place, then lists
+  each dropped id (`dropped item line-007`, a route or span as
+  `decision/route`, a chapter with why). The build ledger's
+  `previousIds` records the folder, the same counts and lists, and
+  `retired`. A reader whose saved place is a dropped item starts the
+  game again, as for any id a folder lacks.
 - The previous folder is only read: its `manifest.json`, which must be
   a manifest of schemaVersion 1 with an id on every item (a folder that
-  is not is a usage error, exit 2). Give another output folder; naming
-  the previous one as the output is a usage error too. The converter
-  writes no chapters, so a chapter list added by hand to the shipped
-  folder is not carried over: copy it into the new manifest and check
-  with `kinetic validate`.
+  is not is a usage error, exit 2), and its `build-ledger.json` when
+  there is one. Give another output folder; naming the previous one as
+  the output is a usage error too. Its language files are not copied:
+  the new ones come from the game's `tl/` folder, so import your PO
+  files again (`tools/translations.py import`); their `item:ID`,
+  `label:DECISION/ROUTE` and `chapter:ID` contexts find the same ids
+  in the new folder, a carried chapter's label included.
 
 ## Output layout
 

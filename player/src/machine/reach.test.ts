@@ -37,6 +37,10 @@ const python = join(repo, ".venv", "bin", "python");
 
 const SEED = 4806;
 const MANIFESTS = 1000;
+// The generator tests walk a thousand manifests in a few seconds, near
+// vitest's 5 s default when the machine is busy: give them room
+// (docs/plan.md Phase 61 item 15b).
+const GENERATOR_TIMEOUT_MS = 60_000;
 
 /** mulberry32: a small seeded generator, so a failure reproduces. */
 function seeded(seed: number): () => number {
@@ -509,7 +513,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("the validator's unreachable items match the machine", () => {
+describe("the validator's unreachable items match the machine", {
+  timeout: GENERATOR_TIMEOUT_MS,
+}, () => {
   it(`agree on ${MANIFESTS} generated manifests (seed ${SEED})`, () => {
     vi.useFakeTimers();
     const rand = seeded(SEED);
@@ -563,7 +569,9 @@ describe("the validator's unreachable items match the machine", () => {
   });
 });
 
-describe("a wheel step back then forward comes back", () => {
+describe("a wheel step back then forward comes back", {
+  timeout: GENERATOR_TIMEOUT_MS,
+}, () => {
   for (const playAll of [true, false]) {
     it(`at every screen of the reading walk, Play all routes ${playAll ? "on" : "off"}`, () => {
       vi.useFakeTimers();
