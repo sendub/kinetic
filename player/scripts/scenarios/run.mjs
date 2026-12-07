@@ -9,9 +9,15 @@
 // going after a crashed scenario.
 //
 // Each default function or part (a "unit") runs in a child process of its
-// own (this script with `--child=<file>`), up to `--jobs=N` units side by
-// side (default DEFAULT_JOBS; KINETIC_SCENARIO_JOBS sets it too). Units
-// start longest first, by the times the last run recorded in
+// own (this script with `--child=<file>`), several side by side under a
+// memory budget (budget.mjs): a unit starts only while free memory, less
+// its figure (800 MB a Chrome unit, 200 MB a WebKit one) and those of
+// units just started, stays above 20% of the total, and never more than
+// `--jobs=N` at a time (default DEFAULT_CAP, 4; KINETIC_SCENARIO_JOBS sets
+// it too; --jobs=1 runs one at a time). A unit waiting on memory says so
+// every 10 s. The run holds .tmp/scenario-run.lock throughout, so a second
+// run from this checkout waits for it (saying who holds it every 10 s).
+// Units start longest first, by the times the last run recorded in
 // .tmp/scenario-times.json (units with no time yet start first). A file's
 // block is printed once all its units have finished, its checks in the
 // order a serial run would give, so blocks never interleave.
@@ -30,10 +36,23 @@
 //                                             which the children inherit)
 
 import { fork } from "node:child_process";
-import { readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  acquireLock,
+  DEFAULT_CAP,
+  ENGINE_MB,
+  FREE_FLOOR,
+  readMemory,
+  runQueue,
+} from "./budget.mjs";
 
 // Kept from when playall ran as one ~97 s unit (about 3x that); the slowest
 // part now takes under 50 s even in a full parallel run. A hang still ends
@@ -45,8 +64,8 @@ const limitMs = positiveInt(
   SCENARIO_TIMEOUT_MS,
 );
 
-// Half the cores, at most 4. Each unit drives a headless Chrome that is
-// mostly waiting (a serial run uses under half a core), but the timing
+// The cap stays 4 whatever the core count: each unit drives a browser that
+// is mostly waiting (a serial run uses under half a core), but the timing
 // checks (auto-forward holds, countdowns, skip dwell, the 300 ms map open)
 // need it unstarved, and this machine is often shared. Measured on 8 cores
 // (2026-11-08): 4 at a time about 115 s and 8 at a time about 75 s with
@@ -54,13 +73,10 @@ const limitMs = positiveInt(
 // loading the machine (load average 30-50), 8 at a time failed timing
 // checks and once lost a Chrome at launch, and 4 at a time once missed the
 // 300 ms map open by 10 ms. --jobs=8 suits a quiet machine. WebKit takes
-// the same default: 4 drivers side by side ran the full suite in about
-// 175 s (Chrome 131 s) with every check passing at load average 7-19
-// (2026-11-09).
-const DEFAULT_JOBS = Math.max(
-  1,
-  Math.min(4, Math.floor(availableParallelism() / 2)),
-);
+// the same cap: 4 drivers side by side ran the full suite in about 175 s
+// (Chrome 131 s) with every check passing at load average 7-19
+// (2026-11-09). Memory, not the cap, is what stops a busy machine's run
+// (2026-12-06: a shared 16 GB Mac ran out of it).
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -194,12 +210,15 @@ async function runChild(file, partArg) {
   process.disconnect();
 }
 
-/** Every matching file's units, `jobs` at a time; then the totals. */
+/**
+ * Every matching file's units, under the memory budget and at most `jobs`
+ * at a time, holding the run's lock; then the totals.
+ */
 async function runAll() {
   const jobs = positiveInt(
     option("jobs") === undefined ? "KINETIC_SCENARIO_JOBS" : "--jobs",
     option("jobs") ?? process.env.KINETIC_SCENARIO_JOBS,
-    DEFAULT_JOBS,
+    DEFAULT_CAP,
   );
   const filters = args.includes("--smoke")
     ? ["smoke"]
@@ -226,6 +245,7 @@ async function runAll() {
     scenarios.push(scenario);
     (parts ?? [null]).forEach((part, index) => {
       units.push({
+        engine,
         file,
         scenario,
         index,
@@ -237,9 +257,33 @@ async function runAll() {
       });
     });
   }
+  // Ctrl-C or a kill: start nothing more and let the running children reap
+  // their browsers (they get the signal too) before this process exits,
+  // which releases the lock. Before any unit has started, exit at once.
+  let stopped = false;
+  const queue = [];
+  const children = new Set();
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.on(signal, () => {
+      if (queue.length === 0 && children.size === 0) process.exit(130);
+      stopped = true;
+      queue.length = 0;
+      for (const child of children) child.kill(signal);
+    });
+  }
+  mkdirSync(join(repoRoot, ".tmp"), { recursive: true });
+  const release = await acquireLock(
+    join(repoRoot, ".tmp", "scenario-run.lock"),
+  );
+  process.on("exit", release);
   if (engine === "webkit") await preflightWebKit();
+  const memory = await readMemory();
+  const free =
+    memory === null
+      ? "free memory unknown"
+      : `${Math.round((100 * memory.free) / memory.total)}% of ${(memory.total / 1024 ** 3).toFixed(1)} GB free now`;
   console.log(
-    `${ENGINES[engine]}: ${files.length} scenario files, ${units.length} units, ${jobs} at a time`,
+    `${ENGINES[engine]}: ${files.length} scenario files, ${units.length} units, up to ${jobs} at a time while ${FREE_FLOOR * 100}% of memory stays free (${ENGINE_MB[engine]} MB a unit; ${free})`,
   );
   // Each engine orders its units by its own last times.
   const timesFile = join(
@@ -255,19 +299,10 @@ async function runAll() {
   const folders = assembleFolders();
   const started = Date.now();
   const all = [];
-  const children = new Set();
-  const queue = [...units];
-  // Ctrl-C: start nothing more and let the running children reap their
-  // browsers (they get the signal too) before this process exits.
-  let stopped = false;
-  process.on("SIGINT", () => {
-    stopped = true;
-    queue.length = 0;
-    for (const child of children) child.kill("SIGINT");
-  });
-  const worker = async () => {
-    while (queue.length > 0) {
-      const unit = queue.shift();
+  queue.push(...units);
+  const { peak } = await runQueue(queue, {
+    cap: jobs,
+    run: async (unit) => {
       const result = await runUnit(unit, folders, children);
       // A unit cut off by its limit says nothing about its normal time.
       if (result.secs !== null && !result.timedOut)
@@ -278,11 +313,8 @@ async function runAll() {
       if (scenario.results.every((r) => r !== null)) {
         all.push(...printScenario(scenario));
       }
-    }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(jobs, units.length) }, worker),
-  );
+    },
+  });
   if (stopped) process.exit(130);
   // Drop the keys of deleted files, and the old keys of a file that ran
   // split into parts (or merged back).
@@ -299,7 +331,9 @@ async function runAll() {
   const count = (status) => all.filter((c) => c.status === status).length;
   const wall = ((Date.now() - started) / 1000).toFixed(1);
   const unitWord = units.length === 1 ? "unit" : "units";
-  console.log(`\n(${units.length} ${unitWord}, ${jobs} at a time, ${wall} s)`);
+  console.log(
+    `\n(${units.length} ${unitWord}, up to ${peak} at a time, ${wall} s)`,
+  );
   console.log(
     `${ENGINES[engine]}: ${files.length} scenarios, ${all.length} checks: ${count("PASS")} pass, ${count("PARTIAL")} partial, ${count("FAIL")} fail`,
   );

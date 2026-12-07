@@ -9486,8 +9486,36 @@ truthful: an unchecked box means nothing was accepted.
       `tools/run_pytest.py -q -p no:cacheprovider` exit 0, 2,513 passed
       in 1 min 58 s and 811 passed in 5 min 42 s: 7 min 40 s against 51
       min 29 s at `-n 1` before item 1.)
-- [ ] The scenario runner's memory budget (item 3). 800 MB Chrome, 200
+- [x] The scenario runner's memory budget (item 3). 800 MB Chrome, 200
       MB WebKit, a 20% floor, a cap of 4, a lock under `.tmp/`.
+      (2026-12-07: `player/scripts/scenarios/budget.mjs` holds
+      `readMemory` (macOS: `memory_pressure`'s free percentage times
+      the total; null when it fails, the cap alone then applying, said
+      once), `runQueue` and `acquireLock`; `run.mjs` gives each unit its
+      engine, replaces the core-count pool with `runQueue` (cap from
+      `--jobs` / `KINETIC_SCENARIO_JOBS`, default 4) and holds
+      `.tmp/scenario-run.lock` from before the WebKit preflight to exit,
+      released on any exit; SIGTERM now ends a run as SIGINT does. A
+      unit starts while free memory less its figure and those of units
+      started in the last 15 s stays above 20%: the reading already
+      holds a settled unit's browser, so counting every running unit
+      would count most twice and four Chrome units could never run at
+      55% free. With nothing running a unit needs only more than 20%
+      free (the one-heavy-job rule), so no run deadlocks. Units keep
+      queue order; a wait on memory or on the lock prints every 10 s; a
+      dead holder's lock or a non-lock file is taken over; the lock file
+      is written whole and hard-linked into place. Header and end lines
+      name the budget and the peak reached. 18 Vitest tests in
+      `budget.test.mjs` (fake memory, timers and units; a real lock
+      file). Subagent: npm test, check clean, smoke 6/6, a held lock
+      and a Ctrl-C by hand (exit 130, lock gone, no browsers left);
+      full Chrome run at the default cap 6869/6869 in 720.7 s, peak 4,
+      no unit waited on memory, lowest free memory 40%, load 5 rising
+      to 37. Orchestrator, 57% free, load 16-18 from other work: npm
+      test 2195/2195, check clean, smoke 6/6, Chrome branches and
+      checkgame 143/143 (41 units, peak 4, 63.5 s), WebKit branches,
+      checkgame and menus 154/154 (46 units, peak 4, 57.5 s), 55% free
+      after.)
 - [ ] `uilanguages`' fixed waits (item 4). Frame settles in place of
       sleeps; a quicker stand-in voice install.
 - [ ] Shorter test media, one canary each (item 5). `audio`, `fileend`
