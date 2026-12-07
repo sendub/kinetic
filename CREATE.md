@@ -452,6 +452,13 @@ Ren'Py runs the story in and what Ren'Py draws:
   such as `linear`, `parallel`, `block`, properties over several
   frames) stays `image without a file`, the report naming the
   statement.
+- **Cutscenes.** `renpy.movie_cutscene("intro.webm")`, in a `$` line or
+  a `python:` block, is a video item where the call stands, with
+  `carries: false`: the line after it shows the picture from before
+  the movie again, as Ren'Py does. `loops=N` plays it N + 1 times,
+  `delay=S` holds it S seconds, and `stop_music` (the default) silences
+  the music under the video's own sound. A file named by an expression
+  is reported and plays nothing (docs/extracting.md, "Cutscenes").
 - **Conditions.** An `if`/`elif`/`else` chain whose tests read one
   variable the script sets (`$ x = ...`, `+=`, `-=`, `default`,
   `define`) becomes a decision, its arms' lines, pictures and sound

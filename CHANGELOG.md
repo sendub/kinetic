@@ -65,6 +65,15 @@ something more of an author.
   before; other transitions and functions are still reported.
   `kinetic validate` checks both fields and `kinetic export` marks
   them. An older player cuts the frames and plays no frame sound.
+- Cutscenes: kinetic-extract turns Ren'Py's `renpy.movie_cutscene`
+  with a literal file name, in a `$` line or a `python:` block, into a
+  video item where the call stands, shipped as other videos are, with
+  `carries: false`, and the line after it shows the picture from
+  before the movie again, as Ren'Py does. Before, the call played
+  nothing and was not reported. `loops` becomes `loopCount`, `delay`
+  `holdSeconds`, and `stop_music` (the default) a `duck` of 0 on the
+  video's own sound. A file named by an expression is reported and
+  plays nothing.
 - Per-language pictures: a language file's optional `files` maps a
   picture the manifest uses (an image's file, an animation frame, a
   video's poster or last frame) to that language's own picture under

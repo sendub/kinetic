@@ -458,6 +458,11 @@ class ItemRecord:
     # image record's picture into, in place of the folder's media/; None
     # for every other record.
     language: str | None = None
+    # A `renpy.movie_cutscene` video called with `stop_music` (its
+    # default, docs/plan.md Phase 61 item 14): its own sound, when it
+    # ships, ducks the music to silence
+    # (kinetic_extract.audio_ship._place_video_sound).
+    stops_music: bool = False
 
 
 def set_video_duration(record: ItemRecord,
@@ -606,6 +611,10 @@ class _Pending:
         # Replaced, before any line took it, by the picture again with a
         # value changed since (item 9q3): Ren'Py never shows it.
         self.superseded = False
+        # The picture a `renpy.movie_cutscene` went back to (docs/plan.md
+        # Phase 61 item 14), waiting for a line: a menu opening before
+        # one shows over it, so it is emitted for the decision to follow.
+        self.after_cutscene = False
 
     @property
     def drops_bare(self) -> bool:
@@ -1421,6 +1430,30 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 f"lines {KEPT}"))
             return None
         return _Pending("video", name, ledger_rel, abs_path, source, src_ref)
+
+    def cutscene_pending(parsed: FileParse, event: Event
+                         ) -> _Pending | None:
+        """The video item a `renpy.movie_cutscene` call plays (docs/plan.md
+        Phase 61 item 14), its file found as other videos are; None when
+        the file is found nowhere, reported: the call plays nothing."""
+        call = event.cutscene
+        assert call is not None
+        ledger_rel, abs_path, src_ref = asset_paths(call.file, "video")
+        if not (src_ref is not None and "archive" in src_ref) \
+                and (abs_path is None or not abs_path.exists()):
+            parsed.reports.append(Report(
+                event.source, f"renpy.movie_cutscene {call.file}",
+                f"unresolvedVisual: cutscene video {call.file!r} not "
+                "found: it plays nothing"))
+            return None
+        pend = _Pending("video", Path(call.file).stem, ledger_rel, abs_path,
+                        event.source, src_ref)
+        pend.timing = {**call.fields, "carries": False}
+        pend.notes = [
+            f"renpy.movie_cutscene at {event.source}: a video item that "
+            "does not carry on (carries false), as Ren'Py shows the scene "
+            "again once the movie ends", *call.notes]
+        return pend
 
     def flush_bare() -> None:
         """Emit an unconsumed visual (replaced or at end of flow) bare;
@@ -2864,6 +2897,38 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 pending.unseen = pend.generated is not None and clause is None
                 if clause is not None:
                     pending.transition = clause.transition
+            elif event.kind == "video" and event.cutscene is not None:
+                # `renpy.movie_cutscene` (docs/plan.md Phase 61 item 14):
+                # the movie plays full screen, then Ren'Py shows the scene
+                # as it was. A video item that does not carry on, emitted
+                # where it stands; the picture before it waits again for
+                # the next line, as a route start's repeat does.
+                fresh = False
+                movie_files.pop("movie", None)
+                pend = cutscene_pending(parsed, event)
+                if pend is None:
+                    continue
+                back = picture_now()
+                if pending is not None:
+                    # The picture waiting shows before the movie, as a
+                    # picture replaced before a line does, a solid colour
+                    # included (item 9n3); a repeat no line took yet (a
+                    # route start's) waits on for the line after it.
+                    pending.unseen = False
+                    if pending.consumed or not pending.drops_bare:
+                        flush_bare()
+                kept = on_screen
+                emit_media(pend, speaker=None, text=None)
+                on_screen = kept
+                assert pend.emitted is not None
+                pend.emitted.stops_music = event.cutscene.stop_music
+                last_line = None
+                if pending is None and back is not None:
+                    pending = back.repeat(event.source, (
+                        "repeats the picture on screen before the "
+                        f"renpy.movie_cutscene at {event.source}: Ren'Py "
+                        "shows it again once the movie ends"))
+                    pending.after_cutscene = True
             elif event.kind == "video":
                 movie_shown = None
                 pend = play_video(parsed, event.source, event.asset,
@@ -3004,6 +3069,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 # to (say_picture) is what every route starts over (item
                 # 9o3g), as Ren'Py restores it before the menu shows.
                 restored = restore_waiting()
+                if pending is not None and pending.after_cutscene \
+                        and not pending.consumed:
+                    # The picture a cutscene went back to: the menu shows
+                    # over it, not over the movie (Phase 61 item 14).
+                    emit_media(pending, speaker=None, text=None)
+                    pending.consumed = True
                 flush_bare()
                 last_line = None
                 if not result.items:

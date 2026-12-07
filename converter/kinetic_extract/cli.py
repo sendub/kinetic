@@ -196,6 +196,12 @@ SIMPLIFICATIONS = [
     "`function` becomes its `frameSounds` only when the function's body "
     "is one renpy.sound.play, renpy.play or renpy.music.play of a "
     "literal file on the sound or audio channel",
+    "a renpy.movie_cutscene call of a literal file in a `$` line or at "
+    "the top of a `python:` block is a video item that does not carry "
+    "on (`carries: false`), the picture before it repeated for the next "
+    "line; `loops` becomes `loopCount`, `delay` `holdSeconds` and "
+    "`stop_music` a `duck` of 0 on its own sound; a file named by an "
+    "expression, or a call elsewhere in Python, is reported",
 ]
 
 

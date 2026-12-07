@@ -89,11 +89,12 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import conditions, text_tags
+from . import conditions, cutscenes, text_tags
 from . import screen_choices as screen_mod
 from .audio_statements import (AudioChannel, AudioStatement, mentions_audio,
                                read_audio_define, read_channel, read_python,
                                read_statement)
+from .cutscenes import Cutscene
 from .renpy_lexer import (STATEMENT_WORDS, Say, _Cursor, _parse_quoted,
                           item_text, parse_say, renpy_newlines, say_texts,
                           story_lines)
@@ -664,6 +665,10 @@ class Event:
     # first line has (the block's code is ``text``, docs/plan.md Phase 60
     # item 9q).
     code_line: int = 0
+    # A video event of a `renpy.movie_cutscene` call (docs/plan.md Phase
+    # 61 item 14): the call's file, fields and notes; ``asset`` is its
+    # file. None for a `movie` statement's video.
+    cutscene: Cutscene | None = None
 
 
 @dataclass
@@ -2671,6 +2676,26 @@ def _screen_event(events: list[Event], source: str, line: str) -> None:
             "screen", source, line, name)))
 
 
+def _cutscene_events(result: FileParse, events: list[Event], code: str,
+                     first: int, relname: str, line: str | None) -> None:
+    """A video event for each `renpy.movie_cutscene` call ``code`` makes
+    that plays (docs/plan.md Phase 61 item 14), a report for each that
+    does not. ``first`` is the line number before the code's first line;
+    ``line`` the statement reported (a `$` line), else each call's own
+    line."""
+    lines = code.splitlines()
+    for got in cutscenes.read(code):
+        source = f"{relname}:{first + got.line}"
+        if isinstance(got, Cutscene):
+            events.append(Event("video", source, asset=got.file,
+                                cutscene=got))
+        else:
+            written = line if line is not None else (
+                lines[got.line - 1].strip() if got.line <= len(lines)
+                else cutscenes.NAME)
+            result.reports.append(Report(source, written, got.reason))
+
+
 def _audio_event(result: FileParse, events: list[Event], source: str,
                  line: str, read: AudioStatement | str | None) -> None:
     """Add an audio statement's event, or report why it is not read."""
@@ -3168,6 +3193,9 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
     # of its first line, where they stand.
     skip_init = False
     init_top: int | None = None
+    # The skipped block is a `python:` block of the story's flow, whose
+    # `renpy.movie_cutscene` calls were read.
+    skip_read = False
     i = start
     while i < stop:
         raw = raw_lines[i]
@@ -3195,8 +3223,15 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                     result.reports.append(Report(
                         source, line, f"audio inside a skipped "
                         f"`{skip_opener}` block: not converted"))
+                if cutscenes.mentions(line) and not skip_read:
+                    # A `python:` block of the story's flow read its own
+                    # (docs/plan.md Phase 61 item 14).
+                    result.reports.append(Report(
+                        source, line,
+                        cutscenes.SKIPPED.format(opener=skip_opener)))
                 continue
             skip_indent = None
+            skip_read = False
         keyword = statement_word(line)
         rest = line[len(keyword):].strip()
         if rest.startswith(":"):
@@ -3235,6 +3270,8 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                 events.append(Event(step.kind, source, text=line,
                                            flow=step))
                 continue
+            _cutscene_events(result, events, line[1:], lineno - 1, relname,
+                             line)
             assigned = _DOLLAR_SET_RE.fullmatch(line)
             if assigned and events is result.events:
                 # Where label flow sets a variable, for the walk order of
@@ -3414,6 +3451,12 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
             events.append(Event("assign", source,
                                 text="\n".join(raw_lines[i:end]),
                                 code_line=lineno + 1))
+            # Its `renpy.movie_cutscene` calls play where they stand
+            # (docs/plan.md Phase 61 item 14).
+            _cutscene_events(result, events, "\n".join(
+                strip_comment(raw) for raw in raw_lines[i:end]), lineno,
+                relname, None)
+            skip_read = True
         if keyword in _QUIET_BLOCK_KEYWORDS:
             open_block()
             continue

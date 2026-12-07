@@ -9249,7 +9249,36 @@ truthful: an unchecked box means nothing was accepted.
       test 2177/2177, check clean, the full Chrome scenario suite at
       one job 6859/6859, playall shared branchmap navigation
       continueroute 160/160 on WebKit; no Python changed.)
-- [ ] `renpy.movie_cutscene` becomes a video item (item 14).
+- [x] `renpy.movie_cutscene` becomes a video item (item 14).
+      (2026-12-07: new `cutscenes.py` reads the calls from Python
+      source (no regex): a call alone, one whose result is assigned,
+      positional or keyword arguments, line by line for a block Python
+      3 cannot parse; `loops=N` -> `loopCount` N+1, `delay` > 0 ->
+      `holdSeconds`, anything else noted as not carried; a computed
+      name, a call nested in an `if` or another expression, an unread
+      or skipped block reported with its reason. parser.py makes
+      `video` events from a `$` line and a story `python:` block's top
+      level, and reports calls in blocks the walk skips; timeline.py
+      finds the file as other videos (`game/`, `images/`, archives, any
+      case) or reports it as an unresolved visual. Decisions taken:
+      the video item has `carries: false` and the picture from before
+      is repeated as the next line's own image (Ren'Py shows the scene
+      again; the black still when none came before); a picture shown
+      just before the call with no line over it shows bare first, as
+      the `movie` statement's flush does; a menu straight after a
+      cutscene follows the repeated picture; `stop_music` (the
+      default) as `videoSound.duck: 0`, approximate (ambience too,
+      music resumes rather than restarts, nothing for a silent video,
+      noted on the item), since what music plays depends on the path;
+      click-to-skip, `delay=-1` and `loops=-1` not carried; ids follow
+      the video's stem, waiting cues attach to the video, a movie
+      channel playing is cleared after it; only `renpy.movie_cutscene`
+      matched. Previously the call was dropped with no report. Tests:
+      `test_cutscenes.py` (21, two walking the folder in Chrome, `kinetic
+      media posters` and `rebuild` all matching, `validate --strict`
+      silent). Subagent: 21 passed, related converter files 266 at `-n
+      1`, renpy_demo extracts and validates as before. Orchestrator:
+      full `pytest converter/ tools/` at `-n 1` 3254 passed.)
 - [ ] Stable ids on re-conversion (item 15). `kinetic extract
       --previous FOLDER`.
 - [ ] Fixtures and docs (item 16). The demos cover the new shapes;

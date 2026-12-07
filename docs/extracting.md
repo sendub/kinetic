@@ -2051,6 +2051,51 @@ docs/plan.md Phase 60 item 9n5 read solid colours in the last places:
   reported and noted (`ATL `alpha` ... not read`). The ATL block of a
   picture, an animation or a video is not read.
 
+### Cutscenes
+
+docs/plan.md Phase 61 item 14. Ren'Py's `renpy.movie_cutscene(filename,
+delay=None, loops=0, stop_music=True)` plays a movie full screen, then
+shows the scene again as it was. A call with a literal file name plays
+that movie as a `video` item where the call stands:
+
+- **The forms read.** `$ renpy.movie_cutscene("intro.webm")`, a call on
+  a line of its own in a `python:` block of the story, a call whose
+  result is assigned (`$ clicked = renpy.movie_cutscene(...)`), and
+  the arguments by position or by keyword (`filename=`). The file is
+  found as other videos are: under `game/`, then `game/images/`, then
+  in the `.rpa` archives, whatever its case (Finding a script's files,
+  above), and it ships by the Video policy, with its poster and its
+  audible soundtrack as `videoSound`, as every video item does.
+- **The item.** It is the call's own item, with no line: it plays and
+  moves on as a video with no line after it does. It takes `carries:
+  false` (docs/content-format.md, "Text items"), and the picture on
+  screen before the call waits again for the next line, as a route's
+  first line repeats its menu's picture: the line after the cutscene is
+  that picture's item again, its ledger notes saying `repeats the
+  picture on screen before the renpy.movie_cutscene`. With no picture
+  before it, the line shows over the black still; a menu opening
+  straight after the call shows over the repeated picture, which its
+  decision follows. A picture shown just before the call with no line
+  over it shows bare before the video, as any picture replaced before
+  a line does.
+- **The arguments.** `loops=N` (N extra plays) is `loopCount` N + 1;
+  `delay=S` (S > 0, the cutscene ends after S seconds) is
+  `holdSeconds`. `stop_music` (True by default) gives the video's
+  `videoSound` `duck: 0`, so music and ambience are silent while it
+  plays and come back after; a video with no audible sound of its own
+  cannot duck them, and the music plays on, noted. Not carried, and
+  named in the item's ledger notes: `loops=-1` and `delay=-1` (until a
+  click; the video plays once or its passes), an argument given by an
+  expression, and any argument Ren'Py does not take.
+- **Reported, playing nothing.** A file named by an expression (a
+  variable, an f-string, a concatenation): `renpy.movie_cutscene of a
+  file named by an expression: not converted`. A file found nowhere:
+  `unresolvedVisual: cutscene video 'x' not found: it plays nothing`.
+  A call inside Python control flow or another expression (an `if` in a
+  `python:` block, `x = a or renpy.movie_cutscene(...)`), and one in a
+  block the walk skips (an `init python` function, a screen): `not
+  converted`.
+
 ### ATL frame lists
 
 An `image name:` block of ATL (docs/plan.md Phase 60 item 8) is read

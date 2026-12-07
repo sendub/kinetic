@@ -57,6 +57,14 @@ __all__ = ["SoundShipment", "VIDEO_SOUND_SLACK_SECONDS", "ship_sound"]
 # VIDEO_SOUND_SLACK_SECONDS).
 VIDEO_SOUND_SLACK_SECONDS = 0.05
 _VIDEO_KINDS = {SILENT: "silent", NO_AUDIO: "absent"}
+# A `renpy.movie_cutscene` with `stop_music` (docs/plan.md Phase 61 item
+# 14), noted on its item.
+STOP_MUSIC_DUCKED = ("renpy.movie_cutscene stops the music: its videoSound "
+                     "ducks music and ambience to silence (duck 0) while "
+                     "it plays")
+STOP_MUSIC_KEPT = ("renpy.movie_cutscene's stop_music not carried: the "
+                   "video has no sound of its own to duck the music under, "
+                   "so the music plays on")
 
 
 @dataclass
@@ -251,6 +259,7 @@ def _place_video_sound(video: ItemRecord, rec: ItemRecord,
             video.notes.append(f"its sound did not ship ({decision}: "
                                f"{'; '.join(rec.notes)}): no videoSound")
         shipment.videos[kind] += 1
+        _music_plays_on(video)
         return
     length = rec.item["durationSeconds"]
     end = video.item.get("endSeconds", video.item["durationSeconds"])
@@ -260,6 +269,7 @@ def _place_video_sound(video: ItemRecord, rec: ItemRecord,
             f"({end} s) by more than {VIDEO_SOUND_SLACK_SECONDS} s: no "
             "videoSound")
         shipment.videos["too short"] += 1
+        _music_plays_on(video)
         return
     track_id = sound_ids.get(id(rec))
     if track_id is None:
@@ -274,5 +284,18 @@ def _place_video_sound(video: ItemRecord, rec: ItemRecord,
         shipment.ledger[track_id] = _ledger_entry(str(video.asset), rec,
                                                   list(rec.notes))
         shipment.shipped[decision] += 1
-    video.audio = {**(video.audio or {}), "videoSound": {"track": track_id}}
+    sound: dict[str, Any] = {"track": track_id}
+    if video.stops_music:
+        # A cutscene's `stop_music` (docs/plan.md Phase 61 item 14): the
+        # music is silent while the movie's own sound plays.
+        sound["duck"] = 0
+        video.notes.append(STOP_MUSIC_DUCKED)
+    video.audio = {**(video.audio or {}), "videoSound": sound}
     shipment.videos["audible"] += 1
+
+
+def _music_plays_on(video: ItemRecord) -> None:
+    """Note a cutscene's `stop_music` that no sound of its own can
+    carry."""
+    if video.stops_music:
+        video.notes.append(STOP_MUSIC_KEPT)
