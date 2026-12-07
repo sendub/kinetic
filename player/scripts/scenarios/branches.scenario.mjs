@@ -37,6 +37,7 @@
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { openGame } from "../testing/kinetic.mjs";
+import { ALL_ENGINES, runsOn } from "./engines.mjs";
 import {
   branch,
   CHOICE_OPEN,
@@ -69,6 +70,10 @@ import {
 
 export const title =
   "decisions, routes, return rows, e, wheel, the end card and u";
+
+// Story logic, which the engine does not change: Chrome only, but the
+// route-pill layout part keeps both (docs/plan.md Phase 62 item 6).
+export const engines = ["chrome"];
 
 const outer = branch("outer");
 const nested = branch("nested");
@@ -182,7 +187,7 @@ export const parts = [
   urlStartRouteSession,
   urlStartDecisionSession,
   urlStartUnknownSession,
-  pillCardSession,
+  runsOn(ALL_ENGINES, pillCardSession),
   reloadChoiceManualSession,
   reloadChoicePlayAllSession,
   reloadWalkedChoiceManualSession,

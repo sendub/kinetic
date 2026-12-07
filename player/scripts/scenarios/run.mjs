@@ -17,8 +17,11 @@
 // it too; --jobs=1 runs one at a time). A unit waiting on memory says so
 // every 10 s. The run holds .tmp/scenario-run.lock throughout, so a second
 // run from this checkout waits for it (saying who holds it every 10 s).
-// Units start longest first, by the times the last run recorded in
-// .tmp/scenario-times.json (units with no time yet start first). A file's
+// A file or part may name the engines it runs on (engines.mjs): a unit
+// whose engines leave out the run's is skipped and counted as such in the
+// file's block and the totals. Units start longest first, by the times the
+// last run recorded in .tmp/scenario-times.json (units with no time yet
+// start first). A file's
 // block is printed once all its units have finished, its checks in the
 // order a serial run would give, so blocks never interleave.
 //
@@ -53,6 +56,7 @@ import {
   readMemory,
   runQueue,
 } from "./budget.mjs";
+import { planUnits } from "./engines.mjs";
 
 // Kept from when playall ran as one ~97 s unit (about 3x that); the slowest
 // part now takes under 50 s even in a full parallel run. A hang still ends
@@ -230,33 +234,34 @@ async function runAll() {
     (f) => filters.length === 0 || filters.some((x) => f.includes(x)),
   );
 
-  // One entry per file, its results filled in by part index.
+  // One entry per file, its results filled in by unit index (its parts
+  // that run on this engine, in part order).
   const scenarios = [];
   const units = [];
+  let skipped = 0;
   for (const file of files) {
     const mod = await loadScenario(file);
-    const parts = Array.isArray(mod.parts) ? mod.parts : null;
+    let plan;
+    try {
+      plan = planUnits(nameOf(file), mod, engine);
+    } catch (error) {
+      console.error(error.message);
+      process.exit(2);
+    }
+    skipped += plan.skipped;
     const scenario = {
       name: nameOf(file),
       title: mod.title,
-      results: new Array(parts?.length ?? 1).fill(null),
+      results: new Array(plan.units.length).fill(null),
+      skipped: plan.skipped,
       output: [],
     };
     scenarios.push(scenario);
-    (parts ?? [null]).forEach((part, index) => {
-      units.push({
-        engine,
-        file,
-        scenario,
-        index,
-        part: part === null ? undefined : index,
-        key:
-          part === null
-            ? scenario.name
-            : `${scenario.name}/${part.name || index}`,
-      });
+    plan.units.forEach(({ part, key }, index) => {
+      units.push({ engine, file, scenario, index, part, key });
     });
   }
+  const skippedOn = `skipped on ${ENGINES[engine]}`;
   // Ctrl-C or a kill: start nothing more and let the running children reap
   // their browsers (they get the signal too) before this process exits,
   // which releases the lock. Before any unit has started, exit at once.
@@ -276,14 +281,14 @@ async function runAll() {
     join(repoRoot, ".tmp", "scenario-run.lock"),
   );
   process.on("exit", release);
-  if (engine === "webkit") await preflightWebKit();
+  if (engine === "webkit" && units.length > 0) await preflightWebKit();
   const memory = await readMemory();
   const free =
     memory === null
       ? "free memory unknown"
       : `${Math.round((100 * memory.free) / memory.total)}% of ${(memory.total / 1024 ** 3).toFixed(1)} GB free now`;
   console.log(
-    `${ENGINES[engine]}: ${files.length} scenario files, ${units.length} units, up to ${jobs} at a time while ${FREE_FLOOR * 100}% of memory stays free (${ENGINE_MB[engine]} MB a unit; ${free})`,
+    `${ENGINES[engine]}: ${files.length} scenario files, ${units.length} units${skipped === 0 ? "" : ` (${skipped} ${skippedOn})`}, up to ${jobs} at a time while ${FREE_FLOOR * 100}% of memory stays free (${ENGINE_MB[engine]} MB a unit; ${free})`,
   );
   // Each engine orders its units by its own last times.
   const timesFile = join(
@@ -295,6 +300,12 @@ async function runAll() {
   );
   const times = readTimes(timesFile);
   units.sort((a, b) => (times[b.key] ?? Infinity) - (times[a.key] ?? Infinity));
+
+  // A file with every unit skipped has its block now: nothing will finish.
+  const idle = scenarios.filter((s) => s.results.length === 0);
+  for (const { name, title } of idle) {
+    console.log(`\n== ${name}: ${title} (${skippedOn})`);
+  }
 
   const folders = assembleFolders();
   const started = Date.now();
@@ -311,7 +322,7 @@ async function runAll() {
       scenario.results[unit.index] = result;
       if (result.output !== "") scenario.output.push(result.output);
       if (scenario.results.every((r) => r !== null)) {
-        all.push(...printScenario(scenario));
+        all.push(...printScenario(scenario, skippedOn));
       }
     },
   });
@@ -331,11 +342,13 @@ async function runAll() {
   const count = (status) => all.filter((c) => c.status === status).length;
   const wall = ((Date.now() - started) / 1000).toFixed(1);
   const unitWord = units.length === 1 ? "unit" : "units";
+  const skippedNote = skipped === 0 ? "" : `, ${skipped} ${skippedOn}`;
+  const idleNote = idle.length === 0 ? "" : ` (${idle.length} skipped)`;
   console.log(
-    `\n(${units.length} ${unitWord}, up to ${peak} at a time, ${wall} s)`,
+    `\n(${units.length} ${unitWord}${skippedNote}, up to ${peak} at a time, ${wall} s)`,
   );
   console.log(
-    `${ENGINES[engine]}: ${files.length} scenarios, ${all.length} checks: ${count("PASS")} pass, ${count("PARTIAL")} partial, ${count("FAIL")} fail`,
+    `${ENGINES[engine]}: ${files.length} scenarios${idleNote}, ${all.length} checks: ${count("PASS")} pass, ${count("PARTIAL")} partial, ${count("FAIL")} fail`,
   );
   process.exitCode = count("FAIL") > 0 ? 1 : 0;
 }
@@ -366,17 +379,22 @@ async function preflightWebKit() {
 /**
  * Print one finished file: any stray output its units wrote, then its
  * checks in part order, then every session's console check in part order
- * (what one process running the parts in turn printed). Returns the checks.
+ * (what one process running the parts in turn printed); its heading counts
+ * the parts `skippedOn` names, if any. Returns the checks.
  */
-function printScenario({ name, title, results, output }) {
+function printScenario({ name, title, results, skipped, output }, skippedOn) {
   for (const text of output) process.stdout.write(text);
   const secs = results.reduce((sum, r) => sum + (r.secs ?? 0), 0);
-  const split = results.length > 1 ? ` in ${results.length} parts` : "";
+  const split =
+    results.length > 1 || skipped > 0
+      ? ` in ${results.length} ${results.length === 1 ? "part" : "parts"}`
+      : "";
+  const left = skipped > 0 ? `, ${skipped} ${skippedOn}` : "";
   const checks = [
     ...results.flatMap((r) => r.checks),
     ...results.flatMap((r) => r.consoleChecks),
   ];
-  console.log(`\n== ${name}: ${title} (${secs.toFixed(1)} s${split})`);
+  console.log(`\n== ${name}: ${title} (${secs.toFixed(1)} s${split}${left})`);
   for (const c of checks) {
     console.log(`${c.status.padEnd(7)} ${c.name}`);
     if (c.status !== "PASS" && c.evidence) console.log(`        ${c.evidence}`);

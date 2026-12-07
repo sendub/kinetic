@@ -9575,8 +9575,29 @@ truthful: an unchecked box means nothing was accepted.
       touch, the one the Phase 61 closer saw fail at v1.15.0 too), then
       the file alone 31/31 three times and the three files 171/171
       twice.)
-- [ ] Story-logic files on Chrome only (item 6). A per-file or per-part
+- [x] Story-logic files on Chrome only (item 6). A per-file or per-part
       `engines` export.
+      (2026-12-07: `player/scripts/scenarios/engines.mjs`: a file
+      exports `engines`, a part is wrapped as `runsOn(ENGINES, part)`
+      (same function, name and key), a part's setting beats its file's,
+      neither means both; `planUnits` works per unit for item 8's mixed
+      queue and refuses an `engines` value that is not a non-empty list
+      of known engines (the runner exits 2). The runner counts skipped
+      units in its header, file lines and end lines, reports a fully
+      skipped file as skipped, and skips the WebKit driver check when
+      nothing runs on WebKit. `branches` (its route-pill part
+      `pillCardSession` both), `playall`, `follows`, `shared` and
+      `continueroute` are Chrome only; `machost` declares WebKit in
+      place of its six early returns. `window`'s two `if (!onWebKit)
+      return;` come after checks run on both engines, so stay.
+      docs/verify-player.md's scenario table gains an Engines column.
+      Skipped units' keys drop out of that engine's times file, as any
+      unit not run does. 6 Vitest tests in `engines.test.mjs`.
+      Subagent: npm test 2201, check clean, smoke 6/6, WebKit on the six
+      files 65/65 (7 units, 38 skipped), Chrome 163/163 (39 units, 6
+      skipped). Orchestrator, 57% free: npm test 2201/2201, check clean,
+      WebKit 65/65 (7 run, 38 skipped, 6.7 s), Chrome 163/163 (39 run,
+      `machost`'s 6 skipped, 74.0 s).)
 - [ ] A test-only time scale (item 7). Auto-forward, the Play all
       countdown and the voice wait; one real-time canary.
 - [ ] The full run as one command (item 8). `npm run verify:full`, both

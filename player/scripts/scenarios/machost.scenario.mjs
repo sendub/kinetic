@@ -25,7 +25,7 @@
 // preferred languages (the cases in apps/host-language-cases.json, which
 // the player and the Windows program match too).
 //
-// Chrome has no app host: on Chrome every part returns at once.
+// Chrome has no app host: the file runs on WebKit only, skipped on Chrome.
 
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -43,7 +43,7 @@ import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { launchWebKit } from "../webkit/puppet.mjs";
-import { onWebKit, repoRoot, scenarioRoot, sleep } from "./harness.mjs";
+import { repoRoot, scenarioRoot, sleep } from "./harness.mjs";
 import {
   HINT as LANG_HINT,
   built as langDemoBuilt,
@@ -53,6 +53,8 @@ import {
 
 export const title =
   "the macOS app's voice host: the Python download, the helper and the bridge (WebKit only)";
+
+export const engines = ["webkit"];
 
 const VENV_PYTHON = join(repoRoot, ".venv", "bin", "python");
 const HELPER_DIR = join(repoRoot, "apps", "voice", "kinetic_voice");
@@ -376,7 +378,6 @@ async function closeHost(check, name, host, root) {
  * wheel and the model file; a voice and a line; remove back to absent.
  */
 async function install({ check }) {
-  if (!onWebKit) return;
   const dir = partDir("install");
   const root = join(dir, "voice");
   const server = await startServer();
@@ -623,7 +624,6 @@ async function install({ check }) {
 
 /** Cancel mid-download keeps the partial file; install again resumes it. */
 async function resume({ check }) {
-  if (!onWebKit) return;
   const dir = partDir("resume");
   const root = join(dir, "voice");
   const server = await startServer();
@@ -706,7 +706,6 @@ async function resume({ check }) {
  * after it starting afresh.
  */
 async function helper({ check }) {
-  if (!onWebKit) return;
   const dir = partDir("helper");
   const root = join(dir, "voice");
   const lockFile = join(dir, "lock.json");
@@ -889,7 +888,6 @@ for line in sys.stdin:
  * the page had no receiver for is held and sent before its next message.
  */
 async function relay({ check }) {
-  if (!onWebKit) return;
   const dir = partDir("relay");
   const root = join(dir, "voice");
   const script = join(dir, "standin.py");
@@ -966,7 +964,6 @@ async function relay({ check }) {
  * from a subframe, and voice messages to a host without a voice host.
  */
 async function limits({ check }) {
-  if (!onWebKit) return;
   const dir = partDir("limits");
   const server = await startServer();
   try {
@@ -1166,7 +1163,6 @@ async function waitFor(test, timeout = 6000) {
  * preferred languages, and its alert's words.
  */
 async function language({ check, open }) {
-  if (!onWebKit) return;
   if (!langDemoBuilt) {
     check("the language demo is built", false, LANG_HINT);
     return;

@@ -78,6 +78,10 @@ import {
 export const title =
   "play all routes: on-screen auto-picks, countdown, skip, a span holding a decision read once per pass, a span's end back through the route that led in, also after a wheel notch";
 
+// Story logic, which the engine does not change: Chrome only
+// (docs/plan.md Phase 62 item 6).
+export const engines = ["chrome"];
+
 const AUTO_PICK_MIN_MS = 2500; // machine.ts
 const AUTO_PICK_SHOW_MS = 700; // machine.ts
 const MS_PER_CHAR = 60; // DEFAULT_SETTINGS at reading speed 1.00x

@@ -56,6 +56,10 @@ import {
 export const title =
   "a decision that follows an earlier one: no choice screen with play all routes off, the match played last under play all";
 
+// Story logic, which the engine does not change: Chrome only
+// (docs/plan.md Phase 62 item 6).
+export const engines = ["chrome"];
+
 const TEXT = {
   lead: "Morning at the old house.",
   decide: "Four doors stand open.",

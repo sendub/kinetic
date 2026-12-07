@@ -64,6 +64,10 @@ import {
 export const title =
   "shared spans: a route's end reads its span, Play all routes skips a span read already and offers a nested route's choice again after it, a reload in a span keeps its route, a span holds a decision and goes on into another span, a wheel notch back and forward over a far join";
 
+// Story logic, which the engine does not change: Chrome only
+// (docs/plan.md Phase 62 item 6).
+export const engines = ["chrome"];
+
 const TEXT = {
   lead: "Dusk on the mountain path.",
   decide: "Three ways lead down.",

@@ -41,6 +41,10 @@ import {
 export const title =
   'routes with result "continue": straight to the shared scene with play all routes off, re-offers under play all, drawn as joins on the branch map';
 
+// Story logic, which the engine does not change: Chrome only
+// (docs/plan.md Phase 62 item 6).
+export const engines = ["chrome"];
+
 const folder = join(dirname(demoDir), "demo-continueroute");
 // The extension session's own copy: its manifest is rewritten mid-run.
 const extendedFolder = join(dirname(demoDir), "demo-continueroute-extended");
