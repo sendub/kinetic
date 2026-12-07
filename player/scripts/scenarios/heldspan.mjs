@@ -300,6 +300,103 @@ export function walkManifest() {
   };
 }
 
+// A fourth folder (docs/plan.md Phase 61 item 13d): a decision held by a
+// span has a continuing route that joins past the span's end, on the first
+// line of the span the holding span goes on into. Invented text:
+//
+// lead decide | path | boat | cave tide swim wait cave-2 | tower tower-2 |
+//   morning
+//
+// `ways` off decide: the cliff path (then the span `shelter`) and the boat
+// (then the span `light`). `shelter` (cave..cave-2, in `sharedHolding`)
+// holds `tide`, and its `then` goes on into `light` (tower..tower-2),
+// which returns to `ways`. `tide` off tide: Swim out, its continuing
+// route, joins at tower, past the end of `shelter`; Wait on the ledge
+// returns.
+export const JOIN_TEXT = {
+  lead: "A storm gathers over the bay.",
+  decide: "A cliff path and a small boat wait.",
+  path: "You climb down the cliff path.",
+  boat: "You row the boat around the point.",
+  cave: "You shelter in a sea cave.",
+  tide: "The tide is coming in fast.",
+  swim: "You swim out through the arch.",
+  wait: "You wait on a ledge above the water.",
+  cave2: "The cave fills with water.",
+  tower: "You reach the lighthouse.",
+  tower2: "The lamp turns slowly overhead.",
+  morning: "Morning comes, calm and grey.",
+};
+export const JOIN_WAYS = "Which way to the lighthouse?";
+export const JOIN_TIDE = "Swim, or wait?";
+export const JOIN_LABELS = {
+  path: "The cliff path",
+  boat: "The boat",
+  swim: "Swim out",
+  wait: "Wait on the ledge",
+};
+
+export function joinManifest() {
+  const at = (id, file, text) => ({ id, type: "image", file, text });
+  const route = (id, start, end, extra = {}) => ({
+    id,
+    label: JOIN_LABELS[id],
+    start,
+    end,
+    ...extra,
+  });
+  const T = JOIN_TEXT;
+  return {
+    schemaVersion: 1,
+    storyId: "kinetic-far-join",
+    title: "Kinetic far join",
+    width: 960,
+    height: 540,
+    items: [
+      at("lead", "intro-title.jpg", T.lead),
+      at("decide", "branch-decide.jpg", T.decide),
+      at("path-1", "route1-start.jpg", T.path),
+      at("boat-1", "route2-start.jpg", T.boat),
+      at("cave", "branch-lead.jpg", T.cave),
+      at("tide", "branch-decide.jpg", T.tide),
+      at("swim-1", "route1-start.jpg", T.swim),
+      at("wait-1", "text-bare.jpg", T.wait),
+      at("cave-2", "after-start.jpg", T.cave2),
+      at("tower", "intro-title.jpg", T.tower),
+      at("tower-2", "after-start.jpg", T.tower2),
+      at("morning", "branch-title.jpg", T.morning),
+    ],
+    branches: [
+      {
+        id: "ways",
+        after: "decide",
+        prompt: JOIN_WAYS,
+        routes: [
+          route("path", "path-1", "path-1", { then: "shelter" }),
+          route("boat", "boat-1", "boat-1", { then: "light" }),
+        ],
+        shared: [
+          { id: "light", start: "tower", end: "tower-2", result: "return" },
+        ],
+        sharedHolding: [
+          { id: "shelter", start: "cave", end: "cave-2", then: "light" },
+        ],
+      },
+      {
+        id: "swimming",
+        after: "tide",
+        prompt: JOIN_TIDE,
+        routes: [
+          route("swim", "swim-1", "swim-1"),
+          route("wait", "wait-1", "wait-1", { result: "return" }),
+        ],
+        continuingRoute: "swim",
+        continueAt: "tower",
+      },
+    ],
+  };
+}
+
 /**
  * A fresh copy of the demo folder named `name`, with `manifest` (by default
  * heldManifest()).

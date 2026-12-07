@@ -67,8 +67,11 @@ reload and a reduced-motion setting cut.
   have seen. At a branch it follows the route you picked last there (with
   no pick known, the longest route you have seen part of, both ways);
   choice screens are steps it passes through, the route it takes
-  highlighted. Forward stops at the furthest point you have read.
-  Reading on from before a choice plays it again as the first time
+  highlighted. Forward stops at the furthest point you have read. One
+  notch back and one forward always bring you back to the screen you
+  left, with the same routes open (since 1.16.0), also where a route
+  joins the story far on, past the end of the route or scene around its
+  choice. Reading on from before a choice plays it again as the first time
   (routes already seen stay marked), so with Play all routes on every
   route plays again.
 - **e**: jump to the furthest point you have read in the story.

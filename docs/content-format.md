@@ -996,7 +996,19 @@ docs/plan.md Phase 13):
   its routes, whatever its `result`, leads back to its choice screen and
   on past the region (that screen highlights nothing); a region running
   to the last item stops there. An item comes back inside its enclosing
-  route spans. The wheel shows only seen screens and answers, marks and
+  route spans, except a route or span the reader is inside without
+  having entered it, by a far join (a `continueAt` landing on or inside
+  a later route or span): there the walk opens the routes reading had
+  and steps off that route's or span's end as reading does (since
+  1.16.0). A choice screen reached by a nested join or close that passes
+  the end of the route or span holding its decision stands over the item
+  the step left, as reading's offer there does; under Play all routes
+  the end of a span led into from inside its decision's continuing
+  route joins at `continueAt`, as reading does once every route has
+  played. One notch back and one forward always come back to the same
+  screen with the same routes open (since 1.16.0; play-all's offers
+  again in reading order are not steps of the walk, which is in story
+  order). The wheel shows only seen screens and answers, marks and
   plays nothing. Going back it passes over screens not seen, such as
   content added since or skipped by a jump, to the nearest seen one
   (docs/plan.md Phase 39), and with none behind it stays; forward it

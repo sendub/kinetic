@@ -28,6 +28,11 @@
 //   resumes there and its end offers `fire` again with Tend the fire
 //   seen; Sleep joins inside the span, whose `then` goes on into `dawn`
 //   with no choice screen, and dawn's "continue" joins at home.
+// - farJoin (Phase 61 item 13d, heldspan.mjs's fourth folder): with Play
+//   all routes off, a decision held by a span joins past the span's end on
+//   the first line of the span after it; a wheel notch back from there
+//   goes back into the route that joined, and a notch forward comes back
+//   with the same routes open, and reading goes on as before.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -43,16 +48,21 @@ import {
   readBranchLog,
   readPills,
   sleep,
+  wheel,
 } from "./harness.mjs";
 import {
   buildHeldFolder,
   HELD_FIRE,
   HELD_TEXT,
   HELD_WAYS,
+  JOIN_TEXT,
+  JOIN_TIDE,
+  JOIN_WAYS,
+  joinManifest,
 } from "./heldspan.mjs";
 
 export const title =
-  "shared spans: a route's end reads its span, Play all routes skips a span read already and offers a nested route's choice again after it, a reload in a span keeps its route, a span holds a decision and goes on into another span";
+  "shared spans: a route's end reads its span, Play all routes skips a span read already and offers a nested route's choice again after it, a reload in a span keeps its route, a span holds a decision and goes on into another span, a wheel notch back and forward over a far join";
 
 const TEXT = {
   lead: "Dusk on the mountain path.",
@@ -466,5 +476,66 @@ async function holding({ check, open }) {
   );
 }
 
+async function farJoin({ check, open }) {
+  const folder = buildHeldFolder("farjoin", joinManifest());
+  const { page, cdp } = await open("farjoin", {
+    closeHelp: true,
+    manualChoices: true,
+    folder,
+    trace: true,
+  });
+  const T = JOIN_TEXT;
+  const onDecide = await spaceOnto(page, cdp, T.decide);
+  const path = await pick(page, cdp, "1", T.path);
+  const onCave = await spaceOnto(page, cdp, T.cave);
+  const onTide = await spaceOnto(page, cdp, T.tide);
+  const swim = await pick(page, cdp, "1", T.swim);
+  const onTower = await spaceOnto(page, cdp, T.tower);
+  const joined = await page.evaluate(READ_ROUTES);
+  await wheel(cdp, true, 1);
+  const back = await waitFor(page, ON_TEXT, T.swim);
+  const backRoutes = await page.evaluate(READ_ROUTES);
+  await wheel(cdp, false, 1);
+  const forward = await waitFor(page, ON_TEXT, T.tower);
+  const forwardRoutes = await page.evaluate(READ_ROUTES);
+  const onTower2 = await spaceOnto(page, cdp, T.tower2);
+  await pressSpace(cdp); // the lighthouse's span returns to the ways
+  const again = await openPrompt(page);
+  check(
+    "play all routes off: Swim out, held by the cave's span, joins past its end on the lighthouse's first line; a wheel notch back goes back to Swim out, a notch forward comes back to the lighthouse with the cliff path still open, and the lighthouse's end offers the ways again",
+    onDecide &&
+      path.prompt === JOIN_WAYS &&
+      path.landed &&
+      onCave &&
+      onTide &&
+      swim.prompt === JOIN_TIDE &&
+      swim.landed &&
+      onTower &&
+      JSON.stringify(joined) === JSON.stringify(["ways/path"]) &&
+      back &&
+      JSON.stringify(backRoutes) ===
+        JSON.stringify(["ways/path", "swimming/swim"]) &&
+      forward &&
+      JSON.stringify(forwardRoutes) === JSON.stringify(["ways/path"]) &&
+      onTower2 &&
+      again === JOIN_WAYS,
+    {
+      onDecide,
+      path,
+      onCave,
+      onTide,
+      swim,
+      onTower,
+      joined,
+      back,
+      backRoutes,
+      forward,
+      forwardRoutes,
+      onTower2,
+      again,
+    },
+  );
+}
+
 // Independent parts (each opens its own browser and folder).
-export const parts = [read, playall, nested, reload, holding];
+export const parts = [read, playall, nested, reload, holding, farJoin];

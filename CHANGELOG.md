@@ -191,6 +191,14 @@ something more of an author.
   outer route: the scene's end then skipped the inner choice's other
   routes under Play all routes, and the wheel stepped back from the
   scene's first line into the wrong route.
+- One wheel notch back and one forward always come back to the same
+  screen with the same routes open, with Play all routes on or off.
+  Before, three shapes the validator accepts went wrong: from the first
+  line of a scene reached by a far join from a choice inside another
+  scene the wheel could not step back at all; where two scenes, one
+  inside the other, end on one line, the step forward after a step back
+  stopped short; and a far join onto the first line of a scene or route
+  opened that route on the walk back to it, though reading never had.
 
 ## 1.15.0 (2026-12-05)
 

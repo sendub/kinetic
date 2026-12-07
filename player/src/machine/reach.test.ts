@@ -27,7 +27,9 @@ import { DEFAULT_SETTINGS } from "./types";
 // play-all walk from the opening never shows, and still are when the walk
 // jumps by the map to the start of each span it enters (item 13c). One
 // Python process takes the whole batch; the CLI's wiring of the warning
-// is tools/test_validate_content.py's.
+// is tools/test_validate_content.py's. On the same manifests a wheel step
+// back then forward at every screen of a reading walk, with Play all
+// routes on and off, comes back to the same screen and frames (item 13d).
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..", "..", "..");
@@ -72,6 +74,24 @@ interface Coverage {
    * span: its end walks out through that route (Phase 61 item 13b).
    */
   leadThens: number;
+}
+
+function newCoverage(): Coverage {
+  return {
+    nested: 0,
+    pure: 0,
+    continuing: 0,
+    gaps: 0,
+    farJoins: 0,
+    results: { default: 0, ending: 0, return: 0, continue: 0 },
+    spans: 0,
+    nestedThens: 0,
+    deepThens: 0,
+    held: 0,
+    heldThens: 0,
+    spanThens: 0,
+    leadThens: 0,
+  };
 }
 
 /**
@@ -375,6 +395,80 @@ function neverShown(
   return manifest.items.map((_, i) => i).filter((i) => !shown.has(i));
 }
 
+/** A screen as the round trip compares it: the item, the choice, the frames. */
+function screenOf(m: ReturnType<typeof createMachine>): string {
+  const state = m.getState();
+  const frames = m
+    .exportContext()
+    .stack.map((frame) => `${frame.decision}.${frame.route}`)
+    .join(",");
+  const choice =
+    state.choice === undefined ? "" : ` choice ${state.choice.decisionId}`;
+  return `item ${state.cursor}${choice} frames [${frames}]`;
+}
+
+/**
+ * A reading walk from the opening (play-all's picks, or picks drawn from
+ * `rand` with it off) that takes a wheel step back and then forward at
+ * every screen it shows (docs/plan.md Phase 61 item 13d): each comes back
+ * to the same screen with the same open frames, and a step back from any
+ * screen but the opening moves. A re-offer of play-all is left out, as the
+ * wheel walks the story's order, not the reading's; so is a choice before
+ * any of its routes is read, whose step forward stays on the item before
+ * it. Returns the failures; `trips` counts the round trips taken.
+ */
+function roundTrips(
+  manifest: Manifest,
+  playAll: boolean,
+  rand: () => number,
+  trips: { count: number },
+): string[] {
+  const m = createMachine({
+    items: manifest.items,
+    branches: manifest.branches,
+    settings: { ...DEFAULT_SETTINGS, playAllRoutes: playAll },
+    autoAdvance: false,
+  });
+  const failures: string[] = [];
+  const pick = (routes: number, auto?: number) =>
+    auto ?? Math.floor(rand() * routes);
+  let previous = "";
+  const cap = 20 * manifest.items.length + 100;
+  for (let presses = 0; presses < cap && failures.length === 0; presses += 1) {
+    const state = m.getState();
+    const here = screenOf(m);
+    const reOffer = state.choice?.autoPick?.backFromLabel !== undefined;
+    if (here !== previous && !state.skipping && !reOffer) {
+      previous = here;
+      m.wheelBack();
+      const back = screenOf(m);
+      if (back === here) {
+        if (state.cursor !== 0) failures.push(`back stays at ${here}`);
+      } else {
+        trips.count += 1;
+        m.wheelForward();
+        const again = screenOf(m);
+        const unread = again === back && state.choice !== undefined;
+        if (again !== here && !unread)
+          failures.push(`${here} -> back ${back} -> forward ${again}`);
+      }
+    }
+    const before = m.getState();
+    if (before.choice !== undefined) {
+      m.choose(
+        pick(before.choice.routes.length, before.choice.autoPick?.routeIdx),
+      );
+      continue;
+    }
+    m.advance();
+    const after = m.getState();
+    if (before.skipping) continue;
+    if (after.cursor === before.cursor && after.choice === undefined) break;
+  }
+  m.destroy();
+  return failures;
+}
+
 const VALIDATE = `
 import json, re, sys
 sys.path.insert(0, "tools")
@@ -419,21 +513,7 @@ describe("the validator's unreachable items match the machine", () => {
   it(`agree on ${MANIFESTS} generated manifests (seed ${SEED})`, () => {
     vi.useFakeTimers();
     const rand = seeded(SEED);
-    const coverage: Coverage = {
-      nested: 0,
-      pure: 0,
-      continuing: 0,
-      gaps: 0,
-      farJoins: 0,
-      results: { default: 0, ending: 0, return: 0, continue: 0 },
-      spans: 0,
-      nestedThens: 0,
-      deepThens: 0,
-      held: 0,
-      heldThens: 0,
-      spanThens: 0,
-      leadThens: 0,
-    };
+    const coverage = newCoverage();
     const manifests = Array.from({ length: MANIFESTS }, () =>
       generate(rand, coverage),
     );
@@ -481,4 +561,26 @@ describe("the validator's unreachable items match the machine", () => {
       MANIFESTS / 100,
     );
   });
+});
+
+describe("a wheel step back then forward comes back", () => {
+  for (const playAll of [true, false]) {
+    it(`at every screen of the reading walk, Play all routes ${playAll ? "on" : "off"}`, () => {
+      vi.useFakeTimers();
+      const rand = seeded(SEED);
+      const picks = seeded(SEED + 1);
+      const trips = { count: 0 };
+      const bad: string[] = [];
+      for (let i = 0; i < MANIFESTS; i += 1) {
+        const manifest = generate(rand, newCoverage());
+        const failures = roundTrips(manifest, playAll, picks, trips);
+        if (failures.length > 0)
+          bad.push(
+            `manifest ${i} (seed ${SEED}): ${failures[0]}: ${JSON.stringify(manifest)}`,
+          );
+      }
+      expect(bad.slice(0, 3)).toEqual([]);
+      expect(trips.count).toBeGreaterThan(30 * MANIFESTS);
+    });
+  }
 });

@@ -1082,8 +1082,12 @@ interface PendingChoice {
    */
   walk?: number;
   /**
-   * Present on a re-offer from the end of an enclosing decision's shared
-   * span (`spanReturn`): that span's last item, the item under it.
+   * The item under the choice where it is not the end `via` names (or,
+   * for -1, the `after` item): on a re-offer from the end of an enclosing
+   * decision's shared span (`spanReturn`, `via` -1), that span's last
+   * item; on one reached from a nested end whose join or close passed the
+   * end of the route or span `via` names (Phase 61 item 13d), and on a
+   * walked screen standing over such an end (`forwardOf`), that end.
    */
   over?: number;
 }
@@ -1581,8 +1585,8 @@ function routeSets(
  * choice screen (-1: past a pure choice's menu region), `via` the
  * returning route whose end led back to it (-1: reached from `after`;
  * past the routes' indices, a shared span of the decision, `viaEnd`), and
- * `over`, on a re-offer from an enclosing decision's span, the item under
- * it (`PendingChoice.over`).
+ * `over` the item under it where that is not the end `via` names
+ * (`PendingChoice.over`).
  */
 type Screen =
   | { readonly kind: "item"; readonly index: number }
@@ -1593,6 +1597,9 @@ type Screen =
       readonly via: number;
       readonly over?: number;
     };
+
+/** A choice screen of the walk. */
+type ChoiceScreen = Extract<Screen, { readonly kind: "choice" }>;
 
 function itemScreen(index: number): Screen {
   return { kind: "item", index };
@@ -1928,6 +1935,24 @@ export function createMachine(options: MachineOptions): Machine {
    * `spanLead`.
    */
   const enteredBy = new Map<string, Frame>();
+  /**
+   * The routes and shared spans the reader is inside without having
+   * entered them (docs/plan.md Phase 61 item 13d), by `strayKey`: a join
+   * that lands past a decision's `after` item, on a route's or a span's
+   * first item or within it (a far `continueAt`), reads on there with no
+   * frame for that route and, in a span, no lead. The walk shows such an
+   * item with the frames reading had (`framesAround`) and steps off its
+   * route's or span's end as reading does (`holderIn`). Set on every item
+   * reading shows (`noteStrays`); a route entered by its choice, by a
+   * walk through its choice screen or by a jump is entered again. Not
+   * saved: a restore works it out from the saved frames.
+   */
+  let strays = new Set<string>();
+  /**
+   * How `lastRouteSpan` reads a span's lead: the reader's (`leadInto`),
+   * or, while the walk's static tables are built, each answer in turn.
+   */
+  let spanLeadMode: "dynamic" | "inside" | "outside" = "dynamic";
   /** The skip mode last reported to `onSkipChange` (off at construction). */
   let skipReported = false;
   const skipListeners = new Set<(on: boolean) => void>();
@@ -2596,7 +2621,8 @@ export function createMachine(options: MachineOptions): Machine {
     const frame = innermost[index];
     if (
       frame !== null &&
-      decisions[frame.decision].routes[frame.route].startIndex === index
+      decisions[frame.decision].routes[frame.route].startIndex === index &&
+      !strays.has(strayKey({ frame }))
     )
       return false;
     if (joinsTo(index).length > 0 || passesInto(index).length > 0) return false;
@@ -2701,6 +2727,9 @@ export function createMachine(options: MachineOptions): Machine {
     arrive(arrives);
     chainHeadAt = chainHeadMarkFor(index, keepsChain);
     markShown(index);
+    // Reading's frames say what it strayed into; a jump's say nothing new
+    // (`goTo` keeps the stack as it is, the others open the item's own).
+    if (arrives !== "jump") noteStrays(index);
     passBase = null;
     if (skipArmed && pendingChoice === null) {
       skipArmed = false;
@@ -2716,7 +2745,7 @@ export function createMachine(options: MachineOptions): Machine {
   function decisionAt(index: number): number {
     const candidates = byAfter.get(index);
     if (candidates === undefined) return -1;
-    const holder = holderAt[index] ?? null;
+    const holder = holderIn(index);
     const level =
       holder === null
         ? -1
@@ -2804,7 +2833,8 @@ export function createMachine(options: MachineOptions): Machine {
     const decision = decisions[ref.decision];
     const { result, then } = spanOf(ref);
     if (then !== undefined) return itemScreen(spanOf(then).startIndex);
-    if (result === "continue") return passOn(decision, decision.continueAt);
+    if (result === "continue" || lastRouteSpan(ref))
+      return passOn(decision, decision.continueAt);
     if (decision.continuingRoute >= 0 && result !== "return") return null;
     return {
       kind: "choice",
@@ -2812,6 +2842,46 @@ export function createMachine(options: MachineOptions): Machine {
       next: decision.continuingRoute,
       via: decision.routes.length + ref.span,
     };
+  }
+
+  /**
+   * Whether, under Play all routes, the end of span `ref` joins at its
+   * decision's `continueAt` whatever its `result` (docs/plan.md Phase 61
+   * item 13d): the route that led in (`leadInto`) lies inside the
+   * decision's continuing route, which play-all plays last, so every route
+   * has played when the span ends and play-all joins there (`autoResolve`).
+   * The walk's static tables take both answers (`spanLeadMode`).
+   */
+  function lastRouteSpan(ref: SpanRef): boolean {
+    if (!settings.playAllRoutes) return false;
+    const decision = decisions[ref.decision];
+    if (decision.continuingRoute < 0 || decision.continueAt < 0) return false;
+    if (spanLeadMode !== "dynamic") return spanLeadMode === "inside";
+    const lead = leadInto(ref);
+    return (
+      lead !== null && insideRoute(lead, ref.decision, decision.continuingRoute)
+    );
+  }
+
+  /**
+   * Whether route `frame` is route `routeIdx` of decision `outer` or lies
+   * inside it: through the routes holding each decision, and through each
+   * span holding one by the route that led into it (`leadInto`).
+   */
+  function insideRoute(frame: Frame, outer: number, routeIdx: number): boolean {
+    let at: Frame | null = frame;
+    for (let depth = 0; at !== null && depth <= 2 * decisions.length; ) {
+      if (at.decision === outer) return at.route === routeIdx;
+      const inner: ResolvedDecision = decisions[at.decision];
+      if (inner.holderSpan >= 0)
+        at = leadInto({ decision: inner.parent, span: inner.holderSpan });
+      else {
+        const holder = innermost[inner.afterIndex];
+        at = holder?.decision === inner.parent ? holder : null;
+      }
+      depth += 1;
+    }
+    return false;
   }
 
   /**
@@ -2848,8 +2918,31 @@ export function createMachine(options: MachineOptions): Machine {
     return target >= 0 && target < count ? itemScreen(target) : null;
   }
 
-  /** The screen after `screen` in story order, or null at a stop. */
+  /**
+   * The screen after `screen` in story order, or null at a stop. A choice
+   * screen it reaches through an end other than the one its `via` names
+   * (a nested join or close past the end of the route or span holding its
+   * decision, `passOn`) stands over the item the step left (`over`), as
+   * reading's re-offer there does: its route's or span's own end may never
+   * have been read.
+   */
   function forwardOf(screen: Screen): Screen | null {
+    return overFrom(stepOf(screen), anchorOf(screen));
+  }
+
+  /**
+   * `target`, a step from item `from`, standing over `from` when it is a
+   * choice screen reached from an end other than its `via`'s (`forwardOf`).
+   */
+  function overFrom(target: Screen | null, from: number): Screen | null {
+    if (target?.kind !== "choice" || target.over !== undefined) return target;
+    if (target.via < 0) return target;
+    if (viaEnd(decisions[target.decision], target.via) === from) return target;
+    return { ...target, over: from };
+  }
+
+  /** `forwardOf` short of the item a choice screen stands over. */
+  function stepOf(screen: Screen): Screen | null {
     if (screen.kind === "choice") {
       const decision = decisions[screen.decision];
       if (screen.next >= 0)
@@ -2868,8 +2961,9 @@ export function createMachine(options: MachineOptions): Machine {
         : { kind: "choice", decision: fires, next, via: -1 };
     }
     // The narrowest route or span holding the item: where its end leads (a
-    // nested end leads on through the ends around it, `passOn`).
-    const holder = holderAt[index] ?? null;
+    // nested end leads on through the ends around it, `passOn`). One the
+    // reader strayed into reads on past its end (`holderIn`).
+    const holder = holderIn(index);
     if (holder !== null && "ref" in holder) {
       if (spanOf(holder.ref).endIndex === index)
         return afterSpanEnd(holder.ref);
@@ -2890,52 +2984,171 @@ export function createMachine(options: MachineOptions): Machine {
    */
   let joinsInto: Map<number, Join[]> | null = null;
   function joinsTo(index: number): readonly Join[] {
-    if (joinsInto === null) {
-      const map = new Map<number, Join[]>();
-      const add = (target: Screen | null, join: Join) => {
-        if (target?.kind !== "item") return;
-        const list = map.get(target.index) ?? [];
-        list.push(join);
-        map.set(target.index, list);
-      };
-      for (const decision of decisions) {
-        decision.routes.forEach((route, routeIdx) => {
-          const by = { decision: decision.index, route: routeIdx };
-          const end = itemScreen(route.endIndex);
-          if (decisionAt(route.endIndex) < 0)
-            add(forwardOf(end), { from: end, ...by });
-          if (decision.continuingRoute < 0 && route.then === undefined) {
-            const past: Screen = {
-              kind: "choice",
-              decision: decision.index,
-              next: -1,
-              via: routeIdx,
-            };
-            add(forwardOf(past), { from: past, ...by });
-          }
-        });
-        // A shared span's end joins for each route leading into it (its
-        // `then`), and so does a pure choice's screen past its region
-        // reached from the span.
-        decision.shared.forEach((span, at) => {
-          const end = itemScreen(span.endIndex);
-          const ref = { decision: decision.index, span: at };
+    if (joinsInto === null) joinsInto = positionally(buildJoins);
+    return joinsInto.get(index) ?? [];
+  }
+
+  /** The table `joinsTo` reads. */
+  function buildJoins(): Map<number, Join[]> {
+    const map = new Map<number, Join[]>();
+    const add = (target: Screen | null, join: Join, depth = 0) => {
+      // A choice screen standing over a nested end (`forwardOf`) passes
+      // the step on: its own step forward joins as that end's.
+      if (target?.kind === "choice" && target.over !== undefined) {
+        if (depth <= decisions.length)
+          add(forwardOf(target), { ...join, from: target }, depth + 1);
+        return;
+      }
+      if (target?.kind !== "item") return;
+      const list = map.get(target.index) ?? [];
+      list.push(join);
+      map.set(target.index, list);
+    };
+    for (const decision of decisions) {
+      decision.routes.forEach((route, routeIdx) => {
+        const by = { decision: decision.index, route: routeIdx };
+        const end = itemScreen(route.endIndex);
+        if (decisionAt(route.endIndex) < 0) {
+          add(forwardOf(end), { from: end, ...by });
+          // A nested route or span ending on the same item steps first,
+          // unless the reader strayed into it (`holderIn`): then this
+          // route's own end does (`backwardOf` keeps the one that holds).
+          add(
+            overFrom(afterRouteEnd(decision.index, routeIdx), route.endIndex),
+            {
+              from: end,
+              ...by,
+            },
+          );
+        }
+        if (decision.continuingRoute < 0 && route.then === undefined) {
           const past: Screen = {
             kind: "choice",
             decision: decision.index,
             next: -1,
-            via: decision.routes.length + at,
+            via: routeIdx,
           };
-          for (const lead of leads[decision.index][at]) {
-            add(afterSpanEnd(ref), { from: end, ...lead, span: ref });
-            if (decision.continuingRoute < 0 && span.then === undefined)
-              add(forwardOf(past), { from: past, ...lead, span: ref });
-          }
-        });
-      }
-      joinsInto = map;
+          add(forwardOf(past), { from: past, ...by });
+        }
+      });
+      // A shared span's end joins for each route leading into it (its
+      // `then`), and so does a pure choice's screen past its region
+      // reached from the span.
+      decision.shared.forEach((span, at) => {
+        const end = itemScreen(span.endIndex);
+        const ref = { decision: decision.index, span: at };
+        const past: Screen = {
+          kind: "choice",
+          decision: decision.index,
+          next: -1,
+          via: decision.routes.length + at,
+        };
+        for (const lead of leads[decision.index][at]) {
+          // The step off the end item: a nested route or span ending on
+          // it too steps first (`forwardOf`), as at a route's end.
+          add(forwardOf(end), { from: end, ...lead, span: ref });
+          add(overFrom(afterSpanEnd(ref), span.endIndex), {
+            from: end,
+            ...lead,
+            span: ref,
+          });
+          if (decision.continuingRoute < 0 && span.then === undefined)
+            add(forwardOf(past), { from: past, ...lead, span: ref });
+          // Under Play all routes the end of the last span of a chain may
+          // close a pure choice on the way out first (`spanReturn`): its
+          // screen past its region, over the item the end was reached
+          // from (`spanEndsFrom`), steps on.
+          if (settings.playAllRoutes && span.then === undefined)
+            for (const close of returnCloses(lead, ref, new Set()))
+              for (const from of spanEndsFrom(ref)) {
+                const over: Screen = { ...close, over: from };
+                add(forwardOf(over), { from: over, ...lead, span: ref });
+              }
+        }
+      });
     }
-    return joinsInto.get(index) ?? [];
+    return map;
+  }
+
+  /**
+   * The items whose step forward ends shared span `ref` (its result acts):
+   * its last item, and each end inside it of a nested route or span whose
+   * join or close passes the span's end (`passOn`), through the screens of
+   * pure choices closing on the way (standing over that end).
+   */
+  function spanEndsFrom(ref: SpanRef): number[] {
+    const span = spanOf(ref);
+    const ending = (from: number): string =>
+      screenKey(overFrom(afterSpanEnd(ref), from) ?? itemScreen(-1));
+    const found = [span.endIndex];
+    for (const inner of decisions) {
+      if (
+        inner.afterIndex < span.startIndex ||
+        inner.afterIndex > span.endIndex
+      )
+        continue;
+      const ends = [...inner.routes, ...inner.shared].map((r) => r.endIndex);
+      for (const end of ends) {
+        if (end >= span.endIndex || found.includes(end)) continue;
+        let step = forwardOf(itemScreen(end));
+        for (let depth = 0; step !== null && depth <= decisions.length; ) {
+          if (screenKey(step) === ending(end)) {
+            found.push(end);
+            break;
+          }
+          if (step.kind !== "choice" || step.next >= 0) break;
+          if (anchorOf(step) !== end) break;
+          step = forwardOf(step);
+          depth += 1;
+        }
+      }
+    }
+    return found;
+  }
+
+  /**
+   * The pure choices the end of span `ref`, entered from route `lead`, may
+   * close under Play all routes (`spanReturn`), each as its screen past its
+   * menu region (`via` the route the walk out came by): from the lead's
+   * decision outwards, short of the span's own, the first pure choice
+   * whose fall-through lies inside the route holding it, on each way out
+   * (through a span, every route leading into it, as `ledFrom` takes the
+   * one that did). `visiting` stops a loop.
+   */
+  function returnCloses(
+    lead: Frame,
+    ref: SpanRef,
+    visiting: Set<string>,
+  ): ChoiceScreen[] {
+    const found: ChoiceScreen[] = [];
+    let at = lead.decision;
+    let via = lead.route;
+    for (
+      let depth = 0;
+      at !== ref.decision && at >= 0 && depth <= 2 * decisions.length;
+      depth += 1
+    ) {
+      const decision = decisions[at];
+      if (decision.continuingRoute < 0 && closesInside(decision)) {
+        found.push({ kind: "choice", decision: at, next: -1, via });
+        break;
+      }
+      if (decision.holderSpan >= 0) {
+        const holder = { decision: decision.parent, span: decision.holderSpan };
+        const key = spanKey(holder);
+        if (visiting.has(key)) break;
+        visiting.add(key);
+        for (const outer of leads[holder.decision][holder.span])
+          if (outer.decision !== at)
+            found.push(...returnCloses(outer, ref, visiting));
+        break;
+      }
+      const holder = innermost[decision.afterIndex];
+      if (holder === null || holder.decision !== decision.parent) break;
+      at = holder.decision;
+      via = holder.route;
+    }
+    return found;
   }
 
   /**
@@ -2946,20 +3159,23 @@ export function createMachine(options: MachineOptions): Machine {
    */
   let passesTo: Map<number, ResolvedDecision[]> | null = null;
   function passesInto(index: number): readonly ResolvedDecision[] {
-    if (passesTo === null) {
-      const map = new Map<number, ResolvedDecision[]>();
-      for (const decision of decisions) {
-        if (!takesPass(decision.takes)) continue;
-        if (decisionAt(decision.afterIndex) !== decision.index) continue;
-        const target = passOn(decision, decision.continueAt);
-        if (target?.kind !== "item") continue;
-        const list = map.get(target.index) ?? [];
-        list.push(decision);
-        map.set(target.index, list);
-      }
-      passesTo = map;
-    }
+    if (passesTo === null) passesTo = positionally(buildPasses);
     return passesTo.get(index) ?? [];
+  }
+
+  /** The table `passesInto` reads. */
+  function buildPasses(): Map<number, ResolvedDecision[]> {
+    const map = new Map<number, ResolvedDecision[]>();
+    for (const decision of decisions) {
+      if (!takesPass(decision.takes)) continue;
+      if (decisionAt(decision.afterIndex) !== decision.index) continue;
+      const target = passOn(decision, decision.continueAt);
+      if (target?.kind !== "item") continue;
+      const list = map.get(target.index) ?? [];
+      list.push(decision);
+      map.set(target.index, list);
+    }
+    return map;
   }
 
   /** The item a screen stands on: a choice screen's is the item under it. */
@@ -2994,26 +3210,40 @@ export function createMachine(options: MachineOptions): Machine {
 
   /**
    * Whether the step from `join` into the first item of span `ref` is the
-   * way its lead (`leadInto`) came in: the innermost of the routes around
-   * the join's end and the join's own whose chain reads the span, the one
-   * whose end the step leaves, is the lead. True where no such route is
-   * found.
+   * way its lead (`leadInto`) came in. The step leaves the end of a route
+   * whose `then` names `ref`, or of a span whose own `then` does, entered
+   * from its lead: the innermost such of the join's own route and span and
+   * of the routes and spans around the join's end decides. True where none
+   * is found.
    */
   function entersBy(join: Join, ref: SpanRef): boolean {
-    const around = framesAround(anchorOf(join.from));
-    around.push({ decision: join.decision, route: join.route });
-    for (let at = around.length - 1; at >= 0; at -= 1) {
-      const frame = around[at];
-      const then = decisions[frame.decision].routes[frame.route].then;
-      if (then === undefined) continue;
-      if (!chainOf(then).some((r) => sameSpan(r, ref))) continue;
-      const lead = leadInto(ref);
-      return (
-        lead === null ||
-        (lead.decision === frame.decision && lead.route === frame.route)
-      );
+    const ways: [Frame, SpanRef | undefined][] = [
+      [join, decisions[join.decision].routes[join.route].then],
+    ];
+    if (join.span !== undefined) ways.push([join, spanOf(join.span).then]);
+    let at = anchorOf(join.from);
+    for (let depth = 0; depth <= 2 * decisions.length; depth += 1) {
+      const holder = holderAt[at] ?? null;
+      if (holder === null) break;
+      if ("frame" in holder) {
+        const { frame } = holder;
+        ways.push([frame, decisions[frame.decision].routes[frame.route].then]);
+        at = decisions[frame.decision].afterIndex;
+      } else {
+        const led = leadInto(holder.ref);
+        if (led !== null) ways.push([led, spanOf(holder.ref).then]);
+        at = decisions[holder.ref.decision].afterIndex;
+      }
     }
-    return true;
+    const way = ways.find(
+      ([, then]) => then !== undefined && sameSpan(then, ref),
+    );
+    if (way === undefined) return true;
+    const lead = leadInto(ref);
+    return (
+      lead === null ||
+      (lead.decision === way[0].decision && lead.route === way[0].route)
+    );
   }
 
   /** Whether two span references name the same span. */
@@ -3089,7 +3319,8 @@ export function createMachine(options: MachineOptions): Machine {
     const frame = innermost[index];
     if (
       frame !== null &&
-      decisions[frame.decision].routes[frame.route].startIndex === index
+      decisions[frame.decision].routes[frame.route].startIndex === index &&
+      !strays.has(strayKey({ frame }))
     ) {
       // The choice screen that leads into this route: after a returning
       // last pick (whose end was read, under `seenOnly`) when this is the
@@ -3119,8 +3350,17 @@ export function createMachine(options: MachineOptions): Machine {
     // route's last read item (docs/plan.md Phase 39). Else by the
     // continuing route, else by the plain step from the item before, else
     // by the first joining route.
-    const all = joinsTo(index);
-    const lastPicked = all.find((join) => lastPickJoin(join, index));
+    // Only a join whose step forward lands here now (a route or span the
+    // reader strayed into reads on past its end, `holderIn`).
+    const all = joinsTo(index).filter((join) => {
+      const step = forwardOf(join.from);
+      return step?.kind === "item" && step.index === index;
+    });
+    // Of several such joins (a route's own end, and a span its nested route
+    // led into), the one the reader came by whose end was read.
+    const picked = all.filter((join) => lastPickJoin(join, index));
+    const lastPicked =
+      picked.find((join) => read(anchorOf(join.from))) ?? picked[0];
     if (lastPicked !== undefined) return lastPicked.from;
     const joins = all.filter((join) => read(anchorOf(join.from)));
     const preferred =
@@ -3298,6 +3538,7 @@ export function createMachine(options: MachineOptions): Machine {
         continueOption: offersContinue(decisions[screen.decision]),
         via: screen.via,
         walk: screen.next,
+        ...(screen.over === undefined ? {} : { over: screen.over }),
       };
       settled = true;
       holdElapsed = false;
@@ -3774,6 +4015,7 @@ export function createMachine(options: MachineOptions): Machine {
     markPlayed(decision.index, routeIdx);
     setLastPick(decision.index, routeIdx);
     stack.push({ decision: decision.index, route: routeIdx });
+    enterStray(decision.index, routeIdx);
     showItem(
       decision.routes[routeIdx].startIndex,
       arrives === "read" ? "advance" : "nav",
@@ -3863,11 +4105,16 @@ export function createMachine(options: MachineOptions): Machine {
     const resumeSkip = skipping;
     closeFramesFor(decisionIndex);
     const decision = decisions[decisionIndex];
+    // A re-offer reached from a nested end past the end `via` names stands
+    // over that nested end, as the walk's screen there does (`forwardOf`).
+    const under =
+      over ??
+      (via >= 0 && viaEnd(decision, via) !== cursor ? cursor : undefined);
     pendingChoice = {
       decision: decisionIndex,
       continueOption: offersContinue(decision),
       via,
-      ...(over === undefined ? {} : { over }),
+      ...(under === undefined ? {} : { over: under }),
     };
     passBase = null; // reading opened it: no walk any more
     // Play all routes (docs/plan.md Phase 18) answers the choice itself, on
@@ -4149,22 +4396,119 @@ export function createMachine(options: MachineOptions): Machine {
    * around a span are those around its decision, whose own frame a span
    * closes.
    */
-  function framesAround(index: number): Frame[] {
+  function framesAround(index: number, positional = false): Frame[] {
     const found: Frame[] = [];
     let at = index;
     for (let depth = 0; depth <= 2 * decisions.length; depth += 1) {
       const holder = holderAt[at] ?? null;
       if (holder === null) break;
+      const strayed = !positional && strays.has(strayKey(holder));
       if ("frame" in holder) {
-        found.unshift({ ...holder.frame });
+        if (!strayed) found.unshift({ ...holder.frame });
         at = decisions[holder.frame.decision].afterIndex;
       } else {
-        const led = leadInto(holder.ref);
+        const led = strayed ? null : leadInto(holder.ref);
         if (led !== null) found.unshift({ ...led });
         at = decisions[holder.ref.decision].afterIndex;
       }
     }
     return found;
+  }
+
+  /** The key of a route or span in `strays`. */
+  function strayKey(holder: Holder): string {
+    return "frame" in holder
+      ? `r${String(holder.frame.decision)}:${String(holder.frame.route)}`
+      : `s${spanKey(holder.ref)}`;
+  }
+
+  /**
+   * The narrowest route or span holding item `index` that the reader did
+   * not stray into (`strays`), or null on the main line: what the walk
+   * steps off the end of, and the level of a decision there.
+   */
+  function holderIn(index: number): Holder | null {
+    let holder = holderAt[index] ?? null;
+    for (
+      let depth = 0;
+      holder !== null && strays.size > 0 && depth <= 2 * decisions.length;
+      depth += 1
+    ) {
+      if (!strays.has(strayKey(holder))) break;
+      const decision =
+        "frame" in holder ? holder.frame.decision : holder.ref.decision;
+      holder = holderAt[decisions[decision].afterIndex] ?? null;
+    }
+    return holder;
+  }
+
+  /**
+   * Records which routes and spans around item `index`, just shown by
+   * reading or a restore, the open frames leave out (`strays`): a route
+   * with no frame, a span whose lead (`leadInto`) has none. The others
+   * are entered.
+   */
+  function noteStrays(index: number): void {
+    let changed = false;
+    let at = index;
+    for (let depth = 0; depth <= 2 * decisions.length; depth += 1) {
+      const holder = holderAt[at] ?? null;
+      if (holder === null) break;
+      let frame: Frame | null;
+      if ("frame" in holder) {
+        frame = holder.frame;
+        at = decisions[holder.frame.decision].afterIndex;
+      } else {
+        frame = leadInto(holder.ref);
+        at = decisions[holder.ref.decision].afterIndex;
+      }
+      const open =
+        frame !== null &&
+        stack.some(
+          (f) => f.decision === frame.decision && f.route === frame.route,
+        );
+      const key = strayKey(holder);
+      if (open === strays.has(key)) {
+        changed = true;
+        if (open) strays.delete(key);
+        else strays.add(key);
+      }
+    }
+    if (changed) {
+      sound?.invalidate();
+      pictures?.invalidate();
+    }
+  }
+
+  /** Marks route `routeIdx` of decision `decision` entered (`strays`). */
+  function enterStray(decision: number, routeIdx: number): void {
+    if (strays.delete(strayKey({ frame: { decision, route: routeIdx } }))) {
+      sound?.invalidate();
+      pictures?.invalidate();
+    }
+  }
+
+  /**
+   * Runs `build` as if the reader had strayed nowhere: the walk's static
+   * tables (`joinsTo`, `passesInto`) hold the story's steps.
+   */
+  function positionally<K, V>(build: () => Map<K, V[]>): Map<K, V[]> {
+    const saved = strays;
+    strays = new Set();
+    try {
+      // A span's end may join for one lead and not another
+      // (`lastRouteSpan`): the table holds the steps of both.
+      spanLeadMode = "inside";
+      const map = build();
+      if (!settings.playAllRoutes) return map;
+      spanLeadMode = "outside";
+      for (const [key, list] of build())
+        map.set(key, [...(map.get(key) ?? []), ...list]);
+      return map;
+    } finally {
+      strays = saved;
+      spanLeadMode = "dynamic";
+    }
   }
 
   /**
@@ -4184,11 +4528,12 @@ export function createMachine(options: MachineOptions): Machine {
     skipArmed = false;
     pendingChoice = null;
     stack.length = 0;
-    for (const frame of framesAround(index)) {
+    for (const frame of framesAround(index, true)) {
       markPlayed(frame.decision, frame.route);
       setLastPick(frame.decision, frame.route);
       stack.push(frame);
     }
+    noteStrays(index); // each route around it entered
     noteLeads();
   }
 
@@ -4551,7 +4896,12 @@ export function createMachine(options: MachineOptions): Machine {
     // A decision offered again over a span's end (`spanReturn`) has the
     // routes holding it open again: the reader stands at the span's end,
     // not in those routes, so they lead into nothing yet.
-    if (pendingChoice?.over !== undefined) return;
+    if (
+      pendingChoice?.over !== undefined &&
+      pendingChoice.via < 0 &&
+      pendingChoice.walk === undefined
+    )
+      return;
     for (const frame of stack) {
       const then = decisions[frame.decision].routes[frame.route].then;
       if (then === undefined) continue;
@@ -4610,6 +4960,9 @@ export function createMachine(options: MachineOptions): Machine {
       }
       return;
     }
+    // A walk through a choice screen into its route enters that route.
+    if (here.kind === "choice" && target.kind === "item" && here.next >= 0)
+      enterStray(here.decision, here.next);
     showScreen(target, "walk");
   }
 
@@ -4716,6 +5069,11 @@ export function createMachine(options: MachineOptions): Machine {
     // route that led in after a reload too, and a jump into a span from a
     // route leading into it takes that route.
     noteLeads();
+    // The routes and spans around the landing item that the saved frames
+    // leave out were strayed into (not on a choice: its decision's frames
+    // are closed).
+    strays.clear();
+    if (context.choice === undefined) noteStrays(cursor);
     // The landing item is shown, so it counts as seen.
     markShown(cursor);
   }
@@ -5189,7 +5547,16 @@ export function createMachine(options: MachineOptions): Machine {
 
     setSettings(next) {
       const wasSkipVideo = skipPlaysVideo();
+      const wasPlayAll = settings.playAllRoutes;
       settings = { ...next }; // caller keeps owning its object
+      if (settings.playAllRoutes !== wasPlayAll) {
+        // The walk's steps off an ending route follow the setting
+        // (`endingJoin`), and so do its tables.
+        joinsInto = null;
+        passesTo = null;
+        sound?.invalidate();
+        pictures?.invalidate();
+      }
       if (destroyed || count === 0) return;
       // `skipVideo` is derived from the settings: tell the renderer when a
       // toggle mid-burst starts or stops the video under the cursor.

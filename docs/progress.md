@@ -9211,7 +9211,44 @@ truthful: an unchecked box means nothing was accepted.
       2158/2158, check clean, smoke 6/6, playall shared branchmap
       branches follows resume 343/343 and bookmarkmap 30/30 on Chrome,
       playall shared branchmap 126/126 on WebKit; no Python changed.)
-- [ ] Wheel round trips through spans (item 13d).
+- [x] Wheel round trips through spans (item 13d).
+      (2026-12-07: all three reproduced (16 of 17 new tests failing at
+      the old machine) and fixed in machine.ts, run-time only. A held
+      decision's far `continueAt` onto another span's first item:
+      joins kept only where the step forward lands here now, and
+      `lastPickJoin`/`entersBy` look at span `then`s as well as route
+      `then`s, so the step back reaches the continuing route's end.
+      Two nested spans ending on one item: a choice screen reached
+      through a nested end other than its `via`'s stands over the item
+      the step left (`forwardOf` = `overFrom(stepOf(...))`, reading's
+      `openChoice`), the joins table following those screens. A far
+      join onto a span's or route's first item: a run-time `strays` set
+      (routes and spans read into without being entered, set on
+      reading arrivals, cleared by a choice, walk or jump) that
+      `framesAround`, `holderIn` and the route-start rules skip. Two
+      more for Play all routes: the joins table holds the close
+      `spanReturn` makes at a span's end, and a span led into from the
+      continuing route joins at `continueAt` on the walk as reading
+      does (tables built for both answers, rebuilt when Play all
+      routes toggles). Decisions taken: Play all re-offers are no step
+      of the wheel's story-order walk, and a choice before any of its
+      routes is read is exempt; `strays` is not saved, a restore works
+      it out; the continuing-route span rule applies on the walk only
+      under Play all routes, as `autoResolve` does; round-trip tests
+      check screen and frames, not reading on afterwards (the Phase 22
+      pass rewind replays routes); one scenario part, for the first
+      shape. Left as is: a reload on a re-offer from a nested end comes
+      back with `via` -1, as before. Tests: `wheeltrip.test.ts` (seven
+      shapes, a targeted test each for the three, every screen of
+      every reading round-tripped with Play all on and off), reach
+      round trips at every screen (49,423 on, 105,036 off over 1000
+      manifests; seeds 1-8 and 11-20 at 2000 each, no failures),
+      `shared` part `farJoin`. Subagent: npm test 2177, check clean,
+      playall shared branchmap resume branches 330/330 Chrome, playall
+      shared 50/50 WebKit. Orchestrator, one heavy job at a time: npm
+      test 2177/2177, check clean, the full Chrome scenario suite at
+      one job 6859/6859, playall shared branchmap navigation
+      continueroute 160/160 on WebKit; no Python changed.)
 - [ ] `renpy.movie_cutscene` becomes a video item (item 14).
 - [ ] Stable ids on re-conversion (item 15). `kinetic extract
       --previous FOLDER`.
