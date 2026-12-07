@@ -1742,20 +1742,33 @@ function gameHandle(
       let status = await settle();
       const loaded = status.files - status.open;
       let added = { added: 0, neverRequested: 0 };
+      let counted = status;
       if (items.length > 0) {
-        added = await page.evaluate(
-          (list) => window.__kineticMedia.add(list),
-          referencedFiles(
-            manifest,
-            items,
-            fields.language === null
-              ? {}
-              : (readLanguageFile(fields.folder, fields.language)?.files ?? {}),
-          ),
+        // Counted in the same call that queues them, so each file added
+        // is still open in the count and the check polls below (sleep,
+        // settle) at least once after its first onProgress. Counted in a
+        // later call (a slow round trip under load), they could all be
+        // answered by then, and the check ended in the same turn of
+        // Node's event loop as that onProgress: no timer ran in between,
+        // so check-game's progress line, however short its interval,
+        // never printed.
+        const list = referencedFiles(
+          manifest,
+          items,
+          fields.language === null
+            ? {}
+            : (readLanguageFile(fields.folder, fields.language)?.files ?? {}),
         );
+        ({ added, status: counted } = await page.evaluate(
+          ({ list, how }) => ({
+            added: window.__kineticMedia.add(list),
+            status: window.__kineticMedia.settle(how),
+          }),
+          { list, how: drain },
+        ));
       }
       const checked = status.open + added.added;
-      if (added.added > 0) status = await settle();
+      status = counted;
       if (checked > 0) onWaiting?.(checked);
       // Counted from every file to check, though some may be answered by
       // now (on WebKit the game's page started on them at once).

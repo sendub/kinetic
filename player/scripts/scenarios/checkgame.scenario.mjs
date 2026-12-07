@@ -675,7 +675,25 @@ const PROGRESS =
 
 async function mediaFailures({ check }) {
   const name = "checkgame-broken-media";
-  const folder = demoCopy(name);
+  // The animation slowed so far that the walk never shows a frame after
+  // its first, with three more frames: the page is never given these 6
+  // files, so the media check after the walk always has them left, as
+  // many as the broken files (which a walk slowed by load gives the page
+  // time to check in its pauses, leaving the check nothing of its own).
+  // checkMedia counts the files it adds as open, so it polls at least
+  // once after its first progress and the shortened interval ticks then:
+  // the progress check below holds however fast the page answers.
+  const anim = item("anim-orbit");
+  const later = ["a", "b", "c"].map((n) => `anim-orbit.later-${n}.jpg`);
+  const folder = demoCopy(name, (copy) => {
+    const slowed = copy.items.find((it) => it.id === anim.id);
+    slowed.fps = 0.001;
+    slowed.frames = [...slowed.frames, ...later];
+    return copy;
+  });
+  for (const file of later) {
+    cpSync(join(folder, anim.frames[1]), join(folder, file));
+  }
   // File -> the reason its line should give.
   const expected = {
     [item("text-bare").file]: "not found",

@@ -9824,7 +9824,31 @@ truthful: an unchecked box means nothing was accepted.
       pytest's browser half (315 s), which starts only once the
       scenarios end (674 s). No more items for speed: the phase closes
       at the time it reaches, for the user at the pre-closer stop.)
-- [ ] `checkgame`'s media-progress check under load (item 9f).
+- [x] `checkgame`'s media-progress check under load (item 9f).
+      (2026-12-07: a race in the testing library's `checkMedia`, not
+      timer starvation. It queued the files the walk never showed in
+      one page call and counted the open ones in a second; on WebKit the
+      page checks them at once, so with a slow round trip under load
+      every file was answered before the count, and the check reported
+      progress and returned in one turn of Node's event loop: no timer
+      ran, so check-game printed no progress line whatever its
+      interval. Reproduced with a 1000 ms delay before the count: 162
+      ticks, 0 lines, as in the trial. Now `add()` and `settle()` run in
+      one page call, so every file just queued is still open in the
+      count and the check polls at least once after its first progress
+      (8 lines with the same delay; summary counts unchanged; one round
+      trip fewer). Users miss the line only when the media check ends
+      within one interval (30 s by default), as documented. Second flaw:
+      a walk slowed by load let the page check files in pauses, leaving
+      a total below the check's six broken files; `mediaFailures`'s copy
+      slows `anim-orbit` to fps 0.001 and adds three frames, so at least
+      six files remain to check. Assertion unchanged. Subagent: npm test
+      2288, check clean, WebKit `checkgame audio videosound fileend
+      spoken` 301/301 three times at load 8-16, Chrome checkgame 53/53.
+      Orchestrator, 57% free: npm test 2288/2288, check clean,
+      `--engine all checkgame creator trace audio videosound` Chrome
+      215/215 and WebKit 232/232 (134 units, peak 6, load to 19.7),
+      package-proof 34/34.)
 - [ ] Docs (item 10). AGENTS.md's test speed, verify-player.md, the
       CHANGELOG.
 - [ ] Phase-closer (Phase 62): full suites through `npm run
