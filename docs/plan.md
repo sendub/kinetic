@@ -6108,6 +6108,13 @@ The orchestrator's choices, within those decisions:
     `run_pytest.py` gains a way to run one half (e.g. `--half
     rest|browser`, `-n` passing through). Tests: the script's and
     verify-full's tests with fakes; `verify:full -- smoke` end to end.
+9c2. `--help` and unknown options (lead from item 9c). `npm run
+    verify:full -- --help` started a full run: `run.mjs` takes an
+    unknown `--` option as nothing. Both `verify-full.mjs` and `run.mjs`
+    print their usage for `--help` and `-h` (exit 0, nothing run) and
+    refuse an option they do not know (exit 2, naming it, before any
+    build, lock or browser). Tests: Vitest for both parsers; the two
+    commands with `--help` and with a made-up option.
 9d. Several pages in one Chrome (item 9's planned lead). A scenario
     session opens a new incognito context in a browser the unit already
     has, in place of a new Chrome, except sessions that reopen a kept
@@ -6133,5 +6140,5 @@ The orchestrator's choices, within those decisions:
     republished.
 
 Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 9b -> 8b ->
-9c -> 9d -> 9e -> 10 -> 11, serial. Item 1 first because it shortens every later run; item 8 needs
+9c -> 9c2 -> 9d -> 9e -> 10 -> 11, serial. Item 1 first because it shortens every later run; item 8 needs
 items 2, 3 and 6; item 9 needs every item before it.

@@ -40,11 +40,11 @@ class Fake:
         self.now += self.seconds
         return self.statuses.pop(0)
 
-    def run(self, args: list[str], free: list[float | None] | None = None
-            ) -> int:
+    def run(self, args: list[str], free: list[float | None] | None = None,
+            half: str | None = None) -> int:
         readings = iter(free or [80.0])
         return run_pytest.run(
-            args, runner=self.runner, read_free=lambda: next(readings),
+            args, half=half, runner=self.runner, read_free=lambda: next(readings),
             sleep=self.slept.append, clock=lambda: self.now,
             say=self.said.append)
 
@@ -143,6 +143,29 @@ def test_a_marker_filter_narrows_both_halves(given) -> None:
         ["-m", "(browser) and (slow)", "-n", "4", "-q", *DEFAULTS]]
 
 
+@pytest.mark.parametrize(("half", "marker", "workers"), [
+    ("rest", "not browser", "auto"), ("browser", "browser", "4")])
+def test_one_half_runs_alone(half, marker, workers) -> None:
+    fake = Fake(1)
+    assert fake.run([], half=half) == 1
+    assert fake.pytest_args() == [["-m", marker, "-n", workers, *DEFAULTS]]
+    assert fake.said[-1] == \
+        f'run_pytest.py: -m "{marker}": exit 1 in 1 min 15 s'
+
+
+def test_a_given_worker_count_wins_for_one_half() -> None:
+    fake = Fake(0)
+    fake.run(["-n", "2", "-m", "slow"], half="rest")
+    assert fake.pytest_args() == [
+        ["-m", "(not browser) and (slow)", "-n", "auto", "-n", "2",
+         *DEFAULTS]]
+
+
+@pytest.mark.parametrize(("status", "expected"), [(0, 0), (5, 5), (2, 2)])
+def test_one_halfs_status_is_its_own(status, expected) -> None:
+    assert Fake(status).run([], half="browser") == expected
+
+
 def test_it_waits_for_more_than_a_fifth_of_memory_free() -> None:
     fake = Fake(0, 0)
     assert fake.run([], free=[12.0, 20.0, 21.0]) == 0
@@ -189,14 +212,22 @@ def test_meminfo_is_read(tmp_path) -> None:
 
 def test_main_passes_arguments_on(monkeypatch) -> None:
     seen = []
-    monkeypatch.setattr(run_pytest, "run", lambda args: seen.append(args)
-                        or 3)
+    monkeypatch.setattr(run_pytest, "run", lambda args, half: seen.append(
+        (args, half)) or 3)
     assert run_pytest.main(["-x", "-k", "walk"]) == 3
-    assert seen == [["-x", "-k", "walk"]]
+    assert run_pytest.main(["--half", "rest", "-n", "2", "-x"]) == 3
+    assert seen == [(["-x", "-k", "walk"], None), (["-n", "2", "-x"], "rest")]
+
+
+def test_main_refuses_an_unknown_half(capsys) -> None:
+    with pytest.raises(SystemExit) as exited:
+        run_pytest.main(["--half", "other"])
+    assert exited.value.code == 2
+    assert "--half" in capsys.readouterr().err
 
 
 def test_an_interrupt_exits_130(monkeypatch, capsys) -> None:
-    def interrupted(args):
+    def interrupted(args, half):
         raise KeyboardInterrupt
 
     monkeypatch.setattr(run_pytest, "run", interrupted)

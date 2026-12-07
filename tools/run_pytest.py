@@ -3,7 +3,7 @@
 
 Usage (from anywhere in the checkout):
 
-    .venv/bin/python tools/run_pytest.py [PYTEST ARGS...]
+    .venv/bin/python tools/run_pytest.py [--half rest|browser] [PYTEST ARGS...]
 
 It waits until more than 20% of memory is free (macOS: what
 `memory_pressure` reports; elsewhere MemAvailable in /proc/meminfo, or no
@@ -16,12 +16,14 @@ tools/test_browser_marker.py keeps true) at `-n 4`. Other arguments go to
 both halves, after the script's own, so a `-n` given there wins; a `-m`
 given there narrows both halves' filters. With no test paths among them
 it runs converter/ and tools/. It prints each half's time and exit
-status.
+status. `--half rest` or `--half browser` runs that half alone (Phase 62
+item 9c: `npm run verify:full` runs the rest at `-n 2` beside the
+scenarios, then the browser half).
 
 Both halves run even when the first fails. A half that selects no test
-(pytest's 5) counts as passed unless both do. Exit status: 0 both
-passed, otherwise the higher of the two halves' statuses; 130 when
-interrupted; 2 bad arguments.
+(pytest's 5) counts as passed unless both do (one half alone: 5 when it
+selects none). Exit status: 0 both passed, otherwise the higher of the
+two halves' statuses; 130 when interrupted; 2 bad arguments.
 """
 
 from __future__ import annotations
@@ -50,7 +52,8 @@ WAIT_SECONDS = 10
 NO_TESTS = 5
 # pytest's root for tmp_path (its reference, "Environment variables").
 TEMPROOT_ENV = "PYTEST_DEBUG_TEMPROOT"
-HALVES = (("not browser", "auto"), ("browser", "4"))
+# Each half: its --half name, its marker filter and its worker count.
+HALVES = (("rest", "not browser", "auto"), ("browser", "browser", "4"))
 # pytest options whose value is the next argument (so it is no test path).
 VALUE_OPTIONS = frozenset({
     "-k", "-m", "-n", "-p", "-o", "-c", "-W", "-r", "--maxfail",
@@ -140,13 +143,19 @@ def split_marker(args: Sequence[str]) -> tuple[str | None, list[str]]:
     return expression, rest
 
 
-def half_commands(args: Sequence[str]) -> list[list[str]]:
-    """The two pytest command lines for `args`."""
+def chosen_halves(half: str | None) -> tuple[tuple[str, str, str], ...]:
+    """The halves `--half` names (both when None), in their order."""
+    return tuple(h for h in HALVES if half in (None, h[0]))
+
+
+def half_commands(args: Sequence[str], half: str | None = None
+                  ) -> list[list[str]]:
+    """The pytest command lines for `args`, one per half run."""
     expression, rest = split_marker(args)
     if not has_paths(rest):
         rest = [*rest, *(str(p) for p in DEFAULT_PATHS)]
     commands = []
-    for marker, workers in HALVES:
+    for _name, marker, workers in chosen_halves(half):
         if expression:
             marker = f"({marker}) and ({expression})"
         commands.append([sys.executable, "-m", "pytest", "-m", marker,
@@ -178,16 +187,19 @@ def subprocess_runner(command: list[str], env: dict[str, str]) -> int:
     return subprocess.run(command, env=env).returncode
 
 
-def run(args: Sequence[str], runner: Runner = subprocess_runner,
+def run(args: Sequence[str], half: str | None = None,
+        runner: Runner = subprocess_runner,
         read_free: Callable[[], float | None] = free_percent,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         say: Callable[[str], None] = partial(print, flush=True)) -> int:
-    """Wait for memory, run both halves, report them; the exit status."""
+    """Wait for memory, run both halves (or the one `half` names), report
+    them; the exit status."""
     wait_for_memory(read_free, sleep, say)
     env = child_env(dict(os.environ))
     statuses, lines = [], []
-    for (marker, workers), command in zip(HALVES, half_commands(args)):
+    for (_name, marker, workers), command in zip(
+            chosen_halves(half), half_commands(args, half)):
         say(f"{PROG}: -m \"{marker}\" -n {workers}")
         start = clock()
         status = runner(command, env)
@@ -207,9 +219,12 @@ def main(argv: list[str] | None = None) -> int:
                     "the browser set at -n 4, once more than 20% of memory "
                     "is free. Other arguments go to pytest.")
     add_version_option(parser)
-    _known, rest = parser.parse_known_args(argv)
+    parser.add_argument("--half", choices=[h[0] for h in HALVES],
+                        help="run only this half: the tests without "
+                             "browsers or the browser set")
+    known, rest = parser.parse_known_args(argv)
     try:
-        return run(rest)
+        return run(rest, half=known.half)
     except KeyboardInterrupt:
         print(f"{PROG}: interrupted", file=sys.stderr)
         return 130

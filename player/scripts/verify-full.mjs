@@ -1,38 +1,53 @@
 #!/usr/bin/env node
-// The full pre-release run as one command (docs/plan.md Phase 62 item 8).
-// From player/:  npm run verify:full [-- [--skip-STAGE...] [ARGS...]]
+// The full pre-release run as one command (docs/plan.md Phase 62 items 8
+// and 9c). From player/:  npm run verify:full [-- [--skip-STAGE...] [ARGS...]]
 //
-// Stages, in order, each timed:
+// Stages, each timed:
 //
 // 1. build: `node scripts/build.mjs`, once. If it fails nothing else runs.
 // 2. scenarios: `node scripts/scenarios/run.mjs --engine=all ARGS`, both
 //    engines' units in one queue under the runner's memory budget. ARGS
 //    (scenario filters such as `smoke`, or runner options such as
 //    `--jobs=2`) go to this stage only.
-// 3. pytest: `.venv/bin/python tools/run_pytest.py` from the repo root
-//    (its two halves over converter/ and tools/, after its own memory
-//    check), with this script's own TMPDIR: it sets the browsers' folder
-//    itself and keeps pytest's tmp_path folders out of the checkout,
-//    where the repo's node_modules would sit above them.
-// 4. package-proof: `node scripts/package-proof.mjs`, after making
+// 3. pytest (rest, alongside): `.venv/bin/python tools/run_pytest.py
+//    --half rest -n 2` from the repo root, started with the scenarios and
+//    running beside them: pytest's tests without browsers, at two workers
+//    so the scenarios' timing checks keep their CPU. Its output goes to
+//    .tmp/verify-full-pytest-rest.log (the path is printed); when it ends
+//    its summary lines are printed, and on a failure the log's last 60
+//    lines.
+// 4. pytest (browser): `run_pytest.py --half browser`, once the scenarios
+//    and the rest half have both ended.
+// 5. package-proof: `node scripts/package-proof.mjs`, after making
 //    .tmp/extract-demo with `.venv/bin/kinetic extract fixtures/renpy_demo
 //    .tmp/extract-demo` (from the repo root) when it is missing.
 //
-// `--skip-scenarios`, `--skip-pytest` and `--skip-package-proof` leave a
-// stage out. Every stage after the build runs even when an earlier one
-// failed. The other stages' commands run with TMPDIR and
-// MAC_CHROMIUM_TMPDIR set to .tmp/chrome-tmp, as the shared-Mac rule asks
-// of browser jobs.
-// The end prints each stage's result and time, then `verify:full: PASS`
-// or `verify:full: FAIL`. Exit status: 0 when every stage run passed, 1
-// otherwise, 130 when interrupted (Ctrl-C stops the running stage and
-// starts no other), 2 bad arguments.
+// Both pytest halves run with this script's own TMPDIR: run_pytest.py
+// sets the browsers' folder itself and keeps pytest's tmp_path folders
+// out of the checkout, where the repo's node_modules would sit above them.
+// `--skip-scenarios`, `--skip-pytest` (both halves) and
+// `--skip-package-proof` leave stages out. Every stage after the build
+// runs even when an earlier one failed. The other stages' commands run
+// with TMPDIR and MAC_CHROMIUM_TMPDIR set to .tmp/chrome-tmp, as the
+// shared-Mac rule asks of browser jobs.
+// The end prints each stage's result and time, the run's wall time, then
+// `verify:full: PASS` or `verify:full: FAIL`. Exit status: 0 when every
+// stage run passed, 1 otherwise, 130 when interrupted (Ctrl-C stops the
+// running stages, both when two run together, and starts no other), 2 bad
+// arguments.
 //
-// The stage logic (planStages, runStages, summaryLines) takes its commands
-// and checks as arguments, so verify-full.test.mjs drives it with fakes.
+// The stage logic (planStages, runStages, logReport, summaryLines) takes
+// its commands and checks as arguments, so verify-full.test.mjs drives it
+// with fakes.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -43,12 +58,14 @@ const repoRoot = join(playerDir, "..");
 export const SKIPPABLE = ["scenarios", "pytest", "package-proof"];
 
 /**
- * The run's stages for `args` (this script's arguments): each `{ name,
- * fatal, skipped, steps }`, where `steps(exists)` gives the commands to
- * run in turn when the stage starts, each `{ command, args, cwd, display,
- * ownTmp }` (`ownTmp`: run with the caller's TMPDIR, not .tmp/chrome-tmp).
- * `exists` answers whether a path exists then. Throws on a `--skip-`
- * naming no stage.
+ * The run's stages for `args` (this script's arguments), in the order the
+ * end table lists them: each `{ name, fatal, alongside, skipped, steps }`,
+ * where `steps(exists)` gives the commands to run in turn when the stage
+ * starts, each `{ command, args, cwd, display, ownTmp, log, summary }`
+ * (`ownTmp`: run with the caller's TMPDIR, not .tmp/chrome-tmp; `log`: a
+ * file taking its output; `summary`: what marks the log's summary lines).
+ * An `alongside` stage starts with the stage before it. `exists` answers
+ * whether a path exists then. Throws on a `--skip-` naming no stage.
  */
 export function planStages(args, { player = playerDir, root = repoRoot } = {}) {
   const skip = new Set();
@@ -71,6 +88,17 @@ export function planStages(args, { player = playerDir, root = repoRoot } = {}) {
     display: ["node", script, ...extra].join(" "),
   });
   const extractDemo = join(root, ".tmp", "extract-demo");
+  const pytest = (half, extra = []) => ({
+    command: join(root, ".venv", "bin", "python"),
+    args: [join(root, "tools", "run_pytest.py"), "--half", half, ...extra],
+    cwd: root,
+    display: [
+      "(from the repo root) .venv/bin/python tools/run_pytest.py --half",
+      half,
+      ...extra,
+    ].join(" "),
+    ownTmp: true,
+  });
   const stages = [
     { name: "build", fatal: true, steps: () => [node("scripts/build.mjs")] },
     {
@@ -80,16 +108,22 @@ export function planStages(args, { player = playerDir, root = repoRoot } = {}) {
       ],
     },
     {
-      name: "pytest",
+      name: "pytest (rest, alongside)",
+      skipName: "pytest",
+      alongside: true,
       steps: () => [
         {
-          command: join(root, ".venv", "bin", "python"),
-          args: [join(root, "tools", "run_pytest.py")],
-          cwd: root,
-          display: "(from the repo root) .venv/bin/python tools/run_pytest.py",
-          ownTmp: true,
+          ...pytest("rest", ["-n", "2"]),
+          log: join(root, ".tmp", "verify-full-pytest-rest.log"),
+          // run_pytest.py's own line per half and pytest's closing line.
+          summary: /^run_pytest\.py: -m .*: exit |^=+ .* in [\d.]+s/,
         },
       ],
+    },
+    {
+      name: "pytest (browser)",
+      skipName: "pytest",
+      steps: () => [pytest("browser")],
     },
     {
       name: "package-proof",
@@ -109,19 +143,46 @@ export function planStages(args, { player = playerDir, root = repoRoot } = {}) {
       ],
     },
   ];
-  return stages.map((stage) => ({
+  return stages.map(({ skipName, ...stage }) => ({
     fatal: false,
+    alongside: false,
     ...stage,
-    skipped: skip.has(stage.name),
+    skipped: skip.has(skipName ?? stage.name),
   }));
 }
 
+/** How many of a failed log's last lines logReport prints. */
+export const LOG_TAIL = 60;
+
 /**
- * Run `stages` in order: each stage's steps in turn until one fails, each
- * through `run(step)`, which resolves with its exit status (null when a
- * signal ended it). A stage after a failed `fatal` one, or after
- * `stopped()` turns true, does not run. Resolves with one result per
- * stage, `{ name, status, secs }`, status "PASS", "FAIL", "skipped" or
+ * The lines printed when a step with a log ends with `status`: where the
+ * log is, the log's lines `step.summary` matches, and on a failure its
+ * last LOG_TAIL lines.
+ */
+export function logReport(stageName, step, text, status) {
+  const lines = text.split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  return [
+    `\n== verify:full ${stageName}: exit ${status} (output in ${step.log})`,
+    ...lines.filter((line) => step.summary?.test(line)),
+    ...(status === 0
+      ? []
+      : [
+          `-- the last ${Math.min(LOG_TAIL, lines.length)} lines of ${step.log}:`,
+          ...lines.slice(-LOG_TAIL),
+        ]),
+  ];
+}
+
+/**
+ * Run `stages` in order, a stage and the `alongside` stages after it
+ * together, the next only once all of those have ended. Each stage runs
+ * its steps in turn until one fails, each through `run(step)`, which
+ * resolves with its exit status (null when a signal ended it); a step
+ * with a `log` is reported, when it ends, with logReport on its text from
+ * `read(path)`. A stage after a failed `fatal` one, or after `stopped()`
+ * turns true, does not run. Resolves with one result per stage, in
+ * order, `{ name, status, secs }`, status "PASS", "FAIL", "skipped" or
  * "not run" (secs null unless it ran).
  */
 export async function runStages(
@@ -129,37 +190,65 @@ export async function runStages(
   {
     run,
     exists = existsSync,
+    read = readLog,
     now = Date.now,
     say = console.log,
     stopped = () => false,
   },
 ) {
-  const results = [];
-  let halt = false;
-  for (const stage of stages) {
-    if (stage.skipped || halt || stopped()) {
-      results.push({
-        name: stage.name,
-        status: stage.skipped ? "skipped" : "not run",
-        secs: null,
-      });
-      continue;
-    }
+  const runStage = async (stage) => {
     const started = now();
     let ok = true;
     for (const step of stage.steps(exists)) {
-      say(`\n== verify:full ${stage.name}: ${step.display}`);
+      say(
+        `\n== verify:full ${stage.name}: ${step.display}${step.log ? ` (output to ${step.log})` : ""}`,
+      );
       const status = await run(step);
+      if (step.log) {
+        for (const line of logReport(stage.name, step, read(step.log), status))
+          say(line);
+      }
       if (status !== 0) {
         ok = false;
         break;
       }
     }
     const secs = (now() - started) / 1000;
-    results.push({ name: stage.name, status: ok ? "PASS" : "FAIL", secs });
-    if (!ok && stage.fatal) halt = true;
+    return { name: stage.name, status: ok ? "PASS" : "FAIL", secs };
+  };
+  const results = [];
+  let halt = false;
+  for (let first = 0; first < stages.length; ) {
+    let end = first + 1;
+    while (end < stages.length && stages[end].alongside) end += 1;
+    const group = stages.slice(first, end);
+    first = end;
+    const stop = halt || stopped();
+    const ran = await Promise.all(
+      group.map((stage) =>
+        stage.skipped || stop
+          ? {
+              name: stage.name,
+              status: stage.skipped ? "skipped" : "not run",
+              secs: null,
+            }
+          : runStage(stage),
+      ),
+    );
+    results.push(...ran);
+    if (group.some((stage, i) => stage.fatal && ran[i].status === "FAIL"))
+      halt = true;
   }
   return results;
+}
+
+/** A log's text, or "" when it cannot be read. */
+function readLog(path) {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return "";
+  }
 }
 
 /** Whether runStages' results make the run pass. */
@@ -186,6 +275,47 @@ export function summaryLines(results, secs) {
   ];
 }
 
+/**
+ * Steps run as child processes: `run(step)` spawns one (through `spawn`),
+ * its output to the terminal or, for a step with a `log`, to that file,
+ * and resolves with its exit status; `stop(signal)` sends `signal` to
+ * every child still running, both when two stages run together. A step
+ * with `ownTmp` gets this process's environment, the rest `env`.
+ */
+export function childRunner({
+  env,
+  spawnChild = spawn,
+  openLog = (path) => openSync(path, "w"),
+  closeLog = closeSync,
+  complain = console.error,
+}) {
+  const children = new Set();
+  const run = (step) =>
+    new Promise((resolve) => {
+      const out = step.log ? openLog(step.log) : null;
+      const child = spawnChild(step.command, step.args, {
+        cwd: step.cwd,
+        env: step.ownTmp ? process.env : env,
+        stdio: out === null ? "inherit" : ["ignore", out, out],
+      });
+      if (out !== null) closeLog(out);
+      children.add(child);
+      child.on("error", (error) => {
+        complain(`${step.display}: ${error.message}`);
+        children.delete(child);
+        resolve(1);
+      });
+      child.on("close", (code) => {
+        children.delete(child);
+        resolve(code);
+      });
+    });
+  const stop = (signal) => {
+    for (const child of children) child.kill(signal);
+  };
+  return { run, stop };
+}
+
 async function main() {
   let stages;
   try {
@@ -201,36 +331,20 @@ async function main() {
     TMPDIR: chromeTmp,
     MAC_CHROMIUM_TMPDIR: chromeTmp,
   };
-  // Ctrl-C reaches the running stage's processes too (one process group);
+  // Ctrl-C reaches the running stages' processes too (one process group);
   // a kill of this process alone is passed on. Either way no stage after
-  // it starts.
-  let child = null;
+  // them starts.
+  const children = childRunner({ env });
   let interrupted = false;
   for (const signal of ["SIGINT", "SIGTERM"]) {
     process.on(signal, () => {
       interrupted = true;
-      child?.kill(signal);
+      children.stop(signal);
     });
   }
-  const run = (step) =>
-    new Promise((resolve) => {
-      child = spawn(step.command, step.args, {
-        cwd: step.cwd,
-        env: step.ownTmp ? process.env : env,
-        stdio: "inherit",
-      });
-      child.on("error", (error) => {
-        console.error(`${step.display}: ${error.message}`);
-        resolve(1);
-      });
-      child.on("close", (code) => {
-        child = null;
-        resolve(code);
-      });
-    });
   const started = Date.now();
   const results = await runStages(stages, {
-    run,
+    run: children.run,
     stopped: () => interrupted,
   });
   for (const line of summaryLines(results, (Date.now() - started) / 1000)) {

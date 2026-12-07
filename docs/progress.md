@@ -9729,7 +9729,31 @@ truthful: an unchecked box means nothing was accepted.
       103/103, 6 skipped. Orchestrator, 58% free: npm test 2255/2255,
       check clean, `--engine all audio videosound` Chrome 103/103 (27
       units, 6 skipped), WebKit 120/120 (33 units), 143.4 s.)
-- [ ] pytest's tests without browsers alongside the scenarios (item 9c).
+- [x] pytest's tests without browsers alongside the scenarios (item 9c).
+      (2026-12-07: `run_pytest.py --half rest|browser` runs one half
+      (default both; a user's `-n` still wins; one half's status is its
+      own); 31 script tests. `verify:full`'s stages: build, scenarios,
+      pytest (rest, alongside: `--half rest -n 2` started with the
+      scenarios, its output in `.tmp/verify-full-pytest-rest.log`, its
+      closing lines printed when it ends and the log's last 60 lines on
+      a failure), pytest (browser, once both have ended), package-proof;
+      `--skip-pytest` skips both halves; Ctrl-C or SIGTERM stops every
+      running child. docs/verify-player.md's bullet updated. 21 Vitest
+      tests in `verify-full.test.mjs`. Subagent: npm test 2264, check
+      clean; `verify:full -- smoke` PASS in 9 min 48 s (rest half
+      252.1 s at `-n 2` alone, browser half 314.3 s, package-proof
+      21.3 s): with a small filter the rest half no longer hides behind
+      anything, so it is slower than before; `verify:full
+      --skip-package-proof audio videosound fileend spoken` PASS in 10
+      min 38 s, scenarios 271.9 s (144 units, peak 6) with the rest
+      half alongside, Chrome 231/231 and WebKit 248/248, no partials.
+      Orchestrator: test_run_pytest 31/31, npm test 2264/2264, check
+      clean. `npm run verify:full -- --help` started a real run (the
+      runner takes an unknown option as nothing), stopped at once with
+      nothing left running: item 9c2.)
+- [ ] `--help` and unknown options (item 9c2). `verify:full` and the
+      scenario runner print usage for `--help` and refuse an unknown
+      option.
 - [ ] Several pages in one Chrome (item 9d).
 - [ ] A second timing trial (item 9e).
 - [ ] Docs (item 10). AGENTS.md's test speed, verify-player.md, the

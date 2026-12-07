@@ -27,12 +27,18 @@ From `player/`:
   says `[chrome]` or `[webkit]`, WebKit's folders live under the root
   plus `-webkit`, and the totals give each engine and both.
 - `npm run verify:full [-- filters]` builds once, then runs the scenarios
-  with `--engine all` (filters and runner options go to that stage only),
-  `tools/run_pytest.py` and `npm run package-proof` (making
-  `.tmp/extract-demo` first when it is missing), every stage even after a
-  failure, and ends with each stage's time and result and `verify:full:
-  PASS` or `FAIL` (exit 1); `--skip-scenarios`, `--skip-pytest` and
-  `--skip-package-proof` leave stages out.
+  with `--engine all` (filters and runner options go to that stage only)
+  and, beside them, `tools/run_pytest.py --half rest -n 2`, pytest's tests
+  without browsers at two workers so the timing checks keep their CPU.
+  That half's output goes to `.tmp/verify-full-pytest-rest.log`; when it
+  ends its pass or fail line and time are printed, and on a failure the
+  log's last 60 lines. Once both have ended it runs `run_pytest.py --half
+  browser`, then `npm run package-proof` (making `.tmp/extract-demo` first
+  when it is missing). Every stage runs even after a failure (except a
+  failed build), and the run ends with each stage's time and result, the
+  wall time and `verify:full: PASS` or `FAIL` (exit 1); Ctrl-C stops
+  both concurrent stages. `--skip-scenarios`, `--skip-pytest` (both
+  halves) and `--skip-package-proof` leave stages out.
 - `npm run verify -- --jobs=<n>` (or `KINETIC_SCENARIO_JOBS=<n>`) sets how
   many Chrome files or parts run side by side, each in its own process
   (default 4, which keeps the timing checks steady on a shared machine;
