@@ -17,7 +17,7 @@ Taking a new release means replacing a game folder's player (CREATE.md,
 "Upgrading to a newer Kinetic"). Bullets marked **Upgrading:** ask
 something more of an author.
 
-## 1.16.0-dev
+## 1.16.0 (2026-12-07)
 
 - A picture can be marked as one that does not carry on: `carries:
   false` on an `image`, `animation` or `video` item, such as a title
@@ -240,6 +240,28 @@ something more of an author.
   nested menu, and a cross-linked night walk with a shared scene holding
   a menu. The testing library's media check no longer stalls on a
   picture Chrome collected mid-decode.
+- docs/player.md, "Saving and resuming", says which screens a reload,
+  or closing and reopening the game, brings back as they were (a line,
+  a route, an open choice, the end card, a route inside a shared scene,
+  a following decision's route) and what comes back in place of the
+  rest (an open Esc screen or branch map: the screen beneath; a video
+  partway: from its start; auto-forward: off). Kinetic's own tests now
+  check each of them with Play all routes on and off, in Chrome and
+  WebKit.
+- **Upgrading:** a folder you keep as converted needs nothing; once
+  upgraded (`kinetic upgrade`) its player reads `carries`, `chapters`,
+  route `picture`s, `after`, `ambienceAfter`, `frameDissolveSeconds`,
+  `frameSounds`, a language file's `files` and `chapters`, `when`
+  paths, `sharedHolding` and a span's `then`. Converting a Ren'Py game
+  again with this release gains its cross-linked menus, choices made on
+  a screen, "which path to follow first" menus, `if` chains following
+  nested menus, queued sounds, frame dissolves and sounds, cutscenes
+  and per-language pictures. Pass `--previous` naming the folder you
+  shipped, and keep its `build-ledger.json`, so that what did not
+  change keeps its ids and readers' places, seen lines and bookmarks
+  follow; read the summary's dropped ids before shipping the new folder
+  under the same `storyId`. Chapters are yours to add: the converter
+  writes none, and `--previous` carries over those you added.
 
 ## 1.15.0 (2026-12-05)
 

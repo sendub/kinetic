@@ -9414,6 +9414,26 @@ truthful: an unchecked box means nothing was accepted.
       Orchestrator: frame_dissolves_sounds, audio_ship, parser,
       audio_extract and branch_extract 120 passed at `-n 1`, npm test
       2177/2177, check clean.)
-- [ ] Phase-closer (Phase 61): full suites; VERSION 1.16.0, the
+- [x] Phase-closer (Phase 61): full suites; VERSION 1.16.0, the
       CHANGELOG dated, tag v1.16.0, `main` fast-forwarded, the wheel
       attached to the GitHub release, the Pages demo republished.
+      (2026-12-07: the user checked the demos at the pre-closer stop
+      and kept every mid-phase decision. Docs pass: README's install
+      line and feature bullets, player.md's "since 1.16.0" markers and
+      the queued and frame sounds, CREATE.md's 1.16.0 gains and
+      `--previous` in "Re-extract instead", content-format.md's older
+      player notes (schemas agree on every new field), packaging.md's
+      sizes re-measured, verify-player.md's scenario table rows,
+      converter/README.md's per-language pictures and `--previous`,
+      the CHANGELOG's item 1 and Upgrading bullets. README screenshots
+      unchanged: the showcase demo has no chapters or route pictures;
+      a rerun differed only in the version label. Full suites, one at
+      a time, 10:41-13:08 (memory 45-49% free, load 2-5): npm test
+      2177/2177, check clean, Chrome 6867/6867, full `pytest converter/
+      tools/` at `-n 1` 3281 passed (51 min), package-proof 34/34.
+      WebKit 6936 pass, 5 partial, 1 fail: fullscreen entry never
+      happens (reading's first key, window's two asks, screens'
+      Keyboard Lock and settings Escape) and videosound's key-rule
+      check after the help; all six repeat on a rerun and identically
+      at v1.15.0 in a worktree, so the cause is this Mac's WebKit
+      fullscreen now, not the phase.)

@@ -210,12 +210,14 @@ Ren'Py translations (docs/plan.md Phase 56 item 9) under
 `lang.schema.json` beside the manifest: dialogue blocks matched to items
 by Ren'Py's own translation identifier (computed from the sources by
 kinetic_extract.translations), `strings` blocks for route labels,
-prompts, speakers, title and version. Style and python blocks and
-per-language replacement files are ignored and counted, and the summary
-reports each language's matches and coverage. `--language-map NAME=TAG`
-(repeatable) gives the tag of a language name the built-in table does
-not know, or overrides it; `--base-language TAG` names the language the
-game's script is in (the manifest's `language`, so `tl/english` becomes
+prompts, speakers, title and version. A picture the story shows that
+`tl/<language>/` replaces ships under `lang/<tag>/media/` in that
+language file's `files` (Phase 61 item 6); style and python blocks and
+other replacement files (videos, sounds and the rest) are ignored and
+counted, and the summary reports each language's matches and coverage.
+`--language-map NAME=TAG` (repeatable) gives the tag of a language name
+the built-in table does not know, or overrides it; `--base-language
+TAG` names the language the game's script is in (the manifest's `language`, so `tl/english` becomes
 an English language file); `--no-translations` leaves translations out.
 `tl/` is never part of the script walk. Details: docs/extracting.md,
 "Translations".
@@ -238,6 +240,13 @@ converter knows it (item 9q); `--values FILE` (a JSON object of
 expression to value) gives values for the fields it does not, which
 `kinetic report` lists. Details: docs/extracting.md, "Variables in
 text".
+
+`--previous FOLDER` (Phase 61 item 15) names the folder shipped from the
+last conversion: every item, decision, route, shared span and chapter
+that matches one there keeps its id, new ones get ids no conversion has
+used (the ledger's `previousIds`), and hand-added chapters carry over.
+The folder is only read. Details: docs/extracting.md, "Re-converting:
+stable ids".
 
 ### kinetic-media ship
 

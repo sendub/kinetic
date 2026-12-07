@@ -163,9 +163,9 @@ A new optional field, at the top level or on an item, never changes
 `schemaVersion`: a folder without it means what it meant before. That
 is how `audio`, video `segments`, the game's `version`, `$schema`,
 `voices`, `narrator`, `language`, `languages`, `characters`,
-`chapters` and an item's `transition` arrived after Kinetic 1.0.0 with `schemaVersion`
-still 1. Text tags (Text tags) needed no field at all: an older player
-shows them as written.
+`chapters` and an item's `transition` and `carries` arrived after
+Kinetic 1.0.0 with `schemaVersion` still 1. Text tags (Text tags)
+needed no field at all: an older player shows them as written.
 `schemaVersion` changes only when a folder that was valid stops being
 valid or plays differently, and that comes with a major Kinetic
 release.
@@ -1153,8 +1153,8 @@ The player:
 - A label is translated by a language file's `chapters` table
   (Translations).
 
-An older player ignores `chapters`. `kinetic report` gives each
-chapter's reading time, `kinetic routes` shows the chapters in its
+A player older than 1.16.0 ignores `chapters`. `kinetic report` gives
+each chapter's reading time, `kinetic routes` shows the chapters in its
 outline, DOT and JSON, and `kinetic export` writes a heading for each.
 
 ## Characters
@@ -1930,7 +1930,7 @@ path to the replacement:
   animation from the frame it is on. A bookmark's captured thumbnail is
   a picture of the screen as it was when the bookmark was made, and
   keeps what it captured.
-- A player older than this ignores `files` and draws the manifest's
+- A player older than 1.16.0 ignores `files` and draws the manifest's
   pictures.
 - The validator checks that each key is a picture path the manifest
   uses and each value a picture under `lang/<tag>/` that exists, and

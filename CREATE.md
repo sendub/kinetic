@@ -34,7 +34,7 @@ job:
 
 `kinetic --help` lists them, `kinetic <subcommand> --help` gives each
 one's options, and `kinetic --version` prints the version, as `Kinetic
-1.15.0`.
+1.16.0`.
 
 ### From a release
 
@@ -532,7 +532,7 @@ Ren'Py runs the story in and what Ren'Py draws:
   function's result or a screen sets, one whose arms show no line, or
   one heading a loop (a label's first test that a `jump` later in the
   file goes back to).
-- A choice made on a screen: a `call screen` whose buttons
+- **Choices made on a screen.** A `call screen` whose buttons
   (`imagebutton`, `textbutton`, `button`, an imagemap's `hotspot`) each
   `Return` a literal, followed directly by an `if` chain on `_return`,
   becomes a menu decision. The say line just before the `call screen` is
@@ -547,20 +547,22 @@ Ren'Py runs the story in and what Ren'Py draws:
   on `_return` straight after) stays as before, its reason reported
   (`screen choice not converted (...)`), and `kinetic report` lists the
   screen choices with their values (Choices made on a screen).
-- A menu that picks which storyline to read first, each storyline
-  ending in an `if` that jumps to another storyline or, once all are
-  read, on to the join, becomes a pure choice of the storylines: each
-  returns to the choice until all have played, then the story goes on
-  at the join, in the order the reader picks. `kinetic report` lists
-  them (Which path to follow first).
+- **Which path to follow first.** A menu that picks which storyline to
+  read first, each storyline ending in an `if` that jumps to another
+  storyline or, once all are read, on to the join, becomes a pure
+  choice of the storylines: each returns to the choice until all have
+  played, then the story goes on at the join, in the order the reader
+  picks. `kinetic report` lists them (Which path to follow first).
 
 docs/extracting.md, "The walk follows labels", "Conditions", "Choices
-made on a screen", "Which path to follow first", "ATL frame lists" and
-"Colours and transitions", has
-every rule. A folder
-converted before Kinetic 1.12.0 gains colours and transitions, and one
+made on a screen", "Which path to follow first", "Cutscenes", "ATL
+frame lists" and "Colours and transitions", has every rule. A folder
+converted before Kinetic 1.12.0 gains colours and transitions, one
 converted before 1.15.0 its jump menus, conditions, one-choice lines and
-frame-by-frame animations, only by converting it again (Upgrading to a
+frame-by-frame animations, and one converted before 1.16.0 its
+cross-linked menus, choices made on a screen, "which path to follow
+first" menus, frame dissolves and sounds, cutscenes, queued sounds and
+per-language pictures, only by converting it again (Upgrading to a
 newer Kinetic).
 
 ### Checking a conversion: kinetic report
@@ -4485,11 +4487,18 @@ assemble, and replace the old folder. A folder converted with other
 pinned tools rebuilds only with the Kinetic release or commit that made
 it (Checking a folder with rebuild). Progress is saved by item id, so
 items that keep their ids keep their seen marks and the reading
-position; ids that no longer exist drop out of it. A folder converted
-before Kinetic 1.12.0 gains speaker colours and transitions only this
-way, and the walk from `label start` may change which items it holds and
-their ids (CHANGELOG.md, 1.12.0); one converted before 1.15.0 gains
+position; ids that no longer exist drop out of it. Since 1.16.0, add
+`--previous` naming the folder you shipped, so that every item that
+matches one there keeps its id (Converting again for a new episode:
+keeping the ids). A folder converted before Kinetic 1.12.0 gains
+speaker colours and transitions only this way, and the walk from `label
+start` may change which items it holds and their ids (CHANGELOG.md,
+1.12.0); one converted before 1.15.0 gains
 its jump menus, conditions, one-choice lines and frame-by-frame
 animations only this way, with more items and new ids after the first
-change (CHANGELOG.md, 1.15.0). A hand-authored folder follows
-docs/content-format.md for the new `schemaVersion` instead.
+change (CHANGELOG.md, 1.15.0); and one converted before 1.16.0 gains
+its cross-linked menus, choices made on a screen, "which path to follow
+first" menus, queued sounds, frame dissolves and sounds, cutscenes and
+per-language pictures only this way (CHANGELOG.md, 1.16.0). A
+hand-authored folder follows docs/content-format.md for the new
+`schemaVersion` instead.

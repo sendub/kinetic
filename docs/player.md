@@ -59,7 +59,8 @@ last picture under them; skipping, rewinding, reloading or jumping onto
 one of those lines shows that last picture.
 A picture can dissolve in over the one before, or fade through black,
 and an animation's frames can dissolve one into the next (under a
-reduced-motion setting they cut) and play a sound as a frame shows.
+reduced-motion setting they cut) and play a sound as a frame shows
+(since 1.16.0).
 A transition never holds up the text: the line shows at once, any key
 ends the transition and does its own job, and skip, the wheel, jumps, a
 reload and a reduced-motion setting cut.
@@ -208,9 +209,9 @@ the pointer over it the mouse wheel scrolls the list; elsewhere on the
 screen the wheel moves through the story as usual.
 
 A choice a game makes with picture buttons can show a picture on each
-row, between the number and the label, in the game's language when the
-language has its own picture. The picture sits in a 16:9 frame, whole
-and with its shape kept. Its height shares half the window's height
+row (since 1.16.0), between the number and the label, in the game's
+language when the language has its own picture. The picture sits in a
+16:9 frame, whole and with its shape kept. Its height shares half the window's height
 among the rows, between 40 pixels and a little under a quarter of the
 window (200 pixels at most), so two to four rows get large pictures and
 a long list small ones; a list that still does not fit scrolls as any
@@ -293,8 +294,9 @@ The map shows:
   below, as a choice inside a route is; a scene that goes on into
   another has a line from its end into that one's box;
 - the stretches between them as lines with their screen counts;
-- in a game with chapters, a heading on the story line where each
-  chapter starts, with the chapter's name (a long one cut short);
+- in a game with chapters (since 1.16.0), a heading on the story line
+  where each chapter starts, with the chapter's name (a long one cut
+  short);
 - your bookmarks on those lines (a stretch holding some grows to fit
   them side by side);
 - a gold "you are here" marker;
@@ -364,10 +366,10 @@ change it.
 
 The screen is headed by the game's name when the manifest has a `title`,
 followed, smaller, by the game's `version` when it has one. In a game
-with chapters, the line under it names the chapter you are in (inside a
-route, the chapter its decision is in); before the first chapter there
-is none. Kinetic's
-own version sits small in the bottom-right corner. In a game with
+with chapters (since 1.16.0), the line under it names the chapter you
+are in (inside a route, the chapter its decision is in); before the
+first chapter there is none. Kinetic's own version sits small in the
+bottom-right corner. In a game with
 several languages the title bar also has the Language control
 (Languages, below).
 
@@ -447,11 +449,13 @@ half), and **Exit** ends the game.
 ## Sound
 
 A game's sound is optional: music that crossfades when it changes,
-ambience loops (several at once), one-shot effects (delayed, cutting
-each other off on a named channel, or waiting their turn on one, played
-even once you have read on), voice lines, and a video's own
-soundtrack, played in step with the clip and lowering the music while it
-plays. Videos themselves stay muted.
+ambience loops (several at once), one-shot effects (delayed, or
+cutting each other off on a named channel), voice lines, and a video's
+own soundtrack, played in step with the clip and lowering the music
+while it plays. Videos themselves stay muted. Since 1.16.0 an effect
+can also wait its turn on a channel, played even once you have read
+on, an ambience loop can wait for a channel's effects to end before it
+starts, and an animation's frames can play effects as they show.
 
 - **v**: sound on or off, in a game with sound; a brief pill says "Sound
   on" or "Sound off". Turning it back on plays the screen's music and
@@ -464,17 +468,17 @@ What plays follows the way you read: after a decision you hear the music
 of the route you read last. A wheel step or a jump plays the music,
 ambience and voice line of where you stop once you rest there for a
 quarter of a second, never its one-shots, and the one-shots playing fade
-out, those waiting their turn with them; skip changes no sound until it
-stops.
+out, those waiting their turn with them; an ambience loop that would
+wait for them starts at once. Skip changes no sound until it stops.
 
 ### Volumes
 
 **Volumes...** on the Esc screen opens a small box over the screen with
 a **-** slider **+** row for each kind of sound the game has, in steps
-of 10%: Music (music or ambience), Effects (one-shots or a video's
-sound) and Voice (recorded voice lines, or lines the app can speak). A
-change is heard at once and saved. Music and ambience play while the box
-is open, an Effects or Voice change plays a sample of at most 2 s at the
+of 10%: Music (music or ambience), Effects (one-shots, frame sounds or
+a video's sound) and Voice (recorded voice lines, or lines the app can
+speak). A change is heard at once and saved. Music and ambience play
+while the box is open, an Effects or Voice change plays a sample of at most 2 s at the
 new level, and Esc, Done or a click outside closes the box alone.
 Otherwise all sound pauses while the Esc screen is open and plays on
 when it closes.
@@ -519,10 +523,10 @@ system language when it has it, and the Esc screen's title bar then has
 a Language control (a globe and the language's name) that switches at
 any moment, keeping your place, picks and bookmarks. A line not yet
 translated shows in the original. A language may also have its own
-pictures (a sign or a letter with its words): switching redraws the
-picture on screen, and the branch map's cards and bookmark rows show
-the language's pictures too, except a bookmark's captured thumbnail,
-which keeps the screen it captured.
+pictures (a sign or a letter with its words; since 1.16.0): switching
+redraws the picture on screen, and the branch map's cards and bookmark
+rows show the language's pictures too, except a bookmark's captured
+thumbnail, which keeps the screen it captured.
 
 The player's own words (the Esc screen and its notes, pills,
 confirmation boxes, choice hints, the end card, the branch map and the

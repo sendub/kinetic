@@ -29,8 +29,8 @@ from what Kinetic does instead:
   through everything you have read, across routes and across restarts.
   Ren'Py's rollback keeps a limited history, 128 steps by default.
 - **A map of the story.** `m` shows every decision and route, what you
-  have played, where you are and your bookmarks. Click a decision or
-  route you have reached to go there.
+  have played, where you are, your bookmarks and the story's chapters.
+  Click a decision, route or chapter you have reached to go there.
 - **No save slots.** Progress saves as you read, and `b` bookmarks a
   moment, which waits on the map where you took it.
 - **Every route, hands off.** Play all routes, on by default, reads each
@@ -44,10 +44,12 @@ from what Kinetic does instead:
 - **A conversion you can check without watching.** `kinetic extract`
   reads a Ren'Py game as Ren'Py runs it (`.rpy`, compiled `.rpyc`,
   `.rpa` archives) and keeps its speaker colours, dissolves, fades, text
-  tags, translations and sound. Its menus become decisions whose routes
-  meet again where the game's do, a scene several choices lead to shows
-  once, and its `if` tests on the story's variables become decisions
-  too. `kinetic report`, `routes`, `validate` and `check` print what
+  tags, translations (their pictures too) and sound. Its menus, and
+  choices made on picture buttons, become decisions whose routes meet
+  again where the game's do, a scene several choices lead to shows once,
+  and its `if` tests on the story's variables become decisions too.
+  Converting a game again with `--previous` keeps readers' places and
+  bookmarks. `kinetic report`, `routes`, `validate` and `check` print what
   you, or an AI agent doing the conversion, need to compare it with the
   original, and `kinetic media rebuild` remakes every media file byte
   for byte from the original game.
@@ -100,7 +102,7 @@ later). `kinetic setup` then fetches the pinned media tools once:
 
 ```sh
 python3 -m venv ~/kinetic-venv
-~/kinetic-venv/bin/pip install https://github.com/sendub/kinetic/releases/download/v1.15.0/kinetic-1.15.0-py3-none-any.whl
+~/kinetic-venv/bin/pip install https://github.com/sendub/kinetic/releases/download/v1.16.0/kinetic-1.16.0-py3-none-any.whl
 ~/kinetic-venv/bin/kinetic setup
 ```
 
