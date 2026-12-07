@@ -2,11 +2,12 @@
 // folder (`*.scenario.mjs`) exports `title` and either a default async
 // function or `parts`, a list of async functions that share nothing (each
 // opens its own browsers). Each receives `{ check, open, folders }`:
-// `open(name, options)` starts a FRESH browser profile on the demo (see
-// harness.openScenario) and `check(name, ok, evidence)` records one result.
-// No state crosses scenarios or parts. The runner adds a "console stayed
-// clean" check for every browser a scenario opened, closes it, and keeps
-// going after a crashed scenario.
+// `open(name, options)` opens a session with FRESH storage on the demo
+// (harness.openScenario: on Chrome a browser context in a Chrome the unit
+// shares; the session's `close()` ends it early) and `check(name, ok,
+// evidence)` records one result. No state crosses sessions, scenarios or
+// parts. The runner adds a "console stayed clean" check for every session a
+// scenario opened, closes it, and keeps going after a crashed scenario.
 //
 // Each default function or part (a "unit") runs in a child process of its
 // own (this script with `--child=<file>`), several side by side under a
@@ -139,7 +140,6 @@ const option = (name) => parsed.values[name];
 if (!mixed) process.env.KINETIC_ENGINE = runEngines[0];
 const {
   assembleFolders,
-  closeBrowser,
   killLiveBrowsers,
   openScenario,
   recorder,
@@ -209,7 +209,7 @@ async function runChild(file, partArg) {
     lastSession = session;
     const opened = await openScenario(`${name}-${session}`, options);
     if (timedOut) {
-      await closeBrowser(opened.browser);
+      await opened.close();
       throw new Error(`${name}: past its time limit`);
     }
     sessions.push({ session, ...opened });
@@ -253,9 +253,9 @@ async function runChild(file, partArg) {
         s.errors.join(" | "),
       );
     }
-    await closeBrowser(s.browser);
+    await s.close();
   }
-  // A browser whose openScenario threw after the launch is in no session.
+  // A browser left by a session that failed to close is killed here.
   killLiveBrowsers();
   const secs = (Date.now() - started) / 1000;
   await new Promise((resolve) =>

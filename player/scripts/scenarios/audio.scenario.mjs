@@ -1357,17 +1357,17 @@ async function autoplay({ check, open, folders }) {
 
 async function hiddenPage({ check, open, folders }) {
   if (!built(check, folders)) return;
-  const { browser, page, cdp } = await openDemo(open, "hidden");
+  const { page, cdp } = await openDemo(open, "hidden");
   await spaceToItem(page, cdp, "amb-carry");
   const shown = await waitSound(page, (s) =>
     bedMatches(s, expectedTarget("amb-carry")),
   );
-  const hiddenState = await setPageVisible(browser, page, false);
+  const hiddenState = await setPageVisible(page, false);
   await sleep(300);
   const a = await readSound(page);
   await sleep(700);
   const b = await readSound(page);
-  const shownState = await setPageVisible(browser, page, true);
+  const shownState = await setPageVisible(page, true);
   const back = await waitSound(page, (s) =>
     bedMatches(s, expectedTarget("amb-carry")),
   );

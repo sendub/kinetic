@@ -1219,7 +1219,7 @@ const menus = (options = {}) =>
       options,
     );
     if (session === null) return;
-    const { browser, page, cdp } = session;
+    const { page, cdp } = session;
     const now = () => page.evaluate(() => performance.now());
     // Each screen opens mid-pass and holds for 900 ms: the video and its
     // sound hold still; it closes, and both play on from there, every
@@ -1321,9 +1321,9 @@ const menus = (options = {}) =>
     );
     await under(
       "a hidden page",
-      () => setPageVisible(browser, page, false),
+      () => setPageVisible(page, false),
       async () => {
-        await setPageVisible(browser, page, true);
+        await setPageVisible(page, true);
         return now();
       },
     );

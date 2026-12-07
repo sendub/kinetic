@@ -112,9 +112,12 @@ export default async function ({ check, open }) {
   // 1. The first browser: read, bookmark, 2.00x, export.
   const a = await open("source", { closeHelp: true });
   const browserCdp = await a.browser.target().createCDPSession();
+  // The rule is the session's browser context's (on Chrome it may be one
+  // of several in a shared Chrome; the default context has no id).
   await browserCdp.send("Browser.setDownloadBehavior", {
     behavior: "allow",
     downloadPath: downloads,
+    browserContextId: a.context?.id,
   });
   const walked1 = await spaceTo(a.page, a.cdp, marked.id);
   await pressB(a.cdp);

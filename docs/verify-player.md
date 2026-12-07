@@ -69,13 +69,18 @@ From `player/`:
   `finished within <ms> ms`, naming the session and the last check it
   reached; its Chrome is killed and the run goes on, exiting non-zero.
 
-Each `player/scripts/scenarios/*.scenario.mjs` file opens one or more FRESH
-browser profiles (a first-ever load each), so no scenario depends on
-another. A file exports a default function, or `parts`: functions that
-share nothing (each opens its own browsers and folders), which the runner
-can run at the same time. The runner prints PASS / PARTIAL / FAIL per
-check with evidence for anything that did not pass, adds a "console
-stayed clean" check for every browser a scenario opened, and exits
+Each `player/scripts/scenarios/*.scenario.mjs` file opens one or more
+sessions, each with FRESH storage (a first-ever load each), so no
+scenario depends on another. On Chrome a session is a browser context of
+its own in a Chrome its unit shares with its other sessions of the same
+launch settings (`languages`, `timeScale`; `scenarios/browsers.mjs`), so
+a unit launches one Chrome rather than one per session; a Chrome closes
+with its last session, and one that crashes is replaced for the unit's
+later sessions. A file exports a default function, or `parts`: functions
+that share nothing (each opens its own browsers and folders), which the
+runner can run at the same time. The runner prints PASS / PARTIAL / FAIL
+per check with evidence for anything that did not pass, adds a "console
+stayed clean" check for every session a scenario opened, and exits
 non-zero on any FAIL. Scenarios
 read every demo string, id and timing from the manifest through the
 harness (`harness.mjs`: `item(id)`, `branch(id)`, `currentItemId`), so a
@@ -399,7 +404,7 @@ under the Esc screen, whose ground covers the card, it keeps its 8%
 (`--engine all` gives each its unit's engine); `harness.openScenario`
 then starts a WebKit driver
 instead of Chrome. Each driver process is a fresh profile, as each Chrome
-launch is. A WebKit-only run runs up to 6 at a time (`--webkit-jobs`);
+session's context is. A WebKit-only run runs up to 6 at a time (`--webkit-jobs`);
 units start longest first by `.tmp/scenario-times-webkit.json`.
 
 - What runs: `apps/macos/driver/main.swift`, a WKWebView host set up by

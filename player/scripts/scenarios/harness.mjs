@@ -1,8 +1,9 @@
 // Shared harness for the scenario suite (docs/verify-player.md). The
 // page-side readers and input helpers came from the retired one-sequence
-// driver; each scenario now opens its own fresh browser. What the creators'
-// testing library also uses (launching, keys, clicks, the generic readers,
-// the item lookup) lives in ../testing/core.mjs and is re-exported here.
+// driver; each scenario session now opens with fresh storage. What the
+// creators' testing library also uses (launching, keys, clicks, the
+// generic readers, the item lookup) lives in ../testing/core.mjs and is
+// re-exported here.
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
@@ -75,9 +76,11 @@ import {
   READ_CHOICE,
   setPlayAll,
   sleep,
+  testSystemLanguages,
 } from "../testing/core.mjs";
 import { FAKE_VOICE_HOST } from "../testing/fakevoice.mjs";
 import { testLocaleScript } from "../testing/testlocale.mjs";
+import { browserPool } from "./browsers.mjs";
 import { ENGINES } from "./engines.mjs";
 
 export { ENGINES };
@@ -909,8 +912,8 @@ const videoTokenIs = (page) =>
   );
 
 // --------------------------------------------------------------------------
-// Scenario harness (docs/verify-player.md): folders, a fresh browser per
-// scenario, the demo manifest as the single source of item facts, results.
+// Scenario harness (docs/verify-player.md): folders, fresh storage per
+// session, the demo manifest as the single source of item facts, results.
 // --------------------------------------------------------------------------
 
 export const playerDir = join(
@@ -1195,23 +1198,25 @@ export function assembleFolders(root = scenarioRoot) {
   return { tallAsset, audioDemo };
 }
 
-// The tab each Chrome browser fronts to hide its scenario page.
+// The tab each Chrome browser context fronts to hide its scenario page.
 const coverTabs = new WeakMap();
 
 /**
  * Hides (`visible` false) or shows the page, as switching to another tab
  * or minimising the game app's window does, and resolves with its
  * `document.visibilityState` once that has changed (or after 3 s). Chrome
- * fronts a blank tab of the same browser over it, then the page again;
- * the WebKit driver hides and shows its web view (puppet.mjs setVisible).
+ * fronts a blank tab of the page's own browser context over it, then the
+ * page again; the WebKit driver hides and shows its web view (puppet.mjs
+ * setVisible).
  */
-export async function setPageVisible(browser, page, visible) {
+export async function setPageVisible(page, visible) {
   if (onWebKit) return page.setVisible(visible);
   if (!visible) {
-    let cover = coverTabs.get(browser);
+    const context = page.browserContext();
+    let cover = coverTabs.get(context);
     if (cover === undefined) {
-      cover = await browser.newPage();
-      coverTabs.set(browser, cover);
+      cover = await context.newPage();
+      coverTabs.set(context, cover);
     }
     await cover.bringToFront();
   } else {
@@ -1358,7 +1363,7 @@ const REDUCED_MOTION = () => {
 };
 
 /**
- * One scenario's browser: a FRESH profile (first-ever load), console and
+ * One scenario session: FRESH storage (first-ever load), console and
  * page errors captured, the INSTRUMENT shim installed, and the demo opened
  * with the key help up (pass `closeHelp: true` to dismiss it by keyboard).
  * `requireGestureForAudio: true` makes the WebKit driver refuse sound until
@@ -1391,23 +1396,73 @@ const REDUCED_MOTION = () => {
  * as `{ type, text }` (Chrome types `console.warn` "warn" and WebKit
  * "warning"); `errors` (collectErrors) keeps the errors and warnings of
  * both, for the runner's console check.
+ *
+ * On Chrome the session is a browser context of its own (its storage
+ * empty, as a fresh profile's) in a Chrome this process runs with the same
+ * launch settings (`languages`, `timeScale`, the test system languages):
+ * the default context of one it launches, else a new context in the one
+ * it has (sharedChromes, browsers.mjs). On WebKit it is a driver of its
+ * own. `close()` ends the session: its context, or its browser once no
+ * other session is open in it. `context` is null on WebKit.
  */
 export async function openScenario(name, options = {}) {
-  // One WebKit driver process is one fresh, in-memory profile; Chrome
-  // gets an emptied profile folder of its own.
-  const browser = await launchBrowser(engine, {
-    profile: onWebKit ? null : join(scenarioRoot, "profiles", name),
-    fresh: true,
-    crashDumpsDir: join(scenarioRoot, "crashdumps"),
-    requireGestureForAudio: options.requireGestureForAudio === true,
+  const settings = {
     ...(options.languages === undefined
       ? {}
       : { languages: options.languages }),
     ...(options.timeScale === undefined
       ? {}
       : { timeScale: options.timeScale }),
-  });
-  const page = await browser.newPage();
+  };
+  let browser;
+  let context = null;
+  let close;
+  if (onWebKit) {
+    // One WebKit driver process is one fresh, in-memory profile.
+    browser = await launchBrowser(engine, {
+      profile: null,
+      fresh: true,
+      requireGestureForAudio: options.requireGestureForAudio === true,
+      ...settings,
+    });
+    close = () => closeBrowser(browser);
+  } else {
+    // A Chrome it launches takes this session's profile folder, emptied.
+    ({ browser, context, close } = await sharedChromes.open(
+      JSON.stringify({ ...settings, system: testSystemLanguages() }),
+      { name, settings },
+    ));
+  }
+  try {
+    return await openPage(browser, context, options, close);
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+/**
+ * Chrome sessions' browsers in this process, by launch settings. A Chrome
+ * gets the profile folder of the session that launched it, so no two
+ * units' Chromes share one.
+ */
+const sharedChromes = browserPool({
+  launch: (_key, { name, settings }) =>
+    launchBrowser("chrome", {
+      profile: join(scenarioRoot, "profiles", name),
+      fresh: true,
+      crashDumpsDir: join(scenarioRoot, "crashdumps"),
+      ...settings,
+    }),
+  // Its profile is thrown away: nothing is lost by not waiting for a
+  // graceful close, which takes about 0.65 s once it has had a second
+  // context.
+  closeBrowser: async (browser) => killBrowser(browser),
+});
+
+/** openScenario's page, in `context` (Chrome) or `browser` (WebKit). */
+async function openPage(browser, context, options, close) {
+  const page = await (context ?? browser).newPage();
   const errors = collectErrors(page);
   const consoleLines = [];
   page.on("console", (msg) =>
@@ -1455,7 +1510,17 @@ export async function openScenario(name, options = {}) {
       );
     }
   }
-  return { browser, page, cdp, errors, consoleLines, url: page.url(), host };
+  return {
+    browser,
+    context,
+    page,
+    cdp,
+    errors,
+    consoleLines,
+    url: page.url(),
+    host,
+    close,
+  };
 }
 
 /** Collects one scenario's checks; the runner prints and totals them. */

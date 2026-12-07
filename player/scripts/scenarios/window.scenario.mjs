@@ -420,7 +420,9 @@ async function exitAndWaitForNote(page, cdp) {
  * closes.
  */
 async function exitInTab({ check, open }) {
-  const { browser, page, cdp } = await open("exit", { closeHelp: true });
+  const { browser, context, page, cdp } = await open("exit", {
+    closeHelp: true,
+  });
   if (onWebKit) {
     await page.evaluate(() => {
       location.hash = "again";
@@ -442,17 +444,21 @@ async function exitInTab({ check, open }) {
 
   const url = pathToFileURL(join(demoDir, "index.html")).href;
   let tab;
-  let context = null;
+  let fresh = null;
   if (onWebKit) {
     // A fresh driver: its first page has one history entry.
-    context = await browser.createBrowserContext();
-    tab = await context.newPage();
+    fresh = await browser.createBrowserContext();
+    tab = await fresh.newPage();
     await tab.goto(url);
   } else {
     // Puppeteer's pages start at about:blank; a tab created on the URL
     // has the game as its only entry, as a double-clicked index.html does.
+    // It opens in the session's own browser context.
     const session = await browser.target().createCDPSession();
-    await session.send("Target.createTarget", { url });
+    await session.send("Target.createTarget", {
+      url,
+      browserContextId: context.id,
+    });
     const target = await browser.waitForTarget(
       (t) => t.type() === "page" && t.url() === url && t !== page.target(),
       { timeout: 5000 },
@@ -486,7 +492,7 @@ async function exitInTab({ check, open }) {
     opened && history === 1 && closed && tab.isClosed() && errors.length === 0,
     { opened, history, closed, errors },
   );
-  if (context !== null) await context.close();
+  if (fresh !== null) await fresh.close();
 }
 
 /** Repeats per held key: a key held about half a second. */

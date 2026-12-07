@@ -555,8 +555,20 @@ function partFor(tags, index) {
     const langDir = langDemoBuilt ? langFolder(`uilanguages-${index}`) : null;
     const voice = buildFolder(`uilanguages-${index}`);
     for (const tag of tags) {
-      await demoScreens({ check, open }, tag, langDir);
-      await voiceScreens({ check, open }, tag, voice);
+      // The language's sessions close once it is done, so a part holds
+      // one language's browser at a time.
+      const sessions = [];
+      const opener = async (...args) => {
+        const session = await open(...args);
+        sessions.push(session);
+        return session;
+      };
+      try {
+        await demoScreens({ check, open: opener }, tag, langDir);
+        await voiceScreens({ check, open: opener }, tag, voice);
+      } finally {
+        for (const session of sessions) await session.close();
+      }
     }
   };
   Object.defineProperty(run, "name", { value: tags.join("-") });

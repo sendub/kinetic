@@ -9775,7 +9775,40 @@ truthful: an unchecked box means nothing was accepted.
       Orchestrator: npm test 2280/2280, check clean, `run.mjs --bogus`
       exit 2, `verify-full.mjs --help` exit 0, `verify-full.mjs
       --webkit` exit 2, `--engine all smoke` 12/12.)
-- [ ] Several pages in one Chrome (item 9d).
+- [x] Several pages in one Chrome (item 9d).
+      (2026-12-08: `player/scripts/scenarios/browsers.mjs`'s
+      `browserPool` keeps a unit's Chromes keyed by launch settings
+      (languages, time scale, the test system languages read at open
+      time); a Chrome's first session uses its default context on an
+      emptied profile, as before, and each later one a new
+      `createBrowserContext()`, the default context never handed to a
+      second session. `openScenario` returns `context` and an
+      idempotent `close()`: other sessions open, it closes only its
+      context (5 s limit); the last kills the Chrome (a graceful close
+      after a second context took about 650 ms against 43 ms). A
+      disconnected Chrome is dropped and the next session launches a
+      fresh one; a hung context close retires its Chrome; a failed open
+      releases its context; `killLiveBrowsers` still reaps everything on
+      a timeout. `uilanguages` closes each language's sessions when it
+      is done. No harness session needed a browser of its own: kept-
+      profile reopens go through `openGame`, untouched. Browser-wide
+      calls now name the session's context: `progress`'s download
+      behaviour, `window`'s exit-in-tab target, and `setPageVisible`'s
+      cover tab (now `(page, visible)`). WebKit unchanged.
+      docs/verify-player.md's sessions paragraph updated. Vitest:
+      `browsers.test.mjs` with fake browsers; by hand, a crashed page
+      failed only its own session, a new context's localStorage was
+      empty, and a killed shared Chrome was replaced. Full Chrome runs,
+      default caps: before 532.2 s wall, 965 s user CPU, 1,997 s of
+      units; after 493.7 s and 492.4 s, 551 s and 539 s, 1,878 s and
+      1,875 s, 6869/6869 each; uilanguages' units 202 to 132-157 s;
+      lowest free memory 50% before, 55% after. Subagent: npm test
+      2288, check clean, smoke, WebKit smoke and uilanguages 5402/5402,
+      WebKit window, progress, audio and videosound 161 pass and the 2
+      known fullscreen partials. Orchestrator, 57% free: npm test
+      2288/2288, check clean, Chrome uilanguages, screens, progress,
+      window and audio 5641/5641 (58 units, 135.6 s), no Chrome left
+      after.)
 - [ ] A second timing trial (item 9e).
 - [ ] Docs (item 10). AGENTS.md's test speed, verify-player.md, the
       CHANGELOG.
