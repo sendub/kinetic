@@ -171,11 +171,16 @@ something more of an author.
   `sharedHolding` with that menu a decision inside it, and a scene
   falling into the next naming it in its own `then`. Before, every menu
   of such a cluster stayed linear (`choice N rejoins content read at
-  ...`), its alternatives read back to back. A cluster the format still
-  cannot hold (a loop, a call cutting a route off its menu, a path into
-  another route's lines, a nested menu's choice into a scene whose menu
-  goes on into the enclosing decision's scenes, which Play all routes
-  would not come back from) is read and reported as before.
+  ...`), its alternatives read back to back. A nested menu's choice may
+  go on into a scene whose menu goes on into the enclosing decision's
+  scenes, and a nested decision's scene may fall into one of the
+  enclosing decision's: under Play all routes the end of such a scene
+  goes back out through the route that led into each scene on the way,
+  so the nested menu's other routes are offered again (before, the
+  player went out through the scene's own decision and skipped them).
+  A cluster the format still cannot hold (a loop, a call cutting a
+  route off its menu, a path into another route's lines) is read and
+  reported as before.
 
 ## 1.15.0 (2026-12-05)
 

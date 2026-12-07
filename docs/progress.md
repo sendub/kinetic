@@ -9132,9 +9132,50 @@ truthful: an unchecked box means nothing was accepted.
       converter/ tools/` at `-n 1` 3227 passed and the 2 wheel tests
       failed only on a missing `MAC_CHROMIUM_TMPDIR` folder;
       `tools/test_build_wheel.py` 10/10 with it present.)
-- [ ] A span's end returns through the route that led in (item 13b).
+- [x] A span's end returns through the route that led in (item 13b).
       Play all routes offers the outer routes again; item 13's two
       refusals relaxed.
+      (2026-12-07: machine.ts `spanReturn` walks out through `ledFrom`,
+      the frame that led into the decision's holding span, falling back
+      to `parent`; a run-time `enteredBy` map (span -> last entering
+      frame) set by `enterSpan`, cleared by walks, jumps and restore,
+      re-seeded by `applyContext` from saved frames; `leadInto` reads it
+      before `spanLead`, used by `endSpan`'s reopened frames and
+      `ledFrom`. Reading, skip, `u`, Play all and the end card go
+      through it; the wheel timeline and saved state unchanged.
+      folder_model.py `span_return` steps out through `led_from` the
+      same way. Decisions taken: a run-time record rather than a saved
+      field (old saves load, restore re-seeds it; wheel walks and
+      jumps still fall back to `spanLead`: lead, item 13c); item 13's
+      "scene then leaving its decision" refusal dropped entirely, not
+      narrowed, since timeline.py already makes a menu whose
+      continuing chain would leave its decision a pure choice; item
+      13's cluster test back in its natural form; route-shapes.json
+      gains a nested-route-into-span case; the reach generator
+      strengthened (1000 manifests, a `leadThens` coverage floor; 5
+      catch the old folder model, 8000 over two seeds agree with the
+      fix). Corpus recount of the two refusals' regions (113 projects,
+      one process, archive lookup stubbed, no media; several versions
+      of some games, hence more than item 13's counts): nested-route
+      refusal 11 regions / 187 menus, of which 7 / 105 now convert, 2 /
+      42 meet "held menu before any scene line", 2 / 40 the join-shows
+      gate; scene-then refusal 2 / 36, of which 1 / 3 converts, 1 / 33
+      meets the held-menu rule. Over the 8 projects: linear rejoin
+      menus 268 -> 224, decisions 2,979 -> 3,033, `sharedHolding` spans
+      5 -> 31, `shared` spans 65 -> 78, route `then`s 169 -> 253, span
+      `then`s 1 -> 3; never-shown items 0 and problems 0 before and
+      after; the old machine's Play all on the new manifests misses
+      375 and 686 items in two games, the new one none. Tests:
+      `leadreturn.test.ts` (6, failing first), reach, the validator's
+      span-end test (fails on the old model), cross-linked menu tests,
+      `playall` part `leadReturn`. Subagent: npm test 2140, check
+      clean, pytest 779 at `-n 1`, playall shared branchmap 124/124
+      Chrome, playall shared 46/46 WebKit. Orchestrator, one heavy job
+      at a time: npm test 2140/2140, check clean, smoke 6/6, playall
+      shared branchmap branches follows resume 341/341 Chrome, playall
+      shared branchmap 124/124 WebKit, full `pytest converter/ tools/`
+      at `-n 1` 3233 passed.)
+- [ ] The lead into a span after a wheel walk or a jump (item 13c).
 - [ ] `renpy.movie_cutscene` becomes a video item (item 14).
 - [ ] Stable ids on re-conversion (item 15). `kinetic extract
       --previous FOLDER`.

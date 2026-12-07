@@ -1792,15 +1792,14 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             its own join, way back or the story's end (none ending in
             another route), a menu held in a scene after an item of
             that scene, no sound after the last item of a piece going
-            on into a scene, a scene's own `then` staying in its
-            decision, no menu held on the chain of a route going on
-            into another decision's scene going on into a scene not its
-            own (Play all routes would not come back to that route's
-            menu), and, as for item 9o4's spans, every menu with a route
-            or span going on to its join having a join that shows an
-            item (join_shows), so no route reads `continue` as
-            `ending`. Anything else keeps item 9o4's outcome (the menus
-            linear, `rejoins content read at`)."""
+            on into a scene, and, as for item 9o4's spans, every menu
+            with a route or span going on to its join having a join
+            that shows an item (join_shows), so no route reads
+            `continue` as `ending`. A route or scene may go on into a
+            scene of any decision enclosing its own; timeline.py keeps
+            the continuing route's chain in its decision (rule 30).
+            Anything else keeps item 9o4's outcome (the menus linear,
+            `rejoins content read at`)."""
             outer = menus_in[-1]
             top = menus[outer]
             lo, hi = top["open_at"], top["close_at"]
@@ -2045,39 +2044,13 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                     chain_of(g)
             except (_Cycle, RecursionError):
                 return False
-            # A scene's own `then` stays in its decision (a continuing
-            # route's chain of spans may not leave it, rule 30). A route
-            # going on into a span not its decision's comes back to offer
-            # its decision's other routes only from the span it entered
-            # and that span's `then`s (the player's spanReturn): a menu
-            # held on that chain whose route goes on into a span not its
-            # own would join the enclosing decision with those routes
-            # never offered.
-            for x in cuts:
-                ex = exits[("s", x)]
-                if ex[0] == "then" and owner_of[ex[1]] != owner_of[x]:
-                    return False
-            for g in menus_in:
-                for k in range(len(ops[g].alts)):
-                    ex = exits[("r", (g, k))]
-                    if ex[0] != "then" or owner_of[ex[1]] == g:
-                        continue
-                    todo: list[tuple[str, Any]] = [("s", ex[1])]
-                    seen: set[tuple[str, Any]] = set()
-                    while todo:
-                        p = todo.pop()
-                        if p in seen:
-                            continue
-                        seen.add(p)
-                        nxt = exits[p]
-                        if nxt[0] == "then":
-                            todo.append(("s", nxt[1]))
-                        for h in held.get(p, ()):
-                            for j in range(len(ops[h].alts)):
-                                hx = exits[("r", (h, j))]
-                                if hx[0] == "then" and owner_of[hx[1]] != h:
-                                    return False
-                                todo.append(("r", (h, j)))
+            # A scene's own `then` may leave its decision, as a route's
+            # may: the end of the span it goes on into walks out through
+            # the route that led in (the player's spanReturn, docs/plan.md
+            # Phase 61 item 13b). Only a continuing route's chain stays in
+            # its decision (rule 30): timeline.py takes as the continuing
+            # route only one whose chain does, else the menu is a pure
+            # choice.
             # Where each piece's paths end, through scenes and the menus
             # going on where it does.
             ends_of: dict[tuple[str, Any], frozenset[tuple[str, int]]] = {}

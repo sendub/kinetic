@@ -12,12 +12,15 @@ own `then`. Two shapes: a cluster of scenes ending in short endings that
 jump to one join, and a second menu's choice going to the first menu's
 scene.
 
+A nested menu's choice may reach a scene of the enclosing decision
+whose menu goes on into that decision's scenes, and a scene of a nested
+decision may fall into one of the enclosing decision's (docs/plan.md
+Phase 61 item 13b): under Play all routes the end of such a scene walks
+out through the route that led in, so every route is read.
+
 Guards: a cluster leading back into itself (a loop) keeps item 9o4's
-layout, its looping menu linear and reported, as does one where a
-nested menu's route reaches a scene whose menu goes on into the
-enclosing decision's scenes (Play all routes would skip the nested
-menu's other routes), and one whose join shows no item stays linear,
-reported as before.
+layout, its looping menu linear and reported, and one whose join shows
+no item stays linear, reported as before.
 
 Each case is a synthetic project extracted end to end and checked as
 test_jump_menus checks its folders (`kinetic validate --strict` silent,
@@ -59,16 +62,16 @@ def scene(name: str, line: str, *choices: tuple[str, str],
 AFTER = 'label after:\n    "After."\n    return\n'
 
 # Shape 1: a cluster. Each menu offers going on, turning or stopping;
-# the yard (reached by two of the first menu's choices) holds a menu
-# whose choices reach the well and the gate, the well's menu going on
-# to scenes the cellar's menu reaches too; everything ends in one of
-# five short endings that jump to `after`.
+# the yard (reached by the first menu's Go right and by the hall's
+# Climb over, a choice of a menu nested in Go left) holds a menu whose
+# choices reach the well and the gate, the well's menu going on to
+# scenes the cellar's menu reaches too; everything ends in one of five
+# short endings that jump to `after`.
 CLUSTER = (
     LEAD
-    + menu(("Go left", "hall"), ("Go right", "yard"),
-           ("Climb over", "yard"), ("Stop", "end_a"))
+    + menu(("Go left", "hall"), ("Go right", "yard"), ("Stop", "end_a"))
     + scene("hall", "In the hall.", ("Go on", "cellar"),
-            ("Turn", "attic"), ("Stop", "end_a"))
+            ("Climb over", "yard"), ("Stop", "end_a"))
     + scene("cellar", "In the cellar.", ("Go on", "door"),
             ("Turn", "attic"), ("Stop", "end_b"))
     + scene("door", "At the door.", to="end_d")
@@ -140,9 +143,9 @@ def test_a_cluster_of_scenes_ending_in_short_endings(tmp_path: Path
     # menu and that menu's nested ones, and its own ending.
     assert texts(manifest) == [
         "Lead.", "In the hall.", "In the cellar.", "Go on", "Turn", "Stop",
-        "Turn", "Stop", "Go right", "Climb over", "Stop", "Too soon.",
-        "In the yard.", "At the well.", "Go on", "Turn", "Stop",
-        "By the gate.", "In the lane.", "Stop", "Stop", "Not now.",
+        "Climb over", "Stop", "Go right", "Stop", "In the yard.",
+        "At the well.", "Go on", "Turn", "Stop", "By the gate.",
+        "In the lane.", "Stop", "Stop", "Not now.", "Too soon.",
         "At the door.", "At last.", "In the attic.", "Not yet.", "Done.",
         "After."]
     first = decision_after(manifest, "Lead.")
@@ -150,7 +153,6 @@ def test_a_cluster_of_scenes_ending_in_short_endings(tmp_path: Path
         i for i, t in text_of(manifest).items() if t == "After.")
     assert route_thens(first) == {"Go left": None,
                                   "Go right": "shared-yard",
-                                  "Climb over": "shared-yard",
                                   "Stop": "shared-end_a"}
     assert span_shapes(first, manifest) == {
         "shared": [
@@ -164,10 +166,10 @@ def test_a_cluster_of_scenes_ending_in_short_endings(tmp_path: Path
         "sharedHolding": [
             ("shared-yard", "In the yard.", "Not now.", "continue",
              None)]}
-    # The hall's menu sends Turn and Stop on to the first decision's
-    # scenes.
+    # The hall's menu sends Climb over and Stop on to the first
+    # decision's scenes, the yard among them.
     assert route_thens(decision_after(manifest, "In the hall.")) == {
-        "Go on": None, "Turn": "shared-attic", "Stop": "shared-end_a"}
+        "Go on": None, "Climb over": "shared-yard", "Stop": "shared-end_a"}
     # The cellar's and the well's menus (the well's inside the yard)
     # name the same scenes, spans of the first decision.
     for after in ("In the cellar.", "At the well."):
@@ -286,16 +288,15 @@ def test_the_cluster_reads_each_path_as_ren_py_does(tmp_path: Path
     """Ren'Py's order, with the converter's choice-text line for a route
     that only goes on to a scene."""
     out, _manifest, _ledger = extract(tmp_path, CLUSTER)
-    assert read_paths(tmp_path, out, [[2, 1, 1], [3, 2, 1], [1, 1, 2],
-                                      [1, 2], [2, 3], [4]]) == [
+    assert read_paths(tmp_path, out, [[2, 1, 1], [1, 2, 2, 1], [1, 1, 2],
+                                      [1, 3], [2, 3], [3]]) == [
         ["Lead.", "Go right", "In the yard.", "At the well.", "Go on",
          "At the door.", "At last.", "After."],
-        ["Lead.", "Climb over", "In the yard.", "By the gate.",
-         "In the lane.", "Done.", "After."],
+        ["Lead.", "In the hall.", "Climb over", "In the yard.",
+         "By the gate.", "In the lane.", "Done.", "After."],
         ["Lead.", "In the hall.", "In the cellar.", "Turn",
          "In the attic.", "Done.", "After."],
-        ["Lead.", "In the hall.", "Turn", "In the attic.", "Done.",
-         "After."],
+        ["Lead.", "In the hall.", "Stop", "Too soon.", "After."],
         ["Lead.", "Go right", "In the yard.", "Stop", "Not now.",
          "After."],
         ["Lead.", "Stop", "Too soon.", "After."]]
@@ -339,16 +340,13 @@ def test_a_cluster_leading_back_into_itself_keeps_its_rejoin(
 
 def test_a_scene_a_nested_route_reaches_whose_menu_leaves_it(
         tmp_path: Path) -> None:
-    """Guard: walking leads to a menu whose Rest now reaches the resting
-    scene, whose menu goes on to the reading scene, both the first
-    decision's, and that one's menu goes on to the first decision's
-    endings. Laid out so, the end of an ending would act at the first
-    decision, not back at the menu Rest now was picked from (the
-    player's spanReturn goes out from the menu a span was entered from
-    by the menus enclosing it, not by the route that led into its
-    scene), so Play all routes would never read Walk on. The region
-    stays as item 9o4 leaves it: those menus linear, reported, every
-    item shown."""
+    """Walking leads to a menu whose Rest now reaches the resting scene,
+    whose menu goes on to the reading scene, both the first decision's,
+    and that one's menu goes on to the first decision's endings. Every
+    menu is a decision: under Play all routes the end of an ending walks
+    out through the route that led into the scene holding the menu it
+    was picked from, so Walk on is read too (docs/plan.md Phase 61 item
+    13b; item 13 kept this region linear), and every item shows."""
     out, manifest, ledger = extract(tmp_path, LEAD
         + menu(("Rest", "rest"), ("Walk", "walk"))
         + scene("rest", "You rest.", ("Read", "read"), ("Sleep", "sleep"))
@@ -362,10 +360,53 @@ def test_a_scene_a_nested_route_reaches_whose_menu_leaves_it(
         + scene("smile", "You smile.", to="after")
         + scene("yawn", "You yawn.", to="after")
         + AFTER)
-    assert not any("sharedHolding" in b for b in manifest["branches"])
-    reasons = menu_reports(ledger)
-    assert any("choice 1 (Rest now) rejoins content read at" in r
-               for r in reasons)
+    assert menu_reports(ledger) == []
+    assert len(manifest["branches"]) == 6
+    first = decision_after(manifest, "Lead.")
+    assert route_thens(first) == {"Rest": "shared-rest", "Walk": None}
+    assert [s[0] for s in span_shapes(first, manifest)["sharedHolding"]] \
+        == ["shared-rest", "shared-read"]
+    # Rest now, inside Walk, goes on into the resting scene, whose menu
+    # goes on into the reading scene, whose menu goes on to the endings.
+    assert route_thens(decision_after(manifest, "You walk.")) == {
+        "Rest now": "shared-rest", "Walk on": None}
+    assert route_thens(decision_after(manifest, "You rest.")) == {
+        "Read": "shared-read", "Sleep": None}
+    assert route_thens(decision_after(manifest, "You read.")) == {
+        "Smile": "shared-smile", "Yawn": "shared-yawn"}
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_nested_decisions_scene_falling_into_an_enclosing_scene(
+        tmp_path: Path) -> None:
+    """The hall's Peek and the cellar's Turn (the cellar inside the
+    hall's Go on) reach the attic, a scene of the hall's decision, which
+    falls into `end_e`, a scene of the first decision that the lane
+    reaches too: the attic's span names `end_e` in its own `then`, a
+    span of the enclosing decision (item 13 kept this region linear)."""
+    script = CLUSTER.replace(
+        scene("hall", "In the hall.", ("Go on", "cellar"),
+              ("Climb over", "yard"), ("Stop", "end_a")),
+        scene("hall", "In the hall.", ("Go on", "cellar"),
+              ("Climb over", "yard"), ("Peek", "attic"))).replace(
+        scene("well", "At the well.", ("Go on", "door"), ("Turn", "attic"),
+              ("Stop", "end_b")),
+        scene("well", "At the well.", ("Go on", "door"), ("Stop", "end_b")))
+    assert script.count('jump attic') == 2
+    out, manifest, ledger = extract(tmp_path, script)
+    assert menu_reports(ledger) == []
+    hall = decision_after(manifest, "In the hall.")
+    assert route_thens(hall) == {"Go on": None, "Climb over": "shared-yard",
+                                 "Peek": "shared-attic"}
+    assert span_shapes(hall, manifest) == {"shared": [
+        ("shared-attic", "In the attic.", "In the attic.", "continue",
+         "shared-end_e")]}
+    first = decision_after(manifest, "Lead.")
+    assert "shared-end_e" in [
+        s[0] for s in span_shapes(first, manifest)["shared"]]
+    assert route_thens(decision_after(manifest, "In the cellar.")) == {
+        "Go on": "shared-door", "Turn": "shared-attic",
+        "Stop": "shared-end_b"}
     check_folder(tmp_path, out, manifest)
 
 

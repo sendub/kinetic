@@ -18,6 +18,11 @@
 // read, under its pill, passing the decision inside with no choice screen,
 // and the span its `then` names after it; then the outer choice comes back
 // with its continuing route next.
+// leadReturn (Phase 61 item 13b, heldspan.mjs's second folder): a nested
+// choice's route goes on into a span of the enclosing decision, whose
+// choice's routes go on into another of its spans; that span's end goes
+// back out through the route that led in, so the nested choice comes back
+// for its other route before the story carries on.
 
 import {
   branch,
@@ -51,10 +56,16 @@ import {
   HELD_LABELS,
   HELD_TEXT,
   HELD_WAYS,
+  LEAD_CAIRN,
+  LEAD_FIRE,
+  LEAD_LABELS,
+  LEAD_PATHS,
+  LEAD_TEXT,
+  leadManifest,
 } from "./heldspan.mjs";
 
 export const title =
-  "play all routes: on-screen auto-picks, countdown, skip, a span holding a decision read once per pass";
+  "play all routes: on-screen auto-picks, countdown, skip, a span holding a decision read once per pass, a span's end back through the route that led in";
 
 const AUTO_PICK_MIN_MS = 2500; // machine.ts
 const AUTO_PICK_SHOW_MS = 700; // machine.ts
@@ -325,7 +336,82 @@ export const parts = [
   rewindSession,
   choiceSkipSession,
   heldSpan,
+  leadReturn,
 ];
+
+// ---- 7. a span's end goes back through the route that led in ---------
+async function leadReturn({ check, open }) {
+  const folder = buildHeldFolder("leadreturn", leadManifest());
+  const { page, cdp } = await open("lead", { closeHelp: true, folder });
+  const waitFor = async (fn, arg, timeout = 3000) => {
+    try {
+      await page.waitForFunction(fn, { timeout }, arg);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  /** The open choice: its prompt and the row play-all takes. */
+  const offer = async () => {
+    const opened = await waitFor(CHOICE_OPEN);
+    await sleep(150);
+    const choice = await page.evaluate(READ_CHOICE);
+    return opened
+      ? {
+          prompt: choice.prompt,
+          next: choice.rows?.find((row) => row.next)?.label ?? null,
+        }
+      : null;
+  };
+  const read = [];
+  /** Space onto each text in turn, noting the ones reached. */
+  const through = async (...texts) => {
+    for (const text of texts) {
+      await pressSpace(cdp);
+      if (await waitFor(ON_TEXT, text)) read.push(text);
+    }
+  };
+  const T = LEAD_TEXT;
+  await through(T.decide);
+  await pressSpace(cdp); // the paths count down: the ford, the shorter
+  const first = await offer();
+  await through(T.wade);
+  await pressSpace(cdp); // the ford ends: the paths again
+  const second = await offer();
+  await through(T.climb, T.cairn);
+  await pressSpace(cdp); // the cairn counts down
+  const cairn = await offer();
+  await through(T.down, T.camp);
+  await pressSpace(cdp); // the fire counts down
+  const fire = await offer();
+  await through(T.tend, T.dawn);
+  await pressSpace(cdp); // dawn ends: the fire again, for Sleep
+  const fireAgain = await offer();
+  await through(T.sleep);
+  await page.evaluate(INSTALL_PILL_LOG);
+  await pressSpace(cdp); // into dawn, read already: it skips itself
+  const cairnAgain = await offer(); // back out through Go down
+  const pills = await readPills(page);
+  await through(T.rest, T.climb2, T.night);
+  check(
+    "play all routes on: after Sleep, the end of dawn (a span of the outer choice, skipped as read) goes back out through Go down, the route that led into camp, so the cairn's choice comes back with Rest at the cairn next, whose close reads on to the end of the ridge path and then past the outer choice; every line is read",
+    first?.prompt === LEAD_PATHS &&
+      first.next === LEAD_LABELS.wade &&
+      second?.prompt === LEAD_PATHS &&
+      second.next === LEAD_LABELS.climb &&
+      cairn?.prompt === LEAD_CAIRN &&
+      cairn.next === LEAD_LABELS.down &&
+      fire?.prompt === LEAD_FIRE &&
+      fire.next === LEAD_LABELS.tend &&
+      fireAgain?.prompt === LEAD_FIRE &&
+      fireAgain.next === LEAD_LABELS.sleep &&
+      cairnAgain?.prompt === LEAD_CAIRN &&
+      cairnAgain.next === LEAD_LABELS.rest &&
+      pills.includes("Read already: skipping") &&
+      read.length === 12,
+    { first, second, cairn, fire, fireAgain, cairnAgain, pills, read },
+  );
+}
 
 // ---- 6. a shared span holding a decision, once per pass --------------
 async function heldSpan({ check, open }) {

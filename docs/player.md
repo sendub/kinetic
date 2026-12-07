@@ -225,8 +225,12 @@ inside another route, that inner choice comes back first for its routes
 not yet played, then each choice around it, before the scene's end
 carries on. A choice inside a shared scene plays all its routes the
 first time the scene is read in a run; when a later route skips through
-the scene, the skip passes that choice without showing it. With Play
-all routes off the scene is read every time. It
+the scene, the skip passes that choice without showing it. When a route
+of that choice goes on into another shared scene, the way back out from
+that scene goes through the route you came into the first one by: if
+that was a route of an inner choice, that choice comes back for its
+routes not yet played too (since 1.16.0). With Play all routes off the
+scene is read every time. It
 picks even with auto-forward off: you still press Space through the
 text, but no decision waits for an answer. The auto-forward speed also
 times the countdown. Turn it off on the Esc screen to choose every route

@@ -876,13 +876,15 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
     span, and the span's end acts at the span's decision, except that one
     entered from a nested route first offers again the innermost decision
     between them with a route unplayed this pass, or closes a pure one
-    played through inside its route (`span_return`); a span play-all
-    skips through shows its items all the same. Play-all shows every item any
-    reading by choices shows (a reader picks among the same routes and
-    joins at the same `continueAt`, and an ending route's end, where a
-    manual reading stops, re-offers the choice here), so an item it never
-    shows no reading reaches; bookmarks and `u` jump rather than read.
-    player/src/machine/reach.test.ts holds this port to the machine.
+    played through inside its route (`span_return`), walking out from a
+    decision inside a span through the route that led into that span; a
+    span play-all skips through shows its items all the same. Play-all
+    shows every item any reading by choices shows (a reader picks among
+    the same routes and joins at the same `continueAt`, and an ending
+    route's end, where a manual reading stops, re-offers the choice
+    here), so an item it never shows no reading reaches; bookmarks and
+    `u` jump rather than read. player/src/machine/reach.test.ts holds
+    this port to the machine.
 
     The walk ends: entering a route marks it played this pass and that
     record only grows, so there are at most as many entries as routes,
@@ -1062,11 +1064,13 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
     def span_return(frame: tuple[Decision, int], owner: Decision
                     ) -> tuple[Decision, bool] | None:
         """machine.ts `spanReturn`: from the leading route's decision
-        outwards, short of the span's own, the first with a route
-        unplayed this pass (offered again), or a pure choice all played
-        whose fall-through lies inside the route holding it (closed)."""
+        outwards, short of the span's own, through the way each was
+        reached (for a decision inside a span, the route that led into
+        that span, `led_from`), the first with a route unplayed this pass
+        (offered again), or a pure choice all played whose fall-through
+        lies inside the route holding it (closed)."""
         decision = frame[0]
-        for _depth in range(len(decisions)):
+        for _depth in range(2 * len(decisions) + 1):
             if decision is owner or decision.parent < 0:
                 return None
             if next_auto_route(decision) >= 0:
@@ -1074,8 +1078,18 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
             if decision.continuing < 0 and decision.menu_end + 1 <= \
                     holder_end(decisions, decision):
                 return decision, True
-            decision = decisions[decision.parent]
+            decision = led_from(decision)
         return None
+
+    def led_from(decision: Decision) -> Decision:
+        """The decision a reading reached a nested ``decision`` from
+        (machine.ts `ledFrom`): for one inside a span, the decision of the
+        route that last led into that span, which may lie deeper than the
+        span's own; otherwise its parent."""
+        lead = holder_frame(decision) if decision.holder_span >= 0 else None
+        if lead is not None and lead[0] is not decision:
+            return lead[0]
+        return decisions[decision.parent]
 
     def reopen_around(decision: Decision, owner: Decision) -> None:
         """Push the frames of the routes holding ``decision``, from the

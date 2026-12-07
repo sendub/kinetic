@@ -4043,6 +4043,40 @@ def test_a_shared_span_no_route_reads_warns() -> None:
         f"'i10'), which no reading enters" for n in (8, 9)]
 
 
+@pytest.mark.parametrize("o1_then", [False, True])
+def test_a_span_end_returns_through_the_route_that_led_in(
+        o1_then: bool) -> None:
+    """`n`'s route n1, inside `o`'s route o1, goes on into `o`'s span
+    `scene`, which holds `h`; both of `h`'s routes go on into `o`'s span
+    `coda`. At `coda`'s end the walk goes out from `h` through n1, the
+    route that led into `scene`, so `n` is offered again for n2, whose
+    close reads on to i6 in o1 (docs/plan.md Phase 61 item 13b). With o1
+    going on into `scene` too, n1 is still the route that led in."""
+    items = [{"id": f"i{n}", "type": "image", "file": f"i{n}.jpg"}
+             for n in range(14)]
+    manifest = {"items": items, "branches": [
+        {"id": "o", "after": "i1", "prompt": "?", "routes": [
+            {"id": "o1", "label": "1", "start": "i2", "end": "i6"},
+            {"id": "o2", "label": "2", "start": "i7", "end": "i7"}],
+         "sharedHolding": [{"id": "scene", "start": "i8", "end": "i11"}],
+         "shared": [{"id": "coda", "start": "i12", "end": "i12"}]},
+        {"id": "n", "after": "i3", "prompt": "?", "routes": [
+            {"id": "n1", "label": "1", "start": "i4", "end": "i4",
+             "then": "scene"},
+            {"id": "n2", "label": "2", "start": "i5", "end": "i5"}]},
+        {"id": "h", "after": "i9", "prompt": "?", "routes": [
+            {"id": "h1", "label": "1", "start": "i10", "end": "i10",
+             "then": "coda"},
+            {"id": "h2", "label": "2", "start": "i11", "end": "i11",
+             "then": "coda"}]},
+    ]}
+    if o1_then:
+        manifest["branches"][0]["routes"][0]["then"] = "scene"
+    assert validate_content.branches_problems(manifest) == []
+    assert validate_content.shared_problems(manifest) == []
+    assert validate_content.reach_warnings(manifest) == []
+
+
 def test_a_pure_choices_region_runs_to_its_last_span_end() -> None:
     """A pure choice's close continues past its shared spans: an item
     between its last route and its span is inside its region, unread,

@@ -109,7 +109,11 @@
 // (`spanSkip`, `MachineState.readAgain`), and the end of a span a nested
 // route led into first offers again the innermost decision between them
 // with a route unplayed this pass, the routes holding it reopened
-// (`spanReturn`, item 9i2).
+// (`spanReturn`, item 9i2). The walk out goes the way the reading came
+// in (Phase 61 item 13b): from a decision inside a span to the route that
+// led into that span (`ledFrom`, `enteredBy`), not to the span's own
+// decision, so a nested route reaching a span whose decision's route
+// goes on into another span is offered again too.
 //
 // A span may hold decisions (docs/plan.md Phase 61 item 12): one inside a
 // span fires as a nested decision does, its frames pushed over the lead
@@ -1907,6 +1911,16 @@ export function createMachine(options: MachineOptions): Machine {
   let spanSkip = false;
   /** `skipArmed` was set by `enterSpan`: the burst it starts is the span's. */
   let spanSkipArm = false;
+  /**
+   * The route frame that last led into each shared span in this reading
+   * (`enterSpan`), by `spanKey`: where a span's end walks out to and which
+   * routes it opens again (`spanReturn`, `endSpan`; docs/plan.md Phase 61
+   * item 13b). Not saved: cleared wherever the open frames are rebuilt
+   * from the story (a walk, a jump, a restore), where `spanLead` stands in
+   * (`leadInto`); a restore takes it back from the saved frames holding
+   * the cursor in a span (`applyContext`).
+   */
+  const enteredBy = new Map<string, Frame>();
   /** The skip mode last reported to `onSkipChange` (off at construction). */
   let skipReported = false;
   const skipListeners = new Set<(on: boolean) => void>();
@@ -3196,6 +3210,7 @@ export function createMachine(options: MachineOptions): Machine {
     const anchor = anchorOf(screen);
     restorePass(passAt(anchor));
     stack.length = 0;
+    enteredBy.clear();
     // A loop, not a spread: the frames are bounded only by the decisions.
     for (const frame of framesAround(
       screen.kind === "item"
@@ -4063,11 +4078,14 @@ export function createMachine(options: MachineOptions): Machine {
   /**
    * The route frames enclosing item `index`, outermost first (copies):
    * each route holding it, and for each shared span holding it the route
-   * that led in (`spanLead`), which the span lies outside; the frames
-   * around a span are those around its decision, whose own frame a span
-   * closes.
+   * that led in (`lead`, by default `spanLead`), which the span lies
+   * outside; the frames around a span are those around its decision,
+   * whose own frame a span closes.
    */
-  function framesAround(index: number): Frame[] {
+  function framesAround(
+    index: number,
+    lead: (ref: SpanRef) => Frame | null = spanLead,
+  ): Frame[] {
     const found: Frame[] = [];
     let at = index;
     for (let depth = 0; depth <= 2 * decisions.length; depth += 1) {
@@ -4077,8 +4095,8 @@ export function createMachine(options: MachineOptions): Machine {
         found.unshift({ ...holder.frame });
         at = decisions[holder.frame.decision].afterIndex;
       } else {
-        const lead = spanLead(holder.ref);
-        if (lead !== null) found.unshift({ ...lead });
+        const led = lead(holder.ref);
+        if (led !== null) found.unshift({ ...led });
         at = decisions[holder.ref.decision].afterIndex;
       }
     }
@@ -4099,6 +4117,7 @@ export function createMachine(options: MachineOptions): Machine {
     skipArmed = false;
     pendingChoice = null;
     stack.length = 0;
+    enteredBy.clear();
     for (const frame of framesAround(index)) {
       markPlayed(frame.decision, frame.route);
       setLastPick(frame.decision, frame.route);
@@ -4310,6 +4329,10 @@ export function createMachine(options: MachineOptions): Machine {
     stack.pop();
     closeInside(then.decision);
     stack.push(frame);
+    enteredBy.set(spanKey(then), {
+      decision: frame.decision,
+      route: frame.route,
+    });
     if (!skipping && settings.playAllRoutes && readThisPass(then, frame)) {
       skipArmed = true; // `showItem` starts it, or not, on the span's first item
       spanSkipArm = true;
@@ -4363,8 +4386,9 @@ export function createMachine(options: MachineOptions): Machine {
     const back = spanReturn(frame, then);
     if (back !== null) {
       // The routes holding the decision offered again are open again: from
-      // the span's decision's (or the route led into a span of it) inwards.
-      const around = framesAround(back.decision.afterIndex);
+      // the span's decision's (or the route led into a span of it) inwards,
+      // each span's the route that led into it in this reading.
+      const around = framesAround(back.decision.afterIndex, leadInto);
       const from = around.findIndex((f) => encloses(then.decision, f.decision));
       for (const open of around.slice(Math.max(0, from))) stack.push(open);
       if (back.close) closeIfPureAndComplete(back.decision, next);
@@ -4391,12 +4415,14 @@ export function createMachine(options: MachineOptions): Machine {
    * from the route of `frame`, goes before the span's `result` acts at the
    * span's own decision (docs/content-format.md, "Branches"; docs/plan.md
    * Phase 60 item 9i2). From the route's decision outwards, short of the
-   * span's: the first decision with a route unplayed this pass is offered
-   * again (`close` false); a pure choice every route of which has played,
-   * whose fall-through past its region lies inside the route holding it,
-   * closes there (`close` true), as at its last route's end. Null with
-   * Play all routes off, for a route of the span's own decision, or where
-   * no decision between is either: the span's `result` acts.
+   * span's, through the way each decision was reached (`ledFrom`: for one
+   * inside a span, the route that led into that span): the first decision
+   * with a route unplayed this pass is offered again (`close` false); a
+   * pure choice every route of which has played, whose fall-through past
+   * its region lies inside the route holding it, closes there (`close`
+   * true), as at its last route's end. Null with Play all routes off, for
+   * a route of the span's own decision, or where no decision between is
+   * either: the span's `result` acts.
    */
   function spanReturn(
     frame: Frame,
@@ -4406,16 +4432,48 @@ export function createMachine(options: MachineOptions): Machine {
     let at = frame.decision;
     for (
       let depth = 0;
-      at !== then.decision && at >= 0 && depth < decisions.length;
+      at !== then.decision && at >= 0 && depth <= 2 * decisions.length;
       depth += 1
     ) {
       const decision = decisions[at];
       if (nextAutoRoute(decision) >= 0) return { decision, close: false };
       if (decision.continuingRoute < 0 && closesInside(decision))
         return { decision, close: true };
-      at = decision.parent;
+      at = ledFrom(decision);
     }
     return null;
+  }
+
+  /** The key of span `ref` in `enteredBy`. */
+  function spanKey(ref: SpanRef): string {
+    return `${String(ref.decision)}:${String(ref.span)}`;
+  }
+
+  /**
+   * The route that led into span `ref` in this reading (`enteredBy`), else
+   * the one the story says (`spanLead`).
+   */
+  function leadInto(ref: SpanRef): Frame | null {
+    return enteredBy.get(spanKey(ref)) ?? spanLead(ref);
+  }
+
+  /**
+   * The decision a reading reached `decision` from, one step out
+   * (docs/plan.md Phase 61 item 13b): for a decision inside a span, the
+   * decision of the route that led into that span (`leadInto`, as
+   * `endSpan` reopens it), which may lie deeper than the span's own
+   * decision; otherwise, or for a span no route leads into, its `parent`.
+   */
+  function ledFrom(decision: ResolvedDecision): number {
+    if (decision.holderSpan >= 0) {
+      const lead = leadInto({
+        decision: decision.parent,
+        span: decision.holderSpan,
+      });
+      if (lead !== null && lead.decision !== decision.index)
+        return lead.decision;
+    }
+    return decision.parent;
   }
 
   /**
@@ -4539,6 +4597,7 @@ export function createMachine(options: MachineOptions): Machine {
       lastPick.set(decisionIndex, routeIdx);
     }
     stack.length = 0;
+    enteredBy.clear();
     for (const frame of context.stack ?? []) {
       const decisionIndex = asIndex(frame?.decision, -1);
       const routeIdx = asIndex(frame?.route, -1);
@@ -4550,6 +4609,13 @@ export function createMachine(options: MachineOptions): Machine {
     }
     pendingChoice = null;
     cursor = clamp(asIndex(context.lastShown, 0), 0, count - 1);
+    // A restored frame whose route's chain holds the cursor led into that
+    // span (`enteredBy`, item 13b): the save keeps it, so a span's end
+    // walks out through it after a reload too.
+    for (const frame of stack) {
+      const here = currentSpan(frame);
+      if (here !== null) enteredBy.set(spanKey(here), { ...frame });
+    }
     // The landing item is shown, so it counts as seen.
     markShown(cursor);
   }

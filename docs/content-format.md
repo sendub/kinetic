@@ -859,12 +859,16 @@ and items always use ids, never array positions.
   Under `Play all routes` the end of a span entered from a route of a
   nested decision first goes back to the decisions that route left
   (since 1.15.0): from the route's own decision outwards, short of the
-  span's decision, the innermost that has a route unplayed this pass is
-  offered again, as at a route's end (the countdown, its status line
-  naming the route that led into the span), with the routes holding it
-  open again. Its other routes then end as ever: one reaching its join
-  carries on in the enclosing route, which ends by its own rules, and
-  one going on to the span again skips through it as read already. A
+  span's decision, going out from a decision inside a span to the
+  decision of the route that led into that span in this reading (since
+  1.16.0; before, to the span's own decision, which skipped a nested
+  decision whose route led in), the innermost that has a route
+  unplayed this pass is offered again, as at a route's end (the
+  countdown, its status line naming the route that led into the span),
+  with the routes holding it open again. Its other routes then end as
+  ever: one reaching its join carries on in the enclosing route, which
+  ends by its own rules, and one going on to the span again skips
+  through it as read already. A
   pure choice there whose every route has played and whose close past
   its menu region lies inside the route holding it closes instead, as
   at its last route's end, and the enclosing route reads on. Only where

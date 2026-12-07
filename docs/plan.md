@@ -5831,6 +5831,17 @@ The orchestrator's choices, within those decisions:
     `playall` scenario part for the shape (Chrome and WebKit), the
     folder model's play-all count, item 13's cluster test in its
     natural form, a corpus recount of the two refusals.
+13c. The lead into a span after a wheel walk or a jump (lead from item
+    13b). Item 13b's run-time `enteredBy` record says which frame led
+    into a span while reading; a wheel walk, a jump (a bookmark, the
+    map, `u`) and a reload outside the span fall back to `spanLead`,
+    which picks among the routes leading into the span by the last
+    picks and may pick the wrong one when several match. Build such a
+    manifest (two routes, of one decision or of nested ones, leading
+    into one span, each picked in turn); if the reader is taken back
+    through the wrong route at the span's end, fix it so the place
+    jumped to or walked to decides the lead. Tests: machine tests, the
+    reach generator, a scenario part if the player changes.
 14. `renpy.movie_cutscene` becomes a video item (docs/future.md's
     cosmetic gaps). A call with a literal file plays that movie as a
     video item where it stands, shipped as other videos; a computed
@@ -5857,6 +5868,6 @@ The orchestrator's choices, within those decisions:
     release, the Pages demo republished.
 
 Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10 -> 11
--> 12 -> 13 -> 13b -> 14 -> 15 -> 16 -> 17, serial. Item 8 needs item 7; item 9 needs
+-> 12 -> 13 -> 13b -> 13c -> 14 -> 15 -> 16 -> 17, serial. Item 8 needs item 7; item 9 needs
 item 8; item 13 needs item 12; item 15 comes after the converter items
 so it matches their output.

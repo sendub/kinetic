@@ -265,6 +265,35 @@
       ],
       "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 8,
                  "endings": 1, "joins": 2, "spans": 1, "chapters": 0}
+    },
+    {
+      "name": "a nested route into a span whose decision's routes leave it",
+      "items": ["i0", "o0", "a0", "n0", "x0", "y0", "a1", "b0", "s0", "h0",
+                "p0", "q0", "k0", "e0"],
+      "branches": [
+        {"id": "ways", "after": "o0", "prompt": "Which way?",
+         "routes": [
+           {"id": "a", "label": "Climb", "start": "a0", "end": "a1"},
+           {"id": "b", "label": "Wade", "start": "b0", "end": "b0"}
+         ],
+         "shared": [{"id": "dawn", "start": "k0", "end": "k0"}],
+         "sharedHolding": [{"id": "camp", "start": "s0", "end": "q0"}]},
+        {"id": "cairn", "after": "n0", "prompt": "Down or rest?",
+         "routes": [
+           {"id": "x", "label": "Down", "start": "x0", "end": "x0",
+            "then": "camp"},
+           {"id": "y", "label": "Rest", "start": "y0", "end": "y0"}
+         ]},
+        {"id": "fire", "after": "h0", "prompt": "Tend or sleep?",
+         "routes": [
+           {"id": "p", "label": "Tend", "start": "p0", "end": "p0",
+            "then": "dawn"},
+           {"id": "q", "label": "Sleep", "start": "q0", "end": "q0",
+            "then": "dawn"}
+         ]}
+      ],
+      "expect": {"resolved": 3, "decisions": 3, "routes": 6, "stretches": 11,
+                 "endings": 6, "joins": 3, "spans": 2, "chapters": 0}
     }
   ]
 }
