@@ -88,8 +88,13 @@
 //   each one's step, naming it and saying where it runs past (above the
 //   screen; wider than its column), once each, the summary names both, and
 //   the exit code stays 0.
+// - Closing lets the process go (docs/plan.md Phase 62, item 1): a child
+//   that opens the demo through openGame on the run's engine and closes it
+//   exits within 0.5 s of printing `closed`, and check-game.mjs within
+//   0.5 s of its last line (the WebKit close once held the process 3 s on a
+//   timer it never cleared).
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -100,6 +105,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   audioDemoDir,
   demoDir,
@@ -143,6 +149,7 @@ export const parts = [
   traceFile,
   languageWalks,
   overflowingLines,
+  exitAfterClose,
 ];
 
 const CHECK_GAME = join(playerDir, "scripts", "testing", "check-game.mjs");
@@ -1295,5 +1302,80 @@ async function overflowingLines({ check }) {
         "line overflow at 960 x 540: 2 lines: text-thought, text-narration",
       ),
     evidence(run),
+  );
+}
+
+// How long a process may live on after its last line once its browser is
+// closed.
+const EXIT_AFTER_CLOSE_MS = 500;
+
+/**
+ * Runs node with `args`; resolves with `{ code, stdout, stderr, after }`,
+ * `after` the ms from the stdout chunk ending in `last` to the exit (null
+ * if no chunk did).
+ */
+function timeExit(args, last) {
+  return new Promise((done) => {
+    const child = spawn(process.execPath, args, { cwd: playerDir });
+    let stdout = "";
+    let stderr = "";
+    let printed = null;
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+      if (stdout.trimEnd().endsWith(last)) printed = performance.now();
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.on("exit", (code) => {
+      const after =
+        printed === null ? null : Math.round(performance.now() - printed);
+      done({ code, stdout, stderr, after });
+    });
+  });
+}
+
+// A child opening the demo through the testing library on the run's engine
+// and closing it, then check-game.mjs itself: each exits promptly once its
+// browser is closed, with no timer of the close holding it up.
+async function exitAfterClose({ check }) {
+  const library = pathToFileURL(
+    join(playerDir, "scripts", "testing", "kinetic.mjs"),
+  ).href;
+  const script = `import { openGame } from ${JSON.stringify(library)};
+const game = await openGame(${JSON.stringify(demoDir)}, { engine: ${JSON.stringify(engine)}, log: null });
+await game.close();
+console.log("closed");`;
+  const opened = await timeExit(
+    ["--input-type=module", "-e", script],
+    "closed",
+  );
+  check(
+    `a process that opens the demo through openGame and closes it exits within ${EXIT_AFTER_CLOSE_MS} ms of closing`,
+    opened.code === 0 &&
+      opened.after !== null &&
+      opened.after < EXIT_AFTER_CLOSE_MS,
+    {
+      code: opened.code,
+      after: opened.after,
+      stderr: lines(opened.stderr).slice(-6),
+    },
+  );
+  const run = await timeExit(
+    [
+      CHECK_GAME,
+      demoDir,
+      "--engine",
+      engine,
+      "--steps",
+      "1",
+      "--no-media-check",
+    ],
+    "no console or page errors",
+  );
+  check(
+    `check-game.mjs exits within ${EXIT_AFTER_CLOSE_MS} ms of its last line`,
+    run.code === 0 && run.after !== null && run.after < EXIT_AFTER_CLOSE_MS,
+    { after: run.after, ...evidence({ ...run, ms: null }) },
   );
 }

@@ -9440,8 +9440,24 @@ truthful: an unchecked box means nothing was accepted.
 
 ## Phase 62: Full test runs in minutes (2026-12-07, the user)
 
-- [ ] The WebKit close timer (docs/plan.md Phase 62, item 1). A Node
+- [x] The WebKit close timer (docs/plan.md Phase 62, item 1). A Node
       process exits as soon as its WebKit browser has closed.
+      (2026-12-07: `browser.close` in `player/scripts/webkit/puppet.mjs`
+      clears its 3 s timer once the driver's exit wins the race; the 3 s
+      cap for a hung driver stays. No other timer on the close path of
+      `core.mjs`, `kinetic.mjs` or `check-game.mjs` was left running.
+      `checkgame`'s new part `exitAfterClose`, on the run's engine: a
+      child closing the demo through `openGame` exits within 500 ms of
+      printing `closed`, and `check-game.mjs` within 500 ms of its last
+      line; on WebKit before the fix 2951 ms and 2942 ms (FAIL), after
+      6 ms and 8 ms. `kinetic check` on the assembled demo, WebKit,
+      `--steps 5 --no-media-check`: 4.50/4.26/4.24 s before,
+      1.35/1.29/1.32 s after. Subagent: npm test 2177, check clean,
+      smoke 6/6, WebKit creator and checkgame 96/96, Chrome checkgame
+      53/53. Orchestrator, one job at a time, memory 59% free: npm test
+      2177/2177, check clean, smoke 6/6, checkgame 53/53 Chrome; WebKit
+      checkgame once 52/53 with the failing check not captured, then
+      53/53 three times running at load 6-9 from another app.)
 - [ ] pytest's browser set (item 2). A `browser` marker with a guard;
       `tools/run_pytest.py` runs the rest at `-n auto`, then the
       browser set at `-n 4`.

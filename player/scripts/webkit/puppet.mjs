@@ -576,7 +576,16 @@ export async function launchWebKit(options = {}) {
       if (proc.exitCode !== null || proc.signalCode !== null) return;
       const exited = new Promise((resolve) => proc.once("exit", resolve));
       rpc.send("quit").catch(() => {});
-      await Promise.race([exited, new Promise((r) => setTimeout(r, 3000))]);
+      // Cleared once the race settles: a pending timer would keep the
+      // Node process alive for the rest of the 3 s after the driver exits.
+      let timer;
+      await Promise.race([
+        exited,
+        new Promise((r) => {
+          timer = setTimeout(r, 3000);
+        }),
+      ]);
+      clearTimeout(timer);
     },
   };
   return browser;
