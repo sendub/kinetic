@@ -229,7 +229,10 @@ def test_a_frame_function_that_plays_a_file_is_its_sound(
     assert tick["frameSounds"] == [["click"], None, ["bell", "click"]]
     assert {tid: tracks[tid].asset for tid in tick["frameSounds"][2]} == {
         "bell": "game/audio/bell.ogg", "click": "game/sfx/click.ogg"}
-    assert all(not tracks[tid].loop for tid in ("bell", "click"))
+    # A one-shot's track loops as every track off the music channel
+    # does (`loop` applies to music and ambience only), so a cue playing
+    # the same file shares it (Phase 61 item 16b).
+    assert all(tracks[tid].loop for tid in ("bell", "click"))
     dropped = [(s, st, r) for s, st, r in reports if "function" in st]
     assert dropped == [
         ("game/script.rpy:18", "function shake",
@@ -239,6 +242,40 @@ def test_a_frame_function_that_plays_a_file_is_its_sound(
         ("game/script.rpy:19", "function nowhere",
          "ATL `function nowhere` not converted: dropped (no `init python` "
          "function of that name)")]
+
+
+@pytest.mark.parametrize("knock_first", [True, False])
+def test_a_frame_sound_shares_its_file_s_one_shot_and_is_not_reported(
+        tmp_path: Path, knock_first: bool) -> None:
+    """A frame sound on a file a `play sound` also plays is the same
+    track, whichever comes first; the `init python` body it came from is
+    converted, so it is not reported as skipped audio, while a function
+    no frame plays keeps that report (docs/plan.md Phase 61 item 16b)."""
+    knock = '            play sound "door.ogg"\n            "Knock."\n'
+    lantern = '            show lantern\n            "It glows."\n'
+    items, reports, tracks = walk(tmp_path, """
+        init python:
+            def creak(trans, st, at):
+                renpy.sound.play("door.ogg")
+            def unused(trans, st, at):
+                renpy.sound.play("bell.ogg")
+        image lantern:
+            "p1.png"
+            pause 0.5
+            "p2.png"
+            function creak
+            pause 0.5
+            repeat
+        label start:
+""" + (knock + lantern if knock_first else lantern + knock),
+        sounds=("audio/door.ogg", "audio/bell.ogg"))
+    assert animation(items)["frameSounds"] == [None, ["door"]]
+    # The knock's cue names a track on the file too: the same one.
+    assert [t for t, track in tracks.items()
+            if track.asset == "game/audio/door.ogg"] == ["door"]
+    skipped = [(s, st) for s, st, r in reports
+               if r == "audio inside a skipped `init` block: not converted"]
+    assert skipped == [("game/script.rpy:6", 'renpy.sound.play("bell.ogg")')]
 
 
 def test_a_sound_whose_file_is_missing_is_reported(tmp_path: Path) -> None:
@@ -325,7 +362,7 @@ def test_cli_ships_frame_sounds_and_dissolves_and_validates(
     assert tick["frameDissolveSeconds"] == [0, 0.25]
     assert tick["frameSounds"] == [["click"], None]
     track = manifest["audio"]["tracks"]["click"]
-    assert track["file"].startswith("media/") and track["loop"] is False
+    assert track["file"].startswith("media/") and "loop" not in track
     ledger = json.loads((out / "build-ledger.json").read_text("utf-8"))
     assert ledger["audioTracks"]["click"]["asset"] == "game/click.ogg"
     proc = subprocess.run(

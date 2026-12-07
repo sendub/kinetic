@@ -94,10 +94,10 @@ from .audio_cues import (AudioFiles, AudioLog, AudioTrack, CueWalker,
                          collapse_copies, sound_function)
 from .flow import follow_labels
 from .media import probe_duration_seconds
-from .parser import (_KEYWORD_ARG_RE, ID_MAX, Event, FileParse, Report,
-                     _call_arguments, atl_end_alpha, character_images,
-                     nameless_characters, say_key, slug as _slug,
-                     string_literal)
+from .parser import (_KEYWORD_ARG_RE, ID_MAX, SKIPPED_AUDIO, Event,
+                     FileParse, Report, _call_arguments, atl_end_alpha,
+                     character_images, nameless_characters, say_key,
+                     slug as _slug, string_literal)
 from .values import CharacterValue, Values
 from .presentation import (CharacterColors, Resolved, TransitionCounts,
                            character_colors, made_colors,
@@ -818,6 +818,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # (docs/plan.md Phase 61 item 5): a later `def` replaces an earlier.
     py_functions = {d.name: d for _rel, p in parses for d in p.py_defs
                     if d.kind == "def"}
+    # And the parse each came from, whose report on the body's audio
+    # (skipped with its `init` block) a converted frame sound withdraws.
+    py_parses = {d.name: p for _rel, p in parses for d in p.py_defs
+                 if d.kind == "def"}
     # Each ATL frame list's item fields, read once (its reports with it).
     atl_fields: dict[int, dict[str, Any]] = {}
     # Whether the pending visual changed since the last interaction, so
@@ -1237,7 +1241,19 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                                              f"ATL `{statement}`: {why}"))
                 continue
             ids.append(track)
+            withdraw_body_audio(py_parses[fn_name], pydef)
         return ids
+
+    def withdraw_body_audio(parsed: FileParse, pydef: Any) -> None:
+        """The play in a function a frame converted is not skipped
+        audio: its report goes (docs/plan.md Phase 61 item 16b)."""
+        rel = pydef.source.rsplit(":", 1)[0]
+        body = {f"{rel}:{n}" for n in range(
+            pydef.line, pydef.line + pydef.text.count("\n") + 1)}
+        skipped = SKIPPED_AUDIO.split("{", 1)[0]
+        parsed.reports[:] = [
+            r for r in parsed.reports
+            if not (r.source in body and r.reason.startswith(skipped))]
 
     def atl_item_fields(parsed: FileParse, atl: Any) -> dict[str, Any]:
         """An ATL frame list's animation fields (parser.AtlImage.timing)

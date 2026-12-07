@@ -794,7 +794,11 @@ class CueWalker:
         source = self.files.find(file)
         if source is None:
             return None, MISSING.format(file=file)
-        return self._track_for(source, start, None, 1.0, False), None
+        # `loop` applies only to music and ambience, so a one-shot's track
+        # carries the flag every track played off the music channel does
+        # (_play): the same file played by a cue is the same track
+        # (docs/plan.md Phase 61 item 16b).
+        return self._track_for(source, start, None, 1.0, True), None
 
     # --- items ---------------------------------------------------------------
 

@@ -9389,7 +9389,31 @@ truthful: an unchecked box means nothing was accepted.
       package-proof 34/34. Orchestrator: npm test 2177/2177, check
       clean, full Chrome suite 6867/6867 at jobs=1, full pytest 3279
       passed at `-n 1`.)
-- [ ] Frame-sound leftovers and stale `check` examples (item 16b).
+- [x] Frame-sound leftovers and stale `check` examples (item 16b).
+      (2026-12-07: a one-shot's track is now made with `loop` true, as
+      every track off the music channel is (`loop` applies only to
+      music and ambience, and the player plays a one-shot or frame
+      sound once whatever it says), so a frame sound and a `play sound`
+      of the same file and start share one track in either order; the
+      renpy_demo ships 7 tracks, `door-2` gone. A converted frame sound
+      withdraws the skipped-`init` audio report for its function's
+      body lines; audio in skipped blocks that is not converted keeps
+      it. CREATE.md's span, never-shown copy, segments, trace and
+      `--lang` examples rerun on the current demo. Decisions taken:
+      share by making the one-shot track loop rather than reuse
+      whichever exists (order-independent; a track used only by frame
+      sounds or one-shots no longer carries `"loop": false`); the
+      report stays when the frame sound is not converted (list never
+      shown, a still, a missing file); CREATE.md's illustrative
+      `(Kinetic 1.8.0)` and `(Kinetic 1.11.0)` lines left. Tests: new
+      order-swapped test in test_frame_dissolves_sounds.py (failed
+      before: 2 tracks, then the false report), test_audio_ship's
+      tracks and a no-report assert; golden edited by hand. Subagent:
+      pytest 12 files 423 passed at `-n 1`, npm test 2177, check clean,
+      stableids 8/8 Chrome, the CREATE.md walks one at a time.
+      Orchestrator: frame_dissolves_sounds, audio_ship, parser,
+      audio_extract and branch_extract 120 passed at `-n 1`, npm test
+      2177/2177, check clean.)
 - [ ] Phase-closer (Phase 61): full suites; VERSION 1.16.0, the
       CHANGELOG dated, tag v1.16.0, `main` fast-forwarded, the wheel
       attached to the GitHub release, the Pages demo republished.

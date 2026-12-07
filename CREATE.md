@@ -238,7 +238,7 @@ a game can run them all and read what they print.
    speaker colours: 0 of 4 speakers
    transitions: kept none; with no picture change 2; cut: none
    conditions: 3 decisions from if chains (follows 2, ranges 1, words 0)
-   audio: 6 items carry sound; 8 tracks shipped (5 copy, 1 extract, 2 transcode), 0 dropped
+   audio: 6 items carry sound; 7 tracks shipped (4 copy, 1 extract, 2 transcode), 0 dropped
    video soundtracks: 1 audible, 0 silent, 2 absent
    ```
 
@@ -2305,7 +2305,7 @@ between a decision's last route and its `continueAt`, in none of its
 routes, is the common case:
 
 ```text
-warning: manifest.json: items[30]: item 'aside-unreached' is never shown: inside decision 'outer' (after 'branch-decide', before 'after-start') in none of its routes
+warning: manifest.json: items[35]: item 'aside-unreached' is never shown: inside decision 'outer' (after 'branch-decide', before 'after-start') in none of its routes
 my-novel: 1 unreachable item warning
 ```
 
@@ -3379,7 +3379,7 @@ or the `--start-at` item) to the `--until` item: `span: X of Y items
 shown from START to UNTIL`. The span holds the items between the two in
 manifest order, both included, leaving out the other routes of each
 decision whose route holds the start. A reader who starts inside Route
-1 need not play Route 2, so the span above has 6 items, not the 8 that
+1 need not play Route 2, so the span above has 7 items, not the 9 that
 lie between in the manifest. From a start on the main line every item
 between counts, every route of a decision included, since Play all
 routes plays them all. When some were not shown, `not shown in the
@@ -3392,12 +3392,12 @@ kinetic check demo-gap --start-at branch-title --until after-start
 ```
 
 ```text
-stopped after 14 steps: reached after-start (--until)
-visited 11 of 33 items
-span: 11 of 12 items shown from branch-title to after-start
+stopped after 15 steps: reached after-start (--until)
+visited 12 of 38 items
+span: 12 of 13 items shown from branch-title to after-start
 not shown in the span: aside-unreached
 line overflow at 960 x 540: none
-media: 6 files: 0 loaded during the walk, 6 checked after it (0 never requested)
+media: 7 files: 0 loaded during the walk, 7 checked after it (0 never requested)
 no console or page errors
 ```
 
@@ -3425,11 +3425,11 @@ the summary names them. A copy of the demo with an extra item between
 Route 2's end and the aftermath, in no route, ends:
 
 ```text
-story ended at step 35
-visited 32 of 33 items
+story ended at step 40
+visited 37 of 38 items
 never shown: aside-unreached
 line overflow at 960 x 540: none
-media: 26 files: 2 loaded during the walk, 24 checked after it (3 never requested)
+media: 29 files: 1 loaded during the walk, 28 checked after it (3 never requested)
 no console or page errors
 ```
 
@@ -3460,7 +3460,7 @@ The summary's `media:` line counts those files once each:
 - R, those of the C files the player never asked for, such as the
   animation frames after the first.
 
-On the demo, N is 26 and R is 3, the animation's three later frames;
+On the demo, N is 29 and R is 3, the animation's three later frames;
 how N splits between L and C depends on timing, and differs between
 runs and engines.
 
@@ -3540,7 +3540,7 @@ webkit: /Users/you/demo-segments (Kinetic 1.8.0)
   5: branch-title "Next: a decision. Route 1 continues the story and holds a..."
   6: branch-lead "Shared lead-in: every route starts after this. The decisi..."
 stopped after 6 steps
-visited 5 of 32 items
+visited 5 of 37 items
 line overflow at 960 x 540: none
 media: 4 files: 1 loaded during the walk, 3 checked after it (0 never requested)
 no console or page errors
@@ -3601,11 +3601,11 @@ it met (the items it showed that have text):
 webkit: /Users/you/lang-demo-play (Kinetic 1.11.0), language de
   0: intro-title "Kinetic-Demo. Jede Zeile erklärt, was Sie sehen. Die Leer..."
   ...
-story ended at step 35
-visited 32 of 32 items
+story ended at step 40
+visited 37 of 37 items
 line overflow at 960 x 540: none
-de fallback lines: 1 of 29 met (no translation, the base text shown): floor-2
-de stale lines: 1 of 29 met (translated from an older base text): text-thought
+de fallback lines: 1 of 34 met (no translation, the base text shown): floor-2
+de stale lines: 1 of 34 met (translated from an older base text): text-thought
 ```
 
 A fallback line has no German text, so readers see the original there.
@@ -3857,9 +3857,9 @@ From check-game's walk of the demo, the first choice, the item Play
 all's pick led to, and the end:
 
 ```text
-{"n":23,"kind":"choice","itemId":"branch-decide","decisionId":"outer","routes":["route1","route2"],"returnRow":false,"autoPick":true,"walked":false,"routeStack":[],"playAll":true,"skipping":false}
-{"n":24,"kind":"item","itemId":"route2-start","type":"image","arrival":"read","routeStack":[{"decision":"outer","route":"route2"}],"playAll":true,"skipping":false}
-{"n":36,"kind":"end","itemId":"after-end","routeStack":[],"playAll":true,"skipping":false}
+{"n":27,"kind":"choice","itemId":"branch-decide","decisionId":"outer","routes":["route1","route2"],"returnRow":false,"autoPick":true,"walked":false,"routeStack":[],"playAll":true,"skipping":false}
+{"n":28,"kind":"item","itemId":"route2-start","type":"image","arrival":"read","routeStack":[{"decision":"outer","route":"route2"}],"playAll":true,"skipping":false}
+{"n":41,"kind":"end","itemId":"after-end","routeStack":[],"playAll":true,"skipping":false}
 ```
 
 #### When records are written
@@ -4000,10 +4000,10 @@ record. After the lines saying how the walk stopped, the summary says
 how many records it wrote:
 
 ```text
-story ended at step 35
-visited 32 of 32 items
+story ended at step 40
+visited 37 of 37 items
 line overflow at 960 x 540: none
-trace: 37 records written to /Users/you/walk.jsonl, 0 dropped
+trace: 42 records written to /Users/you/walk.jsonl, 0 dropped
 ```
 
 A folder whose player keeps no trace exits 1 before the walk, with the
@@ -4288,7 +4288,7 @@ each problem as it does on its own (Validating). The folder stays
 upgraded when it reports problems; fix them and validate again:
 
 ```text
-manifest.json: items[30].file: media file 'after-start.jpg' does not exist in the folder
+manifest.json: items[35].file: media file 'after-start.jpg' does not exist in the folder
 my-novel: 1 problem
 upgrade_folder: my-novel is upgraded, but the validator reports problems (above); fix them and run kinetic validate my-novel
 ```

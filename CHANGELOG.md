@@ -62,7 +62,9 @@ something more of an author.
   dissolve` (or `Dissolve(t)`, or a name defined as one) into its
   dissolve, and a frame's `function NAME` whose `init python` body only
   plays one sound file into its frame sound, where both were dropped
-  before; other transitions and functions are still reported.
+  before; other transitions and functions are still reported. A frame
+  sound shares the track a `play sound` of the same file ships, and the
+  function's body is not reported as skipped audio.
   `kinetic validate` checks both fields and `kinetic export` marks
   them. An older player cuts the frames and plays no frame sound.
 - Cutscenes: kinetic-extract turns Ren'Py's `renpy.movie_cutscene`

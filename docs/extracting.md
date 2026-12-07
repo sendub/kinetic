@@ -2264,9 +2264,11 @@ lines said over it are kept:
   with a literal file, only `channel="sound"` or `"audio"` and
   `loop=False` as keywords, and at most a bare `return` after it. The
   file is found as a `play sound` file is ("Reading Ren'Py audio") and
-  ships as a track of its own, a one-shot without a channel, so a
-  frame's sound overlaps the one before it where Ren'Py's sound channel
-  would cut it. The
+  plays as a one-shot without a channel, so a frame's sound overlaps the
+  one before it where Ren'Py's sound channel would cut it. It shares the
+  track a one-shot cue on the same file and start ships, so one file
+  played both ways is one track, and the function's body is not
+  reported as audio in a skipped `init` block. The
   function belongs to the frame showing as it runs: after a frame and
   before its pause, that frame; after a pause, the next frame. Any other
   function is dropped, reported with why: no `init python` function of
@@ -2279,8 +2281,8 @@ fixtures/renpy_demo's `image lantern` has both: it dissolves into its
 second and third frames (`Dissolve(0.2)`, `Dissolve(0.3)`) and plays
 the knock as its second frame shows (`function creak`), so the
 `lantern` animations carry `frameDissolveSeconds` `[0, 0.2, 0.3]` and
-the knock in `frameSounds` (a track of its own, `door-2`, beside the
-`door` one-shot that `play sound` ships for the same file).
+the knock in `frameSounds` (the `door` track that `play sound` ships
+for the same file).
 
 Its frames ship as images through the usual image rule, so a picture
 several animations or images use ships once; the item's ledger entry
@@ -2678,8 +2680,8 @@ and the summary:
   name defined by an expression;
 - creator-defined statements (`renpy.register_statement`): their names
   are matched before dialogue, as Ren'Py matches them;
-- audio inside a skipped block (a screen, a transform, Python, an `if`)
-  or a menu with no choice the converter reads, and `$` audio Python
+- audio inside a skipped block (a screen, a transform, Python, an `if`;
+  not an `init python` function a frame plays as its sound) or a menu with no choice the converter reads, and `$` audio Python
   other than the literal
   calls above (`renpy.play` included);
 - a channel no script registers with literal arguments, and the movie
@@ -2752,7 +2754,7 @@ The build ledger records:
 The summary counts both:
 
 ```text
-audio: 6 items carry sound; 8 tracks shipped (5 copy, 1 extract, 2 transcode), 0 dropped
+audio: 6 items carry sound; 7 tracks shipped (4 copy, 1 extract, 2 transcode), 0 dropped
 video soundtracks: 1 audible, 0 silent, 2 absent
 ```
 
@@ -2763,9 +2765,8 @@ a movie with an audible MP3 soundtrack and one with no audio stream
 (played twice, the second time by `renpy.movie_cutscene`), a bell
 queued after a knock on the sound channel (`queue sound`, an `after:
 "sound"` one-shot whose file nothing else plays) and an ATL frame list
-whose second frame plays the knock through a `function` (`frameSounds`;
-a frame sound is a track of its own, `door-2`, even on a file a cue
-already plays). The ambience, the one-shots and the voice line ship
+whose second frame plays the knock through a `function` (`frameSounds`,
+on the knock's own `door` track). The ambience, the one-shots and the voice line ship
 byte-identical. The
 music loops and the soundtrack is a video's sound, so both MP3s are
 re-encoded to AAC; those bytes, and the length ffmpeg decodes from

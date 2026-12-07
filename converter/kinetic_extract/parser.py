@@ -99,6 +99,11 @@ from .renpy_lexer import (STATEMENT_WORDS, Say, _Cursor, _parse_quoted,
                           item_text, parse_say, renpy_newlines, say_texts,
                           story_lines)
 
+# The report on audio in a block the walk skips; the timeline withdraws
+# it for an `init python` function a frame plays (docs/plan.md Phase 61
+# item 16b).
+SKIPPED_AUDIO = "audio inside a skipped `{opener}` block: not converted"
+
 # A Character made by `define e = Character(...)` (with or without an
 # init priority, `define -2 e = ...`), by `$ e = Character(...)`, or by
 # `e = Character(...)` in an `init python` block; `DynamicCharacter`,
@@ -1840,7 +1845,7 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
         for kw, block in zip(keywords, blocks):
             result.reports.extend(
                 Report(f"{relname}:{m}", text,
-                       f"audio inside a skipped `{kw}` block: not converted")
+                       SKIPPED_AUDIO.format(opener=kw))
                 for m, text in block if mentions_audio(text))
         code = _chain_code(raw_lines, lineno - 1, j)
         if code is not None:
@@ -3221,8 +3226,8 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                         continue
                 if mentions_audio(line):
                     result.reports.append(Report(
-                        source, line, f"audio inside a skipped "
-                        f"`{skip_opener}` block: not converted"))
+                        source, line,
+                        SKIPPED_AUDIO.format(opener=skip_opener)))
                 if cutscenes.mentions(line) and not skip_read:
                     # A `python:` block of the story's flow read its own
                     # (docs/plan.md Phase 61 item 14).

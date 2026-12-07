@@ -37,11 +37,6 @@
         "file": "media/bc/bcf2877b42802699817cb53d476228453f81add71098554473cc69557b98711f.wav",
         "durationSeconds": 0.249977
       },
-      "door-2": {
-        "file": "media/a0/a0db64652fce4167735451a41af55f906552ee621becf09c51a773588fe2dc0a.wav",
-        "durationSeconds": 0.300045,
-        "loop": false
-      },
       "talk": {
         "file": "media/39/398eea67039e3385ffbfb3ef902c4b0fb031b0c26b602174d62262883223a155.m4a",
         "durationSeconds": 1.021678
@@ -402,7 +397,7 @@
       "frameSounds": [
         null,
         [
-          "door-2"
+          "door"
         ],
         null
       ],
@@ -435,7 +430,7 @@
       "frameSounds": [
         null,
         [
-          "door-2"
+          "door"
         ],
         null
       ],

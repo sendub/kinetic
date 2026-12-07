@@ -150,12 +150,13 @@ def test_demo_items_carry_their_cues(demo) -> None:
     assert audio["clip-004"] is None
     # The day's knock, then the bell queued after it on the sound channel
     # (Phase 61 item 4); the lantern's creak is a frame sound, on the
-    # animation's `frameSounds`, not a cue.
+    # animation's `frameSounds`, not a cue, on the knock's own track
+    # (Phase 61 item 16b).
     assert audio["line-046"] == {"sfx": [
         {"track": "door", "channel": "sound"},
         {"track": "chime", "after": "sound"}]}
     lantern = next(i for i in manifest["items"] if i["id"] == "lantern-047")
-    assert lantern["frameSounds"] == [None, ["door-2"], None]
+    assert lantern["frameSounds"] == [None, ["door"], None]
     assert sum(1 for a in audio.values() if a) == 6
 
 
@@ -163,7 +164,7 @@ def test_demo_tracks_ship_with_measured_durations(demo) -> None:
     out, manifest, _, _ = demo
     tracks = manifest["audio"]["tracks"]
     assert list(tracks) == ["theme", "rain", "viktor-01", "door", "theme-2",
-                            "chime", "door-2", "talk"]
+                            "chime", "talk"]
     for track_id, track in tracks.items():
         assert is_content_addressed(out, track["file"]), track_id
         # The duration is the shipped file's own, decoded.
@@ -192,15 +193,15 @@ def test_demo_tracks_ship_with_measured_durations(demo) -> None:
                                  "durationSeconds": lengths["theme"],
                                  "startSeconds": 0.5,
                                  "loopStartSeconds": 1.0}
-    # The knock as a frame sound is a track of its own on the same file.
-    assert tracks["door-2"] == {"file": tracks["door"]["file"],
-                                "durationSeconds": lengths["door"],
-                                "loop": False}
+    # The knock as a frame sound is the knock's own track: no second
+    # track on the file (Phase 61 item 16b).
+    assert tracks["door"] == {"file": tracks["door"]["file"],
+                              "durationSeconds": lengths["door"]}
     # Music, ambience and the soundtrack loop: loop-safe formats; the
     # voice line and the one-shot keep theirs.
     assert {t: tracks[t]["file"].rsplit(".", 1)[1] for t in tracks} == {
         "theme": "m4a", "rain": "webm", "viktor-01": "mp3", "door": "wav",
-        "theme-2": "m4a", "chime": "wav", "door-2": "wav", "talk": "m4a"}
+        "theme-2": "m4a", "chime": "wav", "talk": "m4a"}
 
 
 def test_demo_tracks_have_their_scripts(demo) -> None:
@@ -245,10 +246,13 @@ def test_demo_ledger_records_the_sound(demo) -> None:
 
 def test_demo_summary_counts_the_sound(demo) -> None:
     *_, printed = demo
-    assert ("audio: 6 items carry sound; 8 tracks shipped (5 copy, "
+    assert ("audio: 6 items carry sound; 7 tracks shipped (4 copy, "
             "1 extract, 2 transcode), 0 dropped") in printed
     assert "video soundtracks: 1 audible, 0 silent, 2 absent" in printed
     assert "ledger only" not in printed and "not shipped yet" not in printed
+    # The creak's `init python` body plays as a frame sound: not skipped
+    # audio (Phase 61 item 16b).
+    assert "audio inside a skipped" not in printed
 
 
 def test_demo_validates_and_rebuilds(
