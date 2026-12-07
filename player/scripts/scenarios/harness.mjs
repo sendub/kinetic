@@ -78,6 +78,9 @@ import {
 } from "../testing/core.mjs";
 import { FAKE_VOICE_HOST } from "../testing/fakevoice.mjs";
 import { testLocaleScript } from "../testing/testlocale.mjs";
+import { ENGINES } from "./engines.mjs";
+
+export { ENGINES };
 
 // Expando stashed on the <video> element to prove the renderer reuses the
 // SAME element across a chain instead of re-creating it (docs Phase 6).
@@ -919,12 +922,21 @@ export const repoRoot = join(playerDir, "..");
 // KINETIC_SCENARIO_ROOT lets parallel runs use separate folders.
 export const scenarioRoot =
   process.env.KINETIC_SCENARIO_ROOT ?? join(repoRoot, ".tmp", "scenarios");
-export const demoDir = join(scenarioRoot, "demo");
-export const emptyDir = join(scenarioRoot, "demo-empty");
-export const tallDir = join(scenarioRoot, "demo-tall");
+/** The assembled folders under scenario root `root` (assembleFolders). */
+const assembledDirs = (root) => ({
+  demo: join(root, "demo"),
+  empty: join(root, "demo-empty"),
+  tall: join(root, "demo-tall"),
+  /** fixtures/audio-demo with the player (`audio.scenario.mjs`). */
+  audioDemo: join(root, "audio-demo"),
+});
+export const {
+  demo: demoDir,
+  empty: emptyDir,
+  tall: tallDir,
+  audioDemo: audioDemoDir,
+} = assembledDirs(scenarioRoot);
 export const TALL_ASSET = { width: 640, height: 960 };
-/** fixtures/audio-demo with the player (`audio.scenario.mjs`). */
-export const audioDemoDir = join(scenarioRoot, "audio-demo");
 const audioDemoSource = join(repoRoot, "fixtures", "audio-demo");
 // A track file's extensions (docs/content-format.md, "Audio").
 const AUDIO_FILE = /\.(mp3|m4a|wav|flac|webm|ogg|oga|opus)$/i;
@@ -996,7 +1008,6 @@ export const INSTALL_SFX_LOG = () => {
 // The engine every scenario browser runs on: headless Chrome (the default)
 // or, with KINETIC_ENGINE=webkit (the runner's --webkit), the system WebKit
 // set up as the macOS game app sets it up (player/scripts/webkit).
-export const ENGINES = { chrome: "Chrome", webkit: "WebKit" };
 export const engine = process.env.KINETIC_ENGINE || "chrome";
 if (!(engine in ENGINES)) {
   throw new Error(
@@ -1131,34 +1142,37 @@ export async function spaceTo(page, cdp, id, limit = 60) {
  * built (`audioDemo` says whether; it is gitignored, made by
  * `.venv/bin/python fixtures/build_audio_demo.py`). As
  * tools/assemble_folder.py does, the audio demo leaves out each audio
- * file that has its script: the player reads only the scripts.
+ * file that has its script: the player reads only the scripts. `root`
+ * (default the scenario root) is emptied first; a run of both engines
+ * gives each its own (run.mjs).
  */
-export function assembleFolders() {
+export function assembleFolders(root = scenarioRoot) {
   for (const file of ["index.html", "app.js"]) {
     if (!existsSync(join(playerDir, "dist", file))) {
       throw new Error(`player/dist/${file} missing - run npm run build first`);
     }
   }
-  rmSync(scenarioRoot, { recursive: true, force: true });
-  for (const dir of [demoDir, tallDir]) {
+  const dirs = assembledDirs(root);
+  rmSync(root, { recursive: true, force: true });
+  for (const dir of [dirs.demo, dirs.tall]) {
     mkdirSync(dir, { recursive: true });
     cpSync(join(repoRoot, "fixtures", "demo"), dir, { recursive: true });
     for (const file of ["index.html", "app.js"]) {
       copyFileSync(join(playerDir, "dist", file), join(dir, file));
     }
   }
-  mkdirSync(emptyDir, { recursive: true });
+  mkdirSync(dirs.empty, { recursive: true });
   for (const file of ["index.html", "app.js", "manifest.js"]) {
-    copyFileSync(join(playerDir, "dist", file), join(emptyDir, file));
+    copyFileSync(join(playerDir, "dist", file), join(dirs.empty, file));
   }
   const audioDemo = existsSync(join(audioDemoSource, "manifest.json"));
   if (audioDemo) {
-    cpSync(audioDemoSource, audioDemoDir, {
+    cpSync(audioDemoSource, dirs.audioDemo, {
       recursive: true,
       filter: (src) => !(AUDIO_FILE.test(src) && existsSync(`${src}.js`)),
     });
     for (const file of ["index.html", "app.js"]) {
-      copyFileSync(join(playerDir, "dist", file), join(audioDemoDir, file));
+      copyFileSync(join(playerDir, "dist", file), join(dirs.audioDemo, file));
     }
   }
   // The asset/manifest aspect mismatch folder: only the first image's JPEG
@@ -1171,7 +1185,7 @@ export function assembleFolders() {
         "-z",
         String(TALL_ASSET.height),
         String(TALL_ASSET.width),
-        join(tallDir, manifest.items[0].file),
+        join(dirs.tall, manifest.items[0].file),
       ],
       { stdio: "pipe" },
     );

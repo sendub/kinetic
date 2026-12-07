@@ -8,6 +8,8 @@
 
 /** Every engine, the default for a file or part that names none. */
 export const ALL_ENGINES = ["chrome", "webkit"];
+/** Each engine's name in the runner's output. */
+export const ENGINES = { chrome: "Chrome", webkit: "WebKit" };
 
 /** `part`, run only on `engines` whatever its file exports. */
 export function runsOn(engines, part) {

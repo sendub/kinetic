@@ -25,6 +25,14 @@
 // block is printed once all its units have finished, its checks in the
 // order a serial run would give, so blocks never interleave.
 //
+// `--engine all` runs both engines' units in one queue under the one
+// budget (queue.mjs), longest first across both by each engine's own times
+// file, each unit counted at its engine's figure and run with its engine.
+// Each file then has a block per engine, its heading tagged `[chrome]` or
+// `[webkit]`, and the totals give each engine's and both. WebKit's units
+// get their own scenario root (the root + "-webkit"), so the same unit on
+// both engines shares no folder.
+//
 // Each unit has a wall-clock limit (KINETIC_SCENARIO_TIMEOUT_MS, default
 // SCENARIO_TIMEOUT_MS). Past it the unit gets a FAIL naming the session and
 // the last check it reached, its browsers are killed, and the run goes on
@@ -35,28 +43,31 @@
 //   node scripts/scenarios/run.mjs --smoke    the ~5 s smoke file only
 //   node scripts/scenarios/run.mjs --jobs=1   one unit at a time
 //   node scripts/scenarios/run.mjs --webkit branches
-//                                             on WebKit (KINETIC_ENGINE=webkit,
-//                                             which the children inherit)
+//                                             on WebKit (as --engine=webkit;
+//                                             the children get
+//                                             KINETIC_ENGINE=webkit)
+//   node scripts/scenarios/run.mjs --engine all branches
+//                                             on Chrome and WebKit, one queue
 
 import { fork } from "node:child_process";
-import {
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import {
-  acquireLock,
-  DEFAULT_CAP,
-  ENGINE_MB,
-  FREE_FLOOR,
-  readMemory,
-  runQueue,
-} from "./budget.mjs";
+import { acquireLock, DEFAULT_CAP, readMemory, runQueue } from "./budget.mjs";
 import { planUnits } from "./engines.mjs";
+import {
+  blockHeading,
+  engineRoot,
+  headerLine,
+  idleHeading,
+  orderUnits,
+  parseEngines,
+  prunedTimes,
+  readTimes,
+  timesFile,
+  totalsLines,
+  writeTimes,
+} from "./queue.mjs";
 
 // Kept from when playall ran as one ~97 s unit (about 3x that); the slowest
 // part now takes under 50 s even in a full parallel run. A hang still ends
@@ -83,22 +94,33 @@ const limitMs = positiveInt(
 // (2026-12-06: a shared 16 GB Mac ran out of it).
 
 const here = dirname(fileURLToPath(import.meta.url));
-const args = process.argv.slice(2);
+let runEngines;
+let args;
+try {
+  ({ engines: runEngines, rest: args } = parseEngines(
+    process.argv.slice(2),
+    process.env.KINETIC_ENGINE,
+  ));
+} catch (error) {
+  console.error(error.message);
+  process.exit(2);
+}
+const mixed = runEngines.length > 1;
 const option = (name) =>
   args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 
-// The engine travels as KINETIC_ENGINE, which the children inherit, so the
-// harness (which reads it) is imported only once --webkit has set it.
-if (args.includes("--webkit")) process.env.KINETIC_ENGINE = "webkit";
+// The engine travels as KINETIC_ENGINE, which each child gets with its
+// unit's engine, so the harness (which reads it) is imported only once a
+// one-engine run has set it.
+if (!mixed) process.env.KINETIC_ENGINE = runEngines[0];
 const {
   assembleFolders,
   closeBrowser,
-  ENGINES,
-  engine,
   killLiveBrowsers,
   openScenario,
   recorder,
   repoRoot,
+  scenarioRoot,
 } = await import("./harness.mjs");
 
 function positiveInt(label, raw, fallback) {
@@ -215,8 +237,9 @@ async function runChild(file, partArg) {
 }
 
 /**
- * Every matching file's units, under the memory budget and at most `jobs`
- * at a time, holding the run's lock; then the totals.
+ * Every matching file's units on the run's engines, in one queue under the
+ * memory budget and at most `jobs` at a time, holding the run's lock; then
+ * the totals.
  */
 async function runAll() {
   const jobs = positiveInt(
@@ -234,34 +257,46 @@ async function runAll() {
     (f) => filters.length === 0 || filters.some((x) => f.includes(x)),
   );
 
-  // One entry per file, its results filled in by unit index (its parts
-  // that run on this engine, in part order).
-  const scenarios = [];
-  const units = [];
-  let skipped = 0;
+  // One plan per engine: its scenario root and times, and one entry per
+  // file, its results filled in by unit index (its parts that run on this
+  // engine, in part order).
+  const plans = runEngines.map((engine) => ({
+    engine,
+    root: engineRoot(scenarioRoot, engine, mixed),
+    timesFile: timesFile(join(repoRoot, ".tmp"), engine),
+    scenarios: [],
+    units: 0,
+    skipped: 0,
+    checks: [],
+  }));
+  let units = [];
   for (const file of files) {
     const mod = await loadScenario(file);
-    let plan;
-    try {
-      plan = planUnits(nameOf(file), mod, engine);
-    } catch (error) {
-      console.error(error.message);
-      process.exit(2);
+    for (const plan of plans) {
+      const { engine } = plan;
+      let planned;
+      try {
+        planned = planUnits(nameOf(file), mod, engine);
+      } catch (error) {
+        console.error(error.message);
+        process.exit(2);
+      }
+      plan.skipped += planned.skipped;
+      plan.units += planned.units.length;
+      const scenario = {
+        name: nameOf(file),
+        title: mod.title,
+        engine,
+        results: new Array(planned.units.length).fill(null),
+        skipped: planned.skipped,
+        output: [],
+      };
+      plan.scenarios.push(scenario);
+      planned.units.forEach(({ part, key }, index) => {
+        units.push({ engine, file, scenario, index, part, key, plan });
+      });
     }
-    skipped += plan.skipped;
-    const scenario = {
-      name: nameOf(file),
-      title: mod.title,
-      results: new Array(plan.units.length).fill(null),
-      skipped: plan.skipped,
-      output: [],
-    };
-    scenarios.push(scenario);
-    plan.units.forEach(({ part, key }, index) => {
-      units.push({ engine, file, scenario, index, part, key });
-    });
   }
-  const skippedOn = `skipped on ${ENGINES[engine]}`;
   // Ctrl-C or a kill: start nothing more and let the running children reap
   // their browsers (they get the signal too) before this process exits,
   // which releases the lock. Before any unit has started, exit at once.
@@ -281,76 +316,71 @@ async function runAll() {
     join(repoRoot, ".tmp", "scenario-run.lock"),
   );
   process.on("exit", release);
-  if (engine === "webkit" && units.length > 0) await preflightWebKit();
+  if (units.some((u) => u.engine === "webkit")) await preflightWebKit();
   const memory = await readMemory();
   const free =
     memory === null
       ? "free memory unknown"
       : `${Math.round((100 * memory.free) / memory.total)}% of ${(memory.total / 1024 ** 3).toFixed(1)} GB free now`;
-  console.log(
-    `${ENGINES[engine]}: ${files.length} scenario files, ${units.length} units${skipped === 0 ? "" : ` (${skipped} ${skippedOn})`}, up to ${jobs} at a time while ${FREE_FLOOR * 100}% of memory stays free (${ENGINE_MB[engine]} MB a unit; ${free})`,
+  console.log(headerLine(plans, { files: files.length, jobs, free }));
+  // Longest first across the engines, each unit by its engine's last time.
+  const times = Object.fromEntries(
+    plans.map((p) => [p.engine, readTimes(p.timesFile)]),
   );
-  // Each engine orders its units by its own last times.
-  const timesFile = join(
-    repoRoot,
-    ".tmp",
-    engine === "chrome"
-      ? "scenario-times.json"
-      : `scenario-times-${engine}.json`,
-  );
-  const times = readTimes(timesFile);
-  units.sort((a, b) => (times[b.key] ?? Infinity) - (times[a.key] ?? Infinity));
+  units = orderUnits(units, times);
 
   // A file with every unit skipped has its block now: nothing will finish.
-  const idle = scenarios.filter((s) => s.results.length === 0);
-  for (const { name, title } of idle) {
-    console.log(`\n== ${name}: ${title} (${skippedOn})`);
+  for (const plan of plans) {
+    plan.idle = plan.scenarios.filter((s) => s.results.length === 0).length;
+    for (const scenario of plan.scenarios) {
+      if (scenario.results.length === 0) {
+        console.log(`\n${idleHeading(scenario, mixed)}`);
+      }
+    }
   }
 
-  const folders = assembleFolders();
+  const folders = Object.fromEntries(
+    plans.map((p) => [p.engine, assembleFolders(p.root)]),
+  );
   const started = Date.now();
-  const all = [];
   queue.push(...units);
   const { peak } = await runQueue(queue, {
     cap: jobs,
+    nameOf: (unit) => (mixed ? `${unit.key} [${unit.engine}]` : unit.key),
     run: async (unit) => {
-      const result = await runUnit(unit, folders, children);
+      const { plan, scenario } = unit;
+      const result = await runUnit(unit, plan.root, folders, children);
       // A unit cut off by its limit says nothing about its normal time.
       if (result.secs !== null && !result.timedOut)
-        times[unit.key] = result.secs;
-      const { scenario } = unit;
+        times[unit.engine][unit.key] = result.secs;
       scenario.results[unit.index] = result;
       if (result.output !== "") scenario.output.push(result.output);
       if (scenario.results.every((r) => r !== null)) {
-        all.push(...printScenario(scenario, skippedOn));
+        plan.checks.push(...printScenario(scenario));
       }
     },
   });
   if (stopped) process.exit(130);
   // Drop the keys of deleted files, and the old keys of a file that ran
-  // split into parts (or merged back).
+  // split into parts (or merged back, or no longer on that engine).
   const exists = new Set(everyFile.map(nameOf));
-  const ran = new Set(scenarios.map((s) => s.name));
-  const current = new Set(units.map((u) => u.key));
-  for (const key of Object.keys(times)) {
-    const file = key.split("/")[0];
-    if (!exists.has(file) || (ran.has(file) && !current.has(key)))
-      delete times[key];
+  const ran = new Set(files.map(nameOf));
+  for (const plan of plans) {
+    const current = new Set(
+      units.filter((u) => u.engine === plan.engine).map((u) => u.key),
+    );
+    writeTimes(
+      plan.timesFile,
+      prunedTimes(times[plan.engine], { exists, ran, current }),
+    );
   }
-  writeTimes(timesFile, times);
 
-  const count = (status) => all.filter((c) => c.status === status).length;
-  const wall = ((Date.now() - started) / 1000).toFixed(1);
-  const unitWord = units.length === 1 ? "unit" : "units";
-  const skippedNote = skipped === 0 ? "" : `, ${skipped} ${skippedOn}`;
-  const idleNote = idle.length === 0 ? "" : ` (${idle.length} skipped)`;
+  const wall = (Date.now() - started) / 1000;
   console.log(
-    `\n(${units.length} ${unitWord}${skippedNote}, up to ${peak} at a time, ${wall} s)`,
+    `\n${totalsLines(plans, { files: files.length, peak, wall }).join("\n")}`,
   );
-  console.log(
-    `${ENGINES[engine]}: ${files.length} scenarios${idleNote}, ${all.length} checks: ${count("PASS")} pass, ${count("PARTIAL")} partial, ${count("FAIL")} fail`,
-  );
-  process.exitCode = count("FAIL") > 0 ? 1 : 0;
+  const failed = plans.some((p) => p.checks.some((c) => c.status === "FAIL"));
+  process.exitCode = failed ? 1 : 0;
 }
 
 /**
@@ -377,24 +407,23 @@ async function preflightWebKit() {
 }
 
 /**
- * Print one finished file: any stray output its units wrote, then its
- * checks in part order, then every session's console check in part order
- * (what one process running the parts in turn printed); its heading counts
- * the parts `skippedOn` names, if any. Returns the checks.
+ * Print one finished file on one engine: any stray output its units
+ * wrote, then its checks in part order, then every session's console
+ * check in part order (what one process running the parts in turn
+ * printed); its heading counts the parts its engine leaves out, if any,
+ * and in a run of both engines names the engine. Returns the checks.
  */
-function printScenario({ name, title, results, skipped, output }, skippedOn) {
+function printScenario(scenario) {
+  const { results, output } = scenario;
   for (const text of output) process.stdout.write(text);
   const secs = results.reduce((sum, r) => sum + (r.secs ?? 0), 0);
-  const split =
-    results.length > 1 || skipped > 0
-      ? ` in ${results.length} ${results.length === 1 ? "part" : "parts"}`
-      : "";
-  const left = skipped > 0 ? `, ${skipped} ${skippedOn}` : "";
   const checks = [
     ...results.flatMap((r) => r.checks),
     ...results.flatMap((r) => r.consoleChecks),
   ];
-  console.log(`\n== ${name}: ${title} (${secs.toFixed(1)} s${split}${left})`);
+  console.log(
+    `\n${blockHeading({ ...scenario, secs, parts: results.length }, mixed)}`,
+  );
   for (const c of checks) {
     console.log(`${c.status.padEnd(7)} ${c.name}`);
     if (c.status !== "PASS" && c.evidence) console.log(`        ${c.evidence}`);
@@ -408,16 +437,23 @@ function printScenario({ name, title, results, skipped, output }, skippedOn) {
  * a child that died without reporting gets a FAIL. A child still alive well
  * past the limit (its own limit failed) is killed.
  */
-function runUnit(unit, folders, children) {
+function runUnit(unit, root, folders, children) {
   return new Promise((resolve) => {
     const child = fork(
       fileURLToPath(import.meta.url),
       [
         `--child=${unit.file}`,
         ...(unit.part === undefined ? [] : [`--part=${unit.part}`]),
-        `--folders=${JSON.stringify(folders)}`,
+        `--folders=${JSON.stringify(folders[unit.engine])}`,
       ],
-      { silent: true },
+      {
+        silent: true,
+        env: {
+          ...process.env,
+          KINETIC_ENGINE: unit.engine,
+          KINETIC_SCENARIO_ROOT: root,
+        },
+      },
     );
     children.add(child);
     const chunks = [];
@@ -448,24 +484,4 @@ function runUnit(unit, folders, children) {
       resolve({ secs: null, checks: rec.checks, consoleChecks: [], output });
     });
   });
-}
-
-function readTimes(path) {
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return {};
-  }
-}
-
-function writeTimes(path, times) {
-  const rounded = Object.fromEntries(
-    Object.entries(times).map(([k, v]) => [k, Math.round(v * 10) / 10]),
-  );
-  try {
-    writeFileSync(`${path}.part`, `${JSON.stringify(rounded, null, 2)}\n`);
-    renameSync(`${path}.part`, path);
-  } catch {
-    // Only the next run's order depends on it.
-  }
 }

@@ -17,6 +17,7 @@
     "package-proof": "node scripts/package-proof.mjs",
     "screenshots": "node scripts/screenshots.mjs",
     "verify": "node scripts/build.mjs && node scripts/scenarios/run.mjs",
+    "verify:full": "node scripts/verify-full.mjs",
     "test": "vitest run",
     "check": "biome check . && tsc --noEmit"
   },

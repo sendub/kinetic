@@ -9632,8 +9632,39 @@ truthful: an unchecked box means nothing was accepted.
       102.3 s), WebKit 199/199 (33 run, 17 skipped, 47.5 s),
       package-proof 34/34. The new `openGame` option is a library
       feature, so the phase closes as the minor 1.17.0, not 1.16.1.)
-- [ ] The full run as one command (item 8). `npm run verify:full`, both
+- [x] The full run as one command (item 8). `npm run verify:full`, both
       engines in one queue.
+      (2026-12-07: `run.mjs` takes `--engine all|chrome|webkit` (also
+      `=`; `--webkit` as before, the last wins, an unknown one exits 2);
+      `player/scripts/scenarios/queue.mjs` puts both engines' units in
+      one `runQueue` queue, each at its engine's figure, longest first by
+      its own engine's times file (each file written and pruned apart),
+      each child given its unit's `KINETIC_ENGINE` and, for WebKit in a
+      mixed run, its own scenario root (`-webkit`); the WebKit preflight
+      runs once when a WebKit unit is queued. A mixed run tags block
+      headings and memory waits `[chrome]`/`[webkit]` and prints an
+      overall line, one line per engine and a combined checks line; a
+      one-engine run prints as before. `ENGINES` moved to `engines.mjs`.
+      `player/scripts/verify-full.mjs` (`npm run verify:full`): build,
+      scenarios (`--engine=all` plus the filters after `--`), pytest
+      (`tools/run_pytest.py` from the repo root with the caller's
+      TMPDIR: from `player/` its path test failed, and a TMPDIR inside
+      the checkout puts pytest's folders under the root `node_modules/`
+      the wheel test needs absent), package-proof (extracting
+      `.tmp/extract-demo` first when missing); every stage runs after a
+      failure except a failed build; `--skip-scenarios`, `--skip-pytest`,
+      `--skip-package-proof`; a table of stages, results and times, then
+      PASS or FAIL; exit 0, 1, 130 interrupted, 2 bad arguments.
+      docs/verify-player.md has a bullet for each. Vitest:
+      `queue.test.mjs` and `verify-full.test.mjs` with fakes. Subagent:
+      npm test 2242, check clean, `--engine all smoke branches` 112/112
+      in 28 s, `verify:full -- smoke` PASS in 446.7 s (build 0.1 s,
+      scenarios 4.5 s, pytest 422.0 s, package-proof 20.0 s) on its
+      second run after the two pytest fixes above. Orchestrator, 59%
+      free: npm test 2242/2242, check clean, `--engine all smoke
+      branches` 112/112 (Chrome 19 units 96/96, WebKit 2 run, 17
+      skipped, 16/16; 27.2 s, peak 4). The full `verify:full` is item
+      9.)
 - [ ] The timing trial (item 9). One full run timed on a quiet machine.
 - [ ] Docs (item 10). AGENTS.md's test speed, verify-player.md, the
       CHANGELOG.

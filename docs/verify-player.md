@@ -21,6 +21,18 @@ From `player/`:
 - `npm run verify -- --webkit [filters]` (or `node scripts/scenarios/run.mjs
   --webkit ...`) runs the same files on WebKit instead of Chrome; the
   runner's first and last lines name the engine.
+- `npm run verify -- --engine all [filters]` (`--engine=all` too) runs
+  both engines' units in one queue under the one memory budget, longest
+  first across both by each engine's times file; each block's heading
+  says `[chrome]` or `[webkit]`, WebKit's folders live under the root
+  plus `-webkit`, and the totals give each engine and both.
+- `npm run verify:full [-- filters]` builds once, then runs the scenarios
+  with `--engine all` (filters and runner options go to that stage only),
+  `tools/run_pytest.py` and `npm run package-proof` (making
+  `.tmp/extract-demo` first when it is missing), every stage even after a
+  failure, and ends with each stage's time and result and `verify:full:
+  PASS` or `FAIL` (exit 1); `--skip-scenarios`, `--skip-pytest` and
+  `--skip-package-proof` leave stages out.
 - `npm run verify -- --jobs=<n>` (or `KINETIC_SCENARIO_JOBS=<n>`) sets how
   many files or parts run side by side, each in its own process (default
   half the cores, at most 4, which keeps the timing checks steady on a
@@ -363,8 +375,9 @@ under the Esc screen, whose ground covers the card, it keeps its 8%
 
 ## WebKit
 
-`--webkit` sets `KINETIC_ENGINE=webkit`, which the runner's child
-processes inherit; `harness.openScenario` then starts a WebKit driver
+`--webkit` gives the runner's child processes `KINETIC_ENGINE=webkit`
+(`--engine all` gives each its unit's engine); `harness.openScenario`
+then starts a WebKit driver
 instead of Chrome. Each driver process is a fresh profile, as each Chrome
 launch is. The default stays 4 at a time (full suite about 3 minutes);
 units start longest first by `.tmp/scenario-times-webkit.json`.
