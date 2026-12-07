@@ -12,11 +12,15 @@
 // own (this script with `--child=<file>`), several side by side under a
 // memory budget (budget.mjs): a unit starts only while free memory, less
 // its figure (800 MB a Chrome unit, 200 MB a WebKit one) and those of
-// units just started, stays above 20% of the total, and never more than
-// `--jobs=N` at a time (default DEFAULT_CAP, 4; KINETIC_SCENARIO_JOBS sets
-// it too; --jobs=1 runs one at a time). A unit waiting on memory says so
-// every 10 s. The run holds .tmp/scenario-run.lock throughout, so a second
-// run from this checkout waits for it (saying who holds it every 10 s).
+// units just started, stays above 20% of the total, never more than
+// `--jobs=N` Chrome units at a time (default DEFAULT_CAP, 4;
+// KINETIC_SCENARIO_JOBS sets it too) and never more than `--webkit-jobs=N`
+// units in all (default DEFAULT_WEBKIT_CAP, 6, never below --jobs;
+// KINETIC_SCENARIO_WEBKIT_JOBS sets it too), so the units past the Chrome
+// cap are WebKit ones. --jobs=1 runs one at a time unless --webkit-jobs is
+// given. A unit waiting on memory says so every 10 s. The run holds
+// .tmp/scenario-run.lock throughout, so a second run from this checkout
+// waits for it (saying who holds it every 10 s).
 // A file or part may name the engines it runs on (engines.mjs): a unit
 // whose engines leave out the run's is skipped and counted as such in the
 // file's block and the totals. Units start longest first, by the times the
@@ -42,6 +46,8 @@
 //   node scripts/scenarios/run.mjs branches   only files whose name matches
 //   node scripts/scenarios/run.mjs --smoke    the ~5 s smoke file only
 //   node scripts/scenarios/run.mjs --jobs=1   one unit at a time
+//   node scripts/scenarios/run.mjs --webkit --webkit-jobs=4
+//                                             at most 4 WebKit units at once
 //   node scripts/scenarios/run.mjs --webkit branches
 //                                             on WebKit (as --engine=webkit;
 //                                             the children get
@@ -53,7 +59,13 @@ import { fork } from "node:child_process";
 import { mkdirSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { acquireLock, DEFAULT_CAP, readMemory, runQueue } from "./budget.mjs";
+import {
+  acquireLock,
+  DEFAULT_CAP,
+  jobCaps,
+  readMemory,
+  runQueue,
+} from "./budget.mjs";
 import { planUnits } from "./engines.mjs";
 import {
   blockHeading,
@@ -91,7 +103,9 @@ const limitMs = positiveInt(
 // the same cap: 4 drivers side by side ran the full suite in about 175 s
 // (Chrome 131 s) with every check passing at load average 7-19
 // (2026-11-09). Memory, not the cap, is what stops a busy machine's run
-// (2026-12-06: a shared 16 GB Mac ran out of it).
+// (2026-12-06: a shared 16 GB Mac ran out of it). WebKit units past the
+// Chrome cap, up to 6 in all, use the slots a cap-bound run of both
+// engines left idle (Phase 62 item 9: free memory never under 40% at 4).
 
 const here = dirname(fileURLToPath(import.meta.url));
 let runEngines;
@@ -236,16 +250,24 @@ async function runChild(file, partArg) {
   process.disconnect();
 }
 
+/** A cap from `--NAME=N`, else the variable `env`, else `fallback`. */
+function capOption(name, env, fallback) {
+  return positiveInt(
+    option(name) === undefined ? env : `--${name}`,
+    option(name) ?? process.env[env],
+    fallback,
+  );
+}
+
 /**
  * Every matching file's units on the run's engines, in one queue under the
- * memory budget and at most `jobs` at a time, holding the run's lock; then
- * the totals.
+ * memory budget and the caps (jobCaps), holding the run's lock; then the
+ * totals.
  */
 async function runAll() {
-  const jobs = positiveInt(
-    option("jobs") === undefined ? "KINETIC_SCENARIO_JOBS" : "--jobs",
-    option("jobs") ?? process.env.KINETIC_SCENARIO_JOBS,
-    DEFAULT_CAP,
+  const caps = jobCaps(
+    capOption("jobs", "KINETIC_SCENARIO_JOBS", DEFAULT_CAP),
+    capOption("webkit-jobs", "KINETIC_SCENARIO_WEBKIT_JOBS", undefined),
   );
   const filters = args.includes("--smoke")
     ? ["smoke"]
@@ -322,7 +344,7 @@ async function runAll() {
     memory === null
       ? "free memory unknown"
       : `${Math.round((100 * memory.free) / memory.total)}% of ${(memory.total / 1024 ** 3).toFixed(1)} GB free now`;
-  console.log(headerLine(plans, { files: files.length, jobs, free }));
+  console.log(headerLine(plans, { files: files.length, ...caps, free }));
   // Longest first across the engines, each unit by its engine's last time.
   const times = Object.fromEntries(
     plans.map((p) => [p.engine, readTimes(p.timesFile)]),
@@ -344,8 +366,8 @@ async function runAll() {
   );
   const started = Date.now();
   queue.push(...units);
-  const { peak } = await runQueue(queue, {
-    cap: jobs,
+  const { peak, peaks } = await runQueue(queue, {
+    ...caps,
     nameOf: (unit) => (mixed ? `${unit.key} [${unit.engine}]` : unit.key),
     run: async (unit) => {
       const { plan, scenario } = unit;
@@ -377,7 +399,7 @@ async function runAll() {
 
   const wall = (Date.now() - started) / 1000;
   console.log(
-    `\n${totalsLines(plans, { files: files.length, peak, wall }).join("\n")}`,
+    `\n${totalsLines(plans, { files: files.length, peak, peaks, wall }).join("\n")}`,
   );
   const failed = plans.some((p) => p.checks.some((c) => c.status === "FAIL"));
   process.exitCode = failed ? 1 : 0;

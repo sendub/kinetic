@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   acquireLock,
+  jobCaps,
   POLL_MS,
   processAlive,
   readMemory,
@@ -33,18 +34,24 @@ afterEach(() => {
 });
 
 /**
- * A queue of fake units with the given engines, a memory reading the test
- * sets, and the scheduler running over them. `started` lists the keys in
+ * A queue of fake units with the given engines (or the units themselves),
+ * a memory reading the test sets, and the scheduler running over them. `started` lists the keys in
  * start order; `finish(key)` ends a unit.
  */
-function harness(engines, { cap = 4, free = 12000 * MB } = {}) {
+function harness(
+  engines,
+  { cap = 4, engineCaps = {}, free = 12000 * MB } = {},
+) {
   const memory = { free, total: TOTAL };
-  const queue = engines.map((engine, i) => ({ engine, key: `u${i}` }));
+  const queue = engines.map((engine, i) =>
+    typeof engine === "string" ? { engine, key: `u${i}` } : engine,
+  );
   const started = [];
   const ends = new Map();
   const said = [];
   const done = runQueue(queue, {
     cap,
+    engineCaps,
     run: (unit) =>
       new Promise((resolve) => {
         started.push(unit.key);
@@ -79,7 +86,7 @@ describe("runQueue", () => {
     await tick();
     expect(h.started).toEqual(["u0", "u1", "u2"]);
     await h.finishAll();
-    expect(await h.done).toEqual({ peak: 2 });
+    expect((await h.done).peak).toBe(2);
   });
 
   it("holds a unit while starting it would leave 20% or less free", async () => {
@@ -94,7 +101,7 @@ describe("runQueue", () => {
     await tick(POLL_MS);
     expect(h.started).toEqual(["u0", "u1"]);
     await h.finishAll();
-    expect(await h.done).toEqual({ peak: 2 });
+    expect((await h.done).peak).toBe(2);
   });
 
   it("counts each unit at its engine's figure", async () => {
@@ -178,7 +185,7 @@ describe("runQueue", () => {
     await tick(POLL_MS);
     expect(h.started).toEqual(["u0"]);
     await h.finishAll();
-    expect(await h.done).toEqual({ peak: 1 });
+    expect((await h.done).peak).toBe(1);
   });
 
   it("applies only the cap when memory cannot be read", async () => {
@@ -187,7 +194,7 @@ describe("runQueue", () => {
     expect(h.started).toEqual(["u0", "u1", "u2"]);
     expect(h.said).toEqual(["free memory unknown; only the job cap applies"]);
     await h.finishAll();
-    expect(await h.done).toEqual({ peak: 3 });
+    expect((await h.done).peak).toBe(3);
   });
 
   it("starts nothing more once the queue is emptied", async () => {
@@ -197,7 +204,7 @@ describe("runQueue", () => {
     h.finish("u0");
     await tick();
     expect(h.started).toEqual(["u0"]);
-    expect(await h.done).toEqual({ peak: 1 });
+    expect((await h.done).peak).toBe(1);
   });
 
   it("rejects with a unit's error once the others have finished", async () => {
@@ -226,6 +233,111 @@ describe("runQueue", () => {
     endSecond();
     await tick();
     expect(settled).toHaveBeenCalledWith(new Error("boom"));
+  });
+});
+
+describe("the two caps", () => {
+  const caps = jobCaps(); // 4 Chrome units, 6 in all
+  // n units of `engine`, keyed c0.. or w0.. from `from`.
+  const ofEach = (n, engine, from = 0) =>
+    Array.from({ length: n }, (_, i) => ({
+      engine,
+      key: `${engine[0]}${i + from}`,
+    }));
+
+  it("are 4 Chrome units and 6 in all by default; --jobs=1 alone is serial", () => {
+    expect(caps).toEqual({ cap: 6, engineCaps: { chrome: 4 } });
+    expect(jobCaps(1)).toEqual({ cap: 1, engineCaps: { chrome: 1 } });
+    expect(jobCaps(1, 6)).toEqual({ cap: 6, engineCaps: { chrome: 1 } });
+    expect(jobCaps(2, 3)).toEqual({ cap: 3, engineCaps: { chrome: 2 } });
+    // The cap on all units is never below the Chrome cap.
+    expect(jobCaps(8)).toEqual({ cap: 8, engineCaps: { chrome: 8 } });
+  });
+
+  it("run at most 4 Chrome units, and WebKit units up to 6 in all", async () => {
+    const h = harness([...ofEach(6, "chrome"), ...ofEach(3, "webkit")], caps);
+    await tick();
+    // c4 is held by the Chrome cap alone, so w0 and w1 pass it.
+    expect(h.started).toEqual(["c0", "c1", "c2", "c3", "w0", "w1"]);
+    h.finish("w0");
+    await tick();
+    // A WebKit slot: c4 still cannot start, w2 takes it.
+    expect(h.started.slice(6)).toEqual(["w2"]);
+    h.finish("c0");
+    await tick();
+    expect(h.started.slice(7)).toEqual(["c4"]);
+    await h.finishAll();
+    const { peak, peaks } = await h.done;
+    expect(peak).toBe(6);
+    expect(peaks).toEqual({ chrome: 4, webkit: 2 });
+  });
+
+  it("hold a Chrome unit while 6 run in all, though fewer than 4 are Chrome", async () => {
+    const h = harness([...ofEach(6, "webkit"), ...ofEach(2, "chrome")], caps);
+    await tick();
+    expect(h.started).toEqual(["w0", "w1", "w2", "w3", "w4", "w5"]);
+    await tick(60000);
+    expect(h.started).toHaveLength(6);
+    h.finish("w0");
+    await tick();
+    expect(h.started.slice(6)).toEqual(["c0"]);
+    await h.finishAll();
+    const { peak, peaks } = await h.done;
+    expect(peak).toBe(6);
+    expect(peaks.webkit).toBe(6);
+  });
+
+  it("run up to 6 WebKit units in a WebKit-only run", async () => {
+    const h = harness(ofEach(8, "webkit"), caps);
+    await tick();
+    expect(h.started).toHaveLength(6);
+    await h.finishAll();
+    expect((await h.done).peak).toBe(6);
+  });
+
+  it("keep --jobs=1 serial across both engines", async () => {
+    const h = harness(
+      [...ofEach(2, "chrome"), ...ofEach(2, "webkit")],
+      jobCaps(1),
+    );
+    await tick();
+    expect(h.started).toEqual(["c0"]);
+    await h.finishAll();
+    expect(h.started).toEqual(["c0", "c1", "w0", "w1"]);
+    expect((await h.done).peak).toBe(1);
+  });
+
+  it("let no unit pass a Chrome unit that memory holds", async () => {
+    const h = harness([...ofEach(5, "chrome"), ...ofEach(2, "webkit")], caps);
+    await tick();
+    expect(h.started).toEqual(["c0", "c1", "c2", "c3", "w0", "w1"]);
+    h.finish("w0");
+    h.finish("w1");
+    h.queue.push(...ofEach(1, "webkit", 2));
+    // Settled, and only 500 MB above the floor: c4 (800 MB) does not fit,
+    // though w2 (200 MB) would; c4 is held by memory as well as the cap.
+    h.memory.free = FLOOR + 500 * MB;
+    await tick(SETTLE_MS);
+    expect(h.started).toHaveLength(6);
+    // A Chrome slot frees, but memory still holds c4, and w2 stays behind.
+    h.finish("c0");
+    await tick(SAY_EVERY_MS);
+    expect(h.started).toHaveLength(6);
+    expect(h.said.at(-1)).toMatch(/^waiting for memory to start c4: /);
+    h.memory.free = TOTAL;
+    await tick(POLL_MS);
+    expect(h.started.slice(6)).toEqual(["c4", "w2"]);
+    await h.finishAll();
+  });
+
+  it("let a WebKit unit pass a Chrome unit held by its cap when memory cannot be read", async () => {
+    const h = harness([...ofEach(5, "chrome"), ...ofEach(1, "webkit")], {
+      ...caps,
+      free: null,
+    });
+    await tick();
+    expect(h.started).toEqual(["c0", "c1", "c2", "c3", "w0"]);
+    await h.finishAll();
   });
 });
 

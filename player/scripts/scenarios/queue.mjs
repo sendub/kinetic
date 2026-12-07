@@ -137,10 +137,20 @@ const label = (plans) => plans.map((p) => ENGINES[p.engine]).join(" and ");
 /**
  * The run's first line. `plans` holds one `{ engine, units, skipped }`
  * per engine run (units queued, units its engines leave out); `files`
- * the scenario files matched, `jobs` the cap, `free` the memory note.
+ * the scenario files matched, `cap` and `engineCaps` the caps (budget.mjs
+ * jobCaps), `free` the memory note. A one-engine run names the cap that
+ * applies to it; a run of both names each engine's cap and the cap on all.
  */
-export function headerLine(plans, { files, jobs, free }) {
-  const budget = `up to ${jobs} at a time while ${FREE_FLOOR * 100}% of memory stays free`;
+export function headerLine(plans, { files, cap, engineCaps, free }) {
+  const limit = (engine) => Math.min(cap, engineCaps[engine] ?? cap);
+  const limits =
+    plans.length === 1
+      ? `${limit(plans[0].engine)}`
+      : `${plans
+          .filter(({ engine }) => limit(engine) < cap)
+          .map(({ engine }) => `${limit(engine)} ${ENGINES[engine]} units and `)
+          .join("")}${cap} in all`;
+  const budget = `up to ${limits} at a time while ${FREE_FLOOR * 100}% of memory stays free`;
   if (plans.length === 1) {
     const [{ engine, units, skipped }] = plans;
     const left = skipped === 0 ? "" : ` (${skipped} ${skippedOn(engine)})`;
@@ -162,13 +172,17 @@ export function headerLine(plans, { files, jobs, free }) {
 /**
  * The run's closing lines. `plans` as for headerLine, each also with
  * `idle` (files with no unit on its engine) and `checks` (its checks,
- * each with a `status`); `peak` the most units that ran at once, `wall`
- * the run's seconds. A run of both engines gives a line per engine and
- * one for both.
+ * each with a `status`); `peak` the most units that ran at once, `peaks`
+ * the most of each engine, `wall` the run's seconds. A run of both
+ * engines gives each engine's peak, a line per engine and one for both.
  */
-export function totalsLines(plans, { files, peak, wall }) {
+export function totalsLines(plans, { files, peak, peaks = {}, wall }) {
   const idleNote = (idle) => (idle === 0 ? "" : ` (${idle} skipped)`);
-  const time = `up to ${peak} at a time, ${wall.toFixed(1)} s`;
+  const each =
+    plans.length === 1
+      ? ""
+      : ` (${plans.map(({ engine }) => `${ENGINES[engine]} ${peaks[engine] ?? 0}`).join(", ")})`;
+  const time = `up to ${peak} at a time${each}, ${wall.toFixed(1)} s`;
   if (plans.length === 1) {
     const [{ engine, units, skipped, idle, checks }] = plans;
     const left = skipped === 0 ? "" : `, ${skipped} ${skippedOn(engine)}`;

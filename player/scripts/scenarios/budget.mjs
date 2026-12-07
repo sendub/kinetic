@@ -1,7 +1,8 @@
 // The scenario runner's memory budget and lock (docs/plan.md Phase 62
 // item 3). run.mjs hands runQueue its units, each naming its engine, and
 // a function that runs one; runQueue starts them in order while memory
-// allows, at most `cap` at a time. acquireLock keeps two runs from one
+// allows, at most `cap` at a time and at most `engineCaps[engine]` of one
+// engine (item 9b: 4 Chrome units, 6 in all). acquireLock keeps two runs from one
 // checkout from stacking. Memory, time and process checks are injectable,
 // so budget.test.mjs drives all of it with fakes.
 import { execFile } from "node:child_process";
@@ -12,7 +13,10 @@ import { freemem, platform, totalmem } from "node:os";
 export const ENGINE_MB = { chrome: 800, webkit: 200 };
 /** The share of memory that must stay free after a unit starts. */
 export const FREE_FLOOR = 0.2;
+/** The default cap on Chrome units (`--jobs`). */
 export const DEFAULT_CAP = 4;
+/** The default cap on all units together (`--webkit-jobs`). */
+export const DEFAULT_WEBKIT_CAP = 6;
 /** How often a wait (on memory, or on the lock) says so. */
 export const SAY_EVERY_MS = 10000;
 /** How often a wait re-reads free memory, or the lock. */
@@ -56,22 +60,41 @@ export function readMemory() {
 }
 
 /**
- * Start `queue`'s units in order, each once memory allows and fewer than
- * `cap` run, and resolve, once every started unit has finished, with the
- * most that ran at once. A unit starts only while free memory, less its
+ * runQueue's caps from `jobs` (`--jobs`, the Chrome cap) and `webkitJobs`
+ * (`--webkit-jobs`, the cap on all units, so the units past `jobs` are
+ * WebKit ones; undefined when not given): `{ cap, engineCaps }`. A WebKit
+ * unit weighs a quarter of a Chrome one and mostly waits, so up to
+ * DEFAULT_WEBKIT_CAP run in all (item 9's trial: free memory never under
+ * 40% at 4). `jobs` 1 keeps a run serial unless `webkitJobs` is given, and
+ * the cap on all units is never below the Chrome cap, so `--jobs=8` alone
+ * still runs 8 Chrome units.
+ */
+export function jobCaps(jobs = DEFAULT_CAP, webkitJobs = undefined) {
+  const all = webkitJobs ?? (jobs === 1 ? 1 : DEFAULT_WEBKIT_CAP);
+  return { cap: Math.max(jobs, all), engineCaps: { chrome: jobs } };
+}
+
+/**
+ * Start `queue`'s units in order, each once memory allows, fewer than
+ * `cap` run and fewer than `engineCaps[engine]` of its engine run (an
+ * engine not named has only `cap`), and resolve, once every started unit
+ * has finished, with the most that ran at once (`peak`) and the most of
+ * each engine (`peaks`). A unit starts only while free memory, less its
  * figure and the figures of units started within SETTLE_MS, stays above
  * FREE_FLOOR of the total; when none is running it needs only more than
  * FREE_FLOOR free (the shared-Mac rule for one heavy job), so a unit whose
  * figure alone would cross the floor still runs alone. Until then it
  * waits, saying so every SAY_EVERY_MS, however long that takes. Units keep
  * their order: a later, lighter unit never passes one waiting on memory.
- * Emptying `queue` (Ctrl-C) starts nothing more. A null reading leaves
+ * Only a head held by its engine's cap alone is passed, by the first unit
+ * behind it whose engine has room. Emptying `queue` (Ctrl-C) starts nothing more. A null reading leaves
  * only the cap, with one line saying so.
  */
 export async function runQueue(
   queue,
   {
     cap,
+    engineCaps = {},
     run,
     engineOf = (unit) => unit.engine,
     nameOf = (unit) => unit.key,
@@ -82,16 +105,24 @@ export async function runQueue(
 ) {
   const running = new Map(); // unit -> the time it started
   let peak = 0;
+  const peaks = {};
   let failure = null;
   let ended = () => {};
   let unknownSaid = false;
   let nextSay = null; // while a unit waits on memory
 
   const figure = (unit) => ENGINE_MB[engineOf(unit)] * MB;
+  const ofEngine = (engine) =>
+    [...running.keys()].filter((u) => engineOf(u) === engine).length;
+  const hasRoom = (unit) =>
+    ofEngine(engineOf(unit)) < (engineCaps[engineOf(unit)] ?? cap);
   const start = (unit) => {
     nextSay = null;
+    queue.splice(queue.indexOf(unit), 1);
     running.set(unit, now());
     peak = Math.max(peak, running.size);
+    const engine = engineOf(unit);
+    peaks[engine] = Math.max(peaks[engine] ?? 0, ofEngine(engine));
     Promise.resolve()
       .then(() => run(unit))
       .catch((error) => {
@@ -109,6 +140,15 @@ export async function runQueue(
       if (ms !== undefined) setTimeout(resolve, ms);
     });
 
+  // The head of the queue goes first whenever it can. When only its
+  // engine's cap holds it (4 Chrome units running, fewer than 6 in all),
+  // the first unit behind it whose engine has room (a WebKit unit) starts
+  // in its place: filling those slots is what the second cap is for, and
+  // the head could not start anyway until a unit of its own engine ends
+  // (it then counts the passer's figure while that settles, 200 MB). When
+  // memory holds the head, nothing passes it, so a stream of lighter units
+  // cannot keep a heavy one waiting for good.
+  const passer = () => queue.find(hasRoom);
   while (queue.length > 0) {
     if (running.size >= cap) {
       await nextEnd();
@@ -120,16 +160,22 @@ export async function runQueue(
     if (memory === null) {
       if (!unknownSaid) say("free memory unknown; only the job cap applies");
       unknownSaid = true;
-      start(queue.shift());
+      const next = passer();
+      if (next === undefined) await nextEnd();
+      else start(next);
       continue;
     }
     const floor = FREE_FLOOR * memory.total;
     const t = now();
     const starting = [...running].filter(([, at]) => t - at < SETTLE_MS);
     const others = starting.reduce((sum, [u]) => sum + figure(u), 0);
-    const own = running.size === 0 ? 0 : figure(unit);
-    if (memory.free - others - own > floor) {
-      start(queue.shift());
+    const fits = (u) =>
+      memory.free - others - (running.size === 0 ? 0 : figure(u)) > floor;
+    if (fits(unit)) {
+      const next = passer();
+      if (next === undefined) await nextEnd();
+      else if (fits(next)) start(next);
+      else await nextEnd(POLL_MS);
       continue;
     }
     // A stalled run (nothing running) says so at once.
@@ -152,7 +198,7 @@ export async function runQueue(
   }
   while (running.size > 0) await nextEnd();
   if (failure !== null) throw failure;
-  return { peak };
+  return { peak, peaks };
 }
 
 /** Whether process `pid` is alive (EPERM: alive, someone else's). */

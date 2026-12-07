@@ -9681,7 +9681,32 @@ truthful: an unchecked box means nothing was accepted.
       minutes, so items 9b (6 units when the extra ones are WebKit),
       9c (pytest's rest alongside the scenarios) and 9d (pages sharing
       a Chrome) join the phase, and 9e times the run again.)
-- [ ] Up to 6 units when the extra ones are WebKit (item 9b).
+- [x] Up to 6 units when the extra ones are WebKit (item 9b).
+      (2026-12-07: `budget.mjs`'s `jobCaps(jobs, webkitJobs)` gives a
+      cap on all units (`--webkit-jobs` / `KINETIC_SCENARIO_WEBKIT_JOBS`,
+      default 6, never below `--jobs`; 1 when `--jobs=1` alone) and a
+      Chrome cap (`--jobs`, default 4); `runQueue` takes both and
+      returns the peak overall and per engine. Order: the head starts
+      when it can; when memory would let it start and only its engine's
+      cap holds it, the first unit behind it whose engine has room
+      starts (a WebKit unit passing a Chrome one); nothing passes a head
+      that memory holds. Headers name the caps ("up to 4 Chrome units
+      and 6 in all at a time"), a mixed end line the peaks per engine.
+      docs/verify-player.md's `--jobs` lines updated. Vitest: a "two
+      caps" block in `budget.test.mjs`, header cases in
+      `queue.test.mjs`. Subagent: npm test 2249, check clean; WebKit
+      `audio videosound fileend spoken reading screens` twice, 385 pass
+      and 3 partial (the known fullscreen ones) in 158.6 s and 156.1 s at
+      peak 6; the same files mixed, 182 units, 292.6 s, peak 6 (Chrome
+      4, WebKit 5), Chrome 371/371, WebKit 365 pass and 3 partial. Lead:
+      a mixed run builds units with `KINETIC_ENGINE` unset, so
+      `audio`'s and `videosound`'s WebKit key-rule parts (added only
+      `onWebKit`) never run in `--engine all` or `verify:full`: item
+      8b. Orchestrator, 57% free, load 6-9: npm test 2249/2249, check
+      clean, WebKit `audio videosound fileend reading` 187 pass and 1
+      partial (reading's fullscreen first key) in 124.1 s at up to 6.)
+- [ ] Engine-only parts in a mixed run (item 8b). `audio`'s and
+      `videosound`'s key-rule parts declared with `engines`.
 - [ ] pytest's tests without browsers alongside the scenarios (item 9c).
 - [ ] Several pages in one Chrome (item 9d).
 - [ ] A second timing trial (item 9e).

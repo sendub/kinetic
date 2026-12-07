@@ -4052,8 +4052,8 @@ The orchestrator's choices, within those decisions:
 11. Phase-closer: full suites; VERSION 1.11.0, the CHANGELOG dated, tag,
     `main` fast-forwarded.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 9b -> 9c ->
-9d -> 9e -> 10 -> 11, serial. Items 8 and 9 need only item 1 and may run before 3 if the
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 9b -> 8b ->
+9c -> 9d -> 9e -> 10 -> 11, serial. Items 8 and 9 need only item 1 and may run before 3 if the
 player items stall.
 
 ## Phase 57: An installable toolchain, and checks for agent conversions (2026-11-17, user)
@@ -6090,6 +6090,16 @@ The orchestrator's choices, within those decisions:
     (`audio`, `videosound`, `fileend`, `spoken`, `reading`, `screens`) at
     the new caps; a timing check that fails only there is reported, and
     the WebKit cap comes down rather than a check being loosened.
+8b. Engine-only parts in a mixed run (lead from item 9b). The parent of
+    an `--engine all` run builds each file's units with `KINETIC_ENGINE`
+    unset, so parts a file adds only `onWebKit` (`audio`'s and
+    `videosound`'s key-rule parts, three each) are never queued for
+    WebKit, and nothing says so. Declare such parts with `runsOn` and
+    the engine instead of a conditional spread, and make the runner
+    refuse (exit 2, naming the file) a `parts` list whose length
+    differs between engines, so the shape cannot come back. Tests:
+    Vitest for the refusal; `--engine all audio videosound` runs the
+    six WebKit key-rule units; `--webkit audio videosound` as before.
 9c. pytest's tests without browsers alongside the scenarios (lead from
     item 9: pytest ran 422 s after the scenario stage). `verify:full`
     starts `run_pytest.py`'s first half, at `-n 2`, when the scenario
@@ -6122,6 +6132,6 @@ The orchestrator's choices, within those decisions:
     the wheel attached to the GitHub release, the Pages demo
     republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 9b -> 9c ->
-9d -> 9e -> 10 -> 11, serial. Item 1 first because it shortens every later run; item 8 needs
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 9b -> 8b ->
+9c -> 9d -> 9e -> 10 -> 11, serial. Item 1 first because it shortens every later run; item 8 needs
 items 2, 3 and 6; item 9 needs every item before it.

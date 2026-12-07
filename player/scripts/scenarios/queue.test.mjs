@@ -222,8 +222,26 @@ describe("output", () => {
         checks: checks(7, 1, 0),
       },
     ];
-    expect(headerLine(plans, { files: 3, jobs: 4, free: "60% free" })).toBe(
-      "WebKit: 3 scenario files, 5 units (2 skipped on WebKit), up to 4 at a time while 20% of memory stays free (200 MB a unit; 60% free)",
+    expect(
+      headerLine(plans, {
+        files: 3,
+        cap: 6,
+        engineCaps: { chrome: 4 },
+        free: "60% free",
+      }),
+    ).toBe(
+      "WebKit: 3 scenario files, 5 units (2 skipped on WebKit), up to 6 at a time while 20% of memory stays free (200 MB a unit; 60% free)",
+    );
+    // A Chrome-only run names the Chrome cap.
+    expect(
+      headerLine([{ engine: "chrome", units: 2, skipped: 0 }], {
+        files: 1,
+        cap: 6,
+        engineCaps: { chrome: 4 },
+        free: "60% free",
+      }),
+    ).toBe(
+      "Chrome: 1 scenario files, 2 units, up to 4 at a time while 20% of memory stays free (800 MB a unit; 60% free)",
     );
     expect(totalsLines(plans, { files: 3, peak: 4, wall: 61.25 })).toEqual([
       "(5 units, 2 skipped on WebKit, up to 4 at a time, 61.3 s)",
@@ -248,11 +266,25 @@ describe("output", () => {
         checks: checks(5, 1, 0),
       },
     ];
-    expect(headerLine(plans, { files: 2, jobs: 4, free: "55% free" })).toBe(
-      "Chrome and WebKit: 2 scenario files, 6 units (Chrome 4; WebKit 2, 3 skipped), up to 4 at a time while 20% of memory stays free (800 MB a Chrome unit, 200 MB a WebKit unit; 55% free)",
+    expect(
+      headerLine(plans, {
+        files: 2,
+        cap: 6,
+        engineCaps: { chrome: 4 },
+        free: "55% free",
+      }),
+    ).toBe(
+      "Chrome and WebKit: 2 scenario files, 6 units (Chrome 4; WebKit 2, 3 skipped), up to 4 Chrome units and 6 in all at a time while 20% of memory stays free (800 MB a Chrome unit, 200 MB a WebKit unit; 55% free)",
     );
-    expect(totalsLines(plans, { files: 2, peak: 3, wall: 100 })).toEqual([
-      "(6 units, 3 skipped, up to 3 at a time, 100.0 s)",
+    expect(
+      totalsLines(plans, {
+        files: 2,
+        peak: 3,
+        peaks: { chrome: 2, webkit: 3 },
+        wall: 100,
+      }),
+    ).toEqual([
+      "(6 units, 3 skipped, up to 3 at a time (Chrome 2, WebKit 3), 100.0 s)",
       "Chrome: 2 scenarios, 4 units, 10 checks: 9 pass, 0 partial, 1 fail",
       "WebKit: 2 scenarios (1 skipped), 2 units (3 skipped), 6 checks: 5 pass, 1 partial, 0 fail",
       "Chrome and WebKit: 16 checks: 14 pass, 1 partial, 1 fail",

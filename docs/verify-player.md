@@ -34,10 +34,17 @@ From `player/`:
   PASS` or `FAIL` (exit 1); `--skip-scenarios`, `--skip-pytest` and
   `--skip-package-proof` leave stages out.
 - `npm run verify -- --jobs=<n>` (or `KINETIC_SCENARIO_JOBS=<n>`) sets how
-  many files or parts run side by side, each in its own process (default
-  half the cores, at most 4, which keeps the timing checks steady on a
-  shared machine; `--jobs=8` is faster on a quiet one, `--jobs=1` runs
-  one at a time). They start
+  many Chrome files or parts run side by side, each in its own process
+  (default 4, which keeps the timing checks steady on a shared machine;
+  `--jobs=8` is faster on a quiet one). `--webkit-jobs=<n>` (or
+  `KINETIC_SCENARIO_WEBKIT_JOBS=<n>`) caps all units together (default
+  6, never below `--jobs`), so a WebKit-only run runs up to 6 and a run
+  of both engines adds WebKit units past the 4 Chrome ones. When 4 Chrome
+  units run, a WebKit unit further back may start ahead of the next
+  Chrome one; nothing passes a unit that memory holds. `--jobs=1` runs
+  one unit at a time on either engine unless `--webkit-jobs` is given.
+  The first line names the caps, the last the most units that ran at
+  once (per engine too in a run of both). They start
   longest first, by the times the last run left in
   `.tmp/scenario-times.json`. A file's block prints once all its parts
   are done, its checks in the order a one-at-a-time run gives.
@@ -379,7 +386,7 @@ under the Esc screen, whose ground covers the card, it keeps its 8%
 (`--engine all` gives each its unit's engine); `harness.openScenario`
 then starts a WebKit driver
 instead of Chrome. Each driver process is a fresh profile, as each Chrome
-launch is. The default stays 4 at a time (full suite about 3 minutes);
+launch is. A WebKit-only run runs up to 6 at a time (`--webkit-jobs`);
 units start longest first by `.tmp/scenario-times-webkit.json`.
 
 - What runs: `apps/macos/driver/main.swift`, a WKWebView host set up by
