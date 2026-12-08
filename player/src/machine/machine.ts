@@ -41,9 +41,10 @@
 // docs/plan.md Phase 22) rewinds with the walk: a walked-to screen shows the
 // record as it stood when the walk began minus every decision at or after
 // the screen (enclosing decisions keep theirs, plus the routes enclosing the
-// screen), so reading on from before a decision plays its routes again. The
-// cumulative `played` / `completed` records (seen marks, return row) never
-// rewind.
+// screen), so reading on from before a decision plays its routes again; a
+// route entered afresh drops the records of the decisions it holds
+// (`forgetPassInside`, Phase 63 item 8b). The cumulative `played` /
+// `completed` records (seen marks, return row) never rewind.
 //
 // Transition kind (`MachineState.transition`): the same funnel that marks an
 // item also records HOW it became current — `advance` for the forward step
@@ -2851,6 +2852,32 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /**
+   * A route entered afresh (`enterRoute`) plays the decisions it holds as
+   * the first reading did (docs/plan.md Phase 63 item 8b): every decision
+   * whose `after` item lies in the route's span, at any depth, spans
+   * inside it included, counts as unplayed this pass again, as a walked-to
+   * screen counts the decisions after it (`passAt`). Decisions of spans
+   * the route goes on into keep theirs: a span's decisions are one
+   * decision whichever route led in.
+   */
+  function forgetPassInside(route: ResolvedRoute): void {
+    let changed = false;
+    for (const decisionIndex of passPlayed.keys()) {
+      const { afterIndex } = decisions[decisionIndex];
+      if (afterIndex < route.startIndex || afterIndex > route.endIndex)
+        continue;
+      passPlayed.delete(decisionIndex);
+      changed = true;
+    }
+    if (!changed) return;
+    passExport = null;
+    if (hasBetween) {
+      sound?.invalidate();
+      pictures?.invalidate();
+    }
+  }
+
+  /**
    * Makes `index` the current item: record how it was reached, mark it shown,
    * restart its timing, and tell the listeners. Every reading route to an
    * item — forward advance, skip step, `choose()`, a join, `goTo()`, a
@@ -4235,6 +4262,7 @@ export function createMachine(options: MachineOptions): Machine {
     routeIdx: number,
     arrives: ArrivalKind,
   ): void {
+    forgetPassInside(decision.routes[routeIdx]);
     markPlayed(decision.index, routeIdx);
     setLastPick(decision.index, routeIdx);
     stack.push({ decision: decision.index, route: routeIdx });
@@ -5042,12 +5070,37 @@ export function createMachine(options: MachineOptions): Machine {
     // The same pause as `fireDecision`: a skip burst stops at this re-offer
     // too (docs/plan.md Phase 16); only `playAllRoutes` answers it itself.
     if (settings.playAllRoutes) {
+      if (afreshAtEnding(decision, afterRouteEnd(decision.index, frame.route)))
+        restorePass(passAt(decision.afterIndex));
       if (nextAutoRoute(decision) >= 0)
         openChoice(decision.index, frame.route, true);
       else autoResolve(decision, flow);
       return;
     }
     openChoice(decision.index, frame.route, false);
+  }
+
+  /**
+   * Whether, under Play all routes, the end of a route or span of
+   * `decision` whose walk step is `step` starts the pass afresh at the
+   * decision (docs/plan.md Phase 63 item 8b): every route has played this
+   * pass, so play-all would join at `continueAt`, but the walk stops there
+   * (`step` null: an ending route's or span's end at a decision with a
+   * continuing route). Reading does not carry on past where the walk
+   * stops: the choice is offered again over that end, and with the pass
+   * starting afresh from the decision, as for a route going back with none
+   * left (`returnToChoice`), the countdown takes the shortest route again.
+   * Only the reader's own pick of a route played already, or a jump into
+   * one, reaches such an end with nothing unplayed (play-all plays the
+   * continuing route last).
+   */
+  function afreshAtEnding(
+    decision: ResolvedDecision,
+    step: Screen | null,
+  ): boolean {
+    return (
+      step === null && decision.continueAt >= 0 && nextAutoRoute(decision) < 0
+    );
   }
 
   /**
@@ -5171,6 +5224,8 @@ export function createMachine(options: MachineOptions): Machine {
     }
     const via = decision.routes.length + then.span;
     if (settings.playAllRoutes) {
+      if (afreshAtEnding(decision, afterSpanEnd(then)))
+        restorePass(passAt(decision.afterIndex));
       if (nextAutoRoute(decision) >= 0)
         openChoice(decision.index, via, true, frame);
       else autoResolve(decision, next);

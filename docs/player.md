@@ -144,7 +144,9 @@ A decision shows a prompt and its routes; a shared lead-in and aftermath
 play once. A route continues the story, comes back to the decision, or
 ends. After a route ends you can pick another, and "Return to main
 route" appears once the continuing route has been finished. Decisions
-can nest. A route already played is marked "seen". A route can also go
+can nest; picking a route again plays the choices inside it as the
+first time did (since 1.18.0). A route already played is marked "seen".
+A route can also go
 back to an earlier choice around it (a "Choose again" at a
 confirmation inside a door's route): at its end that earlier choice is
 offered again, and Play all routes never picks such a route.
@@ -236,6 +238,10 @@ highlighted, counts down long enough to read the whole screen ("Play all
 routes picks in n s"), then picks for you. After a route ends, the
 choice's status line names it ("Back in time: “<route>” is done.").
 Space picks at once, ending any skip; a number picks another route. A
+route you pick once every route of the choice has played in this run
+through it offers the choice again at its end when that end is an
+ending (an ending route or scene), the countdown starting over from the
+shortest route, instead of going on past the choice (since 1.18.0). A
 shared scene that an earlier route of the same run through the decision
 already read is not read again: a skip runs through it on its own, as
 Tab's does, under the pill "Read already: skipping" (Space stops it and

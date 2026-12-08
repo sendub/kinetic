@@ -1113,7 +1113,14 @@ docs/plan.md Phase 13):
   all routes`: the countdown, shortest first, the continuing route
   last), while the rows' seen marks and the return row, which are
   cumulative, stay. Walking forward again or `e` puts the pass back as it
-  was. `e` goes to the furthest screen read in story order - the highest
+  was. Entering a route by a pick (the reader's, play-all's or a
+  following decision's) counts every decision whose `after` item lies in
+  the route's span, at any depth, as unplayed this pass in the same way
+  (since 1.18.0; before, a route picked again passed the decisions in it
+  that had played every route, unshown), so a second reading of the
+  route plays them as the first did; a decision inside a shared span
+  the route goes on into keeps its record, one decision whichever route
+  led in. `e` goes to the furthest screen read in story order - the highest
   seen item, inside its enclosing route spans - and moves only when
   reading passes it; a no-op there. It does not look for unseen content.
   `u` does (docs/plan.md Phase 18, "Reach unseen content from
@@ -1172,7 +1179,16 @@ docs/plan.md Phase 13):
   has played once this pass, then continues via `continueAt` (a pure choice: past
   the region end, per the rule above). So a `"continue"` route's end
   re-offers the choice while a route is unplayed this pass, and joins at
-  `continueAt` once none is. A re-offer's status line leads
+  `continueAt` once none is. The end of an ending route, or of an
+  ending shared span not led into from inside the continuing route, at
+  a decision with a continuing route never joins: the wheel's walk
+  stops there.
+  Reached with every route played this pass (only by a digit or click
+  picking a route played already, as play-all plays the continuing
+  route last), the choice is offered again over that end and the pass
+  starts afresh from the decision, as at a route going back with none
+  left (`returnTo`), so the countdown takes its shortest route again
+  (since 1.18.0; before, it joined at `continueAt`). A re-offer's status line leads
   with "Back in time: “<route>” is done.". Space takes the pick at once; a
   digit or click picks another route. Inside a skip-all burst there is
   no countdown, only the highlight, and the burst carries on. A choice

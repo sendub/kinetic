@@ -32,7 +32,10 @@ import { DEFAULT_SETTINGS } from "./types";
 // Python process takes the whole batch; the CLI's wiring of the warning
 // is tools/test_validate_content.py's. On the same manifests a wheel step
 // back then forward at every screen of a reading walk, with Play all
-// routes on and off, comes back to the same screen and frames (item 13d).
+// routes on and off, comes back to the same screen and frames (item 13d);
+// and a reading walk with the reader's own picks keeps the pass record's
+// rules (docs/plan.md Phase 63 item 8b): a decision held by a route entered
+// again shows its choice, and an ending's end never reads on unasked.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..", "..", "..");
@@ -718,6 +721,126 @@ describe("a wheel step back then forward comes back", {
       }
       expect(bad.slice(0, 3)).toEqual([]);
       expect(trips.count).toBeGreaterThan(30 * MANIFESTS);
+    });
+  }
+});
+
+/**
+ * A reading walk from the opening with the reader's own picks (Play all
+ * routes on: now and then a route other than the countdown's, played
+ * already this pass or not; off: any route), held to the two pass-record
+ * rules of docs/plan.md Phase 63 item 8b. A press on a decision's `after`
+ * item, the decision held by the open route (or at the top level), shows
+ * its choice or enters a route of it: a route entered again plays the
+ * decisions it holds afresh, so none is passed as played already (a
+ * decision inside a shared span is one decision whichever route led in,
+ * and is left out). And a press on the last item of an ending route, or of
+ * an ending shared span its own decision's route led into, at a decision
+ * with a continuing route (where the wheel's walk stops) never moves on
+ * without a choice. Returns the failures; `checks` counts both kinds.
+ */
+function passRecords(
+  manifest: Manifest,
+  playAll: boolean,
+  rand: () => number,
+  checks: { fires: number; endings: number },
+): string[] {
+  const table = resolveDecisions(manifest.items, manifest.branches ?? []);
+  const m = createMachine({
+    items: manifest.items,
+    branches: manifest.branches,
+    settings: { ...DEFAULT_SETTINGS, playAllRoutes: playAll },
+    autoAdvance: false,
+  });
+  const failures: string[] = [];
+  const cap = 20 * manifest.items.length + 100;
+  for (let presses = 0; presses < cap && failures.length === 0; presses += 1) {
+    const before = m.getState();
+    if (before.choice !== undefined) {
+      const auto = before.choice.autoPick?.routeIdx;
+      const own = auto === undefined || rand() < 0.3;
+      m.choose(own ? Math.floor(rand() * before.choice.routes.length) : auto);
+      continue;
+    }
+    const stack = m.exportContext().stack;
+    const top = stack[stack.length - 1];
+    const here = before.cursor;
+    const fires = table.filter((decision) => {
+      if (decision.afterIndex !== here || decision.holderSpan >= 0)
+        return false;
+      if (top === undefined) return decision.parent < 0;
+      const route = table[top.decision].routes[top.route];
+      return (
+        decision.parent === top.decision &&
+        here >= route.startIndex &&
+        here <= route.endIndex
+      );
+    });
+    let ending = false;
+    if (top !== undefined && !before.skipping) {
+      const decision = table[top.decision];
+      const route = decision.routes[top.route];
+      if (decision.continuingRoute >= 0 && route.then === undefined)
+        ending =
+          route.endIndex === here &&
+          !route.continuing &&
+          route.result === "ending";
+      else if (decision.continuingRoute >= 0 && route.then !== undefined) {
+        const span = table[route.then.decision].shared[route.then.span];
+        ending =
+          route.then.decision === top.decision &&
+          span.endIndex === here &&
+          span.then === undefined &&
+          span.result === "ending";
+      }
+    }
+    m.advance();
+    const after = m.getState();
+    if (before.skipping) continue;
+    const moved = after.cursor !== before.cursor;
+    if (!moved && after.choice === undefined) break;
+    const where = `item ${here} [${stack.map((f) => `${f.decision}.${f.route}`).join(",")}]`;
+    for (const decision of fires) {
+      checks.fires += 1;
+      const entered = m
+        .exportContext()
+        .stack.some((frame) => frame.decision === decision.index);
+      if (after.choice?.decisionId !== decision.id && !entered)
+        failures.push(`${where}: ${decision.id} passed unshown`);
+    }
+    if (ending) {
+      checks.endings += 1;
+      if (moved && after.choice === undefined)
+        failures.push(`${where}: an ending's end read on to ${after.cursor}`);
+    }
+  }
+  m.destroy();
+  return failures;
+}
+
+describe("reading with the reader's own picks keeps the pass record", {
+  timeout: GENERATOR_TIMEOUT_MS,
+}, () => {
+  for (const playAll of [true, false]) {
+    it(`Play all routes ${playAll ? "on" : "off"}`, () => {
+      vi.useFakeTimers();
+      const rand = seeded(SEED);
+      const picks = seeded(SEED + 4);
+      const between = seeded(SEED + 2);
+      const returns = seeded(SEED + 3);
+      const checks = { fires: 0, endings: 0 };
+      const bad: string[] = [];
+      for (let i = 0; i < MANIFESTS; i += 1) {
+        const manifest = generate(rand, newCoverage(), between, returns);
+        const failures = passRecords(manifest, playAll, picks, checks);
+        if (failures.length > 0)
+          bad.push(
+            `manifest ${i} (seed ${SEED}): ${failures[0]}: ${JSON.stringify(manifest)}`,
+          );
+      }
+      expect(bad.slice(0, 3)).toEqual([]);
+      expect(checks.fires).toBeGreaterThan(4 * MANIFESTS);
+      expect(checks.endings).toBeGreaterThan(MANIFESTS);
     });
   }
 });

@@ -6411,6 +6411,20 @@ The orchestrator's choices, within those decisions:
     Reproduce each with a failing machine test first; fix it so
     reading, Play all and the wheel agree, keeping the round-trip
     guarantee. Tests: machine unit tests; the reach generator.
+8c. Pass records after `u` and span jumps; between spans whose close
+    passes their holder (leads from item 8b). A chapter jump
+    (`enterAt`) keeps only the pass records of decisions before the
+    landing, but `jumpToUnseen` and the branch map's span jump
+    (`enterSpan`, through `enterRoutesAround`) do not, so a `u` landing
+    may leave later decisions' records stale. And a broader check that
+    reading's press lands where the wheel's forward step goes found, with
+    Play all routes off, three generated manifests with between-only
+    spans at pure choices whose close passes the end of the route
+    holding them. Reproduce each with a failing machine test; fix it, or
+    document why the behaviour is right. Keep the broader check in the
+    reach generator, with any disagreement the docs allow (a span's end
+    going back to the choices it left) stated as an exception. Tests:
+    machine tests; the reach generator.
 9. Choices that jump back to an enclosing decision (the go-back
    request, the converter's part). A nested menu's choice that jumps to
    the label holding an enclosing decision (a menu, or a `call screen`
@@ -6445,5 +6459,5 @@ The orchestrator's choices, within those decisions:
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 8b -> 9
--> 10 -> 11 -> 12 -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
+Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 8b -> 8c
+-> 9 -> 10 -> 11 -> 12 -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.

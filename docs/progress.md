@@ -10232,7 +10232,40 @@ truthful: an unchecked box means nothing was accepted.
       route's or span's end resolve where the wheel's walk stops. The map
       tooltip's "returns to the choice" stays (naming the decision needs
       a new string in every language).)
-- [ ] Two older pass-record bugs (item 8b).
+- [x] Two older pass-record bugs (item 8b).
+      (2026-12-08: both real. A route picked again skipped its nested
+      choices: with Play all off, reading A, its nested pure choice's two
+      routes, then picking A again passed the nested choice (its pass
+      record survived; `fireDecision` closes an all-played pure choice),
+      and with Play all on a digit pick over the countdown did the same.
+      `forgetPassInside` in `enterRoute` (pick, auto-pick, following
+      entry) clears the pass record of every decision whose `after` lies
+      inside the entered route, at any depth; decisions inside a shared
+      span the route goes on into keep theirs (one decision whichever
+      route led in). An ending's end ran on: under Play all, after a
+      complete pass and a chapter jump into a route, picking an ending
+      route (or one leading into an ending span) went straight on to
+      `continueAt` where the walk stops; `afreshAtEnding` in
+      `handleRouteEnd` and `endSpan` restarts the pass at the decision
+      there and re-offers the choice with the countdown from the
+      shortest route (orchestrator's answer: a restart, as item 8's
+      `returnTo` answer, so Play all never waits); a `"return"` route's
+      end still joins. docs/content-format.md, player.md, two CHANGELOG
+      fix bullets. Tests: passrecord.test.ts 6 (both cases, Play all on
+      and off, a wheel round trip), failing before; the reach generator
+      gains "reading with the reader's own picks keeps the pass record"
+      over 1000 manifests both ways, which fails without either fix.
+      Subagent: npm test 2366, check clean, smoke 6/6, story-logic files
+      170/170, resume 272/272. Orchestrator: npm test 2366/2366, check
+      clean, smoke 6/6, `branches playall shared follows continueroute`
+      Chrome 170/170, `--engine all resume` 272/272. Leads, item 8c:
+      `u` and the map's span jump do not drop pass records as a chapter
+      jump does (not reproduced); a broader reading-against-walk check
+      found three generated manifests, Play all off, with between-only
+      spans at pure choices whose close passes the end of the route
+      holding them.)
+- [ ] Pass records after `u` and span jumps; between spans whose close
+      passes their holder (item 8c).
 - [ ] Choices that jump back to an enclosing decision (item 9).
 - [ ] Trimmed route pictures (item 10).
 - [ ] Ren'Py auto-voice files (item 11). On by default, every language.

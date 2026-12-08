@@ -126,6 +126,18 @@ something more of an author.
   that shape (docs/content-format.md, "Branches", rule 36). A player
   older than 1.18.0 ignores the field and offers the route's own choice
   again.
+- Reading a route again plays the choices inside it as the first
+  reading did. Before, a route picked a second time (from its choice
+  offered again, or after a route going back) passed every choice inside
+  it that had played all its routes: the choice never showed, and the
+  story skipped past its routes. A choice inside a shared scene still
+  counts once whichever route led in.
+- With Play all routes on, picking a route already read, at a choice
+  whose every route has played in this run through it, and reading it
+  to an ending (an ending route's or an ending scene's last line) now
+  offers the choice again over that line, the countdown starting again
+  from its shortest route. Before, the story went on into the scene
+  after the choice, where the wheel stops at that ending.
 
 ## 1.17.0 (2026-12-08)
 
