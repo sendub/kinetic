@@ -135,7 +135,6 @@ import {
   openingRecord,
   ownerLit,
   placeOf,
-  pointAlong,
   promptShown,
   promptText,
   remember,
@@ -489,7 +488,7 @@ export function linesMarkup(
     "map-end": [],
   };
   for (const link of model.links) {
-    if (lit !== null && !ownerLit(lit, link.of)) continue;
+    if (lit !== null && !ownerLit(lit, link.of, link.kind)) continue;
     const y0 = Math.min(link.y0, link.y1);
     const y1 = Math.max(link.y0, link.y1);
     if (within(rect, link.x0, y0, link.x1, y1))
@@ -798,25 +797,25 @@ export function labelsMarkup(
   const g = MAP_GEOMETRY;
   const out: string[] = [];
   // A count sits where its stretch's middle (or, with cards, its first
-  // card's left edge) is, on whichever piece of a cut stretch holds that:
-  // band cuts never cross a count (mapmodel.ts `layOutStrip`).
-  for (const [key, run] of model.runs.entries()) {
-    if (lit !== null && !lit.runs.has(key)) continue;
-    const screens = run.end - run.start + 1;
-    const cards = run.bookmarks.length;
-    if (cards === 0) {
-      const at = pointAlong(run, run.length / 2);
-      const half = run.length / 2;
-      if (!within(rect, at.x - half, at.y - 16, at.x + half, at.y)) continue;
+  // card's left edge) is, or the middle of the stretches a join with no
+  // dot runs straight through, together (mapmodel.ts `MapCount`), in the
+  // band holding that: band cuts never cross a count (`layOutStrip`).
+  for (const run of model.runs) {
+    const c = run.count;
+    if (c === null) continue;
+    if (lit !== null && !c.runs.some((k) => lit.runs.has(k))) continue;
+    if (c.bookmarks === 0) {
+      const text = countText(c.screens, 0);
+      const half = text.length * 4 + 4;
+      if (!within(rect, c.x - half, c.y - 16, c.x + half, c.y)) continue;
       out.push(
-        `<text class="map-count" x="${at.x}" y="${at.y - 6}">${countText(screens, 0)}</text>`,
+        `<text class="map-count" x="${c.x}" y="${c.y - 6}">${text}</text>`,
       );
     } else {
-      const at = pointAlong(run, CARD.inset);
-      const y = at.y + CARD_COUNT_DY;
-      if (!within(rect, at.x, y - 12, at.x + CARD.w, y)) continue;
+      const y = c.y + CARD_COUNT_DY;
+      if (!within(rect, c.x, y - 12, c.x + CARD.w, y)) continue;
       out.push(
-        `<text class="map-count map-count-cards" x="${at.x}" y="${y}">${countText(screens, cards)}</text>`,
+        `<text class="map-count map-count-cards" x="${c.x}" y="${y}">${countText(c.screens, c.bookmarks)}</text>`,
       );
     }
   }

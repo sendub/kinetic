@@ -91,6 +91,14 @@
 // way back, not the south road's) and dims the rest, a hover on a choice
 // node lights all its routes, keyboard focus on a pill does the same, and
 // moving off or blurring clears it. Screenshots lanes-*.png.
+//
+// joinDots (Phase 63 item 12g, the demo at its last screen): a join's dot
+// only where lines meet (none after "Go on" or 1a, whose sibling routes go
+// back), the stretches either side of one with no dot counted as one
+// ("Go on" reads 2); a hover on route 1's pill lights on through the
+// joins and "Aftermath" to the story's end mark (where the marker sits),
+// across a band cut, at 1280x720 and wrapped at 800x600. Screenshots
+// joins-*.png.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -133,7 +141,7 @@ import {
 import { buildLanesFolder, LANES_LABELS, LANES_TEXT } from "./returnlanes.mjs";
 
 export const title =
-  "branch map: open, here-marker (endings too), Full size scrolling (wheel, scroll bar, drag, keys) and nothing else moving, Fit still, the Full size | Fit button and F, C and N, fit fills and refits on resize, no text selection, jumps, Esc, M over Esc, spoilers, header, instant key hints, remembered view (C rule, reload, resize, layout change), marker on the start after reset, line widths in both views, one look either side of 0.6x, ways back over the top and the hover's lit path";
+  "branch map: open, here-marker (endings too), Full size scrolling (wheel, scroll bar, drag, keys) and nothing else moving, Fit still, the Full size | Fit button and F, C and N, fit fills and refits on resize, no text selection, jumps, Esc, M over Esc, spoilers, header, instant key hints, remembered view (C rule, reload, resize, layout change), marker on the start after reset, line widths in both views, one look either side of 0.6x, ways back over the top and the hover's lit path, join dots only where lines meet and the hover lit to the next turn";
 
 const shots = join(repoRoot, ".tmp", "branchmap-shots");
 mkdirSync(shots, { recursive: true });
@@ -336,6 +344,7 @@ export const parts = [
   heldSpan,
   returnLanes,
   slowList,
+  joinDots,
 ];
 
 async function mainView({ check, open }) {
@@ -3359,5 +3368,171 @@ async function slowList({ check, open }) {
       late.cards === 2 &&
       late.paths > 0,
     { before, reached, held, waiting, late },
+  );
+}
+
+// Phase 63 item 12g: the map's joins, counts and lit path in world units:
+// the route pills (by label), the join dots' centres, the counts (each
+// with its line's height and text), and, in the hover's overlay, the end
+// marks' centres, the chapter labels, the "continues" ticks' slashes and
+// whether the map is lit; the marker's place.
+const READ_JOINS = () => {
+  const panel = document.getElementById("branchmap");
+  const at = (el) =>
+    (el?.getAttribute("transform") ?? "")
+      .match(/translate\(([-\d.e]+) ([-\d.e]+)\)/)
+      ?.slice(1)
+      .map(Number) ?? [Number.NaN, Number.NaN];
+  // The "continues" ticks' slashes in a layer (one path per look, a
+  // segment per slash).
+  const slashes = (layer) =>
+    Array.from(panel?.querySelectorAll(`${layer} path.map-tick`) ?? []).reduce(
+      (n, path) =>
+        n + ((path.getAttribute("d") ?? "").match(/M/g) ?? []).length,
+      0,
+    );
+  const centres = (sel, re, dx, dy) => {
+    const out = [];
+    for (const path of panel?.querySelectorAll(sel) ?? [])
+      for (const m of (path.getAttribute("d") ?? "").matchAll(re))
+        out.push({ x: Number(m[1]) + dx, y: Number(m[2]) + dy });
+    return out;
+  };
+  const [hx, hy] = at(panel?.querySelector(".map-here"));
+  return {
+    pills: Array.from(
+      panel?.querySelectorAll(".map-detail [data-r]") ?? [],
+    ).map((el) => {
+      const [x, y] = at(el);
+      const r = el.getBoundingClientRect();
+      return {
+        label: el.getAttribute("aria-label") ?? "",
+        x,
+        y,
+        box: { x: r.x, y: r.y, w: r.width, h: r.height },
+      };
+    }),
+    dots: centres(".map-detail .map-dot", /M([-\d.e]+) ([-\d.e]+)a5 5/g, 5, 0),
+    counts: Array.from(panel?.querySelectorAll(".map-count") ?? [])
+      .filter((el) => el.closest(".map-lit") === null)
+      .map((el) => ({
+        x: Number(el.getAttribute("x")),
+        y: Number(el.getAttribute("y")) + 6,
+        text: el.textContent,
+      })),
+    lighting:
+      panel?.querySelector(".map-svg")?.classList.contains("map-lighting") ??
+      false,
+    litEnds: centres(".map-lit .map-end", /M([-\d.e]+) ([-\d.e]+)h14/g, 7, 7),
+    litChapters: panel?.querySelectorAll(".map-lit [data-chapter]").length ?? 0,
+    litTicks: slashes(".map-lit"),
+    ticks: slashes(".map-detail"),
+    here: { x: hx, y: hy },
+  };
+};
+
+async function joinDots({ check, open }) {
+  const { page, cdp } = await open("joins", {
+    closeHelp: true,
+    hash: "#start=after-end",
+  });
+  await page.setViewport({ width: 1280, height: 720 });
+  await openMap(page, cdp);
+  await showMapView(page, cdp, "full");
+  // Spoilers on, to find the pills by their labels.
+  await pressKey(cdp, "s", "KeyS", 83, "s");
+  await sleep(150);
+  const drawn = await page.evaluate(READ_JOINS);
+  const pill = (r, start) => r.pills.find((p) => p.label.startsWith(start));
+  const goOn = pill(drawn, "1. Go on:");
+  const oneA = pill(drawn, "1. 1a:");
+  const onRow = (list, y) => list.filter((p) => Math.abs(p.y - y) < 0.5);
+  // On Go on's row: only the doors' join (both doors' lines meet there),
+  // right of the next count; Go on's own count reads 2.
+  const goOnDots = goOn ? onRow(drawn.dots, goOn.y) : [];
+  const goOnCount = goOn
+    ? onRow(drawn.counts, goOn.y)
+        .filter((c) => c.x > goOn.x)
+        .sort((a, b) => a.x - b.x)[0]
+    : undefined;
+  const oneADots = oneA ? onRow(drawn.dots, oneA.y) : [];
+  const oneACount = oneA
+    ? onRow(drawn.counts, oneA.y)
+        .filter((c) => c.x > oneA.x)
+        .sort((a, b) => a.x - b.x)[0]
+    : undefined;
+  await page.screenshot({ path: join(shots, "joins-full-1280x720.png") });
+  check(
+    "a join's dot only where lines meet: none after Go on (its count reads 2, its line and the red door's end together) or on route 1's row (1a and route 1 each the only line into their joins; 1a's count reads 3); one where the doors' lines meet",
+    goOn !== undefined &&
+      oneA !== undefined &&
+      goOnDots.length === 1 &&
+      goOnCount?.text === "2" &&
+      goOnDots[0].x > goOnCount.x &&
+      oneADots.length === 0 &&
+      oneACount?.text === "3",
+    { goOn, goOnDots, goOnCount, oneADots, oneACount },
+  );
+
+  // Hover route 1: lit on through both joins and Aftermath to the story's
+  // end mark, where the marker sits.
+  const litOn = async () => {
+    const r1 = pill(await page.evaluate(READ_JOINS), "1. Route 1:");
+    if (r1 === undefined) return null;
+    await mouse(
+      cdp,
+      "mouseMoved",
+      r1.box.x + r1.box.w / 2,
+      r1.box.y + r1.box.h / 2,
+      0,
+    );
+    await sleep(150);
+    return page.evaluate(READ_JOINS);
+  };
+  const atHere = (r) =>
+    r.litEnds.length === 1 &&
+    Math.abs(r.litEnds[0].x - r.here.x) < 1 &&
+    Math.abs(r.litEnds[0].y - r.here.y) < 1;
+  const wide = await litOn();
+  await page.screenshot({ path: join(shots, "joins-hover-1280x720.png") });
+  check(
+    "at 1280x720 a hover on route 1's pill lights on through the joins and Aftermath (its heading lit) to the story's end mark, the marker's place, across the band cut before it",
+    wide?.lighting &&
+      wide.litChapters === 1 &&
+      atHere(wide) &&
+      wide.ticks > 0 &&
+      wide.litTicks >= 2,
+    wide && {
+      lighting: wide.lighting,
+      litChapters: wide.litChapters,
+      litEnds: wide.litEnds,
+      here: wide.here,
+      ticks: wide.ticks,
+      litTicks: wide.litTicks,
+    },
+  );
+
+  // Wrapped at 800x600: more band cuts, the lit path follows them.
+  const vb = (await page.evaluate(READ_MAP)).view;
+  await mouse(cdp, "mouseMoved", vb.x + 4, vb.y + vb.h - 4, 0);
+  await page.setViewport({ width: 800, height: 600 });
+  await sleep(400);
+  const narrowDrawn = await page.evaluate(READ_JOINS);
+  const narrow = await litOn();
+  await page.screenshot({ path: join(shots, "joins-hover-800x600.png") });
+  check(
+    "wrapped at 800x600 the same hover follows route 1's line across each band cut onto the next band, through Aftermath to the story's end mark",
+    narrow?.lighting &&
+      narrow.litChapters === 1 &&
+      atHere(narrow) &&
+      narrowDrawn.ticks > wide?.ticks &&
+      narrow.litTicks >= 2,
+    narrow && {
+      litChapters: narrow.litChapters,
+      litEnds: narrow.litEnds,
+      here: narrow.here,
+      ticks: narrowDrawn.ticks,
+      litTicks: narrow.litTicks,
+    },
   );
 }

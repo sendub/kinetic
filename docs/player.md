@@ -356,18 +356,27 @@ The map shows:
 - decisions you have not reached yet, faded.
 
 How to read the marks: the dot at the far left is where the story
-starts; a dot on a line is where a decision's routes meet again, or its
-choice is done, and the story goes on; a square ends a line (an ending,
-or the story's end); a blue line is a way back to a choice, and a small
-gap in it is a story line crossing it, never a meeting; a blue line
-curving up off a story line is that route going back as well as on.
+starts; a dot on a line is where lines meet: two or more of a
+decision's routes (or shared scenes) going on join there and the story
+goes on. Where only one line goes on after a decision (its other routes
+go back or end), it runs straight on with no dot, and the stretches
+either side of that point count their screens together. A square ends
+a line (an ending, or the story's end); a blue line is a way back to a
+choice, and a small gap in it is a story line crossing it, never a
+meeting; a blue line curving up off a story line is that route going
+back as well as on.
 
 Hover a node, pill or box for its full text. Since 1.18.0 the hover
 also lights its whole path and dims the rest of the map: a route its
 line, the choices inside it with all their routes, the shared scene it
-goes on to and every way back from any of them; a decision all its
-routes; a shared scene its own line and way on. Moving the keyboard
-focus onto a node lights it too. Click a decision you have
+goes on to and every way back from any of them, then on past the end of
+its choice, along every line the story can take from there (both ways
+out of a fork, through the dots where lines meet, onto the next band
+where the map wraps), until your path can next change: the next
+choice's node (not its routes), an end mark or a way back's arrowhead.
+A decision lights all its routes that way, and a shared scene its own
+line and on. Chapter headings on a lit line light with it; bookmarks
+stay as they are. Moving the keyboard focus onto a node lights it too. Click a decision you have
 reached to go to its choice screen, one of its routes to play that
 route from its start (a pick, as on the choice screen), or one of its
 shared scene boxes to play that scene from its start, as one of the

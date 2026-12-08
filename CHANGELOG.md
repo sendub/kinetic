@@ -192,7 +192,12 @@ Changed in the player:
   back to the choice; the routes' blue lines meet above the story lines
   in one climb, so a fork never reads as a crossing. Hovering a route pill, a choice node or a scene's box (or
   moving the keyboard focus onto one) now lights its whole path, nested
-  choices, shared scenes and ways back included, and dims the rest.
+  choices, shared scenes and ways back included, and on past the end of
+  its choice until the reader's path can next change: the next choice's
+  node, an end mark or a way back's arrowhead, across band cuts; the
+  rest dims. A join dot is drawn only where lines meet: where a single
+  line arrives (its sibling routes go back or end), it runs straight on
+  with no dot, and the screen counts either side read as one.
   Nothing to change in a folder (docs/player.md, "The branch map",
   which now says what each mark means).
 - The branch map opened while the bookmark list was slow to read (the

@@ -13,8 +13,11 @@
 // `continue` route) meet at a join on the decision's row, and the line
 // carries on from there: at `continueAt` for a decision with a continuing
 // route, past the whole menu region for a pure choice (the machine's own
-// flow, docs/content-format.md "Branches"). An ending route stops in an end
-// mark. Every way back to a choice (a `return` route, one whose `returnTo`
+// flow, docs/content-format.md "Branches"). The join is drawn as a dot
+// only where lines meet (Phase 63 item 12g): where a single line arrives
+// it runs on through it, and when that line runs straight along the
+// decision's own row, the stretches either side share one count line
+// (`MapCount`). An ending route stops in an end mark. Every way back to a choice (a `return` route, one whose `returnTo`
 // names an enclosing choice, a `return` span, a between-only span) is a
 // line of its own over the top (docs/plan.md Phase 63 item 12e): up from
 // where it ends, left along a lane above the choice's routes, down onto the
@@ -257,6 +260,28 @@ export interface MapRun {
    * `MapModel.ticks`). Points along it map onto them (`pointAlong`).
    */
   readonly pieces: readonly MapPiece[];
+  /**
+   * The count line it carries (`MapCount`), or null where another stretch
+   * carries its count: one a join with no dot runs straight on from
+   * (Phase 63 item 12g).
+   */
+  readonly count: MapCount | null;
+}
+
+/**
+ * A count line (Phase 63 item 12g): the screens and bookmarks of the
+ * stretches it counts (`runs`, by position in `MapModel.runs`, story
+ * order: one, or the stretches either side of joins with no dot, where a
+ * single line runs straight on), at a world point on their line: a
+ * compact count's centre (the text sits above it), or with cards the
+ * first card's left edge (the text sits under the cards).
+ */
+export interface MapCount {
+  readonly x: number;
+  readonly y: number;
+  readonly screens: number;
+  readonly bookmarks: number;
+  readonly runs: readonly number[];
 }
 
 /** One band's piece of a stretch, world units. */
@@ -285,6 +310,13 @@ export interface MapDecision {
   readonly routes: readonly number[];
   /** Positions in `MapModel.spans` of its shared spans, in order. */
   readonly spans: readonly number[];
+  /**
+   * The item the story carries on at after it, from its join (its
+   * `continueAt`, or past its menu region for a pure choice); its line
+   * ends at the join when this is not past `afterIndex` or lies outside
+   * the line holding the decision.
+   */
+  readonly next: number;
 }
 
 /**
@@ -476,7 +508,12 @@ export interface MapModel {
   readonly returns: readonly MapReturn[];
   /** The "continues" ticks, an out and an in for every line a cut crosses. */
   readonly ticks: readonly MapTick[];
-  /** Join dots and end marks, world points. */
+  /**
+   * Join dots and end marks, world points. A join is drawn as a dot only
+   * where lines meet: two or more arrive, or none (the dot then starts the
+   * line carrying on); where a single line arrives it runs on with no dot
+   * (Phase 63 item 12g), and the join is left out here.
+   */
   readonly joins: readonly { x: number; y: number }[];
   readonly ends: readonly { x: number; y: number }[];
   /** Per join dot: its decision (machine index). */
@@ -810,6 +847,12 @@ function straightLink(
 interface Block {
   /** Where the block's line ends (its right edge). */
   x: number;
+  /**
+   * The count group still open where its line ends (a stretch ending
+   * there, or one a join with no dot runs straight on from), which a
+   * stretch starting there joins; -1 for none (`stripOf`).
+   */
+  carry: number;
   /** Rows it takes, its own included. */
   rows: number;
   /**
@@ -846,6 +889,17 @@ export interface StripRun extends OnLine {
   readonly x0: number;
   readonly x1: number;
   readonly bookmarks: readonly number[];
+  /** Its count line (`MapRun.count`), x along the strip. */
+  readonly count: StripCount | null;
+}
+
+/** A count line on the strip (`MapCount`), `x` along the strip. */
+export interface StripCount {
+  readonly x: number;
+  readonly screens: number;
+  readonly bookmarks: number;
+  /** The stretches it counts, by position in `MapStrip.runs`. */
+  readonly runs: readonly number[];
 }
 
 /** A decision node on the strip. */
@@ -858,6 +912,8 @@ export interface StripNode extends OnLine {
   readonly x: number;
   readonly routes: readonly number[];
   readonly spans: readonly number[];
+  /** Where the story carries on after it (`MapDecision.next`). */
+  readonly next: number;
 }
 
 /** A route pill on the strip, its line ending at `endX` at its height. */
@@ -899,12 +955,15 @@ export interface StripLink {
 }
 
 /**
- * A join dot (`of`: its decision, as a number) or end mark (`of`: what it
- * ends; absent for the story's own) on the strip.
+ * A join (`of`: its decision, as a number) or end mark (`of`: what it
+ * ends; absent for the story's own) on the strip. A join is drawn as a
+ * dot only where lines meet (`dot`: two or more arrive, or none); where a
+ * single line arrives it runs on through it (Phase 63 item 12g).
  */
 export interface StripPoint extends OnLine {
   readonly x: number;
   readonly of?: LinkOwner | number;
+  readonly dot?: boolean;
 }
 
 /**
@@ -1148,7 +1207,11 @@ function stripOf(
   // laid out, every line gets its height (`lineOffsets`) and each element
   // its line's.
   type Laid<T> = Mutable<T> & { line: number };
-  const runs: Laid<StripRun>[] = [];
+  // Each stretch with its count group (Phase 63 item 12g): stretches a
+  // join with no dot runs straight through share one count line.
+  const runs: (Laid<StripRun> & { group: number })[] = [];
+  /** Each count group's stretches, by position in `runs`, left to right. */
+  const groups: number[][] = [];
   const mapDecisions: Laid<StripNode>[] = [];
   const routes: Laid<StripRoute>[] = [];
   const spans: (Laid<StripSpan> & { leads: number[] })[] = [];
@@ -1258,17 +1321,21 @@ function stripOf(
     return lo;
   };
   // A stretch of a line from item `start` to `end` at x: split at each
-  // chapter start in it, the chapter's heading between the two parts.
-  // Returns where it ends.
+  // chapter start in it, the chapter's heading between the two parts. Its
+  // first part joins count group `carry` (one open where it starts: -1 for
+  // none); a heading starts a new one. Returns where it ends (its last
+  // part is the last of `runs`).
   const addRun = (
     start: number,
     end: number,
     x: number,
     y: number,
     ln: number,
+    carry = -1,
   ): number => {
     let x0 = x;
     let first = start;
+    let group = carry;
     for (
       let k = firstChapterAt(start);
       k < chapterStarts.length && chapterStarts[k].start <= end;
@@ -1276,9 +1343,10 @@ function stripOf(
     ) {
       const chapter = chapterStarts[k];
       if (chapter.start > first) {
-        x0 = addPlainRun(first, chapter.start - 1, x0, y, ln);
+        x0 = addPlainRun(first, chapter.start - 1, x0, y, ln, group);
         first = chapter.start;
       }
+      group = -1;
       chapters.push({
         index: chapter.index,
         id: chapter.id,
@@ -1291,7 +1359,7 @@ function stripOf(
       });
       x0 += CHAPTER.w;
     }
-    return addPlainRun(first, end, x0, y, ln);
+    return addPlainRun(first, end, x0, y, ln, group);
   };
   function addPlainRun(
     start: number,
@@ -1299,6 +1367,7 @@ function stripOf(
     x: number,
     y: number,
     ln: number,
+    carry: number,
   ): number {
     const bookmarks = marked.slice(
       firstAtOrAfter(start),
@@ -1308,7 +1377,20 @@ function stripOf(
       bookmarks.length === 0
         ? g.runW
         : bookmarks.length * CARD.pitch - CARD.gap + 2 * CARD.inset;
-    runs.push({ start, end, x0: x, x1: x + w, y, bookmarks, line: ln });
+    const group = carry >= 0 ? carry : groups.length;
+    if (group === groups.length) groups.push([]);
+    groups[group].push(runs.length);
+    runs.push({
+      start,
+      end,
+      x0: x,
+      x1: x + w,
+      y,
+      bookmarks,
+      count: null,
+      line: ln,
+      group,
+    });
     return x + w;
   }
 
@@ -1326,12 +1408,16 @@ function stripOf(
     let rows = 1;
     let belowLeft = Number.POSITIVE_INFINITY;
     let idx = start;
+    // The count group open where the line is (a join with no dot passes
+    // its arriving line's on); a node ends it.
+    let carry = -1;
     for (const decision of children.get(parent) ?? []) {
       if (decision.afterIndex < idx || decision.afterIndex > end) continue;
       if (placed.has(decision.index)) continue;
-      x = addRun(idx, decision.afterIndex, x, y, ln);
+      x = addRun(idx, decision.afterIndex, x, y, ln, carry);
       const block = layoutDecision(decision, x, y, ln);
       x = block.x;
+      carry = block.carry;
       rows = Math.max(rows, block.rows);
       belowLeft = Math.min(belowLeft, block.belowLeft);
       const next = continuationOf(decision);
@@ -1341,8 +1427,11 @@ function stripOf(
       }
       idx = next;
     }
-    if (idx <= end) x = addRun(idx, end, x, y, ln);
-    return { x, rows, belowLeft };
+    if (idx <= end) {
+      x = addRun(idx, end, x, y, ln, carry);
+      carry = runs[runs.length - 1].group;
+    }
+    return { x, rows, belowLeft, carry };
   }
 
   function layoutDecision(
@@ -1368,6 +1457,8 @@ function stripOf(
     };
     let bottom = 0;
     let furthest = bx + g.routeW;
+    // The count group open at the first route's end (`Block.carry`).
+    let carryFirst = -1;
     const pending: { key: number; endX: number; y: number }[] = [];
     decision.routes.forEach((route, routeIdx) => {
       const outcome: RouteOutcome =
@@ -1390,6 +1481,7 @@ function stripOf(
         y + bottom * g.rowH,
         own,
       );
+      if (routeIdx === 0) carryFirst = inner.carry;
       let row = bottom;
       if (outcome === "ends" && routeIdx > 0) {
         const reach = inner.x + END_REACH + g.gap;
@@ -1621,12 +1713,19 @@ function stripOf(
         of: { kind: "route", key } as const,
       })),
     ];
+    // The lines arriving at the join: its dot is drawn only where they
+    // meet (two or more), or where none does and it starts the line
+    // carrying on; a single one runs on through it (Phase 63 item 12g).
+    let arrivals = 0;
+    let arriving: (typeof ending)[number] | null = null;
     for (const { outcome, endX, y: lineY, line: lineOf, of } of ending) {
       if (outcome === "ends") {
         ends.push({ x: endX + END_MARK_DX, y: lineY, line: lineOf, of });
         continue;
       }
       joined = true;
+      arrivals += 1;
+      arriving = { outcome, endX, y: lineY, line: lineOf, of };
       raw.push({
         kind: "join",
         ax: endX,
@@ -1641,7 +1740,22 @@ function stripOf(
     }
     const next = continuationOf(decision);
     if (joined || next > decision.afterIndex)
-      joins.push({ x: joinX, y, line: ln, of: decision.index });
+      joins.push({
+        x: joinX,
+        y,
+        line: ln,
+        of: decision.index,
+        dot: arrivals !== 1,
+      });
+    // A single line arriving straight along the decision's own line (its
+    // first route, not forking) carries its count group on through the
+    // join: the stretches either side share one count line.
+    const straight =
+      arrivals === 1 &&
+      arriving !== null &&
+      arriving.of.kind === "route" &&
+      arriving.line === ln &&
+      !forks.includes(arriving.of.key);
     mapDecisions.push({
       index: decision.index,
       prompt: decision.prompt,
@@ -1651,11 +1765,13 @@ function stripOf(
       y,
       routes: routeKeys,
       spans: spanKeys.filter((key) => key >= 0),
+      next,
       line: ln,
     });
     const rows = Math.max(1, bottom);
     return {
       x: joinX,
+      carry: straight ? carryFirst : -1,
       rows,
       belowLeft: rows > 1 ? x + g.decW : Number.POSITIVE_INFINITY,
     };
@@ -1726,10 +1842,30 @@ function stripOf(
       list.push(x0, x1, ln);
     };
     const R = RETURN.r;
+    // A count group's count line, centred on its stretches together (as
+    // far as they go so far), besides each stretch's own middle, where it
+    // goes should a climb end up crossing the centre (`stripOf`, below).
+    const seen = new Set<number>();
     for (let i = from[0]; i < runs.length; i += 1) {
       const r = runs[i];
       const row = rowOf(r.y);
       flat(row, r.x0, r.x1, r.line);
+      const group = groups[r.group];
+      if (group.length > 1 && !seen.has(r.group)) {
+        seen.add(r.group);
+        let screens = 0;
+        let cards = 0;
+        for (const k of group) {
+          screens += runs[k].end - runs[k].start + 1;
+          cards += runs[k].bookmarks.length;
+        }
+        if (cards === 0) {
+          const mid =
+            (runs[group[0]].x0 + runs[group[group.length - 1]].x1) / 2;
+          const half = countHalf(screens) + 2;
+          add(row, mid - half, mid + half);
+        }
+      }
       if (r.bookmarks.length === 0) {
         const mid = (r.x0 + r.x1) / 2;
         const half = countHalf(r.end - r.start + 1) + 2;
@@ -1776,7 +1912,8 @@ function stripOf(
       addRows(rowB + 1, rowA, l.bx - TURN_R - 2, l.bx + 2);
     }
     for (let i = from[4]; i < joins.length; i += 1)
-      add(rowOf(joins[i].y), joins[i].x - 7, joins[i].x + 7);
+      if (joins[i].dot !== false)
+        add(rowOf(joins[i].y), joins[i].x - 7, joins[i].x + 7);
     for (let i = from[5]; i < ends.length; i += 1)
       add(rowOf(ends[i].y), ends[i].x - 9, ends[i].x + 9);
     for (let i = from[6]; i < spans.length; i += 1) {
@@ -2216,11 +2353,14 @@ function stripOf(
   const last = items.length - 1;
   let x = 0;
   let idx = 0;
+  let carry = -1;
   for (const decision of children.get(-1) ?? []) {
     if (decision.afterIndex < idx || decision.afterIndex > last) continue;
     if (placed.has(decision.index)) continue;
-    x = addRun(idx, decision.afterIndex, x, 0, 0);
-    x = layoutDecision(decision, x, 0, 0).x;
+    x = addRun(idx, decision.afterIndex, x, 0, 0, carry);
+    const block = layoutDecision(decision, x, 0, 0);
+    x = block.x;
+    carry = block.carry;
     const next = continuationOf(decision);
     if (next <= decision.afterIndex || next > last) {
       idx = last + 1;
@@ -2230,7 +2370,7 @@ function stripOf(
   }
   let storyEnd = -1;
   if (idx <= last) {
-    x = addRun(idx, last, x, 0, 0);
+    x = addRun(idx, last, x, 0, 0, carry);
     storyEnd = ends.length;
     ends.push({ x: x + END_MARK_DX, y: 0, line: 0 });
   }
@@ -2337,7 +2477,91 @@ function stripOf(
         (inner.hops as number[]).push(w.sy);
   }
   for (const r of stripReturns) (r.hops as number[]).sort((a, b) => b - a);
+  // The count lines (Phase 63 item 12g): one per count group, on its
+  // first stretch (with cards, on the first one holding cards, its text
+  // under that one's first card). A compact group of several stretches
+  // has it centred on them together, the join between included, or as
+  // near that as clears the ways back's climbs crossing them (one laid
+  // out while the group was shorter: the climb of a way back from a
+  // sibling route, up between the stretch and the join), else in the
+  // middle of the longest of them.
+  const climbs = stripReturns.filter((r) => !r.box);
+  // The point nearest `at` in [lo, hi] where a count `half` wide clears
+  // every climb up across (or off) line y; NaN for none.
+  const clearOf = (
+    at: number,
+    half: number,
+    y: number,
+    lo: number,
+    hi: number,
+  ) => {
+    const out: number[] = [];
+    for (const r of climbs)
+      if (r.ly < y && r.sy >= y)
+        out.push(
+          r.cx - half - RETURN.clear - (r.sy === y ? turnOf(r) : 0),
+          r.cx + half + RETURN.clear,
+        );
+    const free = (p: number) => {
+      if (p < lo || p > hi) return false;
+      for (let i = 0; i < out.length; i += 2)
+        if (p > out[i] && p < out[i + 1]) return false;
+      return true;
+    };
+    let best = Number.NaN;
+    for (const p of [at, ...out])
+      if (free(p) && !(Math.abs(p - at) >= Math.abs(best - at))) best = p;
+    return best;
+  };
+  const counted: [(typeof runs)[number], number, number, number][] = [];
+  for (const group of groups) {
+    const members = group.map((k) => runs[k]);
+    let screens = 0;
+    let cards = 0;
+    for (const m of members) {
+      screens += m.end - m.start + 1;
+      cards += m.bookmarks.length;
+    }
+    let carrier = members[0];
+    let at: number;
+    if (cards > 0) {
+      carrier = members.find((m) => m.bookmarks.length > 0) ?? carrier;
+      at = carrier.x0 + CARD.inset;
+    } else {
+      const tail = members[members.length - 1];
+      at = (carrier.x0 + tail.x1) / 2;
+      if (members.length > 1) {
+        const half = countHalf(screens) + 2;
+        const near = clearOf(
+          at,
+          half,
+          tail.y,
+          carrier.x0 + half,
+          tail.x1 - half,
+        );
+        if (Number.isNaN(near)) {
+          let longest = carrier;
+          for (const m of members)
+            if (m.x1 - m.x0 > longest.x1 - longest.x0) longest = m;
+          at = (longest.x0 + longest.x1) / 2;
+        } else at = near;
+      }
+    }
+    counted.push([carrier, at, screens, cards]);
+  }
+  const groupRuns = groups.map((group) => group.map((k) => runs[k]));
   runs.sort((a, b) => a.start - b.start);
+  const runKey = new Map(runs.map((r, i) => [r, i]));
+  for (const [carrier, at, screens, cards] of counted)
+    carrier.count = {
+      x: at,
+      screens,
+      bookmarks: cards,
+      runs: groupRuns[carrier.group]
+        .map((r) => runKey.get(r) ?? -1)
+        .sort((a, b) => a - b),
+    };
+
   mapDecisions.sort((a, b) => a.index - b.index);
   const stripRuns: readonly StripRun[] = runs;
   const nodes: readonly StripNode[] = mapDecisions;
@@ -2412,25 +2636,28 @@ function stripOf(
   for (const r of stripRuns) {
     // Its count above it (12 px type) lies inside the ring's reach.
     hold(r.x0, r.x1, r.y, reach.here);
-    const screens = r.end - r.start + 1;
     const n = r.bookmarks.length;
-    if (n === 0) {
-      const mid = (r.x0 + r.x1) / 2;
-      const half = (countText(screens, 0).length * COUNT_EM * 12) / 2;
-      block(mid - half - CUT_CLEAR, mid + half + CUT_CLEAR);
-      continue;
-    }
+    const c = r.count;
     for (let j = 0; j < n; j += 1) {
       const left = r.x0 + CARD.inset + j * CARD.pitch;
       cards[3 * nCards] = left;
       cards[3 * nCards + 1] = r.y;
-      // The first card has the stretch's count line under it.
-      cards[3 * nCards + 2] = j === 0 ? reach.cardCount : reach.card;
+      // The first card of the stretch carrying a count has it under it.
+      cards[3 * nCards + 2] =
+        j === 0 && c !== null ? reach.cardCount : reach.card;
       nCards += 1;
       block(left - CARD.gap / 2, left + CARD.w + CARD.gap / 2);
     }
-    const text = countText(screens, n).length * COUNT_EM * 11;
-    block(r.x0 + CARD.inset - CUT_CLEAR, r.x0 + CARD.inset + text + CUT_CLEAR);
+    if (c === null) continue;
+    if (c.bookmarks === 0) {
+      // A count line over several stretches may lie over the join between.
+      const half = (countText(c.screens, 0).length * COUNT_EM * 12) / 2;
+      if (c.runs.length > 1) hold(c.x - half, c.x + half, r.y, reach.here);
+      block(c.x - half - CUT_CLEAR, c.x + half + CUT_CLEAR);
+      continue;
+    }
+    const text = countText(c.screens, c.bookmarks).length * COUNT_EM * 11;
+    block(c.x - CUT_CLEAR, c.x + text + CUT_CLEAR);
   }
   // A decision's box, its branch curves and its pills (all at one x) as
   // one range.
@@ -2489,6 +2716,7 @@ function stripOf(
     else block(r.lx - CUT_JOINT, r.lx + CUT_JOINT);
   }
   for (const p of stripJoins) {
+    if (p.dot === false) continue;
     hold(p.x - 5, p.x + 5, p.y, reach.join);
     block(p.x - 5 - CUT_CLEAR, p.x + 5 + CUT_CLEAR);
   }
@@ -3010,6 +3238,8 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
           band: b,
         });
     }
+    const c = r.count;
+    const at = c === null ? -1 : bandOf(c.x);
     return {
       start: r.start,
       end: r.end,
@@ -3019,6 +3249,16 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
       bookmarks: r.bookmarks,
       length: r.x1 - r.x0,
       pieces,
+      count:
+        c === null
+          ? null
+          : {
+              x: wx(at, c.x),
+              y: wy(at, r.y),
+              screens: c.screens,
+              bookmarks: c.bookmarks,
+              runs: c.runs,
+            },
     };
   });
   const decisions: MapDecision[] = strip.nodes.map((d) => {
@@ -3032,6 +3272,7 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
       y: wy(b, d.y),
       routes: d.routes,
       spans: d.spans,
+      next: d.next,
     };
   });
   const routes: MapRoute[] = strip.routes.map((r) => {
@@ -3275,11 +3516,11 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
     const b = bandOf(p.x);
     return { x: wx(b, p.x), y: wy(b, p.y) };
   };
-  const joins = strip.joins.map(pointOf);
+  // A join is drawn only where lines meet (`StripPoint.dot`).
+  const dots = strip.joins.filter((p) => p.dot !== false);
+  const joins = dots.map(pointOf);
   const ends = strip.ends.map(pointOf);
-  const joinOwners = strip.joins.map((p) =>
-    typeof p.of === "number" ? p.of : -1,
-  );
+  const joinOwners = dots.map((p) => (typeof p.of === "number" ? p.of : -1));
   const endOwners = strip.ends.map((p) =>
     p.of === undefined || typeof p.of === "number" ? null : p.of,
   );
@@ -4498,116 +4739,291 @@ export function hitTest(
 }
 
 /**
- * What the hover lights (Phase 63 item 12e): a target's whole path, by
+ * What the hover lights (Phase 63 items 12e and 12g): a target's path, by
  * position in the model's lists (decisions by machine index). The rest of
  * the map dims.
  */
 export interface LitPath {
+  /** Decision nodes: those on the path, and the next choice it meets. */
   readonly decisions: ReadonlySet<number>;
   readonly routes: ReadonlySet<number>;
   readonly spans: ReadonlySet<number>;
   readonly runs: ReadonlySet<number>;
   readonly returns: ReadonlySet<number>;
   readonly chapters: ReadonlySet<number>;
-  /** Decisions whose join dot a lit line runs into. */
+  /** Decisions whose join a lit line runs into. */
   readonly joins: ReadonlySet<number>;
   /** End marks, by position in `MapModel.ends`. */
   readonly ends: ReadonlySet<number>;
+  /**
+   * Routes and spans only whose end is on the path (the path runs on
+   * along their line's last stretches from a join inside them): their
+   * lines on from the end (join, feed) light, not their pill, box or
+   * branch curve.
+   */
+  readonly tails: {
+    readonly routes: ReadonlySet<number>;
+    readonly spans: ReadonlySet<number>;
+  };
 }
 
-/** Whether a connector (or tick) with this owner belongs to `lit`. */
-export function ownerLit(lit: LitPath, of: LinkOwner | undefined): boolean {
+/**
+ * Whether a connector (or tick) with this owner belongs to `lit`: a
+ * route's or span's, when it is lit, or (but its branch curve) when only
+ * its end is (`LitPath.tails`).
+ */
+export function ownerLit(
+  lit: LitPath,
+  of: LinkOwner | undefined,
+  kind: LinkKind = "join",
+): boolean {
   if (of === undefined) return false;
-  if (of.kind === "route") return lit.routes.has(of.key);
-  if (of.kind === "span") return lit.spans.has(of.key);
+  const tail = kind !== "branch";
+  if (of.kind === "route")
+    return lit.routes.has(of.key) || (tail && lit.tails.routes.has(of.key));
+  if (of.kind === "span")
+    return lit.spans.has(of.key) || (tail && lit.tails.spans.has(of.key));
   return lit.returns.has(of.key);
 }
 
 /**
- * A route pill's, span box's or choice node's whole path (Phase 63 item
- * 12e), what its hover and focus light: a route's line and everything on
- * it (its nested choices with all their routes and spans), the shared
+ * A route pill's, span box's or choice node's path (Phase 63 items 12e
+ * and 12g), what its hover and focus light: a route's line and everything
+ * on it (its nested choices with all their routes and spans), the shared
  * span it goes on into (and that one's, on), every way back leaving any
- * of them (a fork's both ways), their join dots and end marks; a span's
- * the same from its box; a choice node's every route and span. Null for a
- * chapter heading, which lights nothing. Pure.
+ * of them (a fork's both ways), and on from its end until the reader's
+ * path can next change: through its choice's join and along the line
+ * carrying on (out of a choice nested in a route, on along that route to
+ * its end and from there the same way) to the next choice's node (the
+ * node, not its routes), an end mark, or a way back's arrowhead. A span's
+ * the same from its box; a choice node's every route and span. Null for
+ * a chapter heading, which lights nothing. Pure; linear in the model
+ * (and a sort).
  */
 export function litPath(model: MapModel, target: MapTarget): LitPath | null {
   if (target.kind === "chapter") return null;
   const decisions = new Set<number>();
   const routes = new Set<number>();
   const spans = new Set<number>();
+  const returns = new Set<number>();
+  const ends = new Set<number>();
+  const joins = new Set<number>();
+  const tails = { routes: new Set<number>(), spans: new Set<number>() };
+  /** Next choices met: lit as nodes only. */
+  const stops = new Set<number>();
+  /** Item ranges the path covers (stretches and headings in them light). */
   const ranges: [number, number][] = [];
-  const addSpan = (key: number) => {
-    for (let k = key; k >= 0 && !spans.has(k); k = model.spans[k].feeds) {
-      spans.add(k);
-      ranges.push([model.spans[k].startIndex, model.spans[k].endIndex]);
+  const idOf = (kind: "route" | "span", key: number) =>
+    kind === "route" ? key : -1 - key;
+  // What each route and span ends in: its ways back, end marks, and
+  // whether a line of it runs into its decision's join.
+  const waysOf = new Map<number, number[]>();
+  model.returns.forEach((way, key) => {
+    const id = idOf(way.of.kind, way.of.key);
+    const list = waysOf.get(id) ?? [];
+    list.push(key);
+    waysOf.set(id, list);
+  });
+  const endsOf = new Map<number, number[]>();
+  let storyEnd = -1;
+  model.endOwners.forEach((of, key) => {
+    if (of === null) {
+      storyEnd = key;
+      return;
+    }
+    if (of.kind === "return") return;
+    const id = idOf(of.kind, of.key);
+    const list = endsOf.get(id) ?? [];
+    list.push(key);
+    endsOf.set(id, list);
+  });
+  const joinsOf = new Set<number>();
+  for (const link of model.links)
+    if (
+      link.kind === "join" &&
+      link.of !== undefined &&
+      link.of.kind !== "return"
+    )
+      joinsOf.add(idOf(link.of.kind, link.of.key));
+  // The decisions by their `after` item, and each one's siblings (its
+  // parent's) in that order: what lies inside a range, and the next
+  // choice on a line.
+  const byAfter = [...model.decisions].sort(
+    (a, b) => a.afterIndex - b.afterIndex,
+  );
+  const firstAfter = (index: number) => {
+    let lo = 0;
+    let hi = byAfter.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (byAfter[mid].afterIndex < index) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const siblings = new Map<number, MapDecision[]>();
+  for (const node of byAfter) {
+    const list = siblings.get(node.parent) ?? [];
+    list.push(node);
+    siblings.set(node.parent, list);
+  }
+
+  const queue: { kind: "route" | "span"; key: number }[] = [];
+  const queued = new Set<number>();
+  const endLater = (kind: "route" | "span", key: number) => {
+    const id = idOf(kind, key);
+    if (queued.has(id)) return;
+    queued.add(id);
+    queue.push({ kind, key });
+  };
+  // A route's or span's range is on the path, and with it every choice
+  // inside, with all its routes and spans.
+  const cover = (a: number, z: number) => {
+    ranges.push([a, z]);
+    for (let i = firstAfter(a); i < byAfter.length; i += 1) {
+      const node = byAfter[i];
+      if (node.afterIndex > z) break;
+      addDecision(node);
     }
   };
-  const addRoute = (key: number) => {
+  function addDecision(node: MapDecision): void {
+    if (decisions.has(node.index)) return;
+    decisions.add(node.index);
+    for (const key of node.routes) addRoute(key);
+    for (const key of node.spans) addSpan(key);
+  }
+  function addRoute(key: number): void {
+    if (routes.has(key)) return;
     const route = model.routes[key];
     routes.add(key);
-    ranges.push([route.startIndex, route.endIndex]);
-    if (route.span >= 0) addSpan(route.span);
+    endLater("route", key);
+    cover(route.startIndex, route.endIndex);
+  }
+  function addSpan(key: number): void {
+    if (spans.has(key)) return;
+    const span = model.spans[key];
+    spans.add(key);
+    endLater("span", key);
+    cover(span.startIndex, span.endIndex);
+  }
+  // The route or span holding a decision (null on the main line).
+  const holderOf = (
+    node: MapDecision,
+  ): { kind: "route" | "span"; key: number } | null => {
+    const parent = model.decisionAt[node.parent];
+    if (parent === undefined) return null;
+    for (const key of parent.routes) {
+      const r = model.routes[key];
+      if (node.afterIndex >= r.startIndex && node.afterIndex <= r.endIndex)
+        return { kind: "route", key };
+    }
+    for (const key of parent.spans) {
+      const sp = model.spans[key];
+      if (node.afterIndex >= sp.startIndex && node.afterIndex <= sp.endIndex)
+        return { kind: "span", key };
+    }
+    return null;
   };
+  // The line carrying on from a decision's join: to the next choice on
+  // it, else to its end, and on from the end of the route or span holding
+  // it (the story's end mark on the main line).
+  const reached = new Set<number>();
+  const reach = (index: number) => {
+    if (reached.has(index)) return;
+    reached.add(index);
+    joins.add(index);
+    const node = model.decisionAt[index];
+    if (node === undefined) return;
+    const holder = holderOf(node);
+    const hi =
+      holder === null
+        ? model.itemCount - 1
+        : holder.kind === "route"
+          ? model.routes[holder.key].endIndex
+          : model.spans[holder.key].endIndex;
+    const c = node.next;
+    if (c > node.afterIndex && c <= hi) {
+      let next: MapDecision | undefined;
+      for (const sib of siblings.get(node.parent) ?? [])
+        if (sib.afterIndex >= c && sib.afterIndex <= hi) {
+          next = sib;
+          break;
+        }
+      ranges.push([c, next === undefined ? hi : next.afterIndex]);
+      if (next !== undefined) {
+        stops.add(next.index);
+        return;
+      }
+    }
+    if (holder === null) {
+      if (storyEnd >= 0) ends.add(storyEnd);
+      return;
+    }
+    tails[holder.kind === "route" ? "routes" : "spans"].add(holder.key);
+    endLater(holder.kind, holder.key);
+  };
+  // What a route's or span's end leads to: its ways back, its end mark,
+  // its decision's join and on, the shared span it goes on into.
+  const endOf = (kind: "route" | "span", key: number) => {
+    const id = idOf(kind, key);
+    for (const way of waysOf.get(id) ?? []) returns.add(way);
+    for (const end of endsOf.get(id) ?? []) ends.add(end);
+    const owner = kind === "route" ? model.routes[key] : model.spans[key];
+    if (joinsOf.has(id)) reach(owner.decision);
+    const fed =
+      kind === "route" ? model.routes[key].span : model.spans[key].feeds;
+    if (fed >= 0) addSpan(fed);
+  };
+
   if (target.kind === "route") addRoute(target.key);
   else if (target.kind === "span") addSpan(target.key);
   else {
     const node = model.decisionAt[target.decision];
     if (node === undefined) return null;
-    decisions.add(node.index);
-    for (const key of node.routes) addRoute(key);
-    for (const key of node.spans) addSpan(key);
+    addDecision(node);
   }
-  // Everything inside a lit range is on the path: nested choices with all
-  // their routes and spans, and the stretches.
-  const inside = (i: number) => ranges.some(([a, z]) => i >= a && i <= z);
-  for (const node of model.decisions)
-    if (inside(node.afterIndex)) decisions.add(node.index);
-  model.routes.forEach((route, key) => {
-    if (!routes.has(key) && decisions.has(route.decision)) addRoute(key);
-  });
-  model.spans.forEach((span, key) => {
-    if (!spans.has(key) && decisions.has(span.decision)) addSpan(key);
-  });
+  for (let next = queue.pop(); next !== undefined; next = queue.pop())
+    endOf(next.kind, next.key);
+  for (const index of stops) decisions.add(index);
+
+  // The stretches and headings inside what the path covers.
+  ranges.sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const [a, z] of ranges) {
+    const last = merged[merged.length - 1];
+    if (last !== undefined && a <= last[1] + 1) last[1] = Math.max(last[1], z);
+    else merged.push([a, z]);
+  }
+  const rangeOf = (i: number) => {
+    let lo = 0;
+    let hi = merged.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (merged[mid][1] < i) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo < merged.length && merged[lo][0] <= i ? lo : -1;
+  };
   const runs = new Set<number>();
   model.runs.forEach((run, key) => {
-    if (inside(run.start) && inside(run.end)) runs.add(key);
+    const at = rangeOf(run.start);
+    if (at >= 0 && run.end <= merged[at][1]) runs.add(key);
   });
   const chapters = new Set<number>();
   model.chapters.forEach((c, key) => {
-    if (inside(c.start)) chapters.add(key);
+    if (rangeOf(c.start) >= 0) chapters.add(key);
   });
-  const returns = new Set<number>();
-  model.returns.forEach((way, key) => {
-    if (
-      way.of.kind === "route" ? routes.has(way.of.key) : spans.has(way.of.key)
-    )
-      returns.add(key);
-  });
-  const lit = {
+  return {
     decisions,
     routes,
     spans,
     runs,
     returns,
     chapters,
-    joins: new Set<number>(),
-    ends: new Set<number>(),
+    joins,
+    ends,
+    tails,
   };
-  for (const link of model.links) {
-    if (link.kind !== "join" || link.of === undefined) continue;
-    if (link.of.kind === "return" || !ownerLit(lit, link.of)) continue;
-    const owner =
-      link.of.kind === "route"
-        ? model.routes[link.of.key]
-        : model.spans[link.of.key];
-    lit.joins.add(owner.decision);
-  }
-  model.endOwners.forEach((of, key) => {
-    if (of !== null && ownerLit(lit, of)) lit.ends.add(key);
-  });
-  return lit;
 }
 
 /** One bookmark's card on the map, world units. */

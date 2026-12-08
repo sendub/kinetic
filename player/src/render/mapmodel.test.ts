@@ -333,8 +333,10 @@ describe("buildMapModel: the tree from the decisions", () => {
       ["Route 1: continues the story", "continues"],
       ["Route 2: an ending", "ends"],
     ]);
-    // Two joins (one per decision); end marks for route 2 and the story.
-    expect(model.joins).toHaveLength(2);
+    // Two joins (one per decision), each with a single line arriving (1a's,
+    // route 1's): no dot drawn (Phase 63 item 12g). End marks for route 2
+    // and the story.
+    expect(model.joins).toHaveLength(0);
     expect(model.ends).toHaveLength(2);
     // One way back, 1b's, over the top onto its choice's node.
     expect(model.returns).toEqual([
@@ -2320,7 +2322,11 @@ describe("map lines (docs/plan.md Phase 40)", () => {
     const nodes = detailMarkup(model, marks);
     const labels = labelsMarkup(model, marks);
     expect(nodes).not.toMatch(/map-count|map-route-c/);
-    expect(labels.match(/class="map-count"/g)?.length).toBe(model.runs.length);
+    // One count per count line: stretches either side of a join with no
+    // dot share one (Phase 63 item 12g).
+    expect(labels.match(/class="map-count"/g)?.length).toBe(
+      model.runs.filter((r) => r.count !== null).length,
+    );
     expect(labels.match(/class="map-route-c /g)?.length).toBe(
       model.routes.length,
     );
@@ -2410,7 +2416,9 @@ describe("one look at every zoom (docs/plan.md Phase 41)", () => {
       // Every figure and count, as at 100%.
       expect(count(labels, /class="map-dec-c /g)).toBe(model.decisions.length);
       expect(count(labels, /class="map-route-c /g)).toBe(model.routes.length);
-      expect(count(labels, /class="map-count"/g)).toBe(model.runs.length);
+      expect(count(labels, /class="map-count"/g)).toBe(
+        model.runs.filter((r) => r.count !== null).length,
+      );
       // Just above, the same pieces as groups.
       const near = treeMarkup(
         model,
@@ -3166,13 +3174,15 @@ describe("even route spacing (docs/plan.md Phase 42)", () => {
       },
     ];
     const strip = layOutStrip(items, branches, [3]);
-    // The first cut in s2 (items 7-8), right of the card and of n.
+    // The first cut in s2 (items 7-8), right of the card and of n. (Its
+    // count is na's and its own together since n's join has no dot, Phase
+    // 63 item 12g, so a window may run on past its end.)
     const s2 = strip.runs.find((r) => r.start === 7);
     if (s2 === undefined) throw new Error("no s2");
     let cut = -1;
     for (let i = 0; i < strip.windows.length; i += 2)
-      if (strip.windows[i] > s2.x0 && strip.windows[i + 1] < s2.x1) {
-        cut = strip.windows[i];
+      if (strip.windows[i] < s2.x1 && strip.windows[i + 1] > s2.x0 + 1) {
+        cut = Math.max(strip.windows[i], s2.x0 + 1);
         break;
       }
     if (cut < 0) throw new Error("no window in s2");
@@ -4872,7 +4882,9 @@ describe("ways back over the top (docs/plan.md Phase 63 item 12e)", () => {
         y0: r.y - g.routeH / 2,
         y1: r.y + g.routeH / 2,
       });
-    for (const p of strip.joins)
+    // Only a join drawn as a dot (Phase 63 item 12g): a single line runs
+    // straight through one with none, and a climb may cross it there.
+    for (const p of strip.joins.filter((j) => j.dot !== false))
       out.push({
         what: "join",
         x0: p.x - 5,
@@ -5292,12 +5304,15 @@ describe("ways back over the top (docs/plan.md Phase 63 item 12e)", () => {
     expect([...lit.returns].sort()).toEqual([0, 2]);
     expect([...lit.joins]).toEqual([0]);
     expect([...lit.decisions]).toEqual([]);
-    // A's stretch (a0..a1) and the span's (g0..g1), not B's or the main line.
+    // A's stretch (a0..a1), the span's (g0..g1) and, on from the join
+    // its forward line runs into, the main line's after it to the story's
+    // end (Phase 63 item 12g); not B's or the main line before.
     expect(
       [...lit.runs].map((k) => [model.runs[k].start, model.runs[k].end]),
     ).toEqual([
       [2, 3],
       [5, 6],
+      [7, 7],
     ]);
     // The choice node lights all of it; the span its own line and way.
     const all = litPath(model, { kind: "decision", decision: 0 });
@@ -5350,5 +5365,347 @@ describe("ways back over the top (docs/plan.md Phase 63 item 12e)", () => {
     });
     expect([...(r2?.returns ?? [])]).toEqual([]);
     expect(r2?.ends.size).toBe(1);
+  });
+});
+
+describe("join dots only where lines meet; the hover lights to the next turn (docs/plan.md Phase 63 item 12g)", () => {
+  // lead ask | a | b | after1 after2
+  // 0    1   | 2 | 3 | 4      5
+  const ITEMS = ["lead", "ask", "a", "b", "after1", "after2"].map(image);
+  const choice = (aResult?: Route["result"], bResult?: Route["result"]) =>
+    [
+      {
+        id: "d",
+        after: "ask",
+        prompt: "Which?",
+        routes: [
+          { id: "a", label: "A", start: "a", end: "a", result: aResult },
+          { id: "b", label: "B", start: "b", end: "b", result: bResult },
+        ],
+        continuingRoute: aResult === "ending" ? "b" : "a",
+        continueAt: "after1",
+      },
+    ] as Branch[];
+  const runOf = (model: MapModel | MapStrip, start: number) => {
+    const at = model.runs.findIndex((r) => r.start === start);
+    if (at < 0) throw new Error(`no run at ${start}`);
+    return at;
+  };
+
+  it("draws no dot where a single line runs straight on, and counts the stretches either side as one", () => {
+    // A goes on, B comes back: A's line is the only one into the join.
+    const strip = layOutStrip(ITEMS, choice(undefined, "return"));
+    expect(strip.joins).toHaveLength(1);
+    expect(strip.joins[0].dot).toBe(false);
+    const a = strip.runs[runOf(strip, 2)];
+    const after = strip.runs[runOf(strip, 4)];
+    expect(after.count).toBeNull();
+    expect(a.count?.screens).toBe(3);
+    expect(a.count?.bookmarks).toBe(0);
+    expect(a.count?.runs).toEqual([runOf(strip, 2), runOf(strip, 4)]);
+    // Centred on the two together, the join between included (B's way
+    // back climbs right of A's end, clear of it).
+    const mid = (a.x0 + after.x1) / 2;
+    expect(Math.abs((a.count?.x ?? 0) - mid)).toBeLessThan(20);
+    for (const w of strip.returns)
+      expect(Math.abs(w.cx - (a.count?.x ?? 0))).toBeGreaterThanOrEqual(
+        RETURN.clear + 4,
+      );
+    const model = cutBands(strip, fullSizeWidth(1920));
+    expect(model.joins).toHaveLength(0);
+    const marks = markMap(model, { visited: [], playedRoutes: [], cursor: 0 });
+    const lines = linesMarkup(model, marks);
+    // The start dot only.
+    expect(lines.match(/a5 5 /g)).toBeNull();
+    const counts = [
+      ...labelsMarkup(model, marks).matchAll(
+        /<text class="map-count" x="([-\d.]+)" y="[-\d.]+">([^<]*)</g,
+      ),
+    ].map((m) => m[2]);
+    // lead..ask, A and after together, B.
+    expect(counts.sort()).toEqual(["1", "2", "3"]);
+  });
+
+  it("draws the dot and keeps the counts apart where two lines arrive", () => {
+    const strip = layOutStrip(ITEMS, choice(undefined, "continue"));
+    expect(strip.joins[0].dot).toBe(true);
+    const a = strip.runs[runOf(strip, 2)];
+    const after = strip.runs[runOf(strip, 4)];
+    expect(a.count?.screens).toBe(1);
+    expect(after.count?.screens).toBe(2);
+    expect(after.count?.x).toBe((after.x0 + after.x1) / 2);
+    const model = cutBands(strip, fullSizeWidth(1920));
+    expect(model.joins).toHaveLength(1);
+    expect(model.joinOwners).toEqual([0]);
+  });
+
+  it("draws no dot for a single line turning up into the join, but keeps its counts on their own rows", () => {
+    // A ends, B goes on: B's line turns up from the row below.
+    const strip = layOutStrip(ITEMS, choice("ending", undefined));
+    expect(strip.joins[0].dot).toBe(false);
+    expect(strip.runs[runOf(strip, 3)].count?.screens).toBe(1);
+    expect(strip.runs[runOf(strip, 4)].count?.screens).toBe(2);
+  });
+
+  it("keeps the dot where no line arrives: it starts the line carrying on", () => {
+    // A pure choice whose routes both go back: the line past its region
+    // starts at the join.
+    const branches: Branch[] = [
+      {
+        id: "d",
+        after: "ask",
+        prompt: "Which?",
+        routes: [
+          { id: "a", label: "A", start: "a", end: "a", result: "return" },
+          { id: "b", label: "B", start: "b", end: "b", result: "return" },
+        ],
+      },
+    ];
+    const strip = layOutStrip(ITEMS, branches);
+    expect(strip.joins).toHaveLength(1);
+    expect(strip.joins[0].dot).toBe(true);
+  });
+
+  it("starts a new count at a chapter heading after the join, and sums bookmarks under the first card", () => {
+    const chapters = resolveChapters({
+      items: ITEMS,
+      chapters: [
+        { id: "c1", label: "One", start: "lead" },
+        { id: "c2", label: "Two", start: "after1" },
+      ],
+    });
+    const headed = layOutStrip(
+      ITEMS,
+      choice(undefined, "return"),
+      [],
+      chapters,
+    );
+    expect(headed.runs[runOf(headed, 2)].count?.screens).toBe(1);
+    expect(headed.runs[runOf(headed, 4)].count?.screens).toBe(2);
+    // A card on after2: the count says A and after together, under it.
+    const carded = layOutStrip(ITEMS, choice(undefined, "return"), [5]);
+    const after = carded.runs[runOf(carded, 4)];
+    expect(carded.runs[runOf(carded, 2)].count).toBeNull();
+    expect(after.count).toEqual({
+      x: after.x0 + CARD.inset,
+      screens: 3,
+      bookmarks: 1,
+      runs: [runOf(carded, 2), runOf(carded, 4)],
+    });
+  });
+
+  it("chains through nested joins (the demo's 1a, then route 1 into the outer join) and never lets a band cut through the count", () => {
+    const strip = layOutStrip(DEMO_ITEMS, DEMO_BRANCHES);
+    // Both joins have a single line arriving: no dots.
+    expect(strip.joins.map((j) => j.dot)).toEqual([false, false]);
+    // 1a (4), r1-end (6) and the main line after (9, 10): one count.
+    const first = strip.runs[runOf(strip, 4)];
+    expect(first.count?.screens).toBe(4);
+    expect(first.count?.runs).toEqual([
+      runOf(strip, 4),
+      runOf(strip, 6),
+      runOf(strip, 9),
+    ]);
+    const at = first.count?.x ?? 0;
+    for (let i = 0; i < strip.windows.length; i += 2)
+      expect(strip.windows[i + 1] < at - 4 || strip.windows[i] > at + 4).toBe(
+        true,
+      );
+  });
+
+  it("keeps every count line clear of the ways back's climbs on 400 generated stories", () => {
+    const rand = seeded(1203);
+    const between = seeded(1204);
+    const back = seeded(1205);
+    const coverage = newCoverage();
+    let merged = 0;
+    let dots = 0;
+    let bare = 0;
+    for (let n = 0; n < 400; n += 1) {
+      const manifest = generate(rand, coverage, between, back);
+      const strip = layOutStrip(manifest.items, manifest.branches ?? []);
+      for (const run of strip.runs) {
+        const c = run.count;
+        if (c === null || c.bookmarks > 0) continue;
+        if (c.runs.length > 1) merged += 1;
+        const half = (String(c.screens).length * 0.62 * 12) / 2;
+        for (const w of strip.returns) {
+          if (w.box || !(w.ly < run.y && w.sy >= run.y)) continue;
+          expect(
+            Math.abs(w.cx - c.x),
+            `story ${n}: count at ${c.x},${run.y} by climb ${w.cx}`,
+          ).toBeGreaterThanOrEqual(half);
+        }
+      }
+      // A dot exactly where two or more join lines (or none) arrive.
+      strip.joins.forEach((j) => {
+        const arriving = strip.links.filter(
+          (l) =>
+            l.kind === "join" &&
+            l.of !== undefined &&
+            l.of.kind !== "return" &&
+            (l.of.kind === "route"
+              ? strip.routes[l.of.key].decision
+              : strip.spans[l.of.key].decision) === j.of,
+        ).length;
+        expect(j.dot).toBe(arriving !== 1);
+        if (j.dot) dots += 1;
+        else bare += 1;
+      });
+      // Every stretch counted once.
+      const counted = strip.runs.flatMap((r) => r.count?.runs ?? []);
+      expect(counted.sort((a, b) => a - b)).toEqual(
+        strip.runs.map((_, i) => i),
+      );
+    }
+    expect(merged).toBeGreaterThan(50);
+    expect(dots).toBeGreaterThan(50);
+    expect(bare).toBeGreaterThan(50);
+  });
+
+  it("lights a route on to the next choice's node, not its routes", () => {
+    // lead ask | a | b | mid ask2 | c | d | tail
+    const items = [
+      "lead",
+      "ask",
+      "a",
+      "b",
+      "mid",
+      "ask2",
+      "c",
+      "d",
+      "tail",
+    ].map(image);
+    const branches: Branch[] = [
+      ...choice(undefined, "continue").map((b) => ({
+        ...b,
+        continueAt: "mid",
+      })),
+      {
+        id: "e",
+        after: "ask2",
+        prompt: "Again?",
+        routes: [
+          { id: "c", label: "C", start: "c", end: "c" },
+          { id: "d", label: "D", start: "d", end: "d", result: "ending" },
+        ],
+        continuingRoute: "c",
+        continueAt: "tail",
+      },
+    ];
+    const model = buildMapModel(items, branches);
+    const lit = litPath(model, { kind: "route", key: routeKey(model, 0, 0) });
+    if (lit === null) throw new Error("unlit");
+    expect([...lit.decisions]).toEqual([1]);
+    expect([...lit.routes]).toEqual([routeKey(model, 0, 0)]);
+    expect([...lit.joins]).toEqual([0]);
+    expect(
+      [...lit.runs].map((k) => model.runs[k].start).sort((a, b) => a - b),
+    ).toEqual([2, 4]);
+    expect(lit.ends.size).toBe(0);
+    // The overlay draws the next node, but none of its pills.
+    const marks = markMap(model, { visited: [], playedRoutes: [], cursor: 0 });
+    const overlay = litMarkup(model, marks, null, "groups", {
+      kind: "route",
+      key: routeKey(model, 0, 0),
+    });
+    expect(overlay?.labels).toContain(`data-pill="${routeKey(model, 0, 0)}"`);
+    expect(overlay?.labels).not.toContain(
+      `data-pill="${routeKey(model, 1, 0)}"`,
+    );
+  });
+
+  it("lights the demo's route 1 through both joins to the story's end mark, and an ending or a way back stops there", () => {
+    const model = demoModel();
+    const r1 = routeKey(model, OUTER, 0);
+    const lit = litPath(model, { kind: "route", key: r1 });
+    if (lit === null) throw new Error("unlit");
+    expect([...lit.ends]).toEqual([model.endOwners.indexOf(null)]);
+    expect(
+      [...lit.runs].map((k) => model.runs[k].start).sort((a, b) => a - b),
+    ).toEqual([2, 4, 5, 6, 9]);
+    // 1b: its own line and its way back to the arrowhead, nothing on.
+    const back = litPath(model, {
+      kind: "route",
+      key: routeKey(model, NESTED, 1),
+    });
+    expect([...(back?.returns ?? [])]).toEqual([0]);
+    expect(back?.joins.size).toBe(0);
+    expect(back?.ends.size).toBe(0);
+    expect([...(back?.runs ?? [])].map((k) => model.runs[k].start)).toEqual([
+      5,
+    ]);
+    // 1a: on through its join and the rest of route 1 (route 1's line
+    // into the outer join, as a tail, not its pill), to the story's end.
+    const on = litPath(model, {
+      kind: "route",
+      key: routeKey(model, NESTED, 0),
+    });
+    if (on === null) throw new Error("unlit");
+    expect([...on.routes]).toEqual([routeKey(model, NESTED, 0)]);
+    expect([...on.tails.routes]).toEqual([r1]);
+    expect([...on.joins].sort()).toEqual([NESTED, OUTER].sort());
+    expect(
+      [...on.runs].map((k) => model.runs[k].start).sort((a, b) => a - b),
+    ).toEqual([4, 6, 9]);
+    const marks = markMap(model, { visited: [], playedRoutes: [], cursor: 0 });
+    const overlay = litMarkup(model, marks, null, "groups", {
+      kind: "route",
+      key: routeKey(model, NESTED, 0),
+    });
+    const r1Join = model.links.find(
+      (l) => l.kind === "join" && l.of?.kind === "route" && l.of.key === r1,
+    );
+    const r1Branch = model.links.find(
+      (l) => l.kind === "branch" && l.of?.kind === "route" && l.of.key === r1,
+    );
+    expect(overlay?.tree).toContain(r1Join?.d ?? "none");
+    expect(overlay?.tree).not.toContain(r1Branch?.d ?? "none");
+    // Route 2, an ending: its end mark.
+    const r2 = litPath(model, {
+      kind: "route",
+      key: routeKey(model, OUTER, 1),
+    });
+    expect(r2?.joins.size).toBe(0);
+    expect([...(r2?.ends ?? [])]).toEqual([
+      model.endOwners.findIndex(
+        (of) => of?.kind === "route" && of.key === routeKey(model, OUTER, 1),
+      ),
+    ]);
+  });
+
+  it("follows the lit line across a band cut onto the next band", () => {
+    const strip = layOutStrip(DEMO_ITEMS, DEMO_BRANCHES);
+    // Cut inside the main line's last stretch (after-1..after-2).
+    const tail = strip.runs[runOf(strip, 9)];
+    let cut = -1;
+    for (let i = 0; i < strip.windows.length; i += 2)
+      if (strip.windows[i] < tail.x1 && strip.windows[i + 1] > tail.x0 + 1) {
+        cut = Math.max(strip.windows[i], tail.x0 + 1);
+        break;
+      }
+    if (cut < 0) throw new Error("no window in the tail");
+    const model = cutBands(strip, cut + 0.01 + 2 * MAP_GEOMETRY.pad);
+    expect(model.bands.length).toBeGreaterThan(1);
+    const key = runOf(model, 9);
+    expect(model.runs[key].pieces.length).toBeGreaterThan(1);
+    const lit = litPath(model, {
+      kind: "route",
+      key: routeKey(model, OUTER, 0),
+    });
+    if (lit === null) throw new Error("unlit");
+    expect(lit.runs.has(key)).toBe(true);
+    const marks = markMap(model, { visited: [], playedRoutes: [], cursor: 0 });
+    const lines = linesMarkup(model, marks, null, lit);
+    const last = model.runs[key].pieces[model.runs[key].pieces.length - 1];
+    // The piece in the later band, its in tick and the story's end mark.
+    expect(lines).toContain(`M${last.x0} ${last.y}H${last.x1}`);
+    const tick = model.ticks.find(
+      (t) => t.run === key && t.side === "in" && t.line === "run",
+    );
+    if (tick === undefined) throw new Error("no tick");
+    expect(lines).toContain(tickPaths(tick).slash);
+    const end = model.storyEnd;
+    expect(lines).toContain(`M${(end?.x ?? 0) - 7} ${(end?.y ?? 0) - 7}h14`);
   });
 });

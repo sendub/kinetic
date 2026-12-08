@@ -10603,8 +10603,44 @@ truthful: an unchecked box means nothing was accepted.
       test 2432/2432, `npm run check` clean, every scenario file on
       Chrome 6936/6936. Subagent: smoke 6/6; `--engine all branchmap
       bookmark resume` 520/520.)
-- [ ] Join dots only where lines meet; hover lights to the next turn
+- [x] Join dots only where lines meet; hover lights to the next turn
       (item 12g).
+      (2026-12-08, from the user's pre-closer demo check. mapmodel.ts:
+      a strip join records whether it gets a dot; `MapModel.joins` and
+      `joinOwners` keep only dotted ones; the strip keeps every join, so
+      `kinetic routes` and route-shapes.json are unchanged. Stretches
+      either side of a dot-less straight join share one count
+      (`MapCount`/`StripCount` on the group's first stretch), so the
+      demo's "Go on" reads 2 and "1a" 3. `litPath` is a work queue: from
+      each lit route or span end it lights its ways back and end marks,
+      the span it goes on into, and through its decision's join the line
+      carrying on to the next choice's node (not its routes), else the
+      end of the enclosing route or span, on the main line to the
+      story's end mark, across band cuts; `tails` lights a route's join
+      and feed lines without its pill. branchmap.ts draws counts from
+      `run.count`, lit when any stretch it covers is. Subagent's
+      choices: one line turning up from a lower row keeps separate counts
+      (two rows) and no dot; a join with no line arriving keeps its dot
+      (it starts the line carrying on); a forking route never merges
+      counts; a chapter heading starts a new count; with bookmarks the
+      count sits under the first card, else centred, moved off a climb
+      to the nearest clear point; chapter headings on lit lines light;
+      clicks on lines still do nothing. Tests: 10 mapmodel tests
+      (single, double, turning-up and empty joins, chapter split,
+      bookmarks, chained nested joins, 400 stories with counts clear of
+      climbs and dots exactly where arrivals are not one, `litPath`
+      stops and band cuts); branchmap part `joinDots`. perf:map as
+      before or faster (fewer texts). docs/player.md (marks, hover),
+      verify-player.md, the CHANGELOG. Left as is: a count moved off a
+      climb sits tight beside it (the demo's "3"); a count over a long
+      straight join line lands mid-line; at 800x600 a band cut splitting
+      "Go on"'s stretch shows its count only in the second band.
+      Screenshots looked at by the orchestrator (Route 1 and "Go on"
+      hovered). Verified by the orchestrator: npm test 2442/2442,
+      `npm run check` clean, every scenario file on Chrome 6940/6940,
+      `--webkit branchmap resume` 234/234. Subagent: smoke 6/6;
+      `--engine all branchmap bookmark resume` 528/528 on its rerun (an
+      earlier run had 7 WebKit failures under load).)
 - [ ] Phase-closer (Phase 63): full suites through `npm run
       verify:full`; VERSION 1.18.0, the CHANGELOG dated, tag v1.18.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,
