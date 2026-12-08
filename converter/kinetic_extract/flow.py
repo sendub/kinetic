@@ -675,11 +675,16 @@ def _follow_first(parses: list[tuple[str, FileParse]], ops: list[_Op],
     all meeting there; the menu's record says so for the CLI, which makes
     it a pure choice, and each chain's record why it is no decision. The
     parser's report of a chain it did not convert goes: the chain is the
-    menu's now."""
-    from .follow_first import recognise
+    menu's now. A near miss (Phase 63 item 4) only says so on its menu's
+    record: the condition it failed and where."""
+    from .follow_first import NearMiss, recognise
 
     parsed_of = [parsed for _rel, parsed in parses]
     for plan in recognise(parses, start):
+        if isinstance(plan, NearMiss):
+            plan.record.follow_first_miss = {"condition": plan.condition,
+                                             "at": plan.at}
+            continue
         at = {(f, source): statement for f, source, statement in plan.chains}
         for n, op in enumerate(ops):
             if op.kind == "fork" and (op.file, op.source) in at:

@@ -31,6 +31,7 @@ from pathlib import Path
 
 import pytest
 
+from kinetic_extract import follow_first as ff
 from kinetic_extract import routes
 from kinetic_extract.flow import FOLLOW_FIRST
 from test_jump_menus import (LEAD, REPO_ROOT, detection, extract,
@@ -184,6 +185,7 @@ def test_two_storylines_picked_by_a_variable(tmp_path: Path) -> None:
         "game/script.rpy:4: a pure choice of 2 storylines, read every " \
         "route in the reader's order, then the join at line-006 (label " \
         "joined)" in proc.stdout
+    assert "followFirstNearMisses" not in ledger
     assert walk(tmp_path, out, manifest) == [
         "Lead.", "River one.", "River two.", "Hill one.",
         "Hill two.", "Together again."]
@@ -273,17 +275,23 @@ def _near(kind: str) -> str:
                        '    if first == "river":\n        jump river\n')
 
 
-@pytest.mark.parametrize("kind", ["arm", "state", "outside", "nested-end",
-                                  "loop"])
-def test_a_near_miss_stays_as_the_walk_reads_it(tmp_path: Path,
-                                                kind: str) -> None:
+@pytest.mark.parametrize("kind,condition", [
+    ("arm", ff.ARM_ELSEWHERE), ("state", ff.NOT_LITERAL),
+    ("outside", ff.ENTERED), ("nested-end", ff.NESTED_MENU_MEETS),
+    ("loop", ff.TWICE)])
+def test_a_near_miss_stays_as_the_walk_reads_it(tmp_path: Path, kind: str,
+                                                condition: str) -> None:
     """Each looks like the shape but is not proven: no pure choice, and a
-    chain's (or the menu's) rejoin is still reported."""
+    chain's (or the menu's) rejoin is still reported; the near miss names
+    the condition it failed (Phase 63 item 4,
+    test_follow_first_near_misses.py)."""
     out, manifest, ledger = extract(tmp_path, _near(kind))
     notes = detection(ledger)
     assert not any(NOTE in n.get("note", "") for n in notes)
-    assert not any("which path to follow first" in n.get("reason", "")
+    assert not any("ends a storyline of the menu" in n.get("reason", "")
                    for n in notes)
+    assert [m["condition"] for m in ledger["followFirstNearMisses"]] == [
+        condition]
     assert any("rejoins content read at" in r["reason"]
                for r in ledger["report"]), ledger["report"]
     assert all("continuingRoute" in b for b in manifest.get("branches", []))

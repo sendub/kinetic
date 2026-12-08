@@ -65,6 +65,15 @@ something more of an author.
   that shape (docs/content-format.md, "Branches", rule 35). A 1.16.0 or
   1.17.0 player ignores the field and plays the scene after the last
   storyline too.
+- A menu that looks like a "which path to follow first" menu but is not
+  proven one now says why. It is still read as before, and its ledger
+  note ends `not a 'which path to follow first' menu: <condition> at
+  <file:line>`, naming the condition that failed (for example `a chain
+  arm shows content before its jump` or `a storyline is entered from
+  elsewhere`) and the line where it first failed. The build ledger's new
+  `followFirstNearMisses` lists each one, and `kinetic report` lists
+  them under "Which path to follow first" (docs/extracting.md, "Which
+  path to follow first", has every condition).
 
 ## 1.17.0 (2026-12-08)
 

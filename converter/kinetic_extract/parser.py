@@ -792,6 +792,11 @@ class MenuRecord:
     # storylines end in and the join's label, which the CLI makes a pure
     # choice of.
     follow_first: dict[str, Any] | None = None
+    # A menu that looks like one but fails a later condition of the shape
+    # (docs/plan.md Phase 63 item 4): `condition` (one of follow_first.
+    # CONDITIONS) and `at`, where it first failed; the CLI adds the
+    # `decision` it became (None when none) for the ledger.
+    follow_first_miss: dict[str, Any] | None = None
 
     def line_of(self, k: int) -> tuple[str, bool]:
         """The line choice ``k`` with no item of its own becomes, and

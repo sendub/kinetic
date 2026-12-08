@@ -841,6 +841,31 @@ def follow_first_ledger(candidates: list[dict[str, Any]]
     return out
 
 
+def follow_first_miss_note(rec: Any) -> str:
+    """The ledger note's words for a menu that looks like a 'which path
+    to follow first' menu but fails a later condition (docs/plan.md
+    Phase 63 item 4)."""
+    miss = rec.follow_first_miss
+    return (f"not a 'which path to follow first' menu: {miss['condition']}"
+            f" at {miss['at']}")
+
+
+def follow_first_near_misses(parses: list[tuple[str, Any]]
+                             ) -> list[dict[str, Any]]:
+    """The build ledger's `followFirstNearMisses`: each menu that looks
+    like a 'which path to follow first' menu but fails a later condition
+    (docs/plan.md Phase 63 item 4), in program order: the decision it
+    became (None when it stayed linear), its source, the condition and
+    where it first failed."""
+    return [{"decision": rec.follow_first_miss.get("decision"),
+             "source": rec.source,
+             "condition": rec.follow_first_miss["condition"],
+             "at": rec.follow_first_miss["at"]}
+            for _rel, parsed in parses
+            for rec in getattr(parsed, "menus", [])
+            if getattr(rec, "follow_first_miss", None) is not None]
+
+
 def finalize_branches(result: TimelineResult,
                       parses: list[tuple[str, object]],
                       reports: list[Report],
@@ -1104,14 +1129,21 @@ def finalize_branches(result: TimelineResult,
                     note += "; " + screen_choices.note(rec, decision)
                     for said in cand.get("unshipped", []):
                         note += "; " + said
+                if rec.follow_first_miss is not None:
+                    rec.follow_first_miss["decision"] = decision["id"]
+                    note += "; " + follow_first_miss_note(rec)
                 notes.append({"source": rec.source, "result": "detected",
                               "note": note})
             else:
                 if rec.skip_reason is None:
                     rec.skip_reason = ("menu region not completed in the "
                                        "walked flow (slice)")
+                reason = rec.skip_reason
+                if rec.follow_first_miss is not None:
+                    rec.follow_first_miss["decision"] = None
+                    reason += "; " + follow_first_miss_note(rec)
                 notes.append({"source": rec.source, "result": "skipped",
-                              "reason": rec.skip_reason})
+                              "reason": reason})
     return branches, notes
 
 
@@ -1831,6 +1863,11 @@ def main(argv: list[str] | None = None) -> int:
         # Each 'which path to follow first' menu made a pure choice
         # (docs/extracting.md, "Which path to follow first").
         ledger["followFirst"] = follow_first
+    near_misses = follow_first_near_misses(parses)
+    if near_misses:
+        # Each menu that looks like one but fails a later condition, the
+        # condition and where (docs/extracting.md, the same section).
+        ledger["followFirstNearMisses"] = near_misses
     # What the walk reached from label start and what it left
     # (docs/extracting.md, "The walk follows labels"): one object, or one
     # per project with its number.

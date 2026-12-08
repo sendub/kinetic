@@ -45,7 +45,18 @@ where each storyline sets a flag:
 
 Anything else (an arm going elsewhere, a test reading other state, a
 storyline entered from outside) is no such menu and stays as the walk
-reads it, with its reports."""
+reads it, with its reports.
+
+A near miss (docs/plan.md Phase 63 item 4) is a menu that passes the
+first condition above and has the shape's mark, an `if` fork ending a
+storyline (each arm passing labels, `$` lines and anything shown to a
+literal `jump`, found before the menu's choices meet) with an arm going
+on to another of the menu's storylines, but fails a later condition:
+recognise() returns it as a NearMiss naming the condition (one of the
+CONDITIONS below, stable words) and the first place it failed, for the
+menu's ledger note, the ledger's `followFirstNearMisses` and `kinetic
+report`. A menu without the mark (an ordinary menu whose choices jump
+to scenes that rejoin) is no near miss."""
 
 from __future__ import annotations
 
@@ -77,6 +88,73 @@ class Plan:
     chains: list[tuple[int, str, str]] = field(default_factory=list)
     join_label: str = ""
     chain_records: list[Any] = field(default_factory=list)
+
+
+# The conditions a near miss names, each a short stable phrase
+# (docs/extracting.md, "Which path to follow first"). Later items narrow
+# some of them (Phase 63 item 5: ARM_CONTENT when every chain's is the
+# same; item 6: NESTED_MENU_MEETS and NESTED_IF_MEETS), so each stays its
+# own phrase.
+NO_CHAIN = "a storyline does not reach a chain on every way"
+NESTED_MENU_LEAVES = "a nested menu's choices leave the storyline"
+NESTED_IF_LEAVES = "a nested if's arms leave the storyline"
+RETURNS = "a storyline returns before its chain"
+COMPUTED = "a storyline makes a computed jump"
+TO_MENU = "a storyline goes back to the menu"
+TO_JOIN = "a storyline reaches the join before its chain"
+TO_OTHER = "a storyline reaches another storyline before its chain"
+NESTED_MENU_MEETS = "a nested menu's choices meet at the storyline's chain"
+NESTED_IF_MEETS = "a nested if's arms meet at the storyline's chain"
+CALL_MEETS = "a call returns straight into the storyline's chain"
+SHOWS_NOTHING = "a storyline shows nothing before its chain"
+ARM_CONTENT = "a chain arm shows content before its jump"
+ARM_PYTHON = "a chain arm runs Python before its jump"
+SHARED_CHAIN = "two storylines end in the same chain"
+ARM_OWN = "a chain arm goes back to its own storyline"
+ARM_ELSEWHERE = ("a chain arm goes somewhere other than another "
+                 "storyline or the join")
+NO_JOIN_ARM = "a chain never goes on to the join"
+NO_STORYLINE_ARM = "a chain goes on to no other storyline"
+JOIN_SHOWS_NOTHING = "the join shows no line, picture or video"
+SHARED_CONTENT = "two storylines share content"
+ENTERED = "a storyline is entered from elsewhere"
+NOT_LITERAL = "a chain tests a value not set to a literal"
+SET_ELSEWHERE = "a chain tests a value set elsewhere"
+MANY_BEFORE = ("a chain tests a value the menu is reached with more than "
+               "one of")
+UNREAD_VALUE = "a chain tests a value the converter cannot read"
+NO_ARM = "a chain takes no arm"
+TWICE = "the chains would read a storyline twice"
+UNREAD = "the chains would leave a storyline unread"
+CONDITIONS = (
+    NO_CHAIN, NESTED_MENU_LEAVES, NESTED_IF_LEAVES, RETURNS, COMPUTED,
+    TO_MENU, TO_JOIN, TO_OTHER, NESTED_MENU_MEETS, NESTED_IF_MEETS,
+    CALL_MEETS, SHOWS_NOTHING, ARM_CONTENT, ARM_PYTHON, SHARED_CHAIN,
+    ARM_OWN, ARM_ELSEWHERE, NO_JOIN_ARM, NO_STORYLINE_ARM,
+    JOIN_SHOWS_NOTHING, SHARED_CONTENT, ENTERED, NOT_LITERAL,
+    SET_ELSEWHERE, MANY_BEFORE, UNREAD_VALUE, NO_ARM, TWICE, UNREAD)
+
+
+@dataclass
+class NearMiss:
+    """A menu with the shape's mark that failed a later condition (module
+    doc): the condition (one of CONDITIONS) and the first place it
+    failed (`file:line`)."""
+
+    menu_file: int
+    menu_source: str
+    record: Any
+    condition: str
+    at: str
+
+
+class _Miss(Exception):
+    """A later condition failed: its name and where."""
+
+    def __init__(self, condition: str, at: str) -> None:
+        super().__init__(condition)
+        self.condition = condition
+        self.at = at
 
 
 class _Unknown(Exception):
@@ -161,9 +239,9 @@ def _test_of(head: str) -> ast.AST | None:
 
 
 def recognise(parses: list[tuple[str, FileParse]],
-              start_label: str) -> list[Plan]:
-    """The 'which path to follow first' menus the program proves (module
-    doc), in program order."""
+              start_label: str) -> list[Plan | NearMiss]:
+    """The 'which path to follow first' menus the program proves and its
+    near misses (module doc), in program order."""
     ops, labels = _program(parses, sets=True, assigns=True)
     exit_ = len(ops)
     if start_label not in labels:
@@ -265,9 +343,26 @@ def recognise(parses: list[tuple[str, FileParse]],
             steps += 1
         return n, first
 
-    def chain_arms(c: int) -> list[ast.AST | None] | None:
+    def where(n: int) -> str:
+        """Op ``n``'s source, or the nearest one before it in its block
+        (a block's closing `goto` has none)."""
+        while n > 0 and not ops[n].source and ops[n].kind != "end":
+            n -= 1
+        return ops[n].source
+
+    def is_if(n: int) -> bool:
+        """Whether fork ``n`` is an `if` (a chain, converted or not), not
+        a menu or a screen's buttons."""
+        op = ops[n]
+        if op.menu is not None:
+            return parsed_of[op.file].menus[op.menu].condition is not None
+        return bool(op.heads)
+
+    def chain_arms(c: int, loose: bool = False
+                   ) -> list[ast.AST | None] | None:
         """Each arm's test of the `if` fork ``c``, None for an `else`;
-        None for a fork that is no chain read here."""
+        None for a fork that is no chain read here (``loose``: its arms
+        may hold more than jumps)."""
         op = ops[c]
         if op.menu is not None:
             record = parsed_of[op.file].menus[op.menu]
@@ -276,7 +371,7 @@ def recognise(parses: list[tuple[str, FileParse]],
                     or op.pick is not None:
                 return None
             heads = list(cond.heads)
-        elif op.heads and op.bare:
+        elif op.heads and (op.bare or loose):
             heads = list(op.heads)
         else:
             return None
@@ -290,10 +385,79 @@ def recognise(parses: list[tuple[str, FileParse]],
     def tail_chain(c: int) -> bool:
         """Whether fork ``c`` is a chain each arm of which passes
         nothing but labels to a literal jump (a storyline's end)."""
-        return ops[c].kind == "fork" and chain_arms(c) is not None \
+        return 0 <= c < exit_ and ops[c].kind == "fork" \
+            and chain_arms(c) is not None \
             and all(resolve(alt, [])[1] is not None for alt in ops[c].alts)
 
-    def plan(m: int) -> Plan | None:
+    def arm_run(alt: int) -> tuple[int, int | None, int | None] | None:
+        """A chain arm read straight from ``alt`` to a literal jump: the
+        jump, the first op on the way that shows or plays something and
+        the first `$` line (None for none); None for an arm that forks,
+        calls, returns or jumps to a computed label first."""
+        n, steps = alt, 0
+        shown: int | None = None
+        python: int | None = None
+        while 0 <= n < exit_ and steps < _STEPS_MAX:
+            op = ops[n]
+            if op.kind == "label":
+                n += 1
+            elif op.kind == "goto":
+                n = op.to
+            elif op.kind == "emit":
+                shown = n if shown is None else shown
+                n += 1
+            elif op.kind in _PASS:
+                python = n if python is None else python
+                n += 1
+            elif op.kind == "jump" and op.target in labels:
+                return n, shown, python
+            else:
+                return None
+            steps += 1
+        return None
+
+    def storyline_end(c: int, k: int, heads: dict[int, int]
+                      ) -> list[tuple[int, int | None, int | None]] | None:
+        """The arms' runs of fork ``c`` when it ends storyline ``k`` (the
+        shape's mark, module doc): an `if` whose every arm runs straight
+        to a literal jump, one of them to another storyline; else None."""
+        if ops[c].kind != "fork" or chain_arms(c, loose=True) is None:
+            return None
+        runs = [arm_run(alt) for alt in ops[c].alts]
+        if any(run is None for run in runs):
+            return None
+        sure = [run for run in runs if run is not None]
+        if all(heads.get(resolve(j, [])[0], k) == k for j, _s, _p in sure):
+            return None
+        return sure
+
+    def marked(m: int, starts: list[int], heads: dict[int, int]) -> bool:
+        """Whether a storyline reaches, before the menu's choices meet, an
+        `if` ending it with an arm going on to another of the storylines
+        (the near miss's threshold, module doc)."""
+        stops = {exit_, m, *starts}
+        for k, s in enumerate(starts):
+            seen, todo = {s}, [s]
+            own = {s} | {x for x, j in heads.items() if j == k}
+            while todo and len(seen) <= _STEPS_MAX:
+                n = todo.pop()
+                if n == ipdom[m] and n not in own:
+                    # Where the choices meet: no further, but it may be a
+                    # chain the storylines share.
+                    n = resolve(n, [])[0]
+                    if 0 <= n < exit_ \
+                            and storyline_end(n, k, heads) is not None:
+                        return True
+                    continue
+                if storyline_end(n, k, heads) is not None:
+                    return True
+                for nxt in succ[n]:
+                    if nxt not in seen and nxt not in stops:
+                        seen.add(nxt)
+                        todo.append(nxt)
+        return False
+
+    def plan(m: int) -> Plan | NearMiss | None:
         fork = ops[m]
         record = parsed_of[fork.file].menus[fork.menu]
         if record.condition is not None or record.screen is not None \
@@ -323,34 +487,101 @@ def recognise(parses: list[tuple[str, FileParse]],
         heads = {resolve(s, [])[0]: k for k, s in enumerate(starts)}
         if len(heads) != len(starts):
             return None
-        # Each storyline's chain: the first `if` fork on its start's
-        # post-dominator chain; the flags it sets on every way through.
+        try:
+            return prove(m, record, starts, entry, heads)
+        except _Miss as miss:
+            if not marked(m, starts, heads):
+                return None
+            return NearMiss(fork.file, fork.source, record, miss.condition,
+                            miss.at)
+
+    def walk_storyline(m: int, k: int, s: int, starts: list[int],
+                       heads: dict[int, int]) -> tuple[int, list[int]]:
+        """Storyline ``k``'s chain, the first `if` fork on its start's
+        post-dominator chain, and the flags it sets on every way through;
+        _Miss for a storyline that does not end so."""
+        n, steps, shown, on_way = s, 0, False, []
+        prev: int | None = None
+        reset: int | None = None
+        others = {x for x, j in heads.items() if j != k} \
+            | {x for j, x in enumerate(starts) if j != k}
+        own = {s} | {x for x, j in heads.items() if j == k}
+        while 0 <= n < exit_ and steps < _STEPS_MAX:
+            op = ops[n]
+            if n == m:
+                raise _Miss(TO_MENU, where(prev if prev is not None else s))
+            if n in others:
+                raise _Miss(TO_OTHER, where(prev if prev is not None else s))
+            # Past where the menu's choices meet, the storyline has ended
+            # with no chain (the menu's usual join), unless that is its
+            # own start (every other storyline goes on into it) or a
+            # chain (the storylines share it).
+            if n == ipdom[m] and n not in own \
+                    and not tail_chain(resolve(n, [])[0]):
+                raise _Miss(*left_at(prev, True, s))
+            if tail_chain(n):
+                break
+            runs = storyline_end(n, k, heads)
+            if runs is not None:
+                first = [x for _j, x, _p in runs if x is not None]
+                if first:
+                    raise _Miss(ARM_CONTENT, where(first[0]))
+                python = [p for _j, _x, p in runs if p is not None]
+                raise _Miss(ARM_PYTHON, where(python[0] if python else n))
+            if op.kind in ("fork", "call"):
+                shown = False
+                reset = n
+            elif story(n):
+                shown = True
+            elif op.kind == "set":
+                on_way.append(n)
+            if op.kind != "label":
+                prev = n
+            n = ipdom[n]
+            steps += 1
+        else:
+            raise _Miss(*left_at(prev, False, s))
+        if not shown:
+            if reset is None:
+                raise _Miss(SHOWS_NOTHING, where(s))
+            if ops[reset].kind == "call":
+                raise _Miss(CALL_MEETS, where(reset))
+            raise _Miss(NESTED_IF_MEETS if is_if(reset)
+                        else NESTED_MENU_MEETS, where(reset))
+        return n, on_way
+
+    def left_at(prev: int | None, met: bool, s: int) -> tuple[str, str]:
+        """Why a storyline's post-dominator chain ran out with no chain,
+        from the last op it passed: a nested fork some of whose ways
+        leave, a `return`, a computed jump, the menu's join (``met``)."""
+        if prev is None:
+            return NO_CHAIN, where(s)
+        op = ops[prev]
+        if op.kind == "fork":
+            return (NESTED_IF_LEAVES if is_if(prev)
+                    else NESTED_MENU_LEAVES), where(prev)
+        if op.kind in ("return", "end"):
+            return RETURNS, where(prev)
+        if op.kind in ("jump", "call") and op.target is None:
+            return COMPUTED, where(prev)
+        if met:
+            return TO_JOIN, where(prev)
+        return NO_CHAIN, where(s)
+
+    def prove(m: int, record: Any, starts: list[int], entry: list[int],
+              heads: dict[int, int]) -> Plan:
+        """The rest of the shape (module doc) for the menu fork ``m``,
+        whose choices jump to ``starts``; _Miss names the first condition
+        that fails and where."""
+        fork = ops[m]
         chains: list[int] = []
         sets: list[list[int]] = []
-        for s in starts:
-            n, steps, shown, on_way = s, 0, False, []
-            # Past where the menu's choices meet, the storyline has ended
-            # with no chain: the menu's usual join.
-            while 0 <= n < exit_ and n != ipdom[m] and steps < _STEPS_MAX:
-                op = ops[n]
-                if tail_chain(n):
-                    break
-                if op.kind in ("fork", "call"):
-                    shown = False
-                elif story(n):
-                    shown = True
-                elif op.kind == "set":
-                    on_way.append(n)
-                n = ipdom[n]
-                steps += 1
-            else:
-                return None
-            if not shown:
-                return None
-            chains.append(n)
+        for k, s in enumerate(starts):
+            c, on_way = walk_storyline(m, k, s, starts, heads)
+            if c in chains:
+                raise _Miss(SHARED_CHAIN, where(c))
+            chains.append(c)
             sets.append(on_way)
-        if len(set(chains)) != len(chains):
-            return None
         # Each chain's arms: to another storyline's start or to the join.
         join: int | None = None
         dests: list[list[int | None]] = []
@@ -363,25 +594,29 @@ def recognise(parses: list[tuple[str, FileParse]],
             for alt, test in zip(ops[c].alts, arms):
                 path: list[int] = []
                 to, label = resolve(alt, path)
-                if label is None:
-                    return None
+                assert label is not None
                 entry.extend(path)
+                jump = where(next(p for p in path if ops[p].kind == "jump"))
                 if to in heads and heads[to] != k:
                     mine.append(heads[to])
                     continue
-                if to in heads or (join is not None and to != join):
-                    return None
+                if to in heads:
+                    raise _Miss(ARM_OWN, jump)
+                if join is not None and to != join:
+                    raise _Miss(ARM_ELSEWHERE, jump)
                 join = to
                 join_label = join_label or label
                 mine.append(None)
-            if None not in mine or all(d is None for d in mine):
-                return None
+            if None not in mine:
+                raise _Miss(NO_JOIN_ARM, where(c))
+            if all(d is None for d in mine):
+                raise _Miss(NO_STORYLINE_ARM, where(c))
             dests.append(mine)
             tests.append(arms)
         assert join is not None
         n, _label = resolve(join, [])
         if not (0 <= n < exit_ and story(n)):
-            return None
+            raise _Miss(JOIN_SHOWS_NOTHING, where(join))
         # The storylines: what the walk reads from each start up to its
         # chain, entered only by the menu's choices and the chains' arms.
         allowed = set(entry)
@@ -392,26 +627,36 @@ def recognise(parses: list[tuple[str, FileParse]],
             while todo:
                 n = todo.pop()
                 if len(span) > _STEPS_MAX:
-                    return None
+                    raise _Miss(NO_CHAIN, where(s))
                 for nxt in succ[n]:
-                    if nxt == exit_ or nxt == m or nxt == join:
-                        return None
-                    op = ops[nxt] if nxt < exit_ else None
-                    if op is not None and op.kind == "jump" \
-                            and op.target is None:
-                        return None
+                    if nxt == m:
+                        raise _Miss(TO_MENU, where(n))
+                    if nxt == join:
+                        raise _Miss(TO_JOIN, where(n))
+                    if nxt == exit_:
+                        op = ops[n]
+                        raise _Miss(COMPUTED if op.kind == "jump"
+                                    and op.target is None else RETURNS,
+                                    where(n))
+                    op = ops[nxt]
+                    if op.kind == "jump" and op.target is None:
+                        raise _Miss(COMPUTED, where(nxt))
                     if nxt != c and nxt not in span:
                         span.add(nxt)
                         todo.append(nxt)
-            if any(other in span for other in chains):
-                return None
+            other = next((x for x in chains if x in span), None)
+            if other is not None:
+                raise _Miss(TO_OTHER, where(other))
             spans.append(span | {c})
         for k, span in enumerate(spans):
-            if any(span & other for j, other in enumerate(spans) if j != k):
-                return None
-            for n in span:
-                if any(p not in span and p not in allowed for p in preds[n]):
-                    return None
+            for j, other in enumerate(spans):
+                if j != k and span & other:
+                    raise _Miss(SHARED_CONTENT, where(min(span & other)))
+            for n in sorted(span):
+                outside = next((p for p in preds[n] if p not in span
+                                and p not in allowed), None)
+                if outside is not None:
+                    raise _Miss(ENTERED, where(outside))
         # The tests: what they read, and its value before the storylines.
         read = set().union(*(_names(t) for arms in tests for t in arms
                              if t is not None))
@@ -420,7 +665,7 @@ def recognise(parses: list[tuple[str, FileParse]],
                   for n in way}
         choice_sources = {src for srcs in record.assignment_sources
                           for src in srcs}
-        for var in read:
+        for var in sorted(read):
             initial: Any = conditions.UNKNOWN
             before: dict[str, Any] = {}
             for place in variables.get(var, []):
@@ -428,38 +673,44 @@ def recognise(parses: list[tuple[str, FileParse]],
                 if place.source in choice_sources \
                         or place.source in on_way:
                     if place.op != "=" or value is conditions.UNKNOWN:
-                        return None
+                        raise _Miss(NOT_LITERAL, place.source)
                 elif place.op in ("default", "define") \
                         and value is not conditions.UNKNOWN:
                     initial = value
                 elif place.op == "=" and value is not conditions.UNKNOWN \
                         and place.source in set_at:
                     before[place.source] = value
+                elif place.op in ("=", "default", "define") \
+                        and value is conditions.UNKNOWN:
+                    raise _Miss(NOT_LITERAL, place.source)
+                elif place.op in ("=", "default", "define"):
+                    raise _Miss(SET_ELSEWHERE, place.source)
                 else:
-                    return None
+                    raise _Miss(NOT_LITERAL, place.source)
             if before:
                 got = resets_of().values_before(record, before, initial)
                 values = {(type(v), v) for v, _src in got or ()}
                 if got is None or len(values) != 1 \
                         or got[0][0] is conditions.UNKNOWN:
-                    return None
+                    raise _Miss(MANY_BEFORE, record.source)
                 initial = got[0][0]
             if initial is not conditions.UNKNOWN:
                 state[var] = initial
         # Played from each choice, every storyline once, then the join.
         for k in range(len(starts)):
             now = dict(state)
-            for var, op, expr in record.assignments[k]:
+            srcs = record.assignment_sources[k] \
+                if k < len(record.assignment_sources) else []
+            for i, (var, op, expr) in enumerate(record.assignments[k]):
                 if var in read:
                     value = conditions.Assignment(var, op, expr, "").literal()
                     if value is conditions.UNKNOWN:
-                        return None
+                        raise _Miss(NOT_LITERAL, srcs[i] if i < len(srcs)
+                                    else record.source)
                     now[var] = value
             order: list[int] = []
             cur: int | None = k
             while cur is not None:
-                if cur in order:
-                    return None
                 order.append(cur)
                 for n in sets[cur]:
                     event = ops[n].event
@@ -468,16 +719,21 @@ def recognise(parses: list[tuple[str, FileParse]],
                             event.name or "", [])
                             if p.source == event.source), None)
                         if place is None:
-                            return None
+                            raise _Miss(SET_ELSEWHERE, event.source)
                         now[event.name or ""] = place.literal()
                 try:
                     arm = next(a for a, test in enumerate(tests[cur])
                                if test is None or _truth(test, now))
-                except (_Unknown, StopIteration):
-                    return None
-                cur = dests[cur][arm]
+                except _Unknown as e:
+                    raise _Miss(UNREAD_VALUE, where(chains[cur])) from e
+                except StopIteration as e:
+                    raise _Miss(NO_ARM, where(chains[cur])) from e
+                nxt = dests[cur][arm]
+                if nxt is not None and nxt in order:
+                    raise _Miss(TWICE, where(chains[cur]))
+                cur = nxt
             if sorted(order) != list(range(len(starts))):
-                return None
+                raise _Miss(UNREAD, where(chains[order[-1]]))
         found = Plan(fork.file, fork.source, record, join_label=join_label)
         for c in chains:
             op = ops[c]
@@ -486,10 +742,10 @@ def recognise(parses: list[tuple[str, FileParse]],
                 found.chain_records.append(parsed_of[op.file].menus[op.menu])
         return found
 
-    plans: list[Plan] = []
+    out: list[Plan | NearMiss] = []
     for n, op in enumerate(ops):
         if op.kind == "fork" and op.menu is not None:
             got = plan(n)
             if got is not None:
-                plans.append(got)
-    return plans
+                out.append(got)
+    return out

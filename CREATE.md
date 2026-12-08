@@ -619,7 +619,9 @@ kinetic report novel-play --json
   `text`, `value`) and its picture.
 - Which path to follow first: each such menu the converter made a pure
   choice, with its id, its storylines, the `if` chains they ended in and
-  the join.
+  the join; then each near miss, a menu that looks like one but failed
+  a condition of the shape, with the condition and the line where it
+  failed (docs/extracting.md, "Which path to follow first").
 - Converter words: the converter's own words in the story, by kind:
   default prompts (`What happens next?`, a menu with no caption),
   choice labels (a decision whose conditional choices' route labels say

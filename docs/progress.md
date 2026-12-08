@@ -10056,8 +10056,34 @@ truthful: an unchecked box means nothing was accepted.
       88/88 WebKit, pytest 108. Orchestrator: npm test 2335/2335, check
       clean, smoke 6/6, `--engine all shared playall branchmap resume`
       486/486, routes/export/report pytest 108 passed.)
-- [ ] Near-miss reports for follow-first menus (item 4). The failed
+- [x] Near-miss reports for follow-first menus (item 4). The failed
       condition named.
+      (2026-12-08: `follow_first.recognise()` returns plans and
+      `NearMiss` records; the proof raises `_Miss(condition, at)` for
+      each failure past the entry threshold, the names in `CONDITIONS`
+      (30, grouped in docs/extracting.md "Near misses"; item 5's "a
+      chain arm shows content before its jump" and item 6's two "meet
+      at the storyline's chain" kept distinct). Threshold: the first
+      condition as before plus the shape's mark, an `if` ending one
+      storyline whose arms run straight to literal jumps, one to another
+      storyline, searched lazily up to where the choices meet;
+      orchestrator's answer over the plan's "a variable the choices
+      set", which would miss the flag form. The menu's `branchDetection`
+      note or reason ends `; not a 'which path to follow first' menu:
+      <condition> at <file:line>`; new ledger section
+      `followFirstNearMisses` (`decision` or null, `source`,
+      `condition`, `at`), rewritten by `previous_ids`; `kinetic report`
+      text and JSON list them. Only the first failing condition is
+      reported. docs/extracting.md, CREATE.md, the CHANGELOG. Tests:
+      test_follow_first_near_misses.py, 28 cases one per reachable
+      condition (ledger, note, report text and JSON), plain menus not
+      flagged, every condition unique and documented; two conditions
+      kept from the old proof no script reaches. Subagent: 42 passed,
+      report/previous/ids 83, run_pytest halves 2564 and 843.
+      Orchestrator: `run_pytest.py --half rest` 2564 passed, the two
+      follow-first files 42 passed. Lead for item 5: a recognised menu
+      the CLI keeps as a plain decision (`follow_first["kept"]`) is not
+      reported as a near miss.)
 - [ ] Follow-first menus with a scene between storylines (item 5).
 - [ ] Follow-first menus whose storyline holds a menu ending at the
       chain (item 6).

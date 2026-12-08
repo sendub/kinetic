@@ -115,6 +115,12 @@ the `--json` object:
   manifest still has: its id, the menu's source, its routes (the
   storylines), the sources of the `if` chains they ended in, the join's
   label and the item the choice closes onto (`[]` as `conditions`).
+- `followFirstNearMisses`: each menu that looks like a "which path to
+  follow first" menu but failed a later condition of the shape, from
+  the build ledger's `followFirstNearMisses`: the decision it became
+  (null when it stayed linear or the manifest no longer has it), the
+  menu's source, the condition it failed and where it first failed
+  (`[]` as `conditions`).
 - `converterWords`: each place the story shows the converter's own
   words, from the build ledger's `converterWords` for the decisions and
   items the manifest still has: its `kind`, `prompt` (a decision's
@@ -1039,6 +1045,21 @@ def follow_first_section(folder: Path, manifest: dict[str, Any]
                                             "followFirst")]
 
 
+def follow_first_near_misses_section(folder: Path,
+                                     manifest: dict[str, Any]
+                                     ) -> list[dict[str, Any]]:
+    """The build ledger's menus that looked like 'which path to follow
+    first' menus but failed a later condition (docs/plan.md Phase 63
+    item 4), as the ledger records them, a decision the manifest no
+    longer has given as None."""
+    ids = _decision_ids(manifest)
+    return [{"decision": record.get("decision")
+             if record.get("decision") in ids else None,
+             **{key: record.get(key) for key in ("source", "condition",
+                                                 "at")}}
+            for record in _ledger_records(folder, "followFirstNearMisses")]
+
+
 def converter_words_section(folder: Path, manifest: dict[str, Any]
                             ) -> list[dict[str, Any]]:
     """The build ledger's places the converter's words show that the
@@ -1133,6 +1154,8 @@ def build_report(folder: Path) -> dict[str, Any]:
         "conditions": conditions_section(folder, manifest),
         "screenChoices": screen_choices_section(folder, manifest),
         "followFirst": follow_first_section(folder, manifest),
+        "followFirstNearMisses": follow_first_near_misses_section(
+            folder, manifest),
         "converterWords": converter_words_section(folder, manifest),
         "interpolations": interpolations_section(folder, manifest),
     }
@@ -1337,8 +1360,10 @@ def format_text(report: dict[str, Any]) -> str:
                 + (f", picture {picture}" if picture else ""))
 
     first = report.get("followFirst") or []
+    near = report.get("followFirstNearMisses") or []
     add("")
-    add(f"Which path to follow first: {len(first) or 'none'}")
+    add(f"Which path to follow first: {len(first) or 'none'}"
+        + (f", near misses {len(near)}" if near else ""))
     for c in first:
         add(f"  {c['decision']} at {c['source']}: a pure choice of "
             f"{len(c['routes'] or [])} storylines, read every route in "
@@ -1346,6 +1371,11 @@ def format_text(report: dict[str, Any]) -> str:
             f"{c['joinItem']} (label {c['join']})")
         add(f"    the if chains the storylines ended in: "
             f"{', '.join(c['chains'] or [])}")
+    for c in near:
+        became = f" (decision {c['decision']})" if c["decision"] else \
+            " (stays linear)"
+        add(f"  near miss at {c['source']}{became}: not a 'which path to "
+            f"follow first' menu: {c['condition']} at {c['at']}")
 
     words = report["converterWords"] + [
         {"kind": "condition", "decision": c["decision"],

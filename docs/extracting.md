@@ -1426,6 +1426,61 @@ menu whose choices meet where the storyline ends, chains that would
 read a storyline twice) is read as before, with its reports. A menu the
 asset pass withdraws reads its storylines in a row, then the join.
 
+**Near misses** (docs/plan.md Phase 63 item 4). A menu that passes the
+first condition above and has the shape's mark, but fails a later
+condition, says which one failed and where. The mark is an `if` that
+ends one of its storylines: found on a way from the storyline's label
+before the menu's choices meet, each of its arms running straight
+(past labels, `$` lines and anything shown, with no fork, `call` or
+`return`) to a literal `jump`, and one of those jumps going on to
+another of the menu's storylines. A plain menu whose choices jump to
+scenes that rejoin has no such `if` and is no near miss, nor is a scene
+ending in an `if` on the choices' variable whose arms go on to other
+scenes. A near miss is read as before, and:
+
+- its `branchDetection` note (or, for a menu that stayed linear, its
+  reason) ends `not a 'which path to follow first' menu: <condition>
+  at <file:line>`, the line where the condition first failed;
+- the ledger's `followFirstNearMisses` lists it: `decision` (the
+  decision it became, null when it stayed linear), `source` (the
+  menu's line), `condition` and `at`;
+- `kinetic report` counts near misses on its `Which path to follow
+  first` heading and gives each (`near miss at <menu> (decision D)` or
+  `(stays linear)`, then the note's words); `--json` has them as
+  `followFirstNearMisses`.
+
+The condition is one of these phrases, which stay the same from release
+to release (`kinetic_extract.follow_first.CONDITIONS`):
+
+- A storyline's way to its chain: `a storyline does not reach a chain
+  on every way`, `a nested menu's choices leave the storyline`, `a
+  nested if's arms leave the storyline`, `a storyline returns before
+  its chain`, `a storyline makes a computed jump`, `a storyline goes
+  back to the menu`, `a storyline reaches the join before its chain`,
+  `a storyline reaches another storyline before its chain`.
+- What comes just before the chain: `a nested menu's choices meet at
+  the storyline's chain`, `a nested if's arms meet at the storyline's
+  chain`, `a call returns straight into the storyline's chain`, `a
+  storyline shows nothing before its chain`.
+- The chains' arms: `a chain arm shows content before its jump` (a
+  line, a picture, a sound), `a chain arm runs Python before its jump`
+  (a `$` line), `two storylines end in the same chain`, `a chain arm
+  goes back to its own storyline`, `a chain arm goes somewhere other
+  than another storyline or the join` (two joins, or a scene before the
+  join), `a chain never goes on to the join`, `a chain goes on to no
+  other storyline`, `the join shows no line, picture or video`.
+- Who enters a storyline: `two storylines share content`, `a storyline
+  is entered from elsewhere` (at the `jump` or `call` that enters it).
+- The chains' tests: `a chain tests a value not set to a literal` (a
+  roll, a computed value, `+=`), `a chain tests a value set elsewhere`
+  (in a place label flow does not read, such as an `if` arm or a
+  `python` block), `a chain tests a value the menu is reached with more
+  than one of`, `a chain tests a value the converter cannot read`, `a
+  chain takes no arm`.
+- Played from each choice: `the chains would read a storyline twice`
+  (at the chain whose arm goes back), `the chains would leave a
+  storyline unread` (at the chain that goes on to the join too soon).
+
 ### Variables in text
 
 Ren'Py fills `[name]` in every text it shows, from the game's variables
@@ -1868,7 +1923,8 @@ ignore it. Besides the walk's record (`inputs`, `items`, `report`,
 `branchDetection`, the `rpyc*`/`rpa*` source lists, `slice`, `walk`:
 The walk follows labels, above, `conditions` and `converterWords`:
 Conditions, above, `screenChoices`: Choices made on a screen, above,
-`followFirst`: Which path to follow first, above,
+`followFirst` and `followFirstNearMisses`: Which path to follow first,
+above,
 the sound's `audioTracks` and video items' `sound`: Shipping the sound,
 below, `transitions`: Colours and transitions, below,
 `interpolations`: Variables in text, above, `previousIds`:
