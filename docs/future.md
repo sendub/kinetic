@@ -352,21 +352,6 @@ To settle:
   hub be built and tested before story state, and the same agent plans
   to ship such a game next and would try it.
 
-## Dialogue from creator-defined statements (maybe, 2026-11-27)
-
-Some games define their own statements (`renpy.register_statement`)
-for phone chats or texting screens, `chat who "Hello"`, whose
-arguments are story lines; the converter reports them as
-unrecognized (about 1,000 lines in 2 corpus games). Each game defines
-its own grammar, so a general rule cannot read them.
-
-To settle:
-
-- A per-game hook, like the media decoder hooks: a function the
-  converting agent writes that turns such a statement into items.
-- Or a chat item in the format (a phone screen with message bubbles),
-  which the hook would produce.
-
 ## Values that differ by path (maybe, 2026-11-29)
 
 Phase 60 item 9q fills a `[name]` field in a line where the value is
@@ -389,20 +374,7 @@ To settle:
 
 Found by the 2026-11-27 survey; none loses a line:
 
-- `show x at left` sprites replace the picture instead of layering on
-  the background (3,028 shows in 30 games): Kinetic shows one picture
-  per item. Layering needs the player to compose a scene from layers,
-  or the converter to composite them.
-- Custom text tags (10,375 lines in 13 games) show as text or are
-  stripped.
-- `nvl` mode, `show text`, and transitions that become cuts.
-- Speakers that are Character objects built by the game's own Python
-  keep the dotted name as the speaker where Phase 60 item 9q3 cannot
-  read them: a subclass of `ADVCharacter` with property attributes
-  (`.t`, 410 lines in one corpus game), objects made by `$ x =
-  person(...)` or held in a dict rather than by `define` (104), a
-  Character whose name is in `__()` (32). Item 9q3 reads `define c =
-  Person(...)` objects whose `__init__` sets a Character.
+- Transitions that become cuts.
 - A picture named by a value that later becomes unknown while it shows
   stays unresolved for its whole showing (Phase 60 item 9q3): 67
   pictures in one corpus game, 1,698 lines kept over the last visual,
@@ -411,8 +383,6 @@ Found by the 2026-11-27 survey; none loses a line:
 - `show screen x` over a scene draws nothing (item 9n3): one corpus
   game shows about 13,500 lines over black for it. Showing a screen
   needs its displayables read and composed.
-- `layeredimage` definitions are not read (item 9n): showing one needs
-  its layers composed into one picture, as for `show x at left` above.
 - Double spaces inside one line of a say string stay, where Ren'Py
   collapses them; changing it would alter existing texts and
   translation matching.

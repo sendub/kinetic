@@ -6596,3 +6596,255 @@ The orchestrator's choices, within those decisions:
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 8b -> 8c
 -> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 12d -> 12e -> 12f -> 12g -> 12h -> 12i -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
+
+## Phase 64: Joins past cues, go-back routes checked, layered pictures, text boxes (2026-12-08, converting agents and the user)
+
+Two converting agents reported on Kinetic 1.18.0 (2026-12-08, kept in
+their own workspaces). The first converted a 29,476-item game and found
+three of its four round-three requests met. It asked for:
+
+- A 'which path to follow first' join that opens with a sound. The
+  docs ask that each chain's join lead to a line, a picture or a video,
+  but `follow_first.py` requires the join's first statement to be one,
+  so a join opening with `play sound` then a picture is a near miss
+  (`the join shows no line, picture or video`). With cues passed over,
+  the agent's diagnostic run converted the menu as intended.
+- A join that opens with a decision: the join label's first statement
+  is an `if` chain, itself a `follows` decision, whose every arm jumps
+  to content. The pure choice should close into that decision.
+- Play all routes playing routes that go back (`returnTo`). A
+  confirmation menu's "choose again" route holds only its choice's own
+  text as a line; Play all never takes it, so that line is never shown,
+  and `kinetic check` leaves such routes out of its span and
+  never-shown totals, so a walk reports every item shown.
+- A WebKit driver key timeout late in a full walk (26,735 steps), where
+  a restart with `--start-at` went on: a retry, or a message saying the
+  walk can resume.
+
+The second tried 1.18.0 on copies of a 258,913-item game and asked for
+a docs note on what `kinetic ids match` does when a build renames ids
+wholesale.
+
+The user's decisions (2026-12-08):
+
+- **Scope.** Every request above, plus from docs/future.md: composed
+  pictures (sprites shown over a background, and `layeredimage`),
+  creator-defined statements, and the cosmetic gaps of speakers built
+  by the game's Python, `nvl` mode, `show text` and custom text tags.
+- **Filler go-back routes stay out of reading; `check` covers every
+  go-back route.** A go-back route whose only item is its choice's own
+  text, which the converter writes when the choice's block shows
+  nothing, is filler: Play all routes never takes it and `u` and the
+  end card leave it alone, as in 1.18.0. A go-back route with content
+  of its own counts as any route does. `kinetic check` reaches every
+  go-back route, filler or not, and counts its items.
+- **Filler is marked, not guessed.** The converter marks a filler
+  route with a new optional route field. A route with `returnTo` and no
+  mark counts as content, so a 1.18.0 conversion's go-back routes count
+  until the game is converted again.
+- **The player composes layered pictures.** An image item may carry
+  layers drawn over its picture. The converter ships each sprite once,
+  trimmed to its visible pixels, and places it; what it cannot place is
+  reported. A player older than 1.19.0 shows the picture alone, which
+  the user accepts.
+- **Lines in the game's own text boxes.** A game's chat screen keeps
+  its art: its phone is a layer of the item's picture, and its lines are
+  ordinary text items drawn inside a text box the manifest describes
+  (an area, bubble pictures per side drawn nine-slice, colour, size,
+  and earlier lines of the run kept above). To every other feature they
+  are plain lines. The converter reads Ren'Py's `nvl` mode and `show
+  text` into boxes itself; a game's own screen is described once by
+  the converting agent through a statement hook, which also turns the
+  game's own statements into lines.
+
+The orchestrator's choices, within those decisions:
+
+- **`filler: true` lies on a route with `returnTo` only.** The
+  validator refuses it elsewhere and warns when a filler route holds
+  more than one item. The converter sets it exactly where it wrote the
+  choice's text as the route's line.
+- **Play all routes takes a go-back route with content once a pass**,
+  before its decision's other routes, as the shortest. Going back
+  leaves the route that led to the nested decision unplayed this pass,
+  so Play all comes back through it and takes the decision's other
+  routes; a go-back route taken this pass is not taken again, so the
+  walk cannot loop.
+- **A join opening with a decision needs no format change.** If the
+  format cannot hold a decision straight after a pure choice's close,
+  the item records why and the menu stays a near miss with a reason
+  that says so.
+- **`check` retries a timed-out WebKit key once.** A second timeout
+  ends the walk with exit 1 and a line naming the item reached and the
+  `--start-at` that resumes from it; `--trace` keeps what it wrote.
+- **Layers are `layers` on image items**: a list of `{file, x, y,
+  width, height}` in the manifest's `width` and `height` coordinates,
+  drawn in order over the item's `file`, and allowed past the edge. A
+  video or animation item takes none. Per-language `files` replaces a
+  layer by path as it replaces a picture. A layered item is drawn once
+  every layer has decoded; a transition dissolves the whole stage; the
+  `b` capture paints the stack; the converter's `<id>.thumb.jpg` is
+  composited. A sprite the converter cannot place (timed ATL, a
+  computed position, a sprite over a video, an animated sprite) is
+  left out and reported.
+- **Text boxes are a manifest `boxes` table** of named boxes (area in
+  stage coordinates, text colour and size, alignment, bubble pictures
+  with nine-slice borders and padding for `in` and `out`, whether the
+  speaker's name shows, whether the run's earlier lines stay); a text
+  item names its `box` and `side`. A run is the consecutive lines of
+  one box on the reader's own path, back to a line that starts a new
+  run (for `nvl clear`); the newest is at the bottom, the oldest drop
+  off the top as space runs out. Text uses the reader's system font. A
+  player older than 1.19.0 shows such lines in the usual box.
+- **The statement hook is `--statement-hook MODULE:FUNC`**, passed as
+  `--decoder` is. It gets each creator-defined statement's name, raw
+  text, location and its `tl/<language>/` copy, and returns lines (with
+  box and side), picture shows and sounds, or nothing to keep the
+  statement reported. The same module may define boxes (overriding the
+  built-in `nvl` box, for games whose phone is an `nvl` screen) and a
+  table mapping custom text tags to Kinetic tags or to drop with their
+  text. The ledger records the hook's name and the hash of its file.
+- **Version.** New optional manifest fields: the phase closes as the
+  minor 1.19.0; `schemaVersion` stays 1.
+
+1. Joins that open with cues (the first request). `follow_first.py`'s
+   join test passes over cues, `stop`, `hide`, `with` and `$` lines to
+   the first line, picture or video, as docs/extracting.md says; the
+   cues play at the join as they do today after any join. Tests: extract
+   tests of a join opening with a sound, a `hide`, a `with` and a `$`
+   line, each converted; a join with no shown content before its next
+   jump or menu still a near miss.
+2. Joins that open with a decision (the second request). A join whose
+   first shown statement is a decision (a `follows` chain, a menu)
+   whose every arm leads to a line, a picture or a video is accepted;
+   the pure choice closes into that decision. As decided, no format
+   change; otherwise the reason is recorded and reported. Tests:
+   extract tests of a join opening with a `follows` chain and with a
+   menu; a scenario walk with Play all routes on and off reaching the
+   join's decision once.
+3. Filler go-back routes (the go-back request, the format and player's
+   part). `filler: true` on a route with `returnTo`, as decided:
+   format, schema, validator, `folder_model.py`. In the player a
+   go-back route without it counts as content: Play all routes takes it
+   once a pass as decided, `u` and the end card count its items; one
+   with it is left alone as in 1.18.0. The branch map, `routes`,
+   `export` and `report` mark filler. Tests: machine unit tests (a
+   confirmation menu in each route of an outer choice, the go-back
+   route filler and with content, one and two levels deep, Play all on
+   and off, no loop); the reach generator; the `branches` go-back part
+   on Chrome and WebKit; the resume matrix row.
+4. The converter marks filler (lead from item 3's format). A route
+   going back whose content is its choice's text as its line gets
+   `filler: true`; one whose block shows content before its jump does
+   not. `--previous` keeps the mark with the route. Tests: extract tests
+   of both kinds, for a menu and a screen choice.
+5. `check` covers every go-back route (the go-back request, the check's
+   part). After the walk, `kinetic check` visits each go-back route the
+   walk did not show, picking it at its decision, and counts its items
+   in the span and never-shown totals; `goingBackIndexes`' exclusion
+   goes, and a go-back route it cannot reach is reported as never shown
+   (exit 3). The summary says how many go-back routes it visited.
+   `openGame` and the trace agree. Tests: walk tests; a check run on a
+   fixture with filler and content go-back routes, every item counted;
+   one unreachable, exit 3.
+6. A WebKit key timeout in a long walk (the timeout request). As
+   decided: one retry, then exit 1 with the item reached and the
+   `--start-at` command that resumes. Tests: the driver's key path with
+   a stubbed timeout, retried once and then reported; docs (CREATE.md,
+   "Testing your game").
+7. `ids match` across renamed ids (the second agent's suggestion).
+   docs/extracting.md, "Re-converting: stable ids", says what `kinetic
+   ids match` does when NEW renames every id: what it matches by, what
+   it cannot match, and how the counts read. Tests: a NEW folder with
+   every item, decision, route and chapter id renamed, matched back to
+   OLD's ids; one with the text changed as well, counted as new.
+8. Layered pictures (the format and player's part). `layers` on image
+   items, as decided: format, schema, validator (files exist, numbers
+   positive, not on video or animation), `folder_model.py`, the player
+   (the stage box under the fit math, preloading every layer, the
+   whole-stage dissolve, the `b` capture, per-language `files`, choice
+   pictures and the branch map unchanged), `check`'s media check,
+   `report`'s unreferenced files, `export`, `upgrade`, the media ledger.
+   docs/content-format.md and docs/player.md. Tests: validator tests;
+   render unit tests; a `presentation` scenario part on Chrome and
+   WebKit (a sprite over a background, a sprite's change dissolving, a
+   reload, a bookmark capture), screenshots looked at; `perf` within
+   budget.
+9. Sprites and `layeredimage` as layers (the converter's part). Today
+   a sprite replaces the picture (3,028 shows in 30 corpus games, from
+   the 2026-11-27 survey) and `layeredimage` is not read (Phase 60
+   item 9n). `show` of a sprite over a scene becomes a layer of each
+   item while it shows: placement from the built-in positions
+   (`left`, `right`, `center`, `truecenter` and the rest), literal
+   `xalign`, `yalign`, `xpos`, `ypos`, anchors, `align`, `pos` and
+   `zoom` in an `at` transform or an ATL block with no timing,
+   `behind` and `zorder`;
+   `hide` and `scene` remove it. A `layeredimage` becomes its chosen
+   layers (`always`, groups, attributes, `if_any`, and conditions on
+   values the converter knows where it shows). Sprites ship trimmed to
+   their visible pixels with the offset kept, through the media request
+   (Phase 63's `trim` step), so `rebuild` reproduces them; the item
+   thumbnails are composited. Anything else is reported, the sprite
+   left out. Tests: extract tests per placement form, `layeredimage`
+   attributes, a timed ATL reported; a `rebuild` round trip; the
+   corpus count before and after in the evidence note (no real archive
+   lookup).
+10. Text boxes (the format and player's part). The `boxes` table and
+    `box` and `side` on text items, as decided: format, schema,
+    validator, `folder_model.py`, the player (the line drawn in its
+    box, the nine-slice bubbles, the run on the reader's path through
+    reading, the wheel, jumps and a reload, the usual text box hidden
+    for such a line, skip and auto-forward unchanged, voice unchanged),
+    `check`'s overflow warning per box, `export`. docs/content-format.md
+    and docs/player.md. Tests: validator tests; render unit tests (run
+    building on the path, a new run, overflow); a `presentation`
+    scenario part on Chrome and WebKit (a chat run with bubbles both
+    sides over a layered phone, the wheel back through it, a reload
+    mid-run, a translated run), screenshots looked at.
+11. `nvl` mode and `show text` in boxes (the converter's part, from the
+    cosmetic gaps). `nvl` characters' lines go into a built-in `nvl`
+    box (full screen, with the run kept, a new run at `nvl clear`);
+    `show text "..."` becomes a line in a centred box with no run.
+    Tests: extract tests of an `nvl` run with a clear and a `show
+    text`; a translated `nvl` line.
+12. Creator-defined statements through a hook (docs/future.md; about
+    1,000 lines in 2 corpus games are reported today). The
+    `--statement-hook` option, as decided, on `kinetic extract`; its
+    boxes and lines; the summary and ledger count the statements it
+    turned into items and those left reported; docs/extracting.md and
+    CREATE.md show a worked hook for a phone chat. Tests: extract tests
+    with a fake game's registered statement and a hook (lines in a box
+    on both sides, a `tl/` copy translated, a statement the hook
+    declines left reported, a hook that raises reported with its
+    statement); `--previous` keeping the lines' ids.
+13. Custom text tags (the cosmetic gaps; 10,375 lines in 13 corpus
+    games). The hook module's tag table,
+    as decided, applied to every line and choice the converter writes;
+    a custom tag with no entry is kept as today (the player leaves out
+    the tag and shows its text) and counted per tag name in the summary
+    and `kinetic report`. Tests: extract tests of a mapped tag, a tag
+    dropped with its text, an unmapped tag counted.
+14. Speakers built by the game's Python (the cosmetic gaps). Phase 60
+    item 9q3 reads `define c = Person(...)` objects whose `__init__`
+    sets a Character; other forms keep the dotted name as the speaker.
+    The converter also reads a subclass of `ADVCharacter` whose
+    property attributes give a literal name (`.t`, 410 lines in one
+    corpus game), Character objects made by `$ x = person(...)` at init
+    or before the story's first line and those held in a dict with
+    literal keys (104), and a name in `__()` as it reads `_()` (32).
+    Tests: extract tests of each form; a computed name still kept as
+    written and reported.
+15. Fixtures and docs. `fixtures/renpy_demo` gains a join opening with
+    a sound, a join opening with a decision, a go-back route with
+    content beside the filler ones, a scene with sprites at two
+    positions and a `layeredimage`, an `nvl` run, a `show text`, a
+    registered chat statement with a hook in the fixtures and a custom
+    text tag; `fixtures/demo` gains a layered scene and a chat run in a
+    box. CREATE.md, docs/extracting.md, docs/content-format.md,
+    docs/player.md and the CHANGELOG; package-proof.
+16. Phase-closer: full suites through `npm run verify:full`; VERSION
+    1.19.0, the CHANGELOG dated, tag v1.19.0, `main` fast-forwarded, the
+    wheel attached to the GitHub release, the Pages demo republished.
+
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
+-> 13 -> 14 -> 15 -> 16, serial. Items 4 and 5 need item 3; item 9
+needs item 8; items 11 and 12 need item 10; item 13 needs item 12.

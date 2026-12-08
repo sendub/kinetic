@@ -10731,3 +10731,27 @@ truthful: an unchecked box means nothing was accepted.
       VERSION, player/package.json and its lockfile and
       converter/pyproject.toml set to 1.18.0, the converter reinstalled,
       `tools/test_release_version.py` 13 passed, npm test 2459/2459.)
+
+## Phase 64: Joins past cues, go-back routes checked, layered pictures, text boxes (2026-12-08, converting agents and the user)
+
+- [ ] Joins that open with cues (docs/plan.md Phase 64, item 1).
+- [ ] Joins that open with a decision (item 2).
+- [ ] Filler go-back routes (item 3). `filler: true`; a go-back route
+      with content counts and Play all takes it once a pass.
+- [ ] The converter marks filler (item 4).
+- [ ] `check` covers every go-back route (item 5).
+- [ ] A WebKit key timeout in a long walk (item 6). One retry, then
+      the `--start-at` that resumes.
+- [ ] `ids match` across renamed ids (item 7).
+- [ ] Layered pictures (item 8). `layers` on image items.
+- [ ] Sprites and `layeredimage` as layers (item 9).
+- [ ] Text boxes (item 10). `boxes`, and `box` and `side` on lines.
+- [ ] `nvl` mode and `show text` in boxes (item 11).
+- [ ] Creator-defined statements through a hook (item 12).
+- [ ] Custom text tags (item 13).
+- [ ] Speakers built by the game's Python (item 14).
+- [ ] Fixtures and docs (item 15).
+- [ ] Phase-closer (Phase 64): full suites through `npm run
+      verify:full`; VERSION 1.19.0, the CHANGELOG dated, tag v1.19.0,
+      `main` fast-forwarded, the wheel attached to the GitHub release,
+      the Pages demo republished.
