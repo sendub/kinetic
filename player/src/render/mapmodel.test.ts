@@ -58,6 +58,7 @@ import {
   type MapReader,
   type MapRun,
   type MapStrip,
+  type MapTarget,
   type MapView,
   mapDrawing,
   markMap,
@@ -229,6 +230,23 @@ function expectWayBack(model: MapModel, i: number, x: number, y: number) {
   expect(tip).toBeLessThan(node.x + MAP_GEOMETRY.decW - MAP_GEOMETRY.decH / 2);
   // Over the top: its lane above the node.
   expect(laneY(model, i)).toBeLessThan(top - RETURN_HEAD.len);
+}
+
+/**
+ * The straight subpaths (`M x y H x1`) of a path's data, as drawn: what
+ * `linesMarkup` writes for a look's stretches.
+ */
+function segmentsOf(d: string): { x0: number; x1: number; y: number }[] {
+  return Array.from(d.matchAll(/M([-\d.e]+) ([-\d.e]+)H([-\d.e]+)/g), (m) => ({
+    x0: Number(m[1]),
+    y: Number(m[2]),
+    x1: Number(m[3]),
+  }));
+}
+
+/** Whether one straight subpath of `d` covers x0..x1 on line y. */
+function covers(d: string, x0: number, x1: number, y: number): boolean {
+  return segmentsOf(d).some((s) => s.y === y && s.x0 <= x0 && s.x1 >= x1);
 }
 
 function demoMachine() {
@@ -2775,8 +2793,10 @@ describe("band layout (docs/plan.md Phase 41)", () => {
           if (out.line === "run") {
             const run = model.runs[out.run];
             expect(cls).toBe(`map-run map-run-${marks.runs[out.run]}`);
+            // Each piece drawn, perhaps joined with a stretch or a bare
+            // join line of its look end to end (Phase 63 item 12h).
             for (const p of run.pieces)
-              expect(pathOf(cls)).toContain(`M${p.x0} ${p.y}H${p.x1}`);
+              expect(covers(pathOf(cls), p.x0, p.x1, p.y)).toBe(true);
           }
         });
         // Every line that reaches the cut has its tick: a stretch's piece or
@@ -2891,7 +2911,9 @@ describe("band layout (docs/plan.md Phase 41)", () => {
     // How far things are drawn round their points at 100%, from the
     // shipped styles: the "you are here" ring (it can sit on any stretch,
     // end mark, the start dot, or a decision's row); a card's hover ring
-    // and the newest's outline; a decision's hover stroke.
+    // and the newest's outline; a reached decision's outline, the widest
+    // node stroke (hover and focus change only its colour: Phase 63 item
+    // 12h).
     const px = (re: RegExp, body: string) => Number(re.exec(body)?.[1]);
     const ringRule = cssRule(/\.map-here-ring/);
     const ring =
@@ -2903,11 +2925,9 @@ describe("band layout (docs/plan.md Phase 41)", () => {
     );
     const hover = px(
       /stroke-width:\s*calc\(([\d.]+)px/,
-      cssRule(
-        /\.map-node\.map-reached:hover rect,\s*\.map-node\.map-reached:focus-visible rect,\s*\.map-box\.map-reached\.map-hot/,
-      ),
+      cssRule(/\.map-dec\.map-reached rect,\s*\.map-box\.map-dec\.map-reached/),
     );
-    expect([ring, cardRing, hover]).toEqual([17, 3, 3.5]);
+    expect([ring, cardRing, hover]).toEqual([17, 3, 3]);
     for (const [name, model] of models()) {
       const marks = markMap(model, {
         visited: [],
@@ -5659,7 +5679,20 @@ describe("join dots only where lines meet; the hover lights to the next turn (do
     const r1Branch = model.links.find(
       (l) => l.kind === "branch" && l.of?.kind === "route" && l.of.key === r1,
     );
-    expect(overlay?.tree).toContain(r1Join?.d ?? "none");
+    // Route 1's line into the outer join, which has no dot: lit in the
+    // look of its last stretch (Phase 63 item 12h).
+    if (r1Join === undefined) throw new Error("no join line");
+    expect(r1Join.run).toBe(runOf(model, 6));
+    expect(
+      covers(
+        /class="map-run map-run-unseen" d="([^"]*)"/.exec(
+          overlay?.tree ?? "",
+        )?.[1] ?? "",
+        r1Join.x0,
+        r1Join.x1,
+        r1Join.y0,
+      ),
+    ).toBe(true);
     expect(overlay?.tree).not.toContain(r1Branch?.d ?? "none");
     // Route 2, an ending: its end mark.
     const r2 = litPath(model, {
@@ -5707,5 +5740,204 @@ describe("join dots only where lines meet; the hover lights to the next turn (do
     expect(lines).toContain(tickPaths(tick).slash);
     const end = model.storyEnd;
     expect(lines).toContain(`M${(end?.x ?? 0) - 7} ${(end?.y ?? 0) - 7}h14`);
+  });
+});
+
+describe("no break where a join dot went; highlighting keeps every shape (docs/plan.md Phase 63 item 12h)", () => {
+  const runOf = (model: MapModel, start: number) => {
+    const at = model.runs.findIndex((r) => r.start === start);
+    if (at < 0) throw new Error(`no run at ${start}`);
+    return at;
+  };
+  const pathOf = (markup: string, cls: string) =>
+    new RegExp(`<path class="${cls}" d="([^"]*)"`).exec(markup)?.[1] ?? "";
+  // The demo's nested join (1a the only line in) and the outer join
+  // (route 1 the only line in), both with no dot, on one line.
+  const demo = () => {
+    const model = demoModel();
+    const join = (decision: number, route: number) => {
+      const key = routeKey(model, decision, route);
+      const link = model.links.find(
+        (l) => l.kind === "join" && l.of?.kind === "route" && l.of.key === key,
+      );
+      if (link === undefined) throw new Error("no join line");
+      return link;
+    };
+    return {
+      model,
+      nested: join(NESTED, 0),
+      outer: join(OUTER, 0),
+      a: model.runs[runOf(model, 4)],
+      r1End: model.runs[runOf(model, 6)],
+      after: model.runs[runOf(model, 9)],
+    };
+  };
+
+  it("draws a join with no dot as the stretch it runs on from, with no connector piece: one unbroken line where the states match", () => {
+    const { model, nested, outer, a, r1End, after } = demo();
+    expect(model.joins).toHaveLength(0);
+    // Each bare join line takes the look of the stretch before it.
+    expect(nested.run).toBe(runOf(model, 4));
+    expect(outer.run).toBe(runOf(model, 6));
+    expect([a.y, r1End.y, after.y, nested.y0, outer.y0]).toEqual(
+      Array(5).fill(a.y),
+    );
+    expect([nested.x0, nested.x1]).toEqual([a.pieces[0].x1, r1End.x0]);
+    expect([outer.x0, outer.x1]).toEqual([r1End.pieces[0].x1, after.x0]);
+    // All unseen: one subpath from 1a's start through route 1's end and
+    // both joins to the main line's last stretch's end, no join line.
+    const marks = markMap(model, { visited: [], playedRoutes: [], cursor: 0 });
+    const lines = linesMarkup(model, marks);
+    const unseen = segmentsOf(pathOf(lines, "map-run map-run-unseen"));
+    expect(unseen).toContainEqual({ x0: a.x0, x1: after.x1, y: a.y });
+    expect(
+      segmentsOf(pathOf(lines, "map-join")).filter((s) => s.y === a.y),
+    ).toEqual([]);
+    // The lit copy draws the same line the same way.
+    const overlay = litMarkup(model, marks, null, "groups", {
+      kind: "route",
+      key: routeKey(model, NESTED, 0),
+    });
+    expect(
+      segmentsOf(pathOf(overlay?.tree ?? "", "map-run map-run-unseen")),
+    ).toContainEqual({ x0: a.x0, x1: after.x1, y: a.y });
+  });
+
+  it("draws stretches seen differently end to end at the old join point, each in its own look", () => {
+    const { model, nested, a, r1End, after } = demo();
+    // 1a read, route 1's end not: 1a's look runs to the nested join's
+    // point, route 1's end's from there.
+    const marks = markMap(model, {
+      visited: [0, 1, 2, 3, 4],
+      playedRoutes: [],
+      cursor: 4,
+    });
+    expect(marks.runs[runOf(model, 4)]).toBe("seen");
+    expect(marks.runs[runOf(model, 6)]).toBe("unseen");
+    const lines = linesMarkup(model, marks);
+    const seen = segmentsOf(pathOf(lines, "map-run map-run-seen"));
+    const unseen = segmentsOf(pathOf(lines, "map-run map-run-unseen"));
+    expect(seen).toContainEqual({ x0: a.x0, x1: nested.x1, y: a.y });
+    expect(unseen).toContainEqual({ x0: r1End.x0, x1: after.x1, y: a.y });
+    // Nothing else drawn between them on the line.
+    const between = [...seen, ...unseen].filter(
+      (s) => s.y === a.y && s.x1 > a.x1 && s.x0 < r1End.x0,
+    );
+    expect(between).toEqual([{ x0: a.x0, x1: nested.x1, y: a.y }]);
+    expect(
+      segmentsOf(pathOf(lines, "map-join")).filter((s) => s.y === a.y),
+    ).toEqual([]);
+  });
+
+  it("cuts a bare join line as a stretch, its ticks in the stretch's look", () => {
+    const strip = layOutStrip(DEMO_ITEMS, DEMO_BRANCHES);
+    const bare = strip.links.filter((l) => l.run !== undefined);
+    expect(bare).toHaveLength(2);
+    // A cut inside the outer join's line.
+    const outer = bare.reduce((p, q) => (q.bx - q.ax > p.bx - p.ax ? q : p));
+    let cut = -1;
+    for (let i = 0; i < strip.windows.length; i += 2)
+      if (
+        strip.windows[i + 1] > outer.ax + 1 &&
+        strip.windows[i] < outer.bx - 1
+      ) {
+        cut = Math.max(strip.windows[i], outer.ax + 1);
+        break;
+      }
+    if (cut < 0) throw new Error("no window in the join line");
+    const model = cutBands(strip, cut + 0.01 + 2 * MAP_GEOMETRY.pad);
+    expect(model.bands.length).toBeGreaterThan(1);
+    const pieces = model.links.filter((l) => l.run === outer.run);
+    expect(pieces.length).toBeGreaterThan(1);
+    const ticks = model.ticks.filter((t) => t.run === outer.run);
+    expect(ticks.map((t) => [t.line, t.side]).sort()).toEqual(
+      [
+        ["run", "in"],
+        ["run", "out"],
+      ].sort(),
+    );
+  });
+
+  it("draws a span's box and a chapter's plate with their rounded corners as a rect does, not as a capsule", () => {
+    // A rect's outline: from (x + r, top) clockwise, corner arcs and the
+    // straight sides between.
+    expect(capsulePath(10, 20, 32, 24, 5)).toBe(
+      "M15 20H37A5 5 0 0 1 42 25V39A5 5 0 0 1 37 44H15A5 5 0 0 1 10 39V25A5 5 0 0 1 15 20Z",
+    );
+    // Half the height still draws the capsule.
+    expect(capsulePath(10, 20, 32, 24)).toBe(capsulePath(10, 20, 32, 24, 12));
+  });
+
+  it("gives every lit copy its original's classes, the hovered node only map-hot more", () => {
+    const items = ["lead", "ask", "a0", "a1", "b0", "g0", "g1", "after"].map(
+      image,
+    );
+    const branches: Branch[] = [
+      {
+        id: "first",
+        after: "ask",
+        prompt: "Which path first?",
+        routes: [
+          { id: "a", label: "A", start: "a0", end: "a1", then: "gap" },
+          { id: "b", label: "B", start: "b0", end: "b0", then: "gap" },
+        ],
+        shared: [{ id: "gap", start: "g0", end: "g1", between: true }],
+      },
+    ];
+    for (const model of [demoModel(), buildMapModel(items, branches)]) {
+      for (const visited of [[], [0, 1, 2], [0, 1, 2, 3, 4, 5, 6, 7]]) {
+        const marks = markMap(model, {
+          visited,
+          playedRoutes: [],
+          cursor: Math.max(0, visited.length - 1),
+        });
+        const lines = linesMarkup(model, marks);
+        const boxes = boxesMarkup(model, marks);
+        const targets: MapTarget[] = [
+          ...model.routes.map((_, key) => ({ kind: "route" as const, key })),
+          ...model.spans.map((_, key) => ({ kind: "span" as const, key })),
+          ...model.decisions.map((d) => ({
+            kind: "decision" as const,
+            decision: d.index,
+          })),
+        ];
+        for (const target of targets) {
+          const lit = litMarkup(model, marks, null, "groups", target);
+          if (lit === null) continue;
+          // Every lit line and node path: its class drawn unlit, each of
+          // its subpaths among the unlit ones of that class.
+          for (const [, cls, d] of lit.tree.matchAll(
+            /<path class="([^"]*)" d="([^"]*)"/g,
+          )) {
+            const plain = cls.replace(" map-hot", "");
+            const unlit = cls.startsWith("map-box") ? boxes : lines;
+            const original = pathOf(unlit, plain);
+            expect(original, `${plain} drawn unlit`).not.toBe("");
+            const subpaths = (s: string) => s.split(/(?=M)/);
+            for (const sub of subpaths(d))
+              expect(subpaths(original), `${cls}: ${sub}`).toContain(sub);
+          }
+        }
+      }
+    }
+  });
+
+  it("changes only colours on hover, focus and a lit path's hot copy: no width, dash, cap, radius or fill shape", () => {
+    const style = /<style>([\s\S]*?)<\/style>/.exec(indexHtml)?.[1] ?? "";
+    const rules = Array.from(
+      style.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^}]*)\}/g),
+      (m) => ({ selectors: m[1].trim(), body: m[2] }),
+    );
+    const hot = rules.filter(
+      (r) =>
+        r.selectors.includes(".map-") &&
+        /:hover|:focus-visible|\.map-hot|\.map-lit/.test(r.selectors) &&
+        !/\.map-(tool|undo|scroll|thumb)/.test(r.selectors),
+    );
+    expect(hot.length).toBeGreaterThanOrEqual(4);
+    for (const r of hot)
+      expect(r.body, r.selectors).not.toMatch(
+        /stroke-width|stroke-dasharray|stroke-linecap|stroke-linejoin|\brx\b|\bry\b|\br:|\bwidth\b|\bheight\b|fill:\s*none|transform/,
+      );
   });
 });

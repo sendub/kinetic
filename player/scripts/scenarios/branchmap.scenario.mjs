@@ -99,6 +99,17 @@
 // joins and "Aftermath" to the story's end mark (where the marker sits),
 // across a band cut, at 1280x720 and wrapped at 800x600. Screenshots
 // joins-*.png.
+//
+// litShapes (Phase 63 item 12h, the demo played into the red door's "Go
+// on"): the line after "Go on" has no break where its join's dot went,
+// every stretch on its row meeting the next end to end in its own look up
+// to the one join line into the doors' dot, all unseen at the start and
+// read then unread after "Go on"; a hover on "Go on", Route 1, the doors'
+// choice node and the interlude box, at Full size and Fit, draws every lit
+// line, dot, end mark, pill, node and box with its unlit original's
+// computed dash pattern, width, caps, fill and box, the hovered node's own
+// outline included: only colours and opacity change. Screenshots
+// shapes-*.png.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -141,7 +152,7 @@ import {
 import { buildLanesFolder, LANES_LABELS, LANES_TEXT } from "./returnlanes.mjs";
 
 export const title =
-  "branch map: open, here-marker (endings too), Full size scrolling (wheel, scroll bar, drag, keys) and nothing else moving, Fit still, the Full size | Fit button and F, C and N, fit fills and refits on resize, no text selection, jumps, Esc, M over Esc, spoilers, header, instant key hints, remembered view (C rule, reload, resize, layout change), marker on the start after reset, line widths in both views, one look either side of 0.6x, ways back over the top and the hover's lit path, join dots only where lines meet and the hover lit to the next turn";
+  "branch map: open, here-marker (endings too), Full size scrolling (wheel, scroll bar, drag, keys) and nothing else moving, Fit still, the Full size | Fit button and F, C and N, fit fills and refits on resize, no text selection, jumps, Esc, M over Esc, spoilers, header, instant key hints, remembered view (C rule, reload, resize, layout change), marker on the start after reset, line widths in both views, one look either side of 0.6x, ways back over the top and the hover's lit path, join dots only where lines meet and the hover lit to the next turn, no break where a dot went and a lit path keeping every shape";
 
 const shots = join(repoRoot, ".tmp", "branchmap-shots");
 mkdirSync(shots, { recursive: true });
@@ -345,6 +356,7 @@ export const parts = [
   returnLanes,
   slowList,
   joinDots,
+  litShapes,
 ];
 
 async function mainView({ check, open }) {
@@ -3534,5 +3546,293 @@ async function joinDots({ check, open }) {
       ticks: narrowDrawn.ticks,
       litTicks: narrow.litTicks,
     },
+  );
+}
+
+// Phase 63 item 12h: the drawn line along "Go on"'s row, world units: the
+// pill (left edge and line), each straight piece on its row by look (the
+// stretches' and the join lines'), and the join dots' centres on it.
+const READ_ROW = (prefix) => {
+  const panel = document.getElementById("branchmap");
+  const pill = Array.from(
+    panel?.querySelectorAll(".map-detail [data-r]") ?? [],
+  ).find((el) => (el.getAttribute("aria-label") ?? "").startsWith(prefix));
+  if (pill === undefined) return null;
+  const [x, y] = (pill.getAttribute("transform") ?? "")
+    .match(/translate\(([-\d.e]+) ([-\d.e]+)\)/)
+    .slice(1)
+    .map(Number);
+  const pieces = [];
+  for (const path of panel.querySelectorAll(
+    ".map-detail > path.map-run, .map-detail > path.map-join",
+  ))
+    for (const m of (path.getAttribute("d") ?? "").matchAll(
+      /M([-\d.e]+) ([-\d.e]+)H([-\d.e]+)/g,
+    ))
+      if (Math.abs(Number(m[2]) - y) < 0.01)
+        pieces.push({
+          cls: path.getAttribute("class"),
+          x0: Number(m[1]),
+          x1: Number(m[3]),
+        });
+  const dots = [];
+  for (const path of panel.querySelectorAll(".map-detail > path.map-dot"))
+    for (const m of (path.getAttribute("d") ?? "").matchAll(
+      /M([-\d.e]+) ([-\d.e]+)a5 5/g,
+    ))
+      if (Math.abs(Number(m[2]) - y) < 0.01) dots.push(Number(m[1]) + 5);
+  return { x, y, pieces, dots };
+};
+
+// The row after "Go on" as one line: from the pill's right edge, the
+// stretches' pieces end to end (each `looks` in turn), then the one join
+// line, into the doors' dot. No join piece where "Go on"'s dot went.
+function rowUnbroken(row, looks) {
+  if (row === null) return { ok: false, row };
+  const eps = 0.01;
+  const right = row.x + 32;
+  const after = row.pieces
+    .filter((p) => p.x0 >= right - eps)
+    .sort((a, b) => a.x0 - b.x0);
+  const joins = after.filter((p) => p.cls === "map-join");
+  const dot = row.dots.find((d) => d > right) ?? Number.NaN;
+  const join = joins[0];
+  const runs = after.filter(
+    (p) => p.cls.startsWith("map-run") && join && p.x1 <= join.x0 + eps,
+  );
+  const touching = runs.every(
+    (p, i) => i === 0 || Math.abs(p.x0 - runs[i - 1].x1) < eps,
+  );
+  const ok =
+    joins.length === 1 &&
+    Math.abs(join.x1 - dot) < eps &&
+    runs.length === looks.length &&
+    runs.every((p, i) => p.cls === `map-run map-run-${looks[i]}`) &&
+    Math.abs(runs[0].x0 - right) < eps &&
+    Math.abs(runs.at(-1).x1 - join.x0) < eps &&
+    touching;
+  return { ok, right, dot, runs, joins };
+}
+
+// Each drawn element's shape (Phase 63 item 12h): its computed dash
+// pattern, width, caps and whether it is filled, with, for the lines, dots
+// and end marks (one path per look), its subpaths, and for each node
+// (pill, decision, span box, chapter plate) its box in world units.
+const READ_SHAPES = () => {
+  const shape = (el) => {
+    const cs = getComputedStyle(el);
+    return {
+      dash: cs.strokeDasharray,
+      width: cs.strokeWidth,
+      cap: cs.strokeLinecap,
+      filled: cs.fill !== "none",
+    };
+  };
+  const panel = document.getElementById("branchmap");
+  const lines = {};
+  for (const path of panel.querySelectorAll(".map-detail > path"))
+    lines[path.getAttribute("class")] = {
+      shape: shape(path),
+      subs: (path.getAttribute("d") ?? "").split(/(?=M)/),
+    };
+  const nodes = Array.from(
+    panel.querySelectorAll(".map-detail > g.map-node"),
+  ).map((g) => {
+    const [tx, ty] = (g.getAttribute("transform") ?? "")
+      .match(/translate\(([-\d.e]+) ([-\d.e]+)\)/)
+      .slice(1)
+      .map(Number);
+    const rect = g.querySelector("rect");
+    const b = rect.getBBox();
+    return {
+      key: g.getAttribute("aria-label"),
+      box: [tx + b.x, ty + b.y, b.width, b.height],
+      shape: shape(rect),
+      hovered: g.matches(":hover"),
+    };
+  });
+  // The hover's overlay: its line paths by look, and each node outline in
+  // it measured as its own path.
+  const lit = panel.querySelector(".map-world .map-lit");
+  const litLines = [];
+  const litBoxes = [];
+  for (const path of lit?.querySelectorAll(":scope > path") ?? []) {
+    const cls = path.getAttribute("class");
+    const subs = (path.getAttribute("d") ?? "").split(/(?=M)/);
+    if (!cls.startsWith("map-box")) {
+      litLines.push({ cls, shape: shape(path), subs });
+      continue;
+    }
+    for (const sub of subs) {
+      const one = path.cloneNode();
+      one.setAttribute("d", sub);
+      lit.append(one);
+      const b = one.getBBox();
+      one.remove();
+      litBoxes.push({
+        cls,
+        box: [b.x, b.y, b.width, b.height],
+        shape: shape(path),
+      });
+    }
+  }
+  return {
+    lines,
+    nodes,
+    litLines,
+    litBoxes,
+    lighting:
+      panel.querySelector(".map-svg")?.classList.contains("map-lighting") ??
+      false,
+  };
+};
+
+// Every lit element against its unlit original (`before`, read with the
+// map unlit): the same shape; lines' subpaths among the original's, node
+// outlines on an original node's box; the hovered node's own outline as
+// unlit too.
+function sameShapes(before, during) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 0.01);
+  const wrong = [];
+  for (const l of during.litLines) {
+    const o = before.lines[l.cls];
+    if (o === undefined) wrong.push({ line: l.cls, why: "no original" });
+    else if (!same(l.shape, o.shape))
+      wrong.push({ line: l.cls, lit: l.shape, unlit: o.shape });
+    else {
+      const missing = l.subs.filter((sub) => !o.subs.includes(sub));
+      if (missing.length > 0) wrong.push({ line: l.cls, missing });
+    }
+  }
+  for (const b of during.litBoxes) {
+    const o = before.nodes.find((n) => near(n.box, b.box));
+    if (o === undefined) wrong.push({ box: b.cls, at: b.box, why: "no node" });
+    else if (!same(b.shape, o.shape))
+      wrong.push({ box: o.key, lit: b.shape, unlit: o.shape });
+  }
+  const hovered = during.nodes.filter((n) => n.hovered);
+  for (const n of hovered) {
+    const o = before.nodes.find((m) => m.key === n.key);
+    if (!same(n.shape, o?.shape))
+      wrong.push({ hovered: n.key, now: n.shape, unlit: o?.shape });
+  }
+  return {
+    ok:
+      during.lighting &&
+      during.litLines.length > 0 &&
+      during.litBoxes.length > 0 &&
+      hovered.length === 1 &&
+      wrong.length === 0,
+    lines: during.litLines.length,
+    boxes: during.litBoxes.length,
+    hovered: hovered.length,
+    wrong,
+  };
+}
+
+async function litShapes({ check, open }) {
+  const { page, cdp } = await open("shapes", {
+    closeHelp: true,
+    manualChoices: true,
+  });
+  await page.setViewport({ width: 1280, height: 720 });
+  // The row's pill by its label: Spoilers on where it is not shown yet.
+  const readRow = async () => {
+    let row = await page.evaluate(READ_ROW, "1. Go on");
+    if (row === null) {
+      await pressS(cdp);
+      await sleep(150);
+      row = await page.evaluate(READ_ROW, "1. Go on");
+    }
+    return row;
+  };
+  await openMap(page, cdp);
+  await showMapView(page, cdp, "full");
+  const unseen = rowUnbroken(await readRow(), ["unseen"]);
+  await page.screenshot({ path: join(shots, "shapes-row-unseen.png") });
+  await pressM(cdp);
+  await page.waitForFunction(MAP_CLOSED, { timeout: 3000 });
+
+  // Route 3, the red door, "Go on": its stretch read, the red door's last
+  // screen after its join not.
+  await spaceTo(page, cdp, "branch-decide");
+  await pressSpace(cdp);
+  await page.waitForFunction(CHOICE_OPEN, { timeout: 3000 });
+  await pressDigit(cdp, "3");
+  await sleep(100);
+  await spaceTo(page, cdp, "route3-start");
+  await pressSpace(cdp);
+  await page.waitForFunction(CHOICE_OPEN, { timeout: 3000 });
+  await pressDigit(cdp, "1");
+  await sleep(100);
+  const onRed = await spaceTo(page, cdp, "door-red", 3);
+  await pressSpace(cdp);
+  await page.waitForFunction(CHOICE_OPEN, { timeout: 3000 });
+  await pressDigit(cdp, "1");
+  await sleep(100);
+  const onGo = await spaceTo(page, cdp, "red-go", 3);
+  await openMap(page, cdp);
+  await showMapView(page, cdp, "full");
+  const mixed = rowUnbroken(await readRow(), ["seen", "unseen"]);
+  await page.screenshot({ path: join(shots, "shapes-row-read.png") });
+  check(
+    "the line after Go on has no break where its join's dot went: from its pill each stretch meets the next end to end in its own look (all unseen at the start; Go on read, the red door's last screen not, after it) up to the one join line into the doors' dot",
+    unseen.ok && onRed && onGo && mixed.ok,
+    { unseen, onRed, onGo, mixed },
+  );
+
+  // Hover each target in each view; compare what lights with the map
+  // unlit.
+  const targets = [
+    ["Go on", "[data-r]", "1. Go on"],
+    ["Route 1", "[data-r]", "1. Route 1"],
+    ["the doors' choice", "[data-d]", "Route 3: which door"],
+    ["the interlude box", "[data-s]", ""],
+  ];
+  const results = [];
+  for (const view of ["full", "fit"]) {
+    await showMapView(page, cdp, view);
+    const vb = (await page.evaluate(READ_MAP)).view;
+    await mouse(cdp, "mouseMoved", vb.x + 4, vb.y + vb.h - 4, 0);
+    await sleep(150);
+    const before = await page.evaluate(READ_SHAPES);
+    for (const [name, sel, prefix] of targets) {
+      const box = await page.evaluate(
+        (s, p) => {
+          const el = Array.from(
+            document.querySelectorAll(`#branchmap .map-detail ${s}`),
+          ).find((e) => (e.getAttribute("aria-label") ?? "").startsWith(p));
+          const r = el?.getBoundingClientRect();
+          return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null;
+        },
+        sel,
+        prefix,
+      );
+      if (box === null) {
+        results.push({ view, name, ok: false, why: "not found" });
+        continue;
+      }
+      const c = centre(box);
+      await mouse(cdp, "mouseMoved", c.x, c.y, 0);
+      await sleep(150);
+      const during = await page.evaluate(READ_SHAPES);
+      if (name === "Go on")
+        await page.screenshot({
+          path: join(shots, `shapes-hover-${view}.png`),
+        });
+      results.push({ view, name, ...sameShapes(before, during) });
+      await mouse(cdp, "mouseMoved", vb.x + 4, vb.y + vb.h - 4, 0);
+      await sleep(150);
+    }
+  }
+  check(
+    "a hover on Go on, Route 1, the doors' choice node and the interlude box, at Full size and Fit, draws every lit line, dot, end mark, pill, node and box with its unlit original's dash pattern, width, caps, fill and box, the hovered node's own outline too: only colours and opacity change",
+    results.length === 8 && results.every((r) => r.ok),
+    results.filter((r) => !r.ok).length === 0
+      ? results.map(
+          (r) => `${r.view} ${r.name}: ${r.lines} lines, ${r.boxes} boxes`,
+        )
+      : results.filter((r) => !r.ok),
   );
 }

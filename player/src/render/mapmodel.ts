@@ -221,15 +221,16 @@ const MIN_BAND_ROOM = 120;
  * between what they draw). The "you are here" ring (index.html
  * `.map-here-ring`: r 15, a 4 px stroke) can sit on any stretch, end mark
  * or the start dot; a card's hover ring and the newest's outline are 3 px
- * out of it (`.bm-card`); a decision's hover stroke is 3.5 px; a tick's
- * slash has round caps half a stretch's 5 px.
+ * out of it (`.bm-card`); a reached decision's outline is 3 px, a
+ * chapter heading's 2.5 px (hover and focus change only their colour); a
+ * tick's slash has round caps half a stretch's 5 px.
  */
 export const DRAWN_REACH = {
   here: 17,
   card: CARD.h / 2 + 3,
   cardCount: CARD_COUNT_DY + 4,
-  decision: MAP_GEOMETRY.decH / 2 + 1.75,
-  chapter: CHAPTER.h / 2 + 1.75,
+  decision: MAP_GEOMETRY.decH / 2 + 1.5,
+  chapter: CHAPTER.h / 2 + 1.25,
   join: 6.5,
   tick: TICK.rise + 2.5,
 } as const;
@@ -349,6 +350,14 @@ export interface MapLink {
   readonly y1: number;
   /** What it belongs to; absent for none (a test's hand-made link). */
   readonly of?: LinkOwner;
+  /**
+   * A join line with no dot at its end, the one line arriving, along the
+   * join's own line (Phase 63 item 12h): drawn in the look of this
+   * stretch (by position in `MapModel.runs`), the one it runs straight on
+   * from (else into), and lit with it, so the line reads as one with no
+   * connector piece where the dot would be. Absent for any other.
+   */
+  readonly run?: number;
 }
 
 /**
@@ -952,6 +961,8 @@ export interface StripLink {
   readonly by: number;
   readonly mx: number;
   readonly of?: LinkOwner;
+  /** Drawn in this stretch's look (`MapLink.run`), by position in `runs`. */
+  readonly run?: number;
 }
 
 /**
@@ -1215,7 +1226,10 @@ function stripOf(
   const mapDecisions: Laid<StripNode>[] = [];
   const routes: Laid<StripRoute>[] = [];
   const spans: (Laid<StripSpan> & { leads: number[] })[] = [];
-  const raw: (RawLink & { lineA: number; lineB: number })[] = [];
+  // `bare`: the one line into a join with no dot, along the join's own
+  // line (Phase 63 item 12h); drawn in a stretch's look (`StripLink.run`).
+  const raw: (RawLink & { lineA: number; lineB: number; bare?: boolean })[] =
+    [];
   const joins: Laid<StripPoint>[] = [];
   const ends: Laid<StripPoint>[] = [];
   const chapters: Laid<StripChapter>[] = [];
@@ -1718,6 +1732,7 @@ function stripOf(
     // carrying on; a single one runs on through it (Phase 63 item 12g).
     let arrivals = 0;
     let arriving: (typeof ending)[number] | null = null;
+    let arrivingLink = -1;
     for (const { outcome, endX, y: lineY, line: lineOf, of } of ending) {
       if (outcome === "ends") {
         ends.push({ x: endX + END_MARK_DX, y: lineY, line: lineOf, of });
@@ -1726,6 +1741,7 @@ function stripOf(
       joined = true;
       arrivals += 1;
       arriving = { outcome, endX, y: lineY, line: lineOf, of };
+      arrivingLink = raw.length;
       raw.push({
         kind: "join",
         ax: endX,
@@ -1738,6 +1754,10 @@ function stripOf(
         of,
       });
     }
+    // A single line along the join's own line runs straight through it:
+    // drawn on in a stretch's look, with no connector piece between.
+    if (arrivals === 1 && arriving !== null && arriving.line === ln)
+      raw[arrivingLink].bare = true;
     const next = continuationOf(decision);
     if (joined || next > decision.afterIndex)
       joins.push({
@@ -2562,6 +2582,40 @@ function stripOf(
         .sort((a, b) => a - b),
     };
 
+  // Each bare join line (Phase 63 item 12h) takes the look of the stretch
+  // it runs straight on from (through a chain of them: nested joins with
+  // no dot, one after another), else (a line from a dot before it) of the
+  // stretch it runs straight into; with neither it stays a join line.
+  const bare = raw.filter((l) => l.bare === true);
+  if (bare.length > 0) {
+    const at = (ln: number, x: number) => `${ln}|${Math.round(x * 1e6)}`;
+    const endsAt = new Map<string, number>();
+    const startsAt = new Map<string, number>();
+    runs.forEach((r, k) => {
+      endsAt.set(at(r.line, r.x1), k);
+      startsAt.set(at(r.line, r.x0), k);
+    });
+    const looks = new Map<(typeof bare)[number], number>();
+    for (const l of [...bare].sort((p, q) => p.ax - q.ax)) {
+      const k = endsAt.get(at(l.lineA, l.ax));
+      if (k === undefined) continue;
+      looks.set(l, k);
+      endsAt.set(at(l.lineB, l.bx), k);
+    }
+    for (const l of [...bare].sort((p, q) => q.ax - p.ax)) {
+      if (looks.has(l)) continue;
+      const k = startsAt.get(at(l.lineB, l.bx));
+      if (k === undefined) continue;
+      looks.set(l, k);
+      startsAt.set(at(l.lineA, l.ax), k);
+    }
+    for (const l of bare) {
+      delete l.bare;
+      const k = looks.get(l);
+      if (k !== undefined) (l as Mutable<StripLink>).run = k;
+    }
+  }
+
   mapDecisions.sort((a, b) => a.index - b.index);
   const stripRuns: readonly StripRun[] = runs;
   const nodes: readonly StripNode[] = mapDecisions;
@@ -3313,37 +3367,37 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
   // A branch curve is never cut. A join or feed line is cut only along its
   // straight run: a straight piece per band it crosses, its
   // turns (up to the decision's row, down to the span's) in the last.
+  // A bare join line (`MapLink.run`) is cut as its stretch is: its ticks
+  // in that stretch's look.
   const links: MapLink[] = [];
-  const owned = (link: MapLink, of: LinkOwner | undefined): MapLink =>
-    of === undefined ? link : { ...link, of };
+  const owned = (link: MapLink, l: StripLink): MapLink =>
+    l.of === undefined && l.run === undefined
+      ? link
+      : {
+          ...link,
+          ...(l.of === undefined ? {} : { of: l.of }),
+          ...(l.run === undefined ? {} : { run: l.run }),
+        };
   for (const l of strip.links) {
     const first = bandOf(l.ax);
     const last = l.kind === "branch" ? first : bandOf(l.bx);
     const line = l.kind === "feed" ? "feed" : "join";
+    const tick: Pick<MapTick, "line" | "run" | "of"> =
+      l.run === undefined
+        ? {
+            line,
+            run: -1,
+            ...(l.of === undefined ? {} : { of: l.of }),
+          }
+        : { line: "run" as const, run: l.run };
     for (let b = first; b <= last; b += 1) {
       const a = b === first ? l.ax : from[b];
       const ay = wy(b, l.ay);
       if (l.kind !== "branch" && b > first)
-        ticks.push({
-          x: g.pad,
-          y: ay,
-          side: "in",
-          line,
-          run: -1,
-          band: b,
-          ...(l.of === undefined ? {} : { of: l.of }),
-        });
+        ticks.push({ x: g.pad, y: ay, side: "in", band: b, ...tick });
       if (l.kind !== "branch" && b < last) {
-        links.push(owned(straightLink(line, wx(b, a), wx(b, to[b]), ay), l.of));
-        ticks.push({
-          x: wx(b, to[b]),
-          y: ay,
-          side: "out",
-          line,
-          run: -1,
-          band: b,
-          ...(l.of === undefined ? {} : { of: l.of }),
-        });
+        links.push(owned(straightLink(line, wx(b, a), wx(b, to[b]), ay), l));
+        ticks.push({ x: wx(b, to[b]), y: ay, side: "out", band: b, ...tick });
         continue;
       }
       links.push(
@@ -3356,7 +3410,7 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
             by: wy(b, l.by),
             mx: wx(b, l.mx),
           }),
-          l.of,
+          l,
         ),
       );
     }

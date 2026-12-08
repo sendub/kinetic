@@ -487,10 +487,26 @@ export function linesMarkup(
     "map-dot": [],
     "map-end": [],
   };
+  // The stretches' straight pieces by look, with the bare join lines
+  // drawn in a stretch's look (mapmodel.ts `MapLink.run`); pieces of one
+  // look end to end are drawn as one, so a dash or dot pattern runs on
+  // through the place a join's dot would be (Phase 63 item 12h).
+  const pieces: { cls: string; x0: number; x1: number; y: number }[] = [];
   for (const link of model.links) {
-    if (lit !== null && !ownerLit(lit, link.of, link.kind)) continue;
     const y0 = Math.min(link.y0, link.y1);
     const y1 = Math.max(link.y0, link.y1);
+    if (link.run !== undefined) {
+      if (lit !== null && !lit.runs.has(link.run)) continue;
+      if (within(rect, link.x0, y0, link.x1, y1))
+        pieces.push({
+          cls: `map-run map-run-${marks.runs[link.run]}`,
+          x0: link.x0,
+          x1: link.x1,
+          y: y0,
+        });
+      continue;
+    }
+    if (lit !== null && !ownerLit(lit, link.of, link.kind)) continue;
     if (within(rect, link.x0, y0, link.x1, y1))
       paths[LINK_CLASS[link.kind]].push(link.d);
   }
@@ -498,10 +514,15 @@ export function linesMarkup(
     if (lit !== null && !lit.runs.has(i)) return;
     for (const p of run.pieces)
       if (within(rect, p.x0, p.y, p.x1, p.y))
-        paths[`map-run map-run-${marks.runs[i]}`].push(
-          `M${p.x0} ${p.y}H${p.x1}`,
-        );
+        pieces.push({
+          cls: `map-run map-run-${marks.runs[i]}`,
+          x0: p.x0,
+          x1: p.x1,
+          y: p.y,
+        });
   });
+  for (const p of joinedPieces(pieces))
+    paths[p.cls].push(`M${p.x0} ${p.y}H${p.x1}`);
   for (const tick of model.ticks) {
     if (
       lit !== null &&
@@ -517,9 +538,9 @@ export function linesMarkup(
     paths[`${cls} map-tick`].push(slash);
   }
   // A chapter's leads (mapmodel.ts `CHAPTER`), each in the look of the
-  // stretch it meets: the left one the stretch ending at it (after a join,
-  // or at the start dot, the right one's), the right one the stretch it
-  // opens.
+  // stretch it meets: the left one the stretch ending at it, or running
+  // on to it through a join with no dot (after a dot, or at the start dot,
+  // the right one's), the right one the stretch it opens.
   if (model.chapters.length > 0) {
     const lookAt = new Map<string, string>();
     model.runs.forEach((run, i) => {
@@ -528,6 +549,9 @@ export function linesMarkup(
       lookAt.set(`>${first.x0} ${first.y}`, marks.runs[i]);
       lookAt.set(`<${last.x1} ${last.y}`, marks.runs[i]);
     });
+    for (const link of model.links)
+      if (link.run !== undefined)
+        lookAt.set(`<${link.x1} ${link.y0}`, marks.runs[link.run]);
     const { w, lead } = CHAPTER;
     for (const [key, c] of model.chapters.entries()) {
       if (lit !== null && !lit.chapters.has(key)) continue;
@@ -561,11 +585,44 @@ export function linesMarkup(
 }
 
 /**
+ * Straight pieces with the ones of one look that meet end to end (the
+ * same line, one's right end the next's left) joined into one, in the
+ * order of the first of each, others as given. Pure.
+ */
+export function joinedPieces<
+  P extends { cls: string; x0: number; x1: number; y: number },
+>(pieces: readonly P[]): P[] {
+  const key = (cls: string, x: number, y: number) => `${cls}|${x}|${y}`;
+  const startingAt = new Map<string, number>();
+  pieces.forEach((p, i) => {
+    startingAt.set(key(p.cls, p.x0, p.y), i);
+  });
+  const follows = new Set<number>();
+  const next = pieces.map((p) => {
+    const j = startingAt.get(key(p.cls, p.x1, p.y));
+    if (j === undefined || pieces[j].x1 <= p.x1) return -1;
+    follows.add(j);
+    return j;
+  });
+  const out: P[] = [];
+  pieces.forEach((p, i) => {
+    if (follows.has(i)) return;
+    let x1 = p.x1;
+    for (let j = next[i]; j >= 0; j = next[j]) x1 = pieces[j].x1;
+    out.push(x1 === p.x1 ? p : { ...p, x1 });
+  });
+  return out;
+}
+
+/**
  * A node's outline as a path: the capsule a `<rect>` of this box draws
  * with `rx` half its height (index.html `.map-dec rect`; a pill's own
  * `rx`), or with corners of radius `r` (a shared span's box, `SPAN_RX`),
  * traced as the rect's outline is (from (x + r, top), clockwise), so a
- * dash pattern falls on it exactly as on the rect. Pure.
+ * dash pattern falls on it exactly as on the rect. A radius under half the
+ * height draws the rect's rounded corners with its straight sides between
+ * (Phase 63 item 12h: it drew a capsule, so a span's lit box changed
+ * shape). Pure.
  */
 export function capsulePath(
   x: number,
@@ -574,7 +631,17 @@ export function capsulePath(
   h: number,
   r: number = h / 2,
 ): string {
-  return `M${x + r} ${top}H${x + w - r}A${r} ${r} 0 0 1 ${x + w - r} ${top + h}H${x + r}A${r} ${r} 0 0 1 ${x + r} ${top}Z`;
+  if (r >= h / 2)
+    return `M${x + r} ${top}H${x + w - r}A${r} ${r} 0 0 1 ${x + w - r} ${top + h}H${x + r}A${r} ${r} 0 0 1 ${x + r} ${top}Z`;
+  const right = x + w;
+  const bottom = top + h;
+  const arc = `A${r} ${r} 0 0 1`;
+  return (
+    `M${x + r} ${top}H${right - r}${arc} ${right} ${top + r}` +
+    `V${bottom - r}${arc} ${right - r} ${bottom}` +
+    `H${x + r}${arc} ${x} ${bottom - r}` +
+    `V${top + r}${arc} ${x + r} ${top}Z`
+  );
 }
 
 /**

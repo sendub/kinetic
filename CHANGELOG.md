@@ -197,8 +197,12 @@ Changed in the player:
   node, an end mark or a way back's arrowhead, across band cuts; the
   rest dims. A join dot is drawn only where lines meet: where a single
   line arrives (its sibling routes go back or end), it runs straight on
-  with no dot, and the screen counts either side read as one.
-  Nothing to change in a folder (docs/player.md, "The branch map",
+  with no dot, one unbroken line in its stretches' own looks (no
+  connector piece where the dot would be), and the screen counts either
+  side read as one. Lighting and the hover's gold outline change only
+  brightness and colour: lines keep their dashes and widths, and nodes,
+  shared scene boxes (no longer drawn as capsules when lit or far out)
+  and outlines keep their shapes. Nothing to change in a folder (docs/player.md, "The branch map",
   which now says what each mark means).
 - The branch map opened while the bookmark list was slow to read (the
   browser's storage busy) no longer stays blank but for the "you are

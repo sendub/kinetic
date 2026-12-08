@@ -10641,8 +10641,35 @@ truthful: an unchecked box means nothing was accepted.
       `--webkit branchmap resume` 234/234. Subagent: smoke 6/6;
       `--engine all branchmap bookmark resume` 528/528 on its rerun (an
       earlier run had 7 WebKit failures under load).)
-- [ ] No break where a join dot went; highlighting keeps every shape
+- [x] No break where a join dot went; highlighting keeps every shape
       (item 12h).
+      (2026-12-08, from the user's demo check after item 12g. A join with
+      no dot gets no connector piece: where one line arrives along the
+      join's own line, the join line takes the look of the stretch it runs
+      on from (through chains of dot-less joins; the stretch after when
+      none comes before), band cuts give it run ticks in that look, and
+      `linesMarkup` joins same-look pieces meeting end to end
+      (`joinedPieces`) so a dot pattern runs on unbroken; seen states that
+      differ meet at the old join point with nothing between. Highlighting:
+      the span box's outline path drew a capsule (lit and far out), now a
+      rounded box; hover, focus and the lit copy (`.map-hot`) no longer
+      thicken outlines to 3.5, colour only; the lit copy keeps the
+      originals' classes; `DRAWN_REACH` follows the widest real outline.
+      Subagent's choices: every dot-less join with one arriving line on
+      its own line, not only merged counts; a single line turning up from
+      a lower row keeps its curved join line. Route 1's line into
+      "Aftermath" now takes route 1's look (dotted while unread) where it
+      was a grey connector. Tests: 6 mapmodel tests (pieces, mixed seen
+      states, band cuts, the rounded box, lit classes, hover rules setting
+      no shape property), 3 updated; branchmap part `litShapes` (no break
+      after "Go on"; lit shapes equal unlit for "Go on", Route 1, the
+      doors' node and the interlude box, Full size and Fit), both failing
+      on the old code. docs/player.md, verify-player.md, the CHANGELOG.
+      Screenshots looked at by the orchestrator (seen, partly seen,
+      hovered). Verified by the orchestrator: npm test 2448/2448, `npm run
+      check` clean, every scenario file on Chrome 6943/6943, `--webkit
+      branchmap` 101/101. Subagent: smoke 6/6; `--engine all branchmap
+      bookmark resume` 534/534.)
 - [ ] Phase-closer (Phase 63): full suites through `npm run
       verify:full`; VERSION 1.18.0, the CHANGELOG dated, tag v1.18.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

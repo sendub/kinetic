@@ -2787,12 +2787,12 @@
       /* Hover / focus on anything clickable: the gold ring (ink on the
          gold pill), and a decision's figures turn gold; the same on its
          copy over a lit path (`.map-hot`, render/branchmap.ts
-         `litMarkup`). */
+         `litMarkup`). Colour only: the outline keeps its width, dashes
+         and fill as unlit (Phase 63 item 12h). */
       .map-node.map-reached:hover rect,
       .map-node.map-reached:focus-visible rect,
       .map-box.map-reached.map-hot {
         stroke: var(--k-gold);
-        stroke-width: calc(3.5px * var(--line-px, 1));
       }
       .map-dec.map-reached:hover rect,
       .map-dec.map-reached:focus-visible rect,
