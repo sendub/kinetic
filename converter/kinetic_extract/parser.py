@@ -145,6 +145,13 @@ _SEARCH_PREFIXES_RE = re.compile(r"(?<![\w.])config\.search_prefixes\b")
 _SEARCH_PREFIXES_SET_RE = re.compile(
     r"(?:(?:define|\$)\s+)?config\.search_prefixes\s*=(?!=)\s*(.*)",
     re.DOTALL)
+# `config.auto_voice`, the voice file Ren'Py plays for a line with no
+# `voice` statement of its own (docs/plan.md Phase 63 item 11): each
+# assignment to it (`define`, `$` or a python block) is read, a string
+# literal as the pattern, `None` as off, anything else as a computed one.
+_AUTO_VOICE_SET_RE = re.compile(
+    r"(?:(?:define|\$)\s+)?config\.auto_voice\s*=(?!=)\s*(.*)",
+    re.DOTALL)
 # A say line the say grammar (renpy_lexer.parse_say) does not take, read
 # as before: a narration line whose quoted text comes first, or any
 # identifier at the line head followed by a quoted string. The space
@@ -837,6 +844,19 @@ class PyDef:
     decorated: bool = False
 
 
+@dataclass(frozen=True)
+class AutoVoiceSetting:
+    """An assignment to `config.auto_voice` (docs/plan.md Phase 63 item
+    11): ``value`` the pattern when ``literal`` (None for a literal
+    `None`, which turns auto-voice off); a value that is not a literal
+    (a function, a computed name) has ``literal`` False."""
+
+    value: str | None
+    literal: bool
+    source: str
+    statement: str
+
+
 @dataclass
 class FileParse:
     """Result of parsing one .rpy file."""
@@ -870,6 +890,9 @@ class FileParse:
     # The last literal list assigned to `config.search_prefixes` in this
     # file, None when there is none (kinetic_extract.language_pictures).
     search_prefixes: list[str] | None = None
+    # The last assignment to `config.auto_voice` in this file, None when
+    # there is none (kinetic_extract.auto_voice).
+    auto_voice: AutoVoiceSetting | None = None
     # `define audio.NAME = "file"` names; None when the value is not a
     # string literal (an expression the converter cannot follow).
     audio_defs: dict[str, str | None] = field(default_factory=dict)
@@ -2563,6 +2586,8 @@ def _scan_settings(raw_lines: list[str], relname: str,
             result.config[m.group(1)] = value
         if _SEARCH_PREFIXES_RE.search(text):
             _read_search_prefixes(raw_lines, n, stripped, relname, result)
+        if "config.auto_voice" in text:
+            _read_auto_voice(raw_lines, n, stripped, relname, result)
         defined = read_audio_define(text)
         if defined is not None:
             result.audio_defs[defined[0]] = defined[1]
@@ -2607,6 +2632,27 @@ def _read_search_prefixes(raw_lines: list[str], n: int, stripped: str,
         "config.search_prefixes not read (not a literal list of "
         "strings): per-language pictures are looked up with the "
         "prefixes of a literal one, else Ren'Py's default [\"\"]"))
+
+
+def _read_auto_voice(raw_lines: list[str], n: int, stripped: str,
+                     relname: str, result: FileParse) -> None:
+    """Record line ``n``'s assignment to `config.auto_voice` (written
+    over several lines or not), the last in the file winning; a line
+    that only reads it is no assignment."""
+    m = _AUTO_VOICE_SET_RE.fullmatch(stripped)
+    if m is None:
+        return
+    whole = _AUTO_VOICE_SET_RE.fullmatch(_continued(raw_lines, n,
+                                                    stripped)[0])
+    text = (whole or m).group(1).strip()
+    try:
+        value = ast.literal_eval(text)
+    except (ValueError, SyntaxError, MemoryError, RecursionError):
+        value = ...
+    literal = value is None or isinstance(value, str)
+    result.auto_voice = AutoVoiceSetting(
+        value if isinstance(value, str) else None, literal,
+        f"{relname}:{n + 1}", stripped)
 
 
 # `renpy.image(` where a line's code calls it (docs/plan.md Phase 60 item

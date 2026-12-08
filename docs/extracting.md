@@ -2085,8 +2085,8 @@ above,
 the sound's `audioTracks` and video items' `sound`: Shipping the sound,
 below, `transitions`: Colours and transitions, below,
 `interpolations`: Variables in text, above, `previousIds`:
-Re-converting: stable ids, above, and
-`translations`: Translations, below), it holds
+Re-converting: stable ids, above, `autoVoice`: Auto-voice files, below,
+and `translations`: Translations, below), it holds
 enough to make every shipped media file again from the original game
 files (docs/plan.md Phase 25), which `kinetic-media rebuild` reads:
 
@@ -3048,6 +3048,93 @@ music loops and the soundtrack is a video's sound, so both MP3s are
 re-encoded to AAC; those bytes, and the length ffmpeg decodes from
 them, depend on the ffmpeg version, so the golden manifest test
 compares those two tracks by format, and the rest exactly.
+
+## Auto-voice files
+
+docs/plan.md Phase 63 item 11; `converter/kinetic_extract/auto_voice.py`.
+A game may name its voice files by line instead of with `voice`
+statements: `define config.auto_voice = "voice/{id}.ogg"`. For a line
+with no `voice` statement of its own, Ren'Py fills the pattern with the
+line's translation identifier and plays that file when it exists
+(`VoiceInfo` in renpy/common/00voice.rpy). kinetic-extract does the
+same by default, in every language; `--no-auto-voice` turns it off.
+
+- **The pattern.** The last assignment to `config.auto_voice` in the
+  scripts read, in file order (`define`, `$` or a plain assignment in
+  an `init python` block), is the game's; init priorities are not
+  weighed. A string literal is filled as Ren'Py fills it,
+  `pattern.format(id=identifier)`, so a format spec such as `{id:.20}`
+  works. `None` turns it off. Anything else (a function, which Ren'Py
+  calls with the identifier, or a computed name) is reported with its
+  statement and not used, and so is a literal that cannot be filled (a
+  field other than `id`, which stops Ren'Py too).
+- **The identifier** is the one kinetic-extract computes for
+  translations (Translations, below, "Dialogue blocks"), from the same
+  scripts: the line's own, then its alternate (a line under a label
+  starting with `_`), the first whose file exists winning. A line of a
+  compiled-only script has none, and gets no file (counted).
+- **The file** is found as `renpy.loadable(fn, directory="audio")`
+  finds it: the name under game/, then under game/audio/, loose files
+  before archive members. `config.voice_filename_format` is not applied
+  to it, as in Ren'Py. Found, it becomes the item's `audio.voice` track,
+  read and shipped exactly as a `voice` statement's file (Reading Ren'Py
+  audio and Shipping the sound, above): the same track id rule, the
+  same plain audio rule into `media/` with its script, the ledger's
+  `audioTracks` and `media`, so `kinetic media rebuild` makes it again.
+  A line whose file is missing gets no voice.
+- **An explicit `voice` statement wins**, even when its file is
+  missing, as Ren'Py's does: one since the last line in the walk, or one
+  in the statements Ren'Py groups with the line (a `voice` the converter
+  cannot read, a variable say, included). `play voice` on the line wins
+  too. `voice sustain` names no file, so a line after it takes its own
+  auto-voice file, the `voice sustain` still reported as before (its
+  code is part of that line's identifier). A menu's say caption takes
+  its file as a line does: it plays where the CLI lays the caption out
+  as a line (Reading Ren'Py audio, "Menus"), and is otherwise the
+  decision's prompt, counted nowhere. An `extend` line's own file is
+  not used: the extension joins the item before it, which keeps its
+  voice.
+- **Per language.** Ren'Py's loader tries `tl/<language>/<name>` before
+  `<name>` (for the name, then under audio/), so a file there is that
+  language's recording of the line, also for a line whose base file is
+  missing. Each such file for an item the language file gives text is
+  shipped through the same asset pass into `media/` and written to the
+  language file's `voice` table (`voice.tracks` and `voice.items`,
+  docs/content-format.md, "Spoken lines per language"), its track id
+  from the file's base name. A line it does not replace plays the base
+  file under the translation, as the language file's
+  `keepOriginalVoice`, written when the manifest has voice lines, says.
+  A recording of a line the language file gives no text is not used and
+  counted (the item shows the base text and its voice). The summary's
+  replacement-files line counts the recordings as `voice lines
+  shipped`, no longer among the sounds not shipped. The language is the
+  language file's: a tl/ folder name maps to its tag as Translations,
+  below, says, and `--no-translations` leaves the languages out.
+
+The summary counts matched and missing lines per language:
+
+```text
+auto-voice: "voice/{id}.ogg" (game/options.rpy:1): 4 of 5 lines matched, 1 missing; lines with a voice statement of their own 1
+  de: 5 of 5 lines matched (2 own recordings), 0 missing, own recordings of untranslated lines 1
+  missing: voice/start_0b1c2d3e.ogg (line-004)
+```
+
+`lines` are the shown lines with no voice statement of their own and an
+identifier; `not shipped` (a file that is silent or does not decode)
+and `lines with no identifier` join when there are any. With
+`--no-auto-voice` the line reads `off (--no-auto-voice)`; for a pattern
+not used, `not used`, the reason being in the reported statements.
+
+The build ledger's `autoVoice` (absent for a game that sets no pattern):
+`pattern` (null for one not literal), `source` and `statement`, `used`
+(true, `off`, `notLiteral` or `notFilled`) and, when used, `base`
+(`lines`, `matched`, `missing`, `notShipped`, `explicit`,
+`noIdentifier`, `missingExamples`: the first five missing files with
+their items) and `languages`, per language file (`lines`, `matched`,
+`own`, `missing`, `notShipped`, `untranslated`, `missingExamples`, and
+`tracks`: each own recording's track id with its source `asset`, the
+audio `decision` and the shipped `file`). `kinetic report` prints the
+counts (CREATE.md, "Checking a conversion: kinetic report").
 
 ## Decoder hooks
 

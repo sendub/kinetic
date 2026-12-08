@@ -223,6 +223,13 @@ an English language file); `--no-translations` leaves translations out.
 `tl/` is never part of the script walk. Details: docs/extracting.md,
 "Translations".
 
+A literal `config.auto_voice` pattern (docs/plan.md Phase 63 item 11)
+gives each line with no `voice` statement of its own the file it names
+with the line's translation identifier as its `audio.voice`, and a
+replacement under `tl/<language>/` as that language file's `voice`
+(kinetic_extract.auto_voice); `--no-auto-voice` turns it off. Details:
+docs/extracting.md, "Auto-voice files".
+
 An `if`/`elif`/`else` chain on one variable the script sets becomes a
 decision (docs/plan.md Phase 60 item 6), one that `follows` the menu
 whose choices alone set it (with a starting value in label flow before

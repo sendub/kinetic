@@ -342,7 +342,13 @@ are left out. A `tl/` folder name the extractor does not know
 in English names its language with `--base-language TAG` (`ja`), which
 becomes the manifest's `language`; its `tl/english` then becomes an
 English language file. `--no-translations` converts the base language
-alone. Fill in what is missing with the translator
+alone. A game that names its voice files by line, `define
+config.auto_voice = "voice/{id}.ogg"`, gets each line's file as its
+voice line when the line has no `voice` statement of its own, and a
+language's own recording under `tl/<language>/` in its language file;
+the summary counts the lines matched and missing per language, and
+`--no-auto-voice` leaves them out (docs/extracting.md, "Auto-voice
+files"). Fill in what is missing with the translator
 tools (docs/translating.md). Reference: docs/extracting.md,
 "Translations".
 
@@ -650,6 +656,18 @@ kinetic report novel-play --json
   `converterWords` (its kind, `decision` or `item` id, source, a
   label's `routes` and a line's `text`, and `englishFor`), the
   conditions under `conditions`.
+- Auto-voice files: for a game that sets `config.auto_voice`, from the
+  build ledger, the pattern and the lines it gave a voice file, matched
+  and missing, for the base and each language (its own recordings
+  among them), or why the pattern was not used:
+
+  ```text
+  Auto-voice files ("voice/{id}.ogg", game/options.rpy:1): base 1200 of 1250 lines matched, 50 missing; 30 with a voice statement of their own
+    de: 1210 of 1250 lines matched (400 own recordings), 40 missing
+  ```
+
+  `--json` has the counts under `autoVoice` (docs/extracting.md,
+  "Auto-voice files").
 - Interpolations kept as written: the `[name]` fields the converter
   kept as written, from the build ledger, per expression, the most
   first: how many, in lines, speakers, prompts and labels, why the
@@ -2929,7 +2947,12 @@ coverage. Three options change it:
 
 A game with recorded voice lines gets `"keepOriginalVoice": true` in
 each language file, as Ren'Py plays the original voices under a
-translation. A picture the game replaces for a language (a file under
+translation. A voice file the game's `config.auto_voice` names that
+the language replaces under `game/tl/<language>/` (such as
+`game/tl/german/voice/start_1a2b3c4d.ogg`) is that language's own
+recording of the line, in its language file's `voice` (Spoken lines
+per language, below); `--no-auto-voice` on `kinetic extract` leaves
+auto-voice files out in every language. A picture the game replaces for a language (a file under
 `game/tl/<language>/` at the path of a picture the story shows, such as
 `game/tl/german/images/sign.png` for `game/images/sign.png`) ships
 under `lang/<tag>/media/` as that language's picture (Per-language

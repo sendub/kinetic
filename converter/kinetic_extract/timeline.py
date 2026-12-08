@@ -740,6 +740,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                    automatic_names: Callable[[], Iterable[str]] | None
                    = None,
                    given_values: dict[str, Any] | None = None,
+                   auto_voice: Any = None,
                    ) -> TimelineResult:
     """Walk the parsed files' story as Ren'Py runs it, from `label start`
     through jumps, calls and fall-through (kinetic_extract.flow; file-name
@@ -780,9 +781,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
 
     ``given_values`` are values for names the converter does not know
     (`--values`, kinetic_extract.values.Values).
+
+    ``auto_voice`` (kinetic_extract.auto_voice.AutoVoice) gives a line
+    with no voice of its own its auto-voice file (docs/plan.md Phase 63
+    item 11).
     """
     result = TimelineResult()
-    cues = CueWalker(parses, audio_files or AudioFiles(game_dir))
+    cues = CueWalker(parses, audio_files or AudioFiles(game_dir),
+                     auto_voice)
     pending: _Pending | None = None
     colors = character_colors(parses)
     # Each Character's image tag, and the `image` definitions by tag with

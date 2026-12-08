@@ -178,6 +178,20 @@ something more of an author.
   `kinetic media ship` request takes `"trim": true` for the same crop.
   Re-convert to get them (docs/extracting.md, "Choices made on a
   screen").
+- `kinetic extract` uses a game's auto-voice files: when the game sets
+  a literal `config.auto_voice` pattern (`define config.auto_voice =
+  "voice/{id}.ogg"`), each line with no `voice` statement of its own
+  gets the file the pattern names with the line's translation
+  identifier as its voice line, as Ren'Py plays it, shipped like any
+  voice line. A line's own `voice` statement still wins. A replacement
+  of that file under `game/tl/<language>/` is the language's own
+  recording, written to its language file's `voice`; a language without
+  one plays the base file under its text. The summary, the build
+  ledger's new `autoVoice` and `kinetic report` count the lines matched
+  and missing per language. A pattern that is not a literal string (a
+  function) is reported and not used, and `--no-auto-voice` turns the
+  whole thing off (docs/extracting.md, "Auto-voice files"). Re-convert
+  to get the voices.
 
 ## 1.17.0 (2026-12-08)
 

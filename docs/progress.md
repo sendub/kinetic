@@ -10373,7 +10373,38 @@ truthful: an unchecked box means nothing was accepted.
       files 24. Orchestrator: `kinetic setup` self-test passed (25
       cases); media tools, setup, route-picture trim and release version
       tests 90 passed.)
-- [ ] Ren'Py auto-voice files (item 11). On by default, every language.
+- [x] Ren'Py auto-voice files (item 11). On by default, every language.
+      (2026-12-08: matched to Ren'Py's `00voice.rpy`: a string pattern
+      filled with `.format(id=...)` over the line's identifier, then the
+      alternate and deferred ones; a file counts if found as named or
+      under `audio/`; a `voice` statement wins whether its file exists or
+      not; `voice sustain` sets none. parser.py records each file's last
+      `config.auto_voice` assignment (`AutoVoiceSetting`; the last in
+      file order wins, init priority ignored); new auto_voice.py works
+      out each line's file from `translations.project_groups()`, finds
+      `tl/<lang>/` replacements in the loader's order, ships them into
+      that language file's `voice` table, and counts. `CueWalker` gives
+      a line with no voice of its own its file as a normal voice track
+      (menu captions too). A function or a pattern with another field is
+      reported and unused; `--no-auto-voice` turns it off. Ledger
+      `autoVoice`, summary `auto-voice:` lines, `kinetic report`.
+      Orchestrator's answers to the subagent's questions: language
+      recordings ship under `media/` (the format places voice files
+      nowhere in particular; identical bytes shared with the base); a
+      language with no recording of a line plays the base file
+      (`keepOriginalVoice`); a recording of a line the language does not
+      translate is counted `untranslated`, not added; `extend` lines take
+      none. docs/extracting.md "Auto-voice files", CREATE.md,
+      converter/README.md, the CHANGELOG. Tests: test_auto_voice.py 9
+      (loose, archived, `audio/` and missing files, an explicit voice
+      winning, after `voice sustain`, a `tl/german/` recording, an
+      untranslated one, counts, `validate --strict`, `rebuild`
+      byte-identical, `--no-auto-voice`, a function and a `{lang}`
+      pattern, none set and set to None, routes, two episodes).
+      Subagent: auto-voice 9, sixteen audio, voice and translation files
+      489, rest half 2611. Orchestrator: auto-voice, audio extract,
+      translations, rebuild, report and episodes files 261 passed,
+      `run_pytest.py --half rest` exit 0.)
 - [ ] Fixtures and docs (item 12).
 - [ ] Phase-closer (Phase 63): full suites through `npm run
       verify:full`; VERSION 1.18.0, the CHANGELOG dated, tag v1.18.0,

@@ -150,6 +150,16 @@ the `--json` object:
   items or decisions that show it, the most kept first (`{"kept": 0,
   "expressions": []}` for a folder without a ledger or such fields).
   `kinetic extract --values FILE` gives values for them.
+- `autoVoice`: the voice files the game's `config.auto_voice` pattern
+  names (docs/plan.md Phase 63 item 11; docs/extracting.md, "Auto-voice
+  files"), from the build ledger's `autoVoice`: the `pattern`, where it
+  is set (`source`), `used` (true, or `off` with `--no-auto-voice`,
+  `notLiteral`, `notFilled`) and, when used, `base` (the lines with no
+  voice statement of their own and an identifier, those `matched` to a
+  file, `missing`, `notShipped`, and the lines with a voice statement of
+  their own, `explicit`) and per language with a file the same counts,
+  `own` being its own recordings (None for a folder whose ledger has
+  none). The text report counts matched and missing per language.
 
 Where a decision the player keeps breaks the span rules of
 docs/content-format.md "Branches" (a route not after its `after` item,
@@ -1026,6 +1036,26 @@ def _ledger_decisions(folder: Path, manifest: dict[str, Any], key: str
             if record.get("decision") in ids]
 
 
+def auto_voice_section(folder: Path) -> dict[str, Any] | None:
+    """The build ledger's ``autoVoice`` record without the languages'
+    track tables, None for a folder whose ledger has none."""
+    try:
+        ledger = json.loads((folder / "build-ledger.json").read_text(
+            encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    record = ledger.get("autoVoice") if isinstance(ledger, dict) else None
+    if not isinstance(record, dict):
+        return None
+    out = {k: v for k, v in record.items() if k != "languages"}
+    languages = record.get("languages")
+    if isinstance(languages, dict):
+        out["languages"] = {
+            tag: {k: v for k, v in entry.items() if k != "tracks"}
+            for tag, entry in languages.items() if isinstance(entry, dict)}
+    return out
+
+
 def conditions_section(folder: Path, manifest: dict[str, Any]
                        ) -> list[dict[str, Any]]:
     """The build ledger's decisions made from conditions that the
@@ -1176,6 +1206,7 @@ def build_report(folder: Path) -> dict[str, Any]:
             folder, manifest),
         "converterWords": converter_words_section(folder, manifest),
         "interpolations": interpolations_section(folder, manifest),
+        "autoVoice": auto_voice_section(folder),
     }
 
 
@@ -1444,6 +1475,11 @@ def format_text(report: dict[str, Any]) -> str:
         add(f"  and {_plural(more, 'expression')} more (--json lists "
             "them all)")
 
+    auto = report.get("autoVoice")
+    if auto:
+        add("")
+        out.extend(_auto_voice_lines(auto))
+
     base = report["language"]
     listed = [tag for tag in report["languages"] if tag != base]
     if listed:
@@ -1465,6 +1501,42 @@ def format_text(report: dict[str, Any]) -> str:
                 add(f"    pictures replaced: {replaced['replaced']} of "
                     f"{replaced['pictures']}")
     return "\n".join(out) + "\n"
+
+
+_AUTO_VOICE_UNUSED = {
+    "off": "off (--no-auto-voice)",
+    "notLiteral": "not used (config.auto_voice at {source} is not a literal "
+                  "string)",
+    "notFilled": "not used (config.auto_voice at {source} cannot be filled "
+                 "with a line's identifier)",
+}
+
+
+def _auto_voice_lines(auto: dict[str, Any]) -> list[str]:
+    """The text report's auto-voice lines: the pattern, and matched and
+    missing lines for the base and each language."""
+    used = auto.get("used")
+    if used is not True:
+        why = _AUTO_VOICE_UNUSED.get(str(used), "not used")
+        return [f"Auto-voice files: {why.format(source=auto.get('source'))}"]
+    base = auto.get("base") or {}
+    pattern = json.dumps(auto.get("pattern"), ensure_ascii=False)
+    lines = [f"Auto-voice files ({pattern}, "
+             f"{auto.get('source')}): base {base.get('matched', 0)} of "
+             f"{base.get('lines', 0)} lines matched, "
+             f"{base.get('missing', 0)} missing"
+             + (f", {base['notShipped']} not shipped"
+                if base.get("notShipped") else "")
+             + f"; {base.get('explicit', 0)} with a voice statement of "
+             "their own"]
+    for tag, c in sorted((auto.get("languages") or {}).items()):
+        lines.append(f"  {tag}: {c.get('matched', 0)} of "
+                     f"{c.get('lines', 0)} lines matched "
+                     f"({c.get('own', 0)} own recordings), "
+                     f"{c.get('missing', 0)} missing"
+                     + (f", {c['notShipped']} not shipped"
+                        if c.get("notShipped") else ""))
+    return lines
 
 
 def malformed_branches(command: str, folder: Path,

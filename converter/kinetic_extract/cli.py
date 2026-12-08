@@ -125,6 +125,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__, assets, conditions, previous_ids, screen_choices
+from . import auto_voice as auto_voice_mod
 from . import follow_first as follow_first_mod
 from .assets import run_asset_pass, ship_generated
 from .language_pictures import (Lookups, search_prefixes,
@@ -1570,6 +1571,7 @@ def print_summary(result: TimelineResult, reports: list[Report],
                   translation_lines: list[str] | None = None,
                   presentation_lines: list[str] | None = None,
                   walk_lines: list[str] | None = None,
+                  voice_lines: list[str] | None = None,
                   ) -> None:
     counts: dict[str, int] = {}
     for record in result.items:
@@ -1611,6 +1613,8 @@ def print_summary(result: TimelineResult, reports: list[Report],
             print(f"warning: {record.source}: {record.item['id']}: "
                   f"{warning}")
     for line in sound.summary() if sound is not None else []:
+        print(line)
+    for line in voice_lines or []:
         print(line)
     for line in translation_lines or []:
         print(line)
@@ -1688,6 +1692,14 @@ def main(argv: list[str] | None = None) -> int:
                       help="leave out the Ren'Py translations under "
                            "game/tl/ (default: each language becomes a "
                            "language file, lang/<tag>.json)")
+    argp.add_argument("--no-auto-voice", dest="auto_voice",
+                      action="store_false",
+                      help="leave out the voice files the game's "
+                           "config.auto_voice pattern names for lines with "
+                           "no voice statement of their own (default: each "
+                           "such line whose file exists gets it as its "
+                           "voice, in every language; docs/extracting.md, "
+                           "\"Auto-voice files\")")
     argp.add_argument("--language-map", type=_language_map_arg,
                       action="append", default=[], metavar="NAME=TAG",
                       help="the BCP 47 tag of the game/tl language NAME, "
@@ -1929,6 +1941,30 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     lang_files = [with_files(d, lang_pictures.get(d["language"], {}))
                   for d in lang_files]
+    # The auto-voice files' counts, and each language's own recordings
+    # from its tl/ folder (docs/plan.md Phase 63 item 11).
+    kept = {id(record) for record in result.items if not record.skipped}
+    autos = [e.auto_voice for e in episodes if e.auto_voice is not None]
+    auto_setting = next((e.auto_voice_setting for e in episodes
+                         if e.auto_voice_setting is not None), None)
+    auto_base = auto_voice_mod.count(autos, kept) if autos else None
+    auto_langs: dict[str, Any] = {}
+    auto_tracks: dict[str, Any] = {}
+    if autos:
+        try:
+            voices, auto_langs, auto_tracks, sound.media = \
+                auto_voice_mod.ship_language_voices(
+                    [(n, e.auto_voice, e.translations)
+                     for n, e in enumerate(episodes, start=1)
+                     if e.auto_voice is not None
+                     and e.translations is not None],
+                    lang_files, lang_stats, kept, args.out_dir, tools,
+                    args.decoder, sound.media, cache, several)
+        except (DecoderError, ExistingFileError) as exc:
+            print(f"kinetic-extract: {exc}", file=sys.stderr)
+            return 1
+        lang_files = [auto_voice_mod.with_voice(d, voices.get(d["language"]))
+                      for d in lang_files]
     slice_opts = {"label": args.label, "maxItems": args.max_items,
                   "files": args.files}
     if args.also_label:
@@ -1985,6 +2021,13 @@ def main(argv: list[str] | None = None) -> int:
     ledger["walk"] = (episodes[0].result.walk if not several else
                       [{"project": n, **e.result.walk}
                        for n, e in enumerate(episodes, start=1)])
+    if auto_setting is not None and not (auto_setting.literal
+                                         and not auto_setting.value):
+        # The game's config.auto_voice, and the lines it gave a voice
+        # file, per language (docs/extracting.md, "Auto-voice files").
+        ledger["autoVoice"] = auto_voice_mod.ledger_section(
+            auto_setting, args.auto_voice, bool(autos), auto_base,
+            auto_langs, auto_tracks)
     skipped_tl = [name for p in projects_tl for name in p.skipped]
     if lang_stats or skipped_tl:
         # Per Ren'Py language read from game/tl/: its tag, the dialogue
@@ -2025,7 +2068,10 @@ def main(argv: list[str] | None = None) -> int:
                   + route_picture_summary(result),
                   [(f"ep{n}: " if several else "") + line
                    for n, e in enumerate(episodes, start=1)
-                   for line in e.result.walk_summary])
+                   for line in e.result.walk_summary],
+                  auto_voice_mod.summary_lines(
+                      auto_setting, args.auto_voice, bool(autos),
+                      auto_base, auto_langs))
     for line in id_lines:
         print(line)
     if len(derived_ids) > 1:
@@ -2048,6 +2094,10 @@ class _Episode:
     # Its game/tl/ translations, matched to its items (None with
     # --no-translations).
     translations: ProjectTranslations | None = None
+    # Its auto-voice files (None without a usable config.auto_voice or
+    # with --no-auto-voice) and its config.auto_voice setting.
+    auto_voice: Any = None
+    auto_voice_setting: Any = None
 
 
 def _walk_project(project: Path, args: argparse.Namespace
@@ -2067,15 +2117,24 @@ def _walk_project(project: Path, args: argparse.Namespace
     conditions.prepare(parses, args.base_language, args.condition_names,
                        args.label)
     implicit = ImplicitImages(game_dir, asset_archives)
+    audio_files = AudioFiles(game_dir, asset_archives)
+    # The voice files config.auto_voice names (docs/plan.md Phase 63
+    # item 11), by each line's translation identifier.
+    auto, auto_setting, auto_problem = auto_voice_mod.auto_voice_for(
+        parses, game_dir, audio_files, args.files, args.auto_voice)
     result = build_timeline(parses, image_defs, characters, game_dir,
                             start_label=args.label, max_items=args.max_items,
                             asset_lookup=asset_archives.lookup,
                             implicit_lookup=implicit.lookup,
-                            audio_files=AudioFiles(game_dir, asset_archives),
+                            audio_files=audio_files,
                             also_labels=args.also_label,
                             include_unreached=args.include_unreached,
                             automatic_names=implicit.automatic_names,
-                            given_values=args.values)
+                            given_values=args.values,
+                            auto_voice=auto)
+    if auto_problem is not None:
+        # A pattern not used (not a literal string, or not fillable).
+        auto_problem[0].reports.append(auto_problem[1])
     if asset_archives.failed:
         sources.setdefault("rpaFailed", []).extend(asset_archives.failed)
     # A menu's caption line kept off the items until the CLI withdraws
@@ -2090,7 +2149,7 @@ def _walk_project(project: Path, args: argparse.Namespace
                                   for record in parsed.menus])
                     if args.translations else None)
     return _Episode(project, game_dir, parses, sources, result,
-                    translations)
+                    translations, auto, auto_setting)
 
 
 def _identity_configs(episode: _Episode,

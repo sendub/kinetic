@@ -74,6 +74,7 @@ from .parser import Event, FileParse, Report
 from .rpa import AssetArchives, RpaArchive, extract_cached
 
 if TYPE_CHECKING:
+    from .auto_voice import AutoVoice
     from .timeline import ItemRecord
 
 __all__ = ["AudioFiles", "AudioSource", "AudioTrack", "CueWalker",
@@ -198,17 +199,24 @@ class AudioFiles:
     def find(self, name: str) -> AudioSource | None:
         rel = re.sub(r"/+", "/", name).lstrip("/")
         for cand in (rel, f"audio/{rel}"):
-            loose = self.game_dir / cand
-            if loose.is_file():
-                ref = f"game/{cand}"
-                return AudioSource(ref, {"path": ref}, path=loose)
-            hit = self.archives.member(cand) if self.archives else None
-            if hit is not None:
-                arc, key = hit
-                archive = f"game/{arc.path.name}"
-                return AudioSource(f"{archive}!{key}",
-                                   {"archive": archive, "member": key},
-                                   archive=arc, member=key)
+            found = self.find_at(cand)
+            if found is not None:
+                return found
+        return None
+
+    def find_at(self, rel: str) -> AudioSource | None:
+        """The file at exactly `rel` under game/, loose or archived."""
+        loose = self.game_dir / rel
+        if loose.is_file():
+            ref = f"game/{rel}"
+            return AudioSource(ref, {"path": ref}, path=loose)
+        hit = self.archives.member(rel) if self.archives else None
+        if hit is not None:
+            arc, key = hit
+            archive = f"game/{arc.path.name}"
+            return AudioSource(f"{archive}!{key}",
+                               {"archive": archive, "member": key},
+                               archive=arc, member=key)
         return None
 
     def names(self) -> dict[str, str]:
@@ -508,8 +516,15 @@ class CueWalker:
     """Attaches the audio cues of one walk to its items (module doc)."""
 
     def __init__(self, parses: list[tuple[str, FileParse]],
-                 files: AudioFiles) -> None:
+                 files: AudioFiles,
+                 auto_voice: AutoVoice | None = None) -> None:
         self.files = files
+        # The game's auto-voice files (kinetic_extract.auto_voice;
+        # docs/plan.md Phase 63 item 11), asked for each line with no
+        # voice of its own, and whether a `voice` statement came since
+        # the last line, which wins even when its file is missing.
+        self._auto = auto_voice
+        self._voice_stated = False
         self.tracks: dict[str, AudioTrack] = {}
         self._ids: dict[tuple[Any, ...], str] = {}
         self._defs: dict[str, str | None] = {}
@@ -606,6 +621,8 @@ class CueWalker:
         if stmt.action == "stop":
             self._stop(parsed, event, stmt)
         elif stmt.action == "voice" or stmt.channel == "voice":
+            if stmt.action == "voice":
+                self._voice_stated = True
             self._read_voice(parsed, event, stmt)
         else:
             assert channel is not None
@@ -814,10 +831,9 @@ class CueWalker:
         group = self._group
         audio = group.render(self._ambience)
         voice = {}
-        if self._voice is not None and "text" in record.item:
-            voice = {"voice": self._voice[0]}
+        if "text" in record.item:
+            voice = self._line_voice(record)
             audio.update(voice)
-            self._voice = None
         self._group = _Group()
         if group.inherited is not None and self._carried is not None:
             carried, enclosing = self._carried
@@ -841,10 +857,38 @@ class CueWalker:
         if audio:
             self._write(record, audio)
 
+    def _line_voice(self, record: ItemRecord) -> dict[str, str]:
+        """The voice of a line item: the voice waiting, else, with no
+        `voice` statement since the last line, its auto-voice file."""
+        voice: dict[str, str] = {}
+        if self._voice is not None:
+            voice = {"voice": self._voice[0]}
+            self._voice = None
+            if self._auto is not None:
+                self._auto.explicit(record)
+        elif self._voice_stated:
+            if self._auto is not None:
+                self._auto.explicit(record)
+        elif self._auto is not None:
+            track = self._auto_track(record)
+            if track is not None:
+                voice = {"voice": track}
+        self._voice_stated = False
+        return voice
+
+    def _auto_track(self, record: ItemRecord) -> str | None:
+        """The track of a line's auto-voice file, None for none."""
+        assert self._auto is not None
+        source = self._auto.voice_for(record)
+        if source is None:
+            return None
+        return self._track_for(source, 0.0, None, 1.0, True)
+
     def extend_line(self) -> None:
         """An `extend` line joined the item before it
         (kinetic_extract.timeline): a voice waiting for it reaches no
         item of its own. Other waiting cues stay for the next item."""
+        self._voice_stated = False
         if self._voice is not None:
             self._report_voice(VOICE_EXTEND)
 
@@ -854,6 +898,7 @@ class CueWalker:
             self._report(parsed, source, statement, AFTER_LAST)
         if self._voice is not None:
             self._report_voice(AFTER_LAST)
+        self._voice_stated = False
         self._group = _Group()
 
     # --- menus ---------------------------------------------------------------
@@ -873,7 +918,17 @@ class CueWalker:
             if caption is not None and "text" in caption.item:
                 caption.audio = merge_audio(caption.audio,
                                             {"voice": self._voice[0]})
+                if self._auto is not None:
+                    self._auto.explicit(caption)
             report = self._report_voice(VOICE_MENU)
+        elif (caption is not None and "text" in caption.item
+              and self._auto is not None):
+            if self._voice_stated:
+                self._auto.explicit(caption)
+            elif (track := self._auto_track(caption)) is not None:
+                caption.audio = merge_audio(caption.audio,
+                                            {"voice": track})
+        self._voice_stated = False
         lead, carried = self._group, None
         if lead.inherited is not None and self._lead_cues:
             # It opens a route of the enclosing menu, no item before it
@@ -900,6 +955,7 @@ class CueWalker:
         return report
 
     def route_start(self) -> None:
+        self._voice_stated = False
         if self._lead is not None:
             self._group = self._lead[0].route_copy()
             self._ambience = dict(self._lead[1])
@@ -937,6 +993,7 @@ class CueWalker:
                 self._report(parsed, source, statement, EMPTY_ROUTE)
         if self._voice is not None:
             self._report_voice(VOICE_NO_LINE)
+        self._voice_stated = False
         if keep_state:
             self._route_states.append(dict(self._ambience))
             if self._shot_stack:

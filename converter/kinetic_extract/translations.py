@@ -471,6 +471,26 @@ def source_groups(texts: list[tuple[str, str]]) -> list[Group]:
     return groups
 
 
+def project_groups(game_dir: Path,
+                   files_glob: str | None = None) -> list[Group]:
+    """The translation groups of the scripts the walk reads (source_files,
+    with the run's ``--files``), each naming its say statement as the
+    walk's item records do (``item_file`` for an archived script)."""
+    texts, item_files = [], {}
+    for source in source_files(game_dir, files_glob):
+        text = source.text()
+        if text is not None:
+            # Ren'Py names an archived script by its path under game/,
+            # as a loose one; the walk names it inside its archive.
+            texts.append((f"game/{source.key}", text))
+            item_files[f"game/{source.key}"] = source.rel
+    groups = source_groups(texts)
+    for group in groups:
+        if item_files[group.file] != group.file:
+            group.item_file = item_files[group.file]
+    return groups
+
+
 # --------------------------------------------------------------------------
 # Reading tl/
 # --------------------------------------------------------------------------
@@ -703,6 +723,9 @@ class LanguageStats:
     # picture an earlier one's replacement replaces).
     pictures_shipped: int = 0
     pictures_same: int = 0
+    # Sounds shipped as the language's own auto-voice recordings
+    # (kinetic_extract.auto_voice; docs/plan.md Phase 63 item 11).
+    voices_shipped: int = 0
     not_shipped: dict[str, list[str]] = field(default_factory=dict)
     compiled_only: int = 0
     done: int = 0
@@ -852,18 +875,7 @@ def read_project(game_dir: Path, records: list[Any],
                                   project.warnings, project.skipped)
     if not languages:
         return project
-    texts, item_files = [], {}
-    for source in source_files(game_dir, files_glob):
-        text = source.text()
-        if text is not None:
-            # Ren'Py names an archived script by its path under game/,
-            # as a loose one; the walk names it inside its archive.
-            texts.append((f"game/{source.key}", text))
-            item_files[f"game/{source.key}"] = source.rel
-    groups = source_groups(texts)
-    for group in groups:
-        if item_files[group.file] != group.file:
-            group.item_file = item_files[group.file]
+    groups = project_groups(game_dir, files_glob)
     by_id: dict[str, Group] = {}
     for group in groups:
         by_id.setdefault(group.identifier, group)
@@ -1372,7 +1384,10 @@ def replacement_line(s: LanguageStats) -> str:
     gone = {kind: len(paths) for kind, paths in s.not_shipped.items()}
     return (f"    replacement files {s.replacement_files}: pictures shipped "
             f"{s.pictures_shipped}, same as the base picture "
-            f"{s.pictures_same}; not shipped: videos "
+            f"{s.pictures_same}"
+            + (f", voice lines shipped {s.voices_shipped}"
+               if s.voices_shipped else "")
+            + f"; not shipped: videos "
             f"{gone.get('videos', 0)}, sounds {gone.get('sounds', 0)}, "
             f"pictures the story does not show {gone.get('pictures', 0)}, "
             f"other files {gone.get('others', 0)}"
