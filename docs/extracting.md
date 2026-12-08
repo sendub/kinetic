@@ -1493,9 +1493,14 @@ The converter proves the shape before the walk, on its program:
   ways, and past its last `call`;
 - every chain's arms go to other storylines' starts or to the join,
   the same for every chain, reached by a literal `jump` and leading to
-  a line, a picture or a video; an arm going on to another storyline
-  may show a scene first (below), an arm going on to the join shows
-  nothing, and no arm runs Python;
+  a line, a picture or a video; the join may open with statements that
+  show nothing (a sound or music, a `stop`, a `hide`, a bare `with`, a
+  `pause`, `$` lines), which are passed over to its first line, picture
+  or video and play on that item as cues do on any item (docs/plan.md
+  Phase 64 item 1), but a `jump`, `call`, menu, `if` or `return` before
+  it leaves the join showing nothing; an arm going on to another
+  storyline may show a scene first (below), an arm going on to the join
+  shows nothing, and no arm runs Python;
 - the chains' tests read only variables the menu's choices set to
   literals, label flow sets to literals on every way through a
   storyline, a literal `default` or `define` gives, or label flow sets
@@ -1630,7 +1635,9 @@ to release (`kinetic_extract.follow_first.CONDITIONS`):
   arm goes somewhere other than another storyline or the join` (two
   joins, or a scene before the join), `a chain never goes on to the
   join`, `a chain goes on to no other storyline`, `the join shows no
-  line, picture or video`.
+  line, picture or video` (at the join's first statement: nothing but
+  statements that show nothing before its next `jump`, `call`, menu,
+  `if`, `return` or the file's end).
 - Who enters a storyline: `two storylines share content`, `a storyline
   is entered from elsewhere` (at the `jump` or `call` that enters it).
 - The chains' tests: `a chain tests a value not set to a literal` (a

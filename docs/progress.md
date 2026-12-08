@@ -10734,7 +10734,25 @@ truthful: an unchecked box means nothing was accepted.
 
 ## Phase 64: Joins past cues, go-back routes checked, layered pictures, text boxes (2026-12-08, converting agents and the user)
 
-- [ ] Joins that open with cues (docs/plan.md Phase 64, item 1).
+- [x] Joins that open with cues (docs/plan.md Phase 64, item 1).
+      (2026-12-08: `follow_first.py`'s new `join_shows` reads the join
+      from where `resolve` stops, past labels and literal jumps, then
+      past what shows nothing (cues, `stop`, a bare `with`, a hide's
+      `with`, `pause`, `$` lines, block-end gotos) to the first line,
+      picture or video; a jump, call, fork, return or the end first
+      keeps JOIN_SHOWS_NOTHING. `_STORY_KINDS` is unchanged; the cues
+      land on the join's first item. Orchestrator's answer: a literal
+      `jump` after the cues ends the search, as the item says (a join
+      jumped through before its cues is still followed). New
+      converter/tests/test_follow_first_joins.py: 5 converting cases
+      (sound then picture, `stop music fadeout`, `hide ... with`, a
+      bare `with`, a `$` line) each the pure choice with `then` the
+      between span, both chains skipped, no near miss, the cue on the
+      join's line; 2 near misses; the 5 fail against the old code.
+      docs/extracting.md and the CHANGELOG. Orchestrator's run:
+      test_follow_first_joins, _near_misses and test_branch_extract 55
+      passed; the browser modules test_follow_first_menus, _between and
+      _nested 25 passed.)
 - [ ] Joins that open with a decision (item 2).
 - [ ] Filler go-back routes (item 3). `filler: true`; a go-back route
       with content counts and Play all takes it once a pass.

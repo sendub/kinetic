@@ -19,6 +19,18 @@ something more of an author.
 
 ## 1.19.0-dev
 
+New in the converter (re-convert to take them up; a folder made by an
+older converter is unchanged):
+
+- `kinetic extract` converts a "which path to follow first" menu whose
+  join opens with statements that show nothing before its first line,
+  picture or video: a sound or music, a `stop`, a `hide`, a bare
+  `with`, a `pause` or a `$` line. The menu becomes the pure choice as
+  usual, and those sounds play on the join's first item. Before, such a
+  menu was a near miss, `the join shows no line, picture or video`; a
+  join reaching a `jump`, `call`, menu, `if` or `return` before anything
+  shown still is (docs/extracting.md, "Which path to follow first").
+
 ## 1.18.0 (2026-12-08)
 
 New in the format and the player (every field optional):

@@ -39,8 +39,10 @@ where each storyline sets a flag:
   last `call` (a call returning straight into the chain is not proven).
 - Each chain's arms pass nothing but labels to a `jump` to another
   storyline's start or to the join, the same op for every chain; the
-  join is reached by a literal jump and leads, past labels and jumps
-  only, to a line, a picture or a video. An arm going on to another
+  join is reached by a literal jump and leads, past labels and jumps,
+  then past what shows nothing (cues, `stop`, `with`, `hide`, `pause`,
+  `$` lines; Phase 64 item 1), to a line, a picture or a video before
+  any other jump, call, fork or return. An arm going on to another
   storyline may show content first (docs/plan.md Phase 63 item 5: a
   scene between storylines) when every such arm of every chain shows
   the same content (_scene_key: the same statements in the same order,
@@ -389,6 +391,26 @@ def recognise(parses: list[tuple[str, FileParse]],
             steps += 1
         return n, first
 
+    def join_shows(n: int) -> bool:
+        """Whether the join, read from op ``n`` past what shows nothing
+        (cues, `stop`, a bare `with`, a hide's `with`, a `pause`, `$`
+        lines, labels; docs/plan.md Phase 64 item 1), comes to a line, a
+        picture or a video before a jump, call, fork, return or the end;
+        the cues passed play on that first item, as before any join."""
+        steps = 0
+        while 0 <= n < exit_ and steps < _STEPS_MAX:
+            if story(n):
+                return True
+            op = ops[n]
+            if op.kind == "goto":
+                n = op.to
+            elif op.kind in ("emit", *_PASS):
+                n += 1
+            else:
+                return False
+            steps += 1
+        return False
+
     def where(n: int) -> str:
         """Op ``n``'s source, or the nearest one before it in its block
         (a block's closing `goto` has none)."""
@@ -725,8 +747,7 @@ def recognise(parses: list[tuple[str, FileParse]],
             dests.append(mine)
             tests.append(arms)
         assert join is not None
-        n, _label = resolve(join, [])
-        if not (0 <= n < exit_ and story(n)):
+        if not join_shows(resolve(join, [])[0]):
             raise _Miss(JOIN_SHOWS_NOTHING, where(join))
         # The scene between storylines: the same in every arm going on to
         # another storyline, or none in any.
