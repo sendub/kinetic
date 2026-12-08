@@ -35,7 +35,10 @@ import { DEFAULT_SETTINGS } from "./types";
 // routes on and off, comes back to the same screen and frames (item 13d);
 // and a reading walk with the reader's own picks keeps the pass record's
 // rules (docs/plan.md Phase 63 item 8b): a decision held by a route entered
-// again shows its choice, and an ending's end never reads on unasked.
+// again shows its choice, and an ending's end never reads on unasked; and
+// reading's press lands where the wheel's forward step goes (item 8c): a
+// step back from where a press landed comes back to where it left, but
+// for the play-all offers in reading order the docs keep out of the walk.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..", "..", "..");
@@ -841,6 +844,177 @@ describe("reading with the reader's own picks keeps the pass record", {
       expect(bad.slice(0, 3)).toEqual([]);
       expect(checks.fires).toBeGreaterThan(4 * MANIFESTS);
       expect(checks.endings).toBeGreaterThan(MANIFESTS);
+    });
+  }
+});
+
+/**
+ * What reaching the end of route `frame` acts as, through the spans its
+ * `then` goes on into: the last one's `result`, or the route's own.
+ */
+function endResult(
+  table: ReturnType<typeof resolveDecisions>,
+  frame: { decision: number; route: number },
+): RouteResult | "continuing" {
+  const route = table[frame.decision].routes[frame.route];
+  if (route.continuing) return "continuing";
+  let result = route.result;
+  let then = route.then;
+  for (let n = 0; then !== undefined && n <= table.length; n += 1) {
+    const span = table[then.decision].shared[then.span];
+    result = span.result;
+    then = span.then;
+  }
+  return result;
+}
+
+/**
+ * The presses of a reading walk with Play all routes on that the wheel's
+ * walk, in story order, does not take (docs/content-format.md,
+ * "Branches": play-all's offers again in reading order are not steps of
+ * the walk), each named. "re-offer": a press onto a choice play-all offers
+ * again (as `roundTrips` leaves them out). "span return": a press from
+ * inside a shared span, at its end, back to before the span and after its
+ * decision, with no choice: a pure choice the route that led in left
+ * closing there, its holder reading on. "return joins": the end of a
+ * `"return"` route, or of a route whose spans end on a `"return"` one,
+ * joining its decision at `continueAt` with no choice because every route
+ * has played this pass, where the walk leads back to the choice screen.
+ * Returns the name, or null.
+ */
+function playAllOnly(
+  table: ReturnType<typeof resolveDecisions>,
+  before: {
+    cursor: number;
+    stack: readonly { decision: number; route: number }[];
+  },
+  after: ReturnType<ReturnType<typeof createMachine>["getState"]>,
+): string | null {
+  if (after.choice?.autoPick?.backFromLabel !== undefined) return "re-offer";
+  if (after.choice !== undefined) return null;
+  for (const decision of table)
+    for (const span of decision.shared)
+      if (
+        span.startIndex <= before.cursor &&
+        before.cursor <= span.endIndex &&
+        after.cursor < span.startIndex &&
+        after.cursor > decision.afterIndex
+      )
+        return "span return";
+  for (const frame of before.stack)
+    if (
+      table[frame.decision].continueAt === after.cursor &&
+      endResult(table, frame) === "return"
+    )
+      return "return joins";
+  return null;
+}
+
+/**
+ * A reading walk from the opening with the reader's own picks (as
+ * `passRecords`) where, after every press with no choice open that moves,
+ * a wheel step back comes back to the screen the press left and a step
+ * forward to the screen it landed on (docs/plan.md Phase 63 item 8c):
+ * reading's press lands where the wheel's forward step goes. A pure choice
+ * closing passes its choice screen in the walk, over the item the step
+ * left, where reading closes it unshown: the step back passes such
+ * screens. The presses `playAllOnly` names are left out, counted in
+ * `checks.skipped`. Returns the failures.
+ */
+function pressSteps(
+  manifest: Manifest,
+  playAll: boolean,
+  rand: () => number,
+  checks: { presses: number; skipped: Record<string, number> },
+): string[] {
+  const table = resolveDecisions(manifest.items, manifest.branches ?? []);
+  const m = createMachine({
+    items: manifest.items,
+    branches: manifest.branches,
+    settings: { ...DEFAULT_SETTINGS, playAllRoutes: playAll },
+    autoAdvance: false,
+  });
+  const failures: string[] = [];
+  const cap = 20 * manifest.items.length + 100;
+  for (let presses = 0; presses < cap && failures.length === 0; presses += 1) {
+    const before = m.getState();
+    if (before.choice !== undefined) {
+      const auto = before.choice.autoPick?.routeIdx;
+      const own = auto === undefined || rand() < 0.3;
+      m.choose(own ? Math.floor(rand() * before.choice.routes.length) : auto);
+      continue;
+    }
+    const stack = m.exportContext().stack;
+    const here = screenOf(m);
+    m.advance();
+    const after = m.getState();
+    const there = screenOf(m);
+    if (before.skipping || after.skipping) continue;
+    if (there === here) break;
+    const skip = playAll
+      ? playAllOnly(table, { cursor: before.cursor, stack }, after)
+      : null;
+    if (skip !== null) {
+      checks.skipped[skip] = (checks.skipped[skip] ?? 0) + 1;
+      continue;
+    }
+    checks.presses += 1;
+    let steps = 0;
+    let back = here;
+    for (; steps <= table.length; ) {
+      m.wheelBack();
+      steps += 1;
+      back = screenOf(m);
+      const state = m.getState();
+      const closing =
+        state.choice !== undefined &&
+        state.cursor === before.cursor &&
+        table.find((decision) => decision.id === state.choice?.decisionId)
+          ?.continueAt === -1;
+      if (!closing || back === here) break;
+    }
+    for (let n = 0; n < steps; n += 1) m.wheelForward();
+    let again = screenOf(m);
+    // A choice none of whose routes is read: the walk stays before it.
+    if (again === back && after.choice !== undefined) {
+      m.advance();
+      again = screenOf(m);
+    }
+    if (back !== here || again !== there)
+      failures.push(
+        `${here} -> press ${there} -> back ${back} -> forward ${again}`,
+      );
+  }
+  m.destroy();
+  return failures;
+}
+
+describe("reading's press lands where the wheel's forward step goes", {
+  timeout: GENERATOR_TIMEOUT_MS,
+}, () => {
+  for (const playAll of [true, false]) {
+    it(`Play all routes ${playAll ? "on" : "off"}`, () => {
+      vi.useFakeTimers();
+      const rand = seeded(SEED);
+      const picks = seeded(SEED + 5);
+      const between = seeded(SEED + 2);
+      const returns = seeded(SEED + 3);
+      const checks = { presses: 0, skipped: {} as Record<string, number> };
+      const bad: string[] = [];
+      for (let i = 0; i < MANIFESTS; i += 1) {
+        const manifest = generate(rand, newCoverage(), between, returns);
+        const failures = pressSteps(manifest, playAll, picks, checks);
+        if (failures.length > 0)
+          bad.push(
+            `manifest ${i} (seed ${SEED}): ${failures[0]}: ${JSON.stringify(manifest)}`,
+          );
+      }
+      expect(bad.slice(0, 3)).toEqual([]);
+      expect(checks.presses).toBeGreaterThan(30 * MANIFESTS);
+      if (playAll)
+        for (const kind of ["re-offer", "span return", "return joins"])
+          expect(checks.skipped[kind], kind).toBeGreaterThan(0);
+      else expect(checks.skipped).toEqual({});
     });
   }
 });

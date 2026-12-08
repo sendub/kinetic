@@ -1077,11 +1077,18 @@ docs/plan.md Phase 13):
   holding seen content, or at a following decision the route matching
   the pick it follows) when its end was read (Phase 60 item 9r: before,
   the continuing route's); else the continuing route's end, else another
-  joining route end that was read. Into and out of a shared span the
-  walk goes by the route that led into it (`shared`, above; since
-  1.16.0): back from the span's first item to that route's end, and
-  back from the item after its end into the span only when that route
-  is the last pick there.
+  joining route end that was read. Where several ends that each follow
+  the last picks join there (one reading's way out of a route and a later
+  reading's way through a span, say), the walk back comes by the end
+  reading last stepped from in this load, and in story order after a
+  reload; it never comes back through a between-only span reading now
+  skips (`between`, above), nor by a route's own end where a nested route
+  or span ending on that item steps elsewhere (since 1.18.0; before, it
+  could take the earlier way, or walk back into a scene reading skipped).
+  Into and out of a shared span the walk goes by the route that led into
+  it (`shared`, above; since 1.16.0): back from the span's first item to
+  that route's end, and back from the item after its end into the span
+  only when that route is the last pick there.
   A pure choice (no continuing route)
   closes past its menu region once every route has played, so each of
   its routes, whatever its `result`, leads back to its choice screen and
@@ -1093,10 +1100,14 @@ docs/plan.md Phase 13):
   and steps off that route's or span's end as reading does (since
   1.16.0). A choice screen reached by a nested join or close that passes
   the end of the route or span holding its decision stands over the item
-  the step left, as reading's offer there does; under Play all routes
-  the end of a span led into from inside its decision's continuing
-  route joins at `continueAt`, as reading does once every route has
-  played. One notch back and one forward always come back to the same
+  the step left, as reading's offer there does, and where such closes
+  pass the ends of several routes at once (a pure choice nested at the
+  end of a route of another pure choice, both closing) each closing
+  choice's screen is a step of its own, the inner first, both ways
+  (since 1.18.0; before, the walk forward stopped on the item before
+  them); under Play all routes the end of a span led into from inside
+  its decision's continuing route joins at `continueAt`, as reading does
+  once every route has played. One notch back and one forward always come back to the same
   screen with the same routes open (since 1.16.0; play-all's offers
   again in reading order are not steps of the walk, which is in story
   order). The wheel shows only seen screens and answers, marks and
@@ -1139,7 +1150,13 @@ docs/plan.md Phase 13):
   `continueAt` is read). Landing inside routes opens
   their frames and marks them PLAYED, exactly as picking them would, so
   Space reads on inside the route. Like a bookmark jump it is appended
-  to the record.
+  to the record. The routes played this pass keep only the decisions
+  before the landing, as at a chapter's (Chapters), so reading on plays
+  the later decisions' routes afresh; the branch map's jump into a
+  shared span and the URL start (`#start`) land the same way (since
+  1.18.0; before, a later decision every route of which had played this
+  pass stayed so after `u` or a span jump: a pure choice there closed
+  unshown, and Play all routes passed it).
 - End card: on an ending (the array end, an ending route's last item
   but not under play-all, or a route's last item where a pure choice's
   close ended the story, whatever its `result`), with no choice open, a

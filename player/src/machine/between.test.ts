@@ -579,3 +579,99 @@ describe("the wheel after the pass, from a storyline the reader jumped into", ()
     m.destroy();
   });
 });
+
+// intro d | a | n n1 n2 x y | g | end
+//   0   1 | 2 | 3 4  5  6 7 | 8 |  9
+// `d` off d, a pure choice: A, and B holding `inner` (off n, a pure
+// choice: N1 going on to its returning span x, N2; its span y nothing
+// names, so never read) whose close past y passes B's end; A and B go on
+// to `gap`, the between-only span g.
+const NESTED = ["intro", "d", "a", "n", "n1", "n2", "x", "y", "g", "end"];
+
+function nestedClose(): readonly Branch[] {
+  return [
+    {
+      id: "d",
+      after: "d",
+      prompt: "Which path first?",
+      routes: [
+        { id: "a", label: "A", start: "a", end: "a", then: "gap" },
+        { id: "b", label: "B", start: "n", end: "y", then: "gap" },
+      ],
+      shared: [{ id: "gap", start: "g", end: "g", between: true }],
+    },
+    {
+      id: "inner",
+      after: "n",
+      prompt: "Which?",
+      routes: [
+        { id: "n1", label: "N1", start: "n1", end: "n1", then: "x" },
+        { id: "n2", label: "N2", start: "n2", end: "n2" },
+      ],
+      shared: [
+        { id: "x", start: "x", end: "x", result: "return" },
+        { id: "y", start: "y", end: "y" },
+      ],
+    },
+  ];
+}
+
+describe("a nested pure choice whose close passes the end of the storyline holding it", () => {
+  for (const settings of [OFF, ALL]) {
+    const mode = settings.playAllRoutes ? "on" : "off";
+    it(`reading skips the scene after the last storyline, and the wheel walks back the way reading came, after a reload too (Play all routes ${mode})`, () => {
+      vi.useFakeTimers();
+      const open = (resumeContext?: MachineContext) =>
+        createMachine({
+          items: NESTED.map(image),
+          branches: nestedClose(),
+          settings,
+          autoAdvance: false,
+          resumeContext,
+        });
+      const first = open();
+      // A, the scene, B and both of its nested routes, the end.
+      expect(readAll(first, NESTED, [A, B, 0, 1])).toEqual([
+        "d",
+        "?d",
+        "a",
+        "g",
+        "?d",
+        "n",
+        "?inner",
+        "n1",
+        "x",
+        "?inner",
+        "n2",
+        "end",
+      ]);
+      const n2 = NESTED.indexOf("n2");
+      const end = `item ${NESTED.indexOf("end")} frames []`;
+      // Back from the end, twice (the first walk into B makes B the way
+      // into the scene), before and after a reload (which keeps no record
+      // of how reading came): the choice screens the closes pass, over
+      // n2, then n2 itself, never the scene reading skipped; forward comes
+      // back.
+      let m = first;
+      for (let pass = 0; pass < 4; pass += 1) {
+        if (pass === 2) {
+          m = open(first.exportContext());
+          first.destroy();
+        }
+        m.wheelBack();
+        expect(m.getState().choice?.decisionId).toBe("d");
+        expect(m.getState().cursor).toBe(n2);
+        m.wheelBack();
+        expect(m.getState().choice?.decisionId).toBe("inner");
+        expect(m.getState().cursor).toBe(n2);
+        m.wheelBack();
+        expect(screenOf(m)).toBe(`item ${n2} frames [0.${B},1.1]`);
+        m.wheelForward();
+        m.wheelForward();
+        m.wheelForward();
+        expect(screenOf(m)).toBe(end);
+      }
+      m.destroy();
+    });
+  }
+});

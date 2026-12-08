@@ -364,3 +364,158 @@ describe("Play all routes: an ending end with every route played this pass", () 
     expect(m.getState().choice?.autoPick).toBeUndefined();
   });
 });
+
+// intro ask | r1-1 r1-2 | r2-1 r2-2 | mid | s1 | s2 | tail
+//   0    1  |  2    3   |  4    5   |  6  |  7 |  8 |  9
+// `first` off `ask`: R1 returns, R2 continues at `mid`. `second` off
+// `mid` is a pure choice whose close falls through to `tail`.
+const LANDING = [
+  "intro",
+  "ask",
+  "r1-1",
+  "r1-2",
+  "r2-1",
+  "r2-2",
+  "mid",
+  "s1",
+  "s2",
+  "tail",
+];
+const R2 = 1;
+const B2 = 1;
+const S1 = 0;
+const S2 = 1;
+
+function landing(): readonly Branch[] {
+  return [
+    {
+      id: "first",
+      after: "ask",
+      prompt: "First?",
+      routes: [
+        { id: "r1", label: "R1", start: "r1-1", end: "r1-2", result: "return" },
+        { id: "r2", label: "R2", start: "r2-1", end: "r2-2" },
+      ],
+      continuingRoute: "r2",
+      continueAt: "mid",
+    },
+    {
+      id: "second",
+      after: "mid",
+      prompt: "Second?",
+      routes: [
+        { id: "s1", label: "S1", start: "s1", end: "s1", result: "return" },
+        { id: "s2", label: "S2", start: "s2", end: "s2", result: "return" },
+      ],
+    },
+  ];
+}
+
+// intro ask | b1 | b2 | x-1 x-2 | mid | s1 | s2 | tail
+//   0    1  |  2 |  3 |  4   5  |  6  |  7 |  8 |  9
+// As above, but `first`'s routes B1 (returning) and B2 (continuing) are
+// one item each, and B1 goes on into `aside`, a returning shared span.
+const SPANNED = [
+  "intro",
+  "ask",
+  "b1",
+  "b2",
+  "x-1",
+  "x-2",
+  "mid",
+  "s1",
+  "s2",
+  "tail",
+];
+
+function spanned(): readonly Branch[] {
+  return [
+    {
+      id: "first",
+      after: "ask",
+      prompt: "First?",
+      routes: [
+        { id: "b1", label: "B1", start: "b1", end: "b1", then: "aside" },
+        { id: "b2", label: "B2", start: "b2", end: "b2" },
+      ],
+      shared: [{ id: "aside", start: "x-1", end: "x-2", result: "return" }],
+      continuingRoute: "b2",
+      continueAt: "mid",
+    },
+    landing()[1],
+  ];
+}
+
+describe("a `u` landing or a map span jump keeps only the records before it, as a chapter jump does", () => {
+  it("Play all routes off: `u` into an unread route, then on to a later pure choice played this pass, shows it", () => {
+    const m = machine(LANDING, landing(), OFF);
+    expect(readAll(m, LANDING, [R2, S1, S2]).slice(-2)).toEqual(["s2", "tail"]);
+    m.jumpToUnseen();
+    expect(where(m, LANDING)).toBe("r1-1 [0.0]");
+    // R1's end offers `first` again; R2 joins at `mid`, where `second`
+    // fires as the first reading's did, not closed as played this pass.
+    expect(readAll(m, LANDING, [R2, S2, S1])).toEqual([
+      "r1-2",
+      "?first",
+      "r2-1",
+      "r2-2",
+      "mid",
+      "?second",
+      "s2",
+      "?second",
+      "s1",
+      "tail",
+    ]);
+  });
+
+  it("Play all routes on: `u` into an unread route, then on to a later pure choice played this pass, counts it down", () => {
+    const m = machine(LANDING, landing(), OFF);
+    readAll(m, LANDING, [R2, S1, S2]);
+    m.setSettings(ALL);
+    m.jumpToUnseen();
+    expect(where(m, LANDING)).toBe("r1-1 [0.0]");
+    expect(readAll(m, LANDING)).toEqual([
+      "r1-2",
+      "mid",
+      "?second>0",
+      "s1",
+      "?second>1",
+      "s2",
+      "tail",
+    ]);
+  });
+
+  it("the map's span jump: on to a later pure choice played this pass, shows it", () => {
+    const m = machine(SPANNED, spanned(), OFF);
+    readAll(m, SPANNED, [B2, S1, S2]);
+    m.enterSpan(0, 0);
+    expect(where(m, SPANNED)).toBe("x-1 [0.0]");
+    expect(readAll(m, SPANNED, [B2, S1, S2])).toEqual([
+      "x-2",
+      "?first",
+      "b2",
+      "mid",
+      "?second",
+      "s1",
+      "?second",
+      "s2",
+      "tail",
+    ]);
+  });
+
+  it("the URL start lands as `u` does", () => {
+    const first = machine(LANDING, landing(), OFF);
+    readAll(first, LANDING, [R2, S1, S2]);
+    const m = createMachine({
+      items: LANDING.map(image),
+      branches: landing(),
+      settings: OFF,
+      autoAdvance: false,
+      resumeContext: first.exportContext(),
+      startAt: LANDING.indexOf("r1-1"),
+    });
+    first.destroy();
+    expect(where(m, LANDING)).toBe("r1-1 [0.0]");
+    expect(readAll(m, LANDING, [R2, S1, S2])).toContain("?second");
+  });
+});

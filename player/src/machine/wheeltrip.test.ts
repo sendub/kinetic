@@ -444,3 +444,162 @@ describe("every screen of every reading comes back after a step back and forward
     });
   }
 });
+
+// intro ask | a | b-ask b1 b2 | tail
+//   0    1  | 2 |   3   4  5 |  6
+// `outer` off ask, a pure choice: A, and B holding `inner` (off b-ask, a
+// pure choice: B1, B2), whose close past b2 passes B's end.
+const CHAIN: Story = {
+  items: ["intro", "ask", "a", "b-ask", "b1", "b2", "tail"],
+  branches: [
+    {
+      id: "outer",
+      after: "ask",
+      prompt: "Which?",
+      routes: [route("a", "a", "a"), route("b", "b-ask", "b2")],
+    },
+    {
+      id: "inner",
+      after: "b-ask",
+      prompt: "Which?",
+      routes: [route("b1", "b1", "b1"), route("b2", "b2", "b2")],
+    },
+  ],
+};
+
+// intro d | a | n m m1 m2 | c | x | tail
+//   0   1 | 2 | 3 4 5  6  | 7 | 8 |  9
+// `d` off d, a pure choice: A, and B (n..x) holding `n` off n: N0 (m..m2)
+// holding `m` off m (a pure choice: M1, going on to `n`'s ending span x,
+// and M2), and N2 (c), the continuing route, joining at tail, past B's end.
+const FAR_CLOSE: Story = {
+  items: ["intro", "d", "a", "n", "m", "m1", "m2", "c", "x", "tail"],
+  branches: [
+    {
+      id: "d",
+      after: "d",
+      prompt: "Which?",
+      routes: [route("a", "a", "a"), route("b", "n", "x")],
+    },
+    {
+      id: "n",
+      after: "n",
+      prompt: "Which?",
+      routes: [route("n0", "m", "m2"), route("n2", "c", "c")],
+      shared: [{ id: "x", start: "x", end: "x" }],
+      continuingRoute: "n2",
+      continueAt: "tail",
+    },
+    {
+      id: "m",
+      after: "m",
+      prompt: "Which?",
+      routes: [route("m1", "m1", "m1", { then: "x" }), route("m2", "m2", "m2")],
+    },
+  ],
+};
+
+// intro d | a | p p1 p2 q q1 q2 | s | tail
+//   0   1 | 2 | 3 4  5  6 7  8  | 9 |  10
+// `d` off d, a pure choice: A, and B (p..q2) holding `p` off p (P1 going
+// on to `d`'s span s, P2 continuing at q) and `q` off q (Q1 returning, Q2
+// continuing at tail, past B's end). `q` is listed first, so its join
+// into tail comes first in story order.
+const TWO_WAYS: Story = {
+  items: ["intro", "d", "a", "p", "p1", "p2", "q", "q1", "q2", "s", "tail"],
+  branches: [
+    {
+      id: "q",
+      after: "q",
+      prompt: "Which?",
+      routes: [
+        route("q1", "q1", "q1", { result: "return" }),
+        route("q2", "q2", "q2"),
+      ],
+      continuingRoute: "q2",
+      continueAt: "tail",
+    },
+    {
+      id: "d",
+      after: "d",
+      prompt: "Which?",
+      routes: [route("a", "a", "a"), route("b", "p", "q2")],
+      shared: [{ id: "s", start: "s", end: "s" }],
+    },
+    {
+      id: "p",
+      after: "p",
+      prompt: "Which?",
+      routes: [route("p1", "p1", "p1", { then: "s" }), route("p2", "p2", "p2")],
+      continuingRoute: "p2",
+      continueAt: "q",
+    },
+  ],
+};
+
+describe("the walk back past a region comes the way reading came (docs/plan.md Phase 63 item 8c)", () => {
+  it("a nested pure choice closing past its holder's end: one screen per closing choice, both ways", () => {
+    const m = machine(CHAIN);
+    // A, then B and both of its nested routes: the closes pass both
+    // choices unshown, onto tail.
+    readTo(m, [0, 1, 0, 1], 6);
+    m.wheelBack();
+    expect(screen(m)).toBe("5?outer[]");
+    m.wheelBack();
+    expect(screen(m)).toBe("5?inner[0r1]");
+    m.wheelBack();
+    expect(screen(m)).toBe("5[0r1,1r1]");
+    m.wheelForward();
+    expect(screen(m)).toBe("5?inner[0r1]");
+    m.wheelForward();
+    expect(screen(m)).toBe("5?outer[]");
+    m.wheelForward();
+    expect(screen(m)).toBe("6[]");
+    m.destroy();
+  });
+
+  it("past a route ending on a nested span's end, whose own step stops, the walk comes back by the join that passed it", () => {
+    const first = machine(FAR_CLOSE);
+    // A; B: N0, M1 into x (an ending: `n` offered again), then N2,
+    // joining at tail past B's end, closing `d`.
+    readTo(first, [0, 1, 0, 0, 1], 9);
+    // A reload: nothing says how reading came.
+    const m = createMachine({
+      items: FAR_CLOSE.items.map(image),
+      branches: FAR_CLOSE.branches,
+      settings: OFF,
+      autoAdvance: false,
+      resumeContext: first.exportContext(),
+    });
+    first.destroy();
+    m.wheelBack();
+    expect(screen(m)).toBe("7?d[]"); // over c, not x
+    m.wheelBack();
+    expect(screen(m)).toBe("7[0r1,1r1]");
+    m.wheelForward();
+    m.wheelForward();
+    expect(screen(m)).toBe("9[]");
+    m.destroy();
+  });
+
+  it("of two ways that both follow the last picks, the walk comes back by the one reading came by", () => {
+    const m = machine(TWO_WAYS);
+    // A; B: P2 joins at q, Q2 joins at tail past B's end, closing `d`.
+    readTo(m, [0, 1, 1, 1], 10);
+    // `p`'s choice again from the map: P1 into s, whose end closes `d`.
+    m.showChoice(2);
+    m.choose(0);
+    m.advance(); // s
+    expect(screen(m)).toBe("9[2r0]");
+    m.advance();
+    expect(screen(m)).toBe("10[]");
+    m.wheelBack();
+    expect(screen(m)).toBe("9?d[]"); // over s, not over q2
+    m.wheelBack();
+    expect(screen(m)).toBe("9[2r0]");
+    m.wheelForward();
+    m.wheelForward();
+    expect(screen(m)).toBe("10[]");
+    m.destroy();
+  });
+});

@@ -138,6 +138,21 @@ something more of an author.
   offers the choice again over that line, the countdown starting again
   from its shortest route. Before, the story went on into the scene
   after the choice, where the wheel stops at that ending.
+- `u`, the branch map's click on a shared scene and a `#start` address
+  now land as a chapter click does: reading on from there plays the
+  later choices' routes afresh. Before, a later choice whose routes had
+  all played in this run through the story was passed: with Play all
+  routes off a choice with no way to go on after its routes closed
+  without showing, and with it on its routes were not read again.
+- The wheel walks forward past a choice inside a route that closes at the
+  end of that route together with the choice around it: each choice's
+  screen is a notch, both ways. Before, the wheel stopped on the route's
+  last line and went no further, though the story after it had been read.
+- Walking back with the wheel from the line after a choice comes back the
+  way you read to it. Before, after reading one way to that line and then
+  another (out of a route, and later through a scene a route inside it
+  goes on to), it could walk back the earlier way, or into a scene played
+  between storylines that reading had skipped after the last storyline.
 
 ## 1.17.0 (2026-12-08)
 

@@ -10264,8 +10264,43 @@ truthful: an unchecked box means nothing was accepted.
       found three generated manifests, Play all off, with between-only
       spans at pure choices whose close passes the end of the route
       holding them.)
-- [ ] Pass records after `u` and span jumps; between spans whose close
+- [x] Pass records after `u` and span jumps; between spans whose close
       passes their holder (item 8c).
+      (2026-12-08: both real. A `u` landing kept later decisions' pass
+      records: read the continuing route and a later pure choice's two
+      routes, `u` into the first decision's other route, pick the
+      continuing route again, and the later choice closed unseen (Play
+      all on: its routes skipped); the map's span jump and the `#start`
+      URL did the same. The trim moved into `enterRoutesAround`, one
+      landing path for `u`, span jumps, chapters and the URL start
+      (orchestrator's answer: nothing documents `u` keeping the record;
+      the bookmark wording is about the reading history). The walk back
+      from past a nested pure choice's close went into a between scene
+      reading had skipped: `onWalk` takes a join out of a between span
+      only when the walk would not skip it. The broader check found two
+      more walk bugs, fixed here: the wheel stuck going forward where an
+      inner pure choice closes at an outer one's route end (`onwardItem`
+      follows the chain of choice screens; `stepBefore`/`choiceBefore`
+      step back through each, one notch per closing choice); and the
+      walk back took a pure choice's past-the-region join from a route
+      end that steps elsewhere, or the first of two ways in story order
+      (`cameFrom`, in memory only: after a reload the walk falls back to
+      story order as before). docs/content-format.md, player.md, three
+      CHANGELOG fix bullets. Tests: four in passrecord.test.ts, a
+      between.test.ts shape, wheeltrip.test.ts `CHAIN`, `FAR_CLOSE` and
+      `TWO_WAYS`, each failing without its fix; reach.test.ts keeps
+      "reading's press lands where the wheel's forward step goes" both
+      ways, Play all off with no exceptions (69,029 presses), Play all on
+      with three counted exceptions the docs allow (play-all offers
+      again, `spanReturn` closing a choice the lead left, a `"return"`
+      route's end joining with every route played; 33,399 presses).
+      Subagent: npm test 2377, check clean, smoke 6/6, story-logic files
+      170/170, resume and branchmap 448/448, perf p95 33.7 ms.
+      Orchestrator: npm test 2377/2377, check clean, smoke 6/6,
+      story-logic files Chrome 170/170, `--engine all resume branchmap
+      navigation reading` 529 pass and 1 partial (WebKit reading's
+      first key entering fullscreen, partial since v1.15.0 on this Mac),
+      perf p95 34 ms (budget 41).)
 - [ ] Choices that jump back to an enclosing decision (item 9).
 - [ ] Trimmed route pictures (item 10).
 - [ ] Ren'Py auto-voice files (item 11). On by default, every language.

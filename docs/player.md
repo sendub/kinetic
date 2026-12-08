@@ -82,9 +82,10 @@ reload and a reduced-motion setting cut.
 - **e**: jump to the furthest point you have read in the story.
 - **u**: go to the next unseen content wherever it is: an unplayed route
   (entered as if picked) or content earlier in the story, such as a
-  prequel added by an update. On a resume, when such earlier content
-  exists, a quiet notice says so: "Earlier content you haven't seen -
-  press U."
+  prequel added by an update. Reading on from there plays the choices
+  after it again as the first time, as from a chapter (since 1.18.0).
+  On a resume, when such earlier content exists, a quiet notice says
+  so: "Earlier content you haven't seen - press U."
 
 Space plays an animation or a video each time you read onto it, content
 read before included: where routes meet again, past a decision that

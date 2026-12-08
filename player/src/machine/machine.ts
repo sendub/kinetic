@@ -240,7 +240,8 @@ export interface MachineOptions {
    * played, completed and played this pass, the last picks — and the item
    * is then entered as `jumpToUnseen()` enters its target: the open frames
    * become the item's enclosing route frames, each of those routes marked
-   * played and made its decision's last pick, and the item is shown as a
+   * played and made its decision's last pick, the played-this-pass record
+   * keeps only the decisions before the item, and the item is shown as a
    * forward read (seen, unsettled, its media playing). A stored open
    * choice is not reopened, and nothing before the item is marked seen
    * (a first load does not see item 0). An index that is not a position
@@ -514,7 +515,10 @@ export interface Machine {
    * carries on inside the route and the route rows' seen marks agree. Skip
    * ends, any open choice is left, the landing's routes become the last
    * picks at their decisions, and it arrives unsettled as a forward read
-   * (its media plays). A no-op when there is nowhere to go.
+   * (its media plays). The played-this-pass record keeps only the
+   * decisions before the target, as a chapter jump's does (`enterAt`), so
+   * reading on plays the later decisions' routes afresh. A no-op when
+   * there is nowhere to go.
    */
   jumpToUnseen(): void;
   /**
@@ -574,7 +578,9 @@ export interface Machine {
    * leads there, else a played one, else the first; docs/content-format.md,
    * "Branches"), each of those routes marked played and made its
    * decision's last pick, so reading on carries on through the span and
-   * its `result` acts at its end. Skip ends, any open choice is left, and
+   * its `result` acts at its end; the played-this-pass record keeps only
+   * the decisions before the span, as a chapter jump's does (`enterAt`).
+   * Skip ends, any open choice is left, and
    * the item arrives as a `jump` (`Machine.arrival`), shown as a forward
    * read. Inert unless the reader reached the decision (as for
    * `showChoice`), or for a span that does not resolve.
@@ -1691,6 +1697,8 @@ type Screen =
 
 /** A choice screen of the walk. */
 type ChoiceScreen = Extract<Screen, { readonly kind: "choice" }>;
+/** An item screen of the walk. */
+type ItemScreen = Extract<Screen, { readonly kind: "item" }>;
 
 /**
  * The `via` of a choice screen a route going back to an enclosing decision
@@ -1960,6 +1968,14 @@ export function createMachine(options: MachineOptions): Machine {
    * a play-all auto-pick or a `u` landing sets it; the wheel follows it.
    */
   const lastPick = new Map<number, number>();
+  /**
+   * The item reading last stepped from onto each item that several ends
+   * join into (`joinsTo`), in this machine: of two ways back that both
+   * follow the last picks, the walk comes by the one reading came by
+   * (`backwardOf`; docs/plan.md Phase 63 item 8c). A restore records none,
+   * so the walk keeps story order among them.
+   */
+  const cameFrom = new Map<number, number>();
   /**
    * The music and ambience resolver (machine/sound.ts), built on the first
    * `targetSound()` of a manifest whose items carry audio; null before
@@ -2878,6 +2894,19 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /**
+   * Records the item reading steps from onto item `index` (`cameFrom`),
+   * where several ends join into it. The walk back reads it, so a change
+   * redraws the target sound and picture.
+   */
+  function noteCameFrom(index: number): void {
+    if (index === cursor || joinsTo(index).length < 2) return;
+    if (cameFrom.get(index) === cursor) return;
+    cameFrom.set(index, cursor);
+    sound?.invalidate();
+    pictures?.invalidate();
+  }
+
+  /**
    * Makes `index` the current item: record how it was reached, mark it shown,
    * restart its timing, and tell the listeners. Every reading route to an
    * item — forward advance, skip step, `choose()`, a join, `goTo()`, a
@@ -2902,6 +2931,7 @@ export function createMachine(options: MachineOptions): Machine {
     arrives: ArrivalKind,
   ): void {
     const keepsChain = index === cursor + 1 && chainHeadAt !== null;
+    if (arrives === "read" || arrives === "skip") noteCameFrom(index);
     cursor = index;
     transition = kind;
     arrive(arrives);
@@ -3552,7 +3582,7 @@ export function createMachine(options: MachineOptions): Machine {
    * over unseen content).
    */
   function backwardOf(screen: Screen, seenOnly: boolean): Screen | null {
-    if (screen.kind === "choice") return itemScreen(anchorOf(screen));
+    if (screen.kind === "choice") return choiceBefore(screen);
     const read = (index: number) => !seenOnly || visited.has(index);
     const index = screen.index;
     const frame = innermost[index];
@@ -3593,13 +3623,17 @@ export function createMachine(options: MachineOptions): Machine {
     // reader strayed into reads on past its end, `holderIn`).
     const all = joinsTo(index).filter((join) => {
       const step = forwardOf(join.from);
-      return step?.kind === "item" && step.index === index;
+      return step?.kind === "item" && step.index === index && onWalk(join);
     });
     // Of several such joins (a route's own end, and a span its nested route
-    // led into), the one the reader came by whose end was read.
+    // led into), the one the reader came by whose end was read: where two
+    // ways both follow the last picks, the one reading last came by.
     const picked = all.filter((join) => lastPickJoin(join, index));
+    const came = cameFrom.get(index);
     const lastPicked =
-      picked.find((join) => read(anchorOf(join.from))) ?? picked[0];
+      picked.find((join) => anchorOf(join.from) === came) ??
+      picked.find((join) => read(anchorOf(join.from))) ??
+      picked[0];
     if (lastPicked !== undefined) return lastPicked.from;
     const joins = all.filter((join) => read(anchorOf(join.from)));
     const preferred =
@@ -3614,6 +3648,35 @@ export function createMachine(options: MachineOptions): Machine {
         return itemScreen(index - 1);
     }
     return joins[0]?.from ?? null;
+  }
+
+  /**
+   * Whether a join is on the walk now (docs/plan.md Phase 63 item 8c), so
+   * a walk back from past a pure choice's region comes by the way reading
+   * came. A join out of a between-only span's end is when the step from
+   * its lead's end goes into the span (`walkSkipsBetween`), not past it,
+   * so the walk back never passes a scene reading skipped; the static
+   * table holds both steps (`positionally`). A join from a pure choice's
+   * screen past its region (no `over`) is when the step off the end its
+   * `via` names reaches that screen, through the screens of nested closes
+   * (`stepBefore`): a route ending on the last item of a nested span or
+   * route steps as that holder's end does, which may stop there or go on
+   * by another way. Any other join is.
+   */
+  function onWalk(join: Join): boolean {
+    const { from } = join;
+    if (from.kind === "choice" && from.next < 0 && from.over === undefined) {
+      if (from.via < 0 || stepBefore(from) === null) return false;
+    }
+    if (join.span === undefined || join.span.decision !== join.decision)
+      return true;
+    const decision = decisions[join.decision];
+    const route = decision.routes[join.route];
+    if (route.then === undefined || !sameSpan(route.then, join.span))
+      return true;
+    return (
+      !betweenOf(decision, route) || !walkSkipsBetween(decision, join.route)
+    );
   }
 
   /**
@@ -3649,15 +3712,58 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /**
+   * The screen a step forward from which reaches choice screen `screen`:
+   * the item it stands over, or a choice screen over that item that the
+   * item's step passes first, a nested pure choice closing past the end of
+   * the route holding it on the way to the enclosing decision's screen
+   * (docs/plan.md Phase 63 item 8c). Null when the item's step does not
+   * reach `screen`.
+   */
+  function stepBefore(screen: ChoiceScreen): Screen | null {
+    const key = screenKey(screen);
+    let before: Screen = itemScreen(anchorOf(screen));
+    let step = forwardOf(before);
+    for (let n = 0; step?.kind === "choice" && n <= decisions.length; n += 1) {
+      if (screenKey(step) === key) return before;
+      before = step;
+      step = forwardOf(step);
+    }
+    return null;
+  }
+
+  /**
+   * Where a step back from choice screen `screen` goes: the screen before
+   * it on the item's way (`stepBefore`), so a step back from each screen
+   * of a chain of closes comes to the one before it, as the step forward
+   * goes; else the item it stands over.
+   */
+  function choiceBefore(screen: ChoiceScreen): Screen {
+    return stepBefore(screen) ?? itemScreen(anchorOf(screen));
+  }
+
+  /**
+   * The first item screen a walk forward from choice screen `screen`
+   * reaches: past the choice screens a chain of nested closes passes
+   * (`stepBefore`); null at a stop.
+   */
+  function onwardItem(screen: ChoiceScreen): ItemScreen | null {
+    let step = forwardOf(screen);
+    for (let n = 0; step?.kind === "choice" && n <= decisions.length; n += 1)
+      step = forwardOf(step);
+    return step?.kind === "item" ? step : null;
+  }
+
+  /**
    * Whether the wheel may show a screen: only seen content. A choice screen
-   * counts as seen when the step on from it was read and the item under it
-   * (whose picture it shows) was too.
+   * counts as seen when the step on from it was read (past any choice
+   * screens a chain of nested closes passes, `onwardItem`) and the item
+   * under it (whose picture it shows) was too.
    */
   function screenSeen(screen: Screen): boolean {
     if (screen.kind === "item") return visited.has(screen.index);
-    const onward = forwardOf(screen);
+    const onward = onwardItem(screen);
     return (
-      onward?.kind === "item" &&
+      onward !== null &&
       visited.has(onward.index) &&
       visited.has(anchorOf(screen))
     );
@@ -4819,9 +4925,20 @@ export function createMachine(options: MachineOptions): Machine {
    * decision's last pick, so a forward press carries on inside the route
    * and the route rows' seen marks agree. The caller shows the item. A
    * span it lands in keeps the route that led in before the jump, and a
-   * route it lands in leads into its spans from now on (`noteLeads`).
+   * route it lands in leads into its spans from now on (`noteLeads`). The
+   * played-this-pass record keeps only the decisions before the item (as a
+   * bookmark taken there would hold it; the walk's starting record when
+   * the wheel had rewound it), so reading on plays the later decisions'
+   * routes afresh: every landing (`u`, the map's span and chapter jumps,
+   * the URL start) treats the record alike (docs/plan.md Phase 63 item 8c).
    */
   function enterRoutesAround(index: number): void {
+    restorePass(
+      (passBase ?? passNow()).filter(
+        (set) => decisions[set.decision].afterIndex < index,
+      ),
+    );
+    passBase = null;
     noteLeads(); // before the choice goes: one over a span's end notes none
     cancelAutoPick();
     skipping = false;
@@ -5512,6 +5629,7 @@ export function createMachine(options: MachineOptions): Machine {
     restorePass(validRouteSets(context.passRoutes ?? context.playedRoutes));
     passBase = null;
     lastPick.clear();
+    cameFrom.clear();
     sound?.invalidate(); // a new seen set and new picks
     pictures?.invalidate();
     for (const frame of Array.isArray(context.lastPicks)
@@ -5951,12 +6069,6 @@ export function createMachine(options: MachineOptions): Machine {
       if (destroyed || count === 0) return;
       if (!Number.isInteger(index) || index < 0 || index >= count) return;
       const fresh = !visited.has(index);
-      restorePass(
-        (passBase ?? passNow()).filter(
-          (set) => decisions[set.decision].afterIndex < index,
-        ),
-      );
-      passBase = null;
       enterRoutesAround(index);
       showItem(index, fresh ? "advance" : "nav", "jump");
     },
