@@ -6546,9 +6546,24 @@ The orchestrator's choices, within those decisions:
     the map opened at the aftermath (seen once, not reproduced).
     Tests: mapmodel unit tests for the fork shape and merge; the
     `branchmap` scenario on Chrome and WebKit, screenshots looked at.
+12g. Join dots only where lines meet; hover lights to the next turn (the
+    user, at the pre-closer demo). A join dot (where the story carries on
+    after a choice, its `continueAt`) is drawn only where two or more
+    lines arrive; where only one does (the demo's "Go on" and "1a",
+    whose sibling routes go back), the line runs straight on, with no
+    dot, and its stretch counts merge into one. Hovering a route's pill
+    (or focusing it) lights on past the end of its choice until the
+    reader's path can next change: the next choice's node, an ending's
+    end mark or a way back's arrowhead, every line on the way included
+    (both ways out of a fork, through joins where lines meet, and on
+    across a band cut onto the next band). A choice's node and a shared
+    scene's box light the same way for their routes. docs/player.md
+    (the marks and the hover) and the CHANGELOG. Tests: mapmodel unit
+    tests (single-line joins, merged counts, `litPath` stopping points
+    and band cuts); the `branchmap` scenario on Chrome and WebKit.
 13. Phase-closer: full suites through `npm run verify:full`; VERSION
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 8b -> 8c
--> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 12d -> 12e -> 12f -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
+-> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 12d -> 12e -> 12f -> 12g -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
