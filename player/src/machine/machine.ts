@@ -996,6 +996,14 @@ export interface ResolvedSpan {
    * resolves (`resolveThens`).
    */
   then?: SpanRef;
+  /**
+   * A between-only span (since 1.18.0; `SharedSpan.between`): a route of
+   * its own decision goes on into it only while another route of the
+   * decision is unplayed this pass (`skipsBetween`), and each entry reads
+   * it, never a skip as read already. False unless it is a `shared` span
+   * with no `then` of a pure choice.
+   */
+  between: boolean;
 }
 
 /**
@@ -1278,7 +1286,9 @@ function keepInsideSpans(
  * ends naming items in order, a known `result`,
  * and a join for a `"continue"` one. Any other is left out, so a route
  * naming it acts on its own `result`, as a player older than 1.15.0 does
- * (folder_model.py `_shared_spans`).
+ * (folder_model.py `_shared_spans`). `between: true` counts only on a
+ * `shared` span with no `then` of a pure choice (no join); elsewhere the
+ * span plays as any other.
  */
 function resolveShared(
   branch: Branch,
@@ -1286,6 +1296,7 @@ function resolveShared(
   continueAt: number,
 ): ResolvedSpan[] {
   const spans: ResolvedSpan[] = [];
+  const plain = Array.isArray(branch.shared) ? branch.shared : [];
   for (const span of spanEntries(branch)) {
     if (typeof span?.id !== "string") continue;
     const startIndex = byId.get(span.start);
@@ -1296,7 +1307,12 @@ function resolveShared(
     if (result !== "ending" && result !== "return" && result !== "continue")
       continue;
     if (result === "continue" && continueAt < 0) continue;
-    spans.push({ id: span.id, startIndex, endIndex, result });
+    const between =
+      span.between === true &&
+      plain.includes(span) &&
+      continueAt < 0 &&
+      span.then === undefined;
+    spans.push({ id: span.id, startIndex, endIndex, result, between });
   }
   return spans;
 }
@@ -1706,9 +1722,10 @@ export function createMachine(options: MachineOptions): Machine {
    * The ENDING items, where the ending hint can show (docs/plan.md Phase
    * 18): the last item of the array plus the final item of every route
    * whose `result` is `ending`, and of every shared span whose `result`
-   * is. A `return` route's end re-offers the decision and the ends of a
-   * continuing route and of a `continue` route rejoin the story, and a
-   * route with `then` goes on into its span, so none of them IS an ending.
+   * is, a between-only one excepted. A `return` route's end re-offers the
+   * decision and the ends of a continuing route and of a `continue` route
+   * rejoin the story, and a route with `then` goes on into its span, so
+   * none of them IS an ending.
    */
   const endings = new Set<number>();
   if (count > 0) endings.add(count - 1);
@@ -1721,7 +1738,9 @@ export function createMachine(options: MachineOptions): Machine {
       if (ends) endings.add(route.endIndex);
     }
     for (const span of decision.shared) {
-      if (span.result === "ending" && span.then === undefined)
+      // A between-only span's end offers its choice again (it plays only
+      // while a route is unplayed this pass): never an ending.
+      if (span.result === "ending" && span.then === undefined && !span.between)
         endings.add(span.endIndex);
     }
   }
@@ -1966,6 +1985,21 @@ export function createMachine(options: MachineOptions): Machine {
    * `spanLead`.
    */
   const enteredBy = new Map<string, Frame>();
+  /** Whether any decision has a between-only span (`positionally`). */
+  const hasBetween = decisions.some((decision) =>
+    decision.shared.some((span) => span.between),
+  );
+  /**
+   * For each between-only span, by `spanKey`, the route the reader was
+   * last inside it from (`enterSpan`, or a walk, a jump or a restore
+   * landing in it, `noteBetweenAt`), until reading on from that route's
+   * end skipped it. The
+   * walk goes back into the span from that route's end even once every
+   * route has played (`walkSkipsBetween`), so a step back out of a span
+   * the reader stands in comes forward to it again. Not saved: a restore
+   * inside the span notes it again.
+   */
+  const betweenIn = new Map<string, Frame>();
   /**
    * The routes and shared spans the reader is inside without having
    * entered them (docs/plan.md Phase 61 item 13d), by `strayKey`: a join
@@ -1984,6 +2018,12 @@ export function createMachine(options: MachineOptions): Machine {
    * or, while the walk's static tables are built, each answer in turn.
    */
   let spanLeadMode: "dynamic" | "inside" | "outside" = "dynamic";
+  /**
+   * How the walk reads a route's end before a between-only span
+   * (`walkSkipsBetween`): as reading on would now (`skipsBetween`), or,
+   * while the walk's static tables are built, each answer in turn.
+   */
+  let betweenMode: "dynamic" | "play" | "skip" = "dynamic";
   /** The skip mode last reported to `onSkipChange` (off at construction). */
   let skipReported = false;
   const skipListeners = new Set<(on: boolean) => void>();
@@ -2716,6 +2756,10 @@ export function createMachine(options: MachineOptions): Machine {
     passPlayed.clear();
     for (const set of sets) passPlayed.set(set.decision, new Set(set.routes));
     passExport = sets;
+    if (hasBetween) {
+      sound?.invalidate();
+      pictures?.invalidate();
+    }
   }
 
   /** Marks a route played: cumulatively and in this pass. */
@@ -2729,6 +2773,12 @@ export function createMachine(options: MachineOptions): Machine {
     if (!set.has(routeIdx)) {
       set.add(routeIdx);
       passExport = null;
+      // The walk past a between-only span reads this pass's record
+      // (`walkSkipsBetween`).
+      if (hasBetween) {
+        sound?.invalidate();
+        pictures?.invalidate();
+      }
     }
   }
 
@@ -2837,7 +2887,9 @@ export function createMachine(options: MachineOptions): Machine {
    * continuing route; an ending route stops (null). A pure choice's routes,
    * whatever their `result`, all lead back to its choice screen and on past
    * the menu region, as the machine's flow closes past it once all have
-   * played (the shape the Ren'Py converter writes for every menu).
+   * played (the shape the Ren'Py converter writes for every menu). A
+   * route before a between-only span goes into it, or past it as one
+   * without `then` where reading on would skip it (`walkSkipsBetween`).
    */
   function afterRouteEnd(
     decisionIndex: number,
@@ -2845,7 +2897,7 @@ export function createMachine(options: MachineOptions): Machine {
   ): Screen | null {
     const decision = decisions[decisionIndex];
     const route = decision.routes[routeIdx];
-    if (route.then !== undefined)
+    if (route.then !== undefined && !walkSkipsBetween(decision, routeIdx))
       return itemScreen(spanOf(route.then).startIndex);
     if (joinsAtContinue(route)) return passOn(decision, decision.continueAt);
     if (decision.continuingRoute >= 0 && !returns(route)) return null;
@@ -2855,6 +2907,29 @@ export function createMachine(options: MachineOptions): Machine {
       next: decision.continuingRoute,
       via: routeIdx,
     };
+  }
+
+  /**
+   * Whether the walk steps from the end of route `routeIdx` of `decision`
+   * past the between-only span its `then` names (docs/content-format.md,
+   * "Branches", `between`): as reading on from that end would
+   * (`skipsBetween`: every route of the decision played this pass, which
+   * the walk rewinds), so a step back and forward keeps to the reading;
+   * but never from the route the reader was last inside the span from
+   * (`betweenIn`), so a step back out of the span comes forward into it.
+   */
+  function walkSkipsBetween(
+    decision: ResolvedDecision,
+    routeIdx: number,
+  ): boolean {
+    const then = decision.routes[routeIdx].then;
+    if (then === undefined || !betweenOf(decision, decision.routes[routeIdx]))
+      return false;
+    if (betweenMode !== "dynamic") return betweenMode === "skip";
+    const inside = betweenIn.get(spanKey(then));
+    if (inside?.decision === decision.index && inside.route === routeIdx)
+      return false;
+    return nextAutoRoute(decision) < 0;
   }
 
   /**
@@ -3056,7 +3131,10 @@ export function createMachine(options: MachineOptions): Machine {
             },
           );
         }
-        if (decision.continuingRoute < 0 && route.then === undefined) {
+        if (
+          decision.continuingRoute < 0 &&
+          (route.then === undefined || betweenOf(decision, route))
+        ) {
           const past: Screen = {
             kind: "choice",
             decision: decision.index,
@@ -3560,6 +3638,7 @@ export function createMachine(options: MachineOptions): Machine {
     ))
       stack.push(frame);
     noteLeads();
+    noteBetweenAt(anchor);
     cursor = anchor;
     transition = "nav";
     arrive(arrives);
@@ -4333,6 +4412,40 @@ export function createMachine(options: MachineOptions): Machine {
     return null;
   }
 
+  /**
+   * Whether `route` of `decision` goes on into a between-only span of its
+   * own decision (`ResolvedSpan.between`; since 1.18.0). A route of
+   * another decision naming one reads it as any span.
+   */
+  function betweenOf(
+    decision: ResolvedDecision,
+    route: ResolvedRoute,
+  ): boolean {
+    const then = route.then;
+    return (
+      then !== undefined &&
+      then.decision === decision.index &&
+      spanOf(then).between
+    );
+  }
+
+  /**
+   * Whether the end of `frame`'s route, the cursor not yet in its span,
+   * skips the between-only span its `then` names (docs/content-format.md,
+   * "Branches", `between`; folder_model.py `between_span`): every route of
+   * the decision has played this pass (`nextAutoRoute`, the all-played
+   * test), so the route's own end acts, a pure choice closing past its
+   * region. Otherwise the span plays and its end offers the choice again.
+   */
+  function skipsBetween(frame: Frame): boolean {
+    const decision = decisions[frame.decision];
+    return (
+      betweenOf(decision, decision.routes[frame.route]) &&
+      currentSpan(frame) === null &&
+      nextAutoRoute(decision) < 0
+    );
+  }
+
   /** The last item of a frame's route, or of its span when the cursor is in it. */
   function frameEnd(frame: Frame): number {
     const here = currentSpan(frame);
@@ -4412,7 +4525,7 @@ export function createMachine(options: MachineOptions): Machine {
   function endStep(frame: Frame): number {
     const decision = decisions[frame.decision];
     const then = decision.routes[frame.route].then;
-    if (then !== undefined) {
+    if (then !== undefined && !skipsBetween(frame)) {
       const here = currentSpan(frame);
       if (here === null) return spanOf(then).startIndex;
       const next = spanOf(here).then;
@@ -4532,17 +4645,32 @@ export function createMachine(options: MachineOptions): Machine {
     strays = new Set();
     try {
       // A span's end may join for one lead and not another
-      // (`lastRouteSpan`): the table holds the steps of both.
+      // (`lastRouteSpan`), and a route's end may go into a between-only
+      // span or past it (`walkSkipsBetween`): the table holds the steps of
+      // each.
+      const modes: ("play" | "skip")[] = hasBetween ? ["play", "skip"] : [];
+      betweenMode = modes[0] ?? "dynamic";
       spanLeadMode = "inside";
       const map = build();
+      const more = (): void => {
+        for (const [key, list] of build())
+          map.set(key, [...(map.get(key) ?? []), ...list]);
+      };
+      for (const mode of modes.slice(1)) {
+        betweenMode = mode;
+        more();
+      }
       if (!settings.playAllRoutes) return map;
       spanLeadMode = "outside";
-      for (const [key, list] of build())
-        map.set(key, [...(map.get(key) ?? []), ...list]);
+      for (const mode of modes.length > 0 ? modes : ["dynamic" as const]) {
+        betweenMode = mode;
+        more();
+      }
       return map;
     } finally {
       strays = saved;
       spanLeadMode = "dynamic";
+      betweenMode = "dynamic";
     }
   }
 
@@ -4570,6 +4698,7 @@ export function createMachine(options: MachineOptions): Machine {
     }
     noteStrays(index); // each route around it entered
     noteLeads();
+    noteBetweenAt(index);
   }
 
   /**
@@ -4765,17 +4894,26 @@ export function createMachine(options: MachineOptions): Machine {
    * only by being that route, a `continue` route completing only itself. A
    * pure-choice decision whose every route has now played does not re-open:
    * it closes and flow continues past the whole menu region (docs/plan.md
-   * Phase 13), ending the story when the region runs to the last item.
+   * Phase 13), ending the story when the region runs to the last item. A
+   * route going on into a between-only span its decision has no route
+   * unplayed for this pass ends here as one without `then`
+   * (`skipsBetween`).
    */
   function handleRouteEnd(flow: Flow): void {
     const frame = stack[stack.length - 1];
     const decision = decisions[frame.decision];
     const then = decision.routes[frame.route].then;
-    if (then !== undefined) {
+    if (then !== undefined && !skipsBetween(frame)) {
       const here = currentSpan(frame);
       if (here !== null) endSpan(frame, here, flow);
       else enterSpan(frame, then, flow);
       return;
+    }
+    // Skipped from here: the walk goes past the span from this end too.
+    if (then !== undefined) {
+      const known = betweenIn.get(spanKey(then));
+      if (known?.decision === frame.decision && known.route === frame.route)
+        noteBetweenIn(then, null);
     }
     completedOf(decision.index).add(frame.route);
     if (closeIfPureAndComplete(decision, flow)) return;
@@ -4806,14 +4944,21 @@ export function createMachine(options: MachineOptions): Machine {
    * is an `advance`, skip's step `nav`. Under Play all routes a span
    * another route of this pass has reached already is skipped through, as
    * Tab would: the burst is the span's own (`spanSkip`), unless one was
-   * running.
+   * running. A between-only span is read at each entry: it plays between
+   * routes, once between each two.
    */
   function enterSpan(frame: Frame, then: SpanRef, flow: Flow): void {
     stack.pop();
     closeInside(then.decision);
     stack.push(frame);
     noteLead(then, frame);
-    if (!skipping && settings.playAllRoutes && readThisPass(then, frame)) {
+    if (spanOf(then).between) noteBetweenIn(then, frame);
+    if (
+      !skipping &&
+      settings.playAllRoutes &&
+      !spanOf(then).between &&
+      readThisPass(then, frame)
+    ) {
       skipArmed = true; // `showItem` starts it, or not, on the span's first item
       spanSkipArm = true;
     }
@@ -4922,6 +5067,44 @@ export function createMachine(options: MachineOptions): Machine {
       at = ledFrom(decision);
     }
     return null;
+  }
+
+  /**
+   * Records `frame`, or with null forgets, the route the reader is inside
+   * between-only span `ref` from (`betweenIn`). The walk's steps read it,
+   * so a change forgets the sound's and the pictures' answers.
+   */
+  function noteBetweenIn(ref: SpanRef, frame: Frame | null): void {
+    const key = spanKey(ref);
+    const known = betweenIn.get(key);
+    if (frame === null) {
+      if (known === undefined) return;
+      betweenIn.delete(key);
+    } else {
+      if (known?.decision === frame.decision && known.route === frame.route)
+        return;
+      betweenIn.set(key, { decision: frame.decision, route: frame.route });
+    }
+    sound?.invalidate();
+    pictures?.invalidate();
+  }
+
+  /**
+   * Notes, for each between-only span holding item `index`, the open frame
+   * whose route leads into it as the route the reader is inside it from
+   * (`noteBetweenIn`): a walk, a jump or a restore landing there.
+   */
+  function noteBetweenAt(index: number): void {
+    if (!hasBetween) return;
+    for (const frame of stack) {
+      const then = decisions[frame.decision].routes[frame.route].then;
+      if (then === undefined) continue;
+      for (const ref of chainOf(then)) {
+        const span = spanOf(ref);
+        if (span.between && index >= span.startIndex && index <= span.endIndex)
+          noteBetweenIn(ref, frame);
+      }
+    }
   }
 
   /** The key of span `ref` in `enteredBy`. */
@@ -5124,6 +5307,7 @@ export function createMachine(options: MachineOptions): Machine {
     }
     stack.length = 0;
     enteredBy.clear();
+    betweenIn.clear();
     for (const frame of context.stack ?? []) {
       const decisionIndex = asIndex(frame?.decision, -1);
       const routeIdx = asIndex(frame?.route, -1);
@@ -5140,6 +5324,7 @@ export function createMachine(options: MachineOptions): Machine {
     // route that led in after a reload too, and a jump into a span from a
     // route leading into it takes that route.
     noteLeads();
+    noteBetweenAt(cursor);
     // The routes and spans around the landing item that the saved frames
     // leave out were strayed into (not on a choice: its decision's frames
     // are closed).
@@ -5163,8 +5348,11 @@ export function createMachine(options: MachineOptions): Machine {
    */
   function reachedEnd(decision: ResolvedDecision, routeIdx: number): boolean {
     const route = decision.routes[routeIdx];
-    // A route with `then` completes at its last span's end, and only there.
-    if (route.then !== undefined) {
+    // A route with `then` completes at its last span's end, and only there;
+    // one going on to a between-only span of its decision completes at its
+    // own end when the span is skipped, and has passed that end when it
+    // was read.
+    if (route.then !== undefined && !betweenOf(decision, route)) {
       const chain = chainOf(route.then);
       return visited.has(spanOf(chain[chain.length - 1]).endIndex);
     }

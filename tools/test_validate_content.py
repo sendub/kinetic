@@ -2552,6 +2552,136 @@ def test_shared_and_then_shapes_are_the_schemas(
         problems
 
 
+# Between-only spans (docs/content-format.md § Branches, rule 35;
+# docs/plan.md Phase 63 item 3).
+
+def between_manifest(folder: Path) -> dict[str, Any]:
+    """The branch fixture's 11 items with one pure choice, `pick`, off
+    item 1: routes s1 at 2, s2 at 3 and s3 at 4, each going on to the
+    between-only span `gap` at 5..6; items 7..10 follow the region."""
+    manifest = read_manifest(folder)
+    ids = [item["id"] for item in manifest["items"]]
+    manifest["branches"] = [{
+        "id": "pick", "after": ids[1], "prompt": "Which path first?",
+        "routes": [{"id": f"s{n}", "label": f"S{n}", "start": ids[n + 1],
+                    "end": ids[n + 1], "then": "gap"} for n in (1, 2, 3)],
+        "shared": [{"id": "gap", "start": ids[5], "end": ids[6],
+                    "between": True}],
+    }]
+    return manifest
+
+
+def test_a_between_span_on_a_pure_choice_passes(branch_folder: Path) -> None:
+    manifest = between_manifest(branch_folder)
+    assert shared_problems(branch_folder, manifest) == []
+    assert validate_content.reach_warnings(manifest) == []
+
+
+def test_between_false_passes_anywhere(branch_folder: Path) -> None:
+    manifest = shared_manifest(branch_folder)
+    manifest["branches"][0]["shared"][0]["between"] = False
+    assert shared_problems(branch_folder, manifest) == []
+
+
+def test_between_is_a_boolean(branch_folder: Path) -> None:
+    manifest = between_manifest(branch_folder)
+    manifest["branches"][0]["shared"][0]["between"] = "yes"
+    problems = shared_problems(branch_folder, manifest)
+    assert problems and all(
+        p.startswith("manifest.json: branches[0].shared[0]")
+        for p in problems), problems
+
+
+def test_a_between_span_is_on_a_pure_choice_only(
+        branch_folder: Path) -> None:
+    manifest = shared_manifest(branch_folder)
+    decision = manifest["branches"][0]
+    decision["shared"][1]["between"] = True  # `rest`, b's span
+    problems = shared_problems(branch_folder, manifest)
+    assert (
+        "manifest.json: branches[0].shared[1].between: is allowed only on "
+        "a pure choice (no continuingRoute): with a continuing route the "
+        "choice is offered again after every other route already"
+    ) in problems, problems
+
+
+def test_a_between_span_goes_in_shared(branch_folder: Path) -> None:
+    manifest = between_manifest(branch_folder)
+    decision = manifest["branches"][0]
+    decision["sharedHolding"] = decision.pop("shared")
+    assert shared_problems(branch_folder, manifest) == [
+        "manifest.json: branches[0].sharedHolding[0].between: a "
+        "between-only span goes in shared: it holds no decision"]
+
+
+def test_a_between_span_has_no_then(branch_folder: Path) -> None:
+    manifest = between_manifest(branch_folder)
+    ids = [item["id"] for item in manifest["items"]]
+    decision = manifest["branches"][0]
+    decision["shared"][0]["then"] = "coda"
+    decision["shared"].append({"id": "coda", "start": ids[7],
+                               "end": ids[7]})
+    assert shared_problems(branch_folder, manifest) == [
+        "manifest.json: branches[0].shared[0].between: a between-only span "
+        "has no then of its own: after it the choice is offered again"]
+
+
+@pytest.mark.parametrize("then", [None, "coda"])
+def test_every_route_names_the_between_span(branch_folder: Path,
+                                            then: str | None) -> None:
+    manifest = between_manifest(branch_folder)
+    ids = [item["id"] for item in manifest["items"]]
+    decision = manifest["branches"][0]
+    decision["shared"].append({"id": "coda", "start": ids[7],
+                               "end": ids[7]})
+    if then is None:
+        del decision["routes"][1]["then"]
+    else:
+        decision["routes"][1]["then"] = then
+    assert shared_problems(branch_folder, manifest) == [
+        "manifest.json: branches[0].routes[1].then: must name the "
+        "between-only span 'gap': every route of its decision goes on to "
+        "it"]
+
+
+def test_only_its_own_routes_name_a_between_span(
+        branch_folder: Path) -> None:
+    """A route of a decision nested in s1 (made longer: 2..4, holding
+    `inner` off item 2 with routes at 3 and 4) and another span of the
+    decision may not go on to the between-only span."""
+    manifest = between_manifest(branch_folder)
+    ids = [item["id"] for item in manifest["items"]]
+    decision = manifest["branches"][0]
+    decision["routes"] = [
+        {"id": "s1", "label": "S1", "start": ids[2], "end": ids[4],
+         "then": "gap"},
+        {"id": "s2", "label": "S2", "start": ids[5], "end": ids[5],
+         "then": "gap"},
+    ]
+    decision["shared"] = [
+        {"id": "gap", "start": ids[6], "end": ids[6], "between": True},
+        {"id": "coda", "start": ids[7], "end": ids[7], "then": "gap"},
+    ]
+    manifest["branches"].append({
+        "id": "inner", "after": ids[2], "prompt": "Inner?",
+        "routes": [
+            {"id": "i1", "label": "I1", "start": ids[3], "end": ids[3],
+             "then": "gap"},
+            {"id": "i2", "label": "I2", "start": ids[4], "end": ids[4]},
+        ],
+        "continuingRoute": "i2", "continueAt": ids[8],
+    })
+    problems = shared_problems(branch_folder, manifest)
+    assert (
+        "manifest.json: branches[0].shared[1].then: names the between-only "
+        "span 'gap' of decision 'pick': only routes of that decision go on "
+        "to it, not a span") in problems, problems
+    assert (
+        "manifest.json: branches[1].routes[0].then: names the between-only "
+        "span 'gap' of decision 'pick': only routes of that decision go on "
+        "to it, not a route of another decision") in problems, problems
+
+
 # ---------------------------------------------------------------------------
 # storyId (docs/plan.md Phase 21): optional, a lowercase slug when present
 # ---------------------------------------------------------------------------

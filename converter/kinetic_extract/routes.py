@@ -44,7 +44,10 @@ with `drawn` false.
 A decision's shared spans (`shared`, the same "Branches") come after its
 routes, each once, as the map draws them: where it leads (its `result`)
 and the routes reaching it, a route nested in another decision included
-(`then`); each route with `then` says which span it goes on to.
+(`then`); each route with `then` says which span it goes on to. A
+between-only span (`between`, since 1.18.0: played between one route and
+the next, never after the last) says so: "between routes" in the outline
+and DOT, `between` true in the JSON.
 
 Default output: an indented outline. `--dot` prints Graphviz DOT
 (stretches as boxes, decisions as diamonds, endings as double circles,
@@ -478,6 +481,7 @@ def model_json(model: Model, folder: Path, manifest: dict[str, Any]
         return {
             "id": span.span.id,
             "result": span.span.result,
+            "between": span.span.between,
             "outcome": span.outcome,
             "items": span.span.end - span.span.start + 1,
             "first": iid(span.span.start),
@@ -658,7 +662,10 @@ def format_outline(data: dict[str, Any]) -> str:
                 line(r["line"], depth + 2)
             for span in e["shared"]:
                 reached = _list(span["reachedFrom"]) or "none"
-                add(f"{pad}  shared span {span['id']}: {span['result']}, "
+                between = ", between routes (not after the last)" \
+                    if span["between"] else ""
+                add(f"{pad}  shared span {span['id']}: {span['result']}"
+                    f"{between}, "
                     f"{_plural(span['items'], 'item')}, "
                     f"{_span(span['first'], span['last'])}; "
                     f"{route_then(span, e['id'])}; reached from routes "
@@ -829,7 +836,9 @@ def format_dot(model: Model, manifest: dict[str, Any]) -> str:
                         onward, ' [label="then"]'))
                 else:
                     span_follow = lead_on(span.outcome)
-                label = (f"shared span {span.span.id}\n"
+                kind = "between routes" if span.span.between \
+                    else "shared span"
+                label = (f"{kind} {span.span.id}\n"
                          f"{_span(iid(first), iid(last))}\n"
                          f"{_plural(last - first + 1, 'item')}")
                 add(f'  {span_name} [shape=box, style="rounded,bold", '

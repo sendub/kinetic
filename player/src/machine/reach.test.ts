@@ -22,7 +22,9 @@ import { DEFAULT_SETTINGS } from "./types";
 // two or more levels in too, whose ends offer those decisions again;
 // spans holding decisions of their own, whose routes name later spans of
 // the decisions enclosing them, also where a nested route led into the
-// span, and spans whose own `then` goes on into another),
+// span, spans whose own `then` goes on into another, and pure choices
+// whose routes all go on into a between-only span of theirs, Phase 63
+// item 3),
 // the items the validator warns on are exactly the items the machine's
 // play-all walk from the opening never shows, and still are when the walk
 // jumps by the map to the start of each span it enters (item 13c). One
@@ -78,6 +80,8 @@ interface Coverage {
    * span: its end walks out through that route (Phase 61 item 13b).
    */
   leadThens: number;
+  /** Pure choices whose routes all go on to a between-only span. */
+  between: number;
 }
 
 function newCoverage(): Coverage {
@@ -95,6 +99,7 @@ function newCoverage(): Coverage {
     heldThens: 0,
     spanThens: 0,
     leadThens: 0,
+    between: 0,
   };
 }
 
@@ -129,7 +134,43 @@ function spansOf(branch: Branch): SharedSpan[] {
   return [...(branch.shared ?? []), ...(branch.sharedHolding ?? [])];
 }
 
-function generate(rand: () => number, coverage: Coverage): Manifest {
+/**
+ * Makes some pure choices' routes all go on into a between-only span of
+ * theirs (docs/plan.md Phase 63 item 3): a `shared` span with no `then`
+ * that nothing else names becomes `between`, and every route of its
+ * decision names it. Drawn from `rand`, apart from the generator's own
+ * draws, so the shapes without it stay as they were.
+ */
+function addBetween(
+  branches: Branch[],
+  rand: () => number,
+  coverage: Coverage,
+): void {
+  for (const branch of branches) {
+    if (branch.continuingRoute !== undefined) continue;
+    const others = branches.filter((other) => other !== branch);
+    const span = (branch.shared ?? []).find(
+      (candidate) =>
+        candidate.then === undefined &&
+        !spansOf(branch).some((other) => other.then === candidate.id) &&
+        !others.some((other) =>
+          [...other.routes, ...spansOf(other)].some(
+            (part) => part.then === candidate.id,
+          ),
+        ),
+    );
+    if (span === undefined || rand() >= 0.6) continue;
+    span.between = true;
+    for (const route of branch.routes) route.then = span.id;
+    coverage.between += 1;
+  }
+}
+
+function generate(
+  rand: () => number,
+  coverage: Coverage,
+  between?: () => number,
+): Manifest {
   const ids: string[] = [];
   const branches: Branch[] = [];
   /**
@@ -319,6 +360,7 @@ function generate(rand: () => number, coverage: Coverage): Manifest {
       coverage.spanThens += 1;
     }
   }
+  if (between !== undefined) addBetween(branches, between, coverage);
   const items: Item[] = ids.map((id) => ({
     id,
     type: "image",
@@ -519,9 +561,10 @@ describe("the validator's unreachable items match the machine", {
   it(`agree on ${MANIFESTS} generated manifests (seed ${SEED})`, () => {
     vi.useFakeTimers();
     const rand = seeded(SEED);
+    const between = seeded(SEED + 2);
     const coverage = newCoverage();
     const manifests = Array.from({ length: MANIFESTS }, () =>
-      generate(rand, coverage),
+      generate(rand, coverage, between),
     );
     const verdicts = validate(manifests);
     let unshown = 0;
@@ -566,6 +609,9 @@ describe("the validator's unreachable items match the machine", {
     expect(coverage.leadThens, JSON.stringify(coverage)).toBeGreaterThan(
       MANIFESTS / 100,
     );
+    expect(coverage.between, JSON.stringify(coverage)).toBeGreaterThan(
+      MANIFESTS / 20,
+    );
   });
 });
 
@@ -577,10 +623,11 @@ describe("a wheel step back then forward comes back", {
       vi.useFakeTimers();
       const rand = seeded(SEED);
       const picks = seeded(SEED + 1);
+      const between = seeded(SEED + 2);
       const trips = { count: 0 };
       const bad: string[] = [];
       for (let i = 0; i < MANIFESTS; i += 1) {
-        const manifest = generate(rand, newCoverage());
+        const manifest = generate(rand, newCoverage(), between);
         const failures = roundTrips(manifest, playAll, picks, trips);
         if (failures.length > 0)
           bad.push(

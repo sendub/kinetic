@@ -486,6 +486,11 @@
         "then": {
           "$ref": "#/$defs/id",
           "description": "id of another shared span read after this span's end (docs/content-format.md, Branches): a span of this span's decision or of one enclosing it, the innermost when two have the id, never one this span holds or one that leads back to it; that span's result then acts in place of this one's, which the validator enforces. A player older than 1.16.0 ignores it and acts on this span's result"
+        },
+        "between": {
+          "type": "boolean",
+          "default": false,
+          "description": "since 1.18.0: a scene played between one route of a pure choice and the next, never after the last (docs/content-format.md, Branches): when a route whose then names it ends with every route of the decision played this pass, the span is skipped and the route's own end acts. Only on a shared (not sharedHolding) span of a decision with no continuingRoute, with no then of its own, which every route of its decision names in then and nothing else names, which the validator enforces. A player older than 1.18.0 ignores it and plays the span after the last route too"
         }
       }
     },

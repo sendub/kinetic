@@ -168,8 +168,20 @@ describe("resolving `shared` and `then`", () => {
   it("a decision carries its spans and each route the span its `then` names", () => {
     const [d, n] = resolveDecisions(ITEMS.map(image), branches());
     expect(d.shared).toEqual([
-      { id: "fail", startIndex: F1, endIndex: F2, result: "return" },
-      { id: "tail", startIndex: T1, endIndex: T1, result: "continue" },
+      {
+        id: "fail",
+        startIndex: F1,
+        endIndex: F2,
+        result: "return",
+        between: false,
+      },
+      {
+        id: "tail",
+        startIndex: T1,
+        endIndex: T1,
+        result: "continue",
+        between: false,
+      },
     ]);
     expect(d.routes[A].then).toEqual({ decision: D, span: 0 });
     expect(d.routes[B].then).toBeUndefined();

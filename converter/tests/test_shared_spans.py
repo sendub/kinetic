@@ -360,3 +360,81 @@ def test_the_validator_finds_no_problem_or_unshown_item() -> None:
     assert validate_content.branches_problems(manifest) == []
     assert validate_content.shared_problems(manifest) == []
     assert validate_content.reach_warnings(manifest) == []
+
+
+# Between-only spans (docs/content-format.md, "Branches", `between`;
+# docs/plan.md Phase 63 item 3). `pick` off a, a pure choice: s1 at b,
+# s2 at c (and s3 at d), each going on to `gap` at e..f, played only
+# while another route is unplayed this pass; g..k follow the region.
+
+def between(routes: int = 2, **span: Any) -> list[Any]:
+    names = "bcd"[:routes]
+    return [{"id": "pick", "prompt": "Which path first?", "after": "a",
+             "routes": [route(f"s{n + 1}", at, at, then="gap")
+                        for n, at in enumerate(names)],
+             "shared": [{"id": "gap", "start": "e", "end": "f",
+                         "between": True, **span}]}]
+
+
+def test_a_between_span_resolves_on_a_pure_choice_only() -> None:
+    (pick,) = decisions_of(between())
+    assert [s.between for s in pick.shared] == [True]
+    assert folder_model.between_span(decisions_of(between()), pick, 0)
+    # With a `then` of its own, or with a join, it plays as any span.
+    (pick,) = decisions_of(between(then="gap"))
+    assert [s.between for s in pick.shared] == [False]
+    branches = between()
+    branches[0]["routes"][1].pop("then")
+    branches[0].update(continuingRoute="s2", continueAt="g")
+    (pick,) = decisions_of(branches)
+    assert [s.between for s in pick.shared] == [False]
+    # In `sharedHolding` it reads as an ordinary span too.
+    branches = between()
+    branches[0]["sharedHolding"] = branches[0].pop("shared")
+    (pick,) = decisions_of(branches)
+    assert [s.between for s in pick.shared] == [False]
+
+
+@pytest.mark.parametrize("routes", [2, 3])
+def test_the_reach_walk_plays_a_between_span(routes: int) -> None:
+    """Play-all reads the span after each route but the last: every item
+    shows, the span included."""
+    branches = between(routes)
+    shown = folder_model.shown_by_play_all(ITEMS, decisions_of(branches))
+    assert sorted(shown) == [n for n in range(11)
+                             if n < 1 + routes or n >= 4]
+
+
+def test_the_reach_walk_skips_a_between_span_after_the_last_route() -> None:
+    """Only the longer route s2 (c..d) going on to `gap`: play-all reads
+    s1 first, then s2 last, whose end skips the span and closes the
+    choice past it (the validator refuses the shape, but the walk is the
+    player's)."""
+    branches = between()
+    branches[0]["routes"] = [route("s1", "b", "b"),
+                             route("s2", "c", "d", then="gap")]
+    shown = folder_model.shown_by_play_all(ITEMS, decisions_of(branches))
+    assert sorted(shown) == [0, 1, 2, 3] + list(range(6, 11))
+    # Without `between` the span plays after s2 too.
+    del branches[0]["shared"][0]["between"]
+    shown = folder_model.shown_by_play_all(ITEMS, decisions_of(branches))
+    assert sorted(shown) == list(range(11))
+
+
+def test_the_validator_passes_a_between_span() -> None:
+    from kinetic_extract import validate_content
+    manifest = {"schemaVersion": 1, "items": ITEMS, "branches": between(3)}
+    assert validate_content.branches_problems(manifest) == []
+    assert validate_content.shared_problems(manifest) == []
+    assert validate_content.reach_warnings(manifest) == []
+
+
+@pytest.mark.parametrize("args", [
+    ["report"], ["report", "--json"], ["routes"], ["routes", "--dot"],
+    ["routes", "--json"], ["export"]])
+def test_the_tools_run_on_a_between_span(tmp_path: Path,
+                                         args: list[str]) -> None:
+    folder = write(tmp_path, between(3))
+    proc = kinetic(args[0], str(folder), *args[1:])
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "Traceback" not in proc.stderr

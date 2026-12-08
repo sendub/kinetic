@@ -777,8 +777,10 @@ def _shared_span_rules(branch: dict[str, Any], base: str,
 
 def shared_problems(manifest: Any) -> list[str]:
     """The rules on shared spans that look past one decision
-    (docs/content-format.md § Branches, rules 29, 30 and 34): a decision a
-    span holds lies inside it, and that span is a `sharedHolding` one; a
+    (docs/content-format.md § Branches, rules 29, 30, 34 and 35): a
+    decision a span holds lies inside it, and that span is a
+    `sharedHolding` one; a between-only span is as `_between_problems`
+    says; a
     route's or a span's `then` names a span
     of its own decision or of one enclosing it (the nearest with that id,
     through routes and spans), a span's not itself, and on the continuing
@@ -929,6 +931,8 @@ def shared_problems(manifest: Any) -> list[str]:
                 f"the continuing route's then must name a shared span of "
                 f"its own decision whose result is \"continue\" ({why})"))
 
+    problems += _between_problems(branches, lookup)
+
     # Rule 34: no then leads back into a span holding what names it.
     for bi, kind, at, name, held, owner in folder_model.then_loops(
             items, branches):
@@ -943,6 +947,73 @@ def shared_problems(manifest: Any) -> list[str]:
             f"branches[{bi}].{kind}[{at}].then",
             f"names {name!r}, which leads back to {back}: a reading would "
             f"go round for ever"))
+    return problems
+
+
+def _between_problems(branches: list[Any], lookup: Any) -> list[str]:
+    """Rule 35 (docs/content-format.md § Branches, `between`): a
+    between-only span is a `shared` span (never `sharedHolding`) of a
+    pure choice (no `continuingRoute`), with no `then` of its own; every
+    route of its decision names it in `then`, and no route of another
+    decision and no span does. ``lookup(bi, name)`` finds the span a
+    `then` of decision ``bi`` names, as (decision index, entry), or
+    None."""
+    problems: list[str] = []
+    for bi, branch in enumerate(branches):
+        if not isinstance(branch, dict):
+            continue
+        routes = branch.get("routes")
+        routes = routes if isinstance(routes, list) else []
+        for key, si, span in folder_model.span_entries(branch):
+            if not isinstance(span, dict) or span.get("between") is not True:
+                continue
+            loc = f"branches[{bi}].{key}[{si}].between"
+            if key != "shared":
+                problems.append(_line(
+                    loc, "a between-only span goes in shared: it holds no "
+                    "decision"))
+            if "continuingRoute" in branch:
+                problems.append(_line(
+                    loc, "is allowed only on a pure choice (no "
+                    "continuingRoute): with a continuing route the choice "
+                    "is offered again after every other route already"))
+            if "then" in span:
+                problems.append(_line(
+                    loc, "a between-only span has no then of its own: "
+                    "after it the choice is offered again"))
+            span_id = span.get("id")
+            for ri, route in enumerate(routes):
+                if isinstance(route, dict) and route.get("then") != span_id:
+                    problems.append(_line(
+                        f"branches[{bi}].routes[{ri}].then",
+                        f"must name the between-only span {span_id!r}: "
+                        f"every route of its decision goes on to it"))
+    # A between-only span is named by its own decision's routes only.
+    for bi, branch in enumerate(branches):
+        if not isinstance(branch, dict):
+            continue
+        routes = branch.get("routes")
+        sites = [(f"routes[{ri}]", route) for ri, route
+                 in enumerate(routes if isinstance(routes, list) else [])]
+        sites += [(f"{key}[{si}]", span)
+                  for key, si, span in folder_model.span_entries(branch)]
+        for where, site in sites:
+            if not isinstance(site, dict) \
+                    or not isinstance(site.get("then"), str):
+                continue
+            found = lookup(bi, site["then"])
+            if found is None or not isinstance(found[1], dict) \
+                    or found[1].get("between") is not True:
+                continue
+            if where.startswith("routes") and found[0] == bi:
+                continue
+            what = "a span" if not where.startswith("routes") else \
+                "a route of another decision"
+            problems.append(_line(
+                f"branches[{bi}].{where}.then",
+                f"names the between-only span {site['then']!r} of decision "
+                f"{branches[found[0]].get('id')!r}: only routes of that "
+                f"decision go on to it, not {what}"))
     return problems
 
 

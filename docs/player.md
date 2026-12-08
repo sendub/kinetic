@@ -237,7 +237,9 @@ shared scene that an earlier route of the same run through the decision
 already read is not read again: a skip runs through it on its own, as
 Tab's does, under the pill "Read already: skipping" (Space stops it and
 you read the scene there), then the story carries on from the scene's
-end. When the route that went on to the scene was one of a choice
+end. A scene a game plays between one route and the next (time passing
+between two storylines) is read each time it comes, and not after the
+last route, with Play all routes on or off. When the route that went on to the scene was one of a choice
 inside another route, that inner choice comes back first for its routes
 not yet played, then each choice around it, before the scene's end
 carries on. A choice inside a shared scene plays all its routes the

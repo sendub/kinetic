@@ -947,6 +947,50 @@ and items always use ids, never array positions.
   last span of such a chain acts on its own `result`. A player older
   than 1.16.0 ignores it and acts on this span's `result`, so give it
   the result that player should act on.
+- `between` (optional, on a `shared` span, since 1.18.0; default false):
+  a scene played between one route and the next, never after the last,
+  such as time passing between two storylines of a "which path to
+  follow first" menu (docs/extracting.md, "Which path to follow
+  first"). It is laid out once as a shared span of the pure choice
+  (no `continuingRoute`) whose storylines are its routes, and every
+  route of that decision names it in `then`. When such a route ends
+  while another route of the decision is unplayed this pass, the span
+  plays, as any span, and its end offers the choice again (Play all
+  routes on: the countdown and the next route in its order; off: the
+  reader picks); when it ends with every route of the decision played
+  this pass, the span is skipped and the route's own end acts: the
+  choice closes and the story goes on past the region, ending the story
+  on that route's last item when the region runs to the last item. A
+  route picked again from the re-offer counts once, so with N routes the
+  span plays N - 1 times a pass whatever the order. Under Play all
+  routes it is read at each entry, never skipped through as read
+  already. It has no `then` of its own, and its `result` is moot: its
+  end always offers the choice again when reading entered it (give it
+  the default, `"ending"`, which a player older than 1.18.0 acts on in
+  the same way); its last item is never an ending, so no end card shows
+  there. Through the span the reader stays in the route that led in, as
+  in any span. The wheel walks in story order as reading on would go:
+  from a route's end into the span while a route of the decision is
+  unplayed this pass, past it to the choice screen and on past the
+  region once none is, so a walk back from past the region comes by the
+  last route read, not the scene; and from the route the reader was
+  last inside the span from (a `u` landing or a jump into it), it
+  walks into the span again, so a notch back out of the span and one
+  forward return to it. `u` and the end card treat its items as any
+  span's: after a normal reading they are seen, and a reader who never
+  read them (one who jumped into the last route before the scene ever
+  played, say) finds them unseen, reachable by `u` with the route that
+  led in open around them; at their end the choice closes as at any
+  span's end once every route has played. A reload inside the span
+  keeps the route that led in, and its end offers the choice again or
+  closes it, by the routes played this pass, which the save keeps. The
+  branch map, `kinetic routes`, `report` and `export` draw and list it
+  as any shared span, `routes`, `report` and `export` saying "between
+  routes" and their JSON giving `between`; `kinetic report`'s shortest
+  reading counts it once fewer than its decision has routes. A player
+  older than 1.18.0 ignores the field and plays the span after the last
+  route too (and, under Play all routes, skips through it as read
+  already at every entry of a pass after the first).
 
 Player-side notes, the format's promises (machine rules in
 docs/plan.md Phase 13):
@@ -2338,6 +2382,17 @@ The validator checks the schema plus these invariants:
     holds this route: a reading would go round for ever` (`this span`
     for a span, or `which leads back to this span` when the chain comes
     back to the span naming it). The player drops such a `then`.
+35. A between-only span (`between: true`, Branches) is a `shared` span,
+    never a `sharedHolding` one (`a between-only span goes in shared:
+    it holds no decision`), of a decision with no `continuingRoute` (`is
+    allowed only on a pure choice`), with no `then` of its own; every
+    route of its decision names it in `then` (`must name the
+    between-only span 'S': every route of its decision goes on to it`),
+    and no route of another decision and no span names it (`names the
+    between-only span 'S' of decision 'D': only routes of that decision
+    go on to it`). The schema's two-route minimum means it always plays
+    at least once a pass. Elsewhere the player reads `between` as false
+    and plays the span as any other.
 
 The validator also warns about three things that are not problems: an
 Ogg track file (Audio says why), a looping track in a format that is

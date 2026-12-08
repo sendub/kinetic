@@ -327,6 +327,25 @@
       ],
       "expect": {"resolved": 3, "decisions": 3, "routes": 6, "stretches": 11,
                  "endings": 6, "joins": 3, "spans": 2, "chapters": 0}
+    },
+    {
+      "name": "a between-only span",
+      "items": ["i0", "p0", "a0", "a1", "b0", "c0", "g0", "g1", "e0"],
+      "branches": [
+        {"id": "first", "after": "p0", "prompt": "Which path first?",
+         "routes": [
+           {"id": "a", "label": "The harbour", "start": "a0", "end": "a1",
+            "then": "gap"},
+           {"id": "b", "label": "The mill", "start": "b0", "end": "b0",
+            "then": "gap"},
+           {"id": "c", "label": "The tower", "start": "c0", "end": "c0",
+            "then": "gap"}
+         ],
+         "shared": [{"id": "gap", "start": "g0", "end": "g1",
+                     "between": true}]}
+      ],
+      "expect": {"resolved": 1, "decisions": 1, "routes": 3, "stretches": 6,
+                 "endings": 2, "joins": 1, "spans": 1, "chapters": 0}
     }
   ]
 }

@@ -33,6 +33,12 @@
 //   the first line of the span after it; a wheel notch back from there
 //   goes back into the route that joined, and a notch forward comes back
 //   with the same routes open, and reading goes on as before.
+// - between (Phase 63 item 3): a pure choice "which path to follow first"
+//   whose three storylines each go on to one between-only span ("Time
+//   passes."), with Play all routes off (the reader picks each in turn)
+//   and on (play-all's picks): the scene plays once between each two
+//   storylines, never after the last, never skipped as read already, and
+//   the join comes once, straight after the last storyline.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -62,7 +68,7 @@ import {
 } from "./heldspan.mjs";
 
 export const title =
-  "shared spans: a route's end reads its span, Play all routes skips a span read already and offers a nested route's choice again after it, a reload in a span keeps its route, a span holds a decision and goes on into another span, a wheel notch back and forward over a far join";
+  "shared spans: a route's end reads its span, Play all routes skips a span read already and offers a nested route's choice again after it, a reload in a span keeps its route, a span holds a decision and goes on into another span, a wheel notch back and forward over a far join, a between-only span plays between storylines only";
 
 // Story logic, which the engine does not change: Chrome only
 // (docs/plan.md Phase 62 item 6).
@@ -541,5 +547,172 @@ async function farJoin({ check, open }) {
   );
 }
 
+// A pure choice of storylines with a between-only span (Phase 63 item 3).
+const BETWEEN_TEXT = {
+  lead: "Morning in the valley town.",
+  decide: "Three storylines wait to be followed.",
+  a1: "Boats knock against the pier.",
+  b1: "The mill wheel turns.",
+  b2: "Flour hangs in the air.",
+  c1: "The tower stair winds up.",
+  c2: "Wind whistles through the slits.",
+  c3: "The bell hangs silent.",
+  g1: "Time passes.",
+  g2: "The days grow shorter.",
+  home: "The three paths meet in the square.",
+  night: "Night falls on the town.",
+};
+const FIRST = "Which path to follow first?";
+
+function betweenManifest() {
+  const at = (id, file, text) => ({ id, type: "image", file, text });
+  const route = (id, label, start, end) => ({
+    id,
+    label,
+    start,
+    end,
+    then: "gap",
+  });
+  const T = BETWEEN_TEXT;
+  return {
+    schemaVersion: 1,
+    storyId: "kinetic-between",
+    title: "Kinetic between",
+    width: 960,
+    height: 540,
+    items: [
+      at("lead", "intro-title.jpg", T.lead),
+      at("decide", "branch-decide.jpg", T.decide),
+      at("a-1", "route1-start.jpg", T.a1),
+      at("b-1", "route2-start.jpg", T.b1),
+      at("b-2", "route2-start.jpg", T.b2),
+      at("c-1", "text-bare.jpg", T.c1),
+      at("c-2", "text-bare.jpg", T.c2),
+      at("c-3", "text-bare.jpg", T.c3),
+      at("g-1", "branch-title.jpg", T.g1),
+      at("g-2", "branch-title.jpg", T.g2),
+      at("home", "after-start.jpg", T.home),
+      at("night", "intro-title.jpg", T.night),
+    ],
+    branches: [
+      {
+        id: "first",
+        after: "decide",
+        prompt: FIRST,
+        routes: [
+          route("harbour", "The harbour", "a-1", "a-1"),
+          route("mill", "The mill", "b-1", "b-2"),
+          route("tower", "The tower", "c-1", "c-3"),
+        ],
+        shared: [{ id: "gap", start: "g-1", end: "g-2", between: true }],
+      },
+    ],
+  };
+}
+
+/** A fresh copy of the demo folder with the between manifest. */
+function buildBetweenFolder(name) {
+  const dir = join(dirname(demoDir), `demo-shared-${name}`);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  cpSync(demoDir, dir, { recursive: true });
+  const json = JSON.stringify(betweenManifest(), null, 2);
+  writeFileSync(join(dir, "manifest.json"), json);
+  writeFileSync(
+    join(dir, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  return dir;
+}
+
+const OVERLAY_TEXT = () =>
+  document.getElementById("overlay-text")?.textContent ?? "";
+
+/**
+ * Reads on from the opening until the story ends: Space on each line, and
+ * on each choice screen a digit from `picks` (Play all routes off) or
+ * Space to take play-all's pick. The lines shown, a choice as `?prompt`.
+ */
+async function readThrough(page, cdp, picks) {
+  const shown = [];
+  for (let n = 0; n < 40; n += 1) {
+    if (await page.evaluate(CHOICE_OPEN)) {
+      await sleep(150);
+      shown.push(`?${(await page.evaluate(READ_CHOICE)).prompt}`);
+      const before = await page.evaluate(OVERLAY_TEXT);
+      const pick = picks.shift();
+      if (pick === undefined) await pressSpace(cdp);
+      else await pressDigit(cdp, pick);
+      await waitFor(
+        page,
+        (was) =>
+          (document.getElementById("choice")?.hidden ?? true) &&
+          (document.getElementById("overlay-text")?.textContent ?? "") !== was,
+        before,
+      );
+      shown.push(await page.evaluate(OVERLAY_TEXT));
+      continue;
+    }
+    const before = await page.evaluate(OVERLAY_TEXT);
+    await pressSpace(cdp);
+    const moved = await waitFor(
+      page,
+      (was) => {
+        const p = document.getElementById("choice");
+        if (p !== null && !p.hidden) return true;
+        return (
+          (document.getElementById("overlay-text")?.textContent ?? "") !== was
+        );
+      },
+      before,
+      2000,
+    );
+    if (!moved) break;
+    if (!(await page.evaluate(CHOICE_OPEN)))
+      shown.push(await page.evaluate(OVERLAY_TEXT));
+  }
+  return shown;
+}
+
+async function between({ check, open }) {
+  const T = BETWEEN_TEXT;
+  const expected = [
+    T.decide,
+    `?${FIRST}`,
+    T.a1,
+    T.g1,
+    T.g2,
+    `?${FIRST}`,
+    T.b1,
+    T.b2,
+    T.g1,
+    T.g2,
+    `?${FIRST}`,
+    T.c1,
+    T.c2,
+    T.c3,
+    T.home,
+    T.night,
+  ];
+  for (const manual of [true, false]) {
+    const name = manual ? "between-off" : "between-on";
+    const folder = buildBetweenFolder(name);
+    const { page, cdp } = await open(name, {
+      closeHelp: true,
+      manualChoices: manual,
+      folder,
+    });
+    await page.evaluate(INSTALL_PILL_LOG);
+    const shown = await readThrough(page, cdp, manual ? ["1", "2", "3"] : []);
+    const pills = await readPills(page);
+    check(
+      `play all routes ${manual ? "off" : "on"}: the scene plays once between each two storylines, never after the last nor skipped as read already, and the join comes once, after the last storyline`,
+      JSON.stringify(shown) === JSON.stringify(expected) &&
+        !pills.includes("Read already: skipping"),
+      { shown, pills },
+    );
+  }
+}
+
 // Independent parts (each opens its own browser and folder).
-export const parts = [read, playall, nested, reload, holding, farJoin];
+export const parts = [read, playall, nested, reload, holding, farJoin, between];

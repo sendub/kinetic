@@ -150,7 +150,10 @@ SPAN_KEYS = ("shared", "sharedHolding")
 class SharedSpan(NamedTuple):
     """A decision's shared span resolved to item indices
     (docs/content-format.md, "Branches"): `index` is its entry's place in
-    the decision's list `key`, `shared` or `sharedHolding`."""
+    the decision's list `key`, `shared` or `sharedHolding`. `between` is
+    true for a between-only span the player honours (since 1.18.0;
+    `_shared_spans`): played after a route of its own decision only while
+    another route of it is unplayed this pass."""
 
     start: int
     end: int
@@ -158,6 +161,7 @@ class SharedSpan(NamedTuple):
     id: str
     index: int
     key: str = "shared"
+    between: bool = False
 
     @property
     def where(self) -> str:
@@ -343,7 +347,9 @@ def _shared_spans(branch: dict[str, Any], ref: Any, continue_at: int
     """A decision's `shared` and `sharedHolding` spans that resolve, in
     that order: both ends name items in order, with an id, and a
     `"continue"` one has a join. Any other is left out, so a route naming
-    it reads as one without `then`."""
+    it reads as one without `then`. `between: true` counts, as machine.ts
+    `resolveShared` reads it, only on a `shared` span with no `then` of a
+    pure choice (no join); elsewhere the span plays as any other."""
     spans: list[SharedSpan] = []
     for key, si, span in span_entries(branch):
         if not isinstance(span, dict) or not isinstance(span.get("id"), str):
@@ -354,7 +360,10 @@ def _shared_spans(branch: dict[str, Any], ref: Any, continue_at: int
                 or result not in ("ending", "return", "continue") \
                 or (result == "continue" and continue_at < 0):
             continue
-        spans.append(SharedSpan(start, end, result, span["id"], si, key))
+        between = span.get("between") is True and key == "shared" \
+            and continue_at < 0 and "then" not in span
+        spans.append(SharedSpan(start, end, result, span["id"], si, key,
+                                between))
     return spans
 
 
@@ -474,6 +483,19 @@ def span_chain(decisions: list[Decision], then: tuple[int, int]
             break
         chain.append(nxt)
     return chain
+
+
+def between_span(decisions: list[Decision], decision: Decision,
+                 route_idx: int) -> bool:
+    """Whether route ``route_idx`` of ``decision`` goes on into a
+    between-only span of its own decision (`SharedSpan.between`; since
+    1.18.0): the player plays that span only while another route of the
+    decision is unplayed this pass, and otherwise skips it, the route's
+    own end acting (machine.ts `skipsBetween`). A route of another
+    decision naming such a span reads it as any span."""
+    then = decision.thens[route_idx]
+    return then is not None and then[0] == decision.index \
+        and decisions[then[0]].shared[then[1]].between
 
 
 def _resolve_follows(decisions: list[Decision], branches: list[Any]
@@ -873,7 +895,9 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
     `atRouteEnd`, `nothingFollows`), with each choice taken at once as
     play-all takes it: the shortest route not played this pass, the
     continuing route last. A route with `then` goes on into its shared
-    span, and the span's end acts at the span's decision, except that one
+    span (a between-only one only while a route of its decision is
+    unplayed this pass), and the span's end acts at the span's decision,
+    except that one
     entered from a nested route first offers again the innermost decision
     between them with a route unplayed this pass, or closes a pure one
     played through inside its route (`span_return`), walking out from a
@@ -1133,6 +1157,12 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
     def handle_route_end() -> None:
         decision, route_idx = stack[-1]
         then = decision.thens[route_idx]
+        # A between-only span is skipped once every route has played this
+        # pass: the route's own end acts (machine.ts `skipsBetween`).
+        if then is not None and not in_span(stack[-1]) \
+                and between_span(decisions, decision, route_idx) \
+                and next_auto_route(decision) < 0:
+            then = None
         if then is not None:
             if in_span(stack[-1]):
                 end_span(stack[-1])

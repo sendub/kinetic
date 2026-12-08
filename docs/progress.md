@@ -9997,8 +9997,42 @@ truthful: an unchecked box means nothing was accepted.
       release tests 97, build_wheel 10. Orchestrator: the same five
       files 106 passed, test_build_wheel 10 passed. The summary keeps
       `--previous`'s wording, `previous ids (from OLD)`; left as is.)
-- [ ] Between-only spans (item 3). `between: true` on a pure choice's
+- [x] Between-only spans (item 3). `between: true` on a pure choice's
       shared span.
+      (2026-12-08: `between` (default false) only on a `shared` span of
+      a pure choice, with no `then` of its own, named by every route of
+      its decision and by nothing else (validator rule 35, each a
+      problem of its own; schema `sharedSpan.between`); `result` moot.
+      The orchestrator's single-route warning is not needed: the schema
+      requires two routes, and every route naming the span makes it play
+      at least once a pass. The player: a route ending with every route
+      played this pass skips the span and closes the choice; otherwise
+      the span plays and its end re-offers the choice. Play all reads it
+      at every entry (never "Read already"), N-1 times a pass; its last
+      item is no ending. The wheel follows what reading on would do
+      (tables built both ways, `betweenMode`; `betweenIn` records the
+      route last led in by a landing or jump); reload inside the span
+      keeps the lead; `u` and the end card treat its items as any span's.
+      folder_model, `routes`, `report` (shortest reading counts it N-1
+      times) and `export` say "between routes"; the map draws it as a
+      span. docs/content-format.md (older players ignore the flag and
+      play it after the last route too), player.md, the CHANGELOG.
+      Tests: between.test.ts 19 (two and three storylines, both modes, a
+      route picked twice, reloads, wheel round trips at every screen,
+      `u`), reach generator gives about 6% of pure choices a between
+      span (own random source), 11 validator tests, folder model and
+      tools tests, a route-shapes case, `shared` part `between`, resume
+      row `betweenSpan`. Subagent: npm test 2328, check clean, smoke 6/6,
+      shared and playall 54/54, resume 128/128 both engines, pytest 899.
+      Orchestrator: npm test 2328/2328, check clean, smoke 6/6, `shared
+      playall branches follows continueroute` Chrome 167/167, `--engine
+      all resume` 256/256, five pytest files 810 passed, perf p95 35 ms
+      (budget 41). Leads, item 3b: the map and `kinetic routes` count a
+      between span's end as an ending; after the pass is complete, a
+      jump into an earlier route then a wheel notch forward from its end
+      goes into the scene where Space would skip it.)
+- [ ] A between span's end on the map and in `kinetic routes`; the
+      wheel after the pass (item 3b).
 - [ ] Near-miss reports for follow-first menus (item 4). The failed
       condition named.
 - [ ] Follow-first menus with a scene between storylines (item 5).

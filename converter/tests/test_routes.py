@@ -27,6 +27,7 @@ NESTED_FOLLOWS = next(c for c in SHAPES
                       if c["name"] == "a decision that follows a nested pick")
 HOLDING = next(c for c in SHAPES if c["name"]
                == "a span holding a decision, and a span's then")
+BETWEEN = next(c for c in SHAPES if c["name"] == "a between-only span")
 
 needs_demo = pytest.mark.skipif(
     not (DEMO / "manifest.json").is_file(),
@@ -301,6 +302,27 @@ every item is reached from the opening
 """
 
 
+def test_outline_json_and_dot_of_a_between_span(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A between-only span says so (docs/content-format.md, "Branches",
+    `between`): "between routes" in the outline and DOT, `between` true in
+    the JSON."""
+    folder = write_folder(tmp_path, shape_manifest(BETWEEN))
+    code, out, err = run_cli(["routes", str(folder)], capsys)
+    assert code == 0 and err == ""
+    assert ("    shared span gap: ending, between routes (not after the "
+            "last), 2 items, g0..g1; an ending (the choice is offered "
+            "again); reached from routes first/a, first/b, first/c") in out, out
+    code, out, err = run_cli(["routes", str(folder), "--json"], capsys)
+    assert code == 0 and err == ""
+    decision = next(e for e in json.loads(out)["mainLine"]["line"]
+                    if e["kind"] == "decision")
+    assert [s["between"] for s in decision["shared"]] == [True]
+    code, out, err = run_cli(["routes", str(folder), "--dot"], capsys)
+    assert code == 0 and err == ""
+    assert 'label="between routes gap\\ng0..g1\\n2 items"' in out, out
+
+
 def test_outline_of_a_span_holding_a_decision(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A decision a shared span holds is drawn on the span's line, as one
@@ -375,7 +397,8 @@ def test_json_and_dot_of_shared_spans(
     x = sneak["routes"][0]
     assert (x["then"], x["thenDecision"]) == ("fail", "fight")
     assert fight["shared"] == [{
-        "id": "fail", "result": "ending", "outcome": "ends", "items": 2,
+        "id": "fail", "result": "ending", "between": False,
+        "outcome": "ends", "items": 2,
         "first": "f0", "last": "f1", "joinsAt": None,
         "then": None, "thenDecision": None,
         "reachedFrom": ["fight/a", "sneak/x"],

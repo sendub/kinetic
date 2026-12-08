@@ -6331,6 +6331,17 @@ The orchestrator's choices, within those decisions:
    map, `routes`, `export`, `report`. Tests: machine unit tests with
    Play all routes on and off; the reach generator; a `playall` or
    `shared` scenario part on Chrome; the resume matrix row.
+3b. A between span's end, and the wheel after the pass (leads from
+    item 3). The branch map and `kinetic routes` count and draw a
+    between span's end as an ending, though it never ends the story:
+    draw it as going back to its choice, as a route's return is drawn,
+    and leave it out of the endings count (map model, `routes`,
+    `fixtures/route-shapes.json`). And once every route has played, a
+    jump into an earlier route then a wheel notch forward from that
+    route's end walks into the scene where Space would skip it: make
+    the walk agree with reading on, keeping the round-trip guarantee.
+    Tests: map model and routes tests; between.test.ts cases for the
+    walk; the reach generator.
 4. Near-miss reports for follow-first menus (the second agent's report
    request). When a menu matches the first conditions of the shape (a
    decision whose choices each jump to their own label, and at least
@@ -6408,5 +6419,5 @@ The orchestrator's choices, within those decisions:
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
+Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
 -> 12 -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.

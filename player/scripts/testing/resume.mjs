@@ -81,7 +81,10 @@ const AUTO_SCALE = 0.25;
  * continuing route, joining at the signal's change, h-2), a decision a
  * shared span holds (Phase 61 item 12). `later` follows `fork`:
  * After North for North, After South for South (its continuing route);
- * East passes it. Then `night` and `final`, the story's end. Three
+ * East passes it, all joining at `tour`, where `visit`, a pure choice,
+ * offers two calls (the baker, the smith), each going on to `pause`, a
+ * between-only span (Phase 63 item 3): played after the first call, not
+ * after the second. Then `night` and `final`, the story's end. Three
  * chapters (docs/plan.md Phase 61 item 3) start at `open`, `decide` and
  * `night`, and a fourth inside South, at `s-2` (Phase 63 item 1). North and South draw pictures on their choice rows, East none
  * (Phase 61 item 7).
@@ -139,6 +142,14 @@ export function resumeManifest() {
       image("station", "after-start.jpg", "Every line meets at the junction."),
       image("nl-1", "chain-still.jpg", "Your coat still smells of snow."),
       image("sl-1", "route2-start.jpg", "Salt dries on your sleeves."),
+      image(
+        "tour",
+        "text-speech.jpg",
+        "Two old friends live near the junction.",
+      ),
+      line("v-1", "You call on the baker."),
+      line("w-1", "You call on the smith."),
+      line("p-1", "An hour passes over tea."),
       line("night", "Night falls over the junction."),
       image("final", "branch-title.jpg", "The last stop. Everyone steps down."),
     ],
@@ -193,7 +204,17 @@ export function resumeManifest() {
           }),
         ],
         continuingRoute: "s-later",
-        continueAt: "night",
+        continueAt: "tour",
+      },
+      {
+        id: "visit",
+        after: "tour",
+        prompt: "Whom do you call on first?",
+        routes: [
+          route("baker", "The baker", "v-1", "v-1", { then: "pause" }),
+          route("smith", "The smith", "w-1", "w-1", { then: "pause" }),
+        ],
+        shared: [{ id: "pause", start: "p-1", end: "p-1", between: true }],
       },
     ],
     chapters: [
@@ -710,6 +731,41 @@ export const RESUME_ROWS = [
       return line === "Interlude: The southern shore"
         ? null
         : `the Esc screen names ${JSON.stringify(line)}, not the route's chapter`;
+    },
+  },
+  {
+    name: "betweenSpan",
+    state:
+      "inside a between-only span (the baker called on first, the hour passing)",
+    startAt: "tour",
+    async reach(game, ctx) {
+      await ctx.playAll();
+      await pickTo(game, 1, "v-1");
+      await spaceTo(game, "p-1");
+    },
+    async verify(game, _before, after, ctx) {
+      if (JSON.stringify(after.routes) !== JSON.stringify(["visit/baker"])) {
+        return `the open routes are ${JSON.stringify(after.routes)}, not the baker`;
+      }
+      // Reading on after the last comeback only (it saves what it reads):
+      // the span's end offers the choice again, the smith unplayed, and
+      // the smith's end skips the span for the night.
+      if (ctx.how === "after a reload") return null;
+      await game.press("Space");
+      const { choice } = await game.waitForChoice({ timeout: 5000 });
+      if (choice.prompt !== "Whom do you call on first?") {
+        return `the span's end offered ${JSON.stringify(choice.prompt)}`;
+      }
+      await game.pickRoute(2);
+      await game.waitForItem("w-1", { timeout: 5000 });
+      await game.press("Space");
+      const next = await until(
+        () => game.current(),
+        (now) => now.id !== "w-1",
+      );
+      return next.id === "night"
+        ? null
+        : `the smith's end went on to ${next.id}, not night`;
     },
   },
   {

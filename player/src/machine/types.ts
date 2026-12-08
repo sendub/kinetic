@@ -398,6 +398,16 @@ export interface SharedSpan {
    * acts in place of this one's.
    */
   then?: string;
+  /**
+   * A scene between one route of a pure choice and the next, never after
+   * the last (since 1.18.0; docs/content-format.md, "Branches"): when a
+   * route of its decision whose `then` names it ends with every route of
+   * the decision played this pass, the span is skipped and the route's own
+   * end acts. Only on a `shared` span with no `then` of a decision with no
+   * `continuingRoute`; a player older than 1.18.0 plays it after the last
+   * route too.
+   */
+  between?: boolean;
 }
 
 /**

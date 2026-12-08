@@ -28,7 +28,8 @@ the `--json` object:
   opening to an ending (each decision's shortest way on, or a route that
   ends the story; a pure choice plays all its routes; a route with
   `then` goes on through its shared span, docs/content-format.md
-  "Branches"), the main line (shown items in no route and no shared
+  "Branches", and a between-only span plays between each two routes of
+  its pure choice), the main line (shown items in no route and no shared
   span), each route of each decision (its shown items, nested decisions'
   routes included, and with `then` its span's) and each decision's shared
   spans (the routes reaching each named), with the items no reading
@@ -439,7 +440,9 @@ def _shortest_ms(holds: list[float], decisions: list[Decision]) -> float:
     route's start to the nested route's end, then the span. A span is
     walked as a route is (a decision it holds included), and one with
     `then` goes on into the span it names. A pure choice reads each of
-    its spans once. The manifest's last item is an ending.
+    its spans once, a between-only one (`SharedSpan.between`) once
+    between each two of its routes: one time fewer than it has routes.
+    The manifest's last item is an ending.
 
     Malformed branches (`span_problems`) cannot hang it: a decision
     whose line carries on at or before its own `after` item ends the span
@@ -499,7 +502,10 @@ def _shortest_ms(holds: list[float], decisions: list[Decision]) -> float:
                     deliver(out, ms + at)
                 onward = decision.span_thens[ref[1]]
                 if onward is None:
-                    ways.append((ms + through, span.result))
+                    # A between-only span's end offers the choice again:
+                    # never where a reading stops.
+                    ways.append((ms + through, "return" if span.between
+                                 else span.result))
                 else:
                     deliver(onward, ms + through)
 
@@ -527,7 +533,10 @@ def _shortest_ms(holds: list[float], decisions: list[Decision]) -> float:
                            default=infinity)
                 nxt = decision.continue_at
             else:
-                acc += throughs + sum(span_through.values())
+                acc += throughs + sum(
+                    ms * (len(decision.routes) - 1
+                          if decision.shared[k].between else 1)
+                    for k, ms in span_through.items())
                 nxt = decision.menu_end + 1
             if nxt <= i:
                 break  # a backward join: the span ends here
@@ -658,6 +667,7 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
                 "start": _item_id(items[span.start], span.start),
                 "end": _item_id(items[span.end], span.end),
                 "result": span.result,
+                "between": span.between,
                 "then": (decisions[d.span_thens[k][0]]
                          .shared[d.span_thens[k][1]].id
                          if d.span_thens[k] is not None else None),
@@ -1215,8 +1225,11 @@ def format_text(report: dict[str, Any]) -> str:
                       f"{', '.join(map(str, span['nested']))}"
                       if span["nested"] else "")
             then = f", then {span['then']}" if span["then"] else ""
+            between = (", between routes, not after the last"
+                       if span.get("between") else "")
             add(f"    shared span {span['id']} ({span['start']}.."
-                f"{span['end']}, {span['result']}{then}): {_figure(span)}; "
+                f"{span['end']}, {span['result']}{then}{between}): "
+                f"{_figure(span)}; "
                 f"reached from routes {reached}{nested}")
     if timing["unreachable"]:
         ids = timing["unreachable"]

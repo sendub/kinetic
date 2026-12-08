@@ -546,7 +546,7 @@ def test_shared_spans_count_once_and_per_route_with_then(
     assert (b["then"], b["items"]) == (None, 6)
     assert fight["shared"] == [{
         "id": "fail", "start": "f0", "end": "f1", "result": "ending",
-        "then": None, "nested": [],
+        "between": False, "then": None, "nested": [],
         "reachedFrom": ["fight/a", "sneak/x"], "items": 2, "ms": 3000}]
     x = sneak["routes"][0]
     assert (x["then"], x["items"]) == ("fail", 3)
@@ -589,6 +589,34 @@ def test_shortest_reading_through_a_continuing_shared_span(
     assert timing["shortestMs"] == 5 * 1500
     assert timing["everything"] == {"items": 6, "ms": 6 * 1500}
     assert timing["mainLine"] == {"items": 2, "ms": 2 * 1500}
+
+
+@pytest.mark.parametrize("routes", [2, 3])
+def test_shortest_reading_plays_a_between_span_between_routes(
+        tmp_path: Path, routes: int,
+        capsys: pytest.CaptureFixture[str]) -> None:
+    """A pure choice's between-only span plays between each two of its
+    routes, not after the last: one time fewer than it has routes
+    (docs/content-format.md, "Branches", `between`; every item 1.5 s)."""
+    names = ["b", "c", "e"][:routes]
+    items = [_image("a", "x")] + [_text(n, "x") for n in names] + [
+        _text("g", "x"), _text("g2", "x"), _text("j", "x")]
+    branches = [{"id": "d", "after": "a", "prompt": "?", "routes": [
+        {"id": f"r{n}", "label": str(n), "start": at, "end": at,
+         "then": "gap"} for n, at in enumerate(names)],
+        "shared": [{"id": "gap", "start": "g", "end": "g2",
+                    "between": True}]}]
+    folder = _write_folder(tmp_path / "between", {
+        "schemaVersion": 1, "width": 10, "height": 10, "items": items,
+        "branches": branches}, ["a.jpg"])
+    timing = report.build_report(folder)["timing"]
+    # a, every route, the span's two items between each two, j.
+    assert timing["shortestMs"] == (2 + routes + 2 * (routes - 1)) * 1500
+    assert timing["decisions"][0]["shared"][0]["between"] is True
+    code, out, _err = run_cli(["report", str(folder)], capsys)
+    assert code == 0
+    assert "    shared span gap (g..g2, ending, between routes, not after " \
+        "the last): 3 s, 2 items; reached from routes " in out, out
 
 
 def test_unreachable_items_are_counted_apart(tmp_path: Path) -> None:

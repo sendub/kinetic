@@ -25,6 +25,7 @@ HOLDING = next(c for c in SHAPES if c["name"]
                == "a span holding a decision, and a span's then")
 NESTED_FOLLOWS = next(c for c in SHAPES
                       if c["name"] == "a decision that follows a nested pick")
+BETWEEN = next(c for c in SHAPES if c["name"] == "a between-only span")
 
 needs_demo = pytest.mark.skipif(
     not (DEMO / "manifest.json").is_file(),
@@ -381,6 +382,25 @@ from routes fight/a, sneak/x)
     # Every item exactly once: a span's items only under its heading.
     ids = ANCHOR.findall(out)
     assert sorted(ids) == sorted(SPANS["items"])
+
+
+def test_a_between_span_says_so_on_the_choice(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A between-only span's line under its choice says it plays between
+    routes, not after the last (docs/content-format.md, "Branches")."""
+    manifest = {"schemaVersion": 1, "title": "Between",
+                "items": [{"id": i, "type": "text", "text": f"Line {i}."}
+                          for i in BETWEEN["items"]],
+                "branches": BETWEEN["branches"]}
+    folder = tmp_path / "game"
+    folder.mkdir()
+    (folder / "manifest.json").write_text(json.dumps(manifest),
+                                          encoding="utf-8")
+    code, out, _err = run_cli(["export", str(folder)], capsys)
+    assert code == 0
+    assert ("- shared span first/gap (between routes, not after the last; "
+            "ending: the choice is offered again; reached from routes "
+            "first/a, first/b, first/c)") in out, out
 
 
 def test_a_span_holding_a_decision_prints_it_inline(

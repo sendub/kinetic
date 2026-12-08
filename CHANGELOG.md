@@ -51,6 +51,19 @@ something more of an author.
   rest hard-linked on the same volume). OLD's build ledger, when there
   is one, keeps its retired ids unused (docs/extracting.md, "Matching
   two folders: kinetic ids match").
+- A scene that plays between one storyline and the next, but not after
+  the last (time passing between the paths of a "which path to follow
+  first" menu), is a shared span of the pure choice with the new
+  optional `between: true`, which every route of the decision names in
+  `then`. The player plays it after a route while another route of the
+  decision is unplayed in this run through it, reads it each time (Play
+  all routes never skips it as read already), and after the last route
+  skips it: the choice closes and the story goes on. The wheel, `u`,
+  the end card, a reload inside the scene, `kinetic routes`, `report`
+  and `export` follow it, and `kinetic validate` keeps the field to
+  that shape (docs/content-format.md, "Branches", rule 35). A 1.16.0 or
+  1.17.0 player ignores the field and plays the scene after the last
+  storyline too.
 
 ## 1.17.0 (2026-12-08)
 
