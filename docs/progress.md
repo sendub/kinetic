@@ -10444,6 +10444,8 @@ truthful: an unchecked box means nothing was accepted.
       470/470, WebKit 468 and 2 partial (the known fullscreen
       partials); perf demo p95 33.5 ms (budget 41); run_pytest 2612 +
       870 passed; package-proof 34/34.)
+- [ ] A route that shows its choice again shows it as first offered
+      (item 12b).
 - [ ] Phase-closer (Phase 63): full suites through `npm run
       verify:full`; VERSION 1.18.0, the CHANGELOG dated, tag v1.18.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

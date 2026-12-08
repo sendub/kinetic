@@ -6466,9 +6466,24 @@ The orchestrator's choices, within those decisions:
     before the card at the join, not the picture from before the
     decision, and the CHANGELOG says so. CREATE.md, docs/extracting.md
     and docs/player.md cover the rest; package-proof.
+12b. A route that shows its choice again shows it as first offered (the
+    user, at the pre-closer demo: "Choose again" left the red door's
+    picture under the doors). At the end of a `"return"` route, with or
+    without `returnTo`, the choice it offers again (its own, or the one
+    `returnTo` names) is drawn as when the reader first came to it, over
+    that decision's `after` item, as the wheel's walked-to choice screen
+    draws it, not over the route's last item. The re-offers after an
+    `"ending"` route, a `"continue"` route under Play all routes and a
+    between span stay as they are. The wheel's round trip, a save and
+    reload on the re-offer, Play all's countdown and the branch map's
+    reading place keep working; docs/content-format.md (the `result` and
+    `returnTo` rules, rule 36), docs/player.md and the CHANGELOG say so.
+    Tests: machine unit tests for both kinds of route, the reach
+    generator's round trip, the `branches` go-back part and the resume
+    rows on both engines.
 13. Phase-closer: full suites through `npm run verify:full`; VERSION
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 8b -> 8c
--> 9 -> 10 -> 10b -> 11 -> 12 -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
+-> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
