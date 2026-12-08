@@ -35,7 +35,7 @@ job:
 
 `kinetic --help` lists them, `kinetic <subcommand> --help` gives each
 one's options, and `kinetic --version` prints the version, as `Kinetic
-1.17.0`.
+1.18.0`.
 
 ### From a release
 

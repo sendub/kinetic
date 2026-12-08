@@ -69,11 +69,12 @@ included. Esc or Space closes it.
 ![The branch map at Fit: three decisions in three states](docs/images/map.png)
 
 **m** opens the branch map. The first decision reads 2/2: both its
-routes played, a bookmark on each, and the dashed line is the route that
-returns to the choice. The second reads 1/2, the route you picked last
-marked in gold, with "you are here" on it. The third, not reached yet,
-is a faded "?" whose question and routes stay hidden while Spoilers is
-off.
+routes played, a bookmark on each, and the blue line over the top is the
+way back to the choice. Hovering route 2 lights its whole path, the way
+back included, and dims the rest. The second reads 1/2, the route you
+picked last marked in gold, with "you are here" on it. The third, not
+reached yet, is a faded "?" whose question and routes stay hidden while
+Spoilers is off.
 
 ![Bookmarks on both routes of a fork, the newest hovered](docs/images/bookmarks.png)
 
@@ -102,7 +103,7 @@ later). `kinetic setup` then fetches the pinned media tools once:
 
 ```sh
 python3 -m venv ~/kinetic-venv
-~/kinetic-venv/bin/pip install https://github.com/sendub/kinetic/releases/download/v1.17.0/kinetic-1.17.0-py3-none-any.whl
+~/kinetic-venv/bin/pip install https://github.com/sendub/kinetic/releases/download/v1.18.0/kinetic-1.18.0-py3-none-any.whl
 ~/kinetic-venv/bin/kinetic setup
 ```
 

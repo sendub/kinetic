@@ -17,7 +17,7 @@ Taking a new release means replacing a game folder's player (CREATE.md,
 "Upgrading to a newer Kinetic"). Bullets marked **Upgrading:** ask
 something more of an author.
 
-## 1.18.0-dev
+## 1.18.0 (2026-12-08)
 
 New in the format and the player (every field optional):
 
@@ -61,14 +61,14 @@ New in the format and the player (every field optional):
   "return"`. At its end the reader leaves the confirmation and the door
   and the doors are offered again (with Play all routes on, the
   countdown takes the next door). Play all routes never picks such a
-  route, `u` and the end card do not count it as unread, the wheel and
-  a reload come back to the choice offered again, and the branch map
-  draws the route's way back over the top onto the doors' node. `kinetic routes`,
-  `report` and `export` say where it goes back to, and the validator's
-  never-shown warning and `kinetic check`'s items never shown leave its
-  items out. `kinetic validate` keeps the field to that shape
-  (docs/content-format.md, "Branches", rule 36). A player older than
-  1.18.0 ignores the field and offers the route's own choice again.
+  route, `u` and the end card do not count it as unread, the wheel and a
+  reload come back to the choice offered again, and the branch map draws
+  the route's way back over the top onto the doors' node. `kinetic
+  routes`, `report` and `export` say where it goes back to, and the
+  validator's never-shown warning and `kinetic check`'s items never
+  shown leave its items out. `kinetic validate` keeps the field to that
+  shape (docs/content-format.md, "Branches", rule 36). A player older
+  than 1.18.0 ignores the field and offers the route's own choice again.
 - A route that ends on a `carries: false` card and then joins a line
   shows, on that line, the route's own last picture before the card,
   not the picture from before the decision (only a route with no picture
@@ -183,34 +183,35 @@ Changed in the player:
   or a `"return"` shared scene ends, up, left along a lane above the
   choice's routes and down onto the top of the choice's node with an
   arrowhead. Before, a way back ran into the choice's join dot like a
-  route going on, dashed. Ways back to one choice from one route share
-  a lane; a nested choice's lanes ride below the enclosing choice's, so
+  route going on, dashed. Ways back to one choice from one route share a
+  lane; a nested choice's lanes ride below the enclosing choice's, so
   lanes never cross, and a story line crossing a blue line leaves a gap
   in it. A between-only scene sits on its choice's lane: each route
   going on to it forks where it ends, its story line going on to the
-  join and the blue line curving up off it into the scene's box and
-  back to the choice; the routes' blue lines meet above the story lines
-  in one climb, so a fork never reads as a crossing. Hovering a route pill, a choice node or a scene's box (or
-  moving the keyboard focus onto one) now lights its whole path, nested
-  choices, shared scenes and ways back included, and on past the end of
-  its choice until the reader's path can next change: the next choice's
-  node, an end mark or a way back's arrowhead, across band cuts; the
-  rest dims. A join dot is drawn only where lines meet: where a single
-  line arrives (its sibling routes go back or end), it runs straight on
-  with no dot, one unbroken line in its stretches' own looks (no
-  connector piece where the dot would be), and the screen counts either
-  side read as one. Lighting and the hover's gold outline change only
-  brightness and colour: lines keep their dashes and widths, and nodes,
-  shared scene boxes (no longer drawn as capsules when lit or far out)
-  and outlines keep their shapes. Hovering a line lights it too: every
-  route whose own highlight takes the line in, as if their pills were
-  hovered together (a route holding the line's own route inside one of
-  its choices giving way to the routes inside it), with a tooltip
-  naming those routes and their choices' questions, cut short; the line
-  before the first choice lights nothing. Lines answer within about
-  5 px; nodes, pills, boxes, headings and bookmarks over a line keep
-  their own hover, and touch lights nothing. Nothing to change in a folder (docs/player.md, "The branch map",
-  which now says what each mark means).
+  join and the blue line curving up off it into the scene's box and back
+  to the choice; the routes' blue lines meet above the story lines in
+  one climb, so a fork never reads as a crossing. Hovering a route pill,
+  a choice node or a scene's box (or moving the keyboard focus onto one)
+  now lights its whole path, nested choices, shared scenes and ways back
+  included, and on past the end of its choice until the reader's path
+  can next change: the next choice's node, an end mark or a way back's
+  arrowhead, across band cuts; the rest dims. A join dot is drawn only
+  where lines meet: where a single line arrives (its sibling routes go
+  back or end), it runs straight on with no dot, one unbroken line in
+  its stretches' own looks (no connector piece where the dot would be),
+  and the screen counts either side read as one. Lighting and the
+  hover's gold outline change only brightness and colour: lines keep
+  their dashes and widths, and nodes, shared scene boxes (no longer
+  drawn as capsules when lit or far out) and outlines keep their shapes.
+  Hovering a line lights it too: every route whose own highlight takes
+  the line in, as if their pills were hovered together (a route holding
+  the line's own route inside one of its choices giving way to the
+  routes inside it), with a tooltip naming those routes and their
+  choices' questions, cut short; the line before the first choice lights
+  nothing. Lines answer within about 5 px; nodes, pills, boxes, headings
+  and bookmarks over a line keep their own hover, and touch lights
+  nothing. Nothing to change in a folder (docs/player.md, "The branch
+  map", which now says what each mark means).
 - The branch map opened while the bookmark list was slow to read (the
   browser's storage busy) no longer stays blank but for the "you are
   here" marker until a switch of view: after 150 ms it is drawn with

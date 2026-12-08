@@ -217,16 +217,23 @@ try {
     width: 1280,
     height: Math.min(720, Math.round(fork.bottom + 44)) - y,
   });
-  // At Fit the pointer rests on the decision not reached, whose tip reads
-  // "Decision not reached" while Spoilers is off.
+  // At Fit the pointer rests on the first fork's route 2, which lights
+  // its whole path, its blue way back to the choice included, and shows
+  // its tip; the rest dims.
   await game.press("f");
   await still(800);
   await repaint();
   const node = await game.page.evaluate(() => {
-    const r = document
-      .querySelector("#branchmap .map-dec.map-inert")
-      .getBoundingClientRect();
-    // Near its left end, so the drawn pointer leaves its "?" in view.
+    const twos = [...document.querySelectorAll("#branchmap text.map-route-c")]
+      .filter((t) => t.textContent.trim() === "2")
+      .map((t) =>
+        document
+          .querySelector(`#branchmap g.map-route[data-r="${t.dataset.pill}"]`)
+          .getBoundingClientRect(),
+      )
+      .sort((a, b) => a.top - b.top);
+    const r = twos[0];
+    // Near its left end, so the drawn pointer leaves its figure in view.
     return { x: r.left + 5, y: r.top + r.height / 2 };
   });
   await hover(node.x, node.y);

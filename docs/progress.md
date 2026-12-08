@@ -10705,7 +10705,29 @@ truthful: an unchecked box means nothing was accepted.
       `--webkit branchmap` 103/103, the Windows host's Go tests. Subagent:
       smoke 6/6; `--engine all branchmap bookmark resume` 269/269 on each
       engine.)
-- [ ] Phase-closer (Phase 63): full suites through `npm run
+- [x] Phase-closer (Phase 63): full suites through `npm run
       verify:full`; VERSION 1.18.0, the CHANGELOG dated, tag v1.18.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,
       the Pages demo republished.
+      (2026-12-08. The user checked the demo after item 12i and said to
+      run the closer. `npm run verify:full` at eac9ba2, 19 min 31 s at a
+      load average near 20 from other work on the Mac: build PASS;
+      pytest's tests without browsers 2613 passed and its browser half
+      870 passed; package-proof 34/34; scenarios Chrome 6944/6945 and
+      WebKit 6855/6860 with 5 partial. The Chrome fail was the media
+      file's "frame 0's sound plays each time it shows" (knocks at 2286
+      and 4686 ms, one late under load); `npm run verify -- media` alone
+      passed 40/40, and the phase did not touch frame sounds. The 5
+      WebKit partials are the fullscreen checks this Mac fails at v1.15.0
+      too (reading, window, screens). Docs: README's install line and the
+      branch map's paragraph (the blue way back, a hover lighting route
+      2), CREATE.md's version line, the CHANGELOG's player bullet
+      rewrapped and dated; docs/player.md, content-format.md, CREATE.md
+      and verify-player.md were brought up to date by the items.
+      `npm run screenshots` rerun after the version change: the map shot
+      now hovers the first fork's route 2 (scripts/screenshots.mjs), since
+      a hover on the decision not reached dimmed nearly the whole map;
+      map.png, bookmarks.png and esc-screen.png changed, each looked at.
+      VERSION, player/package.json and its lockfile and
+      converter/pyproject.toml set to 1.18.0, the converter reinstalled,
+      `tools/test_release_version.py` 13 passed, npm test 2459/2459.)
