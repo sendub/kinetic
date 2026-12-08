@@ -99,6 +99,18 @@ something more of an author.
   its routes the route's last content, where before the whole menu
   stayed linear. A nested menu with a way leaving the storyline is the
   near miss `a nested menu's choices leave the storyline`.
+- An `if` chain on a variable set at a menu and at a second menu that
+  one of its choices reaches by `jump` now follows the first menu, as
+  one on a menu written inside a choice has since 1.16.0. When the
+  converter lays the second menu out inside that choice's route (the
+  choice alone jumps to it, and the story reaches it no other way), each
+  way through both menus is a `when` path, and when every way sets the
+  variable to a value an arm tests there is no "Otherwise" route. Before,
+  the chain was a words decision with an invented "Otherwise" route
+  holding the converter's line "(Otherwise)". The ledger's
+  `followsThrough`, the decision's note and `kinetic report` name the
+  menus passed through (docs/extracting.md, "Conditions"). Re-convert to
+  take it up.
 
 ## 1.17.0 (2026-12-08)
 

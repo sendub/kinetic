@@ -972,13 +972,32 @@ What the decision is depends on where the variable is set:
   (`["Inside-2", "menu-pick_walk-291", "The-kitchen-table-1"]`). A
   choice block may hold one such menu, and
   a choice that sets the variable holds none (else the chain is a words
-  decision); a menu reached by a `jump` from a choice is not written in
-  its block. Two menus neither of which is written in the other's
-  choices (one after the other) are not nested: the chain stays a words
-  decision. When a nested menu did not become a decision inside its
-  route, the chain is an ordinary decision as above. As for one menu, a
-  missing `else` no way takes is no route: when every way sets a value
-  an arm tests, no `Otherwise` route is added (before 1.16.0 such a
+  decision).
+
+  Since 1.18.0 a menu the walk lays out inside a choice's route counts
+  as nested in that choice too, though it is reached by a `jump` and not
+  written in the block (docs/plan.md Phase 63 item 7): the outer menu's
+  "Wait" choice ends `jump wait`, and `label wait` holds the inner
+  menu. The converter takes it as nested when no menu holds every
+  assignment as written and the walk's program (the graph
+  `kinetic_extract.flow.Resets` builds before the walk, as for resets
+  in label flow, below) proves it: the choice's statements go one way
+  only, through lines, labels, `$` lines and `jump`s to a label (no
+  menu, `if`, `call`, `return` or computed jump, and not out of the
+  block to the menu's join), to the inner menu; no other choice of any
+  menu reaches it so; and every way from `label start` (or `--label`) to
+  it passes that choice. A menu so reached may itself lead by `jump` to
+  a third, at any depth. The walk's layout then decides, as for a
+  written menu: the chain follows only when the inner menu's decision
+  lies inside that choice's route (`kinetic_extract.timeline`'s
+  `nested_for`), else it is an ordinary decision. Two menus neither of
+  which is nested in the other's choices (one after the other, or one
+  that both choices of the other jump to) are not nested: the chain
+  stays a words decision. When a nested menu did not become a decision
+  inside its route, the chain is an ordinary decision as above. As for
+  one menu, a missing `else` no way takes is no route: when every way
+  sets a value an arm tests, no `Otherwise` route is added (before
+  1.16.0 for a written menu, 1.18.0 for one reached by `jump`, such a
   chain was a words decision with an `Otherwise` route holding the
   converter's line). The ledger's `conditions` entry lists the nested
   decisions in `followsThrough`, and `kinetic report` says `follows D

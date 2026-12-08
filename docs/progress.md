@@ -10163,7 +10163,33 @@ truthful: an unchecked box means nothing was accepted.
       seven note-asserting files 126. Orchestrator: the four
       follow-first files with jump_menus, branch_extract and
       shared_tails 112 passed.)
-- [ ] `follows` through nesting the walk establishes (item 7).
+- [x] `follows` through nesting the walk establishes (item 7).
+      (2026-12-08: flow.py `jump_parent` proposes a menu as nested in a
+      choice when that choice alone reaches it along one path of lines,
+      labels, `$` lines and literal jumps (`_jumped_to`), there is a
+      `label start` and every path from the start passes that choice;
+      conditions.py's `_followed` tries written nesting first and only
+      then written-or-jumped, so every chain that followed before keeps
+      its result; the walk's layout confirms it through the existing
+      `nested_for`, else the chain is an ordinary decision. The request's
+      shape now gives `follows` the first menu, `followsThrough` the
+      jumped-to menu, two routes with `when` paths and no "Otherwise" or
+      converter line. A menu two choices jump to is not nested (words
+      with Otherwise, as before); a way leaving the variable unset
+      passes the decision at its join, as item 11 does for a written
+      menu (orchestrator's answer: matches item 11, not the plan's
+      "Otherwise as before"). docs/extracting.md "Conditions" (since
+      1.18.0), the CHANGELOG. Tests: four in test_conditions.py (the
+      shape with ledger, note, report and routes; a way setting nothing;
+      two choices jumping in; a menu jumped to from a jumped menu), each
+      through `check_folder`. Subagent: test_conditions 67, seven
+      related files 251, fourteen browser modules checking follows 311,
+      rest half 2564. Orchestrator: conditions, condition_state,
+      chain_forms, rejoin_menus and return_chains 207 passed,
+      `run_pytest.py --half rest` exit 0. Note: when the walk rejects a
+      proposed nesting, the arms no value takes are already dropped, so
+      the ordinary decision has no Otherwise route; true for written
+      nesting before, and no shape found that reaches it here.)
 - [ ] Routes that go back (item 8). `returnTo` an enclosing decision;
       Play all routes never picks one.
 - [ ] Choices that jump back to an enclosing decision (item 9).

@@ -3633,6 +3633,10 @@ class Resets:
         self.callees: dict[int, list[int]] = {}
         self.set_at: dict[str, int] = {}
         self.menu_at: dict[int, int] = {}
+        # Each menu fork op's record, and (built on first use) each menu
+        # a choice reaches by `jump` (jump_parent).
+        self.record_at: dict[int, Any] = {}
+        self._jumped: dict[int, tuple[Any, int] | None] | None = None
         for n, op in enumerate(ops):
             if op.kind in ("emit", "label", "set"):
                 nexts = [n + 1]
@@ -3658,6 +3662,7 @@ class Resets:
             if op.kind == "fork" and op.menu is not None:
                 record = parses[op.file][1].menus[op.menu]
                 self.menu_at[id(record)] = n
+                self.record_at[n] = record
         self.preds: list[list[int]] = [[] for _ in ops]
         for n, nexts in enumerate(self.succ):
             for m in nexts:
@@ -3678,6 +3683,61 @@ class Resets:
                     seen[m] = 1
                     todo.append(m)
         return seen
+
+    def _jumped_to(self, alt: int, fork: int) -> int | None:
+        """The menu fork op a choice block starting at op ``alt`` (of the
+        menu at op ``fork``) reaches by a `jump`, on the one way its
+        statements go: through lines, labels, `$` lines, `jump`s to a
+        label and block ends, with no fork, `call`, `return` or computed
+        jump before it, and not falling out of the block to the menu's
+        join first. None otherwise (a menu written in the block is the
+        parser's ``parent_menu``, not this)."""
+        n, jumped, seen = alt, False, set()
+        while n not in seen and len(seen) < _LEAD_IN_MAX:
+            seen.add(n)
+            op = self.ops[n]
+            if op.kind == "fork":
+                record = self.record_at.get(n)
+                return n if jumped and n != fork and record is not None \
+                    and getattr(record, "condition", None) is None else None
+            if op.kind not in ("emit", "label", "set", "jump", "goto") \
+                    or len(self.succ[n]) != 1 \
+                    or (op.kind == "goto" and op.to == fork + 1):
+                return None
+            jumped = jumped or op.kind == "jump"
+            n = self.succ[n][0]
+        return None
+
+    def jump_parent(self, record: Any) -> tuple[Any, int] | None:
+        """(menu, choice index) when the menu ``record`` is reached by a
+        `jump` from that one choice of that menu (_jumped_to) and from no
+        other choice, and every way from the story's start to it passes
+        that choice (docs/plan.md Phase 63 item 7: nesting the walk lays
+        out, which kinetic_extract.timeline confirms: the menu's decision
+        lies inside that choice's route); else None, as with no `label
+        start`."""
+        if self._jumped is None:
+            found: dict[int, list[tuple[Any, int, int]]] = {}
+            for fork, holder in self.record_at.items():
+                if getattr(holder, "condition", None) is not None:
+                    continue
+                for k, alt in enumerate(self.ops[fork].alts):
+                    to = self._jumped_to(alt, fork)
+                    if to is not None:
+                        found.setdefault(to, []).append((holder, k, alt))
+            self._jumped = {}
+            for to, parents in found.items():
+                if len(parents) != 1 or self.start is None \
+                        or not self.from_start[to]:
+                    continue
+                holder, k, alt = parents[0]
+                edges = [[] if n == alt else nexts
+                         for n, nexts in enumerate(self.succ)]
+                if self.start != alt \
+                        and not self._closure([self.start], edges)[to]:
+                    self._jumped[to] = (holder, k)
+        n = self.menu_at.get(id(record))
+        return None if n is None else self._jumped.get(n)
 
     def values_before(self, record: Any, resets: dict[str, Any],
                       initial: Any) -> list[tuple[Any, str | None]] | None:

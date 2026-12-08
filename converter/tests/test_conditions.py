@@ -574,6 +574,163 @@ def test_a_variable_set_at_two_sibling_menus_stays_words(
     check_folder(tmp_path, out, manifest)
 
 
+# --- nesting the walk lays out: a menu reached by `jump` (Phase 63 item 7) ---
+
+def jumped(breathe: str = '            $ mood = "calm"\n') -> str:
+    """Label flow resets `mood`; the first menu's "Rest" sets it and jumps
+    on, its "Wait" sets nothing and jumps to a label whose menu sets it
+    (``breathe``: "Breathe"'s assignment, empty for none)."""
+    return (LEAD +
+            '    $ mood = ""\n'
+            '    menu "How do you feel?":\n'
+            '        "Rest":\n'
+            '            $ mood = "calm"\n'
+            '            "You rest."\n'
+            '            jump rest\n'
+            '        "Wait":\n'
+            '            "You wait."\n'
+            '            jump wait\n'
+            '\nlabel wait:\n'
+            '    "Time drags."\n'
+            '    menu "And now?":\n'
+            '        "Breathe":\n'
+            + breathe +
+            '            "You breathe."\n'
+            '        "Shout":\n'
+            '            $ mood = "angry"\n'
+            '            "You shout."\n'
+            '    jump rest\n'
+            '\nlabel rest:\n'
+            '    "Later."\n'
+            '    if mood == "angry":\n'
+            '        "Still angry."\n'
+            '    elif mood == "calm":\n'
+            '        "Calm remembered."\n'
+            '    "The end."\n'
+            '    return\n')
+
+
+def test_a_menu_reached_by_jump_from_a_choice_is_followed_through(
+        tmp_path: Path) -> None:
+    """The walk lays "And now?" inside "Wait"'s route: the chain follows
+    "How do you feel?" through it, and every way sets a value an arm
+    tests, so no "Otherwise" route or converter line is invented."""
+    script = jumped()
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    assert texts(manifest) == [
+        "Lead.", "You rest.", "You wait.", "Time drags.", "You breathe.",
+        "You shout.", "Later.", "Still angry.", "Calm remembered.",
+        "The end."]
+    now, feel, chain = manifest["branches"]
+    assert (now["prompt"], feel["prompt"]) == ("And now?",
+                                               "How do you feel?")
+    assert decision_shape(manifest) == {
+        "prompt": PROMPT, "follows": 1,
+        "routes": [
+            ("If you chose: Shout", "Still angry.", "Still angry.",
+             "continue", [("Wait", "Shout")]),
+            ("If you chose: Rest or Breathe", "Calm remembered.",
+             "Calm remembered.", "continue", ["Rest", ("Wait", "Breathe")])],
+        "continueAt": "The end."}
+    assert chain["routes"][0]["when"] == [
+        [feel["routes"][1]["id"], now["id"], now["routes"][1]["id"]]]
+    assert chain["routes"][1]["when"] == [
+        feel["routes"][0]["id"],
+        [feel["routes"][1]["id"], now["id"], now["routes"][0]["id"]]]
+    assert condition_reports(ledger) == []
+    (record,) = ledger["conditions"]
+    assert (record["kind"], record["follows"], record["followsThrough"],
+            record["startingValue"]) == (
+        "follows", feel["id"], [now["id"]], None)
+    note = next(n for n in detection(ledger) if n["source"]
+                == f"game/script.rpy:{line_of(script, 'if mood')}")
+    assert f"it follows {feel['id']}" in note["note"]
+    assert f"through the choices of {now['id']}" in note["note"]
+    proc = run_kinetic("report", str(out))
+    assert proc.returncode == 0, proc.stderr
+    assert (f"  {chain['id']} (follows {feel['id']} through {now['id']})"
+            in proc.stdout)
+    proc = run_kinetic("routes", str(out))
+    assert proc.returncode == 0, proc.stderr
+    assert f"follows {feel['id']}" in proc.stdout
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_way_through_a_jumped_menu_setting_nothing_passes_the_decision(
+        tmp_path: Path) -> None:
+    """"Breathe" sets nothing: `mood` keeps the reset's "", which no arm
+    tests, so a reader who breathed passes the decision at its join, as
+    for a menu written in the choice (Phase 61 item 11)."""
+    out, manifest, ledger, _err = extract(tmp_path, jumped(breathe=""))
+    assert decision_shape(manifest)["routes"] == [
+        ("If you chose: Shout", "Still angry.", "Still angry.", "continue",
+         [("Wait", "Shout")]),
+        ("If you chose: Rest", "Calm remembered.", "Calm remembered.",
+         "continue", ["Rest"])]
+    assert "(Otherwise)" not in texts(manifest)
+    (record,) = ledger["conditions"]
+    assert record["startingValue"]["value"] == ""
+    assert "the choices there no arm takes pass it" in \
+        detection(ledger)[-1]["note"]
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_menu_two_choices_jump_to_is_not_nested(tmp_path: Path) -> None:
+    """Both choices of the first menu reach "And now?" by `jump`: it lies
+    past that menu, in neither route, so the chain stays a words decision
+    with its "Otherwise" route, as before Phase 63 item 7."""
+    script = jumped().replace(
+        '            $ mood = "calm"\n            "You rest."\n'
+        '            jump rest\n',
+        '            $ mood = "calm"\n            "You rest."\n'
+        '            jump wait\n')
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    shape = decision_shape(manifest)
+    assert shape["follows"] is None
+    assert shape["routes"][-1][0] == "Otherwise"
+    assert "(Otherwise)" in texts(manifest)
+    assert ledger["conditions"][0]["followsThrough"] == []
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_menu_jumped_to_from_a_jumped_menu_is_followed_through(
+        tmp_path: Path) -> None:
+    """Two levels: "Pace" jumps on to a third menu, laid inside its
+    route; each `when` path goes through both inner decisions."""
+    script = jumped().replace(
+        '        "Shout":\n'
+        '            $ mood = "angry"\n'
+        '            "You shout."\n'
+        '    jump rest\n',
+        '        "Pace":\n'
+        '            "You pace."\n'
+        '            jump pace\n'
+        '    jump rest\n'
+        '\nlabel pace:\n'
+        '    "Round and round."\n'
+        '    menu "Then?":\n'
+        '        "Sit":\n'
+        '            $ mood = "calm"\n'
+        '            "You sit."\n'
+        '        "Shout":\n'
+        '            $ mood = "angry"\n'
+        '            "You shout."\n'
+        '    jump rest\n')
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    then, now, feel, _chain = manifest["branches"]
+    assert decision_shape(manifest)["routes"] == [
+        ("If you chose: Shout", "Still angry.", "Still angry.", "continue",
+         [("Wait", "Pace", "Shout")]),
+        ("If you chose: Rest or Breathe or Sit", "Calm remembered.",
+         "Calm remembered.", "continue",
+         ["Rest", ("Wait", "Breathe"), ("Wait", "Pace", "Sit")])]
+    assert "(Otherwise)" not in texts(manifest)
+    (record,) = ledger["conditions"]
+    assert (record["follows"], record["followsThrough"]) == (
+        feel["id"], [now["id"], then["id"]])
+    check_folder(tmp_path, out, manifest)
+
+
 # --- counters: ranges in words -----------------------------------------------
 
 COUNTER = ('default love = 0\n' + LEAD +

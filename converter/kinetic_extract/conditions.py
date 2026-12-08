@@ -20,8 +20,9 @@ kind of decision each chain becomes and words its routes:
   `follows` that menu's (kinetic_extract.timeline checks it became one;
   else the decision is ordinary with the same labels). The choice blocks
   may be those of one menu and of menus written in them (docs/plan.md
-  Phase 61 item 11; ChoiceTree): each way through the menus gives a
-  value, and a route's `when` names a way through a nested menu as a
+  Phase 61 item 11; ChoiceTree), or reached from one of them by `jump`
+  (Phase 63 item 7; flow.Resets.jump_parent): each way through the
+  menus gives a value, and a route's `when` names a way through a nested menu as a
   path (the CLI writes it once timeline checks each nested menu became a
   decision inside its route). An absent `else`
   that some choice takes is laid out as a line, its label in
@@ -1364,9 +1365,11 @@ Before = Callable[[Any, dict[str, Any], Any],
 class ChoiceTree:
     """What each choice of a menu leaves a variable as when a chain after
     it reads it (_followed): per choice, its value (``values[k]``, with
-    ``nested[k]`` None), or the tree of the one menu written in its block
-    whose choices set it (docs/plan.md Phase 61 item 11: a variable set at
-    nested menus), the value then that menu's choices leave."""
+    ``nested[k]`` None), or the tree of the one menu nested in that
+    choice whose choices set it (docs/plan.md Phase 61 item 11: a variable
+    set at nested menus; written in its block, or since Phase 63 item 7
+    reached from it by `jump`), the value then that menu's choices
+    leave."""
 
     record: Any
     values: list[Any]
@@ -1415,24 +1418,38 @@ class ChoiceTree:
         return out
 
 
-def _ancestors(record: Any) -> list[Any]:
-    """The record, then each menu whose choice block holds the one
-    before (the parser's ``parent_menu``), outwards."""
+# The menu and choice a menu is nested in (None: none).
+Parent = Callable[[Any], tuple[Any, int] | None]
+
+
+def _written(record: Any) -> tuple[Any, int] | None:
+    """The menu whose choice block the record is written in, and that
+    choice's index (the parser's ``parent_menu``, ``parent_choice``)."""
+    menu = getattr(record, "parent_menu", None)
+    return None if menu is None else (menu, record.parent_choice)
+
+
+def _ancestors(record: Any, parent: Parent = _written) -> list[Any]:
+    """The record, then each menu ``parent`` nests the one before in,
+    outwards."""
     chain = [record]
-    while getattr(chain[-1], "parent_menu", None) is not None \
-            and len(chain) < 1000:
-        chain.append(chain[-1].parent_menu)
+    while len(chain) < 1000:
+        up = parent(chain[-1])
+        if up is None or any(up[0] is menu for menu in chain):
+            break
+        chain.append(up[0])
     return chain
 
 
 def _choice_tree(record: Any, chosen: list[Assignment],
                  choice_of: dict[str, tuple[Any, int]],
-                 holding: list[Any], initial: Any) -> ChoiceTree | None:
+                 holding: list[Any], initial: Any,
+                 parent: Parent = _written) -> ChoiceTree | None:
     """``record``'s ChoiceTree: a choice's value is its last assignment in
     its block, else the tree of the one menu of ``holding`` (the menus
-    that set the variable and those holding them) written in that block,
-    else ``initial``. None when a choice both sets it and holds such a
-    menu, or holds two, or a menu on the way is a chain."""
+    that set the variable and those holding them) ``parent`` nests in
+    that choice, else ``initial``. None when a choice both sets it and
+    holds such a menu, or holds two, or a menu on the way is a chain."""
     if getattr(record, "condition", None) is not None:
         return None
     count = len(record.choices)
@@ -1445,12 +1462,14 @@ def _choice_tree(record: Any, chosen: list[Assignment],
             values[k], direct[k] = a.literal(), True
     for k in range(count):
         inside = [menu for menu in holding
-                  if menu.parent_menu is record and menu.parent_choice == k]
+                  if (up := parent(menu)) is not None
+                  and up[0] is record and up[1] == k]
         if not inside:
             continue
         if direct[k] or len(inside) > 1:
             return None
-        inner = _choice_tree(inside[0], chosen, choice_of, holding, initial)
+        inner = _choice_tree(inside[0], chosen, choice_of, holding, initial,
+                             parent)
         if inner is None:
             return None
         nested[k] = inner
@@ -1460,6 +1479,7 @@ def _choice_tree(record: Any, chosen: list[Assignment],
 def _followed(var: str, sets: list[Assignment],
               choice_of: dict[str, tuple[Any, int]],
               before: Before | None = None,
+              jumped: Parent | None = None,
               ) -> tuple[ChoiceTree, dict[str, Any] | None] | None:
     """(the followed menu's ChoiceTree, where the value of the choices
     that set nothing came from when label flow reset it, as
@@ -1472,7 +1492,11 @@ def _followed(var: str, sets: list[Assignment],
     nothing keep); else None. The menu followed is the innermost one
     whose blocks hold every choice that sets it, so a variable one menu's
     choices set follows that menu, as before; two menus not nested in one
-    another's choices (siblings) follow none."""
+    another's choices (siblings) follow none. When no menu holds every
+    setting one as written, a menu ``jumped`` (the walk's program,
+    flow.Resets.jump_parent) says a choice reaches by `jump` counts as
+    nested in that choice too (docs/plan.md Phase 63 item 7; the walk's
+    layout confirms it, timeline.nested_for)."""
     defaults = [a for a in sets if a.op in ("default", "define")]
     others = [a for a in sets if a.op not in ("default", "define")]
     if len(defaults) > 1 or not others:
@@ -1488,9 +1512,18 @@ def _followed(var: str, sets: list[Assignment],
         return None
     setters = list({id(choice_of[a.source][0]): choice_of[a.source][0]
                     for a in chosen}.values())
-    chains = [_ancestors(menu) for menu in setters]
-    common = [menu for menu in chains[0]
-              if all(any(menu is m for m in chain) for chain in chains[1:])]
+
+    def nesting(parent: Parent) -> tuple[list[list[Any]], list[Any]]:
+        chains = [_ancestors(menu, parent) for menu in setters]
+        return chains, [menu for menu in chains[0] if all(
+            any(menu is m for m in chain) for chain in chains[1:])]
+
+    parent: Parent = _written
+    chains, common = nesting(parent)
+    if not common and jumped is not None:
+        def parent(record: Any) -> tuple[Any, int] | None:
+            return _written(record) or jumped(record)
+        chains, common = nesting(parent)
     if not common:
         return None
     record = common[0]
@@ -1518,7 +1551,7 @@ def _followed(var: str, sets: list[Assignment],
                  "resets": [s for _v, s in got if s is not None],
                  "default": defaults[0].source
                  if defaults and any(s is None for _v, s in got) else None}
-    tree = _choice_tree(record, chosen, choice_of, holding, initial)
+    tree = _choice_tree(record, chosen, choice_of, holding, initial, parent)
     if tree is None:
         return None
     if _every_way_sets(tree, chosen, choice_of):
@@ -1554,15 +1587,16 @@ def start_sources(start: dict[str, Any]) -> str:
 
 def classify(cond: ChainCondition, sets: list[Assignment],
              choice_of: dict[str, tuple[Any, int]],
-             before: Before | None = None) -> list[int]:
+             before: Before | None = None,
+             jumped: Parent | None = None) -> list[int]:
     """Set ``cond``'s kind and phrases (and for `follows` its record and
     `when`); the arms no value takes, which the caller drops. ``before``
-    as for _followed."""
+    and ``jumped`` as for _followed."""
     var = cond.variable
     count = len(cond.tests)
     cond.drop_when_following = [False] * count
     cond.phrases = [("otherwise",)] * count
-    followed = _followed(var, sets, choice_of, before)
+    followed = _followed(var, sets, choice_of, before, jumped)
     if followed is not None:
         tree, cond.start = followed
         taken: list[list[tuple[int, ...]]] = [[] for _ in range(count)]
@@ -1778,6 +1812,11 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
             resets.append(Resets(parses, start_label))
         return resets[0].values_before(record, sets, initial)
 
+    def jumped(record: Any) -> tuple[Any, int] | None:
+        if not resets:
+            resets.append(Resets(parses, start_label))
+        return resets[0].jump_parent(record)
+
     def process(events: list[Any], parsed: Any) -> list[Any]:
         out: list[Any] = []
         for event in events:
@@ -1805,7 +1844,7 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                         # arm is one some value takes.
                         sets = sets + [Assignment(cond.variable, "python",
                                                   "", "")]
-                    dead = classify(cond, sets, choice_of, before)
+                    dead = classify(cond, sets, choice_of, before, jumped)
                 for k in reversed(dead):
                     if cond.heads[k]:
                         parsed.reports.append(Report(
