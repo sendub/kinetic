@@ -5905,7 +5905,7 @@ The orchestrator's choices, within those decisions:
     v1.16.0, `main` fast-forwarded, the wheel attached to the GitHub
     release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 8b -> 9 -> 10 -> 11
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10 -> 11
 -> 12 -> 13 -> 13b -> 13c -> 13d -> 14 -> 15 -> 15b -> 16 -> 16b -> 17, serial. Item 8 needs item 7; item 9 needs
 item 8; item 13 needs item 12; item 15 comes after the converter items
 so it matches their output.
@@ -6445,5 +6445,5 @@ The orchestrator's choices, within those decisions:
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10
--> 11 -> 12 -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
+Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 8b -> 9
+-> 10 -> 11 -> 12 -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
