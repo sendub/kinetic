@@ -10,11 +10,15 @@
 // each a pill followed by the route's own line (nested decisions included,
 // recursively), so a route that holds a nested decision is as tall as that
 // decision's routes. Routes that continue (the continuing route, and every
-// `continue` route) or return meet at a join on the decision's row, and the
-// line carries on from there: at `continueAt` for a decision with a
-// continuing route, past the whole menu region for a pure choice (the
-// machine's own flow, docs/content-format.md "Branches"). An ending route
-// stops in an end mark.
+// `continue` route) meet at a join on the decision's row, and the line
+// carries on from there: at `continueAt` for a decision with a continuing
+// route, past the whole menu region for a pure choice (the machine's own
+// flow, docs/content-format.md "Branches"). An ending route stops in an end
+// mark. Every way back to a choice (a `return` route, one whose `returnTo`
+// names an enclosing choice, a `return` span, a between-only span) is a
+// line of its own over the top (docs/plan.md Phase 63 item 12e): up from
+// where it ends, left along a lane above the choice's routes, down onto the
+// top of its node with an arrowhead (`waysBack` in `layOutStrip`).
 //
 // A decision's shared spans (docs/content-format.md, "Branches", `shared`
 // and `then`) are drawn once each, after its routes: a box like a pill, on
@@ -23,9 +27,11 @@
 // `then` feeds it: the route's line runs on along its row, then turns down
 // to the box (a `feed` line), a route nested in another decision as well
 // (its line feeds out past its own decision to the span's). A span's
-// result is drawn as a route's is: it joins or returns at its decision's
-// join, or stops in an end mark; a between-only span (`between`) returns,
-// its end offering the choice again whenever reading enters it. A decision a span holds is drawn on the
+// result is drawn as a route's is: it joins at its decision's join, goes
+// back over the top, or stops in an end mark; a between-only span
+// (`between`) goes back, its end offering the choice again whenever reading
+// enters it, drawn on its choice's lane, each route going on to it forking
+// there. A decision a span holds is drawn on the
 // span's line as one inside a route, and the span takes as many rows as
 // that needs; a span whose own `then` names another feeds that one's box
 // as a route does. A span fed by another, or by a route inside one, is
@@ -283,11 +289,23 @@ export interface MapDecision {
 
 /**
  * A connector's kind: a decision's curve out to a route pill (`branch`),
- * a route's (or a shared span's) line into its decision's join (`join`)
- * or back towards it (`return`), and a route's line on into the shared
- * span its `then` names (`feed`).
+ * a route's (or a shared span's) line into its decision's join (`join`),
+ * a route's line on into the shared span its `then` names (`feed`), and a
+ * way back to a choice (`return`, Phase 63 item 12e: over the top, in a
+ * lane above the routes) with the arrowhead it lands with (`head`).
  */
-export type LinkKind = "branch" | "join" | "return" | "feed";
+export type LinkKind = "branch" | "join" | "return" | "feed" | "head";
+
+/**
+ * What a connector belongs to, for the hover's path (`litPath`): the route
+ * whose pill a branch curve leads to, or whose end a join or feed line
+ * leaves; the shared span whose end one leaves; or a way back, by position
+ * in `MapModel.returns`.
+ */
+export type LinkOwner =
+  | { readonly kind: "route"; readonly key: number }
+  | { readonly kind: "span"; readonly key: number }
+  | { readonly kind: "return"; readonly key: number };
 
 /** One connector's SVG path data, its kind and its bounding box. */
 export interface MapLink {
@@ -297,14 +315,33 @@ export interface MapLink {
   readonly y0: number;
   readonly x1: number;
   readonly y1: number;
+  /** What it belongs to; absent for none (a test's hand-made link). */
+  readonly of?: LinkOwner;
+}
+
+/**
+ * A way back to a choice (Phase 63 item 12e): from where a route or shared
+ * span ends (`of`), up, left along a lane above the routes, and down onto
+ * the top of its choice's node with an arrowhead (`head`). A route that
+ * goes on into a between-only span (`fork`) leaves its forward line for
+ * the lane and runs into that span's line on it (no head); the span's
+ * own way back (`box`) starts at its box, on the lane.
+ */
+export interface MapReturn {
+  /** The choice it goes back to (machine index). */
+  readonly target: number;
+  readonly of: { readonly kind: "route" | "span"; readonly key: number };
+  readonly fork: boolean;
+  readonly box: boolean;
+  readonly head: boolean;
 }
 
 /**
  * How a route's span ends (docs/content-format.md, "Branches"):
  * `continues` for the continuing route and a `continue` route (both join
  * at `continueAt`), `returns` for a `return` route (one going back to an
- * enclosing decision, `returnTo`, draws its line into that decision's join
- * instead of its own), `shared` for a route
+ * enclosing decision, `returnTo`, draws its way back to that decision's
+ * node instead of its own: `MapReturn`), `shared` for a route
  * going on into a shared span (`then`), `ends` otherwise. A shared span's
  * is one of the first three, by its `result`.
  */
@@ -392,6 +429,8 @@ export interface MapTick {
   readonly run: number;
   /** The band it is drawn in, by position in `MapModel.bands`. */
   readonly band: number;
+  /** A connector's owner (`MapLink.of`). */
+  readonly of?: LinkOwner;
 }
 
 /**
@@ -427,16 +466,23 @@ export interface MapModel {
   /**
    * The connectors, each with its bounding box (for culling): decision ->
    * route pill curves (`branch`), continuing and `continue` routes (and
-   * shared spans) into their join (`join`), returning ones back towards it
-   * (`return`), routes with `then` on to their span's box (`feed`). A
+   * shared spans) into their join (`join`), routes with `then` on to their
+   * span's box (`feed`), and the ways back (`return`, a link per piece:
+   * its climb, its lane per band, its drop; `head`, its arrowhead). A
    * join, return or feed line a band cut crosses is one link per band.
    */
   readonly links: readonly MapLink[];
+  /** The ways back to a choice (`MapLink.of` names them by position). */
+  readonly returns: readonly MapReturn[];
   /** The "continues" ticks, an out and an in for every line a cut crosses. */
   readonly ticks: readonly MapTick[];
   /** Join dots and end marks, world points. */
   readonly joins: readonly { x: number; y: number }[];
   readonly ends: readonly { x: number; y: number }[];
+  /** Per join dot: its decision (machine index). */
+  readonly joinOwners: readonly number[];
+  /** Per end mark: the route or span it ends; null for the story's. */
+  readonly endOwners: readonly (LinkOwner | null)[];
   /** Where the story starts (a dot). */
   readonly start: { x: number; y: number };
   /** The main line's end mark, when the main line ends in a run (else null). */
@@ -509,9 +555,56 @@ interface RawLink {
   by: number;
   /** A feed line's column down (`FEED_R` left of its box); else bx. */
   mx: number;
+  /** What it belongs to (`MapLink.of`). */
+  of?: LinkOwner;
 }
 
-/** The radius of a join or return line's turn up to its decision's row. */
+/** A route or shared span, by its key in the layout's list. */
+interface Owned {
+  readonly kind: "route" | "span";
+  readonly key: number;
+}
+
+/**
+ * A way back as laid out (`StripReturn`): at row heights (its source's
+ * line `lineS`, its choice's line `laneLine` laid out at `ty`, the lane `h`
+ * above that line) until the lines have theirs, moved with its block. Its
+ * climb's `hops` are the lines crossing it.
+ */
+interface RawReturn {
+  target: number;
+  of: Owned;
+  fork: boolean;
+  box: boolean;
+  head: boolean;
+  sx: number;
+  sy: number;
+  lineS: number;
+  cx: number;
+  laneLine: number;
+  ty: number;
+  h: number;
+  lx: number;
+  hops: number[];
+}
+
+/**
+ * One lane of a choice's ways back, as laid out: from x0 (its drop) to x1
+ * (its last climb), `h` above the choice's line (laid out at `ty`), what
+ * it carries reaching `up` above and `down` below it.
+ */
+interface RawLane {
+  target: number;
+  line: number;
+  ty: number;
+  x0: number;
+  x1: number;
+  h: number;
+  up: number;
+  down: number;
+}
+
+/** The radius of a join line's turn up to its decision's row. */
 const TURN_R = 24;
 /**
  * A feed line's turns' radius: its column down lies this far left of its
@@ -520,6 +613,135 @@ const TURN_R = 24;
 const FEED_R = MAP_GEOMETRY.gap / 2;
 /** How far apart the columns down of one decision's spans' feed lines are. */
 const FEED_STEP = 12;
+
+/**
+ * The ways back to a choice (Phase 63 item 12e), world units. A way back
+ * turns with radius `r` where it leaves its line, at the top of its climb
+ * and where it drops onto the node. Its lane runs `gap` clear above the
+ * tallest thing under it on the choice's line (`stroke` is half its
+ * stroke's width), and its line gets `pad` more room above the lane. A
+ * climb keeps `clear` from what it must not cross (a node, a pill, a
+ * card, a count, a curve); a forward line crossing it leaves a gap `hop`
+ * either side of the crossing. A choice with several lanes lands them
+ * `landing` apart on its node's top, at most `lanes` of them.
+ */
+export const RETURN = {
+  r: 8,
+  gap: 10,
+  stroke: 2,
+  pad: 4,
+  clear: 6,
+  hop: 5.5,
+  landing: 12,
+  lanes: 3,
+} as const;
+/** A way back's arrowhead: `len` long, `half` wide either side. */
+export const RETURN_HEAD = { len: 7, half: 4.5 } as const;
+
+/** A way back being laid out (`waysBack`). */
+interface Way {
+  of: Owned;
+  fork: boolean;
+  box: boolean;
+  sx: number;
+  sy: number;
+  lineS: number;
+  row: number;
+  cx: number;
+  /** The decision's route (or, past them, span) it leaves from. */
+  key: number;
+}
+
+/** What lies on each row of a block (`rowsSince` in `layOutStrip`). */
+interface BlockRows {
+  readonly block: Map<number, number[]>;
+  readonly across: Map<number, number[]>;
+  /**
+   * The lanes of the decisions inside, on their decisions' rows: above
+   * those rows, so in a climb's way even on the row it leaves from.
+   */
+  readonly over: Map<number, number[]>;
+  /** `block`'s ranges per row, sorted and merged, made on first use. */
+  readonly merged: Map<number, Float64Array>;
+}
+
+/** A row's blocked ranges, sorted and merged (`BlockRows.merged`). */
+function mergedRow(rows: BlockRows, row: number): Float64Array | undefined {
+  const made = rows.merged.get(row);
+  if (made !== undefined) return made;
+  const list = rows.block.get(row);
+  if (list === undefined) return undefined;
+  const order = Array.from({ length: list.length / 2 }, (_, i) => i).sort(
+    (a, b) => list[2 * a] - list[2 * b],
+  );
+  const out: number[] = [];
+  for (const i of order) {
+    const x0 = list[2 * i];
+    const x1 = list[2 * i + 1];
+    if (out.length > 0 && x0 <= out[out.length - 1])
+      out[out.length - 1] = Math.max(out[out.length - 1], x1);
+    else out.push(x0, x1);
+  }
+  const merged = Float64Array.from(out);
+  rows.merged.set(row, merged);
+  return merged;
+}
+
+/**
+ * The climb column of a way back leaving its line at `from`, wanted at
+ * `cx`, from row `bottom` up to its lane above row `top`: the first at or
+ * right of `cx` whose climb, its turns included, keeps `RETURN.clear` from
+ * everything blocked on those rows (on its own row, only from what starts
+ * past `from`: its line's own end is behind it).
+ */
+function climbAt(
+  rows: BlockRows,
+  from: number,
+  cx: number,
+  top: number,
+  bottom: number,
+): number {
+  let x = cx;
+  for (let moved = true; moved; ) {
+    moved = false;
+    for (let r = top; r <= bottom; r += 1) {
+      const m = mergedRow(rows, r);
+      if (m === undefined) continue;
+      const a = x - RETURN.r - RETURN.clear;
+      const b = x + RETURN.clear;
+      const n = m.length / 2;
+      let lo = 0;
+      let hi = n;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (m[2 * mid + 1] <= a) lo = mid + 1;
+        else hi = mid;
+      }
+      if (r === bottom) while (lo < n && m[2 * lo] < from) lo += 1;
+      if (lo < n && m[2 * lo] < b) {
+        x = m[2 * lo + 1] + RETURN.r + RETURN.clear;
+        moved = true;
+      }
+      const over = rows.over.get(r);
+      if (over !== undefined)
+        for (let i = 0; i < over.length; i += 2)
+          if (over[i] < b && over[i + 1] > a) {
+            x = over[i + 1] + RETURN.r + RETURN.clear;
+            moved = true;
+          }
+    }
+  }
+  return x;
+}
+
+/** The line of the forward line on `row` crossing x, or -1 (`BlockRows`). */
+function acrossAt(rows: BlockRows, row: number, x: number): number {
+  const list = rows.across.get(row);
+  if (list === undefined) return -1;
+  for (let i = 0; i < list.length; i += 3)
+    if (list[i] < x && x < list[i + 1]) return list[i + 2];
+  return -1;
+}
 
 function linkOf(raw: RawLink): MapLink {
   const { kind, ax, ay, bx, by, mx } = raw;
@@ -552,9 +774,9 @@ function linkOf(raw: RawLink): MapLink {
   return { kind, d, x0: ax, y0: by, x1: bx, y1: ay };
 }
 
-/** A join, return or feed line's straight piece in a band it only crosses. */
+/** A join or feed line's straight piece in a band it only crosses. */
 function straightLink(
-  kind: "join" | "return" | "feed",
+  kind: "join" | "feed",
   x0: number,
   x1: number,
   y: number,
@@ -651,11 +873,35 @@ export interface StripLink {
   readonly bx: number;
   readonly by: number;
   readonly mx: number;
+  readonly of?: LinkOwner;
 }
 
-/** A join dot or end mark on the strip. */
+/**
+ * A join dot (`of`: its decision, as a number) or end mark (`of`: what it
+ * ends; absent for the story's own) on the strip.
+ */
 export interface StripPoint extends OnLine {
   readonly x: number;
+  readonly of?: LinkOwner | number;
+}
+
+/**
+ * A way back on the strip (`MapReturn`), at its strip heights: its line
+ * starts at (sx, sy) (a route's or span's end; a fork's turn up off its
+ * forward line; a box's left edge, on the lane), runs along that row to
+ * its climb column cx, up it to the lane at ly with a turn either end,
+ * left along the lane to lx, and, with a head, turns down at lx onto the
+ * node's top (`top`). Its climb leaves a gap at each height in `hops`,
+ * where a forward line, or another way's run along its row, crosses it.
+ */
+export interface StripReturn extends MapReturn {
+  readonly sx: number;
+  readonly sy: number;
+  readonly cx: number;
+  readonly ly: number;
+  readonly lx: number;
+  readonly top: number;
+  readonly hops: readonly number[];
 }
 
 /** A chapter's heading on the strip, on the line its start is on. */
@@ -709,6 +955,8 @@ export interface MapStrip {
   /** Its chapters' headings, in the order they are laid out. */
   readonly chapters: readonly StripChapter[];
   readonly links: readonly StripLink[];
+  /** The ways back to a choice. */
+  readonly returns: readonly StripReturn[];
   readonly joins: readonly StripPoint[];
   readonly ends: readonly StripPoint[];
   /** The main line's end mark, by position in `ends`; -1 when none. */
@@ -733,6 +981,8 @@ export interface MapStrip {
     /** How far it is drawn above and below its line (`DRAWN_REACH`). */
     readonly up: Float64Array;
     readonly down: Float64Array;
+    /** How far it is drawn either side where a cut crosses it (ticks). */
+    readonly cut: Float64Array;
   };
   /**
    * Every card: how many windows lie before it, its line's height, and how
@@ -889,10 +1139,19 @@ function stripOf(
   // "decision:span", the routes' keys (a nested route's span is its
   // enclosing decision's, laid out after it).
   const feeds = new Map<string, { route: boolean; key: number }[]>();
-  // The routes going back (`returnTo`) laid out so far whose named
-  // decision's join is not yet: by that decision's index, the routes'
-  // keys (the named decision encloses theirs, so it is laid out after).
-  const goingBack = new Map<number, number[]>();
+  // The ways back laid out so far whose choice is not yet (Phase 63 item
+  // 12e): by that choice's index, the routes and spans going back to it
+  // (its own `return` routes and spans, and a route nested in it at any
+  // depth whose `returnTo` names it, laid out before it ends).
+  const backTo = new Map<number, Owned[]>();
+  // The ways back (`StripReturn`, at row heights until the lines have
+  // theirs) and the lanes they run along, one per lane of a choice: what
+  // a lane of an enclosing choice must clear and a climb must not cross.
+  const returns: RawReturn[] = [];
+  const lanes: RawLane[] = [];
+  // A line drawn on a lane (a between-only span's): its choice's line and
+  // how far above it the lane runs. It takes no row of its own.
+  const pinned = new Map<number, { base: number; h: number }>();
 
   // Everything is laid out where its block starts and then moved as a
   // block: `mark` notes how much of each list exists, `shift` moves what
@@ -907,6 +1166,8 @@ function stripOf(
     ends.length,
     spans.length,
     chapters.length,
+    returns.length,
+    lanes.length,
   ];
   function shift(from: Mark, to: Mark, dx: number, dy: number): void {
     for (let i = from[0]; i < to[0]; i += 1) {
@@ -946,6 +1207,18 @@ function stripOf(
     for (let i = from[7]; i < to[7]; i += 1) {
       chapters[i].x += dx;
       chapters[i].y += dy;
+    }
+    for (let i = from[8]; i < to[8]; i += 1) {
+      returns[i].sx += dx;
+      returns[i].cx += dx;
+      returns[i].lx += dx;
+      returns[i].sy += dy;
+      returns[i].ty += dy;
+    }
+    for (let i = from[9]; i < to[9]; i += 1) {
+      lanes[i].x0 += dx;
+      lanes[i].x1 += dx;
+      lanes[i].ty += dy;
     }
   }
 
@@ -1056,6 +1329,7 @@ function stripOf(
     ln: number,
   ): Block {
     placed.add(decision.index);
+    const start = mark();
     const routeKeys: number[] = [];
     const bx = x + g.decW + g.gap;
     // Per row under the decision (0: its own), the leftmost x anything
@@ -1107,6 +1381,7 @@ function stripOf(
       for (let j = 1; j < inner.rows; j += 1) occupy(row + j, inner.belowLeft);
       bottom = Math.max(bottom, row + inner.rows);
       const ry = y + row * g.rowH;
+      const key = routes.length;
       raw.push({
         kind: "branch",
         ax: x + g.decW,
@@ -1116,8 +1391,8 @@ function stripOf(
         mx: bx,
         lineA: ln,
         lineB: own,
+        of: { kind: "route", key },
       });
-      const key = routes.length;
       routes.push({
         decision: decision.index,
         route: routeIdx,
@@ -1137,11 +1412,11 @@ function stripOf(
         const list = feeds.get(at) ?? [];
         list.push({ route: true, key });
         feeds.set(at, list);
-      } else if (route.returnTo !== undefined) {
-        const list = goingBack.get(route.returnTo) ?? [];
-        list.push(key);
-        goingBack.set(route.returnTo, list);
-      } else pending.push({ key, endX: inner.x, y: ry });
+      } else if (route.returnTo !== undefined)
+        goBack(route.returnTo, { kind: "route", key });
+      else if (outcome === "returns")
+        goBack(decision.index, { kind: "route", key });
+      else pending.push({ key, endX: inner.x, y: ry });
       if (inner.x > furthest) furthest = inner.x;
     });
     // The shared spans: each on rows of its own under every route (as
@@ -1155,14 +1430,21 @@ function stripOf(
     // along the span's row, which nothing else is on. Spans go down in the
     // order their feeds run (`spanOrder`), so a span fed by another span,
     // or by a route inside one, is laid out on a row below it, its box
-    // right of that feeder's end.
-    const n = decision.shared.length;
+    // right of that feeder's end. A between-only span is not among them:
+    // it is drawn on its choice's lane (`waysBack`).
+    const n = decision.shared.filter((span) => !span.between).length;
     const spanX = furthest + g.gap + Math.max(0, n - 1) * FEED_STEP;
     let reach = furthest;
     const firstLate = { route: routes.length, span: spans.length };
-    const spanKeys: number[] = new Array(n);
-    spanOrder(decision).forEach((at, pos) => {
+    const spanKeys: number[] = new Array(decision.shared.length).fill(-1);
+    const betweens: number[] = [];
+    let pos = 0;
+    for (const at of spanOrder(decision)) {
       const span = decision.shared[at];
+      if (span.between) {
+        betweens.push(at);
+        continue;
+      }
       const sy = y + bottom * g.rowH;
       const own = lineCount++;
       const feeders = feeds.get(`${decision.index}:${at}`) ?? [];
@@ -1187,8 +1469,12 @@ function stripOf(
       const key = spans.length;
       const leads: number[] = [];
       const column = boxX - FEED_R - (n - 1 - pos) * FEED_STEP;
+      pos += 1;
       feeders.forEach((f, i) => {
         const from = fed[i];
+        const of: LinkOwner = f.route
+          ? { kind: "route", key: f.key }
+          : { kind: "span", key: f.key };
         if (f.route) {
           routes[f.key].span = key;
           leads.push(f.key);
@@ -1206,6 +1492,7 @@ function stripOf(
             mx: column,
             lineA: from.line,
             lineB: own,
+            of,
           });
           return;
         }
@@ -1219,6 +1506,7 @@ function stripOf(
           mx: from.endX + FEED_R,
           lineA: from.line,
           lineB: own,
+          of,
         });
         raw.push({
           kind: "feed",
@@ -1229,23 +1517,18 @@ function stripOf(
           mx: boxX,
           lineA: own,
           lineB: own,
+          of,
         });
       });
+      const outcome: RouteOutcome =
+        span.then !== undefined ? "shared" : spanOutcome(span.result);
       spans.push({
         decision: decision.index,
         span: at,
         id: span.id,
         startIndex: span.startIndex,
         endIndex: span.endIndex,
-        // A between-only span's end offers its choice again whenever
-        // reading enters it (after the last route it is skipped): drawn
-        // returning, as a `return` route is, never an end mark.
-        outcome:
-          span.then !== undefined
-            ? "shared"
-            : span.between
-              ? "returns"
-              : spanOutcome(span.result),
+        outcome,
         x: boxX,
         endX: block.x,
         y: sy,
@@ -1259,32 +1542,70 @@ function stripOf(
         const list = feeds.get(to) ?? [];
         list.push({ route: false, key });
         feeds.set(to, list);
-      }
+      } else if (outcome === "returns")
+        goBack(decision.index, { kind: "span", key });
       if (block.x > reach) reach = block.x;
-    });
-    const joinX = reach + g.gap;
+    }
+    // The ways back to this choice (over the top, in lanes above its
+    // routes), a between-only span on its lane, and where its join goes.
+    const { joinX, forks } = waysBack(
+      decision,
+      x,
+      y,
+      ln,
+      start,
+      reach,
+      betweens,
+      pending,
+      spanKeys,
+    );
     let joined = false;
     // Where each route's and span's line ends: an end mark, or a line on
-    // into the join (or back towards it).
-    const ending = [
+    // into the join (a route going on into a between-only span also goes
+    // on to what follows the choice, its way back forking off that line).
+    const ending: {
+      outcome: RouteOutcome;
+      endX: number;
+      y: number;
+      line: number;
+      of: LinkOwner;
+    }[] = [
       ...pending.map(({ key, endX, y: at }) => ({
         outcome: routes[key].outcome,
         endX,
         y: at,
         line: routes[key].line,
+        of: { kind: "route", key } as const,
       })),
       ...spanKeys
-        .map((key) => spans[key])
-        .filter((span) => span.outcome !== "shared"),
+        .filter((key) => key >= 0)
+        .map((key) => ({ span: spans[key], key }))
+        .filter(
+          ({ span }) => span.outcome === "continues" || span.outcome === "ends",
+        )
+        .map(({ span, key }) => ({
+          outcome: span.outcome,
+          endX: span.endX,
+          y: span.y,
+          line: span.line,
+          of: { kind: "span", key } as const,
+        })),
+      ...forks.map((key) => ({
+        outcome: "continues" as const,
+        endX: routes[key].endX,
+        y: routes[key].y,
+        line: routes[key].line,
+        of: { kind: "route", key } as const,
+      })),
     ];
-    for (const { outcome, endX, y: lineY, line: lineOf } of ending) {
+    for (const { outcome, endX, y: lineY, line: lineOf, of } of ending) {
       if (outcome === "ends") {
-        ends.push({ x: endX + END_MARK_DX, y: lineY, line: lineOf });
+        ends.push({ x: endX + END_MARK_DX, y: lineY, line: lineOf, of });
         continue;
       }
       joined = true;
       raw.push({
-        kind: outcome === "continues" ? "join" : "return",
+        kind: "join",
         ax: endX,
         ay: lineY,
         bx: joinX,
@@ -1292,29 +1613,12 @@ function stripOf(
         mx: joinX,
         lineA: lineOf,
         lineB: ln,
+        of,
       });
     }
-    // A route going back to this decision (`returnTo`, nested at any
-    // depth) draws its line back into this decision's join, as one of its
-    // own `return` routes does, its pill and line where they were laid.
-    for (const key of goingBack.get(decision.index) ?? []) {
-      joined = true;
-      const from = routes[key];
-      raw.push({
-        kind: "return",
-        ax: from.endX,
-        ay: from.y,
-        bx: joinX,
-        by: y,
-        mx: joinX,
-        lineA: from.line,
-        lineB: ln,
-      });
-    }
-    goingBack.delete(decision.index);
     const next = continuationOf(decision);
     if (joined || next > decision.afterIndex)
-      joins.push({ x: joinX, y, line: ln });
+      joins.push({ x: joinX, y, line: ln, of: decision.index });
     mapDecisions.push({
       index: decision.index,
       prompt: decision.prompt,
@@ -1323,7 +1627,7 @@ function stripOf(
       x,
       y,
       routes: routeKeys,
-      spans: spanKeys,
+      spans: spanKeys.filter((key) => key >= 0),
       line: ln,
     });
     const rows = Math.max(1, bottom);
@@ -1332,6 +1636,533 @@ function stripOf(
       rows,
       belowLeft: rows > 1 ? x + g.decW : Number.POSITIVE_INFINITY,
     };
+  }
+
+  /** Notes a route or span going back to decision `target`. */
+  function goBack(target: number, owned: Owned): void {
+    const list = backTo.get(target) ?? [];
+    list.push(owned);
+    backTo.set(target, list);
+  }
+
+  const rowOf = (y: number) => Math.round(y / g.rowH);
+  // Half a compact count's width, by its screens (formatting is slow, and
+  // the ways back ask for every stretch under them).
+  const halves = new Map<number, number>();
+  const countHalf = (screens: number): number => {
+    let half = halves.get(screens);
+    if (half === undefined) {
+      half = (countText(screens, 0).length * COUNT_EM * 12) / 2;
+      halves.set(screens, half);
+    }
+    return half;
+  };
+
+  /**
+   * What lies on each row of the block laid out since `from`, for the ways
+   * back (Phase 63 item 12e): where a climb must not pass (`block`, x
+   * ranges: a node, a pill, a span's box, a card, a count, a chapter's
+   * heading, a join dot, an end mark, a curve or a column of a connector,
+   * and the lanes, climbs and runs of the ways back laid out already), and
+   * the forward lines a climb crosses with a hop (`across`: x0, x1, line in
+   * threes). Rows by the layout's row heights (`rowOf`), only those from
+   * `rowLo` to `rowHi`, and only what reaches right of `minX` (no climb
+   * goes left of it).
+   */
+  function rowsSince(
+    from: Mark,
+    minX: number,
+    rowLo: number,
+    rowHi: number,
+  ): BlockRows {
+    const block = new Map<number, number[]>();
+    const across = new Map<number, number[]>();
+    const add = (row: number, x0: number, x1: number) => {
+      if (row < rowLo || row > rowHi || x1 < minX) return;
+      let list = block.get(row);
+      if (list === undefined) {
+        list = [];
+        block.set(row, list);
+      }
+      list.push(x0, x1);
+    };
+    const addRows = (r0: number, r1: number, x0: number, x1: number) => {
+      if (x1 < minX) return;
+      const hi = Math.min(Math.max(r0, r1), rowHi);
+      for (let r = Math.max(Math.min(r0, r1), rowLo); r <= hi; r += 1)
+        add(r, x0, x1);
+    };
+    const flat = (row: number, x0: number, x1: number, ln: number) => {
+      if (pinned.has(ln) || !(x1 > x0)) return;
+      if (row < rowLo || row > rowHi || x1 < minX) return;
+      let list = across.get(row);
+      if (list === undefined) {
+        list = [];
+        across.set(row, list);
+      }
+      list.push(x0, x1, ln);
+    };
+    const R = RETURN.r;
+    for (let i = from[0]; i < runs.length; i += 1) {
+      const r = runs[i];
+      const row = rowOf(r.y);
+      flat(row, r.x0, r.x1, r.line);
+      if (r.bookmarks.length === 0) {
+        const mid = (r.x0 + r.x1) / 2;
+        const half = countHalf(r.end - r.start + 1) + 2;
+        add(row, mid - half, mid + half);
+      } else
+        for (let j = 0; j < r.bookmarks.length; j += 1) {
+          const at = r.x0 + CARD.inset + j * CARD.pitch;
+          add(row, at - 3, at + CARD.w + 3);
+        }
+    }
+    for (let i = from[1]; i < mapDecisions.length; i += 1) {
+      const d = mapDecisions[i];
+      const row = rowOf(d.y);
+      add(row, d.x - 2, d.x + g.decW + 2);
+      let low = row;
+      for (const key of d.routes) low = Math.max(low, rowOf(routes[key].y));
+      if (low > row)
+        addRows(row + 1, low, d.x + g.decW - 1, d.x + g.decW + g.gap + 1);
+    }
+    for (let i = from[2]; i < routes.length; i += 1) {
+      const r = routes[i];
+      add(rowOf(r.y), r.x - 2, r.x + g.routeW + 2);
+    }
+    for (let i = from[3]; i < raw.length; i += 1) {
+      const l = raw[i];
+      if (l.kind === "branch") continue;
+      const rowA = rowOf(l.ay);
+      const rowB = rowOf(l.by);
+      if (l.kind === "feed") {
+        if (rowA === rowB) {
+          flat(rowA, l.ax, l.bx, l.lineA);
+          continue;
+        }
+        flat(rowA, l.ax, l.mx - FEED_R, l.lineA);
+        addRows(rowA, rowB, l.mx - FEED_R - 2, l.mx + FEED_R + 2);
+        flat(rowB, l.mx + FEED_R, l.bx, l.lineB);
+        continue;
+      }
+      if (rowA === rowB) {
+        flat(rowA, l.ax, l.bx, l.lineA);
+        continue;
+      }
+      flat(rowA, l.ax, l.bx - TURN_R, l.lineA);
+      addRows(rowB + 1, rowA, l.bx - TURN_R - 2, l.bx + 2);
+    }
+    for (let i = from[4]; i < joins.length; i += 1)
+      add(rowOf(joins[i].y), joins[i].x - 7, joins[i].x + 7);
+    for (let i = from[5]; i < ends.length; i += 1)
+      add(rowOf(ends[i].y), ends[i].x - 9, ends[i].x + 9);
+    for (let i = from[6]; i < spans.length; i += 1) {
+      const sp = spans[i];
+      add(rowOf(sp.y), sp.x - 2, sp.x + g.routeW + 2);
+    }
+    for (let i = from[7]; i < chapters.length; i += 1) {
+      const c = chapters[i];
+      add(rowOf(c.y), c.x - 1, c.x + CHAPTER.w + 1);
+      flat(rowOf(c.y), c.x, c.x + CHAPTER.w, c.line);
+    }
+    for (let i = from[8]; i < returns.length; i += 1) {
+      const r = returns[i];
+      if (r.box) continue;
+      addRows(rowOf(r.ty), rowOf(r.sy), r.cx - R - 2, r.cx + 2);
+      if (!r.fork) add(rowOf(r.sy), r.sx, r.cx);
+    }
+    const over = new Map<number, number[]>();
+    for (let i = from[9]; i < lanes.length; i += 1) {
+      const lane = lanes[i];
+      const row = rowOf(lane.ty);
+      if (row < rowLo || row > rowHi || lane.x1 + 2 < minX) continue;
+      add(row, lane.x0 - 2, lane.x1 + 2);
+      const list = over.get(row) ?? [];
+      list.push(lane.x0 - 2, lane.x1 + 2);
+      over.set(row, list);
+    }
+    return { block, across, over, merged: new Map() };
+  }
+
+  /**
+   * The ways back to `decision` (Phase 63 item 12e), laid out once its
+   * routes and spans are: each from where its route or span ends (`back`:
+   * its own `return` routes and spans, and routes nested in it whose
+   * `returnTo` names it), up a climb clear of everything it would cross but
+   * forward lines (pushed right past a node, a pill, a card, a curve, and
+   * past the lanes of the decisions inside that it would cross, so lanes
+   * nest and never cross), left along a lane above the decision's line,
+   * and down onto its node with an arrowhead. Ways back that leave from one
+   * of its routes or spans share a lane; lanes of one decision that would
+   * interleave merge, the one reaching further right runs higher and lands
+   * further left on the node, at most `RETURN.lanes` of them. A
+   * between-only span is drawn on its lane, right of everything its routes
+   * draw: each route going on to it forks there, its way back climbing to
+   * the lane and running into the span's line, whose own way back runs on
+   * from the box to the node; the routes' forward lines go on to the join.
+   * Each lane runs `RETURN.gap` above the tallest thing under it on the
+   * decision's line (an inner lane included); its join goes right of every
+   * climb. Returns that join's x and the routes forking for a between-only
+   * span.
+   */
+  function waysBack(
+    decision: ResolvedDecision,
+    x: number,
+    y: number,
+    ln: number,
+    start: Mark,
+    reach: number,
+    betweens: readonly number[],
+    pending: readonly { key: number; endX: number; y: number }[],
+    spanKeys: number[],
+  ): { joinX: number; forks: number[] } {
+    const owned = backTo.get(decision.index) ?? [];
+    backTo.delete(decision.index);
+    const plainJoin = reach + g.gap;
+    if (owned.length === 0 && betweens.length === 0)
+      return { joinX: plainJoin, forks: [] };
+    const R = RETURN.r;
+    // Only the rows from the decision's down to its lowest way's source,
+    // right of the leftmost source (a between-only span's forks and box:
+    // everything).
+    let minX = Number.POSITIVE_INFINITY;
+    let rowHi = rowOf(y);
+    for (const of of owned) {
+      const el = of.kind === "route" ? routes[of.key] : spans[of.key];
+      minX = Math.min(minX, el.endX);
+      rowHi = Math.max(rowHi, rowOf(el.y));
+    }
+    if (betweens.length > 0) {
+      minX = Number.NEGATIVE_INFINITY;
+      rowHi = Number.POSITIVE_INFINITY;
+    }
+    const rows = rowsSince(start, minX - RETURN.clear - 1, rowOf(y), rowHi);
+    // The decision's own end marks, not laid yet, stand in a climb's way.
+    const endMark = (endX: number, at: number) => {
+      const row = rowOf(at);
+      const list = rows.block.get(row) ?? [];
+      list.push(endX + END_MARK_DX - 9, endX + END_MARK_DX + 9);
+      rows.block.set(row, list);
+    };
+    for (const p of pending)
+      if (routes[p.key].outcome === "ends") endMark(p.endX, p.y);
+    for (const key of spanKeys)
+      if (key >= 0 && spans[key].outcome === "ends")
+        endMark(spans[key].endX, spans[key].y);
+    const dRow = rowOf(y);
+    const nRoutes = decision.routes.length;
+    // Which of the decision's routes (or, past them, spans) holds an item.
+    const keyOf = (item: number): number => {
+      for (let i = 0; i < nRoutes; i += 1) {
+        const r = decision.routes[i];
+        if (item >= r.startIndex && item <= r.endIndex) return i;
+      }
+      for (let j = 0; j < decision.shared.length; j += 1) {
+        const s = decision.shared[j];
+        if (item >= s.startIndex && item <= s.endIndex) return nRoutes + j;
+      }
+      return -1;
+    };
+    const ways: Way[] = owned.map((of) => {
+      const el = of.kind === "route" ? routes[of.key] : spans[of.key];
+      const row = rowOf(el.y);
+      return {
+        of,
+        fork: false,
+        box: false,
+        sx: el.endX,
+        sy: el.y,
+        lineS: el.line,
+        row,
+        cx: climbAt(rows, el.endX, el.endX + R, dRow, row),
+        key: keyOf(el.startIndex),
+      };
+    });
+    let maxDirect = Number.NEGATIVE_INFINITY;
+    for (const w of ways) maxDirect = Math.max(maxDirect, w.cx);
+    // A between-only span (one at most, by the format), on the lane.
+    const forks: number[] = [];
+    let box: { line: number; at: Mark; end: number } | null = null;
+    for (const at of betweens) {
+      const span = decision.shared[at];
+      const own = lineCount++;
+      const feeders = feeds.get(`${decision.index}:${at}`) ?? [];
+      feeds.delete(`${decision.index}:${at}`);
+      // On the lane right of the direct ways' climbs (their lane must not
+      // pass through it) and of the decision's pills, and as far left as
+      // its line's end allows: the forks climb right of that and of the
+      // routes' ends.
+      let boxX = Math.max(reach, maxDirect + R) + g.gap;
+      const at0 = mark();
+      const block = line(
+        span.startIndex,
+        span.endIndex,
+        decision.index,
+        boxX + g.routeW,
+        y,
+        own,
+      );
+      const leftmost = Math.max(
+        maxDirect + R + g.gap,
+        x + g.decW + g.gap + g.routeW + g.gap,
+        reach - (block.x - boxX),
+      );
+      if (leftmost < boxX) {
+        const dx = leftmost - boxX;
+        shift(at0, mark(), dx, 0);
+        block.x += dx;
+        boxX = leftmost;
+      }
+      const key = spans.length;
+      const leads: number[] = [];
+      for (const f of feeders)
+        if (f.route) {
+          routes[f.key].span = key;
+          leads.push(f.key);
+          forks.push(f.key);
+        }
+      spans.push({
+        decision: decision.index,
+        span: at,
+        id: span.id,
+        startIndex: span.startIndex,
+        endIndex: span.endIndex,
+        // Its end offers its choice again whenever reading enters it
+        // (after the last route it is skipped): drawn going back, as a
+        // `return` route is, never an end mark.
+        outcome: "returns",
+        x: boxX,
+        endX: block.x,
+        y,
+        leads: [...new Set(leads)].sort((a, b) => a - b),
+        feeds: -1,
+        line: own,
+      });
+      spanKeys[at] = key;
+      box = { line: own, at: at0, end: block.x };
+      const forkX = Math.max(block.x, reach) + g.gap + R;
+      for (const k of forks) {
+        const r = routes[k];
+        const row = rowOf(r.y);
+        const cx = climbAt(rows, forkX - R, forkX, dRow, row);
+        ways.push({
+          of: { kind: "route", key: k },
+          fork: true,
+          box: false,
+          sx: cx - R,
+          sy: r.y,
+          lineS: r.line,
+          row,
+          cx,
+          key: 0,
+        });
+      }
+      ways.push({
+        of: { kind: "span", key },
+        fork: false,
+        box: true,
+        sx: boxX,
+        sy: y,
+        lineS: own,
+        row: dRow,
+        cx: boxX + R,
+        key: 0,
+      });
+    }
+    // Its join right of every climb: clear of its dot, and of its joining
+    // lines' turns up from the rows below.
+    let maxCx = Number.NEGATIVE_INFINITY;
+    for (const w of ways) if (!w.box) maxCx = Math.max(maxCx, w.cx);
+    const turns =
+      pending.some(
+        (p) => routes[p.key].outcome === "continues" && rowOf(p.y) !== dRow,
+      ) ||
+      forks.some((k) => rowOf(routes[k].y) !== dRow) ||
+      spanKeys.some(
+        (key) =>
+          key >= 0 &&
+          spans[key].outcome === "continues" &&
+          rowOf(spans[key].y) !== dRow,
+      );
+    const joinX = Math.max(
+      plainJoin,
+      box === null ? Number.NEGATIVE_INFINITY : box.end + g.gap,
+      maxCx + RETURN.clear + (turns ? TURN_R : 7),
+    );
+    // The decision's own forward lines, not laid yet, cross its climbs too.
+    const forward = (endX: number, at: number, lineOf: number) => {
+      const row = rowOf(at);
+      const to = row === dRow ? joinX : joinX - TURN_R;
+      let list = rows.across.get(row);
+      if (list === undefined) {
+        list = [];
+        rows.across.set(row, list);
+      }
+      list.push(endX, to, lineOf);
+    };
+    for (const p of pending)
+      if (routes[p.key].outcome === "continues")
+        forward(p.endX, p.y, routes[p.key].line);
+    for (const k of forks) forward(routes[k].endX, routes[k].y, routes[k].line);
+    for (const key of spanKeys)
+      if (key >= 0 && spans[key].outcome === "continues")
+        forward(spans[key].endX, spans[key].y, spans[key].line);
+    // The lanes: one per group of ways back, innermost first.
+    let groups: Way[][];
+    if (box !== null) groups = [ways];
+    else {
+      const byKey = new Map<number, Way[]>();
+      for (const w of ways) {
+        const list = byKey.get(w.key) ?? [];
+        list.push(w);
+        byKey.set(w.key, list);
+      }
+      const ranges = [...byKey.values()]
+        .map((list) => ({
+          list,
+          lo: Math.min(...list.map((w) => w.cx)),
+          hi: Math.max(...list.map((w) => w.cx)),
+        }))
+        .sort((a, b) => a.lo - b.lo);
+      const merged: typeof ranges = [];
+      const apart = 2 * R + RETURN.clear;
+      for (const range of ranges) {
+        const last = merged[merged.length - 1];
+        if (last !== undefined && range.lo <= last.hi + apart) {
+          last.list = [...last.list, ...range.list];
+          last.hi = Math.max(last.hi, range.hi);
+        } else merged.push({ ...range });
+      }
+      while (merged.length > RETURN.lanes) {
+        const [a, b] = merged.splice(0, 2);
+        merged.unshift({
+          list: [...a.list, ...b.list],
+          lo: a.lo,
+          hi: Math.max(a.hi, b.hi),
+        });
+      }
+      groups = merged.map((m) => m.list);
+    }
+    // What lies under the lanes on the decision's line: how far up each
+    // thing there is drawn, over its x range (the node itself, its first
+    // route's pill and line, the decisions on it and their lanes).
+    const under: number[] = [x, x + g.decW, DRAWN_REACH.decision];
+    const pill = g.routeH / 2 + 1.75;
+    const runUp = Math.max(COUNT_REACH, DRAWN_REACH.here);
+    for (let i = start[0]; i < runs.length; i += 1)
+      if (runs[i].line === ln)
+        under.push(
+          runs[i].x0,
+          runs[i].x1,
+          runs[i].bookmarks.length > 0 ? DRAWN_REACH.card : runUp,
+        );
+    for (let i = start[1]; i < mapDecisions.length; i += 1)
+      if (mapDecisions[i].line === ln)
+        under.push(
+          mapDecisions[i].x,
+          mapDecisions[i].x + g.decW,
+          DRAWN_REACH.decision,
+        );
+    for (let i = start[2]; i < routes.length; i += 1)
+      if (routes[i].line === ln && routes[i].y === y)
+        under.push(routes[i].x, routes[i].x + g.routeW, pill);
+    for (let i = start[4]; i < joins.length; i += 1)
+      if (joins[i].line === ln)
+        under.push(joins[i].x - 5, joins[i].x + 5, DRAWN_REACH.join);
+    for (let i = start[5]; i < ends.length; i += 1)
+      if (ends[i].line === ln)
+        under.push(ends[i].x - 7, ends[i].x + 7, DRAWN_REACH.here);
+    for (let i = start[7]; i < chapters.length; i += 1)
+      if (chapters[i].line === ln)
+        under.push(
+          chapters[i].x,
+          chapters[i].x + CHAPTER.w,
+          DRAWN_REACH.chapter,
+        );
+    for (let i = start[9]; i < lanes.length; i += 1)
+      if (lanes[i].line === ln)
+        under.push(lanes[i].x0, lanes[i].x1, lanes[i].h + lanes[i].up);
+    const underIn = (a: number, b: number) => {
+      let most = 0;
+      for (let i = 0; i < under.length; i += 3)
+        if (under[i + 1] >= a && under[i] <= b && under[i + 2] > most)
+          most = under[i + 2];
+      return most;
+    };
+    // What a between-only span's line on the lane reaches above and below.
+    let boxUp = 0;
+    let boxDown = 0;
+    if (box !== null) {
+      boxUp = boxDown = DRAWN_REACH.decision;
+      for (let i = box.at[0]; i < runs.length; i += 1)
+        if (runs[i].line === box.line) {
+          const cards = runs[i].bookmarks.length > 0;
+          boxUp = Math.max(boxUp, cards ? DRAWN_REACH.card : runUp);
+          boxDown = Math.max(
+            boxDown,
+            cards ? DRAWN_REACH.cardCount : DRAWN_REACH.here,
+          );
+        }
+      for (let i = box.at[7]; i < chapters.length; i += 1)
+        if (chapters[i].line === box.line) {
+          boxUp = Math.max(boxUp, DRAWN_REACH.chapter);
+          boxDown = Math.max(boxDown, DRAWN_REACH.chapter);
+        }
+    }
+    const lowest = g.decH / 2 + R + RETURN_HEAD.len + 2;
+    const mid = x + g.decW / 2;
+    let below = 0;
+    groups.forEach((list, i) => {
+      const landing = mid + ((groups.length - 1) / 2 - i) * RETURN.landing;
+      let hi = Number.NEGATIVE_INFINITY;
+      for (const w of list) hi = Math.max(hi, w.cx);
+      const carries = box !== null;
+      const up = carries ? Math.max(RETURN.stroke, boxUp) : RETURN.stroke;
+      const down = carries ? Math.max(RETURN.stroke, boxDown) : RETURN.stroke;
+      const x0 = landing - RETURN_HEAD.half - 1;
+      const x1 = hi + 1;
+      const h = Math.max(
+        Math.max(below, underIn(x0 - R, x1)) + RETURN.gap + down,
+        lowest,
+      );
+      below = h + up;
+      lanes.push({
+        target: decision.index,
+        line: ln,
+        ty: y,
+        x0,
+        x1,
+        h,
+        up,
+        down,
+      });
+      if (box !== null) pinned.set(box.line, { base: ln, h });
+      for (const w of list) {
+        const hops: number[] = [];
+        if (!w.box)
+          for (let r = dRow; r < w.row; r += 1) {
+            const at = acrossAt(rows, r, w.cx);
+            if (at >= 0 && !hops.includes(at)) hops.push(at);
+          }
+        returns.push({
+          target: decision.index,
+          of: w.of,
+          fork: w.fork,
+          box: w.box,
+          head: !w.fork,
+          sx: w.sx,
+          sy: w.sy,
+          lineS: w.lineS,
+          cx: w.cx,
+          laneLine: ln,
+          ty: y,
+          h,
+          lx: w.fork && box !== null ? box.end : landing,
+          hops,
+        });
+      }
+    });
+    return { joinX, forks };
   }
 
   // The main line along row 0 from x 0, one top-level decision after
@@ -1365,21 +2196,38 @@ function stripOf(
   const rows = new Int32Array(lineCount);
   const from = new Float64Array(lineCount).fill(Number.POSITIVE_INFINITY);
   const to = new Float64Array(lineCount).fill(Number.NEGATIVE_INFINITY);
+  // A line drawn on a lane takes no part: its lane's choice's line makes
+  // the lane's room (`lanes` below), and it sits its lane's height above.
   const span = (ln: number, x0: number, x1: number) => {
+    if (pinned.has(ln)) return;
     if (x0 < from[ln]) from[ln] = x0;
     if (x1 > to[ln]) to[ln] = x1;
   };
-  const cardRanges: number[] = [];
+  // The rooms lines need past `LINE_ROOM` (line, x0, x1, up, down in
+  // fives): a card's, and a lane's over the choice's line it runs above.
+  const roomRanges: number[] = [];
   const ring = DRAWN_REACH.card - CARD.h / 2;
   for (const r of runs) {
     span(r.line, r.x0, r.x1);
-    if (r.bookmarks.length > 0)
-      cardRanges.push(
+    if (r.bookmarks.length > 0 && !pinned.has(r.line))
+      roomRanges.push(
         r.line,
         r.x0 + CARD.inset - ring,
         r.x1 - CARD.inset + ring,
+        LINE_ROOM + CARD_ABOVE,
+        LINE_ROOM + CARD_BELOW,
       );
   }
+  for (const lane of lanes)
+    roomRanges.push(
+      lane.line,
+      lane.x0 - RETURN.r,
+      lane.x1 + RETURN.r,
+      lane.h + lane.up + RETURN.pad,
+      LINE_ROOM,
+    );
+  // A way back's run along its row and its climb's foot are its line's.
+  for (const r of returns) if (!r.box) span(r.lineS, r.sx, r.cx + 2);
   for (const d of mapDecisions) span(d.line, d.x, d.x + g.decW);
   for (const c of chapters) span(c.line, c.x, c.x + CHAPTER.w);
   for (const r of routes) {
@@ -1399,13 +2247,50 @@ function stripOf(
   for (const p of joins) span(p.line, p.x - 5, p.x + 5);
   for (const p of ends) span(p.line, p.x - 7, p.x + DRAWN_REACH.here);
   rows[0] = 0;
-  const offset = lineOffsets(rows, from, to, cardRanges);
+  const offset = lineOffsets(rows, from, to, roomRanges);
+  for (const [ln, { base, h }] of pinned) offset[ln] = offset[base] - h;
   for (const list of [runs, mapDecisions, routes, spans, joins, ends, chapters])
     for (const e of list) e.y = offset[e.line];
   for (const l of raw) {
     l.ay = offset[l.lineA];
     l.by = offset[l.lineB];
   }
+  const stripReturns: StripReturn[] = returns.map((r) => {
+    const base = offset[r.laneLine];
+    const ly = base - r.h;
+    return {
+      target: r.target,
+      of: r.of,
+      fork: r.fork,
+      box: r.box,
+      head: r.head,
+      sx: r.sx,
+      sy: r.box ? ly : offset[r.lineS],
+      cx: r.cx,
+      ly,
+      lx: r.lx,
+      top: base - g.decH / 2,
+      hops: r.hops.map((ln) => offset[ln]),
+    };
+  });
+  // A way leaving from inside another decision's way back (that one's
+  // lane above it, its climb right of it) runs along its row through that
+  // climb, which has a gap there: lanes never cross. By the lines' heights
+  // as laid out.
+  for (const w of stripReturns) {
+    if (w.box || w.fork || !(w.cx - RETURN.r > w.sx)) continue;
+    for (const inner of stripReturns)
+      if (
+        !inner.box &&
+        inner.cx > w.sx &&
+        inner.cx < w.cx - RETURN.r &&
+        w.sy > inner.ly + RETURN.r &&
+        w.sy < inner.sy - RETURN.r &&
+        !inner.hops.includes(w.sy)
+      )
+        (inner.hops as number[]).push(w.sy);
+  }
+  for (const r of stripReturns) (r.hops as number[]).sort((a, b) => b - a);
   runs.sort((a, b) => a.start - b.start);
   mapDecisions.sort((a, b) => a.index - b.index);
   const stripRuns: readonly StripRun[] = runs;
@@ -1430,22 +2315,41 @@ function stripOf(
     stripEnds.length +
     stripChapters.length;
   const held = new Float64Array(
-    4 * (1 + stripRuns.length + 2 * links.length + elements),
+    5 *
+      (1 +
+        stripRuns.length +
+        2 * links.length +
+        2 * stripReturns.length +
+        elements),
   );
   const blocked = new Float64Array(
-    2 * (1 + 2 * stripRuns.length + cardCount + 2 * links.length + elements),
+    2 *
+      (1 +
+        2 * stripRuns.length +
+        cardCount +
+        2 * links.length +
+        3 * stripReturns.length +
+        elements),
   );
   const cards = new Float64Array(3 * cardCount);
   let nHeld = 0;
   let nBlocked = 0;
   let nCards = 0;
-  // Each with how far it is drawn above and below its line.
-  const hold = (x0: number, x1: number, y: number, reach: number) => {
-    const at = 4 * nHeld;
+  // Each with how far it is drawn above and below its line, and where a
+  // cut crosses it (its ticks drawn, `cut`).
+  const hold = (
+    x0: number,
+    x1: number,
+    y: number,
+    reach: number,
+    cut = reach,
+  ) => {
+    const at = 5 * nHeld;
     held[at] = x0;
     held[at + 1] = x1;
     held[at + 2] = y;
     held[at + 3] = reach;
+    held[at + 4] = cut;
     nHeld += 1;
   };
   const block = (x0: number, x1: number) => {
@@ -1505,7 +2409,7 @@ function stripOf(
   for (const l of links) {
     if (l.kind === "branch") continue;
     // A feed line runs along its route's row, then down to its span's
-    // (below it): each where it lies. A join or return line's turn up
+    // (below it): each where it lies. A join line's turn up
     // ends at its decision's join dot, which is held.
     if (l.kind === "feed") {
       hold(l.ax, l.mx, l.ay, reach.tick);
@@ -1515,6 +2419,28 @@ function stripOf(
     if (l.ay === l.by) continue;
     if (l.kind === "feed") block(l.mx - FEED_R - CUT_CLEAR, l.bx + CUT_CLEAR);
     else block(l.bx - TURN_R - CUT_CLEAR, l.bx + CUT_CLEAR);
+  }
+  // A way back may be cut along its run on its row and along its lane,
+  // not through its climb or its drop onto the node (each with its turns).
+  const R = RETURN.r;
+  // A way back's stroke, round caps and all (as `bounds` holds it).
+  const lineReach = RETURN.stroke;
+  for (const r of stripReturns) {
+    if (!r.box) {
+      hold(r.sx, r.cx, r.sy, lineReach, reach.tick);
+      block(r.cx - R - CUT_CLEAR, r.cx + CUT_CLEAR);
+      if (!r.fork && r.cx - R > r.sx) block(r.sx - CUT_JOINT, r.sx + CUT_JOINT);
+    }
+    hold(
+      r.lx - RETURN_HEAD.half,
+      r.box ? r.sx : r.cx,
+      r.ly,
+      lineReach,
+      reach.tick,
+    );
+    if (r.head)
+      block(r.lx - RETURN_HEAD.half - CUT_CLEAR, r.lx + R + CUT_CLEAR);
+    else block(r.lx - CUT_JOINT, r.lx + CUT_JOINT);
   }
   for (const p of stripJoins) {
     hold(p.x - 5, p.x + 5, p.y, reach.join);
@@ -1526,7 +2452,7 @@ function stripOf(
   }
   let length = 6;
   for (let i = 0; i < nHeld; i += 1)
-    if (held[4 * i + 1] > length) length = held[4 * i + 1];
+    if (held[5 * i + 1] > length) length = held[5 * i + 1];
   // The windows: the free points between blocked ranges, from their
   // starts and their ends each in order (an end first at a tie: a point two
   // ranges only touch is free).
@@ -1571,13 +2497,15 @@ function stripOf(
     y: new Float64Array(nHeld),
     up: new Float64Array(nHeld),
     down: new Float64Array(nHeld),
+    cut: new Float64Array(nHeld),
   };
   for (let i = 0; i < nHeld; i += 1) {
-    heldColumns.w0[i] = slot(held[4 * i]);
-    heldColumns.w1[i] = slot(held[4 * i + 1]);
-    heldColumns.y[i] = held[4 * i + 2];
-    heldColumns.up[i] = held[4 * i + 3];
-    heldColumns.down[i] = held[4 * i + 3];
+    heldColumns.w0[i] = slot(held[5 * i]);
+    heldColumns.w1[i] = slot(held[5 * i + 1]);
+    heldColumns.y[i] = held[5 * i + 2];
+    heldColumns.up[i] = held[5 * i + 3];
+    heldColumns.down[i] = held[5 * i + 3];
+    heldColumns.cut[i] = held[5 * i + 4];
   }
   const cardColumns = {
     w: new Int32Array(nCards),
@@ -1604,6 +2532,7 @@ function stripOf(
     spans: stripSpans,
     chapters: stripChapters,
     links,
+    returns: stripReturns,
     joins: stripJoins,
     ends: stripEnds,
     storyEnd,
@@ -1619,45 +2548,47 @@ const LINE_ROOM = MAP_GEOMETRY.rowH / 2;
 /**
  * Each line's height below the main line (docs/plan.md Phase 42), from
  * `rows` (the row each line was laid out on: line 0, the main line, on row
- * 0), the x each spans (`from`..`to`) and its cards (`cards`: line, x0, x1
- * in threes). A line takes `LINE_ROOM` above and below it, and over a card
- * `CARD_ABOVE` more above and `CARD_BELOW` more below; it sits just low
- * enough that its room clears, at every x it spans, the room of the lines
- * above it there. So two lines overlapping in x are `rowH` apart unless a
- * card on one of them lies over the other. A skyline, row by row: the
- * lowest room so far at each x (a max tree over the spans' ends), read
+ * 0), the x each spans (`from`..`to`) and the rooms some of its pieces
+ * need (`ranges`: line, x0, x1, up, down in fives: a card's, `CARD_ABOVE`
+ * and `CARD_BELOW` more than `LINE_ROOM`; a lane's above its choice's line,
+ * Phase 63 item 12e). A line takes `LINE_ROOM` above and below it, or the
+ * most any range over that x asks; it sits just low enough that its room
+ * clears, at every x it spans, the room of the lines above it there. So
+ * two lines overlapping in x are `rowH` apart unless a card on one of them
+ * lies over the other or a lane runs between them. A skyline, row by row:
+ * the lowest room so far at each x (a max tree over the spans' ends), read
  * over a line's span and raised to its own room. Lines on one row never
  * overlap in x (the layout keeps them apart), and those on lower rows lie
  * under them, so the rows' order is the lines' order down. Linear in lines
- * and cards, times a sort and a logarithm.
+ * and ranges, times a sort and a logarithm.
  */
 function lineOffsets(
   rows: Int32Array,
   from: Float64Array,
   to: Float64Array,
-  cards: readonly number[],
+  ranges: readonly number[],
 ): Float64Array {
   const n = rows.length;
   const offset = new Float64Array(n);
-  // Each line's cards, by x: a linked list through `nextCard`.
-  const nCards = cards.length / 3;
-  const firstCard = new Int32Array(n).fill(-1);
-  const nextCard = new Int32Array(nCards).fill(-1);
-  const byX = Array.from({ length: nCards }, (_, i) => i).sort(
-    (a, b) => cards[3 * b + 1] - cards[3 * a + 1],
+  // Each line's ranges, by x: a linked list through `nextRange`.
+  const nRanges = ranges.length / 5;
+  const firstRange = new Int32Array(n).fill(-1);
+  const nextRange = new Int32Array(nRanges).fill(-1);
+  const byX = Array.from({ length: nRanges }, (_, i) => i).sort(
+    (a, b) => ranges[5 * b + 1] - ranges[5 * a + 1],
   );
   for (const c of byX) {
-    const ln = cards[3 * c];
-    nextCard[c] = firstCard[ln];
-    firstCard[ln] = c;
+    const ln = ranges[5 * c];
+    nextRange[c] = firstRange[ln];
+    firstRange[ln] = c;
   }
-  // The x every span and card starts and ends at, in order: the tree's
+  // The x every span and range starts and ends at, in order: the tree's
   // leaves are the gaps between them.
   const xs: number[] = [];
   for (let ln = 0; ln < n; ln += 1)
     if (from[ln] < to[ln]) xs.push(from[ln], to[ln]);
-  for (let c = 0; c < nCards; c += 1)
-    xs.push(cards[3 * c + 1], cards[3 * c + 2]);
+  for (let c = 0; c < nRanges; c += 1)
+    xs.push(ranges[5 * c + 1], ranges[5 * c + 2]);
   const sorted = Float64Array.from(xs).sort();
   let m = 0;
   for (let i = 0; i < sorted.length; i += 1)
@@ -1713,21 +2644,42 @@ function lineOffsets(
     raise(2 * k, k0, mid, a, b, v);
     raise(2 * k + 1, mid, k1, a, b, v);
   };
-  // A line's pieces, left to right: between its cards (no card), and its
-  // cards; `visit` gets each piece's leaves and whether it is a card's.
+  // A line's pieces, left to right, each with the room it needs above and
+  // below: between its ranges' ends, the most of the ranges over it (they
+  // may overlap: a card under a lane), else `LINE_ROOM`; `visit` gets each
+  // piece's leaves and rooms.
+  const cuts: number[] = [];
   const pieces = (
     ln: number,
-    visit: (a: number, b: number, card: boolean) => void,
+    visit: (a: number, b: number, up: number, down: number) => void,
   ) => {
-    let x = from[ln];
-    for (let c = firstCard[ln]; c >= 0; c = nextCard[c]) {
-      const c0 = Math.max(x, cards[3 * c + 1]);
-      const c1 = Math.min(to[ln], cards[3 * c + 2]);
-      if (c0 > x) visit(at(x), at(c0), false);
-      if (c1 > c0) visit(at(c0), at(c1), true);
-      x = Math.max(x, c1);
+    if (firstRange[ln] < 0) {
+      visit(at(from[ln]), at(to[ln]), LINE_ROOM, LINE_ROOM);
+      return;
     }
-    if (to[ln] > x) visit(at(x), at(to[ln]), false);
+    cuts.length = 0;
+    cuts.push(from[ln], to[ln]);
+    for (let c = firstRange[ln]; c >= 0; c = nextRange[c]) {
+      const x0 = ranges[5 * c + 1];
+      const x1 = ranges[5 * c + 2];
+      if (x0 > from[ln] && x0 < to[ln]) cuts.push(x0);
+      if (x1 > from[ln] && x1 < to[ln]) cuts.push(x1);
+    }
+    cuts.sort((p, q) => p - q);
+    for (let i = 0; i + 1 < cuts.length; i += 1) {
+      const a = cuts[i];
+      const b = cuts[i + 1];
+      if (!(b > a)) continue;
+      let up = LINE_ROOM;
+      let down = LINE_ROOM;
+      for (let c = firstRange[ln]; c >= 0; c = nextRange[c]) {
+        if (ranges[5 * c + 1] >= b) break;
+        if (ranges[5 * c + 2] <= a) continue;
+        up = Math.max(up, ranges[5 * c + 3]);
+        down = Math.max(down, ranges[5 * c + 4]);
+      }
+      visit(at(a), at(b), up, down);
+    }
   };
   const order = Array.from({ length: n }, (_, i) => i).sort(
     (a, b) => rows[a] - rows[b] || from[a] - from[b],
@@ -1739,17 +2691,14 @@ function lineOffsets(
     }
     let y = Number.NEGATIVE_INFINITY;
     if (ln !== 0)
-      pieces(ln, (a, b, card) => {
+      pieces(ln, (a, b, up) => {
         const above = read(1, 0, size, a, b);
-        const up = card ? LINE_ROOM + CARD_ABOVE : LINE_ROOM;
         if (above + up > y) y = above + up;
       });
     if (ln === 0 || y === Number.NEGATIVE_INFINITY)
       y = rows[ln] * MAP_GEOMETRY.rowH;
     offset[ln] = y;
-    pieces(ln, (a, b, card) =>
-      raise(1, 0, size, a, b, y + (card ? LINE_ROOM + CARD_BELOW : LINE_ROOM)),
-    );
+    pieces(ln, (a, b, _up, down) => raise(1, 0, size, a, b, y + down));
   }
   return offset;
 }
@@ -1842,13 +2791,14 @@ function planBands(strip: MapStrip, width: number): BandPlan {
   // (only a straight line crosses a cut: it is in every band it crosses).
   const above = new Float64Array(bands).fill(Number.POSITIVE_INFINITY);
   const below = new Float64Array(bands).fill(Number.NEGATIVE_INFINITY);
-  const { w0, w1, up, down } = strip.held;
+  const { w0, w1, up, down, cut: cutReach } = strip.held;
   const lineY = strip.held.y;
   for (let i = 0; i < w0.length; i += 1) {
+    const first = bandPast[w0[i]];
     const last = bandPast[w1[i]];
-    const top = lineY[i] - up[i];
-    const bottom = lineY[i] + down[i];
-    for (let b = bandPast[w0[i]]; b <= last; b += 1) {
+    const top = lineY[i] - (first < last ? cutReach[i] : up[i]);
+    const bottom = lineY[i] + (first < last ? cutReach[i] : down[i]);
+    for (let b = first; b <= last; b += 1) {
       if (top < above[b]) above[b] = top;
       if (bottom > below[b]) below[b] = bottom;
     }
@@ -1969,7 +2919,7 @@ export function fitWidth(strip: MapStrip, vw: number, vh: number): number {
   // Inside the best count's range of widths, and its neighbours': from
   // its narrowest up to the next fewer bands' narrowest (one band's is
   // the whole strip: wider is the same layout).
-  const tries = 4;
+  const tries = 6;
   for (let i = Math.max(1, at - 1); i <= at + 1 && i < rooms.length; i += 1)
     for (let j = 1; j <= tries; j += 1)
       score(rooms[i] * (rooms[i - 1] / rooms[i]) ** (j / (tries + 1)));
@@ -2073,13 +3023,16 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
       feeds: sp.feeds,
     };
   });
-  // A branch curve is never cut. A join, return or feed line is cut only
-  // along its straight run: a straight piece per band it crosses, its
+  // A branch curve is never cut. A join or feed line is cut only along its
+  // straight run: a straight piece per band it crosses, its
   // turns (up to the decision's row, down to the span's) in the last.
   const links: MapLink[] = [];
+  const owned = (link: MapLink, of: LinkOwner | undefined): MapLink =>
+    of === undefined ? link : { ...link, of };
   for (const l of strip.links) {
     const first = bandOf(l.ax);
     const last = l.kind === "branch" ? first : bandOf(l.bx);
+    const line = l.kind === "feed" ? "feed" : "join";
     for (let b = first; b <= last; b += 1) {
       const a = b === first ? l.ax : from[b];
       const ay = wy(b, l.ay);
@@ -2088,40 +3041,187 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
           x: g.pad,
           y: ay,
           side: "in",
-          line: l.kind,
+          line,
           run: -1,
           band: b,
+          ...(l.of === undefined ? {} : { of: l.of }),
         });
       if (l.kind !== "branch" && b < last) {
-        links.push(straightLink(l.kind, wx(b, a), wx(b, to[b]), ay));
+        links.push(owned(straightLink(line, wx(b, a), wx(b, to[b]), ay), l.of));
         ticks.push({
           x: wx(b, to[b]),
           y: ay,
           side: "out",
-          line: l.kind,
+          line,
           run: -1,
           band: b,
+          ...(l.of === undefined ? {} : { of: l.of }),
         });
         continue;
       }
       links.push(
-        linkOf({
-          kind: l.kind,
-          ax: wx(b, a),
-          ay,
-          bx: wx(b, l.bx),
-          by: wy(b, l.by),
-          mx: wx(b, l.mx),
-        }),
+        owned(
+          linkOf({
+            kind: l.kind,
+            ax: wx(b, a),
+            ay,
+            bx: wx(b, l.bx),
+            by: wy(b, l.by),
+            mx: wx(b, l.mx),
+          }),
+          l.of,
+        ),
       );
     }
   }
+  // The ways back (`StripReturn`): a straight piece per band their run
+  // along their row and their lane cross, with ticks at each cut; the
+  // climb, with its gaps, and the drop, with the arrowhead, whole.
+  const R = RETURN.r;
+  const returns: MapReturn[] = [];
+  strip.returns.forEach((r, i) => {
+    returns.push({
+      target: r.target,
+      of: r.of,
+      fork: r.fork,
+      box: r.box,
+      head: r.head,
+    });
+    const of: LinkOwner = { kind: "return", key: i };
+    // A straight run from strip x `a` to `z` (a < z) at strip height y:
+    // its pieces in the bands it crosses but the last (or, `back`, the
+    // first), each with its ticks; returns that band and where in it the
+    // run starts (or ends).
+    const straight = (
+      a: number,
+      z: number,
+      y: number,
+      back: boolean,
+    ): { band: number; x: number } => {
+      const first = bandOf(a);
+      const last = bandOf(z);
+      const keep = back ? first : last;
+      for (let b = first; b <= last; b += 1) {
+        const p0 = b === first ? a : from[b];
+        const p1 = b === last ? z : to[b];
+        const by = wy(b, y);
+        if (b > first)
+          ticks.push({
+            x: g.pad,
+            y: by,
+            side: "in",
+            line: "return",
+            run: -1,
+            band: b,
+            of,
+          });
+        if (b < last)
+          ticks.push({
+            x: wx(b, to[b]),
+            y: by,
+            side: "out",
+            line: "return",
+            run: -1,
+            band: b,
+            of,
+          });
+        if (b === keep) continue;
+        links.push({
+          kind: "return",
+          d: `M${wx(b, p0)} ${by}H${wx(b, p1)}`,
+          x0: wx(b, p0),
+          y0: by,
+          x1: wx(b, p1),
+          y1: by,
+          of,
+        });
+      }
+      return back
+        ? { band: first, x: wx(first, Math.min(z, to[first])) }
+        : { band: last, x: wx(last, Math.max(a, from[last])) };
+    };
+    if (!r.box) {
+      // Along its row (a fork: from its turn up), then the climb, whole.
+      const a = r.fork ? r.cx - R : r.sx;
+      const run = straight(Math.min(a, r.cx - R), r.cx - R, r.sy, false);
+      const b = run.band;
+      const cx = wx(b, r.cx);
+      const sy = wy(b, r.sy);
+      const ly = wy(b, r.ly);
+      if (run.x < cx - R)
+        links.push({
+          kind: "return",
+          d: `M${run.x} ${sy}H${cx - R}`,
+          x0: run.x,
+          y0: sy,
+          x1: cx - R,
+          y1: sy,
+          of,
+        });
+      let d = `M${cx - R} ${sy}Q${cx} ${sy} ${cx} ${sy - R}`;
+      for (const hop of r.hops) {
+        const hy = wy(b, hop);
+        if (hy + RETURN.hop >= sy - R || hy - RETURN.hop <= ly + R) continue;
+        d += `V${hy + RETURN.hop}M${cx} ${hy - RETURN.hop}`;
+      }
+      d += `V${ly + R}Q${cx} ${ly} ${cx - R} ${ly}`;
+      links.push({ kind: "return", d, x0: cx - R, y0: ly, x1: cx, y1: sy, of });
+    }
+    // The lane, right to left, then the drop onto the node with its head.
+    const right = r.box ? r.sx : r.cx - R;
+    const left = r.head ? r.lx + R : r.lx;
+    if (right > left) {
+      const lane = straight(left, right, r.ly, true);
+      const b = lane.band;
+      const ly = wy(b, r.ly);
+      if (lane.x > wx(b, left))
+        links.push({
+          kind: "return",
+          d: `M${wx(b, left)} ${ly}H${lane.x}`,
+          x0: wx(b, left),
+          y0: ly,
+          x1: lane.x,
+          y1: ly,
+          of,
+        });
+      if (r.head) {
+        const lx = wx(b, r.lx);
+        const top = wy(b, r.top);
+        const tip = top - RETURN_HEAD.len + 1;
+        links.push({
+          kind: "return",
+          d: `M${lx + R} ${ly}Q${lx} ${ly} ${lx} ${ly + R}V${tip}`,
+          x0: lx,
+          y0: ly,
+          x1: lx + R,
+          y1: tip,
+          of,
+        });
+        const half = RETURN_HEAD.half;
+        links.push({
+          kind: "head",
+          d: `M${lx - half} ${top - RETURN_HEAD.len}L${lx} ${top}L${lx + half} ${top - RETURN_HEAD.len}Z`,
+          x0: lx - half,
+          y0: top - RETURN_HEAD.len,
+          x1: lx + half,
+          y1: top,
+          of,
+        });
+      }
+    }
+  });
   const pointOf = (p: StripPoint) => {
     const b = bandOf(p.x);
     return { x: wx(b, p.x), y: wy(b, p.y) };
   };
   const joins = strip.joins.map(pointOf);
   const ends = strip.ends.map(pointOf);
+  const joinOwners = strip.joins.map((p) =>
+    typeof p.of === "number" ? p.of : -1,
+  );
+  const endOwners = strip.ends.map((p) =>
+    p.of === undefined || typeof p.of === "number" ? null : p.of,
+  );
   const chapters: MapChapter[] = strip.chapters.map((c) => {
     const b = bandOf(c.x);
     return {
@@ -2156,9 +3256,12 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
     spans,
     chapters,
     links,
+    returns,
     ticks,
     joins,
     ends,
+    joinOwners,
+    endOwners,
     start,
     storyEnd: strip.storyEnd >= 0 ? ends[strip.storyEnd] : null,
     bounds: boundsOf(
@@ -3331,6 +4434,119 @@ export function hitTest(
       return { kind: "chapter", key };
   }
   return null;
+}
+
+/**
+ * What the hover lights (Phase 63 item 12e): a target's whole path, by
+ * position in the model's lists (decisions by machine index). The rest of
+ * the map dims.
+ */
+export interface LitPath {
+  readonly decisions: ReadonlySet<number>;
+  readonly routes: ReadonlySet<number>;
+  readonly spans: ReadonlySet<number>;
+  readonly runs: ReadonlySet<number>;
+  readonly returns: ReadonlySet<number>;
+  readonly chapters: ReadonlySet<number>;
+  /** Decisions whose join dot a lit line runs into. */
+  readonly joins: ReadonlySet<number>;
+  /** End marks, by position in `MapModel.ends`. */
+  readonly ends: ReadonlySet<number>;
+}
+
+/** Whether a connector (or tick) with this owner belongs to `lit`. */
+export function ownerLit(lit: LitPath, of: LinkOwner | undefined): boolean {
+  if (of === undefined) return false;
+  if (of.kind === "route") return lit.routes.has(of.key);
+  if (of.kind === "span") return lit.spans.has(of.key);
+  return lit.returns.has(of.key);
+}
+
+/**
+ * A route pill's, span box's or choice node's whole path (Phase 63 item
+ * 12e), what its hover and focus light: a route's line and everything on
+ * it (its nested choices with all their routes and spans), the shared
+ * span it goes on into (and that one's, on), every way back leaving any
+ * of them (a fork's both ways), their join dots and end marks; a span's
+ * the same from its box; a choice node's every route and span. Null for a
+ * chapter heading, which lights nothing. Pure.
+ */
+export function litPath(model: MapModel, target: MapTarget): LitPath | null {
+  if (target.kind === "chapter") return null;
+  const decisions = new Set<number>();
+  const routes = new Set<number>();
+  const spans = new Set<number>();
+  const ranges: [number, number][] = [];
+  const addSpan = (key: number) => {
+    for (let k = key; k >= 0 && !spans.has(k); k = model.spans[k].feeds) {
+      spans.add(k);
+      ranges.push([model.spans[k].startIndex, model.spans[k].endIndex]);
+    }
+  };
+  const addRoute = (key: number) => {
+    const route = model.routes[key];
+    routes.add(key);
+    ranges.push([route.startIndex, route.endIndex]);
+    if (route.span >= 0) addSpan(route.span);
+  };
+  if (target.kind === "route") addRoute(target.key);
+  else if (target.kind === "span") addSpan(target.key);
+  else {
+    const node = model.decisionAt[target.decision];
+    if (node === undefined) return null;
+    decisions.add(node.index);
+    for (const key of node.routes) addRoute(key);
+    for (const key of node.spans) addSpan(key);
+  }
+  // Everything inside a lit range is on the path: nested choices with all
+  // their routes and spans, and the stretches.
+  const inside = (i: number) => ranges.some(([a, z]) => i >= a && i <= z);
+  for (const node of model.decisions)
+    if (inside(node.afterIndex)) decisions.add(node.index);
+  model.routes.forEach((route, key) => {
+    if (!routes.has(key) && decisions.has(route.decision)) addRoute(key);
+  });
+  model.spans.forEach((span, key) => {
+    if (!spans.has(key) && decisions.has(span.decision)) addSpan(key);
+  });
+  const runs = new Set<number>();
+  model.runs.forEach((run, key) => {
+    if (inside(run.start) && inside(run.end)) runs.add(key);
+  });
+  const chapters = new Set<number>();
+  model.chapters.forEach((c, key) => {
+    if (inside(c.start)) chapters.add(key);
+  });
+  const returns = new Set<number>();
+  model.returns.forEach((way, key) => {
+    if (
+      way.of.kind === "route" ? routes.has(way.of.key) : spans.has(way.of.key)
+    )
+      returns.add(key);
+  });
+  const lit = {
+    decisions,
+    routes,
+    spans,
+    runs,
+    returns,
+    chapters,
+    joins: new Set<number>(),
+    ends: new Set<number>(),
+  };
+  for (const link of model.links) {
+    if (link.kind !== "join" || link.of === undefined) continue;
+    if (link.of.kind === "return" || !ownerLit(lit, link.of)) continue;
+    const owner =
+      link.of.kind === "route"
+        ? model.routes[link.of.key]
+        : model.spans[link.of.key];
+    lit.joins.add(owner.decision);
+  }
+  model.endOwners.forEach((of, key) => {
+    if (of !== null && ownerLit(lit, of)) lit.ends.add(key);
+  });
+  return lit;
 }
 
 /** One bookmark's card on the map, world units. */

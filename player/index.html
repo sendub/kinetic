@@ -2338,6 +2338,9 @@
         --k-line-partly: #c3bfb9;
         --k-line-unseen: #9a9794;
         --k-line-end: #d6d2cb;
+        /* A way back to a choice (docs/plan.md Phase 63 item 12e): a soft
+           blue, apart from every forward line. */
+        --k-line-return: #8fbfd2;
         /* An empty thumbnail (its picture still loading). */
         --k-thumb: rgb(46, 46, 52);
         /* The header's height, so the view can paint the ground's radial
@@ -2579,8 +2582,9 @@
         stroke-linecap: round;
       }
       /* Connectors: the branches out to each route and back, and a route's
-         line on into the shared span it goes on to (a feed); returns
-         dashed. Where a band cut crosses a line, the line ends in a
+         line on into the shared span it goes on to (a feed); the ways back
+         to a choice solid soft blue, over the top, landing with an
+         arrowhead (dashes mean only "not read"). Where a band cut crosses a line, the line ends in a
          "continues" tick (a slash) in its own look, and resumes from one at
          the next band's left edge (render/branchmap.ts `linesMarkup`). */
       .map-conn,
@@ -2592,9 +2596,24 @@
         stroke-linejoin: round;
       }
       .map-return {
-        stroke-dasharray:
-          calc(7px * var(--line-px, 1))
-          calc(9px * var(--line-px, 1));
+        stroke: var(--k-line-return);
+      }
+      .map-return-head {
+        fill: var(--k-line-return);
+        stroke: var(--k-line-return);
+        stroke-width: calc(1.5px * var(--line-px, 1));
+        stroke-linejoin: round;
+      }
+      /* A hovered or focused node's whole path (render/branchmap.ts
+         `litMarkup`): drawn again over the map, the rest dimmed; the
+         overlay never takes the pointer. Its node keeps its hover look
+         (`.map-hot`). */
+      .map-lighting .map-detail,
+      .map-lighting .map-labels {
+        opacity: 0.3;
+      }
+      .map-lit {
+        pointer-events: none;
       }
       /* The stretches by how much is read: solid, dashed, a bead chain. */
       .map-run {
@@ -2766,22 +2785,28 @@
         fill: rgba(var(--k-ink), 0.6);
       }
       /* Hover / focus on anything clickable: the gold ring (ink on the
-         gold pill), and a decision's figures turn gold. */
+         gold pill), and a decision's figures turn gold; the same on its
+         copy over a lit path (`.map-hot`, render/branchmap.ts
+         `litMarkup`). */
       .map-node.map-reached:hover rect,
-      .map-node.map-reached:focus-visible rect {
+      .map-node.map-reached:focus-visible rect,
+      .map-box.map-reached.map-hot {
         stroke: var(--k-gold);
         stroke-width: calc(3.5px * var(--line-px, 1));
       }
       .map-dec.map-reached:hover rect,
-      .map-dec.map-reached:focus-visible rect {
+      .map-dec.map-reached:focus-visible rect,
+      .map-box.map-dec.map-reached.map-hot {
         fill: var(--k-gold-sheet);
       }
       .map-svg .map-dec.map-reached:hover text,
-      .map-svg .map-dec.map-reached:focus-visible text {
+      .map-svg .map-dec.map-reached:focus-visible text,
+      .map-svg .map-dec-c.map-reached.map-hot {
         fill: var(--k-gold);
       }
       .map-node.map-last.map-reached:hover rect,
-      .map-node.map-last.map-reached:focus-visible rect {
+      .map-node.map-last.map-reached:focus-visible rect,
+      .map-box.map-last.map-reached.map-hot {
         fill: var(--k-gold-hi);
         stroke: rgb(var(--k-ink));
       }
@@ -3082,6 +3107,7 @@
         #branchmap {
           --k-line-conn: #d6d2cb;
           --k-line-unseen: #bab7b3;
+          --k-line-return: #b5d9e8;
         }
         .map-svg .map-count {
           fill: rgb(var(--k-ink));

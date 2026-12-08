@@ -83,6 +83,14 @@
 // that, its box right of the first span's line; the inner decision's
 // routes carry their own marks, and a click on one lands in it with the
 // route that led into the span still open.
+//
+// returnLanes (Phase 63 item 12e, the folder of returnlanes.mjs): each way
+// back to a choice ends in an arrowhead on the top of its choice's node,
+// the nested choice's lane under its enclosing choice's; a hover on a
+// route pill lights its whole path (the north road: its nested choice's
+// way back, not the south road's) and dims the rest, a hover on a choice
+// node lights all its routes, keyboard focus on a pill does the same, and
+// moving off or blurring clears it. Screenshots lanes-*.png.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -122,9 +130,10 @@ import {
   HELD_LABELS,
   HELD_TEXT,
 } from "./heldspan.mjs";
+import { buildLanesFolder, LANES_LABELS, LANES_TEXT } from "./returnlanes.mjs";
 
 export const title =
-  "branch map: open, here-marker (endings too), Full size scrolling (wheel, scroll bar, drag, keys) and nothing else moving, Fit still, the Full size | Fit button and F, C and N, fit fills and refits on resize, no text selection, jumps, Esc, M over Esc, spoilers, header, instant key hints, remembered view (C rule, reload, resize, layout change), marker on the start after reset, line widths in both views, one look either side of 0.6x";
+  "branch map: open, here-marker (endings too), Full size scrolling (wheel, scroll bar, drag, keys) and nothing else moving, Fit still, the Full size | Fit button and F, C and N, fit fills and refits on resize, no text selection, jumps, Esc, M over Esc, spoilers, header, instant key hints, remembered view (C rule, reload, resize, layout change), marker on the start after reset, line widths in both views, one look either side of 0.6x, ways back over the top and the hover's lit path";
 
 const shots = join(repoRoot, ".tmp", "branchmap-shots");
 mkdirSync(shots, { recursive: true });
@@ -325,6 +334,7 @@ export const parts = [
   chapters,
   chapterRoutes,
   heldSpan,
+  returnLanes,
 ];
 
 async function mainView({ check, open }) {
@@ -3093,6 +3103,183 @@ async function heldSpan({ check, open }) {
       onCamp2 &&
       onDawn,
     { closed, onSleep, routes, onCamp2, onDawn },
+  );
+  rmSync(folder, { recursive: true, force: true });
+}
+
+// The ways back as drawn (Phase 63 item 12e), world units: each arrowhead's
+// tip with the lane its drop leaves (in `drawn`, the base layer, or
+// `.map-lit`, the hover's overlay), the decision nodes' boxes, and whether
+// the map is lit.
+const READ_WAYS = (layer) => {
+  const panel = document.getElementById("branchmap");
+  const heads = [];
+  const d = (sel) =>
+    panel?.querySelector(`${layer} ${sel}`)?.getAttribute("d") ?? "";
+  const lines = d(".map-return");
+  for (const m of d(".map-return-head").matchAll(
+    /M[-\d.e]+ [-\d.e]+L([-\d.e]+) ([-\d.e]+)L/g,
+  )) {
+    const x = Number(m[1]);
+    const top = Number(m[2]);
+    // Its drop: a quarter turn down at x from its lane.
+    let lane = null;
+    for (const q of lines.matchAll(
+      /M[-\d.e]+ ([-\d.e]+)Q([-\d.e]+) [-\d.e]+ [-\d.e]+ ([-\d.e]+)V/g,
+    ))
+      if (Number(q[2]) === x && Number(q[3]) > Number(q[1]))
+        lane = Number(q[1]);
+    heads.push({ x, top, lane });
+  }
+  const nodes = Array.from(
+    panel?.querySelectorAll(".map-detail [data-d]") ?? [],
+  ).map((el) => {
+    const [, x, y] = (el.getAttribute("transform") ?? "")
+      .match(/translate\(([-\d.e]+) ([-\d.e]+)\)/)
+      .map(Number);
+    const rect = el.querySelector("rect");
+    return {
+      d: el.getAttribute("data-d"),
+      x,
+      top: y + Number(rect.getAttribute("y")),
+      w: Number(rect.getAttribute("width")),
+    };
+  });
+  return {
+    heads,
+    nodes,
+    lighting:
+      panel?.querySelector(".map-svg")?.classList.contains("map-lighting") ??
+      false,
+    hot: panel?.querySelectorAll(".map-lit .map-hot").length ?? 0,
+  };
+};
+
+async function returnLanes({ check, open }) {
+  const folder = buildLanesFolder("map");
+  const { page, cdp } = await open("lanes", {
+    closeHelp: true,
+    manualChoices: true,
+    folder,
+  });
+  await page.setViewport({ width: 1280, height: 720 });
+  const onLine = (text) =>
+    page
+      .waitForFunction(
+        (want) => document.getElementById("overlay-text")?.textContent === want,
+        { timeout: 3000 },
+        text,
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+  // Into the north road, so the roads' choice is reached.
+  await pressSpace(cdp);
+  const onDecide = await onLine(LANES_TEXT.decide);
+  await pressSpace(cdp);
+  await page.waitForFunction(CHOICE_OPEN, { timeout: 3000 });
+  await sleep(150);
+  await pressDigit(cdp, "1");
+  const onNorth = await onLine(LANES_TEXT.north);
+  await openMap(page, cdp);
+  await showMapView(page, cdp, "full");
+  const drawn = await page.evaluate(READ_WAYS, ".map-detail");
+  // Each head on its node's top, between its round ends; which node each
+  // lands on (the roads' choice is data-d 0, the view's 1).
+  const landed = drawn.heads.map((h) => {
+    const node = drawn.nodes.find(
+      (n) =>
+        Math.abs(h.top - n.top) < 0.01 &&
+        h.x > n.x + 14 &&
+        h.x < n.x + n.w - 14,
+    );
+    return { ...h, d: node?.d ?? null };
+  });
+  const toWays = landed.find((h) => h.d === "0");
+  const toView = landed.find((h) => h.d === "1");
+  check(
+    "each way back ends in an arrowhead on the top of its choice's node (the south road's on the roads' choice, Look again's on the view's), the nested choice's lane under its enclosing choice's",
+    onDecide &&
+      onNorth &&
+      landed.length === 2 &&
+      toWays !== undefined &&
+      toView !== undefined &&
+      toWays.lane !== null &&
+      toView.lane !== null &&
+      toView.lane > toWays.lane &&
+      toWays.lane < toWays.top &&
+      toView.lane < toView.top,
+    { onDecide, onNorth, landed },
+  );
+  await page.screenshot({ path: join(shots, "lanes-full.png") });
+
+  // Hover: the pill's whole path lit over the dimmed map.
+  const pill = async (label) =>
+    (await page.evaluate(READ_MAP)).routes.find((r) => r.text.includes(label));
+  const node = async (d) =>
+    (await page.evaluate(READ_MAP)).decisions.find((n) => n.d === d);
+  const litHeads = async () => {
+    const lit = await page.evaluate(READ_WAYS, ".map-lit");
+    return {
+      lighting: lit.lighting,
+      hot: lit.hot,
+      heads: lit.heads.map((h) => `${h.x} ${h.top}`).sort(),
+    };
+  };
+  const at = (h) => (h === undefined ? "none" : `${h.x} ${h.top}`);
+  const hoverOn = async (box) => {
+    const c = centre(box);
+    await mouse(cdp, "mouseMoved", c.x, c.y, 0);
+    await sleep(120);
+    return litHeads();
+  };
+  const south = await pill(LANES_LABELS.south);
+  const north = await pill(LANES_LABELS.north);
+  const view = await node("1");
+  const onSouth = south ? await hoverOn(south.box) : null;
+  await page.screenshot({ path: join(shots, "lanes-hover-south.png") });
+  const onNorthPill = north ? await hoverOn(north.box) : null;
+  await page.screenshot({ path: join(shots, "lanes-hover-north.png") });
+  const onView = view ? await hoverOn(view.box) : null;
+  const vb = (await page.evaluate(READ_MAP)).view;
+  await mouse(cdp, "mouseMoved", vb.x + 8, vb.y + vb.h - 8, 0);
+  await sleep(120);
+  const off = await litHeads();
+  check(
+    "a hover on a route pill lights its whole path and dims the rest: the south road its way back to the roads' choice, the north road its nested choice's way back and not the south road's; on a choice node all its routes' ways; moving off clears it",
+    onSouth?.lighting === true &&
+      onSouth.hot === 1 &&
+      JSON.stringify(onSouth.heads) === JSON.stringify([at(toWays)]) &&
+      onNorthPill?.lighting === true &&
+      JSON.stringify(onNorthPill.heads) === JSON.stringify([at(toView)]) &&
+      onView?.lighting === true &&
+      JSON.stringify(onView.heads) === JSON.stringify([at(toView)]) &&
+      !off.lighting &&
+      off.heads.length === 0,
+    { onSouth, onNorthPill, onView, off, toWays, toView },
+  );
+
+  // Keyboard focus does the same; blurring clears it.
+  const focused = await page.evaluate((key) => {
+    const el = document.querySelector(
+      `#branchmap .map-detail [data-r="${key}"]`,
+    );
+    el?.focus();
+    return document.activeElement === el;
+  }, south?.r);
+  await sleep(120);
+  const onFocus = await litHeads();
+  await page.evaluate(() => document.activeElement?.blur());
+  await sleep(120);
+  const blurred = await litHeads();
+  check(
+    "keyboard focus on the south road's pill lights its path as a hover does; blurring clears it",
+    focused &&
+      onFocus.lighting &&
+      JSON.stringify(onFocus.heads) === JSON.stringify([at(toWays)]) &&
+      !blurred.lighting,
+    { focused, onFocus, blurred },
   );
   rmSync(folder, { recursive: true, force: true });
 }

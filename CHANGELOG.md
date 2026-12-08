@@ -63,7 +63,7 @@ New in the format and the player (every field optional):
   countdown takes the next door). Play all routes never picks such a
   route, `u` and the end card do not count it as unread, the wheel and
   a reload come back to the choice offered again, and the branch map
-  draws the route's line back into the doors' join. `kinetic routes`,
+  draws the route's way back over the top onto the doors' node. `kinetic routes`,
   `report` and `export` say where it goes back to, and the validator's
   never-shown warning and `kinetic check`'s items never shown leave its
   items out. `kinetic validate` keeps the field to that shape
@@ -178,6 +178,21 @@ New in the tools:
 
 Changed in the player:
 
+- The branch map draws every way back to a choice as a soft blue line
+  over the top: from where a `"return"` route, a route with `returnTo`
+  or a `"return"` shared scene ends, up, left along a lane above the
+  choice's routes and down onto the top of the choice's node with an
+  arrowhead. Before, a way back ran into the choice's join dot like a
+  route going on, dashed. Ways back to one choice from one route share
+  a lane; a nested choice's lanes ride below the enclosing choice's, so
+  lanes never cross, and a story line crossing a blue line leaves a gap
+  in it. A between-only scene sits on its choice's lane: each route
+  going on to it forks where it ends, its story line going on to the
+  join and the blue line climbing into the scene's box and back to the
+  choice. Hovering a route pill, a choice node or a scene's box (or
+  moving the keyboard focus onto one) now lights its whole path, nested
+  choices, shared scenes and ways back included, and dims the rest.
+  Nothing to change in a folder (docs/player.md, "The branch map").
 - A choice offered again at the end of a `"return"` route or a
   `"return"` shared scene, and the earlier choice a route with
   `returnTo` goes back to, now shows as when the reader first came to

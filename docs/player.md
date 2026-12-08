@@ -327,11 +327,22 @@ The map shows:
   on to it has a line running into the box, a route of a decision
   nested in another one included, and from the box its screens lead on
   as a route's would (back to the story, back to the choice, or to an
-  ending; a scene played between routes always leads back to the
-  choice); the box fills in as a pill does once you have played through
+  ending); the box fills in as a pill does once you have played through
   it. A choice inside the scene is drawn on the box's line, its routes
   below, as a choice inside a route is; a scene that goes on into
   another has a line from its end into that one's box;
+- since 1.18.0, every way back to a choice as a soft blue line over the
+  top: it leaves where the route or scene ends, climbs, runs left above
+  the choice's routes and drops onto the top of the choice's node with
+  an arrowhead. That covers a route that comes back to its own choice,
+  one that goes back to a choice further out, and a shared scene that
+  comes back. Ways back to one choice from one route share a line; a
+  choice inside a route keeps its ways back on a lower line than the
+  choice around it, so they never cross. Where a story line crosses a
+  blue line, the blue line has a small gap. A scene played between
+  routes sits on its choice's blue line: each route going on to it forks
+  where it ends, its story line going on to what follows the choice and
+  the blue line climbing into the scene's box and on back to the choice;
 - the stretches between them as lines with their screen counts;
 - in a game with chapters (since 1.16.0), a heading where each chapter
   starts, with the chapter's name (a long one cut short), on the line
@@ -342,7 +353,12 @@ The map shows:
 - a gold "you are here" marker;
 - decisions you have not reached yet, faded.
 
-Hover a node, pill or box for its full text. Click a decision you have
+Hover a node, pill or box for its full text. Since 1.18.0 the hover
+also lights its whole path and dims the rest of the map: a route its
+line, the choices inside it with all their routes, the shared scene it
+goes on to and every way back from any of them; a decision all its
+routes; a shared scene its own line and way on. Moving the keyboard
+focus onto a node lights it too. Click a decision you have
 reached to go to its choice screen, one of its routes to play that
 route from its start (a pick, as on the choice screen), or one of its
 shared scene boxes to play that scene from its start, as one of the

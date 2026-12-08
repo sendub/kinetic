@@ -10530,8 +10530,47 @@ truthful: an unchecked box means nothing was accepted.
       branches` 193/193; `--engine all languages` 10926/10926;
       `--engine all http` 22/22; test_build_demo.py and
       test_build_lang_demo.py 15 passed.)
-- [ ] The branch map draws the real routing back to a choice (item
+- [x] The branch map draws the real routing back to a choice (item
       12e).
+      (2026-12-08, from the user's pre-closer demo check and three
+      mockups. mapmodel.ts `waysBack` (`climbAt`, `rowsSince`,
+      `acrossAt`) lays every way back to a choice (`"return"` routes,
+      nested ones included, `returnTo` routes, `"return"` spans, between
+      spans) as a solid soft-blue line (`--k-line-return`) that climbs
+      from its end, runs left in a lane over the routes and lands on the
+      top of its choice's node with an arrowhead; a between span's
+      routes fork at their ends, the story line going on and the blue
+      climbing through the span's box drawn on the lane. Lanes: ways back
+      to one choice from one route or span share a lane (climbs landing
+      close together merge, three at most); nested ways ride lower;
+      lanes never cross; forward lines keep a gap where a way back
+      crosses (`StripReturn.hops`). Band cutting cuts ways back into row,
+      climb, lane, drop and `head` pieces. Hover or focus on a pill,
+      node or box draws `litPath` lit on top and dims the rest to 0.3;
+      touch does not light. Subagent's choices: no third door in the
+      demo (rule 35 needs every route of a between span's pure choice to
+      name it), two lane levels shown by unit tests and the
+      returnlanes.mjs scenario folder; solid lines since dashes mean
+      unseen; hops as gaps in the line over the gradient ground; the
+      between box as far left as its line allows (Fit at 1280x720); a
+      route's own choice node not lit; the Fit chooser tries 6 widths, up
+      from 4. Tests: the random story generator moved to
+      machine/reachgen.testkit.ts; mapmodel tests for each kind, shared
+      and nested lanes, hops, no crossings in 400 generated stories,
+      `litPath`; branchmap part `returnLanes`. perf:map: switch to Fit
+      and frames as before, cold Fit open about 8 ms slower, the
+      570-choice strip layout 20 to 32 ms in Node. docs/player.md,
+      verify-player.md, the CHANGELOG. Left as is: the Fit chooser's six
+      tries pass partly by luck; a between span's stretch reads left to
+      right while its lane runs right to left; a join dot can float
+      alone when no route of a choice goes on; where two routes' forks
+      merge into one climb, the climb crossing the other route's line
+      shows no fork mark (put to the user at the demo). Screenshots
+      looked at by the orchestrator, and the demo's map hovered in the
+      Browser pane. Verified by the orchestrator: npm test 2431/2431,
+      `npm run check` clean, every scenario file on Chrome 6934/6934.
+      Subagent: smoke 6/6; `--engine all branchmap resume bookmark`
+      516/516.)
 - [ ] Phase-closer (Phase 63): full suites through `npm run
       verify:full`; VERSION 1.18.0, the CHANGELOG dated, tag v1.18.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

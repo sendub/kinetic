@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { createMachine } from "../machine/machine";
+import { generate, newCoverage, seeded } from "../machine/reachgen.testkit";
 import type { Branch, Item, Route } from "../machine/types";
 import { DEFAULT_SETTINGS } from "../machine/types";
 import {
@@ -16,6 +17,7 @@ import {
   labelsMarkup,
   lineScaleStyle,
   linesMarkup,
+  litMarkup,
   scrollThumb,
   tickClass,
   treeMarkup,
@@ -32,6 +34,7 @@ import {
   chapterShown,
   chapterText,
   cutBands,
+  DRAWN_REACH,
   FIGURE_INK_PX,
   FIT_MARGIN_PX,
   FULL_SIZE_INSET,
@@ -47,6 +50,7 @@ import {
   itemPoint,
   jumpFor,
   layOutStrip,
+  litPath,
   MAP_GEOMETRY,
   MAX_SCALE,
   type MapModel,
@@ -62,6 +66,8 @@ import {
   placeOf,
   placeY,
   pointAlong,
+  RETURN,
+  RETURN_HEAD,
   remember,
   runAt,
   runJump,
@@ -178,6 +184,52 @@ function demoModel(): MapModel {
   return buildMapModel(DEMO_ITEMS, DEMO_BRANCHES);
 }
 
+/** Way back `i`'s links (Phase 63 item 12e). */
+function wayLinks(model: MapModel, i: number) {
+  return model.links.filter((l) => l.of?.kind === "return" && l.of.key === i);
+}
+
+/** Its lane's height: the top of everything it draws. */
+function laneY(model: MapModel, i: number): number {
+  return Math.min(...wayLinks(model, i).map((l) => Math.min(l.y0, l.y1)));
+}
+
+/**
+ * Expects way back `i` to leave from (x, y) (where its route or span ends,
+ * or for a fork the turn up from its line) and land on the top of its
+ * choice's node with its arrowhead, above every other thing that choice
+ * draws on its row.
+ */
+function expectWayBack(model: MapModel, i: number, x: number, y: number) {
+  const way = model.returns[i];
+  const links = wayLinks(model, i);
+  // It leaves along its row from (x, y) (with no row piece, its climb's
+  // turn starts there); a between span's, leftwards from its box.
+  expect(
+    links.some((l) =>
+      way.box
+        ? l.kind === "return" && l.x1 === x && l.y0 === y
+        : l.kind === "return" && l.x0 === x && l.y1 === y,
+    ),
+    `way ${i} leaves from ${x},${y}`,
+  ).toBe(true);
+  const node = model.decisionAt[way.target];
+  if (node === undefined) throw new Error("unset");
+  const head = links.find((l) => l.kind === "head");
+  if (!way.head) {
+    expect(head).toBeUndefined();
+    return;
+  }
+  if (head === undefined) throw new Error(`way ${i} has no head`);
+  const top = node.y - MAP_GEOMETRY.decH / 2;
+  expect(head.y1, `way ${i} lands on its node's top`).toBe(top);
+  const tip = (head.x0 + head.x1) / 2;
+  expect(tip).toBeGreaterThan(node.x + MAP_GEOMETRY.decH / 2);
+  expect(tip).toBeLessThan(node.x + MAP_GEOMETRY.decW - MAP_GEOMETRY.decH / 2);
+  // Over the top: its lane above the node.
+  expect(laneY(model, i)).toBeLessThan(top - RETURN_HEAD.len);
+}
+
 function demoMachine() {
   return createMachine({
     items: DEMO_ITEMS,
@@ -283,7 +335,17 @@ describe("buildMapModel: the tree from the decisions", () => {
     // Two joins (one per decision); end marks for route 2 and the story.
     expect(model.joins).toHaveLength(2);
     expect(model.ends).toHaveLength(2);
-    expect(model.links.filter((l) => l.kind === "return")).toHaveLength(1);
+    // One way back, 1b's, over the top onto its choice's node.
+    expect(model.returns).toEqual([
+      {
+        target: NESTED,
+        of: { kind: "route", key: routeKey(model, NESTED, 1) },
+        fork: false,
+        box: false,
+        head: true,
+      },
+    ]);
+    expect(model.links.filter((l) => l.kind === "head")).toHaveLength(1);
     expect(model.links.filter((l) => l.kind === "branch")).toHaveLength(4);
     // The line carries on after the outer join.
     const after = runAt(model.runs, 9);
@@ -2451,12 +2513,15 @@ describe("one look at every zoom (docs/plan.md Phase 41)", () => {
     for (const rule of boxRules)
       for (const sel of rule.selectors.filter((s) => s.includes(".map-box"))) {
         // `.map-box.map-route-played` pairs with a rect rule of the same
-        // classes: `.map-route.map-route-played rect`, `.map-node... rect`.
+        // classes: `.map-route.map-route-played rect`, `.map-node... rect`;
+        // a lit path's hot copy (`.map-hot`) with the hover's rect.
         const classes = sel.replace(".map-box", "").split(".").filter(Boolean);
         const twin = rule.selectors.find(
           (other) =>
             other.endsWith(" rect") &&
-            classes.every((c) => other.includes(`.${c}`)),
+            classes.every((c) =>
+              other.includes(c === "map-hot" ? ":hover" : `.${c}`),
+            ),
         );
         expect(twin, `${sel} has a rect twin in its rule`).toBeDefined();
       }
@@ -2576,9 +2641,15 @@ describe("band layout (docs/plan.md Phase 41)", () => {
       });
     }
     for (const l of model.links)
-      if (l.kind === "branch")
-        out.push({ what: "branch", x0: l.x0, y0: l.y0, x1: l.x1, y1: l.y1 });
-      else if (l.y0 !== l.y1)
+      if (l.kind === "branch" || l.kind === "head")
+        out.push({ what: l.kind, x0: l.x0, y0: l.y0, x1: l.x1, y1: l.y1 });
+      else if (l.kind === "return" && l.y0 !== l.y1) {
+        // A way back's climb (its turns at its right end) or drop (its
+        // turn at its left end): both ends, a turn wide.
+        const r = RETURN.r;
+        for (const x0 of [l.x0, l.x1 - r])
+          out.push({ what: "return turn", x0, y0: l.y0, x1: x0 + r, y1: l.y1 });
+      } else if (l.y0 !== l.y1)
         out.push({
           what: `${l.kind} turn`,
           x0: l.x1 - 24,
@@ -2824,7 +2895,7 @@ describe("band layout (docs/plan.md Phase 41)", () => {
     const hover = px(
       /stroke-width:\s*calc\(([\d.]+)px/,
       cssRule(
-        /\.map-node\.map-reached:hover rect,\s*\.map-node\.map-reached:focus-visible rect/,
+        /\.map-node\.map-reached:hover rect,\s*\.map-node\.map-reached:focus-visible rect,\s*\.map-box\.map-reached\.map-hot/,
       ),
     );
     expect([ring, cardRing, hover]).toEqual([17, 3, 3.5]);
@@ -3352,16 +3423,31 @@ describe("even route spacing (docs/plan.md Phase 42)", () => {
     const lines = [
       ...whole.runs.flatMap((r) => r.pieces),
       ...whole.links
-        .filter((l) => l.kind !== "branch")
+        .filter((l) => l.kind === "join" || l.kind === "feed")
         .map((l) => ({
           x0: l.x0,
           x1: l.x1 - (l.y0 === l.y1 ? 0 : 24),
           y: l.y1,
         })),
     ];
+    // A way back's lane rides over a card a gap clear of its ring.
+    const lanes = whole.links.filter(
+      (l) => l.kind === "return" && l.y0 === l.y1,
+    );
     let checked = 0;
+    let over = 0;
     for (const s of cardSlots(whole, cards)) {
       if (s === null) throw new Error("no card");
+      for (const l of lanes) {
+        if (l.x1 <= s.x || l.x0 >= s.x + CARD.w) continue;
+        over += 1;
+        if (l.y0 < s.cy)
+          expect(s.cy - l.y0).toBeGreaterThanOrEqual(
+            DRAWN_REACH.card + RETURN.gap,
+          );
+        // Under one, clear of its count line.
+        else expect(l.y0 - s.cy).toBeGreaterThan(DRAWN_REACH.cardCount);
+      }
       for (const l of lines) {
         if (l.y === s.cy || l.x1 <= s.x || l.x0 >= s.x + CARD.w) continue;
         checked += 1;
@@ -3370,6 +3456,7 @@ describe("even route spacing (docs/plan.md Phase 42)", () => {
       }
     }
     expect(checked).toBeGreaterThan(100);
+    expect(over).toBeGreaterThan(0);
   });
 
   it("brings a remembered place on a route's line back on that line at another width, and signs a strip by its lines' heights", () => {
@@ -3617,11 +3704,23 @@ describe("shared spans (docs/plan.md Phase 60 item 9h)", () => {
     expect(span.outcome).toBe("returns");
     const node = model.decisionAt[0];
     if (node === undefined) throw new Error("unset");
-    const back = model.links.filter((l) => l.kind === "return");
-    expect(back).toEqual([
-      expect.objectContaining({ x0: span.endX, y1: span.y, y0: node.y }),
+    // Its way back (Phase 63 item 12e): from its end, over the top, onto
+    // its choice's node; no line into the join, whose dot stands where the
+    // line goes on.
+    expect(model.returns).toEqual([
+      {
+        target: 0,
+        of: { kind: "span", key: 0 },
+        fork: false,
+        box: false,
+        head: true,
+      },
     ]);
-    expect(model.joins).toEqual([{ x: back[0].x1, y: node.y }]);
+    expectWayBack(model, 0, span.endX, span.y);
+    expect(model.links.filter((l) => l.kind === "join")).toEqual([]);
+    expect(model.joins).toHaveLength(1);
+    expect(model.joins[0].y).toBe(node.y);
+    expect(runAt(model.runs, 5)?.x0).toBe(model.joins[0].x);
     // The main line goes on at `after`, past the span, not into it.
     expect(model.runs.map((r) => [r.start, r.end])).toEqual([
       [0, 1],
@@ -3657,11 +3756,70 @@ describe("shared spans (docs/plan.md Phase 60 item 9h)", () => {
     expect(span.outcome).toBe("returns");
     const node = model.decisionAt[0];
     if (node === undefined) throw new Error("unset");
-    const back = model.links.filter((l) => l.kind === "return");
-    expect(back).toEqual([
-      expect.objectContaining({ x0: span.endX, y1: span.y, y0: node.y }),
+    // Phase 63 item 12e: each route's line forks where it ends. The story
+    // goes on into the join; the way back climbs to the lane and runs into
+    // the span's line there, on the lane above the routes, right of them;
+    // from the span's box the lane goes on to the choice's node.
+    expect(model.returns).toEqual([
+      ...[0, 1].map((key) => ({
+        target: 0,
+        of: { kind: "route", key },
+        fork: true,
+        box: false,
+        head: false,
+      })),
+      {
+        target: 0,
+        of: { kind: "span", key: 0 },
+        fork: false,
+        box: true,
+        head: true,
+      },
     ]);
-    expect(model.joins).toEqual([{ x: back[0].x1, y: node.y }]);
+    const joinLines = model.links.filter((l) => l.kind === "join");
+    expect(joinLines.map((l) => l.of)).toEqual([
+      { kind: "route", key: 0 },
+      { kind: "route", key: 1 },
+    ]);
+    expect(model.joins).toHaveLength(1);
+    const join = model.joins[0];
+    expect(join.y).toBe(node.y);
+    for (const l of joinLines) expect(l.x1).toBe(join.x);
+    expect(span.y).toBeLessThan(node.y - MAP_GEOMETRY.decH / 2);
+    // Its box right of the pills, as far left as its line's end allows
+    // (right after the pills, or its line ending where the routes' do).
+    const pillsEnd = Math.max(
+      ...model.routes.map((r) => r.x + MAP_GEOMETRY.routeW),
+    );
+    expect(span.x).toBeGreaterThan(pillsEnd);
+    const reach = Math.max(...model.routes.map((r) => r.endX));
+    expect(span.x === pillsEnd + MAP_GEOMETRY.gap || span.endX === reach).toBe(
+      true,
+    );
+    for (const key of [0, 1]) {
+      const route = model.routes[key];
+      const climb = wayLinks(model, key).find(
+        (l) => l.kind === "return" && l.y1 === route.y && l.y0 !== l.y1,
+      );
+      if (climb === undefined) throw new Error("no climb");
+      // It turns up off its line, left of the join, and runs into the
+      // span's line's end on the lane.
+      expectWayBack(model, key, climb.x0, route.y);
+      expect(climb.x1).toBeLessThan(join.x);
+      expect(climb.x0).toBeGreaterThan(route.endX);
+      expect(
+        wayLinks(model, key).some(
+          (l) => l.x0 === span.endX && l.y0 === span.y && l.y1 === span.y,
+        ),
+      ).toBe(true);
+    }
+    expectWayBack(model, 2, span.x, span.y);
+    // B's climb hops A's line (a gap where it crosses it).
+    const hop = new RegExp(
+      `V${node.y + RETURN.hop}M[\\d.]+ ${node.y - RETURN.hop}V`,
+    );
+    expect(wayLinks(model, 1).filter((l) => hop.test(l.d))).toHaveLength(1);
+    expect(wayLinks(model, 0).filter((l) => /\dM/.test(l.d))).toEqual([]);
     // The only end mark is the story's own, after `after`.
     expect(model.ends).toHaveLength(1);
     expect(model.ends[0]).toEqual(expect.objectContaining(model.storyEnd));
@@ -3761,19 +3919,43 @@ describe("shared spans (docs/plan.md Phase 60 item 9h)", () => {
     const doorsJoin = onRow[1];
     const backs = model.routes.filter((r) => r.route === 1 && r.decision > 0);
     expect(backs.map((r) => r.outcome)).toEqual(["returns", "returns"]);
-    const lines = model.links.filter((l) => l.kind === "return");
-    // Each goes from its own line's end up into the doors' join, past its
-    // own confirmation's join.
-    expect(lines).toEqual(
-      backs.map((r) =>
-        expect.objectContaining({
-          x0: r.endX,
-          y1: r.y,
-          x1: doorsJoin.x,
-          y0: doors.y,
-        }),
-      ),
+    // Phase 63 item 12e: each goes from its own line's end over the top
+    // onto the doors' node, not into a join; the two share one lane (one
+    // choice, merged), its climb right of both confirmations' joins and
+    // left of the doors' join, with a gap where it crosses a forward line.
+    expect(model.returns).toEqual(
+      backs.map((r) => ({
+        target: 0,
+        of: { kind: "route", key: model.routes.indexOf(r) },
+        fork: false,
+        box: false,
+        head: true,
+      })),
     );
+    backs.forEach((r, i) => {
+      expectWayBack(model, i, r.endX, r.y);
+    });
+    expect(laneY(model, 0)).toBe(laneY(model, 1));
+    const climbs = backs.map((r, i) => {
+      const climb = wayLinks(model, i).find(
+        (l) => l.kind === "return" && l.y1 === r.y && l.y0 < r.y,
+      );
+      if (climb === undefined) throw new Error("no climb");
+      return climb;
+    });
+    expect(new Set(climbs.map((l) => l.x1)).size).toBe(1);
+    expect(climbs[0].x1).toBeGreaterThan(onRow[0].x);
+    expect(climbs[0].x1).toBeLessThan(doorsJoin.x);
+    for (const l of climbs) expect(l.d).toContain(`V${doors.y + RETURN.hop}M`);
+    const backKeys = backs.map((r) => model.routes.indexOf(r));
+    expect(
+      model.links.filter(
+        (l) =>
+          l.kind === "join" &&
+          l.of?.kind === "route" &&
+          backKeys.includes(l.of.key),
+      ),
+    ).toEqual([]);
     const blueSure = model.decisionAt[2];
     if (blueSure === undefined) throw new Error("unset");
     const blueJoins = model.joins.filter((j) => j.y === blueSure.y);
@@ -4598,5 +4780,480 @@ describe("spans holding decisions (docs/plan.md Phase 61 item 12)", () => {
       const inside = model.decisionAt[INSIDE];
       expect(inside).toBeDefined();
     }
+  });
+});
+
+describe("ways back over the top (docs/plan.md Phase 63 item 12e)", () => {
+  const g = MAP_GEOMETRY;
+
+  /**
+   * Where one way back's lines cross another's, on the strip: a lane
+   * through a climb or a drop, or a run along a row through a drop or
+   * through a climb with no gap there (ways that share a lane, merged,
+   * touch only at its ends). Counts in `gapped` the runs through a gap.
+   */
+  function crossings(strip: MapStrip, gapped = { n: 0 }): string[] {
+    const eps = 0.5;
+    const across: {
+      i: number;
+      y: number;
+      x0: number;
+      x1: number;
+      lane: boolean;
+    }[] = [];
+    const down: {
+      i: number;
+      x: number;
+      y0: number;
+      y1: number;
+      climb: boolean;
+    }[] = [];
+    strip.returns.forEach((r, i) => {
+      across.push({
+        i,
+        y: r.ly,
+        x0: r.lx,
+        x1: r.box ? r.sx : r.cx,
+        lane: true,
+      });
+      if (!r.box) {
+        across.push({ i, y: r.sy, x0: r.sx, x1: r.cx, lane: false });
+        down.push({ i, x: r.cx, y0: r.ly, y1: r.sy, climb: true });
+      }
+      if (r.head) down.push({ i, x: r.lx, y0: r.ly, y1: r.top, climb: false });
+    });
+    const out: string[] = [];
+    for (const h of across)
+      for (const v of down) {
+        if (h.i === v.i) continue;
+        const a = strip.returns[h.i];
+        const b = strip.returns[v.i];
+        if (a.target === b.target && a.ly === b.ly) continue;
+        if (
+          v.x > h.x0 + eps &&
+          v.x < h.x1 - eps &&
+          h.y > v.y0 + eps &&
+          h.y < v.y1 - eps
+        ) {
+          if (!h.lane && v.climb && b.hops.includes(h.y)) gapped.n += 1;
+          else
+            out.push(`way ${h.i} at y ${h.y} through way ${v.i} at x ${v.x}`);
+        }
+      }
+    return out;
+  }
+
+  /**
+   * What a climb or a drop must not run through: every node, pill and box
+   * (a way's own drop ends on its node's top), join dot and end mark.
+   */
+  function solidsOf(strip: MapStrip) {
+    const out: {
+      what: string;
+      x0: number;
+      x1: number;
+      y0: number;
+      y1: number;
+    }[] = [];
+    for (const n of strip.nodes)
+      out.push({
+        what: `node ${n.index}`,
+        x0: n.x,
+        x1: n.x + g.decW,
+        y0: n.y - g.decH / 2,
+        y1: n.y + g.decH / 2,
+      });
+    for (const r of [...strip.routes, ...strip.spans])
+      out.push({
+        what: `pill at ${r.x},${r.y}`,
+        x0: r.x,
+        x1: r.x + g.routeW,
+        y0: r.y - g.routeH / 2,
+        y1: r.y + g.routeH / 2,
+      });
+    for (const p of strip.joins)
+      out.push({
+        what: "join",
+        x0: p.x - 5,
+        x1: p.x + 5,
+        y0: p.y - 5,
+        y1: p.y + 5,
+      });
+    for (const p of strip.ends)
+      out.push({
+        what: "end",
+        x0: p.x - 7,
+        x1: p.x + 7,
+        y0: p.y - 7,
+        y1: p.y + 7,
+      });
+    return out;
+  }
+
+  /** The forward lines' straight runs along their rows, on the strip. */
+  function forwardRows(strip: MapStrip) {
+    const out: { x0: number; x1: number; y: number }[] = strip.runs.map(
+      (r) => ({ x0: r.x0, x1: r.x1, y: r.y }),
+    );
+    for (const l of strip.links)
+      if (l.kind === "join")
+        out.push({ x0: l.ax, x1: l.ay === l.by ? l.bx : l.bx - 24, y: l.ay });
+      else if (l.kind === "feed")
+        out.push({
+          x0: l.ax,
+          x1: l.ay === l.by ? l.bx : l.mx - g.gap / 2,
+          y: l.ay,
+        });
+    return out;
+  }
+
+  /**
+   * Every way back on `strip` lands on its node's top, between its round
+   * ends; its climb and drop run through nothing solid, and its climb has
+   * a gap wherever a forward line crosses it. Returns how many crossings
+   * it checked.
+   */
+  function expectWaysSound(
+    strip: MapStrip,
+    at: string,
+    gapped = { n: 0 },
+  ): number {
+    expect(crossings(strip, gapped), at).toEqual([]);
+    const solids = solidsOf(strip);
+    const rows = forwardRows(strip);
+    let hops = 0;
+    strip.returns.forEach((r, i) => {
+      const where = `${at}, way ${i}`;
+      const node = strip.nodes.find((n) => n.index === r.target);
+      if (node === undefined) throw new Error(`${where}: no node`);
+      if (r.head) {
+        expect(r.top, where).toBe(node.y - g.decH / 2);
+        expect(r.lx, where).toBeGreaterThanOrEqual(node.x + g.decH / 2);
+        expect(r.lx, where).toBeLessThanOrEqual(node.x + g.decW - g.decH / 2);
+      }
+      expect(r.ly, where).toBeLessThan(node.y - g.decH / 2 - RETURN_HEAD.len);
+      const columns = [
+        ...(r.box ? [] : [{ x: r.cx, y0: r.ly, y1: r.sy }]),
+        ...(r.head ? [{ x: r.lx, y0: r.ly, y1: r.top }] : []),
+      ];
+      for (const c of columns)
+        for (const s of solids)
+          if (c.x > s.x0 && c.x < s.x1)
+            expect(
+              c.y1 <= s.y0 + 0.5 || c.y0 >= s.y1 - 0.5,
+              `${where}: x ${c.x} from ${c.y0} to ${c.y1} through ${s.what}`,
+            ).toBe(true);
+      // Its lane runs through nothing solid but a between-only span's box
+      // on it.
+      const x1 = r.box ? r.sx : r.cx;
+      for (const sol of solids)
+        if (sol.x1 > r.lx && sol.x0 < x1 && sol.y0 < r.ly && sol.y1 > r.ly)
+          expect(
+            strip.spans.some((sp) => sp.y === r.ly && sp.x === sol.x0),
+            `${where}: its lane at ${r.ly} through ${sol.what}`,
+          ).toBe(true);
+      if (r.box) return;
+      for (const row of rows)
+        if (
+          row.x0 < r.cx - 0.5 &&
+          row.x1 > r.cx + 0.5 &&
+          row.y > r.ly + RETURN.r &&
+          row.y < r.sy - RETURN.r
+        ) {
+          hops += 1;
+          expect(r.hops, `${where}: a gap at ${row.y}`).toContain(row.y);
+        }
+    });
+    return hops;
+  }
+
+  it("draws a return route from its end over the top onto its choice's node; ways back to one choice share a lane", () => {
+    // lead ask | a | b | c | after
+    const items = ["lead", "ask", "a", "b", "c", "after"].map(image);
+    const branches: Branch[] = [
+      {
+        id: "ask",
+        after: "ask",
+        prompt: "Which?",
+        routes: [
+          { id: "a", label: "A", start: "a", end: "a", result: "return" },
+          { id: "b", label: "B", start: "b", end: "b", result: "return" },
+          { id: "c", label: "C", start: "c", end: "c" },
+        ],
+        continuingRoute: "c",
+        continueAt: "after",
+      },
+    ];
+    const model = buildMapModel(items, branches);
+    expect(model.returns.map((w) => [w.target, w.of, w.head])).toEqual([
+      [0, { kind: "route", key: 0 }, true],
+      [0, { kind: "route", key: 1 }, true],
+    ]);
+    for (const key of [0, 1]) {
+      const route = model.routes[key];
+      expect(route.outcome).toBe("returns");
+      expectWayBack(model, key, route.endX, route.y);
+    }
+    // One lane, one landing: B's climb and A's merge into it.
+    expect(laneY(model, 0)).toBe(laneY(model, 1));
+    const heads = model.links.filter((l) => l.kind === "head");
+    expect(new Set(heads.map((h) => h.d)).size).toBe(1);
+    // Only C goes into the join.
+    expect(
+      model.links.filter((l) => l.kind === "join").map((l) => l.of),
+    ).toEqual([{ kind: "route", key: 2 }]);
+    // The map grows above the choice for the lane: nothing is drawn above
+    // it, and the band holds it.
+    expect(model.bounds.y0).toBeLessThanOrEqual(laneY(model, 0));
+    expect(model.bands[0].y0).toBeLessThanOrEqual(
+      laneY(model, 0) - RETURN.stroke,
+    );
+    expect(expectWaysSound(layOutStrip(items, branches), "A and B")).toBe(0);
+  });
+
+  it("rides a nested choice's way back on a lower lane than its enclosing choice's, hopping its sibling's line (the demo's 1b)", () => {
+    // The demo's shape with route 2 going back to the outer choice too.
+    const branches = DEMO_BRANCHES.map((b) =>
+      b.id !== "outer"
+        ? b
+        : {
+            ...b,
+            routes: b.routes.map((r) =>
+              r.id === "route2" ? { ...r, result: "return" as const } : r,
+            ),
+          },
+    );
+    const model = buildMapModel(DEMO_ITEMS, branches);
+    const nested = model.decisionAt[NESTED];
+    if (nested === undefined) throw new Error("unset");
+    const ways = model.returns.map((w) => w.target);
+    expect(ways.sort()).toEqual([NESTED, OUTER]);
+    const inner = model.returns.findIndex((w) => w.target === NESTED);
+    const outer = model.returns.findIndex((w) => w.target === OUTER);
+    const b1 = model.routes[routeKey(model, NESTED, 1)];
+    const r2 = model.routes[routeKey(model, OUTER, 1)];
+    expectWayBack(model, inner, b1.endX, b1.y);
+    expectWayBack(model, outer, r2.endX, r2.y);
+    // Lower: the nested choice's lane under the enclosing one's.
+    expect(laneY(model, inner)).toBeGreaterThan(laneY(model, outer));
+    // 1b's climb has a gap where 1a's line crosses it, on 1a's row.
+    const a1 = model.routes[routeKey(model, NESTED, 0)];
+    const climb = wayLinks(model, inner).find(
+      (l) => l.kind === "return" && l.y1 === b1.y && l.y0 < b1.y,
+    );
+    expect(climb?.d).toContain(
+      `V${a1.y + RETURN.hop}M${climb?.x1} ${a1.y - RETURN.hop}V`,
+    );
+    expect(
+      expectWaysSound(layOutStrip(DEMO_ITEMS, branches), "demo"),
+    ).toBeGreaterThan(0);
+  });
+
+  it("draws a returnTo route two choices out onto that choice's node, its lane over the lanes in between", () => {
+    // lead a-ask | b-ask | c-ask c-go | c-back | b-two | a-two | after
+    const items = [
+      "lead",
+      "a-ask",
+      "b-ask",
+      "c-ask",
+      "c-go",
+      "c-back",
+      "b-two",
+      "a-two",
+      "after",
+    ].map(image);
+    const branches: Branch[] = [
+      {
+        id: "a",
+        after: "a-ask",
+        prompt: "A?",
+        routes: [
+          {
+            id: "a1",
+            label: "A1",
+            start: "b-ask",
+            end: "b-two",
+            result: "continue",
+          },
+          { id: "a2", label: "A2", start: "a-two", end: "a-two" },
+        ],
+        continuingRoute: "a2",
+        continueAt: "after",
+      },
+      {
+        id: "b",
+        after: "b-ask",
+        prompt: "B?",
+        routes: [
+          {
+            id: "b1",
+            label: "B1",
+            start: "c-ask",
+            end: "c-back",
+            result: "return",
+          },
+          { id: "b2", label: "B2", start: "b-two", end: "b-two" },
+        ],
+      },
+      {
+        id: "c",
+        after: "c-ask",
+        prompt: "C?",
+        routes: [
+          { id: "go", label: "Go", start: "c-go", end: "c-go" },
+          {
+            id: "back",
+            label: "Back",
+            start: "c-back",
+            end: "c-back",
+            result: "return",
+            returnTo: "a",
+          },
+        ],
+      },
+    ];
+    const model = buildMapModel(items, branches);
+    const back = model.routes[routeKey(model, 2, 1)];
+    const deep = model.returns.findIndex(
+      (w) => w.of.kind === "route" && model.routes[w.of.key] === back,
+    );
+    expect(model.returns[deep]).toEqual({
+      target: 0,
+      of: { kind: "route", key: model.routes.indexOf(back) },
+      fork: false,
+      box: false,
+      head: true,
+    });
+    expectWayBack(model, deep, back.endX, back.y);
+    // B1 goes back to B: its lane lower than the way two choices out.
+    const toB = model.returns.findIndex((w) => w.target === 1);
+    expect(toB).toBeGreaterThanOrEqual(0);
+    expect(laneY(model, toB)).toBeGreaterThan(laneY(model, deep));
+    expect(
+      expectWaysSound(layOutStrip(items, branches), "two out"),
+    ).toBeGreaterThan(0);
+  });
+
+  it("never crosses one way back with another, runs none through a node, and gaps every forward line it crosses, on 400 generated stories", () => {
+    const rand = seeded(1203);
+    const between = seeded(1204);
+    const back = seeded(1205);
+    const coverage = newCoverage();
+    let ways = 0;
+    let hops = 0;
+    let boxes = 0;
+    let deep = 0;
+    const gapped = { n: 0 };
+    for (let n = 0; n < 400; n += 1) {
+      const manifest = generate(rand, coverage, between, back);
+      const strip = layOutStrip(manifest.items, manifest.branches ?? []);
+      hops += expectWaysSound(
+        strip,
+        `story ${n}: ${JSON.stringify(manifest)}`,
+        gapped,
+      );
+      ways += strip.returns.length;
+      boxes += strip.returns.filter((r) => r.box).length;
+      const at = new Map(strip.nodes.map((d) => [d.index, d]));
+      for (const r of strip.returns)
+        if (r.of.kind === "route") {
+          const holder = strip.routes[r.of.key].decision;
+          if (at.get(holder)?.parent !== r.target && holder !== r.target)
+            deep += 1;
+        }
+    }
+    expect(ways).toBeGreaterThan(400);
+    expect(hops).toBeGreaterThan(100);
+    expect(boxes).toBeGreaterThan(10);
+    expect(deep).toBeGreaterThan(5);
+    // Ways leaving from inside an enclosing way back run through its climb
+    // at a gap.
+    expect(gapped.n).toBeGreaterThan(0);
+  });
+
+  it("lights a route's whole path on hover: its line, what is nested in it, the span it goes on to, both ways after a fork, its join", () => {
+    // The between case: A and B both go on into the between-only span.
+    const items = ["lead", "ask", "a0", "a1", "b0", "g0", "g1", "after"].map(
+      image,
+    );
+    const branches: Branch[] = [
+      {
+        id: "first",
+        after: "ask",
+        prompt: "Which path first?",
+        routes: [
+          { id: "a", label: "A", start: "a0", end: "a1", then: "gap" },
+          { id: "b", label: "B", start: "b0", end: "b0", then: "gap" },
+        ],
+        shared: [{ id: "gap", start: "g0", end: "g1", between: true }],
+      },
+    ];
+    const model = buildMapModel(items, branches);
+    const lit = litPath(model, { kind: "route", key: 0 });
+    if (lit === null) throw new Error("unlit");
+    expect([...lit.routes]).toEqual([0]);
+    expect([...lit.spans]).toEqual([0]);
+    // A's fork and the span's way on from its box; not B's.
+    expect([...lit.returns].sort()).toEqual([0, 2]);
+    expect([...lit.joins]).toEqual([0]);
+    expect([...lit.decisions]).toEqual([]);
+    // A's stretch (a0..a1) and the span's (g0..g1), not B's or the main line.
+    expect(
+      [...lit.runs].map((k) => [model.runs[k].start, model.runs[k].end]),
+    ).toEqual([
+      [2, 3],
+      [5, 6],
+    ]);
+    // The choice node lights all of it; the span its own line and way.
+    const all = litPath(model, { kind: "decision", decision: 0 });
+    expect([...(all?.routes ?? [])].sort()).toEqual([0, 1]);
+    expect([...(all?.returns ?? [])].sort()).toEqual([0, 1, 2]);
+    expect([...(all?.decisions ?? [])]).toEqual([0]);
+    const span = litPath(model, { kind: "span", key: 0 });
+    expect([...(span?.routes ?? [])]).toEqual([]);
+    expect([...(span?.returns ?? [])]).toEqual([2]);
+    expect(litPath(model, { kind: "chapter", key: 0 })).toBeNull();
+    // The overlay draws only that: A's fork and the box's way and head,
+    // A's pill in its hover look, no start dot, no B.
+    const marks = markMap(model, {
+      visited: [0, 1],
+      playedRoutes: [],
+      cursor: 1,
+    });
+    const overlay = litMarkup(model, marks, null, "groups", {
+      kind: "route",
+      key: 0,
+    });
+    if (overlay === null) throw new Error("no overlay");
+    const ds = (i: number) => wayLinks(model, i).map((l) => l.d);
+    for (const d of [...ds(0), ...ds(2)]) expect(overlay.tree).toContain(d);
+    for (const d of ds(1).filter((d) => !ds(0).includes(d)))
+      expect(overlay.tree).not.toContain(d);
+    expect(overlay.tree).toContain("map-hot");
+    expect(overlay.tree).not.toContain("tabindex");
+    expect(overlay.labels).toContain('data-pill="0"');
+    expect(overlay.labels).not.toContain('data-pill="1"');
+    const s = model.start;
+    expect(overlay.tree).not.toContain(`M${s.x - 6} ${s.y}`);
+  });
+
+  it("lights a nested choice with its routes and their ways back when its enclosing route is lit (the demo)", () => {
+    const model = demoModel();
+    const r1 = routeKey(model, OUTER, 0);
+    const lit = litPath(model, { kind: "route", key: r1 });
+    if (lit === null) throw new Error("unlit");
+    expect([...lit.decisions]).toEqual([NESTED]);
+    expect([...lit.routes].sort()).toEqual(
+      [r1, routeKey(model, NESTED, 0), routeKey(model, NESTED, 1)].sort(),
+    );
+    expect([...lit.returns]).toEqual([0]);
+    expect([...lit.joins].sort()).toEqual([NESTED, OUTER].sort());
+    // Route 2, an ending, lights only itself and its end mark.
+    const r2 = litPath(model, {
+      kind: "route",
+      key: routeKey(model, OUTER, 1),
+    });
+    expect([...(r2?.returns ?? [])]).toEqual([]);
+    expect(r2?.ends.size).toBe(1);
   });
 });

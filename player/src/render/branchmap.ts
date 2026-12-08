@@ -116,6 +116,8 @@ import {
   fullSizeWidth,
   hitTest,
   jumpFor,
+  type LitPath,
+  litPath,
   MAP_GEOMETRY,
   type MapDecision,
   type MapDrawing,
@@ -131,6 +133,7 @@ import {
   mapDrawing,
   markMap,
   openingRecord,
+  ownerLit,
   placeOf,
   pointAlong,
   promptShown,
@@ -437,6 +440,7 @@ const LINK_CLASS = {
   join: "map-join",
   return: "map-return",
   feed: "map-feed",
+  head: "map-return-head",
 } as const;
 
 /**
@@ -456,17 +460,20 @@ export function tickClass(marks: MapMarks, tick: MapTick): string {
  * ticks where band cuts cross them (each in its line's look), joins and end
  * marks touching `rect` (all of them for null), merged into one path
  * element per look, so even a whole large tree is a handful of elements.
- * Pure.
+ * The ways back first, under the forward lines. With `lit`, only that
+ * path's (the hover's overlay, `litPath`), with no start dot. Pure.
  */
 export function linesMarkup(
   model: MapModel,
   marks: MapMarks,
   rect: WorldRect | null = null,
+  lit: LitPath | null = null,
 ): string {
   const paths: Record<string, string[]> = {
+    "map-return": [],
+    "map-return-head": [],
     "map-conn": [],
     "map-join": [],
-    "map-return": [],
     "map-feed": [],
     "map-run map-run-unseen": [],
     "map-run map-run-partly": [],
@@ -475,12 +482,14 @@ export function linesMarkup(
     "map-end": [],
   };
   for (const link of model.links) {
+    if (lit !== null && !ownerLit(lit, link.of)) continue;
     const y0 = Math.min(link.y0, link.y1);
     const y1 = Math.max(link.y0, link.y1);
     if (within(rect, link.x0, y0, link.x1, y1))
       paths[LINK_CLASS[link.kind]].push(link.d);
   }
   model.runs.forEach((run, i) => {
+    if (lit !== null && !lit.runs.has(i)) return;
     for (const p of run.pieces)
       if (within(rect, p.x0, p.y, p.x1, p.y))
         paths[`map-run map-run-${marks.runs[i]}`].push(
@@ -488,6 +497,11 @@ export function linesMarkup(
         );
   });
   for (const tick of model.ticks) {
+    if (
+      lit !== null &&
+      !(tick.line === "run" ? lit.runs.has(tick.run) : ownerLit(lit, tick.of))
+    )
+      continue;
     const b = tickBox(tick);
     if (!within(rect, b.x0, b.y0, b.x1, b.y1)) continue;
     const cls = tickClass(marks, tick);
@@ -509,7 +523,8 @@ export function linesMarkup(
       lookAt.set(`<${last.x1} ${last.y}`, marks.runs[i]);
     });
     const { w, lead } = CHAPTER;
-    for (const c of model.chapters) {
+    for (const [key, c] of model.chapters.entries()) {
+      if (lit !== null && !lit.chapters.has(key)) continue;
       if (!within(rect, c.x, c.y, c.x + w, c.y)) continue;
       const right = lookAt.get(`>${c.x + w} ${c.y}`) ?? "unseen";
       const left = lookAt.get(`<${c.x} ${c.y}`) ?? right;
@@ -519,15 +534,19 @@ export function linesMarkup(
       );
     }
   }
-  for (const p of model.joins)
+  model.joins.forEach((p, key) => {
+    if (lit !== null && !lit.joins.has(model.joinOwners[key])) return;
     if (within(rect, p.x - 5, p.y - 5, p.x + 5, p.y + 5))
       paths["map-dot"].push(
         `M${p.x - 5} ${p.y}a5 5 0 1 0 10 0a5 5 0 1 0 -10 0`,
       );
+  });
   const s = model.start;
-  paths["map-dot"].push(`M${s.x - 6} ${s.y}a6 6 0 1 0 12 0a6 6 0 1 0 -12 0`);
-  for (const p of model.ends)
-    if (within(rect, p.x - 7, p.y - 7, p.x + 7, p.y + 7))
+  if (lit === null)
+    paths["map-dot"].push(`M${s.x - 6} ${s.y}a6 6 0 1 0 12 0a6 6 0 1 0 -12 0`);
+  for (const [key, p] of model.ends.entries())
+    if (lit !== null && !lit.ends.has(key)) continue;
+    else if (within(rect, p.x - 7, p.y - 7, p.x + 7, p.y + 7))
       paths["map-end"].push(`M${p.x - 7} ${p.y - 7}h14v14h-14z`);
   return Object.entries(paths)
     .filter(([, d]) => d.length > 0)
@@ -557,12 +576,16 @@ export function capsulePath(
  * look, with no per-node element: what the map draws out where per-node
  * groups would cost too much (`nodeGroupMinScale`). The same capsules,
  * classes and so styles as `detailMarkup`'s, so it looks the same; their
- * figures are `figuresMarkup`'s. Pure.
+ * figures are `figuresMarkup`'s. With `lit`, only that path's nodes (the
+ * hover's overlay), `hot` (the node hovered or focused) in its hover look.
+ * Pure.
  */
 export function boxesMarkup(
   model: MapModel,
   marks: MapMarks,
   rect: WorldRect | null = null,
+  lit: LitPath | null = null,
+  hot: MapTarget | null = null,
 ): string {
   const g = MAP_GEOMETRY;
   const paths: Record<string, string[]> = {};
@@ -578,17 +601,28 @@ export function boxesMarkup(
     paths[cls] ??= [];
     paths[cls].push(capsulePath(x, y - h / 2, w, h, r));
   };
-  for (const node of model.decisions)
+  const isHot = (kind: string, key: number, decision: number) =>
+    hot !== null &&
+    marks.reached[decision] &&
+    (hot.kind === "decision"
+      ? kind === "decision" && hot.decision === key
+      : hot.kind === kind && hot.key === key)
+      ? " map-hot"
+      : "";
+  for (const node of model.decisions) {
+    if (lit !== null && !lit.decisions.has(node.index)) continue;
     add(
-      `map-dec ${marks.reached[node.index] ? "map-reached" : "map-inert"}`,
+      `map-dec ${marks.reached[node.index] ? "map-reached" : "map-inert"}${isHot("decision", node.index, node.index)}`,
       node.x,
       node.y,
       g.decW,
       g.decH,
     );
+  }
   model.routes.forEach((route, key) => {
+    if (lit !== null && !lit.routes.has(key)) return;
     add(
-      `map-route ${routeClasses(marks, key, route.decision)}`,
+      `map-route ${routeClasses(marks, key, route.decision)}${isHot("route", key, route.decision)}`,
       route.x,
       route.y,
       g.routeW,
@@ -596,8 +630,9 @@ export function boxesMarkup(
     );
   });
   model.spans.forEach((span, key) => {
+    if (lit !== null && !lit.spans.has(key)) return;
     add(
-      `map-route map-span ${spanClasses(marks, key, span.decision)}`,
+      `map-route map-span ${spanClasses(marks, key, span.decision)}${isHot("span", key, span.decision)}`,
       span.x,
       span.y,
       g.routeW,
@@ -607,6 +642,7 @@ export function boxesMarkup(
   });
   const { w, h, lead } = CHAPTER;
   model.chapters.forEach((c, key) => {
+    if (lit !== null && !lit.chapters.has(key)) return;
     add(
       `map-chapter ${chapterLook(marks, key)}`,
       c.x + lead,
@@ -744,19 +780,21 @@ function routeClasses(marks: MapMarks, key: number, decision: number): string {
  * route's state classes, its key in `data-pill`, hidden from assistive
  * tech: the pill's label says it), drawn over the nodes, outside the
  * element `lineScaleStyle` restyles, so a change of scale leaves them
- * alone. Pure.
+ * alone. With `lit`, only that path's (the hover's overlay). Pure.
  */
 export function labelsMarkup(
   model: MapModel,
   marks: MapMarks,
   rect: WorldRect | null = null,
+  lit: LitPath | null = null,
 ): string {
   const g = MAP_GEOMETRY;
   const out: string[] = [];
   // A count sits where its stretch's middle (or, with cards, its first
   // card's left edge) is, on whichever piece of a cut stretch holds that:
   // band cuts never cross a count (mapmodel.ts `layOutStrip`).
-  for (const run of model.runs) {
+  for (const [key, run] of model.runs.entries()) {
+    if (lit !== null && !lit.runs.has(key)) continue;
     const screens = run.end - run.start + 1;
     const cards = run.bookmarks.length;
     if (cards === 0) {
@@ -776,6 +814,7 @@ export function labelsMarkup(
     }
   }
   model.routes.forEach((route, key) => {
+    if (lit !== null && !lit.routes.has(key)) return;
     const top = route.y - g.routeH / 2;
     if (!within(rect, route.x, top, route.x + g.routeW, top + g.routeH)) return;
     out.push(
@@ -786,6 +825,7 @@ export function labelsMarkup(
   // language and direction; the placeholder for one hidden.
   const { w, h } = CHAPTER;
   model.chapters.forEach((c, key) => {
+    if (lit !== null && !lit.chapters.has(key)) return;
     if (!within(rect, c.x, c.y - h / 2, c.x + w, c.y + h / 2)) return;
     const lang = chapterShown(model, marks, key)?.lang;
     const marked = lang
@@ -802,19 +842,24 @@ export function labelsMarkup(
  * The decision figures touching `rect` (all of them for null), for
  * `boxesMarkup`'s nodes, which have no group to carry them: each where
  * `detailMarkup` puts it in its node, in its node's reached or inert
- * colour. Pure.
+ * colour. With `lit`, only that path's, `hot` (a decision hovered or
+ * focused) in its hover look. Pure.
  */
 export function figuresMarkup(
   model: MapModel,
   marks: MapMarks,
   rect: WorldRect | null = null,
+  lit: LitPath | null = null,
+  hot: MapTarget | null = null,
 ): string {
   const g = MAP_GEOMETRY;
   const out: string[] = [];
   for (const node of model.decisions) {
+    if (lit !== null && !lit.decisions.has(node.index)) continue;
     const top = node.y - g.decH / 2;
     if (!within(rect, node.x, top, node.x + g.decW, top + g.decH)) continue;
-    const look = marks.reached[node.index] ? "map-reached" : "map-inert";
+    const reached = marks.reached[node.index];
+    const look = `${reached ? "map-reached" : "map-inert"}${reached && hot?.kind === "decision" && hot.decision === node.index ? " map-hot" : ""}`;
     out.push(
       `<text class="map-dec-c ${look}" x="${node.x + g.decW / 2}" y="${node.y + NODE_FIGURE_BASELINE}">${decisionFigure(marks, node)}</text>`,
     );
@@ -848,6 +893,34 @@ export function treeMarkup(
       drawing === "merged"
         ? labelsMarkup(model, marks, rect) + figuresMarkup(model, marks, rect)
         : "",
+  };
+}
+
+/**
+ * The hover's overlay (Phase 63 item 12e): `target`'s whole path
+ * (`litPath`) drawn again over the dimmed map, touching `rect`, as plain
+ * paths and text with no focusable element (the nodes under it keep
+ * their hover, focus and clicks), the target itself in its hover look.
+ * Empty for a target that lights nothing. Pure.
+ */
+export function litMarkup(
+  model: MapModel,
+  marks: MapMarks,
+  rect: WorldRect | null,
+  drawing: MapDrawing,
+  target: MapTarget,
+): { tree: string; labels: string } | null {
+  const lit = litPath(model, target);
+  if (lit === null) return null;
+  return {
+    tree:
+      linesMarkup(model, marks, rect, lit) +
+      boxesMarkup(model, marks, rect, lit, target),
+    labels:
+      drawing === "bare"
+        ? ""
+        : labelsMarkup(model, marks, rect, lit) +
+          figuresMarkup(model, marks, rect, lit, target),
   };
 }
 
@@ -1008,8 +1081,12 @@ export function mountBranchMap({
   const world = group("map-world");
   const detail = group("map-detail");
   const labels = group("map-labels");
-  world.append(detail);
-  svg.append(world, labels);
+  // The hover's overlay (`litMarkup`): a path drawn again over the
+  // dimmed map, out of the pointer's way.
+  const litTree = group("map-lit");
+  const litLabels = group("map-lit map-lit-labels");
+  world.append(detail, litTree);
+  svg.append(world, labels, litLabels);
   const cardLayer = doc.createElement("div");
   cardLayer.className = "map-cards";
   const top = svgOf("map-svg map-top");
@@ -1167,6 +1244,7 @@ export function mountBranchMap({
     positionCards();
     drawn = null;
     hideTip();
+    unlight();
   }
 
   /** The halves of "Full size | Fit" say which view is on show. */
@@ -1303,7 +1381,45 @@ export function mountBranchMap({
     const markup = treeMarkup(model, marks, rect, as);
     detail.innerHTML = markup.tree;
     labels.innerHTML = markup.labels;
+    litDrawn = { rect, as };
+    drawLit();
   }
+
+  // ---- The hover's path (Phase 63 item 12e) -----------------------------
+
+  // What is lit: the node under a mouse or pen, else the one with focus;
+  // the rest of the map dims (index.html `.map-lighting`).
+  let pointerLit: MapTarget | null = null;
+  let focusLit: MapTarget | null = null;
+  let litDrawn: { rect: WorldRect | null; as: MapDrawing } | null = null;
+  let litKey = "";
+  const keyOf = (t: MapTarget | null) =>
+    t === null
+      ? ""
+      : t.kind === "decision"
+        ? `d${t.decision}`
+        : `${t.kind}${t.key}`;
+
+  function drawLit(): void {
+    const target = pointerLit ?? focusLit;
+    const markup =
+      target === null || model === null || marks === null || litDrawn === null
+        ? null
+        : litMarkup(model, marks, litDrawn.rect, litDrawn.as, target);
+    litTree.innerHTML = markup?.tree ?? "";
+    litLabels.innerHTML = markup?.labels ?? "";
+    svg.classList.toggle("map-lighting", markup !== null);
+  }
+
+  function setLit(pointer: MapTarget | null, focus: MapTarget | null): void {
+    pointerLit = pointer;
+    focusLit = focus;
+    const key = keyOf(pointer ?? focus);
+    if (key === litKey) return;
+    litKey = key;
+    drawLit();
+  }
+  const unlight = () => setLit(null, null);
 
   function setView(next: MapView): void {
     view = next;
@@ -1736,6 +1852,8 @@ export function mountBranchMap({
         showCardTip(card, event.clientX, event.clientY);
       else if (card !== null || hit === null) hideTip();
       else showTip(hit, event.clientX, event.clientY);
+      if (event.pointerType !== "touch")
+        setLit(card === null ? hit : null, focusLit);
       viewport.classList.toggle(
         "map-pointing",
         card !== null ||
@@ -1777,6 +1895,7 @@ export function mountBranchMap({
   viewport.addEventListener("pointercancel", (event) => endPress(event, false));
   viewport.addEventListener("pointerleave", () => {
     if (press === null) hideTip();
+    setLit(null, focusLit);
   });
 
   // The scroll bar: its thumb drags (the map follows it, the thumb's
@@ -1856,8 +1975,12 @@ export function mountBranchMap({
     if (hit === null) return;
     const box = hit.node.getBoundingClientRect();
     showTip(hit.target, box.left, box.bottom - 16);
+    setLit(pointerLit, hit.target);
   });
-  svg.addEventListener("focusout", hideTip);
+  svg.addEventListener("focusout", () => {
+    hideTip();
+    setLit(pointerLit, null);
+  });
 
   // The map's own keys, live only while it is open. None of them is in the
   // story key table (render/keys.ts): like a choice's digits they belong to
@@ -1894,6 +2017,7 @@ export function mountBranchMap({
     panel.hidden = true;
     opening += 1;
     hideTip();
+    unlight();
     showToast(false);
     press = null;
     barPress = null;
