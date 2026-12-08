@@ -12,7 +12,7 @@ them on screen. Every run is silent; the sound is checked by ear with the
 From `player/`:
 
 - `npm run verify` builds the player, assembles the demo folders under
-  `.tmp/scenarios/` and runs every scenario.
+  `.tmp/scenarios/` and runs every scenario on Chrome (about 8 min).
 - `npm run verify -- branches` (any substring) runs only the matching
   scenario files; build first with `npm run build` when calling
   `node scripts/scenarios/run.mjs` directly.
@@ -26,48 +26,66 @@ From `player/`:
   first across both by each engine's times file; each block's heading
   says `[chrome]` or `[webkit]`, WebKit's folders live under the root
   plus `-webkit`, and the totals give each engine and both.
-- `npm run verify:full [-- filters]` builds once, then runs the scenarios
-  with `--engine all` (filters and the runner options `--smoke`,
-  `--jobs=` and `--webkit-jobs=` go to that stage only; it refuses the
-  engine options)
-  and, beside them, `tools/run_pytest.py --half rest -n 2`, pytest's tests
-  without browsers at two workers so the timing checks keep their CPU.
-  That half's output goes to `.tmp/verify-full-pytest-rest.log`; when it
-  ends its pass or fail line and time are printed, and on a failure the
-  log's last 60 lines. Once both have ended it runs `run_pytest.py --half
-  browser`, then `npm run package-proof` (making `.tmp/extract-demo` first
-  when it is missing). Every stage runs even after a failure (except a
-  failed build), and the run ends with each stage's time and result, the
-  wall time and `verify:full: PASS` or `FAIL` (exit 1); Ctrl-C stops
-  both concurrent stages. `--skip-scenarios`, `--skip-pytest` (both
-  halves) and `--skip-package-proof` leave stages out.
-- `npm run verify -- --jobs=<n>` (or `KINETIC_SCENARIO_JOBS=<n>`) sets how
-  many Chrome files or parts run side by side, each in its own process
-  (default 4, which keeps the timing checks steady on a shared machine;
-  `--jobs=8` is faster on a quiet one). `--webkit-jobs=<n>` (or
-  `KINETIC_SCENARIO_WEBKIT_JOBS=<n>`) caps all units together (default
-  6, never below `--jobs`), so a WebKit-only run runs up to 6 and a run
-  of both engines adds WebKit units past the 4 Chrome ones. When 4 Chrome
-  units run, a WebKit unit further back may start ahead of the next
-  Chrome one; nothing passes a unit that memory holds. `--jobs=1` runs
-  one unit at a time on either engine unless `--webkit-jobs` is given.
-  The first line names the caps, the last the most units that ran at
-  once (per engine too in a run of both). They start
-  longest first, by the times the last run left in
-  `.tmp/scenario-times.json`. A file's block prints once all its parts
-  are done, its checks in the order a one-at-a-time run gives.
+- `npm run verify:full [-- filters]` is the full pre-release run. It
+  builds once, then runs the scenarios with `--engine all` (filters and
+  the runner options `--smoke`, `--jobs=` and `--webkit-jobs=` go to
+  that stage only; it refuses the engine options) and, beside them,
+  `tools/run_pytest.py --half rest -n 2`, pytest's tests without
+  browsers at two workers so the timing checks keep their CPU. That
+  half's output goes to `.tmp/verify-full-pytest-rest.log`; when it ends
+  its pass or fail line and time are printed, and on a failure the log's
+  last 60 lines. Once both have ended it runs `run_pytest.py --half
+  browser`, then `npm run package-proof` (making `.tmp/extract-demo`
+  first when it is missing). Every stage runs even after a failure
+  (except a failed build), and the run ends with each stage's time and
+  result, the wall time and `verify:full: PASS` or `FAIL` (exit 1);
+  Ctrl-C stops both concurrent stages. `--skip-scenarios`,
+  `--skip-pytest` (both halves) and `--skip-package-proof` leave stages
+  out. On an 8-core, 16 GB M2 it took 16 min 49 s (2026-12-07):
+  scenarios 674 s (558 units, up to 6 at once) with pytest's first half
+  (365 s) beside them, the browser half 315 s, package-proof 20 s.
+- `npm run verify -- --jobs=<n>` (or `KINETIC_SCENARIO_JOBS=<n>`) caps
+  how many Chrome files or parts (units) run side by side, each in its
+  own process (default 4, which keeps the timing checks steady).
+  `--webkit-jobs=<n>` (or `KINETIC_SCENARIO_WEBKIT_JOBS=<n>`) caps all
+  units together (default 6, never below `--jobs`), so a WebKit-only run
+  runs up to 6 and a run of both engines adds WebKit units past the 4
+  Chrome ones. `--jobs=1` runs one unit at a time on either engine
+  unless `--webkit-jobs` is given.
+- Within the caps a memory budget (`scenarios/budget.mjs`) decides when
+  a unit starts: only while free memory, less the unit's figure (800 MB
+  a Chrome unit, 200 MB a WebKit one) and those of units started in the
+  last 15 s, stays above 20% of the total. With nothing running, a unit
+  needs only more than 20% free, so a run never deadlocks. Free memory
+  is the percentage `memory_pressure` reports on macOS, `os.freemem()`
+  elsewhere, read before each start, so other programs' use counts. A
+  unit held by memory says so every 10 s. When 4 Chrome units run, a
+  WebKit unit further back may start ahead of the next Chrome one;
+  nothing passes a unit that memory holds. The first line names the
+  caps, the last the most units that ran at once (per engine too in a
+  run of both). This is the shared-machine rule (one heavy job, more
+  than 20% free) built in: no run needs `--jobs=1` for memory.
+- Units start longest first, by the times the last run left in
+  `.tmp/scenario-times.json` (`.tmp/scenario-times-webkit.json` for
+  WebKit). A file's block prints once all its parts are done, its checks
+  in the order a one-at-a-time run gives.
+- A run holds `.tmp/scenario-run.lock` until it exits, so a second run
+  from the same checkout (`verify:full`'s included) waits, naming the
+  holder every 10 s; a lock whose process has gone is taken over.
 - `node scripts/scenarios/run.mjs --help` (or `-h`) and `npm run
   verify:full -- --help` print their options and exit, running nothing;
   `npm run verify -- --help` builds the player first, as that script
   always does. Each refuses an option it does not know (exit 2, naming
   it) before any build, lock or browser.
-- `KINETIC_SCENARIO_ROOT=../.tmp/scenarios-<x>` gives a run its own folders
-  and profiles, so runs can overlap.
+- `KINETIC_SCENARIO_ROOT=../.tmp/scenarios-<x>` puts a run's folders and
+  profiles there in place of `.tmp/scenarios/`; runs from one checkout
+  still wait for each other's lock.
 - `KINETIC_SCENARIO_TIMEOUT_MS=<ms>` sets the wall-clock limit of each
   file, or of each part of a file that has them (default 300000, 5
-  minutes; the slowest part takes under 50 s). One past it FAILs with
-  `finished within <ms> ms`, naming the session and the last check it
-  reached; its Chrome is killed and the run goes on, exiting non-zero.
+  minutes; the slowest, `videosound/sync`, takes about 65 s). One past
+  it FAILs with `finished within <ms> ms`, naming the session and the
+  last check it reached; its browsers are killed and the run goes on,
+  exiting non-zero.
 
 Each `player/scripts/scenarios/*.scenario.mjs` file opens one or more
 sessions, each with FRESH storage (a first-ever load each), so no
@@ -179,6 +197,39 @@ never ask for fullscreen.
 | `http` | both | the demo served over HTTP as a web host serves it (docs/plan.md Phase 57 item 11d; the testing library's `http` option, `player/scripts/testing/serve.mjs` on 127.0.0.1): check-game `--http --steps all` shows every item with no error; a bookmark stored with its picture and its card on the map, a reload and a reopen on the same port with the kept profile resuming the place; the same profile on another port, or the folder from disk, starting at the beginning (storage is per origin); the audio demo's music starting and playing on |
 | `resume` | both | the resume matrix (docs/plan.md Phase 61 item 1): its table and runner are `player/scripts/testing/resume.mjs` (its header says how to add a row), one part per row, each on a folder of its own built from the demo's pictures and `floor-clip.mp4` (a train journey: a main line with a video, a decision of three routes, two going on to a shared span, a decision following it, an end). For Play all routes off and then on, each row opens the folder with `openGame` (a kept profile, the item trace on), reads to its state, records the screen (the item, the open routes from the trace, an open choice's rows and whether its countdown runs, the end card, an open Esc screen or map, the setting, the stage's video) and the state record saved there, then compares after a reload and after closing and opening again with that record as `savedState`: a plain main-line item, an item inside a route, an open choice (waiting with Play all routes off; on, its countdown starting again, more seconds left than before the reload), the end card, a route inside a shared span (the route that led in kept), a following decision's route entered by the earlier pick, and a route inside the second chapter with the Esc screen naming that chapter (Phase 61 item 3) all come back as they were; states not kept say so and check what comes instead: an open Esc screen or branch map (the item beneath, the screen closed), a video partway through (the item, playing again from its start), one read past before and played again by Space (the item, held paused at its start on its poster, as a load is a jump) and auto-forward running (the line, still there past its hold: every load starts manual); and each run's `errors()` empty |
 | `stableids` | both | stable ids on re-conversion (docs/plan.md Phase 61 item 15; docs/extracting.md, "Re-converting: stable ids"): `fixtures/renpy_demo` converted with `.venv/bin/kinetic extract` (FAILs naming it when missing), a reader opened with `openGame` (Play all routes off) going into the garden route, the saved state record read back; the script copied with a line added near the start and one in that route and converted again with `--previous` naming the first folder (and once without, whose ids for the saved line moved): only the two added lines have new ids, the record's line, decision and route ids name the same things, the record given as `savedState` opens the new folder on the same line, Space reads on to the route's new line and on to where the routes meet, and each run's `errors()` empty |
+
+## Engines, short media and canaries
+
+- Engines: a file may export `engines` (`["chrome"]` or `["webkit"]`),
+  and a part may carry its own as `runsOn(engines, part)` in the file's
+  `parts` (`scenarios/engines.mjs`); the part's wins, and neither means
+  both. The runner skips a unit whose engines leave out its engine and
+  counts it as skipped in the file's block and the totals. The table's
+  Engines column says where each file runs: the story-logic files
+  (`branches` but its route-pill part, `playall`, `follows`, `shared`,
+  `continueroute`) on Chrome only, `machost` on WebKit only.
+- One part list on both engines: a run of both plans every unit from one
+  load of each file, so a file's `parts` must be the same list on each
+  engine. Before taking the lock every run loads the matching files on
+  both engines and refuses (exit 2, naming the file) one whose lists
+  differ. An engine-only part goes in the list as `runsOn(["webkit"],
+  part)`, never spread in only `onWebKit`.
+- Short test media: checks that wait loops out in real time play short
+  copies with the same codecs and shapes, and one canary per file keeps
+  the demo's real media at full length. `fixtures/build_audio_demo.py`
+  also writes `<id>-short.<ext>` copies of its tracks (1.5-4 s) and
+  `short-tracks.json`; `audio`'s loop parts and `voiceHold` play them,
+  and `partwayLoop` is the canary. `fileend` makes its clips at run time,
+  3 s for `webm` and `mp4`, 6 s for the `mkv` canary. `videosound`'s
+  WebKit `syncKeyRule` loops 6-8 s of a copy; `sync` is the canary. Every
+  check still holds sample for sample and frame for frame, and each
+  canary is marked `// canary` in its file.
+- Time scale: the parts that wait out the player's timers open at
+  `timeScale: 0.25` (above): `spoken/lateLine`, `resume/autoForward`,
+  `playall`'s menu, rewind and choice-skip sessions and `branches`' two
+  Play all reloads. `playall/manualSession` runs at real time as the
+  canary, and Vitest pins the real hold rule, countdown and spoken-line
+  wait and that the scale applies only when a test sets it.
 
 ## The player's words
 
@@ -402,10 +453,11 @@ under the Esc screen, whose ground covers the card, it keeps its 8%
 
 `--webkit` gives the runner's child processes `KINETIC_ENGINE=webkit`
 (`--engine all` gives each its unit's engine); `harness.openScenario`
-then starts a WebKit driver
-instead of Chrome. Each driver process is a fresh profile, as each Chrome
-session's context is. A WebKit-only run runs up to 6 at a time (`--webkit-jobs`);
-units start longest first by `.tmp/scenario-times-webkit.json`.
+then starts a WebKit driver instead of Chrome, one per session. Each
+driver process is a fresh profile, as each Chrome session's context is.
+A WebKit-only run runs up to 6 units at a time (`--webkit-jobs`), memory
+allowing; units start longest first by
+`.tmp/scenario-times-webkit.json`.
 
 - What runs: `apps/macos/driver/main.swift`, a WKWebView host set up by
   `apps/macos/WebViewSetup.swift`, the one source the macOS game app also

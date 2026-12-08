@@ -41,8 +41,17 @@ are implementing and docs/stack.md for settled decisions.
   `--previous` reuses a shipped folder's ids for what matches it,
   "Re-converting: stable ids", only reading that folder); it refuses
   to start until that setup has passed. Tests
-  `.venv/bin/pytest converter/ tools/ -q -n auto` (pytest-xdist, one
-  worker per core, about 45 s; a single file runs fine without `-n`).
+  `.venv/bin/python tools/run_pytest.py` (`converter/` and `tools/`,
+  once more than 20% of memory is free: the tests without browsers at
+  `-n auto`, about 2 min, then the `browser`-marked modules at `-n 4`,
+  about 5 min; `--half rest|browser` runs one; other arguments go to
+  pytest). A module that starts a browser sets `pytestmark =
+  pytest.mark.browser`; `tools/test_browser_marker.py` fails on one
+  that does not. A single file runs fine as `.venv/bin/pytest FILE -q`.
+  Never export a TMPDIR inside the checkout for pytest: `tmp_path`
+  then sits under the root `node_modules/` and
+  `tools/test_build_wheel.py` fails (`run_pytest.py` keeps it out with
+  `PYTEST_DEBUG_TEMPROOT`).
 - `kinetic` is the one command for the tools (distribution name
   `kinetic`; a venv that still has the old `kinetic-extract` needs
   `.venv/bin/pip uninstall kinetic-extract` before reinstalling):
@@ -194,6 +203,10 @@ are implementing and docs/stack.md for settled decisions.
 - `KINETIC_TEST_SYSTEM_LANGUAGES=TAG,...` (test-only,
   `player/scripts/testing/core.mjs`) makes launched browsers start as
   on a Mac with those system languages; never set it for a real check.
+  `timeScale` (test-only, a number in (0, 1]; `openGame`,
+  `launchBrowser`, a scenario's `open`; `testing/testtime.mjs`) runs
+  the player's auto-forward holds, Play all countdown and spoken-line
+  wait at that fraction; media keep their real lengths.
   `KINETIC_SCRATCH_DIR` moves the testing library's scratch folder
   (fresh Chrome profiles, crash dumps; default a checkout's `.tmp/`,
   else the per-user cache's `check/`; `testing/scratch.mjs`).
@@ -285,7 +298,7 @@ are implementing and docs/stack.md for settled decisions.
 - The Ren'Py corpus at /Volumes/Data/games is read-only reference data;
   never modify it.
 
-## Test speed (orchestrator directive, 2026-11-01)
+## Test speed (orchestrator directive, 2026-11-01; Phase 62)
 
 Per checklist item, run only what the item can break:
 
@@ -293,27 +306,55 @@ Per checklist item, run only what the item can break:
 - Browser-visible change: `npm run verify -- --smoke` (builds, then a
   ~5 s check per area) plus the matching scenario file(s):
   `npm run verify -- <name>` (e.g. `branches`) runs only the scenario
-  files whose name matches. Scenarios live in
-  `player/scripts/scenarios/*.scenario.mjs`, each on a fresh browser
-  profile, so one never depends on another. The runner runs files and
-  their independent `parts` side by side, 4 at a time (`--jobs=N` or
-  `KINETIC_SCENARIO_JOBS` changes it: `--jobs=8` on a quiet machine,
-  `--jobs=1` is serial); the full suite takes about 2 minutes. Set
-  `KINETIC_SCENARIO_ROOT=../.tmp/scenarios-<x>` when runs may overlap.
-  Each file or part has a wall-clock limit (FAIL, Chrome killed, run
-  continues); `KINETIC_SCENARIO_TIMEOUT_MS` overrides the default.
+  files whose name matches.
 - Sound change: the scenario files `audio` and `videosound`, and
   `screens` for the sound controls.
 - Rendering, input, fullscreen, media, sound or the macOS host
   (`apps/macos/`): also run those scenario files on WebKit,
-  `npm run verify -- --webkit <name>` (docs/verify-player.md, "WebKit").
-- Python change: `pytest` on the touched test file only.
-- The full suite (`npm run verify` and `npm run verify -- --webkit` with
-  no filter, full pytest, `package-proof`, whose wheel stage builds the
-  wheel and runs the installed `kinetic` on the extract demo, after
-  `.venv/bin/kinetic extract fixtures/renpy_demo .tmp/extract-demo`
-  when that is missing) runs ONCE when the current phase is believed
-  complete, before its closing commit.
+  `npm run verify -- --webkit <name>`, or both engines in one queue
+  with `--engine all <name>` (docs/verify-player.md, "WebKit").
+- Python change: plain `pytest` on the touched test file only.
+- The full suite runs ONCE, when the current phase is believed
+  complete, before its closing commit: `npm run verify:full` from
+  `player/`, 16 min 49 s on this Mac (2026-12-07). It builds, runs
+  every scenario file on both engines (674 s) with pytest's tests
+  without browsers beside them at `-n 2`, then pytest's browser half
+  (315 s), then `package-proof` (20 s; its wheel stage builds the wheel
+  and runs the installed `kinetic` on the extract demo, making
+  `.tmp/extract-demo` first when missing), and ends with a table of
+  stage times and `PASS` or `FAIL`. Every stage runs after a failure
+  except a failed build. `--skip-scenarios`, `--skip-pytest` and
+  `--skip-package-proof` leave stages out; filters, `--smoke`,
+  `--jobs=` and `--webkit-jobs=` go to the scenario stage; `--help`
+  lists them.
+
+The scenario runner (`player/scripts/scenarios/run.mjs`;
+docs/verify-player.md, "Run it"):
+
+- Scenarios live in `player/scripts/scenarios/*.scenario.mjs`; every
+  session has fresh storage, so one never depends on another. Files
+  and their independent `parts` run as units side by side under a
+  memory budget: a unit starts only while free memory less its figure
+  (800 MB Chrome, 200 MB WebKit) stays above 20% of the total, at most
+  4 Chrome units (`--jobs=N`, `KINETIC_SCENARIO_JOBS`) and 6 in all
+  (`--webkit-jobs=N`, `KINETIC_SCENARIO_WEBKIT_JOBS`); `--jobs=1` is
+  serial. All files on Chrome take about 8 min.
+- `.tmp/scenario-run.lock` makes a second run from the same checkout
+  wait for the first.
+- A file exports `engines`, a part `runsOn(engines, part)`; the
+  story-logic files (`branches` but its route-pill part, `playall`,
+  `follows`, `shared`, `continueroute`) run on Chrome only. The runner
+  refuses (exit 2) a file whose `parts` list differs between engines:
+  an engine-only part uses `runsOn`, never a spread on `onWebKit`.
+- Each file or part has a wall-clock limit (FAIL, browsers killed, run
+  continues); `KINETIC_SCENARIO_TIMEOUT_MS` overrides the default.
+  `--help` prints the options; an unknown option exits 2.
+
+Memory: the scenario runner and `run_pytest.py` enforce the shared-Mac
+rule themselves (each start waits for more than 20% free memory), so
+do not force `KINETIC_SCENARIO_JOBS=1` or `pytest -n 1`. Still never
+start two heavy jobs of your own at once (a scenario run,
+`run_pytest.py`, `verify:full`, a perf script).
 
 ## Workflow
 

@@ -9849,8 +9849,28 @@ truthful: an unchecked box means nothing was accepted.
       `--engine all checkgame creator trace audio videosound` Chrome
       215/215 and WebKit 232/232 (134 units, peak 6, load to 19.7),
       package-proof 34/34.)
-- [ ] Docs (item 10). AGENTS.md's test speed, verify-player.md, the
+- [x] Docs (item 10). AGENTS.md's test speed, verify-player.md, the
       CHANGELOG.
+      (2026-12-08: AGENTS.md: the pytest command is `tools/run_pytest.py`
+      (the halves, `--half`, the `browser` marker and its guard, a single
+      file as plain pytest, no TMPDIR inside the checkout), a `timeScale`
+      line, and "Test speed" rewritten: `npm run verify:full` as the
+      closer's one full run with its measured stages, the runner's
+      budget, caps, lock, `engines`/`runsOn` and refusal, and the
+      memory rule now enforced by the tools (no forced
+      `KINETIC_SCENARIO_JOBS=1` or `-n 1`, still one heavy job of one's
+      own at a time). docs/verify-player.md made coherent after the
+      piecemeal edits (budget, lock, `--jobs`, `KINETIC_SCENARIO_ROOT`,
+      timings) with a new section on engines, short media, the time
+      scale and the canaries. docs/perf.md's "four units" wording.
+      CREATE.md: a media check ending within 30 s prints no progress
+      line. CHANGELOG 1.17.0-dev: faster WebKit `kinetic check`,
+      `openGame`'s `timeScale`, the `checkMedia()` progress fix, and the
+      full run's time. README unchanged (no test commands). Subagent:
+      npm test 2288, check clean, test_release_version 13,
+      test_release_status 15, every documented `--help` run.
+      Orchestrator: read the AGENTS.md diff; npm test and check as the
+      subagent's.)
 - [ ] Phase-closer (Phase 62): full suites through `npm run
       verify:full`; VERSION 1.17.0, the CHANGELOG dated, tag v1.17.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

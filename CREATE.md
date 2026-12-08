@@ -3471,7 +3471,7 @@ before the check starts, `check-game: checking N media files the walk
 did not see load...`. That N is the summary's C, the files left to
 check, not every file the walk passed. While the check runs, a line on
 stderr every 30 s says how far it has got, `check-game: media check: C
-of T files checked`.
+of T files checked`; a check that ends within 30 s prints none.
 
 `--no-media-check` skips the check, and the summary says `media files
 not checked (--no-media-check)` in place of the `media:` line. The exit

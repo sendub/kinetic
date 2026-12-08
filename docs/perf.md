@@ -733,11 +733,12 @@ Edge, WebView2 and Firefox decode as before.
 `player/scripts/decodeperf.mjs` (`npm run perf:decode` from `player/`; it
 bundles render/audioload.ts itself, so no build is needed) times this in
 the WebKit driver and headless Chrome. It is a perf script rather than a
-scenario part: it times a few hundred milliseconds, which four scenario
-units side by side would blur, and it makes its media at run time with
-PATH ffmpeg into `.tmp/perf-decode/` (kept for the next run, `--fresh`
-makes them again), all synthetic pink noise and tones. It prints a summary,
-writes `.tmp/perf-decode.json` and exits 1 when an engine fails:
+scenario part: it times a few hundred milliseconds, which the scenario
+units running side by side would blur, and it makes its media at run
+time with PATH ffmpeg into `.tmp/perf-decode/` (kept for the next run,
+`--fresh` makes them again), all synthetic pink noise and tones. It
+prints a summary, writes `.tmp/perf-decode.json` and exits 1 when an
+engine fails:
 
 - Same result: 20 s AAC files at 48 kHz and 44.1 kHz, mono and stereo,
   with an even and an odd number of samples, in M4A and ADTS, plus a FLAC.

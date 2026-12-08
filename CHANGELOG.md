@@ -19,6 +19,24 @@ something more of an author.
 
 ## 1.17.0-dev
 
+- `kinetic check` and test scripts on the `webkit` engine finish about
+  3 s sooner on macOS: the process now exits as soon as the WebKit
+  helper has closed, where it waited out a 3 s timer. A five-step check
+  of the demo went from about 4.3 s to about 1.3 s.
+- `openGame`'s new `timeScale` option, for tests only, runs the
+  player's auto-forward holds, the Play all countdown and the wait for a
+  spoken line at that fraction of their real lengths (`0.25` waits a
+  quarter), so a test that waits them out takes less time. Media and
+  voice lines keep their real lengths, and a player older than the
+  option ignores it (CREATE.md, "Testing your game").
+- `checkMedia()` queues the files left to check and counts them in one
+  page call, one round trip fewer. On WebKit under load it could find
+  every file already answered when it counted and return at once,
+  before check-game's progress timer could print a `media check: C of
+  T files checked` line.
+- Kinetic's own full test run, `npm run verify:full` in a checkout,
+  takes about 17 minutes, down from about 2.5 hours.
+
 ## 1.16.0 (2026-12-07)
 
 - A picture can be marked as one that does not carry on: `carries:
