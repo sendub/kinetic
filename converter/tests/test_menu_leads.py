@@ -627,9 +627,12 @@ def test_a_short_labels_translation_is_unchanged(tmp_path: Path) -> None:
 # --- Item 9o3h, 3. cues before a menu whose route opens with a nested one ----
 
 def nested_first(route: int, own: str = "") -> str:
-    """A menu whose ``route`` (0 or 1) opens with a nested menu the walk
-    keeps linear (its second choice jumps back to a line read before),
-    after ``own`` (lines of the route before it)."""
+    """A menu whose ``route`` (0 or 1) opens with a nested menu whose
+    second choice jumps back to the label holding the enclosing menu,
+    after ``own`` (lines of the route before it): linear where the
+    enclosing menu is (withdrawn, or kept linear by the parser), else a
+    decision whose second route goes back to it (docs/plan.md Phase 63
+    item 9)."""
     nested = (own + '            menu:\n'
               '                "Rest":\n                    "You rest."\n'
               '                "Wait":\n                    jump again\n')
@@ -690,11 +693,12 @@ def test_a_first_route_opening_with_a_nested_menu_plays_the_cues_once(
 
 def test_a_kept_decisions_nested_opening_takes_the_cues(tmp_path: Path
                                                         ) -> None:
-    """Guard: the decision kept, the second route's first item, the
-    nested menu's first line, plays the sound, as before."""
+    """Guard: the decision kept, the second route's first item plays the
+    sound: the nested menu a decision too (it goes back: Phase 63 item
+    9), that item is the route's lead line, its choice's text."""
     out, manifest, _ledger = looped(tmp_path, nested_first(1))
-    assert len(manifest["branches"]) == 1
-    assert audio_of(manifest) == {"You visit.": DOOR, "You rest.": DOOR}
+    assert len(manifest["branches"]) == 2
+    assert audio_of(manifest) == {"You visit.": DOOR, "Stay": DOOR}
     check_folder(tmp_path, out, manifest)
 
 
@@ -711,7 +715,7 @@ def test_an_item_before_the_nested_menu_takes_the_cues(tmp_path: Path,
         broken(tmp_path)
         menu = withdraw_first(menu)
     out, manifest, _ledger = looped(tmp_path, menu)
-    assert len(manifest.get("branches", [])) == (0 if withdrawn else 1)
+    assert len(manifest.get("branches", [])) == (0 if withdrawn else 2)
     bell = {"track": "bell"}
     assert audio_of(manifest) == {
         "You visit.": DOOR,

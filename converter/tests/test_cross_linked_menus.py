@@ -321,9 +321,11 @@ def test_a_cluster_leading_back_into_itself_keeps_its_rejoin(
         tmp_path: Path) -> None:
     """Guard: the scene behind the gate goes back to the yard, whose menu
     goes on to that scene: a loop no span can hold (a reading would go
-    round for ever), so the region stays as item 9o4 leaves it, the
-    yard's menu linear and reported, read in a span of the first
-    decision, and no span holds a decision."""
+    round for ever), so no span holds a decision and the first menu,
+    whose Go right rejoins the yard read in the gate's route, stays
+    linear and reported. The yard's menu, read inside the gate's Back
+    route, is a decision whose Go on goes back to the gate's (docs/plan.md
+    Phase 63 item 9; before, it stayed linear too)."""
     out, manifest, ledger = extract(tmp_path, LEAD
         + menu(("Go left", "lane"), ("Go right", "yard"))
         + scene("lane", "In the lane.", to="gate")
@@ -334,9 +336,11 @@ def test_a_cluster_leading_back_into_itself_keeps_its_rejoin(
         + AFTER)
     assert not any("sharedHolding" in b for b in manifest["branches"])
     assert [r["label"] for b in manifest["branches"]
-            for r in b["routes"]] == ["Back", "On", "Go left", "Go right"]
+            for r in b["routes"]] == ["Go on", "Stop", "Back", "On"]
+    yard, gate = manifest["branches"]
+    assert yard["routes"][0]["returnTo"] == gate["id"]
     (reason,) = menu_reports(ledger)
-    assert "choice 1 (Go on) rejoins content read at" in reason
+    assert "choice 2 (Go right) rejoins content read at" in reason
     check_folder(tmp_path, out, manifest)
 
 

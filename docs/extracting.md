@@ -705,10 +705,48 @@ game whose story order differs from its file order read out of order.
   the lane's menu, whose two routes both go on into those spans, is a
   pure choice.
 
+  **Choices that go back** (docs/plan.md Phase 63 item 9): a choice of
+  a menu nested in a route of an enclosing menu or screen choice (Choices
+  made on a screen, below), at any depth, written in the route's block
+  or reached by a `jump` the walk lays out in the route, that jumps to the label
+  holding that enclosing choice is a route going back to it: `returnTo`
+  the enclosing decision and `result: "return"` (docs/content-format.md,
+  "Branches", rule 36). The label is found as for a way back to a menu's
+  own label: from it, labels falling through and jumps lead to the
+  enclosing menu or `call screen` with nothing between, or through its
+  lead-in (the say line before it, which the player does not show again:
+  a screen choice's prompt line, say). So a door's confirmation, "Go on"
+  or "Choose again" (`jump pick_door`, the label above the doors'
+  menu), is a decision inside the door's route, as are the menus between
+  it and the doors for a choice going back two levels: before, such a
+  menu stayed linear (`choice N rejoins content read at ...`) and the
+  way back was lost. The route's content is what the choice's block
+  shows before its jump, or its text as its line when it shows nothing,
+  as for any route with nothing of its own. The nested menu's join
+  leaves the choices going back out, as it leaves out one jumping back
+  to its own menu: "Go on" continues at the line after the menu in the
+  door's route, not at the doors' join. A choice jumping back to its own
+  menu keeps the plain `"return"`. A choice going back on some paths
+  only (an `if` in its block that goes on on another), or out of a label
+  called inside the route, is still a rejoin; `if` chains neither go
+  back nor are gone back to. A menu whose every choice goes back stays linear, reported
+  `every choice goes back to the choice at ...: a decision needs a
+  choice that does not go back`, its lines read in the route, which goes
+  back to its own menu as before; so does one whose enclosing choice the
+  walk or the parser keeps linear, and one whose enclosing decision the
+  asset pass withdraws is withdrawn with it (`the choice a route goes
+  back to, at ..., is no decision`). The `branchDetection` note gives the route's proof (`'Choose
+  again' return (goes back to the choice at game/script.rpy:5)`, with
+  `through its lead-in at ...` when it passes one) and names the
+  decision (`Choose-again-2 goes back to menu-pick_door-5`); `kinetic
+  report`, `routes` and `export` say where it goes back to, and
+  `--previous` renames its `returnTo` with the decision it names.
+
   Linear and reported (`menu unsupported (...): branch skipped, its
   choices' lines kept in a row`, `skipped` in `branchDetection`): a
   menu every choice of which is empty that does not meet at one join
-  (a choice ends the story or loops back to the menu), one where a
+  (a choice ends the story or loops back to the menu), one whose every
+  choice goes back to an enclosing choice (above), one where a
   choice's path rejoins content read somewhere other than the join or
   the menu and that is no shared tail (above; a jump back to a label
   whose way to the menu, after a line, passes an `if` with a jump,
@@ -1329,7 +1367,9 @@ The decision:
 - **results**: as a menu's choices' (Menus, above): a route that jumps
   back to the label holding the `call screen`, or to one that only
   leads back to it, is `"return"`, back at the choice; one that reaches
-  where the arms meet `"continue"`.
+  where the arms meet `"continue"`. A choice of a menu inside a route
+  that jumps back there goes back to the screen choice (`returnTo`;
+  Menus, "Choices that go back", above).
 - **lines between** (item 9): `$` lines may stand between the `call
   screen` and the chain (`$ shade = _return`). Ren'Py runs them once the
   reader has picked, so each route reads them first. A `$` line that

@@ -45,7 +45,7 @@ ids wherever its content matches:
 `IdMap.apply_manifest`, `apply_language` and `apply_ledger` rewrite
 every reference: the manifest's items and `branches` (`after`,
 `continueAt`, `continuingRoute`, `follows`, each route's `start`,
-`end`, `then` and `when`, each span's), `chapters`, the language files'
+`end`, `then`, `when` and `returnTo`, each span's), `chapters`, the language files'
 id-keyed tables and the build ledger (its `items`, the id fields of its
 sections and the converter's notes). The previous folder is only read:
 its manifest and, for the retired ids, its build ledger. `kinetic ids
@@ -462,6 +462,8 @@ class IdMap:
                 if "when" in route:
                     route["when"] = [self._when(followed, entry)
                                      for entry in route["when"]]
+                if "returnTo" in route:
+                    route["returnTo"] = self.decision(route["returnTo"])
             for key in SPAN_KEYS:
                 for k, span in enumerate(branch.get(key, [])):
                     span["id"] = self.route(own, span["id"])

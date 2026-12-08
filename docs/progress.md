@@ -10301,7 +10301,33 @@ truthful: an unchecked box means nothing was accepted.
       navigation reading` 529 pass and 1 partial (WebKit reading's
       first key entering fullscreen, partial since v1.15.0 on this Mac),
       perf p95 34 ms (budget 41).)
-- [ ] Choices that jump back to an enclosing decision (item 9).
+- [x] Choices that jump back to an enclosing decision (item 9).
+      (2026-12-08: flow.py marks a nested menu's choice as going back
+      when its jump target leads to an enclosing menu or screen choice
+      by the same rule as a jump back to a menu's own label (the label,
+      labels falling through, jumps, or a say line before the menu or
+      screen); menus between are left, not rejoined; the enclosing
+      route's result comes from its other paths; no `if` chain, linear
+      menu or `call` on either end. The nested menu's join leaves the
+      go-back choice out, so "Go on" continues in the route. A choice
+      going back on only some paths, or to two decisions, is still a
+      rejoin; a menu whose every choice goes back stays linear
+      (`every choice goes back to the choice at ...`). cli.py fills
+      `returnTo` once the target exists, notes `<route> goes back to
+      <decision>`, withdraws a nested decision whose target is withdrawn
+      or no decision, and drops `returnTo` where rule 36 would refuse;
+      `previous_ids` renames `returnTo`. docs/extracting.md "Choices that
+      go back", the CHANGELOG. Tests: test_go_back_choices.py 5 (a menu
+      outer choice, a screen choice, two levels back, all go back kept
+      linear, `--previous` renaming), each through `check_folder`;
+      test_menu_leads and test_cross_linked_menus updated where their
+      premise was this shape staying linear (a loop's yard menu, read
+      inside the gate's Back route, now goes back to the gate, as Ren'Py
+      does). Subagent: related files 214 and 123, rest half 2594, browser
+      half 870. Orchestrator: go-back, cross-linked, menu-leads,
+      screen-choice, return-to-check and previous-ids files 125 passed,
+      `run_pytest.py --half rest` exit 0. The ledger has no section of
+      its own for go-back routes, only the note; left so.)
 - [ ] Trimmed route pictures (item 10).
 - [ ] Ren'Py auto-voice files (item 11). On by default, every language.
 - [ ] Fixtures and docs (item 12).

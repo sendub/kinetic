@@ -76,6 +76,16 @@ story events in that order, each statement once:
   at the end of the enclosing choice's block, past statements that show
   nothing (a sound, a bare `with`; item 9o2i), meets where the enclosing
   menu's choices do, those statements laid out after its `menu-close`.
+- A choice of a nested menu that jumps back to the label holding an
+  enclosing menu or screen choice (docs/plan.md Phase 63 item 9;
+  going_back) goes back to it: the choice's path ends `back` for its own
+  menu and `left` for each menu between, its `menu-close` outcome gives
+  the decision gone back to (``return_to``), and the way back to the
+  enclosing menu is no ending of that menu's route. The nested menu's
+  join leaves such a choice out (_menu_join's ``back``; _back_jumps for
+  the post-dominators), as it leaves out one looping back to it. A menu
+  whose every choice goes back, or held by or going back to a menu that
+  stays linear, keeps those paths as rejoins (fail_backs).
 - Cross-linked menus (docs/plan.md Phase 61 item 13; plan_cluster): where
   the shared tails leave a menu linear for a rejoin, the region of the
   outermost menu open is laid out as scenes: each choice's events are
@@ -329,7 +339,8 @@ _UP_MAX = 64
 
 
 def _menu_join(ops: list[_Op], n: int, ipdom: list[int],
-               ups: list[int] | tuple[int, ...] = ()) -> tuple[int, int]:
+               ups: list[int] | tuple[int, ...] = (),
+               back: frozenset[int] = frozenset()) -> tuple[int, int]:
     """Where the choices of the menu fork ``n`` meet (docs/plan.md Phase
     60 item 4): ``(op, level)``, ``(-1, 0)`` for nowhere. Each choice's
     post-dominator chain is read from its block's start, the block's own
@@ -347,18 +358,30 @@ def _menu_join(ops: list[_Op], n: int, ipdom: list[int],
     returns to, innermost first: a chain reaching the exit goes on at
     the next of them, a level up, so choices meet past the `call` when
     they leave the called label. ``level`` is how many calls the join
-    lies outside the menu's own."""
+    lies outside the menu's own.
+
+    ``back``: the menus of the decisions enclosing this menu's choices
+    (docs/plan.md Phase 63 item 9): a choice whose chain passes one,
+    meeting no other choice's chain before it, goes back to it, and is
+    left out as one looping back to this menu is. (Choices whose chains
+    meet before such a menu, a route of it looping back past this menu's
+    join, meet there as before.)"""
     exit_ = len(ops)
     fork = ops[n]
     blocks = list(zip(fork.alts, fork.alt_ends))
     common = ipdom[n]
     if 0 <= common < exit_ and not any(lo <= common <= hi
-                                       for lo, hi in blocks):
+                                       for lo, hi in blocks) \
+            and not any(_chain_passes(ipdom, lo, back, exit_)
+                        for lo, _hi in blocks):
         return common, 0   # every choice gets there: the usual case
     chains: list[list[tuple[int, int]]] = []
+    # Per chain kept, whether it stopped at a menu of ``back``.
+    going: list[bool] = []
     for lo, hi in blocks:
         chain: list[tuple[int, int]] = []
         m, level, looping, steps = lo, 0, False, 0
+        gone = False
         while steps <= _CHAIN_MAX:
             if m == exit_ and level < len(ups):
                 # A return: on in the caller, after its call.
@@ -371,12 +394,22 @@ def _menu_join(ops: list[_Op], n: int, ipdom: list[int],
             if m == n and level == 0:
                 looping = True
                 break
+            if m in back and level == 0:
+                gone = True
+                break
             if level or not lo <= m <= hi:
                 chain.append((m, level))
             m = ipdom[m]
             steps += 1
         if not looping:
             chains.append(chain)
+            going.append(gone)
+    if any(going):
+        sets = [set(chain) for chain in chains]
+        chains = [chain for i, chain in enumerate(chains)
+                  if not going[i] or any(sets[i] & other
+                                         for j, other in enumerate(sets)
+                                         if j != i)]
     if len(chains) == 1:
         return chains[0][0] if chains[0] else (-1, 0)
     count: dict[tuple[int, int], int] = {}
@@ -392,6 +425,18 @@ def _menu_join(ops: list[_Op], n: int, ipdom: list[int],
             if count[m] == best:
                 return m
     return -1, 0
+
+
+def _chain_passes(ipdom: list[int], m: int, forks: frozenset[int],
+                  exit_: int) -> bool:
+    """Whether the post-dominator chain from op ``m`` passes one of
+    ``forks`` before the exit (_menu_join's ``back``)."""
+    steps = 0
+    while forks and 0 <= m < exit_ and steps <= _CHAIN_MAX:
+        if m in forks:
+            return True
+        m, steps = ipdom[m], steps + 1
+    return False
 
 
 def lay_out_spans(events: list[tuple[FileParse, Event]],
@@ -435,15 +480,22 @@ def lay_out_spans(events: list[tuple[FileParse, Event]],
 
 
 def _successors(ops: list[_Op], labels: dict[str, int],
-                cands: dict[int, list[int]]) -> list[list[int]]:
+                cands: dict[int, list[int]],
+                back: frozenset[int] = frozenset()) -> list[list[int]]:
     """Each op's next ops; ``len(ops)`` is the exit (a return, a file's
     end, or a jump the walk cannot follow). A call goes on to the next op:
     the callee returns to it. A computed jump goes to its candidates
-    (``cands``, by op)."""
+    (``cands``, by op). A jump of ``back`` (a nested menu's choice going
+    back to the menu its block lies in: docs/plan.md Phase 63 item 9)
+    has none: it never reaches the exit, so the ops it leaves are
+    post-dominated by where the other ways go, and a menu holding it
+    meets where its other choices do."""
     exit_ = len(ops)
     out: list[list[int]] = []
     for n, op in enumerate(ops):
-        if op.kind in ("emit", "label", "call"):
+        if n in back:
+            out.append([])
+        elif op.kind in ("emit", "label", "call"):
             out.append([n + 1])
         elif op.kind == "jump" and op.target is None:
             out.append(cands.get(n) or [exit_])
@@ -456,6 +508,55 @@ def _successors(ops: list[_Op], labels: dict[str, int],
         else:
             out.append([exit_])
     return out
+
+
+def _back_jumps(ops: list[_Op], labels: dict[str, int],
+                parsed_of: list[FileParse], way_end: Any, way_to_menu: Any
+                ) -> frozenset[int]:
+    """The jumps written in a choice of a menu nested in a choice of
+    another menu (or screen choice) that go back to that one's label
+    (docs/plan.md Phase 63 item 9): from the label, the way to a menu
+    (way_end, way_to_menu: its label, or its lead-in) reaches the
+    enclosing menu, which is not the innermost menu the jump lies in.
+    `if` chains are no menus here, as in going_back."""
+    def is_menu(op: _Op) -> bool:
+        return op.kind == "fork" and op.menu is not None \
+            and _may_go_back(parsed_of[op.file].menus[op.menu])
+
+    # Each op -> the fork whose choice block holds it directly (a nested
+    # fork's blocks lie elsewhere in ``ops``, held through that fork).
+    owner = [-1] * len(ops)
+    for n, op in enumerate(ops):
+        if op.kind == "fork":
+            for lo, hi in zip(op.alts, op.alt_ends):
+                for m in range(lo, min(hi, len(ops) - 1) + 1):
+                    owner[m] = n
+    found: set[int] = set()
+    for n, op in enumerate(ops):
+        if op.kind != "jump" or op.target not in labels:
+            continue
+        held: list[int] = []
+        m, steps = owner[n], 0
+        while m >= 0 and steps < _CHAIN_MAX:
+            if is_menu(ops[m]):
+                held.append(m)
+            m, steps = owner[m], steps + 1
+        if len(held) < 2:
+            continue
+        to = labels[op.target or ""]
+        target = way_end(to)
+        if target in held[1:] and way_to_menu(to, target) is not None:
+            found.add(n)
+    return frozenset(found)
+
+
+def _may_go_back(record: Any) -> bool:
+    """Whether a choice of the menu ``record`` may go back to an
+    enclosing one, or one nested in it go back to it (docs/plan.md Phase
+    63 item 9): a menu or screen choice, no `if` chain, that the parser
+    does not keep linear."""
+    return record.condition is None and record.parse_reason is None \
+        and record.skip_reason is None
 
 
 def _post_dominators(succ: list[list[int]]) -> list[int]:
@@ -1196,6 +1297,15 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             first_ctx = visit_at[n][4] if stop and n in visit_at else ()
             in_stops = stop and n in stops
             me = len(ends_log) - 1
+            # A choice going back to an enclosing decision (docs/plan.md
+            # Phase 63 item 9): the stop's way reaches the menu or screen
+            # choice of a shallower depth of ``ctx`` (its label, or its
+            # lead-in, as a way back to a menu's own label), from a menu's
+            # choice: the depth it goes back to, else None.
+            back_to = going_back(n, ctx, floor) \
+                if stop and ends_at is not None and ends_at >= 0 else None
+            if back_to is not None:
+                record["back"] = back_to
             # The depths whose rejoin is put in later (``called``) or is a
             # loop inside the route (``looped``), once there are any.
             called: list[int] | None = None
@@ -1226,6 +1336,11 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                         got = "menu"
                     elif inside or deeper:
                         continue   # a fork inside the choice goes on there
+                    elif back_to is not None and depth > back_to:
+                        # The choice holding the jump goes back
+                        # (``back``); a menu between leaves its route
+                        # (``left``), which says nothing of how it ends.
+                        got = "back" if depth == len(ctx) - 1 else "left"
                     else:
                         got = "rejoin"
                     loops = got == "rejoin" and len(first_ctx) > depth \
@@ -1269,9 +1384,56 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                     info["lifted"].setdefault(k, ops[lifted].source)
                 info["ends"][k].append(me)
                 info["endings"][k].add(got)
-                if got in ("rejoin", "unfollowed") \
+                if got in ("rejoin", "unfollowed", "back", "left") \
                         and info["where"][k] is None:
                     info["where"][k] = ops[n].source if n < exit_ else ""
+
+        def back_forks(n: int, ctx: Ctx, floor: int) -> frozenset[int]:
+            """The menus a choice of the menu at op ``n`` may go back to
+            (going_back), for its join (_menu_join): those of the
+            decisions enclosing it above ``floor`` that _may_go_back
+            allows, and none for a menu it does not."""
+            def menu_of(fork: int) -> Any:
+                return parsed_of[ops[fork].file].menus[ops[fork].menu]
+
+            if not _may_go_back(menu_of(n)):
+                return frozenset()
+            return frozenset(f for f, _k, _s in ctx[floor:]
+                             if _may_go_back(menu_of(f)))
+
+        def going_back(n: int, ctx: Ctx, floor: int) -> int | None:
+            """The depth of ``ctx`` whose menu or screen choice a path
+            stopping at op ``n`` goes back to from the choice of a menu
+            nested in it (docs/plan.md Phase 63 item 9), else None: the
+            way from n reaches that menu as a way back to a menu's own
+            label does (way_to_menu: its label, or its lead-in), the
+            innermost choice is a menu's or a screen choice's and the
+            menu gone back to is one (_may_go_back: no `if` chain, none
+            the parser keeps linear), and no call made between cuts the
+            path off it (``floor``)."""
+            target = way_end(n)
+            if len(ctx) < 2 or target == ctx[-1][0] \
+                    or way_to_menu(n, target) is None:
+                return None
+            depth = next((d for d in range(len(ctx) - 2, -1, -1)
+                          if ctx[d][0] == target), None)
+            if depth is None or depth < floor:
+                return None
+            for fork in (ctx[-1][0], target):
+                record = parsed_of[ops[fork].file].menus[ops[fork].menu]
+                if not _may_go_back(record):
+                    return None
+            return depth
+
+        def back_target(fork: int, k: int) -> int | None:
+            """The fork op of the decision choice ``k`` of the menu at op
+            ``fork`` goes back to (going_back), when every path of it
+            going back goes back to the same one, else None."""
+            depth = menus[fork]["depth"]
+            targets = {ends_log[r]["ctx"][ends_log[r]["back"]][0]
+                       for r in menus[fork]["ends"][k]
+                       if ends_log[r]["got"].get(depth) == "back"}
+            return targets.pop() if len(targets) == 1 else None
 
         def meets(n: int, fork: int) -> bool:
             """Whether op ``n`` is the menu at op ``fork``'s join or a way
@@ -1389,19 +1551,36 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             ``endings`` (its effective ones) lead back to its condition."""
             info = menus[fork]
             record = parsed_of[ops[fork].file].menus[ops[fork].menu]
+            # A menu between a choice going back and the decision it goes
+            # back to leaves its route there (``left``), which says
+            # nothing of how the route ends.
+            endings = [ends - {"left"} for ends in endings]
             for k, label in enumerate(record.choices):
                 where = info["where"][k]
                 if "unfollowed" in info["endings"][k]:
                     return (f"choice {k + 1} ({label}) leads where the "
                             f"walk does not follow, at {where}")
-                if k in bad or (not endings[k] and k in info["looped"]):
+                if k in bad or (not endings[k] and k in info["looped"]) \
+                        or ("back" in endings[k] and (
+                            endings[k] != {"back"}
+                            or back_target(fork, k) is None)):
                     # (A choice whose every path loops back into what it
-                    # read rejoins that content: item 9o4b.)
+                    # read rejoins that content: item 9o4b. One going
+                    # back to an enclosing decision on some paths only is
+                    # no route that goes back: Phase 63 item 9.)
                     return (f"choice {k + 1} ({label}) rejoins content "
                             f"read at {where or info['looped'].get(k)}")
+            if endings and all(ends == {"back"} for ends in endings):
+                # A decision needs a route that does not go back
+                # (docs/content-format.md, rule 36).
+                target = back_target(fork, 0)
+                return (f"every choice goes back to the choice at "
+                        f"{ops[target].source if target is not None else '?'}"
+                        ": a decision needs a choice that does not go back")
             if not any(info["story"]) and not (
                     record.condition is None and endings
-                    and all(ends == {"join"} for ends in endings)):
+                    and all(ends in ({"join"}, {"back"})
+                            for ends in endings)):
                 # A menu every choice of which meets the others at the
                 # join is a stat choice (docs/plan.md Phase 60 item 9o):
                 # its routes are its choice lines.
@@ -1714,20 +1893,65 @@ def follow_labels(parses: list[tuple[str, FileParse]],
 
         def effective_endings(fork: int, plans: dict[int, dict[str, Any]],
                               classes: dict[tuple[int, int], str],
-                              reached: list[set[int]]) -> list[set[str]]:
+                              reached: list[set[int]],
+                              failed: set[int]) -> list[set[str]]:
             """Each choice's endings with its rejoins into planned shared
             tails taken out (``reached``: the ops each choice's rejoins
             reach) and, for a route reaching one, how that tail ends for
-            it."""
+            it. A way back to this menu that a choice of a menu nested in
+            it goes back by (going_back; docs/plan.md Phase 63 item 9) is
+            taken out too, unless that choice's claim ``failed`` (the
+            path ends' indexes): the nested route goes back, and this
+            route ends as its other paths do."""
             out = []
+            depth = menus[fork]["depth"]
             for k, endings in enumerate(menus[fork]["endings"]):
                 got = set(endings)
                 if reached[k] and all(x in plans for x in reached[k]):
                     got.discard("rejoin")
+                if "menu" in got and all(
+                        ends_log[r].get("back") == depth and r not in failed
+                        and claims_back(r)
+                        for r in menus[fork]["ends"][k]
+                        if ends_log[r]["got"].get(depth) == "menu"):
+                    got.discard("menu")
                 if (fork, k) in classes:
                     got.add(classes[(fork, k)])
                 out.append(got)
             return out
+
+        def claims_back(r: int) -> bool:
+            """Whether path end ``r`` goes back to an enclosing decision
+            for the menu whose choice holds it (path_end's ``back``)."""
+            rec = ends_log[r]
+            return rec.get("back") is not None \
+                and rec["got"].get(len(rec["ctx"]) - 1) == "back"
+
+        def fail_backs(backs: list[int], linear: set[int],
+                       failed: set[int], bad: dict[int, set[int]]) -> bool:
+            """Mark ``failed`` each path end of ``backs`` going back to an
+            enclosing decision (going_back) whose menu or the decision it
+            goes back to stays linear (``linear``): it rejoins content
+            read elsewhere for each menu between them, and for its own
+            menu when the one gone back to is linear (``bad``), as before
+            Phase 63 item 9. True when any newly failed."""
+            changed = False
+            for r in backs:
+                rec = ends_log[r]
+                ctx, back = rec["ctx"], rec["back"]
+                inner = len(ctx) - 1
+                if r in failed or not claims_back(r):
+                    continue
+                if ctx[inner][0] not in linear and ctx[back][0] not in linear:
+                    continue
+                failed.add(r)
+                changed = True
+                last = inner + 1 if ctx[back][0] in linear else inner
+                for d in range(back + 1, last):
+                    f, k, _s = ctx[d]
+                    if f in bad:
+                        bad[f].add(k)
+            return changed
 
         def resolve_region() -> None:
             """The outermost menu open closed: every rejoin of the menus
@@ -1857,17 +2081,24 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             for x in groups:
                 if x not in plans:
                     unplanned(x)
+            # The path ends going back to an enclosing decision (Phase 63
+            # item 9) in this region, and those whose claim failed.
+            backs = [r for r in range(menus[menus_in[-1]]["r_open"],
+                                      len(ends_log))
+                     if "back" in ends_log[r]]
+            failed: set[int] = set()
             while True:
                 classes = {fk: cls for plan in plans.values()
                            for fk, cls in plan["routes"].items()}
-                eff = {f: effective_endings(f, plans, classes, reached[f])
+                eff = {f: effective_endings(f, plans, classes, reached[f],
+                                            failed)
                        for f in menus_in}
                 reasons = judge_region(menus_in, bad, eff)
                 linear = {f for f in menus_in if reasons[f]}
                 gone = [x for x, plan in plans.items()
                         if plan["involved"] & linear
                         or any(f not in linear for f in plan["held"])]
-                if not gone:
+                if not fail_backs(backs, linear, failed, bad) and not gone:
                     break
                 for x in gone:
                     del plans[x]
@@ -2677,8 +2908,23 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             else:
                 join_source = ops[join].source
             results, how = [], []
+            # Each route going back to an enclosing decision (docs/plan.md
+            # Phase 63 item 9) -> that decision's menu, (parse, index).
+            return_to: dict[int, tuple[FileParse, int]] = {}
             for k, (ends, lead) in enumerate(zip(endings, info["lead"])):
-                if "join" in ends:
+                target = back_target(fork, k) if ends == {"back"} else None
+                if target is not None:
+                    results.append("return")
+                    return_to[k] = (parsed_of[ops[target].file],
+                                    ops[target].menu)
+                    way = next((way_to_menu(ends_log[r]["n"], target)
+                                for r in info["ends"][k]
+                                if claims_back(r)), None)
+                    how.append(f"goes back to the choice at "
+                               f"{ops[target].source}" + (
+                                   f" through its lead-in at {way}"
+                                   if way else ""))
+                elif "join" in ends:
                     results.append("continue")
                     how.append(f"reaches the join at {join_source}" + (
                         " through a return to its caller"
@@ -2746,6 +2992,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 "link": None if link is None else
                 (parsed_of[ops[link].file], ops[link].menu),
                 "shared": shared,
+                "return_to": {} if linear is not None else return_to,
                 "then": {} if linear is not None else {
                     k: key for (f, k), (key, _src) in then_of.items()
                     if f == fork},
@@ -3145,7 +3392,8 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                     elif op.kind == "fork" and op.menu is not None:
                         ups = up_conts(rets)
                         join, level = _menu_join(
-                            ops, n, ipdom, [c.task[0] for c in ups])
+                            ops, n, ipdom, [c.task[0] for c in ups],
+                            back_forks(n, ctx, floor))
                         # A join that only returns (item 9o2f): the
                         # choices meet where the `return` goes on, in the
                         # caller, as Ren'Py's flow does, when the walk
@@ -3356,10 +3604,12 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             lay_out_spans(events, moves)
         return out
 
+    back_jumps = _back_jumps(ops, labels, parsed_of, way_end, way_to_menu)
     # 1. Literal flow alone: which labels it reaches.
     first = bytearray(exit_)
     run([(labels[start], frozenset(), -1)], {},
-        _post_dominators(_successors(ops, labels, {})), first, False)
+        _post_dominators(_successors(ops, labels, {}, back_jumps)), first,
+        False)
     # 2. Each computed jump or call's candidates. The labels named by a
     # string literal anywhere in the game's code that literal flow does
     # not reach and Ren'Py does not run itself are shared out: a label
@@ -3414,7 +3664,8 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     # it reaches first, until that settles.
     for _round in range(len(dynamic_ops) + 1):
         cands, share = candidates()
-        ipdom = _post_dominators(_successors(ops, labels, cands))
+        ipdom = _post_dominators(_successors(ops, labels, cands,
+                                             back_jumps))
         trial = bytearray(exit_)
         reached = set(run(entries, cands, ipdom, trial, False)["sites"])
         moved = False

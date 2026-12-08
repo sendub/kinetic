@@ -543,6 +543,26 @@ def withdrawn_candidates(result: TimelineResult
             why_withdrawn[id(cand)] = (
                 "a choice of the decision it follows takes no route, and "
                 "it has no join to pass on to")
+    # A decision with a route going back to an enclosing one (docs/plan.md
+    # Phase 63 item 9) goes with it when that one is withdrawn or stays
+    # linear: its lines are read in a row with the enclosing menu's, as
+    # before, never a way back to its own choice where Ren'Py goes back
+    # to the other.
+    by_record = {id(cand["record"]): cand
+                 for cand in result.branch_candidates}
+    for cand in result.branch_candidates:
+        if id(cand) in withdrawn:
+            continue
+        for back in cand.get("return_to") or []:
+            if back is None:
+                continue
+            target = by_record.get(id(back[0].menus[back[1]]))
+            if target is None or id(target) in withdrawn:
+                withdrawn.add(id(cand))
+                why_withdrawn[id(cand)] = (
+                    "the choice a route goes back to, at "
+                    f"{back[0].menus[back[1]].source}, is no decision")
+                break
     return withdrawn, why_withdrawn
 
 
@@ -927,6 +947,9 @@ def finalize_branches(result: TimelineResult,
     # before the one whose span it names).
     span_ids: dict[str, tuple[dict[str, Any], str]] = {}
     pending_then: list[tuple[dict[str, Any], dict[str, Any], str]] = []
+    # Each route going back to an enclosing decision: its decision, the
+    # route and the record of the menu it goes back to.
+    pending_back: list[tuple[dict[str, Any], dict[str, Any], Any]] = []
     span_notes: dict[int, list[tuple[dict[str, Any], dict[str, Any]]]] = {}
 
     withdrawn_ids, why_withdrawn = (withdrawn if withdrawn is not None
@@ -1062,6 +1085,13 @@ def finalize_branches(result: TimelineResult,
         for route, key in zip(routes, cand.get("then") or []):
             if key is not None:
                 pending_then.append((decision, route, key))
+        for route, back in zip(routes, cand.get("return_to") or []):
+            if back is not None:
+                # A route going back to an enclosing decision (docs/plan.md
+                # Phase 63 item 9), named once that decision is made.
+                parsed_back, menu_back = back
+                pending_back.append((decision, route,
+                                     parsed_back.menus[menu_back]))
         if continuing is not None:
             decision["continuingRoute"] = routes[continuing]["id"]
             decision["continueAt"] = result.items[at].item["id"]
@@ -1096,6 +1126,17 @@ def finalize_branches(result: TimelineResult,
         # does.
         if key in span_ids:
             route["then"] = span_ids[key][1]
+    for decision, route, rec in pending_back:
+        # An enclosing decision withdrawn is none: the route goes back to
+        # its own choice (its `"return"`), as on a player older than
+        # 1.18.0.
+        if id(rec) in decision_of:
+            route["returnTo"] = decision_of[id(rec)][0]["id"]
+    for decision, _route, _rec in pending_back:
+        if all("returnTo" in route for route in decision["routes"]):
+            # Rule 36: a decision keeps a route that does not go back.
+            for route in decision["routes"]:
+                route.pop("returnTo", None)
     notes: list[dict[str, str]] = []
     source_of = {record.item["id"]: record.source for record in result.items
                  if not record.skipped}
@@ -1117,6 +1158,11 @@ def finalize_branches(result: TimelineResult,
                          for route in decision["routes"] if "then" in route]
                 if thens:
                     note += "; " + ", ".join(thens)
+                backs = [f"{route['id']} goes back to {route['returnTo']}"
+                         for route in decision["routes"]
+                         if "returnTo" in route]
+                if backs:
+                    note += "; " + ", ".join(backs)
                 for made, span in span_notes.get(id(decision), []):
                     note += (f"; shared span {made['id']} ({span['how']}; "
                              f"the content at {span['source']}, laid out "

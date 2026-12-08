@@ -126,6 +126,20 @@ something more of an author.
   that shape (docs/content-format.md, "Branches", rule 36). A player
   older than 1.18.0 ignores the field and offers the route's own choice
   again.
+- `kinetic extract` converts a choice that goes back: a menu inside a
+  route of a menu or a screen choice, whose choice jumps to the label
+  holding that outer choice (a door's "Choose again" jumping back to
+  `label pick_door`), is now a decision whose choice is a route with
+  `returnTo` the outer decision and `result: "return"`, one or more
+  levels deep. Before, such a menu stayed linear (`choice N rejoins
+  content read at ...`), its lines read in a row and the way back lost.
+  The confirmation's other choices go on in the door's route as usual.
+  A menu whose every choice goes back stays linear and says why. The
+  `branchDetection` note says where each such route goes back to, and
+  `--previous` renames its `returnTo` with the decision it names
+  (docs/extracting.md, "Choices that go back"). **Upgrading:**
+  re-convert to get the decisions; a folder made by an older converter
+  is unchanged.
 - Reading a route again plays the choices inside it as the first
   reading did. Before, a route picked a second time (from its choice
   offered again, or after a route going back) passed every choice inside

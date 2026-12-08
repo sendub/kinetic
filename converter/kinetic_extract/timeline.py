@@ -2477,6 +2477,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             "join": outcome.get("join"),
             "shared": shared,
             "then": [then_of.get(k) for k in kept],
+            # Each route going back to an enclosing decision's menu, as
+            # (parse, menu index), else None (docs/plan.md Phase 63 item
+            # 9): the CLI names that decision in its `returnTo`.
+            "return_to": [(outcome.get("return_to") or {}).get(k)
+                          for k in kept],
         }
         if record.condition is not None:
             # Decision made from a condition (Phase 60 item 6): its arms
