@@ -9969,8 +9969,34 @@ truthful: an unchecked box means nothing was accepted.
       branches and playall 125/125, smoke 6/6. Orchestrator: npm test
       2308/2308, check clean, smoke 6/6, `branches playall shared
       follows` Chrome 155/155, `npm run perf` p95 33.4 ms (budget 41).)
-- [ ] `kinetic ids match` (item 2). Ids matched between two folders
+- [x] `kinetic ids match` (item 2). Ids matched between two folders
       with no converter run.
+      (2026-12-08: `converter/kinetic_extract/ids.py`, the `ids`
+      subcommand with `match` under it, over `previous_ids.match` and
+      `IdMap`; it reads OLD and NEW only (manifests, NEW's language
+      files, each ledger when present: OLD's gives retired ids, NEW's
+      the item ids its manifest lacks). It always prints `--previous`'s
+      summary and the dropped ids; `--map FILE` writes each NEW id and
+      the id it takes per kind (routes and spans per NEW decision);
+      `--out DIR` builds a copy of NEW in a hidden folder beside DIR and
+      renames it in place: manifest, `manifest.js`, language files and
+      ledger rewritten (`previousIds` carrying retired ids forward),
+      media hard-linked on one volume, else copied; `index.html`,
+      `app.js` and schema copies always copied, since `kinetic upgrade`
+      rewrites those in place. Exit 0 ran, 1 an unreadable folder or an
+      unwritable output, 2 bad arguments, a refused DIR or FILE, or OLD
+      and NEW the same folder. Orchestrator's answers to the subagent's
+      questions: NEW's `storyId` kept, with a note when OLD's differs; no
+      ledger written when NEW has none. AGENTS.md, CREATE.md,
+      extracting.md, packaging.md, the CHANGELOG. Tests:
+      test_ids_match.py, 9 (DIR byte-identical to `extract --previous
+      OLD` on the same game, `--map` shape, media inodes, DIR validates,
+      OLD and NEW unchanged, a retired id never reused, no NEW ledger,
+      cross-volume copy, refusals, exit codes); the CLI and wheel
+      subcommand lists. Subagent: test_ids_match 9, CLI/previous/
+      release tests 97, build_wheel 10. Orchestrator: the same five
+      files 106 passed, test_build_wheel 10 passed. The summary keeps
+      `--previous`'s wording, `previous ids (from OLD)`; left as is.)
 - [ ] Between-only spans (item 3). `between: true` on a pure choice's
       shared span.
 - [ ] Near-miss reports for follow-first menus (item 4). The failed

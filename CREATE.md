@@ -26,6 +26,7 @@ job:
 | `kinetic report` | prints reading time, speakers, unused files, long lines and text tag problems |
 | `kinetic routes` | prints the branch structure as an outline |
 | `kinetic export` | prints the story as Markdown, to lay beside the script |
+| `kinetic ids match` | gives a new folder a shipped folder's ids wherever their content matches |
 | `kinetic assemble` | makes the folder readers get: the player beside the content |
 | `kinetic apps` | adds the Mac app and the Windows program to a folder |
 | `kinetic check` | plays a folder with no window and reports what it showed |
@@ -810,6 +811,24 @@ read. Other hand edits (a changed label, say) are not carried over:
 make them again in the new folder, and import your PO files again
 (`tools/translations.py import`): their entries are kept by id, so they
 find their lines and chapters. Then check the new folder as above.
+
+A folder the converter did not make from the shipped one, such as a
+game you build from parts with your own tools, or a conversion whose
+shipped folder lost its `build-ledger.json`, can take the shipped ids
+afterwards with the same matching, no converter run:
+
+```sh
+kinetic ids match ~/games/RainyDay-Kinetic ~/games/RainyDay-new \
+    --out ~/games/RainyDay-Kinetic-3 --map ~/games/rainyday-ids.json
+```
+
+It reads both folders only, prints the same summary, and with `--out`
+writes a copy of the new folder with the shipped ids applied (its
+manifest, language files and build ledger rewritten, everything else
+hard-linked when on the same volume), and with `--map` a JSON file
+giving each new id and the id it takes, for your own tools' records.
+With neither it prints the summary alone. The new folder's `storyId`
+stays; the summary notes when the two differ.
 
 Reference: docs/extracting.md, "Re-converting: stable ids".
 

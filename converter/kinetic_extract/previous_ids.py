@@ -48,7 +48,9 @@ every reference: the manifest's items and `branches` (`after`,
 `end`, `then` and `when`, each span's), `chapters`, the language files'
 id-keyed tables and the build ledger (its `items`, the id fields of its
 sections and the converter's notes). The previous folder is only read:
-its manifest and, for the retired ids, its build ledger.
+its manifest and, for the retired ids, its build ledger. `kinetic ids
+match OLD NEW` (ids.py, Phase 63 item 2) runs the same on two folders
+already made.
 """
 
 from __future__ import annotations
@@ -129,23 +131,27 @@ def retired_from_ledger(ledger: Any) -> Retired:
 
 @dataclass
 class Previous:
-    """The shipped folder `--previous` names: its path, its manifest and
-    the ids its build ledger says earlier conversions retired."""
+    """The shipped folder `--previous` names (or either folder of
+    `kinetic ids match`): its path, its manifest, the ids its build
+    ledger says earlier conversions retired, and that ledger (None when
+    it has none)."""
 
     folder: Path
     manifest: dict[str, Any]
     retired: Retired = field(default_factory=Retired)
+    ledger: Any = None
 
 
-def read_previous(folder: Path) -> Previous:
+def read_previous(folder: Path, name: str = "--previous") -> Previous:
     """The folder's manifest, checked enough to match against: a JSON
     object of schemaVersion 1 whose items each have an id; and the
-    retired ids of its build ledger (none when it has no ledger)."""
+    retired ids of its build ledger (none when it has no ledger). `name`
+    is what named the folder, for the messages."""
     path = Path(folder) / "manifest.json"
     try:
         manifest = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        raise PreviousError(f"{path}: no such file (--previous names a "
+        raise PreviousError(f"{path}: no such file ({name} names a "
                             "content folder)") from None
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise PreviousError(f"{path}: cannot read it: {exc}") from None
@@ -166,7 +172,8 @@ def read_previous(folder: Path) -> Previous:
         # a new item could take one: refuse rather than guess.
         raise PreviousError(f"{ledger_path}: cannot read it: {exc}") \
             from None
-    return Previous(Path(folder), manifest, retired_from_ledger(ledger))
+    return Previous(Path(folder), manifest, retired_from_ledger(ledger),
+                    ledger)
 
 
 # --------------------------------------------------------------------------

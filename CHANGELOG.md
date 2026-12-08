@@ -40,6 +40,17 @@ something more of an author.
   wherever its first line matched. A 1.16.0 or 1.17.0 player shows only
   the main-line chapters and skips the rest, so list them in story
   order (docs/content-format.md, "Chapters").
+- `kinetic ids match OLD NEW [--map FILE] [--out DIR]` gives a folder
+  the shipped folder's ids wherever their content matches, as `kinetic
+  extract --previous` does, with no converter run: for a game you build
+  from parts with your own tools, or a conversion whose shipped folder
+  lost its build ledger. It only reads both folders and prints the
+  counts matched, new and dropped; `--map` writes each new id and the id
+  it takes as JSON, and `--out` writes a copy of NEW with the ids
+  applied (manifest, language files and build ledger rewritten, the
+  rest hard-linked on the same volume). OLD's build ledger, when there
+  is one, keeps its retired ids unused (docs/extracting.md, "Matching
+  two folders: kinetic ids match").
 
 ## 1.17.0 (2026-12-08)
 

@@ -133,7 +133,7 @@ made them (its ledger's `mediaTools.platform`; exit 3 elsewhere).
 
 `kinetic --help` lists the subcommands: `setup`, `extract`, `media`
 (`ship`, `rebuild`, `posters`), `validate`, `assemble`, `apps`,
-`upgrade`, `check`, `report`, `routes`, `export` and
+`upgrade`, `check`, `report`, `routes`, `export`, `ids` (`match`) and
 `release-status`. Each wrapped tool
 takes the arguments, prints the output and exits with the codes of the
 command it stands for (CREATE.md, "Installing Kinetic").

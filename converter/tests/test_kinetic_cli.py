@@ -29,6 +29,7 @@ SUBCOMMANDS = {
     "report": "usage: kinetic report",
     "routes": "usage: kinetic routes",
     "export": "usage: kinetic export",
+    "ids": "usage: kinetic ids",
     "release-status": "usage: kinetic release-status",
 }
 
@@ -68,6 +69,7 @@ def description_of(out: str) -> str:
 @pytest.mark.parametrize("argv", [
     *([name] for name in SUBCOMMANDS),
     ["media", "ship"], ["media", "rebuild"], ["media", "posters"],
+    ["ids", "match"],
 ], ids=" ".join)
 def test_each_description_is_a_whole_sentence(argv, capsys) -> None:
     code, out = help_of([*argv, "--help"], capsys)

@@ -56,7 +56,9 @@ are implementing and docs/stack.md for settled decisions.
   `kinetic`; a venv that still has the old `kinetic-extract` needs
   `.venv/bin/pip uninstall kinetic-extract` before reinstalling):
   subcommands `setup`, `extract`, `media`, `validate`, `assemble`,
-  `apps`, `upgrade`, `check`, `report`, `routes`, `export`,
+  `apps`, `upgrade`, `check`, `report`, `routes`, `export`, `ids`
+  (`ids match OLD NEW [--map FILE] [--out DIR]`, OLD's ids for NEW with
+  no converter run; docs/extracting.md, "Re-converting: stable ids"),
   `release-status`, each taking the arguments of the tool it wraps
   (`kinetic_extract/kinetic_cli.py`, `tool_commands.py`). The old
   names still work: `kinetic-extract`,

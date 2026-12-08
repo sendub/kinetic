@@ -1755,6 +1755,58 @@ folder takes that folder's ids for everything that matches:
   `label:DECISION/ROUTE` and `chapter:ID` contexts find the same ids
   in the new folder, a carried chapter's label included.
 
+### Matching two folders: kinetic ids match
+
+A folder no converter run made from the shipped one cannot use
+`--previous`: a game built from parts whose ids the author's own tools
+keep across conversions and hand edits, or one whose shipped folder lost
+its build ledger. `kinetic ids match` (docs/plan.md Phase 63 item 2)
+runs the same matcher on two folders already made:
+
+```sh
+.venv/bin/kinetic ids match OLD NEW [--map FILE] [--out DIR]
+```
+
+- OLD is the shipped folder whose ids should survive, NEW the new one.
+  Both are only read: their `manifest.json` (a manifest of
+  schemaVersion 1 with an id on every item), NEW's language files, and
+  each one's `build-ledger.json` when it has one. OLD's ledger gives the
+  retired ids, as above, and no new id takes one; a folder with no
+  ledger gives none beyond its manifest. NEW's ledger gives the item
+  ids it lists that its manifest lacks, which keep their ids unless one
+  is taken.
+- It prints the summary `--previous` prints (`previous ids (from OLD):
+  items 80 matched, 1 new, 0 dropped; ...`, then `  dropped item
+  line-007` per dropped id), and `note: OLD's storyId ... is not NEW's
+  ...` when they differ: NEW's `storyId` is kept, so a reader's
+  progress, stored under it, carries over only when they are the same.
+- `--map FILE` writes one JSON object: `old` and `new` (the folders as
+  given), then each NEW id and the id it takes, every id listed:
+  `items`, `decisions`, `routes` and `spans` (each an object per NEW
+  decision id, of its route or span ids), `chapters`, and
+  `carriedChapters`, the ids of OLD's chapters that carry over to NEW as
+  above.
+- `--out DIR` writes a copy of NEW with the ids applied: `manifest.json`
+  (and `manifest.js` when NEW has one) as the converter writes them,
+  each `lang/<tag>.json` and its script, and `build-ledger.json` when
+  NEW has one, its `previousIds` recording the match with the retired
+  ids carried forward, as `--previous` writes it (NEW with no ledger:
+  DIR has none, and a note says the retired ids are not carried
+  forward). Every other file is hard-linked when DIR is on NEW's volume,
+  else copied, except `index.html`, `app.js` and the schema copies,
+  which `kinetic upgrade` rewrites in place and so are always copied;
+  the summary ends `DIR: a copy of NEW with OLD's ids, 7 files
+  rewritten, 30 files (229.6 kB) hard-linked and 2 files (45.4 kB)
+  copied`. DIR is built in a hidden folder beside it and renamed only
+  when complete. An existing DIR must be an empty folder; DIR may not
+  be OLD or NEW or lie inside either, and its parent must exist. FILE
+  may not lie inside OLD or NEW.
+- Exit 0 when it ran; 1 when OLD or NEW cannot be read (a missing or
+  unreadable manifest, an unreadable build ledger or language file) or
+  DIR or FILE cannot be written, the reason on stderr; 2 for bad
+  arguments, DIR or FILE refused, or OLD and NEW the same folder.
+  `kinetic ids` alone prints its help (exit 2).
+
 ## Output layout
 
 Every shipped media file, posters included, is content-addressed

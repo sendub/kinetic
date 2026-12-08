@@ -55,6 +55,7 @@ SUBCOMMANDS = {
     "report": "usage: kinetic report",
     "routes": "usage: kinetic routes",
     "export": "usage: kinetic export",
+    "ids": "usage: kinetic ids",
     "release-status": "usage: kinetic release-status",
 }
 
