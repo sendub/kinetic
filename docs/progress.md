@@ -10641,6 +10641,8 @@ truthful: an unchecked box means nothing was accepted.
       `--webkit branchmap resume` 234/234. Subagent: smoke 6/6;
       `--engine all branchmap bookmark resume` 528/528 on its rerun (an
       earlier run had 7 WebKit failures under load).)
+- [ ] No break where a join dot went; highlighting keeps every shape
+      (item 12h).
 - [ ] Phase-closer (Phase 63): full suites through `npm run
       verify:full`; VERSION 1.18.0, the CHANGELOG dated, tag v1.18.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

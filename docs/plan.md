@@ -6561,9 +6561,23 @@ The orchestrator's choices, within those decisions:
     (the marks and the hover) and the CHANGELOG. Tests: mapmodel unit
     tests (single-line joins, merged counts, `litPath` stopping points
     and band cuts); the `branchmap` scenario on Chrome and WebKit.
+12h. No break where a join dot went; highlighting keeps every shape (the
+    user, at the pre-closer demo, after item 12g). Where item 12g
+    dropped a join dot, the line still showed a short piece in the join
+    line's style between the two stretches, which read as a gap: the
+    merged stretch is now one continuous line in its stretches' own
+    style, with no piece or gap where the dot was (two stretches seen
+    differently join without a visible seam beyond their own styles).
+    Hover and focus highlighting changes brightness and colour only:
+    every lit line keeps its dash or dot pattern and width, every pill,
+    node and box keeps its outline (dashed or solid), fill and size, the
+    hovered element included. Tests: mapmodel or render unit tests for
+    the merged stretch's pieces; the `branchmap` scenario on Chrome and
+    WebKit compares each lit element's shape attributes with its unlit
+    original.
 13. Phase-closer: full suites through `npm run verify:full`; VERSION
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 8b -> 8c
--> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 12d -> 12e -> 12f -> 12g -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
+-> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 12d -> 12e -> 12f -> 12g -> 12h -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
