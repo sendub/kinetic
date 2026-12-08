@@ -4092,6 +4092,137 @@ describe("chapters in routes (docs/plan.md Phase 63 item 1)", () => {
   });
 });
 
+describe("reached from inside a route (docs/plan.md Phase 63 item 1b)", () => {
+  // A decision whose `after` item is unseen is still reached once the
+  // reader is inside it: a route of it entered, or a screen of one seen,
+  // whatever led there (a chapter jump with Spoilers on, a `u` landing).
+  it("a Spoilers jump into a nested route reaches its decision and the one enclosing it", () => {
+    const resolved = resolveChapters({
+      items: DEMO_ITEMS,
+      branches: DEMO_BRANCHES,
+      chapters: [{ id: "nest", label: "Coming back", start: "nest-ret" }],
+    });
+    const m = cutBands(
+      layOutStrip(DEMO_ITEMS, DEMO_BRANCHES, [], resolved),
+      fullSizeWidth(1920),
+    );
+    const machine = demoMachine();
+    const before = markMap(m, { ...readerOf(machine), spoilers: true });
+    expect(before.reached).toEqual([false, false]);
+    const jump = jumpFor(m, before, { kind: "chapter", key: 0 });
+    if (jump === null) throw new Error("inert");
+    runJump(jump, opsFor(machine, m));
+    expect(machine.getState().cursor).toBe(5);
+    const reader = readerOf(machine);
+    // Neither `after` item (decide, r1-nest) was seen.
+    expect(reader.visited).not.toContain(1);
+    expect(reader.visited).not.toContain(3);
+    for (const spoilers of [false, true]) {
+      const marks = markMap(m, { ...reader, spoilers });
+      expect(marks.reached).toEqual([true, true]);
+      expect(marks.hidden).toEqual([false, false]);
+      const nestB = routeKey(m, NESTED, 1);
+      expect(marks.routes[nestB]).not.toBe("unseen");
+      expect(marks.lastPick[nestB]).toBe(true);
+      expect(marks.routes[routeKey(m, OUTER, 0)]).toBe("partly");
+      expect(marks.lastPick[routeKey(m, OUTER, 0)]).toBe(true);
+      for (const d of [NESTED, OUTER]) {
+        expect(
+          jumpFor(m, marks, { kind: "decision", decision: d }),
+        ).not.toBeNull();
+        expect(
+          describeTarget(m, marks, { kind: "decision", decision: d }).title,
+        ).toBe(DEMO_BRANCHES[d].prompt);
+      }
+      expect(figuresMarkup(m, marks)).not.toContain(">?<");
+    }
+    // The click the map offers lands: the nested decision's choice screen.
+    const open = jumpFor(m, markMap(m, reader), {
+      kind: "decision",
+      decision: NESTED,
+    });
+    if (open === null) throw new Error("inert");
+    runJump(open, opsFor(machine, m));
+    expect(machine.getState().choice?.decisionId).toBe("nested");
+  });
+
+  it("reached by an entered route alone, at any decision enclosing it too, never by nothing", () => {
+    const m = demoModel();
+    const none: MapReader = { visited: [], playedRoutes: [], cursor: 0 };
+    expect(markMap(m, none).reached).toEqual([false, false]);
+    expect(markMap(m, { ...none, spoilers: true }).reached).toEqual([
+      false,
+      false,
+    ]);
+    // The nested decision's route entered, nothing seen: the enclosing
+    // decision too, and the machine opens both.
+    expect(
+      markMap(m, {
+        ...none,
+        playedRoutes: [{ decision: NESTED, routes: [0] }],
+      }).reached,
+    ).toEqual([true, true]);
+    const machine = demoMachine();
+    machine.importContext({
+      ...machine.exportContext(),
+      playedRoutes: [{ decision: NESTED, routes: [0] }],
+    });
+    expect(markMap(m, readerOf(machine)).reached).toEqual([true, true]);
+    machine.showChoice(OUTER);
+    expect(machine.getState().choice?.decisionId).toBe("outer");
+    // Route 2 completed: the outer decision only; the nested one, in
+    // route 1, stays not reached and hidden.
+    const done = markMap(m, {
+      ...none,
+      completedRoutes: [{ decision: OUTER, routes: [1] }],
+    });
+    expect(done.reached).toEqual([false, true]);
+    expect(done.hidden).toEqual([true, false]);
+  });
+
+  it("reaches every enclosing decision, at any depth, and no other; the machine opens each of them", () => {
+    // d0 > d1 > d2 down the carrying-on routes; d3 is in d0's detour.
+    const { items, branches } = synthetic(1, 3, 2);
+    const m = buildMapModel(items, branches);
+    const at = (id: string) => {
+      const d = m.decisionById.get(id);
+      if (d === undefined) throw new Error(`no decision ${id}`);
+      return d;
+    };
+    const deepRoute = m.routes[routeKey(m, at("d2"), 0)];
+    expect(items[deepRoute.startIndex].id).toBe(
+      branches[at("d2")].routes[0].start,
+    );
+    const expected = m.decisionAt.map((_, d) =>
+      ["d0", "d1", "d2"].some((id) => at(id) === d),
+    );
+    expect(expected.filter(Boolean)).toHaveLength(3);
+    const none: MapReader = { visited: [], playedRoutes: [], cursor: 0 };
+    const enteredOnly = markMap(m, {
+      ...none,
+      playedRoutes: [{ decision: at("d2"), routes: [0] }],
+    });
+    expect(enteredOnly.reached).toEqual(expected);
+    expect(enteredOnly.hidden).toEqual(expected.map((r) => !r));
+    // A real landing on the deep route's second screen, nothing before it
+    // read: the map and the machine agree on every decision.
+    const machine = createMachine({
+      items,
+      branches,
+      settings: { ...DEFAULT_SETTINGS, playAllRoutes: false },
+    });
+    machine.enterAt(deepRoute.startIndex + 1);
+    const landed = markMap(m, readerOf(machine));
+    expect(landed.reached).toEqual(expected);
+    m.decisionAt.forEach((_, d) => {
+      machine.showChoice(d);
+      expect(machine.getState().choice?.decisionId === branches[d].id).toBe(
+        expected[d],
+      );
+    });
+  });
+});
+
 describe("fitChapterLabel: a label cut to its heading's box", () => {
   it("keeps a label that fits, folding blanks", () => {
     expect(fitChapterLabel("Chapter 1")).toBe("Chapter 1");

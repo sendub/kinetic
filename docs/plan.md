@@ -6302,6 +6302,17 @@ The orchestrator's choices, within those decisions:
     (and every decision enclosing it) as reached, with the route
     entered, whatever path led there. Tests: map model tests; the
     `branchmap` part `chapterRoutes` extended on Chrome and WebKit.
+1c. `u` after a landing inside an unread decision's route (lead from
+    item 1b). Item 1b's reach rule (a decision is reached when its
+    `after` item is seen, a route of it entered, or a decision nested
+    in it reached) is the map's and `showChoice`'s, but `u`
+    (`reachableUnseen` in player/src/machine/machine.ts) still needs
+    every enclosing decision's `after` item seen, so after a chapter
+    jump into an unread decision's route `u` never lands in its other
+    routes. Use the one rule in `u` and the end card's count, unless a
+    case shows the old rule is right there (then document why). Also
+    the duplicated line in `choose()`'s doc comment. Tests: machine
+    unit tests; the reach generator if it covers `u`.
 2. `kinetic ids match` (the first agent's id request). A `kinetic`
    subcommand over `previous_ids.match` and `IdMap`, shaped as above.
    Tests: two folders with a line added, a route renamed by hand and a
@@ -6397,5 +6408,5 @@ The orchestrator's choices, within those decisions:
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
+Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
 -> 12 -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.

@@ -9927,8 +9927,31 @@ truthful: an unchecked box means nothing was accepted.
       node unreached, item 1b. The resume row first raced the map's
       drawing with Play all routes off and now polls for the heading;
       no other script was seen to fail that way.)
-- [ ] A Spoilers jump into an unreached decision's route (item 1b). The
+- [x] A Spoilers jump into an unreached decision's route (item 1b). The
       map shows the decision as reached once the reader is inside it.
+      (2026-12-08: a decision is reached when its `after` item is seen,
+      a route of it has been entered (played or completed), or a
+      decision nested in it is reached, carried up through every
+      enclosing one; no path is special-cased, so a chapter jump, a `u`
+      landing and a pick qualify alike. `markMap` walks parents once
+      each (`MapDecision`/`StripNode` gain `parent`); the machine's
+      `showChoice` and `enterSpan` use the same rule (`reachedDecision`),
+      since with the map alone the newly reached node's click did
+      nothing. A seen screen with no route entered does not reach a
+      decision. Tests: three mapmodel tests (a Spoilers jump two levels
+      in, an entered route alone, a three-level nesting), each failing
+      with a part of the fix broken; `branchmap` part `chapterRoutes`
+      gains a second decision with a chapter in its route: "?" and inert
+      before, reached "0/2" and clickable after, its click opening the
+      choice. docs/player.md, content-format.md "Chapters",
+      verify-player.md, the CHANGELOG's chapters bullet. Subagent: npm
+      test 2305, check clean, branchmap 176/176 both engines, smoke 6/6.
+      Orchestrator: npm test 2305/2305, check clean, smoke 6/6,
+      `--engine all branchmap` 176/176, and for the machine change
+      `branches shared playall follows` on Chrome 155/155. Lead: `u`
+      still needs every enclosing decision's `after` seen, a different
+      rule from the map's, item 1c.)
+- [ ] `u` after a landing inside an unread decision's route (item 1c).
 - [ ] `kinetic ids match` (item 2). Ids matched between two folders
       with no converter run.
 - [ ] Between-only spans (item 3). `between: true` on a pure choice's

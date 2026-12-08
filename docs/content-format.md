@@ -1178,7 +1178,11 @@ The player:
   so reading on plays the later decisions' routes afresh. With Spoilers
   off a chapter not reached is faded, does nothing and reads "Chapter
   not reached". With Spoilers on every chapter shows its label and can
-  be clicked, reached or not, landing the same way.
+  be clicked, reached or not, landing the same way. On the branch map a
+  decision is reached once its `after` item is seen, a route of it
+  entered, or a decision nested in it reached, so after such a landing
+  every decision whose route opened shows reached (its choice screen
+  and routes clickable) though its `after` item is unread.
 - Esc screen: names the chapter the reader is in under the game's title
   and version: the last chapter whose start is at or before the item on
   screen in array order. Inside routes this can name a neighbouring

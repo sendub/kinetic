@@ -71,7 +71,11 @@
 // the unread first route with that route opened, Space reading on to the
 // join. The Esc screen inside the second route, before its own chapter,
 // names the first route's chapter (the last at or before the line in array
-// order), and its own once past its start.
+// order), and its own once past its start. Phase 63 item 1b: a Spoilers
+// jump onto a chapter inside a later decision's route, its `after` line
+// unread, leaves that decision reached on the map ("0/2", a button, its
+// route partly seen), with Spoilers off too, and a click on it opens its
+// choice screen.
 //
 // heldSpan (Phase 61 item 12, the folder of heldspan.mjs): a decision a
 // shared span holds is drawn inside the span's box, right of it on its
@@ -2610,7 +2614,9 @@ async function chapters({ check, open }) {
  * A story whose chapters lie in routes and past the old end (invented
  * text): a decision of two routes (north, the continuing route; south, a
  * `continue` route), a chapter inside each, then the join, two lines the
- * reader reads as the old end, and two later parts with a chapter each.
+ * reader reads as the old end, and two later parts with a chapter each;
+ * the last part ends at a second decision (front, the continuing route;
+ * back, a `continue` route with a chapter inside) and its join.
  */
 function chapterRouteStory() {
   const line = (id, text) => ({ id, type: "text", text });
@@ -2634,6 +2640,12 @@ function chapterRouteStory() {
       line("p2-2", "Umbrellas open across the square."),
       line("p3-1", "Evening comes slowly."),
       line("p3-2", "The last bus leaves."),
+      line("f-1", "The front seat looks out on the road."),
+      line("f-2", "The driver hums a tune."),
+      line("k-1", "The back seat rattles over every bump."),
+      line("k-2", "A window will not close."),
+      line("k-3", "Cold air pours in."),
+      line("end-1", "The bus turns onto the coast road."),
     ],
     branches: [
       {
@@ -2653,12 +2665,30 @@ function chapterRouteStory() {
         continuingRoute: "north",
         continueAt: "j-1",
       },
+      {
+        id: "seats",
+        after: "p3-2",
+        prompt: "Where to sit?",
+        routes: [
+          { id: "front", label: "At the front", start: "f-1", end: "f-2" },
+          {
+            id: "back",
+            label: "At the back",
+            start: "k-1",
+            end: "k-3",
+            result: "continue",
+          },
+        ],
+        continuingRoute: "front",
+        continueAt: "end-1",
+      },
     ],
     chapters: [
       { id: "ch-north", label: "Part 2: The north street", start: "a-3" },
       { id: "ch-south", label: "Part 2: The south street", start: "b-2" },
       { id: "ch-rain", label: "Part 3: Rain", start: "p2-1" },
       { id: "ch-evening", label: "Part 4: Evening", start: "p3-1" },
+      { id: "ch-back", label: "Part 5: The back seat", start: "k-2" },
     ],
   };
 }
@@ -2764,7 +2794,7 @@ async function chapterRoutes({ check, open }) {
   check(
     "a chapter inside the second route is drawn on that route's line, below the main line, and once its start is seen it is a button with its label",
     atOldEnd &&
-      drawn.length === 4 &&
+      drawn.length === 5 &&
       southPill !== undefined &&
       Math.abs(mid(south) - southPill.mid) < 1 &&
       mid(south) > mid(rain) + 10 &&
@@ -2858,6 +2888,76 @@ async function chapterRoutes({ check, open }) {
       northEsc,
       line: await page.evaluate(LINE_TEXT),
     },
+  );
+  // Phase 63 item 1b: Spoilers on, a chapter inside the back route of the
+  // seats decision, whose `after` line (p3-2) is unread. Before the jump
+  // the decision is "?" and inert; after it, reached with its route
+  // entered, with Spoilers off too, and a click opens its choice screen.
+  const seats = () =>
+    page.evaluate(() => {
+      const panel = document.getElementById("branchmap");
+      const node = panel?.querySelector('.map-detail [data-d="1"]');
+      const back = Array.from(
+        panel?.querySelectorAll(".map-detail [data-r]") ?? [],
+      ).find((el) => (el.getAttribute("aria-label") ?? "").includes("back"));
+      const r = node?.getBoundingClientRect();
+      return node === null || node === undefined
+        ? null
+        : {
+            reached: node.classList.contains("map-reached"),
+            inert: node.classList.contains("map-inert"),
+            tabindex: node.getAttribute("tabindex"),
+            figure: node.querySelector(".map-dec-c")?.textContent ?? null,
+            aria: node.getAttribute("aria-label") ?? "",
+            box: { x: r.x, y: r.y, w: r.width, h: r.height },
+            back: back?.getAttribute("data-state") ?? null,
+            backTab: back?.getAttribute("tabindex") ?? null,
+          };
+    });
+  const backHeading = (await headings())[4];
+  const seatsBefore = await seats();
+  await clickHeading(backHeading);
+  const onBack = await onLine("k-2");
+  const backRoutes = await routes();
+  await openMap(page, cdp);
+  await showMapView(page, cdp, "full");
+  const seatsSpoiled = await seats();
+  await pressS(cdp); // Spoilers off
+  await sleep(150);
+  const seatsAfter = await seats();
+  check(
+    "with Spoilers on a jump onto a chapter inside a route whose decision's line is unread leaves that decision reached: before it '?' and inert, after it '0/2' and a button, its route partly seen, with Spoilers off too",
+    backHeading?.aria.startsWith("Part 5: The back seat:") &&
+      seatsBefore?.inert &&
+      seatsBefore.figure === "?" &&
+      seatsBefore.tabindex === null &&
+      onBack &&
+      JSON.stringify(backRoutes) === JSON.stringify(["seats/back"]) &&
+      seatsSpoiled?.reached &&
+      seatsSpoiled.figure === "0/2" &&
+      seatsAfter?.reached &&
+      seatsAfter.figure === "0/2" &&
+      seatsAfter.tabindex === "0" &&
+      seatsAfter.aria.startsWith("Where to sit?") &&
+      seatsAfter.back === "partly" &&
+      seatsAfter.backTab === "0",
+    { backHeading, seatsBefore, onBack, backRoutes, seatsSpoiled, seatsAfter },
+  );
+  if (seatsAfter !== null)
+    await click(cdp, centre(seatsAfter.box).x, centre(seatsAfter.box).y);
+  const seatsChoice = await page
+    .waitForFunction(CHOICE_OPEN, { timeout: 3000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  const seatsPrompt = seatsChoice
+    ? (await page.evaluate(READ_CHOICE)).prompt
+    : null;
+  check(
+    "a click on that decision's node opens its choice screen",
+    seatsChoice && seatsPrompt === "Where to sit?",
+    { seatsChoice, seatsPrompt },
   );
   rmSync(folder, { recursive: true, force: true });
 }

@@ -266,6 +266,11 @@ export interface MapDecision {
   readonly index: number;
   readonly prompt: string;
   readonly afterIndex: number;
+  /**
+   * The decision whose route or shared span holds this one (machine index,
+   * `ResolvedDecision.parent`); -1 for one on the main line.
+   */
+  readonly parent: number;
   /** Left edge and row centre of the node box. */
   readonly x: number;
   readonly y: number;
@@ -601,6 +606,8 @@ export interface StripNode extends OnLine {
   readonly index: number;
   readonly prompt: string;
   readonly afterIndex: number;
+  /** The enclosing decision (`MapDecision.parent`); -1 on the main line. */
+  readonly parent: number;
   readonly x: number;
   readonly routes: readonly number[];
   readonly spans: readonly number[];
@@ -1275,6 +1282,7 @@ function stripOf(
       index: decision.index,
       prompt: decision.prompt,
       afterIndex: decision.afterIndex,
+      parent: decision.parent,
       x,
       y,
       routes: routeKeys,
@@ -1986,6 +1994,7 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
       index: d.index,
       prompt: d.prompt,
       afterIndex: d.afterIndex,
+      parent: d.parent,
       x: wx(b, d.x),
       y: wy(b, d.y),
       routes: d.routes,
@@ -2242,7 +2251,10 @@ export type RouteMark = "unseen" | "partly" | "played";
 export type RunMark = "unseen" | "partly" | "seen";
 
 export interface MapMarks {
-  /** Per decision (by machine index): its `after` item has been seen. */
+  /**
+   * Per decision (by machine index): its `after` item has been seen, a
+   * route of it entered, or a decision nested in it reached (`markMap`).
+   */
   readonly reached: readonly boolean[];
   /**
    * Per decision: its question and its routes' labels are new to the
@@ -2291,9 +2303,10 @@ export interface MapMarks {
  * The marks for one reader state. A route is PLAYED once the reader went
  * all the way through it (completed, or entered and its last screen seen),
  * PARTLY seen when they entered it or saw any of its screens, else unseen.
- * A decision is REACHED once its `after` item has been seen: then it and
- * its routes can be jumped to. Linear in runs and routes, plus one pass
- * over the seen set.
+ * A decision is REACHED once its `after` item has been seen, a route of
+ * it entered, or a decision nested in it reached (the machine's rule,
+ * `Machine.showChoice`): then it and its routes can be jumped to. Linear
+ * in runs, routes and decisions, plus one pass over the seen set.
  */
 export function markMap(model: MapModel, reader: MapReader): MapMarks {
   const count = model.itemCount;
@@ -2316,10 +2329,6 @@ export function markMap(model: MapModel, reader: MapReader): MapMarks {
   for (const frame of reader.lastPicks ?? [])
     picks.set(frame.decision, frame.route);
 
-  const reached = model.decisionAt.map(
-    (d) => d !== undefined && seen[d.afterIndex] === 1,
-  );
-  const hidden = reached.map((r) => !r && reader.spoilers !== true);
   const playedCount = model.decisionAt.map(() => 0);
   const routes: RouteMark[] = model.routes.map((route) => {
     const entered = played.get(route.decision)?.has(route.route) === true;
@@ -2349,6 +2358,29 @@ export function markMap(model: MapModel, reader: MapReader): MapMarks {
     if (through) return "played";
     return seenIn(span.startIndex, span.endIndex) > 0 ? "partly" : "unseen";
   });
+  // Reached: the `after` item seen, or a route of it entered (whatever led
+  // there: a pick, a chapter jump with Spoilers on), or a decision nested
+  // in it reached. The machine's own rule (`Machine.showChoice`), so every
+  // click the map offers lands.
+  const enteredAny = (decision: number) =>
+    (played.get(decision)?.size ?? 0) > 0 ||
+    (completed.get(decision)?.size ?? 0) > 0;
+  const reached = model.decisionAt.map(
+    (d) => d !== undefined && (seen[d.afterIndex] === 1 || enteredAny(d.index)),
+  );
+  const raised = new Uint8Array(reached.length);
+  reached.forEach((r, start) => {
+    if (!r) return;
+    for (
+      let up = model.decisionAt[start]?.parent ?? -1;
+      up >= 0 && up < reached.length && raised[up] === 0;
+      up = model.decisionAt[up]?.parent ?? -1
+    ) {
+      raised[up] = 1;
+      if (model.decisionAt[up] !== undefined) reached[up] = true;
+    }
+  });
+  const hidden = reached.map((r) => !r && reader.spoilers !== true);
   const runs: RunMark[] = model.runs.map((run) => {
     const n = seenIn(run.start, run.end);
     if (n === 0) return "unseen";

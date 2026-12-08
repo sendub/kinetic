@@ -543,7 +543,10 @@ export interface Machine {
    * the current seen marks and return-row rule, the played-this-pass
    * record as of the screen. Nothing is marked seen or played and nothing
    * is answered; a pick from it is a real `choose()`. Inert unless the
-   * decision's `after` item has been seen (the reader reached it).
+   * reader reached the decision: its `after` item seen, a route of it
+   * entered (a chapter jump lands inside routes whose `after` is unread),
+   * or a decision nested in it reached (render/mapmodel.ts `markMap`
+   * draws the same rule).
    */
   showChoice(decision: number): void;
   /**
@@ -572,8 +575,8 @@ export interface Machine {
    * decision's last pick, so reading on carries on through the span and
    * its `result` acts at its end. Skip ends, any open choice is left, and
    * the item arrives as a `jump` (`Machine.arrival`), shown as a forward
-   * read. Inert unless the decision's `after` item has been seen (the
-   * reader reached it), or for a span that does not resolve.
+   * read. Inert unless the reader reached the decision (as for
+   * `showChoice`), or for a span that does not resolve.
    */
   enterSpan(decision: number, span: number): void;
   /**
@@ -1741,6 +1744,14 @@ export function createMachine(options: MachineOptions): Machine {
    * one holding it: the order a restore checks completions in (`reachedEnd`).
    */
   const innerFirst = [...decisions].sort((a, b) => depthOf(b) - depthOf(a));
+  /** The decisions each one's routes and spans hold, by its index. */
+  const nestedIn = new Map<number, ResolvedDecision[]>();
+  for (const decision of decisions) {
+    if (decision.parent < 0) continue;
+    const list = nestedIn.get(decision.parent) ?? [];
+    list.push(decision);
+    nestedIn.set(decision.parent, list);
+  }
   function depthOf(decision: ResolvedDecision): number {
     let depth = 0;
     for (
@@ -4653,6 +4664,22 @@ export function createMachine(options: MachineOptions): Machine {
     return { run, decision };
   }
 
+  /**
+   * Whether the reader reached `decision` (a map click may open it): its
+   * `after` item seen, a route of it entered, or a decision nested in it
+   * reached. Whatever led inside counts: a chapter jump with Spoilers on
+   * lands in routes whose `after` is unread (`enterAt`).
+   */
+  function reachedDecision(decision: ResolvedDecision): boolean {
+    if (
+      visited.has(decision.afterIndex) ||
+      (played.get(decision.index)?.size ?? 0) > 0 ||
+      (completed.get(decision.index)?.size ?? 0) > 0
+    )
+      return true;
+    return (nestedIn.get(decision.index) ?? []).some(reachedDecision);
+  }
+
   /** Whether `u` may land on unseen item `index` (`jumpToUnseen` rules). */
   function reachableUnseen(
     index: number,
@@ -5468,7 +5495,7 @@ export function createMachine(options: MachineOptions): Machine {
     showChoice(decisionIndex) {
       if (destroyed || count === 0) return;
       const decision = decisions[decisionIndex];
-      if (decision === undefined || !visited.has(decision.afterIndex)) return;
+      if (decision === undefined || !reachedDecision(decision)) return;
       showScreen(
         {
           kind: "choice",
@@ -5483,7 +5510,7 @@ export function createMachine(options: MachineOptions): Machine {
     enterSpan(decisionIndex, spanIdx) {
       if (destroyed || count === 0) return;
       const decision = decisions[decisionIndex];
-      if (decision === undefined || !visited.has(decision.afterIndex)) return;
+      if (decision === undefined || !reachedDecision(decision)) return;
       const span = Number.isInteger(spanIdx)
         ? decision.shared[spanIdx]
         : undefined;
