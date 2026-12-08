@@ -51,6 +51,7 @@ def make_images() -> None:
     frames[0].save(HERE / "sample.gif", save_all=True,
                    append_images=frames[1:], duration=100, loop=0)
     make_avif()
+    make_trim()
 
 
 def make_avif() -> None:
@@ -61,6 +62,21 @@ def make_avif() -> None:
     Image.fromarray(pixels(24, 40, 3, seed=256), "RGB").save(
         HERE / "sample.avif", quality=90, speed=6, subsampling="4:4:4",
         max_threads=1)
+
+
+def make_trim() -> None:
+    """A full-canvas route picture (docs/plan.md Phase 63 item 10b): a
+    transparent 48x32 canvas with an opaque 20x12 figure off centre and
+    one barely visible pixel (alpha 1) beside it, so the ``trim`` step's
+    box of alpha > 0 reaches past the opaque part. Added later than the
+    others, so it can be written alone: ``python -c "import make_samples;
+    make_samples.make_trim()"`` from this directory."""
+    rgba = np.zeros((32, 48, 4), dtype=np.uint8)
+    rgba[9:21, 14:34, :3] = pixels(12, 20, 3, seed=257)
+    rgba[9:21, 14:34, 3] = 255
+    rgba[22, 30] = (200, 120, 40, 1)
+    Image.fromarray(rgba, "RGBA").save(HERE / "sample-trim.png",
+                                       optimize=True)
 
 
 def make_video(ffmpeg: str) -> None:

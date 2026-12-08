@@ -70,7 +70,7 @@ converted on your machine is byte for byte the one any other machine
 makes. A good run ends:
 
 ```text
-setup_media_tools: self-test passed (22 cases)
+setup_media_tools: self-test passed (25 cases)
 setup_media_tools: media tools ready in .../Kinetic/media-tools/macos-arm64
 ```
 

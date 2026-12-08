@@ -130,9 +130,10 @@ Encoders run single-threaded and bitexact: every ffmpeg command carries
 9; Pillow saves spell out every parameter.
 
 The self-test runs the committed samples in `tests/data/selftest/`
-(PNG, JPEG, WebP, GIF, a short H.264/AAC MP4; `make_samples.py` made
-them) through each converter tool path (Pillow decode and encode,
-JXL lossless of PNG and of WebP pixels, JPEG recompression and
+(PNG, JPEG, WebP, GIF, a short H.264/AAC MP4, a full-canvas PNG
+transparent but for one figure; `make_samples.py` made them) through
+each converter tool path (Pillow decode and encode, a route picture's
+trim, JXL lossless of PNG and of WebP pixels, JPEG recompression and
 reconstruction, ffprobe, the poster frame, the
 H.264 transcode) and compares each output's sha256 with
 `selftest.golden`. `kinetic-extract` repeats the check at start and

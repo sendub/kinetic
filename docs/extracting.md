@@ -2135,7 +2135,10 @@ files (docs/plan.md Phase 25), which `kinetic-media rebuild` reads:
       on a screen, above): Pillow converts it to `mode`, crops it to
       the box (left, top, right and bottom, in pixels) and saves it as
       PNG with these save parameters. The still-image rule follows it
-      (`jxl` when strictly smaller, else `preserve`);
+      (`jxl` when strictly smaller, else `preserve`). The media
+      self-test's `pillow.trim` case runs this step on a full-canvas
+      sample, so a Pillow that writes other bytes for it is refused
+      (Phase 63 item 10b);
     - `{"step": "solid", "rgb": [R, G, B], "width": W, "height": H,
       "format": "png", "params": {"optimize": true}}`: a generated
       source's one step, a picture of that colour at that size that

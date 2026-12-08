@@ -10354,7 +10354,25 @@ truthful: an unchecked box means nothing was accepted.
       setup` self-test 24 cases passed. Leads: the self-test has no
       `trim` case, item 10b; the demo's button pictures have no margin,
       so item 12 adds a full-canvas one.)
-- [ ] A `trim` case in the media self-test (item 10b).
+- [x] A `trim` case in the media self-test (item 10b).
+      (2026-12-08: case `pillow.trim`: a committed 48x32 sample written
+      by `make_samples.py` (`make_trim`: a transparent canvas, an opaque
+      20x12 figure, one alpha-1 pixel past it, saved with optimize),
+      trimmed through the converter's own `assets.trim_image` and
+      `run_image_step` (box [14, 9, 34, 23]); FAILED when the converter
+      would not trim it. `SAMPLES` covers the new file for the cache
+      key. Golden recorded by the orchestrator with `kinetic setup
+      --repin pillow.trim` on macos-arm64 while the other 24 cases
+      matched: `pillow.trim`
+      315efcd2425f0b27288901959016e7b507c6280eaf7022012e1e890e0036bd9a,
+      shared like `pillow.encode-png` (not CPU-dependent; other
+      platforms not run). CREATE.md's sample line (25 cases),
+      converter/README.md, docs/extracting.md. Tests: two in
+      test_media_tools.py (the recipe, a picture with no margin
+      failing). Subagent: media tools and setup tests 71, three more
+      files 24. Orchestrator: `kinetic setup` self-test passed (25
+      cases); media tools, setup, route-picture trim and release version
+      tests 90 passed.)
 - [ ] Ren'Py auto-voice files (item 11). On by default, every language.
 - [ ] Fixtures and docs (item 12).
 - [ ] Phase-closer (Phase 63): full suites through `npm run

@@ -473,6 +473,43 @@ def test_last_frame_case_runs_the_converter_recipe(tmp_path: Path) -> None:
     assert cases["ffmpeg.last-frame"] != cases["ffmpeg.poster-frame"]
 
 
+def test_trim_case_runs_the_converter_recipe() -> None:
+    """Phase 63 item 10b: a route picture's trim is a self-test case,
+    hashing what the converter's own `trim` step makes from a
+    full-canvas sample: cropped to the box of alpha > 0, which reaches
+    the barely visible pixel beside the opaque figure."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    cases = selftest.run_cases()
+    data = (selftest.SAMPLES_DIR / "sample-trim.png").read_bytes()
+    with Image.open(BytesIO(data)) as img:
+        assert img.mode == "RGBA" and img.size == (48, 32)
+    step, found = assets.trim_image(data, "png")
+    assert found == assets.TRIMMED
+    assert step == assets.trim_step((14, 9, 34, 23), "RGBA")
+    made = assets.run_image_step(step, data)
+    with Image.open(BytesIO(made)) as img:
+        assert img.size == (20, 14)
+        assert img.getchannel("A").getextrema() == (0, 255)
+    assert cases[selftest.TRIM_CASE] == selftest._sha(made)
+    assert cases[selftest.TRIM_CASE] != cases["pillow.encode-png"]
+
+
+def test_trim_case_fails_on_a_picture_the_converter_would_not_trim(
+        ) -> None:
+    """A sample with no transparent margin gives FAILED, not the hash of
+    an untrimmed copy, so the case cannot pass without trimming."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    buf = BytesIO()
+    Image.new("RGBA", (4, 4), (10, 20, 30, 255)).save(buf, "PNG")
+    assert selftest._trim_hash(buf.getvalue()) == selftest.FAILED
+
+
 def test_pin_file_lists_every_case() -> None:
     """Every case the self-test runs has a golden entry (null until
     pinned), so a new case cannot pass unnoticed."""

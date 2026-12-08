@@ -77,7 +77,8 @@
       "pillow.decode-webp": "c306460c9bf90ed509a8eb178f5217cc8f65564f14799c1ca4d20620473841f8",
       "pillow.encode-jpeg": "7bf099041db071a8e2b50bf28dbacbb1dc4a4f575b582879f73cc6b12b6e2eef",
       "pillow.encode-png": "d4fdc547b1c8d4615f52dd025a5bedf2bbfb8ed7c42d328b0cc2b50fd03b09b6",
-      "pillow.poster-jpeg": "3c945c1679420b7f26215481374cc735cb178a62e95c350bdd2220aa2e760114"
+      "pillow.poster-jpeg": "3c945c1679420b7f26215481374cc735cb178a62e95c350bdd2220aa2e760114",
+      "pillow.trim": "315efcd2425f0b27288901959016e7b507c6280eaf7022012e1e890e0036bd9a"
     },
     "cpuDependent": [
       "ffmpeg.audio-loop-aac",

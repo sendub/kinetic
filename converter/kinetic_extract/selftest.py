@@ -34,7 +34,7 @@ from .media_tools import MediaToolsError
 SAMPLES_DIR = paths.SELFTEST_SAMPLES_DIR
 SAMPLES = ("sample.png", "sample.jpg", "sample.webp", "sample.gif",
            "sample.avif", "sample.mp4", "sample-odd.mp4", "sample.ogg",
-           "sample.aiff")
+           "sample.aiff", "sample-trim.png")
 CACHE_FILE = "selftest-cache.json"
 POSTER_SECONDS = 0.5
 # The last-frame case's range end, in seconds: past the 1 s sample's
@@ -71,6 +71,20 @@ def _file_hash(path: Path) -> str:
     return _sha(path.read_bytes()) if path.is_file() else FAILED
 
 
+# A route picture's crop to its visible pixels (docs/plan.md Phase 63
+# items 10 and 10b), run on the full-canvas sample.
+TRIM_CASE = "pillow.trim"
+
+
+def _trim_hash(data: bytes) -> str:
+    """Hash of the converter's ``trim`` step over full-canvas `data`, or
+    FAILED when the converter would not trim it."""
+    step, found = assets.trim_image(data, "png")
+    if step is None or found != assets.TRIMMED:
+        return FAILED
+    return _sha(assets.run_image_step(step, data))
+
+
 def run_cases(samples_dir: Path = SAMPLES_DIR) -> dict[str, str]:
     """case -> sha256 (or FAILED) for every converter tool path."""
     from PIL import Image
@@ -84,6 +98,7 @@ def run_cases(samples_dir: Path = SAMPLES_DIR) -> dict[str, str]:
         assets.run_image_step(assets.PNG_STEP, data["sample.png"]))
     out["pillow.encode-jpeg"] = _sha(
         assets.run_image_step(assets.jpeg_step(), data["sample.jpg"]))
+    out[TRIM_CASE] = _trim_hash(data["sample-trim.png"])
 
     jxl = assets.jxl_candidate(data["sample.png"], "png").out
     out["imagecodecs.jxl-lossless"] = _sha(jxl) if jxl else FAILED
