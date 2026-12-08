@@ -79,7 +79,8 @@ New in the format and the player (every field optional):
   Route 3 has a chapter of its own and two doors to open in either
   order, with an interlude between them that never plays after the
   second, and the red door's confirmation offers "Choose again", which
-  goes back to the doors.
+  goes back to the doors. The doors' choice shows portrait pictures of
+  them side by side, and the first decision landscape pictures as rows.
 
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
@@ -194,9 +195,28 @@ Changed in the player:
   `"continue"` route under Play all routes and a between-only scene,
   the choice still shows over that last line (docs/content-format.md,
   "Branches", `result` and `shared`).
+- Pictures on a choice's routes are large now, in place of small
+  thumbnails, and their shape sets the layout: landscape pictures make
+  rows, each picture as tall as fits with every row on screen and its
+  label beside it; portrait and square pictures stand side by side, each
+  as wide as fits with its number and label under it, wrapping onto
+  balanced lines when that makes them larger (many routes, a narrow
+  window; a phone held upright stacks landscape pictures this way too).
+  A choice whose pictures mix shapes follows the shape most have. Every
+  picture of a choice is drawn whole in one frame size, scaled up or
+  down; a route without one, or whose picture fails to load, keeps an
+  empty frame, and "Return to main route" is a plain row under the
+  pictures. The choice shows once its pictures have loaded, so the
+  layout never jumps, and Left and Right move the cursor across
+  side-by-side pictures. Nothing to change in a folder; for the best
+  result give one choice's pictures one shape (docs/content-format.md,
+  "Branches", `picture`).
 
 Fixes:
 
+- In a window narrower than about 480 pixels (a phone held upright),
+  the choice screen's sheet ran past the window's right edge; it now
+  keeps its margins as in a wider window.
 - Reading a route again plays the choices inside it as the first
   reading did. Before, a route picked a second time (from its choice
   offered again, or after a route going back) passed every choice inside

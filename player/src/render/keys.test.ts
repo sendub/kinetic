@@ -149,7 +149,6 @@ describe("decisionKeyFor (1..9 pick a route, 0 returns — Phase 18)", () => {
     expect(decisionKeyFor("1", true)).toBeNull();
     expect(decisionKeyFor("a", false)).toBeNull();
     expect(decisionKeyFor("Enter", true)).toBeNull();
-    expect(decisionKeyFor("ArrowLeft", false)).toBeNull();
   });
 
   it("moves the row cursor with the arrows, held or not, and Enter picks", () => {
@@ -159,6 +158,12 @@ describe("decisionKeyFor (1..9 pick a route, 0 returns — Phase 18)", () => {
     expect(decisionKeyFor("ArrowDown", true)).toBe("next");
     expect(decisionKeyFor("ArrowUp", true)).toBe("prev");
     expect(decisionKeyFor("Enter", false)).toBe("pick");
+  });
+
+  it("names Left and Right, held or not, for side-by-side pictured routes", () => {
+    expect(decisionKeyFor("ArrowLeft", false)).toBe("left");
+    expect(decisionKeyFor("ArrowRight", false)).toBe("right");
+    expect(decisionKeyFor("ArrowRight", true)).toBe("right");
   });
 });
 
@@ -327,6 +332,33 @@ describe("installKeyMap's segment arrows (Phase 49)", () => {
       expect(press(key, { taking: false, repeat: true })).toEqual({
         ran: [],
         prevented: false,
+      });
+    }
+  });
+
+  it("hands the arrows to an open choice when the story does not take them", () => {
+    for (const [key, side] of [
+      ["ArrowLeft", "left"],
+      ["ArrowRight", "right"],
+    ] as const) {
+      const target = new EventTarget();
+      const taken: unknown[] = [];
+      const ran: KeyCommand[] = [];
+      const commands = new Proxy({} as KeyCommands, {
+        get: (_, name) => () => ran.push(name as KeyCommand),
+      });
+      installKeyMap(
+        target,
+        commands,
+        { taking: () => true, take: (decision) => taken.push(decision) },
+        { taking: () => false },
+      );
+      const event = keydown(key, false);
+      target.dispatchEvent(event);
+      expect({ ran, taken, prevented: event.defaultPrevented }).toEqual({
+        ran: [],
+        taken: [side],
+        prevented: true,
       });
     }
   });

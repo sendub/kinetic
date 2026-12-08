@@ -161,7 +161,8 @@ a route.
 - **1-9**: pick a route (or click it).
 - **0**: "Return to main route", when that row is shown.
 - **↑ ↓** move a highlight over every row and **Enter** picks it, which
-  reaches routes past 9.
+  reaches routes past 9. Where pictured routes stand side by side,
+  **← →** move it across them too (since 1.18.0).
 
 Some content depends on an earlier choice: a game can mark a decision
 as following an earlier one, each of its routes belonging to picks
@@ -224,20 +225,36 @@ the pointer over it the mouse wheel scrolls the list; elsewhere on the
 screen the wheel moves through the story as usual.
 
 A choice a game makes with picture buttons can show a picture on each
-row (since 1.16.0), between the number and the label, in the game's
-language when the language has its own picture. The picture sits in a
-16:9 frame, whole and with its shape kept. Its height shares half the window's height
-among the rows, between 40 pixels and a little under a quarter of the
-window (200 pixels at most), so two to four rows get large pictures and
-a long list small ones; a list that still does not fit scrolls as any
-long list does. In a narrow window the frame takes at most 40% of the
-row and the label keeps the rest. In a choice where only some routes
-have pictures, the other rows, and "Return to main route", leave the
-picture's place empty so the labels line up. A pictured row is picked,
-highlighted and marked "seen" as any row is, and right to left it runs
-from the right. Play all routes gives a pictured row no extra time:
-its label's words and the second each row gets already time it. The
-branch map shows the labels only.
+route (since 1.16.0), in the game's language when the language has its
+own picture. Since 1.18.0 the pictures are large, and their shape sets
+the layout:
+
+- Landscape pictures: one row per route, as on any choice, the picture
+  between the number and the label. Each picture is as tall as the
+  window allows with every row still on screen, with room around the
+  sheet.
+- Portrait or square pictures: the routes stand side by side, each
+  picture over its number and label, as wide as the window allows with
+  all of them on screen. When that would make them small (many routes,
+  a narrow window) they wrap onto balanced lines, the last line centred.
+  On a phone held upright, landscape pictures stack this way too, each
+  label under its picture.
+
+A choice whose pictures mix shapes follows the shape most of them have
+(rows on a tie). Every picture of a choice gets one frame size, so the
+labels line up; a picture of another shape is drawn whole inside its
+frame, and a small picture is scaled up to fill it. A route without a
+picture, or whose picture fails to load, keeps an empty frame. "Return
+to main route" is a plain row under the pictures. The choice appears
+once its pictures have loaded, so it never jumps from one layout to the
+other. A long label wraps beside or under its picture, and a list that
+still does not fit scrolls as any long list does. A pictured route is
+picked, highlighted and marked "seen" as any route is: by its number,
+a click, or the arrows and Enter, where Left and Right also move across
+side-by-side pictures. Right to left, the layout runs from the right.
+Play all routes gives a picture no extra time: its label's words and
+the second each row gets already time it. The branch map shows the
+labels only.
 
 ### Play all routes
 
@@ -592,7 +609,8 @@ your computer, app or browser asks for, then reopen the game:
 A key held with ⌘, Ctrl or Alt is not one of the player's keys: the
 player leaves it to the browser or the app (in the Mac app ⌘Q quits and
 ⌘R reloads). A key held down acts once, not on each repeat, with two
-exceptions: ↑ ↓ keep moving the highlight on a choice screen, and the
+exceptions: ↑ ↓ (and ← → across side-by-side pictures) keep moving the
+highlight on a choice screen, and the
 map's scrolling keys keep scrolling.
 
 ## Saving and resuming

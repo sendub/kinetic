@@ -19,12 +19,14 @@ colours in `characters`, a line with the `{i}` and `{b}` text tags, a
 fade); a minimum-play-time clip; branches (an outer
 decision with a continuing route that holds a nested continuing/return
 pair, an ending route, shared aftermath). The outer decision's rows show
-pictures of where they lead, the nested continuing route ends on a card
-that does not carry on (`carries: false`), so the line after it shows
-Route 1's picture again, and chapters (`chapters`) head the sections on
-the branch map and name the current one on the Esc screen (docs/plan.md
-Phase 61 item 16). A third route, Route 3, another ending, holds two
-doors to open in either order (a pure choice) with an interlude between
+landscape pictures of where they lead, beside the labels, the nested
+continuing route ends on a card that does not carry on (`carries:
+false`), so the line after it shows Route 1's picture again, and chapters
+(`chapters`) head the sections on the branch map and name the current one
+on the Esc screen (docs/plan.md Phase 61 item 16). A third route, Route
+3, another ending, holds two doors to open in either order (a pure
+choice whose portrait pictures stand the doors side by side, Phase 63
+item 12d) with an interlude between
 them that never plays after the second (a between-only span, `between`),
 the red door opening with a confirmation whose "Choose again" goes back
 to the doors (`returnTo`), and a chapter of its own: chapters as
@@ -70,18 +72,19 @@ JPEG_QUALITY = 82
 # Drawing helpers (pure integer arithmetic, fully deterministic)
 # --------------------------------------------------------------------------
 
-def new_canvas(top: tuple[int, int, int], bottom: tuple[int, int, int]):
+def new_canvas(top: tuple[int, int, int], bottom: tuple[int, int, int],
+               width: int = WIDTH, height: int = HEIGHT):
     """Vertical linear gradient canvas, blended per row with integer math."""
     from PIL import Image, ImageDraw
 
-    img = Image.new("RGB", (WIDTH, HEIGHT))
+    img = Image.new("RGB", (width, height))
     draw = ImageDraw.Draw(img)
-    span = max(HEIGHT - 1, 1)
-    for y in range(HEIGHT):
+    span = max(height - 1, 1)
+    for y in range(height):
         color = tuple(
             (top[c] * (span - y) + bottom[c] * y) // span for c in range(3)
         )
-        draw.line([(0, y), (WIDTH, y)], fill=color)
+        draw.line([(0, y), (width, y)], fill=color)
     return img
 
 
@@ -180,6 +183,24 @@ def scene(out: Path, name: str, top, bottom, *shapes) -> None:
     img = new_canvas(top, bottom)
     for kind, args, color in shapes:
         (circle if kind == "c" else rect)(img, *args, color)
+    save_jpeg(img, out / f"{name}.jpg")
+
+
+# A route picture on the doors' choice rows: portrait, so the choice
+# screen stands the doors side by side (docs/plan.md Phase 63 item 12d),
+# where the outer decision's landscape pictures make rows. Not an item, so
+# not WIDTH x HEIGHT.
+DOOR_PICTURE_SIZE = (360, 540)
+
+
+def door_picture(out: Path, name: str, top, bottom, door, knob_x: int) -> None:
+    """Save `<name>.jpg`, a door standing in its frame, DOOR_PICTURE_SIZE."""
+    width, height = DOOR_PICTURE_SIZE
+    img = new_canvas(top, bottom, width, height)
+    rect(img, 70, 70, 290, 500, (40, 34, 30))
+    rect(img, 84, 84, 276, 500, door)
+    circle(img, knob_x, 300, 12, (236, 210, 140))
+    rect(img, 0, 500, width, height, (52, 44, 40))
     save_jpeg(img, out / f"{name}.jpg")
 
 
@@ -492,6 +513,10 @@ def section_branches(out: Path) -> tuple[list[dict], list[dict]]:
     scene(out, "door-blue", (26, 40, 86), (110, 150, 196),
           ("r", (400, 120, 560, 470), (40, 70, 150)),
           ("c", (425, 300, 10), (236, 210, 140)))
+    door_picture(out, "door-red-row", (90, 30, 34), (196, 120, 96),
+                 (150, 40, 40), 250)
+    door_picture(out, "door-blue-row", (26, 40, 86), (110, 150, 196),
+                 (40, 70, 150), 110)
     scene(out, "after-start", (90, 96, 130), (210, 204, 178),
           ("c", (700, 130, 64), (254, 246, 214)),
           ("r", (0, 420, WIDTH, HEIGHT), (96, 108, 92)))
@@ -616,12 +641,15 @@ def section_branches(out: Path) -> tuple[list[dict], list[dict]]:
             # reader's order, then Route 3 goes on at route3-end.
             "id": "doors", "after": "route3-start",
             "prompt": "Route 3: which door first?",
+            # Portrait pictures: the doors stand side by side, each
+            # label under its door (the outer decision's are rows).
             "routes": [
                 {"id": "red", "label": "The red door", "start": "door-red",
-                 "end": "red-end", "result": "ending", "then": "interlude"},
+                 "end": "red-end", "result": "ending", "then": "interlude",
+                 "picture": "door-red-row.jpg"},
                 {"id": "blue", "label": "The blue door", "start": "door-blue",
                  "end": "door-blue", "result": "ending",
-                 "then": "interlude"},
+                 "then": "interlude", "picture": "door-blue-row.jpg"},
             ],
             # Played between one door and the next, never after the last
             # (docs/content-format.md, "between").

@@ -6502,9 +6502,41 @@ The orchestrator's choices, within those decisions:
     the evidence note. docs/player.md, docs/content-format.md (`picture`)
     and the CHANGELOG. Tests: render unit tests and the `choices`-area
     scenario parts on Chrome and WebKit, with screenshots looked at.
+12e. The branch map draws the real routing back to a choice (the user, at
+    the pre-closer demo, after three mockups). Today a route that goes
+    back to a choice is a dashed line running forward into its
+    decision's join dot, which reads as going on. Instead, every way
+    back to a choice is a line back to that choice, in one return colour
+    (a soft blue), over the top: it climbs from where it leaves, runs
+    left in a lane above the routes and lands on the top of the choice's
+    node with an arrowhead. That covers a `"return"` route (back to its
+    own choice), a route with `returnTo` (back to the named choice), a
+    `"return"` shared span, and a between span: from the end of each
+    route that goes on to one, the line forks, the story's colour going
+    on to what follows the decision and the return colour climbing
+    through the scene's box, drawn on that blue line, to the choice. An
+    `"ending"` route keeps its end mark. Lanes: returns to the same
+    choice that leave from one span share a lane and merge; a return
+    nested inside another (a shorter span) rides a lower lane, so return
+    lines never cross each other; where one crosses a forward line, the
+    forward line keeps a small gap over it (a hop). The old forward
+    dashed line into the join dot goes. Hover, for everything: a route's
+    pill lights its whole path (its line, the choices nested in it, any
+    shared scene and the scene's way back to the arrowhead, both ways on
+    from a fork) and dims the rest; a choice's node lights all its
+    routes; a shared scene's box lights its path; keyboard focus on them
+    does the same. Unreached and unseen parts fade as now; Spoilers as
+    now. `perf:map` stays within budget. docs/player.md, "The branch
+    map", says how to read the lines; the CHANGELOG. Tests: mapmodel
+    unit tests for each kind of return, lane levels and hops; the
+    `branchmap` scenario on Chrome and WebKit, with screenshots looked
+    at; fixtures/demo's doors gain a third door that goes straight back
+    to the question, if the format allows it beside the between span
+    (else the evidence note says why and unit tests show the second
+    lane level).
 13. Phase-closer: full suites through `npm run verify:full`; VERSION
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 8b -> 8c
--> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 12d -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
+-> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 12d -> 12e -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.

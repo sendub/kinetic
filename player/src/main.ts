@@ -1437,7 +1437,8 @@ function start(): void {
         // 1..9 answer a pending decision (render/keys.ts's route digits)
         // and 0 takes its "Return to main route" row when that row is
         // drawn (docs/plan.md Phase 18); the arrows move the row cursor
-        // and Enter picks its row, reaching rows past nine
+        // (Left and Right only across side-by-side pictured routes, Phase
+        // 63 item 12d) and Enter picks its row, reaching rows past nine
         // (render/choice.ts, long lists). The owner check lives here: with
         // no choice open a decision key is inert — and left to the page,
         // so Enter still activates a focused control on the Esc screen —
@@ -1446,7 +1447,9 @@ function start(): void {
           taking: () => owner() === "choice" && !anyPanelOpen(),
           take: (key) => {
             if (key === "prev" || key === "next") choice.moveCursor(key);
-            else if (key === "pick") choice.pickCursor();
+            else if (key === "left" || key === "right") {
+              choice.moveSideways(key);
+            } else if (key === "pick") choice.pickCursor();
             else if (key !== "return") machine.choose(key);
             else if (machine.getState().choice?.continueOption === true) {
               machine.chooseContinue();

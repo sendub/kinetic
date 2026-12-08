@@ -810,9 +810,16 @@ and items always use ids, never array positions.
   replace the picture (Per-language pictures). Routes only: a shared
   span and the return row have no row picture of their own. Any number
   of a decision's routes may have one; in a choice that mixes pictured
-  and plain rows every row keeps the picture's column, so the labels
-  line up. No pixel size: the player fits the picture to the row's frame
-  with its aspect kept (docs/player.md, "Decisions", gives the layout).
+  and plain rows every row keeps an empty frame, so the labels line up.
+  No pixel size: the player reads each picture's own size once it has
+  loaded and lays the choice out by the shape most of its pictures have
+  (since 1.18.0): landscape pictures as rows, each beside its label;
+  portrait and square ones side by side, each over its label (rows on a
+  tie). Every picture of the choice is drawn whole in one frame size,
+  scaled up or down to fit the window (docs/player.md, "Decisions",
+  gives the layout). Give one choice's pictures one shape, ideally one
+  aspect ratio, so none is letterboxed, and big enough to be drawn
+  large: a small picture is scaled up.
   A picture adds no countdown time under `Play all routes`: the label's
   words and each row's comprehension second already time its row. A
   player older than 1.16.0 ignores `picture` and shows the label alone.

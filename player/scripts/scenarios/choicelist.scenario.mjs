@@ -24,6 +24,17 @@
 // row in a pictured choice keeps the column, its label in line. Their
 // screenshots land in .tmp/choice-pictures/.
 //
+// Large pictures (docs/plan.md Phase 63 item 12d), the part
+// `picturedLayouts`, on a folder of its own with the demo's portrait door
+// pictures: landscape pictures as rows, each frame tall with every row
+// fitting, and stacked under one another on a phone held upright;
+// portrait pictures as columns side by side, each label under its
+// picture, one that fails to load keeping its frame; Left and Right move
+// the cursor across them (mirrored right to left) and Enter picks; the
+// return row a plain row under them; eight routes with a long label
+// fitting; each at 1280x720, 960x540 and 390x844. Its screenshots land in
+// .tmp/choice-pictures-12d/, named for the engine.
+//
 // The route pill never covers a choice screen (docs/progress.md): route 13
 // is one item long, so the decision re-opens while its "Route: …" pill
 // still shows; the pill goes as the choice opens. Its screenshot lands in
@@ -39,6 +50,7 @@ import {
   CHOICE_OPEN,
   clickCenter,
   demoDir,
+  onWebKit,
   pressDigit,
   pressEnter,
   pressKey,
@@ -434,7 +446,9 @@ async function longList({ check, open }) {
 // Pictures on choice rows (docs/plan.md Phase 61 item 7)
 // ----------------------------------------------------------------------
 
+// One folder per part: parts run side by side.
 const picturesFolder = join(dirname(demoDir), "demo-choicepictures");
+const languagesFolder = join(dirname(demoDir), "demo-choicepictures-lang");
 const pictureShots = join(repoRoot, ".tmp", "choice-pictures");
 const P_LEAD = "A walk begins at the edge of the village.";
 const P_DECIDE = "Three paths leave the square.";
@@ -458,11 +472,11 @@ const MIXED = [
   ["stone", "A smooth stone", "branch-title.jpg"],
 ];
 
-/** The pictured folder: `path` (three pictured routes), then `mixed`. */
-function buildPicturesFolder() {
-  rmSync(picturesFolder, { recursive: true, force: true });
-  mkdirSync(picturesFolder, { recursive: true });
-  cpSync(demoDir, picturesFolder, { recursive: true });
+/** A pictured folder: `path` (three pictured routes), then `mixed`. */
+function buildPicturesFolder(dir) {
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  cpSync(demoDir, dir, { recursive: true });
   const image = (id, file, text) => ({ id, type: "image", file, text });
   const manifest = {
     schemaVersion: 1,
@@ -511,17 +525,14 @@ function buildPicturesFolder() {
     ],
   };
   const json = JSON.stringify(manifest, null, 2);
-  writeFileSync(join(picturesFolder, "manifest.json"), json);
+  writeFileSync(join(dir, "manifest.json"), json);
   writeFileSync(
-    join(picturesFolder, "manifest.js"),
+    join(dir, "manifest.js"),
     `window.KINETIC_MANIFEST = ${json};\n`,
   );
   // German draws its own harbour picture (Phase 61 item 6's `files`).
-  mkdirSync(join(picturesFolder, "lang", "de", "media"), { recursive: true });
-  cpSync(
-    join(picturesFolder, "chain-still.jpg"),
-    join(picturesFolder, GERMAN_HARBOUR),
-  );
+  mkdirSync(join(dir, "lang", "de", "media"), { recursive: true });
+  cpSync(join(dir, "chain-still.jpg"), join(dir, GERMAN_HARBOUR));
   const german = JSON.stringify(
     {
       language: "de",
@@ -541,9 +552,9 @@ function buildPicturesFolder() {
     null,
     2,
   );
-  writeFileSync(join(picturesFolder, "lang", "de.json"), german);
+  writeFileSync(join(dir, "lang", "de.json"), german);
   writeFileSync(
-    join(picturesFolder, "lang", "de.js"),
+    join(dir, "lang", "de.js"),
     `window.KINETIC_LANGUAGES["de"] = ${german};\n`,
   );
 }
@@ -561,6 +572,8 @@ const READ_PICTURED = () => {
   return {
     open: panel !== null && !panel.hidden,
     pictured: panel?.classList.contains("choice-pictured") ?? false,
+    layout: panel?.getAttribute("data-choice-layout") ?? null,
+    pending: panel?.classList.contains("choice-pending") ?? false,
     dir: document.documentElement.dir || "ltr",
     vw: window.innerWidth,
     vh: window.innerHeight,
@@ -581,6 +594,8 @@ const READ_PICTURED = () => {
         picked: row.classList.contains("choice-picked"),
         cursor: row.classList.contains("choice-cursor"),
         empty: row.querySelector(".choice-picture-none") !== null,
+        failed: row.querySelector(".choice-picture-failed") !== null,
+        isContinue: row.hasAttribute("data-choice-continue"),
         src: img?.getAttribute("src") ?? null,
         loaded: img?.complete === true && img.naturalWidth > 0,
         row: box(row),
@@ -654,7 +669,7 @@ async function firePath(page, cdp) {
 }
 
 async function pictured({ check, open }) {
-  buildPicturesFolder();
+  buildPicturesFolder(picturesFolder);
   mkdirSync(pictureShots, { recursive: true });
   const files = P_ROUTES.map(([, , file]) => file);
 
@@ -727,27 +742,28 @@ async function pictured({ check, open }) {
       { cursorRows, ring, entered },
     );
 
-    // 600 wide: the picture gives way, the label keeps its room.
+    // 600 wide: still rows, the label keeping its room beside the picture.
     await page.setViewport({ width: 600, height: 800, deviceScaleFactor: 1 });
     await pressSpace(cdp); // forest returns: offered again
     await waitFor(page, CHOICE_OPEN);
     const n = await loadedRows(page, 3);
     await page.screenshot({ path: join(pictureShots, "narrow-600x800.png") });
     check(
-      "at 600 wide each frame takes at most 40% of its row, the label keeps at least 150 px, and every row fits the window",
+      "at 600 wide the landscape pictures stay rows, each label keeps at least 120 px beside its picture, and every row fits the window",
       n.vw === 600 &&
+        n.layout === "rows" &&
         n.rows.length === 3 &&
         n.rows.every(
           (r) =>
             r.loaded &&
             rowOrder(r, false) &&
-            width(r.frame) <= 0.4 * width(r.row) + 1 &&
-            width(r.labelBox) >= 150 &&
+            width(r.labelBox) >= 120 &&
             r.row.left >= 0 &&
             r.row.right <= n.vw,
         ) &&
+        !n.overflows &&
         linedUp(n.rows, false),
-      { vw: n.vw, rows: n.rows },
+      { vw: n.vw, layout: n.layout, rows: n.rows },
     );
   }
 
@@ -786,7 +802,7 @@ async function pictured({ check, open }) {
 }
 
 async function picturedLanguages({ check, open }) {
-  buildPicturesFolder();
+  buildPicturesFolder(languagesFolder);
   mkdirSync(pictureShots, { recursive: true });
 
   // German: its file swaps the harbour's picture, the others stay.
@@ -795,7 +811,7 @@ async function picturedLanguages({ check, open }) {
       closeHelp: true,
       manualChoices: true,
       languages: ["de-DE", "de"],
-      folder: picturesFolder,
+      folder: languagesFolder,
     });
     const fired = await firePath(page, cdp);
     const l = await loadedRows(page, 3);
@@ -816,7 +832,7 @@ async function picturedLanguages({ check, open }) {
       closeHelp: true,
       manualChoices: true,
       languages: ["ar"],
-      folder: picturesFolder,
+      folder: languagesFolder,
     });
     const fired = await firePath(page, cdp);
     const l = await loadedRows(page, 3);
@@ -837,7 +853,7 @@ async function picturedLanguages({ check, open }) {
     const { page, cdp } = await open("pictures-mixed", {
       closeHelp: true,
       manualChoices: true,
-      folder: picturesFolder,
+      folder: languagesFolder,
       hash: "#start=after",
     });
     await waitFor(page, ON_TEXT, P_AFTER);
@@ -868,4 +884,418 @@ async function picturedLanguages({ check, open }) {
   }
 }
 
-export const parts = [longList, pictured, picturedLanguages];
+// ----------------------------------------------------------------------
+// Large pictures on choice rows (docs/plan.md Phase 63 item 12d)
+// ----------------------------------------------------------------------
+
+const layoutsFolder = join(dirname(demoDir), "demo-choicelayouts");
+const layoutShots = join(repoRoot, ".tmp", "choice-pictures-12d");
+const ENGINE = onWebKit ? "webkit" : "chrome";
+const L_LEAD = "Three ways leave the square.";
+const L_ROUTES = [
+  ["field", "Across the field", "route1-start.jpg"],
+  ["shore", "Along the shore", "route2-start.jpg"],
+  ["hall", "Into the hall", "branch-title.jpg"],
+];
+const D_LEAD = "Three doors stand in the hall.";
+const D_PROMPT = "Which door?";
+// The third door's picture is missing on purpose: it fails to load.
+const MISSING_PICTURE = "door-locked-row.jpg";
+const D_ROUTES = [
+  ["red", "The red door", "door-red-row.jpg", "A quiet room."],
+  ["blue", "The blue door", "door-blue-row.jpg", "A stair going down."],
+  ["locked", "The locked door", MISSING_PICTURE, "It stays shut."],
+];
+const D_AFTER = "The hall again.";
+const S_LEAD = "Eight stalls line the market.";
+const S_LABELS = [
+  "Bread",
+  "Lamps",
+  "Rope",
+  "Maps",
+  "The last stall at the far end of the lane, past the fountain and the well",
+  "Tea",
+  "Bells",
+  "Glass",
+];
+
+/** Landscape rows, portrait doors (one picture missing), eight stalls. */
+function buildLayoutsFolder() {
+  rmSync(layoutsFolder, { recursive: true, force: true });
+  mkdirSync(layoutsFolder, { recursive: true });
+  cpSync(demoDir, layoutsFolder, { recursive: true });
+  const image = (id, file, text) => ({ id, type: "image", file, text });
+  const manifest = {
+    schemaVersion: 1,
+    storyId: "kinetic-choice-layouts",
+    title: "Kinetic choice layouts",
+    width: 960,
+    height: 540,
+    items: [
+      image("l-lead", "branch-decide.jpg", L_LEAD),
+      ...L_ROUTES.map(([id, label, file]) =>
+        image(`l-${id}`, file, `You went ${label.toLowerCase()}.`),
+      ),
+      image("d-lead", "route3-start.jpg", D_LEAD),
+      ...D_ROUTES.map(([id, , , text]) =>
+        image(`d-${id}`, "text-bare.jpg", text),
+      ),
+      image("d-after", "after-start.jpg", D_AFTER),
+      image("s-lead", "intro-title.jpg", S_LEAD),
+      ...S_LABELS.map((_label, i) =>
+        image(`s-${i + 1}`, "text-bare.jpg", `Stall ${i + 1}.`),
+      ),
+    ],
+    branches: [
+      {
+        id: "ways",
+        after: "l-lead",
+        prompt: "Which way?",
+        routes: L_ROUTES.map(([id, label, picture]) => ({
+          id,
+          label,
+          picture,
+          start: `l-${id}`,
+          end: `l-${id}`,
+        })),
+      },
+      {
+        id: "doors",
+        after: "d-lead",
+        prompt: D_PROMPT,
+        routes: D_ROUTES.map(([id, label, picture]) => ({
+          id,
+          label,
+          picture,
+          start: `d-${id}`,
+          end: `d-${id}`,
+          result: "return",
+        })),
+        continuingRoute: "red",
+        continueAt: "d-after",
+      },
+      {
+        id: "stalls",
+        after: "s-lead",
+        prompt: "Which stall?",
+        routes: S_LABELS.map((label, i) => ({
+          id: `stall${i + 1}`,
+          label,
+          picture: i % 2 === 0 ? "door-red-row.jpg" : "door-blue-row.jpg",
+          start: `s-${i + 1}`,
+          end: `s-${i + 1}`,
+        })),
+      },
+    ],
+  };
+  const json = JSON.stringify(manifest, null, 2);
+  writeFileSync(join(layoutsFolder, "manifest.json"), json);
+  writeFileSync(
+    join(layoutsFolder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+}
+
+/** Polls until the pictured panel is laid out (no picture pending). */
+async function laidOut(page, cells) {
+  await waitFor(
+    page,
+    (n) => {
+      const panel = document.getElementById("choice");
+      const rows = document.querySelectorAll(
+        ".choice-row:not([data-choice-continue])",
+      );
+      return (
+        panel !== null &&
+        !panel.hidden &&
+        panel.hasAttribute("data-choice-layout") &&
+        !panel.classList.contains("choice-pending") &&
+        rows.length === n
+      );
+    },
+    cells,
+    5000,
+  );
+  await sleep(100);
+  return readPictured(page);
+}
+
+const shot = (page, name) =>
+  page.screenshot({ path: join(layoutShots, `${name}-${ENGINE}.png`) });
+
+/** Every row inside the window and the list not scrolling. */
+const fitsWindow = (l) =>
+  !l.overflows &&
+  l.rows.every(
+    (r) =>
+      r.row.left >= -0.5 &&
+      r.row.right <= l.vw + 0.5 &&
+      r.row.top >= -0.5 &&
+      r.row.bottom <= l.vh + 0.5,
+  );
+
+/** Route cells as columns: one frame size, each frame over its label. */
+const columnCells = (cells) =>
+  cells.every(
+    (c) =>
+      near(width(c.frame), width(cells[0].frame)) &&
+      near(height(c.frame), height(cells[0].frame)) &&
+      c.frame.bottom <= c.labelBox.top + 0.5 &&
+      c.frame.bottom <= c.num.top + 0.5 &&
+      insideBox(c.frame, c.row),
+  );
+
+const cursorIdx = (l) => l.rows.filter((r) => r.cursor).map((r) => r.idx);
+const pressRight = (cdp) => pressKey(cdp, "ArrowRight", "ArrowRight", 39, "");
+const pressLeft = (cdp) => pressKey(cdp, "ArrowLeft", "ArrowLeft", 37, "");
+
+/** Drops the missing door picture's expected failed load from `errors`. */
+const forgiveMissing = (errors) => {
+  for (let i = errors.length - 1; i >= 0; i -= 1) {
+    if (errors[i].includes(MISSING_PICTURE)) errors.splice(i, 1);
+  }
+};
+
+async function picturedLayouts({ check, open }) {
+  buildLayoutsFolder();
+  mkdirSync(layoutShots, { recursive: true });
+  const at = (page, width, height) =>
+    page.setViewport({ width, height, deviceScaleFactor: 1 });
+
+  // Landscape pictures: rows, as tall as fits; stacked on a phone.
+  {
+    const { page, cdp, errors } = await open("layouts-rows", {
+      closeHelp: true,
+      manualChoices: true,
+      folder: layoutsFolder,
+      hash: "#start=l-lead",
+    });
+    await at(page, 1280, 720);
+    await waitFor(page, ON_TEXT, L_LEAD);
+    await pressSpace(cdp);
+    await waitFor(page, CHOICE_OPEN);
+    const l = await laidOut(page, 3);
+    await shot(page, "rows-1280x720");
+    const used = l.rows.at(-1).row.bottom - l.rows[0].row.top;
+    check(
+      "landscape pictures at 1280x720 are rows, each frame one 16:9 size and at least 140 px tall (100 px before), the rows filling most of the window and all fitting",
+      l.layout === "rows" &&
+        l.rows.length === 3 &&
+        l.rows.every((r) => r.loaded && rowOrder(r, false)) &&
+        linedUp(l.rows, false) &&
+        near(width(l.rows[0].frame) / height(l.rows[0].frame), 16 / 9, 0.03) &&
+        height(l.rows[0].frame) >= 140 &&
+        used >= 0.65 * l.vh &&
+        fitsWindow(l),
+      { layout: l.layout, frame: l.rows[0]?.frame, used, rows: l.rows },
+    );
+    await at(page, 960, 540);
+    await sleep(300);
+    const s = await readPictured(page);
+    await shot(page, "rows-960x540");
+    check(
+      "at 960x540 the rows shrink to fit, still rows with the labels beside",
+      s.layout === "rows" &&
+        s.rows.every((r) => rowOrder(r, false)) &&
+        height(s.rows[0].frame) < height(l.rows[0].frame) &&
+        fitsWindow(s),
+      { layout: s.layout, rows: s.rows },
+    );
+    await at(page, 390, 844);
+    await sleep(300);
+    const p = await readPictured(page);
+    await shot(page, "rows-390x844");
+    check(
+      "on a 390x844 phone the landscape pictures stack, one a line, each label under its picture, all fitting",
+      p.layout === "columns" &&
+        columnCells(p.rows) &&
+        p.rows.every(
+          (r, i) => i === 0 || r.row.top >= p.rows[i - 1].row.bottom,
+        ) &&
+        width(p.rows[0].frame) > height(p.rows[0].frame) &&
+        fitsWindow(p),
+      { layout: p.layout, rows: p.rows },
+    );
+    forgiveMissing(errors); // the doors' pictures are warmed ahead
+  }
+
+  // Portrait pictures: columns side by side; Left and Right; the return row.
+  {
+    const { page, cdp, errors } = await open("layouts-columns", {
+      closeHelp: true,
+      manualChoices: true,
+      folder: layoutsFolder,
+      hash: "#start=d-lead",
+    });
+    await at(page, 1280, 720);
+    await waitFor(page, ON_TEXT, D_LEAD);
+    await pressSpace(cdp);
+    await waitFor(page, CHOICE_OPEN);
+    const l = await laidOut(page, 3);
+    await shot(page, "columns-1280x720");
+    const [red, blue, locked] = l.rows;
+    check(
+      "portrait pictures at 1280x720 stand side by side in one line, left to right, each label under its picture, the frames one portrait size, and all fit",
+      l.layout === "columns" &&
+        l.rows.length === 3 &&
+        red.loaded &&
+        blue.loaded &&
+        columnCells(l.rows) &&
+        near(red.row.top, blue.row.top) &&
+        near(red.row.top, locked.row.top) &&
+        red.row.right <= blue.row.left &&
+        blue.row.right <= locked.row.left &&
+        height(red.frame) > width(red.frame) &&
+        height(red.frame) >= 0.45 * l.vh &&
+        fitsWindow(l),
+      { layout: l.layout, rows: l.rows },
+    );
+    check(
+      "the picture that fails to load keeps its frame, empty, the same size as the others",
+      locked.failed &&
+        !locked.loaded &&
+        near(width(locked.frame), width(red.frame)) &&
+        locked.label === D_ROUTES[2][1],
+      { locked },
+    );
+
+    await pressRight(cdp);
+    await sleep(100);
+    const k1 = cursorIdx(await readPictured(page));
+    await pressRight(cdp);
+    await sleep(100);
+    const k2 = cursorIdx(await readPictured(page));
+    await pressLeft(cdp);
+    await sleep(100);
+    const k3 = cursorIdx(await readPictured(page));
+    await pressEnter(cdp);
+    const entered = await waitFor(page, ON_TEXT, D_ROUTES[0][3]);
+    check(
+      "Right puts the cursor on the first door, Right again on the second, Left back on the first, and Enter picks it",
+      JSON.stringify([k1, k2, k3]) === JSON.stringify([["0"], ["1"], ["0"]]) &&
+        entered,
+      { k1, k2, k3, entered },
+    );
+
+    // The red door is the continuing route: Space goes on past the choice,
+    // and the wheel walks back onto it, where the return row is offered.
+    await pressSpace(cdp);
+    const after = await waitFor(page, ON_TEXT, D_AFTER);
+    for (let n = 0; n < 2; n += 1) await wheelAt(cdp, 640, 360, true);
+    const walked = await waitFor(page, CHOICE_OPEN);
+    const r = await laidOut(page, 3);
+    await shot(page, "columns-return-1280x720");
+    const back = r.rows.find((row) => row.isContinue);
+    const cells = r.rows.filter((row) => !row.isContinue);
+    const lowest = Math.max(...cells.map((c) => c.row.bottom));
+    check(
+      "walked back onto once the red door is read, the return row is a plain row under the doors, as wide as the list, with no frame; the read door is marked seen beside its picture",
+      after &&
+        walked &&
+        back !== undefined &&
+        back.row.top >= lowest &&
+        width(back.row) >= width(r.list) - 12 &&
+        (back.frame === null || width(back.frame) === 0) &&
+        cells[0].seen &&
+        columnCells(cells) &&
+        fitsWindow(r),
+      { after, walked, back, cells, list: r.list },
+    );
+
+    await at(page, 960, 540);
+    await sleep(300);
+    const m = await readPictured(page);
+    await shot(page, "columns-960x540");
+    check(
+      "at 960x540 the doors stay side by side with the return row under them, all fitting",
+      m.layout === "columns" &&
+        columnCells(m.rows.filter((row) => !row.isContinue)) &&
+        near(m.rows[0].row.top, m.rows[2].row.top) &&
+        fitsWindow(m),
+      { rows: m.rows },
+    );
+    await at(page, 390, 844);
+    await sleep(300);
+    const p = await readPictured(page);
+    await shot(page, "columns-390x844");
+    check(
+      "on a 390x844 phone the doors wrap onto lines as large as fit, still inside the window",
+      p.layout === "columns" &&
+        columnCells(p.rows.filter((row) => !row.isContinue)) &&
+        fitsWindow(p),
+      { rows: p.rows },
+    );
+    forgiveMissing(errors);
+  }
+
+  // Eight routes, one with a long label: they fit, on balanced lines.
+  {
+    const { page, cdp } = await open("layouts-many", {
+      closeHelp: true,
+      manualChoices: true,
+      folder: layoutsFolder,
+      hash: "#start=s-lead",
+    });
+    await at(page, 1280, 720);
+    await waitFor(page, ON_TEXT, S_LEAD);
+    await pressSpace(cdp);
+    await waitFor(page, CHOICE_OPEN);
+    const l = await laidOut(page, 8);
+    await shot(page, "many-1280x720");
+    const tops = [...new Set(l.rows.map((r) => Math.round(r.row.top)))];
+    check(
+      "eight portrait routes at 1280x720 fit without scrolling on at most two lines, every cell one width, the long label wrapping inside its column",
+      l.layout === "columns" &&
+        l.rows.length === 8 &&
+        columnCells(l.rows) &&
+        tops.length <= 2 &&
+        l.rows.every((r) => near(width(r.row), width(l.rows[0].row))) &&
+        fitsWindow(l),
+      { tops, rows: l.rows },
+    );
+    await at(page, 960, 540);
+    await sleep(300);
+    const s = await readPictured(page);
+    await shot(page, "many-960x540");
+    check(
+      "at 960x540 the eight still fit",
+      columnCells(s.rows) && fitsWindow(s),
+      { rows: s.rows },
+    );
+  }
+
+  // Right to left: the doors run from the right, Left steps forward.
+  {
+    const { page, cdp, errors } = await open("layouts-rtl", {
+      closeHelp: true,
+      manualChoices: true,
+      languages: ["ar"],
+      folder: layoutsFolder,
+      hash: "#start=d-lead",
+    });
+    await at(page, 1280, 720);
+    await waitFor(page, ON_TEXT, D_LEAD);
+    await pressSpace(cdp);
+    await waitFor(page, CHOICE_OPEN);
+    const l = await laidOut(page, 3);
+    await shot(page, "columns-rtl-1280x720");
+    await pressLeft(cdp);
+    await sleep(100);
+    const k1 = cursorIdx(await readPictured(page));
+    await pressLeft(cdp);
+    await sleep(100);
+    const k2 = cursorIdx(await readPictured(page));
+    check(
+      "right to left the doors run from the right, the number at each label's right, and Left steps from the first door to the second",
+      l.dir === "rtl" &&
+        l.rows[0].row.left >= l.rows[1].row.right &&
+        l.rows[1].row.left >= l.rows[2].row.right &&
+        l.rows.every((r) => r.num.left >= r.labelBox.right - 0.5) &&
+        JSON.stringify([k1, k2]) === JSON.stringify([["0"], ["1"]]),
+      { dir: l.dir, rows: l.rows, k1, k2 },
+    );
+    forgiveMissing(errors);
+  }
+}
+
+export const parts = [longList, pictured, picturedLanguages, picturedLayouts];

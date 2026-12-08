@@ -62,15 +62,24 @@
 // (`scrollIntoListDelta`). A newly opened decision starts scrolled to the
 // top with no cursor.
 //
-// PICTURES ON CHOICE ROWS (docs/plan.md Phase 61 item 7): a route may name
-// a `picture`, drawn on its row between the number and the label in the
+// PICTURES ON CHOICE ROWS (docs/plan.md Phase 61 item 7, large since
+// Phase 63 item 12d): a route may name a `picture`, drawn on its row in the
 // shown language (`pictures`, render/pictures.ts). A choice with any
-// pictured route gives every row the picture's column, so labels line up
-// in a mix of pictured and plain rows; the picture's height follows the
-// row count (index.html, "Pictures on choice rows"). The row is the same
-// button: digits, the cursor, the play-all marks and the seen marker work
-// on it as on any row, and a long list scrolls as ever. A picture adds no
-// countdown time (machine/choicetext.ts).
+// pictured route is laid out by its pictures' shapes (render/choicelayout.ts):
+// landscape pictures as rows, each picture between the number and the
+// label and as tall as the window allows with every row fitting; portrait
+// and square ones as columns side by side, each picture over its number
+// and label and as wide as the window allows with all of them fitting.
+// Every frame is one size; a plain route keeps an empty one, so labels
+// line up, and the return row is a plain row (under the columns). The
+// shapes come from the pictures' natural sizes, so the panel waits, drawn
+// but invisible (`.choice-pending`), until every picture has loaded or
+// failed (`PICTURE_WAIT_MS` at most), and then keeps that layout for the
+// decision; a resize sizes the frames again (index.html, "Pictures on
+// choice rows"). The row is the same button: digits, the cursor (Left and
+// Right too across columns), the play-all marks and the seen marker work
+// on it as on any row, and a list that still does not fit scrolls as ever.
+// A picture adds no countdown time (machine/choicetext.ts).
 //
 // Like every panel here, the decisions are pure exports and the DOM half
 // only applies them; the verify walk proves the screen (its branch steps
@@ -85,6 +94,14 @@ import {
   seenMarker,
 } from "../machine/choicetext.ts";
 import type { ChoiceView } from "../machine/types";
+import {
+  type ChoiceLayout,
+  choiceLayout,
+  columnsFrame,
+  type PictureSize,
+  rowsFrame,
+  sidewaysStep,
+} from "./choicelayout.ts";
 import { type GameWords, markLanguage } from "./gamewords.ts";
 import { mediaPathError } from "./manifest.ts";
 import type { PictureResolver } from "./pictures.ts";
@@ -159,6 +176,33 @@ export interface ChoiceRowModel {
    */
   readonly picture: string | null;
 }
+
+/**
+ * How long a pictured choice waits for its pictures' sizes before it is
+ * laid out by those it has (docs/plan.md Phase 63 item 12d). Pictures are
+ * warmed before the choice opens (render/visual.ts), so it rarely waits.
+ */
+export const PICTURE_WAIT_MS = 1500;
+
+/** The probe frame's height while a layout measures its rows. */
+const MIN_FRAME_PROBE = 32;
+
+/** The room a label keeps beside a landscape picture, in its own ems. */
+const LABEL_MIN_EM = 9;
+
+/** The least width inside a column, for its number and label, in ems. */
+const CELL_MIN_EM = 8;
+
+/** The width inside a column a label may take to wrap less, in ems. */
+const CELL_COMFORT_EM = 14;
+
+/** The list's custom properties a pictured layout sets. */
+const FRAME_PROPERTIES = [
+  "--choice-frame-w",
+  "--choice-frame-h",
+  "--choice-cell-w",
+  "--choice-line-w",
+];
 
 /** The picture extensions the schema allows (`imagePath`), as written there. */
 const PICTURE_EXTENSION = /\.(png|jpg|jpeg|webp|gif|jxl)$/;
@@ -295,6 +339,11 @@ export interface ChoiceOverlay {
   close(): void;
   /** ArrowUp / ArrowDown: move the row cursor, scrolling its row into view. */
   moveCursor(direction: "prev" | "next"): void;
+  /**
+   * ArrowLeft / ArrowRight: across a pictured choice's columns, the column
+   * to that side (mirrored right to left); nothing on rows.
+   */
+  moveSideways(key: "left" | "right"): void;
   /** Enter: answer with the row under the cursor; false when there is none. */
   pickCursor(): boolean;
   /**
@@ -416,6 +465,219 @@ export function mountChoiceOverlay({
     });
   }
 
+  // Large pictures (Phase 63 item 12d, render/choicelayout.ts). Every
+  // picture's natural size once known, by its `src` (null: it failed), for
+  // every decision; the shown pictured choice's key (its decision and
+  // pictures' srcs, so a new language's picture counts as new) and srcs,
+  // one per route (null: no picture); the sizes it is laid out by, fixed
+  // once every picture has settled or the wait ran out (null while
+  // waiting), so a late picture never flips the layout under the reader;
+  // and the layout drawn.
+  const sizes = new Map<string, PictureSize | null>();
+  let pictureKey: string | null = null;
+  let pictureSrcs: (string | null)[] = [];
+  let shapes: (PictureSize | null)[] | null = null;
+  let layoutShown: ChoiceLayout | null = null;
+  let waitTimer: ReturnType<typeof setTimeout> | null = null;
+  function stopWait(): void {
+    if (waitTimer !== null) clearTimeout(waitTimer);
+    waitTimer = null;
+  }
+  function picturesKnown(): boolean {
+    return pictureSrcs.every((src) => src === null || sizes.has(src));
+  }
+  function noteSize(src: string, img: HTMLImageElement): void {
+    sizes.set(
+      src,
+      img.naturalWidth > 0 && img.naturalHeight > 0
+        ? { width: img.naturalWidth, height: img.naturalHeight }
+        : null,
+    );
+  }
+  /** Lays the choice out by the sizes known now; shows the panel. */
+  function settlePictures(): void {
+    stopWait();
+    if (pictureKey === null) return;
+    shapes = pictureSrcs.map((src) =>
+      src === null ? null : (sizes.get(src) ?? null),
+    );
+    panel.classList.remove("choice-pending");
+    layoutPictures();
+  }
+  function clearPictureLayout(): void {
+    stopWait();
+    pictureKey = null;
+    pictureSrcs = [];
+    shapes = null;
+    layoutShown = null;
+    panel.classList.remove("choice-pending", "choice-measure");
+    panel.removeAttribute("data-choice-layout");
+    for (const name of FRAME_PROPERTIES) list.style.removeProperty(name);
+  }
+  const px = (value: string): number => Number.parseFloat(value) || 0;
+  function setFrame(width: number, height: number, cell?: number): void {
+    list.style.setProperty("--choice-frame-w", `${width}px`);
+    list.style.setProperty("--choice-frame-h", `${height}px`);
+    if (cell === undefined) list.style.removeProperty("--choice-cell-w");
+    else list.style.setProperty("--choice-cell-w", `${cell}px`);
+  }
+  /**
+   * Sizes the frames for the room the window gives: the list's room at its
+   * largest (`.choice-measure` lets the list take every pixel the panel can
+   * spare), the layout from the pictures' shapes, then the frame from each
+   * layout's own parts as drawn (row padding, the number and seen marker,
+   * the label line under a column, which wraps with the column's width, so
+   * columns measure twice).
+   */
+  function layoutPictures(): void {
+    if (shapes === null || panel.hidden) return;
+    panel.classList.add("choice-measure");
+    const listStyle = getComputedStyle(list);
+    const padX = px(listStyle.paddingLeft) + px(listStyle.paddingRight);
+    const padY = px(listStyle.paddingTop) + px(listStyle.paddingBottom);
+    // The measure shows the list's scroll bar, so the room leaves it out
+    // and a line of columns keeps it spare: where a bar takes room across
+    // (WebKit), one appearing never wraps a line. Two pixels spare down, so
+    // rounding never tips the list into scrolling.
+    const scrollBar = list.offsetWidth - list.clientWidth;
+    const roomWidth = list.clientWidth - padX;
+    const roomHeight = list.clientHeight - padY - 2;
+    panel.classList.remove("choice-measure");
+    const { layout, aspect } = choiceLayout(shapes, roomWidth);
+    layoutShown = layout;
+    panel.setAttribute("data-choice-layout", layout);
+    const rows = rowElements();
+    const framed = (row: Element): Element | null => {
+      const frame = row.querySelector(".choice-picture");
+      return frame === null ||
+        frame.classList.contains("choice-picture-none") ||
+        row.hasAttribute("data-choice-continue")
+        ? null
+        : frame;
+    };
+    const height = (el: Element): number => el.getBoundingClientRect().height;
+    const width = (el: Element): number => el.getBoundingClientRect().width;
+    if (layout === "rows") {
+      setFrame(Math.round(MIN_FRAME_PROBE * aspect), MIN_FRAME_PROBE);
+      list.style.removeProperty("--choice-line-w");
+      let pictured = 0;
+      let plainCount = 0;
+      let plainHeight = 0;
+      let rowChromeHeight = 0;
+      let rowChromeWidth = 0;
+      let labelMin = 0;
+      for (const row of rows) {
+        const frame = framed(row);
+        const label = row.querySelector(".choice-label");
+        if (frame === null || label === null) {
+          plainCount += 1;
+          plainHeight += height(row);
+          continue;
+        }
+        pictured += 1;
+        const style = getComputedStyle(row);
+        rowChromeHeight = Math.max(
+          rowChromeHeight,
+          px(style.paddingTop) +
+            px(style.paddingBottom) +
+            px(style.borderTopWidth) +
+            px(style.borderBottomWidth),
+        );
+        rowChromeWidth = Math.max(
+          rowChromeWidth,
+          width(row) - width(frame) - width(label),
+        );
+        labelMin = Math.max(
+          labelMin,
+          px(getComputedStyle(label).fontSize) * LABEL_MIN_EM,
+        );
+      }
+      const frame = rowsFrame({
+        roomWidth,
+        roomHeight,
+        gap: px(listStyle.rowGap),
+        pictured,
+        plainCount,
+        plainHeight,
+        rowChromeHeight,
+        rowChromeWidth,
+        labelMin,
+        aspect,
+      });
+      setFrame(frame.width, frame.height);
+      return;
+    }
+    const cells = rows.filter(
+      (row) => !row.hasAttribute("data-choice-continue"),
+    );
+    const extra = rows.find((row) => row.hasAttribute("data-choice-continue"));
+    const columnGap = px(listStyle.columnGap);
+    const rowGap = px(listStyle.rowGap);
+    const first = cells[0];
+    if (first === undefined) return;
+    const cellStyle = getComputedStyle(first);
+    const cellChromeWidth =
+      px(cellStyle.paddingLeft) +
+      px(cellStyle.paddingRight) +
+      px(cellStyle.borderLeftWidth) +
+      px(cellStyle.borderRightWidth);
+    const firstLabel = first.querySelector(".choice-label");
+    const labelEm =
+      firstLabel === null ? 0 : px(getComputedStyle(firstLabel).fontSize);
+    const cellMinWidth = labelEm * CELL_MIN_EM;
+    const apply = (
+      frameWidth: number,
+      perLine: number,
+      cellWidth = Math.max(frameWidth, Math.ceil(cellMinWidth)),
+    ): void => {
+      const cell = Math.ceil(cellWidth + cellChromeWidth);
+      setFrame(frameWidth, Math.floor(frameWidth / aspect), cell);
+      // A pixel to spare, so sub-pixel rounding never wraps a full line.
+      const line =
+        perLine * cell + (perLine - 1) * columnGap + padX + scrollBar + 1;
+      list.style.setProperty("--choice-line-w", `${Math.ceil(line)}px`);
+    };
+    // A first guess from the width alone, then from the columns as drawn
+    // at the last size (a label wraps with its column's width).
+    const guess = Math.max(
+      MIN_FRAME_PROBE,
+      Math.floor(
+        (roomWidth - columnGap * (cells.length - 1)) / cells.length -
+          cellChromeWidth,
+      ),
+    );
+    apply(guess, cells.length);
+    for (let pass = 0; pass < 3; pass += 1) {
+      let cellChromeHeight = 0;
+      for (const cell of cells) {
+        const frame = cell.querySelector(".choice-picture");
+        cellChromeHeight = Math.max(
+          cellChromeHeight,
+          height(cell) - (frame === null ? 0 : height(frame)),
+        );
+      }
+      const frame = columnsFrame({
+        // Each column's width is rounded up to a whole pixel: room for it.
+        roomWidth: roomWidth - cells.length - 1,
+        roomHeight,
+        columnGap,
+        rowGap,
+        cells: cells.length,
+        extraHeight: extra === undefined ? 0 : height(extra) + rowGap,
+        cellChromeWidth,
+        cellMinWidth,
+        cellComfortWidth: labelEm * CELL_COMFORT_EM,
+        cellChromeHeight,
+        aspect,
+      });
+      apply(frame.width, frame.perLine, frame.cellWidth);
+    }
+  }
+  // A resize (a window drag, fullscreen) sizes the frames for the new room.
+  doc.defaultView?.addEventListener("resize", () => {
+    if (!panel.hidden && shapes !== null) layoutPictures();
+  });
+
   // The countdown in whole seconds, ticked by the page clock from the
   // moment a phase was armed (a new `armId` restarts it).
   let shownArm = -1;
@@ -464,6 +726,7 @@ export function mountChoiceOverlay({
 
   function close(): void {
     shown = null;
+    clearPictureLayout();
     stopTicker();
     shownArm = -1;
     cursor = null;
@@ -496,13 +759,25 @@ export function mountChoiceOverlay({
       // The `0` hint follows the row: shown only when `continueOption`
       // is set, so the panel never promises a return it does not offer.
       hint.textContent = choiceHint(choice);
-      // Pictures on choice rows (Phase 61 item 7): the panel's look and the
-      // row count its picture height follows (index.html).
+      // Pictures on choice rows (Phase 61 item 7; Phase 63 item 12d): the
+      // panel's look, and the pictures this decision is laid out by.
       const pictured = choicePictured(choice);
       const picture: PictureResolver = pictures?.() ?? ((path) => path);
       const rowModels = choiceRows(choice);
       panel.classList.toggle("choice-pictured", pictured);
-      list.style.setProperty("--choice-rows", String(rowModels.length));
+      if (pictured) {
+        const srcs = rowModels
+          .filter((row) => row.kind === "route")
+          .map((row) => (row.picture === null ? null : picture(row.picture)));
+        const key = `${choice.decisionId}\n${srcs.join("\n")}`;
+        if (key !== pictureKey) {
+          clearPictureLayout();
+          pictureKey = key;
+          pictureSrcs = srcs;
+        }
+      } else {
+        clearPictureLayout();
+      }
       const rows = rowModels.map((row) => {
         const line = doc.createElement("button");
         line.className = "choice-row";
@@ -545,10 +820,29 @@ export function mountChoiceOverlay({
             frame.classList.add("choice-picture-none");
           } else {
             const img = doc.createElement("img");
+            const src = picture(row.picture);
             img.alt = ""; // the label beside it says what the row is
             img.draggable = false;
             img.decoding = "async";
-            img.src = picture(row.picture);
+            // Its size tells the layout; a failed one leaves its frame
+            // empty, the frame's ground standing in for it.
+            const settled = (): void => {
+              noteSize(src, img);
+              frame.classList.toggle(
+                "choice-picture-failed",
+                sizes.get(src) === null,
+              );
+              if (shapes === null && pictureSrcs.includes(src)) {
+                if (picturesKnown()) settlePictures();
+              }
+            };
+            img.addEventListener("load", settled);
+            img.addEventListener("error", settled);
+            img.src = src;
+            if (img.complete) noteSize(src, img);
+            if (sizes.get(src) === null) {
+              frame.classList.add("choice-picture-failed");
+            }
             frame.appendChild(img);
           }
           line.append(number, frame, label);
@@ -570,6 +864,19 @@ export function mountChoiceOverlay({
       // runs, and nothing hidden has a box to scroll to.
       panel.hidden = false;
       renderAuto(choice);
+      // The pictures' layout, once the shapes are known: until then the
+      // panel is drawn but not seen, so it never jumps from one layout to
+      // the other.
+      if (pictured) {
+        if (shapes !== null) layoutPictures();
+        else if (picturesKnown()) settlePictures();
+        else {
+          panel.classList.add("choice-pending");
+          if (waitTimer === null) {
+            waitTimer = setTimeout(settlePictures, PICTURE_WAIT_MS);
+          }
+        }
+      }
       if (opening) list.scrollTop = 0;
       const pickRow = rows.find(
         (row) =>
@@ -590,6 +897,12 @@ export function mountChoiceOverlay({
       cursor = moveCursor(cursor, rows.length, direction);
       drawCursor();
       if (cursor !== null) revealRow(rows[cursor]);
+    },
+    moveSideways(key) {
+      if (panel.hidden) return;
+      const rtl = getComputedStyle(list).direction === "rtl";
+      const step = sidewaysStep(layoutShown, key, rtl);
+      if (step !== null) overlay.moveCursor(step);
     },
     pickCursor() {
       if (panel.hidden || cursor === null) return false;

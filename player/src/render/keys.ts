@@ -339,9 +339,20 @@ export function routeIndexForKey(key: string, repeat: boolean): number | null {
  * (docs/plan.md Phase 18, "Key help simplified") — or the row cursor that
  * reaches every row however many there are (a choice can have more routes
  * than the nine digits): ArrowUp / ArrowDown move it (`prev` / `next`) and
- * Enter picks the row under it (`pick`). Null for anything else.
+ * Enter picks the row under it (`pick`). ArrowLeft / ArrowRight (`left` /
+ * `right`) move it from column to column when a pictured choice stands its
+ * routes side by side (docs/plan.md Phase 63 item 12d); they reach the
+ * decision only while no story or page control takes them (`installKeyMap`).
+ * Null for anything else.
  */
-export type DecisionKey = number | "return" | "prev" | "next" | "pick";
+export type DecisionKey =
+  | number
+  | "return"
+  | "prev"
+  | "next"
+  | "left"
+  | "right"
+  | "pick";
 
 export function decisionKeyFor(
   key: string,
@@ -351,6 +362,8 @@ export function decisionKeyFor(
   // held digit or Enter must not pick twice.
   if (key === "ArrowUp") return "prev";
   if (key === "ArrowDown") return "next";
+  if (key === "ArrowLeft") return "left";
+  if (key === "ArrowRight") return "right";
   if (repeat) return null;
   if (key === "Enter") return "pick";
   if (key === "0") return "return";
@@ -456,8 +469,9 @@ export function isShortcut(event: {
  *
  * `segments` decides the `SEGMENT_COMMANDS` keys (Left and Right): only
  * while it is `taking()` does such a key run its command and lose its
- * default; otherwise, or with no `segments` given, it is left to the page,
- * so a focused slider still steps on it.
+ * default; otherwise it goes to `decisions` as `left` / `right` when that
+ * is taking (a choice is open), and else, or with neither given, it is left
+ * to the page, so a focused slider still steps on it.
  *
  * A held key's repeats run no command (`commandForKey`, `decisionKeyFor`),
  * but each has its default prevented whenever the key's first press would:
@@ -478,8 +492,11 @@ export function installKeyMap(
     if (isShortcut(keydown)) return;
     const repeat = keydown.repeat === true;
     const mapped = commandForKey(keydown.key, false);
-    if (mapped !== null) {
-      if (SEGMENT_COMMANDS.has(mapped) && segments?.taking() !== true) return;
+    const segmentUntaken =
+      mapped !== null &&
+      SEGMENT_COMMANDS.has(mapped) &&
+      segments?.taking() !== true;
+    if (mapped !== null && !segmentUntaken) {
       keydown.preventDefault();
       const command = commandForKey(keydown.key, repeat);
       if (command !== null) commands[command]();

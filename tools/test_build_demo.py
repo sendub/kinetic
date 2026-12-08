@@ -116,3 +116,22 @@ def test_route_3_shows_phase_63s_doors(built: Path) -> None:
     assert ids[ids.index("route2-start") + 1] == "route2-end"
     assert (route3["start"], route3["end"], route3["result"]) == (
         "route3-start", "route3-end", "ending")
+
+
+def test_the_doors_choice_has_portrait_pictures(built: Path) -> None:
+    """The doors' rows show portrait pictures, so the choice screen stands
+    them side by side, where the outer decision's landscape pictures make
+    rows (docs/plan.md Phase 63 item 12d)."""
+    from PIL import Image
+
+    manifest = json.loads((built / "manifest.json").read_text(
+        encoding="utf-8"))
+    branches = {b["id"]: b for b in manifest["branches"]}
+    doors = [r["picture"] for r in branches["doors"]["routes"]]
+    assert doors == ["door-red-row.jpg", "door-blue-row.jpg"]
+    for name in doors:
+        with Image.open(built / name) as im:
+            assert im.height > im.width, name
+    for route in branches["outer"]["routes"]:
+        with Image.open(built / route["picture"]) as im:
+            assert im.width > im.height, route["picture"]
