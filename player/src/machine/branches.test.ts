@@ -2820,6 +2820,53 @@ describe("`u` reaches the next unseen content (docs/plan.md Phase 18)", () => {
     m.destroy();
   });
 
+  it("after a landing inside an unread decision's route, lands in its other routes (Phase 63 item 1c)", () => {
+    // A chapter jump with Spoilers on (`enterAt`) into X, nothing read:
+    // d2 and d1 are reached by the landing (item 1b's rule), so Y, the
+    // next unseen item after X's own continuation, is `u`'s, not lead-1.
+    const m = machine(NESTED);
+    m.enterAt(4); // x-1, in X inside A; `decide` and `a-decide` unread
+    expect(m.exportContext().stack).toEqual([
+      { decision: 0, route: 0 },
+      { decision: 1, route: 0 },
+    ]);
+    m.advance(); // 4 -> 5: X's end, an ending
+    expect(m.getState().cursor).toBe(5);
+    expect(m.getState().endCard).toEqual({
+      unseenRoutes: 3, // B, C and Y
+      otherUnseen: true, // the main line and A's own items
+      nextUnseen: true,
+    });
+    m.jumpToUnseen();
+    expect(m.getState().cursor).toBe(6); // Y, X's sibling
+    expect(m.exportContext().stack).toEqual([
+      { decision: 0, route: 0 },
+      { decision: 1, route: 1 },
+    ]);
+    m.destroy();
+  });
+
+  it("a landing in a nested route with its outer `after` read: the sibling comes before the outer decision's routes", () => {
+    const m = machine(NESTED);
+    m.advance(); // 0 -> 1
+    m.advance(); // fires d1
+    m.choose(0); // A at 2
+    m.enterAt(4); // x-1, past the unread `a-decide`
+    m.jumpToUnseen(); // x-2 is Space's; Y before B
+    expect(m.getState().cursor).toBe(6);
+    m.destroy();
+  });
+
+  it("normal reading is unchanged: a nested decision not yet reached keeps its routes from `u`", () => {
+    const m = machine(NESTED);
+    m.advance(); // 0 -> 1
+    m.advance(); // fires d1
+    m.choose(0); // A at 2; `a-decide` is Space's next
+    m.jumpToUnseen(); // X and Y wait on d2, a-cont is behind it
+    expect(m.getState().cursor).toBe(10); // route B
+    m.destroy();
+  });
+
   it("leaves the reader's own continuation to Space: a fresh start and an unanswered decision do nothing", () => {
     const m = machine(CANON);
     let before = m.getState();

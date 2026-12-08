@@ -1031,8 +1031,11 @@ docs/plan.md Phase 13):
   cursor, wrapping to earlier content, skipping the reader's own
   continuation (what Space shows next, including the routes of a
   decision none of whose routes has been played), items inside a route
-  whose enclosing decision was never reached, and content past a
-  decision flow has not passed yet (no route joining at its
+  whose enclosing decision was never reached (reached: its `after` item
+  seen, a route of it entered, or a decision nested in it reached, the
+  branch map's rule, so after a chapter landing inside an unread
+  decision's route `u` reaches that decision's other routes), and
+  content past a decision flow has not passed yet (no route joining at its
   `continueAt` completed - its continuing route or a `"continue"`
   route - or a pure choice with a route unplayed; a following decision
   passed for a pick no route takes counts as passed once its
@@ -1044,7 +1047,8 @@ docs/plan.md Phase 13):
   but not under play-all, or a route's last item where a pure choice's
   close ended the story, whatever its `result`), with no choice open, a
   small card counts the
-  unplayed routes that still hold unseen items, across every decision,
+  unplayed routes that still hold unseen items, across every decision
+  (reached or not: a route nested in one not entered counts too),
   mentions other unseen content (main line, an aftermath, the rest of
   an abandoned route), and offers `u`. With everything seen it reads
   "You have seen everything." in a manifest with branches; a linear one
@@ -1178,11 +1182,12 @@ The player:
   so reading on plays the later decisions' routes afresh. With Spoilers
   off a chapter not reached is faded, does nothing and reads "Chapter
   not reached". With Spoilers on every chapter shows its label and can
-  be clicked, reached or not, landing the same way. On the branch map a
-  decision is reached once its `after` item is seen, a route of it
-  entered, or a decision nested in it reached, so after such a landing
-  every decision whose route opened shows reached (its choice screen
-  and routes clickable) though its `after` item is unread.
+  be clicked, reached or not, landing the same way. On the branch map
+  and for `u` a decision is reached once its `after` item is seen, a
+  route of it entered, or a decision nested in it reached, so after such
+  a landing every decision whose route opened shows reached (its choice
+  screen and routes clickable) though its `after` item is unread, and
+  `u` lands in its other routes.
 - Esc screen: names the chapter the reader is in under the game's title
   and version: the last chapter whose start is at or before the item on
   screen in array order. Inside routes this can name a neighbouring

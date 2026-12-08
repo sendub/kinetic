@@ -1744,14 +1744,6 @@ export function createMachine(options: MachineOptions): Machine {
    * one holding it: the order a restore checks completions in (`reachedEnd`).
    */
   const innerFirst = [...decisions].sort((a, b) => depthOf(b) - depthOf(a));
-  /** The decisions each one's routes and spans hold, by its index. */
-  const nestedIn = new Map<number, ResolvedDecision[]>();
-  for (const decision of decisions) {
-    if (decision.parent < 0) continue;
-    const list = nestedIn.get(decision.parent) ?? [];
-    list.push(decision);
-    nestedIn.set(decision.parent, list);
-  }
   function depthOf(decision: ResolvedDecision): number {
     let depth = 0;
     for (
@@ -4665,30 +4657,50 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /**
-   * Whether the reader reached `decision` (a map click may open it): its
-   * `after` item seen, a route of it entered, or a decision nested in it
-   * reached. Whatever led inside counts: a chapter jump with Spoilers on
-   * lands in routes whose `after` is unread (`enterAt`).
+   * Which decisions the reader reached, by index (a map click may open one,
+   * `u` may land in its routes): its `after` item seen, a route of it
+   * entered, or a decision nested in it reached. Whatever led inside
+   * counts: a chapter jump with Spoilers on lands in routes whose `after`
+   * is unread (`enterAt`). render/mapmodel.ts `markMap` draws the same
+   * rule. Linear in decisions: `innerFirst` carries each one up before its
+   * parent is read.
    */
-  function reachedDecision(decision: ResolvedDecision): boolean {
-    if (
-      visited.has(decision.afterIndex) ||
-      (played.get(decision.index)?.size ?? 0) > 0 ||
-      (completed.get(decision.index)?.size ?? 0) > 0
-    )
-      return true;
-    return (nestedIn.get(decision.index) ?? []).some(reachedDecision);
+  function reachedDecisions(): boolean[] {
+    const reached = decisions.map(
+      (decision) =>
+        visited.has(decision.afterIndex) ||
+        (played.get(decision.index)?.size ?? 0) > 0 ||
+        (completed.get(decision.index)?.size ?? 0) > 0,
+    );
+    for (const decision of innerFirst) {
+      if (reached[decision.index] && decision.parent >= 0)
+        reached[decision.parent] = true;
+    }
+    return reached;
   }
 
-  /** Whether `u` may land on unseen item `index` (`jumpToUnseen` rules). */
-  function reachableUnseen(
-    index: number,
-    ahead: { run: Set<number>; decision: number },
-  ): boolean {
-    if (visited.has(index) || ahead.run.has(index)) return false;
+  /** What `u` leaves alone: Space's continuation, and decisions reached. */
+  interface UnseenScope {
+    readonly run: Set<number>;
+    readonly decision: number;
+    readonly reached: readonly boolean[];
+  }
+
+  /** The scope `u` judges unseen items by, as of now (`reachableUnseen`). */
+  function unseenScope(): UnseenScope {
+    return { ...continuation(), reached: reachedDecisions() };
+  }
+
+  /**
+   * Whether `u` may land on unseen item `index` (`jumpToUnseen` rules): not
+   * Space's continuation, inside no route of a decision not reached
+   * (`reachedDecisions`) and behind no unpassed decision.
+   */
+  function reachableUnseen(index: number, scope: UnseenScope): boolean {
+    if (visited.has(index) || scope.run.has(index)) return false;
     for (const frame of framesAround(index)) {
-      if (frame.decision === ahead.decision) return false;
-      if (!visited.has(decisions[frame.decision].afterIndex)) return false;
+      if (frame.decision === scope.decision) return false;
+      if (scope.reached[frame.decision] !== true) return false;
     }
     return !behindDecision(index);
   }
@@ -4696,10 +4708,10 @@ export function createMachine(options: MachineOptions): Machine {
   /** `u`'s landing: the next reachable unseen item, wrapping; -1 if none. */
   function unseenTarget(): number {
     if (visited.size >= count) return -1;
-    const ahead = continuation();
+    const scope = unseenScope();
     for (let step = 1; step < count; step += 1) {
       const index = (cursor + step) % count;
-      if (reachableUnseen(index, ahead)) return index;
+      if (reachableUnseen(index, scope)) return index;
     }
     return -1;
   }
@@ -5495,7 +5507,7 @@ export function createMachine(options: MachineOptions): Machine {
     showChoice(decisionIndex) {
       if (destroyed || count === 0) return;
       const decision = decisions[decisionIndex];
-      if (decision === undefined || !reachedDecision(decision)) return;
+      if (decision === undefined || !reachedDecisions()[decision.index]) return;
       showScreen(
         {
           kind: "choice",
@@ -5510,7 +5522,7 @@ export function createMachine(options: MachineOptions): Machine {
     enterSpan(decisionIndex, spanIdx) {
       if (destroyed || count === 0) return;
       const decision = decisions[decisionIndex];
-      if (decision === undefined || !reachedDecision(decision)) return;
+      if (decision === undefined || !reachedDecisions()[decision.index]) return;
       const span = Number.isInteger(spanIdx)
         ? decision.shared[spanIdx]
         : undefined;
@@ -5544,9 +5556,9 @@ export function createMachine(options: MachineOptions): Machine {
 
     hasEarlierUnseen() {
       if (destroyed || count === 0 || visited.size >= count) return false;
-      const ahead = continuation();
+      const scope = unseenScope();
       for (let index = 0; index < cursor; index += 1) {
-        if (!reachableUnseen(index, ahead)) continue;
+        if (!reachableUnseen(index, scope)) continue;
         if (!framesAround(index).some(declined)) return true;
       }
       return false;

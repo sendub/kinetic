@@ -31,7 +31,8 @@ something more of an author.
   once;
   with Spoilers on every chapter can be clicked, and a click inside a
   route opens that route as if picked, its decision (and any around it)
-  shown reached on the branch map from then on. The Esc screen names the last
+  shown reached on the branch map from then on, and `u` goes on into
+  that decision's other routes. The Esc screen names the last
   chapter starting at or before the line on screen in the order of
   `items`, which inside routes can be a route listed earlier.
   `kinetic routes`, `report` and `export` show chapters inside routes,

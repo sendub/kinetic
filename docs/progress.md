@@ -9951,7 +9951,24 @@ truthful: an unchecked box means nothing was accepted.
       `branches shared playall follows` on Chrome 155/155. Lead: `u`
       still needs every enclosing decision's `after` seen, a different
       rule from the map's, item 1c.)
-- [ ] `u` after a landing inside an unread decision's route (item 1c).
+- [x] `u` after a landing inside an unread decision's route (item 1c).
+      (2026-12-08: one helper, `reachedDecisions()`, marks a decision
+      reached by its seen `after`, a played or completed route, or a
+      reached nested decision, carried outwards in one pass over the
+      deepest-first list; `showChoice`, `enterSpan` and `reachableUnseen`
+      share it, and `u` and the resume notice build it once per call
+      (`unseenScope`). No case was found where the old rule suited `u`.
+      The end card's count never used a reach rule (every decision's
+      unplayed routes with unseen items): left as it is, the docs now
+      say "reached or not". `choose()`'s comment holds the line once
+      (checked: no duplicate). Tests: three in branches.test.ts (`u`
+      after an `enterAt` landing with nothing read, after a landing past
+      an unread nested `after`, normal reading unchanged), the first two
+      failing on the old rule. docs/content-format.md, player.md, the
+      CHANGELOG's chapters bullet. Subagent: npm test 2308, check clean,
+      branches and playall 125/125, smoke 6/6. Orchestrator: npm test
+      2308/2308, check clean, smoke 6/6, `branches playall shared
+      follows` Chrome 155/155, `npm run perf` p95 33.4 ms (budget 41).)
 - [ ] `kinetic ids match` (item 2). Ids matched between two folders
       with no converter run.
 - [ ] Between-only spans (item 3). `between: true` on a pure choice's

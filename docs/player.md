@@ -321,7 +321,8 @@ unless Spoilers is on: then every chapter can be clicked. A focused node
 or heading also answers Enter. You have reached a decision once you have
 seen the screen before it or been inside one of its routes, however you
 got there (since 1.18.0, a chapter click with Spoilers on counts): the
-decisions around that route count as reached too.
+decisions around that route count as reached too, and **u** goes on into
+their other routes.
 
 ### Full size and Fit
 
