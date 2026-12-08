@@ -604,9 +604,9 @@ function start(): void {
         const thumbDataUrl = blob === null ? null : await blobToDataUrl(blob);
         const ctx = codec.toSaved(machine.exportPlace());
         // The item on screen, whose picture the thumbnail is: a choice
-        // offered again at a `"return"` route's end is drawn over its
-        // decision's `after` item while the place it saves is the route's
-        // last item (docs/plan.md Phase 63 item 12b).
+        // offered again at a `"return"` route's or shared span's end is
+        // drawn over its decision's `after` item while the place it saves
+        // is that end (docs/plan.md Phase 63 items 12b and 12c).
         const onScreen = manifest.items[machine.getState().cursor];
         const bookmark: Bookmark = {
           id: newBookmarkId(),

@@ -549,11 +549,15 @@ describe("the wheel and a reload inside a span", () => {
     m.choose(A);
     m.advance();
     m.advance();
-    m.advance(); // re-offer over f-2
+    m.advance(); // re-offer, standing at f-2
     const saved = m.exportContext();
+    expect(saved.lastShown).toBe(F2);
     m.destroy();
     const again = machine({ resumeContext: saved });
-    expect(again.getState().cursor).toBe(F2);
+    // A `"return"` span's re-offer is drawn over the decision's `after`
+    // item, as first offered (docs/plan.md Phase 63 item 12c), the walk
+    // still standing at f-2.
+    expect(again.getState().cursor).toBe(1);
     expect(again.getState().choice?.decisionId).toBe("d");
     again.wheelBack();
     expect(again.getState().cursor).toBe(F2);

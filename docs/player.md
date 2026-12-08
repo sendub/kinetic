@@ -145,9 +145,10 @@ A decision shows a prompt and its routes; a shared lead-in and aftermath
 play once. A route continues the story, comes back to the decision, or
 ends. After a route ends you can pick another, and "Return to main
 route" appears once the continuing route has been finished. A route
-that comes back shows the choice as you first saw it, over the line and
-picture it was asked on (since 1.18.0; before, over the route's last
-line); one wheel notch back returns to the route's last line. After a
+that comes back, or a shared scene that does (below), shows the choice
+as you first saw it, over the line and picture it was asked on (since
+1.18.0; before, over the route's last line); one wheel notch back
+returns to the route's last line. After a
 route that ends, the choice shows over its ending. Decisions
 can nest; picking a route again plays the choices inside it as the
 first time did (since 1.18.0). A route already played is marked "seen".
@@ -193,7 +194,10 @@ once. After such a route's end the story reads on into that scene with
 no choice between, and you are still in the route you picked: no new
 route pill shows, and the route is finished when the scene is. The
 scene's end then carries on as a route's end does: back to the
-decision, on past it, or the end. The route you came into the scene by
+decision, on past it, or the end. A scene that comes back shows the
+choice as you first saw it, as a route that comes back does (since
+1.18.0; before, over the scene's last line); one wheel notch back
+returns to the scene's last line. The route you came into the scene by
 stays your way in (since 1.16.0): the mouse wheel walks the scene and
 back out of it by that route, and the map's jump into the scene, `u`,
 a bookmark and a reload inside it keep it, so the scene's end goes on

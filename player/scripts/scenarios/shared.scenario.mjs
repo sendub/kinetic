@@ -8,10 +8,12 @@
 //
 // - read: with Play all routes off, the bridge's end goes on into the fall
 //   with no choice screen and no new route pill, and the fall's end offers
-//   the choice again; the tunnel's left door, a nested route, reads the
+//   the choice again, drawn as first offered over `decide` (docs/plan.md
+//   Phase 63 item 12c); the tunnel's left door, a nested route, reads the
 //   fall again (no skip with Play all routes off) and its end offers the
-//   outer choice.
-// - playall: with Play all routes on, the bridge reads the fall; the left
+//   outer choice, over `decide` too.
+// - playall: with Play all routes on, the bridge reads the fall, whose end
+//   offers the ways again over `decide`; the left
 //   door then reaches it read already, so a skip runs through it on its
 //   own under the pill "Read already: skipping" (no "Skip off" after it),
 //   and the doors come back by themselves with the right door next.
@@ -212,6 +214,10 @@ async function leftDoor(page, cdp) {
   );
 }
 
+/** The item the stage shows (`data-item`), under a choice too. */
+const STAGE_ITEM = () =>
+  document.getElementById("stage")?.getAttribute("data-item") ?? null;
+
 async function read({ check, open }) {
   const folder = buildFolder("read");
   const { page, cdp } = await open("read", {
@@ -230,8 +236,12 @@ async function read({ check, open }) {
   const onF2 = await spaceOnto(page, cdp, TEXT.f2);
   await pressSpace(cdp);
   const again = await openPrompt(page);
+  // The fall returns: its choice is drawn as first offered, over `decide`
+  // (docs/plan.md Phase 63 item 12c).
+  const againOver = await waitFor(page, ON_TEXT, TEXT.decide);
+  const againItem = await page.evaluate(STAGE_ITEM);
   check(
-    "play all routes off: the bridge's end goes on into the fall with no choice screen and no route pill, and the fall's end offers the choice again",
+    "play all routes off: the bridge's end goes on into the fall with no choice screen and no route pill, and the fall's end offers the choice again as first offered, over the decision's own item",
     onDecide &&
       bridge.prompt === WAYS &&
       bridge.landed &&
@@ -239,11 +249,13 @@ async function read({ check, open }) {
       log.every((line) => line.endsWith("|choice-shut")) &&
       !pills.some((pill) => pill.startsWith("Route:")) &&
       onF2 &&
-      again === WAYS,
-    { onDecide, bridge, onF1, log, pills, onF2, again },
+      again === WAYS &&
+      againOver &&
+      againItem === "decide",
+    { onDecide, bridge, onF1, log, pills, onF2, again, againOver, againItem },
   );
 
-  // The choice is up over f-2: pick the tunnel from it.
+  // The choice is up over `decide`: pick the tunnel from it.
   await pressDigit(cdp, "2");
   const onTunnel = await waitFor(page, ON_TEXT, TEXT.b1);
   const onCave = await spaceOnto(page, cdp, TEXT.cave);
@@ -255,8 +267,10 @@ async function read({ check, open }) {
   const onF2Again = await spaceOnto(page, cdp, TEXT.f2);
   await pressSpace(cdp);
   const outer = await openPrompt(page);
+  const outerOver = await waitFor(page, ON_TEXT, TEXT.decide);
+  const outerItem = await page.evaluate(STAGE_ITEM);
   check(
-    "the left door, a nested route, reads the fall again (no skip with play all routes off), and the fall's end offers the outer choice",
+    "the left door, a nested route, reads the fall again (no skip with play all routes off), and the fall's end offers the outer choice over its own item",
     onTunnel &&
       onCave &&
       door.prompt === DOORS &&
@@ -264,8 +278,20 @@ async function read({ check, open }) {
       fallAgain &&
       pillsAgain.length === 0 &&
       onF2Again &&
-      outer === WAYS,
-    { onTunnel, onCave, door, fallAgain, pillsAgain, onF2Again, outer },
+      outer === WAYS &&
+      outerOver &&
+      outerItem === "decide",
+    {
+      onTunnel,
+      onCave,
+      door,
+      fallAgain,
+      pillsAgain,
+      onF2Again,
+      outer,
+      outerOver,
+      outerItem,
+    },
   );
 }
 
@@ -289,6 +315,8 @@ async function playall({ check, open }) {
   const onF2 = await spaceOnto(page, cdp, TEXT.f2);
   await pressSpace(cdp); // the fall returns: the choice again
   const second = await nextRow();
+  // Drawn as first offered, over `decide` (docs/plan.md Phase 63 item 12c).
+  const secondItem = await page.evaluate(STAGE_ITEM);
   const onB1 = await spaceOnto(page, cdp, TEXT.b1);
   const onCave = await spaceOnto(page, cdp, TEXT.cave);
   await pressSpace(cdp); // the doors count down
@@ -300,13 +328,14 @@ async function playall({ check, open }) {
   await sleep(300);
   const pills = await readPills(page);
   check(
-    "play all routes on: the bridge reads the fall; the left door reaches it read already, a skip runs through it on its own under its pill (no skip off after it), and the doors come back with the right door next",
+    "play all routes on: the bridge reads the fall, whose end offers the ways again over their own item; the left door reaches it read already, a skip runs through it on its own under its pill (no skip off after it), and the doors come back with the right door next",
     onDecide &&
       first === "The bridge" &&
       onA1 &&
       onF1 &&
       onF2 &&
       second === "The tunnel" &&
+      secondItem === "decide" &&
       onB1 &&
       onCave &&
       door === "The left door" &&
@@ -320,6 +349,7 @@ async function playall({ check, open }) {
       first,
       steps: { onA1, onF1, onF2, onB1, onCave, onX1 },
       second,
+      secondItem,
       door,
       third,
       pills,

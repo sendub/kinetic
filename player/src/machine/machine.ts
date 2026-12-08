@@ -3467,20 +3467,26 @@ export function createMachine(options: MachineOptions): Machine {
    * anchor (`anchorOf`), except that a choice offered again at the end of
    * a `"return"` route, its own (`via` that route) or one going back to it
    * (`returnTo`, `BACK_VIA`), is drawn as when the reader first came to
-   * it, over its decision's `after` item (docs/plan.md Phase 63 item 12b).
-   * The walk still stands at the end that led there, so a notch back
-   * returns into the route. Re-offers after an `"ending"` route, a
-   * `"continue"` route and a shared span stay over that end.
+   * it, over its decision's `after` item (docs/plan.md Phase 63 item 12b),
+   * as is one offered again at the end of a shared span of the decision
+   * whose `result` is `"return"` (`via` past the routes; item 12c). The
+   * walk still stands at the end that led there, so a notch back returns
+   * into the route or span. Re-offers after an `"ending"` route or span, a
+   * `"continue"` route under Play all routes, a between-only span, and an
+   * inner decision offered again from an enclosing decision's span's end
+   * (`spanReturn`, `via` -1) stay over that end.
    */
   function drawnOf(screen: Screen): number {
     if (screen.kind === "item") return screen.index;
     const decision = decisions[screen.decision];
     if (goesBackTo(screen)) return decision.afterIndex;
-    const route =
-      screen.via >= 0 && screen.via < decision.routes.length
-        ? decision.routes[screen.via]
-        : undefined;
-    if (route !== undefined && returns(route)) return decision.afterIndex;
+    const { routes, shared } = decision;
+    if (screen.via >= 0 && screen.via < routes.length) {
+      if (returns(routes[screen.via])) return decision.afterIndex;
+    } else if (screen.via >= routes.length) {
+      const span = shared[screen.via - routes.length];
+      if (span.result === "return" && !span.between) return decision.afterIndex;
+    }
     return anchorOf(screen);
   }
 
@@ -4522,7 +4528,7 @@ export function createMachine(options: MachineOptions): Machine {
 
   /**
    * Draws the choice opening now over item `index` (`drawnOf`): where that
-   * is not the item on show, as at a `"return"` route's end, the screen
+   * is not the item on show, as at a `"return"` route's or span's end, the screen
    * moves there as a walked-to choice screen arrives (`showScreen`): a
    * `walk` arrival, a still, its own item's timing reset. Shown, so seen
    * (it is already, unless a jump led into the route).
@@ -5838,8 +5844,8 @@ export function createMachine(options: MachineOptions): Machine {
       pictures?.invalidate();
       noteOverLead(decisionIndex, span, new Set());
     }
-    // Drawn where reading draws it (`drawnOf`): a `"return"` route's
-    // re-offer over its decision's `after` item.
+    // Drawn where reading draws it (`drawnOf`): a `"return"` route's or
+    // shared span's re-offer over its decision's `after` item.
     cursor = drawnOf(currentScreen());
   }
 

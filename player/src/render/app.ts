@@ -460,8 +460,9 @@ export function mountShell({
     // cursor's, whose line and picture were just applied, so no painted
     // frame pairs one item's screen with another's id. Under a choice it is
     // the item the choice is drawn over (the decision's `after`, at a
-    // `"return"` route's re-offer too; the route's or span's last item at
-    // another re-offer); the Esc screen and the map leave it alone. No item (an empty manifest): no attribute.
+    // `"return"` route's or shared span's re-offer too; the route's or
+    // span's last item at another re-offer); the Esc screen and the map
+    // leave it alone. No item (an empty manifest): no attribute.
     if (shown === undefined) stage.removeAttribute("data-item");
     else stage.setAttribute("data-item", shown.id);
     // The active video segment, for tests (docs/plan.md Phase 49, item 4):

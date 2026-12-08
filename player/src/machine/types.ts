@@ -819,10 +819,10 @@ export interface RouteSet {
  * per decision (docs/plan.md Phase 18), `lastPicks` the route last picked
  * at each decision and `choice` the decision whose choice screen is up
  * (docs/plan.md Phase 27). `lastShown` is the item on screen: the landing
- * of a restore. Under a choice offered again at a `"return"` route's end,
- * drawn over its decision's `after` item, it is the route's last item,
- * where the wheel stands, as before 1.18.0 (docs/plan.md Phase 63 item
- * 12b). Every number here
+ * of a restore. Under a choice offered again at a `"return"` route's or
+ * shared span's end, drawn over its decision's `after` item, it is that
+ * route's or span's last item, where the wheel stands, as before 1.18.0
+ * (docs/plan.md Phase 63 items 12b and 12c). Every number here
  * is a POSITION in this manifest; what storage holds is the same context
  * keyed by item / decision / route id (`SavedContext`, converted by
  * `storage/ids.ts`), so saves survive content updates.
@@ -888,8 +888,8 @@ export type MachinePlace = Omit<MachineContext, "visited">;
  * media plays. `nav` is an arrival at content the reader already has on
  * the map: the wheel, a bookmark `goTo()`, a bookmark restore, `e`, a
  * branch-map jump into a route, skip's dwell step, the load-time
- * landing, and a choice offered again at a `"return"` route's end, drawn
- * over its decision's `after` item. Scrubbing
+ * landing, and a choice offered again at a `"return"` route's or shared
+ * span's end, drawn over its decision's `after` item. Scrubbing
  * stays fast, so a nav arrival below the seen edge holds the poster. The
  * renderer reads this with `cursor`/`frontier` to decide whether a video
  * replays (docs/content-format.md, "Timing"; `playbackModeFor`).
@@ -907,8 +907,9 @@ export type TransitionKind = "advance" | "nav";
  * - `skip`: each step of a Tab skip burst, a join or close it passes
  *   included.
  * - `walk`: a wheel step, and the move a choice offered again at a
- *   `"return"` route's end makes to its decision's `after` item, drawn as
- *   a walked-to choice screen is (docs/plan.md Phase 63 item 12b).
+ *   `"return"` route's or shared span's end makes to its decision's
+ *   `after` item, drawn as a walked-to choice screen is (docs/plan.md
+ *   Phase 63 items 12b and 12c).
  * - `jump`: `e`, `u`, a bookmark, a branch-map click (a decision, or a
  *   route: `choose(route, "map")`), and the load, which a reload, Import
  *   and Reset all go through.

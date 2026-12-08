@@ -393,15 +393,18 @@ describe("the three shapes the walk went wrong in", () => {
     const m = machine(NESTED);
     readTo(m, [1, 0, 1], 10); // main; front, then back, into `well`
     expect(screen(m)).toBe("10[]");
-    m.wheelBack(); // `door`, closed at `well`'s end, over c-2
-    expect(screen(m)).toBe("9?door[0r1]");
+    // `door`, closed at `well`'s end, standing at c-2; `well` returns, so
+    // the screen is drawn over `door`'s after item, e (docs/plan.md Phase
+    // 63 item 12c).
+    m.wheelBack();
+    expect(screen(m)).toBe("5?door[0r1]");
     m.wheelForward();
     expect(screen(m)).toBe("10[]");
     m.wheelBack();
     m.wheelBack();
     expect(screen(m)).toBe("9[0r1,1r1]"); // c-2, in `well`, led into by back
     m.wheelForward();
-    expect(screen(m)).toBe("9?door[0r1]");
+    expect(screen(m)).toBe("5?door[0r1]");
     m.wheelForward();
     expect(screen(m)).toBe("10[]");
     m.destroy();

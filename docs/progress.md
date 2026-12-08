@@ -10472,8 +10472,27 @@ truthful: an unchecked box means nothing was accepted.
       scenario file on Chrome 6914/6914. Subagent: smoke 6/6;
       `--engine all branches resume branchmap` 557/557; `--engine all
       trace creator` 118/118.)
-- [ ] A `"return"` shared span shows its choice again as first offered
+- [x] A `"return"` shared span shows its choice again as first offered
       (item 12c).
+      (2026-12-08, lead from item 12b: `drawnOf` draws a re-offer whose
+      `via` names a shared span over the decision's `after` item when the
+      span's `result` is `"return"` and it is not between-only; the wheel,
+      saves, reload, trace and Play all as item 12b. Subagent's choices:
+      a Play all `spanReturn` re-offer (an inner decision offered again at
+      an enclosing span's end) stays over the span's end, like a
+      `"continue"` route's; a between span stays over its end whatever its
+      moot `result`; walked-to screens past a `"return"` span's end are
+      drawn over `after`, as item 12b's past a route's. docs/
+      content-format.md, player.md, verify-player.md's `shared` row, the
+      CHANGELOG bullet with spans folded in. Tests: reofferdraw.test.ts
+      (pure choice and a decision with a join, Play all on and off, a
+      reload, the wheel both ways; twelve failing before; ending and
+      between guards), shared.test.ts and wheeltrip.test.ts updated; the
+      `shared` scenario's `read` and `playall` parts check the stage item.
+      Verified by the orchestrator: npm test 2401/2401, `npm run check`
+      clean, `--engine all branchmap shared resume branches` Chrome
+      338/338, WebKit 238/238. Subagent: smoke 6/6; Chrome playall
+      follows continueroute trace checkgame 129/129.)
 - [ ] Phase-closer (Phase 63): full suites through `npm run
       verify:full`; VERSION 1.18.0, the CHANGELOG dated, tag v1.18.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

@@ -58,7 +58,7 @@ export interface SavedRouteSet {
 /**
  * The persisted route-play context (the machine's `MachineContext`, keyed
  * by id): `lastShown` the item on screen (under a choice offered again at
- * a `"return"` route's end, the route's last item, where the wheel stands:
+ * a `"return"` route's or shared span's end, that end, where the wheel stands:
  * machine/types.ts `MachineContext`), `visited` seen items (the whole
  * seen set from `loadState`, in an export file and an import; in a save,
  * the ids seen since the last one; empty in a bookmark taken since Phase

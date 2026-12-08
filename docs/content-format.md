@@ -675,8 +675,9 @@ and items always use ids, never array positions.
   draws it (since 1.18.0; before, over the route's last item, so going
   back read as staying put). The screen still stands at the route's end
   for the wheel: one notch back returns to the route's last item. A
-  re-offer after an `"ending"` route, a `"continue"` route or a shared
-  span stays over that last item. `"continue"` means
+  re-offer after an `"ending"` route or a `"continue"` route stays over
+  that last item; one after a shared span is drawn by the span's
+  `result` the same way (`shared`, below). `"continue"` means
   that after its end flow proceeds to the decision's `continueAt`, as
   the continuing route's does, with no choice screen: the shape for
   alternatives that all lead into one shared scene, written once. It
@@ -838,8 +839,11 @@ and items always use ids, never array positions.
   of acting on the route's `result`. At the span's end the span's
   `result` acts as the result of a route of the span's decision would:
   `"ending"`, the span's last item is the ending and the overlay offers
-  that decision's routes again; `"return"`, the same with the return
-  row by its rule; `"continue"`, flow proceeds to that decision's
+  that decision's routes again, over the span's last item; `"return"`,
+  the same with the return row by its rule, drawn over the decision's
+  `after` item as after a `"return"` route (since 1.18.0; before, over
+  the span's last item), the wheel standing at the span's last item, so
+  one notch back returns to it; `"continue"`, flow proceeds to that decision's
   `continueAt`, and under `Play all routes` the choice is offered again
   first while a route of that decision is unplayed this pass, as at a
   `"continue"` route's end. A route naming an enclosing decision's span
@@ -884,8 +888,9 @@ and items always use ids, never array positions.
   no decision between does either does the span's `result` act at its
   own decision. So a chain of menus each with a route into one span
   plays every route once a pass, the innermost menu's first. The
-  re-offer stands over the span's last item: the wheel steps back from
-  it onto that item, and a reload with it open reopens it there. With
+  re-offer stands over the span's last item, drawn there whatever the
+  span's `result`: the wheel steps back from it onto that item, and a
+  reload with it open reopens it there. With
   `Play all routes` off the span's `result` acts at once, as above. A
   player older than 1.15.0 ignores both fields: a route with `then`
   acts on its own `result`, and flow never enters a span, whose items
@@ -1099,7 +1104,9 @@ docs/plan.md Phase 13):
   Into and out of a shared span the walk goes by the route that led into
   it (`shared`, above; since 1.16.0): back from the span's first item to
   that route's end, and back from the item after its end into the span
-  only when that route is the last pick there.
+  only when that route is the last pick there. A `"return"` span's end
+  leads back to its decision's choice screen as a returning route's
+  does, drawn over the decision's `after` item (since 1.18.0).
   A pure choice (no continuing route)
   closes past its menu region once every route has played, so each of
   its routes, whatever its `result`, leads back to its choice screen and
@@ -1183,10 +1190,10 @@ docs/plan.md Phase 13):
   A reload lands on the item that was showing, its choice screen open
   again when one was up, however it opened (by reading, at a route's
   end, or by the wheel walking onto it), as a live choice that play-all
-  counts down. A choice offered again at a `"return"` route's end is
-  saved at the route's last item, where the wheel stands, and reopens
-  drawn over its decision's `after` item, a save from before 1.18.0
-  included. Saves from before the timeline (with a reading
+  counts down. A choice offered again at a `"return"` route's or
+  `"return"` shared span's end is saved at that route's or span's last
+  item, where the wheel stands, and reopens drawn over its decision's
+  `after` item, a save from before 1.18.0 included. Saves from before the timeline (with a reading
   history) load as they are: the last pick at each decision comes from
   that record and the open route frames, and the record is dropped.
 - `Play all routes` (a persisted setting, default on since Phase 24:

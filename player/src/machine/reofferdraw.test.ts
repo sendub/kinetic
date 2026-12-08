@@ -208,3 +208,221 @@ describe("re-offers that stay over the route's last item", () => {
     m.destroy();
   });
 });
+
+// A shared span whose `result` is `"return"` offers its decision's choice
+// again as such a route does (docs/plan.md Phase 63 item 12c): over the
+// decision's `after` item, the walk still standing at the span's end. Two
+// shapes: a pure choice (no join) and a decision with a continuing route
+// joining at `join`; in each, route `a` goes on into span `s`.
+//
+// pure:  intro ask | a-1 | b-1 | s-1 s-2 | past end
+// join:  intro ask | a-1 | b-1 | s-1 s-2 | join end
+//          0    1  |  2  |  3  |  4   5  |  6    7
+// `s-2` changes the music.
+const S_2 = 5;
+type Shape = "pure" | "join";
+
+function spanItems(shape: Shape): Item[] {
+  return [
+    image("intro", { music: "theme" }),
+    { id: "ask", type: "text", text: "Which way?" },
+    image("a-1"),
+    image("b-1"),
+    image("s-1"),
+    image("s-2", { music: "tense" }),
+    image(shape === "pure" ? "past" : "join"),
+    image("end"),
+  ];
+}
+
+function spanBranches(
+  shape: Shape,
+  result: "return" | "ending",
+  between = false,
+): Branch[] {
+  return [
+    {
+      id: "d",
+      after: "ask",
+      prompt: "Which way?",
+      routes: [
+        { id: "a", label: "A", start: "a-1", end: "a-1", then: "s" },
+        {
+          id: "b",
+          label: "B",
+          start: "b-1",
+          end: "b-1",
+          // A between span's every route goes on to it.
+          ...(between ? { then: "s" } : {}),
+        },
+      ],
+      ...(shape === "join" ? { continuingRoute: "b", continueAt: "join" } : {}),
+      shared: [
+        {
+          id: "s",
+          start: "s-1",
+          end: "s-2",
+          result,
+          ...(between ? { between: true } : {}),
+        },
+      ],
+    },
+  ];
+}
+
+function spanMachine(opts: {
+  shape: Shape;
+  result?: "return" | "ending";
+  between?: boolean;
+  settings?: MachineSettings;
+  resumeContext?: MachineContext;
+}): Machine {
+  return createMachine({
+    items: spanItems(opts.shape),
+    branches: spanBranches(
+      opts.shape,
+      opts.result ?? "return",
+      opts.between ?? false,
+    ),
+    settings: opts.settings ?? OFF,
+    resumeContext: opts.resumeContext,
+    autoAdvance: false,
+  });
+}
+
+/** Ask, route A picked (or play-all's pick taken), read through `s`: the re-offer. */
+function backFromSpan(m: Machine): void {
+  m.advance(); // ask
+  m.advance(); // the choice
+  expect(m.getState().choice?.decisionId).toBe("d");
+  m.choose(0); // a-1
+  m.advance(); // s-1
+  m.advance(); // s-2
+  expect(m.getState().cursor).toBe(S_2);
+  m.advance(); // off the span's end
+}
+
+describe.each([
+  ["pure choice", "pure"],
+  ["decision with a join", "join"],
+] as const)(
+  "a return span's end on a %s offers its choice again as first offered",
+  (_name, shape) => {
+    it.each([
+      ["off", OFF],
+      ["on", ALL],
+    ] as const)(
+      "is drawn over the decision's after item, Play all routes %s",
+      (_setting, settings) => {
+        vi.useFakeTimers();
+        const m = spanMachine({ shape, settings });
+        m.advance(); // ask
+        m.advance(); // the first offer
+        expect(m.getState().cursor).toBe(ASK);
+        expect(m.visualIndex()).toBe(INTRO);
+        expect(music(m)).toBe("theme");
+        m.choose(0);
+        m.advance(); // s-1
+        m.advance(); // s-2
+        expect(music(m)).toBe("tense");
+        m.advance(); // off s-2: the re-offer
+        const state = m.getState();
+        expect(state.choice?.decisionId).toBe("d");
+        expect({
+          cursor: state.cursor,
+          visual: m.visualIndex(),
+          music: music(m),
+        }).toEqual({ cursor: ASK, visual: INTRO, music: "theme" });
+        expect(state.transition).toBe("nav");
+        expect(m.arrival().kind).toBe("walk");
+        if (settings === ALL) {
+          expect(state.choice?.autoPick?.routeIdx).toBe(1);
+          expect(state.choice?.autoPick?.backFromLabel).toBe("A");
+        }
+        m.destroy();
+      },
+    );
+
+    it.each([
+      ["off", OFF],
+      ["on", ALL],
+    ] as const)(
+      "a notch back returns into the span's last item, one forward comes back, Play all routes %s",
+      (_setting, settings) => {
+        vi.useFakeTimers();
+        // Everything seen already, so the walk forward from the screen (on
+        // past the region, or along B, the continuing route) goes over seen
+        // content.
+        const m = spanMachine({
+          shape,
+          settings,
+          resumeContext: {
+            lastShown: 0,
+            visited: [0, 1, 2, 3, 4, 5, 6, 7],
+            stack: [],
+            playedRoutes: [],
+          },
+        });
+        backFromSpan(m);
+        expect(m.getState().cursor).toBe(ASK);
+        m.wheelBack();
+        expect(m.getState().cursor).toBe(S_2);
+        expect(m.getState().choice).toBeUndefined();
+        expect(m.exportContext().stack).toEqual([{ decision: 0, route: 0 }]);
+        m.wheelForward();
+        expect(m.getState().cursor).toBe(ASK);
+        expect(m.getState().choice?.decisionId).toBe("d");
+        expect(m.visualIndex()).toBe(INTRO);
+        m.destroy();
+      },
+    );
+
+    it.each([
+      ["off", OFF],
+      ["on", ALL],
+    ] as const)(
+      "a reload resumes the same screen, saved at the span's end, Play all routes %s",
+      (_setting, settings) => {
+        vi.useFakeTimers();
+        const m = spanMachine({ shape, settings });
+        backFromSpan(m);
+        const saved = JSON.parse(JSON.stringify(m.exportContext()));
+        expect(saved.lastShown).toBe(S_2);
+        expect(saved.choice).toBe(0);
+        m.destroy();
+        const r = spanMachine({
+          shape,
+          settings,
+          resumeContext: saved as MachineContext,
+        });
+        expect(r.getState().cursor).toBe(ASK);
+        expect(r.getState().choice?.decisionId).toBe("d");
+        expect(r.visualIndex()).toBe(INTRO);
+        expect(music(r)).toBe("theme");
+        r.wheelBack();
+        expect(r.getState().cursor).toBe(S_2);
+        r.destroy();
+      },
+    );
+  },
+);
+
+describe("span re-offers that stay over the span's last item", () => {
+  it.each([["pure"], ["join"]] as const)(
+    "an ending span's end keeps its last item under the choice (%s)",
+    (shape) => {
+      const m = spanMachine({ shape, result: "ending" });
+      backFromSpan(m);
+      expect(m.getState().choice?.decisionId).toBe("d");
+      expect(m.getState().cursor).toBe(S_2);
+    },
+  );
+
+  it("a between span's end keeps its last item under the choice, its `result` moot", () => {
+    // `"return"`, which a between span's end does not act on.
+    const m = spanMachine({ shape: "pure", between: true, result: "return" });
+    backFromSpan(m);
+    expect(m.getState().choice?.decisionId).toBe("d");
+    expect(m.getState().cursor).toBe(S_2);
+  });
+});
