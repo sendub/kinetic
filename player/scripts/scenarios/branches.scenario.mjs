@@ -179,7 +179,8 @@ async function snap(page) {
  * Reads Route 3 (docs/plan.md Phase 63 item 12) through from the open
  * outer choice, every item of it: the doors' pure choice, the blue door
  * and the interlude between the doors, the red door's confirmation and
- * its "Choose again" back to the doors, then "Go on" into the red room
+ * its "Choose again" back to the doors (drawn over route3-start, as first
+ * offered: docs/plan.md Phase 63 item 12b), then "Go on" into the red room
  * and route3-end (no interlude after the second door), whose end offers
  * the outer choice again. `ok` is true when each screen came in turn;
  * `steps` names them (`+choice` where a choice was open, with its prompt).
@@ -216,7 +217,8 @@ async function readRoute3(page, cdp) {
   await pressDigit(cdp, "2"); // Choose again
   await expect("red-back");
   await pressSpace(cdp);
-  await expect("red-back", true);
+  // The doors offered again as first offered, over their own item.
+  await expect("route3-start", true);
   ok = ok && steps.at(-1).endsWith(doors);
   await pressDigit(cdp, "1"); // the red door again
   await expect("door-red");
@@ -2130,8 +2132,10 @@ async function carriesPictureSession({ check }) {
 // (`returnTo`, docs/plan.md Phase 63 item 8), on a small folder of its
 // own. Each door opens with a confirmation whose "Choose again" route
 // names the doors: read with Play all routes off, Red, then "Choose
-// again", whose end offers the doors again over its own item; Blue from
-// there opens Blue's confirmation. Rendering and input: both engines.
+// again", whose end offers the doors again as first offered, over the
+// doors' own item (item 12b); a wheel notch back returns into Choose
+// again's line and one forward comes back; Blue from there opens Blue's
+// confirmation. Rendering and input: both engines.
 // ------------------------------------------------------------------
 const DOORS_PROMPT = "Which door?";
 const SURE_PROMPT = "Open it?";
@@ -2245,27 +2249,53 @@ async function goBackSession({ check }) {
     await game.press("Space");
     const again = await gameShows(
       game,
-      choiceOver("red-back", DOORS_PROMPT),
+      choiceOver("doors", DOORS_PROMPT),
       3000,
     );
     const offered = await game.current();
     check(
-      "go-back: Red, then Choose again at its confirmation: the route's end offers the doors again over its own item, every door a row",
+      "go-back: Red, then Choose again at its confirmation: the route's end offers the doors again as first offered, over the doors' own item and picture, every door a row",
       choiceOver("doors", DOORS_PROMPT)(first) &&
         asked &&
         sure &&
         back &&
         again &&
+        offered.file === first.file &&
+        offered.text === first.text &&
         offered.choice.rows.map((row) => row.label).join("|") ===
           DOORS.join("|"),
       {
-        first: first.choice?.prompt ?? null,
+        first: { id: first.id, file: first.file, text: first.text },
         asked,
         sure,
         back,
         again,
-        offered: { id: offered.id, choice: offered.choice },
+        offered: {
+          id: offered.id,
+          file: offered.file,
+          text: offered.text,
+          choice: offered.choice,
+        },
       },
+    );
+    // A wheel notch back returns into Choose again's line, inside the red
+    // door; one forward comes back to the doors over their own item.
+    const cdp = await game.page.createCDPSession();
+    const intoRoute = await wheelBackOnto(
+      game,
+      cdp,
+      (now) => now.id === "red-back" && now.choice === null,
+    );
+    await wheel(cdp, false, 1);
+    const forwardAgain = await gameShows(
+      game,
+      choiceOver("doors", DOORS_PROMPT),
+      3000,
+    );
+    check(
+      "go-back: a wheel notch back from the doors offered again returns into Choose again's line; one forward shows the doors over their own item again",
+      intoRoute && forwardAgain,
+      { intoRoute, forwardAgain, now: await game.current() },
     );
     await game.press("2");
     const blue = await gameShows(

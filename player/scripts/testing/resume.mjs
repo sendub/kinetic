@@ -39,7 +39,11 @@
 // - `instead` (optional): `{ why, expect(before) }` for a state that is
 //   not kept;
 // - `verify` (optional): `async (game, before, after, ctx)` resolving
-//   null when the comeback is right, else what is wrong, in words.
+//   null when the comeback is right, else what is wrong, in words;
+// - `savedAt` (optional): the item id the state record's place names
+//   where it is not the item on screen (a choice offered again at a
+//   `"return"` route's end is drawn over its decision's `after` item but
+//   saved at the route's last item, where the wheel stands).
 // Every check names the row, the column and the comeback (reload or
 // reopen), and each run checks that the game logged no error.
 
@@ -677,6 +681,8 @@ export const RESUME_ROWS = [
     state:
       "a choice offered again by a route going back (North, then Pick another line at the signal: the lines again)",
     startAt: "decide",
+    // Drawn over `decide`, saved where the wheel stands (item 12b).
+    savedAt: "hb-1",
     async reach(game, ctx) {
       await pickTo(game, 1, "n-1");
       await spaceTo(game, "n-2");
@@ -687,8 +693,10 @@ export const RESUME_ROWS = [
       await game.waitForChoice({ timeout: 5000 });
     },
     async verify(_game, _before, after) {
-      if (after.item !== "hb-1") {
-        return `the choice is over ${after.item}, not hb-1`;
+      // Drawn as first offered, over the lines' own item (docs/plan.md
+      // Phase 63 item 12b), not over Pick another line's hb-1.
+      if (after.item !== "decide") {
+        return `the choice is over ${after.item}, not decide`;
       }
       if (after.choice?.prompt !== "Which way does the train go?") {
         return `the open choice is ${JSON.stringify(after.choice?.prompt)}, not the lines`;
@@ -908,7 +916,7 @@ export async function runResumeRow(
       );
     };
     const savedOk =
-      record?.ctx?.lastShown === before.item &&
+      record?.ctx?.lastShown === (row.savedAt ?? before.item) &&
       record?.settings?.playAllRoutes === on;
     check(
       `${label}: the state record saved at the state names its item and the setting`,

@@ -1133,8 +1133,9 @@ interface PendingChoice {
    */
   walk?: number;
   /**
-   * The item under the choice where it is not the end `via` names (or,
-   * for -1, the `after` item): on a re-offer from the end of an enclosing
+   * The item the choice stands at in the walk where it is not the end
+   * `via` names (or, for -1, the `after` item), which is the item drawn
+   * under it unless `drawnOf` says otherwise: on a re-offer from the end of an enclosing
    * decision's shared span (`spanReturn`, `via` -1), that span's last
    * item; on one reached from a nested end whose join or close passed the
    * end of the route or span `via` names (Phase 61 item 13d), and on a
@@ -1682,8 +1683,8 @@ function routeSets(
  * choice screen (-1: past a pure choice's menu region), `via` the
  * returning route whose end led back to it (-1: reached from `after`;
  * past the routes' indices, a shared span of the decision, `viaEnd`), and
- * `over` the item under it where that is not the end `via` names
- * (`PendingChoice.over`).
+ * `over` the item it stands at where that is not the end `via` names
+ * (`PendingChoice.over`). The item drawn under it is `drawnOf`'s.
  */
 type Screen =
   | { readonly kind: "item"; readonly index: number }
@@ -1703,8 +1704,9 @@ type ItemScreen = Extract<Screen, { readonly kind: "item" }>;
 /**
  * The `via` of a choice screen a route going back to an enclosing decision
  * offers (`returnTo`, since 1.18.0; `returnToChoice`, `afterRouteEnd`): it
- * stands over the item the step left (`over`), as a re-offer from a span's
- * end does, and reads as no route's end, as -1 does.
+ * stands at the item the step left (`over`), as a re-offer from a span's
+ * end does, and reads as no route's end, as -1 does; it is drawn over its
+ * decision's `after` item (`drawnOf`).
  */
 const BACK_VIA = -2;
 
@@ -2389,7 +2391,7 @@ export function createMachine(options: MachineOptions): Machine {
     if (autoPick === null) return;
     const held = autoPick;
     cancelAutoPick();
-    pendingChoice = null;
+    leaveChoice();
     closeFramesFor(held.decision);
     if (!elapsed) skipArmed = false; // Space stops skip, as everywhere
     enterRoute(decisions[held.decision], held.toRoute, "read");
@@ -3017,8 +3019,9 @@ export function createMachine(options: MachineOptions): Machine {
    * route before a between-only span goes into it, or past it as one
    * without `then` where reading on would skip it (`walkSkipsBetween`).
    * A route going back to an enclosing decision (`returnTo`) leads to that
-   * decision's choice screen standing over the route's last item, as
-   * reading's re-offer there (`returnToChoice`), the walk going on from it
+   * decision's choice screen standing at the route's last item (drawn
+   * over its `after` item, `drawnOf`), as reading's re-offer there
+   * (`returnToChoice`), the walk going on from it
    * by the route last picked there, as from a choice screen over the
    * decision's `after` item.
    */
@@ -3447,12 +3450,38 @@ export function createMachine(options: MachineOptions): Machine {
     return screen.via === BACK_VIA;
   }
 
-  /** The item a screen stands on: a choice screen's is the item under it. */
+  /**
+   * The item a screen stands on in the walk: a choice screen's is the end
+   * that led to it (`via`, `over`), or its decision's `after` item. The
+   * item drawn under a choice screen may differ (`drawnOf`).
+   */
   function anchorOf(screen: Screen): number {
     if (screen.kind === "item") return screen.index;
     if (screen.over !== undefined) return screen.over;
     const decision = decisions[screen.decision];
     return screen.via >= 0 ? viaEnd(decision, screen.via) : decision.afterIndex;
+  }
+
+  /**
+   * The item drawn under a screen, the cursor while it is on show: its
+   * anchor (`anchorOf`), except that a choice offered again at the end of
+   * a `"return"` route, its own (`via` that route) or one going back to it
+   * (`returnTo`, `BACK_VIA`), is drawn as when the reader first came to
+   * it, over its decision's `after` item (docs/plan.md Phase 63 item 12b).
+   * The walk still stands at the end that led there, so a notch back
+   * returns into the route. Re-offers after an `"ending"` route, a
+   * `"continue"` route and a shared span stay over that end.
+   */
+  function drawnOf(screen: Screen): number {
+    if (screen.kind === "item") return screen.index;
+    const decision = decisions[screen.decision];
+    if (goesBackTo(screen)) return decision.afterIndex;
+    const route =
+      screen.via >= 0 && screen.via < decision.routes.length
+        ? decision.routes[screen.via]
+        : undefined;
+    if (route !== undefined && returns(route)) return decision.afterIndex;
+    return anchorOf(screen);
   }
 
   /**
@@ -3871,7 +3900,7 @@ export function createMachine(options: MachineOptions): Machine {
       stack.push(frame);
     noteLeads();
     noteBetweenAt(anchor, arrives === "walk");
-    cursor = anchor;
+    cursor = drawnOf(screen);
     transition = "nav";
     arrive(arrives);
     chainHeadAt = chainHeadMarkFor(cursor, false);
@@ -4473,6 +4502,7 @@ export function createMachine(options: MachineOptions): Machine {
       via,
       ...(under === undefined ? {} : { over: under }),
     };
+    drawUnder(drawnOf(currentScreen()));
     passBase = null; // reading opened it: no walk any more
     // Play all routes (docs/plan.md Phase 18) answers the choice itself, on
     // screen: a countdown, then the picked row, then the route.
@@ -4488,6 +4518,37 @@ export function createMachine(options: MachineOptions): Machine {
     settled = true;
     cancelTimer();
     emit();
+  }
+
+  /**
+   * Draws the choice opening now over item `index` (`drawnOf`): where that
+   * is not the item on show, as at a `"return"` route's end, the screen
+   * moves there as a walked-to choice screen arrives (`showScreen`): a
+   * `walk` arrival, a still, its own item's timing reset. Shown, so seen
+   * (it is already, unless a jump led into the route).
+   */
+  function drawUnder(index: number): void {
+    if (index === cursor) return;
+    cursor = index;
+    transition = "nav";
+    arrive("walk");
+    chainHeadAt = chainHeadMarkFor(cursor, false);
+    markShown(cursor);
+    holdElapsed = false;
+    endedCount = 0;
+    segment = null;
+  }
+
+  /**
+   * Leaves the open choice for an answer: the cursor goes back to the item
+   * the screen stands on in the walk (`anchorOf`), which may not be the one
+   * drawn (`drawnOf`), so the step out of it reads as from that end
+   * (`noteCameFrom`, a text chain's floor) whatever is drawn.
+   */
+  function leaveChoice(): void {
+    if (pendingChoice === null) return;
+    cursor = anchorOf(currentScreen());
+    pendingChoice = null;
   }
 
   /**
@@ -5225,8 +5286,8 @@ export function createMachine(options: MachineOptions): Machine {
    * since 1.18.0; docs/content-format.md, "Branches"): the reader leaves
    * the route's decision and every route holding it up to decision
    * `outer` (left, not completed; `closeInside`), and `outer`'s choice
-   * screen is offered again over the route's last item, as at the end of
-   * one of its `"return"` routes, the return row by its rule. With Play
+   * screen is offered again as at the end of one of its `"return"` routes,
+   * drawn over its `after` item (`drawnOf`), the return row by its rule. With Play
    * all routes off it is always offered, a pure choice whose every route
    * has played this pass included: the reader asked to choose again, and
    * the route they left was not finished. Under Play all routes (the
@@ -5236,8 +5297,8 @@ export function createMachine(options: MachineOptions): Machine {
    * `outer`, as on its choice screen walked to by the wheel (`passAt`:
    * `outer` and every decision after its `after` item unplayed this
    * pass), so the countdown takes the shortest route again. Its screen is
-   * the walk's (`afterRouteEnd`): `via` `BACK_VIA`, over the item the step
-   * left.
+   * the walk's (`afterRouteEnd`): `via` `BACK_VIA`, standing at the item
+   * the step left.
    */
   function returnToChoice(outer: number, frame: Frame): void {
     closeInside(outer);
@@ -5732,13 +5793,14 @@ export function createMachine(options: MachineOptions): Machine {
   /**
    * The resume's open choice: a stored `choice` whose decision this
    * manifest has is up again over the landing — a re-offer when the
-   * landing is the last item of one of its routes — as a live choice.
+   * landing is the last item of one of its routes — as a live choice,
+   * drawn as reading draws it (`drawnOf`).
    */
   function reopenChoice(context: MachineContext): void {
     const decisionIndex = asIndex(context.choice, -1);
     if (decisionIndex < 0 || decisionIndex >= decisions.length) return;
     const decision = decisions[decisionIndex];
-    // A re-offer by a route going back stands over that route's last item
+    // A re-offer by a route going back stands at that route's last item
     // (`returnToChoice`), whatever of the decision's ends lies there too.
     const step = stepOf(itemScreen(cursor));
     const back =
@@ -5776,6 +5838,9 @@ export function createMachine(options: MachineOptions): Machine {
       pictures?.invalidate();
       noteOverLead(decisionIndex, span, new Set());
     }
+    // Drawn where reading draws it (`drawnOf`): a `"return"` route's
+    // re-offer over its decision's `after` item.
+    cursor = drawnOf(currentScreen());
   }
 
   /**
@@ -5837,7 +5902,10 @@ export function createMachine(options: MachineOptions): Machine {
    */
   function exportPlace(): MachinePlace {
     return Object.freeze({
-      lastShown: cursor,
+      // A choice drawn elsewhere than it stands (`drawnOf`) saves the end
+      // it stands at, so a reload offers it from there again
+      // (`reopenChoice`), as a save before 1.18.0 did.
+      lastShown: pendingChoice === null ? cursor : anchorOf(currentScreen()),
       stack: Object.freeze(
         stack.map((frame) =>
           Object.freeze({ decision: frame.decision, route: frame.route }),
@@ -6111,7 +6179,7 @@ export function createMachine(options: MachineOptions): Machine {
       if (!Number.isInteger(routeIdx) || routeIdx < 0) return;
       if (routeIdx >= decision.routes.length) return;
       cancelAutoPick(); // the reader's own pick wins over play-all's
-      pendingChoice = null;
+      leaveChoice();
       // The answered decision's open frames close first — a no-op after a
       // fired open, but it keeps a re-entry into the reader's own route
       // from double-pushing the frame.
@@ -6130,7 +6198,7 @@ export function createMachine(options: MachineOptions): Machine {
       const decision = decisions[pending.decision];
       if (decision.continueAt < 0) return;
       cancelAutoPick();
-      pendingChoice = null;
+      leaveChoice();
       // Joining the aftermath replays none of the continuing route's items,
       // so the route is not marked played by this.
       join(decision, "read");

@@ -426,10 +426,20 @@ describe("mountShell: the stage names the item on screen (data-item)", () => {
     step(() => machine.advance()); // said -> decide: a picture with no line
     step(() => machine.advance()); // the decision opens over decide
     step(() => machine.choose(0)); // route one
-    step(() => machine.advance()); // its end: the choice again, over r1
+    // Its end: the choice again, drawn as first offered over decide (a
+    // "return" route, docs/plan.md Phase 63 item 12b).
+    step(() => machine.advance());
     step(() => machine.choose(1)); // route two
     step(() => machine.advance()); // its end closes the decision: the aftermath
-    expect(at).toEqual(["said", "decide", "decide", "r1", "r1", "r2", "after"]);
+    expect(at).toEqual([
+      "said",
+      "decide",
+      "decide",
+      "r1",
+      "decide",
+      "r2",
+      "after",
+    ]);
     expect(rendered.length).toBeGreaterThanOrEqual(at.length);
     for (const { state, seen: shown } of rendered) {
       expect(shown).toEqual(wanted(state));
@@ -449,12 +459,14 @@ describe("mountShell: the stage names the item on screen (data-item)", () => {
       file: "decide.jpg",
     });
     machine.choose(0);
-    machine.advance(); // route one's end offers the choice again
+    // Route one's end offers the choice again, drawn as first offered (a
+    // "return" route, docs/plan.md Phase 63 item 12b).
+    machine.advance();
     expect(machine.getState().choice?.decisionId).toBe("d");
     expect(seen()).toEqual({
-      dataItem: "r1",
-      text: "Route one.",
-      file: "r1.jpg",
+      dataItem: "decide",
+      text: "",
+      file: "decide.jpg",
     });
     shell.unmount();
   });

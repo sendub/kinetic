@@ -603,10 +603,15 @@ function start(): void {
         const blob = await captureVisualThumbnail(shell.currentVisual());
         const thumbDataUrl = blob === null ? null : await blobToDataUrl(blob);
         const ctx = codec.toSaved(machine.exportPlace());
+        // The item on screen, whose picture the thumbnail is: a choice
+        // offered again at a `"return"` route's end is drawn over its
+        // decision's `after` item while the place it saves is the route's
+        // last item (docs/plan.md Phase 63 item 12b).
+        const onScreen = manifest.items[machine.getState().cursor];
         const bookmark: Bookmark = {
           id: newBookmarkId(),
           timestampMs: Date.now(),
-          itemId: ctx.lastShown,
+          itemId: onScreen?.id ?? ctx.lastShown,
           ctx,
           thumbDataUrl,
         };

@@ -6481,9 +6481,15 @@ The orchestrator's choices, within those decisions:
     Tests: machine unit tests for both kinds of route, the reach
     generator's round trip, the `branches` go-back part and the resume
     rows on both engines.
+12c. A `"return"` shared span shows its choice again as first offered
+    (lead from item 12b, which covered routes only). At the end of a
+    shared span whose `result` is `"return"`, the choice offered again
+    is drawn over the decision's `after` item, as item 12b draws it
+    after a `"return"` route; the wheel, saves, Play all and the trace
+    as there. Docs and tests as item 12b's.
 13. Phase-closer: full suites through `npm run verify:full`; VERSION
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 8b -> 8c
--> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
+-> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.

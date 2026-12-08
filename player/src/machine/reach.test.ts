@@ -916,9 +916,8 @@ function playAllOnly(
  * a wheel step back comes back to the screen the press left and a step
  * forward to the screen it landed on (docs/plan.md Phase 63 item 8c):
  * reading's press lands where the wheel's forward step goes. A pure choice
- * closing passes its choice screen in the walk, over the item the step
- * left, where reading closes it unshown: the step back passes such
- * screens. The presses `playAllOnly` names are left out, counted in
+ * closing passes its choice screen in the walk, past its region, where
+ * reading closes it unshown: the step back passes such screens. The presses `playAllOnly` names are left out, counted in
  * `checks.skipped`. Returns the failures.
  */
 function pressSteps(
@@ -965,10 +964,13 @@ function pressSteps(
       m.wheelBack();
       steps += 1;
       back = screenOf(m);
+      // A closing pure choice's screen, past its region: no walk route
+      // follows it. (Not "over the item the step left": a `"return"`
+      // route's screen is drawn over its decision's `after`, item 12b.)
       const state = m.getState();
       const closing =
         state.choice !== undefined &&
-        state.cursor === before.cursor &&
+        state.choice.walkRoute === undefined &&
         table.find((decision) => decision.id === state.choice?.decisionId)
           ?.continueAt === -1;
       if (!closing || back === here) break;

@@ -20,7 +20,9 @@
 //   array.
 // - A Play all run from the opening to the end card: `n` from 0 with no
 //   gap, every item of the demo once (but the route going back, which Play
-//   all never takes), each choice record answered by Play
+//   all never takes; a decision's item shown again under its choice
+//   offered again at a "return" route's end, a walk arrival with its
+//   choice record next, aside), each choice record answered by Play
 //   all, the nested route's items inside both routes, the aftermath after
 //   every route, and an end record last.
 // - trace() rejects on a game opened without `trace: true`, and on a copy
@@ -268,7 +270,24 @@ async function libraryPlayAll({ check }) {
       );
     await sleep(300);
     const { records, dropped } = await game.trace();
-    const items = records.filter((record) => record.kind === "item");
+    // A choice offered again at a "return" route's end is drawn over its
+    // decision's `after` item (docs/plan.md Phase 63 item 12b): an arrival
+    // there again, a walk, its choice record next. Those repeats aside,
+    // every item shows once.
+    const reoffer = (record) => {
+      const next = records[records.indexOf(record) + 1];
+      return (
+        record.arrival === "walk" &&
+        next?.kind === "choice" &&
+        next.itemId === record.itemId
+      );
+    };
+    const shows = records.filter((record) => record.kind === "item");
+    const repeats = shows.filter(
+      (record, i) =>
+        shows.findIndex((other) => other.itemId === record.itemId) !== i,
+    );
+    const items = shows.filter((record) => !repeats.includes(record));
     const ids = items.map((record) => record.itemId);
     const choices = records.filter((record) => record.kind === "choice");
     const at = (id) => items.find((record) => record.itemId === id);
@@ -287,12 +306,19 @@ async function libraryPlayAll({ check }) {
         dropped === 0 &&
         numberedFrom(records, 0) &&
         back.size === 1 &&
+        repeats.every(reoffer) &&
         ids.length === reached.length &&
         JSON.stringify([...ids].sort()) === JSON.stringify(reached.sort()) &&
         ids.indexOf("after-start") > lastRouteItem &&
         records.at(-1).kind === "end" &&
         records.at(-1).itemId === manifest.items.at(-1).id,
-      { ended, dropped, ids, last: records.at(-1) },
+      {
+        ended,
+        dropped,
+        ids,
+        repeats: repeats.map((record) => `${record.n} ${record.itemId}`),
+        last: records.at(-1),
+      },
     );
     check(
       "a Play all run: every choice record answered by Play all, only the demo's four decisions, the nested route's items inside both routes",

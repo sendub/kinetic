@@ -10444,8 +10444,36 @@ truthful: an unchecked box means nothing was accepted.
       470/470, WebKit 468 and 2 partial (the known fullscreen
       partials); perf demo p95 33.5 ms (budget 41); run_pytest 2612 +
       870 passed; package-proof 34/34.)
-- [ ] A route that shows its choice again shows it as first offered
+- [x] A route that shows its choice again shows it as first offered
       (item 12b).
+      (2026-12-08, from the user's pre-closer demo check: "Choose again"
+      left the red door under the doors. machine.ts `drawnOf` draws a
+      re-offer at the end of a `"return"` route, plain or `returnTo`,
+      over the decision's `after` item as a walked-to screen does
+      (`walk` arrival, `nav`, the item marked shown); pass records,
+      frames and the walk keep the route's end (`anchorOf`), so a wheel
+      notch back returns into the route, and `leaveChoice` puts the
+      cursor back there before an answer. Saves keep `lastShown` at the
+      route's end, as older saves hold, so both load the same way;
+      bookmarks name the item on screen. The trace gains the `after`
+      item's record before such a re-offer. Subagent's choices: a video
+      at `after` shows its still and its voice line plays again, as on a
+      walked-to screen; re-offers after `"ending"`, `"continue"` (Play
+      all) and between spans, and a `"return"` shared span's, stay over
+      their end (the last becomes item 12c). docs/content-format.md,
+      player.md, verify-player.md, a CHANGELOG "Changed in the player"
+      section. Tests: reofferdraw.test.ts and returnto cases one and two
+      levels deep, failing before; branches, passrecord, sound, reach,
+      app and trace tests updated; scenarios branches, creator, trace and
+      the resume `goneBack` row (`savedAt`). Left as is: walking forward
+      from a walked-to screen drawn over `after` into a returning route
+      plays that route's sound, as a step into it does. Verified by the
+      orchestrator: npm test 2386/2386, `npm run check` clean, every
+      scenario file on Chrome 6914/6914. Subagent: smoke 6/6;
+      `--engine all branches resume branchmap` 557/557; `--engine all
+      trace creator` 118/118.)
+- [ ] A `"return"` shared span shows its choice again as first offered
+      (item 12c).
 - [ ] Phase-closer (Phase 63): full suites through `npm run
       verify:full`; VERSION 1.18.0, the CHANGELOG dated, tag v1.18.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

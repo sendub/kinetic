@@ -9,7 +9,8 @@ import { DEFAULT_SETTINGS } from "./types";
 // going back to the doors. The confirmation's "Choose again" route names
 // the doors decision in `returnTo` (its `result` "return"): at its end the
 // reader leaves the confirmation and the door, and the doors are offered
-// again over its last item.
+// again, drawn over their own item as first offered (item 12b) while the
+// walk stands at Choose again's line.
 
 const OFF: MachineSettings = { ...DEFAULT_SETTINGS, playAllRoutes: false };
 const ALL: MachineSettings = { ...DEFAULT_SETTINGS, playAllRoutes: true };
@@ -296,11 +297,68 @@ describe("resolving `returnTo`", () => {
   });
 });
 
-describe("a route going back, Play all routes off", () => {
-  it("offers the doors again over its last item, the door and the confirmation left", () => {
+describe("the doors offered again are drawn as first offered", () => {
+  // docs/plan.md Phase 63 item 12b: over the doors' own `after` item, as
+  // the walked-to doors screen draws them, never over Choose again's line;
+  // the walk still stands at that line, so a notch back returns into it.
+  it("one level in: over the doors' item, a notch back into the confirmation's route", () => {
     const m = machine();
     chooseAgain(m);
-    expect(where(m)).toBe("red-back ?doors []");
+    const state = m.getState();
+    expect(state.cursor).toBe(at("doors"));
+    expect(state.choice?.decisionId).toBe("doors");
+    expect(m.visualIndex()).toBe(at("doors"));
+    expect(state.transition).toBe("nav");
+    m.wheelBack();
+    expect(where(m)).toBe("red-back [0.0,1.1]");
+    m.wheelForward();
+    expect(where(m)).toBe("doors ?doors []");
+  });
+
+  it("two levels in: over the doors' item, a notch back into the path's route", () => {
+    const m = machine({ items: TWO, branches: twoLevels() });
+    toChoice(m);
+    m.choose(RED);
+    toChoice(m);
+    m.choose(GO);
+    toChoice(m);
+    m.choose(1);
+    toChoice(m);
+    expect(m.getState().cursor).toBe(TWO.indexOf("doors"));
+    expect(where(m, TWO)).toBe("doors ?doors []");
+    m.wheelBack();
+    expect(where(m, TWO)).toBe("deep-back [0.0,1.0,2.1]");
+    m.wheelForward();
+    expect(where(m, TWO)).toBe("doors ?doors []");
+  });
+
+  it("a reload resumes the doors over their own item, the save still at Choose again's line", () => {
+    const m = machine({ items: TWO, branches: twoLevels() });
+    toChoice(m);
+    m.choose(RED);
+    toChoice(m);
+    m.choose(GO);
+    toChoice(m);
+    m.choose(1);
+    toChoice(m);
+    const saved = m.exportContext();
+    expect(saved.lastShown).toBe(TWO.indexOf("deep-back"));
+    const r = machine({
+      items: TWO,
+      branches: twoLevels(),
+      resumeContext: saved,
+    });
+    expect(where(r, TWO)).toBe("doors ?doors []");
+    r.wheelBack();
+    expect(where(r, TWO)).toBe("deep-back [0.0,1.0,2.1]");
+  });
+});
+
+describe("a route going back, Play all routes off", () => {
+  it("offers the doors again over their own item, the door and the confirmation left", () => {
+    const m = machine();
+    chooseAgain(m);
+    expect(where(m)).toBe("doors ?doors []");
     const state = m.getState();
     expect(state.choice?.continueOption).toBeUndefined();
     // Played when entered, as any route: the door and both routes taken.
@@ -351,7 +409,7 @@ describe("a route going back, Play all routes off", () => {
     expect(where(m, TWO)).toBe("path-ask ?path [0.0,1.0]");
     m.choose(1);
     toChoice(m);
-    expect(where(m, TWO)).toBe("deep-back ?doors []");
+    expect(where(m, TWO)).toBe("doors ?doors []");
     m.choose(1);
     expect(where(m, TWO)).toBe("green-1 [0.1]");
   });
@@ -364,7 +422,7 @@ describe("a route going back, Play all routes off", () => {
       "red-back",
       "?doors",
     ]);
-    expect(where(m)).toBe("red-back ?doors []");
+    expect(where(m)).toBe("doors ?doors []");
     // Picking red again and going on closes the choice past its region.
     m.choose(RED);
     toChoice(m);
@@ -429,7 +487,7 @@ describe("a route going back, Play all routes on", () => {
     expect(m.getState().choice?.autoPick?.routeIdx).toBe(GO);
     m.choose(BACK);
     toChoice(m);
-    expect(where(m)).toBe("red-back ?doors []");
+    expect(where(m)).toBe("doors ?doors []");
     const auto = m.getState().choice?.autoPick;
     expect(auto?.routeIdx).toBe(BLUE);
     expect(auto?.backFromLabel).toBe("Choose again");
@@ -452,7 +510,7 @@ describe("a route going back, Play all routes on", () => {
     toChoice(m);
     m.choose(BACK);
     toChoice(m);
-    expect(where(m)).toBe("red-back ?doors []");
+    expect(where(m)).toBe("doors ?doors []");
     // As walking back to the doors would: the shortest door again.
     expect(m.getState().choice?.autoPick?.routeIdx).toBe(GREEN);
     expect(m.exportContext().passRoutes).toEqual([]);
@@ -525,18 +583,18 @@ describe("the wheel and a reload on the doors offered again", () => {
     expect(where(m, TWO)).toBe(here);
   });
 
-  it("a reload restores the doors open over Choose again's line", () => {
+  it("a reload restores the doors open, drawn over their own item", () => {
     const m = machine();
     chooseAgain(m);
     const saved = m.exportContext();
     expect(saved.choice).toBe(0);
     m.destroy();
     const r = machine({ resumeContext: saved });
-    expect(where(r)).toBe("red-back ?doors []");
+    expect(where(r)).toBe("doors ?doors []");
     r.wheelBack();
     expect(where(r)).toBe("red-back [0.0,1.1]");
     r.wheelForward();
-    expect(where(r)).toBe("red-back ?doors []");
+    expect(where(r)).toBe("doors ?doors []");
     r.wheelBack();
     r.wheelBack();
     // Back through the confirmation's screen to its question.
@@ -550,7 +608,7 @@ describe("the wheel and a reload on the doors offered again", () => {
     const saved = m.exportContext();
     m.destroy();
     const r = machine({ settings: ALL, resumeContext: saved });
-    expect(where(r)).toBe("red-back ?doors []");
+    expect(where(r)).toBe("doors ?doors []");
     expect(r.getState().choice?.autoPick?.routeIdx).toBe(BLUE);
     r.destroy();
   });

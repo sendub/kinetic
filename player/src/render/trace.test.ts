@@ -349,14 +349,17 @@ describe("mountTrace (docs/plan.md Phase 54)", () => {
     machine.choose(0); // route A from the walked screen
     step(machine); // a-2
     const before = trace().length;
-    // Play all turned on: route A's end re-offers with the countdown.
+    // Play all turned on: route A's end re-offers with the countdown,
+    // drawn as first offered over decide (a "return" route, docs/plan.md
+    // Phase 63 item 12b): an arrival there, as a walked-to screen is.
     setSettings({ playAllRoutes: true });
     step(machine);
     const reoffer = trace().slice(before);
     expect(reoffer).toMatchObject([
+      { kind: "item", itemId: "decide", arrival: "walk", routeStack: [] },
       {
         kind: "choice",
-        itemId: "a-2",
+        itemId: "decide",
         decisionId: "d1",
         returnRow: true,
         autoPick: true,

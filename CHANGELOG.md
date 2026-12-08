@@ -175,6 +175,24 @@ New in the tools:
   is one, keeps its retired ids unused (docs/extracting.md, "Matching
   two folders: kinetic ids match").
 
+Changed in the player:
+
+- A choice offered again at the end of a `"return"` route, and the
+  earlier choice a route with `returnTo` goes back to, now shows as when
+  the reader first came to it: over the decision's own line and picture,
+  with the sound there, as the wheel shows that choice screen. Before
+  (since `"return"` routes first played), it showed over the route's
+  last line, so going back looked like staying put. This changes how
+  every existing folder with a `"return"` route looks at that moment,
+  with nothing to do: one wheel notch back still returns to the route's
+  last line, Play all routes' countdown and its "Back in time" line are
+  as before, and a save or reload on that choice, one made by an older
+  player included, opens it again the new way. A video under the choice
+  shows its still, as on a choice screen the wheel walks back to. After
+  an `"ending"` route, a `"continue"` route under Play all routes and a
+  shared scene, the choice still shows over that last line
+  (docs/content-format.md, "Branches", `result`).
+
 Fixes:
 
 - Reading a route again plays the choices inside it as the first

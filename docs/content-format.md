@@ -669,7 +669,14 @@ and items always use ids, never array positions.
   the default, means the route's last item IS the ending: afterwards
   the overlay offers route reselection. `"return"` means that after
   its end the overlay offers route reselection through to the
-  decision's join (see the return-row rule below). `"continue"` means
+  decision's join (see the return-row rule below), drawn as when the
+  reader first came to the decision: over its `after` item, with that
+  item's line, picture and sound, as the wheel's walked-to choice screen
+  draws it (since 1.18.0; before, over the route's last item, so going
+  back read as staying put). The screen still stands at the route's end
+  for the wheel: one notch back returns to the route's last item. A
+  re-offer after an `"ending"` route, a `"continue"` route or a shared
+  span stays over that last item. `"continue"` means
   that after its end flow proceeds to the decision's `continueAt`, as
   the continuing route's does, with no choice screen: the shape for
   alternatives that all lead into one shared scene, written once. It
@@ -1010,8 +1017,9 @@ and items always use ids, never array positions.
   route's end the reader leaves its decision and every route and span
   holding it, up to the named decision (left, not completed: their
   return rows wait as before), and the named decision's choice screen is
-  offered again over the route's last item, as at the end of one of its
-  own `"return"` routes, its return row by its own rule. With `Play all
+  offered again as at the end of one of its own `"return"` routes, drawn
+  over its `after` item as when the reader first came to it (since
+  1.18.0, as this field), its return row by its own rule. With `Play all
   routes` off the choice waits for a pick, even at a pure choice with
   every route played this pass. With it on the countdown takes the next
   route of the named decision unplayed this pass; with none left the
@@ -1023,7 +1031,8 @@ and items always use ids, never array positions.
   route (its row's seen mark). `u` and the end card do not count its
   items as unseen or the route as unplayed, and its last item is never
   an ending. The wheel walks from its end to the named decision's choice
-  screen over that item and on along that decision's last pick, so one
+  screen (drawn over that decision's `after` item, standing at the
+  route's last item) and on along that decision's last pick, so one
   notch back and one forward come back to the same screen; walking back
   from the screen returns into the route. A reload or a reopen on the
   screen offered again shows it again (Play all routes on: counting down
@@ -1067,8 +1076,9 @@ docs/plan.md Phase 13):
   marks and return-row rule with the walk's route highlighted (the look
   of play-all's next pick) - going back, the route that had been taken
   from it; going forward, the route about to be taken. A returning
-  route's end leads back to its choice screen and on along the
-  continuing route; a continuing route's end, and a `"continue"`
+  route's end leads back to its choice screen, drawn over the decision's
+  `after` item (`result`, above), and on along the continuing route; a
+  continuing route's end, and a `"continue"`
   route's, joins at `continueAt` (story order, whatever `Play all
   routes` does there); an ending route's end stops the walk. Walking
   back from a `continueAt` follows the decision's last-picked route when
@@ -1173,7 +1183,10 @@ docs/plan.md Phase 13):
   A reload lands on the item that was showing, its choice screen open
   again when one was up, however it opened (by reading, at a route's
   end, or by the wheel walking onto it), as a live choice that play-all
-  counts down. Saves from before the timeline (with a reading
+  counts down. A choice offered again at a `"return"` route's end is
+  saved at the route's last item, where the wheel stands, and reopens
+  drawn over its decision's `after` item, a save from before 1.18.0
+  included. Saves from before the timeline (with a reading
   history) load as they are: the last pick at each decision comes from
   that record and the open route frames, and the record is dropped.
 - `Play all routes` (a persisted setting, default on since Phase 24:

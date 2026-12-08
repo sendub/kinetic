@@ -213,11 +213,13 @@ describe("a route entered again plays its nested decisions afresh", () => {
   it("the wheel round trip on the nested choice's re-offer screens still holds", () => {
     const m = machine(NESTED, nested(), OFF);
     readAll(m, NESTED, [A, N1, N2, A, N1, STOP]);
-    expect(where(m, NESTED)).toBe("n1 ?inner [0.0]");
+    // N1 returns: its choice is drawn over its own `after` (item 12b).
+    expect(where(m, NESTED)).toBe("n-ask ?inner [0.0]");
     m.wheelBack();
     const back = where(m, NESTED);
+    expect(back).toBe("n1 [0.0,1.0]");
     m.wheelForward();
-    expect(where(m, NESTED)).toBe("n1 ?inner [0.0]");
+    expect(where(m, NESTED)).toBe("n-ask ?inner [0.0]");
     m.wheelBack();
     expect(where(m, NESTED)).toBe(back);
   });
@@ -296,8 +298,9 @@ function span(): readonly Branch[] {
 /**
  * Play-all's whole pass, then a chapter jump into A (`enterAt`, which keeps
  * the decision's record: it comes before the item) and a wheel step on
- * from A's end onto the choice screen over it, every route played this
- * pass; the reader picks B there.
+ * from A's end onto the choice screen (drawn over `ask`, A being a
+ * `"return"` route: item 12b), every route played this pass; the reader
+ * picks B there.
  */
 function pickAfterPass(ids: readonly string[], branches: readonly Branch[]) {
   const m = machine(ids, branches, ALL);
@@ -305,7 +308,7 @@ function pickAfterPass(ids: readonly string[], branches: readonly Branch[]) {
   m.enterAt(ids.indexOf("a-1"));
   m.wheelForward();
   const state = m.getState();
-  expect(where(m, ids)).toBe("a-1 ?pick []");
+  expect(where(m, ids)).toBe("ask ?pick []");
   expect(state.choice?.walkRoute).toBe(LAST);
   expect(state.choice?.autoPick).toBeUndefined();
   m.choose(B);

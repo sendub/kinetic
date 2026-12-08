@@ -620,7 +620,9 @@ describe("choosing a route and ending one", () => {
     m.advance(); // 3 -> 4
     m.advance();
     m.advance(); // off the span's last item
-    expect(m.getState().cursor).toBe(4);
+    // Drawn as first offered, over `decide` (docs/plan.md Phase 63 item
+    // 12b), not over a-2.
+    expect(m.getState().cursor).toBe(2);
     expect(m.getState().choice).toEqual({
       decisionId: "d1",
       prompt: "Which road?",
@@ -631,7 +633,7 @@ describe("choosing a route and ending one", () => {
       ],
     });
     m.chooseContinue(); // not offered: inert (docs/plan.md Phase 18)
-    expect(m.getState().cursor).toBe(4);
+    expect(m.getState().cursor).toBe(2);
     m.choose(2); // pick the continuing route to advance...
     step(m); // 7 -> 8
     step(m); // ...and finishing it joins the aftermath at `continueAt`
@@ -1211,7 +1213,8 @@ describe("nested decisions", () => {
     expect(m.getState().choice).toBeUndefined();
     step(m); // 8 -> 9, A's last item
     step(m); // off A's end: pop d1's A frame, re-offer
-    expect(m.getState().cursor).toBe(9);
+    // A returns: d1 is drawn as first offered, over `decide` (item 12b).
+    expect(m.getState().cursor).toBe(1);
     expect(m.getState().choice?.decisionId).toBe("d1");
     // Phase 18: A completed but d1's continuing route C never ran, so the
     // outer re-offer is routes-only — C is the way onward.
@@ -1302,7 +1305,8 @@ describe("a nested pure choice ending its enclosing route", () => {
     expect(choice?.decisionId).toBe("d1");
     expect(choice?.routes.map((r) => r.seen)).toEqual([true, false]);
     expect(choice?.continueOption).toBeUndefined();
-    expect(m.getState().cursor).toBe(3);
+    // A returns: d1 is drawn as first offered, over `decide` (item 12b).
+    expect(m.getState().cursor).toBe(0);
     expect(m.exportContext().stack).toEqual([]);
     expect(m.exportContext().visited).not.toContain(4);
     m.choose(1); // route C, picked
@@ -1786,7 +1790,8 @@ describe("route-play context for storage", () => {
     });
     expect(second.visitedList()).toEqual([0, 1, 2, 3, 4]);
     step(second); // the restored frame still ends the route it is inside
-    expect(second.getState().cursor).toBe(4);
+    // A returns: d1 is drawn as first offered, over `decide` (item 12b).
+    expect(second.getState().cursor).toBe(2);
     expect(second.getState().choice?.decisionId).toBe("d1");
     // Phase 18: A's completion does not open the return row — the continuing
     // route C has never been played. (The stored ctx is also pre-completion
@@ -2148,8 +2153,8 @@ describe("walking back shows each choice screen on the path (docs/plan.md Phase 
     m.advance(); // 6 -> 7
     m.advance(); // Y completes and rejoins A at `a-cont`, 8
     m.advance(); // 8 -> 9
-    m.advance(); // A's end re-opens d1 (live)
-    expect(m.getState()).toMatchObject({ cursor: 9 });
+    m.advance(); // A's end re-opens d1 (live), drawn over `decide` (12b)
+    expect(m.getState()).toMatchObject({ cursor: 1 });
     const outer = { seen: [true, false, false], returns: false, stack: [] };
     const inner = {
       seen: [true, true],
@@ -2305,7 +2310,12 @@ describe("the wheel leaves any choice screen for the neighbouring screen", () =>
     expect(m.getState().choice).toBeUndefined(); // …so the walk stays
     m.advance(); // reading on: A's end re-offers again
     expect(m.getState().choice?.decisionId).toBe("d1");
+    // Drawn as first offered, over `decide` (docs/plan.md Phase 63 item
+    // 12b); a notch back still returns into A.
+    expect(m.getState().cursor).toBe(2);
+    m.wheelBack();
     expect(m.getState().cursor).toBe(4);
+    expect(m.exportContext().stack).toEqual([{ decision: 0, route: 0 }]);
     m.destroy();
   });
 });
@@ -2476,9 +2486,9 @@ describe("play all routes shows the choice and picks on screen (docs/plan.md Pha
     m.advance(); // Space takes the pick now: route A at 3
     expect(m.getState().cursor).toBe(3);
     m.advance(); // 3 -> 4
-    m.advance(); // off A's end: the re-offer
+    m.advance(); // off A's end: the re-offer, drawn over `decide` (12b)
     const choice = m.getState().choice;
-    expect(m.getState().cursor).toBe(4);
+    expect(m.getState().cursor).toBe(2);
     expect(choice?.routes.map((r) => r.seen)).toEqual([true, false, false]);
     expect(choice?.autoPick).toMatchObject({
       routeIdx: 1,
@@ -2669,14 +2679,18 @@ describe("play all routes shows the choice and picks on screen (docs/plan.md Pha
     for (let press = 0; press < 3; press += 1) first.advance();
     vi.advanceTimersByTime(60_000); // route A entered, at a-1
     first.advance(); // a-2
-    first.advance(); // off A's end: the re-offer over a-2
-    expect(first.getState()).toMatchObject({ cursor: 4 });
+    // Off A's end: the re-offer, drawn over `decide` as first offered
+    // (docs/plan.md Phase 63 item 12b); the save keeps a-2, where the walk
+    // stands, so the reload offers it from A's end again.
+    first.advance();
+    expect(first.getState()).toMatchObject({ cursor: 2 });
     expect(first.getState().choice?.autoPick).toBeDefined();
     const stored = first.exportContext();
     expect(stored.choice).toBe(0);
+    expect(stored.lastShown).toBe(4);
     first.destroy();
     const m = machine(CANON, { resumeContext: stored, settings: ALL });
-    expect(m.getState().cursor).toBe(4);
+    expect(m.getState().cursor).toBe(2);
     expect(m.getState().choice?.decisionId).toBe("d1");
     expect(m.getState().choice?.autoPick).toMatchObject({ picked: false });
     vi.advanceTimersByTime(60_000);
@@ -3087,7 +3101,7 @@ describe("rolling back restores the routes (docs/plan.md Phase 22)", () => {
       "2?", // the choice, counting down
       "3",
       "4",
-      "4?", // re-offer after A
+      "2?", // re-offer after A, a return route: drawn over `decide` (12b)
       "5",
       "6",
       "6?", // re-offer after B

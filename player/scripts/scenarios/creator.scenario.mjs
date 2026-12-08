@@ -471,12 +471,15 @@ async function stageItemWalk({ check }) {
       notFromPlayer.length === 0,
       { steps: steps.length, notFromPlayer: notFromPlayer.slice(0, 5) },
     );
+    // Route 2 is an ending: its re-offer stands over its last item. 1b is
+    // a "return" route: its re-offer is drawn as first offered, over the
+    // nested decision's after item (docs/plan.md Phase 63 item 12b).
     check(
-      "under an open choice data-item names the item it is drawn over: the decision's after item, and the route's last item at a re-offer",
+      "under an open choice data-item names the item it is drawn over: the decision's after item, at a return route's re-offer too, and the route's last item at an ending route's re-offer",
       outerUnder.has(outer.after) &&
         outerUnder.has(outer.routes[1].end) &&
         nestedUnder.has(nested.after) &&
-        nestedUnder.has(nested.routes[1].end),
+        !nestedUnder.has(nested.routes[1].end),
       { outer: [...outerUnder], nested: [...nestedUnder] },
     );
     const panelOk = (p) =>

@@ -144,13 +144,18 @@ cuts one short.
 A decision shows a prompt and its routes; a shared lead-in and aftermath
 play once. A route continues the story, comes back to the decision, or
 ends. After a route ends you can pick another, and "Return to main
-route" appears once the continuing route has been finished. Decisions
+route" appears once the continuing route has been finished. A route
+that comes back shows the choice as you first saw it, over the line and
+picture it was asked on (since 1.18.0; before, over the route's last
+line); one wheel notch back returns to the route's last line. After a
+route that ends, the choice shows over its ending. Decisions
 can nest; picking a route again plays the choices inside it as the
 first time did (since 1.18.0). A route already played is marked "seen".
 A route can also go
 back to an earlier choice around it (a "Choose again" at a
 confirmation inside a door's route): at its end that earlier choice is
-offered again, and Play all routes never picks such a route.
+offered again as you first saw it, and Play all routes never picks such
+a route.
 
 - **1-9**: pick a route (or click it).
 - **0**: "Return to main route", when that row is shown.

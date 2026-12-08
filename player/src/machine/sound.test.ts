@@ -266,6 +266,12 @@ describe("target sound: music and ambience along the reader's path", () => {
     m.wheelForward();
     expect(m.getState().cursor).toBe(2);
     m.wheelBack();
+    // The detour's choice screen, drawn over `decide` as first offered
+    // (docs/plan.md Phase 63 item 12b), with decide's sound.
+    expect(m.getState().choice?.decisionId).toBe("d");
+    expect(m.getState().cursor).toBe(1);
+    expect(bed(m).music).toBe("lead");
+    m.wheelBack();
     expect(m.getState().cursor).toBe(5); // the wheel came by the detour
     m.wheelForward();
     m.wheelForward();
@@ -749,7 +755,12 @@ describe("target sound: the wheel's path, memoized", () => {
     let music: string | null | undefined;
     let ambience: readonly string[] | undefined;
     for (let guard = 0; guard <= 10 * items.length; guard += 1) {
-      const audio = items[m.getState().cursor].audio;
+      // A choice screen is passed over: its step back is the item it
+      // stands at, which may not be the item drawn under it (a `"return"`
+      // route's re-offer is drawn over its decision's `after` item).
+      const state = m.getState();
+      const audio =
+        state.choice === undefined ? items[state.cursor].audio : undefined;
       if (music === undefined && audio?.music !== undefined)
         music = audio.music;
       if (ambience === undefined && audio?.ambience !== undefined)
