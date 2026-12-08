@@ -10493,7 +10493,43 @@ truthful: an unchecked box means nothing was accepted.
       clean, `--engine all branchmap shared resume branches` Chrome
       338/338, WebKit 238/238. Subagent: smoke 6/6; Chrome playall
       follows continueroute trace checkgame 129/129.)
-- [ ] Pictures on choice rows, large (item 12d).
+- [x] Pictures on choice rows, large (item 12d).
+      (2026-12-08, from the user's pre-closer demo check. Most of the
+      change went in with commit 3572dcd, the item 12e planning commit,
+      which swept in the work in progress by mistake; the commit ticking
+      this item adds choicelayout.ts, its tests and the checkgame count.
+      New render/choicelayout.ts (`pictureShape`, `choiceLayout`,
+      `rowsFrame`, `columnsFrame`, `sidewaysStep`): landscape pictures
+      in rows as tall as the window allows with every row fitting,
+      label beside; portrait (and square) pictures in columns as wide as
+      fits, label under; the layout fixed per decision once its pictures
+      load or fail (the panel hidden meanwhile, 1.5 s at most), sized
+      again on resize; Left/Right move between columns (keys.ts,
+      main.ts). Subagent's choices: the shape most pictures have wins
+      (square with portrait, a tie gives rows; failed pictures and plain
+      routes not counted); a plain route keeps an empty frame; the
+      return row is a full-width plain row; many columns wrap onto
+      balanced lines, rows shrink to 32 px then scroll; long labels wrap
+      (36ch beside, columns 8 to 14 em); under 480 px across, landscape
+      stacks with the label under; a failed picture keeps an empty
+      frame; small pictures scale up with no cap; one frame size per
+      choice; no format field. Also fixed: the sheet ran off the right
+      edge in windows under about 476 px, plain choices included.
+      fixtures/demo's doors gain portrait door pictures (the outer
+      decision stays landscape); test_build_demo.py checks them.
+      Scenario `choicelist` part `picturedLayouts`, the Phase 61 parts
+      on separate folders; checkgame counts route pictures. player.md,
+      content-format.md (`picture`, advice to authors), verify-player.md,
+      the CHANGELOG. Left as is: no test of the pending state with slow
+      pictures; in columns a cell with a short label shows space below
+      it when another cell's label wraps. Screenshots looked at by the
+      orchestrator (rows, columns, columns with the return row, many
+      routes, 390x844, both engines). Verified by the orchestrator: npm
+      test 2424/2424, `npm run check` clean, every scenario file on
+      Chrome 6930/6930. Subagent: smoke 6/6; `--engine all choicelist
+      branches` 193/193; `--engine all languages` 10926/10926;
+      `--engine all http` 22/22; test_build_demo.py and
+      test_build_lang_demo.py 15 passed.)
 - [ ] The branch map draws the real routing back to a choice (item
       12e).
 - [ ] Phase-closer (Phase 63): full suites through `npm run

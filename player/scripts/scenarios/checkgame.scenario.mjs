@@ -805,8 +805,9 @@ function mediaSummary(stdout) {
 
 /**
  * The files `copy`'s items reference, each once (a picture, a video, a
- * poster, every frame, each audio track's script), and how many of them
- * are frames after an animation's first.
+ * poster, every frame, each audio track's script), with the pictures on
+ * its choices' routes, which the walk's choice screens show, and how many
+ * of them are frames after an animation's first.
  */
 function referencedCount(copy) {
   const files = new Set();
@@ -826,6 +827,11 @@ function referencedCount(copy) {
       ...(audio.sfx ?? []).map((sfx) => sfx.track),
     ]) {
       if (tracks[id]) files.add(`${tracks[id].file}.js`);
+    }
+  }
+  for (const branch of copy.branches ?? []) {
+    for (const route of branch.routes) {
+      if (route.picture) files.add(route.picture);
     }
   }
   return { files: files.size, laterFrames: later.size };
