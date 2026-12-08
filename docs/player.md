@@ -661,12 +661,17 @@ screen. Its sections:
 - A decision whose rows show pictures: Route 1 continues the story and
   holds a nested decision (1a carries on past a card that does not
   carry on, so the line after it goes back to Route 1's picture; 1b
-  comes back to the choice); Route 2 is an ending; both lead back to
-  the choice, and finishing Route 1 reaches the shared aftermath.
+  comes back to the choice); Route 2 is an ending; Route 3, another
+  ending, offers two doors to open in either order, with an interlude
+  between them that never plays after the second, the red door's
+  confirmation offering "Choose again", which goes back to the doors
+  (since 1.18.0). Every route leads back to the choice, and finishing
+  Route 1 reaches the shared aftermath.
 
-Its four chapters (Lines and pictures, Video, Presentation, Decisions)
-head the branch map's story line and name the chapter you are in under
-the title on the Esc screen.
+Its six chapters (Lines and pictures, Video, Presentation, Decisions,
+Route 3: two doors, Aftermath) head the branch map's lines, Route 3's
+on Route 3's own line, and name the chapter you are in under the title
+on the Esc screen.
 
 `fixtures/demo` has no sound, so it shows no sound controls.
 `fixtures/audio-demo` (built by `.venv/bin/python

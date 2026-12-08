@@ -73,7 +73,9 @@ def test_the_demo_shows_phase_61s_chapters_card_and_pictures(
     items = {item["id"]: item for item in manifest["items"]}
     assert [(c["label"], c["start"]) for c in manifest["chapters"]] == [
         ("Lines and pictures", "intro-title"), ("Video", "video-chain"),
-        ("Presentation", "look-dissolve"), ("Decisions", "branch-title")]
+        ("Presentation", "look-dissolve"), ("Decisions", "branch-title"),
+        ("Route 3: two doors", "route3-start"),
+        ("Aftermath", "after-start")]
     branches = {b["id"]: b for b in manifest["branches"]}
     nest_a = branches["nested"]["routes"][0]
     assert (nest_a["end"], branches["nested"]["continueAt"]) == (
@@ -81,8 +83,36 @@ def test_the_demo_shows_phase_61s_chapters_card_and_pictures(
     assert items["nest-card"]["carries"] is False
     assert items["route1-end"]["type"] == "text"
     assert [r.get("picture") for r in branches["outer"]["routes"]] == [
-        "route1-start.jpg", "route2-start.jpg"]
+        "route1-start.jpg", "route2-start.jpg", "route3-start.jpg"]
     ids = [item["id"] for item in manifest["items"]]
     # The card sits after nest-continue, before the nested return route.
     assert ids[ids.index("nest-continue") + 1] == "nest-card"
     assert ids[ids.index("nest-card") + 1] == "nest-return"
+
+
+def test_route_3_shows_phase_63s_doors(built: Path) -> None:
+    """Route 3 holds two doors, a pure choice whose routes go on to a
+    between-only span, the red door opening with a confirmation whose
+    "Choose again" goes back to the doors (`returnTo`); Route 3's chapter
+    starts inside the route (docs/plan.md Phase 63 item 12). Route 2
+    stays the two-item ending the player's scenarios read."""
+    manifest = json.loads((built / "manifest.json").read_text(
+        encoding="utf-8"))
+    branches = {b["id"]: b for b in manifest["branches"]}
+    doors, confirm = branches["doors"], branches["red-confirm"]
+    assert doors["after"] == "route3-start"
+    assert "continuingRoute" not in doors
+    assert doors["shared"] == [{"id": "interlude", "start": "door-interlude",
+                                "end": "door-interlude", "result": "ending",
+                                "between": True}]
+    assert [r["then"] for r in doors["routes"]] == ["interlude", "interlude"]
+    assert confirm["after"] == "door-red"
+    back = confirm["routes"][1]
+    assert (back["result"], back["returnTo"]) == ("return", "doors")
+    ids = [item["id"] for item in manifest["items"]]
+    assert ids[ids.index("door-interlude") + 1] == "route3-end"
+    route2, route3 = branches["outer"]["routes"][1:]
+    assert (route2["start"], route2["end"]) == ("route2-start", "route2-end")
+    assert ids[ids.index("route2-start") + 1] == "route2-end"
+    assert (route3["start"], route3["end"], route3["result"]) == (
+        "route3-start", "route3-end", "ending")

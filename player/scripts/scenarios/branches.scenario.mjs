@@ -1,7 +1,9 @@
 // Decisions and routes (old driver steps 34-39 and 46, rewritten for the
 // Phase 18 rules and the Phase 27 timeline): the outer decision firing on
 // the forward press from branch-decide, the ending route and its re-offer,
-// the nested decision inside the continuing route, the continuing route's
+// Route 3 read through (docs/plan.md Phase 63 item 12: a pure choice of two
+// doors with an interlude between them, the red door's confirmation going
+// back to the doors), the nested decision inside the continuing route, the continuing route's
 // end running straight into the aftermath, reload inside branch content,
 // `e` going to the furthest point read, the wheel walking the story along
 // the last picks through each choice screen (the walk's route highlighted;
@@ -173,6 +175,65 @@ async function snap(page) {
   };
 }
 
+/**
+ * Reads Route 3 (docs/plan.md Phase 63 item 12) through from the open
+ * outer choice, every item of it: the doors' pure choice, the blue door
+ * and the interlude between the doors, the red door's confirmation and
+ * its "Choose again" back to the doors, then "Go on" into the red room
+ * and route3-end (no interlude after the second door), whose end offers
+ * the outer choice again. `ok` is true when each screen came in turn;
+ * `steps` names them (`+choice` where a choice was open, with its prompt).
+ */
+async function readRoute3(page, cdp) {
+  const steps = [];
+  let ok = true;
+  const expect = async (id, open) => {
+    const there =
+      (await waitOn(page, id)) && (await waitChoice(page, open === true));
+    const s = await snap(page);
+    steps.push(open ? `${s.id}+choice: ${s.choice.prompt}` : s.id);
+    ok = ok && there;
+  };
+  const doors = "Route 3: which door first?";
+  const confirm = "Open the red door?";
+  await pressDigit(cdp, "3");
+  await expect("route3-start");
+  await pressSpace(cdp);
+  await expect("route3-start", true);
+  ok = ok && steps.at(-1).endsWith(doors);
+  await pressDigit(cdp, "2"); // the blue door
+  await expect("door-blue");
+  await pressSpace(cdp);
+  await expect("door-interlude");
+  await pressSpace(cdp);
+  await expect("door-interlude", true);
+  ok = ok && steps.at(-1).endsWith(doors);
+  await pressDigit(cdp, "1"); // the red door
+  await expect("door-red");
+  await pressSpace(cdp);
+  await expect("door-red", true);
+  ok = ok && steps.at(-1).endsWith(confirm);
+  await pressDigit(cdp, "2"); // Choose again
+  await expect("red-back");
+  await pressSpace(cdp);
+  await expect("red-back", true);
+  ok = ok && steps.at(-1).endsWith(doors);
+  await pressDigit(cdp, "1"); // the red door again
+  await expect("door-red");
+  await pressSpace(cdp);
+  await expect("door-red", true);
+  await pressDigit(cdp, "1"); // Go on
+  await expect("red-go");
+  await pressSpace(cdp);
+  await expect("red-end");
+  await pressSpace(cdp);
+  await expect("route3-end");
+  await pressSpace(cdp);
+  await expect("route3-end", true);
+  ok = ok && steps.at(-1).endsWith(outer.prompt);
+  return { ok, steps };
+}
+
 const logHas = (log, needle) => log.some((l) => l.includes(needle));
 
 // Independent parts (each opens its own browser); the runner runs them
@@ -285,10 +346,18 @@ async function walkSession({ check, open }) {
     "end card on route2-end counts Route 1 + nested 1a/1b and the aftermath, offering u",
     end2.id === route2.end &&
       end2.hints.endingShown === true &&
-      end2.hints.endingText === "3 routes and other content still unseen." &&
+      end2.hints.endingText === "7 routes and other content still unseen." &&
       end2.hints.endingKey === U_HINT &&
       start2.hints.endingShown === false,
     { start2: start2.hints, end2: end2.hints },
+  );
+
+  // Route 3, so that everything is seen by the aftermath.
+  const read3 = await readRoute3(page, cdp);
+  check(
+    "Route 3 reads through: the doors' choice, the blue door, the interlude, the red door's confirmation, Choose again back to the doors, Go on, route3-end, then the outer choice again",
+    read3.ok,
+    read3,
   );
 
   // 36. Route 1: the nested decision fires on the forward press from
@@ -475,13 +544,13 @@ async function walkSession({ check, open }) {
     "scrolling back from after-end walks the story along the last picks, choice screens highlighting the route with both marks and the Return row",
     back.join() === expectBack.join() &&
       viewIs(`${nested.after}+choice>1`, nested, ["nest-a", "nest-b"]) &&
-      viewIs(`${outer.after}+choice>1`, outer, ["route1", "route2"]),
+      viewIs(`${outer.after}+choice>1`, outer, ["route1", "route2", "route3"]),
     { back, views },
   );
 }
 
 // ------------------------------------------------------------------
-// Session "resume": Route 2, then Route 1 via 1a only — 1b is the one
+// Session "resume": Route 2, Route 3, then Route 1 via 1a only — 1b is the one
 // unseen span. Ending hint at after-end, the wheel stepping over the
 // unplayed span, e resuming, reload inside branch content, and `e`.
 // ------------------------------------------------------------------
@@ -499,6 +568,7 @@ async function resumeSession({ check, open }) {
   await waitOn(page, route2.end);
   await pressSpace(cdp);
   await waitChoice(page, true);
+  await readRoute3(page, cdp);
   await pressDigit(cdp, "1");
   await waitOn(page, route1.start);
   await pressSpace(cdp);
@@ -571,7 +641,7 @@ async function resumeSession({ check, open }) {
         firstView.choice,
         firstView.hints,
         outer,
-        ["route1", "route2"],
+        ["route1", "route2", "route3"],
         true,
       ),
     { nestView, firstView },
@@ -712,6 +782,9 @@ async function unseenSession({ check, open }) {
   await spaceTo(page, cdp, outer.after);
   await pressSpace(cdp);
   await waitChoice(page, true);
+  // Route 3 first, so that Route 1 is the one unplayed route at Route 2's
+  // end.
+  await readRoute3(page, cdp);
   await pressDigit(cdp, "2");
   await waitOn(page, route2.start);
   await pressSpace(cdp);
@@ -964,12 +1037,13 @@ async function rewindManualSession({ check, open }) {
   await sleep(200);
   const picked = await currentItemId(page);
   check(
-    "manual rewind before the decision: it fires again, Route 2 still marked seen, Route 1 unseen and pickable",
+    "manual rewind before the decision: it fires again, Route 2 still marked seen, Routes 1 and 3 unseen, Route 1 pickable",
     back === "branch-lead" &&
       fired &&
-      marks.length === 2 &&
+      marks.length === 3 &&
       marks[0] === false &&
       marks[1] === true &&
+      marks[2] === false &&
       picked === "route1-start",
     { back, fired, marks, picked },
   );

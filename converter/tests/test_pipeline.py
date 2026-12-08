@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 from helpers import (audio_scripts, content_ref, declared_media,
-                     is_content_addressed, language_pictures, open_image)
+                     is_content_addressed, language_pictures,
+                     language_voices, open_image)
 from kinetic_extract import assets, media_tools
 from kinetic_extract.cli import main as cli_main
 
@@ -183,7 +184,12 @@ def test_every_declared_path_is_the_sha256_of_its_bytes(tmp_path: Path) -> None:
     on_disk = [ref for ref in on_disk if ref not in own]
     assert all(len(ref.split("/")) == 3 and ref.startswith("media/")
                for ref in on_disk), on_disk
-    assert set(on_disk) == set(declared) | audio_scripts(manifest)
+    # A language's own voice recordings (Phase 63 item 11) sit under
+    # media/ with the rest, each with its script.
+    voices = language_voices(out)
+    assert voices and all(is_content_addressed(out, ref) for ref in voices)
+    assert set(on_disk) == set(declared) | audio_scripts(manifest) | \
+        voices | {f"{ref}.js" for ref in voices}
     assert not (out / "assets").exists()
     assert "assets/" not in (out / "manifest.json").read_text("utf-8")
     assert "assets/" not in (out / "build-ledger.json").read_text("utf-8")

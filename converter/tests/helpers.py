@@ -59,6 +59,18 @@ def language_pictures(out: Path) -> set[str]:
     return found
 
 
+def language_voices(out: Path) -> set[str]:
+    """Every language's own voice recordings (docs/plan.md Phase 63 item
+    11): the track files of the folder's language files' ``voice``
+    tables, which ship under media/ beside the manifest's own."""
+    found: set[str] = set()
+    for path in sorted((out / "lang").glob("*.json")):
+        voice = json.loads(path.read_text("utf-8")).get("voice") or {}
+        found.update(track["file"]
+                     for track in (voice.get("tracks") or {}).values())
+    return found
+
+
 def audio_scripts(manifest: dict[str, Any]) -> set[str]:
     """The script beside each audio track file, ``<file>.js``
     (docs/content-format.md, "Audio"): in the folder, not in the

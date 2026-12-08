@@ -22,7 +22,8 @@ import sys
 from pathlib import Path
 
 import pytest
-from helpers import audio_scripts, declared_media, is_content_addressed
+from helpers import audio_scripts, declared_media, is_content_addressed, \
+    language_voices
 from PIL import Image
 
 from kinetic_extract.cli import main as extract_main
@@ -102,6 +103,8 @@ def _prefixed(manifest: dict, prefix: str) -> tuple[list, list, dict]:
         out = {**r, "start": pid(r["start"]), "end": pid(r["end"])}
         if "when" in r:
             out["when"] = [when(entry) for entry in r["when"]]
+        if "returnTo" in r:
+            out["returnTo"] = pid(r["returnTo"])
         return out
 
     def spans(key: str, b: dict) -> dict:
@@ -141,7 +144,8 @@ def test_episode_two_follows_episode_one(made: dict[str, Path]) -> None:
     # -2s.
     taken = {span["id"] for b in branches1
              for key in ("shared", "sharedHolding") for span in b.get(key, [])}
-    assert taken == {"shared-spilled", "shared-orchard", "shared-porch"}
+    assert taken == {"shared-spilled", "shared-orchard", "shared-porch",
+                     "shared-between"}
     renamed = {t: f"{t}-2" for t in taken}
 
     def spans(key: str, b: dict) -> dict:
@@ -169,7 +173,12 @@ def test_identical_media_is_stored_once(made: dict[str, Path]) -> None:
     declared = set(declared_media(manifest))
     files = {p.relative_to(out).as_posix()
              for p in (out / "media").rglob("*") if p.is_file()}
-    assert files == declared | audio_scripts(manifest)
+    # German's own voice recording (Phase 63 item 11) ships under media/
+    # too, once for both episodes.
+    voices = language_voices(out)
+    assert len(voices) == 1
+    assert files == declared | audio_scripts(manifest) | voices | \
+        {f"{ref}.js" for ref in voices}
     assert all(is_content_addressed(out, ref) for ref in declared)
     one = set(declared_media(_json(made["one"] / "manifest.json")))
     two = set(declared_media(_json(made["two"] / "manifest.json")))

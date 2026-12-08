@@ -15,7 +15,7 @@ drawn and encoded by build_demo's `demo_manifest`) with its own
 `storyId`, title and `version`, the base `language` "en", and three
 language files (docs/plan.md Phase 56, item 1): German, Japanese and
 Arabic, each with `lang/<tag>.json` and its `lang/<tag>.js`, a speaker
-table, both decisions' prompts and route labels, the chapters' labels,
+table, every decision's prompt and route labels, the chapters' labels,
 the title and the version. Two faults are deliberate, so the validator's translation
 warnings have something to show and the player something to fall back
 on:
@@ -83,7 +83,12 @@ DECISIONS = {
                     "nest-b": "1b: zurück zu dieser Entscheidung"}),
         "outer": ("Demo-Entscheidung: Welche Route?",
                   {"route1": "Route 1: setzt die Geschichte fort",
-                   "route2": "Route 2: ein Ende"}),
+                   "route2": "Route 2: ein Ende",
+                   "route3": "Route 3: zwei Türen, ein Ende"}),
+        "red-confirm": ("Die rote Tür öffnen?",
+                        {"red-go": "Weiter", "red-back": "Neu wählen"}),
+        "doors": ("Route 3: Welche Tür zuerst?",
+                  {"red": "Die rote Tür", "blue": "Die blaue Tür"}),
     },
     "ja": {
         "nested": ("ルート 1 の中の入れ子の選択肢：",
@@ -91,7 +96,12 @@ DECISIONS = {
                     "nest-b": "1b：この選択肢に戻る"}),
         "outer": ("デモの選択肢：どのルートにしますか？",
                   {"route1": "ルート 1：物語が続く",
-                   "route2": "ルート 2：結末"}),
+                   "route2": "ルート 2：結末",
+                   "route3": "ルート 3：2 つの扉、結末"}),
+        "red-confirm": ("赤い扉を開けますか？",
+                        {"red-go": "進む", "red-back": "選び直す"}),
+        "doors": ("ルート 3：どちらの扉から？",
+                  {"red": "赤い扉", "blue": "青い扉"}),
     },
     "ar": {
         "nested": ("اختيار متداخل داخل المسار 1:",
@@ -99,7 +109,12 @@ DECISIONS = {
                     "nest-b": "1ب: يعود إلى هذا الاختيار"}),
         "outer": ("اختيار العرض التوضيحي: أي مسار؟",
                   {"route1": "المسار 1: يواصل القصة",
-                   "route2": "المسار 2: نهاية"}),
+                   "route2": "المسار 2: نهاية",
+                   "route3": "المسار 3: بابان، نهاية"}),
+        "red-confirm": ("هل تفتح الباب الأحمر؟",
+                        {"red-go": "تابِع", "red-back": "اختر من جديد"}),
+        "doors": ("المسار 3: أي باب أولًا؟",
+                  {"red": "الباب الأحمر", "blue": "الباب الأزرق"}),
     },
 }
 
@@ -162,8 +177,8 @@ ITEMS = {
         "floor-3": "Zeile drei wartet.",
         "branch-title":
             "Als Nächstes: eine Entscheidung. Route 1 führt die Geschichte "
-            "fort und enthält eine weitere Entscheidung, Route 2 ist ein "
-            "Ende. Danach können Sie eine andere Route wählen.",
+            "fort und enthält eine weitere Entscheidung, Route 2 und 3 sind "
+            "Enden. Danach können Sie eine andere Route wählen.",
         "branch-lead":
             "Gemeinsamer Auftakt: Jede Route beginnt danach. Die "
             "Entscheidung erscheint, wenn Sie hier die Leertaste drücken.",
@@ -186,6 +201,27 @@ ITEMS = {
         "route2-start":
             "Route 2: ein eigener Weg, der nicht zur Geschichte "
             "zurückkehrt.",
+        "route3-start":
+            "Route 3: zwei Türen, in beliebiger Reihenfolge zu öffnen.",
+        "door-red":
+            "Die rote Tür. Nach dieser Zeile erscheint eine Rückfrage.",
+        "red-go":
+            "Weiter: Sie betreten den roten Raum, und die Route geht "
+            "weiter.",
+        "red-back":
+            "Neu wählen: Diese Route führt zurück zu den zwei Türen "
+            "(returnTo).",
+        "red-end":
+            "Der rote Raum ist fertig. Ist die blaue Tür noch ungelesen, "
+            "folgt das Zwischenspiel.",
+        "door-blue":
+            "Die blaue Tür: eine Zeile, dann das Zwischenspiel oder, wenn "
+            "beide Türen gelesen sind, das Ende von Route 3.",
+        "door-interlude":
+            "Zwischenspiel: Es läuft zwischen den zwei Türen, nie nach der "
+            "zweiten (ein Abschnitt nur dazwischen).",
+        "route3-end":
+            "Route 3 endet hier, beide Türen gelesen: noch ein Ende.",
         "route2-end":
             "Route 2 endet hier: Das ist ein Ende. Die Leertaste bietet die "
             "Routen erneut an.",
@@ -241,8 +277,8 @@ ITEMS = {
         "floor-3": "3 行目は待ちます。",
         "branch-title":
             "次は選択肢です。ルート 1 は物語の続きで、中に入れ子の選択肢があ"
-            "ります。ルート 2 は結末です。ルートが終わったら、別のルートを選"
-            "べます。",
+            "ります。ルート 2 と 3 は結末です。ルートが終わったら、別のルート"
+            "を選べます。",
         "branch-lead":
             "共通の導入：すべてのルートはこの後に始まります。ここで Space を"
             "押すと選択肢が開きます。",
@@ -257,6 +293,20 @@ ITEMS = {
             "入れ子の選択肢のあと、再びルート 1。その終わりは共通の結末へ続き"
             "ます。",
         "route2-start": "ルート 2：物語に戻らない別の道です。",
+        "route3-start": "ルート 3：2 つの扉を、好きな順に開けます。",
+        "door-red": "赤い扉。この行のあとに確認の選択肢が開きます。",
+        "red-go": "進む：赤い部屋に入り、ルートが続きます。",
+        "red-back": "選び直す：このルートは 2 つの扉に戻ります（returnTo）。",
+        "red-end": "赤い部屋はおしまい。青い扉が未読なら、次に幕間が入ります。",
+        "door-blue":
+            "青い扉：1 行のあと幕間へ。両方の扉を読んだらルート 3 の終わり"
+            "へ進みます。",
+        "door-interlude":
+            "幕間：2 つの扉の間に入り、2 つ目のあとには入りません（間だけの"
+            "区間）。",
+        "route3-end":
+            "ルート 3 はここで終わります。両方の扉を読みました。もう 1 つの"
+            "結末です。",
         "route2-end":
             "ルート 2 はここで終わります。これは結末です。Space でルートをも"
             "う一度選べます。",
@@ -317,7 +367,8 @@ ITEMS = {
         "floor-3": "السطر الثالث ينتظر.",
         "branch-title":
             "التالي: اختيار. المسار 1 يواصل القصة ويضم اختيارًا متداخلًا، "
-            "والمسار 2 نهاية. بعد انتهاء أي مسار يمكنك اختيار مسار آخر.",
+            "والمساران 2 و3 نهايتان. بعد انتهاء أي مسار يمكنك اختيار مسار "
+            "آخر.",
         "branch-lead":
             "مقدمة مشتركة: كل المسارات تبدأ بعد هذا. يظهر الاختيار عندما "
             "تضغط Space هنا.",
@@ -334,6 +385,20 @@ ITEMS = {
             "المسار 1 مجددًا، بعد الاختيار المتداخل. نهايته تقود إلى قسم "
             "الختام المشترك.",
         "route2-start": "المسار 2: طريق منفصل لا يعود إلى القصة.",
+        "route3-start": "المسار 3: بابان تفتحهما بأي ترتيب تشاء.",
+        "door-red": "الباب الأحمر. بعد هذا السطر يظهر سؤال تأكيد.",
+        "red-go": "تابِع: تدخل الغرفة الحمراء، ويستمر المسار.",
+        "red-back": "اختر من جديد: هذا المسار يعود إلى البابين (returnTo).",
+        "red-end":
+            "انتهت الغرفة الحمراء. إن كان الباب الأزرق غير مقروء، يأتي "
+            "الفاصل بعد ذلك.",
+        "door-blue":
+            "الباب الأزرق: سطر واحد، ثم الفاصل، أو نهاية المسار 3 بعد قراءة "
+            "البابين.",
+        "door-interlude":
+            "فاصل: يُعرض بين البابين، ولا يُعرض أبدًا بعد الثاني (مقطع للفاصل "
+            "فقط).",
+        "route3-end": "ينتهي المسار 3 هنا بعد قراءة البابين: نهاية أخرى.",
         "route2-end":
             "ينتهي المسار 2 هنا: هذه نهاية. يعرض مفتاح Space المسارات مرة "
             "أخرى.",
@@ -352,11 +417,14 @@ ITEMS = {
 # CHAPTERS).
 CHAPTERS = {
     "de": {"ch-lines": "Zeilen und Bilder", "ch-video": "Video",
-           "ch-look": "Darstellung", "ch-decisions": "Entscheidungen"},
+           "ch-look": "Darstellung", "ch-decisions": "Entscheidungen",
+           "ch-doors": "Route 3: zwei Türen", "ch-after": "Ausklang"},
     "ja": {"ch-lines": "行と絵", "ch-video": "動画", "ch-look": "演出",
-           "ch-decisions": "選択肢"},
+           "ch-decisions": "選択肢", "ch-doors": "ルート 3：2 つの扉",
+           "ch-after": "後日談"},
     "ar": {"ch-lines": "السطور والصور", "ch-video": "الفيديو",
-           "ch-look": "العرض", "ch-decisions": "القرارات"},
+           "ch-look": "العرض", "ch-decisions": "القرارات",
+           "ch-doors": "المسار 3: بابان", "ch-after": "الخاتمة"},
 }
 
 

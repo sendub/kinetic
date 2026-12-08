@@ -272,3 +272,12 @@ translate de strings:
     # game/script.rpy:7
     old "Ana"
     new "Anna"
+
+# The next day (Phase 63): German has its own recording of this line,
+# tl/de/voice/next_day_472e542f.ogg, found by the auto-voice pattern.
+
+# game/script.rpy:369
+translate de next_day_472e542f:
+
+    # a "Next morning, the whole street is awake."
+    a "Am nächsten Morgen ist die ganze Straße wach."

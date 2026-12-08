@@ -62,6 +62,7 @@ import { LOCALES } from "../../src/i18n/locales.generated.ts";
 import { shownText } from "../../src/machine/texttags.ts";
 import { TEST_SYSTEM_LANGUAGES } from "../testing/core.mjs";
 import { openGame } from "../testing/kinetic.mjs";
+import { goingBackIndexes } from "../testing/walk.mjs";
 import {
   branch,
   currentItemId,
@@ -438,7 +439,11 @@ async function stageItemWalk({ check }) {
       (step) => step.id !== step.dataItem || step.foundBy !== "player",
     );
     const shown = new Set(steps.map((step) => step.dataItem));
+    // Route 3's going back (`returnTo`) is the one route Play all never
+    // takes.
+    const back = goingBackIndexes(manifest);
     const missed = manifest.items
+      .filter((_, n) => !back.has(n))
       .map((it) => it.id)
       .filter((id) => !shown.has(id));
     const under = (prompt) =>

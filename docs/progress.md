@@ -10405,7 +10405,45 @@ truthful: an unchecked box means nothing was accepted.
       489, rest half 2611. Orchestrator: auto-voice, audio extract,
       translations, rebuild, report and episodes files 261 passed,
       `run_pytest.py --half rest` exit 0.)
-- [ ] Fixtures and docs (item 12).
+- [x] Fixtures and docs (item 12).
+      (2026-12-08: fixtures/renpy_demo's `bedtime` now jumps to a next
+      day, every earlier id kept: a "which path to follow first" menu
+      whose chains play a door sound and a black screen (pure choice,
+      `between: true` span) with a nested menu in one storyline meeting
+      at its chain; a screen choice whose full-screen transparent button
+      pictures ship trimmed (2 of 4 route pictures trimmed), each route
+      opening with a confirmation whose "Choose again" goes back
+      (`returnTo` the screen choice); `config.auto_voice` with three
+      voiced lines and a German recording under `tl/de/voice/`. New
+      assets from `generate_assets.py` `next_day()` (identical on rerun;
+      voice files Opus at 12 kbps); the golden manifest regenerated; the
+      fixture size budget in test_parser.py raised to 256 KB (now
+      209,164 bytes). fixtures/demo and lang-demo gain a Route 3 (two
+      doors, a `between` interlude, the red door's "Choose again" going
+      back) with chapter `ch-doors` inside it and `ch-after` at
+      `after-start`, every string translated in de, ja and ar;
+      route-shapes.json 9 routes, 18 stretches, 3 endings. Subagent's
+      choices: Route 3 rather than Route 2, which about ten scenario
+      files use as the short ending; button returns name the stalls;
+      the nested baker menu has a caption. Scenario files branches,
+      playall, branchmap, checkgame, trace, http, creator and screens
+      follow the new counts (routes going back left out through
+      `goingBackIndexes`); verify-player.md rows match. Docs: the
+      `carries: false` join note in content-format.md, the 1.18.0-dev
+      CHANGELOG regrouped (Upgrading: nothing to do), CREATE.md,
+      extracting.md, player.md, packaging.md sizes; unused
+      `_parse_quoted` and `renpy_newlines` removed from translations.py.
+      Left as is: the walk counts the second chain's copy of the between
+      scene as one line unreached; `kinetic export`'s section comment
+      calls a between span "ending"; renpy_demo's `validate --strict`
+      exits 3 on its existing translation-coverage warnings; some older
+      sample outputs in CREATE.md. Verified by the orchestrator: npm
+      test 2377/2377, `npm run check` clean, every scenario file on
+      Chrome 6913/6913 (539 s). Subagent: smoke 6/6; `--engine all`
+      branchmap resume checkgame trace http creator screens, Chrome
+      470/470, WebKit 468 and 2 partial (the known fullscreen
+      partials); perf demo p95 33.5 ms (budget 41); run_pytest 2612 +
+      870 passed; package-proof 34/34.)
 - [ ] Phase-closer (Phase 63): full suites through `npm run
       verify:full`; VERSION 1.18.0, the CHANGELOG dated, tag v1.18.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

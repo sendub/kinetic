@@ -310,12 +310,12 @@ The bundle is about 1.6 MB (`app.js` about 1.46 MB, `index.html` about
 117 KB, measured 2026-12-07, against 1.28 MB for `app.js` on 2026-11-17
 and 354 KB on 2026-11-13, before translations and the player's words in
 39 languages). Everything else is media, so beyond that fixed 1.6 MB a
-novel's size is its media's size. The demo fixture assembles to 33
-files, about 1.85 MB, and the audio demo to 45 files, about 4.1 MB, of
-which its 15 short mono tracks, shipped as their scripts, are 2.2 MB;
-the audio files themselves are 1.7 MB. The extracted demo
-(fixtures/renpy_demo) assembles to 33 files, about 1.90 MB (all
-2026-12-07).
+novel's size is its media's size. The demo fixture assembles to 37
+files, about 1.90 MB (2026-12-08), and the audio demo to 45 files,
+about 4.1 MB, of which its 15 short mono tracks, shipped as their
+scripts, are 2.2 MB; the audio files themselves are 1.7 MB (2026-12-07).
+The extracted demo (fixtures/renpy_demo) assembles to 39 files, about
+1.96 MB (2026-12-08).
 
 Sound costs a third more than its files, since an assembled folder
 ships each as its base64 script. MP3, AAC or Opus at 96-128 kb/s takes
@@ -389,16 +389,20 @@ installs it into a fresh venv under `.tmp/pkg-wheel/` and, with
 checkout's installed media tools are hard-linked into the home first,
 so nothing is downloaded but the self-test still runs; without them
 setup downloads), `extract` of `fixtures/renpy_demo`, whose manifest
-must hold its fifteen decisions (two that `follow` another, one of them
-through a nested menu so its routes carry a `when` path; two with a
-`"return"` route, one a screen choice whose other routes carry a
-`picture`; a shared span that its own route and a route of the decision
-nested in another of its routes name in `then`; a cross-linked cluster's
+must hold its twenty decisions (two that `follow` another, one of them
+through a nested menu so its routes carry a `when` path; four with a
+`"return"` route, two of them going back to a screen choice
+(`returnTo`); two screen choices whose routes carry a `picture`; a
+shared span that its own route and a route of the decision nested in
+another of its routes name in `then`; a cross-linked cluster's
 `sharedHolding` span, with a pure choice whose routes end at their
-spans), an animation with `frameSeconds` and `holdLastFrame`, one with
-`frameDissolveSeconds` and `frameSounds`, a queued sound (an `sfx` entry
-with `after`), a cutscene video with `carries: false`, and two German
-pictures in `lang/de.json`'s `files`, `validate`, `report`, `assemble --mac --windows`
+spans; a "which path to follow first" menu's `between: true` span both
+storylines name), an animation with `frameSeconds` and `holdLastFrame`,
+one with `frameDissolveSeconds` and `frameSounds`, a queued sound (an
+`sfx` entry with `after`), a cutscene video with `carries: false`, four
+voiced lines (three by auto-voice files), two German pictures in
+`lang/de.json`'s `files` and one German recording in its `voice`,
+`validate`, `report`, `assemble --mac --windows`
 (`--windows` alone off macOS),
 `check --steps all`, and on macOS the built app's `--self-check`, whose
 settings must name the game and this version. Then `release-status

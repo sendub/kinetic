@@ -37,6 +37,18 @@
         "file": "media/bc/bcf2877b42802699817cb53d476228453f81add71098554473cc69557b98711f.wav",
         "durationSeconds": 0.249977
       },
+      "next_day_472e542f": {
+        "file": "media/96/961b51e01b12e915c89968f262e9403777333241b8560b4680388d370c37b9f2.webm",
+        "durationSeconds": 0.8
+      },
+      "baker_8b869daa": {
+        "file": "media/16/166eea07a74c8c33aacac50c58466a1574205bb888ddd2d91deb9834dc77168a.webm",
+        "durationSeconds": 0.8
+      },
+      "market_dc90a39d": {
+        "file": "media/f3/f3afce0edb1bce3755b85e1dff793ec86b918c6bb3f4e31cf165ce3e00bcc766.webm",
+        "durationSeconds": 0.8
+      },
       "talk": {
         "file": "media/39/398eea67039e3385ffbfb3ef902c4b0fb031b0c26b602174d62262883223a155.m4a",
         "durationSeconds": 1.021678
@@ -618,6 +630,139 @@
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Ana",
       "text": "The house is warm, and the day is done."
+    },
+    {
+      "id": "bg-yard-081",
+      "type": "image",
+      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "speaker": "Ana",
+      "text": "Next morning, the whole street is awake.",
+      "audio": {
+        "voice": "next_day_472e542f"
+      }
+    },
+    {
+      "id": "bg-room-082",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Dmitri",
+      "text": "The baker slides a warm loaf across the counter.",
+      "audio": {
+        "voice": "baker_8b869daa"
+      }
+    },
+    {
+      "id": "line-083",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "He wraps it in paper with a wink."
+    },
+    {
+      "id": "line-084",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "We wave from the doorway."
+    },
+    {
+      "id": "bg-yard-085",
+      "type": "image",
+      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "speaker": "Гостья",
+      "text": "The potter's wheel hums under wet clay."
+    },
+    {
+      "id": "line-086",
+      "type": "text",
+      "text": "A row of blue cups dries in the sun."
+    },
+    {
+      "id": "black-087",
+      "type": "image",
+      "file": "media/0d/0d44768b5ce4cb77344317fa02bc7e572518c42a65531691d69b420ad3b9daa3.png",
+      "text": " ",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      },
+      "audio": {
+        "sfx": [
+          {
+            "track": "door",
+            "channel": "sound"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bg-yard-088",
+      "type": "image",
+      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "speaker": "Гостья",
+      "text": "The market square is loud with voices.",
+      "audio": {
+        "voice": "market_dc90a39d"
+      }
+    },
+    {
+      "id": "line-089",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Which stall first?"
+    },
+    {
+      "id": "line-090",
+      "type": "text",
+      "text": "The fish stall"
+    },
+    {
+      "id": "line-091",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "The fishmonger weighs a silver trout."
+    },
+    {
+      "id": "line-092",
+      "type": "text",
+      "text": "Choose again"
+    },
+    {
+      "id": "line-093",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Supper is settled, then."
+    },
+    {
+      "id": "line-094",
+      "type": "text",
+      "text": "The flower stall"
+    },
+    {
+      "id": "line-095",
+      "type": "text",
+      "speaker": "Гостья",
+      "text": "Yellow tulips, wrapped in newspaper."
+    },
+    {
+      "id": "line-096",
+      "type": "text",
+      "text": "Choose again"
+    },
+    {
+      "id": "line-097",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "The kitchen will smell of spring."
+    },
+    {
+      "id": "line-098",
+      "type": "text",
+      "text": "The church bell rings noon over the square."
+    },
+    {
+      "id": "line-099",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Home, then, with full baskets."
     }
   ],
   "branches": [
@@ -1053,6 +1198,134 @@
       ],
       "continuingRoute": "Cut-through-the-orchard-2",
       "continueAt": "bg-room-080"
+    },
+    {
+      "id": "menu-baker-382",
+      "after": "bg-room-082",
+      "prompt": "The baker waits, smiling.",
+      "routes": [
+        {
+          "id": "Ask-for-a-second-loaf-1",
+          "label": "Ask for a second loaf",
+          "start": "line-083",
+          "end": "line-083",
+          "result": "continue"
+        },
+        {
+          "id": "Thank-him-and-go-2",
+          "label": "Thank him and go",
+          "start": "line-084",
+          "end": "line-084",
+          "result": "continue"
+        }
+      ],
+      "continuingRoute": "Thank-him-and-go-2",
+      "continueAt": "bg-yard-088"
+    },
+    {
+      "id": "menu-next_day-370",
+      "after": "bg-yard-081",
+      "prompt": "Who should we visit first?",
+      "routes": [
+        {
+          "id": "The-baker-1",
+          "label": "The baker",
+          "start": "bg-room-082",
+          "end": "line-084",
+          "result": "ending",
+          "then": "shared-between"
+        },
+        {
+          "id": "The-potter-2",
+          "label": "The potter",
+          "start": "bg-yard-085",
+          "end": "line-086",
+          "result": "ending",
+          "then": "shared-between"
+        }
+      ],
+      "shared": [
+        {
+          "id": "shared-between",
+          "start": "black-087",
+          "end": "black-087",
+          "result": "ending",
+          "between": true
+        }
+      ]
+    },
+    {
+      "id": "menu-pick_stall-416",
+      "after": "line-090",
+      "prompt": "Queue at the fish stall?",
+      "routes": [
+        {
+          "id": "Go-on-1",
+          "label": "Go on",
+          "start": "line-091",
+          "end": "line-091",
+          "result": "continue"
+        },
+        {
+          "id": "Choose-again-2",
+          "label": "Choose again",
+          "start": "line-092",
+          "end": "line-092",
+          "result": "return",
+          "returnTo": "screen-pick_stall-414"
+        }
+      ],
+      "continuingRoute": "Go-on-1",
+      "continueAt": "line-093"
+    },
+    {
+      "id": "menu-pick_stall-424",
+      "after": "line-094",
+      "prompt": "Queue at the flower stall?",
+      "routes": [
+        {
+          "id": "Go-on-1",
+          "label": "Go on",
+          "start": "line-095",
+          "end": "line-095",
+          "result": "continue"
+        },
+        {
+          "id": "Choose-again-2",
+          "label": "Choose again",
+          "start": "line-096",
+          "end": "line-096",
+          "result": "return",
+          "returnTo": "screen-pick_stall-414"
+        }
+      ],
+      "continuingRoute": "Go-on-1",
+      "continueAt": "line-097"
+    },
+    {
+      "id": "screen-pick_stall-414",
+      "after": "line-089",
+      "prompt": "Which stall first?",
+      "routes": [
+        {
+          "id": "The-fish-stall-1",
+          "label": "The fish stall",
+          "start": "line-090",
+          "end": "line-093",
+          "result": "continue",
+          "picture": "media/44/4419c68f3ebdab874728a634df50ddd7a3dcf574cca87c122f422997dae29a04.jxl"
+        },
+        {
+          "id": "The-flower-stall-2",
+          "label": "The flower stall",
+          "start": "line-094",
+          "end": "line-097",
+          "result": "continue",
+          "picture": "media/0e/0e27fc77b8f56c6613416fa7fa88ca913ab53fe461b9d16093df1c1a5d2d6c5e.jxl"
+        }
+      ],
+      "continuingRoute": "The-flower-stall-2",
+      "continueAt": "line-098"
     }
   ]
 }

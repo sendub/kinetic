@@ -19,6 +19,8 @@ something more of an author.
 
 ## 1.18.0-dev
 
+New in the format and the player (every field optional):
+
 - A chapter is now simply your bookmark: its `start` may be any item,
   inside a route or a shared span as well as on the main line, labels
   may repeat (one "Chapter 3" per route, for an episode that opens
@@ -28,18 +30,139 @@ something more of an author.
   the line its item is on. A reader can click a chapter once they have
   seen its first line or the line Space shows it after, so a chapter
   you add after the end of a game a reader finished is open to them at
-  once;
-  with Spoilers on every chapter can be clicked, and a click inside a
-  route opens that route as if picked, its decision (and any around it)
-  shown reached on the branch map from then on, and `u` goes on into
-  that decision's other routes. The Esc screen names the last
+  once; with Spoilers on every chapter can be clicked, and a click
+  inside a route opens that route as if picked, its decision (and any
+  around it) shown reached on the branch map from then on, and `u` goes
+  on into that decision's other routes. The Esc screen names the last
   chapter starting at or before the line on screen in the order of
-  `items`, which inside routes can be a route listed earlier.
-  `kinetic routes`, `report` and `export` show chapters inside routes,
-  and `kinetic extract --previous` carries a hand-added chapter over
+  `items`, which inside routes can be a route listed earlier. `kinetic
+  routes`, `report` and `export` show chapters inside routes, and
+  `kinetic extract --previous` carries a hand-added chapter over
   wherever its first line matched. A 1.16.0 or 1.17.0 player shows only
   the main-line chapters and skips the rest, so list them in story
   order (docs/content-format.md, "Chapters").
+- A scene that plays between one storyline and the next, but not after
+  the last (time passing between the paths of a "which path to follow
+  first" menu), is a shared span of the pure choice with the new
+  `between: true`, which every route of the decision names in `then`.
+  The player plays it after a route while another route of the decision
+  is unplayed in this run through it, reads it each time (Play all
+  routes never skips it as read already), and after the last route
+  skips it: the choice closes and the story goes on. The wheel, `u`,
+  the end card, a reload inside the scene, `kinetic routes`, `report`
+  and `export` follow it (the branch map and `routes` draw the scene's
+  end going back to the choice, not as an ending), and `kinetic
+  validate` keeps the field to that shape (docs/content-format.md,
+  "Branches", rule 35). A 1.16.0 or 1.17.0 player ignores the field and
+  plays the scene after the last storyline too.
+- A route can go back to an earlier choice that encloses its own: the
+  new `returnTo` on a route names that decision, for a "Choose again" at
+  a confirmation inside a door's route, say. Give the route `result:
+  "return"`. At its end the reader leaves the confirmation and the door
+  and the doors are offered again (with Play all routes on, the
+  countdown takes the next door). Play all routes never picks such a
+  route, `u` and the end card do not count it as unread, the wheel and
+  a reload come back to the choice offered again, and the branch map
+  draws the route's line back into the doors' join. `kinetic routes`,
+  `report` and `export` say where it goes back to, and the validator's
+  never-shown warning and `kinetic check`'s items never shown leave its
+  items out. `kinetic validate` keeps the field to that shape
+  (docs/content-format.md, "Branches", rule 36). A player older than
+  1.18.0 ignores the field and offers the route's own choice again.
+- A route that ends on a `carries: false` card and then joins a line
+  shows, on that line, the route's own last picture before the card,
+  not the picture from before the decision (only a route with no picture
+  of its own before the card shows that one). This is how the player
+  has worked since 1.16.0; docs/content-format.md, "Text items", now
+  says so.
+- The demo (https://sendub.github.io/kinetic/) shows all three: a new
+  Route 3 has a chapter of its own and two doors to open in either
+  order, with an interlude between them that never plays after the
+  second, and the red door's confirmation offers "Choose again", which
+  goes back to the doors.
+
+New in the converter (re-convert to take them up; a folder made by an
+older converter is unchanged):
+
+- `kinetic extract` converts a "which path to follow first" menu whose
+  storylines' chains show a scene before going on to the next storyline
+  (a sound, a picture with a transition, a blank line or two), the same
+  scene in every chain: the menu becomes the pure choice as before, and
+  the scene is laid out once after the last storyline as its `between:
+  true` shared span, named by every storyline's `then`, so it plays
+  between one storyline and the next and never before the join. A
+  storyline may also end in a menu or an `if` whose every way meets at
+  the storyline's chain (falling through to it, or jumping to labels
+  that each jump to the chain's label): the nested menu or `if` is a
+  decision inside its route. Before, both kinds of menu stayed linear
+  (`choice N rejoins content read at ...`). The ledger's `followFirst`
+  entry gains `between` (the scene's span id, or null), and the menu's
+  note and `kinetic report` name the scene (docs/extracting.md, "Which
+  path to follow first").
+- A menu that looks like a "which path to follow first" menu but is not
+  proven one now says why. It is still read as before, and its ledger
+  note ends `not a 'which path to follow first' menu: <condition> at
+  <file:line>`, naming the condition that failed (for example `chain
+  arms going to another storyline show different content`, `a chain
+  arm going to the join shows content` or `a nested menu's choices
+  leave the storyline`) and the line where it first failed. The build
+  ledger's new `followFirstNearMisses` lists each one, and `kinetic
+  report` lists them under "Which path to follow first"
+  (docs/extracting.md, "Which path to follow first", has every
+  condition). A menu proven before the walk that the converter then
+  keeps as a plain decision (its join's first item is not the first
+  item past its storylines, or its scene between storylines is not read
+  straight after them) is listed too.
+- An `if` chain on a variable set at a menu and at a second menu that
+  one of its choices reaches by `jump` now follows the first menu, as
+  one on a menu written inside a choice has since 1.16.0. When the
+  converter lays the second menu out inside that choice's route (the
+  choice alone jumps to it, and the story reaches it no other way), each
+  way through both menus is a `when` path, and when every way sets the
+  variable to a value an arm tests there is no "Otherwise" route. Before,
+  the chain was a words decision with an invented "Otherwise" route
+  holding the converter's line "(Otherwise)". The ledger's
+  `followsThrough`, the decision's note and `kinetic report` name the
+  menus passed through (docs/extracting.md, "Conditions").
+- A choice that goes back: a menu inside a route of a menu or a screen
+  choice, whose choice jumps to the label holding that outer choice (a
+  door's "Choose again" jumping back to `label pick_door`), is now a
+  decision whose choice is a route with `returnTo` the outer decision
+  and `result: "return"`, one or more levels deep. Before, such a menu
+  stayed linear, its lines read in a row and the way back lost. The
+  confirmation's other choices go on in the door's route as usual. A
+  menu whose every choice goes back stays linear and says why. The
+  `branchDetection` note says where each such route goes back to, and
+  `--previous` renames its `returnTo` with the decision it names
+  (docs/extracting.md, "Choices that go back").
+- A screen choice's button pictures now ship trimmed to their visible
+  pixels: a button picture that is a full-screen canvas, transparent
+  but for one figure, fills its row's frame instead of showing small and
+  off to one side. Pictures with no transparent margin ship as before,
+  the same file shown as a story picture ships untrimmed there, and a
+  language's own replacement of a button picture is trimmed too. The
+  crop is a `trim` step in the media ledger, so `kinetic media rebuild`
+  makes the same files; the summary counts the pictures trimmed. A
+  `kinetic media ship` request takes `"trim": true` for the same crop
+  (docs/extracting.md, "Choices made on a screen").
+- Auto-voice files: when a game sets a literal `config.auto_voice`
+  pattern (`define config.auto_voice = "voice/{id}.ogg"`), each line
+  with no `voice` statement of its own gets the file the pattern names
+  with the line's translation identifier as its voice line, as Ren'Py
+  plays it, shipped like any voice line. A line's own `voice` statement
+  still wins. A replacement of that file under `game/tl/<language>/` is
+  the language's own recording, written to its language file's `voice`;
+  a language without one plays the base file under its text. The
+  summary, the build ledger's new `autoVoice` and `kinetic report`
+  count the lines matched and missing per language. A pattern that is
+  not a literal string (a function) is reported and not used, and
+  `--no-auto-voice` turns the whole thing off (docs/extracting.md,
+  "Auto-voice files").
+- The extract demo, fixtures/renpy_demo, has a next day with each of
+  these shapes (CREATE.md, "Converting a Ren'Py project").
+
+New in the tools:
+
 - `kinetic ids match OLD NEW [--map FILE] [--out DIR]` gives a folder
   the shipped folder's ids wherever their content matches, as `kinetic
   extract --previous` does, with no converter run: for a game you build
@@ -51,95 +174,9 @@ something more of an author.
   rest hard-linked on the same volume). OLD's build ledger, when there
   is one, keeps its retired ids unused (docs/extracting.md, "Matching
   two folders: kinetic ids match").
-- A scene that plays between one storyline and the next, but not after
-  the last (time passing between the paths of a "which path to follow
-  first" menu), is a shared span of the pure choice with the new
-  optional `between: true`, which every route of the decision names in
-  `then`. The player plays it after a route while another route of the
-  decision is unplayed in this run through it, reads it each time (Play
-  all routes never skips it as read already), and after the last route
-  skips it: the choice closes and the story goes on. The wheel, `u`,
-  the end card, a reload inside the scene, `kinetic routes`, `report`
-  and `export` follow it (the branch map and `routes` draw the scene's
-  end going back to the choice, not as an ending), and `kinetic validate` keeps the field to
-  that shape (docs/content-format.md, "Branches", rule 35). A 1.16.0 or
-  1.17.0 player ignores the field and plays the scene after the last
-  storyline too.
-- A menu that looks like a "which path to follow first" menu but is not
-  proven one now says why. It is still read as before, and its ledger
-  note ends `not a 'which path to follow first' menu: <condition> at
-  <file:line>`, naming the condition that failed (for example `a chain
-  arm going to the join shows content` or `a storyline is entered from
-  elsewhere`) and the line where it first failed. The build ledger's new
-  `followFirstNearMisses` lists each one, and `kinetic report` lists
-  them under "Which path to follow first" (docs/extracting.md, "Which
-  path to follow first", has every condition). A menu proven before the
-  walk that the converter then keeps as a plain decision (its join's
-  first item is not the first item past its storylines, or its scene
-  between storylines is not read straight after them) is listed too.
-- `kinetic extract` converts a "which path to follow first" menu whose
-  storylines' chains show a scene before going on to the next storyline
-  (a sound, a picture with a transition, a blank line or two), the same
-  scene in every chain: the menu becomes the pure choice as before, and
-  the scene is laid out once after the last storyline as its
-  `between: true` shared span, named by every storyline's `then`, so it
-  plays between one storyline and the next and never before the join.
-  Before, the menu stayed linear (`choice N rejoins content read at
-  ...`). The ledger's `followFirst` entry gains `between` (the scene's
-  span id, or null), and the menu's note and `kinetic report` name the
-  scene. Scenes that differ between chains are the near miss `chain
-  arms going to another storyline show different content`, and a chain
-  arm going to the join that shows content is `a chain arm going to the
-  join shows content` (docs/extracting.md, "Which path to follow
-  first"). Re-convert to take it up.
-  A storyline may also end in a menu or an `if` whose every way meets at
-  the storyline's chain (falling through to it, or jumping to labels
-  that each jump to the chain's label): the menu is still the pure
-  choice, and the nested menu or `if` is a decision inside its route,
-  its routes the route's last content, where before the whole menu
-  stayed linear. A nested menu with a way leaving the storyline is the
-  near miss `a nested menu's choices leave the storyline`.
-- An `if` chain on a variable set at a menu and at a second menu that
-  one of its choices reaches by `jump` now follows the first menu, as
-  one on a menu written inside a choice has since 1.16.0. When the
-  converter lays the second menu out inside that choice's route (the
-  choice alone jumps to it, and the story reaches it no other way), each
-  way through both menus is a `when` path, and when every way sets the
-  variable to a value an arm tests there is no "Otherwise" route. Before,
-  the chain was a words decision with an invented "Otherwise" route
-  holding the converter's line "(Otherwise)". The ledger's
-  `followsThrough`, the decision's note and `kinetic report` name the
-  menus passed through (docs/extracting.md, "Conditions"). Re-convert to
-  take it up.
-- A route can now go back to an earlier choice that encloses its own:
-  the new optional `returnTo` on a route names that decision, for a
-  "Choose again" at a confirmation inside a door's route, say. Give the
-  route `result: "return"`. At its end the reader leaves the
-  confirmation and the door and the doors are offered again (with Play
-  all routes on, the countdown takes the next door). Play all routes
-  never picks such a route, `u` and the end card do not count it as
-  unread, the wheel and a reload come back to the choice offered again,
-  and the branch map draws the route's line back into the doors' join.
-  `kinetic routes`, `report` and `export` say where it goes back to,
-  and the validator's never-shown warning and `kinetic check`'s items
-  never shown leave its items out. `kinetic validate` keeps the field to
-  that shape (docs/content-format.md, "Branches", rule 36). A player
-  older than 1.18.0 ignores the field and offers the route's own choice
-  again.
-- `kinetic extract` converts a choice that goes back: a menu inside a
-  route of a menu or a screen choice, whose choice jumps to the label
-  holding that outer choice (a door's "Choose again" jumping back to
-  `label pick_door`), is now a decision whose choice is a route with
-  `returnTo` the outer decision and `result: "return"`, one or more
-  levels deep. Before, such a menu stayed linear (`choice N rejoins
-  content read at ...`), its lines read in a row and the way back lost.
-  The confirmation's other choices go on in the door's route as usual.
-  A menu whose every choice goes back stays linear and says why. The
-  `branchDetection` note says where each such route goes back to, and
-  `--previous` renames its `returnTo` with the decision it names
-  (docs/extracting.md, "Choices that go back"). **Upgrading:**
-  re-convert to get the decisions; a folder made by an older converter
-  is unchanged.
+
+Fixes:
+
 - Reading a route again plays the choices inside it as the first
   reading did. Before, a route picked a second time (from its choice
   offered again, or after a route going back) passed every choice inside
@@ -167,31 +204,11 @@ something more of an author.
   another (out of a route, and later through a scene a route inside it
   goes on to), it could walk back the earlier way, or into a scene played
   between storylines that reading had skipped after the last storyline.
-- A screen choice's button pictures now ship trimmed to their visible
-  pixels: a button picture that is a full-screen canvas, transparent
-  but for one figure, fills its row's frame instead of showing small and
-  off to one side. Pictures with no transparent margin ship as before,
-  the same file shown as a story picture ships untrimmed there, and a
-  language's own replacement of a button picture is trimmed too. The
-  crop is a `trim` step in the media ledger, so `kinetic media rebuild`
-  makes the same files; the summary counts the pictures trimmed. A
-  `kinetic media ship` request takes `"trim": true` for the same crop.
-  Re-convert to get them (docs/extracting.md, "Choices made on a
-  screen").
-- `kinetic extract` uses a game's auto-voice files: when the game sets
-  a literal `config.auto_voice` pattern (`define config.auto_voice =
-  "voice/{id}.ogg"`), each line with no `voice` statement of its own
-  gets the file the pattern names with the line's translation
-  identifier as its voice line, as Ren'Py plays it, shipped like any
-  voice line. A line's own `voice` statement still wins. A replacement
-  of that file under `game/tl/<language>/` is the language's own
-  recording, written to its language file's `voice`; a language without
-  one plays the base file under its text. The summary, the build
-  ledger's new `autoVoice` and `kinetic report` count the lines matched
-  and missing per language. A pattern that is not a literal string (a
-  function) is reported and not used, and `--no-auto-voice` turns the
-  whole thing off (docs/extracting.md, "Auto-voice files"). Re-convert
-  to get the voices.
+
+**Upgrading:** nothing to do. The new fields are optional and a folder
+made for 1.17.0 plays as before; `kinetic upgrade` brings in the new
+player as usual, and re-converting with `--previous` takes up the
+converter's new shapes with your ids kept.
 
 ## 1.17.0 (2026-12-08)
 

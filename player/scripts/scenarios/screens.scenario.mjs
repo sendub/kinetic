@@ -17,6 +17,7 @@ import {
 import { dirname, join } from "node:path";
 import { DEFAULT_SETTINGS } from "../../src/machine/types.ts";
 import { BROWSER_WORDING } from "../../src/render/wording.ts";
+import { goingBackIndexes } from "../testing/walk.mjs";
 import {
   audioDemoDir,
   CONFIG_CLOSED,
@@ -2826,6 +2827,7 @@ async function insertedContent({ check, open }) {
   await sleep(300);
   const steppedBack = await currentItemId(page);
   const { record, seen } = await page.evaluate(READ_STATE);
+  const goingBack = goingBackIndexes(manifest);
   check(
     "read through: the end card says everything has been seen; the state record holds the place, every seen id sits in the seen records",
     walked1 &&
@@ -2837,7 +2839,8 @@ async function insertedContent({ check, open }) {
       record?.ctx?.lastShown === "after-start" &&
       Array.isArray(record?.ctx?.visited) &&
       record.ctx.visited.length === 0 &&
-      manifest.items.every((it) => seen.includes(it.id)),
+      // All but Route 3's going back, which Play all never takes.
+      manifest.items.every((it, n) => goingBack.has(n) || seen.includes(it.id)),
     {
       walked1,
       flashed,

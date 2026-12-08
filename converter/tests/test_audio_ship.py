@@ -157,14 +157,22 @@ def test_demo_items_carry_their_cues(demo) -> None:
         {"track": "chime", "after": "sound"}]}
     lantern = next(i for i in manifest["items"] if i["id"] == "lantern-047")
     assert lantern["frameSounds"] == [None, ["door"], None]
-    assert sum(1 for a in audio.values() if a) == 6
+    # The next day (Phase 63 item 12): three lines voiced by auto-voice
+    # files, and the door again in the scene between storylines.
+    assert audio["bg-yard-081"] == {"voice": "next_day_472e542f"}
+    assert audio["bg-room-082"] == {"voice": "baker_8b869daa"}
+    assert audio["bg-yard-088"] == {"voice": "market_dc90a39d"}
+    assert audio["black-087"] == {"sfx": [{"track": "door",
+                                           "channel": "sound"}]}
+    assert sum(1 for a in audio.values() if a) == 10
 
 
 def test_demo_tracks_ship_with_measured_durations(demo) -> None:
     out, manifest, _, _ = demo
     tracks = manifest["audio"]["tracks"]
+    voices = ["next_day_472e542f", "baker_8b869daa", "market_dc90a39d"]
     assert list(tracks) == ["theme", "rain", "viktor-01", "door", "theme-2",
-                            "chime", "talk"]
+                            "chime", *voices, "talk"]
     for track_id, track in tracks.items():
         assert is_content_addressed(out, track["file"]), track_id
         # The duration is the shipped file's own, decoded.
@@ -188,6 +196,9 @@ def test_demo_tracks_ship_with_measured_durations(demo) -> None:
     # picture within the format's videoSound slack, whatever ffmpeg
     # trims of the MP3's and AAC's padding.
     assert lengths["talk"] == pytest.approx(1.0, abs=0.05)
+    # The auto-voice files: 0.8 s Opus tones.
+    for voice in voices:
+        assert lengths[voice] == pytest.approx(0.8, abs=0.05)
     # One file, two ways of playing it: two ids.
     assert tracks["theme-2"] == {"file": tracks["theme"]["file"],
                                  "durationSeconds": lengths["theme"],
@@ -199,9 +210,11 @@ def test_demo_tracks_ship_with_measured_durations(demo) -> None:
                               "durationSeconds": lengths["door"]}
     # Music, ambience and the soundtrack loop: loop-safe formats; the
     # voice line and the one-shot keep theirs.
+    # The auto-voice files' Opus is copied out of Ogg into WebM.
     assert {t: tracks[t]["file"].rsplit(".", 1)[1] for t in tracks} == {
         "theme": "m4a", "rain": "webm", "viktor-01": "mp3", "door": "wav",
-        "theme-2": "m4a", "chime": "wav", "talk": "m4a"}
+        "theme-2": "m4a", "chime": "wav", "talk": "m4a",
+        **{voice: "webm" for voice in voices}}
 
 
 def test_demo_tracks_have_their_scripts(demo) -> None:
@@ -246,8 +259,8 @@ def test_demo_ledger_records_the_sound(demo) -> None:
 
 def test_demo_summary_counts_the_sound(demo) -> None:
     *_, printed = demo
-    assert ("audio: 6 items carry sound; 7 tracks shipped (4 copy, "
-            "1 extract, 2 transcode), 0 dropped") in printed
+    assert ("audio: 10 items carry sound; 10 tracks shipped (4 copy, "
+            "1 extract, 3 remux, 2 transcode), 0 dropped") in printed
     assert "video soundtracks: 1 audible, 0 silent, 2 absent" in printed
     assert "ledger only" not in printed and "not shipped yet" not in printed
     # The creak's `init python` body plays as a frame sound: not skipped

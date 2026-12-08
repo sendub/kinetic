@@ -747,7 +747,10 @@ def test_the_demo_reports(capsys: pytest.CaptureFixture[str]) -> None:
     manifest = json.loads((DEMO / "manifest.json").read_text())
     assert data["items"] == len(manifest["items"])
     assert data["timing"]["unreachable"] == []
-    assert data["timing"]["everything"]["items"] == len(manifest["items"])
+    # Every item but the red door's "Choose again", a route going back
+    # (`returnTo`), which Play all routes never reads (Phase 63 item 12).
+    assert data["timing"]["everything"]["items"] == \
+        len(manifest["items"]) - 1
     assert data["unusedFiles"] == []
     assert data["textTags"] == []
     assert data["transitions"]["dissolve"] >= 1
@@ -768,11 +771,11 @@ def test_the_lang_demo_reports_its_coverage(
     assert code == 0
     assert out.splitlines()[-4:] == [
         "Translation coverage: 3 languages, base en",
-        "  de: 48 of 49 strings (97.9%); 1 missing, 1 stale, 0 unchecked, "
+        "  de: 65 of 66 strings (98.4%); 1 missing, 1 stale, 0 unchecked, "
         "0 long",
-        "  ja: 49 of 49 strings (100%); 0 missing, 0 stale, 0 unchecked, "
+        "  ja: 66 of 66 strings (100%); 0 missing, 0 stale, 0 unchecked, "
         "0 long",
-        "  ar: 49 of 49 strings (100%); 0 missing, 0 stale, 0 unchecked, "
+        "  ar: 66 of 66 strings (100%); 0 missing, 0 stale, 0 unchecked, "
         "0 long",
     ]
 

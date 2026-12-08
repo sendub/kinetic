@@ -244,5 +244,7 @@ def test_validator_passes_with_ledger(tmp_path: Path) -> None:
 
 
 def test_fixture_size_budget() -> None:
+    # 200 KB until Phase 63's next day (auto-voice files, stall buttons)
+    # took the fixture past it; the photo-like texture is half of it.
     total = sum(f.stat().st_size for f in FIXTURE.rglob("*") if f.is_file())
-    assert total < 200 * 1024, f"fixture is {total} bytes"
+    assert total < 256 * 1024, f"fixture is {total} bytes"

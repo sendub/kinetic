@@ -358,11 +358,12 @@ A media item with `carries: false` (Items) is passed over on that path:
 a `text` item never shows it, and shows the latest media item before it
 on the reader's path that carries on. That holds at a join and inside a
 route alike: a route ending on a title card that joins in a line shows,
-on that line, the picture before the card on the reader's path (the
-route's own last picture, or with none the picture the route started
-over, before its decision), and a line straight after such a card in
-the same route shows the picture before the card too, which the
-validator warns about, since an author rarely means it (Rules and
+on that line, the picture before the card on the reader's path: the
+route's own last picture before the card, not the picture from before
+its decision, which shows only when the route has no picture of its own
+before the card. A line straight after such a card in the same route
+shows the picture before the card too, which the validator warns
+about, since an author rarely means it (Rules and
 validator invariants). The line cuts back to that picture: a `text`
 item takes no `transition`. When the path holds no media item before
 the line that carries on (a flagged picture opens the story, say), the

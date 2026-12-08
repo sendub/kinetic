@@ -567,7 +567,16 @@ def test_the_demo(capsys: pytest.CaptureFixture[str]) -> None:
         "### Choice outer: Demo decision: which route?",
         "## Route nested/nest-b: 1b: comes back to this decision",
         "## Route outer/route1, after choice nested",
-        "## Main line, after choice outer",
+        "## Chapter ch-after: Aftermath",
+        # Route 3's doors (Phase 63 item 12): a chapter in a route, a
+        # between-only span and a route going back.
+        "## Chapter ch-doors: Route 3: two doors (in route outer/route3)",
+        "- shared span doors/interlude (between routes, not after the "
+        "last: returns to the choice; reached from routes doors/red, "
+        "doors/blue)",
+        "1. Go on (red-confirm/red-go, continuing: joins at red-end)\n"
+        "2. Choose again (red-confirm/red-back, return: goes back to the "
+        "choice doors)",
         "<!-- the story ends here -->",
     ]:
         assert block in parts, block

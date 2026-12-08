@@ -31,13 +31,15 @@
 // installed `kinetic`: setup (this checkout's installed media tools are
 // hard-linked into the home first, as tools/test_build_wheel.py does, so
 // setup downloads nothing but still runs the self-test; without them it
-// downloads), extract of fixtures/renpy_demo (its fifteen decisions, two
-// that `follow` another, two with a "return" route, a screen choice's
-// route pictures, a shared span that a nested decision's route reaches
-// too and a cross-linked cluster's `sharedHolding` span, its animations
-// with `frameSeconds` and `holdLastFrame` or `frameDissolveSeconds` and
-// `frameSounds`, a queued sound, a `carries: false` cutscene and the
-// German pictures checked), validate, report, assemble
+// downloads), extract of fixtures/renpy_demo (its twenty decisions, two
+// that `follow` another, four with a "return" route, two of them going
+// back to a screen choice (`returnTo`), two screen choices' route
+// pictures, a shared span that a nested decision's route reaches too, a
+// cross-linked cluster's `sharedHolding` span and a follow-first menu's
+// between-only span, its animations with `frameSeconds` and
+// `holdLastFrame` or `frameDissolveSeconds` and `frameSounds`, a queued
+// sound, a `carries: false` cutscene, three auto-voice lines and the
+// German pictures and voice line checked), validate, report, assemble
 // with --mac --windows (--windows alone off macOS), check --steps all, and
 // on macOS the built app's --self-check. Then what Phase 58 added
 // (items 3 to 5): release-status --json against this checkout, upgrade
@@ -617,7 +619,11 @@ function proveWheel() {
     // another of its routes name in `then`, and a cross-linked cluster
     // whose decision holds another (`sharedHolding`), with a pure choice
     // whose routes go straight to its spans. The German folder replaces
-    // two pictures (`files`).
+    // two pictures (`files`). And Phase 63's: a follow-first menu's
+    // between-only span both storylines name, a second screen choice
+    // (trimmed pictures) whose routes' confirmation menus each have a
+    // route going back to it (`returnTo`), three lines voiced by
+    // auto-voice files and German's own recording of one (`voice`).
     const shapes = JSON.parse(
       readFileSync(join(converted, "manifest.json"), "utf8"),
     );
@@ -661,13 +667,22 @@ function proveWheel() {
       (i) => i.type === "video" && i.carries === false,
     );
     const deFile = join(converted, "lang", "de.json");
-    const deFiles = existsSync(deFile)
-      ? Object.keys(JSON.parse(readFileSync(deFile, "utf8")).files ?? {})
-      : [];
+    const deJson = existsSync(deFile)
+      ? JSON.parse(readFileSync(deFile, "utf8"))
+      : {};
+    const deFiles = Object.keys(deJson.files ?? {});
+    const deVoices = Object.keys(deJson.voice?.items ?? {});
     const spilled = spans.find((s) => s.id === "shared-spilled");
+    const between = spans.filter((s) => s.between === true);
+    const goingBack = branches.flatMap((b) =>
+      b.routes.filter((r) => typeof r.returnTo === "string"),
+    );
+    const voiced = shapes.items.filter(
+      (i) => typeof i.audio?.voice === "string",
+    );
     record(
       "wheel: the conversion has the demo's decisions and animation",
-      branches.length === 15 &&
+      branches.length === 20 &&
         following.length === 2 &&
         following.every(
           (f) =>
@@ -677,19 +692,28 @@ function proveWheel() {
         following.some((f) =>
           f.routes.some((r) => r.when.some((w) => Array.isArray(w))),
         ) &&
-        refusals.length === 2 &&
-        pictured.length === 2 &&
+        refusals.length === 4 &&
+        goingBack.length === 2 &&
+        goingBack.every(
+          (r) =>
+            r.result === "return" && branches.some((b) => b.id === r.returnTo),
+        ) &&
+        pictured.length === 4 &&
         timed.length === 1 &&
         timed[0].frameSeconds.length === timed[0].frames.length &&
         dissolving.length >= 1 &&
         queued.length === 1 &&
         cutscenes.length === 1 &&
         deFiles.length === 2 &&
-        spans.length === 3 &&
+        deVoices.length === 1 &&
+        voiced.length === 4 &&
+        spans.length === 4 &&
         spans.filter((s) => s.holding).length === 1 &&
-        spans.every((s) => s.result === "continue") &&
+        between.length === 1 &&
+        spans.every((s) => s.result === (s.between ? "ending" : "continue")) &&
+        thens.filter((t) => t.then === between[0]?.id).length === 2 &&
         spilled !== undefined &&
-        thens.length === 6 &&
+        thens.length === 8 &&
         thens.every((t) => spans.some((s) => s.id === t.then)) &&
         thens.some(
           (t) => t.then === spilled.id && t.decision === spilled.decision,
@@ -702,13 +726,15 @@ function proveWheel() {
         : "FAIL",
       `${shapes.items.length} items, ${branches.length} decisions; ` +
         `follows=${JSON.stringify(following.map((b) => `${b.id}->${b.follows}`))}; ` +
-        `return routes=${refusals.length}; pictured routes=${pictured.length}; ` +
+        `return routes=${refusals.length}; going back=${goingBack.length}; ` +
+        `pictured routes=${pictured.length}; ` +
         `spans=${JSON.stringify(spans.map((s) => `${s.decision}: ${s.id} ${s.result}${s.holding ? " holding" : ""}`))}; ` +
         `then=${JSON.stringify(thens.map((t) => `${t.decision}->${t.then}`))}; ` +
         `timed held animations=${JSON.stringify(
           timed.map((i) => `${i.id} ${JSON.stringify(i.frameSeconds)}`),
         )}; dissolving=${dissolving.length}; queued=${queued.length}; ` +
-        `cutscenes=${cutscenes.length}; de files=${deFiles.length}`,
+        `cutscenes=${cutscenes.length}; de files=${deFiles.length}; ` +
+        `voiced=${voiced.length}; de voices=${deVoices.length}`,
     );
 
     const validated = k("validate", converted);

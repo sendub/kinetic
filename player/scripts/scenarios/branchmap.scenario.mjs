@@ -223,9 +223,11 @@ const onEnding = (m) => {
     Math.hypot(centre(m.here).x - mark.x, centre(m.here).y - mark.y) < 2
   );
 };
-// The marker sits on the story's end mark: the rightmost one.
+// The marker sits on the story's end mark: the last one drawn, as the
+// layout (render/mapmodel.ts layOutStrip) lays the main line's end after
+// every route's; the demo's main line wraps, so it need not be rightmost.
 const onStoryEnd = (m) => {
-  const mark = m.ends.reduce((a, e) => (a === null || e.x > a.x ? e : a), null);
+  const mark = m.ends.at(-1) ?? null;
   return (
     mark !== null &&
     m.here !== null &&
@@ -264,7 +266,7 @@ async function click(cdp, x, y) {
 const READ_NODE_FIGURES = () =>
   Array.from(
     document.querySelectorAll(
-      "#branchmap .map-detail .map-node:not(.map-chapter)",
+      "#branchmap .map-detail .map-node:not(.map-chapter):not(.map-span)",
     ),
   ).map((node) => {
     const rect = node.querySelector("rect");
@@ -330,6 +332,9 @@ async function mainView({ check, open }) {
     closeHelp: true,
     manualChoices: true,
   });
+  // Tall enough that the whole demo, Route 3 and its doors included, is
+  // shorter than the map view at Full size.
+  await page.setViewport({ width: 1024, height: 860 });
 
   // Reach the outer decision and play route 2 (the ending) through.
   await spaceTo(page, cdp, "branch-decide");
@@ -348,8 +353,8 @@ async function mainView({ check, open }) {
   const route1 = map.routes.find((r) => r.text.includes("Route 1"));
   const route2 = map.routes.find((r) => r.text.includes("Route 2"));
   check(
-    "m opens the map with both decisions and their four routes",
-    map.open && map.decisions.length === 2 && map.routes.length === 4,
+    "m opens the map with the demo's four decisions and nine routes",
+    map.open && map.decisions.length === 4 && map.routes.length === 9,
     { decisions: map.decisions.length, routes: map.routes.length },
   );
   check(
@@ -365,7 +370,7 @@ async function mainView({ check, open }) {
   const figures = await page.evaluate(READ_NODE_FIGURES);
   check(
     "nodes are a size up (Phase 40): decisions 52 x 28, route pills 32 x 24, their 13 px figures centred (digits' ink within 0.25 px of the node's centre line)",
-    figures.length === 6 &&
+    figures.length === 13 &&
       figures.every(
         (f) =>
           (f.kind === "decision"
@@ -503,7 +508,7 @@ async function mainView({ check, open }) {
   check(
     "F switches to Fit (its half pressed), the whole tree in the view",
     fitView.view === "fit" &&
-      all.length === 6 &&
+      all.length === 13 &&
       all.every((n) => inside(n.box, fit.view)),
     {
       view: fit.view,
@@ -705,7 +710,9 @@ async function mainView({ check, open }) {
   await pressEscape(cdp);
 }
 
-// The demo read through with play-all (everything seen): at the story's
+// The demo read through with play-all (everything seen but Route 3's
+// "Choose again", the route going back, which Play all never takes): at
+// the story's
 // last screen, and the end state after it, the marker is on the story's
 // end mark; back on route 2's last screen (picked from its choice screen),
 // on route 2's.
@@ -725,7 +732,9 @@ async function endings({ check, open }) {
     "fully seen, at the story's last screen and in the end state the marker sits on the story's end mark",
     reached &&
       stays &&
-      atEnd.routes.every((r) => r.state === "played") &&
+      atEnd.routes
+        .filter((r) => !r.text.includes("Choose again"))
+        .every((r) => r.state === "played") &&
       onStoryEnd(atEnd) &&
       onStoryEnd(endState),
     { reached, stays, here: [atEnd.here, endState.here], ends: atEnd.ends },
@@ -1925,10 +1934,10 @@ const PAINTED_WIDTH = async (png, x, y, stroke) => {
 };
 
 // Map lines (Phase 40): a read stretch keeps its 5 screen pixels at Fit in
-// 1280x720 (the compact demo fits at about 2.6x), Full size (1x) and Fit in
-// 1920x1080 (3x, the limit), within half a step of --line-px (2^(1/16),
+// 1280x720 (the demo fits at about 1.3x), Full size (1x) and Fit in
+// 3200x1800 (3x, the limit), within half a step of --line-px (2^(1/16),
 // render/branchmap.ts LINE_STEPS_PER_OCTAVE 8: 0.22 px) plus 0.5 px; the
-// stage's CSS scale once scaled it (12 px at that Fit, 15 px at 3x). The
+// stage's CSS scale once scaled it (6 px at that Fit, 15 px at 3x). The
 // restyle a change of scale brings skips the counts and pill numbers.
 const LINE_ERROR_PX = 5 * (2 ** (1 / 16) - 1) + 0.5;
 async function lineWidths({ check, open }) {
@@ -1959,14 +1968,14 @@ async function lineWidths({ check, open }) {
   const fit = await measure("fit");
   await showMapView(page, cdp, "full");
   const full = await measure("full");
-  await page.setViewport({ width: 1920, height: 1080 });
+  await page.setViewport({ width: 3200, height: 1800 });
   await showMapView(page, cdp, "fit");
   const three = await measure("3x");
   const widths = [fit, full, three].map((m) => m.width);
   check(
-    "map lines keep their screen width (Phase 40): a read stretch paints 5 px wide at Fit (1280x720), Full size and Fit at 3x (1920x1080), equal within --line-px's half step plus 0.5 px",
+    "map lines keep their screen width (Phase 40): a read stretch paints 5 px wide at Fit (1280x720), Full size and Fit at 3x (3200x1800), equal within --line-px's half step plus 0.5 px",
     Math.abs(three.scale - 3) < 1e-9 &&
-      fit.scale > 1.5 &&
+      fit.scale > 1.2 &&
       full.scale === 1 &&
       widths.every((w) => Math.abs(w - 5) <= LINE_ERROR_PX) &&
       Math.max(...widths) - Math.min(...widths) <= LINE_ERROR_PX,

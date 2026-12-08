@@ -741,6 +741,10 @@ game whose story order differs from its file order read out of order.
   decision (`Choose-again-2 goes back to menu-pick_door-5`); `kinetic
   report`, `routes` and `export` say where it goes back to, and
   `--previous` renames its `returnTo` with the decision it names.
+  fixtures/renpy_demo's market has one per stall: each route of the
+  screen choice `screen-pick_stall-414` opens with a confirmation whose
+  "Choose again" jumps back to `label pick_stall`, a route with
+  `returnTo` `screen-pick_stall-414`.
 
   Linear and reported (`menu unsupported (...): branch skipped, its
   choices' lines kept in a row`, `skipped` in `branchDetection`): a
@@ -1333,7 +1337,11 @@ with a picture and a text each and a text button, called from `label
 pick_walk`, give the decision `screen-pick_walk-274`, whose lake and
 woods routes carry their buttons' pictures (the lake's replaced for
 German by `game/tl/de/walk_lake.png`) and fill `[walk]` from
-`_return`, and whose "Stay in" route returns to the choice.
+`_return`, and whose "Stay in" route returns to the choice. Its
+`screen market_stalls` is another: two `imagebutton`s with `focus_mask
+True`, whose pictures are full-screen canvases transparent but for one
+stall each, give `screen-pick_stall-414`, each route's picture shipped
+trimmed to its stall (below).
 
 The decision:
 
@@ -1460,8 +1468,14 @@ inside its route, one ending at the storyline's chain too (below).
 fixtures/renpy_demo's `label day_begins` menu is one: its kitchen and
 garden storylines each end in a chain jumping to the other or, once
 both are read, to `label midday`, and convert to the pure choice
-`menu-day_begins-241` (the summary's `2 menus skipped` are those two
-chains).
+`menu-day_begins-241` (two of the summary's `4 menus skipped` are those
+two chains). Its `label next_day` menu is another, with a scene between
+storylines and a storyline holding a menu: the baker's and the potter's
+chains play a door, a dark screen and a blank line before going on to
+the other storyline, laid out once as `menu-next_day-370`'s `between:
+true` span `shared-between`, and the baker's storyline holds a menu
+whose two ways fall through to its chain, the decision `menu-baker-382`
+inside the baker's route.
 
 The converter proves the shape before the walk, on its program:
 
@@ -3030,7 +3044,7 @@ The build ledger records:
 The summary counts both:
 
 ```text
-audio: 6 items carry sound; 7 tracks shipped (4 copy, 1 extract, 2 transcode), 0 dropped
+audio: 10 items carry sound; 10 tracks shipped (4 copy, 1 extract, 3 remux, 2 transcode), 0 dropped
 video soundtracks: 1 audible, 0 silent, 2 absent
 ```
 
@@ -3042,7 +3056,9 @@ a movie with an audible MP3 soundtrack and one with no audio stream
 queued after a knock on the sound channel (`queue sound`, an `after:
 "sound"` one-shot whose file nothing else plays) and an ATL frame list
 whose second frame plays the knock through a `function` (`frameSounds`,
-on the knock's own `door` track). The ambience, the one-shots and the voice line ship
+on the knock's own `door` track), and its next day three auto-voice
+files (Auto-voice files, below), whose Opus is copied out of Ogg into
+WebM. The ambience, the one-shots and the voice line ship
 byte-identical. The
 music loops and the soundtrack is a video's sound, so both MP3s are
 re-encoded to AAC; those bytes, and the length ffmpeg decodes from
@@ -3135,6 +3151,12 @@ their items) and `languages`, per language file (`lines`, `matched`,
 `tracks`: each own recording's track id with its source `asset`, the
 audio `decision` and the shipped `file`). `kinetic report` prints the
 counts (CREATE.md, "Checking a conversion: kinetic report").
+
+fixtures/renpy_demo sets `define config.auto_voice = "voice/{id}.ogg"`
+for its next day: three lines there have a file under `game/voice/`
+(Opus in Ogg, copied into WebM), German has its own recording of the
+first under `game/tl/de/voice/`, and Viktor's line keeps its own
+`voice` statement (`3 of 87 lines matched`).
 
 ## Decoder hooks
 

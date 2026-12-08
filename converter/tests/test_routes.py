@@ -532,16 +532,24 @@ def test_dot_escapes_quotes(tmp_path: Path,
 def test_the_demo(capsys: pytest.CaptureFixture[str]) -> None:
     code, out, err = run_cli(["routes", str(DEMO)], capsys)
     assert code == 0 and err == ""
-    assert "2 decisions, 4 routes, 2 endings" in out
+    assert "4 decisions, 9 routes, 3 endings, 1 shared span, 6 chapters" \
+        in out
     assert ('decision outer after branch-decide, carries on at after-start: '
             '"Demo decision: which route?"') in out
     assert ('        2. route nest-b "1b: comes back to this decision": '
             'return, 1 item, nest-return; returns to the choice') in out
+    # Route 3's doors (Phase 63 item 12).
+    assert ('    shared span interlude: between routes (not after the last), '
+            '1 item, door-interlude; returns to the choice') in out
+    assert ('            2. route red-back "Choose again": return, 1 item, '
+            'red-back; goes back to the choice doors') in out
+    assert ('      chapter ch-doors "Route 3: two doors" from route3-start'
+            in out)
     assert "every item is reached from the opening" in out
     code, out, _err = run_cli(["routes", str(DEMO), "--dot"], capsys)
     assert code == 0 and out.startswith("digraph routes {")
     code, out, _err = run_cli(["routes", str(DEMO), "--json"], capsys)
-    assert code == 0 and json.loads(out)["counts"]["routes"] == 4
+    assert code == 0 and json.loads(out)["counts"]["routes"] == 9
 
 
 def test_exit_2_for_an_unreadable_folder(

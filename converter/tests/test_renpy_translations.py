@@ -553,7 +553,7 @@ def test_demo_german_language_file(demo: dict) -> None:
     base = {i["id"]: i.get("text") for i in manifest["items"]}
     de = lang_file(demo["out"], "de")
     assert list(de) == ["$schema", "language", "speakers", "items",
-                        "decisions", "files", "keepOriginalVoice"]
+                        "decisions", "files", "voice", "keepOriginalVoice"]
     assert de["$schema"] == "../lang.schema.json"
     assert de["language"] == "de"
     assert de["speakers"] == {"Ana": "Anna"}
@@ -603,6 +603,8 @@ def test_demo_german_language_file(demo: dict) -> None:
         "line-043": "Die Katze flieht, ein Honigglas zerschellt.",
         "line-044": "Na gut. Jetzt sind alle wach.",
         "bg-room-045": "Der Morgen kommt, grau und sanft.",
+        # The next day (Phase 63 item 12): the line German records too.
+        "bg-yard-081": "Am nächsten Morgen ist die ganze Straße wach.",
     }
     assert "line-003" not in items                          # `pass`
     for item_id, entry in de["items"].items():
@@ -662,6 +664,13 @@ def test_demo_german_language_file(demo: dict) -> None:
         assert replaced.startswith("lang/de/media/")
         assert (demo["out"] / replaced).is_file()
         assert demo["ledger"]["media"][replaced]["source"]["path"] == source
+    # German's own recording of the next day's first line (auto-voice,
+    # Phase 63 item 11): tl/de/voice/ under the pattern's file name.
+    assert de["voice"]["items"] == {"bg-yard-081": "next_day_472e542f"}
+    track = de["voice"]["tracks"]["next_day_472e542f"]
+    assert (demo["out"] / track["file"]).is_file()
+    assert demo["ledger"]["media"][track["file"]]["source"]["path"] == \
+        "game/tl/de/voice/next_day_472e542f.ogg"
     zh = lang_file(demo["out"], "zh-Hans")
     assert "files" not in zh
     assert {k: v["text"] for k, v in zh["items"].items()} == {
@@ -690,7 +699,7 @@ def test_demo_output_validates_with_coverage(demo: dict) -> None:
     # plan.md Phase 60 item 9o3), and the nested chain's prompt and
     # labels.
     assert validator_coverage(demo["out"]) == {
-        "de": (66, 134, 0, 0), "zh-Hans": (21, 134, 0, 0)}
+        "de": (67, 167, 0, 0), "zh-Hans": (21, 167, 0, 0)}
 
 
 def test_demo_report(demo: dict) -> None:
@@ -700,24 +709,25 @@ def test_demo_report(demo: dict) -> None:
         in printed
     assert ("translations: 2 language file(s) written (de, zh-Hans); "
             "skipped: klingon (unknown name)") in printed
-    assert ("  de (tl/de): dialogue blocks 35: matched to items 32 (by "
+    assert ("  de (tl/de): dialogue blocks 36: matched to items 33 (by "
             "comment only 1), kept as stale 0, lines not in the story 1, "
             "pass or empty 1, unmatched 1; identifier and comment: agree "
-            "33, disagree 0, no comment 0") in printed
+            "34, disagree 0, no comment 0") in printed
     assert ("    strings used 13 of 13; several lines joined 1, duplicates "
-            "0, same as the base text 0; coverage de: 66 of 134 strings "
-            "(49.2%), 0 stale, 0 unchecked; ignored: style blocks 1, "
+            "0, same as the base text 0; coverage de: 67 of 167 strings "
+            "(40.1%), 0 stale, 0 unchecked; ignored: style blocks 1, "
             "python blocks 1") in printed
-    assert ("    replacement files 2: pictures shipped 2, same as the base "
-            "picture 0; not shipped: videos 0, sounds 0, pictures the "
-            "story does not show 0, other files 0") in printed
+    assert ("    replacement files 3: pictures shipped 2, same as the base "
+            "picture 0, voice lines shipped 1; not shipped: videos 0, "
+            "sounds 0, pictures the story does not show 0, other files 0"
+            ) in printed
     assert ("    unmatched: game/tl/de/script.rpy:77 (inside_deadbeef)"
             in printed)
     ledger = demo["ledger"]["translations"]
     assert ledger["skipped"] == ["klingon (unknown name)"]
     de = ledger["languages"]["de"]
     assert (de["name"], de["blocks"], de["matched"], de["done"],
-            de["total"]) == ("de", 35, 32, 66, 134)
+            de["total"]) == ("de", 36, 33, 67, 167)
 
 
 def test_demo_without_translations_is_the_english_golden(

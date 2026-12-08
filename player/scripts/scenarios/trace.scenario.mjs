@@ -19,7 +19,8 @@
 //   with nothing new resolves no records: each call empties the page's
 //   array.
 // - A Play all run from the opening to the end card: `n` from 0 with no
-//   gap, every item of the demo once, each choice record answered by Play
+//   gap, every item of the demo once (but the route going back, which Play
+//   all never takes), each choice record answered by Play
 //   all, the nested route's items inside both routes, the aftermath after
 //   every route, and an end record last.
 // - trace() rejects on a game opened without `trace: true`, and on a copy
@@ -30,6 +31,7 @@
 import { cpSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { openGame, traceRefusal } from "../testing/kinetic.mjs";
+import { goingBackIndexes } from "../testing/walk.mjs";
 import {
   branch,
   currentItemId,
@@ -273,27 +275,35 @@ async function libraryPlayAll({ check }) {
     const lastRouteItem = Math.max(
       ...branch("outer").routes.map((route) => ids.indexOf(route.end)),
     );
+    // Every item but Route 3's going back (`returnTo`), which Play all
+    // never takes.
+    const back = goingBackIndexes(manifest);
+    const reached = manifest.items
+      .filter((_, n) => !back.has(n))
+      .map((it) => it.id);
     check(
-      "a Play all run to the end card: `n` from 0 with no gap, nothing dropped, every item of the demo once, the aftermath after every route, an end record last",
+      "a Play all run to the end card: `n` from 0 with no gap, nothing dropped, every item of the demo once but Route 3's going back, the aftermath after every route, an end record last",
       ended === true &&
         dropped === 0 &&
         numberedFrom(records, 0) &&
-        ids.length === manifest.items.length &&
-        JSON.stringify([...ids].sort()) ===
-          JSON.stringify(manifest.items.map((it) => it.id).sort()) &&
+        back.size === 1 &&
+        ids.length === reached.length &&
+        JSON.stringify([...ids].sort()) === JSON.stringify(reached.sort()) &&
         ids.indexOf("after-start") > lastRouteItem &&
         records.at(-1).kind === "end" &&
         records.at(-1).itemId === manifest.items.at(-1).id,
       { ended, dropped, ids, last: records.at(-1) },
     );
     check(
-      "a Play all run: every choice record answered by Play all, only the demo's two decisions, the nested route's items inside both routes",
+      "a Play all run: every choice record answered by Play all, only the demo's four decisions, the nested route's items inside both routes",
       choices.length > 0 &&
         choices.every(
           (record) => record.autoPick === true && record.playAll === true,
         ) &&
         choices.every((record) =>
-          ["outer", "nested"].includes(record.decisionId),
+          ["outer", "nested", "doors", "red-confirm"].includes(
+            record.decisionId,
+          ),
         ) &&
         JSON.stringify(stackOf(at("nest-continue") ?? { routeStack: [] })) ===
           JSON.stringify(["outer/route1", "nested/nest-a"]) &&

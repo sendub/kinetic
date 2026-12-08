@@ -46,7 +46,7 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
     assert mask_tracks(manifest, encoded) == mask_tracks(
         json.loads(GOLDEN.read_text("utf-8")), encoded)
     branches = manifest["branches"]
-    assert len(branches) == 15
+    assert len(branches) == 20
     decision = branches[0]
     ids = [i["id"] for i in manifest["items"]]
     assert decision["id"] == "menu-start-47"
@@ -134,7 +134,7 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
     # in a choice, set `supper` on every way, and the chain on it follows
     # the outer menu through the inner one; and a cross-linked cluster
     # whose orchard holds a menu of its own.
-    first, walk, room, supper, chain, lane, orchard, night = branches[7:]
+    first, walk, room, supper, chain, lane, orchard, night = branches[7:15]
     assert (first["id"], first["after"]) == ("menu-day_begins-241",
                                              "lantern-049")
     assert [(r["label"], r["start"], r["end"], r["result"])
@@ -173,6 +173,43 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
         None, "shared-porch"]
     assert [r.get("then") for r in night["routes"]] == [
         None, "shared-orchard"]
+    # The next day (Phase 63 item 12): a "which path to follow first"
+    # menu whose chains play a scene between the storylines, laid out once
+    # as a between-only span, the baker's storyline holding a menu whose
+    # ways both fall through to its chain; and a screen choice of
+    # full-canvas image buttons whose routes open with a confirmation,
+    # "Choose again" going back to the screen.
+    baker, visit, fish, flower, stalls = branches[15:]
+    assert (visit["id"], visit["after"]) == ("menu-next_day-370",
+                                             "bg-yard-081")
+    assert [(r["label"], r["start"], r["end"], r["result"], r.get("then"))
+            for r in visit["routes"]] == [
+        ("The baker", "bg-room-082", "line-084", "ending", "shared-between"),
+        ("The potter", "bg-yard-085", "line-086", "ending",
+         "shared-between")]
+    assert visit["shared"] == [{"id": "shared-between", "start": "black-087",
+                                "end": "black-087", "result": "ending",
+                                "between": True}]
+    assert "continuingRoute" not in visit
+    assert ids[ids.index("black-087") + 1] == "bg-yard-088"
+    assert (baker["id"], baker["after"]) == ("menu-baker-382", "bg-room-082")
+    assert [(r["label"], r["result"]) for r in baker["routes"]] == [
+        ("Ask for a second loaf", "continue"),
+        ("Thank him and go", "continue")]
+    assert baker["continueAt"] == "bg-yard-088"
+    assert (stalls["id"], stalls["after"]) == ("screen-pick_stall-414",
+                                               "line-089")
+    assert [(r["label"], r["result"], "picture" in r)
+            for r in stalls["routes"]] == [
+        ("The fish stall", "continue", True),
+        ("The flower stall", "continue", True)]
+    for confirm, after, back in ((fish, "line-090", "line-092"),
+                                 (flower, "line-094", "line-096")):
+        assert confirm["after"] == after
+        assert [(r["label"], r["start"], r["result"], r.get("returnTo"))
+                for r in confirm["routes"]] == [
+            ("Go on", ids[ids.index(after) + 1], "continue", None),
+            ("Choose again", back, "return", stalls["id"])]
 
 
 def test_detected_choice_flow_stays_in_the_item_array() -> None:
@@ -191,19 +228,27 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
     notes = ledger["branchDetection"]
     detected = [n for n in notes if n["result"] == "detected"]
     skipped = [n for n in notes if n["result"] == "skipped"]
-    assert len(detected) == 15
+    assert len(detected) == 20
     assert [n["source"] for n in detected] == [
         "game/script.rpy:47", "game/script.rpy:63", "game/script.rpy:98",
         "game/script.rpy:113", "game/script.rpy:118", "game/script.rpy:160",
         "game/script.rpy:163", "game/script.rpy:241", "game/script.rpy:274",
         "game/script.rpy:285", "game/script.rpy:291", "game/script.rpy:300",
-        "game/script.rpy:311", "game/script.rpy:319", "game/script.rpy:327"]
-    # The two `if` chains that end the follow-first menu's storylines go
+        "game/script.rpy:311", "game/script.rpy:319", "game/script.rpy:327",
+        "game/script.rpy:370", "game/script.rpy:382", "game/script.rpy:416",
+        "game/script.rpy:424", "game/script.rpy:414"]
+    # The `if` chains that end the follow-first menus' storylines go
     # (Phase 61 item 10).
-    assert [(n["source"], n["reason"].startswith(
-        "ends a storyline of the menu at game/script.rpy:241"))
-        for n in skipped] == [("game/script.rpy:254", True),
-                              ("game/script.rpy:263", True)]
+    assert [(n["source"], n["reason"].split(", a 'which")[0])
+            for n in skipped] == [
+        ("game/script.rpy:254",
+         "ends a storyline of the menu at game/script.rpy:241"),
+        ("game/script.rpy:263",
+         "ends a storyline of the menu at game/script.rpy:241"),
+        ("game/script.rpy:388",
+         "ends a storyline of the menu at game/script.rpy:370"),
+        ("game/script.rpy:400",
+         "ends a storyline of the menu at game/script.rpy:370")]
     assert detected[0]["note"] == (
         "decision menu-start-47: 2 routes: 'Warm the room again' continue "
         "(reaches the join at game/script.rpy:59); 'Walk the garden path' "
@@ -239,6 +284,15 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
     assert ("shared span shared-orchard (reaches the join at "
             "game/script.rpy:341; the content at game/script.rpy:325, laid "
             "out once, holding decisions)") in detected[12]["note"]
+    assert ("shared span shared-between (plays between one storyline and "
+            "the next, never after the last, between: true"
+            in detected[15]["note"])
+    assert ("'Choose again' return (goes back to the choice at "
+            "game/script.rpy:414 through its lead-in at game/script.rpy:413);"
+            " Choose-again-2 goes back to screen-pick_stall-414"
+            in detected[17]["note"])
+    assert ("a choice made on screen market_stalls"
+            in detected[19]["note"])
     reasons = [r["reason"] for r in ledger["report"]]
     assert not any("menu unsupported" in r for r in reasons)
 
@@ -246,7 +300,7 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
 def test_cli_summary_counts_branches(tmp_path: Path, capsys) -> None:
     cli_main([str(FIXTURE), str(tmp_path / "out")])
     out = capsys.readouterr().out
-    assert "branches: 15 detected, 2 menus skipped (ends a storyline" in out
+    assert "branches: 20 detected, 4 menus skipped (ends a storyline" in out
 
 
 def test_detected_output_validates(tmp_path: Path) -> None:

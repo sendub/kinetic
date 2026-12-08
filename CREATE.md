@@ -233,20 +233,24 @@ a game can run them all and read what they print.
    fails, below). Here, for fixtures/renpy_demo:
 
    ```text
-   items: 80 (animation 3, image 18, text 56, video 3); media shipped: 30; items skipped: 0
-   walk: from label start; labels reached 18, unreached 0; lines unreached 0
-   branches: 15 detected, 2 menus skipped (ends a storyline of the menu at game/script.rpy:241, a 'which path to follow first' menu: ...)
+   items: 99 (animation 3, image 23, text 70, video 3); media shipped: 35; items skipped: 0
+   walk: from label start; labels reached 23, unreached 0; lines unreached 1
+   branches: 20 detected, 4 menus skipped (ends a storyline of the menu at game/script.rpy:241, a 'which path to follow first' menu: ...)
    speaker colours: 0 of 4 speakers
-   transitions: kept none; with no picture change 2; cut: none
+   transitions: kept dissolve 1; with no picture change 2; cut: none
    conditions: 3 decisions from if chains (follows 2, ranges 1, words 0)
-   audio: 6 items carry sound; 7 tracks shipped (4 copy, 1 extract, 2 transcode), 0 dropped
+   route pictures: 2 trimmed to their visible pixels (of 4)
+   audio: 10 items carry sound; 10 tracks shipped (4 copy, 1 extract, 3 remux, 2 transcode), 0 dropped
    video soundtracks: 1 audible, 0 silent, 2 absent
+   auto-voice: "voice/{id}.ogg" (game/script.rpy:361): 3 of 87 lines matched, 84 missing; lines with a voice statement of their own 1, lines with no identifier 10
    ```
 
-   The two `menus skipped` are the `if` chains that end the demo's
-   "which path to follow first" storylines: the menu itself became a
-   pure choice and the chains went (What the converter carries,
-   "Menus", below).
+   The four `menus skipped` are the `if` chains that end the storylines
+   of the demo's two "which path to follow first" menus: each menu
+   became a pure choice and its chains went (What the converter
+   carries, "Menus", below). The one line unreached is the second
+   storyline's copy of the scene played between storylines, which is
+   laid out once from the first.
 
    The demo's second day shows the shapes added in 1.16.0, each
    described under What the converter carries, below: a lantern whose
@@ -260,6 +264,18 @@ a game can run them all and read what they print.
    night walk whose menus jump into each other's scenes (shared spans,
    one holding the orchard's menu as `sharedHolding`). `kinetic routes`
    and `kinetic report` list them all.
+
+   The next day shows the shapes added in 1.18.0: auto-voice files
+   (`config.auto_voice`) for three lines, with German's own recording
+   of the first under `game/tl/de/voice/`; a second "which path to
+   follow first" menu, the baker or the potter first, whose chains play
+   a short scene (a door, a dark screen, a blank line) between the two
+   storylines, laid out once as a `between: true` span, the baker's
+   storyline holding a menu whose ways both fall through to its chain;
+   and a market picked on a screen of image buttons whose pictures are
+   full-screen canvases, shipped trimmed to each stall, each stall's
+   route opening with a confirmation whose "Choose again" goes back to
+   the screen (`returnTo`).
 
    The extractor asks for every video's own sound: an audible one becomes
    its item's `videoSound`, and a `silent` one (digital silence) or an
@@ -388,6 +404,12 @@ Ren'Py runs the story in and what Ren'Py draws:
   continues there (the last one is the continuing route), a choice
   jumping back to the menu, or to the question before it, returns to
   the choice, and one reaching the story's end is an ending. A choice
+  of a menu inside a route that jumps back to the label holding the
+  menu or screen choice around it (a door's "Choose again" at a
+  confirmation inside the door's route) goes back to that choice: the
+  confirmation is a decision inside the route, its "Choose again" a
+  route with `returnTo` (since 1.18.0; docs/extracting.md, "Choices
+  that go back"). A choice
   with no line of its own shows its choice text as its one line, as a
   route that opens with a nested menu does before it. A menu of one
   plain choice shows its choice text as a line and reads on. A
@@ -499,9 +521,9 @@ Ren'Py runs the story in and what Ren'Py draws:
   menu's choices set gives a decision that follows that menu: with Play
   all routes off the reader's pick there decides, and its routes read
   `If you chose: Wake Robin`. So does a variable set in that menu's
-  choices and in menus written inside them, every way setting it: the
-  picks at the nested menus decide too, and no `Otherwise` route is
-  added. A `$ x = ""` in label flow before that menu
+  choices and in menus written inside them, or reached from one of them
+  alone by `jump` (since 1.18.0), every way setting it: the picks at
+  the nested menus decide too, and no `Otherwise` route is added. A `$ x = ""` in label flow before that menu
   (and never again after it) is the starting value, as a `default` is. A counter gives an ordinary decision
   labelled by ranges (`love 3 or more`, `love 1 or 2`, `love under 1`),
   and any other test one labelled by the choices that set the value or
@@ -544,8 +566,10 @@ Ren'Py runs the story in and what Ren'Py draws:
   `Return` a literal, followed directly by an `if` chain on `_return`,
   becomes a menu decision. The say line just before the `call screen` is
   its prompt; each arm the values take is a route, an image button's
-  idle picture on its row; a route that jumps back to the screen's label
-  is a return to the choice. A route's label is the names file's words
+  idle picture on its row, trimmed to its visible pixels (a full-screen
+  canvas transparent but for one figure shows that figure; since
+  1.18.0); a route that jumps back to the screen's label is a return to
+  the choice. A route's label is the names file's words
   for its value, which `_return` maps value by value: `{"_return":
   {"north": "Take the north road", "south": {"en": "Go south", "de":
   "Nach Süden"}}}`; else a text button's text; else the value as
@@ -564,7 +588,9 @@ Ren'Py runs the story in and what Ren'Py draws:
   storyline and the next, never before the join. A menu or `if` near a
   storyline's end whose every way meets at its chain stays a decision
   inside the storyline's route. `kinetic report` lists them (Which path
-  to follow first).
+  to follow first), and a menu that looks like one but is not proven
+  one is a near miss, its ledger note and the report naming the
+  condition that failed and where.
 
 docs/extracting.md, "The walk follows labels", "Conditions", "Choices
 made on a screen", "Which path to follow first", "Cutscenes", "ATL
@@ -574,8 +600,10 @@ converted before 1.15.0 its jump menus, conditions, one-choice lines and
 frame-by-frame animations, and one converted before 1.16.0 its
 cross-linked menus, choices made on a screen, "which path to follow
 first" menus, frame dissolves and sounds, cutscenes, queued sounds and
-per-language pictures, only by converting it again (Upgrading to a
-newer Kinetic).
+per-language pictures, and one converted before 1.18.0 its scenes
+between storylines, storylines holding a menu, choices that go back,
+follows through jumped-to menus, trimmed button pictures and auto-voice
+files, only by converting it again (Upgrading to a newer Kinetic).
 
 ### Checking a conversion: kinetic report
 
@@ -742,6 +770,9 @@ main line: 29 items
       ...
     2. route route2 "Route 2: an ending": ending, 2 items, route2-start..route2-end; an ending (the choice is offered again)
       items route2-start..route2-end (2 items)
+    3. route route3 "Route 3: two doors, an ending": ending, 8 items, route3-start..route3-end; an ending (the choice is offered again)
+      ...
+  ...
   items after-start..after-end (2 items)
   the story ends at after-end
 ```

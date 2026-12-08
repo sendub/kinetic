@@ -39,10 +39,22 @@ nowhere else; and the screen choice's two picture buttons,
 under 1 KB each), found by the bare names the screen writes. German
 players get their own lake button, `tl/de/walk_lake.png`, the form of
 replacement Ren'Py finds by that bare name.
+
+The next day (docs/plan.md Phase 63 item 12) adds the market's two image
+buttons, `images/stall_fish.png` and `images/stall_flowers.png`: canvases
+the game's full size, transparent but for one stall each, which the
+converter ships trimmed to their visible pixels. And the auto-voice files
+(`config.auto_voice = "voice/{id}.ogg"`): Opus tones in Ogg (a Vorbis
+setup header alone is about 3 KB), named by the translation identifier of
+three lines (`VOICED`; Ren'Py's identifier is the label and the first 8
+hex digits of the MD5 of the line's code), and a German recording of the
+first under `tl/de/voice/`. The Ogg muxer's stream serial number is fixed
+by the bitexact flags.
 """
 
 from __future__ import annotations
 
+import hashlib
 import math
 import random
 import subprocess
@@ -237,6 +249,57 @@ def day() -> None:
            (110, 90, 50), "lake")
 
 
+# Auto-voice lines (Phase 63): (label, the line's code as written, tone).
+VOICED = [
+    ("next_day", 'a "Next morning, the whole street is awake."', 370),
+    ("baker", 'd "The baker slides a warm loaf across the counter."', 410),
+    ("market", 'g "The market square is loud with voices."', 450),
+]
+
+
+def identifier(label: str, code: str) -> str:
+    """Ren'Py's translation identifier of a one-statement block."""
+    digest = hashlib.md5((code + "\r\n").encode("utf-8")).hexdigest()[:8]
+    return f"{label}_{digest}"
+
+
+def stall(path: Path, colour: tuple[int, int, int], shape: str) -> None:
+    """A full-size transparent canvas holding one market stall: an
+    awning over a counter, with a fish or three flowers on top."""
+    img = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    left = 40 if shape == "fish" else 190
+    draw.rectangle([left, 70, left + 90, 84], fill=(*colour, 255))
+    draw.rectangle([left + 6, 84, left + 84, 130], fill=(120, 80, 50, 255))
+    if shape == "fish":
+        draw.ellipse([left + 22, 92, left + 58, 108],
+                     fill=(170, 190, 200, 255))
+        draw.polygon([(left + 58, 100), (left + 70, 92), (left + 70, 108)],
+                     fill=(170, 190, 200, 255))
+    else:
+        for n, x in enumerate((left + 24, left + 44, left + 64)):
+            draw.line([(x, 94), (x, 112)], fill=(40, 120, 40, 255), width=2)
+            draw.ellipse([x - 5, 86 + 2 * n, x + 5, 96 + 2 * n],
+                         fill=(240, 210, 40, 255))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(path, format="PNG", optimize=True)
+
+
+def next_day() -> None:
+    """The next day's files (Phase 63 item 12): the market's stall
+    buttons and the auto-voice files, with one German recording."""
+    stall(GAME_DIR / "images" / "stall_fish.png", (60, 110, 170), "fish")
+    stall(GAME_DIR / "images" / "stall_flowers.png", (200, 80, 90),
+          "flowers")
+    opus = ["-c:a", "libopus", "-b:a", "12k"]
+    for label, code, hz in VOICED:
+        tone(f"voice/{identifier(label, code)}.ogg",
+             f"sine=frequency={hz}:sample_rate=48000:duration=0.8", opus)
+    label, code, _ = VOICED[0]
+    tone(f"tl/de/voice/{identifier(label, code)}.ogg",
+         "sine=frequency=390:sample_rate=48000:duration=0.9", opus)
+
+
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     gradient("bg-room.png", (40, 60, 90), (10, 14, 24))
@@ -253,6 +316,7 @@ def main() -> None:
     talk()
     sounds()
     day()
+    next_day()
     for path in sorted(p for p in GAME_DIR.rglob("*")
                        if p.is_file() and p.suffix != ".rpy"):
         print(f"{path.relative_to(GAME_DIR.parent)}: "

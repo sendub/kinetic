@@ -98,21 +98,24 @@ const PLAYALL_SCALE = 0.25;
 
 const outer = branch("outer");
 const nested = branch("nested");
+const doors = branch("doors");
+const redConfirm = branch("red-confirm");
 const routeLabel = (b, id) => b.routes.find((r) => r.id === id).label;
 /**
  * The countdown for a choice screen, written out longhand: every word it
  * draws (prompt, status line with its "Back in time" lead, each route label
- * and the `seen` marker on the route that just ended) at MS_PER_CHAR, plus
- * the comprehension time for its rows. Neither demo decision draws the
- * return row under play-all (the continuing route goes last).
+ * and the `seen` marker on each route read, by default the one that just
+ * ended) at MS_PER_CHAR, plus the comprehension time for its rows. Neither
+ * demo decision draws the return row under play-all (the continuing route
+ * goes last).
  */
-const countdownMs = (b, backFrom) => {
+const countdownMs = (b, backFrom, seen = [backFrom]) => {
   const back =
     backFrom === undefined
       ? ""
       : `Back in time: “${routeLabel(b, backFrom)}” is done. `;
   const rows = b.routes.map((r) =>
-    r.id === backFrom ? `${r.label} seen` : r.label,
+    seen.includes(r.id) ? `${r.label} seen` : r.label,
   );
   const screen = [b.prompt, `${back}Play all routes picks in 0 s`, ...rows];
   return Math.max(
@@ -626,9 +629,9 @@ async function burstSession({ check, open }) {
     },
   );
   check(
-    "the burst shows each choice four times over (outer, its re-offer, nested, its re-offer), picked at once with no countdown",
-    spans.length === 4 &&
-      [outer, outer, nested, nested].every(
+    "the burst shows each choice in turn (outer, its re-offer after Route 2; Route 3's doors, their re-offer after the interlude, the red door's confirmation; outer again, nested, its re-offer), picked at once with no countdown",
+    spans.length === 8 &&
+      [outer, outer, doors, doors, redConfirm, outer, nested, nested].every(
         (b, i) => spans[i].prompt === b.prompt,
       ) &&
       spans.every(
@@ -651,6 +654,44 @@ async function burstSession({ check, open }) {
   );
 }
 
+/**
+ * Route 3 read by Space under Play all routes, from its first item: Space
+ * on each choice it opens takes the pick at once (the blue door, the
+ * interlude, the red door, Go on), up to route3-end. `ok` is true when
+ * each screen came in turn; `seen` names them.
+ */
+async function spaceThroughRoute3(page, cdp) {
+  const seen = [];
+  let ok = true;
+  const reach = async (id) => {
+    const there = await waitFor(page, id, 3000);
+    seen.push(there ? id : `missed ${id}`);
+    ok = ok && there;
+  };
+  const takeNow = async () => {
+    await pressSpace(cdp); // fires the choice
+    await sleep(300);
+    const auto = await page.evaluate(READ_AUTO);
+    seen.push(auto.open ? `choice: ${auto.prompt}` : "no choice");
+    ok = ok && auto.open;
+    await pressSpace(cdp); // take it now
+  };
+  await reach("route3-start");
+  await takeNow(); // the doors: the blue one first, the shorter
+  await reach("door-blue");
+  await pressSpace(cdp);
+  await reach("door-interlude");
+  await takeNow(); // the doors again: the red one
+  await reach("door-red");
+  await takeNow(); // the confirmation: Go on
+  await reach("red-go");
+  await pressSpace(cdp);
+  await reach("red-end");
+  await pressSpace(cdp);
+  await reach("route3-end");
+  return { ok, seen };
+}
+
 // ---- 2. Manual walk: countdown, highlight, re-offer, Space, digit ----
 async function manualSession({ check, open }) {
   // canary: real timers, Phase 62 item 7
@@ -660,6 +701,7 @@ async function manualSession({ check, open }) {
   await page.evaluate(INSTALL_TIMELINE);
   const r1 = routeLabel(outer, "route1");
   const r2 = routeLabel(outer, "route2");
+  const r3 = routeLabel(outer, "route3");
 
   // The outer decision fires: the choice counts down, nothing picked yet.
   await pressSpace(cdp);
@@ -741,28 +783,51 @@ async function manualSession({ check, open }) {
     atEnd,
   );
 
-  // The re-offer says which route ended and marks it seen.
+  // The re-offer says which route ended and marks it seen; Route 3, an
+  // ending, goes before the continuing Route 1.
+  await pressSpace(cdp);
+  await sleep(400);
+  const re3 = await page.evaluate(READ_AUTO);
+  check(
+    "the re-offer leads with the jump back, Route 2 marked seen, Route 3 (the continuing Route 1 goes last) marked as the next pick",
+    re3.open &&
+      re3.status.startsWith(
+        `Back in time: “${r2}” is done. Play all routes picks in`,
+      ) &&
+      re3.seen.join() === "false,true,false" &&
+      re3.next === r3 &&
+      re3.picked === null,
+    re3,
+  );
+  // Space takes it now; Route 3 read by Space, each of its choices taken
+  // at once (the blue door, the shorter, then the red one; Go on, as Play
+  // all never takes Choose again, the route going back).
+  await pressSpace(cdp);
+  const through3 = await spaceThroughRoute3(page, cdp);
+  check(
+    "Space takes Route 3 at once; Space through it takes each choice at once: the blue door, the interlude, the red door, Go on, route3-end",
+    through3.ok,
+    through3,
+  );
+
+  // The next re-offer: Route 3 done, Route 1 next.
   const tReoffer = await pageNow(page);
   await pressSpace(cdp);
   await sleep(400);
   const re = await page.evaluate(READ_AUTO);
   check(
-    "the re-offer leads with the jump back, Route 2 marked seen, Route 1 marked as the next pick",
+    "the next re-offer leads with the jump back, Routes 2 and 3 marked seen, Route 1 marked as the next pick",
     re.open &&
       re.status.startsWith(
-        `Back in time: “${r2}” is done. Play all routes picks in`,
+        `Back in time: “${r3}” is done. Play all routes picks in`,
       ) &&
-      re.seen[0] === false &&
-      re.seen[1] === true &&
+      re.seen.join() === "false,true,true" &&
       re.next === r1 &&
       re.picked === null,
     re,
   );
-  const onRoute1 = await waitFor(
-    page,
-    "route1-start",
-    countdownMs(outer, "route2") + 3000,
-  );
+  const reoffered = countdownMs(outer, "route3", ["route2", "route3"]);
+  const onRoute1 = await waitFor(page, "route1-start", reoffered + 3000);
   await sleep(ROUTE_PILL_MS + 600);
   tl = await readTimeline(page);
   spans = choiceSpans(tl.filter((e) => e.t >= tReoffer));
@@ -777,14 +842,13 @@ async function manualSession({ check, open }) {
     "its countdown includes the Back-in-time line and the seen marker; then Route 1 starts with only its route pill",
     onRoute1 &&
       lit2 !== null &&
-      Math.abs(lit2 - spans[0].shownAt - countdownMs(outer, "route2")) <=
-        TOLERANCE_MS &&
+      Math.abs(lit2 - spans[0].shownAt - reoffered) <= TOLERANCE_MS &&
       pillSpans(tl.filter((e) => e.t >= spans[0].hiddenAt))
         .map((p) => p.text)
         .join("|") === `Route: ${r1}`,
     {
       lit: lit2 === null ? null : lit2 - spans[0].shownAt,
-      expected: countdownMs(outer, "route2"),
+      expected: reoffered,
     },
   );
 

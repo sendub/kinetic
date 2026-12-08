@@ -162,7 +162,7 @@ def test_an_unchanged_game_comes_out_the_same(first: Path,
                                "dropped": [], "reworded": 0}
     assert record["decisions"]["matched"] == len(manifest["branches"])
     # The night's span and the day's orchard and porch (Phase 61 item 16).
-    assert record["spans"] == {"matched": 3, "new": 0, "dropped": []}
+    assert record["spans"] == {"matched": 4, "new": 0, "dropped": []}
     assert (f"previous ids (from {first}): items "
             f"{len(manifest['items'])} matched, 0 new, 0 dropped") in said
 
@@ -255,14 +255,15 @@ def test_hand_renamed_ids_survive(first: Path, tmp_path: Path) -> None:
     assert follows["follows"] == "drinks"
     assert [r["when"] for r in follows["routes"]] == [["Tea-please-1"],
                                                       ["cocoa"]]
-    # The night's span renamed; the day's cluster (Phase 61 item 16)
-    # keeps its own.
+    # The night's span renamed; the day's cluster (Phase 61 item 16) and
+    # the next day's between-only span (Phase 63 item 12) keep their own.
     thens = [r["then"] for b in new["branches"] for r in b["routes"]
              if "then" in r]
     assert thens == ["honey", "honey", "shared-orchard", "shared-porch",
-                     "shared-porch", "shared-orchard"]
+                     "shared-porch", "shared-orchard", "shared-between",
+                     "shared-between"]
     spans = [s["id"] for b in new["branches"] for s in b.get("shared", [])]
-    assert spans == ["honey", "shared-porch"]
+    assert spans == ["honey", "shared-porch", "shared-between"]
     german = read(out, "lang/de.json")
     assert set(german["decisions"]["evening"]["routes"]) == {
         "Warm-the-room-again-1", "garden"}

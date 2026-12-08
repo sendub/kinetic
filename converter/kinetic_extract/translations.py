@@ -62,9 +62,8 @@ from .fill import fill_text
 from .language_file import base_hash, canonical_tag
 from .parser import (LABEL_MAX, PROMPT_MAX, creator_statement_names,
                      say_key, script_lines, walked_scripts)
-from .renpy_lexer import (STATEMENT_WORDS, Say, _Cursor, _parse_quoted,
-                          item_text, logical_lines, parse_say,
-                          renpy_newlines)
+from .renpy_lexer import (STATEMENT_WORDS, Say, _Cursor, item_text,
+                          logical_lines, parse_say)
 from .rpa import RpaArchive, RpaError, archives_in
 
 TL_DIR = "tl"

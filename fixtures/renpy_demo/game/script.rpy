@@ -341,4 +341,93 @@ label porch:
 label bedtime:
     scene bg-room
     a "The house is warm, and the day is done."
+    jump next_day
+
+# The next day (Phase 63). Everything below sits after the first day's
+# scenes, so the ids and line numbers above stay as they were.
+# - Auto-voice files: a literal `config.auto_voice` pattern names a voice
+#   file per line by its translation identifier. Three lines below have
+#   one under voice/, and German has its own recording of the first
+#   (`tl/de/voice/`); Viktor's line above keeps its own `voice` statement.
+# - A "which path to follow first" menu whose chains play a short scene
+#   (a door, a dark screen, a blank line) before going on to the other
+#   storyline, once between the two. The baker's storyline holds a menu
+#   whose choices both fall through to its chain.
+# - A screen choice of image buttons whose pictures are full-screen
+#   canvases, transparent but for one stall each (shipped trimmed). Each
+#   route opens with a confirmation: "Go on", or "Choose again", which
+#   jumps back to the screen's label (a route going back to the screen).
+
+define config.auto_voice = "voice/{id}.ogg"
+
+screen market_stalls():
+    imagebutton idle "stall_fish.png" action Return("The fish stall") focus_mask True
+    imagebutton idle "stall_flowers.png" action Return("The flower stall") focus_mask True
+
+label next_day:
+    scene bg-yard
+    a "Next morning, the whole street is awake."
+    menu:
+        "Who should we visit first?"
+        "The baker":
+            $ first_visit = "baker"
+            jump baker
+        "The potter":
+            $ first_visit = "potter"
+            jump potter
+
+label baker:
+    scene bg-room
+    d "The baker slides a warm loaf across the counter."
+    menu:
+        "The baker waits, smiling."
+        "Ask for a second loaf":
+            d "He wraps it in paper with a wink."
+        "Thank him and go":
+            a "We wave from the doorway."
+    if first_visit == "baker":
+        play sound "audio/door.wav"
+        scene black with dissolve
+        " "
+        jump potter
+    else:
+        jump market
+
+label potter:
+    scene bg-yard
+    g "The potter's wheel hums under wet clay."
+    "A row of blue cups dries in the sun."
+    if first_visit == "potter":
+        play sound "audio/door.wav"
+        scene black with dissolve
+        " "
+        jump baker
+    else:
+        jump market
+
+label market:
+    scene bg-yard
+    g "The market square is loud with voices."
+
+label pick_stall:
+    a "Which stall first?"
+    call screen market_stalls
+    if _return == "The fish stall":
+        menu:
+            "Queue at the fish stall?"
+            "Go on":
+                d "The fishmonger weighs a silver trout."
+            "Choose again":
+                jump pick_stall
+        a "Supper is settled, then."
+    elif _return == "The flower stall":
+        menu:
+            "Queue at the flower stall?"
+            "Go on":
+                g "Yellow tulips, wrapped in newspaper."
+            "Choose again":
+                jump pick_stall
+        a "The kitchen will smell of spring."
+    "The church bell rings noon over the square."
+    a "Home, then, with full baskets."
     return

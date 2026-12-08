@@ -21,9 +21,16 @@ decision with a continuing route that holds a nested continuing/return
 pair, an ending route, shared aftermath). The outer decision's rows show
 pictures of where they lead, the nested continuing route ends on a card
 that does not carry on (`carries: false`), so the line after it shows
-Route 1's picture again, and four chapters (`chapters`) head the
-sections on the branch map and name the current one on the Esc screen
-(docs/plan.md Phase 61 item 16).
+Route 1's picture again, and chapters (`chapters`) head the sections on
+the branch map and name the current one on the Esc screen (docs/plan.md
+Phase 61 item 16). A third route, Route 3, another ending, holds two
+doors to open in either order (a pure choice) with an interlude between
+them that never plays after the second (a between-only span, `between`),
+the red door opening with a confirmation whose "Choose again" goes back
+to the doors (`returnTo`), and a chapter of its own: chapters as
+bookmarks at any item (docs/plan.md Phase 63 item 12). It is a route of
+its own so that Route 2 stays the one-line ending the player's scenarios
+read.
 
 The output is deterministic: two runs with fixtures/demo deleted in between
 produce byte-identical files. Everything is drawn with integer arithmetic in
@@ -459,8 +466,10 @@ def section_floor(out: Path) -> list[dict]:
 
 
 def section_branches(out: Path) -> tuple[list[dict], list[dict]]:
-    """Two decisions: an outer one with a continuing route (containing a
-    nested continuing/return pair) and an ending route, then aftermath."""
+    """An outer decision with a continuing route (containing a nested
+    continuing/return pair), an ending route and a second ending route
+    (containing two doors, a pure choice with a between-only span, the
+    red door's confirmation going back to them), then aftermath."""
 
     scene(out, "branch-lead", (70, 58, 96), (196, 178, 150),
           ("r", (320, 170, 640, 390), (250, 236, 208)),
@@ -474,6 +483,15 @@ def section_branches(out: Path) -> tuple[list[dict], list[dict]]:
     scene(out, "route2-start", (52, 40, 40), (158, 120, 108),
           ("r", (0, 380, WIDTH, HEIGHT), (60, 46, 44)),
           ("c", (480, 200, 60), (244, 226, 198)))
+    scene(out, "route3-start", (44, 36, 60), (150, 136, 170),
+          ("r", (300, 140, 440, 460), (150, 40, 40)),
+          ("r", (520, 140, 660, 460), (40, 70, 150)))
+    scene(out, "door-red", (90, 30, 34), (196, 120, 96),
+          ("r", (400, 120, 560, 470), (150, 40, 40)),
+          ("c", (535, 300, 10), (236, 210, 140)))
+    scene(out, "door-blue", (26, 40, 86), (110, 150, 196),
+          ("r", (400, 120, 560, 470), (40, 70, 150)),
+          ("c", (425, 300, 10), (236, 210, 140)))
     scene(out, "after-start", (90, 96, 130), (210, 204, 178),
           ("c", (700, 130, 64), (254, 246, 214)),
           ("r", (0, 420, WIDTH, HEIGHT), (96, 108, 92)))
@@ -481,8 +499,8 @@ def section_branches(out: Path) -> tuple[list[dict], list[dict]]:
     items = [
         card(out, "branch-title",
              "Next: a decision. Route 1 continues the story and holds a "
-             "nested decision; Route 2 is an ending. After a route ends you "
-             "can pick another."),
+             "nested decision; Routes 2 and 3 are endings. After a route "
+             "ends you can pick another."),
         {"id": "branch-lead", "type": "image", "file": "branch-lead.jpg",
          "text": "Shared lead-in: every route starts after this. The decision "
                  "opens when you press Space here."},
@@ -514,6 +532,31 @@ def section_branches(out: Path) -> tuple[list[dict], list[dict]]:
         {"id": "route2-end", "type": "text",
          "text": "Route 2 ends here: this is an ending. Space offers the "
                  "routes again."},
+        {"id": "route3-start", "type": "image", "file": "route3-start.jpg",
+         "speaker": "Theo",
+         "text": "Route 3: two doors, to open in either order."},
+        # Route 3's doors (docs/plan.md Phase 63 item 12): a pure choice
+        # whose routes go on to a between-only span, the red route opening
+        # with a confirmation whose second route goes back to the doors.
+        {"id": "door-red", "type": "image", "file": "door-red.jpg",
+         "text": "The red door. A confirmation opens after this line."},
+        {"id": "red-go", "type": "text",
+         "text": "Go on: you step into the red room, and the route carries "
+                 "on."},
+        {"id": "red-back", "type": "text",
+         "text": "Choose again: this route goes back to the two doors "
+                 "(returnTo)."},
+        {"id": "red-end", "type": "text",
+         "text": "The red room, done. If the blue door is unread, the "
+                 "interlude plays next."},
+        {"id": "door-blue", "type": "image", "file": "door-blue.jpg",
+         "text": "The blue door: one line, then the interlude, or the end of "
+                 "Route 3 once both doors are read."},
+        card(out, "door-interlude",
+             "Interlude: it plays between the two doors, never after the "
+             "second (a between-only span)."),
+        {"id": "route3-end", "type": "text",
+         "text": "Route 3 ends here, both doors read: another ending."},
         {"id": "after-start", "type": "image", "file": "after-start.jpg",
          "text": "Shared aftermath: reached by finishing Route 1. Return to "
                  "main route jumps here once Route 1 is done."},
@@ -548,20 +591,60 @@ def section_branches(out: Path) -> tuple[list[dict], list[dict]]:
                 {"id": "route2", "label": "Route 2: an ending",
                  "start": "route2-start", "end": "route2-end",
                  "result": "ending", "picture": "route2-start.jpg"},
+                {"id": "route3", "label": "Route 3: two doors, an ending",
+                 "start": "route3-start", "end": "route3-end",
+                 "result": "ending", "picture": "route3-start.jpg"},
             ],
             "continuingRoute": "route1", "continueAt": "after-start",
+        },
+        {
+            "id": "red-confirm", "after": "door-red",
+            "prompt": "Open the red door?",
+            "routes": [
+                {"id": "red-go", "label": "Go on", "start": "red-go",
+                 "end": "red-go"},
+                # Back to the doors' choice screen (docs/content-format.md,
+                # "returnTo"); Play all routes never takes it.
+                {"id": "red-back", "label": "Choose again",
+                 "start": "red-back", "end": "red-back", "result": "return",
+                 "returnTo": "doors"},
+            ],
+            "continuingRoute": "red-go", "continueAt": "red-end",
+        },
+        {
+            # A pure choice (no continuing route): both doors play, in the
+            # reader's order, then Route 3 goes on at route3-end.
+            "id": "doors", "after": "route3-start",
+            "prompt": "Route 3: which door first?",
+            "routes": [
+                {"id": "red", "label": "The red door", "start": "door-red",
+                 "end": "red-end", "result": "ending", "then": "interlude"},
+                {"id": "blue", "label": "The blue door", "start": "door-blue",
+                 "end": "door-blue", "result": "ending",
+                 "then": "interlude"},
+            ],
+            # Played between one door and the next, never after the last
+            # (docs/content-format.md, "between").
+            "shared": [{"id": "interlude", "start": "door-interlude",
+                        "end": "door-interlude", "result": "ending",
+                        "between": True}],
         },
     ]
     return items, branches
 
 
-# The tour's chapters (docs/content-format.md, "Chapters"): each starts on
-# the main line, so every reader passes it; the first at the intro card.
+# The tour's chapters (docs/content-format.md, "Chapters"): bookmarks at
+# any item, the first at the intro card; Route 3 has its own (a heading on
+# its line of the branch map), and the aftermath after it, so the Esc
+# screen's chapter line, the last chapter at or before the item in story
+# order, names the aftermath, not Route 3, past Route 3.
 CHAPTERS = [
     {"id": "ch-lines", "label": "Lines and pictures", "start": "intro-title"},
     {"id": "ch-video", "label": "Video", "start": "video-chain"},
     {"id": "ch-look", "label": "Presentation", "start": "look-dissolve"},
     {"id": "ch-decisions", "label": "Decisions", "start": "branch-title"},
+    {"id": "ch-doors", "label": "Route 3: two doors", "start": "route3-start"},
+    {"id": "ch-after", "label": "Aftermath", "start": "after-start"},
 ]
 
 

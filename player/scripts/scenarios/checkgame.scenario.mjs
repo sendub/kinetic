@@ -5,7 +5,8 @@
 // stderr and exit code.
 //
 // - The whole demo with `--steps all` stops with `story ended at step N`
-//   at the demo's last screen, every item visited, exit 0, and a heartbeat
+//   at the demo's last screen, every item visited but Route 3's going back
+//   (`returnTo`, which Play all routes never takes), exit 0, and a heartbeat
 //   on stderr (its interval shortened through
 //   KINETIC_CHECK_GAME_HEARTBEAT_MS); `--steps 1000` stops at the same step.
 // - A linear copy (no branches, so no end card) stops at its last item.
@@ -20,7 +21,7 @@
 // - `--until` (Phase 48, item 4) walks with `--steps all` unless `--steps`
 //   is given, and on reaching its item reports the span from the start:
 //   `span: X of Y items shown from <start> to <until>`. From inside route
-//   1 to the aftermath the span leaves out route 2 (7 of 7); from a
+//   1 to the aftermath the span leaves out routes 2 and 3 (7 of 7); from a
 //   main-line start, past 10 steps, it is every item between; a copy with
 //   an item no route reaches inside the span exits 3 naming it; an
 //   explicit `--steps 3` still stops the walk short (exit 1).
@@ -106,6 +107,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { goingBackIndexes } from "../testing/walk.mjs";
 import {
   audioDemoDir,
   demoDir,
@@ -123,6 +125,13 @@ import {
   built as langDemoBuilt,
   langFolder,
 } from "./languages.scenario.mjs";
+
+// Route 3's "Choose again" goes back to the doors (`returnTo`, docs/
+// content-format.md "Branches"); Play all routes never takes it, so a walk
+// from the opening shows every item but its, and counts none of it as
+// never shown (walk.mjs goingBackIndexes).
+const BACK = goingBackIndexes(manifest);
+const SHOWN = manifest.items.length - BACK.size;
 
 export const title = "check-game.mjs: the quick check on the demo and copies";
 
@@ -234,9 +243,9 @@ async function wholeDemo({ check }) {
     run.code === 0 &&
       last?.id === LAST.id &&
       ended === last.step &&
-      new Set(shown.map((s) => s.id)).size === manifest.items.length &&
+      new Set(shown.map((s) => s.id)).size === SHOWN &&
       run.stdout.includes(
-        `\nvisited ${manifest.items.length} of ${manifest.items.length} items\n`,
+        `\nvisited ${SHOWN} of ${manifest.items.length} items\n`,
       ) &&
       !run.stdout.includes("never shown") &&
       run.stdout.trimEnd().endsWith("no console or page errors"),
@@ -339,10 +348,11 @@ async function linearCopy({ check }) {
 }
 
 // The outer decision as a pure choice (no continuing route) whose routes
-// run to the last item, with no aftermath: Play all routes plays route 2
-// (shorter) first and route 1 last, and the decision then closes past the
-// region, ending the story on route 1's last item, which is not the
-// manifest's last: only the end card says the story has ended there.
+// run to the last item, with no aftermath: Play all routes plays the
+// shortest first, route 2, then route 1 and route 3 last, and the decision
+// then closes past the region, ending the story on route 3's last item,
+// which is not the manifest's last: only the end card says the story has
+// ended there.
 async function endCardEnd({ check }) {
   const folder = demoCopy("checkgame-pure-choice", (copy) => {
     copy.items = copy.items.filter(
@@ -357,11 +367,11 @@ async function endCardEnd({ check }) {
   const shown = itemLines(run.stdout);
   const count = manifest.items.length - 2;
   check(
-    "a story that ends at an end card before the manifest's last item (a pure choice closing on route 1's end) stops there, exit 0",
+    "a story that ends at an end card before the manifest's last item (a pure choice closing on route 3's end) stops there, exit 0",
     run.code === 0 &&
-      shown.at(-1)?.id === "route1-end" &&
+      shown.at(-1)?.id === "route3-end" &&
       endStep(run.stdout) === shown.at(-1).step &&
-      run.stdout.includes(`\nvisited ${count} of ${count} items\n`),
+      run.stdout.includes(`\nvisited ${count - BACK.size} of ${count} items\n`),
     evidence(run),
   );
 }
@@ -393,7 +403,9 @@ async function unreachedItem({ check }) {
     run.code === 3 &&
       itemLines(run.stdout).at(-1)?.id === LAST.id &&
       endStep(run.stdout) !== null &&
-      run.stdout.includes(`\nvisited ${count - 1} of ${count} items\n`) &&
+      run.stdout.includes(
+        `\nvisited ${count - 1 - BACK.size} of ${count} items\n`,
+      ) &&
       run.stdout.includes(`\nnever shown: ${UNREACHED.id}\n`) &&
       run.stdout.includes("\nno console or page errors"),
     evidence(run),
@@ -921,7 +933,9 @@ async function untilSpans({ check }) {
   );
   const first = manifest.items[1].id;
   const ids = manifest.items.map((it) => it.id);
-  const between = ids.indexOf("after-start") - ids.indexOf(first) + 1;
+  // Every item between, but Route 3's going back (Play all never takes it).
+  const between =
+    ids.indexOf("after-start") - ids.indexOf(first) + 1 - BACK.size;
   const mainLine = await checkGame(demoDir, [
     "--start-at",
     first,
@@ -973,8 +987,8 @@ async function untilSpanGap({ check }) {
   check(
     "a span holding an item no route reaches says how many were shown, names the item and exits 3",
     run.code === 3 &&
-      span?.shown === 12 &&
-      span.of === 13 &&
+      span?.shown === 19 &&
+      span.of === 20 &&
       run.stdout.includes(`\nnot shown in the span: ${UNREACHED.id}\n`) &&
       run.stdout.includes("\nno console or page errors"),
     { span, ...evidence(run) },
@@ -1074,13 +1088,14 @@ async function segmentsAlone({ check }) {
   const shown = itemLines(run.stdout);
   const views = steppedViews(shown, "range-a", 6, "range-b");
   const count = manifest.items.length;
+  const visited = count - BACK.size;
   check(
     "a video item with no lines after it and six segments: the walk prints its six steps, `view 1 of 6` to `view 6 of 6` on consecutive steps, then moves on; no stuck player, the story's end reached, exit 0",
     run.code === 0 &&
       views.ok &&
       endStep(run.stdout) === shown.at(-1)?.step &&
       shown.at(-1)?.id === LAST.id &&
-      run.stdout.includes(`\nvisited ${count} of ${count} items\n`) &&
+      run.stdout.includes(`\nvisited ${visited} of ${count} items\n`) &&
       !run.stdout.includes("stuck player"),
     { views: views.lines, ...evidence(run) },
   );
@@ -1136,7 +1151,7 @@ async function segmentsAtEnd({ check }) {
       shown.at(-1)?.id === id &&
       viewOf(shown.at(-1).line)?.[0] === 3 &&
       endStep(run.stdout) === shown.at(-1).step &&
-      run.stdout.includes(`\nvisited ${count} of ${count} items\n`),
+      run.stdout.includes(`\nvisited ${count - BACK.size} of ${count} items\n`),
     { views: views.lines, ...evidence(run) },
   );
 }
@@ -1166,7 +1181,9 @@ async function languageWalks({ check }) {
   const de = await checkGame(folder, ["--lang", "de", "--steps", "all"]);
   const shown = itemLines(de.stdout);
   const deReport = languageReport(de.stdout, "de");
-  const met = base.items.filter((it) => it.text).length;
+  // Route 3's going back, which Play all never takes, is never met.
+  const back = goingBackIndexes(base);
+  const met = base.items.filter((it, n) => it.text && !back.has(n)).length;
   check(
     "--lang de --steps all walks the language demo to its end, the first line ending `, language de`, exit 0",
     de.code === 0 &&
@@ -1174,7 +1191,7 @@ async function languageWalks({ check }) {
         `${engine}: ${resolve(folder)} (Kinetic ${kineticVersion}), language de` &&
       endStep(de.stdout) === shown.at(-1)?.step &&
       de.stdout.includes(
-        `\nvisited ${base.items.length} of ${base.items.length} items\n`,
+        `\nvisited ${base.items.length - back.size} of ${base.items.length} items\n`,
       ),
     evidence(de),
   );

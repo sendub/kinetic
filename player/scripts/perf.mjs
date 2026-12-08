@@ -29,10 +29,10 @@
 // rAF-quantised frame boundary (~16.7 ms here): the measurement is honest
 // about the frame the picture could first paint on, no finer.
 //
-// Walk: fixtures/demo (37 items incl. the Phase 13 branch fixture and the
+// Walk: fixtures/demo (45 items incl. the Phase 13 branch fixture and the
 // shared-clip ranges; each decision answered with its first UNSEEN route)
-// and, when present, .tmp/extract-demo (the extracted 80-item folder incl.
-// .jxl images, its fifteen decisions and three shared spans). Each folder is reassembled into .tmp/perf-* from the CURRENT
+// and, when present, .tmp/extract-demo (the extracted 99-item folder incl.
+// .jxl images, its twenty decisions and four shared spans). Each folder is reassembled into .tmp/perf-* from the CURRENT
 // dist/ bundle; the content's manifest.js is never overwritten. Run from
 // player/:  npm run perf   (npm run build first). `npm run perf -- DIR...`
 // walks the content folders given instead, each into .tmp/perf-<name>, and
@@ -92,14 +92,14 @@ const FOLDERS =
     : [
         {
           name: "demo",
-          label: "fixtures/demo (36 items, branch fixture)",
+          label: "fixtures/demo (45 items, branch fixture)",
           src: join(repoRoot, "fixtures", "demo"),
           dir: join(repoRoot, ".tmp", "perf-demo"),
           optional: false,
         },
         {
           name: "extract",
-          label: ".tmp/extract-demo (80 items incl. .jxl)",
+          label: ".tmp/extract-demo (99 items incl. .jxl)",
           src: join(repoRoot, ".tmp", "extract-demo"),
           dir: join(repoRoot, ".tmp", "perf-extract-demo"),
           optional: true,
