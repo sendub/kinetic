@@ -956,6 +956,12 @@ msgctxt "map.span.title"
 msgid "Shared scene"
 msgstr "Gemeinsame Szene"
 
+#. Branch map tooltip over a line, under the routes it lists: how many more routes the line lights.
+#. Placeholders: {count}.
+msgctxt "map.line.more"
+msgid "and {count} more"
+msgstr "und {count} weitere"
+
 #. Branch map, a route's status: the route last picked there.
 msgctxt "map.route.lastPick"
 msgid "your last pick"

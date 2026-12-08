@@ -2872,6 +2872,14 @@
         font-size: var(--k-t-small);
         font-weight: var(--k-w-2);
       }
+      /* A line's tip (Phase 63 item 12i): a row per route, its title, then
+         its choice's prompt, dimmer, on the same line where they fit. */
+      .map-tip:has(.map-tip-route) {
+        max-width: min(64ch, 90vw);
+      }
+      .map-tip-route span {
+        margin-inline-start: 0.6em;
+      }
       /* Bookmark cards (Phase 35, replacing the `t` screen): in world
          units on the stage, so at Full size a card is the old screen's 280 x
          158 px thumbnail (its time in the hover tooltip), and at Fit it

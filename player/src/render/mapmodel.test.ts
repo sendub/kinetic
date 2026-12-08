@@ -9,11 +9,14 @@ import { DEFAULT_SETTINGS } from "../machine/types";
 import {
   boxesMarkup,
   capsulePath,
+  cutShort,
+  describeLine,
   describeTarget,
   detailMarkup,
   figuresMarkup,
   LINE_MIN_SCALE,
   LINE_STEPS_PER_OCTAVE,
+  LINE_TIP_ROUTES,
   labelsMarkup,
   lineScaleStyle,
   linesMarkup,
@@ -50,7 +53,10 @@ import {
   hitTest,
   itemPoint,
   jumpFor,
+  LINE_HIT_PX,
   layOutStrip,
+  lineAt,
+  lineRoutes,
   litPath,
   MAP_GEOMETRY,
   MAX_SCALE,
@@ -65,6 +71,7 @@ import {
   NODE_GROUP_MIN_SCALE,
   nodeGroupMinScale,
   openingRecord,
+  pathSegments,
   placeOf,
   placeY,
   pointAlong,
@@ -5939,5 +5946,377 @@ describe("no break where a join dot went; highlighting keeps every shape (docs/p
       expect(r.body, r.selectors).not.toMatch(
         /stroke-width|stroke-dasharray|stroke-linecap|stroke-linejoin|\brx\b|\bry\b|\br:|\bwidth\b|\bheight\b|fill:\s*none|transform/,
       );
+  });
+});
+
+describe("hover over lines (docs/plan.md Phase 63 item 12i)", () => {
+  // The demo's whole shape (fixtures/demo): the outer choice's Route 1
+  // with its nested choice, Route 2 (an ending) and Route 3 holding the
+  // doors (a pure choice: the red door, with its confirmation whose
+  // "Choose again" goes back to the doors, and the blue door, both going
+  // on to the interlude between them).
+  const DOORS_ITEMS = [
+    "lead",
+    "decide",
+    "r1-start",
+    "r1-nest",
+    "nest-cont",
+    "nest-ret",
+    "r1-end",
+    "r2-start",
+    "r2-end",
+    "r3-start",
+    "door-red",
+    "red-go",
+    "red-back",
+    "red-end",
+    "door-blue",
+    "interlude",
+    "r3-end",
+    "after-1",
+    "after-2",
+  ].map(image);
+  const DOORS_BRANCHES: Branch[] = [
+    DEMO_BRANCHES[0],
+    {
+      ...DEMO_BRANCHES[1],
+      routes: [
+        ...DEMO_BRANCHES[1].routes,
+        {
+          id: "route3",
+          label: "Route 3: two doors",
+          start: "r3-start",
+          end: "r3-end",
+          result: "ending",
+        },
+      ],
+    },
+    {
+      id: "red-confirm",
+      after: "door-red",
+      prompt: "Open the red door?",
+      routes: [
+        { id: "red-go", label: "Go on", start: "red-go", end: "red-go" },
+        {
+          id: "red-back",
+          label: "Choose again",
+          start: "red-back",
+          end: "red-back",
+          result: "return",
+          returnTo: "doors",
+        },
+      ],
+      continuingRoute: "red-go",
+      continueAt: "red-end",
+    },
+    {
+      id: "doors",
+      after: "r3-start",
+      prompt: "Route 3: which door first?",
+      routes: [
+        {
+          id: "red",
+          label: "The red door",
+          start: "door-red",
+          end: "red-end",
+          result: "ending",
+          then: "interlude",
+        },
+        {
+          id: "blue",
+          label: "The blue door",
+          start: "door-blue",
+          end: "door-blue",
+          result: "ending",
+          then: "interlude",
+        },
+      ],
+      shared: [
+        {
+          id: "interlude",
+          start: "interlude",
+          end: "interlude",
+          result: "ending",
+          between: true,
+        },
+      ],
+    },
+  ];
+  // Machine indices follow the branch table.
+  const RED_CONFIRM = 2;
+  const DOORS = 3;
+  const doors = () => buildMapModel(DOORS_ITEMS, DOORS_BRANCHES);
+  const runOf = (model: MapModel, start: number) => {
+    const at = model.runs.findIndex((r) => r.start === start);
+    if (at < 0) throw new Error(`no run at ${start}`);
+    return at;
+  };
+  const sorted = (keys: number[]) => [...keys].sort((a, b) => a - b);
+  const middle = (model: MapModel, run: number) => {
+    const p = model.runs[run].pieces[0];
+    return { x: (p.x0 + p.x1) / 2, y: p.y };
+  };
+
+  it("lights the route a line alone on its row is for, not the route holding its choice (the blue door, not Route 3)", () => {
+    const model = doors();
+    const blue = routeKey(model, DOORS, 1);
+    const run = runOf(
+      model,
+      DOORS_ITEMS.findIndex((i) => i.id === "door-blue"),
+    );
+    expect(lineRoutes(model).runs[run]).toEqual([blue]);
+    const { x, y } = middle(model, run);
+    expect(lineAt(model, x, y, 1)).toEqual([blue]);
+    // Route 3's own stretch, before the doors, is Route 3's.
+    const r3 = routeKey(model, OUTER, 2);
+    expect(lineRoutes(model).runs[runOf(model, 9)]).toEqual([r3]);
+    // Without the rule Route 3's path takes the blue door's line in too.
+    expect(litPath(model, { kind: "route", key: r3 })?.runs.has(run)).toBe(
+      true,
+    );
+  });
+
+  it("lights both ways back that share a lane, each route whose path takes either in", () => {
+    const model = doors();
+    const goOn = routeKey(model, RED_CONFIRM, 0);
+    const again = routeKey(model, RED_CONFIRM, 1);
+    const red = routeKey(model, DOORS, 0);
+    const blue = routeKey(model, DOORS, 1);
+    const againWay = model.returns.findIndex(
+      (w) => w.of.kind === "route" && w.of.key === again,
+    );
+    const boxWay = model.returns.findIndex((w) => w.box);
+    expect(againWay).toBeGreaterThanOrEqual(0);
+    expect(boxWay).toBeGreaterThanOrEqual(0);
+    const lane = (i: number) =>
+      model.links
+        .map((l, k) => ({ l, k }))
+        .filter(
+          ({ l }) =>
+            l.of?.kind === "return" &&
+            l.of.key === i &&
+            l.kind === "return" &&
+            l.y0 === l.y1 &&
+            l.y0 === laneY(model, i),
+        );
+    const a = lane(againWay);
+    const b = lane(boxWay);
+    expect(a.length).toBeGreaterThan(0);
+    expect(b.length).toBeGreaterThan(0);
+    // Each piece on its own: Choose again's way (not the red door's or
+    // Route 3's, which hold it); the interlude's, every route going on
+    // into it (Go on through the red door's end).
+    const by = lineRoutes(model);
+    for (const { k } of a) expect(by.links[k]).toEqual([again]);
+    for (const { k } of b)
+      expect(by.links[k]).toEqual(sorted([goOn, red, blue]));
+    // Where they run together, both.
+    const y = a[0].l.y0;
+    expect(b[0].l.y0).toBe(y);
+    const x0 = Math.max(a[0].l.x0, b[0].l.x0);
+    const x1 = Math.min(a[0].l.x1, b[0].l.x1);
+    expect(x1).toBeGreaterThan(x0);
+    expect(lineAt(model, (x0 + x1) / 2, y + 2, 1)).toEqual(
+      sorted([goOn, again, red, blue]),
+    );
+  });
+
+  it("lights a fork's peel for the routes reaching that fork", () => {
+    const model = doors();
+    const goOn = routeKey(model, RED_CONFIRM, 0);
+    const red = routeKey(model, DOORS, 0);
+    const blue = routeKey(model, DOORS, 1);
+    const peelOf = (key: number) => {
+      const way = model.returns.findIndex(
+        (w) => w.fork && w.of.kind === "route" && w.of.key === key,
+      );
+      const k = model.links.findIndex(
+        (l) => l.of?.kind === "return" && l.of.key === way && l.d.includes("Q"),
+      );
+      if (k < 0) throw new Error(`no peel for ${key}`);
+      return k;
+    };
+    const by = lineRoutes(model);
+    expect(by.links[peelOf(blue)]).toEqual([blue]);
+    // The red door's fork comes after Go on's join too.
+    expect(by.links[peelOf(red)]).toEqual(sorted([goOn, red]));
+    // Three quarters along the blue door's peel, off its forward line.
+    const segs = pathSegments(model.links[peelOf(blue)].d);
+    const x = segs[4 * 5 + 2];
+    const y = segs[4 * 5 + 3];
+    expect(lineAt(model, x, y, 1)).toEqual([blue]);
+  });
+
+  it("lights the line after a join for every route meeting there, and each route's line into it for that route", () => {
+    // lead ask | a | b | after1 after2: A and B (a continue route) join.
+    const items = ["lead", "ask", "a", "b", "after1", "after2"].map(image);
+    const model = buildMapModel(items, [
+      {
+        id: "d",
+        after: "ask",
+        prompt: "Which?",
+        routes: [
+          { id: "a", label: "A", start: "a", end: "a" },
+          { id: "b", label: "B", start: "b", end: "b", result: "continue" },
+        ],
+        continuingRoute: "a",
+        continueAt: "after1",
+      },
+    ]);
+    const by = lineRoutes(model);
+    expect(by.runs[runOf(model, 4)]).toEqual([0, 1]);
+    const joins = model.links
+      .map((l, k) => ({ l, k }))
+      .filter(({ l }) => l.kind === "join" && l.of?.kind === "route");
+    expect(joins.map(({ l, k }) => [l.of?.key, by.links[k]])).toEqual([
+      [0, [0]],
+      [1, [1]],
+    ]);
+    // Route 1's line into the demo's outer join: Route 1 and 1a (on
+    // through its nested join), so the line into Aftermath lights Route 1.
+    const demo = demoModel();
+    const r1 = routeKey(demo, OUTER, 0);
+    const oneA = routeKey(demo, NESTED, 0);
+    expect(lineRoutes(demo).runs[runOf(demo, 9)]).toEqual(sorted([r1, oneA]));
+  });
+
+  it("lights nothing for the main line before any choice: its line is no route's", () => {
+    const model = doors();
+    const run = runOf(model, 0);
+    expect(lineRoutes(model).runs[run]).toEqual([]);
+    const { x, y } = middle(model, run);
+    // On the line: a line, lighting no route; off it: no line.
+    expect(lineAt(model, x, y, 1)).toEqual([]);
+    expect(litPath(model, { kind: "line", routes: [] })).toBeNull();
+  });
+
+  it("is hovered within 5.5 screen pixels of a line's middle at any scale, and not beyond", () => {
+    const model = doors();
+    const { x, y } = middle(model, runOf(model, 0));
+    expect(LINE_HIT_PX).toBe(5.5);
+    for (const px of [1, 0.5, 4]) {
+      expect(lineAt(model, x, y + 5 * px, px)).toEqual([]);
+      expect(lineAt(model, x, y + 6 * px, px)).toBeNull();
+    }
+  });
+
+  it("follows a line across a band cut: its pieces, ticks and the stretch beyond light the same routes", () => {
+    const strip = layOutStrip(DEMO_ITEMS, DEMO_BRANCHES);
+    const tail = strip.runs.findIndex((r) => r.start === 9);
+    const t = strip.runs[tail];
+    let cut = -1;
+    for (let i = 0; i < strip.windows.length; i += 2)
+      if (strip.windows[i] < t.x1 && strip.windows[i + 1] > t.x0 + 1) {
+        cut = Math.max(strip.windows[i], t.x0 + 1);
+        break;
+      }
+    if (cut < 0) throw new Error("no window in the tail");
+    const model = cutBands(strip, cut + 0.01 + 2 * MAP_GEOMETRY.pad);
+    const key = runOf(model, 9);
+    const pieces = model.runs[key].pieces;
+    expect(pieces.length).toBeGreaterThan(1);
+    const want = sorted([
+      routeKey(model, OUTER, 0),
+      routeKey(model, NESTED, 0),
+    ]);
+    const by = lineRoutes(model);
+    for (const p of pieces)
+      expect(lineAt(model, (p.x0 + p.x1) / 2, p.y, 1)).toEqual(want);
+    const ticks = model.ticks
+      .map((tick, k) => ({ tick, k }))
+      .filter(({ tick }) => tick.run === key);
+    expect(ticks.length).toBe(2);
+    for (const { k } of ticks) expect(by.ticks[k]).toEqual(want);
+    // The overlay of those routes together draws the piece past the cut.
+    const marks = markMap(model, { visited: [], playedRoutes: [], cursor: 0 });
+    const overlay = litMarkup(model, marks, null, "groups", {
+      kind: "line",
+      routes: want,
+    });
+    const last = pieces[pieces.length - 1];
+    expect(overlay?.tree).toContain(`M${last.x0} ${last.y}H${last.x1}`);
+    expect(overlay?.tree).not.toContain("map-hot");
+  });
+
+  it("lights a line's routes together, as their pills would be hovered together", () => {
+    const model = doors();
+    const red = routeKey(model, DOORS, 0);
+    const blue = routeKey(model, DOORS, 1);
+    const both = litPath(model, { kind: "line", routes: [red, blue] });
+    const one = (key: number) => litPath(model, { kind: "route", key });
+    if (both === null) throw new Error("unlit");
+    for (const field of ["routes", "spans", "runs", "returns", "ends"] as const)
+      expect(sorted([...both[field]])).toEqual(
+        sorted([
+          ...new Set([
+            ...(one(red)?.[field] ?? []),
+            ...(one(blue)?.[field] ?? []),
+          ]),
+        ]),
+      );
+  });
+
+  it("names the line's routes in story order, each with its choice's prompt, cut short, and past four how many more", () => {
+    const model = doors();
+    const marks = markMap(model, {
+      visited: [],
+      playedRoutes: [],
+      cursor: 0,
+      spoilers: true,
+    });
+    const goOn = routeKey(model, RED_CONFIRM, 0);
+    const red = routeKey(model, DOORS, 0);
+    const said = describeLine(model, marks, [goOn, red]);
+    expect(said).toEqual({
+      routes: [
+        { title: "1. The red door", prompt: "Route 3: which door first?" },
+        { title: "1. Go on", prompt: "Open the red door?" },
+      ],
+      more: 0,
+    });
+    const all = model.routes.map((_, key) => key);
+    const many = describeLine(model, marks, all);
+    expect(many.routes).toHaveLength(LINE_TIP_ROUTES - 1);
+    expect(many.more).toBe(all.length - (LINE_TIP_ROUTES - 1));
+    expect(many.routes[0].title).toBe("1. Route 1: continues the story");
+    expect(many.routes[0].prompt).toBe("Demo decision: which route?");
+    // Spoilers off, nothing reached: placeholders, as on the pills.
+    const hidden = markMap(model, { visited: [], playedRoutes: [], cursor: 0 });
+    expect(describeLine(model, hidden, [red]).routes[0]).toEqual({
+      title: "1. Unseen route",
+      prompt: "Decision not reached",
+    });
+    expect(cutShort("  a   long\nlabel ", 20)).toBe("a long label");
+    expect(cutShort("abcdefghij", 5)).toBe("abcd…");
+    expect(cutShort("abc defghij", 5)).toBe("abc…");
+  });
+
+  it("finds the lines of a large, deeply nested game fast, once per layout", () => {
+    const { items, branches } = synthetic(30, 6, 26);
+    const model = buildMapModel(items, branches);
+    const started = performance.now();
+    const by = lineRoutes(model);
+    const p = model.runs[model.runs.length - 1].pieces[0];
+    lineAt(model, (p.x0 + p.x1) / 2, p.y, 1);
+    const took = performance.now() - started;
+    expect(by.runs).toHaveLength(model.runs.length);
+    expect(took).toBeLessThan(400);
+    // Made once: the same lists again.
+    expect(lineRoutes(model)).toBe(by);
+    const again = performance.now();
+    for (let i = 0; i < 1000; i += 1) lineAt(model, p.x0 + i, p.y + 3, 1);
+    expect(performance.now() - again).toBeLessThan(200);
+  });
+
+  it("reads the map's path data as straight segments", () => {
+    expect(pathSegments("M0 0H10V5h-3l1 2Z")).toEqual([
+      0, 0, 10, 0, 10, 0, 10, 5, 10, 5, 7, 5, 7, 5, 8, 7, 8, 7, 0, 0,
+    ]);
+    const q = pathSegments("M0 0Q10 0 10 10");
+    expect(q).toHaveLength(4 * 8);
+    expect(q.slice(-2)).toEqual([10, 10]);
+    const c = pathSegments("M0 0C5 0 5 10 10 10M20 20H30");
+    expect(c).toHaveLength(4 * 9);
+    expect(c.slice(-4)).toEqual([20, 20, 30, 20]);
   });
 });

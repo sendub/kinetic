@@ -110,6 +110,19 @@
 // computed dash pattern, width, caps, fill and box, the hovered node's own
 // outline included: only colours and opacity change. Screenshots
 // shapes-*.png.
+//
+// lineHover (Phase 63 item 12i, the demo at its start, Spoilers on): at
+// 1280x720, at Full size and Fit, a hover on a line lights the routes
+// whose own highlight takes it in, as their pills hovered together (a
+// route holding the line's own route inside it giving way to the routes
+// inside it), and its tip names them in story order with their choices'
+// prompts, cut short: the doors' lone second-route line the blue door,
+// the blue lane "Choose again" shares with the interlude the red door, Go
+// on, Choose again and the blue door, the line into "Aftermath" Route 1
+// with 1a; the main line before any choice nothing, with no tip; every
+// lit element keeping its unlit shape (as litShapes); the hit area 5 px
+// off a line but not 8; a pill over a line and a heading on one keeping
+// their own hover and tip. Screenshots linehover-*.png.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -152,7 +165,7 @@ import {
 import { buildLanesFolder, LANES_LABELS, LANES_TEXT } from "./returnlanes.mjs";
 
 export const title =
-  "branch map: open, here-marker (endings too), Full size scrolling (wheel, scroll bar, drag, keys) and nothing else moving, Fit still, the Full size | Fit button and F, C and N, fit fills and refits on resize, no text selection, jumps, Esc, M over Esc, spoilers, header, instant key hints, remembered view (C rule, reload, resize, layout change), marker on the start after reset, line widths in both views, one look either side of 0.6x, ways back over the top and the hover's lit path, join dots only where lines meet and the hover lit to the next turn, no break where a dot went and a lit path keeping every shape";
+  "branch map: open, here-marker (endings too), Full size scrolling (wheel, scroll bar, drag, keys) and nothing else moving, Fit still, the Full size | Fit button and F, C and N, fit fills and refits on resize, no text selection, jumps, Esc, M over Esc, spoilers, header, instant key hints, remembered view (C rule, reload, resize, layout change), marker on the start after reset, line widths in both views, one look either side of 0.6x, ways back over the top and the hover's lit path, join dots only where lines meet and the hover lit to the next turn, no break where a dot went and a lit path keeping every shape, hover over lines";
 
 const shots = join(repoRoot, ".tmp", "branchmap-shots");
 mkdirSync(shots, { recursive: true });
@@ -357,6 +370,7 @@ export const parts = [
   slowList,
   joinDots,
   litShapes,
+  lineHover,
 ];
 
 async function mainView({ check, open }) {
@@ -3690,8 +3704,8 @@ const READ_SHAPES = () => {
 // Every lit element against its unlit original (`before`, read with the
 // map unlit): the same shape; lines' subpaths among the original's, node
 // outlines on an original node's box; the hovered node's own outline as
-// unlit too.
-function sameShapes(before, during) {
+// unlit too (`hovered` nodes under the pointer: none over a line).
+function sameShapes(before, during, hovered = 1) {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 0.01);
   const wrong = [];
@@ -3711,8 +3725,8 @@ function sameShapes(before, during) {
     else if (!same(b.shape, o.shape))
       wrong.push({ box: o.key, lit: b.shape, unlit: o.shape });
   }
-  const hovered = during.nodes.filter((n) => n.hovered);
-  for (const n of hovered) {
+  const under = during.nodes.filter((n) => n.hovered);
+  for (const n of under) {
     const o = before.nodes.find((m) => m.key === n.key);
     if (!same(n.shape, o?.shape))
       wrong.push({ hovered: n.key, now: n.shape, unlit: o?.shape });
@@ -3722,11 +3736,11 @@ function sameShapes(before, during) {
       during.lighting &&
       during.litLines.length > 0 &&
       during.litBoxes.length > 0 &&
-      hovered.length === 1 &&
+      under.length === hovered &&
       wrong.length === 0,
     lines: during.litLines.length,
     boxes: during.litBoxes.length,
-    hovered: hovered.length,
+    hovered: under.length,
     wrong,
   };
 }
@@ -3834,5 +3848,204 @@ async function litShapes({ check, open }) {
           (r) => `${r.view} ${r.name}: ${r.lines} lines, ${r.boxes} boxes`,
         )
       : results.filter((r) => !r.ok),
+  );
+}
+
+// Phase 63 item 12i: screen points on the demo's lines, from the drawn
+// nodes and the view's scale: the doors' lone second-route line (right of
+// the blue door's pill), the blue lane "Choose again" and the interlude
+// share (left of Go on's pill, on the interlude box's row), the line into
+// "Aftermath" (just left of its heading, which starts a band at Fit) and
+// the main line
+// between "Video" and "Presentation" (before any choice); with the boxes
+// of the blue door's pill and the Aftermath heading.
+const READ_LINE_POINTS = () => {
+  const panel = document.getElementById("branchmap");
+  const box = (sel, prefix) => {
+    const el = Array.from(
+      panel?.querySelectorAll(`.map-detail ${sel}`) ?? [],
+    ).find((e) => (e.getAttribute("aria-label") ?? "").startsWith(prefix));
+    const r = el?.getBoundingClientRect();
+    return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null;
+  };
+  const s = Number(
+    panel?.querySelector(".map-stage")?.dataset.view.split(" ")[2] ?? "NaN",
+  );
+  const blue = box("[data-r]", "2. The blue door");
+  const goOn = box("[data-r]", "1. Go on");
+  const doors = box("[data-d]", "Route 3: which door");
+  const interlude = box("[data-s]", "");
+  const after = box("[data-c]", "Aftermath");
+  const video = box("[data-c]", "Video");
+  const look = box("[data-c]", "Presentation");
+  const mid = (b) => b.y + b.h / 2;
+  if (![blue, goOn, doors, interlude, after, video, look].every(Boolean))
+    return null;
+  return {
+    scale: s,
+    blue: { x: blue.x + blue.w + 100 * s, y: mid(blue) },
+    lane: {
+      x: (doors.x + doors.w / 2 + goOn.x + goOn.w / 2) / 2,
+      y: mid(interlude),
+    },
+    after: { x: after.x - 30 * s, y: mid(after) },
+    pre: { x: (video.x + video.w + look.x) / 2, y: mid(video) },
+    bluePill: blue,
+    afterHeading: after,
+  };
+};
+
+// What a hover lights and says: whether the map is lit, the lit pills'
+// labels (by `data-pill`, from their nodes' labels), how many lit nodes
+// are in the hover look, and the tip's rows (a line's: title and prompt
+// per route; a node's: its title and status).
+const READ_LINE_HOVER = () => {
+  const panel = document.getElementById("branchmap");
+  const tip = panel?.querySelector(".map-tip");
+  const label = (key) =>
+    panel
+      ?.querySelector(`.map-detail [data-r="${key}"]`)
+      ?.getAttribute("aria-label") ?? "";
+  return {
+    lighting:
+      panel?.querySelector(".map-svg")?.classList.contains("map-lighting") ??
+      false,
+    pills: Array.from(
+      panel?.querySelectorAll(".map-lit [data-pill]") ?? [],
+    ).map((el) => label(el.getAttribute("data-pill"))),
+    hot: panel?.querySelectorAll(".map-lit .map-hot").length ?? 0,
+    tip:
+      tip === null || tip === undefined || tip.hidden
+        ? null
+        : Array.from(tip.children).map((el) =>
+            el.classList.contains("map-tip-route")
+              ? Array.from(el.children).map((c) => c.textContent)
+              : el.textContent,
+          ),
+  };
+};
+
+async function lineHover({ check, open }) {
+  const { page, cdp } = await open("linehover", { closeHelp: true });
+  await page.setViewport({ width: 1280, height: 720 });
+  await openMap(page, cdp);
+  await pressS(cdp); // Spoilers on: the labels, to find and to read
+  await sleep(150);
+  const results = [];
+  for (const view of ["full", "fit"]) {
+    await showMapView(page, cdp, view);
+    const vb = (await page.evaluate(READ_MAP)).view;
+    const away = async () => {
+      await mouse(cdp, "mouseMoved", vb.x + 4, vb.y + vb.h - 4, 0);
+      await sleep(120);
+    };
+    const at = async (p, dy = 0) => {
+      await mouse(cdp, "mouseMoved", p.x, p.y + dy, 0);
+      await sleep(150);
+      return page.evaluate(READ_LINE_HOVER);
+    };
+    await away();
+    const unlit = await page.evaluate(READ_SHAPES);
+    const pts = await page.evaluate(READ_LINE_POINTS);
+    if (pts === null) {
+      results.push({ view, ok: false, why: "nodes not found" });
+      continue;
+    }
+    // Lit pills: exactly these titles (each label is "title: status").
+    const lights = (r, titles) =>
+      r.lighting &&
+      r.hot === 0 &&
+      r.pills.length === titles.length &&
+      titles.every((t) => r.pills.some((l) => l.startsWith(`${t}:`)));
+    // Each line hover's lit elements keep their unlit shapes (item 12h).
+    const shapes = [];
+    const shaped = async (name) => {
+      const s = sameShapes(unlit, await page.evaluate(READ_SHAPES), 0);
+      shapes.push({ name, ...s });
+    };
+    const blue = await at(pts.blue);
+    await shaped("blue");
+    await page.screenshot({
+      path: join(shots, `linehover-${view}-blue-door.png`),
+    });
+    const lane = await at(pts.lane);
+    await shaped("lane");
+    await page.screenshot({ path: join(shots, `linehover-${view}-lane.png`) });
+    const after = await at(pts.after);
+    await shaped("after");
+    await page.screenshot({
+      path: join(shots, `linehover-${view}-aftermath.png`),
+    });
+    const pre = await at(pts.pre);
+    await page.screenshot({
+      path: join(shots, `linehover-${view}-main-line.png`),
+    });
+    // The hit area: 5 px off the blue door's line still lights it, 8 px
+    // off nothing.
+    const near = await at(pts.blue, 5);
+    const far = await at(pts.blue, 8);
+    // A pill over the line, and a heading on it, keep their own hover.
+    const pill = await at(centre(pts.bluePill));
+    const heading = await at(centre(pts.afterHeading));
+    await away();
+    const off = await page.evaluate(READ_LINE_HOVER);
+    const want = {
+      blue: [["2. The blue door", "Route 3: which door first?"]],
+      lane: [
+        ["1. The red door", "Route 3: which door first?"],
+        ["1. Go on", "Open the red door?"],
+        ["2. Choose again", "Open the red door?"],
+        ["2. The blue door", "Route 3: which door first?"],
+      ],
+      after: [
+        ["1. Route 1: continues the story", "Demo decision: which route?"],
+        ["1. 1a: carries on with Route 1", "Nested decision inside Rout…"],
+      ],
+    };
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const r = {
+      view,
+      blue: lights(blue, ["2. The blue door"]) && same(blue.tip, want.blue),
+      lane:
+        lights(lane, [
+          "1. The red door",
+          "1. Go on",
+          "2. Choose again",
+          "2. The blue door",
+        ]) && same(lane.tip, want.lane),
+      // Route 1's path: its nested choice's routes with it.
+      after:
+        lights(after, [
+          "1. Route 1: continues the story",
+          "1. 1a: carries on with Route 1",
+          "2. 1b: comes back to this decision",
+        ]) && same(after.tip, want.after),
+      pre: !pre.lighting && pre.tip === null,
+      hitArea: same(near.tip, want.blue) && near.lighting && !far.lighting,
+      // Its own path and tip (its decision not reached: no hover look).
+      pill:
+        pill.lighting &&
+        pill.pills.length === 1 &&
+        pill.tip?.length === 2 &&
+        pill.tip[0] === "2. The blue door",
+      heading:
+        !heading.lighting &&
+        heading.tip?.length === 2 &&
+        heading.tip[0] === "Aftermath",
+      off: !off.lighting && off.tip === null,
+      shapes: shapes.every((x) => x.ok),
+    };
+    r.ok = Object.entries(r).every(([k, v]) => k === "view" || v === true);
+    if (!r.ok)
+      Object.assign(r, {
+        got: { blue, lane, after, pre, near, far, pill, heading },
+        shapes: shapes.filter((x) => !x.ok),
+      });
+    results.push(r);
+  }
+  check(
+    "at 1280x720, at Full size and Fit, a hover on a line lights the routes whose highlight takes it in, as their pills together, and names them with their choices' prompts, cut short: the doors' lone second-route line the blue door (not Route 3, which holds it), the blue lane Choose again shares with the interlude Choose again and every door route going on into the interlude (Go on after the red door), the line into Aftermath Route 1 (1a with it); the main line before any choice lights nothing and says nothing; every lit line and box keeping its unlit shape; the hit area reaches 5 px off a line, not 8; a pill over a line and a heading on one keep their own hover; moving off clears it",
+    results.length === 2 && results.every((r) => r.ok),
+    results,
   );
 }

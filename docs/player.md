@@ -381,7 +381,23 @@ line and on. Chapter headings on a lit line light with it; bookmarks
 stay as they are. Lighting changes only brightness and colour (the node
 under the pointer takes a gold outline): every line keeps its dashes or
 dots and width, and every node, box, dot and end mark its outline, fill
-and size. Moving the keyboard focus onto a node lights it too. Click a decision you have
+and size. Moving the keyboard focus onto a node lights it too.
+
+Hover a line (a route's line, a join, a fork, a blue way back or its
+lane, a shared scene's line, a line going on across a band cut) to see
+which choices lead along it: it lights every route whose own highlight
+takes that line in, as if you hovered all their pills together, and
+its tooltip names them in story order, each with its choice's question,
+both cut short (past four routes, how many more). A route holding the
+line's own route inside one of its choices gives way to the routes
+inside it, which say more: a line inside a nested choice lights the
+route it belongs to, not the whole of the route around it. The line
+before the first choice belongs to no route and lights nothing. A line
+is easy to hover: it answers within about 5 px of it. A node, pill,
+box, chapter heading or bookmark over a line keeps its own hover; a
+click on a line does nothing, and a touch lights nothing.
+
+Click a decision you have
 reached to go to its choice screen, one of its routes to play that
 route from its start (a pick, as on the choice screen), or one of its
 shared scene boxes to play that scene from its start, as one of the

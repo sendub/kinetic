@@ -407,6 +407,8 @@ export const EN = {
   "map.route.shared": "goes on to a shared scene",
   /** Branch map tooltip: a box for a scene several routes go on to, drawn once. */
   "map.span.title": "Shared scene",
+  /** Branch map tooltip over a line, under the routes it lists: how many more routes the line lights. */
+  "map.line.more": "and {count} more",
   /** Branch map, a route's status: the route last picked there. */
   "map.route.lastPick": "your last pick",
   /** Branch map, a route's status: its decision not reached. */

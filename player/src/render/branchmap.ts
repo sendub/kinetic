@@ -117,6 +117,8 @@ import {
   hitTest,
   jumpFor,
   type LitPath,
+  type LitTarget,
+  lineAt,
   litPath,
   MAP_GEOMETRY,
   type MapDecision,
@@ -422,6 +424,78 @@ export function describeTarget(
   });
   const lang = routeShown(model, marks, target.key)?.lang;
   return { title, status: parts.join(" · "), ...(lang ? { lang } : {}) };
+}
+
+/**
+ * How many routes a line's tooltip names (Phase 63 item 12i); past that it
+ * names one fewer and says how many more.
+ */
+export const LINE_TIP_ROUTES = 4;
+/** How long a route's label and its choice's prompt run in that tooltip. */
+export const LINE_TIP_LABEL = 28;
+export const LINE_TIP_PROMPT = 28;
+
+/**
+ * Text cut short to `max` characters (blanks folded), ended with "…" when
+ * cut. Pure.
+ */
+export function cutShort(text: string, max: number): string {
+  const chars = Array.from(text.replace(/\s+/g, " ").trim());
+  if (chars.length <= max) return chars.join("");
+  return `${chars
+    .slice(0, max - 1)
+    .join("")
+    .trimEnd()}…`;
+}
+
+/** One route as a line's tooltip names it: its title and its choice's prompt. */
+export interface LineTipRoute {
+  readonly title: string;
+  readonly prompt: string;
+  readonly lang?: string;
+  readonly promptLang?: string;
+}
+
+/**
+ * What a hovered line's tooltip says (Phase 63 item 12i): the routes it
+ * lights (`lineAt`) in story order (as they are picked on the way), each
+ * as "number. label" with
+ * its choice's prompt, both cut short (`cutShort`) and hidden as their
+ * pills' are with Spoilers off; at most `LINE_TIP_ROUTES`, and past that
+ * how many more. Pure.
+ */
+export function describeLine(
+  model: MapModel,
+  marks: MapMarks,
+  routes: readonly number[],
+): { routes: LineTipRoute[]; more: number } {
+  const order = [...routes].sort(
+    (a, b) => model.routes[a].startIndex - model.routes[b].startIndex || a - b,
+  );
+  const shown =
+    order.length > LINE_TIP_ROUTES
+      ? order.slice(0, LINE_TIP_ROUTES - 1)
+      : order;
+  return {
+    routes: shown.map((key) => {
+      const route = model.routes[key];
+      const lang = routeShown(model, marks, key)?.lang;
+      const promptLang = promptShown(model, marks, route.decision)?.lang;
+      return {
+        title: t("map.route.title", {
+          number: route.route + 1,
+          label: cutShort(routeText(model, marks, key), LINE_TIP_LABEL),
+        }),
+        prompt: cutShort(
+          promptText(model, marks, route.decision),
+          LINE_TIP_PROMPT,
+        ),
+        ...(lang ? { lang } : {}),
+        ...(promptLang ? { promptLang } : {}),
+      };
+    }),
+    more: order.length - shown.length,
+  };
 }
 
 /** A world rectangle (culling); null means everything. */
@@ -973,27 +1047,29 @@ export function treeMarkup(
  * The hover's overlay (Phase 63 item 12e): `target`'s whole path
  * (`litPath`) drawn again over the dimmed map, touching `rect`, as plain
  * paths and text with no focusable element (the nodes under it keep
- * their hover, focus and clicks), the target itself in its hover look.
- * Empty for a target that lights nothing. Pure.
+ * their hover, focus and clicks), the target itself in its hover look (a
+ * line, item 12i, has none: its routes' paths light, no node hot). Empty
+ * for a target that lights nothing. Pure.
  */
 export function litMarkup(
   model: MapModel,
   marks: MapMarks,
   rect: WorldRect | null,
   drawing: MapDrawing,
-  target: MapTarget,
+  target: LitTarget,
 ): { tree: string; labels: string } | null {
   const lit = litPath(model, target);
   if (lit === null) return null;
+  const hot = target.kind === "line" ? null : target;
   return {
     tree:
       linesMarkup(model, marks, rect, lit) +
-      boxesMarkup(model, marks, rect, lit, target),
+      boxesMarkup(model, marks, rect, lit, hot),
     labels:
       drawing === "bare"
         ? ""
         : labelsMarkup(model, marks, rect, lit) +
-          figuresMarkup(model, marks, rect, lit, target),
+          figuresMarkup(model, marks, rect, lit, hot),
   };
 }
 
@@ -1463,18 +1539,21 @@ export function mountBranchMap({
 
   // ---- The hover's path (Phase 63 item 12e) -----------------------------
 
-  // What is lit: the node under a mouse or pen, else the one with focus;
-  // the rest of the map dims (index.html `.map-lighting`).
-  let pointerLit: MapTarget | null = null;
+  // What is lit: the node (or line, item 12i) under a mouse or pen, else
+  // the node with focus; the rest of the map dims (index.html
+  // `.map-lighting`).
+  let pointerLit: LitTarget | null = null;
   let focusLit: MapTarget | null = null;
   let litDrawn: { rect: WorldRect | null; as: MapDrawing } | null = null;
   let litKey = "";
-  const keyOf = (t: MapTarget | null) =>
+  const keyOf = (t: LitTarget | null) =>
     t === null
       ? ""
       : t.kind === "decision"
         ? `d${t.decision}`
-        : `${t.kind}${t.key}`;
+        : t.kind === "line"
+          ? `l${t.routes.join(",")}`
+          : `${t.kind}${t.key}`;
 
   function drawLit(): void {
     const target = pointerLit ?? focusLit;
@@ -1487,7 +1566,7 @@ export function mountBranchMap({
     svg.classList.toggle("map-lighting", markup !== null);
   }
 
-  function setLit(pointer: MapTarget | null, focus: MapTarget | null): void {
+  function setLit(pointer: LitTarget | null, focus: MapTarget | null): void {
     pointerLit = pointer;
     focusLit = focus;
     const key = keyOf(pointer ?? focus);
@@ -1802,27 +1881,42 @@ export function mountBranchMap({
     );
   }
 
+  /**
+   * The routes of the line under a client point (Phase 63 item 12i), from
+   * the layout: null off every line.
+   */
+  function lineAtPoint(
+    clientX: number,
+    clientY: number,
+  ): readonly number[] | null {
+    if (model === null) return null;
+    const outer = viewport.getBoundingClientRect();
+    return lineAt(
+      model,
+      (clientX - outer.left - view.x) / view.scale,
+      (clientY - outer.top - view.y) / view.scale,
+      1 / view.scale,
+    );
+  }
+
   let tipFor = "";
-  // The tip's first line, and its dimmer second line if it has one.
+  /** A tip line: game text in its own language (Phase 56). */
+  function tipText(tag: "strong" | "span", text: string, lang?: string) {
+    const el = doc.createElement(tag);
+    el.textContent = text;
+    if (lang !== undefined) markLanguage(el, lang);
+    return el;
+  }
+  // The tip's lines (`fill` appends them), placed by the pointer.
   function placeTip(
     key: string,
-    fill: () => [string, string?, string?],
+    fill: () => void,
     clientX: number,
     clientY: number,
   ): void {
     if (tip.hidden || tipFor !== key) {
-      const [full, status, lang] = fill();
       tip.textContent = "";
-      const strong = doc.createElement("strong");
-      strong.textContent = full;
-      // Game text in its own language (Phase 56): lang and direction.
-      if (lang !== undefined) markLanguage(strong, lang);
-      tip.append(strong);
-      if (status !== undefined) {
-        const line = doc.createElement("span");
-        line.textContent = status;
-        tip.append(line);
-      }
+      fill();
       tip.hidden = false;
       tipFor = key;
     }
@@ -1846,8 +1940,40 @@ export function mountBranchMap({
     placeTip(
       key,
       () => {
+        // Its title, and its status dimmer under it.
         const { title: full, status, lang } = describeTarget(m, k, target);
-        return [full, status, lang];
+        tip.append(tipText("strong", full, lang), tipText("span", status));
+      },
+      clientX,
+      clientY,
+    );
+  }
+
+  // A line's tip (Phase 63 item 12i): a row per route it lights, its
+  // title and dimmer its choice's prompt, then how many more.
+  function showLineTip(
+    routes: readonly number[],
+    clientX: number,
+    clientY: number,
+  ): void {
+    if (model === null || marks === null) return;
+    const m = model;
+    const k = marks;
+    placeTip(
+      `l${routes.join(",")}`,
+      () => {
+        const said = describeLine(m, k, routes);
+        for (const r of said.routes) {
+          const row = doc.createElement("div");
+          row.className = "map-tip-route";
+          row.append(
+            tipText("strong", r.title, r.lang),
+            tipText("span", r.prompt, r.promptLang),
+          );
+          tip.append(row);
+        }
+        if (said.more > 0)
+          tip.append(tipText("span", t("map.line.more", { count: said.more })));
       },
       clientX,
       clientY,
@@ -1859,7 +1985,9 @@ export function mountBranchMap({
   function showCardTip(card: Card, clientX: number, clientY: number): void {
     placeTip(
       `b${card.row.id}`,
-      () => [formatTimestamp(card.row.timestampMs)],
+      () => {
+        tip.append(tipText("strong", formatTimestamp(card.row.timestampMs)));
+      },
       clientX,
       clientY,
     );
@@ -1922,14 +2050,27 @@ export function mountBranchMap({
       const card = off ? null : cardOf(target);
       const hit =
         off || card !== null ? null : hitAt(event.clientX, event.clientY);
+      // Off every node and card, a line (Phase 63 item 12i) lights its
+      // routes, as their pills would together; not for touch.
+      const touch = event.pointerType === "touch";
+      const line =
+        off || card !== null || hit !== null || touch
+          ? null
+          : lineAtPoint(event.clientX, event.clientY);
+      const lit: LitTarget | null =
+        hit ??
+        (line !== null && line.length > 0
+          ? { kind: "line", routes: line }
+          : null);
       // Over a card's × or Undo, their own hint speaks (no card tooltip
       // under it).
       if (card !== null && partOf(target) === "card")
         showCardTip(card, event.clientX, event.clientY);
-      else if (card !== null || hit === null) hideTip();
-      else showTip(hit, event.clientX, event.clientY);
-      if (event.pointerType !== "touch")
-        setLit(card === null ? hit : null, focusLit);
+      else if (hit !== null) showTip(hit, event.clientX, event.clientY);
+      else if (lit?.kind === "line")
+        showLineTip(lit.routes, event.clientX, event.clientY);
+      else hideTip();
+      if (!touch) setLit(card === null ? lit : null, focusLit);
       viewport.classList.toggle(
         "map-pointing",
         card !== null ||

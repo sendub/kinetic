@@ -1,6 +1,6 @@
 {
   "generated": "by player/scripts/i18n.mjs from player/src/i18n/en.ts and player/locales/<tag>.po: do not edit; npm run i18n rewrites it",
-  "source": "4f8c61ee454e0e43b3a1b5997ebd5054477801c678bbf4b4ff53bce2ceae03bd",
+  "source": "2e2c346297eed30786e03a9d80dd7573def52481bf9dae896c83b9037590657d",
   "languages": {
     "en": {
       "host.menu.hide": "Hide {title}",

@@ -202,7 +202,14 @@ Changed in the player:
   side read as one. Lighting and the hover's gold outline change only
   brightness and colour: lines keep their dashes and widths, and nodes,
   shared scene boxes (no longer drawn as capsules when lit or far out)
-  and outlines keep their shapes. Nothing to change in a folder (docs/player.md, "The branch map",
+  and outlines keep their shapes. Hovering a line lights it too: every
+  route whose own highlight takes the line in, as if their pills were
+  hovered together (a route holding the line's own route inside one of
+  its choices giving way to the routes inside it), with a tooltip
+  naming those routes and their choices' questions, cut short; the line
+  before the first choice lights nothing. Lines answer within about
+  5 px; nodes, pills, boxes, headings and bookmarks over a line keep
+  their own hover, and touch lights nothing. Nothing to change in a folder (docs/player.md, "The branch map",
   which now says what each mark means).
 - The branch map opened while the bookmark list was slow to read (the
   browser's storage busy) no longer stays blank but for the "you are

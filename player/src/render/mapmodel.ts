@@ -4841,36 +4841,39 @@ export function ownerLit(
 }
 
 /**
- * A route pill's, span box's or choice node's path (Phase 63 items 12e
- * and 12g), what its hover and focus light: a route's line and everything
- * on it (its nested choices with all their routes and spans), the shared
- * span it goes on into (and that one's, on), every way back leaving any
- * of them (a fork's both ways), and on from its end until the reader's
- * path can next change: through its choice's join and along the line
- * carrying on (out of a choice nested in a route, on along that route to
- * its end and from there the same way) to the next choice's node (the
- * node, not its routes), an end mark, or a way back's arrowhead. A span's
- * the same from its box; a choice node's every route and span. Null for
- * a chapter heading, which lights nothing. Pure; linear in the model
- * (and a sort).
+ * What lights (Phase 63 items 12e, 12g and 12i): a map target, or a line
+ * hovered (`lineAt`), which lights its routes (by position in
+ * `MapModel.routes`) together, as if all their pills were hovered.
  */
-export function litPath(model: MapModel, target: MapTarget): LitPath | null {
-  if (target.kind === "chapter") return null;
-  const decisions = new Set<number>();
-  const routes = new Set<number>();
-  const spans = new Set<number>();
-  const returns = new Set<number>();
-  const ends = new Set<number>();
-  const joins = new Set<number>();
-  const tails = { routes: new Set<number>(), spans: new Set<number>() };
-  /** Next choices met: lit as nodes only. */
-  const stops = new Set<number>();
-  /** Item ranges the path covers (stretches and headings in them light). */
-  const ranges: [number, number][] = [];
-  const idOf = (kind: "route" | "span", key: number) =>
-    kind === "route" ? key : -1 - key;
-  // What each route and span ends in: its ways back, end marks, and
-  // whether a line of it runs into its decision's join.
+export type LitTarget =
+  | MapTarget
+  | { readonly kind: "line"; readonly routes: readonly number[] };
+
+/**
+ * What `litPath` reads off a model besides its lists, made once per model
+ * (`pathIndex`): what each route and span ends in (by `idOf`: a route by
+ * its key, a span by -1 - key), the decisions in `after` order and by
+ * parent, and the stretches and headings in start order.
+ */
+interface PathIndex {
+  readonly waysOf: ReadonlyMap<number, readonly number[]>;
+  readonly endsOf: ReadonlyMap<number, readonly number[]>;
+  readonly storyEnd: number;
+  readonly joinsOf: ReadonlySet<number>;
+  readonly byAfter: readonly MapDecision[];
+  readonly siblings: ReadonlyMap<number, readonly MapDecision[]>;
+  readonly runOrder: readonly number[];
+  readonly chapterOrder: readonly number[];
+}
+
+const pathIndexes = new WeakMap<MapModel, PathIndex>();
+
+const idOf = (kind: "route" | "span", key: number) =>
+  kind === "route" ? key : -1 - key;
+
+function pathIndex(model: MapModel): PathIndex {
+  const made = pathIndexes.get(model);
+  if (made !== undefined) return made;
   const waysOf = new Map<number, number[]>();
   model.returns.forEach((way, key) => {
     const id = idOf(way.of.kind, way.of.key);
@@ -4899,12 +4902,91 @@ export function litPath(model: MapModel, target: MapTarget): LitPath | null {
       link.of.kind !== "return"
     )
       joinsOf.add(idOf(link.of.kind, link.of.key));
-  // The decisions by their `after` item, and each one's siblings (its
-  // parent's) in that order: what lies inside a range, and the next
-  // choice on a line.
   const byAfter = [...model.decisions].sort(
     (a, b) => a.afterIndex - b.afterIndex,
   );
+  const siblings = new Map<number, MapDecision[]>();
+  for (const node of byAfter) {
+    const list = siblings.get(node.parent) ?? [];
+    list.push(node);
+    siblings.set(node.parent, list);
+  }
+  const order = (starts: readonly { readonly start: number }[]) =>
+    starts
+      .map((_, i) => i)
+      .sort((a, b) => starts[a].start - starts[b].start || a - b);
+  const index: PathIndex = {
+    waysOf,
+    endsOf,
+    storyEnd,
+    joinsOf,
+    byAfter,
+    siblings,
+    runOrder: order(model.runs),
+    chapterOrder: order(model.chapters),
+  };
+  pathIndexes.set(model, index);
+  return index;
+}
+
+/** The first position in `order` whose start (`starts`) is at or past `at`. */
+function firstStart(
+  order: readonly number[],
+  starts: readonly { readonly start: number }[],
+  at: number,
+): number {
+  let lo = 0;
+  let hi = order.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (starts[order[mid]].start < at) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * A route pill's, span box's or choice node's path (Phase 63 items 12e
+ * and 12g), what its hover and focus light: a route's line and everything
+ * on it (its nested choices with all their routes and spans), the shared
+ * span it goes on into (and that one's, on), every way back leaving any
+ * of them (a fork's both ways), and on from its end until the reader's
+ * path can next change: through its choice's join and along the line
+ * carrying on (out of a choice nested in a route, on along that route to
+ * its end and from there the same way) to the next choice's node (the
+ * node, not its routes), an end mark, or a way back's arrowhead. A span's
+ * the same from its box; a choice node's every route and span; a line's
+ * (Phase 63 item 12i) its routes' paths together. Null for a chapter
+ * heading, or a line with no routes, which light nothing. Pure (what it
+ * reads off the model is made once per model); linear in the path (and a
+ * sort).
+ */
+export function litPath(model: MapModel, target: LitTarget): LitPath | null {
+  if (target.kind === "chapter") return null;
+  if (target.kind === "line" && target.routes.length === 0) return null;
+  const {
+    waysOf,
+    endsOf,
+    storyEnd,
+    joinsOf,
+    byAfter,
+    siblings,
+    runOrder,
+    chapterOrder,
+  } = pathIndex(model);
+  const decisions = new Set<number>();
+  const routes = new Set<number>();
+  const spans = new Set<number>();
+  const returns = new Set<number>();
+  const ends = new Set<number>();
+  const joins = new Set<number>();
+  const tails = { routes: new Set<number>(), spans: new Set<number>() };
+  /** Next choices met: lit as nodes only. */
+  const stops = new Set<number>();
+  /** Item ranges the path covers (stretches and headings in them light). */
+  const ranges: [number, number][] = [];
+  // The decisions inside a range, and the next choice on a line, by their
+  // `after` item.
   const firstAfter = (index: number) => {
     let lo = 0;
     let hi = byAfter.length;
@@ -4915,12 +4997,6 @@ export function litPath(model: MapModel, target: MapTarget): LitPath | null {
     }
     return lo;
   };
-  const siblings = new Map<number, MapDecision[]>();
-  for (const node of byAfter) {
-    const list = siblings.get(node.parent) ?? [];
-    list.push(node);
-    siblings.set(node.parent, list);
-  }
 
   const queue: { kind: "route" | "span"; key: number }[] = [];
   const queued = new Set<number>();
@@ -5031,6 +5107,8 @@ export function litPath(model: MapModel, target: MapTarget): LitPath | null {
 
   if (target.kind === "route") addRoute(target.key);
   else if (target.kind === "span") addSpan(target.key);
+  else if (target.kind === "line")
+    for (const key of target.routes) addRoute(key);
   else {
     const node = model.decisionAt[target.decision];
     if (node === undefined) return null;
@@ -5040,7 +5118,8 @@ export function litPath(model: MapModel, target: MapTarget): LitPath | null {
     endOf(next.kind, next.key);
   for (const index of stops) decisions.add(index);
 
-  // The stretches and headings inside what the path covers.
+  // The stretches and headings inside what the path covers: a stretch
+  // starting in a range and ending in it, a heading starting in one.
   ranges.sort((a, b) => a[0] - b[0]);
   const merged: [number, number][] = [];
   for (const [a, z] of ranges) {
@@ -5048,36 +5127,374 @@ export function litPath(model: MapModel, target: MapTarget): LitPath | null {
     if (last !== undefined && a <= last[1] + 1) last[1] = Math.max(last[1], z);
     else merged.push([a, z]);
   }
-  const rangeOf = (i: number) => {
-    let lo = 0;
-    let hi = merged.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (merged[mid][1] < i) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo < merged.length && merged[lo][0] <= i ? lo : -1;
+  const inside = (
+    order: readonly number[],
+    starts: readonly { readonly start: number; readonly end?: number }[],
+  ): Set<number> => {
+    const keys: number[] = [];
+    for (const [a, z] of merged)
+      for (let i = firstStart(order, starts, a); i < order.length; i += 1) {
+        const key = order[i];
+        const one = starts[key];
+        if (one.start > z) break;
+        if (one.end === undefined || one.end <= z) keys.push(key);
+      }
+    return new Set(keys.sort((a, b) => a - b));
   };
-  const runs = new Set<number>();
-  model.runs.forEach((run, key) => {
-    const at = rangeOf(run.start);
-    if (at >= 0 && run.end <= merged[at][1]) runs.add(key);
-  });
-  const chapters = new Set<number>();
-  model.chapters.forEach((c, key) => {
-    if (rangeOf(c.start) >= 0) chapters.add(key);
-  });
   return {
     decisions,
     routes,
     spans,
-    runs,
+    runs: inside(runOrder, model.runs),
     returns,
-    chapters,
+    chapters: inside(chapterOrder, model.chapters),
     joins,
     ends,
     tails,
   };
+}
+
+/**
+ * Which routes each line lights (Phase 63 item 12i), by position in
+ * `MapModel.routes`, ascending: those whose own path from their pill
+ * (`litPath`) takes in the line, but a route holding the line's own route
+ * or shared span inside it (deeper, in one of its nested choices) when a
+ * route inside it lights the line too: that one says more, where the
+ * holder's path takes in everything inside it (hovering a line inside
+ * Route 3 would light all Route 3). Per stretch (by position in
+ * `MapModel.runs`; its own route or span the innermost holding its
+ * items), per connector (`MapModel.links`: a bare join line as its
+ * stretch, `MapLink.run`; else its owner's, a way back's the route or
+ * span it leaves), per "continues" tick (`MapModel.ticks`) and per
+ * chapter heading's leads (`MapModel.chapters`). Lines lighting the same
+ * routes share one array. Made once per model; linear in the routes'
+ * paths together.
+ */
+export interface LineRoutes {
+  readonly runs: readonly (readonly number[])[];
+  readonly links: readonly (readonly number[])[];
+  readonly ticks: readonly (readonly number[])[];
+  readonly chapters: readonly (readonly number[])[];
+}
+
+const lineRoutesMade = new WeakMap<MapModel, LineRoutes>();
+
+export function lineRoutes(model: MapModel): LineRoutes {
+  const made = lineRoutesMade.get(model);
+  if (made !== undefined) return made;
+  const lists = (n: number) => Array.from({ length: n }, (): number[] => []);
+  const runs = lists(model.runs.length);
+  const chapters = lists(model.chapters.length);
+  const returns = lists(model.returns.length);
+  const routeFull = lists(model.routes.length);
+  const routeTail = lists(model.routes.length);
+  const spanFull = lists(model.spans.length);
+  const spanTail = lists(model.spans.length);
+  for (let key = 0; key < model.routes.length; key += 1) {
+    const lit = litPath(model, { kind: "route", key });
+    if (lit === null) continue;
+    for (const k of lit.runs) runs[k].push(key);
+    for (const k of lit.chapters) chapters[k].push(key);
+    for (const k of lit.returns) returns[k].push(key);
+    for (const k of lit.routes) routeFull[k].push(key);
+    for (const k of lit.spans) spanFull[k].push(key);
+    for (const k of lit.tails.routes) routeTail[k].push(key);
+    for (const k of lit.tails.spans) spanTail[k].push(key);
+  }
+  // Each line's own route or span (`idOf`), null on the main line: a
+  // stretch's or heading's, the innermost whose items hold its start (the
+  // ranges nest), found in one sweep in start order.
+  const ranges = [
+    ...model.routes.map((r, key) => ({ id: idOf("route", key), r })),
+    ...model.spans.map((r, key) => ({ id: idOf("span", key), r })),
+  ].sort(
+    (a, b) => a.r.startIndex - b.r.startIndex || b.r.endIndex - a.r.endIndex,
+  );
+  const homes = (starts: readonly { readonly start: number }[]) => {
+    const out: (number | null)[] = starts.map(() => null);
+    const order = starts
+      .map((_, i) => i)
+      .sort((a, b) => starts[a].start - starts[b].start);
+    const open: { id: number; end: number }[] = [];
+    let next = 0;
+    for (const i of order) {
+      const at = starts[i].start;
+      while (next < ranges.length && ranges[next].r.startIndex <= at) {
+        const { id, r } = ranges[next];
+        while (open.length > 0 && open[open.length - 1].end < r.startIndex)
+          open.pop();
+        open.push({ id, end: r.endIndex });
+        next += 1;
+      }
+      while (open.length > 0 && open[open.length - 1].end < at) open.pop();
+      out[i] = open.length > 0 ? open[open.length - 1].id : null;
+    }
+    return out;
+  };
+  const runHome = homes(model.runs);
+  const chapterHome = homes(model.chapters);
+  const rangeOf = (id: number) =>
+    id >= 0 ? model.routes[id] : model.spans[-1 - id];
+  /** Whether route or span `id` lies inside route `key` (not it). */
+  const within = (id: number, key: number) => {
+    if (id === key) return false;
+    const a = rangeOf(id);
+    const b = model.routes[key];
+    return a.startIndex >= b.startIndex && a.endIndex <= b.endIndex;
+  };
+  // One array per distinct set of routes; each set as a line with its own
+  // route or span `home` lights it.
+  const shared = new Map<string, readonly number[]>();
+  const intern = (list: readonly number[]): readonly number[] => {
+    const id = list.join(",");
+    const known = shared.get(id);
+    if (known !== undefined) return known;
+    shared.set(id, list);
+    return list;
+  };
+  const kept = new Map<string, readonly number[]>();
+  const keep = (list: readonly number[], home: number | null) => {
+    if (home === null || list.length < 2) return intern(list);
+    const id = `${home}|${list.join(",")}`;
+    const known = kept.get(id);
+    if (known !== undefined) return known;
+    const out = intern(
+      list.filter(
+        (key) =>
+          !(
+            within(home, key) &&
+            list.some((other) => other !== key && within(other, key))
+          ),
+      ),
+    );
+    kept.set(id, out);
+    return out;
+  };
+  const union = (a: readonly number[], b: readonly number[]) =>
+    b.length === 0
+      ? a
+      : a.length === 0
+        ? b
+        : [...new Set([...a, ...b])].sort((x, y) => x - y);
+  const owned = (of: LinkOwner | undefined, kind: LinkKind) => {
+    if (of === undefined) return intern([]);
+    if (of.kind === "return") {
+      const way = model.returns[of.key];
+      return keep(returns[of.key], idOf(way.of.kind, way.of.key));
+    }
+    const tail = kind !== "branch";
+    if (of.kind === "route")
+      return keep(
+        union(routeFull[of.key], tail ? routeTail[of.key] : []),
+        idOf("route", of.key),
+      );
+    return keep(
+      union(spanFull[of.key], tail ? spanTail[of.key] : []),
+      idOf("span", of.key),
+    );
+  };
+  const runSets = runs.map((list, k) => keep(list, runHome[k]));
+  const lines: LineRoutes = {
+    runs: runSets,
+    links: model.links.map((link) =>
+      link.run !== undefined ? runSets[link.run] : owned(link.of, link.kind),
+    ),
+    ticks: model.ticks.map((tick) =>
+      tick.line === "run" ? runSets[tick.run] : owned(tick.of, "join"),
+    ),
+    chapters: chapters.map((list, k) => keep(list, chapterHome[k])),
+  };
+  lineRoutesMade.set(model, lines);
+  return lines;
+}
+
+/**
+ * The lines as straight segments for `lineAt`, in a grid of `LINE_CELL`
+ * world units: each segment's ends (x0 y0 x1 y1) and routes
+ * (`LineRoutes`), and per cell the segments touching it.
+ */
+interface LineGrid {
+  readonly segs: Float64Array;
+  readonly routes: readonly (readonly number[])[];
+  readonly cells: ReadonlyMap<number, readonly number[]>;
+}
+
+const LINE_CELL = 64;
+/** How many straight pieces a curve is drawn with for `lineAt`. */
+const CURVE_STEPS = 8;
+const lineGrids = new WeakMap<MapModel, LineGrid>();
+
+/**
+ * An SVG path's lines as straight segments (x0 y0 x1 y1 each), for the
+ * commands the map's lines use: M, L, H, V, Q, C and Z, and h and l.
+ * Curves as `CURVE_STEPS` pieces. Pure.
+ */
+export function pathSegments(d: string): number[] {
+  const out: number[] = [];
+  const tokens = d.match(/[A-Za-z]|-?\d*\.?\d+(?:e[-+]?\d+)?/g) ?? [];
+  let i = 0;
+  let x = 0;
+  let y = 0;
+  let sx = 0;
+  let sy = 0;
+  let cmd = "";
+  const num = () => Number(tokens[i++]);
+  const to = (nx: number, ny: number) => {
+    out.push(x, y, nx, ny);
+    x = nx;
+    y = ny;
+  };
+  while (i < tokens.length) {
+    if (/[A-Za-z]/.test(tokens[i])) cmd = tokens[i++];
+    if (cmd === "M") {
+      x = num();
+      y = num();
+      sx = x;
+      sy = y;
+      cmd = "L";
+    } else if (cmd === "L") to(num(), num());
+    else if (cmd === "l") {
+      const dx = num();
+      to(x + dx, y + num());
+    } else if (cmd === "H") to(num(), y);
+    else if (cmd === "h") to(x + num(), y);
+    else if (cmd === "V") to(x, num());
+    else if (cmd === "Q" || cmd === "C") {
+      const pts = [x, y];
+      for (let k = cmd === "Q" ? 4 : 6; k > 0; k -= 1) pts.push(num());
+      const n = pts.length / 2 - 1;
+      for (let s = 1; s <= CURVE_STEPS; s += 1) {
+        const t = s / CURVE_STEPS;
+        // De Casteljau's rule.
+        const p = pts.slice();
+        for (let r = n; r > 0; r -= 1)
+          for (let k = 0; k < r; k += 1) {
+            p[2 * k] += (p[2 * k + 2] - p[2 * k]) * t;
+            p[2 * k + 1] += (p[2 * k + 3] - p[2 * k + 1]) * t;
+          }
+        out.push(x, y, p[0], p[1]);
+        x = p[0];
+        y = p[1];
+      }
+      // The curve ends exactly on its end point.
+      out[out.length - 2] = pts[pts.length - 2];
+      out[out.length - 1] = pts[pts.length - 1];
+      x = pts[pts.length - 2];
+      y = pts[pts.length - 1];
+    } else if (cmd === "Z" || cmd === "z") to(sx, sy);
+    else break;
+  }
+  return out;
+}
+
+function lineGrid(model: MapModel): LineGrid {
+  const made = lineGrids.get(model);
+  if (made !== undefined) return made;
+  const by = lineRoutes(model);
+  const segs: number[] = [];
+  const routes: (readonly number[])[] = [];
+  const add = (list: readonly number[], set: readonly number[]) => {
+    for (let k = 0; k < list.length; k += 4) {
+      segs.push(list[k], list[k + 1], list[k + 2], list[k + 3]);
+      routes.push(set);
+    }
+  };
+  model.runs.forEach((run, k) => {
+    for (const p of run.pieces) add([p.x0, p.y, p.x1, p.y], by.runs[k]);
+  });
+  model.links.forEach((link, k) => {
+    add(pathSegments(link.d), by.links[k]);
+  });
+  model.ticks.forEach((tick, k) => {
+    add(pathSegments(tickPaths(tick).stub), by.ticks[k]);
+  });
+  const { w, lead } = CHAPTER;
+  model.chapters.forEach((c, k) => {
+    add(
+      [c.x, c.y, c.x + lead, c.y, c.x + w - lead, c.y, c.x + w, c.y],
+      by.chapters[k],
+    );
+  });
+  const cells = new Map<number, number[]>();
+  const cellOf = (v: number) => Math.max(0, Math.floor(v / LINE_CELL));
+  for (let s = 0; s < routes.length; s += 1) {
+    const x0 = segs[4 * s];
+    const y0 = segs[4 * s + 1];
+    const x1 = segs[4 * s + 2];
+    const y1 = segs[4 * s + 3];
+    for (
+      let cy = cellOf(Math.min(y0, y1));
+      cy <= cellOf(Math.max(y0, y1));
+      cy += 1
+    )
+      for (
+        let cx = cellOf(Math.min(x0, x1));
+        cx <= cellOf(Math.max(x0, x1));
+        cx += 1
+      ) {
+        const key = cy * 65536 + cx;
+        const list = cells.get(key);
+        if (list === undefined) cells.set(key, [s]);
+        else list.push(s);
+      }
+  }
+  const grid: LineGrid = { segs: Float64Array.from(segs), routes, cells };
+  lineGrids.set(model, grid);
+  return grid;
+}
+
+/**
+ * Half a line's hit area, in CSS pixels (Phase 63 item 12i): a line is
+ * hovered within this of its middle, 11 px across at any scale.
+ */
+export const LINE_HIT_PX = 5.5;
+
+/**
+ * The routes the line under world point (wx, wy) lights (`LineRoutes`),
+ * or null where no line is within `LINE_HIT_PX` screen pixels (`px`: a
+ * screen pixel in world units). Lines drawn over one another (a shared
+ * lane, the curves leaving one choice) within a pixel of the nearest one
+ * light their routes together; a line no route's path takes in gives an
+ * empty list. What lies over the lines (nodes, cards) is the caller's to
+ * test first. The lines are laid out for it once per model.
+ */
+export function lineAt(
+  model: MapModel,
+  wx: number,
+  wy: number,
+  px: number,
+): readonly number[] | null {
+  const { segs, routes, cells } = lineGrid(model);
+  const reach = LINE_HIT_PX * px;
+  const found: { s: number; d: number }[] = [];
+  const seen = new Set<number>();
+  let best = Number.POSITIVE_INFINITY;
+  const lo = (v: number) => Math.max(0, Math.floor((v - reach) / LINE_CELL));
+  const hi = (v: number) => Math.max(0, Math.floor((v + reach) / LINE_CELL));
+  for (let cy = lo(wy); cy <= hi(wy); cy += 1)
+    for (let cx = lo(wx); cx <= hi(wx); cx += 1)
+      for (const s of cells.get(cy * 65536 + cx) ?? []) {
+        if (seen.has(s)) continue;
+        seen.add(s);
+        const x0 = segs[4 * s];
+        const y0 = segs[4 * s + 1];
+        const dx = segs[4 * s + 2] - x0;
+        const dy = segs[4 * s + 3] - y0;
+        const len = dx * dx + dy * dy;
+        const t =
+          len === 0
+            ? 0
+            : Math.max(0, Math.min(1, ((wx - x0) * dx + (wy - y0) * dy) / len));
+        const d = Math.hypot(wx - x0 - t * dx, wy - y0 - t * dy);
+        if (d > reach) continue;
+        found.push({ s, d });
+        best = Math.min(best, d);
+      }
+  if (found.length === 0) return null;
+  const keys = new Set<number>();
+  for (const { s, d } of found)
+    if (d <= best + px) for (const key of routes[s]) keys.add(key);
+  return [...keys].sort((a, b) => a - b);
 }
 
 /** One bookmark's card on the map, world units. */

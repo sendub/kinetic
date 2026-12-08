@@ -10670,7 +10670,41 @@ truthful: an unchecked box means nothing was accepted.
       check` clean, every scenario file on Chrome 6943/6943, `--webkit
       branchmap` 101/101. Subagent: smoke 6/6; `--engine all branchmap
       bookmark resume` 534/534.)
-- [ ] Hover over lines (item 12i).
+- [x] Hover over lines (item 12i).
+      (2026-12-08, from the user's demo check after item 12h. mapmodel.ts:
+      `lineRoutes` gives the routes behind every stretch, connector,
+      "continues" tick and chapter lead (cached per layout); `lineAt`
+      finds the line under the pointer (curves cut into straight pieces
+      in a grid lookup, 5.5 CSS px either side at any scale; lines drawn
+      over each other light their routes together); `litPath` takes
+      `{kind:"line", routes}` and caches its per-model data. branchmap.ts:
+      hover tries nodes and cards first, then lines, never on touch; the
+      tooltip lists the routes in story order, each label and its
+      choice's question cut to 28 characters, three and "and N more" past
+      four (new message `map.line.more`, draft translations in the 38 PO
+      files; generated files rebuilt, `apps/host-words.json` included).
+      Clicks on lines do nothing. Subagent's choice, accepted: a route
+      holding the line's own route or shared scene inside one of its
+      choices gives way when a route inside it also lights the line, so
+      the blue door's line lights the blue door alone, not all of Route 3;
+      the shared lane lights the red door, "Go on", "Choose again" and the
+      blue door; the line into "Aftermath" lights Route 1 with 1a; the
+      main line before a choice lights nothing. Tests: 11 mapmodel tests
+      (those cases, the hit area, lighting together, tooltip text, speed
+      on the large synthetic game, path parsing); branchmap part
+      `lineHover` (Full size and Fit: four lines, tooltips, shapes kept,
+      5 px lights and 8 px does not, pills and headings keep their own
+      hover). perf:map within noise; the first line hover per layout on
+      its large game takes about 40 ms, later ones 0.5-2 ms. docs/player.md,
+      verify-player.md, the CHANGELOG. Left as is: the tooltip sits below
+      the pointer, as a pill's does, so a long list can cover part of what
+      it lights; `uilanguages` does not visit the line tooltip.
+      Screenshots looked at by the orchestrator (the blue door's line, the
+      shared lane). Verified by the orchestrator: npm test 2459/2459,
+      `npm run check` clean, every scenario file on Chrome 6945/6945,
+      `--webkit branchmap` 103/103, the Windows host's Go tests. Subagent:
+      smoke 6/6; `--engine all branchmap bookmark resume` 269/269 on each
+      engine.)
 - [ ] Phase-closer (Phase 63): full suites through `npm run
       verify:full`; VERSION 1.18.0, the CHANGELOG dated, tag v1.18.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,
