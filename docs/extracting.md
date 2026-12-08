@@ -1437,7 +1437,17 @@ show nothing, with nothing else shown, is not (`a storyline shows
 nothing before its chain`). A nested menu or `if` with a way leaving
 the storyline (a `jump` to the join, to another storyline or elsewhere)
 is a near miss (`a nested menu's choices leave the storyline`, `a
-nested if's arms leave the storyline`).
+nested if's arms leave the storyline`). A nested decision's
+`branchDetection` note names its storyline's chain as where its ways
+meet (`reaches the join at` the chain's `if`, or the label its ways
+jump to), with a scene between storylines too. An `if` in a storyline
+that tests the menu's own variable (`if first == "hill":` in the hill
+storyline) tests the order the reader takes the storylines in, which
+the player does not track: it stays a words decision, both arms read,
+its note saying `it tests the reading order a 'which path to follow
+first' menu sets (<the menu's source>), which the player does not
+track: kept as a words decision` (docs/plan.md Phase 63 item 6b;
+docs/future.md, "Cosmetic gaps from the corpus survey").
 
 **A scene between storylines** (docs/plan.md Phase 63 item 5). In each
 storyline's chain the arm going on to another storyline may show

@@ -679,13 +679,16 @@ class _Between:
     """A scene between a 'which path to follow first' menu's storylines
     (docs/plan.md Phase 63 item 5), read once on the way to the join:
     the menu's record, the scene's events (by identity), the parse of
-    its file, its first line and the join's label."""
+    its file, its first line, the join's label and the ops each chain
+    became, a `goto` to the scene (by index), whose sources a nested
+    decision meeting at its storyline's chain names (Phase 63 item 6b)."""
 
     record: Any
     events: set[int]
     parsed: FileParse
     source: str
     join: str
+    chains: set[int] = field(default_factory=set)
 
 
 BETWEEN = ("plays between one storyline and the next, never after the "
@@ -735,12 +738,14 @@ def _follow_first(parses: list[tuple[str, FileParse]], ops: list[_Op],
                                     plan.scene_at, plan.join_label))
         for n, op in enumerate(ops):
             if op.kind == "fork" and (op.file, op.source) in at:
-                ops[n] = (_Op("jump", op.file, source=op.source,
-                              statement=op.statement,
-                              target=plan.join_label)
-                          if scene is None else
-                          _Op("goto", op.file, source=op.source,
-                              statement=op.statement, to=scene))
+                if scene is None:
+                    ops[n] = _Op("jump", op.file, source=op.source,
+                                 statement=op.statement,
+                                 target=plan.join_label)
+                else:
+                    ops[n] = _Op("goto", op.file, source=op.source,
+                                 statement=op.statement, to=scene)
+                    between[-1].chains.add(n)
         plan.record.follow_first = {
             "chains": [source for _f, source, _s in plan.chains],
             "join": plan.join_label}
@@ -832,6 +837,10 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             raise SystemExit(f"kinetic-extract: --also-label {name!r} not "
                              "found in the parsed script")
     between = _follow_first(parses, ops, start)
+    # The `goto` each storyline's chain became when its menu has a scene
+    # between storylines (_follow_first): a nested decision meeting there
+    # meets at the scene, its enclosing menu's join, and names the chain.
+    chain_gotos = {n for scene in between for n in scene.chains}
     exit_ = len(ops)
     parsed_of = [parsed for _rel, parsed in parses]
     in_order = sorted(labels.items(), key=lambda kv: kv[1])
@@ -1341,6 +1350,21 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                  for f, _k, _s in ctx):
                 return m, way
             return join, []
+
+        def storyline_chain(join: int) -> int | None:
+            """The `goto` a 'which path to follow first' menu's storyline
+            chain became (chain_gotos) that a nested menu's join at op
+            ``join`` reaches past the ends of blocks, else None: its ways
+            meet at that chain, whose source its notes name (docs/plan.md
+            Phase 63 item 6b), though the walk's join is the scene past
+            it, the enclosing menu's."""
+            m, steps = join, 0
+            while 0 <= m < exit_ and ops[m].kind == "goto" \
+                    and steps < _LEAD_IN_MAX:
+                if m in chain_gotos:
+                    return m
+                m, steps = ops[m].to, steps + 1
+            return None
 
         def route_lead(ctx: Ctx) -> Event | None:
             """Before a menu nested in a choice's path, that choice's text
@@ -2642,7 +2666,10 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             linear."""
             info = menus[fork]
             join = info["join"]
-            if not 0 <= join < exit_:
+            if info.get("chain_at") is not None:
+                # Its ways meet at a storyline's chain (storyline_chain).
+                join_source = ops[info["chain_at"]].source
+            elif not 0 <= join < exit_:
                 join_source = None
             elif info["past_return"] or block_end(join) \
                     or ops[join].kind == "end":
@@ -3172,6 +3199,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                 break
                             passed += [(m, ups[level]) for m in way]
                             join, level = ups[level].task[0], level + 1
+                        chain_at = storyline_chain(join)
                         join, skipped = enclosing_join(join, ctx)
                         laid = [ops[m] for m, _c in passed
                                 if not visited[m] and ops[m].event is not None]
@@ -3240,7 +3268,8 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                 "into_caller": level > 0,
                                 "lifted": {},
                                 "looped": {},
-                                "passed": laid}
+                                "passed": laid,
+                                "chain_at": chain_at}
                             if awaiting[0] is not None and crossed[0]:
                                 events.append((parsed_of[op.file],
                                                Event("path-end", "",

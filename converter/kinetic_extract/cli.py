@@ -1234,7 +1234,17 @@ def _condition_note(cond: Any, decision: dict[str, Any]) -> str:
         note += "an ordinary decision labelled by the counter's ranges"
     else:
         note += "an ordinary decision labelled by the choices or in words"
-        if cond.kind == "follows":
+        menu = getattr(cond.follow, "follow_first", None) \
+            if cond.kind == "follows" else None
+        if menu is not None and "pureAt" in menu:
+            # A storyline's test of the order a 'which path to follow
+            # first' menu's pure choice lets the reader pick (docs/plan.md
+            # Phase 63 item 6b).
+            note += (", as it tests the reading order a 'which path to "
+                     f"follow first' menu sets ({cond.follow.source}), "
+                     "which the player does not track: kept as a words "
+                     "decision")
+        elif cond.kind == "follows":
             note += (", as the menu whose choices set it is no decision "
                      "before it")
     start = starting_value(cond, decision)

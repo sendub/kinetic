@@ -10143,8 +10143,26 @@ truthful: an unchecked box means nothing was accepted.
       menu's own variable becomes a words decision whose note says the
       menu "is no decision before it"; a nested decision's note names
       the scene's first line as its join.)
-- [ ] Notes for a storyline's test of the reading order and a nested
+- [x] Notes for a storyline's test of the reading order and a nested
       join past a between scene (item 6b).
+      (2026-12-08: `_condition_note` (cli.py): a condition following a
+      menu that became a follow-first pure choice now reads "... as it
+      tests the reading order a 'which path to follow first' menu sets
+      (<menu source>), which the player does not track: kept as a words
+      decision"; the old wording stays for every other case, a menu kept
+      as a near miss included. flow.py: `_Between.chains` and
+      `storyline_chain` follow a nested decision's raw join to the
+      storyline's chain, whose source the note names as label flow reads
+      it (the chain's `if` line, or its label's line when the ways jump
+      to a chain label); `continueAt` unchanged. docs/future.md cosmetic
+      gaps gains the reading-order test (no corpus count yet);
+      docs/extracting.md. No CHANGELOG line: the notes are only in the
+      ledger. Tests: two in test_follow_first_nested.py (four nested
+      shapes with and without a scene; the label form), four of five
+      failing with the change reverted. Subagent: follow-first files 59,
+      seven note-asserting files 126. Orchestrator: the four
+      follow-first files with jump_menus, branch_extract and
+      shared_tails 112 passed.)
 - [ ] `follows` through nesting the walk establishes (item 7).
 - [ ] Routes that go back (item 8). `returnTo` an enclosing decision;
       Play all routes never picks one.

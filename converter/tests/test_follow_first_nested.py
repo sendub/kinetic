@@ -351,3 +351,57 @@ def test_a_scene_the_walk_does_not_lay_out_is_a_near_miss(
     assert json.loads(proc.stdout)["followFirstNearMisses"] == [miss]
     proc = run_kinetic("validate", str(out), "--strict")
     assert (proc.returncode, proc.stdout) == (0, ""), proc.stdout
+
+
+# The words a storyline's test of the menu's own variable gets in its
+# note (docs/plan.md Phase 63 item 6b).
+READING_ORDER = ("as it tests the reading order a 'which path to follow "
+                 "first' menu sets (game/script.rpy:4), which the player "
+                 "does not track: kept as a words decision")
+
+
+@pytest.mark.parametrize("nested", ["menu", "if"])
+@pytest.mark.parametrize("scene", [False, True])
+def test_a_nested_forks_notes(tmp_path: Path, nested: str,
+                              scene: bool) -> None:
+    """The nested decision's note names the hill's chain as where its
+    ways meet, with a scene between storylines too (where the walk's
+    join is the scene's first line, in the river's chain); a nested `if`
+    on the menu's own variable says it tests the reading order."""
+    script = _swap(TWO_SCENE if scene else TWO, '    "Hill two."\n',
+                   NESTED_MENU if nested == "menu" else NESTED_IF)
+    _out, manifest, ledger = extract(tmp_path, script)
+    [inner] = manifest["branches"][:-1]
+    lines = script.splitlines()
+    # The hill's chain: the last `if first == "hill":` (a nested `if`
+    # tests the same before it).
+    chain = max(n for n, line in enumerate(lines, 1)
+                if line.strip() == 'if first == "hill":')
+    [note] = [n["note"] for n in detection(ledger)
+              if n.get("note", "").startswith(f"decision {inner['id']}:")]
+    joins = [part.split(")")[0] for part in
+             note.split("(reaches the join at ")[1:]]
+    assert joins == [f"game/script.rpy:{chain}"] * 2, note
+    if nested == "if":
+        assert READING_ORDER in note
+        assert "is no decision before it" not in note
+    else:
+        assert "reading order" not in note
+
+
+def test_nested_forks_jumping_to_the_chain_name_its_label(
+        tmp_path: Path) -> None:
+    """Nested decisions whose ways jump to their chain's label name that
+    label, as label flow reads it, past a scene between storylines."""
+    _out, manifest, ledger = extract(tmp_path, LABELS)
+    river, hill = manifest["branches"][:2]
+    for inner, label in ((river, "label river_end:"),
+                         (hill, "label hill_end:")):
+        [note] = [n["note"] for n in detection(ledger)
+                  if n.get("note", "").startswith(
+                      f"decision {inner['id']}:")]
+        assert note.count(f"(reaches the join at {line_of(LABELS, label)})"
+                          ) == 2, note
+    [note] = [n["note"] for n in detection(ledger)
+              if n.get("note", "").startswith(f"decision {hill['id']}:")]
+    assert READING_ORDER in note

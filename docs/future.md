@@ -428,6 +428,11 @@ Found by the 2026-11-27 survey; none loses a line:
   named in an "If you chose" phrase; cues before a menu are not
   carried two levels down, into a nested menu opening a route of a
   nested menu that itself opens a route.
+- A storyline's test of the reading order a 'which path to follow
+  first' menu sets (`if first == "hill":` inside the hill storyline;
+  Phase 63 item 6b; no corpus count yet) stays a words decision, both
+  arms read. Showing the arm Ren'Py would take needs the player to
+  keep the order the reader takes the storylines in.
 - `if` chains read in a row that could be decisions (Phase 60 item
   9p3): 77 chains in 7 hub and sandbox games whose own join shows
   nothing stay linear, their lines read in a row. Keeping them as
