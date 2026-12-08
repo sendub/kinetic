@@ -6153,3 +6153,241 @@ The orchestrator's choices, within those decisions:
 Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 9b -> 8b ->
 9c -> 9c2 -> 9d -> 9e -> 9f -> 10 -> 11, serial. Item 1 first because it shortens every later run; item 8 needs
 items 2, 3 and 6; item 9 needs every item before it.
+
+## Phase 63: Chapters as bookmarks, storyline interludes, choices that go back, auto-voice (2026-12-08, converting agents)
+
+Two converting agents reported on Kinetic 1.16.0 (2026-12-07, kept in
+their own workspaces). The first tried 1.16.0 on a 258,913-item game
+joined from separately converted episodes and found its earlier
+requests met. It asked for:
+
+- Chapters that start after a choice. Two of its episode headings lie
+  inside routes: one episode opens with a decision whose two routes
+  both cross into it, each at its own item, and another's heading lies
+  in one route only. `kinetic validate` refuses both (`must lie on the
+  main line`), and the nearest main-line items are the end of the
+  previous episode and a line partway into the next.
+- Matching ids between two manifests with no converter run (`kinetic
+  ids match OLD NEW`). A game made of parts keeps its ids in its own
+  ledger across several conversions and hand edits, so `kinetic
+  extract --previous` does not serve it, nor an author whose build
+  ledger was lost.
+- A changelog note: a route ending on a `carries: false` card then
+  joining a text line shows the last picture in the route before the
+  card, not the picture from before the decision. That is the wanted
+  behaviour; the docs should say so.
+
+The second converted a 29,471-item game and found four of its seven
+round-two requests met. It asked for:
+
+- "Which path to follow first" menus in two more shapes. In each
+  storyline's closing chain, the arm going on to another storyline
+  plays a short "time passes" scene (a sound, a picture, two blank
+  lines) before its `jump`, the same scene in every chain, played once
+  between the first storyline and the second. And one storyline holds
+  a menu whose choices all end at that storyline's chain. Both menus
+  stay linear (`choice N rejoins content read at ...`), and nothing
+  says the follow-first shape was tried.
+- A report of the near miss: which condition failed when a menu looks
+  like a follow-first menu but is not proven one.
+- `follows` through nesting the walk establishes. A variable is set at
+  a menu and at a second menu reached from one of its choices by
+  `jump`, every way setting it, and the chain on it becomes a words
+  decision with an invented "Otherwise" route. Phase 61 item 11
+  follows nesting written in a choice's block only, though the walk
+  already lays the second menu inside the first one's route.
+- Route pictures trimmed to their visible pixels. A screen's
+  `imagebutton` pictures are full-screen canvases, transparent but for
+  one figure each, and with `focus_mask True` only that figure is the
+  button. Fitted whole into a choice row, each figure shows small and
+  off to one side.
+- A nested menu's choice that jumps back to an enclosing decision's
+  label, as a way back to that decision's choice screen. Each route of
+  a screen choice opens with a confirmation menu: one choice goes on,
+  the other jumps back to the label holding the screen. The menus stay
+  linear, and the way back is lost.
+
+The user's decisions (2026-12-08):
+
+- **Scope.** Every request above, plus docs/future.md's "Ren'Py
+  auto-voice files". The title and About screens stay in
+  docs/future.md for a phase of their own.
+- **Auto-voice on by default, every language.** When a game sets a
+  literal `config.auto_voice` pattern, each line with no `voice`
+  statement of its own whose file exists gets that file as its voice
+  line; a replacement under `tl/<language>/` goes into that language
+  file's `voice` table. `--no-auto-voice` turns it off.
+- **A chapter is an author's bookmark.** `start` may be any item, on
+  the main line, in a route or in a shared span, and labels may repeat
+  (one chapter per route for an episode opening after a choice). The
+  main-line and story-order rules go. The branch map draws each heading
+  at its item, on the line that item is on. With Spoilers off a
+  chapter is clickable when its start is seen, or when its start is
+  what reading shows next after something the reader has seen (a
+  chapter added past the old end of a game the reader finished). With
+  Spoilers on every chapter is clickable, and a jump onto unseen
+  content opens the routes around it as `u` does. The Esc screen keeps
+  its chapter line: the last chapter whose start is at or before the
+  item on screen in story order.
+- **A scene between storylines is a between-only shared span.** The
+  scene is laid out once as a shared span of the follow-first menu's
+  pure choice, every storyline route's `then` names it, and `between:
+  true` makes the player play it only while another route of the
+  decision is unplayed this pass. After the last storyline it is
+  skipped and the story goes on at the join. A player at 1.16.0 or
+  1.17.0 ignores the flag and plays the scene after the last storyline
+  too.
+- **A choice that goes back: `returnTo` on a route.** It names an
+  enclosing decision: when the route ends, the reader leaves the nested
+  decision and the routes holding it, and the enclosing decision's
+  choice screen is offered again, as at a `"return"` route's end. Play
+  all routes never picks such a route (it holds only the choice's own
+  line, and taken first as the shortest it would cut off the route's
+  other path), and `u` and the end card do not count it as unseen. The
+  converter also gives it `result: "return"`, so an older player offers
+  the nested choice again.
+
+The orchestrator's choices, within those decisions:
+
+- **`between` lies on a pure choice's span only.** The validator
+  refuses it on a decision with a continuing route, where "another
+  route unplayed" already sends the reader back to the choice, and
+  warns when the decision has one route (the span would never play).
+  The converter takes the shape only when every chain's scene is the
+  same, item for item; scenes that differ are a near miss.
+- **A `returnTo` route's `result` is `"return"`**, so the fallback is
+  fixed by the format, not left to each converter. `returnTo` names a
+  decision whose route or shared span holds the route's decision, at
+  any depth.
+- **`kinetic ids match OLD NEW [--map FILE] [--out DIR]`** only reads
+  both folders. With neither option it prints the counts matched, new
+  and dropped, as `--previous` does. `--map FILE` writes, per kind,
+  each NEW id to the id it takes. `--out DIR` writes a copy of NEW with
+  the ids applied (its manifest, `manifest.js`, language files and
+  build ledger rewritten; media hard-linked on the same volume, else
+  copied). OLD's build ledger, when present, gives its retired ids.
+- **Every route picture is trimmed** to the box of its pixels with any
+  opacity, whatever the screen's `focus_mask`: the visible part is what
+  the reader sees in either case. A picture with no transparent margin
+  is shipped as before. The crop is part of the media request, so the
+  ledger records it and `rebuild` reproduces it.
+- **An explicit `voice` statement wins over auto-voice**, as in Ren'Py.
+  A pattern that is not a literal string (a function, a computed name)
+  is reported and unused; a line whose file is missing gets none, and
+  the summary and ledger count matched and missing per language.
+- **Hand-added chapters carry over a re-conversion wherever their first
+  item matched** (`previous_ids.py` drops its main-line condition).
+- **Version.** New optional manifest fields: the phase closes as the
+  minor 1.18.0; `schemaVersion` stays 1.
+
+1. Chapters as bookmarks (the first agent's chapter request). Format,
+   schema and validator: `start` may be any item; ids stay unique and
+   apart from item and decision ids; labels may repeat; the order rule
+   goes. The player: `resolveChapters` keeps any chapter whose start
+   resolves; the map model draws a heading at its item on that item's
+   line (a route's, a span's); the click rule and Spoilers as decided;
+   the Esc screen's line by story order. `kinetic report`, `routes` and
+   `export` list chapters in routes; `previous_ids.py` as above. Tests:
+   validator rules; map model tests for a heading on a route and two
+   with one label; a `branchmap` scenario part on Chrome and WebKit (a
+   heading in a route, clickable once seen, a chapter past the old end
+   clickable with its previous item seen, an unreached one inert with
+   Spoilers off and a jump with Spoilers on, the Esc line inside a
+   route); the resume matrix row.
+2. `kinetic ids match` (the first agent's id request). A `kinetic`
+   subcommand over `previous_ids.match` and `IdMap`, shaped as above.
+   Tests: two folders with a line added, a route renamed by hand and a
+   chapter added by hand, matched as `--previous` would; `--map` and
+   `--out` output; OLD's retired ids kept unused; OLD and NEW left
+   unchanged; `--version` and `--help`.
+3. Between-only spans (the follow-first request, the format and
+   player's part). `between` (boolean, default false) on a shared span
+   of a pure choice. When a route whose `then` names it ends and every
+   other route of the decision has played this pass, the span is
+   skipped and the route's own end acts (the choice closes and the
+   story goes on past the region); otherwise the span plays, then the
+   choice is offered again. Format, schema, validator,
+   `folder_model.py`, player (machine, Play all routes, the wheel, `u`,
+   the end card, saved state and a reload inside the span), the branch
+   map, `routes`, `export`, `report`. Tests: machine unit tests with
+   Play all routes on and off; the reach generator; a `playall` or
+   `shared` scenario part on Chrome; the resume matrix row.
+4. Near-miss reports for follow-first menus (the second agent's report
+   request). When a menu matches the first conditions of the shape (a
+   decision whose choices each jump to their own label, and at least
+   one chain testing a variable those choices set) but fails a later
+   one, its `branchDetection` note and the ledger's `followFirst`
+   section name the failed condition and where (`not a 'which path to
+   follow first' menu: <condition> at <file:line>`), and `kinetic
+   report` lists the near misses. Tests: extract tests, one per
+   condition, each naming it.
+5. Follow-first menus with a scene between storylines (the follow-first
+   request, the converter's part). A chain arm going on to another
+   storyline may show content before its `jump` when every such arm in
+   every chain shows the same content; that content becomes item 3's
+   between-only span, laid out once after the last route. Tests:
+   extract tests with two and three storylines and a between scene; a
+   scene differing between chains reported as a near miss; a scenario
+   walk with Play all routes off and on seeing the scene once and the
+   join once.
+6. Follow-first menus whose storyline holds a menu ending at the chain
+   (the follow-first request). A storyline may hold a menu or `if`
+   fork whose every way meets at the storyline's chain; it stays a
+   decision inside its route, as other nested menus do. docs/extracting.md
+   drops it from the unproven shapes. Tests: extract tests of a nested
+   menu and a nested chain each meeting at the chain; a nested menu
+   with one way leaving the storyline stays a near miss.
+7. `follows` through nesting the walk establishes (the nested-variable
+   request). A menu reached by `jump` from a choice of another menu, and
+   laid by the walk inside that choice's route, counts as nested for
+   Phase 61 item 11's rule: the chain becomes a following decision with
+   `when` paths through it, and gets no "Otherwise" route when every
+   way sets the variable to a value an arm tests. Tests: extract tests
+   of the shape, every way setting the variable and one way not.
+8. Routes that go back (the go-back request, the format and player's
+   part). `returnTo` on a route, as decided. Format, schema, validator
+   (it names an enclosing decision, the route's `result` is
+   `"return"`), `folder_model.py`, player (the machine, Play all routes
+   never picking it, `u`, the end card, the wheel, saved state, a
+   reload on the re-offered screen), the branch map (the route drawn
+   going back to its decision), `routes`, `export`, `report`. Tests:
+   machine unit tests (a confirmation menu inside each route of an
+   outer choice, "Go on" and "Choose again", one and two levels deep);
+   the reach generator; a `branches` scenario part on Chrome and WebKit
+   picking "Choose again" then another route; the resume matrix row.
+9. Choices that jump back to an enclosing decision (the go-back
+   request, the converter's part). A nested menu's choice that jumps to
+   the label holding an enclosing decision (a menu, or a `call screen`
+   choice) becomes a route with `returnTo` that decision; the menu it
+   sits in becomes a decision where it was linear. Tests: extract tests
+   for a menu and a screen choice, and a jump back two levels.
+10. Trimmed route pictures (the picture request). The converter crops
+    each route picture to its visible pixels when shipping it, through
+    the media request, so the ledger, `rebuild` and the media check
+    agree. Tests: a synthetic screen choice with full-canvas button
+    pictures, each shipped trimmed; a picture with no margin unchanged;
+    a `rebuild` round trip.
+11. Ren'Py auto-voice files (docs/future.md). The converter reads a
+    literal `config.auto_voice` pattern, fills it with each line's
+    translation identifier (Phase 56), and ships the files found as
+    item `audio.voice` tracks, and `tl/<language>/` replacements as
+    that language file's `voice`, as decided; `--no-auto-voice` turns it
+    off; the summary, ledger and `kinetic report` count matched and
+    missing per language. Tests: extract tests with a pattern, an
+    explicit `voice` statement winning, a missing file, a `tl/`
+    replacement, a computed pattern reported, and `--no-auto-voice`.
+12. Fixtures and docs. `fixtures/renpy_demo` gains a follow-first menu
+    with a between scene and a nested menu ending at its chain, a
+    confirmation menu that goes back, and auto-voice files;
+    `fixtures/demo` gains a chapter inside a route, a between-only span
+    and a `returnTo` route. docs/content-format.md says that a route
+    ending on a `carries: false` card shows the route's own last picture
+    before the card at the join, not the picture from before the
+    decision, and the CHANGELOG says so. CREATE.md, docs/extracting.md
+    and docs/player.md cover the rest; package-proof.
+13. Phase-closer: full suites through `npm run verify:full`; VERSION
+    1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
+    wheel attached to the GitHub release, the Pages demo republished.
+
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
+-> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.

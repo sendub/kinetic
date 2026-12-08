@@ -9891,3 +9891,29 @@ truthful: an unchecked box means nothing was accepted.
       browser half 811 passed (315.0 s); package-proof 34/34 (20.6 s).
       npm test 2288/2288 and check clean with item 10;
       test_release_version 13 passed at 1.17.0.)
+
+## Phase 63: Chapters as bookmarks, storyline interludes, choices that go back, auto-voice (2026-12-08, converting agents)
+
+- [ ] Chapters as bookmarks (docs/plan.md Phase 63, item 1). `start`
+      at any item; clickable when seen or next after a seen item, any
+      with Spoilers on.
+- [ ] `kinetic ids match` (item 2). Ids matched between two folders
+      with no converter run.
+- [ ] Between-only spans (item 3). `between: true` on a pure choice's
+      shared span.
+- [ ] Near-miss reports for follow-first menus (item 4). The failed
+      condition named.
+- [ ] Follow-first menus with a scene between storylines (item 5).
+- [ ] Follow-first menus whose storyline holds a menu ending at the
+      chain (item 6).
+- [ ] `follows` through nesting the walk establishes (item 7).
+- [ ] Routes that go back (item 8). `returnTo` an enclosing decision;
+      Play all routes never picks one.
+- [ ] Choices that jump back to an enclosing decision (item 9).
+- [ ] Trimmed route pictures (item 10).
+- [ ] Ren'Py auto-voice files (item 11). On by default, every language.
+- [ ] Fixtures and docs (item 12).
+- [ ] Phase-closer (Phase 63): full suites through `npm run
+      verify:full`; VERSION 1.18.0, the CHANGELOG dated, tag v1.18.0,
+      `main` fast-forwarded, the wheel attached to the GitHub release,
+      the Pages demo republished.

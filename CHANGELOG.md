@@ -17,6 +17,8 @@ Taking a new release means replacing a game folder's player (CREATE.md,
 "Upgrading to a newer Kinetic"). Bullets marked **Upgrading:** ask
 something more of an author.
 
+## 1.18.0-dev
+
 ## 1.17.0 (2026-12-08)
 
 - `kinetic check` and test scripts on the `webkit` engine finish about
