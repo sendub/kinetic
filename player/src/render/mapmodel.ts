@@ -24,7 +24,8 @@
 // to the box (a `feed` line), a route nested in another decision as well
 // (its line feeds out past its own decision to the span's). A span's
 // result is drawn as a route's is: it joins or returns at its decision's
-// join, or stops in an end mark. A decision a span holds is drawn on the
+// join, or stops in an end mark; a between-only span (`between`) returns,
+// its end offering the choice again whenever reading enters it. A decision a span holds is drawn on the
 // span's line as one inside a route, and the span takes as many rows as
 // that needs; a span whose own `then` names another feeds that one's box
 // as a route does. A span fed by another, or by a route inside one, is
@@ -1226,7 +1227,15 @@ function stripOf(
         id: span.id,
         startIndex: span.startIndex,
         endIndex: span.endIndex,
-        outcome: span.then === undefined ? spanOutcome(span.result) : "shared",
+        // A between-only span's end offers its choice again whenever
+        // reading enters it (after the last route it is skipped): drawn
+        // returning, as a `return` route is, never an end mark.
+        outcome:
+          span.then !== undefined
+            ? "shared"
+            : span.between
+              ? "returns"
+              : spanOutcome(span.result),
         x: boxX,
         endX: block.x,
         y: sy,

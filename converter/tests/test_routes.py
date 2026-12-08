@@ -306,21 +306,26 @@ def test_outline_json_and_dot_of_a_between_span(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A between-only span says so (docs/content-format.md, "Branches",
     `between`): "between routes" in the outline and DOT, `between` true in
-    the JSON."""
+    the JSON; its end goes back to its choice, as a `"return"` route's
+    does, and is no ending (only the story's own end is)."""
     folder = write_folder(tmp_path, shape_manifest(BETWEEN))
     code, out, err = run_cli(["routes", str(folder)], capsys)
     assert code == 0 and err == ""
-    assert ("    shared span gap: ending, between routes (not after the "
-            "last), 2 items, g0..g1; an ending (the choice is offered "
-            "again); reached from routes first/a, first/b, first/c") in out, out
+    assert "3 routes, 1 ending, 1 shared span" in out, out
+    assert ("    shared span gap: between routes (not after the last), "
+            "2 items, g0..g1; returns to the choice; reached from routes "
+            "first/a, first/b, first/c") in out, out
     code, out, err = run_cli(["routes", str(folder), "--json"], capsys)
     assert code == 0 and err == ""
     decision = next(e for e in json.loads(out)["mainLine"]["line"]
                     if e["kind"] == "decision")
-    assert [s["between"] for s in decision["shared"]] == [True]
+    assert [(s["between"], s["outcome"]) for s in decision["shared"]] \
+        == [(True, "returns")]
     code, out, err = run_cli(["routes", str(folder), "--dot"], capsys)
     assert code == 0 and err == ""
     assert 'label="between routes gap\\ng0..g1\\n2 items"' in out, out
+    assert 'x0_0 -> d0 [style=dashed, label="back"];' in out, out
+    assert out.count("shape=doublecircle") == 1, out
 
 
 def test_outline_of_a_span_holding_a_decision(

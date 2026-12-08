@@ -291,7 +291,8 @@ The map shows:
   on to it has a line running into the box, a route of a decision
   nested in another one included, and from the box its screens lead on
   as a route's would (back to the story, back to the choice, or to an
-  ending); the box fills in as a pill does once you have played through
+  ending; a scene played between routes always leads back to the
+  choice); the box fills in as a pill does once you have played through
   it. A choice inside the scene is drawn on the box's line, its routes
   below, as a choice inside a route is; a scene that goes on into
   another has a line from its end into that one's box;

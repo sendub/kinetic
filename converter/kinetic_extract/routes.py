@@ -47,7 +47,9 @@ and the routes reaching it, a route nested in another decision included
 (`then`); each route with `then` says which span it goes on to. A
 between-only span (`between`, since 1.18.0: played between one route and
 the next, never after the last) says so: "between routes" in the outline
-and DOT, `between` true in the JSON.
+(in place of its `result`, which is moot) and DOT, `between` true in the
+JSON; its end is drawn going back to its choice, as a `"return"` route's
+is (outcome `returns`), and is never counted as an ending.
 
 Default output: an indented outline. `--dot` prints Graphviz DOT
 (stretches as boxes, decisions as diamonds, endings as double circles,
@@ -391,7 +393,11 @@ def build_model(manifest: dict[str, Any]) -> Model:
         for route in node.routes:
             route.line = line(route.start, route.end, decision.index)
             laid_out[id(route)] = len(laid_out)
-        node.spans = [SpanNode(span, _outcome(span.result), [],
+        # A between-only span's end offers its choice again whenever
+        # reading enters it (it is skipped after the last route): drawn
+        # returning, as the map draws it, never an ending.
+        node.spans = [SpanNode(span, RETURNS if span.between
+                               else _outcome(span.result), [],
                                then=decision.span_thens[at])
                       for at, span in enumerate(decision.shared)]
         for span in node.spans:
@@ -662,10 +668,9 @@ def format_outline(data: dict[str, Any]) -> str:
                 line(r["line"], depth + 2)
             for span in e["shared"]:
                 reached = _list(span["reachedFrom"]) or "none"
-                between = ", between routes (not after the last)" \
-                    if span["between"] else ""
-                add(f"{pad}  shared span {span['id']}: {span['result']}"
-                    f"{between}, "
+                kind = "between routes (not after the last)" \
+                    if span["between"] else span["result"]
+                add(f"{pad}  shared span {span['id']}: {kind}, "
                     f"{_plural(span['items'], 'item')}, "
                     f"{_span(span['first'], span['last'])}; "
                     f"{route_then(span, e['id'])}; reached from routes "

@@ -1990,16 +1990,18 @@ export function createMachine(options: MachineOptions): Machine {
     decision.shared.some((span) => span.between),
   );
   /**
-   * For each between-only span, by `spanKey`, the route the reader was
-   * last inside it from (`enterSpan`, or a walk, a jump or a restore
-   * landing in it, `noteBetweenAt`), until reading on from that route's
-   * end skipped it. The
-   * walk goes back into the span from that route's end even once every
-   * route has played (`walkSkipsBetween`), so a step back out of a span
-   * the reader stands in comes forward to it again. Not saved: a restore
-   * inside the span notes it again.
+   * For each between-only span, by `spanKey`, the span and the route the
+   * reader is inside it from (`enterSpan`, or reading, a walk, a jump or a
+   * restore landing in it, `noteBetweenAt`), kept while the reader stays
+   * in the span or a wheel step takes them back out of it to that route's
+   * last item, and forgotten at any other landing (`noteBetweenAt`) or
+   * when reading on skips the span (`handleRouteEnd`). The walk goes back
+   * into the span from that route's end even once every route has played
+   * (`walkSkipsBetween`), so a step back out of a span the reader stands
+   * in comes forward to it again; elsewhere the walk skips it as reading
+   * on would. Not saved: a restore inside the span notes it again.
    */
-  const betweenIn = new Map<string, Frame>();
+  const betweenIn = new Map<string, { ref: SpanRef; frame: Frame }>();
   /**
    * The routes and shared spans the reader is inside without having
    * entered them (docs/plan.md Phase 61 item 13d), by `strayKey`: a join
@@ -2815,6 +2817,7 @@ export function createMachine(options: MachineOptions): Machine {
     // Reading's frames say what it strayed into; a jump's say nothing new
     // (`goTo` keeps the stack as it is, the others open the item's own).
     if (arrives !== "jump") noteStrays(index);
+    noteBetweenAt(index); // a landing outside a between span leaves it
     passBase = null;
     if (skipArmed && pendingChoice === null) {
       skipArmed = false;
@@ -2915,7 +2918,7 @@ export function createMachine(options: MachineOptions): Machine {
    * "Branches", `between`): as reading on from that end would
    * (`skipsBetween`: every route of the decision played this pass, which
    * the walk rewinds), so a step back and forward keeps to the reading;
-   * but never from the route the reader was last inside the span from
+   * but never from the route the reader is inside the span from
    * (`betweenIn`), so a step back out of the span comes forward into it.
    */
   function walkSkipsBetween(
@@ -2926,7 +2929,7 @@ export function createMachine(options: MachineOptions): Machine {
     if (then === undefined || !betweenOf(decision, decision.routes[routeIdx]))
       return false;
     if (betweenMode !== "dynamic") return betweenMode === "skip";
-    const inside = betweenIn.get(spanKey(then));
+    const inside = betweenIn.get(spanKey(then))?.frame;
     if (inside?.decision === decision.index && inside.route === routeIdx)
       return false;
     return nextAutoRoute(decision) < 0;
@@ -3638,7 +3641,7 @@ export function createMachine(options: MachineOptions): Machine {
     ))
       stack.push(frame);
     noteLeads();
-    noteBetweenAt(anchor);
+    noteBetweenAt(anchor, arrives === "walk");
     cursor = anchor;
     transition = "nav";
     arrive(arrives);
@@ -4909,12 +4912,9 @@ export function createMachine(options: MachineOptions): Machine {
       else enterSpan(frame, then, flow);
       return;
     }
-    // Skipped from here: the walk goes past the span from this end too.
-    if (then !== undefined) {
-      const known = betweenIn.get(spanKey(then));
-      if (known?.decision === frame.decision && known.route === frame.route)
-        noteBetweenIn(then, null);
-    }
+    // Skipped from here: the reader is in the span from no route now, and
+    // the walk goes past it from every route's end, as reading on does.
+    if (then !== undefined) noteBetweenIn(then, null);
     completedOf(decision.index).add(frame.route);
     if (closeIfPureAndComplete(decision, flow)) return;
     stack.pop();
@@ -5076,26 +5076,46 @@ export function createMachine(options: MachineOptions): Machine {
    */
   function noteBetweenIn(ref: SpanRef, frame: Frame | null): void {
     const key = spanKey(ref);
-    const known = betweenIn.get(key);
+    const known = betweenIn.get(key)?.frame;
     if (frame === null) {
       if (known === undefined) return;
       betweenIn.delete(key);
     } else {
       if (known?.decision === frame.decision && known.route === frame.route)
         return;
-      betweenIn.set(key, { decision: frame.decision, route: frame.route });
+      betweenIn.set(key, {
+        ref,
+        frame: { decision: frame.decision, route: frame.route },
+      });
     }
     sound?.invalidate();
     pictures?.invalidate();
   }
 
   /**
-   * Notes, for each between-only span holding item `index`, the open frame
-   * whose route leads into it as the route the reader is inside it from
-   * (`noteBetweenIn`): a walk, a jump or a restore landing there.
+   * The reader lands on item `index` (reading, a walk, a jump or a
+   * restore; the open frames already the landing's). Each between-only
+   * span noted (`betweenIn`) is forgotten unless the item lies in it, or
+   * `walked` (a wheel step) and the item is the last item of the route
+   * noted, whose frame is open: the step back out of the span, from which
+   * a step forward goes into it again. A landing elsewhere leaves the
+   * span, so the walk past it agrees with reading on again. Then, for
+   * each between-only span holding the item, the open frame whose route
+   * leads into it is noted as the route the reader is inside it from
+   * (`noteBetweenIn`).
    */
-  function noteBetweenAt(index: number): void {
+  function noteBetweenAt(index: number, walked = false): void {
     if (!hasBetween) return;
+    for (const { ref, frame } of [...betweenIn.values()]) {
+      const span = spanOf(ref);
+      if (index >= span.startIndex && index <= span.endIndex) continue;
+      const route = decisions[frame.decision].routes[frame.route];
+      const open = stack.some(
+        (at) => at.decision === frame.decision && at.route === frame.route,
+      );
+      if (walked && open && index === route.endIndex) continue;
+      noteBetweenIn(ref, null);
+    }
     for (const frame of stack) {
       const then = decisions[frame.decision].routes[frame.route].then;
       if (then === undefined) continue;

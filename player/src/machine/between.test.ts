@@ -477,3 +477,105 @@ describe("`u` and a between span never read", () => {
     m.destroy();
   });
 });
+
+/**
+ * From the screen on show, the wheel's forward steps up to the next item
+ * (a choice screen on the way passed over), as item ids.
+ */
+function wheelToItem(m: M, ids: readonly string[]): string {
+  m.wheelForward();
+  if (m.getState().choice !== undefined) m.wheelForward();
+  return ids[m.getState().cursor];
+}
+
+describe("the wheel after the pass, from a storyline the reader jumped into", () => {
+  // Every storyline played this pass, so Space at a storyline's end skips
+  // the scene: the wheel forward from there must go the same way.
+  for (const how of ["enterAt", "goTo"] as const) {
+    for (const settings of [OFF, ALL]) {
+      const mode = settings.playAllRoutes ? "on" : "off";
+      it(`${how} to the first storyline's end: forward goes past the scene, as Space does (Play all routes ${mode})`, () => {
+        vi.useFakeTimers();
+        const m = machine({ routes: 2, settings });
+        const first = settings.playAllRoutes ? B : A; // play-all: shortest first
+        const shown = readAll(m, TWO, settings.playAllRoutes ? [] : [A, B]);
+        expect(shown.filter((id) => id === "g-1")).toHaveLength(1);
+        const end = TWO.indexOf(first === A ? "a-2" : "b-1");
+        if (how === "enterAt") m.enterAt(end);
+        else m.goTo(end);
+        expect(m.getState().cursor).toBe(end);
+        const here = screenOf(m);
+        // One notch forward and one back still come back.
+        // (`goTo` keeps the frames as they were; the walk back opens the
+        // item's own.)
+        m.wheelForward();
+        const next = screenOf(m);
+        m.wheelBack();
+        if (how === "enterAt") expect(screenOf(m)).toBe(here);
+        else expect(m.getState().cursor).toBe(end);
+        m.wheelForward();
+        expect(screenOf(m)).toBe(next);
+        m.wheelBack();
+        expect(wheelToItem(m, TWO)).toBe("join");
+        // And Space from the storyline's end, entered as a chapter is,
+        // reads on to the join.
+        m.enterAt(end);
+        m.advance();
+        expect(TWO[m.getState().cursor]).toBe("join");
+        m.destroy();
+      });
+    }
+  }
+
+  it("after reading on from a scene `u` landed in, a jump to the first storyline's end walks past the scene", () => {
+    const m = machine({ routes: 2 });
+    m.advance(); // d
+    m.advance(); // the choice
+    m.choose(A);
+    m.jumpToUnseen(); // b-1
+    m.advance(); // join: the choice closed without the scene
+    for (let n = 0; n < 4 && m.getState().cursor !== TWO.indexOf("g-1"); n += 1)
+      m.jumpToUnseen();
+    expect(m.getState().cursor).toBe(TWO.indexOf("g-1"));
+    m.advance(); // g-2
+    m.advance(); // the span's end closes the choice: join
+    expect(TWO[m.getState().cursor]).toBe("join");
+    const lead = m.exportContext().stack;
+    expect(lead).toEqual([]);
+    for (const route of [A, B]) {
+      const end = TWO.indexOf(route === A ? "a-2" : "b-1");
+      m.enterAt(end);
+      expect(wheelToItem(m, TWO)).toBe("join");
+    }
+    m.destroy();
+  });
+
+  it("from the join after a scene `u` landed in, every screen the wheel walks back over comes back", () => {
+    const m = machine({ routes: 2 });
+    m.advance(); // d
+    m.advance(); // the choice
+    m.choose(A);
+    m.jumpToUnseen(); // b-1
+    m.advance(); // join
+    for (let n = 0; n < 4 && m.getState().cursor !== TWO.indexOf("g-1"); n += 1)
+      m.jumpToUnseen();
+    m.advance(); // g-2
+    m.advance(); // join
+    const failures: string[] = [];
+    for (let n = 0; n < 12 && m.getState().cursor > 0; n += 1) {
+      const here = screenOf(m);
+      const state = m.getState();
+      m.wheelBack();
+      const back = screenOf(m);
+      m.wheelForward();
+      const again = screenOf(m);
+      const unread = again === back && state.choice !== undefined;
+      if (again !== here && !unread)
+        failures.push(`${here} -> back ${back} -> forward ${again}`);
+      m.wheelBack();
+      if (screenOf(m) === here) break;
+    }
+    expect(failures).toEqual([]);
+    m.destroy();
+  });
+});

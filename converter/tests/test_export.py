@@ -398,8 +398,8 @@ def test_a_between_span_says_so_on_the_choice(
                                           encoding="utf-8")
     code, out, _err = run_cli(["export", str(folder)], capsys)
     assert code == 0
-    assert ("- shared span first/gap (between routes, not after the last; "
-            "ending: the choice is offered again; reached from routes "
+    assert ("- shared span first/gap (between routes, not after the last: "
+            "returns to the choice; reached from routes "
             "first/a, first/b, first/c)") in out, out
 
 

@@ -973,10 +973,15 @@ and items always use ids, never array positions.
   from a route's end into the span while a route of the decision is
   unplayed this pass, past it to the choice screen and on past the
   region once none is, so a walk back from past the region comes by the
-  last route read, not the scene; and from the route the reader was
-  last inside the span from (a `u` landing or a jump into it), it
-  walks into the span again, so a notch back out of the span and one
-  forward return to it. `u` and the end card treat its items as any
+  last route read, not the scene; and from the route the reader is
+  inside the span from (a `u` landing or a jump into it), it walks into
+  the span again, so a notch back out of the span and one forward return
+  to it. That exception lasts only while the reader stays in the span or
+  has stepped back out of it to that route's last item: reading on, a
+  jump (a chapter, a bookmark, the map) or a wheel step anywhere else
+  ends it, so once every route has played, the walk from any route's end
+  goes past the scene as Space would, whichever route the reader jumped
+  into. `u` and the end card treat its items as any
   span's: after a normal reading they are seen, and a reader who never
   read them (one who jumped into the last route before the scene ever
   played, say) finds them unseen, reachable by `u` with the route that
@@ -985,8 +990,11 @@ and items always use ids, never array positions.
   keeps the route that led in, and its end offers the choice again or
   closes it, by the routes played this pass, which the save keeps. The
   branch map, `kinetic routes`, `report` and `export` draw and list it
-  as any shared span, `routes`, `report` and `export` saying "between
-  routes" and their JSON giving `between`; `kinetic report`'s shortest
+  as any shared span, except that its end is drawn going back to its
+  choice, as a `"return"` route's is (outcome `returns`), never as an
+  end mark, and is not counted among the endings; `routes`, `report`
+  and `export` say "between routes" (in place of its moot `result`)
+  and their JSON gives `between`; `kinetic report`'s shortest
   reading counts it once fewer than its decision has routes. A player
   older than 1.18.0 ignores the field and plays the span after the last
   route too (and, under Play all routes, skips through it as read

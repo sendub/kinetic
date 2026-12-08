@@ -345,7 +345,7 @@
                      "between": true}]}
       ],
       "expect": {"resolved": 1, "decisions": 1, "routes": 3, "stretches": 6,
-                 "endings": 2, "joins": 1, "spans": 1, "chapters": 0}
+                 "endings": 1, "joins": 1, "spans": 1, "chapters": 0}
     }
   ]
 }

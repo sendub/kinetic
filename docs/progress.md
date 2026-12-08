@@ -10031,8 +10031,31 @@ truthful: an unchecked box means nothing was accepted.
       between span's end as an ending; after the pass is complete, a
       jump into an earlier route then a wheel notch forward from its end
       goes into the scene where Space would skip it.)
-- [ ] A between span's end on the map and in `kinetic routes`; the
+- [x] A between span's end on the map and in `kinetic routes`; the
       wheel after the pass (item 3b).
+      (2026-12-08: the map model gives a between span the outcome
+      `"returns"`, a return link to its decision's join and no end mark
+      (status "returns to the choice"); `routes` counts it as returning
+      (outline "between routes (not after the last) ... returns to the
+      choice", a dashed DOT "back" edge, JSON `outcome: "returns"`),
+      `export` says the same; the route-shapes case drops to 1 ending.
+      The wheel: the `betweenIn` note now lasts only while the reader
+      stands in the scene or has stepped back out of it to that route's
+      last item with its frame open; any other landing (reading on, a
+      jump, a restore, a wheel step elsewhere, `noteBetweenAt` from
+      `showItem`) and a skip forget it, so once every route has played
+      the walk from any route's end goes past the scene as Space does.
+      Orchestrator's answers: `routes` and `export` print "between
+      routes" in place of the moot `result`; after `goTo` the walk back
+      from the scene's end follows the last pick. Tests: six
+      between.test.ts cases (jumps to a route's end with Play all on and
+      off, after reading on through a `u`-landed scene, round trips from
+      the join), all failing before; a mapmodel case; routes test
+      checks the count, JSON, DOT. Subagent: npm test 2335, check clean,
+      smoke 6/6, shared playall branchmap 142/142 Chrome, branchmap
+      88/88 WebKit, pytest 108. Orchestrator: npm test 2335/2335, check
+      clean, smoke 6/6, `--engine all shared playall branchmap resume`
+      486/486, routes/export/report pytest 108 passed.)
 - [ ] Near-miss reports for follow-first menus (item 4). The failed
       condition named.
 - [ ] Follow-first menus with a scene between storylines (item 5).

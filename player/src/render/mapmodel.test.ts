@@ -3634,6 +3634,62 @@ describe("shared spans (docs/plan.md Phase 60 item 9h)", () => {
     expect(runAt(model.runs, 4)?.y).toBe(span.y);
   });
 
+  it("draws a between-only span going back to its choice, never ending (Phase 63 item 3b)", () => {
+    // lead ask | a0 a1 | b0 | g0 g1 | after
+    const items = ["lead", "ask", "a0", "a1", "b0", "g0", "g1", "after"].map(
+      image,
+    );
+    const branches: Branch[] = [
+      {
+        id: "first",
+        after: "ask",
+        prompt: "Which path first?",
+        routes: [
+          { id: "a", label: "A", start: "a0", end: "a1", then: "gap" },
+          { id: "b", label: "B", start: "b0", end: "b0", then: "gap" },
+        ],
+        // `result` is moot on a between-only span: the default, "ending".
+        shared: [{ id: "gap", start: "g0", end: "g1", between: true }],
+      },
+    ];
+    const model = buildMapModel(items, branches);
+    const [span] = model.spans;
+    expect(span.outcome).toBe("returns");
+    const node = model.decisionAt[0];
+    if (node === undefined) throw new Error("unset");
+    const back = model.links.filter((l) => l.kind === "return");
+    expect(back).toEqual([
+      expect.objectContaining({ x0: span.endX, y1: span.y, y0: node.y }),
+    ]);
+    expect(model.joins).toEqual([{ x: back[0].x1, y: node.y }]);
+    // The only end mark is the story's own, after `after`.
+    expect(model.ends).toHaveLength(1);
+    expect(model.ends[0]).toEqual(expect.objectContaining(model.storyEnd));
+    expect(model.ends[0].y).toBe(node.y);
+    const m = createMachine({
+      items,
+      branches,
+      settings: { ...DEFAULT_SETTINGS, playAllRoutes: false },
+    });
+    m.advance();
+    m.advance();
+    const marks = markMap(model, readerOf(m));
+    expect(
+      describeTarget(model, marks, { kind: "span", key: 0 }).status,
+    ).toContain("returns to the choice");
+    m.destroy();
+    // Without `between` the same span ends in a mark.
+    const plain = buildMapModel(
+      items,
+      branches.map((branch) => ({
+        ...branch,
+        shared: [{ id: "gap", start: "g0", end: "g1" }],
+      })),
+    );
+    expect(plain.spans[0].outcome).toBe("ends");
+    expect(plain.ends).toHaveLength(2);
+  });
+
   it("keeps a span's box, its feed lines' turns and its line whole at any band width", () => {
     const strip = layOutStrip(ITEMS, BRANCHES);
     for (let width = 200; width <= 1400; width += 37) {

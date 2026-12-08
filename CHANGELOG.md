@@ -60,7 +60,8 @@ something more of an author.
   all routes never skips it as read already), and after the last route
   skips it: the choice closes and the story goes on. The wheel, `u`,
   the end card, a reload inside the scene, `kinetic routes`, `report`
-  and `export` follow it, and `kinetic validate` keeps the field to
+  and `export` follow it (the branch map and `routes` draw the scene's
+  end going back to the choice, not as an ending), and `kinetic validate` keeps the field to
   that shape (docs/content-format.md, "Branches", rule 35). A 1.16.0 or
   1.17.0 player ignores the field and plays the scene after the last
   storyline too.

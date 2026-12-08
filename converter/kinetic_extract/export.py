@@ -394,10 +394,9 @@ class Writer:
             where = f"[{route_name(node, span)}]" \
                 f"({route_file(node, span)})" if link_files \
                 else route_name(node, span)
-            between = "between routes, not after the last; " \
-                if span.span.between else ""
-            spans.append(f"- shared span {where} ({between}"
-                         f"{span.span.result}: "
+            kind = "between routes, not after the last" \
+                if span.span.between else span.span.result
+            spans.append(f"- shared span {where} ({kind}: "
                          f"{self.leads(node, span)}; {self.reached(span)})")
         return [f"### Choice {decision.id}: {prompt}",
                 "\n".join(rows),
