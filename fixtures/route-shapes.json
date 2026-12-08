@@ -211,6 +211,39 @@
                  "endings": 2, "joins": 1, "spans": 0, "chapters": 4}
     },
     {
+      "name": "chapters in routes and a shared span",
+      "items": ["a0", "d0", "r1a", "r1b", "r2a", "r2b", "j0", "f0", "s1",
+                "t1", "sh0", "sh1", "z0"],
+      "branches": [
+        {"id": "pick", "after": "d0", "prompt": "Which?",
+         "continuingRoute": "r1", "continueAt": "j0",
+         "routes": [
+           {"id": "r1", "label": "One", "start": "r1a", "end": "r1b"},
+           {"id": "r2", "label": "Two", "start": "r2a", "end": "r2b",
+            "result": "continue"}
+         ]},
+        {"id": "fork", "after": "f0", "prompt": "Then?",
+         "routes": [
+           {"id": "s", "label": "S", "start": "s1", "end": "s1",
+            "then": "sh"},
+           {"id": "t", "label": "T", "start": "t1", "end": "t1",
+            "then": "sh"}
+         ],
+         "shared": [
+           {"id": "sh", "start": "sh0", "end": "sh1", "result": "ending"}
+         ]}
+      ],
+      "chapters": [
+        {"id": "c5", "label": "End", "start": "z0"},
+        {"id": "c1", "label": "Part 1", "start": "a0"},
+        {"id": "c3", "label": "Part 2", "start": "r2b"},
+        {"id": "c2", "label": "Part 2", "start": "r1b"},
+        {"id": "c4", "label": "Together", "start": "sh1"}
+      ],
+      "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 11,
+                 "endings": 2, "joins": 2, "spans": 1, "chapters": 5}
+    },
+    {
       "name": "a span holding a decision, and a span's then",
       "items": ["i0", "a0", "b0", "c0", "s0", "n0", "x0", "y0", "s1", "k0",
                 "j0", "e0"],

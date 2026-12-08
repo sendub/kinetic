@@ -6294,6 +6294,14 @@ The orchestrator's choices, within those decisions:
    clickable with its previous item seen, an unreached one inert with
    Spoilers off and a jump with Spoilers on, the Esc line inside a
    route); the resume matrix row.
+1b. A Spoilers jump into an unreached decision's route (lead from item
+    1). A chapter click with Spoilers on can land inside a route whose
+    decision's `after` item is unseen: the route is marked played, but
+    the decision's node on the branch map stays "?" and inert. Once the
+    reader stands inside a decision's route, the map shows that decision
+    (and every decision enclosing it) as reached, with the route
+    entered, whatever path led there. Tests: map model tests; the
+    `branchmap` part `chapterRoutes` extended on Chrome and WebKit.
 2. `kinetic ids match` (the first agent's id request). A `kinetic`
    subcommand over `previous_ids.match` and `IdMap`, shaped as above.
    Tests: two folders with a line added, a route renamed by hand and a
@@ -6389,5 +6397,5 @@ The orchestrator's choices, within those decisions:
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
--> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
+Sequencing: 1 -> 1b -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
+-> 12 -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.

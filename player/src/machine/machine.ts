@@ -577,6 +577,21 @@ export interface Machine {
    */
   enterSpan(decision: number, span: number): void;
   /**
+   * Branch map click on a chapter's heading (docs/content-format.md,
+   * "Chapters"; docs/plan.md Phase 63 item 1): enter item `index`, seen or
+   * not, as `jumpToUnseen()` enters its target: the open frames become the
+   * item's enclosing route frames (a shared span's led into by the reader's
+   * last pick that leads there, else a played one, else the first), each
+   * of those routes marked played and made its decision's last pick, so
+   * Space reads on inside them. The played-this-pass record keeps only the
+   * decisions before the item (as a bookmark taken there would hold it), so
+   * reading on plays the later decisions' routes afresh. Skip ends, any
+   * open choice is left, and the item arrives as a `jump`: a seen one as
+   * a navigation (`nav`), an unseen one as a forward read (`advance`, its
+   * media plays). The caller decides whether the reader may go there.
+   */
+  enterAt(index: number): void;
+  /**
    * "Return to main route" on a decision whose CONTINUING route has
    * completed: proceed to the decision's `continueAt`. Inert unless the open
    * choice offers it (`MachineState.choice.continueOption`, which requires a
@@ -5475,6 +5490,20 @@ export function createMachine(options: MachineOptions): Machine {
       if (span === undefined) return;
       enterRoutesAround(span.startIndex);
       showItem(span.startIndex, "advance", "jump");
+    },
+
+    enterAt(index) {
+      if (destroyed || count === 0) return;
+      if (!Number.isInteger(index) || index < 0 || index >= count) return;
+      const fresh = !visited.has(index);
+      restorePass(
+        (passBase ?? passNow()).filter(
+          (set) => decisions[set.decision].afterIndex < index,
+        ),
+      );
+      passBase = null;
+      enterRoutesAround(index);
+      showItem(index, fresh ? "advance" : "nav", "jump");
     },
 
     jumpToUnseen() {

@@ -602,9 +602,10 @@ def test_exit_2_for_bad_arguments() -> None:
 
 def test_a_heading_per_chapter(tmp_path: Path,
                                capsys: pytest.CaptureFixture[str]) -> None:
-    """A chapter starts under its heading on the main line; one starting
+    """A chapter starts under its heading where it starts; one starting
     where a choice's line carries on takes the resuming heading's place;
-    --lang reads its label from the language file."""
+    one in a route names the route; --lang reads its label from the
+    language file."""
     folder = nested_folder(tmp_path)
     manifest = json.loads((folder / "manifest.json").read_text())
     manifest["chapters"] = [
@@ -625,7 +626,10 @@ def test_a_heading_per_chapter(tmp_path: Path,
     assert headings[at - 1] == "## Route outer/r3: Give up"
     assert out.index("## Chapter ch-two: After the Way") < out.index(
         '<a id="t0"></a>')
-    assert "Lost" not in out
+    lost = headings.index("## Chapter ch-lost: Lost (in route outer/r1)")
+    assert headings[lost - 1] == "## Route outer/r1: The long way"
+    assert out.index("## Chapter ch-lost: Lost") < out.index(
+        '<a id="p0"></a>')
     _code, out, _err = run_cli(["export", str(folder), "--lang", "de"],
                                capsys)
     assert "## Chapter ch-two: Nach dem Weg" in out
@@ -635,3 +639,6 @@ def test_a_heading_per_chapter(tmp_path: Path,
         ["export", str(folder), "--out", str(tmp_path / "out")], capsys)
     main = (tmp_path / "out" / "main.md").read_text()
     assert code == 0 and "## Chapter ch-two: After the Way" in main
+    assert "Lost" not in main
+    route = (tmp_path / "out" / "outer.r1.md").read_text()
+    assert "## Chapter ch-lost: Lost (in route outer/r1)" in route

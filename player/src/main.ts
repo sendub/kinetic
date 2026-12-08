@@ -89,7 +89,7 @@ import {
 } from "./render/bookmarks";
 import { mountBranchMap } from "./render/branchmap";
 import { captureVisualThumbnail } from "./render/capture";
-import { chapterAt, chapterContext, resolveChapters } from "./render/chapters";
+import { chapterAt, resolveChapters } from "./render/chapters";
 import { inputOwnerFor, mountChoiceOverlay } from "./render/choice";
 import { isSettingsControl, mountConfigOverlay } from "./render/config";
 import {
@@ -655,9 +655,10 @@ function start(): void {
       });
       help.setHeading(words.title(), words.version());
       // The chapter the reader is in, under the heading (docs/plan.md Phase
-      // 61 item 3): the last whose start is at or before the item on
-      // screen (inside a route, the chapter holding its decision), in the
-      // language shown; none before the first or in a game without them.
+      // 61 item 3, Phase 63 item 1): the last whose start is at or before
+      // the item on screen in story (array) order, wherever it starts
+      // (inside a route it may be a neighbouring route's), in the language
+      // shown; none before the first or in a game without them.
       // Drawn on each open, on a language change and on every state change
       // while the screen is up (an Import lands there).
       const drawChapter = (): void => {
@@ -1083,8 +1084,8 @@ function start(): void {
       // wheel step shows it — a walk, so no route pill — and a route
       // entered by a real pick from it, whose pill names the route; a
       // shared span entered at its first screen by a route leading in; a
-      // reached chapter continued from its start as a bookmark there would
-      // be (render/chapters.ts `chapterContext`).
+      // chapter the reader may open landed on at its start, the routes
+      // around it opened (`Machine.enterAt`).
       let mapStrip: MapStrip | null = null;
       const mapStripNow = (): MapStrip => {
         mapStrip ??= layOutStrip(
@@ -1230,18 +1231,10 @@ function start(): void {
             // A map click arrives as a jump, not a read (Machine.arrival).
             choose: (route) => machine.choose(route, "map"),
             enterSpan: (decision, span) => machine.enterSpan(decision, span),
-            // As a bookmark card's restore (above): the place a bookmark
-            // at the chapter's start would hold, merged with the reader's
-            // progress, through importContext.
-            goToChapter: (start) => {
-              const current = machine.exportContext();
-              machine.importContext(
-                mergeProgress(
-                  chapterContext(current, start, resolvedDecisions),
-                  current,
-                ),
-              );
-            },
+            // The chapter's start, the routes around it opened as `u`
+            // opens them, seen or not (Spoilers on lets an unreached one
+            // be clicked; docs/content-format.md, "Chapters").
+            goToChapter: (start) => machine.enterAt(start),
           });
           syncMenuPause();
         },

@@ -28,10 +28,12 @@ them, then the line the decision carries on. Each item is:
   character for character with the shown text.
 
 Each chapter the player shows (docs/content-format.md, "Chapters") starts
-under a `## Chapter ID: label` heading where its start item comes on the
-main line (its label as written: chapter labels read no text tags); one
-starting where a choice's line carries on takes the place of the `Main
-line, after choice ID` heading.
+under a `## Chapter ID: label` heading where its start item comes (its
+label as written: chapter labels read no text tags), ending ` (in route
+DECISION/ROUTE)` or ` (in shared span DECISION/SPAN)` when it starts
+inside one; one starting where a choice's line carries on takes the
+place of the `Main line, after choice ID` heading (or the route's or
+span's).
 
 A choice is a `### Choice` heading with the prompt and a numbered list of
 the route labels, each with its route's result and, for a route with a
@@ -473,7 +475,8 @@ class Writer:
         its choice and the line resumes under `NAME, after choice ID`
         (or under the heading of a chapter starting there); without, the
         choice links to the routes' files. A chapter starts under its
-        `## Chapter ID: label` heading."""
+        `## Chapter ID: label` heading, which names the route or span it
+        lies in (`name`) off the main line."""
         out: list[str] = []
         for element in elements:
             if isinstance(element, Stretch):
@@ -483,8 +486,11 @@ class Writer:
                 if inline and out and out[-1].startswith(f"## {name}, after "):
                     out.pop()  # the chapter's heading says where it resumes
                 chapter = element.chapter
+                where = "" if name == "Main line" \
+                    else f" (in {name[0].lower()}{name[1:]})"
                 out.append(f"## Chapter {chapter.id}: "
-                           f"{self.words.chapter(chapter.id, chapter.label)}")
+                           f"{self.words.chapter(chapter.id, chapter.label)}"
+                           f"{where}")
                 continue
             out.extend(self.choice(element, link_files=not inline))
             if inline:

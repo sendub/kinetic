@@ -19,6 +19,26 @@ something more of an author.
 
 ## 1.18.0-dev
 
+- A chapter is now simply your bookmark: its `start` may be any item,
+  inside a route or a shared span as well as on the main line, labels
+  may repeat (one "Chapter 3" per route, for an episode that opens
+  after a choice), and the chapters may be listed in any order (one
+  chapter per item). `kinetic validate` no longer refuses a start off
+  the main line or out of order. The branch map draws each heading on
+  the line its item is on. A reader can click a chapter once they have
+  seen its first line or the line Space shows it after, so a chapter
+  you add after the end of a game a reader finished is open to them at
+  once;
+  with Spoilers on every chapter can be clicked, and a click inside a
+  route opens that route as if picked. The Esc screen names the last
+  chapter starting at or before the line on screen in the order of
+  `items`, which inside routes can be a route listed earlier.
+  `kinetic routes`, `report` and `export` show chapters inside routes,
+  and `kinetic extract --previous` carries a hand-added chapter over
+  wherever its first line matched. A 1.16.0 or 1.17.0 player shows only
+  the main-line chapters and skips the rest, so list them in story
+  order (docs/content-format.md, "Chapters").
+
 ## 1.17.0 (2026-12-08)
 
 - `kinetic check` and test scripts on the `webkit` engine finish about

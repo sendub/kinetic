@@ -9894,9 +9894,41 @@ truthful: an unchecked box means nothing was accepted.
 
 ## Phase 63: Chapters as bookmarks, storyline interludes, choices that go back, auto-voice (2026-12-08, converting agents)
 
-- [ ] Chapters as bookmarks (docs/plan.md Phase 63, item 1). `start`
+- [x] Chapters as bookmarks (docs/plan.md Phase 63, item 1). `start`
       at any item; clickable when seen or next after a seen item, any
       with Spoilers on.
+      (2026-12-08: the validator drops the main-line and order rules,
+      keeps unique ids apart from item and decision ids and the label
+      rules, accepts repeated labels and refuses a second chapter at one
+      item (orchestrator's answer: one chapter per item). The player's
+      `resolveChapters` keeps every usable chapter sorted by start, each
+      with its leads: the item before it across a plain step (not a
+      decision's `after`, not a route or span end, the start not a route
+      or span start), and the last item of each route or span whose end
+      goes on to it (`then`, a continuing or `"continue"` route or span
+      to `continueAt`, a pure choice's routes to its close, a place past
+      the holder's end followed outwards); a following decision's routes
+      do not count. New `Machine.enterAt` lands every chapter click,
+      opening the routes around it as a `u` landing does; Spoilers on
+      makes every chapter clickable. The map draws headings on route and
+      span lines; the Esc line is the last start at or before the cursor
+      in array order. `routes`, `export` (a heading naming its route or
+      span) and `previous_ids` (carries a chapter wherever its first item
+      matched) follow; docs/content-format.md, player.md, CREATE.md,
+      extracting.md, verify-player.md and the CHANGELOG. New tests:
+      validator cases, chapters.test.ts leads, Esc rule and `enterAt`,
+      mapmodel headings on routes, a route-shapes case, `branchmap`
+      part `chapterRoutes`, resume row `chapterInRoute`. Subagent: npm
+      test 2302, check clean, smoke 6/6, branchmap and resume 412/412 on
+      both engines, five pytest files 778. Orchestrator: npm test
+      2302/2302, check clean, the five pytest files 778 passed, smoke
+      6/6, `--engine all branchmap resume` 412/412. Lead: a Spoilers jump
+      into a route of an unreached decision leaves that decision's map
+      node unreached, item 1b. The resume row first raced the map's
+      drawing with Play all routes off and now polls for the heading;
+      no other script was seen to fail that way.)
+- [ ] A Spoilers jump into an unreached decision's route (item 1b). The
+      map shows the decision as reached once the reader is inside it.
 - [ ] `kinetic ids match` (item 2). Ids matched between two folders
       with no converter run.
 - [ ] Between-only spans (item 3). `between: true` on a pure choice's

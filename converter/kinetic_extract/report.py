@@ -34,9 +34,11 @@ the `--json` object:
   spans (the routes reaching each named), with the items no reading
   reaches counted apart. A span's items count once in the total, however
   many routes reach it. With `chapters` (docs/content-format.md,
-  "Chapters"), each chapter the player shows, with the items a reading
-  from the opening shows from its start up to the next chapter's
-  (routes included), and those before the first chapter
+  "Chapters"), each chapter the player shows, wherever it starts, in
+  story order, with the items a reading from the opening shows from its
+  start up to the next chapter's in array order (routes included, so a
+  chapter inside one route runs on over the routes after it in the
+  array), and those before the first chapter
   (`beforeChapters`, None without chapters); with malformed branches
   the chapters are listed without figures.
 - `picturedDecisions`: how many decisions have a route with a picture on
@@ -666,8 +668,9 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
                           if i in shown]),
             } for k, span in enumerate(d.shared)],
         })
-    # Each chapter runs from its start to the next one's (Chapters): the
-    # shown items in that range of the array, routes included.
+    # Each chapter runs from its start to the next one's in array order
+    # (Chapters; resolve_chapters sorts them by start): the shown items in
+    # that range of the array, routes included.
     ordered = sorted(shown)
     bounds = [c.start for c in chapters] + [len(items)]
 

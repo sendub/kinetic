@@ -690,7 +690,8 @@ choice is offered again); reached from routes fight/a, sneak/x`), and a
 route that goes on to one says `then fail` in place of where it ends
 (`then fail (decision fight)` for a span of a decision it is nested
 in). In a game with chapters, a `chapter ID "LABEL" from ITEM` line
-stands where each chapter starts. Decisions no
+stands where each chapter starts, in the route or shared span it lies
+in when it starts inside one. Decisions no
 line reaches, `branches` entries the player drops, and items no reading
 reaches are listed after it. `--dot` prints the same as Graphviz DOT
 (a shared span is one bold rounded box, with a `then` edge from each
@@ -799,8 +800,8 @@ ids, never one the shipped folder or any conversion before it used (the
 build ledger's `previousIds.retired` carries the dropped ids forward, so
 keep each shipped folder's `build-ledger.json` with it), and its
 `storyId` stays. Chapters you added to the shipped folder carry over
-with their ids; one whose first line was dropped, or now sits inside a
-choice, is dropped and listed with why. The summary ends with a line
+with their ids, wherever their first line now sits; one whose first
+line was dropped is dropped and listed with why. The summary ends with a line
 such as `previous ids (from ~/games/RainyDay-Kinetic): items 9120
 matched (2 reworded in place), 640 new, 3 dropped; ...`, then one line
 per dropped id (`dropped item line-0412`): a reader whose saved place
@@ -1945,29 +1946,37 @@ docs/content-format.md, "Characters", has the rules.
 
 ### Chapters
 
-The optional top-level `chapters` names stretches of the main line, the
-story every reader passes through, in story order:
+The optional top-level `chapters` are your bookmarks in the story: each
+names the item a chapter starts at, on the main line, inside a route or
+inside a shared scene. An episode that opens after a choice can have one
+chapter per route, each at its own first line, with the same label:
 
 ```json
 "chapters": [
   { "id": "ch-1", "label": "Chapter 1: The pier", "start": "pier-001" },
-  { "id": "ch-2", "label": "Chapter 2: The island", "start": "island-001" }
+  { "id": "ch-2", "label": "Chapter 2: The island", "start": "island-001" },
+  { "id": "ch-3-boat", "label": "Chapter 3", "start": "boat-014" },
+  { "id": "ch-3-swim", "label": "Chapter 3", "start": "swim-009" }
 ]
 ```
 
-Each `start` is the id of the chapter's first item, which must lie on
-the main line: in no decision's region, so in no route and no shared
-span (start a chapter at a decision's `continueAt`, not inside its
-routes). Each start comes later in `items` than the one before, and a
-chapter runs to the next one's start. The `id` is unique and no item's
-or decision's; the `label` is plain text shorter than 120 characters,
-shown as written, so put the chapter's number in it yourself. The
-branch map draws a heading at each start (a click on one the reader has
-reached carries on from there, as a bookmark does), and the Esc screen
-names the chapter the reader is in. A language file translates a label
-in its `chapters` table, and `kinetic report`, `kinetic routes` and
-`kinetic export` show the chapters too. An older player ignores the
-field. docs/content-format.md, "Chapters", has the rules.
+Each `start` is the id of the chapter's first item, one chapter per
+item. A chapter runs, in the order of `items`, to the next one's start.
+The `id` is unique and no item's or decision's; the `label` is plain
+text shorter than 120 characters, shown as written, so put the
+chapter's number in it yourself. The branch map draws a heading at each
+start, on the line that item is on. A reader can click one whose first
+line they have seen, or whose first line comes next after a line they
+have seen (a chapter you add after the end of the game a reader
+finished); with Spoilers on, any chapter. The click lands on its first
+line, opening the routes around it as if picked. The Esc screen names
+the chapter the reader is in: the last one starting at or before the
+line on screen in the order of `items`. A language file translates a
+label in its `chapters` table, and `kinetic report`, `kinetic routes`
+and `kinetic export` show the chapters too. A player before 1.16.0
+ignores the field; a 1.16.0 or 1.17.0 one shows only the main-line
+chapters, so list them in story order. docs/content-format.md,
+"Chapters", has the rules.
 
 ### Transitions
 

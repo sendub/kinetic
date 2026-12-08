@@ -698,16 +698,20 @@ def test_a_ledger_from_before_the_retired_list() -> None:
     assert retired_from_ledger({"previousIds": "odd"}) == Retired()
 
 
-def test_a_chapter_now_inside_a_decision_is_dropped() -> None:
+def test_a_chapter_in_a_route_or_a_span_carries_over() -> None:
+    """A hand-added chapter carries over wherever its first item matched
+    (docs/plan.md Phase 63 item 1): in a route, in a shared span, or on a
+    line a decision now holds."""
     old = nested()
     old["chapters"] = [{"id": "ch", "label": "One", "start": "a"},
+                       {"id": "left", "label": "Part 2", "start": "c"},
+                       {"id": "span", "label": "Part 2", "start": "e"},
                        {"id": "later", "label": "Two", "start": "g"}]
     new = nested("n-")
     del new["chapters"]
-    new["branches"][2]["after"] = "n-f"
+    new["branches"][2]["after"] = "n-f"  # g now lies inside `follow`
     ids = match(new, old)
     ids.apply_manifest(new)
-    assert new["chapters"] == [old["chapters"][0]]
-    assert ids.tallies["chapters"].dropped == ["later"]
-    assert "  dropped chapter later (its first item g now lies inside " \
-        "decision follow)" in ids.summary_lines(Path("shipped"))
+    assert new["chapters"] == old["chapters"]
+    assert ids.tallies["chapters"].matched == 4
+    assert ids.tallies["chapters"].dropped == []

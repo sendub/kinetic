@@ -83,7 +83,7 @@ const AUTO_SCALE = 0.25;
  * After North for North, After South for South (its continuing route);
  * East passes it. Then `night` and `final`, the story's end. Three
  * chapters (docs/plan.md Phase 61 item 3) start at `open`, `decide` and
- * `night`. North and South draw pictures on their choice rows, East none
+ * `night`, and a fourth inside South, at `s-2` (Phase 63 item 1). North and South draw pictures on their choice rows, East none
  * (Phase 61 item 7).
  */
 export function resumeManifest() {
@@ -200,6 +200,7 @@ export function resumeManifest() {
       { id: "ch-dawn", label: "Chapter 1: Dawn", start: "open" },
       { id: "ch-signal", label: "Chapter 2: The signal", start: "decide" },
       { id: "ch-night", label: "Chapter 3: Night", start: "night" },
+      { id: "ch-shore", label: "Interlude: The southern shore", start: "s-2" },
     ],
   };
 }
@@ -660,6 +661,55 @@ export const RESUME_ROWS = [
       return line === "Chapter 2: The signal"
         ? null
         : `the Esc screen names ${JSON.stringify(line)}, not "Chapter 2: The signal"`;
+    },
+  },
+  {
+    name: "chapterInRoute",
+    state:
+      "landed by the branch map on a chapter inside a route (South read through to the halt, then the chapter at its second line clicked)",
+    startAt: "decide",
+    async reach(game, ctx) {
+      await ctx.playAll();
+      await pickTo(game, 2, "s-1");
+      await spaceTo(game, "s-2");
+      await spaceTo(game, "h-1");
+      await game.press("m");
+      await game.waitForItem((now) => now.screen === "map", { timeout: 5000 });
+      // Focus the heading as assistive tech does, then Enter (a node's
+      // keyboard path, the same jump as a click).
+      // The map draws its nodes on the next frame: wait for the heading.
+      const focused = await until(
+        () =>
+          game.page.evaluate(() => {
+            const heading = [
+              ...document.querySelectorAll("#branchmap [data-c]"),
+            ].find((el) =>
+              (el.getAttribute("aria-label") ?? "").includes("southern shore"),
+            );
+            heading?.focus();
+            return heading !== undefined && document.activeElement === heading;
+          }),
+        (ok) => ok,
+        3000,
+      );
+      if (!focused) throw new Error("the chapter's heading took no focus");
+      await game.press("Enter");
+      await game.waitForItem((now) => now.id === "s-2" && now.screen === null, {
+        timeout: 5000,
+      });
+      const line = await escChapter(game);
+      if (line !== "Interlude: The southern shore") {
+        throw new Error(`the Esc screen named ${JSON.stringify(line)} before`);
+      }
+    },
+    async verify(game, _before, after) {
+      if (JSON.stringify(after.routes) !== JSON.stringify(["fork/south"])) {
+        return `the open routes are ${JSON.stringify(after.routes)}, not South`;
+      }
+      const line = await escChapter(game);
+      return line === "Interlude: The southern shore"
+        ? null
+        : `the Esc screen names ${JSON.stringify(line)}, not the route's chapter`;
     },
   },
   {

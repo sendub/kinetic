@@ -294,9 +294,10 @@ The map shows:
   below, as a choice inside a route is; a scene that goes on into
   another has a line from its end into that one's box;
 - the stretches between them as lines with their screen counts;
-- in a game with chapters (since 1.16.0), a heading on the story line
-  where each chapter starts, with the chapter's name (a long one cut
-  short);
+- in a game with chapters (since 1.16.0), a heading where each chapter
+  starts, with the chapter's name (a long one cut short), on the line
+  that screen is on: the story line, or since 1.18.0 a route's line or a
+  shared scene's;
 - your bookmarks on those lines (a stretch holding some grows to fit
   them side by side);
 - a gold "you are here" marker;
@@ -309,11 +310,15 @@ shared scene boxes to play that scene from its start, as one of the
 routes going on to it (the one you are in, if it goes there, else the
 one you last came into the scene by, else the one you picked last);
 unreached ones
-do nothing. Click a chapter heading whose start you have seen to carry
-on reading from there, as a click on a bookmark at that screen would
-(you keep everything you have seen and played); a chapter you have not
-reached is faded and does nothing. A focused node or heading also
-answers Enter.
+do nothing. Click a chapter heading you have reached to carry on
+reading from its first screen (you keep everything you have seen and
+played). You have reached a chapter once you have seen its first
+screen, or the screen Space shows it after: a chapter added after the
+end of a game you finished can be clicked straight away. A chapter
+inside a route opens that route, as if you had picked it, so Space reads
+on inside it. A chapter you have not reached is faded and does nothing,
+unless Spoilers is on: then every chapter can be clicked. A focused node
+or heading also answers Enter.
 
 ### Full size and Fit
 
@@ -345,7 +350,8 @@ middle of the window there, and Fit fits again.
 reach a decision, its question and its routes' labels read "Decision not
 reached" and "Unseen route" (a decision you have reached shows all its
 routes, played or not), and a chapter you have not reached reads
-"Chapter not reached". Turn it on to see everything. The setting is
+"Chapter not reached" and does nothing. Turn it on to see everything,
+and to jump to any chapter, reached or not. The setting is
 kept like the Esc screen's settings and travels with exported progress.
 
 ### Sound under the map
@@ -367,8 +373,10 @@ change it.
 The screen is headed by the game's name when the manifest has a `title`,
 followed, smaller, by the game's `version` when it has one. In a game
 with chapters (since 1.16.0), the line under it names the chapter you
-are in (inside a route, the chapter its decision is in); before the
-first chapter there is none. Kinetic's own version sits small in the
+are in: the last one starting at or before the screen you are on, in the
+game's own order of screens. Inside routes that can be the chapter of a
+route listed before yours, or the one your route's decision is in;
+before the first chapter there is none. Kinetic's own version sits small in the
 bottom-right corner. In a game with
 several languages the title bar also has the Language control
 (Languages, below).

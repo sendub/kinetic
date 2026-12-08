@@ -59,6 +59,19 @@
 // whole of a label the box cuts; a reached heading takes focus and Enter
 // continues from it; the Esc screen names the chapter the reader is in
 // (inside a route, the one holding its decision), and again after a reload.
+// With Spoilers on a chapter not reached shows its label and is a button.
+//
+// chapterRoutes (Phase 63 item 1, a folder built at run time; invented
+// text): chapters as bookmarks. A heading inside the second route sits on
+// that route's line and, once its start is seen, a click lands there with
+// the route open, Space reading on to the join; a chapter past the old end
+// (its previous line read, its own not) is a button and a click lands on
+// it; one not reached is inert and reads "Chapter not reached" with
+// Spoilers off, and with Spoilers on a click lands on it, and on one inside
+// the unread first route with that route opened, Space reading on to the
+// join. The Esc screen inside the second route, before its own chapter,
+// names the first route's chapter (the last at or before the line in array
+// order), and its own once past its start.
 //
 // heldSpan (Phase 61 item 12, the folder of heldspan.mjs): a decision a
 // shared span holds is drawn inside the span's box, right of it on its
@@ -304,6 +317,7 @@ export const parts = [
   lineWidths,
   oneLook,
   chapters,
+  chapterRoutes,
   heldSpan,
 ];
 
@@ -2342,6 +2356,9 @@ function chapterStory() {
       line("r2-a", "The lighthouse stair winds up and up."),
       line("c2-a", "The island is quiet in the afternoon."),
       line("c2-b", "A path runs along the cliffs."),
+      // Read past by no check: chapter 3 stays out of reach from c2-b
+      // (a chapter is reached from the line reading shows it after).
+      line("c2-c", "The wind picks up over the harbour."),
       line("c3-a", "The evening ferry waits at the jetty."),
       line("c3-b", "The lights of home come into view."),
     ],
@@ -2523,12 +2540,12 @@ async function chapters({ check, open }) {
   await pressS(cdp);
   await sleep(120);
   check(
-    "a click on a chapter not reached leaves the map open on the same line; with Spoilers on it shows its label and stays inert",
+    "a click on a chapter not reached leaves the map open on the same line; with Spoilers on it shows its label and becomes a button (Phase 63 item 1)",
     stillOpen &&
       stillLine === textOf("c2-b") &&
       spoiled?.text === "Chapter 3: Home again" &&
-      spoiled.inert &&
-      spoiled.tabindex === null,
+      spoiled.reached &&
+      spoiled.tabindex === "0",
     { stillOpen, stillLine, spoiled },
   );
   // A click on chapter 1 lands on its start and closes the map.
@@ -2583,6 +2600,264 @@ async function chapters({ check, open }) {
     "after a reload the Esc screen names the same chapter",
     reloaded === CHAPTER_TWO,
     { reloaded },
+  );
+  rmSync(folder, { recursive: true, force: true });
+}
+
+// ---- Chapters as bookmarks (Phase 63 item 1) -------------------------------
+
+/**
+ * A story whose chapters lie in routes and past the old end (invented
+ * text): a decision of two routes (north, the continuing route; south, a
+ * `continue` route), a chapter inside each, then the join, two lines the
+ * reader reads as the old end, and two later parts with a chapter each.
+ */
+function chapterRouteStory() {
+  const line = (id, text) => ({ id, type: "text", text });
+  return {
+    schemaVersion: 1,
+    storyId: "kinetic-chapter-route-check",
+    title: "Chapter route check",
+    width: 1280,
+    height: 720,
+    items: [
+      line("o-1", "The bus stops at the edge of town."),
+      line("decide", "Two streets lead away from the stop."),
+      line("a-1", "The north street climbs past the bakery."),
+      line("a-2", "Steam rises from a grate."),
+      line("a-3", "A bell rings somewhere above."),
+      line("b-1", "The south street runs down to the canal."),
+      line("b-2", "Boats knock against the quay."),
+      line("j-1", "Both streets meet at the square."),
+      line("j-2", "The clock strikes noon."),
+      line("p2-1", "Part two begins with rain."),
+      line("p2-2", "Umbrellas open across the square."),
+      line("p3-1", "Evening comes slowly."),
+      line("p3-2", "The last bus leaves."),
+    ],
+    branches: [
+      {
+        id: "streets",
+        after: "decide",
+        prompt: "Which street?",
+        routes: [
+          { id: "north", label: "Up the hill", start: "a-1", end: "a-3" },
+          {
+            id: "south",
+            label: "Down to the canal",
+            start: "b-1",
+            end: "b-2",
+            result: "continue",
+          },
+        ],
+        continuingRoute: "north",
+        continueAt: "j-1",
+      },
+    ],
+    chapters: [
+      { id: "ch-north", label: "Part 2: The north street", start: "a-3" },
+      { id: "ch-south", label: "Part 2: The south street", start: "b-2" },
+      { id: "ch-rain", label: "Part 3: Rain", start: "p2-1" },
+      { id: "ch-evening", label: "Part 4: Evening", start: "p3-1" },
+    ],
+  };
+}
+
+async function chapterRoutes({ check, open }) {
+  const folder = join(demoDir, "..", "chapter-route-check");
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(folder, { recursive: true });
+  for (const file of ["index.html", "app.js"])
+    cpSync(join(demoDir, file), join(folder, file));
+  const story = chapterRouteStory();
+  const json = JSON.stringify(story);
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  const textOf = (id) => story.items.find((it) => it.id === id).text;
+  const { page, cdp } = await open("chapter-routes", {
+    closeHelp: true,
+    manualChoices: true,
+    folder,
+    trace: true,
+  });
+  await page.setViewport({ width: 1600, height: 900 });
+  const onLine = (id) =>
+    page
+      .waitForFunction(
+        (text) => document.getElementById("overlay-text")?.textContent === text,
+        { timeout: 3000 },
+        textOf(id),
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+  const routes = () =>
+    page.evaluate(
+      () =>
+        window.__kineticTrace
+          ?.at(-1)
+          ?.routeStack.map((frame) => `${frame.decision}/${frame.route}`) ??
+        null,
+    );
+  const escChapter = async () => {
+    await pressEscape(cdp);
+    await page.waitForFunction(HELP_OPEN, { timeout: 3000 });
+    const line = await page.evaluate(ESC_CHAPTER);
+    await pressEscape(cdp);
+    await page.waitForFunction(HELP_CLOSED, { timeout: 3000 });
+    return line;
+  };
+  // The headings in layout order: north's, south's, rain's, evening's.
+  const headings = async () => {
+    await openMap(page, cdp);
+    await showMapView(page, cdp, "full");
+    return page.evaluate(READ_CHAPTERS);
+  };
+  const clickHeading = async (heading) => {
+    await click(cdp, centre(heading.box).x, centre(heading.box).y);
+    await sleep(200);
+  };
+
+  // Into the south route: the Esc screen there, before its own chapter,
+  // names the north route's (earlier in the array); at its start, its own.
+  await pressSpace(cdp);
+  await onLine("decide");
+  await pressSpace(cdp);
+  await page.waitForFunction(CHOICE_OPEN, { timeout: 3000 });
+  await pressDigit(cdp, "2");
+  const onB1 = await onLine("b-1");
+  const beforeOwn = await escChapter();
+  await pressSpace(cdp);
+  const onB2 = await onLine("b-2");
+  const atOwn = await escChapter();
+  check(
+    "the Esc screen inside a route names the last chapter at or before the line in array order: the first route's before the route's own, then its own",
+    onB1 &&
+      onB2 &&
+      beforeOwn === "Part 2: The north street" &&
+      atOwn === "Part 2: The south street",
+    { onB1, onB2, beforeOwn, atOwn },
+  );
+  // On to the old end (j-2), past the join.
+  await pressSpace(cdp);
+  await onLine("j-1");
+  await pressSpace(cdp);
+  const atOldEnd = await onLine("j-2");
+
+  const drawn = await headings();
+  const pills = await page.evaluate(() =>
+    Array.from(document.querySelectorAll("#branchmap [data-r]")).map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        text: el.getAttribute("aria-label") ?? "",
+        mid: r.y + r.height / 2,
+      };
+    }),
+  );
+  const [north, south, rain, evening] = drawn;
+  const mid = (h) => h.box.y + h.box.h / 2;
+  const southPill = pills.find((p) => p.text.includes("Down to the canal"));
+  check(
+    "a chapter inside the second route is drawn on that route's line, below the main line, and once its start is seen it is a button with its label",
+    atOldEnd &&
+      drawn.length === 4 &&
+      southPill !== undefined &&
+      Math.abs(mid(south) - southPill.mid) < 1 &&
+      mid(south) > mid(rain) + 10 &&
+      south.reached &&
+      south.tabindex === "0" &&
+      south.aria.startsWith("Part 2: The south street:") &&
+      south.text.endsWith("…"),
+    { drawn, southPill },
+  );
+  check(
+    "a chapter past the old end, its previous line read and its own not, is a button with its label; one not reached is inert and reads 'Chapter not reached'",
+    rain?.reached &&
+      rain.tabindex === "0" &&
+      rain.text === "Part 3: Rain" &&
+      north?.inert &&
+      north.tabindex === null &&
+      north.text === "Chapter not reached" &&
+      evening?.inert &&
+      evening.text === "Chapter not reached" &&
+      !evening.aria.includes("Evening"),
+    { north, rain, evening },
+  );
+  // A click on the chapter past the old end lands on it.
+  await clickHeading(rain);
+  const rainClosed = await page.evaluate(MAP_CLOSED);
+  const onRain = await onLine("p2-1");
+  const rainEsc = await escChapter();
+  check(
+    "a click on the chapter past the old end closes the map on its first line, and the Esc screen names it",
+    rainClosed && onRain && rainEsc === "Part 3: Rain",
+    { rainClosed, line: await page.evaluate(LINE_TEXT), rainEsc },
+  );
+  // A click on the seen chapter inside the south route: the route opens
+  // again and Space reads on to the join.
+  const [, southAgain] = await headings();
+  await clickHeading(southAgain);
+  const onSouth = await onLine("b-2");
+  const southRoutes = await routes();
+  await pressSpace(cdp);
+  const southJoined = await onLine("j-1");
+  check(
+    "a click on the seen chapter inside a route lands on it with the route open, and Space reads on to the join",
+    onSouth &&
+      JSON.stringify(southRoutes) === JSON.stringify(["streets/south"]) &&
+      southJoined,
+    { onSouth, southRoutes, line: await page.evaluate(LINE_TEXT) },
+  );
+  // Not reached, Spoilers off: a click does nothing.
+  const [, , , eveningNow] = await headings();
+  await clickHeading(eveningNow);
+  const inertOpen = await page.evaluate(MAP_OPEN);
+  const inertLine = await page.evaluate(LINE_TEXT);
+  // Spoilers on: the same chapter is a button, and a click lands on it.
+  await pressS(cdp);
+  await sleep(150);
+  const spoiled = (await page.evaluate(READ_CHAPTERS))[3];
+  await clickHeading(spoiled);
+  const spoiledClosed = await page.evaluate(MAP_CLOSED);
+  const onEvening = await onLine("p3-1");
+  check(
+    "with Spoilers off a click on a chapter not reached leaves the map open on the same line; with Spoilers on it is a button and a click lands on its first line",
+    inertOpen &&
+      inertLine === textOf("j-1") &&
+      spoiled?.reached &&
+      spoiled.tabindex === "0" &&
+      spoiled.text === "Part 4: Evening" &&
+      spoiledClosed &&
+      onEvening,
+    { inertOpen, inertLine, spoiled, spoiledClosed, onEvening },
+  );
+  // Spoilers on, a chapter inside the unread north route: the route opens
+  // around it, as `u` lands, and Space reads on to the join.
+  const [northSpoiled] = await headings();
+  await clickHeading(northSpoiled);
+  const onNorth = await onLine("a-3");
+  const northRoutes = await routes();
+  const northEsc = await escChapter();
+  await pressSpace(cdp);
+  const northJoined = await onLine("j-1");
+  check(
+    "with Spoilers on a click on a chapter inside an unread route lands on it with the route opened, Space reading on to the join, and the Esc screen names it",
+    northSpoiled?.aria.startsWith("Part 2: The north street:") &&
+      onNorth &&
+      JSON.stringify(northRoutes) === JSON.stringify(["streets/north"]) &&
+      northEsc === "Part 2: The north street" &&
+      northJoined,
+    {
+      northSpoiled,
+      onNorth,
+      northRoutes,
+      northEsc,
+      line: await page.evaluate(LINE_TEXT),
+    },
   );
   rmSync(folder, { recursive: true, force: true });
 }

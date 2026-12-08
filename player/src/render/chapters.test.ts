@@ -2,16 +2,11 @@ import { describe, expect, it } from "vitest";
 import { createMachine, resolveDecisions } from "../machine/machine";
 import type { Branch, Chapter, Item } from "../machine/types";
 import { DEFAULT_SETTINGS } from "../machine/types";
-import { mergeProgress } from "./bookmarks";
-import {
-  chapterAt,
-  chapterContext,
-  onMainLine,
-  resolveChapters,
-} from "./chapters";
+import { chapterAt, chapterLeads, resolveChapters } from "./chapters";
 
-// Chapters (docs/plan.md Phase 61 item 3): which the player keeps, the one
-// a place is in, and the context a click on one restores.
+// Chapters (docs/plan.md Phase 61 item 3, Phase 63 item 1): which the
+// player keeps, what reading shows each start after, the one a place is in,
+// and the landing a click on one makes (`Machine.enterAt`).
 
 const line = (id: string): Item => ({ id, type: "text", text: id }) as Item;
 
@@ -57,6 +52,7 @@ const BRANCHES: Branch[] = [
     ],
   },
 ];
+const at = (id: string) => ITEMS.findIndex((item) => item.id === id);
 
 const chapter = (id: string, start: string, label = `Chapter ${id}`) => ({
   id,
@@ -72,35 +68,32 @@ function resolve(chapters: readonly unknown[]) {
   });
 }
 
-describe("onMainLine: in no decision's region", () => {
-  const decisions = resolveDecisions(ITEMS, BRANCHES);
-  it("the main line is before, between and after the regions", () => {
-    const main = ITEMS.map((_, i) => i).filter((i) => onMainLine(decisions, i));
-    // open pick | join after fork | tail (a pure choice's region runs to
-    // its shared span's end; then its line carries on after it).
-    expect(main.map((i) => ITEMS[i].id)).toEqual([
-      "open",
-      "pick",
-      "join",
-      "after",
-      "fork",
-      "tail",
+describe("resolveChapters: the ones the player shows", () => {
+  it("keeps a chapter at any item, in story order of their starts, each with its index", () => {
+    const kept = resolve([
+      chapter("tail", "tail"),
+      chapter("inspan", "shared"), // inside a shared span
+      chapter("one", "open"),
+      chapter("inroute", "a2"), // inside a route
+      chapter("gap", "gap"), // in a region gap no route covers
+    ]);
+    expect(kept.map((c) => [c.index, c.id, c.start])).toEqual([
+      [0, "one", 0],
+      [1, "inroute", 3],
+      [2, "gap", 5],
+      [3, "inspan", 11],
+      [4, "tail", 12],
     ]);
   });
-});
 
-describe("resolveChapters: the ones the player shows", () => {
-  it("keeps chapters on the main line in order, each with its index and start", () => {
-    expect(
-      resolve([
-        chapter("one", "open"),
-        chapter("two", "join"),
-        chapter("three", "tail"),
-      ]),
-    ).toEqual([
-      { index: 0, id: "one", label: "Chapter one", start: 0 },
-      { index: 1, id: "two", label: "Chapter two", start: 6 },
-      { index: 2, id: "three", label: "Chapter three", start: 12 },
+  it("keeps two chapters with one label, one per route", () => {
+    const kept = resolve([
+      chapter("part-a", "a2", "Part 3"),
+      chapter("part-b", "b1", "Part 3"),
+    ]);
+    expect(kept.map((c) => [c.id, c.label, c.start])).toEqual([
+      ["part-a", "Part 3", 3],
+      ["part-b", "Part 3", 4],
     ]);
   });
 
@@ -121,53 +114,122 @@ describe("resolveChapters: the ones the player shows", () => {
       chapter("one", "after"), // an id used before
       { id: "blank", label: "  ", start: "after" }, // a blank label
       chapter("lost", "nowhere"), // a start no item has
-      chapter("inroute", "a2"), // inside a route
-      chapter("inspan", "shared"), // inside a shared span
-      chapter("ingap", "gap"), // in a region gap no route covers
-      chapter("two", "fork"),
-      chapter("back", "join"), // not after the chapter before
+      chapter("again", "open"), // a start an earlier entry has
       null,
       { id: 3, label: "x", start: "tail" },
       chapter("three", "tail"),
     ]);
     expect(kept.map((c) => [c.index, c.id, c.start])).toEqual([
       [0, "one", 0],
-      [1, "two", 8],
-      [2, "three", 12],
+      [1, "three", 12],
+    ]);
+  });
+
+  it("gives each its leads", () => {
+    const kept = resolve([chapter("join", "join"), chapter("pick", "pick")]);
+    expect(kept.map((c) => [c.id, c.leads])).toEqual([
+      ["pick", [0]],
+      ["join", [3, 4, 5]],
     ]);
   });
 });
 
-describe("chapterAt: the chapter a place is in", () => {
-  const chapters = resolve([chapter("one", "pick"), chapter("two", "fork")]);
-  const at = (id: string) =>
-    chapterAt(
-      chapters,
-      ITEMS.findIndex((item) => item.id === id),
-    )?.id ?? null;
+describe("chapterLeads: what a forward step shows the start after", () => {
+  const leads = chapterLeads(resolveDecisions(ITEMS, BRANCHES), ITEMS.length);
+  const of = (id: string) => leads(at(id)).map((i) => ITEMS[i].id);
 
-  it("none before the first, none with no chapters", () => {
-    expect(at("open")).toBeNull();
-    expect(chapterAt([], 5)).toBeNull();
+  it("the item before, by a plain step", () => {
+    expect(of("open")).toEqual([]);
+    expect(of("pick")).toEqual(["open"]);
+    expect(of("a2")).toEqual(["a1"]); // inside a route
+    expect(of("after")).toEqual(["join"]);
   });
 
-  it("the last whose start is at or before the item", () => {
-    expect(at("pick")).toBe("one");
-    expect(at("after")).toBe("one");
-    expect(at("fork")).toBe("two");
-    expect(at("tail")).toBe("two");
+  it("none for a route's first item (a pick enters it) nor after a decision's `after` item", () => {
+    expect(of("a1")).toEqual([]);
+    expect(of("b1")).toEqual([]);
+    expect(of("s1")).toEqual([]);
+    expect(of("t1")).toEqual([]);
   });
 
-  it("inside a route, the chapter holding its decision", () => {
-    expect(at("a2")).toBe("one");
-    expect(at("b1")).toBe("one");
-    expect(at("t1")).toBe("two");
-    expect(at("shared")).toBe("two");
+  it("a join: the continuing and `continue` routes' ends (and the item before)", () => {
+    expect(of("join")).toEqual(["a2", "b1", "gap"]);
+  });
+
+  it("a shared span's first item: the ends of the routes whose `then` names it", () => {
+    expect(of("shared")).toEqual(["s1", "t1"]);
+  });
+
+  it("past a pure choice's region: its routes' and spans' ends without `then`", () => {
+    expect(of("tail")).toEqual(["shared"]);
+  });
+
+  it("a nested choice closing past its route's end goes on as that route's end", () => {
+    //  o | d | r1a r1n | x | y | r2 | j
+    //  0   1   2   3     4   5   6    7
+    const items = ["o", "d", "r1a", "r1n", "x", "y", "r2", "j"].map(line);
+    const branches: Branch[] = [
+      {
+        id: "outer",
+        after: "d",
+        prompt: "?",
+        routes: [
+          { id: "r1", label: "R1", start: "r1a", end: "y" },
+          { id: "r2", label: "R2", start: "r2", end: "r2" },
+        ],
+        continuingRoute: "r1",
+        continueAt: "j",
+      },
+      {
+        id: "inner",
+        after: "r1n",
+        prompt: "?",
+        routes: [
+          { id: "x", label: "X", start: "x", end: "x" },
+          { id: "y", label: "Y", start: "y", end: "y" },
+        ],
+      },
+    ];
+    const nested = chapterLeads(
+      resolveDecisions(items, branches),
+      items.length,
+    );
+    // R2 ends the story's reading of it (the choice again); the inner
+    // pure choice closes past R1's end, which joins at j.
+    expect(nested(7)).toEqual([4, 5]);
+    expect(nested(6)).toEqual([]);
   });
 });
 
-describe("chapterContext: a click continues from the chapter's start", () => {
-  const decisions = resolveDecisions(ITEMS, BRANCHES);
+describe("chapterAt: the chapter a place is in", () => {
+  const chapters = resolve([
+    chapter("two", "fork"),
+    chapter("one", "pick"),
+    chapter("in-b", "b1"),
+  ]);
+  const name = (id: string) => chapterAt(chapters, at(id))?.id ?? null;
+
+  it("none before the first, none with no chapters", () => {
+    expect(name("open")).toBeNull();
+    expect(chapterAt([], 5)).toBeNull();
+  });
+
+  it("the last whose start is at or before the item in array order", () => {
+    expect(name("pick")).toBe("one");
+    expect(name("a2")).toBe("one");
+    expect(name("b1")).toBe("in-b");
+    expect(name("fork")).toBe("two");
+    expect(name("tail")).toBe("two");
+  });
+
+  it("after a route's chapter, a later route and the line on name it too (array order)", () => {
+    // `gap` and `join` follow b1 in the array: the chapter in route b.
+    expect(name("gap")).toBe("in-b");
+    expect(name("after")).toBe("in-b");
+  });
+});
+
+describe("Machine.enterAt: a click on a chapter lands on its start", () => {
   const machine = () =>
     createMachine({
       items: ITEMS,
@@ -175,7 +237,7 @@ describe("chapterContext: a click continues from the chapter's start", () => {
       settings: { ...DEFAULT_SETTINGS, playAllRoutes: false },
     });
 
-  it("lands on the start with no open route, keeping the reader's progress", () => {
+  it("on the main line: no open route, the reader's progress kept", () => {
     const m = machine();
     m.advance();
     m.advance(); // the first choice, opened by reading
@@ -187,48 +249,52 @@ describe("chapterContext: a click continues from the chapter's start", () => {
     m.choose(0); // route s: s1
     m.advance(); // the shared span
     const before = m.exportContext();
-    expect(m.getState().cursor).toBe(11);
+    expect(m.getState().cursor).toBe(at("shared"));
     expect(before.stack).not.toEqual([]);
-    const at = 6; // join, the second chapter's start
-    m.importContext(
-      mergeProgress(chapterContext(before, at, decisions), before),
-    );
+    m.enterAt(at("join"));
     const state = m.getState();
-    expect(state.cursor).toBe(at);
+    expect(state.cursor).toBe(at("join"));
     expect(state.choice).toBeUndefined();
+    expect(m.arrival().kind).toBe("jump");
+    expect(state.transition).toBe("nav"); // seen before
     const after = m.exportContext();
     expect(after.stack).toEqual([]);
-    // The seen set and routes ever played stay the reader's.
     expect(after.visited).toEqual(expect.arrayContaining([...before.visited]));
     expect(after.playedRoutes).toEqual(before.playedRoutes);
+    // The played-this-pass record keeps the decisions before the start.
+    expect(after.passRoutes).toEqual([{ decision: 0, routes: [1] }]);
   });
 
-  it("plays the later decisions afresh: this pass keeps only those before the start", () => {
-    const current = {
-      lastShown: 12,
-      visited: [0, 1, 4, 6, 7, 8, 9, 11, 12],
-      stack: [],
-      playedRoutes: [
-        { decision: 0, routes: [1] },
-        { decision: 1, routes: [0] },
-      ],
-      passRoutes: [
-        { decision: 0, routes: [1] },
-        { decision: 1, routes: [0] },
-      ],
-    };
-    const restored = chapterContext(current, 6, decisions);
-    expect(restored).toEqual({
-      lastShown: 6,
-      visited: [],
-      stack: [],
-      playedRoutes: [],
-      completedRoutes: [],
-      passRoutes: [{ decision: 0, routes: [1] }],
-      lastPicks: [],
-    });
-    // An older context without the pass record reads its played routes.
-    const older = { ...current, passRoutes: undefined };
-    expect(chapterContext(older, 0, decisions).passRoutes).toEqual([]);
+  it("inside a route not read (Spoilers on): its frame open and played, and Space reads on in it", () => {
+    const m = machine();
+    m.advance();
+    m.advance();
+    m.choose(0); // route a: a1
+    m.enterAt(at("b1"));
+    const state = m.getState();
+    expect(state.cursor).toBe(at("b1"));
+    expect(state.transition).toBe("advance"); // new content: its media plays
+    const ctx = m.exportContext();
+    expect(ctx.stack).toEqual([{ decision: 0, route: 1 }]);
+    expect(ctx.visited).toContain(at("b1"));
+    expect(ctx.playedRoutes).toEqual([{ decision: 0, routes: [0, 1] }]);
+    expect(ctx.lastPicks).toEqual([{ decision: 0, route: 1 }]);
+    m.advance(); // b is a `continue` route: on to the join
+    expect(m.getState().cursor).toBe(at("join"));
+  });
+
+  it("in a shared span: the route leading in opened, reading on to the span's end", () => {
+    const m = machine();
+    m.enterAt(at("shared"));
+    expect(m.getState().cursor).toBe(at("shared"));
+    expect(m.exportContext().stack).toEqual([{ decision: 1, route: 0 }]);
+  });
+
+  it("a place out of range does nothing", () => {
+    const m = machine();
+    m.enterAt(-1);
+    m.enterAt(ITEMS.length);
+    m.enterAt(1.5);
+    expect(m.getState().cursor).toBe(0);
   });
 });

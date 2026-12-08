@@ -139,7 +139,7 @@ invariants:
    rules, and a route's `picture` is a picture file of the folder
    (docs/content-format.md § Branches); the optional `chapters` have
    unique ids apart from item and decision ids, labels under 120
-   characters and starts on the main line in array order
+   characters and a start item each, one chapter per item
    (docs/content-format.md § Chapters); the optional audio obeys its track range, id, ambience
    and `videoSound` length rules, and each track file and each voice's
    reference clip has its script beside it holding the file's bytes, or
@@ -953,12 +953,10 @@ def chapter_problems(manifest: Any) -> list[str]:
     """The rules for the optional top-level `chapters`
     (docs/content-format.md, "Chapters", rule 32): a chapter id appears
     once in `chapters` and is distinct from every item id and every
-    decision id; a label is shorter than 120 characters; `start` names an
-    existing item on the main line, in no decision's region (so in no
-    route span or shared span), and comes after the previous chapter's
-    start in array order. Decisions that do not resolve count as none
-    (the branch rules report them); a start that does not resolve is
-    reported once and not compared."""
+    decision id; a label is shorter than 120 characters (labels may
+    repeat); `start` names an existing item, anywhere (the main line, a
+    route, a shared span), that no earlier chapter starts at. A start
+    that does not resolve is reported once and not compared."""
     if not isinstance(manifest, dict):
         return []
     chapters = manifest.get("chapters")
@@ -975,10 +973,9 @@ def chapter_problems(manifest: Any) -> list[str]:
     decision_ids = {branch["id"] for branch in branches
                     if isinstance(branch, dict)
                     and isinstance(branch.get("id"), str)}
-    decisions = _resolve_decisions(items, branches)
     problems: list[str] = []
     seen: dict[str, int] = {}
-    previous: tuple[int, int] | None = None  # (chapter, start index)
+    started: dict[int, int] = {}  # start item index -> its first chapter
     for ci, chapter in enumerate(chapters):
         if not isinstance(chapter, dict):
             continue  # the schema reports non-object chapters
@@ -1016,25 +1013,13 @@ def chapter_problems(manifest: Any) -> list[str]:
             problems.append(_line(f"{base}.start",
                                   f"no item has id {start_id!r}"))
             continue
-        holder = folder_model.off_main_line(decisions, branches, start)
-        if holder is not None:
-            decision = repr(holder.decision.id)
-            where = (f"in route {holder.id!r} of decision {decision}"
-                     if holder.kind == "route" else
-                     f"in shared span {holder.id!r} of decision {decision}"
-                     if holder.kind == "span" else
-                     f"inside decision {decision} in none of its routes")
+        if start in started:
             problems.append(_line(
                 f"{base}.start",
-                f"items[{start}] {start_id!r} must lie on the main line, "
-                f"in no decision's region: it is {where}"))
-        if previous is not None and start <= previous[1]:
-            problems.append(_line(
-                f"{base}.start",
-                f"must come after the start of chapters[{previous[0]}] "
-                f"items[{previous[1]}] in array order (found "
-                f"items[{start}])"))
-        previous = (ci, start)
+                f"items[{start}] {start_id!r} already starts "
+                f"chapters[{started[start]}]: one chapter per item"))
+        else:
+            started[start] = ci
     return problems
 
 

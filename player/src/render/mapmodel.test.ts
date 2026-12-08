@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { createMachine } from "../machine/machine";
 import type { Branch, Item, Route } from "../machine/types";
 import { DEFAULT_SETTINGS } from "../machine/types";
-import { mergeProgress } from "./bookmarks";
 import {
   boxesMarkup,
   capsulePath,
@@ -21,7 +20,7 @@ import {
   tickClass,
   treeMarkup,
 } from "./branchmap";
-import { chapterContext, resolveChapters } from "./chapters";
+import { resolveChapters } from "./chapters";
 import {
   CARD,
   CARD_ABOVE,
@@ -222,20 +221,8 @@ function opsFor(m: DemoMachine, model: MapModel) {
     showChoice: (d: number) => m.showChoice(d),
     choose: (r: number) => m.choose(r),
     enterSpan: (d: number, span: number) => m.enterSpan(d, span),
-    // A chapter click restores as a bookmark card's does (main.ts).
-    goToChapter: (start: number) =>
-      m.importContext(
-        mergeProgress(
-          chapterContext(
-            m.exportContext(),
-            start,
-            model.decisionAt.map((d) => ({
-              afterIndex: d?.afterIndex ?? Number.POSITIVE_INFINITY,
-            })),
-          ),
-          m.exportContext(),
-        ),
-      ),
+    // A chapter click lands on its start (main.ts).
+    goToChapter: (start: number) => m.enterAt(start),
   };
 }
 
@@ -3982,6 +3969,126 @@ describe("chapters on the main line (docs/plan.md Phase 61 item 3)", () => {
     expect(seen).toContain(
       `M${c.x + CHAPTER.w - CHAPTER.lead} ${c.y}h${CHAPTER.lead}`,
     );
+  });
+});
+
+describe("chapters in routes (docs/plan.md Phase 63 item 1)", () => {
+  // The demo story (0 lead, 1 decide | 2 r1-start, 3 r1-nest | 4 nest-cont
+  // | 5 nest-ret | 6 r1-end | 7 r2-start, 8 r2-end | 9 after-1, 10
+  // after-2): a chapter where route 1 resumes after its nested decision,
+  // one inside route 2, both "Part 3", and one at the nested decision's
+  // second route's first item. Labels invented.
+  const CHAPTERS = [
+    { id: "part-r2", label: "Part 3", start: "r2-end" },
+    { id: "part-r1", label: "Part 3", start: "r1-end" },
+    { id: "nest", label: "Coming back", start: "nest-ret" },
+  ];
+  const resolved = resolveChapters({
+    items: DEMO_ITEMS,
+    branches: DEMO_BRANCHES,
+    chapters: CHAPTERS,
+  });
+  const model = () =>
+    cutBands(
+      layOutStrip(DEMO_ITEMS, DEMO_BRANCHES, [], resolved),
+      fullSizeWidth(1920),
+    );
+  const byId = (m: MapModel, id: string) => {
+    const c = m.chapters.find((chapter) => chapter.id === id);
+    if (c === undefined) throw new Error(`no heading ${id}`);
+    return c;
+  };
+  const reader = (visited: number[], spoilers = false): MapReader => ({
+    visited,
+    playedRoutes: [],
+    cursor: visited[visited.length - 1] ?? 0,
+    spoilers,
+  });
+
+  it("draws a heading on a route's line at its item, between the stretch before and the one it opens", () => {
+    const m = model();
+    expect(m.chapters).toHaveLength(3);
+    const r2 = byId(m, "part-r2");
+    const pill2 = m.routes[routeKey(m, OUTER, 1)];
+    expect(r2.y).toBe(pill2.y);
+    expect(r2.y).not.toBe(m.bands[0].line);
+    const before = m.runs.find((r) => r.start === 7);
+    const opened = m.runs.find((r) => r.start === 8);
+    expect(before?.end).toBe(7);
+    expect(before?.x1).toBe(r2.x);
+    expect(opened?.x0).toBe(r2.x + CHAPTER.w);
+    expect(opened?.y).toBe(r2.y);
+    // Route 1 carries the decision's own line on: its heading sits on it,
+    // after the nested decision's join.
+    const r1 = byId(m, "part-r1");
+    expect(m.runs.find((r) => r.start === 6)?.x0).toBe(r1.x + CHAPTER.w);
+    expect(r1.x).toBeGreaterThan(m.decisions[NESTED].x);
+    // At a nested route's first item: right after its pill, on its line.
+    const nest = byId(m, "nest");
+    const pill = m.routes[routeKey(m, NESTED, 1)];
+    expect(nest.y).toBe(pill.y);
+    expect(nest.x).toBe(pill.x + MAP_GEOMETRY.routeW);
+  });
+
+  it("keeps two chapters with one label apart, each with its own heading", () => {
+    const m = model();
+    const marks = markMap(m, reader([0, 1, 2, 3, 4, 5, 6, 7, 8]));
+    const keys = m.chapters
+      .map((c, key) => ({ c, key }))
+      .filter(({ c }) => c.label === "Part 3");
+    expect(keys.map(({ c }) => c.id).sort()).toEqual(["part-r1", "part-r2"]);
+    expect(keys.map(({ key }) => chapterText(m, marks, key))).toEqual([
+      "Part 3",
+      "Part 3",
+    ]);
+    expect(new Set(keys.map(({ c }) => `${c.x} ${c.y}`)).size).toBe(2);
+  });
+
+  it("reached once its start is seen, or once the item reading shows it after is", () => {
+    const m = model();
+    const key = (id: string) => m.chapters.findIndex((c) => c.id === id);
+    // r2-start read: route 2's chapter at r2-end is what Space shows next.
+    const marks = markMap(m, reader([0, 1, 7]));
+    expect(marks.chapterReached[key("part-r2")]).toBe(true);
+    expect(marks.chapterOpen[key("part-r2")]).toBe(true);
+    expect(marks.chapterHidden[key("part-r2")]).toBe(false);
+    // r1-end follows the nested decision's continuing route (nest-cont),
+    // unread; nest-ret is a route's first item (a pick enters it).
+    for (const id of ["part-r1", "nest"]) {
+      expect(marks.chapterReached[key(id)]).toBe(false);
+      expect(marks.chapterOpen[key(id)]).toBe(false);
+      expect(chapterText(m, marks, key(id))).toBe("Chapter not reached");
+      expect(jumpFor(m, marks, { kind: "chapter", key: key(id) })).toBeNull();
+    }
+    expect(markMap(m, reader([0, 1, 2, 3, 4])).chapterReached).toEqual(
+      m.chapters.map((c) => c.id === "part-r1"),
+    );
+  });
+
+  it("with Spoilers on every chapter opens, and a jump onto unseen content opens the routes around it", () => {
+    const m = model();
+    const key = m.chapters.findIndex((c) => c.id === "part-r1");
+    const machine = demoMachine();
+    const spoiled = markMap(m, { ...readerOf(machine), spoilers: true });
+    expect(spoiled.chapterOpen).toEqual([true, true, true]);
+    expect(spoiled.chapterReached[key]).toBe(false);
+    expect(
+      detailMarkup(m, spoiled).match(
+        new RegExp(
+          `<g class="map-node map-chapter map-reached" data-c="${key}"[^>]*tabindex="0"`,
+        ),
+      ),
+    ).not.toBeNull();
+    const jump = jumpFor(m, spoiled, { kind: "chapter", key });
+    expect(jump).toEqual({ kind: "chapter", start: 6 });
+    if (jump === null) throw new Error("inert");
+    runJump(jump, opsFor(machine, m));
+    expect(machine.getState().cursor).toBe(6);
+    expect(machine.exportContext().stack).toEqual([
+      { decision: OUTER, route: 0 },
+    ]);
+    machine.advance(); // route 1 is the continuing route: on to after-1
+    expect(machine.getState().cursor).toBe(9);
   });
 });
 

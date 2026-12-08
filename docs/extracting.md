@@ -1721,12 +1721,13 @@ folder takes that folder's ids for everything that matches:
 - Chapters: the converter writes none, so a folder's chapters were
   added by hand. Each chapter of the previous folder carries over to
   the new manifest with its id and label as they were, at the item its
-  first item matched, in story order. A chapter whose first item was
-  dropped, or now lies inside a decision (off the main line, which the
-  format forbids), is dropped: the summary lists it with why (`dropped
-  chapter ch-2 (its first item line-040 was dropped)`), and the ledger
-  counts it under `chapters` and retires its id. Check the new folder
-  with `kinetic validate`.
+  first item matched, in story order, wherever that item now lies: on
+  the main line, in a route or in a shared span (since 1.18.0; before,
+  one now inside a decision was dropped). A chapter whose first item was
+  dropped is dropped: the summary lists it with why (`dropped chapter
+  ch-2 (its first item line-040 was dropped)`), and the ledger counts it
+  under `chapters` and retires its id. Check the new folder with
+  `kinetic validate`.
 - Every reference follows: `after`, `continueAt`, `continuingRoute`,
   `follows`, each route's and span's `start`, `end`, `then` and `when`,
   `chapters`, the language files' `items`, `decisions`, `chapters` and

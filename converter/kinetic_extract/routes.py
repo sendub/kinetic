@@ -34,11 +34,12 @@ path, its ids joined by " > " ("house > rooms > attic"); the JSON keeps
 list).
 
 Each chapter the player shows (docs/content-format.md, "Chapters") is a
-heading on the main line where it starts, the stretch it falls in split
-there, as the map draws it; the outline, the JSON (a `chapter` element
-of the main line, and `chapters` listing every one) and DOT (a `cds`
-node in the line) name it. A chapter whose start lies on no line is
-listed with `drawn` false.
+heading where it starts, on the line its start is on (the main line, a
+route's, a shared span's), the stretch it falls in split there, as the
+map draws it; the outline, the JSON (a `chapter` element of that line,
+and `chapters` listing every one in story order) and DOT (a `cds` node
+in the line) name it. A chapter whose start lies on no line is listed
+with `drawn` false.
 
 A decision's shared spans (`shared`, the same "Branches") come after its
 routes, each once, as the map draws them: where it leads (its `result`)
@@ -118,7 +119,7 @@ class Stretch:
 
 @dataclass
 class ChapterMark:
-    """Where a chapter starts on the main line (docs/content-format.md,
+    """Where a chapter starts on a line (docs/content-format.md,
     "Chapters"): the map draws its heading there, and the stretch it
     falls in is split at it."""
 
@@ -210,8 +211,8 @@ class Model:
     drawn: list[DecisionNode]  # the ones on a line, in resolved order
     dropped: list[Any]  # ids of `branches` entries the player drops
     unreachable: list[int]  # item indices no reading from the opening shows
-    # The chapters the player shows (resolve_chapters), and those drawn
-    # on the main line, in order.
+    # The chapters the player shows (resolve_chapters), in story order,
+    # and those drawn on a line, in the order the map lays them out.
     chapters: list[Chapter] = field(default_factory=list)
     drawn_chapters: list[Chapter] = field(default_factory=list)
 
@@ -314,21 +315,19 @@ def build_model(manifest: dict[str, Any]) -> Model:
         return by_id.get(decision.id, {}) \
             if isinstance(decision.id, str) else {}
 
-    def stretch(elements: list[Element], lo: int, hi: int,
-                parent: int) -> None:
-        """Items lo..hi as one stretch, on the main line split where a
-        chapter starts, its heading before the stretch it opens
-        (mapmodel.ts `addMainRun`)."""
-        if parent < 0:
-            for k in range(bisect_left(starts, lo), len(starts)):
-                chapter = chapters[k]
-                if chapter.start > hi:
-                    break
-                if chapter.start > lo:
-                    elements.append(Stretch(lo, chapter.start - 1))
-                    lo = chapter.start
-                elements.append(ChapterMark(chapter))
-                drawn_chapters.append(chapter)
+    def stretch(elements: list[Element], lo: int, hi: int) -> None:
+        """Items lo..hi as one stretch, split where a chapter starts, its
+        heading before the stretch it opens, on whatever line it lies
+        (mapmodel.ts `addRun`)."""
+        for k in range(bisect_left(starts, lo), len(starts)):
+            chapter = chapters[k]
+            if chapter.start > hi:
+                break
+            if chapter.start > lo:
+                elements.append(Stretch(lo, chapter.start - 1))
+                lo = chapter.start
+            elements.append(ChapterMark(chapter))
+            drawn_chapters.append(chapter)
         elements.append(Stretch(lo, hi))
 
     def line(start: int, end: int, parent: int) -> list[Element]:
@@ -346,7 +345,7 @@ def build_model(manifest: dict[str, Any]) -> Model:
                 continue
             if decision.index in placed:
                 continue
-            stretch(elements, idx, decision.after, parent)
+            stretch(elements, idx, decision.after)
             elements.append(lay_out(decision))
             nxt = _carries_on(decision)
             if nxt <= decision.after or nxt > end:
@@ -354,7 +353,7 @@ def build_model(manifest: dict[str, Any]) -> Model:
                 break
             idx = nxt
         if idx <= end:
-            stretch(elements, idx, end, parent)
+            stretch(elements, idx, end)
         return elements
 
     def lay_out(decision: Decision) -> DecisionNode:

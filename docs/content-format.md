@@ -154,8 +154,9 @@ my-novel/
   characters' voices for spoken lines (Voices).
 - `characters` (optional): the colours each speaker's name and lines are
   drawn in (Characters).
-- `chapters` (optional): named stretches of the main line, headings on
-  the branch map and a line on the Esc screen (Chapters).
+- `chapters` (optional): the author's bookmarks, each a named start at
+  any item, headings on the branch map and a line on the Esc screen
+  (Chapters).
 
 ### Schema version
 
@@ -1106,15 +1107,20 @@ docs/plan.md Phase 13):
 
 ## Chapters
 
-`chapters` (optional) names stretches of the main line, the story every
-reader passes through, so a reader can find their way about a long
-game (docs/plan.md Phase 61 item 3):
+`chapters` (optional) are the author's bookmarks: each names the item a
+stretch of the story starts at, so a reader can find their way about a
+long game (docs/plan.md Phase 61 item 3, Phase 63 item 1). A chapter
+may start at any item: on the main line, inside a route or inside a
+shared span. An episode that opens after a choice can have one chapter
+per route, each at its own item, with the same label:
 
 ```jsonc
 {
   "chapters": [
     { "id": "ch-1", "label": "Chapter 1: The pier", "start": "pier-001" },
-    { "id": "ch-2", "label": "Chapter 2: The island", "start": "island-001" }
+    { "id": "ch-2", "label": "Chapter 2: The island", "start": "island-001" },
+    { "id": "ch-3-boat", "label": "Chapter 3", "start": "boat-014" },
+    { "id": "ch-3-swim", "label": "Chapter 3", "start": "swim-009" }
   ]
 }
 ```
@@ -1125,37 +1131,73 @@ game (docs/plan.md Phase 61 item 3):
   non-space character, shorter than 120 characters. It is shown as
   written: markup and text tags show literally. Name the chapter in it
   ("Chapter 2: The island"); the player adds no number or prefix.
-- `start`: the id of the chapter's first item, on the main line: in no
-  decision's region (after the decision's `after` item and before its
-  `continueAt`, or for a pure choice up to its last route or shared span
-  end), so in no route span and no shared span.
-- Chapters come in story order: each `start` is later in `items` than
-  the one before. A chapter runs from its start to the next chapter's
-  start, or to the story's end. Items before the first chapter's start
-  belong to none.
+  Labels may repeat.
+- `start`: the id of the chapter's first item, any item, one chapter
+  per item.
+- The entries may come in any order. A chapter runs, in array (story)
+  order, from its start to the next chapter's start, or to the story's
+  end; items before the first chapter's start belong to none. Inside
+  routes that order is the array's, so a chapter in one route runs on
+  over the routes after it in the array until the next chapter starts.
 
 The player:
 
-- Branch map: draws a heading, a plate with the label in it, on the
-  main line where each chapter starts, between the stretch before it
-  and the one it opens. A label too long for the plate is cut with "…";
-  hovering or focusing the heading shows the whole label. A click (or
-  Enter on the focused heading) on a chapter whose start item the reader
-  has seen continues from there, as a click on a bookmark at that item
-  would: the place moves, the seen set, routes played and picks stay
-  the reader's. A chapter not reached is faded and does nothing; with
-  Spoilers off its label reads "Chapter not reached".
+- Branch map: draws a heading, a plate with the label in it, at each
+  chapter's start on the line that item is on (the main line, a route's
+  line, a shared span's), between the stretch before it and the one it
+  opens. A label too long for the plate is cut with "…"; hovering or
+  focusing the heading shows the whole label. A start no line holds (an
+  item between a choice's routes that no route covers, which no reading
+  shows) gets no heading.
+- A chapter is reached when its start item has been seen, or when its
+  start is what reading would show next after an item the reader has
+  seen. The items reading shows a start after (its leads) are, by the
+  story's structure:
+  - the item before it, when the step between them is a plain one: that
+    item is no decision's `after` item (Space opens the choice there)
+    and no route's or shared span's last item, and the start is no
+    route's or shared span's first item (a route is entered by a pick);
+  - the last item of each route or shared span whose end goes on to the
+    start: one with `then` to its span's first item; the continuing
+    route, a `"continue"` route or a `"continue"` shared span to its
+    decision's `continueAt`; for a pure choice, any route or shared span
+    without `then` to the item after the choice's region (where the
+    choice closes once every route has played). A place past the end of
+    the route or span holding the decision is that route's or span's
+    own end, followed the same way.
+
+  A following decision's routes, entered with no choice by an earlier
+  pick, do not count. So a chapter added after the old last item of a
+  game the reader finished is reached: its start is what Space shows
+  after that item.
+- A click (or Enter on the focused heading) on a reached chapter lands
+  on its start: the routes around it open as a `u` landing opens them
+  (each marked played and made its decision's last pick), so Space reads
+  on inside them; the seen set and routes played stay the reader's, and
+  the routes played this pass keep only the decisions before the start,
+  so reading on plays the later decisions' routes afresh. With Spoilers
+  off a chapter not reached is faded, does nothing and reads "Chapter
+  not reached". With Spoilers on every chapter shows its label and can
+  be clicked, reached or not, landing the same way.
 - Esc screen: names the chapter the reader is in under the game's title
   and version: the last chapter whose start is at or before the item on
-  screen; inside a route, the chapter holding the route's decision.
-  Before the first chapter, or in a game without chapters, nothing is
-  shown.
+  screen in array order. Inside routes this can name a neighbouring
+  route's chapter: a chapter in route 1 is still named in route 2 when
+  route 2 comes after it in the array and has no chapter of its own
+  before the item on screen. Before the first chapter, or in a game
+  without chapters, nothing is shown.
 - A label is translated by a language file's `chapters` table
   (Translations).
 
-A player older than 1.16.0 ignores `chapters`. `kinetic report` gives
-each chapter's reading time, `kinetic routes` shows the chapters in its
-outline, DOT and JSON, and `kinetic export` writes a heading for each.
+A player older than 1.16.0 ignores `chapters`. A 1.16.0 or 1.17.0
+player shows only the chapters that start on the main line, in story
+order, and skips the rest (one off the main line, one not after the
+chapter before it), so a folder using chapters in routes still plays
+there, with fewer headings; list the chapters in story order so such a
+player keeps every main-line one. `kinetic report` gives each chapter's
+reading time, `kinetic routes` shows the chapters on their lines in its
+outline, DOT and JSON, and `kinetic export` writes a heading for each,
+naming the route or shared span it lies in.
 
 ## Characters
 
@@ -2268,16 +2310,12 @@ The validator checks the schema plus these invariants:
     holdLastFrame true`.
 32. `chapters` (Chapters) are sound: each `id` appears once among the
     chapters and is no item's or decision's id; each `label` is shorter
-    than 120 characters; each `start` names an existing item on the
-    main line, in no decision's region (a decision that does not
-    resolve counts as none); and each `start` comes after the previous
-    chapter's in array order. The schema keeps `chapters` an array of
-    objects with an id `id`, a `label` holding a non-space character,
-    an id `start` and no other keys. A start off the main line reads
-    `must lie on the main line, in no decision's region: it is in route
-    '<route>' of decision '<id>'` (or `in shared span '<span>' of
-    decision '<id>'`, or `inside decision '<id>' in none of its
-    routes`).
+    than 120 characters (labels may repeat); each `start` names an
+    existing item, anywhere, and no two chapters start at one item. The
+    schema keeps `chapters` an array of objects with an id `id`, a
+    `label` holding a non-space character, an id `start` and no other
+    keys. A second chapter at an item reads `items[<n>] '<id>' already
+    starts chapters[<k>]: one chapter per item`.
 33. A route's `picture` (Branches) is a picture path: the schema keeps
     it to routes (on a decision or a shared span it is an unknown key)
     and to the picture extensions, reported as `must be a picture file:

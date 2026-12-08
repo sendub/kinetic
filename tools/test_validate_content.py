@@ -5628,8 +5628,8 @@ def with_chapters(folder: Path, chapters: Any) -> dict[str, Any]:
 
 
 def test_chapters_on_the_main_line_pass(folder: Path) -> None:
-    """Starts on the main line in order, one on a decision's `after` item
-    and one on its `continueAt`, pass; so does an empty list."""
+    """Starts on the main line, one on a decision's `after` item and one
+    on its `continueAt`, pass; so does an empty list."""
     with_chapters(folder, DEMO_CHAPTERS)
     assert problems_of(folder) == []
     with_chapters(folder, [])
@@ -5697,20 +5697,16 @@ def test_a_chapter_start_must_name_an_item(folder: Path) -> None:
         "manifest.json: chapters[0].start: no item has id 'nowhere'"]
 
 
-@pytest.mark.parametrize("start, where", [
-    ("route1-start", "in route 'route1' of decision 'outer'"),
-    ("route2-end", "in route 'route2' of decision 'outer'"),
-    # A nested decision's route is named by the outermost decision's.
-    ("nest-continue", "in route 'route1' of decision 'outer'"),
+@pytest.mark.parametrize("start", [
+    "route1-start", "route2-end",
+    # Inside a nested decision's route.
+    "nest-continue",
 ])
-def test_a_chapter_start_in_a_route_is_reported(folder: Path, start: str,
-                                                where: str) -> None:
-    manifest = with_chapters(folder, [{"id": "c", "label": "A",
-                                       "start": start}])
-    index = [item["id"] for item in manifest["items"]].index(start)
-    assert problems_of(folder) == [
-        f"manifest.json: chapters[0].start: items[{index}] {start!r} must "
-        f"lie on the main line, in no decision's region: it is {where}"]
+def test_a_chapter_may_start_in_a_route(folder: Path, start: str) -> None:
+    """A chapter is an author's bookmark (docs/plan.md Phase 63 item 1):
+    its start may lie in a route, a nested one included."""
+    with_chapters(folder, [{"id": "c", "label": "A", "start": start}])
+    assert problems_of(folder) == []
 
 
 def region_story() -> dict[str, Any]:
@@ -5732,46 +5728,49 @@ def region_story() -> dict[str, Any]:
     }
 
 
-@pytest.mark.parametrize("start, problem", [
-    ("open", None),
-    ("ask", None),
-    ("past", None),
-    ("tail-1", "items[5] 'tail-1' must lie on the main line, in no "
-               "decision's region: it is in shared span 'tail' of decision "
-               "'pick'"),
-    ("gap", "items[3] 'gap' must lie on the main line, in no decision's "
-            "region: it is inside decision 'pick' in none of its routes"),
-])
-def test_a_chapter_start_in_a_span_or_a_region_gap_is_reported(
-        start: str, problem: str | None) -> None:
+@pytest.mark.parametrize("start", ["open", "ask", "a-1", "tail-1", "gap",
+                                   "past"])
+def test_a_chapter_may_start_anywhere(start: str) -> None:
+    """On the main line, in a route, in a shared span, even in a region
+    gap no route covers (no reading shows it: the reachability warning
+    says so)."""
     manifest = region_story()
     manifest["chapters"] = [{"id": "c", "label": "A", "start": start}]
-    assert validate_content.chapter_problems(manifest) == (
-        [] if problem is None else
-        [f"manifest.json: chapters[0].start: {problem}"])
-
-
-def test_a_chapter_inside_a_decision_that_does_not_resolve_is_not_compared(
-        ) -> None:
-    manifest = region_story()
-    manifest["branches"][0]["routes"][1]["start"] = "nowhere"
-    manifest["chapters"] = [{"id": "c", "label": "A", "start": "a-1"}]
     assert validate_content.chapter_problems(manifest) == []
 
 
-def test_chapter_starts_come_in_array_order(folder: Path) -> None:
+def test_chapters_may_come_in_any_order_and_repeat_a_label(
+        folder: Path) -> None:
+    """The order rule is gone, and two chapters may share a label (one per
+    route, say)."""
+    with_chapters(folder, [
+        {"id": "c1", "label": "Part 3", "start": "route2-start"},
+        {"id": "c2", "label": "Part 3", "start": "route1-start"},
+        {"id": "c3", "label": "Opening", "start": "intro-title"},
+    ])
+    assert problems_of(folder) == []
+
+
+def test_one_chapter_per_start_item(folder: Path) -> None:
     with_chapters(folder, [
         {"id": "c1", "label": "A", "start": "text-bare"},
         {"id": "c2", "label": "B", "start": "intro-title"},
         {"id": "c3", "label": "C", "start": "intro-title"},
-        {"id": "c4", "label": "D", "start": "floor-title"},
     ])
     assert problems_of(folder) == [
-        "manifest.json: chapters[1].start: must come after the start of "
-        "chapters[0] items[4] in array order (found items[0])",
-        "manifest.json: chapters[2].start: must come after the start of "
-        "chapters[1] items[0] in array order (found items[0])",
-    ]
+        "manifest.json: chapters[2].start: items[0] 'intro-title' already "
+        "starts chapters[1]: one chapter per item"]
+
+
+def test_duplicate_chapter_ids_are_still_refused_in_routes(
+        folder: Path) -> None:
+    with_chapters(folder, [
+        {"id": "c", "label": "Part 3", "start": "route1-start"},
+        {"id": "c", "label": "Part 3", "start": "route2-start"},
+    ])
+    assert problems_of(folder) == [
+        "manifest.json: chapters[1].id: duplicate id 'c' (first used by "
+        "chapters[0])"]
 
 
 def test_chapter_problems_survive_malformed_manifests() -> None:
@@ -5800,12 +5799,16 @@ def test_resolve_chapters_keeps_what_the_player_shows() -> None:
         "x",
     ]
     chapters = folder_model.resolve_chapters(manifest)
+    # In story order of their starts; one per start, the first kept.
     assert [(c.id, c.start, c.index) for c in chapters] == [
-        ("c1", 0, 0), ("c4", 1, 4), ("c6", 6, 6)]
+        ("c1", 0, 0), ("c4", 1, 4), ("c3", 5, 3), ("c6", 6, 6)]
     assert folder_model.chapter_at(chapters, 0).id == "c1"
     assert folder_model.chapter_at(chapters, 3).id == "c4"  # in a route
+    assert folder_model.chapter_at(chapters, 5).id == "c3"  # in the span
     assert folder_model.chapter_at(chapters, 6).id == "c6"
+    # With none at the opening, it is in none.
     manifest["chapters"][0]["start"] = "ask"
+    manifest["chapters"][5]["start"] = "past"
     chapters = folder_model.resolve_chapters(manifest)
     assert folder_model.chapter_at(chapters, 0) is None
     assert folder_model.resolve_chapters(None) == []

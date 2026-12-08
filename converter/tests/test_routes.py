@@ -547,17 +547,18 @@ CHAPTERS = next(c for c in SHAPES if c["name"] == "chapters")
 
 def test_outline_json_and_dot_of_chapters(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Each chapter is a heading on the main line where it starts, the
-    stretch it falls in split there, as the branch map draws it."""
+    """Each chapter is a heading where it starts, on the line it is on
+    (a route's too), the stretch it falls in split there, as the branch
+    map draws it."""
     manifest = shape_manifest(CHAPTERS)
-    manifest["chapters"].append(  # in a route: the player shows none
-        {"id": "c5", "label": "Lost", "start": "r2"})
+    manifest["chapters"].append(  # in a route, its label repeated
+        {"id": "c5", "label": "Second", "start": "r2"})
     folder = write_folder(tmp_path, manifest)
     code, out, err = run_cli(["routes", str(folder)], capsys)
     assert code == 0 and err == ""
     body = out.split("\n", 1)[1]
     assert body == """\
-chapters: 9 items, 1 decision, 2 routes, 2 endings, 4 chapters
+chapters: 9 items, 1 decision, 2 routes, 2 endings, 5 chapters
 
 main line: 7 items
   chapter c1 "First" from a0
@@ -568,6 +569,7 @@ main line: 7 items
     1. route r1 "One": continuing, 1 item, r1; joins at j0
       items r1 (1 item)
     2. route r2 "Two": ending, 1 item, r2; an ending (the choice is offered again)
+      chapter c5 "Second" from r2
       items r2 (1 item)
   chapter c3 "Third" from j0
   items j0..j1 (2 items)
@@ -579,11 +581,16 @@ every item is reached from the opening
 """
     code, out, _err = run_cli(["routes", str(folder), "--json"], capsys)
     data = json.loads(out)
-    assert data["counts"]["chapters"] == 4
+    assert data["counts"]["chapters"] == 5
     assert data["mainLine"]["line"][0] == {
         "kind": "chapter", "id": "c1", "label": "First", "start": "a0"}
-    assert [c["id"] for c in data["chapters"]] == ["c1", "c2", "c3", "c4"]
+    # In story order of their starts, c5 in route r2's line.
+    assert [c["id"] for c in data["chapters"]] == [
+        "c1", "c2", "c5", "c3", "c4"]
     assert all(c["drawn"] for c in data["chapters"])
+    decision = data["mainLine"]["line"][4]
+    assert decision["routes"][1]["line"][0] == {
+        "kind": "chapter", "id": "c5", "label": "Second", "start": "r2"}
     code, out, _err = run_cli(["routes", str(folder), "--dot"], capsys)
     lines = out.splitlines()
     for line in [
@@ -593,8 +600,44 @@ every item is reached from the opening
         'c1 -> s2;',
         'd0 -> s4 [label="1. One"];',
         's4 -> c2;',
+        'd0 -> c4 [label="2. Two"];',
+        'c4 [shape=cds, label="chapter c5\\nSecond"];',
+        'c4 -> s5;',
         'c2 -> s6;',
         's6 -> c3;',
         'c3 -> s8;',
     ]:
         assert f"  {line}" in lines, (line, lines)
+
+
+IN_ROUTES = next(c for c in SHAPES
+                 if c["name"] == "chapters in routes and a shared span")
+
+
+def test_chapters_in_routes_and_a_shared_span(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A chapter starting inside a route or a shared span heads that line
+    where it starts (docs/plan.md Phase 63 item 1); two may share a
+    label."""
+    folder = write_folder(tmp_path, shape_manifest(IN_ROUTES))
+    code, out, err = run_cli(["routes", str(folder)], capsys)
+    assert code == 0 and err == ""
+    lines = out.splitlines()
+    for line in [
+        '    1. route r1 "One": continuing, 2 items, r1a..r1b; joins at j0',
+        '      items r1a (1 item)',
+        '      chapter c2 "Part 2" from r1b',
+        '      items r1b (1 item)',
+        '      chapter c3 "Part 2" from r2b',
+        '      chapter c4 "Together" from sh1',
+        '  chapter c5 "End" from z0',
+    ]:
+        assert line in lines, (line, lines)
+    code, out, _err = run_cli(["routes", str(folder), "--json"], capsys)
+    data = json.loads(out)
+    assert [c["id"] for c in data["chapters"]] == [
+        "c1", "c2", "c3", "c4", "c5"]
+    fork = next(e for e in data["mainLine"]["line"]
+                if e.get("id") == "fork")
+    assert [e["kind"] for e in fork["shared"][0]["line"]] == [
+        "items", "chapter", "items"]

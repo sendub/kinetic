@@ -471,10 +471,10 @@ export interface Manifest {
   /** Optional branch decisions over the same item array; absent is linear. */
   branches?: readonly Branch[];
   /**
-   * Optional chapters (docs/content-format.md, "Chapters"): each starts at
-   * an item on the main line and runs to the next one's start. The branch
-   * map draws a heading at each start; the Esc screen names the current
-   * one (render/chapters.ts).
+   * Optional chapters (docs/content-format.md, "Chapters"): author's
+   * bookmarks, each starting at any item (the main line, a route, a shared
+   * span). The branch map draws a heading at each start; the Esc screen
+   * names the current one (render/chapters.ts).
    */
   chapters?: readonly Chapter[];
   /** Optional sound; absent plays silent (docs/content-format.md, "Audio"). */

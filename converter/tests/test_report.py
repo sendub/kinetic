@@ -751,6 +751,7 @@ def test_the_lang_demo_reports_its_coverage(
 # ---------------------------------------------------------------------------
 # Chapters (docs/plan.md Phase 61 item 3): each chapter's reading time, the
 # items a reading from the opening shows from its start to the next one's
+# in array order, wherever it starts
 # ---------------------------------------------------------------------------
 
 def chaptered(tmp_path: Path, chapters: list) -> Path:
@@ -782,12 +783,17 @@ def test_reading_time_per_chapter(tmp_path: Path) -> None:
 
 def test_items_before_the_first_chapter_count_apart(tmp_path: Path) -> None:
     folder = chaptered(tmp_path, [
-        {"id": "c1", "label": "Asking", "start": "ask"},
-        # Breaks the rules (in a route): the player shows no such chapter.
-        {"id": "c2", "label": "Left", "start": "left-1"}])
+        # In a route (docs/plan.md Phase 63 item 1): it runs on in array
+        # order, over the other route and the join too.
+        {"id": "c2", "label": "Left", "start": "left-1"},
+        {"id": "c1", "label": "Asking", "start": "ask"}])
     data = report.build_report(folder)
     assert data["timing"]["beforeChapters"] == {"items": 1, "ms": 3000}
-    assert [c["id"] for c in data["timing"]["chapters"]] == ["c1"]
+    assert data["timing"]["chapters"] == [
+        {"id": "c1", "label": "Asking", "start": "ask", "items": 1,
+         "ms": 1500},
+        {"id": "c2", "label": "Left", "start": "left-1", "items": 4,
+         "ms": 11700}]
     assert "    before the first chapter: 3 s, 1 item" in \
         report.format_text(data).splitlines()
 

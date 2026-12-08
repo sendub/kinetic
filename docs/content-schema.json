@@ -72,7 +72,7 @@
     "chapters": {
       "type": "array",
       "minItems": 0,
-      "description": "optional chapters of the story (docs/content-format.md, Chapters): each names the item it starts at, and runs to the next one's start. Ids are unique and distinct from every item and decision id, labels shorter than 120 characters, each start an item on the main line (in no decision's region) after the start before it, which the validator enforces. The branch map draws a heading at each start and the Esc screen names the current chapter; an older player ignores it",
+      "description": "optional chapters of the story, the author's bookmarks (docs/content-format.md, Chapters): each names the item it starts at, on the main line, in a route or in a shared span, and runs in array order to the next one's start. Ids are unique and distinct from every item and decision id, labels shorter than 120 characters and free to repeat, one chapter per start item, which the validator enforces. The branch map draws a heading at each start and the Esc screen names the current chapter; a 1.16.0 or 1.17.0 player shows only those on the main line, an older one ignores the field",
       "items": { "$ref": "#/$defs/chapter" }
     },
     "audio": {
@@ -456,7 +456,7 @@
         },
         "start": {
           "$ref": "#/$defs/id",
-          "description": "the item the chapter starts at: an item on the main line, outside every decision's region (so outside every route and shared span), after the previous chapter's start, which the validator enforces"
+          "description": "the item the chapter starts at: any item, on the main line, in a route or in a shared span; no two chapters start at one item, which the validator enforces"
         }
       }
     },

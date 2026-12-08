@@ -36,9 +36,10 @@ ids wherever its content matches:
   to conversion, with each conversion's dropped ids added; a ledger
   written before the list (or none) gives its `dropped` lists only.
 - Chapters: the converter writes none, so the previous folder's
-  chapters, added there by hand, carry over with their ids when their
-  first item matched and still lies on the main line; any other is
-  dropped, and the summary says why.
+  chapters, added there by hand, carry over with their ids wherever
+  their first item matched (the main line, a route, a shared span); one
+  whose first item was dropped is dropped too, and the summary says
+  why.
 
 `match` works out the ids from the new manifest and the previous one;
 `IdMap.apply_manifest`, `apply_language` and `apply_ledger` rewrite
@@ -470,8 +471,8 @@ class IdMap:
             chapter["id"] = self.chapters.get(chapter["id"], chapter["id"])
             chapter["start"] = self.item(chapter["start"])
         if self.carried:
-            # In story order, as the format wants (each start later than
-            # the one before).
+            # In story order of their starts, as an author would list
+            # them (the format no longer requires it).
             where = {item["id"]: k for k, item in enumerate(items)}
             manifest["chapters"] = sorted(
                 [*chapters, *(dict(c) for c in self.carried)],
@@ -851,26 +852,17 @@ def match(new: dict[str, Any], old: dict[str, Any],
                                     if k not in kept_branches]
     # The previous folder's other chapters were added there by hand (the
     # converter writes none): each carries over, its id and label as
-    # they were, when its first item matched and still lies on the main
-    # line (docs/plan.md Phase 61 item 15b).
+    # they were, wherever its first item matched (docs/plan.md Phase 61
+    # item 15b; Phase 63 item 1 dropped the main-line condition).
     kept_chapters = set(chapter_pairs.values())
     at_new = {old_items[i]["id"]: j for j, i in found.items()}
-    resolved = folder_model.resolve_decisions(new_items, new_branches)
     for k, chapter in enumerate(old_chapters):
         if k in kept_chapters:
             continue
         start = chapter.get("start")
-        j = at_new.get(start) if isinstance(start, str) else None
-        holder = folder_model.off_main_line(resolved, new_branches, j) \
-            if j is not None else None
-        if j is None:
+        if not isinstance(start, str) or start not in at_new:
             ids.chapter_reasons[chapter.get("id")] = (
                 f"its first item {start} was dropped")
-        elif holder is not None:
-            decision = new_branches[holder.decision.branch]["id"]
-            ids.chapter_reasons[chapter.get("id")] = (
-                f"its first item {start} now lies inside decision "
-                f"{ids.decisions.get(decision, decision)}")
         else:
             ids.carried.append(dict(chapter))
             kept_chapters.add(k)

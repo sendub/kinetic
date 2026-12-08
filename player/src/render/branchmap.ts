@@ -23,11 +23,12 @@
 // Fit), each naming its key in a hover/focus hint (index.html
 // `[data-hint]`). A click on a reached decision, one of its routes or one
 // of its shared span boxes asks the shell to jump there (the machine does
-// the moving; see mapmodel.ts `runJump`). A chapter's heading on the main
-// line (Phase 61 item 3), its label cut to the box with the whole of it in
-// the tooltip, is clicked like a node once its start is seen: the shell
-// continues from there as from a bookmark. With Spoilers off one not
-// reached reads "Chapter not reached".
+// the moving; see mapmodel.ts `runJump`). A chapter's heading (Phase 61
+// item 3), on the line its start is on (Phase 63 item 1), its label cut to
+// the box with the whole of it in the tooltip, is clicked like a node once
+// reached (its start seen, or next after a seen item) or with Spoilers on:
+// the machine lands there (`Machine.enterAt`). With Spoilers off one not
+// reached is inert and reads "Chapter not reached".
 //
 // Bookmarks (Phase 35, replacing the `t` screen): each is a card centred
 // on its stretch's line at its screen's place (mapmodel.ts `cardSlots`),
@@ -623,9 +624,9 @@ export function boxesMarkup(
 /** A chapter heading box's corner radius (index.html `.map-chapter`). */
 export const CHAPTER_RX = 4;
 
-/** A chapter heading's look: reached (clickable) or not. */
+/** A chapter heading's look: open (clickable) or not. */
 function chapterLook(marks: MapMarks, key: number): string {
-  return marks.chapterReached[key] ? "map-reached" : "map-inert";
+  return marks.chapterOpen[key] ? "map-reached" : "map-inert";
 }
 
 /** A decision node's figure: "played/total", or "?" when not reached. */
@@ -696,19 +697,20 @@ export function detailMarkup(
         `<rect x="0" y="${-g.routeH / 2}" width="${g.routeW}" height="${g.routeH}" rx="${SPAN_RX}"/></g>`,
     );
   });
-  // A chapter's heading: a focusable group once reached (Tab, Enter or a
-  // click continues from its start); its label is `labelsMarkup`'s.
+  // A chapter's heading: a focusable group once open (reached, or Spoilers
+  // on; Tab, Enter or a click lands on its start); its label is
+  // `labelsMarkup`'s.
   const { w, h, lead } = CHAPTER;
   model.chapters.forEach((c, key) => {
     const x = c.x + lead;
     if (!within(rect, x, c.y - h / 2, x + w - 2 * lead, c.y + h / 2)) return;
-    const reached = marks.chapterReached[key];
+    const open = marks.chapterOpen[key];
     const { title, status } = describeTarget(model, marks, {
       kind: "chapter",
       key,
     });
     out.push(
-      `<g class="map-node map-chapter ${chapterLook(marks, key)}" data-c="${key}" transform="translate(${x} ${c.y})"${reached ? ' tabindex="0" role="button"' : ""} aria-label="${escapeXml(nodeLabel(title, status))}">` +
+      `<g class="map-node map-chapter ${chapterLook(marks, key)}" data-c="${key}" transform="translate(${x} ${c.y})"${open ? ' tabindex="0" role="button"' : ""} aria-label="${escapeXml(nodeLabel(title, status))}">` +
         `<rect x="0" y="${-h / 2}" width="${w - 2 * lead}" height="${h}" rx="${CHAPTER_RX}"/></g>`,
     );
   });
