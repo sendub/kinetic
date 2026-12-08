@@ -6534,9 +6534,21 @@ The orchestrator's choices, within those decisions:
     to the question, if the format allows it beside the between span
     (else the evidence note says why and unit tests show the second
     lane level).
+12f. Forks peel off their lines (the user, after mockups, from item 12e).
+    Where a route's way back leaves the route's own line (a between
+    span's fork, and wherever a way back starts mid-line), it leaves on
+    a short curve, as a route leaves a choice, not as a straight climb
+    through the line; forks going to the same choice merge once, above
+    the lines; a climb that passes another route's line keeps the gap
+    (a hop), so a fork never reads as a crossing. No new symbol: dots
+    keep their meaning, which docs/player.md now states. Also look into
+    the Full size view once drawing only the "you are here" marker after
+    the map opened at the aftermath (seen once, not reproduced).
+    Tests: mapmodel unit tests for the fork shape and merge; the
+    `branchmap` scenario on Chrome and WebKit, screenshots looked at.
 13. Phase-closer: full suites through `npm run verify:full`; VERSION
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 8b -> 8c
--> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 12d -> 12e -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
+-> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 12d -> 12e -> 12f -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
