@@ -102,7 +102,7 @@ later). `kinetic setup` then fetches the pinned media tools once:
 
 ```sh
 python3 -m venv ~/kinetic-venv
-~/kinetic-venv/bin/pip install https://github.com/sendub/kinetic/releases/download/v1.16.0/kinetic-1.16.0-py3-none-any.whl
+~/kinetic-venv/bin/pip install https://github.com/sendub/kinetic/releases/download/v1.17.0/kinetic-1.17.0-py3-none-any.whl
 ~/kinetic-venv/bin/kinetic setup
 ```
 

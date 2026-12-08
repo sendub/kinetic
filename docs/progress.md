@@ -9871,7 +9871,23 @@ truthful: an unchecked box means nothing was accepted.
       test_release_status 15, every documented `--help` run.
       Orchestrator: read the AGENTS.md diff; npm test and check as the
       subagent's.)
-- [ ] Phase-closer (Phase 62): full suites through `npm run
+- [x] Phase-closer (Phase 62): full suites through `npm run
       verify:full`; VERSION 1.17.0, the CHANGELOG dated, tag v1.17.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,
       the Pages demo republished.
+      (2026-12-08: at the pre-closer stop the user kept every mid-phase
+      decision and chose to close at 16 min 49 s rather than add an item
+      running pytest's browser half beside the scenarios. Docs pass:
+      README's install line, CREATE.md's `--version` example, the
+      CHANGELOG dated; the rest came with item 10; player.md unchanged
+      (no reader-facing change); README screenshots unchanged (nothing
+      they show changed). Full suites, 00:08-00:25, memory 44-61% free,
+      load up to 36: `npm run verify:full` PASS in 1010.0 s (16 min 50
+      s): build 0.2 s; scenarios 674.3 s, 558 units, peak 6 (Chrome 4,
+      WebKit 6), Chrome 6869/6869, WebKit 6786 pass and 5 partial (the
+      fullscreen checks partial at v1.15.0 too: reading's first key,
+      window's two asks, screens' Keyboard Lock and settings Escape);
+      pytest rest 2,523 passed at `-n 2` beside the scenarios (391.6 s),
+      browser half 811 passed (315.0 s); package-proof 34/34 (20.6 s).
+      npm test 2288/2288 and check clean with item 10;
+      test_release_version 13 passed at 1.17.0.)
