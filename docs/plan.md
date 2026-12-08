@@ -5905,7 +5905,7 @@ The orchestrator's choices, within those decisions:
     v1.16.0, `main` fast-forwarded, the wheel attached to the GitHub
     release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10 -> 11
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 8b -> 9 -> 10 -> 11
 -> 12 -> 13 -> 13b -> 13c -> 13d -> 14 -> 15 -> 15b -> 16 -> 16b -> 17, serial. Item 8 needs item 7; item 9 needs
 item 8; item 13 needs item 12; item 15 comes after the converter items
 so it matches their output.
@@ -6401,6 +6401,16 @@ The orchestrator's choices, within those decisions:
    outer choice, "Go on" and "Choose again", one and two levels deep);
    the reach generator; a `branches` scenario part on Chrome and WebKit
    picking "Choose again" then another route; the resume matrix row.
+8b. Two older pass-record bugs (leads from item 8). Nested decisions'
+    played-this-pass records are not reset when an enclosing route is
+    entered again, so a second reading of the enclosing route treats its
+    nested decisions as already played this pass. And under Play all
+    routes, a manual pick at a decision whose routes have all played
+    this pass lets an ending route's or shared span's end resolve
+    where the wheel's walk stops, so reading and the walk disagree.
+    Reproduce each with a failing machine test first; fix it so
+    reading, Play all and the wheel agree, keeping the round-trip
+    guarantee. Tests: machine unit tests; the reach generator.
 9. Choices that jump back to an enclosing decision (the go-back
    request, the converter's part). A nested menu's choice that jumps to
    the label holding an enclosing decision (a menu, or a `call screen`

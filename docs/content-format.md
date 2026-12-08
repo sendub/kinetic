@@ -999,6 +999,44 @@ and items always use ids, never array positions.
   older than 1.18.0 ignores the field and plays the span after the last
   route too (and, under Play all routes, skips through it as read
   already at every entry of a pass after the first).
+- `returnTo` (optional, on a route, since 1.18.0): the id of a decision
+  enclosing this route's decision, one whose route or shared span holds
+  it at any depth, for a choice that lets the reader go back and choose
+  again at an earlier menu, such as a door's "Choose again" at a
+  confirmation inside the door's route. The route's `result` must be
+  `"return"`, it is not its decision's continuing route, it has no
+  `then`, and its decision keeps a route without `returnTo`. At the
+  route's end the reader leaves its decision and every route and span
+  holding it, up to the named decision (left, not completed: their
+  return rows wait as before), and the named decision's choice screen is
+  offered again over the route's last item, as at the end of one of its
+  own `"return"` routes, its return row by its own rule. With `Play all
+  routes` off the choice waits for a pick, even at a pure choice with
+  every route played this pass. With it on the countdown takes the next
+  route of the named decision unplayed this pass; with none left the
+  pass starts afresh there, as a walked-to choice screen does, so the
+  countdown takes its shortest route again. Play all routes never picks
+  a route with `returnTo`: a decision whose only unplayed routes have it
+  counts as every route played (a pure choice closes, a continuing
+  route's end joins). The route counts as played once entered, as any
+  route (its row's seen mark). `u` and the end card do not count its
+  items as unseen or the route as unplayed, and its last item is never
+  an ending. The wheel walks from its end to the named decision's choice
+  screen over that item and on along that decision's last pick, so one
+  notch back and one forward come back to the same screen; walking back
+  from the screen returns into the route. A reload or a reopen on the
+  screen offered again shows it again (Play all routes on: counting down
+  again). The branch map draws the route going back: its line runs into
+  the named decision's join, as that decision's own `"return"` routes'
+  do, never an end mark; `kinetic routes` says "goes back to the choice
+  <id>" (JSON `returnTo`, a dashed "back" edge in DOT), `export` the
+  same, and `report` names it ("goes back to <id>") and counts its items
+  for the route, while Play all routes' total and the shortest reading
+  leave them out. Its items are not unreached content: the validator's
+  never-shown warning and `check-game`'s items never shown (exit 3) skip
+  them. A player older than 1.18.0 ignores the field and acts on the
+  `"return"`: the route's own choice is offered again, so the reader
+  picks the other way on there.
 
 Player-side notes, the format's promises (machine rules in
 docs/plan.md Phase 13):
@@ -2401,6 +2439,18 @@ The validator checks the schema plus these invariants:
     go on to it`). The schema's two-route minimum means it always plays
     at least once a pass. Elsewhere the player reads `between` as false
     and plays the span as any other.
+36. A route's `returnTo` (Branches) names a decision enclosing the
+    route's decision (`names no decision enclosing this one ('D'): it
+    goes back to a decision whose route or shared span holds this
+    decision`), on a route whose `result` is `"return"` (`needs result
+    "return" on its route (found ...), which a player older than 1.18.0
+    acts on`), not the continuing route (`is not allowed on the
+    continuing route: its end joins at continueAt`) and without `then`
+    (`is not allowed with then: the route either goes on into a shared
+    span or goes back`); not every route of a decision has it (`every
+    route has returnTo: a decision needs a route that does not go back,
+    which Play all routes takes`). The player reads any other `returnTo`
+    as absent.
 
 The validator also warns about three things that are not problems: an
 Ogg track file (Audio says why), a looping track in a format that is
@@ -2443,6 +2493,9 @@ decision overlapping, a `continueAt` not after every route end, or a
 shared span breaking the same rules, 28): those
 are problems, and such a manifest has no reading to replay.
 `check-game` finds the same items by walking (exit 3, "never shown").
+Neither counts the items of a route going back to an enclosing decision
+(`returnTo`, Branches): Play all routes never picks one, so they are
+reached by a reader's pick only.
 
 After the unreachable item warnings, before any audio warning, it
 warns about each `text` item that directly follows, in the same route,

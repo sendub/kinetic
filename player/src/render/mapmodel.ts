@@ -302,7 +302,9 @@ export interface MapLink {
 /**
  * How a route's span ends (docs/content-format.md, "Branches"):
  * `continues` for the continuing route and a `continue` route (both join
- * at `continueAt`), `returns` for a `return` route, `shared` for a route
+ * at `continueAt`), `returns` for a `return` route (one going back to an
+ * enclosing decision, `returnTo`, draws its line into that decision's join
+ * instead of its own), `shared` for a route
  * going on into a shared span (`then`), `ends` otherwise. A shared span's
  * is one of the first three, by its `result`.
  */
@@ -887,6 +889,10 @@ function stripOf(
   // "decision:span", the routes' keys (a nested route's span is its
   // enclosing decision's, laid out after it).
   const feeds = new Map<string, { route: boolean; key: number }[]>();
+  // The routes going back (`returnTo`) laid out so far whose named
+  // decision's join is not yet: by that decision's index, the routes'
+  // keys (the named decision encloses theirs, so it is laid out after).
+  const goingBack = new Map<number, number[]>();
 
   // Everything is laid out where its block starts and then moved as a
   // block: `mark` notes how much of each list exists, `shift` moves what
@@ -1131,6 +1137,10 @@ function stripOf(
         const list = feeds.get(at) ?? [];
         list.push({ route: true, key });
         feeds.set(at, list);
+      } else if (route.returnTo !== undefined) {
+        const list = goingBack.get(route.returnTo) ?? [];
+        list.push(key);
+        goingBack.set(route.returnTo, list);
       } else pending.push({ key, endX: inner.x, y: ry });
       if (inner.x > furthest) furthest = inner.x;
     });
@@ -1284,6 +1294,24 @@ function stripOf(
         lineB: ln,
       });
     }
+    // A route going back to this decision (`returnTo`, nested at any
+    // depth) draws its line back into this decision's join, as one of its
+    // own `return` routes does, its pill and line where they were laid.
+    for (const key of goingBack.get(decision.index) ?? []) {
+      joined = true;
+      const from = routes[key];
+      raw.push({
+        kind: "return",
+        ax: from.endX,
+        ay: from.y,
+        bx: joinX,
+        by: y,
+        mx: joinX,
+        lineA: from.line,
+        lineB: ln,
+      });
+    }
+    goingBack.delete(decision.index);
     const next = continuationOf(decision);
     if (joined || next > decision.afterIndex)
       joins.push({ x: joinX, y, line: ln });

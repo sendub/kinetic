@@ -33,6 +33,8 @@
 // ending on a title card flagged `carries: false`: after that route the
 // join shows the picture from before the decision, not the card; after
 // the others their own last picture; again after a reload.
+// A route going back (docs/plan.md Phase 63 item 8), on a small folder of
+// its own: its end offers the enclosing doors again, on both engines.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -194,6 +196,7 @@ export const parts = [
   reloadWalkedChoicePlayAllSession,
   joinPictureSession,
   carriesPictureSession,
+  runsOn(ALL_ENGINES, goBackSession),
 ];
 
 // ------------------------------------------------------------------
@@ -2046,4 +2049,173 @@ async function carriesPictureSession({ check }) {
     [viaA, viaB, viaC].every((run) => run.errors.length === 0),
     [...viaA.errors, ...viaB.errors, ...viaC.errors],
   );
+}
+
+// ------------------------------------------------------------------
+// Session "go-back": a route going back to an enclosing decision
+// (`returnTo`, docs/plan.md Phase 63 item 8), on a small folder of its
+// own. Each door opens with a confirmation whose "Choose again" route
+// names the doors: read with Play all routes off, Red, then "Choose
+// again", whose end offers the doors again over its own item; Blue from
+// there opens Blue's confirmation. Rendering and input: both engines.
+// ------------------------------------------------------------------
+const DOORS_PROMPT = "Which door?";
+const SURE_PROMPT = "Open it?";
+const DOORS = ["Red door", "Blue door", "Green door"];
+
+/** A fresh copy of the demo folder at `dir` with the doors story. */
+function buildDoorsFolder(dir) {
+  const at = (id, file) => ({ id, type: "image", file, text: `Line ${id}.` });
+  const sure = (door, go) => ({
+    id: `${door}-sure`,
+    after: `${door}-ask`,
+    prompt: SURE_PROMPT,
+    routes: [
+      { id: "go", label: "Go on", start: go, end: go },
+      {
+        id: "back",
+        label: "Choose again",
+        start: `${door}-back`,
+        end: `${door}-back`,
+        result: "return",
+        returnTo: "doors",
+      },
+    ],
+  });
+  const manifest = {
+    schemaVersion: 1,
+    storyId: "kinetic-goback",
+    title: "Kinetic routes that go back",
+    width: 960,
+    height: 540,
+    items: [
+      at("intro", "intro-title.jpg"),
+      at("doors", "branch-decide.jpg"),
+      at("red-ask", "route1-start.jpg"),
+      at("red-go", "route1-start.jpg"),
+      at("red-back", "route1-start.jpg"),
+      at("blue-ask", "route2-start.jpg"),
+      at("blue-go", "route2-start.jpg"),
+      at("blue-back", "route2-start.jpg"),
+      at("green", "after-start.jpg"),
+      at("after", "after-start.jpg"),
+    ],
+    branches: [
+      {
+        id: "doors",
+        after: "doors",
+        prompt: DOORS_PROMPT,
+        routes: [
+          {
+            id: "red",
+            label: DOORS[0],
+            start: "red-ask",
+            end: "red-back",
+            result: "continue",
+          },
+          {
+            id: "blue",
+            label: DOORS[1],
+            start: "blue-ask",
+            end: "blue-back",
+            result: "continue",
+          },
+          { id: "green", label: DOORS[2], start: "green", end: "green" },
+        ],
+        continuingRoute: "green",
+        continueAt: "after",
+      },
+      sure("red", "red-go"),
+      sure("blue", "blue-go"),
+    ],
+  };
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  cpSync(demoDir, dir, { recursive: true });
+  const json = JSON.stringify(manifest, null, 2);
+  writeFileSync(join(dir, "manifest.json"), json);
+  writeFileSync(
+    join(dir, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+}
+
+/** current() shows the choice `prompt` over the item `id`. */
+const choiceOver = (id, prompt) => (now) =>
+  now.id === id && now.choice !== null && now.choice.prompt === prompt;
+
+async function goBackSession({ check }) {
+  const folder = join(dirname(demoDir), "demo-goback");
+  buildDoorsFolder(folder);
+  const game = await openReloadGame(folder, { playAll: false });
+  try {
+    const first = await game.spaceUntil((now) => now.choice !== null);
+    await game.press("1");
+    const asked = await gameShows(
+      game,
+      (now) => now.id === "red-ask" && now.choice === null,
+      3000,
+    );
+    await game.press("Space");
+    const sure = await gameShows(
+      game,
+      choiceOver("red-ask", SURE_PROMPT),
+      3000,
+    );
+    await game.press("2");
+    const back = await gameShows(
+      game,
+      (now) => now.id === "red-back" && now.choice === null,
+      3000,
+    );
+    await game.press("Space");
+    const again = await gameShows(
+      game,
+      choiceOver("red-back", DOORS_PROMPT),
+      3000,
+    );
+    const offered = await game.current();
+    check(
+      "go-back: Red, then Choose again at its confirmation: the route's end offers the doors again over its own item, every door a row",
+      choiceOver("doors", DOORS_PROMPT)(first) &&
+        asked &&
+        sure &&
+        back &&
+        again &&
+        offered.choice.rows.map((row) => row.label).join("|") ===
+          DOORS.join("|"),
+      {
+        first: first.choice?.prompt ?? null,
+        asked,
+        sure,
+        back,
+        again,
+        offered: { id: offered.id, choice: offered.choice },
+      },
+    );
+    await game.press("2");
+    const blue = await gameShows(
+      game,
+      (now) => now.id === "blue-ask" && now.choice === null,
+      3000,
+    );
+    await game.press("Space");
+    const blueSure = await gameShows(
+      game,
+      choiceOver("blue-ask", SURE_PROMPT),
+      3000,
+    );
+    check(
+      "go-back: Blue picked from the doors offered again opens Blue's confirmation",
+      blue && blueSure,
+      { blue, blueSure },
+    );
+    check(
+      "go-back: no console errors",
+      game.errors().length === 0,
+      game.errors(),
+    );
+  } finally {
+    await game.close();
+  }
 }

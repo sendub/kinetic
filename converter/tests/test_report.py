@@ -118,6 +118,7 @@ def test_reading_time_per_route_main_line_and_shortest(tmp_path: Path
     left, right = decision["routes"]
     assert left == {"id": "left", "label": "Left", "start": "left-1",
                     "end": "left-2", "result": "continuing", "then": None,
+                    "returnTo": None,
                     "picture": None, "nested": [], "items": 2, "ms": 8400}
     assert right["result"] == "ending"
     assert (right["items"], right["ms"]) == (1, 1500)

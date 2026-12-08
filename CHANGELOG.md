@@ -111,6 +111,21 @@ something more of an author.
   `followsThrough`, the decision's note and `kinetic report` name the
   menus passed through (docs/extracting.md, "Conditions"). Re-convert to
   take it up.
+- A route can now go back to an earlier choice that encloses its own:
+  the new optional `returnTo` on a route names that decision, for a
+  "Choose again" at a confirmation inside a door's route, say. Give the
+  route `result: "return"`. At its end the reader leaves the
+  confirmation and the door and the doors are offered again (with Play
+  all routes on, the countdown takes the next door). Play all routes
+  never picks such a route, `u` and the end card do not count it as
+  unread, the wheel and a reload come back to the choice offered again,
+  and the branch map draws the route's line back into the doors' join.
+  `kinetic routes`, `report` and `export` say where it goes back to,
+  and the validator's never-shown warning and `kinetic check`'s items
+  never shown leave its items out. `kinetic validate` keeps the field to
+  that shape (docs/content-format.md, "Branches", rule 36). A player
+  older than 1.18.0 ignores the field and offers the route's own choice
+  again.
 
 ## 1.17.0 (2026-12-08)
 

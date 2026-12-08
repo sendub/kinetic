@@ -2682,6 +2682,152 @@ def test_only_its_own_routes_name_a_between_span(
         "to it, not a route of another decision") in problems, problems
 
 
+# Routes that go back (docs/content-format.md § Branches, rule 36;
+# docs/plan.md Phase 63 item 8).
+
+def return_manifest(folder: Path) -> dict[str, Any]:
+    """The branch fixture's 11 items with `doors` off item 1: red at 2..4
+    ("continue") and green at 5, the continuing route, joining at 6. Red
+    opens with the confirmation `sure` off item 2: go at 3, and back at 4
+    going back to the doors."""
+    manifest = read_manifest(folder)
+    ids = [item["id"] for item in manifest["items"]]
+    manifest["branches"] = [
+        {"id": "doors", "after": ids[1], "prompt": "Which door?",
+         "routes": [
+             {"id": "red", "label": "Red", "start": ids[2], "end": ids[4],
+              "result": "continue"},
+             {"id": "green", "label": "Green", "start": ids[5],
+              "end": ids[5]}],
+         "continuingRoute": "green", "continueAt": ids[6]},
+        {"id": "sure", "after": ids[2], "prompt": "Open it?",
+         "routes": [
+             {"id": "go", "label": "Go on", "start": ids[3], "end": ids[3]},
+             {"id": "back", "label": "Choose again", "start": ids[4],
+              "end": ids[4], "result": "return", "returnTo": "doors"}]},
+    ]
+    return manifest
+
+
+def test_a_route_going_back_passes(branch_folder: Path) -> None:
+    manifest = return_manifest(branch_folder)
+    assert shared_problems(branch_folder, manifest) == []
+    # Play all routes never picks it, and its line is not warned on.
+    assert validate_content.reach_warnings(manifest) == []
+
+
+def test_a_route_goes_back_two_levels(branch_folder: Path) -> None:
+    """Red made 2..6, green at 7 joining at 8: `sure` off item 2, go at
+    3..5 and back at 6; go holds `path` off item 3, on at 4 and back at 5,
+    both going back to the doors."""
+    manifest = return_manifest(branch_folder)
+    ids = [item["id"] for item in manifest["items"]]
+    doors = manifest["branches"][0]
+    doors["routes"][0]["end"] = ids[6]
+    doors["routes"][1].update(start=ids[7], end=ids[7])
+    doors["continueAt"] = ids[8]
+    manifest["branches"] = [
+        doors,
+        {"id": "sure", "after": ids[2], "prompt": "Open it?",
+         "routes": [
+             {"id": "go", "label": "Go on", "start": ids[3], "end": ids[5]},
+             {"id": "back", "label": "Choose again", "start": ids[6],
+              "end": ids[6], "result": "return", "returnTo": "doors"}]},
+        {"id": "path", "after": ids[3], "prompt": "Which path?",
+         "routes": [
+             {"id": "on", "label": "Walk on", "start": ids[4],
+              "end": ids[4]},
+             {"id": "back", "label": "Choose again", "start": ids[5],
+              "end": ids[5], "result": "return", "returnTo": "doors"}]},
+    ]
+    assert shared_problems(branch_folder, manifest) == []
+    assert validate_content.reach_warnings(manifest) == []
+
+
+@pytest.mark.parametrize("name", ["sure", "nowhere"])
+def test_return_to_names_an_enclosing_decision(branch_folder: Path,
+                                               name: str) -> None:
+    manifest = return_manifest(branch_folder)
+    manifest["branches"][1]["routes"][1]["returnTo"] = name
+    assert shared_problems(branch_folder, manifest) == [
+        f"manifest.json: branches[1].routes[1].returnTo: names no decision "
+        f"enclosing this one ({name!r}): it goes back to a decision whose "
+        f"route or shared span holds this decision"]
+
+
+def test_return_to_on_a_top_level_decision(branch_folder: Path) -> None:
+    manifest = return_manifest(branch_folder)
+    manifest["branches"][0]["routes"][0]["result"] = "return"
+    manifest["branches"][0]["routes"][0]["returnTo"] = "doors"
+    assert shared_problems(branch_folder, manifest) == [
+        "manifest.json: branches[0].routes[0].returnTo: names no decision "
+        "enclosing this one ('doors'): it goes back to a decision whose "
+        "route or shared span holds this decision"]
+
+
+@pytest.mark.parametrize("result", ["ending", "continue", None])
+def test_a_route_going_back_returns(branch_folder: Path,
+                                    result: str | None) -> None:
+    manifest = return_manifest(branch_folder)
+    route = manifest["branches"][1]["routes"][1]
+    if result is None:
+        del route["result"]
+    else:
+        route["result"] = result
+    shown = json.dumps(result or "ending")
+    problems = shared_problems(branch_folder, manifest)
+    assert (
+        f"manifest.json: branches[1].routes[1].returnTo: needs result "
+        f"\"return\" on its route (found {shown}), which a player older "
+        f"than 1.18.0 acts on") in problems, problems
+
+
+def test_return_to_is_not_on_the_continuing_route(
+        branch_folder: Path) -> None:
+    manifest = return_manifest(branch_folder)
+    ids = [item["id"] for item in manifest["items"]]
+    sure = manifest["branches"][1]
+    sure["continuingRoute"] = "back"
+    sure["continueAt"] = ids[5]
+    problems = shared_problems(branch_folder, manifest)
+    assert (
+        "manifest.json: branches[1].routes[1].returnTo: is not allowed on "
+        "the continuing route: its end joins at continueAt") in problems, \
+        problems
+
+
+def test_return_to_is_not_with_then(branch_folder: Path) -> None:
+    manifest = return_manifest(branch_folder)
+    ids = [item["id"] for item in manifest["items"]]
+    manifest["branches"][0]["shared"] = [
+        {"id": "hall", "start": ids[6], "end": ids[6]}]
+    manifest["branches"][0]["continueAt"] = ids[7]
+    manifest["branches"][1]["routes"][1]["then"] = "hall"
+    assert shared_problems(branch_folder, manifest) == [
+        "manifest.json: branches[1].routes[1].returnTo: is not allowed "
+        "with then: the route either goes on into a shared span or goes "
+        "back"]
+
+
+def test_not_every_route_goes_back(branch_folder: Path) -> None:
+    manifest = return_manifest(branch_folder)
+    go = manifest["branches"][1]["routes"][0]
+    go.update(result="return", returnTo="doors")
+    assert shared_problems(branch_folder, manifest) == [
+        "manifest.json: branches[1].routes: every route has returnTo: a "
+        "decision needs a route that does not go back, which Play all "
+        "routes takes"]
+
+
+def test_return_to_is_an_id(branch_folder: Path) -> None:
+    manifest = return_manifest(branch_folder)
+    manifest["branches"][1]["routes"][1]["returnTo"] = 3
+    problems = shared_problems(branch_folder, manifest)
+    assert problems and all(
+        p.startswith("manifest.json: branches[1].routes[1]")
+        for p in problems), problems
+
+
 # ---------------------------------------------------------------------------
 # storyId (docs/plan.md Phase 21): optional, a lowercase slug when present
 # ---------------------------------------------------------------------------

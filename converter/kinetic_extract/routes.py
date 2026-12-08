@@ -51,6 +51,13 @@ the next, never after the last) says so: "between routes" in the outline
 JSON; its end is drawn going back to its choice, as a `"return"` route's
 is (outcome `returns`), and is never counted as an ending.
 
+A route going back to an enclosing decision (`returnTo`, since 1.18.0)
+says so: "goes back to the choice <id>" in the outline, `returnTo` (the
+decision's id; null on any other route) in the JSON, a dashed "back" edge
+to that decision's diamond in DOT. Its outcome is `returns`, its line
+drawn into the named decision's join, as the map draws it. Play all
+routes never picks one, so its items are not listed as never reached.
+
 Default output: an indented outline. `--dot` prints Graphviz DOT
 (stretches as boxes, decisions as diamonds, endings as double circles,
 shared spans as bold rounded boxes; each route's edge from its decision
@@ -80,6 +87,7 @@ from kinetic_extract.folder_model import (
     Chapter,
     Decision,
     SharedSpan,
+    going_back_items,
     resolve_chapters,
     resolve_decisions,
     shown_by_play_all,
@@ -160,6 +168,10 @@ class Route:
     # "Branches"), the manifest's path; None without one. The map, and so
     # `kinetic routes`, keeps text.
     picture: str | None = None
+    # The decision its `returnTo` names (since 1.18.0), a decision index:
+    # its end goes back to that enclosing decision's choice, drawn into
+    # that decision's join (outcome RETURNS); None for none.
+    return_to: int | None = None
 
 
 @dataclass
@@ -250,8 +262,13 @@ class Model:
         routes = [r for d in self.drawn for r in d.routes]
         spans = [span for d in self.drawn for span in d.spans]
         joining = (CONTINUES, RETURNS)
+        # A route going back (`returnTo`) draws its line into the join of
+        # the decision it names, not its own.
+        named = {r.return_to for r in routes}
         joins = sum(1 for d in self.drawn
-                    if any(r.outcome in joining for r in d.routes)
+                    if any(r.outcome in joining and r.return_to is None
+                           for r in d.routes)
+                    or d.decision.index in named
                     or any(span.outcome in joining for span in d.spans)
                     or d.carries_on > d.decision.after)
         return {
@@ -386,7 +403,9 @@ def build_model(manifest: dict[str, Any]) -> Model:
                 ri, route.get("id"), _str(route.get("label")) or "", start,
                 end, "continuing" if continuing else str(result), outcome,
                 when=list(when) if isinstance(when, list) else None,
-                then=then, picture=_str(route.get("picture"))))
+                then=then, picture=_str(route.get("picture")),
+                return_to=(decision.returns[ri]
+                           if decision.returns[ri] >= 0 else None)))
         # Each route's line after the route records exist, in route order,
         # as the map lays them out; then the shared spans' lines, a
         # decision a span holds on its line.
@@ -437,7 +456,10 @@ def build_model(manifest: dict[str, Any]) -> Model:
         for span in node.spans:
             chain_leads(span)
             span.leads.sort(key=lambda lead: laid_out[id(lead[1])])
-    shown = shown_by_play_all(items, decisions) if decisions and items \
+    # A route going back (`returnTo`) is one Play all routes never picks:
+    # its items are reached by a reader's pick, not unreached.
+    shown = shown_by_play_all(items, decisions) \
+        | going_back_items(decisions) if decisions and items \
         else set(range(len(items)))
     resolved_ids = {d.id for d in decisions if _hashable(d.id)}
     odd_ids = [d.id for d in decisions if not _hashable(d.id)]
@@ -536,6 +558,8 @@ def model_json(model: Model, folder: Path, manifest: dict[str, Any]
                     "joinsAt": (maybe(d.continue_at)
                                 if route.outcome == CONTINUES else None),
                     "when": route.when,
+                    "returnTo": (model.decisions[route.return_to].id
+                                 if route.return_to is not None else None),
                     "then": then_of(route)[0],
                     "thenDecision": then_of(route)[1],
                     "line": line_json(route.line),
@@ -598,6 +622,8 @@ def route_then(route: dict[str, Any], decision: Any = None) -> str:
         return f"then {route['then']}{of}"
     if route["outcome"] == CONTINUES:
         return f"joins at {route['joinsAt']}"
+    if route.get("returnTo") is not None:
+        return f"goes back to the choice {route['returnTo']}"
     if route["outcome"] == RETURNS:
         return "returns to the choice"
     return "an ending (the choice is offered again)"
@@ -819,6 +845,10 @@ def format_dot(model: Model, manifest: dict[str, Any]) -> str:
                     span_name = f"x{route.then[0]}_{route.then[1]}"
                     route_follow = (lambda span_name=span_name: (
                         span_name, ' [label="then"]'))
+                elif route.return_to is not None:
+                    back = f"d{route.return_to}"
+                    route_follow = (lambda back=back: (
+                        back, ' [style=dashed, label="back"]'))
                 else:
                     route_follow = lead_on(route.outcome)
                 text = f"{route.index + 1}. " \

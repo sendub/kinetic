@@ -31,7 +31,10 @@ the `--json` object:
   "Branches", and a between-only span plays between each two routes of
   its pure choice), the main line (shown items in no route and no shared
   span), each route of each decision (its shown items, nested decisions'
-  routes included, and with `then` its span's) and each decision's shared
+  routes included, and with `then` its span's; a route going back to an
+  enclosing decision, `returnTo`, which Play all routes never picks and
+  the shortest reading never takes, counts its own items and names that
+  decision in `returnTo`, None on any other) and each decision's shared
   spans (the routes reaching each named), with the items no reading
   reaches counted apart. A span's items count once in the total, however
   many routes reach it. With `chapters` (docs/content-format.md,
@@ -186,6 +189,7 @@ from kinetic_extract import (
 from kinetic_extract.folder_model import (
     Decision,
     audio_tracks,
+    going_back_items,
     iter_media_paths,
     resolve_chapters,
     resolve_decisions,
@@ -450,6 +454,8 @@ def _shortest_ms(holds: list[float], decisions: list[Decision]) -> float:
     `then` goes on into the span it names. A pure choice reads each of
     its spans once, a between-only one (`SharedSpan.between`) once
     between each two of its routes: one time fewer than it has routes.
+    A route going back to an enclosing decision (`returnTo`) is never
+    taken: it leads on nowhere, and a pure choice closes without it.
     The manifest's last item is an ending.
 
     Malformed branches (`span_problems`) cannot hang it: a decision
@@ -518,6 +524,8 @@ def _shortest_ms(holds: list[float], decisions: list[Decision]) -> float:
                     deliver(onward, ms + through)
 
             for ri, (start, end, result) in enumerate(decision.routes):
+                if decision.returns[ri] >= 0:
+                    continue  # going back: never a way on, nor played
                 through, inner, inner_exits = walk(start, end,
                                                    decision.index)
                 throughs += through
@@ -541,8 +549,9 @@ def _shortest_ms(holds: list[float], decisions: list[Decision]) -> float:
                            default=infinity)
                 nxt = decision.continue_at
             else:
+                played = sum(1 for at in decision.returns if at < 0)
                 acc += throughs + sum(
-                    ms * (len(decision.routes) - 1
+                    ms * (played - 1
                           if decision.shared[k].between else 1)
                     for k, ms in span_through.items())
                 nxt = decision.menu_end + 1
@@ -583,6 +592,10 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
     holds = item_holds(manifest)
     shown = shown_by_play_all(items, decisions) if decisions \
         else set(range(len(items)))
+    # Play all routes never picks a route going back (`returnTo`): its
+    # items count for its route, never as unreached, and not in the
+    # Play all routes total.
+    reached = shown | going_back_items(decisions)
     in_routes = {k for d in decisions for start, end, _ in d.routes
                  for k in range(start, end + 1)}
     in_routes |= {k for d in decisions for span in d.shared
@@ -647,9 +660,9 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
             route = route_defs[ri] if ri < len(route_defs) else {}
             label = _str(route.get("label")) or ""
             then = d.thens[ri]
-            own = [k for k in range(start, end + 1) if k in shown]
+            own = [k for k in range(start, end + 1) if k in reached]
             if then is not None:
-                own += [k for k in chain_items(then) if k in shown]
+                own += [k for k in chain_items(then) if k in reached]
             routes.append({
                 "id": _str(route.get("id")),
                 "label": text_tags.plain_text(label),
@@ -658,6 +671,8 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
                 "result": "continuing" if ri == d.continuing else result,
                 "then": (decisions[then[0]].shared[then[1]].id
                          if then is not None else None),
+                "returnTo": (decisions[d.returns[ri]].id
+                             if d.returns[ri] >= 0 else None),
                 "picture": _str(route.get("picture")),
                 "nested": [n.id for n in children.get(d.index, [])
                            if start <= n.after <= end],
@@ -683,7 +698,7 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
                            if span.start <= n.after <= span.end],
                 "reachedFrom": reached_from.get((d.index, k), []),
                 **figure([i for i in span_items((d.index, k))
-                          if i in shown]),
+                          if i in reached]),
             } for k, span in enumerate(d.shared)],
         })
     # Each chapter runs from its start to the next one's in array order
@@ -711,7 +726,7 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
         "mainLine": figure([k for k in sorted(shown) if k not in in_routes]),
         "decisions": decision_rows,
         "unreachable": [_item_id(items[k], k) for k in range(len(items))
-                        if k not in shown],
+                        if k not in reached],
     }
 
 
@@ -1240,11 +1255,13 @@ def format_text(report: dict[str, Any]) -> str:
                       f"{', '.join(map(str, route['nested']))}"
                       if route["nested"] else "")
             then = f", then {route['then']}" if route["then"] else ""
+            back = (f", goes back to {route['returnTo']}"
+                    if route.get("returnTo") is not None else "")
             picture = (f", picture {route['picture']}"
                        if route.get("picture") else "")
             add(f"    route {route['id']} \"{_one_line(route['label'])}\" "
                 f"({route['start']}..{route['end']}, {route['result']}"
-                f"{then}{picture}): {_figure(route)}{nested}")
+                f"{then}{back}{picture}): {_figure(route)}{nested}")
         for span in decision["shared"]:
             reached = ", ".join(span["reachedFrom"]) or "none"
             nested = (f"; holds decision{'s' if len(span['nested']) > 1 else ''} "

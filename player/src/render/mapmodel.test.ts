@@ -3690,6 +3690,110 @@ describe("shared spans (docs/plan.md Phase 60 item 9h)", () => {
     expect(plain.ends).toHaveLength(2);
   });
 
+  it("draws a route going back into the join of the decision its returnTo names (Phase 63 item 8)", () => {
+    // lead doors | red-ask red-go red-back | blue-ask blue-go blue-back |
+    // green | after
+    const items = [
+      "lead",
+      "doors",
+      "red-ask",
+      "red-go",
+      "red-back",
+      "blue-ask",
+      "blue-go",
+      "blue-back",
+      "green",
+      "after",
+    ].map(image);
+    const sure = (door: string): Branch => ({
+      id: `${door}-sure`,
+      after: `${door}-ask`,
+      prompt: "Open it?",
+      routes: [
+        { id: "go", label: "Go on", start: `${door}-go`, end: `${door}-go` },
+        {
+          id: "back",
+          label: "Choose again",
+          start: `${door}-back`,
+          end: `${door}-back`,
+          result: "return",
+          returnTo: "doors",
+        },
+      ],
+    });
+    const branches: Branch[] = [
+      {
+        id: "doors",
+        after: "doors",
+        prompt: "Which door?",
+        continuingRoute: "green",
+        continueAt: "after",
+        routes: [
+          {
+            id: "red",
+            label: "Red",
+            start: "red-ask",
+            end: "red-back",
+            result: "continue",
+          },
+          {
+            id: "blue",
+            label: "Blue",
+            start: "blue-ask",
+            end: "blue-back",
+            result: "continue",
+          },
+          { id: "green", label: "Green", start: "green", end: "green" },
+        ],
+      },
+      sure("red"),
+      sure("blue"),
+    ];
+    const model = buildMapModel(items, branches);
+    const doors = model.decisionAt[0];
+    if (doors === undefined) throw new Error("unset");
+    // The red door's line is the doors' own row: its confirmation's join
+    // sits on it too, left of the doors' join.
+    const onRow = model.joins
+      .filter((j) => j.y === doors.y)
+      .sort((p, q) => p.x - q.x);
+    expect(onRow).toHaveLength(2);
+    const doorsJoin = onRow[1];
+    const backs = model.routes.filter((r) => r.route === 1 && r.decision > 0);
+    expect(backs.map((r) => r.outcome)).toEqual(["returns", "returns"]);
+    const lines = model.links.filter((l) => l.kind === "return");
+    // Each goes from its own line's end up into the doors' join, past its
+    // own confirmation's join.
+    expect(lines).toEqual(
+      backs.map((r) =>
+        expect.objectContaining({
+          x0: r.endX,
+          y1: r.y,
+          x1: doorsJoin.x,
+          y0: doors.y,
+        }),
+      ),
+    );
+    const blueSure = model.decisionAt[2];
+    if (blueSure === undefined) throw new Error("unset");
+    const blueJoins = model.joins.filter((j) => j.y === blueSure.y);
+    expect(blueJoins).toHaveLength(1);
+    expect(blueJoins[0].x).toBeLessThan(doorsJoin.x);
+    // Only the confirmations' "Go on" routes and the story end have marks.
+    expect(model.ends).toHaveLength(3);
+    const m = createMachine({
+      items,
+      branches,
+      settings: { ...DEFAULT_SETTINGS, playAllRoutes: false },
+    });
+    const marks = markMap(model, readerOf(m));
+    const key = model.routes.indexOf(backs[0]);
+    expect(
+      describeTarget(model, marks, { kind: "route", key }).status,
+    ).toContain("returns to the choice");
+    m.destroy();
+  });
+
   it("keeps a span's box, its feed lines' turns and its line whole at any band width", () => {
     const strip = layOutStrip(ITEMS, BRANCHES);
     for (let width = 200; width <= 1400; width += 37) {

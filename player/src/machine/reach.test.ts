@@ -24,7 +24,8 @@ import { DEFAULT_SETTINGS } from "./types";
 // the decisions enclosing them, also where a nested route led into the
 // span, spans whose own `then` goes on into another, and pure choices
 // whose routes all go on into a between-only span of theirs, Phase 63
-// item 3),
+// item 3, and nested decisions with a route going back to a decision
+// enclosing them, item 8, whose items the validator does not warn on),
 // the items the validator warns on are exactly the items the machine's
 // play-all walk from the opening never shows, and still are when the walk
 // jumps by the map to the start of each span it enters (item 13c). One
@@ -82,6 +83,10 @@ interface Coverage {
   leadThens: number;
   /** Pure choices whose routes all go on to a between-only span. */
   between: number;
+  /** Routes going back to an enclosing decision (`returnTo`, item 8). */
+  returns: number;
+  /** Of those, routes going back two or more decisions out. */
+  deepReturns: number;
 }
 
 function newCoverage(): Coverage {
@@ -100,6 +105,8 @@ function newCoverage(): Coverage {
     spanThens: 0,
     leadThens: 0,
     between: 0,
+    returns: 0,
+    deepReturns: 0,
   };
 }
 
@@ -166,10 +173,65 @@ function addBetween(
   }
 }
 
+/**
+ * Makes a route of some nested decisions go back to a decision enclosing
+ * it (docs/plan.md Phase 63 item 8): a route that is not the continuing
+ * one and has no `then` gets `result: "return"` and `returnTo` naming an
+ * enclosing decision, through routes and spans, at any depth; one route
+ * per decision, so each keeps a route that does not go back. Drawn from
+ * `rand`, apart from the generator's own draws.
+ */
+function addReturns(
+  manifest: Manifest,
+  rand: () => number,
+  coverage: Coverage,
+): void {
+  const branches = manifest.branches ?? [];
+  const table = resolveDecisions(manifest.items, branches);
+  for (const decision of table) {
+    if (decision.parent < 0 || rand() >= 0.5) continue;
+    const branch = branches.find((entry) => entry.id === decision.id);
+    if (branch === undefined) continue;
+    const open = branch.routes.filter(
+      (route) =>
+        route.then === undefined && route.id !== branch.continuingRoute,
+    );
+    if (open.length === 0) continue;
+    const outer: string[] = [];
+    for (let up = decision.parent; up >= 0; up = table[up].parent)
+      outer.push(table[up].id);
+    const route = open[Math.floor(rand() * open.length)];
+    const pick = Math.floor(rand() * outer.length);
+    route.result = "return";
+    route.returnTo = outer[pick];
+    coverage.returns += 1;
+    if (pick > 0) coverage.deepReturns += 1;
+  }
+}
+
+/**
+ * The items inside a route going back (`returnTo`): Play all routes never
+ * picks one, so its items are not warned on (validate_content.py
+ * `reach_warnings`) and the machine's play-all walk leaves them out.
+ */
+function inReturns(manifest: Manifest): Set<number> {
+  const found = new Set<number>();
+  for (const decision of resolveDecisions(
+    manifest.items,
+    manifest.branches ?? [],
+  ))
+    for (const route of decision.routes)
+      if (route.returnTo !== undefined)
+        for (let i = route.startIndex; i <= route.endIndex; i += 1)
+          found.add(i);
+  return found;
+}
+
 function generate(
   rand: () => number,
   coverage: Coverage,
   between?: () => number,
+  returns?: () => number,
 ): Manifest {
   const ids: string[] = [];
   const branches: Branch[] = [];
@@ -366,7 +428,15 @@ function generate(
     type: "image",
     file: `${id}.jpg`,
   }));
-  return { schemaVersion: 1, width: 1280, height: 720, items, branches };
+  const manifest: Manifest = {
+    schemaVersion: 1,
+    width: 1280,
+    height: 720,
+    items,
+    branches,
+  };
+  if (returns !== undefined) addReturns(manifest, returns, coverage);
+  return manifest;
 }
 
 /**
@@ -438,7 +508,11 @@ function neverShown(
   expect(presses, "the play-all walk did not end").toBeLessThan(cap);
   const shown = new Set(m.visitedList());
   m.destroy();
-  return manifest.items.map((_, i) => i).filter((i) => !shown.has(i));
+  // A route going back is never picked by play-all, nor warned on.
+  const back = inReturns(manifest);
+  return manifest.items
+    .map((_, i) => i)
+    .filter((i) => !shown.has(i) && !back.has(i));
 }
 
 /** A screen as the round trip compares it: the item, the choice, the frames. */
@@ -562,9 +636,10 @@ describe("the validator's unreachable items match the machine", {
     vi.useFakeTimers();
     const rand = seeded(SEED);
     const between = seeded(SEED + 2);
+    const returns = seeded(SEED + 3);
     const coverage = newCoverage();
     const manifests = Array.from({ length: MANIFESTS }, () =>
-      generate(rand, coverage, between),
+      generate(rand, coverage, between, returns),
     );
     const verdicts = validate(manifests);
     let unshown = 0;
@@ -612,6 +687,12 @@ describe("the validator's unreachable items match the machine", {
     expect(coverage.between, JSON.stringify(coverage)).toBeGreaterThan(
       MANIFESTS / 20,
     );
+    expect(coverage.returns, JSON.stringify(coverage)).toBeGreaterThan(
+      MANIFESTS / 4,
+    );
+    expect(coverage.deepReturns, JSON.stringify(coverage)).toBeGreaterThan(
+      MANIFESTS / 20,
+    );
   });
 });
 
@@ -624,10 +705,11 @@ describe("a wheel step back then forward comes back", {
       const rand = seeded(SEED);
       const picks = seeded(SEED + 1);
       const between = seeded(SEED + 2);
+      const returns = seeded(SEED + 3);
       const trips = { count: 0 };
       const bad: string[] = [];
       for (let i = 0; i < MANIFESTS; i += 1) {
-        const manifest = generate(rand, newCoverage(), between);
+        const manifest = generate(rand, newCoverage(), between, returns);
         const failures = roundTrips(manifest, playAll, picks, trips);
         if (failures.length > 0)
           bad.push(

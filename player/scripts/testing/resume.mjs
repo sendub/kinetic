@@ -77,8 +77,9 @@ const AUTO_SCALE = 0.25;
  * `clip`, a video) reaches `decide`, where `fork` offers three lines:
  * North and South go on to the shared span `halt` (a red signal), East
  * is the continuing route; all meet at `station`. Inside `halt`, `signal`
- * offers Step down (an ending: the choice again) and Stay aboard (its
- * continuing route, joining at the signal's change, h-2), a decision a
+ * offers Step down (an ending: the choice again), Stay aboard (its
+ * continuing route, joining at the signal's change, h-2) and Pick another
+ * line, going back to `fork` (`returnTo`, Phase 63 item 8), a decision a
  * shared span holds (Phase 61 item 12). `later` follows `fork`:
  * After North for North, After South for South (its continuing route);
  * East passes it, all joining at `tour`, where `visit`, a pure choice,
@@ -138,6 +139,7 @@ export function resumeManifest() {
       image("h-1", "look-fade.jpg", "A red signal holds the train."),
       line("hd-1", "You step down onto the gravel to stretch your legs."),
       line("hs-1", "You stay in your seat and read."),
+      line("hb-1", "You walk back along the platform to pick another line."),
       line("h-2", "At last the signal turns green."),
       image("station", "after-start.jpg", "Every line meets at the junction."),
       image("nl-1", "chain-still.jpg", "Your coat still smells of snow."),
@@ -185,6 +187,12 @@ export function resumeManifest() {
         routes: [
           route("step-down", "Step down", "hd-1", "hd-1"),
           route("stay", "Stay aboard", "hs-1", "hs-1"),
+          // Goes back to `fork`, whose span holds this decision (Phase 63
+          // item 8): its end offers the lines again.
+          route("back", "Pick another line", "hb-1", "hb-1", {
+            result: "return",
+            returnTo: "fork",
+          }),
         ],
         continuingRoute: "stay",
         continueAt: "h-2",
@@ -662,6 +670,33 @@ export const RESUME_ROWS = [
       await spaceTo(game, "n-2");
       await spaceTo(game, "h-1");
       await pickTo(game, 1, "hd-1");
+    },
+  },
+  {
+    name: "goneBack",
+    state:
+      "a choice offered again by a route going back (North, then Pick another line at the signal: the lines again)",
+    startAt: "decide",
+    async reach(game, ctx) {
+      await pickTo(game, 1, "n-1");
+      await spaceTo(game, "n-2");
+      await spaceTo(game, "h-1");
+      await pickTo(game, 3, "hb-1");
+      await ctx.playAll();
+      await game.press("Space");
+      await game.waitForChoice({ timeout: 5000 });
+    },
+    async verify(_game, _before, after) {
+      if (after.item !== "hb-1") {
+        return `the choice is over ${after.item}, not hb-1`;
+      }
+      if (after.choice?.prompt !== "Which way does the train go?") {
+        return `the open choice is ${JSON.stringify(after.choice?.prompt)}, not the lines`;
+      }
+      if (JSON.stringify(after.routes) !== "[]") {
+        return `the open routes are ${JSON.stringify(after.routes)}, not none`;
+      }
+      return null;
     },
   },
   {

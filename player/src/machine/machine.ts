@@ -976,6 +976,13 @@ export interface ResolvedRoute {
    * `then` that resolves (`resolveThens`).
    */
   then?: SpanRef;
+  /**
+   * The decision its `returnTo` names (since 1.18.0; docs/content-format.md,
+   * "Branches"), by its index: one enclosing this route's decision, whose
+   * choice screen the route's end offers again. Absent unless it resolves
+   * (`resolveReturns`).
+   */
+  returnTo?: number;
 }
 
 /** A shared span by its decision and its place in that decision's `shared`. */
@@ -1204,7 +1211,45 @@ export function resolveDecisions(
   const kept = keepInsideSpans(resolved, sources);
   resolveFollows(kept.decisions, kept.sources);
   resolveThens(kept.decisions, kept.sources);
+  resolveReturns(kept.decisions, kept.sources);
   return kept.decisions;
+}
+
+/**
+ * Sets each route's `returnTo` (docs/content-format.md, "Branches";
+ * folder_model.py `_resolve_returns`): the decision of that id enclosing
+ * the route's decision (up the `parent` chain, through routes and spans),
+ * where the route is not the continuing one, has no `then` that resolves
+ * and its `result` is `"return"`, and its decision keeps a route without
+ * one. Any other reads as absent, as a player older than 1.18.0 reads
+ * every one: the route's own `"return"` acts.
+ */
+function resolveReturns(
+  resolved: ResolvedDecision[],
+  sources: readonly Branch[],
+): void {
+  resolved.forEach((decision, position) => {
+    const found: (number | undefined)[] = sources[position].routes.map(
+      (route, routeIdx) => {
+        const name = route.returnTo;
+        const own = decision.routes[routeIdx];
+        if (typeof name !== "string" || own === undefined) return undefined;
+        if (own.continuing || own.then !== undefined) return undefined;
+        if (own.result !== "return") return undefined;
+        for (
+          let at = decision.parent, depth = 0;
+          at >= 0 && depth < resolved.length;
+          at = resolved[at].parent, depth += 1
+        )
+          if (resolved[at].id === name) return at;
+        return undefined;
+      },
+    );
+    if (found.every((at) => at !== undefined)) return;
+    found.forEach((at, routeIdx) => {
+      if (at !== undefined) decision.routes[routeIdx].returnTo = at;
+    });
+  });
 }
 
 /**
@@ -1646,6 +1691,14 @@ type Screen =
 /** A choice screen of the walk. */
 type ChoiceScreen = Extract<Screen, { readonly kind: "choice" }>;
 
+/**
+ * The `via` of a choice screen a route going back to an enclosing decision
+ * offers (`returnTo`, since 1.18.0; `returnToChoice`, `afterRouteEnd`): it
+ * stands over the item the step left (`over`), as a re-offer from a span's
+ * end does, and reads as no route's end, as -1 does.
+ */
+const BACK_VIA = -2;
+
 function itemScreen(index: number): Screen {
   return { kind: "item", index };
 }
@@ -1794,6 +1847,19 @@ export function createMachine(options: MachineOptions): Machine {
       });
     }
   }
+
+  /**
+   * Whether each item lies in a route going back to an enclosing decision
+   * (`returnTo`, since 1.18.0): Play all routes never picks such a route,
+   * so `u` and the end card leave its items alone (`reachableUnseen`,
+   * `endCardView`).
+   */
+  const goesBack = new Array<boolean>(count).fill(false);
+  for (const decision of decisions)
+    for (const route of decision.routes)
+      if (route.returnTo !== undefined)
+        for (let i = route.startIndex; i <= route.endIndex; i += 1)
+          goesBack[i] = true;
 
   /**
    * The narrowest shared span holding each item, or null
@@ -2893,6 +2959,11 @@ export function createMachine(options: MachineOptions): Machine {
    * played (the shape the Ren'Py converter writes for every menu). A
    * route before a between-only span goes into it, or past it as one
    * without `then` where reading on would skip it (`walkSkipsBetween`).
+   * A route going back to an enclosing decision (`returnTo`) leads to that
+   * decision's choice screen standing over the route's last item, as
+   * reading's re-offer there (`returnToChoice`), the walk going on from it
+   * by the route last picked there, as from a choice screen over the
+   * decision's `after` item.
    */
   function afterRouteEnd(
     decisionIndex: number,
@@ -2900,6 +2971,14 @@ export function createMachine(options: MachineOptions): Machine {
   ): Screen | null {
     const decision = decisions[decisionIndex];
     const route = decision.routes[routeIdx];
+    if (route.returnTo !== undefined)
+      return {
+        kind: "choice",
+        decision: route.returnTo,
+        next: pickFor(decisions[route.returnTo]),
+        via: BACK_VIA,
+        over: route.endIndex,
+      };
     if (route.then !== undefined && !walkSkipsBetween(decision, routeIdx))
       return itemScreen(spanOf(route.then).startIndex);
     if (joinsAtContinue(route)) return passOn(decision, decision.continueAt);
@@ -3048,6 +3127,10 @@ export function createMachine(options: MachineOptions): Machine {
    * choice screen reached from an end other than its `via`'s (`forwardOf`).
    */
   function overFrom(target: Screen | null, from: number): Screen | null {
+    // A route going back offers its screen over whichever end led there:
+    // its own last item, or a nested end whose join or close passed it.
+    if (target?.kind === "choice" && target.via === BACK_VIA)
+      return target.over === from ? target : { ...target, over: from };
     if (target?.kind !== "choice" || target.over !== undefined) return target;
     if (target.via < 0) return target;
     if (viaEnd(decisions[target.decision], target.via) === from) return target;
@@ -3106,7 +3189,11 @@ export function createMachine(options: MachineOptions): Machine {
     const map = new Map<number, Join[]>();
     const add = (target: Screen | null, join: Join, depth = 0) => {
       // A choice screen standing over a nested end (`forwardOf`) passes
-      // the step on: its own step forward joins as that end's.
+      // the step on: its own step forward joins as that end's. One a
+      // route going back offers (`afterRouteEnd`, an outer route ending on
+      // the same item) steps by the last pick there, which the static
+      // table cannot hold: no join.
+      if (target?.kind === "choice" && goesBackTo(target)) return;
       if (target?.kind === "choice" && target.over !== undefined) {
         if (depth <= decisions.length)
           add(forwardOf(target), { ...join, from: target }, depth + 1);
@@ -3119,6 +3206,10 @@ export function createMachine(options: MachineOptions): Machine {
     };
     for (const decision of decisions) {
       decision.routes.forEach((route, routeIdx) => {
+        // A route going back to an enclosing decision steps onto that
+        // decision's choice screen, never into an item: the walk back from
+        // the item past that screen comes by the decision's own routes.
+        if (route.returnTo !== undefined) return;
         const by = { decision: decision.index, route: routeIdx };
         const end = itemScreen(route.endIndex);
         if (decisionAt(route.endIndex) < 0) {
@@ -3292,6 +3383,11 @@ export function createMachine(options: MachineOptions): Machine {
       map.set(target.index, list);
     }
     return map;
+  }
+
+  /** Whether a choice screen is one a route going back offers (`BACK_VIA`). */
+  function goesBackTo(screen: ChoiceScreen): boolean {
+    return screen.via === BACK_VIA;
   }
 
   /** The item a screen stands on: a choice screen's is the item under it. */
@@ -4039,20 +4135,30 @@ export function createMachine(options: MachineOptions): Machine {
    * following decision, the route matching the pick at the decision it
    * follows (`lastAutoRoute`, docs/content-format.md, "Branches"). -1 when every
    * route has played this pass — which is also the all-played rule's test
-   * (`closeIfPureAndComplete`). Never the return row.
+   * (`closeIfPureAndComplete`). Never the return row, and never a route
+   * that goes back to an enclosing decision (`returnTo`, since 1.18.0): it
+   * holds only its choice's line, and taken first as the shortest it would
+   * cut off the route holding it, so a decision whose only routes unplayed
+   * this pass go back counts as all played.
    */
   function nextAutoRoute(decision: ResolvedDecision): number {
     const last = lastAutoRoute(decision);
     let best = -1;
     decision.routes.forEach((route, index) => {
       if (index === last || isPassPlayed(decision.index, index)) return;
+      if (route.returnTo !== undefined) return;
       const span = route.endIndex - route.startIndex;
       const bestRoute = decision.routes[best];
       if (best < 0 || span < bestRoute.endIndex - bestRoute.startIndex)
         best = index;
     });
     if (best >= 0) return best;
-    if (last >= 0 && !isPassPlayed(decision.index, last)) return last;
+    if (
+      last >= 0 &&
+      !isPassPlayed(decision.index, last) &&
+      decision.routes[last].returnTo === undefined
+    )
+      return last;
     return -1;
   }
 
@@ -4731,9 +4837,11 @@ export function createMachine(options: MachineOptions): Machine {
         (followedRoute(decision) === -1 && visited.has(decision.continueAt))
       );
     }
-    // `u` reads the cumulative record (seen routes), not this pass's.
-    return decision.routes.every((_, routeIdx) =>
-      isPlayed(decision.index, routeIdx),
+    // `u` reads the cumulative record (seen routes), not this pass's; a
+    // route going back to an enclosing decision is never needed.
+    return decision.routes.every(
+      (route, routeIdx) =>
+        route.returnTo !== undefined || isPlayed(decision.index, routeIdx),
     );
   }
 
@@ -4830,6 +4938,9 @@ export function createMachine(options: MachineOptions): Machine {
    */
   function reachableUnseen(index: number, scope: UnseenScope): boolean {
     if (visited.has(index) || scope.run.has(index)) return false;
+    // A route going back to an enclosing decision is never unseen content
+    // to find (Play all routes never picks it).
+    if (goesBack[index]) return false;
     for (const frame of framesAround(index)) {
       if (frame.decision === scope.decision) return false;
       if (scope.reached[frame.decision] !== true) return false;
@@ -4862,6 +4973,7 @@ export function createMachine(options: MachineOptions): Machine {
     for (const decision of decisions) {
       decision.routes.forEach((route, routeIdx) => {
         if (isPlayed(decision.index, routeIdx)) return;
+        if (route.returnTo !== undefined) return; // never needed
         for (let i = route.startIndex; i <= route.endIndex; i += 1) {
           if (!visited.has(i)) {
             unseenRoutes += 1;
@@ -4872,7 +4984,7 @@ export function createMachine(options: MachineOptions): Machine {
     }
     let otherUnseen = false;
     for (let i = 0; i < count && !otherUnseen; i += 1) {
-      if (visited.has(i)) continue;
+      if (visited.has(i) || goesBack[i]) continue;
       otherUnseen = framesAround(i).every((frame) =>
         isPlayed(frame.decision, frame.route),
       );
@@ -4916,6 +5028,11 @@ export function createMachine(options: MachineOptions): Machine {
     // the walk goes past it from every route's end, as reading on does.
     if (then !== undefined) noteBetweenIn(then, null);
     completedOf(decision.index).add(frame.route);
+    const back = decision.routes[frame.route].returnTo;
+    if (back !== undefined) {
+      returnToChoice(back, frame);
+      return;
+    }
     if (closeIfPureAndComplete(decision, flow)) return;
     stack.pop();
     if (endJoins(decision, frame.route)) {
@@ -4931,6 +5048,33 @@ export function createMachine(options: MachineOptions): Machine {
       return;
     }
     openChoice(decision.index, frame.route, false);
+  }
+
+  /**
+   * The end of a route going back to an enclosing decision (`returnTo`,
+   * since 1.18.0; docs/content-format.md, "Branches"): the reader leaves
+   * the route's decision and every route holding it up to decision
+   * `outer` (left, not completed; `closeInside`), and `outer`'s choice
+   * screen is offered again over the route's last item, as at the end of
+   * one of its `"return"` routes, the return row by its rule. With Play
+   * all routes off it is always offered, a pure choice whose every route
+   * has played this pass included: the reader asked to choose again, and
+   * the route they left was not finished. Under Play all routes (the
+   * reader's own pick: play-all never takes such a route) it counts down
+   * to the next route unplayed this pass, the status line naming the
+   * route that went back; with none left, the pass starts afresh from
+   * `outer`, as on its choice screen walked to by the wheel (`passAt`:
+   * `outer` and every decision after its `after` item unplayed this
+   * pass), so the countdown takes the shortest route again. Its screen is
+   * the walk's (`afterRouteEnd`): `via` `BACK_VIA`, over the item the step
+   * left.
+   */
+  function returnToChoice(outer: number, frame: Frame): void {
+    closeInside(outer);
+    const decision = decisions[outer];
+    if (settings.playAllRoutes && nextAutoRoute(decision) < 0)
+      restorePass(passAt(decision.afterIndex));
+    openChoice(outer, BACK_VIA, settings.playAllRoutes, frame, cursor);
   }
 
   /**
@@ -5421,18 +5565,27 @@ export function createMachine(options: MachineOptions): Machine {
     const decisionIndex = asIndex(context.choice, -1);
     if (decisionIndex < 0 || decisionIndex >= decisions.length) return;
     const decision = decisions[decisionIndex];
-    const via =
-      cursor === decision.afterIndex
+    // A re-offer by a route going back stands over that route's last item
+    // (`returnToChoice`), whatever of the decision's ends lies there too.
+    const step = stepOf(itemScreen(cursor));
+    const back =
+      step?.kind === "choice" &&
+      step.decision === decisionIndex &&
+      goesBackTo(step);
+    const via = back
+      ? BACK_VIA
+      : cursor === decision.afterIndex
         ? -1
         : [...decision.routes, ...decision.shared].findIndex(
             (span) => span.endIndex === cursor,
           );
     // A re-offer from an enclosing decision's span stands over its end.
-    const span = via < 0 ? (spanAt[cursor] ?? null) : null;
+    const span = via < 0 && !back ? (spanAt[cursor] ?? null) : null;
     const over =
-      span !== null &&
-      span.decision !== decisionIndex &&
-      spanOf(span).endIndex === cursor
+      back ||
+      (span !== null &&
+        span.decision !== decisionIndex &&
+        spanOf(span).endIndex === cursor)
         ? cursor
         : undefined;
     closeFramesFor(decisionIndex);

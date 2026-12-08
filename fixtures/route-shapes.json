@@ -346,6 +346,36 @@
       ],
       "expect": {"resolved": 1, "decisions": 1, "routes": 3, "stretches": 6,
                  "endings": 1, "joins": 1, "spans": 1, "chapters": 0}
+    },
+    {
+      "name": "routes going back to an enclosing choice",
+      "items": ["i0", "d0", "r0", "r1", "r2", "r3", "b0", "b1", "b2", "g0",
+                "a0", "e0"],
+      "branches": [
+        {"id": "doors", "after": "d0", "prompt": "Which door?",
+         "continuingRoute": "green", "continueAt": "a0",
+         "routes": [
+           {"id": "red", "label": "Red door", "start": "r0", "end": "r3",
+            "result": "continue"},
+           {"id": "blue", "label": "Blue door", "start": "b0", "end": "b2",
+            "result": "continue"},
+           {"id": "green", "label": "Green door", "start": "g0", "end": "g0"}
+         ]},
+        {"id": "red-sure", "after": "r0", "prompt": "Open it?",
+         "routes": [
+           {"id": "go", "label": "Go on", "start": "r1", "end": "r2"},
+           {"id": "back", "label": "Choose again", "start": "r3", "end": "r3",
+            "result": "return", "returnTo": "doors"}
+         ]},
+        {"id": "blue-sure", "after": "b0", "prompt": "Open it?",
+         "routes": [
+           {"id": "go", "label": "Go on", "start": "b1", "end": "b1"},
+           {"id": "back", "label": "Choose again", "start": "b2", "end": "b2",
+            "result": "return", "returnTo": "doors"}
+         ]}
+      ],
+      "expect": {"resolved": 3, "decisions": 3, "routes": 7, "stretches": 9,
+                 "endings": 3, "joins": 3, "spans": 0, "chapters": 0}
     }
   ]
 }

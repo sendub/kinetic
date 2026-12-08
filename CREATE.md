@@ -1884,6 +1884,27 @@ inside it:
 }
 ```
 
+A route can go back to an earlier choice that encloses its own (since
+1.18.0): give it `returnTo`, the id of that decision, and `result:
+"return"`. At its end the reader leaves the inner choice and the routes
+holding it, and the earlier choice is offered again; Play all routes
+never picks such a route, and the validator's never-shown warning and
+`kinetic check` leave its items out. A player older than 1.18.0 offers
+the route's own choice again. For instance, a confirmation inside the
+red door's route (`red-050` to `red-053`) of a decision `doors`:
+
+```json
+{
+  "id": "red-sure", "after": "red-050", "prompt": "Open the red door?",
+  "routes": [
+    { "id": "go", "label": "Open it", "start": "red-051",
+      "end": "red-052" },
+    { "id": "back", "label": "Choose again", "start": "red-053",
+      "end": "red-053", "result": "return", "returnTo": "doors" }
+  ]
+}
+```
+
 A choice the game makes with picture buttons can show each button's
 picture on its row of the choice screen: give the route `picture`, a
 picture file of the folder, beside its `label`, which stays required
@@ -3295,7 +3316,9 @@ steps`, followed by the reason when there is one (`reached ID
   the folder's player (Upgrading to a newer Kinetic) ends the guessing.
 - After a walk from the opening (no `--start-at`) that reached the
   story's end, `never shown:` and up to ten ids of items it never
-  showed, in manifest order.
+  showed, in manifest order. The items of a route going back to an
+  earlier choice (`returnTo`, docs/content-format.md "Branches") are
+  never listed: the walk's Play all routes never picks such a route.
 - After a walk that reached its `--until` item, `span:` and the items of
   the span not shown (Checking part of a game, below).
 - `line overflow at W x H: none`, or how many lines overflowed and up to

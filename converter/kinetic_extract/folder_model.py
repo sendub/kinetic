@@ -189,7 +189,7 @@ class Decision:
     __slots__ = ("index", "id", "after", "routes", "continuing",
                  "continue_at", "parent", "holder_span", "route_parent",
                  "region_end", "branch", "follows", "takes", "shared",
-                 "thens", "span_thens", "menu_end")
+                 "thens", "span_thens", "menu_end", "returns")
 
     def __init__(self, index: int, branch_id: Any, after: int,
                  routes: list[tuple[int, int, str]], continuing: int,
@@ -227,6 +227,10 @@ class Decision:
         # The menu region's end counting its shared spans too, as machine.ts
         # `regionEnd`: a pure choice's close continues past both.
         self.menu_end = self.region_end
+        # For each route, the index of the enclosing decision its
+        # `returnTo` names (since 1.18.0), -1 without one that resolves
+        # (`_resolve_returns`).
+        self.returns: list[int] = [-1] * len(routes)
 
 
 def resolve_decisions(items: list[Any], branches: list[Any],
@@ -282,7 +286,54 @@ def resolve_decisions(items: list[Any], branches: list[Any],
     resolved = _keep_inside_spans(resolved)
     _resolve_follows(resolved, branches)
     _resolve_thens(resolved, branches, loops)
+    _resolve_returns(resolved, branches)
     return resolved
+
+
+def _resolve_returns(decisions: list[Decision], branches: list[Any]
+                     ) -> None:
+    """Set each decision's `returns`, as machine.ts `resolveReturns`: a
+    route's `returnTo` names a decision enclosing the route's decision (up
+    the `parent` chain, through routes and spans), on a route that is not
+    the continuing one, has no `then` that resolves and whose `result` is
+    `"return"`, and its decision keeps a route without one. Any other
+    reads as absent, as a player older than 1.18.0 reads every one."""
+    for decision in decisions:
+        routes = branches[decision.branch]["routes"]
+        found = [-1] * len(routes)
+        for ri, route in enumerate(routes):
+            name = route.get("returnTo")
+            if not isinstance(name, str) or ri == decision.continuing \
+                    or decision.thens[ri] is not None \
+                    or decision.routes[ri][2] != "return":
+                continue
+            at, depth = decision.parent, 0
+            while at >= 0 and depth < len(decisions):
+                if decisions[at].id == name:
+                    found[ri] = at
+                    break
+                at, depth = decisions[at].parent, depth + 1
+        if any(at < 0 for at in found):
+            decision.returns = found
+
+
+def goes_back(decision: Decision, route_idx: int) -> bool:
+    """Whether route ``route_idx`` of ``decision`` goes back to an
+    enclosing decision (`returnTo`, since 1.18.0): Play all routes never
+    picks it."""
+    return decision.returns[route_idx] >= 0
+
+
+def going_back_items(decisions: list[Decision]) -> set[int]:
+    """The item indices inside a route going back to an enclosing
+    decision (`returnTo`): Play all routes never picks one, so they are
+    never shown by `shown_by_play_all` and are not unreached content (the
+    validator's reachability warning, `kinetic check`'s items never shown,
+    `u` and the end card leave them out)."""
+    return {k for decision in decisions
+            for ri, (start, end, _r) in enumerate(decision.routes)
+            if decision.returns[ri] >= 0
+            for k in range(start, end + 1)}
 
 
 def _keep_inside_spans(decisions: list[Decision]) -> list[Decision]:
@@ -894,7 +945,9 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
     `autoResolve`, `closeIfPureAndComplete`, `relevantDecision`,
     `atRouteEnd`, `nothingFollows`), with each choice taken at once as
     play-all takes it: the shortest route not played this pass, the
-    continuing route last. A route with `then` goes on into its shared
+    continuing route last, never a route going back to an enclosing
+    decision (`returnTo`), whose items it therefore never shows
+    (`going_back_items`). A route with `then` goes on into its shared
     span (a between-only one only while a route of its decision is
     unplayed this pass), and the span's end acts at the span's decision,
     except that one
@@ -971,10 +1024,13 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
             and start <= decision.after <= end
 
     def next_auto_route(decision: Decision) -> int:
+        # Never a route going back to an enclosing decision (`returnTo`):
+        # a decision whose only routes left go back counts as all played.
         done = played.get(decision.index, set())
         best = -1
         for ri, (start, end, _result) in enumerate(decision.routes):
-            if ri == decision.continuing or ri in done:
+            if ri == decision.continuing or ri in done \
+                    or decision.returns[ri] >= 0:
                 continue
             if best < 0 or end - start < (decision.routes[best][1]
                                           - decision.routes[best][0]):

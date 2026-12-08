@@ -380,11 +380,66 @@ export function untilSpan(manifest, start, until) {
 }
 
 /**
+ * The manifest indexes inside a route going back to an enclosing decision
+ * (`returnTo`, since 1.18.0; docs/content-format.md, "Branches"), as the
+ * player resolves it: a route that is not its decision's continuing one,
+ * has no `then` and has `result` "return", naming a decision one of whose
+ * routes or shared spans holds the route's decision's `after` item, in a
+ * decision keeping a route without one. Play all routes never picks such
+ * a route, so a walk's items never shown (and an `--until` span) leave
+ * these out.
+ */
+export function goingBackIndexes(manifest) {
+  const items = Array.isArray(manifest?.items) ? manifest.items : [];
+  const branches = Array.isArray(manifest?.branches) ? manifest.branches : [];
+  const index = new Map();
+  items.forEach((it, n) => {
+    if (!index.has(it?.id)) index.set(it?.id, n);
+  });
+  const spansOf = (branch) =>
+    [
+      ...(Array.isArray(branch?.routes) ? branch.routes : []),
+      ...(Array.isArray(branch?.shared) ? branch.shared : []),
+      ...(Array.isArray(branch?.sharedHolding) ? branch.sharedHolding : []),
+    ].map((span) => [index.get(span?.start), index.get(span?.end)]);
+  const byId = new Map();
+  for (const branch of branches)
+    if (typeof branch?.id === "string" && !byId.has(branch.id))
+      byId.set(branch.id, branch);
+  const out = new Set();
+  for (const branch of branches) {
+    const routes = Array.isArray(branch?.routes) ? branch.routes : [];
+    const after = index.get(branch?.after);
+    const back = routes.filter((route) => {
+      if (typeof route?.returnTo !== "string") return false;
+      if (route.id === branch.continuingRoute) return false;
+      if (route.then !== undefined || route.result !== "return") return false;
+      const named = byId.get(route.returnTo);
+      return (
+        named !== undefined &&
+        named !== branch &&
+        after !== undefined &&
+        spansOf(named).some(([first, last]) => first <= after && after <= last)
+      );
+    });
+    if (back.length === routes.length) continue;
+    for (const route of back) {
+      const first = index.get(route.start);
+      const last = index.get(route.end);
+      if (first === undefined || last === undefined) continue;
+      for (let n = first; n <= last; n += 1) out.add(n);
+    }
+  }
+  return out;
+}
+
+/**
  * A walk's bookkeeping. `ids` are the manifest's item ids in order;
  * `segments` how many video segments its items carry (segmentCount, for
  * the cap); `steps` is a whole number or "all"; `until` an item id or null; `fromOpening`
  * false for a walk from `--start-at`; `span` the walk's untilSpan, reported
- * once the walk reaches `until`. Hand it every step's reading with see();
+ * once the walk reaches `until`; `exempt` the indexes never counted as not
+ * shown (goingBackIndexes). Hand it every step's reading with see();
  * after the first stop it takes no more.
  */
 export function startWalk({
@@ -394,6 +449,7 @@ export function startWalk({
   until = null,
   fromOpening = true,
   span = null,
+  exempt = new Set(),
 }) {
   const count = ids.length;
   const limit = steps === "all" ? capFor(count, segments) : steps;
@@ -421,11 +477,12 @@ export function startWalk({
     return null;
   }
 
-  const neverShown = () => ids.filter((_, index) => !seen.has(index));
+  const missed = (index) => !seen.has(index) && !exempt.has(index);
+  const neverShown = () => ids.filter((_, index) => missed(index));
   // The span's items not shown, once the walk has reached `until`.
   const spanMissed = () =>
     span !== null && stop?.reason === "until"
-      ? span.indexes.filter((n) => !seen.has(n)).map((n) => ids[n])
+      ? span.indexes.filter(missed).map((n) => ids[n])
       : [];
   const named = namedIds;
 
@@ -545,7 +602,7 @@ export function startWalk({
           );
         } else {
           const missing = spanMissed();
-          const count = span.indexes.length;
+          const count = span.indexes.filter((n) => !exempt.has(n)).length;
           out.push(
             `span: ${count - missing.length} of ${plural(count, "item")} shown from ${span.start} to ${until}`,
           );

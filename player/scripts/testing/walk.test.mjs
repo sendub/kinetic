@@ -19,6 +19,7 @@ import {
   capFor,
   exitCode,
   gameLanguages,
+  goingBackIndexes,
   headerLine,
   languageLines,
   languageProblem,
@@ -434,6 +435,118 @@ describe("the summary and the exit code", () => {
   it("says nothing of naming when the player named every step", () => {
     const walk = walkThrough(fullWalk.map((id) => screen(id)));
     expect(walk.lines().some((line) => line.includes("named"))).toBe(false);
+  });
+});
+
+describe("routes going back (returnTo, docs/plan.md Phase 63 item 8)", () => {
+  // intro doors | red-ask red-go red-back | green | end
+  //   0     1   |   2       3       4     |   5   |  6
+  const ids = [
+    "intro",
+    "doors",
+    "red-ask",
+    "red-go",
+    "red-back",
+    "green",
+    "end",
+  ];
+  const route = (id, start, end, extra = {}) => ({
+    id,
+    label: id,
+    start,
+    end,
+    ...extra,
+  });
+  const back = route("back", "red-back", "red-back", {
+    result: "return",
+    returnTo: "doors",
+  });
+  const manifest = (backRoute = back, extra = {}) => ({
+    items: ids.map((id) => ({ id, type: "text" })),
+    branches: [
+      {
+        id: "doors",
+        after: "doors",
+        prompt: "?",
+        continuingRoute: "green",
+        continueAt: "end",
+        routes: [
+          route("red", "red-ask", "red-back", { result: "continue" }),
+          route("green", "green", "green"),
+        ],
+      },
+      {
+        id: "red-sure",
+        after: "red-ask",
+        prompt: "?",
+        routes: [route("go", "red-go", "red-go"), backRoute],
+        ...extra,
+      },
+    ],
+  });
+  const at = (id) => ({ ...screen(id), index: ids.indexOf(id) });
+
+  it("are the items of each route going back to an enclosing decision", () => {
+    expect([...goingBackIndexes(manifest())]).toEqual([4]);
+  });
+
+  it("leave out a returnTo the player ignores", () => {
+    for (const change of [
+      { result: "ending" },
+      { returnTo: "red-sure" },
+      { returnTo: "nowhere" },
+      { then: "tail" },
+    ])
+      expect(goingBackIndexes(manifest({ ...back, ...change })).size).toBe(0);
+    // Every route going back: none does.
+    const all = manifest();
+    all.branches[1].routes[0] = {
+      ...back,
+      id: "go",
+      start: "red-go",
+      end: "red-go",
+    };
+    expect(goingBackIndexes(all).size).toBe(0);
+  });
+
+  it("are never counted as not shown: a Play all walk passing them by exits 0", () => {
+    const exempt = goingBackIndexes(manifest());
+    const walk = startWalk({ ids, steps: "all", exempt });
+    ["intro", "doors", "red-ask", "red-go", "green", "end", "end"].forEach(
+      (id, n) => {
+        walk.see(at(id), n * 10);
+      },
+    );
+    expect(walk.lines()).toEqual([
+      "story ended at step 5",
+      "visited 6 of 7 items",
+    ]);
+    expect(exitCode(walk, 0)).toBe(0);
+    // Without the exemption the same walk misses red-back.
+    const plain = startWalk({ ids, steps: "all" });
+    ["intro", "doors", "red-ask", "red-go", "green", "end", "end"].forEach(
+      (id, n) => {
+        plain.see(at(id), n * 10);
+      },
+    );
+    expect(exitCode(plain, 0)).toBe(3);
+  });
+
+  it("are not counted in an --until span", () => {
+    const walk = startWalk({
+      ids,
+      steps: "all",
+      until: "end",
+      span: untilSpan(manifest(), "intro", "end"),
+      exempt: goingBackIndexes(manifest()),
+    });
+    ["intro", "doors", "red-ask", "red-go", "green", "end"].forEach((id, n) => {
+      walk.see(at(id), n * 10);
+    });
+    expect(walk.lines()).toContain(
+      "span: 6 of 6 items shown from intro to end",
+    );
+    expect(exitCode(walk, 0)).toBe(0);
   });
 });
 

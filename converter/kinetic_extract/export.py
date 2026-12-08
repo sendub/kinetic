@@ -358,6 +358,9 @@ class Writer:
             return f"goes on to shared span {self.span_name(route)}"
         if route.outcome == CONTINUES:
             return f"joins at {self.iid(decision.decision.continue_at)}"
+        if isinstance(route, Route) and route.return_to is not None:
+            back = self.model.decisions[route.return_to].id
+            return f"goes back to the choice {back}"
         if route.outcome == RETURNS:
             return "returns to the choice"
         return "the choice is offered again"

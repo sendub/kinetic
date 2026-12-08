@@ -375,6 +375,16 @@ export interface Route {
    * the route acts on its own `result`.
    */
   then?: string;
+  /**
+   * Id of a decision enclosing this route's decision (since 1.18.0;
+   * docs/content-format.md, "Branches"): when the route ends, the reader
+   * leaves its decision and every route holding it up to that decision,
+   * whose choice screen is offered again ("Choose again" in a confirmation
+   * menu). Its `result` is `"return"`, which a player older than 1.18.0
+   * acts on (offering this route's own choice again). Play all routes
+   * never picks such a route.
+   */
+  returnTo?: string;
 }
 
 /**

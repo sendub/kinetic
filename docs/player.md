@@ -144,7 +144,10 @@ A decision shows a prompt and its routes; a shared lead-in and aftermath
 play once. A route continues the story, comes back to the decision, or
 ends. After a route ends you can pick another, and "Return to main
 route" appears once the continuing route has been finished. Decisions
-can nest. A route already played is marked "seen".
+can nest. A route already played is marked "seen". A route can also go
+back to an earlier choice around it (a "Choose again" at a
+confirmation inside a door's route): at its end that earlier choice is
+offered again, and Play all routes never picks such a route.
 
 - **1-9**: pick a route (or click it).
 - **0**: "Return to main route", when that row is shown.

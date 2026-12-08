@@ -10190,8 +10190,49 @@ truthful: an unchecked box means nothing was accepted.
       proposed nesting, the arms no value takes are already dropped, so
       the ordinary decision has no Otherwise route; true for written
       nesting before, and no shape found that reaches it here.)
-- [ ] Routes that go back (item 8). `returnTo` an enclosing decision;
+- [x] Routes that go back (item 8). `returnTo` an enclosing decision;
       Play all routes never picks one.
+      (2026-12-08: `returnTo` (rule 36, schema) names a decision whose
+      route or span holds the route's decision at any depth; the route
+      has `result: "return"`, is not the continuing route, has no
+      `then`, and its decision keeps a route without `returnTo`; the
+      player and folder_model read any other as absent. At its end the
+      reader leaves its decision and every route and span holding it up
+      to the named one (left, not completed), whose choice is offered
+      over the route's last item with its return row by its own rule.
+      Orchestrator's answers to the subagent's questions: with Play all
+      off the named choice always waits for a pick, even a pure choice
+      with every route played; with Play all on the countdown takes the
+      next route unplayed this pass, else the pass restarts from that
+      decision; a decision whose only unplayed routes have `returnTo`
+      counts as all played; the wheel goes on from the re-offered screen
+      along the named decision's last pick. Play all never picks such a
+      route; `u` and the end card ignore it; the map runs its line into
+      the named decision's join ("returns to the choice"); `routes`,
+      `export` and `report` say "goes back to"; `kinetic check` exempts
+      its items from the never-shown count (`goingBackIndexes`), so no
+      exit 3; the validator's never-shown warning skips them. Docs:
+      content-format.md, player.md, CREATE.md, schema, the CHANGELOG.
+      Tests: returnto.test.ts 17 (doors one and two levels deep, Play
+      all on and off, seen marks, `u`, end card, reload, wheel round
+      trips), the reach generator's `returns` and `deepReturns`, a
+      mapmodel test, a route-shapes case, 4 walk tests,
+      test_return_to.py 17, test_return_to_check.py (check exit 0), 12
+      validator tests, `branches` part `goBackSession` on both engines,
+      resume row `goneBack`. Subagent: npm test 2358, check clean, smoke
+      6/6, branches playall shared 147/147, `--engine all resume
+      branchmap branches` 554/554, pytest 919. Orchestrator: npm test
+      2358/2358, check clean, smoke 6/6, `branches playall shared follows
+      continueroute` Chrome 170/170, `--engine all resume branchmap`
+      448/448, `--engine all checkgame branches` 212/212, eight pytest
+      files 859 passed, perf p95 32.3 ms (budget 41). Leads, item 8b:
+      nested decisions' pass records are not reset when an enclosing
+      route is entered again; under Play all, a manual pick at a
+      decision whose routes have all played this pass lets an ending
+      route's or span's end resolve where the wheel's walk stops. The map
+      tooltip's "returns to the choice" stays (naming the decision needs
+      a new string in every language).)
+- [ ] Two older pass-record bugs (item 8b).
 - [ ] Choices that jump back to an enclosing decision (item 9).
 - [ ] Trimmed route pictures (item 10).
 - [ ] Ren'Py auto-voice files (item 11). On by default, every language.

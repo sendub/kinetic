@@ -436,6 +436,10 @@
         "then": {
           "$ref": "#/$defs/id",
           "description": "id of a shared span read after this route's end (docs/content-format.md, Branches): a span of this route's decision or of one enclosing it, the innermost when two have the id; the span's result then acts in place of this route's. On the continuing route it names a span of its own decision whose result is \"continue\", which the validator enforces. A player older than 1.15.0 ignores it and acts on this route's result"
+        },
+        "returnTo": {
+          "$ref": "#/$defs/id",
+          "description": "id of a decision enclosing this route's decision (since 1.18.0; docs/content-format.md, Branches): when the route ends the reader leaves its decision and every route holding it up to that decision, whose choice screen is offered again (a confirmation's \"Choose again\"). The route's result is \"return\", it is not the continuing route, has no then, and its decision keeps a route without returnTo, which the validator enforces. Play all routes never picks it. A player older than 1.18.0 ignores it and offers this route's own choice again"
         }
       }
     },

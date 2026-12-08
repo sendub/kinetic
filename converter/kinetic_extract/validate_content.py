@@ -777,10 +777,10 @@ def _shared_span_rules(branch: dict[str, Any], base: str,
 
 def shared_problems(manifest: Any) -> list[str]:
     """The rules on shared spans that look past one decision
-    (docs/content-format.md § Branches, rules 29, 30, 34 and 35): a
+    (docs/content-format.md § Branches, rules 29, 30, 34, 35 and 36): a
     decision a span holds lies inside it, and that span is a
     `sharedHolding` one; a between-only span is as `_between_problems`
-    says; a
+    says, and a route going back as `_return_problems` does; a
     route's or a span's `then` names a span
     of its own decision or of one enclosing it (the nearest with that id,
     through routes and spans), a span's not itself, and on the continuing
@@ -932,6 +932,7 @@ def shared_problems(manifest: Any) -> list[str]:
                 f"its own decision whose result is \"continue\" ({why})"))
 
     problems += _between_problems(branches, lookup)
+    problems += _return_problems(branches, holders)
 
     # Rule 34: no then leads back into a span holding what names it.
     for bi, kind, at, name, held, owner in folder_model.then_loops(
@@ -947,6 +948,61 @@ def shared_problems(manifest: Any) -> list[str]:
             f"branches[{bi}].{kind}[{at}].then",
             f"names {name!r}, which leads back to {back}: a reading would "
             f"go round for ever"))
+    return problems
+
+
+def _return_problems(branches: list[Any],
+                     holders: dict[int, tuple[int, Any]]) -> list[str]:
+    """Rule 36 (docs/content-format.md § Branches, `returnTo`): a route's
+    `returnTo` names a decision enclosing its own (one whose route or
+    shared span holds it, at any depth: ``holders``, each entry's
+    enclosing entry); the route's `result` is `"return"`, so an older
+    player offers its own choice again; it is not the continuing route
+    and has no `then`; and its decision keeps a route without one."""
+    problems: list[str] = []
+    for bi, branch in enumerate(branches):
+        if not isinstance(branch, dict) \
+                or not isinstance(branch.get("routes"), list):
+            continue
+        routes = branch["routes"]
+        named = [route for route in routes if isinstance(route, dict)
+                 and isinstance(route.get("returnTo"), str)]
+        if named and len(named) == len(routes):
+            problems.append(_line(
+                f"branches[{bi}].routes",
+                "every route has returnTo: a decision needs a route that "
+                "does not go back, which Play all routes takes"))
+        outer: list[Any] = []
+        at, depth = bi, 0
+        while at in holders and depth < len(branches):
+            at, depth = holders[at][0], depth + 1
+            if isinstance(branches[at], dict):
+                outer.append(branches[at].get("id"))
+        for ri, route in enumerate(routes):
+            if not isinstance(route, dict) \
+                    or not isinstance(route.get("returnTo"), str):
+                continue
+            name = route["returnTo"]
+            loc = f"branches[{bi}].routes[{ri}].returnTo"
+            if name not in outer:
+                problems.append(_line(
+                    loc, f"names no decision enclosing this one ({name!r}): "
+                    f"it goes back to a decision whose route or shared "
+                    f"span holds this decision"))
+            if route.get("result", "ending") != "return":
+                problems.append(_line(
+                    loc, f"needs result \"return\" on its route (found "
+                    f"{json.dumps(route.get('result', 'ending'))}), which a "
+                    f"player older than 1.18.0 acts on"))
+            if route.get("id") is not None \
+                    and route.get("id") == branch.get("continuingRoute"):
+                problems.append(_line(
+                    loc, "is not allowed on the continuing route: its end "
+                    "joins at continueAt"))
+            if "then" in route:
+                problems.append(_line(
+                    loc, "is not allowed with then: the route either goes "
+                    "on into a shared span or goes back"))
     return problems
 
 
@@ -1400,7 +1456,10 @@ def reach_warnings(manifest: Any) -> list[str]:
     (which no route's `then` enters); any other says no reading reaches it (a decision that never
     fires, or what lies past a route end the walk reaches with no
     decision open, where the story ends). Warnings never change the exit
-    status. A manifest whose decisions break the span rules
+    status. The items of a route going back to an enclosing decision
+    (`returnTo`) are not warned on: Play all routes never picks such a
+    route, and a reader's pick reaches it. A manifest whose decisions
+    break the span rules
     (`folder_model.span_problems`, each also a problem here) gets none:
     it has no well-defined reading to walk.
     """
@@ -1416,6 +1475,9 @@ def reach_warnings(manifest: Any) -> list[str]:
     if _span_problems(decisions):
         return []  # malformed: the problems say so, the walk is skipped
     shown = _shown_by_play_all(items, decisions)
+    # A route going back to an enclosing decision (`returnTo`) is never
+    # picked by Play all routes, but a reader's pick reads it.
+    shown |= folder_model.going_back_items(decisions)
     unshown = [i for i in range(len(items)) if i not in shown]
     innermost = _innermost_regions(decisions, unshown)
     warnings: list[str] = []
