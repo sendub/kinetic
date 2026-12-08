@@ -10114,8 +10114,37 @@ truthful: an unchecked box means nothing was accepted.
       with test_shared_spans and test_jump_menus 112 passed. Lead, to
       item 6: if `_lay_out_between` does not find the scene straight
       after the menu's close it silently leaves it as join content.)
-- [ ] Follow-first menus whose storyline holds a menu ending at the
+- [x] Follow-first menus whose storyline holds a menu ending at the
       chain (item 6).
+      (2026-12-08: `walk_storyline` counts a nested menu's or `if`'s ways
+      showing a line, picture or video as the storyline showing
+      something (`shows`); only a `call` resets it, and "a storyline
+      shows nothing before its chain" fires only when nothing is shown
+      on any way. A bare-jump `if` with no arm to another storyline is
+      nested when a real chain follows it (`nested_if`), so labels each
+      ending `jump chain` work for menus and `if`s. The nested decision
+      keeps the walk's shape: its routes continue, `continueAt` the join
+      item past its route, which the player's `passOn` already reads as
+      that route ending (checked with Play all off in all four pick
+      orders). The two "meet at the storyline's chain" conditions go
+      (unreleased). Lead from item 5: `_lay_out_between` not finding the
+      scene records "the scene between storylines is not read straight
+      after the storylines" and keeps the walk's decision, as the kept
+      case does. docs/extracting.md, CREATE.md, flow.py's docstring, the
+      CHANGELOG. Tests: test_follow_first_nested.py, 7 (a nested menu and
+      `if` falling to the chain, with a between scene, the label form,
+      Play all off, a way leaving the storyline still a near miss, the
+      scene not found), each through `check_folder` and a Play all walk
+      reading every route and the join once; the renpy_demo extract
+      unchanged. Subagent: follow-first files 54, branch_extract 14,
+      rest half 2564. Orchestrator: the four follow-first files and
+      branch_extract 68 passed, `run_pytest.py --half rest` exit 0.
+      Leads, item 6b: an `if` inside a storyline on the follow-first
+      menu's own variable becomes a words decision whose note says the
+      menu "is no decision before it"; a nested decision's note names
+      the scene's first line as its join.)
+- [ ] Notes for a storyline's test of the reading order and a nested
+      join past a between scene (item 6b).
 - [ ] `follows` through nesting the walk establishes (item 7).
 - [ ] Routes that go back (item 8). `returnTo` an enclosing decision;
       Play all routes never picks one.

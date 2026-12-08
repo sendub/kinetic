@@ -27,10 +27,16 @@ where each storyline sets a flag:
   is everything the walk reads from its start up to that chain, which
   holds no `return`, no computed jump, no other storyline, no other
   chain, no join and not the menu, and which nothing outside enters
-  (only the menu's choice and the chains' arms reach its start). On the
-  way, past its last nested menu, `if` or `call` the storyline shows a
-  line, a picture or a video, so no nested decision meets where the
-  storyline ends.
+  (only the menu's choice and the chains' arms reach its start). A
+  nested menu or `if` on the way whose every way meets again before the
+  chain, or at it (docs/plan.md Phase 63 item 6), stays a decision
+  inside its route, as other nested menus do: when its ways meet at the
+  chain, its join is the route's end, and the walk's nested decision
+  continues past the route, which the player reads as the route ending.
+  An `if` whose arms only jump, none to another storyline, is such a
+  nested fork when a chain follows it. The storyline shows a line, a
+  picture or a video, on its way or in a nested fork's ways, and past its
+  last `call` (a call returning straight into the chain is not proven).
 - Each chain's arms pass nothing but labels to a `jump` to another
   storyline's start or to the join, the same op for every chain; the
   join is reached by a literal jump and leads, past labels and jumps
@@ -103,10 +109,11 @@ class Plan:
 
 
 # The conditions a near miss names, each a short stable phrase
-# (docs/extracting.md, "Which path to follow first"). Later items narrow
-# some of them (item 6: NESTED_MENU_MEETS and NESTED_IF_MEETS), so each
-# stays its own phrase. KEPT is the CLI's (kinetic_extract.cli): a menu
-# proven here whose pure choice it cannot make.
+# (docs/extracting.md, "Which path to follow first"). KEPT is the CLI's
+# (kinetic_extract.cli): a menu proven here whose pure choice it cannot
+# make; SCENE_NOT_FOUND the walk's (kinetic_extract.flow._lay_out_between):
+# a menu proven here whose scene between storylines the walk does not
+# read straight after the storylines.
 NO_CHAIN = "a storyline does not reach a chain on every way"
 NESTED_MENU_LEAVES = "a nested menu's choices leave the storyline"
 NESTED_IF_LEAVES = "a nested if's arms leave the storyline"
@@ -115,8 +122,6 @@ COMPUTED = "a storyline makes a computed jump"
 TO_MENU = "a storyline goes back to the menu"
 TO_JOIN = "a storyline reaches the join before its chain"
 TO_OTHER = "a storyline reaches another storyline before its chain"
-NESTED_MENU_MEETS = "a nested menu's choices meet at the storyline's chain"
-NESTED_IF_MEETS = "a nested if's arms meet at the storyline's chain"
 CALL_MEETS = "a call returns straight into the storyline's chain"
 SHOWS_NOTHING = "a storyline shows nothing before its chain"
 SCENES_DIFFER = ("chain arms going to another storyline show different "
@@ -143,14 +148,15 @@ NO_ARM = "a chain takes no arm"
 TWICE = "the chains would read a storyline twice"
 UNREAD = "the chains would leave a storyline unread"
 KEPT = "the join's first item is not the first item past the storylines"
+SCENE_NOT_FOUND = ("the scene between storylines is not read straight "
+                   "after the storylines")
 CONDITIONS = (
     NO_CHAIN, NESTED_MENU_LEAVES, NESTED_IF_LEAVES, RETURNS, COMPUTED,
-    TO_MENU, TO_JOIN, TO_OTHER, NESTED_MENU_MEETS, NESTED_IF_MEETS,
-    CALL_MEETS, SHOWS_NOTHING, SCENES_DIFFER, JOIN_ARM_CONTENT, ARM_UNREAD,
-    ARM_PYTHON, SHARED_CHAIN, ARM_OWN, ARM_ELSEWHERE, NO_JOIN_ARM,
-    NO_STORYLINE_ARM, JOIN_SHOWS_NOTHING, SHARED_CONTENT, ENTERED,
-    NOT_LITERAL, SET_ELSEWHERE, MANY_BEFORE, UNREAD_VALUE, NO_ARM, TWICE,
-    UNREAD, KEPT)
+    TO_MENU, TO_JOIN, TO_OTHER, CALL_MEETS, SHOWS_NOTHING, SCENES_DIFFER,
+    JOIN_ARM_CONTENT, ARM_UNREAD, ARM_PYTHON, SHARED_CHAIN, ARM_OWN,
+    ARM_ELSEWHERE, NO_JOIN_ARM, NO_STORYLINE_ARM, JOIN_SHOWS_NOTHING,
+    SHARED_CONTENT, ENTERED, NOT_LITERAL, SET_ELSEWHERE, MANY_BEFORE,
+    UNREAD_VALUE, NO_ARM, TWICE, UNREAD, KEPT, SCENE_NOT_FOUND)
 
 
 @dataclass
@@ -550,14 +556,48 @@ def recognise(parses: list[tuple[str, FileParse]],
             return NearMiss(fork.file, fork.source, record, miss.condition,
                             miss.at)
 
+    def shows(fork: int) -> bool:
+        """Whether a way of nested fork ``fork`` shows a line, a picture
+        or a video before its ways meet (its post-dominator)."""
+        meet = ipdom[fork]
+        seen, todo = {fork}, [fork]
+        while todo and len(seen) <= _STEPS_MAX:
+            n = todo.pop()
+            if n != fork and story(n):
+                return True
+            for nxt in succ[n]:
+                if nxt != meet and 0 <= nxt < exit_ and nxt not in seen:
+                    seen.add(nxt)
+                    todo.append(nxt)
+        return False
+
+    def nested_if(c: int, k: int, heads: dict[int, int],
+                  stops: set[int]) -> bool:
+        """Whether tail_chain fork ``c`` of storyline ``k`` is a nested
+        `if` whose arms only jump (Phase 63 item 6): none of its arms
+        goes on to another storyline, and its post-dominator chain
+        reaches, short of ``stops`` (the menu, the other storylines,
+        where the menu's choices meet), a chain with an arm that does."""
+        if any(heads.get(resolve(alt, [])[0], k) != k
+               for alt in ops[c].alts):
+            return False
+        n, steps = ipdom[c], 0
+        while 0 <= n < exit_ and n not in stops and steps < _STEPS_MAX:
+            if storyline_end(n, k, heads) is not None:
+                return True
+            n = ipdom[n]
+            steps += 1
+        return False
+
     def walk_storyline(m: int, k: int, s: int, starts: list[int],
                        heads: dict[int, int]) -> tuple[int, list[int]]:
         """Storyline ``k``'s chain, the first `if` fork on its start's
-        post-dominator chain, and the flags it sets on every way through;
-        _Miss for a storyline that does not end so."""
+        post-dominator chain (past nested `if`s whose arms only jump,
+        nested_if), and the flags it sets on every way through; _Miss for
+        a storyline that does not end so."""
         n, steps, shown, on_way = s, 0, False, []
         prev: int | None = None
-        reset: int | None = None
+        call: int | None = None
         others = {x for x, j in heads.items() if j != k} \
             | {x for j, x in enumerate(starts) if j != k}
         own = {s} | {x for x, j in heads.items() if j == k}
@@ -574,7 +614,8 @@ def recognise(parses: list[tuple[str, FileParse]],
             if n == ipdom[m] and n not in own \
                     and not tail_chain(resolve(n, [])[0]):
                 raise _Miss(*left_at(prev, True, s))
-            if tail_chain(n):
+            if tail_chain(n) and not nested_if(
+                    n, k, heads, others | {m, ipdom[m]}):
                 break
             runs = storyline_end(n, k, heads)
             if runs is not None:
@@ -588,9 +629,14 @@ def recognise(parses: list[tuple[str, FileParse]],
                     # statements are not in the program.
                     raise _Miss(ARM_UNREAD, where(n))
                 break
-            if op.kind in ("fork", "call"):
+            if op.kind == "call":
                 shown = False
-                reset = n
+                call = n
+            elif op.kind == "fork":
+                # A nested menu or `if` whose ways meet again on the way,
+                # perhaps at the chain (Phase 63 item 6): a decision
+                # inside its route, what its ways show the route's.
+                shown = shown or shows(n)
             elif story(n):
                 shown = True
             elif op.kind == "set":
@@ -602,12 +648,9 @@ def recognise(parses: list[tuple[str, FileParse]],
         else:
             raise _Miss(*left_at(prev, False, s))
         if not shown:
-            if reset is None:
+            if call is None:
                 raise _Miss(SHOWS_NOTHING, where(s))
-            if ops[reset].kind == "call":
-                raise _Miss(CALL_MEETS, where(reset))
-            raise _Miss(NESTED_IF_MEETS if is_if(reset)
-                        else NESTED_MENU_MEETS, where(reset))
+            raise _Miss(CALL_MEETS, where(call))
         return n, on_way
 
     def left_at(prev: int | None, met: bool, s: int) -> tuple[str, str]:

@@ -63,21 +63,11 @@ def _case(kind: str) -> str:
     if kind == "entered":
         return _swap(TWO, '    "Lead."\n', '    "Lead."\n'
                      '    if persistent.met:\n        jump hill\n')
-    if kind == "nested-menu-meets":
-        return _swap(TWO, '    "Hill two."\n',
-                     '    "Hill two."\n    menu:\n'
-                     '        "Climb":\n            "You climb."\n'
-                     '        "Rest":\n            "You rest."\n')
     if kind == "nested-menu-leaves":
         return _swap(TWO, '    "Hill one."\n',
                      '    "Hill one."\n    menu:\n'
                      '        "Climb":\n            "You climb."\n'
                      '        "Rest":\n            jump joined\n')
-    if kind == "nested-if-meets":
-        return _swap(TWO, '    "Hill two."\n',
-                     '    "Hill two."\n    if first == "hill":\n'
-                     '        "Up close."\n    else:\n'
-                     '        "From afar."\n')
     if kind == "nested-if-leaves":
         return _swap(TWO, '    "Hill one."\n',
                      '    "Hill one."\n    if first == "hill":\n'
@@ -179,9 +169,7 @@ CASES = {
     "set-elsewhere": (ff.SET_ELSEWHERE, 5, 7),
     "augmented": (ff.NOT_LITERAL, 4, 5),
     "entered": (ff.ENTERED, 5, 6),
-    "nested-menu-meets": (ff.NESTED_MENU_MEETS, 22, 4),
     "nested-menu-leaves": (ff.NESTED_MENU_LEAVES, 21, 4),
-    "nested-if-meets": (ff.NESTED_IF_MEETS, 22, 4),
     "nested-if-leaves": (ff.NESTED_IF_LEAVES, 21, 4),
     "call-meets": (ff.CALL_MEETS, 22, 4),
     "shows-nothing": (ff.SHOWS_NOTHING, 19, 4),
@@ -244,8 +232,9 @@ def test_every_condition_is_named_once_and_documented() -> None:
     so a converting agent can look up what a near miss means."""
     assert len(set(ff.CONDITIONS)) == len(ff.CONDITIONS)
     tested = {condition for condition, _line, _menu in CASES.values()}
-    # The CLI's own, test_a_menu_the_cli_keeps_is_a_near_miss below.
-    tested.add(ff.KEPT)
+    # The CLI's own, test_a_menu_the_cli_keeps_is_a_near_miss below, and
+    # the walk's, test_follow_first_nested.py.
+    tested.update({ff.KEPT, ff.SCENE_NOT_FOUND})
     # Two are kept from the proof as written but no script reaches them
     # past the conditions before: storylines sharing content (each
     # would first reach the other's chain or start) and a chain taking

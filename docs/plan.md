@@ -6371,6 +6371,18 @@ The orchestrator's choices, within those decisions:
    of a nested menu and a nested chain each meeting at the chain; a
    nested menu with one way leaving the storyline stays a near miss;
    the scene not found, reported.
+6b. Notes for a storyline's test of the reading order, and a nested
+    join past a between scene (leads from item 6). An `if` inside a
+    storyline testing the follow-first menu's own variable tests the
+    order the reader takes the storylines in, which Kinetic does not
+    track; it becomes a words decision whose `branchDetection` note says
+    the menu "is no decision before it", wrong next to a follow-first
+    menu. Say what it is (a test of the reading order a 'which path to
+    follow first' menu sets, kept as a words decision) and add the shape
+    to docs/future.md's cosmetic gaps. And a nested decision's note
+    names the between scene's first line as where it reaches the join:
+    name the storyline's chain, as label flow reads it. Tests: extract
+    tests asserting both notes.
 7. `follows` through nesting the walk establishes (the nested-variable
    request). A menu reached by `jump` from a choice of another menu, and
    laid by the walk inside that choice's route, counts as nested for
@@ -6423,5 +6435,5 @@ The orchestrator's choices, within those decisions:
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
--> 12 -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
+Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10
+-> 11 -> 12 -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.

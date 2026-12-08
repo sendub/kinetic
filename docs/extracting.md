@@ -1381,7 +1381,7 @@ closes and the story goes on at the join: with Play all routes on, in
 the choices' order; with it off, the reader picks the next storyline
 on the choice offered again, so the reader sets the order where
 Ren'Py's first pick did. A menu nested in a storyline stays a decision
-inside its route.
+inside its route, one ending at the storyline's chain too (below).
 
 fixtures/renpy_demo's `label day_begins` menu is one: its kitchen and
 garden storylines each end in a chain jumping to the other or, once
@@ -1397,10 +1397,12 @@ The converter proves the shape before the walk, on its program:
 - every way from a storyline's start reaches its chain (a fork of `if`
   arms each passing nothing but labels to a literal `jump`), past
   nothing that returns, jumps to a computed label, or reaches another
-  storyline, the menu or the join; nothing outside (an earlier `jump`
-  or `call`, a computed jump's candidates) enters a storyline, and past
-  its last nested menu, `if` or `call` the storyline shows a line, a
-  picture or a video before its chain;
+  storyline, the menu or the join; a menu or `if` nested in a storyline
+  has every way meet again inside it or at its chain (below); nothing
+  outside (an earlier `jump` or `call`, a computed jump's candidates)
+  enters a storyline; and the storyline shows a line, a picture or a
+  video before its chain, on its way or in a nested menu's or `if`'s
+  ways, and past its last `call`;
 - every chain's arms go to other storylines' starts or to the join,
   the same for every chain, reached by a literal `jump` and leading to
   a line, a picture or a video; an arm going on to another storyline
@@ -1412,6 +1414,30 @@ The converter proves the shape before the walk, on its program:
   before the menu to one value there (as for "follows", Conditions,
   above); played from each choice with those values, the chains read
   every storyline once and then go on to the join.
+
+**A menu or `if` ending at the chain** (docs/plan.md Phase 63 item 6).
+A storyline may end in a menu or an `if` whose every way meets at the
+storyline's chain: its ways fall through to the chain, or jump to labels
+that each end with a `jump` to the chain's label (an `if` whose arms
+only jump, none to another storyline, counts as such a nested `if` when
+a chain follows it). Ren'Py reads one way, then the chain. The menu is
+proven as before, and the nested menu or `if` stays a decision inside
+its route, as any nested menu does: its routes are the route's last
+content, and its `continueAt` is the join's first item, past the route,
+which the player reads as the route ending (docs/content-format.md,
+"Branches": a join past the route holding a decision leaves that route
+too). So the route's end acts as ever: with Play all routes on every
+nested route plays, then the next storyline (through the scene between
+storylines, when there is one); with it off the reader reads the nested
+way picked and the choice is offered again, or the story goes on at the
+join after the last storyline. The storyline must still show something
+of its own: a nested decision's ways count, so a storyline that is only
+a nested menu meeting at its chain is proven, but one whose menu's ways
+show nothing, with nothing else shown, is not (`a storyline shows
+nothing before its chain`). A nested menu or `if` with a way leaving
+the storyline (a `jump` to the join, to another storyline or elsewhere)
+is a near miss (`a nested menu's choices leave the storyline`, `a
+nested if's arms leave the storyline`).
 
 **A scene between storylines** (docs/plan.md Phase 63 item 5). In each
 storyline's chain the arm going on to another storyline may show
@@ -1453,8 +1479,8 @@ the menu at ...`, and the parser's `if chain not converted` report of a
 chain named whole that only jumps goes with it. Anything like the shape
 but not proven (an arm going elsewhere, a test on a value the script
 rolls or sets in Python, a storyline entered from elsewhere, a nested
-menu whose choices meet where the storyline ends, chains that would
-read a storyline twice) is read as before, with its reports. A menu the
+menu with a choice leaving the storyline, chains that would read a
+storyline twice) is read as before, with its reports. A menu the
 asset pass withdraws reads its storylines in a row, then the join.
 
 **Near misses** (docs/plan.md Phase 63 item 4). A menu that passes the
@@ -1489,10 +1515,10 @@ to release (`kinetic_extract.follow_first.CONDITIONS`):
   its chain`, `a storyline makes a computed jump`, `a storyline goes
   back to the menu`, `a storyline reaches the join before its chain`,
   `a storyline reaches another storyline before its chain`.
-- What comes just before the chain: `a nested menu's choices meet at
-  the storyline's chain`, `a nested if's arms meet at the storyline's
-  chain`, `a call returns straight into the storyline's chain`, `a
-  storyline shows nothing before its chain`.
+- What comes just before the chain: `a call returns straight into the
+  storyline's chain`, `a storyline shows nothing before its chain` (no
+  line, picture or video on its way or in a nested menu's or `if`'s
+  ways).
 - The chains' arms: `chain arms going to another storyline show
   different content` (a scene between storylines that is not the same
   in every such arm, or shown in some and not others; at the first arm
@@ -1521,7 +1547,12 @@ to release (`kinetic_extract.follow_first.CONDITIONS`):
 - After the walk: `the join's first item is not the first item past
   the storylines` (at the first item past them), a menu proven before
   the walk whose pure choice's close would miss its join, kept as the
-  walk's decision with its continuing route.
+  walk's decision with its continuing route; `the scene between
+  storylines is not read straight after the storylines` (at the scene's
+  first line), a menu proven before the walk whose scene the walk does
+  not read as the first thing past the menu's storylines, so it cannot
+  become the between-only span: kept as the walk's decision, the scene
+  in the join's content, rather than left there in silence.
 
 ### Variables in text
 

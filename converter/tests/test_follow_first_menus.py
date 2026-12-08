@@ -17,8 +17,8 @@ every storyline once and the join once. One walk with Play all routes
 off, through the testing library, picks the second storyline first, gets
 the choice again and picks the other, then reaches the join. Near misses
 (an arm going elsewhere, a test on other state, a storyline entered from
-outside, a nested menu meeting where the storyline ends, chains that
-would loop) stay as the walk reads them, with their reports.
+outside, a nested menu with a choice leaving the storyline, chains
+that would loop) stay as the walk reads them, with their reports.
 """
 
 from __future__ import annotations
@@ -261,14 +261,16 @@ def _near(kind: str) -> str:
         # The hill storyline is also entered before the menu.
         return TWO.replace('    "Lead."\n', '    "Lead."\n'
                            '    if persistent.met:\n        jump hill\n', 1)
-    if kind == "nested-end":
-        # A nested menu whose choices meet where the storyline ends.
+    if kind == "nested-leaves":
+        # A nested menu one of whose choices leaves the storyline for the
+        # join (a nested menu meeting at the storyline's chain is proven,
+        # test_follow_first_nested.py).
         return TWO.replace(
             '    "Hill two."\n',
             '    "Hill two."\n'
             '    menu:\n'
             '        "Climb":\n            "You climb."\n'
-            '        "Rest":\n            "You rest."\n')
+            '        "Rest":\n            jump joined\n')
     assert kind == "loop"
     # Played from the river, the hill's chain goes back to the river.
     return TWO.replace('    if first == "hill":\n        jump river\n',
@@ -277,7 +279,7 @@ def _near(kind: str) -> str:
 
 @pytest.mark.parametrize("kind,condition", [
     ("arm", ff.ARM_ELSEWHERE), ("state", ff.NOT_LITERAL),
-    ("outside", ff.ENTERED), ("nested-end", ff.NESTED_MENU_MEETS),
+    ("outside", ff.ENTERED), ("nested-leaves", ff.NESTED_MENU_LEAVES),
     ("loop", ff.TWICE)])
 def test_a_near_miss_stays_as_the_walk_reads_it(tmp_path: Path, kind: str,
                                                 condition: str) -> None:

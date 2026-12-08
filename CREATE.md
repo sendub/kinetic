@@ -555,8 +555,10 @@ Ren'Py runs the story in and what Ren'Py draws:
   played, then the story goes on at the join, in the order the reader
   picks. A scene every chain shows before going on to the next
   storyline (time passing) is laid out once and played between one
-  storyline and the next, never before the join. `kinetic report` lists
-  them (Which path to follow first).
+  storyline and the next, never before the join. A menu or `if` near a
+  storyline's end whose every way meets at its chain stays a decision
+  inside the storyline's route. `kinetic report` lists them (Which path
+  to follow first).
 
 docs/extracting.md, "The walk follows labels", "Conditions", "Choices
 made on a screen", "Which path to follow first", "Cutscenes", "ATL

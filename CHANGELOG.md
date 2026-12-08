@@ -75,7 +75,8 @@ something more of an author.
   them under "Which path to follow first" (docs/extracting.md, "Which
   path to follow first", has every condition). A menu proven before the
   walk that the converter then keeps as a plain decision (its join's
-  first item is not the first item past its storylines) is listed too.
+  first item is not the first item past its storylines, or its scene
+  between storylines is not read straight after them) is listed too.
 - `kinetic extract` converts a "which path to follow first" menu whose
   storylines' chains show a scene before going on to the next storyline
   (a sound, a picture with a transition, a blank line or two), the same
@@ -91,6 +92,13 @@ something more of an author.
   arm going to the join that shows content is `a chain arm going to the
   join shows content` (docs/extracting.md, "Which path to follow
   first"). Re-convert to take it up.
+  A storyline may also end in a menu or an `if` whose every way meets at
+  the storyline's chain (falling through to it, or jumping to labels
+  that each jump to the chain's label): the menu is still the pure
+  choice, and the nested menu or `if` is a decision inside its route,
+  its routes the route's last content, where before the whole menu
+  stayed linear. A nested menu with a way leaving the storyline is the
+  near miss `a nested menu's choices leave the storyline`.
 
 ## 1.17.0 (2026-12-08)
 

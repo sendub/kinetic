@@ -793,8 +793,11 @@ def _follow_first_close(rec: Any, cand: dict[str, Any],
     such one, or one whose join item is not the first kept item past its
     region (its routes and its scene between storylines, Phase 63 item
     5), which a pure choice's close would miss. That one is a near miss
-    (Phase 63 item 4): its record says so, at the item there."""
-    if rec.follow_first is None or continuing is None or at is None \
+    (Phase 63 item 4): its record says so, at the item there. So is one
+    whose scene between storylines the walk did not lay out
+    (kinetic_extract.flow._lay_out_between, Phase 63 item 6): kept too."""
+    if rec.follow_first is None or rec.follow_first_miss is not None \
+            or continuing is None or at is None \
             or any(not span.get("between") for span in spans) \
             or at >= len(result.items):
         return None

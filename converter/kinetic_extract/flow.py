@@ -95,7 +95,10 @@ story events in that order, each statement once:
   read once, from one arm, on the way to the join: the chains go to that
   arm, whose `jump` goes to the join; after the walk _lay_out_between
   moves it before the menu's `menu-close` as a shared span every route
-  goes on to, marked `between`.
+  goes on to, marked `between` (a scene it does not find there makes
+  the menu a near miss, Phase 63 item 6). A menu nested in a storyline
+  whose ways meet at the chain meets at that `jump`, the routes' join:
+  its decision continues there, past the route holding it.
 - An `if` chain the parser reads as a fork (docs/plan.md Phase 60 item 6)
   is laid out as such a menu, its arms the choices: an arm with nothing
   of its own gets its label in parentheses as its line
@@ -759,7 +762,13 @@ def _lay_out_between(events: list[tuple[FileParse, Event]],
     before that marker behind a `shared-open` one, every route goes on to
     it (``then``) and the routes' join is the join past it. A menu that
     stays linear keeps the scene where the walk read it: its storylines
-    in a row, the scene once, then the join."""
+    in a row, the scene once, then the join. A decision whose scene the
+    walk did not read straight after its `menu-close` is a near miss
+    (Phase 63 item 6): its record says so, and the CLI keeps the walk's
+    decision, the scene in the join's content, as for a menu it keeps
+    (kinetic_extract.cli._follow_first_close)."""
+    from .follow_first import SCENE_NOT_FOUND
+
     for scene in between:
         at = next((i for i, (parsed, event) in enumerate(events)
                    if event.kind == "menu-close" and event.outcome is not None
@@ -776,6 +785,8 @@ def _lay_out_between(events: list[tuple[FileParse, Event]],
         while end < len(events) and id(events[end][1]) in scene.events:
             end += 1
         if end == at + 1:
+            scene.record.follow_first_miss = {"condition": SCENE_NOT_FOUND,
+                                              "at": scene.source}
             continue
         run = events[at + 1:end]
         del events[at + 1:end]
