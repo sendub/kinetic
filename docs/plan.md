@@ -6458,10 +6458,10 @@ The orchestrator's choices, within those decisions:
     replacement, a computed pattern reported, and `--no-auto-voice`.
 12. Fixtures and docs. `fixtures/renpy_demo` gains a follow-first menu
     with a between scene and a nested menu ending at its chain, a
-    confirmation menu that goes back, and auto-voice files;
+    confirmation menu that goes back, a screen choice whose button
+    pictures are full-screen canvases (trimmed), and auto-voice files;
     `fixtures/demo` gains a chapter inside a route, a between-only span
-    and a `returnTo` route, and a screen choice whose button pictures are
-    full-screen canvases (trimmed). docs/content-format.md says that a route
+    and a `returnTo` route. docs/content-format.md says that a route
     ending on a `carries: false` card shows the route's own last picture
     before the card at the join, not the picture from before the
     decision, and the CHANGELOG says so. CREATE.md, docs/extracting.md
