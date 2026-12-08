@@ -6575,9 +6575,24 @@ The orchestrator's choices, within those decisions:
     the merged stretch's pieces; the `branchmap` scenario on Chrome and
     WebKit compares each lit element's shape attributes with its unlit
     original.
+12i. Hover over lines (the user, at the pre-closer demo). Hovering a
+    line on the branch map (a route's stretch, a join or connector line,
+    a fork, a blue way back or its lane, a shared scene's line) lights
+    every route whose own highlight (item 12g's `litPath` from its pill)
+    includes that line, as if those pills were hovered together, so the
+    choices that lead to a path show at a glance, even for a line alone
+    on a row of its own; the line's hover text names those routes (each
+    route's label and its choice's prompt, cut short). A line no route's
+    highlight reaches (the story line before any choice) lights nothing.
+    Lines get a wider invisible hit area so a thin line is easy to hover;
+    pills, nodes and boxes keep winning over a line under them. Shapes
+    unchanged when lit (item 12h). Touch does not light. docs/player.md
+    and the CHANGELOG. Tests: unit tests for the line-to-routes lookup;
+    the `branchmap` scenario on Chrome and WebKit hovering a lone line,
+    a shared lane and a main-line stretch.
 13. Phase-closer: full suites through `npm run verify:full`; VERSION
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 8b -> 8c
--> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 12d -> 12e -> 12f -> 12g -> 12h -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
+-> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 12d -> 12e -> 12f -> 12g -> 12h -> 12i -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.

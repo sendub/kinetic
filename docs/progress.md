@@ -10670,6 +10670,7 @@ truthful: an unchecked box means nothing was accepted.
       check` clean, every scenario file on Chrome 6943/6943, `--webkit
       branchmap` 101/101. Subagent: smoke 6/6; `--engine all branchmap
       bookmark resume` 534/534.)
+- [ ] Hover over lines (item 12i).
 - [ ] Phase-closer (Phase 63): full suites through `npm run
       verify:full`; VERSION 1.18.0, the CHANGELOG dated, tag v1.18.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,
