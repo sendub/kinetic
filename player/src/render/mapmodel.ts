@@ -637,6 +637,25 @@ export const RETURN = {
 } as const;
 /** A way back's arrowhead: `len` long, `half` wide either side. */
 export const RETURN_HEAD = { len: 7, half: 4.5 } as const;
+/**
+ * A fork's peel off its route's line (Phase 63 item 12f): where a way back
+ * leaves a line that goes on (a route going on to a between-only span), it
+ * curves off it as a route leaves its choice, from along the line (`w`
+ * before its climb) to straight up (`h` above the line), so it meets
+ * another fork's climb above the line, clear of the gap (`RETURN.hop`)
+ * that climb has where it crosses the line.
+ */
+export const FORK_PEEL = { w: 24, h: 16 } as const;
+
+/** How far left of its climb a way back's turn up off its row starts. */
+function turnOf(way: { readonly fork: boolean }): number {
+  return way.fork ? FORK_PEEL.w : RETURN.r;
+}
+
+/** How far above its row a way back's turn up off it ends. */
+function riseOf(way: { readonly fork: boolean }): number {
+  return way.fork ? FORK_PEEL.h : RETURN.r;
+}
 
 /** A way back being laid out (`waysBack`). */
 interface Way {
@@ -690,9 +709,10 @@ function mergedRow(rows: BlockRows, row: number): Float64Array | undefined {
 /**
  * The climb column of a way back leaving its line at `from`, wanted at
  * `cx`, from row `bottom` up to its lane above row `top`: the first at or
- * right of `cx` whose climb, its turns included, keeps `RETURN.clear` from
- * everything blocked on those rows (on its own row, only from what starts
- * past `from`: its line's own end is behind it).
+ * right of `cx` whose climb, its turns included (the one off its own row
+ * reaching `turn` left of it), keeps `RETURN.clear` from everything
+ * blocked on those rows (on its own row, only from what starts past
+ * `from`: its line's own end is behind it).
  */
 function climbAt(
   rows: BlockRows,
@@ -700,6 +720,7 @@ function climbAt(
   cx: number,
   top: number,
   bottom: number,
+  turn: number = RETURN.r,
 ): number {
   let x = cx;
   for (let moved = true; moved; ) {
@@ -707,7 +728,8 @@ function climbAt(
     for (let r = top; r <= bottom; r += 1) {
       const m = mergedRow(rows, r);
       if (m === undefined) continue;
-      const a = x - RETURN.r - RETURN.clear;
+      const left = r === bottom ? turn : RETURN.r;
+      const a = x - left - RETURN.clear;
       const b = x + RETURN.clear;
       const n = m.length / 2;
       let lo = 0;
@@ -719,14 +741,14 @@ function climbAt(
       }
       if (r === bottom) while (lo < n && m[2 * lo] < from) lo += 1;
       if (lo < n && m[2 * lo] < b) {
-        x = m[2 * lo + 1] + RETURN.r + RETURN.clear;
+        x = m[2 * lo + 1] + left + RETURN.clear;
         moved = true;
       }
       const over = rows.over.get(r);
       if (over !== undefined)
         for (let i = 0; i < over.length; i += 2)
           if (over[i] < b && over[i + 1] > a) {
-            x = over[i + 1] + RETURN.r + RETURN.clear;
+            x = over[i + 1] + left + RETURN.clear;
             moved = true;
           }
     }
@@ -887,9 +909,10 @@ export interface StripPoint extends OnLine {
 
 /**
  * A way back on the strip (`MapReturn`), at its strip heights: its line
- * starts at (sx, sy) (a route's or span's end; a fork's turn up off its
- * forward line; a box's left edge, on the lane), runs along that row to
- * its climb column cx, up it to the lane at ly with a turn either end,
+ * starts at (sx, sy) (a route's or span's end; where a fork peels off
+ * its forward line, `FORK_PEEL`; a box's left edge, on the lane), runs
+ * along that row to its climb column cx, up it to the lane at ly with a
+ * turn either end (`turnOf`, `riseOf` the one off its row),
  * left along the lane to lx, and, with a head, turns down at lx onto the
  * node's top (`top`). Its climb leaves a gap at each height in `hops`,
  * where a forward line, or another way's run along its row, crosses it.
@@ -1769,7 +1792,7 @@ function stripOf(
       const r = returns[i];
       if (r.box) continue;
       addRows(rowOf(r.ty), rowOf(r.sy), r.cx - R - 2, r.cx + 2);
-      if (!r.fork) add(rowOf(r.sy), r.sx, r.cx);
+      add(rowOf(r.sy), r.sx, r.cx);
     }
     const over = new Map<number, number[]>();
     for (let i = from[9]; i < lanes.length; i += 1) {
@@ -1797,9 +1820,10 @@ function stripOf(
    * interleave merge, the one reaching further right runs higher and lands
    * further left on the node, at most `RETURN.lanes` of them. A
    * between-only span is drawn on its lane, right of everything its routes
-   * draw: each route going on to it forks there, its way back climbing to
-   * the lane and running into the span's line, whose own way back runs on
-   * from the box to the node; the routes' forward lines go on to the join.
+   * draw: each route going on to it forks there, its way back peeling off
+   * its line (`FORK_PEEL`) into one climb with the others' to the lane and
+   * running into the span's line, whose own way back runs on from the box
+   * to the node; the routes' forward lines go on to the join.
    * Each lane runs `RETURN.gap` above the tallest thing under it on the
    * decision's line (an inner lane included); its join goes right of every
    * climb. Returns that join's x and the routes forking for a between-only
@@ -1940,16 +1964,38 @@ function stripOf(
       });
       spanKeys[at] = key;
       box = { line: own, at: at0, end: block.x };
-      const forkX = Math.max(block.x, reach) + g.gap + R;
+      // The forks peel off their lines (`FORK_PEEL`) half a gap past the
+      // routes' ends and the span's line, into one climb: a fork from a
+      // higher line meets the climbs from below above that line, which
+      // they cross with a gap.
+      const past = Math.max(block.x, reach);
+      let forkX = past + g.gap / 2 + FORK_PEEL.w;
+      for (let moved = true; moved; ) {
+        moved = false;
+        for (const k of forks) {
+          const at = climbAt(
+            rows,
+            past,
+            forkX,
+            dRow,
+            rowOf(routes[k].y),
+            FORK_PEEL.w,
+          );
+          if (at > forkX) {
+            forkX = at;
+            moved = true;
+          }
+        }
+      }
       for (const k of forks) {
         const r = routes[k];
         const row = rowOf(r.y);
-        const cx = climbAt(rows, forkX - R, forkX, dRow, row);
+        const cx = forkX;
         ways.push({
           of: { kind: "route", key: k },
           fork: true,
           box: false,
-          sx: cx - R,
+          sx: cx - FORK_PEEL.w,
           sy: r.y,
           lineS: r.line,
           row,
@@ -2285,7 +2331,7 @@ function stripOf(
         inner.cx > w.sx &&
         inner.cx < w.cx - RETURN.r &&
         w.sy > inner.ly + RETURN.r &&
-        w.sy < inner.sy - RETURN.r &&
+        w.sy < inner.sy - riseOf(inner) &&
         !inner.hops.includes(w.sy)
       )
         (inner.hops as number[]).push(w.sy);
@@ -2428,7 +2474,7 @@ function stripOf(
   for (const r of stripReturns) {
     if (!r.box) {
       hold(r.sx, r.cx, r.sy, lineReach, reach.tick);
-      block(r.cx - R - CUT_CLEAR, r.cx + CUT_CLEAR);
+      block(r.cx - turnOf(r) - CUT_CLEAR, r.cx + CUT_CLEAR);
       if (!r.fork && r.cx - R > r.sx) block(r.sx - CUT_JOINT, r.sx + CUT_JOINT);
     }
     hold(
@@ -3141,31 +3187,46 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
         : { band: last, x: wx(last, Math.max(a, from[last])) };
     };
     if (!r.box) {
-      // Along its row (a fork: from its turn up), then the climb, whole.
-      const a = r.fork ? r.cx - R : r.sx;
-      const run = straight(Math.min(a, r.cx - R), r.cx - R, r.sy, false);
+      // Along its row, then the climb, whole, from its turn up off the row
+      // (a fork's peel off its line: `FORK_PEEL`).
+      const turn = turnOf(r);
+      const rise = riseOf(r);
+      const run = straight(
+        Math.min(r.sx, r.cx - turn),
+        r.cx - turn,
+        r.sy,
+        false,
+      );
       const b = run.band;
       const cx = wx(b, r.cx);
       const sy = wy(b, r.sy);
       const ly = wy(b, r.ly);
-      if (run.x < cx - R)
+      if (run.x < cx - turn)
         links.push({
           kind: "return",
-          d: `M${run.x} ${sy}H${cx - R}`,
+          d: `M${run.x} ${sy}H${cx - turn}`,
           x0: run.x,
           y0: sy,
-          x1: cx - R,
+          x1: cx - turn,
           y1: sy,
           of,
         });
-      let d = `M${cx - R} ${sy}Q${cx} ${sy} ${cx} ${sy - R}`;
+      let d = `M${cx - turn} ${sy}Q${cx} ${sy} ${cx} ${sy - rise}`;
       for (const hop of r.hops) {
         const hy = wy(b, hop);
-        if (hy + RETURN.hop >= sy - R || hy - RETURN.hop <= ly + R) continue;
+        if (hy + RETURN.hop >= sy - rise || hy - RETURN.hop <= ly + R) continue;
         d += `V${hy + RETURN.hop}M${cx} ${hy - RETURN.hop}`;
       }
       d += `V${ly + R}Q${cx} ${ly} ${cx - R} ${ly}`;
-      links.push({ kind: "return", d, x0: cx - R, y0: ly, x1: cx, y1: sy, of });
+      links.push({
+        kind: "return",
+        d,
+        x0: cx - turn,
+        y0: ly,
+        x1: cx,
+        y1: sy,
+        of,
+      });
     }
     // The lane, right to left, then the drop onto the node with its head.
     const right = r.box ? r.sx : r.cx - R;

@@ -335,6 +335,7 @@ export const parts = [
   chapterRoutes,
   heldSpan,
   returnLanes,
+  slowList,
 ];
 
 async function mainView({ check, open }) {
@@ -3282,4 +3283,81 @@ async function returnLanes({ check, open }) {
     { focused, onFocus, blurred },
   );
   rmSync(folder, { recursive: true, force: true });
+}
+
+// Phase 63 item 12f: the map opened while the bookmark list is slow to
+// read (storage busy). It used to stay blank, the marker alone left where
+// the last open put it, until a switch of view. Now it is drawn with the
+// list read last within LIST_WAIT_MS (150 ms), and the list, once read,
+// brings its cards on. A readwrite transaction kept alive on the
+// bookmarks store holds the read back.
+const READ_DRAWN = () => {
+  const panel = document.getElementById("branchmap");
+  return {
+    ready: panel?.dataset.ready === "true",
+    paths: panel?.querySelectorAll(".map-detail path").length ?? 0,
+    here: panel?.querySelector(".map-here")?.getAttribute("transform") ?? null,
+    hidden: panel?.querySelector(".map-here")?.getAttribute("visibility"),
+    cards: panel?.querySelectorAll(".bm-card").length ?? 0,
+  };
+};
+const HOLD_BOOKMARKS = (ms) =>
+  new Promise((done) => {
+    const req = indexedDB.open("kinetic");
+    req.onsuccess = () => {
+      const tx = req.result.transaction(["bookmarks", "state"], "readwrite");
+      const store = tx.objectStore("bookmarks");
+      const until = performance.now() + ms;
+      const spin = () => {
+        if (performance.now() < until) store.count().onsuccess = spin;
+      };
+      spin();
+      done(true);
+    };
+    req.onerror = () => done(false);
+  });
+
+async function slowList({ check, open }) {
+  const { page, cdp } = await open("slowlist", { closeHelp: true });
+  await page.setViewport({ width: 1280, height: 720 });
+  await pressB(cdp);
+  await sleep(300);
+  const first = await openMap(page, cdp);
+  await page.waitForFunction(
+    () => document.getElementById("branchmap")?.dataset.ready === "true",
+    { timeout: 3000 },
+  );
+  const before = await page.evaluate(READ_DRAWN);
+  await pressM(cdp);
+  await page.waitForFunction(MAP_CLOSED, { timeout: 3000 });
+  const reached = await spaceTo(page, cdp, "after-start", 80);
+  await pressB(cdp);
+  await sleep(300);
+  const held = await page.evaluate(HOLD_BOOKMARKS, 2500);
+  await pressM(cdp);
+  await page.waitForFunction(MAP_OPEN, { timeout: 3000 });
+  await sleep(400);
+  const waiting = await page.evaluate(READ_DRAWN);
+  await page.screenshot({ path: join(shots, "slow-list-held.png") });
+  let late = waiting;
+  for (let i = 0; i < 40 && late.cards < 2; i += 1) {
+    await sleep(100);
+    late = await page.evaluate(READ_DRAWN);
+  }
+  check(
+    "a map opened while the bookmark list is slow to read is drawn within 150 ms with the list read last (its lines, nodes and marker at the reader's place now), and the list brings its new card on once read",
+    first !== null &&
+      before.ready &&
+      before.cards === 1 &&
+      reached &&
+      held &&
+      waiting.ready &&
+      waiting.paths > 0 &&
+      waiting.hidden === null &&
+      waiting.here !== before.here &&
+      waiting.cards === 1 &&
+      late.cards === 2 &&
+      late.paths > 0,
+    { before, reached, held, waiting, late },
+  );
 }

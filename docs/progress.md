@@ -10571,7 +10571,38 @@ truthful: an unchecked box means nothing was accepted.
       `npm run check` clean, every scenario file on Chrome 6934/6934.
       Subagent: smoke 6/6; `--engine all branchmap resume bookmark`
       516/516.)
-- [ ] Forks peel off their lines (item 12f).
+- [x] Forks peel off their lines (item 12f).
+      (2026-12-08, from the user's pre-closer demo check, after mockups.
+      mapmodel.ts `FORK_PEEL` (24 by 16): a fork's way back leaves its
+      route's line on a curve heading along it and ending upright; every
+      fork to one choice shares one climb column (`climbAt` iterated over
+      the forks until it settles), so a higher fork meets the lower
+      forks' climb above its own line; band cutting, `rowsSince` and
+      `cutBands` use the turn's size. Crossings keep the gap in the blue
+      climb, as player.md has said since item 12e and as the mockups
+      drew it. docs/player.md gains "How to read the marks" (start dot,
+      join dot, end square, gaps, blue ways back). Also fixed: the map
+      opened in Full size showing only the "you are here" marker when
+      the bookmark list read from storage was slow (`open()` waited for
+      `bm.list()` before drawing; the marker kept its old transform);
+      after `LIST_WAIT_MS` (150 ms) the map draws with the last list
+      read, the late list's cards come on when it differs, and the
+      marker stays hidden until the open paints; scenario part
+      `slowList` (holds a readwrite transaction on the bookmarks store)
+      fails without the fix on both engines. Subagent's choices: the
+      peel's size so its curve meets the climb clear of the gap; the
+      peel starting half a gap past the routes' ends (the doors' join
+      moves about 5 units right); other ways back keep their 8-unit turn.
+      Tests: a mapmodel test with three forking routes; the 400-story
+      test checks the peel, the shared climb and no gap on a peel.
+      perf:map as before. Left as is: map keys act on the previous
+      open's state during the first 150 ms of a slow open; in Fit at
+      1280x720 the marker's ring covers the aftermath's count; a late,
+      different list resets the view to the remembered one. Screenshots
+      looked at by the orchestrator. Verified by the orchestrator: npm
+      test 2432/2432, `npm run check` clean, every scenario file on
+      Chrome 6936/6936. Subagent: smoke 6/6; `--engine all branchmap
+      bookmark resume` 520/520.)
 - [ ] Join dots only where lines meet; hover lights to the next turn
       (item 12g).
 - [ ] Phase-closer (Phase 63): full suites through `npm run

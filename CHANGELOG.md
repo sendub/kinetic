@@ -188,11 +188,17 @@ Changed in the player:
   lanes never cross, and a story line crossing a blue line leaves a gap
   in it. A between-only scene sits on its choice's lane: each route
   going on to it forks where it ends, its story line going on to the
-  join and the blue line climbing into the scene's box and back to the
-  choice. Hovering a route pill, a choice node or a scene's box (or
+  join and the blue line curving up off it into the scene's box and
+  back to the choice; the routes' blue lines meet above the story lines
+  in one climb, so a fork never reads as a crossing. Hovering a route pill, a choice node or a scene's box (or
   moving the keyboard focus onto one) now lights its whole path, nested
   choices, shared scenes and ways back included, and dims the rest.
-  Nothing to change in a folder (docs/player.md, "The branch map").
+  Nothing to change in a folder (docs/player.md, "The branch map",
+  which now says what each mark means).
+- The branch map opened while the bookmark list was slow to read (the
+  browser's storage busy) no longer stays blank but for the "you are
+  here" marker until a switch of view: after 150 ms it is drawn with
+  the bookmarks read last, and the list's cards come on once it is read.
 - A choice offered again at the end of a `"return"` route or a
   `"return"` shared scene, and the earlier choice a route with
   `returnTo` goes back to, now shows as when the reader first came to

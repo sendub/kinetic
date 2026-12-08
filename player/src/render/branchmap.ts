@@ -278,6 +278,13 @@ export function spoilersLabel(on: boolean): string {
 /** Full size's scroll per up or down arrow press, in screen pixels. */
 const KEY_SCROLL_PX = 80;
 /**
+ * How long an open waits for the bookmark list before it draws the map
+ * with the list it read last (none on the first open), ms (Phase 63 item
+ * 12f): a slow or stuck storage read must not leave the map blank. The
+ * list, once read, puts its cards on.
+ */
+export const LIST_WAIT_MS = 150;
+/**
  * Page Up / Page Down scroll Full size by this share of the view's height,
  * keeping a strip of what was in view, as a browser page does.
  */
@@ -1187,6 +1194,8 @@ export function mountBranchMap({
   // The bookmarks of this open: listed (item still in the manifest) and
   // their cards once placed; the deletes made since the open.
   let listed: { row: BookmarkSummary; index: number }[] = [];
+  // The list as last read, which an open shows while its own read is slow.
+  let lastRows: readonly BookmarkSummary[] = [];
   let cards: Card[] = [];
   const cardById = new Map<string, Card>();
   let deletions: Deletions = NO_DELETIONS;
@@ -1318,6 +1327,7 @@ export function mountBranchMap({
   function paint(): void {
     frame = 0;
     if (model === null || marks === null) return;
+    here.removeAttribute("visibility");
     const s = view.scale;
     // One transform moves the lines, the cards and the marker together.
     stage.style.transform = `translate(${view.x}px, ${view.y}px) scale(${s})`;
@@ -2082,20 +2092,41 @@ export function mountBranchMap({
       deletions = NO_DELETIONS;
       showToast(false);
       delete panel.dataset.ready;
+      // The marker stays where the last open put it until this one paints.
+      here.setAttribute("visibility", "hidden");
       panel.hidden = false;
       opening += 1;
       const read = opening;
+      const current = () => read === opening && !panel.hidden;
       const list =
         bm === undefined
           ? Promise.resolve([])
           : bm.list().catch(() => [] as readonly BookmarkSummary[]);
+      // A slow read (storage busy or stuck): the map is drawn with the
+      // list read last, and the read, when it comes, brings its cards on
+      // unless it lists the same ones or a card was deleted meanwhile.
+      const late = win?.setTimeout(() => {
+        if (current() && panel.dataset.ready !== "true") show(lastRows);
+      }, LIST_WAIT_MS);
       void list.then((rows) => {
-        if (read === opening && !panel.hidden) show(rows);
+        if (late !== undefined) win?.clearTimeout(late);
+        if (!current()) return;
+        const same = rowsKey(rows) === rowsKey(lastRows);
+        const shown = panel.dataset.ready === "true";
+        lastRows = rows;
+        if (!shown || (!same && !cards.some((c) => c.deleted))) show(rows);
       });
     },
     close,
   };
   return api;
+}
+
+/** What a bookmark list shows on the map: its rows, in order. */
+function rowsKey(rows: readonly BookmarkSummary[]): string {
+  return rows
+    .map((r) => `${r.key} ${r.id} ${r.itemId} ${r.timestampMs} ${r.hasThumb}`)
+    .join("\n");
 }
 
 function containsRect(outer: WorldRect, inner: WorldRect): boolean {

@@ -37,6 +37,7 @@ import {
   DRAWN_REACH,
   FIGURE_INK_PX,
   FIT_MARGIN_PX,
+  FORK_PEEL,
   FULL_SIZE_INSET,
   figuresVisible,
   fitChapterLabel,
@@ -4963,9 +4964,100 @@ describe("ways back over the top (docs/plan.md Phase 63 item 12e)", () => {
           hops += 1;
           expect(r.hops, `${where}: a gap at ${row.y}`).toContain(row.y);
         }
+      if (!r.fork) return;
+      // Phase 63 item 12f: a fork peels off its line, a peel's width left
+      // of its climb, which it shares with every fork to its choice (they
+      // merge once, above the lines); no gap of any climb sits on a peel.
+      expect(r.sx, `${where}: its peel`).toBe(r.cx - FORK_PEEL.w);
+      for (const other of strip.returns)
+        if (other.fork && other.target === r.target)
+          expect(other.cx, `${where}: one climb`).toBe(r.cx);
+      strip.returns.forEach((o, j) => {
+        for (const h of o.box ? [] : o.hops)
+          expect(
+            o.cx > r.sx - RETURN.hop &&
+              o.cx < r.cx - 0.5 &&
+              h > r.sy - FORK_PEEL.h - RETURN.hop &&
+              h < r.sy + RETURN.hop,
+            `${where}: way ${j}'s gap at ${o.cx},${h} on the peel`,
+          ).toBe(false);
+      });
     });
     return hops;
   }
+
+  it("peels a between span's forks off their lines on a curve, merging them above each upper line into one climb that keeps its gaps where it crosses those lines (Phase 63 item 12f)", () => {
+    // lead ask | a | b | c | g | after: three routes going on to `gap`.
+    const items = ["lead", "ask", "a", "b", "c", "g", "after"].map(image);
+    const branches: Branch[] = [
+      {
+        id: "first",
+        after: "ask",
+        prompt: "Which path first?",
+        routes: ["a", "b", "c"].map((id) => ({
+          id,
+          label: id.toUpperCase(),
+          start: id,
+          end: id,
+          then: "gap",
+        })),
+        shared: [{ id: "gap", start: "g", end: "g", between: true }],
+      },
+    ];
+    const model = buildMapModel(items, branches);
+    const join = model.joins[0];
+    const ys = model.routes.map((r) => r.y);
+    expect(ys[0]).toBeLessThan(ys[1]);
+    expect(ys[1]).toBeLessThan(ys[2]);
+    const climbs = [0, 1, 2].map((key) => {
+      expect(model.returns[key].fork).toBe(true);
+      const route = model.routes[key];
+      const climb = wayLinks(model, key).find(
+        (l) => l.kind === "return" && l.y1 === route.y && l.y0 < l.y1,
+      );
+      if (climb === undefined) throw new Error(`no climb from ${key}`);
+      return { route, climb, cx: climb.x1 };
+    });
+    // One climb column for all three, left of the join.
+    const cx = climbs[0].cx;
+    expect(climbs.map((c) => c.cx)).toEqual([cx, cx, cx]);
+    expect(cx).toBeLessThan(join.x);
+    for (const { route, climb } of climbs) {
+      // The peel starts on the route's own line, past its end, heading
+      // along it (its control point on the line: a horizontal tangent),
+      // and ends heading straight up, a peel's height above the line.
+      expect(climb.x0).toBe(cx - FORK_PEEL.w);
+      expect(climb.x0).toBeGreaterThan(route.endX);
+      expect(
+        climb.d.startsWith(
+          `M${cx - FORK_PEEL.w} ${route.y}Q${cx} ${route.y} ${cx} ${route.y - FORK_PEEL.h}V`,
+        ),
+      ).toBe(true);
+      // Nothing of it runs along the line before the peel.
+      expect(
+        wayLinks(model, model.routes.indexOf(route)).filter(
+          (l) => l.y0 === route.y && l.y1 === route.y,
+        ),
+      ).toEqual([]);
+    }
+    // A peel meets the climbs from below above its line, clear of the gap
+    // they keep where they cross that line.
+    expect(FORK_PEEL.h).toBeGreaterThan(RETURN.hop + 2 * RETURN.stroke);
+    const gap = (y: number) => `V${y + RETURN.hop}M${cx} ${y - RETURN.hop}V`;
+    // C's climb crosses A's and B's lines, B's A's, A's none.
+    expect(climbs[2].climb.d).toContain(gap(ys[0]));
+    expect(climbs[2].climb.d).toContain(gap(ys[1]));
+    expect(climbs[1].climb.d).toContain(gap(ys[0]));
+    expect(climbs[1].climb.d).not.toContain(gap(ys[1]));
+    expect(climbs[0].climb.d).not.toMatch(/\dM/);
+    // No gap at a fork: none on the row a peel leaves from, but crossing
+    // that row in the shared climb a peel's width right of where it leaves.
+    for (const { route, climb } of climbs)
+      for (const other of climbs)
+        if (other.climb.d.includes(gap(route.y)))
+          expect(other.cx - climb.x0).toBe(FORK_PEEL.w);
+    expect(expectWaysSound(layOutStrip(items, branches), "A, B, C")).toBe(3);
+  });
 
   it("draws a return route from its end over the top onto its choice's node; ways back to one choice share a lane", () => {
     // lead ask | a | b | c | after
@@ -5142,6 +5234,7 @@ describe("ways back over the top (docs/plan.md Phase 63 item 12e)", () => {
     let ways = 0;
     let hops = 0;
     let boxes = 0;
+    let forks = 0;
     let deep = 0;
     const gapped = { n: 0 };
     for (let n = 0; n < 400; n += 1) {
@@ -5154,6 +5247,7 @@ describe("ways back over the top (docs/plan.md Phase 63 item 12e)", () => {
       );
       ways += strip.returns.length;
       boxes += strip.returns.filter((r) => r.box).length;
+      forks += strip.returns.filter((r) => r.fork).length;
       const at = new Map(strip.nodes.map((d) => [d.index, d]));
       for (const r of strip.returns)
         if (r.of.kind === "route") {
@@ -5169,6 +5263,7 @@ describe("ways back over the top (docs/plan.md Phase 63 item 12e)", () => {
     // Ways leaving from inside an enclosing way back run through its climb
     // at a gap.
     expect(gapped.n).toBeGreaterThan(0);
+    expect(forks).toBeGreaterThan(20);
   });
 
   it("lights a route's whole path on hover: its line, what is nested in it, the span it goes on to, both ways after a fork, its join", () => {

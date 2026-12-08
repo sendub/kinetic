@@ -342,7 +342,9 @@ The map shows:
   blue line, the blue line has a small gap. A scene played between
   routes sits on its choice's blue line: each route going on to it forks
   where it ends, its story line going on to what follows the choice and
-  the blue line climbing into the scene's box and on back to the choice;
+  the blue line curving up off it into the scene's box and on back to
+  the choice; the routes' blue lines meet above the story lines, in one
+  climb;
 - the stretches between them as lines with their screen counts;
 - in a game with chapters (since 1.16.0), a heading where each chapter
   starts, with the chapter's name (a long one cut short), on the line
@@ -352,6 +354,13 @@ The map shows:
   them side by side);
 - a gold "you are here" marker;
 - decisions you have not reached yet, faded.
+
+How to read the marks: the dot at the far left is where the story
+starts; a dot on a line is where a decision's routes meet again, or its
+choice is done, and the story goes on; a square ends a line (an ending,
+or the story's end); a blue line is a way back to a choice, and a small
+gap in it is a story line crossing it, never a meeting; a blue line
+curving up off a story line is that route going back as well as on.
 
 Hover a node, pill or box for its full text. Since 1.18.0 the hover
 also lights its whole path and dims the rest of the map: a route its
