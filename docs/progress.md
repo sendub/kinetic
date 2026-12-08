@@ -10084,7 +10084,36 @@ truthful: an unchecked box means nothing was accepted.
       follow-first files 42 passed. Lead for item 5: a recognised menu
       the CLI keeps as a plain decision (`follow_first["kept"]`) is not
       reported as a near miss.)
-- [ ] Follow-first menus with a scene between storylines (item 5).
+- [x] Follow-first menus with a scene between storylines (item 5).
+      (2026-12-08: a chain arm going on to another storyline may show
+      content when every such arm in every chain shows the same: the
+      same statements in order with the same arguments as the converter
+      reads them (`follow_first._scene_key`), labels and comments
+      between ignored. The walk reads the first chain's first such arm
+      once on the way to the join; `_lay_out_between` moves it before
+      the menu's close as a shared span (`between: true`, `result:
+      "ending"`, base id `shared-between`) every route's `then` names;
+      `timeline.join_screen` takes the join's picture from the routes'
+      ends, not the scene's. A menu kept linear reads the scene once
+      after the storylines. Item 4's "a chain arm shows content before
+      its jump" goes (unreleased), replaced by "chain arm going to
+      another storyline show different content", "a chain arm going to
+      the join shows content", "a chain arm holds statements in an if
+      the converter does not convert" (was wrongly the Python one) and
+      the lead from item 4, "the join's first item is not the first item
+      past the storylines" for a menu the CLI keeps as a plain decision.
+      Ledger `followFirst` gains `between`; note, report and
+      `previous_ids` follow; docs/extracting.md, CREATE.md, the
+      CHANGELOG. Tests: test_follow_first_between.py, 3 (two storylines,
+      shipped media, `validate --strict` clean, `check` with Play all on
+      showing the scene and join once; three storylines, the scene twice;
+      Play all off through the testing library), four new near-miss
+      cases and the kept case. Subagent: follow-first files 49, twelve
+      related files 347, four more 184, npm test 2335. Orchestrator:
+      `run_pytest.py --half rest` exit 0, the three follow-first files
+      with test_shared_spans and test_jump_menus 112 passed. Lead, to
+      item 6: if `_lay_out_between` does not find the scene straight
+      after the menu's close it silently leaves it as join content.)
 - [ ] Follow-first menus whose storyline holds a menu ending at the
       chain (item 6).
 - [ ] `follows` through nesting the walk establishes (item 7).

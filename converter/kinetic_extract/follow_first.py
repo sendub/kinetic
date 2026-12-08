@@ -34,7 +34,14 @@ where each storyline sets a flag:
 - Each chain's arms pass nothing but labels to a `jump` to another
   storyline's start or to the join, the same op for every chain; the
   join is reached by a literal jump and leads, past labels and jumps
-  only, to a line, a picture or a video.
+  only, to a line, a picture or a video. An arm going on to another
+  storyline may show content first (docs/plan.md Phase 63 item 5: a
+  scene between storylines) when every such arm of every chain shows
+  the same content (_scene_key: the same statements in the same order,
+  each with the same arguments, labels between not counted); an arm
+  going on to the join shows none, and no arm runs Python. The plan
+  names one such arm (``scene``), which kinetic_extract.flow lays out
+  once as the pure choice's between-only shared span.
 - The chains' tests read only variables set by the menu's choices (a
   literal `$ x = ...`), by literal `$ x = ...` lines of label flow on
   every way through a storyline, by a literal `default` or `define`, or
@@ -88,13 +95,18 @@ class Plan:
     chains: list[tuple[int, str, str]] = field(default_factory=list)
     join_label: str = ""
     chain_records: list[Any] = field(default_factory=list)
+    # The scene between storylines (Phase 63 item 5), None when the arms
+    # show nothing: the chain (its file and source) and the arm whose
+    # content is laid out, and the first source line of that content.
+    scene: tuple[int, str, int] | None = None
+    scene_at: str = ""
 
 
 # The conditions a near miss names, each a short stable phrase
 # (docs/extracting.md, "Which path to follow first"). Later items narrow
-# some of them (Phase 63 item 5: ARM_CONTENT when every chain's is the
-# same; item 6: NESTED_MENU_MEETS and NESTED_IF_MEETS), so each stays its
-# own phrase.
+# some of them (item 6: NESTED_MENU_MEETS and NESTED_IF_MEETS), so each
+# stays its own phrase. KEPT is the CLI's (kinetic_extract.cli): a menu
+# proven here whose pure choice it cannot make.
 NO_CHAIN = "a storyline does not reach a chain on every way"
 NESTED_MENU_LEAVES = "a nested menu's choices leave the storyline"
 NESTED_IF_LEAVES = "a nested if's arms leave the storyline"
@@ -107,7 +119,11 @@ NESTED_MENU_MEETS = "a nested menu's choices meet at the storyline's chain"
 NESTED_IF_MEETS = "a nested if's arms meet at the storyline's chain"
 CALL_MEETS = "a call returns straight into the storyline's chain"
 SHOWS_NOTHING = "a storyline shows nothing before its chain"
-ARM_CONTENT = "a chain arm shows content before its jump"
+SCENES_DIFFER = ("chain arms going to another storyline show different "
+                 "content")
+JOIN_ARM_CONTENT = "a chain arm going to the join shows content"
+ARM_UNREAD = ("a chain arm holds statements in an if the converter does "
+              "not convert")
 ARM_PYTHON = "a chain arm runs Python before its jump"
 SHARED_CHAIN = "two storylines end in the same chain"
 ARM_OWN = "a chain arm goes back to its own storyline"
@@ -126,13 +142,15 @@ UNREAD_VALUE = "a chain tests a value the converter cannot read"
 NO_ARM = "a chain takes no arm"
 TWICE = "the chains would read a storyline twice"
 UNREAD = "the chains would leave a storyline unread"
+KEPT = "the join's first item is not the first item past the storylines"
 CONDITIONS = (
     NO_CHAIN, NESTED_MENU_LEAVES, NESTED_IF_LEAVES, RETURNS, COMPUTED,
     TO_MENU, TO_JOIN, TO_OTHER, NESTED_MENU_MEETS, NESTED_IF_MEETS,
-    CALL_MEETS, SHOWS_NOTHING, ARM_CONTENT, ARM_PYTHON, SHARED_CHAIN,
-    ARM_OWN, ARM_ELSEWHERE, NO_JOIN_ARM, NO_STORYLINE_ARM,
-    JOIN_SHOWS_NOTHING, SHARED_CONTENT, ENTERED, NOT_LITERAL,
-    SET_ELSEWHERE, MANY_BEFORE, UNREAD_VALUE, NO_ARM, TWICE, UNREAD)
+    CALL_MEETS, SHOWS_NOTHING, SCENES_DIFFER, JOIN_ARM_CONTENT, ARM_UNREAD,
+    ARM_PYTHON, SHARED_CHAIN, ARM_OWN, ARM_ELSEWHERE, NO_JOIN_ARM,
+    NO_STORYLINE_ARM, JOIN_SHOWS_NOTHING, SHARED_CONTENT, ENTERED,
+    NOT_LITERAL, SET_ELSEWHERE, MANY_BEFORE, UNREAD_VALUE, NO_ARM, TWICE,
+    UNREAD, KEPT)
 
 
 @dataclass
@@ -159,6 +177,28 @@ class _Miss(Exception):
 
 class _Unknown(Exception):
     """A test reads a value the shape does not prove."""
+
+
+def _scene_key(event: Any) -> tuple[Any, ...]:
+    """What makes two statements of a scene between storylines the same
+    (Phase 63 item 5): the event's kind and every argument the converter
+    converts (a line's text and speaker, a picture's name, file,
+    attributes and transition, an audio statement as written with its
+    spaces collapsed, a video's file and fields, an ATL block's lines),
+    not where it stands."""
+    cue = event.cue
+    cutscene = event.cutscene
+    return (
+        event.kind, event.text, event.speaker, event.speaker_named,
+        event.asset, event.name, event.transition,
+        None if cue is None else " ".join(cue.statement.split()),
+        event.attributes, event.temporary, event.scene, event.bare,
+        event.from_strings, event.phrase, event.paragraph,
+        None if event.atl is None else tuple(
+            " ".join(text.split()) for _n, text, _d in event.atl),
+        None if cutscene is None else (
+            cutscene.file, tuple(sorted(cutscene.fields.items())),
+            cutscene.stop_music))
 
 
 def _value(node: ast.AST, state: dict[str, Any]) -> Any:
@@ -416,6 +456,21 @@ def recognise(parses: list[tuple[str, FileParse]],
             steps += 1
         return None
 
+    def arm_path(alt: int) -> tuple[list[int], list[int]]:
+        """A chain arm arm_run read: the ops it passes from ``alt`` to its
+        literal jump, that one last, and those of them that show or play
+        something."""
+        path: list[int] = []
+        shown: list[int] = []
+        n = alt
+        while ops[n].kind != "jump":
+            path.append(n)
+            if ops[n].kind == "emit":
+                shown.append(n)
+            n = ops[n].to if ops[n].kind == "goto" else n + 1
+        path.append(n)
+        return path, shown
+
     def storyline_end(c: int, k: int, heads: dict[int, int]
                       ) -> list[tuple[int, int | None, int | None]] | None:
         """The arms' runs of fork ``c`` when it ends storyline ``k`` (the
@@ -523,11 +578,16 @@ def recognise(parses: list[tuple[str, FileParse]],
                 break
             runs = storyline_end(n, k, heads)
             if runs is not None:
-                first = [x for _j, x, _p in runs if x is not None]
-                if first:
-                    raise _Miss(ARM_CONTENT, where(first[0]))
+                # A chain whose arms show content (a scene between
+                # storylines, Phase 63 item 5): prove reads the arms.
                 python = [p for _j, _x, p in runs if p is not None]
-                raise _Miss(ARM_PYTHON, where(python[0] if python else n))
+                if python:
+                    raise _Miss(ARM_PYTHON, where(python[0]))
+                if op.menu is None and not op.bare:
+                    # An `if` the parser does not convert: its arms'
+                    # statements are not in the program.
+                    raise _Miss(ARM_UNREAD, where(n))
+                break
             if op.kind in ("fork", "call"):
                 shown = False
                 reset = n
@@ -582,28 +642,36 @@ def recognise(parses: list[tuple[str, FileParse]],
                 raise _Miss(SHARED_CHAIN, where(c))
             chains.append(c)
             sets.append(on_way)
-        # Each chain's arms: to another storyline's start or to the join.
+        # Each chain's arms: to another storyline's start or to the join,
+        # an arm going on to another storyline perhaps through a scene
+        # (Phase 63 item 5): each such arm's shown ops, its chain and arm
+        # index and its jump.
         join: int | None = None
         dests: list[list[int | None]] = []
         tests: list[list[ast.AST | None]] = []
         join_label = ""
+        scenes: list[tuple[list[int], int, int, int]] = []
         for k, c in enumerate(chains):
-            arms = chain_arms(c)
+            arms = chain_arms(c, loose=True)
             assert arms is not None
             mine: list[int | None] = []
-            for alt, test in zip(ops[c].alts, arms):
-                path: list[int] = []
-                to, label = resolve(alt, path)
+            for a, (alt, test) in enumerate(zip(ops[c].alts, arms)):
+                path, shown = arm_path(alt)
+                jump_op = path[-1]
+                to, label = resolve(jump_op, path)
                 assert label is not None
                 entry.extend(path)
-                jump = where(next(p for p in path if ops[p].kind == "jump"))
+                jump = where(jump_op)
                 if to in heads and heads[to] != k:
                     mine.append(heads[to])
+                    scenes.append((shown, c, a, jump_op))
                     continue
                 if to in heads:
                     raise _Miss(ARM_OWN, jump)
                 if join is not None and to != join:
                     raise _Miss(ARM_ELSEWHERE, jump)
+                if shown:
+                    raise _Miss(JOIN_ARM_CONTENT, where(shown[0]))
                 join = to
                 join_label = join_label or label
                 mine.append(None)
@@ -617,6 +685,16 @@ def recognise(parses: list[tuple[str, FileParse]],
         n, _label = resolve(join, [])
         if not (0 <= n < exit_ and story(n)):
             raise _Miss(JOIN_SHOWS_NOTHING, where(join))
+        # The scene between storylines: the same in every arm going on to
+        # another storyline, or none in any.
+        first_scene = [_scene_key(ops[x].event) for x in scenes[0][0]]
+        for shown, _c, _a, jump_op in scenes[1:]:
+            got = [_scene_key(ops[x].event) for x in shown]
+            if got != first_scene:
+                i = next((i for i, (x, y) in enumerate(zip(got, first_scene))
+                          if x != y), min(len(got), len(first_scene)))
+                raise _Miss(SCENES_DIFFER, where(
+                    shown[i] if i < len(shown) else jump_op))
         # The storylines: what the walk reads from each start up to its
         # chain, entered only by the menu's choices and the chains' arms.
         allowed = set(entry)
@@ -735,6 +813,10 @@ def recognise(parses: list[tuple[str, FileParse]],
             if sorted(order) != list(range(len(starts))):
                 raise _Miss(UNREAD, where(chains[order[-1]]))
         found = Plan(fork.file, fork.source, record, join_label=join_label)
+        if first_scene:
+            shown, c, a, _jump = scenes[0]
+            found.scene = (ops[c].file, ops[c].source, a)
+            found.scene_at = where(shown[0])
         for c in chains:
             op = ops[c]
             found.chains.append((op.file, op.source, op.statement))

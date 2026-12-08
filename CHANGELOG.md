@@ -69,11 +69,28 @@ something more of an author.
   proven one now says why. It is still read as before, and its ledger
   note ends `not a 'which path to follow first' menu: <condition> at
   <file:line>`, naming the condition that failed (for example `a chain
-  arm shows content before its jump` or `a storyline is entered from
+  arm going to the join shows content` or `a storyline is entered from
   elsewhere`) and the line where it first failed. The build ledger's new
   `followFirstNearMisses` lists each one, and `kinetic report` lists
   them under "Which path to follow first" (docs/extracting.md, "Which
-  path to follow first", has every condition).
+  path to follow first", has every condition). A menu proven before the
+  walk that the converter then keeps as a plain decision (its join's
+  first item is not the first item past its storylines) is listed too.
+- `kinetic extract` converts a "which path to follow first" menu whose
+  storylines' chains show a scene before going on to the next storyline
+  (a sound, a picture with a transition, a blank line or two), the same
+  scene in every chain: the menu becomes the pure choice as before, and
+  the scene is laid out once after the last storyline as its
+  `between: true` shared span, named by every storyline's `then`, so it
+  plays between one storyline and the next and never before the join.
+  Before, the menu stayed linear (`choice N rejoins content read at
+  ...`). The ledger's `followFirst` entry gains `between` (the scene's
+  span id, or null), and the menu's note and `kinetic report` name the
+  scene. Scenes that differ between chains are the near miss `chain
+  arms going to another storyline show different content`, and a chain
+  arm going to the join that shows content is `a chain arm going to the
+  join shows content` (docs/extracting.md, "Which path to follow
+  first"). Re-convert to take it up.
 
 ## 1.17.0 (2026-12-08)
 

@@ -175,7 +175,7 @@ def test_two_storylines_picked_by_a_variable(tmp_path: Path) -> None:
     made = {"decision": "menu-start-4", "source": "game/script.rpy:4",
             "routes": ["The-river-1", "The-hill-2"],
             "chains": ["game/script.rpy:15", "game/script.rpy:22"],
-            "join": "joined", "joinItem": "line-006"}
+            "join": "joined", "joinItem": "line-006", "between": None}
     assert ledger["followFirst"] == [made]
     proc = run_kinetic("report", str(out), "--json")
     assert proc.returncode == 0, proc.stderr

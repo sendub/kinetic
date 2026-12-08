@@ -1403,7 +1403,9 @@ The converter proves the shape before the walk, on its program:
   picture or a video before its chain;
 - every chain's arms go to other storylines' starts or to the join,
   the same for every chain, reached by a literal `jump` and leading to
-  a line, a picture or a video;
+  a line, a picture or a video; an arm going on to another storyline
+  may show a scene first (below), an arm going on to the join shows
+  nothing, and no arm runs Python;
 - the chains' tests read only variables the menu's choices set to
   literals, label flow sets to literals on every way through a
   storyline, a literal `default` or `define` gives, or label flow sets
@@ -1411,12 +1413,41 @@ The converter proves the shape before the walk, on its program:
   above); played from each choice with those values, the chains read
   every storyline once and then go on to the join.
 
+**A scene between storylines** (docs/plan.md Phase 63 item 5). In each
+storyline's chain the arm going on to another storyline may show
+content before its `jump` (a sound, a picture with a transition, a
+blank `" "` line or two, the sound stopped), which Ren'Py plays once
+between one storyline and the next, never before the join, while the
+arm going on to the join is a bare `jump`. When every arm going on to
+another storyline, in every chain, shows the same content, the menu is
+proven, and that content is laid out once, straight after the last
+storyline and before the join's content, as the pure choice's
+between-only shared span (`between: true`, docs/content-format.md,
+"Branches"), which every storyline route's `then` names: the player
+plays it while another storyline is unread this pass and skips it after
+the last, going on at the join. Its items are converted as any content
+(pictures, transitions, sounds, blank lines), from the first chain's
+first arm going on to another storyline, so its lines take that arm's
+translations; its result is the default, `ending`. "The same" is the
+same statements in the same order, each with the same arguments as the
+converter reads them: the kind and a line's text and speaker, a
+picture's name, file, attributes and transition, an audio statement as
+written (its spaces collapsed), a video's file and fields, an ATL
+block's lines; where a statement stands does not count, nor do labels
+between them or comments. Arms that differ, or a join arm that shows
+content, are near misses (below).
+
 The menu's `branchDetection` note says `a pure choice, a 'which path to
-follow first' menu`, lists the chains and the join, and ends `read
-every route in the reader's order, then the story goes on at ...`; the
-ledger's `followFirst` lists each such decision (`decision`, `source`,
-`routes`, `chains`, `join`, `joinItem`), and `kinetic report` under
-`Which path to follow first`; each
+follow first' menu`, lists the chains and the join (with a scene, `going
+on to another storyline's start through a scene between storylines
+(shared span S, between: true, ...)`, and the span's own `shared span
+S (plays between one storyline and the next, never after the last,
+between: true; ...)`), and ends `read every route in the reader's
+order, then the story goes on at ...`; the ledger's `followFirst` lists
+each such decision (`decision`, `source`, `routes`, `chains`, `join`,
+`joinItem`, and `between`, the scene's span id or null), and `kinetic
+report` under `Which path to follow first`, with a line naming the
+scene's span; each
 chain that was a decision candidate is `skipped`, `ends a storyline of
 the menu at ...`, and the parser's `if chain not converted` report of a
 chain named whole that only jumps goes with it. Anything like the shape
@@ -1462,13 +1493,20 @@ to release (`kinetic_extract.follow_first.CONDITIONS`):
   the storyline's chain`, `a nested if's arms meet at the storyline's
   chain`, `a call returns straight into the storyline's chain`, `a
   storyline shows nothing before its chain`.
-- The chains' arms: `a chain arm shows content before its jump` (a
-  line, a picture, a sound), `a chain arm runs Python before its jump`
-  (a `$` line), `two storylines end in the same chain`, `a chain arm
-  goes back to its own storyline`, `a chain arm goes somewhere other
-  than another storyline or the join` (two joins, or a scene before the
-  join), `a chain never goes on to the join`, `a chain goes on to no
-  other storyline`, `the join shows no line, picture or video`.
+- The chains' arms: `chain arms going to another storyline show
+  different content` (a scene between storylines that is not the same
+  in every such arm, or shown in some and not others; at the first arm
+  differing from the first chain's first such arm, at its first
+  statement that differs, or its `jump` when it ends sooner), `a chain
+  arm going to the join shows content`, `a chain arm holds statements
+  in an if the converter does not convert` (a chain whose test the
+  converter cannot read, so its arms' lines are not read), `a chain arm
+  runs Python before its jump` (a `$` line), `two storylines end in the
+  same chain`, `a chain arm goes back to its own storyline`, `a chain
+  arm goes somewhere other than another storyline or the join` (two
+  joins, or a scene before the join), `a chain never goes on to the
+  join`, `a chain goes on to no other storyline`, `the join shows no
+  line, picture or video`.
 - Who enters a storyline: `two storylines share content`, `a storyline
   is entered from elsewhere` (at the `jump` or `call` that enters it).
 - The chains' tests: `a chain tests a value not set to a literal` (a
@@ -1480,6 +1518,10 @@ to release (`kinetic_extract.follow_first.CONDITIONS`):
 - Played from each choice: `the chains would read a storyline twice`
   (at the chain whose arm goes back), `the chains would leave a
   storyline unread` (at the chain that goes on to the join too soon).
+- After the walk: `the join's first item is not the first item past
+  the storylines` (at the first item past them), a menu proven before
+  the walk whose pure choice's close would miss its join, kept as the
+  walk's decision with its continuing route.
 
 ### Variables in text
 

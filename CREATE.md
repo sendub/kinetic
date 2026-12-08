@@ -553,7 +553,10 @@ Ren'Py runs the story in and what Ren'Py draws:
   storyline or, once all are read, on to the join, becomes a pure
   choice of the storylines: each returns to the choice until all have
   played, then the story goes on at the join, in the order the reader
-  picks. `kinetic report` lists them (Which path to follow first).
+  picks. A scene every chain shows before going on to the next
+  storyline (time passing) is laid out once and played between one
+  storyline and the next, never before the join. `kinetic report` lists
+  them (Which path to follow first).
 
 docs/extracting.md, "The walk follows labels", "Conditions", "Choices
 made on a screen", "Which path to follow first", "Cutscenes", "ATL
@@ -618,8 +621,9 @@ kinetic report novel-play --json
   values returned, its label, where the label came from (`names`,
   `text`, `value`) and its picture.
 - Which path to follow first: each such menu the converter made a pure
-  choice, with its id, its storylines, the `if` chains they ended in and
-  the join; then each near miss, a menu that looks like one but failed
+  choice, with its id, its storylines, the `if` chains they ended in,
+  the join and the span of its scene between storylines; then each near
+  miss, a menu that looks like one but failed
   a condition of the shape, with the condition and the line where it
   failed (docs/extracting.md, "Which path to follow first").
 - Converter words: the converter's own words in the story, by kind:

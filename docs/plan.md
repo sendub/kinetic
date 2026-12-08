@@ -6364,9 +6364,13 @@ The orchestrator's choices, within those decisions:
    (the follow-first request). A storyline may hold a menu or `if`
    fork whose every way meets at the storyline's chain; it stays a
    decision inside its route, as other nested menus do. docs/extracting.md
-   drops it from the unproven shapes. Tests: extract tests of a nested
-   menu and a nested chain each meeting at the chain; a nested menu
-   with one way leaving the storyline stays a near miss.
+   drops it from the unproven shapes. And (lead from item 5) when
+   `_lay_out_between` does not find the between scene straight after
+   the menu's close, the menu is reported as a near miss rather than
+   leaving the scene as join content in silence. Tests: extract tests
+   of a nested menu and a nested chain each meeting at the chain; a
+   nested menu with one way leaving the storyline stays a near miss;
+   the scene not found, reported.
 7. `follows` through nesting the walk establishes (the nested-variable
    request). A menu reached by `jump` from a choice of another menu, and
    laid by the walk inside that choice's route, counts as nested for

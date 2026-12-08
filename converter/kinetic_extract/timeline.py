@@ -1572,13 +1572,16 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         results = outcome.get("results") or []
         then = outcome.get("then") or {}
         spans = {span["key"]: span for span in cand.get("shared", [])}
+        # A scene between storylines (docs/plan.md Phase 63 item 5) never
+        # reaches the join: the last route read does, past it.
+        between = {key for key, span in spans.items() if span.get("between")}
         # The routes reaching the join on their own, and its spans that
         # do (a route going on into a span reaches the join through it).
         ends = [ms["route_screens"].get(k) for k in cand["kept"]
                 if k < len(results) and results[k] == "continue"
-                and then.get(k) is None]
+                and (then.get(k) is None or then.get(k) in between)]
         ends += [ms["span_screens"].get(key) for key, span in spans.items()
-                 if span["result"] == "continue"]
+                 if span["result"] == "continue" and key not in between]
         ends = [end for end in ends if end is not None]
         if len(ends) < 2:
             return
@@ -1589,7 +1592,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             for picture in pictures:
                 if picture is not None:
                     shown.setdefault(picture_key(picture), picture)
-        if len(shown) < 2 or restore_waiting() is not None:
+        # Past a scene between storylines the routes' one picture is not
+        # the scene's last, on screen as the walk laid it out: the join's
+        # line stays a `text` item the player resolves on the reader's
+        # path, the last route read.
+        if (len(shown) < 2 and not (between and shown)) \
+                or restore_waiting() is not None:
             # A picture the last route's temporary attributes go back to
             # still waits for the join's line, as before: it is the one a
             # withdrawn decision's routes read in a row leave, and an

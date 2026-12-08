@@ -567,8 +567,9 @@ class IdMap:
                     entry["joinItem"] = self.item(entry["joinItem"])
 
     def _fields(self, entry: dict[str, Any]) -> None:
-        """A ledger entry's `item`, `decision`, `route` and `routes`
-        (route ids, or objects with a `route`) rewritten in place."""
+        """A ledger entry's `item`, `decision`, `route`, `routes`
+        (route ids, or objects with a `route`) and `between` (a span id)
+        rewritten in place."""
         own = entry.get("decision")
         if "item" in entry:
             entry["item"] = self.item(entry["item"])
@@ -583,6 +584,10 @@ class IdMap:
                     r = self.route(own, r)
                 routes.append(r)
             entry["routes"] = routes
+        if isinstance(entry.get("between"), str):
+            # A 'which path to follow first' menu's between-only span
+            # (docs/plan.md Phase 63 item 5), a span id of its decision.
+            entry["between"] = self.route(own, entry["between"])
         if own is not None:
             entry["decision"] = self.decision(own)
 

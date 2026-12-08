@@ -125,6 +125,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__, conditions, previous_ids, screen_choices
+from . import follow_first as follow_first_mod
 from .assets import run_asset_pass, ship_generated
 from .language_pictures import (Lookups, search_prefixes,
                                 ship_language_pictures, with_files)
@@ -790,31 +791,50 @@ def _follow_first_close(rec: Any, cand: dict[str, Any],
     onto (docs/plan.md Phase 61 item 10), recorded on its record for the
     ledger note, or None to keep the walk's decision: a menu that is no
     such one, or one whose join item is not the first kept item past its
-    region (a shared span of its own, or its join's item dropped), which
-    a pure choice's close would miss."""
+    region (its routes and its scene between storylines, Phase 63 item
+    5), which a pure choice's close would miss. That one is a near miss
+    (Phase 63 item 4): its record says so, at the item there."""
     if rec.follow_first is None or continuing is None or at is None \
-            or spans or at >= len(result.items):
+            or any(not span.get("between") for span in spans) \
+            or at >= len(result.items):
         return None
-    last = max(end for _label, _start, end in cand["route_spans"])
+    last = max([end for _label, _start, end in cand["route_spans"]]
+               + [span["end"] for span in spans])
     past = last + 1
     while past < len(result.items) and result.items[past].skipped:
         past += 1
     if past != at:
         rec.follow_first["kept"] = (
             "its join item is not the first item past its routes")
+        rec.follow_first_miss = {
+            "condition": follow_first_mod.KEPT,
+            "at": result.items[min(past, at)].source}
         return None
     rec.follow_first["pureAt"] = result.items[at].item["id"]
     return rec.follow_first["pureAt"]
 
 
-def follow_first_note(rec: Any) -> str:
+def between_span(decision: dict[str, Any]) -> str | None:
+    """The id of a decision's between-only span (docs/plan.md Phase 63
+    item 5), None when it has none."""
+    return next((span["id"] for span in decision.get("shared", [])
+                 if span.get("between")), None)
+
+
+def follow_first_note(rec: Any, decision: dict[str, Any]) -> str:
     """The ledger note's words for a 'which path to follow first' menu
-    made a pure choice (docs/plan.md Phase 61 item 10)."""
+    made a pure choice (docs/plan.md Phase 61 item 10), with its scene
+    between storylines (Phase 63 item 5)."""
     got = rec.follow_first
+    between = between_span(decision)
     return ("a pure choice, a 'which path to follow first' menu: each "
             "storyline ends in an if chain ("
             + ", ".join(got["chains"])
-            + ") going on to another storyline's start or, once every "
+            + ") going on to another storyline's start"
+            + (f" through a scene between storylines (shared span "
+               f"{between}, between: true, played while another storyline "
+               "is unread)" if between else "")
+            + " or, once every "
             f"storyline is read, to label {got['join']}: read every route "
             "in the reader's order, then the story goes on at "
             f"{got['pureAt']}")
@@ -825,7 +845,8 @@ def follow_first_ledger(candidates: list[dict[str, Any]]
     """The build ledger's `followFirst`: each 'which path to follow
     first' menu made a pure choice (docs/plan.md Phase 61 item 10), its
     decision, source, routes (the storylines), the chains they ended in,
-    the join's label and the item the choice closes onto."""
+    the join's label, the item the choice closes onto and its scene
+    between storylines' span (Phase 63 item 5; None for none)."""
     out = []
     for cand in candidates:
         branch = cand.get("branch")
@@ -837,7 +858,8 @@ def follow_first_ledger(candidates: list[dict[str, Any]]
                     "routes": [route["id"] for route in branch["routes"]],
                     "chains": list(got["chains"]),
                     "join": got["join"],
-                    "joinItem": got["pureAt"]})
+                    "joinItem": got["pureAt"],
+                    "between": between_span(branch)})
     return out
 
 
@@ -1016,6 +1038,11 @@ def finalize_branches(result: TimelineResult,
                         "start": result.items[span["start"]].item["id"],
                         "end": result.items[span["end"]].item["id"],
                         "result": span["result"]}
+                if span.get("between") and follow_first is not None:
+                    # A scene between storylines (docs/plan.md Phase 63
+                    # item 5): its result is moot, the default.
+                    made["result"] = "ending"
+                    made["between"] = True
                 made_spans.append(made)
                 if span.get("then") is not None:
                     # A scene going on into another (docs/plan.md Phase
@@ -1101,7 +1128,7 @@ def finalize_branches(result: TimelineResult,
                                       source_of)
                 elif rec.follow_first is not None \
                         and "pureAt" in rec.follow_first:
-                    note += "; " + follow_first_note(rec)
+                    note += "; " + follow_first_note(rec, decision)
                 else:
                     note += "; a pure choice (no join item to continue at)"
                 if rec.prompt_defaulted:

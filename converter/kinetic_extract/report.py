@@ -114,7 +114,9 @@ the `--json` object:
   first"), from the build ledger's `followFirst` for the decisions the
   manifest still has: its id, the menu's source, its routes (the
   storylines), the sources of the `if` chains they ended in, the join's
-  label and the item the choice closes onto (`[]` as `conditions`).
+  label, the item the choice closes onto and the between-only span of
+  its scene between storylines (`between`, null for none; `[]` as
+  `conditions`).
 - `followFirstNearMisses`: each menu that looks like a "which path to
   follow first" menu but failed a later condition of the shape, from
   the build ledger's `followFirstNearMisses`: the decision it became
@@ -1039,7 +1041,8 @@ def follow_first_section(folder: Path, manifest: dict[str, Any]
     """The build ledger's 'which path to follow first' menus made pure
     choices that the manifest still has (docs/plan.md Phase 61 item 10),
     as the ledger records them."""
-    keys = ("decision", "source", "routes", "chains", "join", "joinItem")
+    keys = ("decision", "source", "routes", "chains", "join", "joinItem",
+            "between")
     return [{key: record.get(key) for key in keys}
             for record in _ledger_decisions(folder, manifest,
                                             "followFirst")]
@@ -1371,6 +1374,10 @@ def format_text(report: dict[str, Any]) -> str:
             f"{c['joinItem']} (label {c['join']})")
         add(f"    the if chains the storylines ended in: "
             f"{', '.join(c['chains'] or [])}")
+        if c.get("between"):
+            add(f"    the scene between storylines: shared span "
+                f"{c['between']}, played between one storyline and the "
+                "next, never after the last")
     for c in near:
         became = f" (decision {c['decision']})" if c["decision"] else \
             " (stays linear)"

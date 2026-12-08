@@ -90,7 +90,12 @@ story events in that order, each statement once:
   kinetic_extract.follow_first proves it): before the walk, the `if`
   chain each storyline ends in becomes a `jump` to the join
   (_follow_first), so the menu is a decision whose routes are the
-  storylines, all meeting there; the CLI makes it a pure choice.
+  storylines, all meeting there; the CLI makes it a pure choice. A
+  scene its chains' arms show between storylines (Phase 63 item 5) is
+  read once, from one arm, on the way to the join: the chains go to that
+  arm, whose `jump` goes to the join; after the walk _lay_out_between
+  moves it before the menu's `menu-close` as a shared span every route
+  goes on to, marked `between`.
 - An `if` chain the parser reads as a fork (docs/plan.md Phase 60 item 6)
   is laid out as such a menu, its arms the choices: an arm with nothing
   of its own gets its label in parentheses as its line
@@ -666,8 +671,26 @@ FOLLOW_FIRST = ("ends a storyline of the menu at {menu}, a 'which path "
                 "storylines, read in the reader's order, then the join")
 
 
+@dataclass
+class _Between:
+    """A scene between a 'which path to follow first' menu's storylines
+    (docs/plan.md Phase 63 item 5), read once on the way to the join:
+    the menu's record, the scene's events (by identity), the parse of
+    its file, its first line and the join's label."""
+
+    record: Any
+    events: set[int]
+    parsed: FileParse
+    source: str
+    join: str
+
+
+BETWEEN = ("plays between one storyline and the next, never after the "
+           "last, between: true")
+
+
 def _follow_first(parses: list[tuple[str, FileParse]], ops: list[_Op],
-                  start: str) -> None:
+                  start: str) -> list[_Between]:
     """Rewrite each 'which path to follow first' menu's storyline ends
     (docs/plan.md Phase 61 item 10; kinetic_extract.follow_first): the
     `if` chain a storyline ends in becomes a `jump` to the join, so the
@@ -676,20 +699,45 @@ def _follow_first(parses: list[tuple[str, FileParse]], ops: list[_Op],
     it a pure choice, and each chain's record why it is no decision. The
     parser's report of a chain it did not convert goes: the chain is the
     menu's now. A near miss (Phase 63 item 4) only says so on its menu's
-    record: the condition it failed and where."""
+    record: the condition it failed and where. A scene between storylines
+    (Phase 63 item 5): each chain goes to the arm the plan names, whose
+    `jump` goes to the join, so the walk reads the scene once, first
+    thing on the way to the join; returned for _lay_out_between."""
     from .follow_first import NearMiss, recognise
 
     parsed_of = [parsed for _rel, parsed in parses]
+    between: list[_Between] = []
     for plan in recognise(parses, start):
         if isinstance(plan, NearMiss):
             plan.record.follow_first_miss = {"condition": plan.condition,
                                              "at": plan.at}
             continue
         at = {(f, source): statement for f, source, statement in plan.chains}
+        scene: int | None = None
+        if plan.scene is not None:
+            f, source, arm = plan.scene
+            fork = next(n for n, op in enumerate(ops) if op.kind == "fork"
+                        and (op.file, op.source) == (f, source))
+            scene = n = ops[fork].alts[arm]
+            seen: set[int] = set()
+            while ops[n].kind != "jump":
+                if ops[n].kind in ("emit", "label") \
+                        and ops[n].event is not None:
+                    seen.add(id(ops[n].event))
+                n = ops[n].to if ops[n].kind == "goto" else n + 1
+            jump = ops[n]
+            ops[n] = _Op("jump", jump.file, source=jump.source,
+                         statement=jump.statement, target=plan.join_label)
+            between.append(_Between(plan.record, seen, parsed_of[f],
+                                    plan.scene_at, plan.join_label))
         for n, op in enumerate(ops):
             if op.kind == "fork" and (op.file, op.source) in at:
-                ops[n] = _Op("jump", op.file, source=op.source,
-                             statement=op.statement, target=plan.join_label)
+                ops[n] = (_Op("jump", op.file, source=op.source,
+                              statement=op.statement,
+                              target=plan.join_label)
+                          if scene is None else
+                          _Op("goto", op.file, source=op.source,
+                              statement=op.statement, to=scene))
         plan.record.follow_first = {
             "chains": [source for _f, source, _s in plan.chains],
             "join": plan.join_label}
@@ -700,6 +748,55 @@ def _follow_first(parses: list[tuple[str, FileParse]], ops: list[_Op],
                 r for r in parsed_of[f].reports
                 if not (r.source == source
                         and r.reason.startswith("if chain not converted"))]
+    return between
+
+
+def _lay_out_between(events: list[tuple[FileParse, Event]],
+                     between: list[_Between]) -> None:
+    """Make each scene between storylines a between-only shared span of
+    its menu (docs/plan.md Phase 63 item 5): the walk read it once,
+    straight after the menu's `menu-close` (_follow_first); it moves
+    before that marker behind a `shared-open` one, every route goes on to
+    it (``then``) and the routes' join is the join past it. A menu that
+    stays linear keeps the scene where the walk read it: its storylines
+    in a row, the scene once, then the join."""
+    for scene in between:
+        at = next((i for i, (parsed, event) in enumerate(events)
+                   if event.kind == "menu-close" and event.outcome is not None
+                   and event.name is not None and event.name.isdigit()
+                   and int(event.name) < len(parsed.menus)
+                   and parsed.menus[int(event.name)] is scene.record), None)
+        if at is None:
+            continue
+        outcome = events[at][1].outcome
+        assert outcome is not None
+        if outcome.get("linear") is not None:
+            continue
+        end = at + 1
+        while end < len(events) and id(events[end][1]) in scene.events:
+            end += 1
+        if end == at + 1:
+            continue
+        run = events[at + 1:end]
+        del events[at + 1:end]
+        key = f"between-{next(_SPAN_KEYS)}"
+        events[at:at] = [(scene.parsed, Event("shared-open", scene.source,
+                                              name=key))] + run
+        join = scene.join
+        outcome["join"] = f"label {join}"
+        outcome["shared"] = [*outcome.get("shared", []), {
+            "key": key, "result": "continue",
+            "how": f"{BETWEEN}; past the last, the story goes on at label "
+                   f"{join}",
+            "source": scene.source, "label": "between", "between": True}]
+        results = outcome.get("results") or []
+        outcome["then"] = {k: key for k, got in enumerate(results)
+                           if got == "continue"}
+        outcome["how"] = [
+            f"goes on to the scene between storylines at {scene.source} "
+            f"while another storyline is unread, else to label {join}"
+            if got == "continue" else how
+            for got, how in zip(results, outcome.get("how") or [])]
 
 
 def follow_labels(parses: list[tuple[str, FileParse]],
@@ -723,7 +820,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
         if name not in labels:
             raise SystemExit(f"kinetic-extract: --also-label {name!r} not "
                              "found in the parsed script")
-    _follow_first(parses, ops, start)
+    between = _follow_first(parses, ops, start)
     exit_ = len(ops)
     parsed_of = [parsed for _rel, parsed in parses]
     in_order = sorted(labels.items(), key=lambda kv: kv[1])
@@ -3464,6 +3561,8 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             "walk: Ren'Py entry labels not walked: "
             + ", ".join(entries_unreached)
             + " (--also-label NAME walks one after the story)")
+    if between:
+        _lay_out_between(events, between)
     return Walk(events, record, summary)
 
 

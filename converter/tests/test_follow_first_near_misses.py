@@ -90,10 +90,33 @@ def _case(kind: str) -> str:
                      'label joined:')
     if kind == "shows-nothing":
         return _swap(TWO, '    "Hill one."\n    "Hill two."\n', '')
-    if kind == "arm-content":
+    if kind == "scene-in-one-chain":
+        # Only the river's arm going on to the hill shows a scene (Phase
+        # 63 item 5): the hill's going on to the river differs.
         return _swap(TWO, RIVER_CHAIN, RIVER_CHAIN.replace(
             '        jump hill\n',
             '        "Time passes."\n        jump hill\n'))
+    if kind == "scenes-differ":
+        return _swap(_swap(TWO, RIVER_CHAIN, RIVER_CHAIN.replace(
+            '        jump hill\n',
+            '        "Time passes."\n        jump hill\n')),
+            HILL_CHAIN, HILL_CHAIN.replace(
+                '        jump river\n',
+                '        "Time flies."\n        jump river\n'))
+    if kind == "join-arm-content":
+        return _swap(TWO, RIVER_CHAIN, RIVER_CHAIN.replace(
+            '        jump joined\n',
+            '        "Time passes."\n        jump joined\n'))
+    if kind == "arm-unread":
+        # The hill's chain tests a value nothing sets, so the parser does
+        # not convert it: its scene is not read.
+        return _swap(_swap(TWO, RIVER_CHAIN, RIVER_CHAIN.replace(
+            '        jump hill\n',
+            '        "Time passes."\n        jump hill\n')),
+            HILL_CHAIN, HILL_CHAIN.replace(
+                '        jump river\n',
+                '        "Time passes."\n        jump river\n').replace(
+                'if first == "hill":', 'if first == "hill" or mood:'))
     if kind == "arm-python":
         return _swap(TWO, RIVER_CHAIN, RIVER_CHAIN.replace(
             '        jump hill\n',
@@ -162,7 +185,10 @@ CASES = {
     "nested-if-leaves": (ff.NESTED_IF_LEAVES, 21, 4),
     "call-meets": (ff.CALL_MEETS, 22, 4),
     "shows-nothing": (ff.SHOWS_NOTHING, 19, 4),
-    "arm-content": (ff.ARM_CONTENT, 16, 4),
+    "scene-in-one-chain": (ff.SCENES_DIFFER, 24, 4),
+    "scenes-differ": (ff.SCENES_DIFFER, 24, 4),
+    "join-arm-content": (ff.JOIN_ARM_CONTENT, 18, 4),
+    "arm-unread": (ff.ARM_UNREAD, 23, 4),
     "arm-python": (ff.ARM_PYTHON, 16, 4),
     "returns": (ff.RETURNS, 22, 4),
     "to-join": (ff.TO_JOIN, 22, 4),
@@ -218,6 +244,8 @@ def test_every_condition_is_named_once_and_documented() -> None:
     so a converting agent can look up what a near miss means."""
     assert len(set(ff.CONDITIONS)) == len(ff.CONDITIONS)
     tested = {condition for condition, _line, _menu in CASES.values()}
+    # The CLI's own, test_a_menu_the_cli_keeps_is_a_near_miss below.
+    tested.add(ff.KEPT)
     # Two are kept from the proof as written but no script reaches them
     # past the conditions before: storylines sharing content (each
     # would first reach the other's chain or start) and a chain taking
@@ -272,3 +300,36 @@ def test_no_near_miss_without_the_mark(tmp_path: Path, script: str) -> None:
     assert json.loads(proc.stdout)["followFirstNearMisses"] == []
     proc = run_kinetic("report", str(out))
     assert "near miss" not in proc.stdout
+
+
+def test_a_menu_the_cli_keeps_is_a_near_miss(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A menu proven before the walk whose join's first item is not the
+    first item past its storylines (and their scene) is kept as the
+    walk's decision, a pure choice's close missing it: a near miss of its
+    own condition, at that item's line. No script reaches it today, so
+    the CLI is handed a join one item later than the walk's."""
+    from kinetic_extract import cli
+
+    close = cli._follow_first_close
+
+    def later(rec, cand, continuing, at, spans, result):  # noqa: ANN001
+        return close(rec, cand, continuing,
+                     None if at is None else at + 1, spans, result)
+
+    monkeypatch.setattr(cli, "_follow_first_close", later)
+    script = _swap(TWO, '    "Together again."\n',
+                   '    "Together again."\n    "Still together."\n')
+    out, manifest, ledger = extract(tmp_path, script)
+    [menu] = manifest["branches"]
+    assert menu["continuingRoute"] == "The-hill-2"
+    assert "followFirst" not in ledger
+    at = "game/script.rpy:27"
+    miss = {"decision": menu["id"], "source": "game/script.rpy:4",
+            "condition": ff.KEPT, "at": at}
+    assert ledger["followFirstNearMisses"] == [miss]
+    [note] = [n for n in detection(ledger)
+              if n["source"] == "game/script.rpy:4"]
+    assert note["note"].endswith(f"{MISS}{ff.KEPT} at {at}")
+    proc = run_kinetic("report", str(out), "--json")
+    assert json.loads(proc.stdout)["followFirstNearMisses"] == [miss]
