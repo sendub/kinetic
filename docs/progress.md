@@ -10493,6 +10493,7 @@ truthful: an unchecked box means nothing was accepted.
       clean, `--engine all branchmap shared resume branches` Chrome
       338/338, WebKit 238/238. Subagent: smoke 6/6; Chrome playall
       follows continueroute trace checkgame 129/129.)
+- [ ] Pictures on choice rows, large (item 12d).
 - [ ] Phase-closer (Phase 63): full suites through `npm run
       verify:full`; VERSION 1.18.0, the CHANGELOG dated, tag v1.18.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

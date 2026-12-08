@@ -6487,9 +6487,24 @@ The orchestrator's choices, within those decisions:
     is drawn over the decision's `after` item, as item 12b draws it
     after a `"return"` route; the wheel, saves, Play all and the trace
     as there. Docs and tests as item 12b's.
+12d. Pictures on choice rows, large (the user, at the pre-closer demo).
+    In place of the small frame Phase 61 item 7 gives each pictured row:
+    when the choice's pictures are landscape, each row's picture is as
+    tall as the window allows with every row still fitting, with
+    tasteful room around, its label beside it as now; when they are
+    portrait, the pictures stand side by side, each as wide as the
+    window allows with all of them fitting, each route's label under its
+    picture. The rows keep the look of a plain choice (number badge,
+    seen mark, focus, keys, the return row, the Play all countdown). A
+    choice whose pictures mix orientations, a pictured choice with
+    plain rows, many routes, long labels, a narrow or short window and
+    a picture that fails to load each get a sensible layout, recorded in
+    the evidence note. docs/player.md, docs/content-format.md (`picture`)
+    and the CHANGELOG. Tests: render unit tests and the `choices`-area
+    scenario parts on Chrome and WebKit, with screenshots looked at.
 13. Phase-closer: full suites through `npm run verify:full`; VERSION
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 8b -> 8c
--> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
+-> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 12d -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
