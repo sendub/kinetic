@@ -84,6 +84,13 @@ class _Base:
     asset_abs: Path | None
     candidates: list[str]
     shipped: list[str] = field(default_factory=list)
+    # The shipped pictures route pictures ship as, trimmed to their
+    # visible pixels (docs/plan.md Phase 63 item 10), and those other
+    # pictures ship as: a replacement of a picture only a route shows is
+    # trimmed by the same rule (one a story picture shows too, having
+    # no transparent margin, is not).
+    trimmed: set[str] = field(default_factory=set)
+    plain: set[str] = field(default_factory=set)
 
 
 def search_prefixes(parses: list[tuple[str, Any]]) -> list[str]:
@@ -171,6 +178,7 @@ def _bases(records: list[ItemRecord], used: set[str],
                     how.prefixes)])
         if shipped not in own[key].shipped:
             own[key].shipped.append(shipped)
+        (own[key].trimmed if media.trim else own[key].plain).add(shipped)
     return found
 
 
@@ -232,7 +240,10 @@ def ship_language_pictures(manifest: dict[str, Any],
     used = folder_model.picture_paths(manifest)
     bases = _bases(records, used, lookups or {})
     wanted = set(tags)
-    to_ship: list[tuple[ItemRecord, str, list[str]]] = []
+    # (record, where, the base pictures it replaces, whether it counts:
+    # a replacement of both a route picture and a story picture ships
+    # twice, trimmed and not, and counts once).
+    to_ship: list[tuple[ItemRecord, str, list[str], bool]] = []
     # (tag, base shipped path) already given a replacement -> its sha256:
     # an earlier project's replacement of the same picture wins (one with
     # the same bytes is that same picture, shipped).
@@ -279,24 +290,33 @@ def ship_language_pictures(manifest: dict[str, Any],
                         "member": f.member})
                 if several:
                     ref["project"] = n
-                record = ItemRecord(
-                    item={"id": f"{tag}-picture-{len(to_ship) + 1}",
-                          "type": "image"},
-                    source=where, asset=f.rel, asset_abs=path,
-                    source_ref=ref, language=tag)
-                to_ship.append((record, where, free))
+                trimmed = {p for base in chosen[key]
+                           for p in base.trimmed - base.plain}
+                groups = [g for g in (
+                    [b for b in free if b not in trimmed],
+                    [b for b in free if b in trimmed]) if g]
+                for k, group in enumerate(groups):
+                    record = ItemRecord(
+                        item={"id": f"{tag}-picture-{len(to_ship) + 1}",
+                              "type": "image"},
+                        source=where, asset=f.rel, asset_abs=path,
+                        source_ref=ref, language=tag,
+                        trim=group[0] in trimmed)
+                    to_ship.append((record, where, group, k == 0))
     files: dict[str, dict[str, str]] = {}
     if not to_ship:
         return files, media
-    _skipped, media = run_asset_pass([r for r, _, _ in to_ship], out_dir,
-                                     tools, decoders, media=media,
+    _skipped, media = run_asset_pass([r for r, _, _, _ in to_ship],
+                                     out_dir, tools, decoders, media=media,
                                      cache=cache)
-    for record, where, shipped in to_ship:
+    for record, where, shipped, counts in to_ship:
         s = stats[record.language]
         if record.skipped:
-            s.not_shipped.setdefault("unreadable", []).append(where)
+            if counts:
+                s.not_shipped.setdefault("unreadable", []).append(where)
             continue
-        s.pictures_shipped += 1
+        if counts:
+            s.pictures_shipped += 1
         table = files.setdefault(record.language, {})
         for base in shipped:
             table[base] = record.asset_meta["file"]

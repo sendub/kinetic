@@ -28,7 +28,7 @@ from .timeline import ItemRecord, set_video_duration
 LEDGER_NAME = "media-ledger.json"
 KINDS = ("image", "video", "audio")
 _KEYS = {"source", "kind", "startSeconds", "lastFrame", "endSeconds",
-         "loops", "id", "language"}
+         "loops", "id", "language", "trim"}
 _SOURCE_SHAPE = 'either {"path"} or {"archive", "member"}'
 
 
@@ -71,7 +71,7 @@ def _check_request(entry: Any) -> dict[str, Any]:
     if unknown:
         raise ListError(f"unknown key {unknown[0]!r} (allowed: endSeconds, "
                         "id, kind, language, lastFrame, loops, source, "
-                        "startSeconds)")
+                        "startSeconds, trim)")
     if "source" not in entry:
         raise ListError("source is required")
     request: dict[str, Any] = {"source": _check_source(entry["source"])}
@@ -128,6 +128,15 @@ def _check_request(entry: Any) -> dict[str, Any]:
                             f"canonical casing (e.g. \"de\", \"pt-BR\"), "
                             f"got {tag!r}")
         request["language"] = tag
+    if "trim" in entry:
+        # A route picture, cropped to its visible pixels (docs/plan.md
+        # Phase 63 item 10).
+        if kind != "image":
+            raise ListError("trim is for images only")
+        if not isinstance(entry["trim"], bool):
+            raise ListError(f"trim must be true or false, got "
+                            f"{entry['trim']!r}")
+        request["trim"] = entry["trim"]
     if "id" in entry:
         if not isinstance(entry["id"], str) or not entry["id"]:
             raise ListError("id must be a non-empty string")
@@ -227,7 +236,8 @@ def request_records(requests: list[dict[str, Any]], root: Path,
                                 notes)
         record = ItemRecord(item=item, source=asset, asset=asset,
                             asset_abs=path, source_ref=dict(source),
-                            notes=notes, language=request.get("language"))
+                            notes=notes, language=request.get("language"),
+                            trim=request.get("trim") is True)
         records.append(record)
     videos = [r for r in records if r.item["type"] == "video"
               and r.asset_abs is not None and r.asset_abs.is_file()]
@@ -241,7 +251,7 @@ def request_records(requests: list[dict[str, Any]], root: Path,
 
 
 _META_KEYS = ("sniffedFormat", "codec", "file", "poster", "lastFrame",
-              "warning")
+              "warning", "trim", "trimBox")
 
 
 def request_result(record: ItemRecord, out_dir: Path) -> dict[str, Any]:

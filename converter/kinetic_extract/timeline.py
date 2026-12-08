@@ -458,6 +458,11 @@ class ItemRecord:
     # image record's picture into, in place of the folder's media/; None
     # for every other record.
     language: str | None = None
+    # A route picture (docs/plan.md Phase 63 item 10): the asset pass
+    # crops this image record's picture to the box of its pixels with
+    # any opacity before shipping it (assets.trim_image); a picture with
+    # no transparent margin ships as it is.
+    trim: bool = False
     # A `renpy.movie_cutscene` video called with `stop_music` (its
     # default, docs/plan.md Phase 61 item 14): its own sound, when it
     # ships, ducks the music to silence
@@ -2373,7 +2378,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             item={"id": f"{record.decision_id}-picture-{k + 1}",
                   "type": "image"},
             source=button.source, asset=ledger_rel, asset_abs=abs_path,
-            source_ref=src_ref)
+            source_ref=src_ref, trim=True)
 
     def close_menu(parsed: FileParse, ms: dict[str, Any],
                    outcome: dict[str, Any] | None) -> None:

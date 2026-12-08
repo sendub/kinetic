@@ -167,6 +167,17 @@ something more of an author.
   another (out of a route, and later through a scene a route inside it
   goes on to), it could walk back the earlier way, or into a scene played
   between storylines that reading had skipped after the last storyline.
+- A screen choice's button pictures now ship trimmed to their visible
+  pixels: a button picture that is a full-screen canvas, transparent
+  but for one figure, fills its row's frame instead of showing small and
+  off to one side. Pictures with no transparent margin ship as before,
+  the same file shown as a story picture ships untrimmed there, and a
+  language's own replacement of a button picture is trimmed too. The
+  crop is a `trim` step in the media ledger, so `kinetic media rebuild`
+  makes the same files; the summary counts the pictures trimmed. A
+  `kinetic media ship` request takes `"trim": true` for the same crop.
+  Re-convert to get them (docs/extracting.md, "Choices made on a
+  screen").
 
 ## 1.17.0 (2026-12-08)
 

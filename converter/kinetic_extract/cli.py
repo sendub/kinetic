@@ -124,7 +124,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from . import __version__, conditions, previous_ids, screen_choices
+from . import __version__, assets, conditions, previous_ids, screen_choices
 from . import follow_first as follow_first_mod
 from .assets import run_asset_pass, ship_generated
 from .language_pictures import (Lookups, search_prefixes,
@@ -729,20 +729,45 @@ def route_pictures(result: TimelineResult) -> list[ItemRecord]:
 
 def ship_route_pictures(result: TimelineResult, out_dir: Path,
                         tools: dict[str, Any], decoders: list[Decoder],
-                        media: dict[str, dict[str, Any]], cache: Any
+                        media: dict[str, dict[str, Any]], cache: Any,
+                        reports: list[Report]
                         ) -> dict[str, dict[str, Any]]:
     """Ship the button pictures of choices made on a screen as any
-    picture (docs/plan.md Phase 61 item 8), on top of ``media``, which is
-    returned with theirs. Not counted in the display-size probe: a
-    button is no screen's picture. finalize_branches gives each route
-    its shipped picture; one the pass cannot ship leaves its route with
-    none."""
+    picture (docs/plan.md Phase 61 item 8), each trimmed to its visible
+    pixels (Phase 63 item 10), on top of ``media``, which is returned
+    with theirs. Not counted in the display-size probe: a button is no
+    screen's picture. finalize_branches gives each route its shipped
+    picture; one the pass cannot ship leaves its route with none. A
+    picture with no opaque pixel, or one not trimmed, is reported in
+    ``reports``."""
     pictures = route_pictures(result)
     if not pictures:
         return media
     _skipped, media = run_asset_pass(pictures, out_dir, tools, decoders,
                                      [], media=media, cache=cache)
+    for picture in pictures:
+        found = picture.asset_meta.get("trim")
+        if found not in (None, assets.TRIMMED, assets.NO_MARGIN):
+            reports.append(Report(
+                picture.source, str(picture.asset),
+                f"screen choice picture is {found}: shipped untrimmed"
+                if found == assets.TRANSPARENT
+                else f"screen choice picture {found}"))
     return media
+
+
+def route_picture_summary(result: TimelineResult) -> list[str]:
+    """The summary line counting the route pictures trimmed to their
+    visible pixels (docs/plan.md Phase 63 item 10), of those shipped;
+    none when no route picture shipped."""
+    shipped = [p for p in route_pictures(result)
+               if not p.skipped and p.asset_meta.get("file")]
+    if not shipped:
+        return []
+    trimmed = sum(p.asset_meta.get("trim") == assets.TRIMMED
+                  for p in shipped)
+    return [f"route pictures: {trimmed} trimmed to their visible pixels "
+            f"(of {len(shipped)})"]
 
 
 def lead_phrase_for(cand: dict[str, Any], decision: dict[str, Any],
@@ -1776,7 +1801,7 @@ def main(argv: list[str] | None = None) -> int:
         # The pictures on the choice rows of choices made on a screen
         # (docs/plan.md Phase 61 item 8).
         media = ship_route_pictures(result, args.out_dir, tools,
-                                    args.decoder, media, cache)
+                                    args.decoder, media, cache, reports)
         carry_dropped_audio(result.items)
         sound = ship_sound(result, args.out_dir, tools, args.decoder,
                            media, cache, reports)
@@ -1996,7 +2021,8 @@ def main(argv: list[str] | None = None) -> int:
                   + summary_lines(lang_stats,
                                   [d["language"] for d in lang_files],
                                   skipped_tl),
-                  presentation_lines + condition_summary(condition_record),
+                  presentation_lines + condition_summary(condition_record)
+                  + route_picture_summary(result),
                   [(f"ep{n}: " if several else "") + line
                    for n, e in enumerate(episodes, start=1)
                    for line in e.result.walk_summary])

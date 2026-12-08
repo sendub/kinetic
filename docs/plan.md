@@ -6437,6 +6437,16 @@ The orchestrator's choices, within those decisions:
     agree. Tests: a synthetic screen choice with full-canvas button
     pictures, each shipped trimmed; a picture with no margin unchanged;
     a `rebuild` round trip.
+10b. A `trim` case in the media self-test (lead from item 10). `kinetic
+    setup`'s golden-hash self-test (`converter/media-tools.json`
+    `selftest`) has no case for item 10's `trim` step, so a platform
+    whose Pillow writes other bytes for it would ship other hashes
+    unnoticed. Add a case that trims a small generated full-canvas
+    picture; the orchestrator records its golden with `--repin CASE`
+    while every other case matches, and lists it in the evidence note.
+    If the bytes differ by platform, that is the user's call
+    (`selftest.cpuDependent`). Tests: the self-test tests; `kinetic
+    setup` passing.
 11. Ren'Py auto-voice files (docs/future.md). The converter reads a
     literal `config.auto_voice` pattern, fills it with each line's
     translation identifier (Phase 56), and ships the files found as
@@ -6450,7 +6460,8 @@ The orchestrator's choices, within those decisions:
     with a between scene and a nested menu ending at its chain, a
     confirmation menu that goes back, and auto-voice files;
     `fixtures/demo` gains a chapter inside a route, a between-only span
-    and a `returnTo` route. docs/content-format.md says that a route
+    and a `returnTo` route, and a screen choice whose button pictures are
+    full-screen canvases (trimmed). docs/content-format.md says that a route
     ending on a `carries: false` card shows the route's own last picture
     before the card at the join, not the picture from before the
     decision, and the CHANGELOG says so. CREATE.md, docs/extracting.md
@@ -6460,4 +6471,4 @@ The orchestrator's choices, within those decisions:
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 8b -> 8c
--> 9 -> 10 -> 11 -> 12 -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
+-> 9 -> 10 -> 10b -> 11 -> 12 -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.

@@ -10328,7 +10328,33 @@ truthful: an unchecked box means nothing was accepted.
       screen-choice, return-to-check and previous-ids files 125 passed,
       `run_pytest.py --half rest` exit 0. The ledger has no section of
       its own for go-back routes, only the note; left so.)
-- [ ] Trimmed route pictures (item 10).
+- [x] Trimmed route pictures (item 10).
+      (2026-12-08: a new image ledger step `trim` (`box`, `mode` RGBA or
+      LA, PNG with optimize) in assets.py, run by `run_image_step`
+      through Pillow; `trim_image` takes the box from the decoded alpha
+      (any opacity), `trim_cached` goes through the media cache. Route
+      pictures (`ItemRecord.trim` from `route_picture`) ship decode,
+      carve, `trim`, then the usual keep-or-JXL step, under the share key
+      `<digest>+trim`, so the same file as a story picture stays a
+      separate untrimmed output; `rebuild` replays the recorded box.
+      Not trimmed, shipped as is with a note: no transparent margin (no
+      note), fully transparent (reported), animated, `.jxl` sources, an
+      EXIF orientation. `tl/` replacements of a route-only picture are
+      trimmed; a file both story and route picture ships its replacement
+      both ways. `kinetic media ship` takes `"trim": true`; the summary
+      adds `route pictures: N trimmed to their visible pixels (of M)`.
+      docs/extracting.md, the CHANGELOG. Tests:
+      test_route_picture_trim.py 6 (pixels equal the source crop, no
+      margin unchanged, fully transparent reported, a story use
+      untrimmed, `rebuild` byte-identical, a cached second run, German
+      replacements, `media ship` with `trim`). Subagent: trim 6, ten
+      media and screen-choice files 198, rest half 2600. Orchestrator:
+      trim, screen-choice, language-picture, rebuild, ship and cache
+      files 123 passed, `run_pytest.py --half rest` exit 0, `kinetic
+      setup` self-test 24 cases passed. Leads: the self-test has no
+      `trim` case, item 10b; the demo's button pictures have no margin,
+      so item 12 adds a full-canvas one.)
+- [ ] A `trim` case in the media self-test (item 10b).
 - [ ] Ren'Py auto-voice files (item 11). On by default, every language.
 - [ ] Fixtures and docs (item 12).
 - [ ] Phase-closer (Phase 63): full suites through `npm run

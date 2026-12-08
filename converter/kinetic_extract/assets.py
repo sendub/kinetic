@@ -40,6 +40,11 @@ file extensions - corpus extensions lie. Policies:
   bytes, before any sniffing; their ``decode`` steps lead the ledger
   entry. Anything else is
   ``skipped``: the item is dropped from the manifest and reported.
+- A route picture (``ItemRecord.trim``, docs/plan.md Phase 63 item 10)
+  is first cropped to the box of its pixels with alpha > 0 (a ``trim``
+  step, saved as PNG), then follows the same preserve-or-JXL rule; one
+  with no transparent margin, no opaque pixel, or frames ships as any
+  picture does.
 - Videos: the measured rule (docs/plan.md Phase 26). ffprobe gives the
   true container (ISO-BMFF major brand: mp4/m4v/mov/3gp; EBML DocType:
   webm/mkv; never the file name), video codec and codec tag; a stream
@@ -795,6 +800,96 @@ def decide_image_cached(cache: MediaCache | None, data: bytes, digest: str,
     return ext, out, decision, notes, steps
 
 
+# A route picture's trim (docs/plan.md Phase 63 item 10): what
+# ``trim_image`` found, recorded as the record's ``asset_meta["trim"]``.
+TRIMMED = "trimmed"
+NO_MARGIN = "no transparent margin"
+TRANSPARENT = "fully transparent"
+# The rule ``trim_image`` applies, in the reuse cache's key: a change to
+# it must make the cache decide again.
+_TRIM_RULE = {"rule": "box of alpha > 0", "modes": ["LA", "RGBA"],
+              "format": "png", "params": _PNG_PARAMS}
+
+
+def trim_step(box: tuple[int, int, int, int], mode: str) -> dict[str, Any]:
+    """The ledger step that crops a picture to ``box`` (left, top, right,
+    bottom, in pixels) after converting it to ``mode`` (``LA`` or
+    ``RGBA``), saved as PNG with the image rule's PNG parameters."""
+    return {"step": "trim", "box": list(box), "mode": mode,
+            "format": "png", "params": _PNG_PARAMS}
+
+
+def _alpha_box(img: Any) -> tuple[tuple[int, int, int, int] | None, str]:
+    """(the box of `img`'s pixels with any opacity, the mode its trim
+    converts to); the box is None when every pixel is transparent and
+    the whole picture when it has no alpha."""
+    whole = (0, 0, img.width, img.height)
+    if img.mode not in ("RGBA", "LA", "PA", "RGBa", "La") \
+            and "transparency" not in img.info:
+        return whole, "RGBA"
+    mode = "LA" if img.mode in ("LA", "La") else "RGBA"
+    box = img.convert(mode).getchannel("A").getbbox()
+    return (tuple(box) if box is not None else None), mode
+
+
+def trim_image(data: bytes, fmt: str
+               ) -> tuple[dict[str, Any] | None, str]:
+    """(the ``trim`` step for effective image `data`, or None; what was
+    found). A still picture Pillow decodes is cropped to the box of its
+    pixels with alpha > 0 (``TRIMMED``); one whose box is the whole
+    picture (``NO_MARGIN``), one with no opaque pixel at all
+    (``TRANSPARENT``), an animation, a ``.jxl`` source, a picture Pillow
+    cannot convert or one with an EXIF orientation ships as it is (the
+    reason)."""
+    from PIL import Image
+
+    if fmt == "jxl":
+        return None, "not trimmed: a JPEG XL source"
+    if is_animated(data, fmt):
+        return None, "not trimmed: animated"
+    try:
+        with Image.open(BytesIO(data)) as img:
+            img.load()
+            if img.getexif().get(_EXIF_ORIENTATION, 1) != 1:
+                return None, "not trimmed: EXIF orientation"
+            whole = (0, 0, img.width, img.height)
+            box, mode = _alpha_box(img)
+    except (OSError, ValueError) as exc:
+        return None, f"not trimmed: {type(exc).__name__}: {exc}"
+    if box is None:
+        return None, TRANSPARENT
+    if box == whole:
+        return None, NO_MARGIN
+    return trim_step(box, mode), TRIMMED
+
+
+def trim_cached(cache: MediaCache | None, data: bytes, digest: str,
+                fmt: str) -> tuple[dict[str, Any] | None, bytes | None, str]:
+    """``trim_image`` and the ``trim`` step's output bytes, through the
+    reuse cache (keyed on `digest`, the sha256 of `data`, and the trim
+    rule): (step or None, its output or None, what was found)."""
+    if cache is None:
+        step, found = trim_image(data, fmt)
+        return step, (run_image_step(step, data) if step else None), found
+    key = cache.key("trim", digest, {"format": fmt, **_TRIM_RULE})
+    memo = cache.get(key)
+    if isinstance(memo, dict) and isinstance(memo.get("found"), str):
+        step, out_sha = memo.get("step"), memo.get("sha256")
+        if step is None:
+            return None, None, memo["found"]
+        out = cache.get_bytes(out_sha) if isinstance(out_sha, str) else None
+        if isinstance(step, dict) and out is not None:
+            return step, out, memo["found"]
+    step, found = trim_image(data, fmt)
+    out = run_image_step(step, data) if step is not None else None
+    out_sha = None
+    if out is not None:
+        out_sha = hashlib.sha256(out).hexdigest()
+        cache.put_bytes(out, out_sha)
+    cache.put(key, {"step": step, "sha256": out_sha, "found": found})
+    return step, out, found
+
+
 def file_step_cached(cache: MediaCache | None, step: dict[str, Any],
                      source: Path, digest: str, out: Path) -> str | None:
     """``run_file_step`` (transcode, remux, poster) through the reuse cache:
@@ -1369,7 +1464,7 @@ def audio_work(source: Path, probe: AudioProbe, step: dict[str, Any] | None,
 # records, and ``kinetic-media rebuild`` runs the recorded dicts through
 # ``run_steps``. A recipe and the code that ran it cannot drift apart.
 
-IMAGE_STEPS = ("carve", "preserve", "convert", "jxl")
+IMAGE_STEPS = ("carve", "preserve", "trim", "convert", "jxl")
 # A step that makes a picture from nothing: a generated source's
 # (docs/plan.md Phase 60 item 9n2).
 GENERATED_STEPS = ("solid",)
@@ -1399,7 +1494,8 @@ def _jxl_pixels(data: bytes, mode: str) -> Any:
 
 
 def run_image_step(step: dict[str, Any], data: bytes) -> bytes:
-    """One image ledger step (carve, preserve, convert, jxl) over `data`.
+    """One image ledger step (carve, preserve, trim, convert, jxl) over
+    `data`.
 
     Raises StepError for a step this code does not know; codec errors
     propagate (the converter turns them into a kept original)."""
@@ -1416,6 +1512,20 @@ def run_image_step(step: dict[str, Any], data: bytes) -> bytes:
             out = img.convert(step["mode"]) if "mode" in step else img
             buf = BytesIO()
             out.save(buf, _PIL_SAVE[step["format"]], **step["params"])
+            return buf.getvalue()
+    if name == "trim" and step.get("format") in _PIL_SAVE \
+            and step.get("mode") in ("LA", "RGBA"):
+        # A route picture cropped to its visible pixels (docs/plan.md
+        # Phase 63 item 10).
+        from PIL import Image
+
+        with Image.open(BytesIO(data)) as img:
+            img.load()
+            out = img if img.mode == step["mode"] else img.convert(
+                step["mode"])
+            buf = BytesIO()
+            out.crop(tuple(int(v) for v in step["box"])).save(
+                buf, _PIL_SAVE[step["format"]], **step["params"])
             return buf.getvalue()
     if name == "jxl" and step.get("mode") == "jpeg-recompression":
         return media_tools.jxl_recompress_jpeg(data)
@@ -1565,6 +1675,7 @@ def _step_tools(step: dict[str, Any]) -> tuple[str, ...]:
                 if step["mode"] == "jpeg-recompression"
                 else ("Pillow", "numpy", "imagecodecs", "libjxl"))
     return {"convert": ("Pillow",), "solid": ("Pillow",),
+            "trim": ("Pillow",),
             "transcode": ("ffmpeg",),
             "remux": ("ffmpeg",), "extract": ("ffmpeg",),
             "poster": ("ffmpeg", "Pillow"),
@@ -2253,6 +2364,8 @@ def _plan_ahead(records: list[ItemRecord], run: _Pass) -> None:
         if record.last_frame_of is not None:
             continue  # its video's record plans the still
         if kind == "image":
+            if record.trim:
+                continue  # trimmed first, in order (_trim)
             data = found.path.read_bytes()
             fmt, offset, digest = run.sniff(found, data)
             if fmt is not None:
@@ -2337,16 +2450,27 @@ def _ship_image(record: ItemRecord, found: _Input, run: _Pass) -> int:
         return 1
     effective = data[offset:]
     language = record.language
-    if digest in share:
-        first, decision, steps = share[digest]
+    trim = _trim(record, run, effective, digest, fmt)
+    key = digest if trim is None else f"{digest}+trim"
+    if key in share:
+        first, decision, steps = share[key]
         shipped, already = placed.place_as(first, language)
+    elif trim is not None:
+        step, trimmed = trim
+        ext, out_bytes, decision, notes, steps = decide_image_cached(
+            run.cache, trimmed, hashlib.sha256(trimmed).hexdigest(), "png",
+            False)
+        steps = [step, *steps]
+        shipped, already = placed.put_bytes(out_bytes, ext, language)
+        share[key] = (shipped, decision, steps)
+        record.notes.extend(notes)
     else:
         made = run.ahead.take_image(digest, effective) if run.ahead \
             else None
         ext, out_bytes, decision, notes, steps = made or decide_image_cached(
             run.cache, effective, digest, fmt, offset > 0)
         shipped, already = placed.put_bytes(out_bytes, ext, language)
-        share[digest] = (shipped, decision, steps)
+        share[key] = (shipped, decision, steps)
         record.notes.extend(notes)
     carve = [{"step": "carve", "offset": offset}] if offset else []
     placed.record(shipped, "image", _source(record, found.sha256, found.size),
@@ -2357,6 +2481,25 @@ def _ship_image(record: ItemRecord, found: _Input, run: _Pass) -> int:
     if already:
         _shared_note(record, shipped)
     return 0
+
+
+def _trim(record: ItemRecord, run: _Pass, data: bytes, digest: str,
+          fmt: str) -> tuple[dict[str, Any], bytes] | None:
+    """A route picture's ``trim`` step and its output (docs/plan.md
+    Phase 63 item 10), or None when the record is no route picture or
+    its picture ships as it is; what was found goes in the record's
+    ``asset_meta["trim"]`` (and the box in ``trimBox``), and a picture
+    with no opaque pixel, or one not trimmed, gets a note."""
+    if not record.trim:
+        return None
+    step, out, found = trim_cached(run.cache, data, digest, fmt)
+    record.asset_meta["trim"] = found
+    if step is None or out is None:
+        if found != NO_MARGIN:
+            record.notes.append(f"{found}: shipped untrimmed")
+        return None
+    record.asset_meta["trimBox"] = step["box"]
+    return step, out
 
 
 def _ship_video(record: ItemRecord, found: _Input, run: _Pass) -> int:

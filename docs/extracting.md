@@ -1364,6 +1364,21 @@ The decision:
   shows no file is reported (`screen choice picture ... shows no picture
   file`), its route left with none. A route of a text button, a hotspot
   or several values has none.
+- **trimmed pictures** (docs/plan.md Phase 63 item 10): a button picture
+  is often a full-screen canvas, transparent but for one figure, so
+  each route's picture ships cropped to the box of its pixels with any
+  opacity (alpha above 0), whatever the screen's `focus_mask` says: the
+  figure fills its row's frame. The crop is the `trim` step leading the
+  picture's ledger steps (Build ledger, below), so `kinetic media
+  rebuild` makes the same bytes and the media cache keys on it. A
+  picture with no transparent margin ships as before; one with no
+  opaque pixel ships as it is and is reported (`screen choice picture
+  is fully transparent: shipped untrimmed`, with its path); an animation or a
+  `.jxl` source ships as it is. The same file shown as a story picture
+  ships untrimmed there, as its own output. A language's `tl/`
+  replacement of a button picture is trimmed by the same rule. The
+  summary's `route pictures: N trimmed to their visible pixels (of M)`
+  counts them.
 - **results**: as a menu's choices' (Menus, above): a route that jumps
   back to the label holding the `call screen`, or to one that only
   leads back to it, is `"return"`, back at the choice; one that reaches
@@ -2114,6 +2129,13 @@ files (docs/plan.md Phase 25), which `kinetic-media rebuild` reads:
       `source.sha256` stays the raw original's;
     - `{"step": "carve", "offset": N}`: drop the first N bytes (a
       wrapped image);
+    - `{"step": "trim", "box": [L, T, R, B], "mode": "RGBA"|"LA",
+      "format": "png", "params": {"optimize": true}}`: a route picture
+      cropped to the box of its pixels with any opacity (Choices made
+      on a screen, above): Pillow converts it to `mode`, crops it to
+      the box (left, top, right and bottom, in pixels) and saves it as
+      PNG with these save parameters. The still-image rule follows it
+      (`jxl` when strictly smaller, else `preserve`);
     - `{"step": "solid", "rgb": [R, G, B], "width": W, "height": H,
       "format": "png", "params": {"optimize": true}}`: a generated
       source's one step, a picture of that colour at that size that
@@ -3142,6 +3164,15 @@ in POSIX form, and may not be absolute or contain `..`:
   `file` and its `media` entry keyed by that path, so `rebuild` makes
   it again. The same picture asked for the base and a language, or two
   languages, is made once and placed in each folder.
+- `trim` (images only, `true` or `false`, default `false`): the
+  picture is a choice row's (docs/content-format.md, "Branches"), so it
+  ships cropped to the box of its pixels with any opacity, as
+  kinetic-extract crops a screen choice's button pictures (Choices
+  made on a screen, above): a `trim` step leads its steps, and the
+  result's `trim` says what was found (`trimmed`, with the box in
+  `trimBox`; `no transparent margin`; `fully transparent`; or `not
+  trimmed: ...`). Only a `trimmed` picture differs from the untrimmed
+  request's.
 - `id` (optional, a non-empty string): the helper's own key. It must be
   unique within one list.
 
