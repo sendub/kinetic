@@ -111,6 +111,10 @@ from .presentation import (CharacterColors, Resolved, TransitionCounts,
                            resolve_transition, transition_defines)
 
 _INTERPOLATION_RE = re.compile(r"\[[^][]*\]")
+# A say statement's speaker that is a name or a dotted name, and the name
+# an expression speaker starts with (`cast` of `cast["a"]`).
+_DOTTED_SPEAKER_RE = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*")
+_SPEAKER_ROOT_RE = re.compile(r"[A-Za-z_]\w*")
 # How a line under a visual that resolves nowhere is kept (Phase 60 item
 # 9n): its ledger note and the visual's report say so.
 KEPT = "kept over the last visual"
@@ -2763,6 +2767,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return store
         return speaker
 
+    def speaker_value(speaker: str, var: str) -> Any:
+        """What a say statement's speaker holds here: a (dotted) name's
+        value, or an expression's (`cast["a"]`, which Ren'Py's say
+        statement evaluates, Phase 64 item 14)."""
+        if _DOTTED_SPEAKER_RE.fullmatch(var):
+            return scope_now.get(var)
+        return scope_now.resolve(speaker)
+
     def apply_line(item: dict[str, Any], record: ItemRecord,
                    speaker: str | None, text: str | None,
                    named: bool = False) -> None:
@@ -2796,8 +2808,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     f"speaker {speaker!r} text colour {color} not carried: "
                     "narration is never coloured")
         elif speaker is not None and type(
-                held := scope_now.get(var)) is str and held.strip() \
-                and held != characters.get(var):
+                held := speaker_value(speaker, var)) is str \
+                and held.strip() and held != characters.get(var):
             # The variable holds a text here (`$ e = "Ann"`, set after
             # its Character): Ren'Py shows the text as the name, with no
             # Character's look (item 9q).
@@ -2805,26 +2817,34 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             record.notes.append(f"speaker {speaker!r} holds the text "
                                 f"{held!r} here: Ren'Py shows it as the "
                                 "name")
-        elif speaker is not None and "." in var and var not in characters \
+        elif speaker is not None and var not in characters \
                 and isinstance(held, CharacterValue):
             # `c.c "Hello."`: an object's attribute holding a Character
             # (item 9q3), as Ren'Py's say statement evaluates the
-            # speaker: its name (filled with the line), its colours.
+            # speaker: its name (filled with the line), its colours. A
+            # name or a part of a dict holding one (`$ bo = person("Bo")`,
+            # `cast["a"]`, Phase 64 item 14) the same.
             if not held.name:
                 record.notes.append(
                     f"speaker {speaker!r} is a Character with an empty "
                     "name: narration, with no name shown")
             else:
-                item["speaker"] = held.name
-                made = made_colors(var, result.values.set_at(
-                    var.split(".", 1)[0]) or record.source, held.colors)
+                name = str(held.name)
+                item["speaker"] = name
+                root = _SPEAKER_ROOT_RE.match(var)
+                made = made_colors(var, (result.values.set_at(root.group(0))
+                                         if root else None)
+                                   or record.source, held.colors)
                 if made is not None:
-                    known = result.speaker_colors.setdefault(held.name, [])
+                    known = result.speaker_colors.setdefault(name, [])
                     if made not in known:
                         known.append(made)
                 record.notes.append(
-                    f"speaker {speaker!r} is the Character {held.name!r} "
-                    "its object holds")
+                    f"speaker {speaker!r} is the Character {name!r} its "
+                    "object holds" if "." in var
+                    and _DOTTED_SPEAKER_RE.fullmatch(var) else
+                    f"speaker {speaker!r} holds the Character {name!r} "
+                    "here")
         elif speaker is not None:
             item["speaker"] = characters.get(var, speaker)
             if var in colors:
@@ -2834,6 +2854,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             if var in characters:
                 record.notes.append(
                     f"speaker {speaker!r} display name from Character define")
+            elif not _DOTTED_SPEAKER_RE.fullmatch(speaker):
+                record.notes.append(
+                    f"speaker expression {speaker!r}: no Character the "
+                    "converter reads; its name kept as written")
             elif "." in speaker:
                 record.notes.append(
                     f"dotted speaker {speaker!r}: no Character the converter "

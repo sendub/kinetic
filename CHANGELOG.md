@@ -227,6 +227,23 @@ older converter is unchanged):
   the summary's `custom text tags kept as written` line and the
   ledger's new `customTextTags`, which also counts what each entry
   changed (docs/extracting.md, "Custom text tags").
+- Speakers that are Characters built by the game's own Python show
+  their names and colours, where before the speaker kept its name as
+  written (`d.t`, `ann`, `cast["a"]`): an object of a subclass of
+  `ADVCharacter` (`define d = Voiced("Dan", color=...)`, its
+  `__init__` passing the name on to ADVCharacter's), and a property or
+  an attribute its `__init__` sets to a Character (`@property def t`
+  returning `Character("Tess")` or `Character(self.name + " (thinking)",
+  kind=self)`, which takes the object's colours); a property of any
+  class the converter reads objects of; a Character a game's function
+  returns, made at init or along the story (`$ bo = person("Bo")`); a
+  dict of Characters, said with directly (`cast["a"] "Hi."`, which
+  Ren'Py evaluates) or copied out (`$ b = cast["b"]`); and an object's
+  Character whose name is in `__()`, translated by the game's
+  `strings` as a define's name is. A name the converter cannot work
+  out stays as written, noted (`speaker expression 'cast[k]': ...` for
+  an expression). Re-convert to take them up (docs/extracting.md,
+  "Dotted speakers").
 
 New in the tools:
 

@@ -11217,7 +11217,29 @@ truthful: an unchecked box means nothing was accepted.
       content-format.md, the CHANGELOG. Orchestrator's run: the hook,
       report, custom tag, text tag, presentation and validator tests 947
       passed; the subagent's `run_pytest.py --half rest` 2822 passed.)
-- [ ] Speakers built by the game's Python (item 14).
+- [x] Speakers built by the game's Python (item 14).
+      (2026-12-09: `values.py`'s `Objects` reads a subclass of
+      `ADVCharacter` (directly or through the game's own such classes):
+      with no `__init__` named as `ADVCharacter(name, kind=None, **props)`
+      names one; with one, its base `__init__` call (`super()`,
+      `super(Cls, self)`, `Base.__init__(self, ...)`, `**kwargs`) records
+      the Character; read-only `@property` bodies are worked out from the
+      object's attributes, `kind=self` included. Assignments in `init
+      python` run the game's function as a `define` does; a plain name
+      holding a Character, and an expression speaker (`cast["a"] "Hi."`,
+      evaluated where it stands), show that Character's name; a name in
+      `__()` is read, translated through `strings`. A computed name stays
+      as written with a note (`speaker expression '...': no Character the
+      converter reads; its name kept as written`). Subagent's answers
+      kept: only `ADVCharacter` counts as a base; a property with a
+      setter still makes a class unreadable; a plain alias of a
+      Character (`define e2 = eve`) now shows its name. New tests: 6 in
+      test_text_values.py (each fails on the old code). docs/extracting.md,
+      the CHANGELOG. Leads: item 14b. Orchestrator's run: the values,
+      say-form, parser, presentation, translation, NVL, hook and flow
+      tests 399 passed; the subagent's `run_pytest.py --half rest` 2822
+      passed and browser converter files with `Character(` 475 passed.)
+- [ ] NVL Character subclasses, and dicts of Characters filled by key (item 14b).
 - [ ] Fixtures and docs (item 15).
 - [ ] Phase-closer (Phase 64): full suites through `npm run
       verify:full`; VERSION 1.19.0, the CHANGELOG dated, tag v1.19.0,

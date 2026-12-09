@@ -6898,6 +6898,12 @@ The orchestrator's choices, within those decisions:
     literal keys (104), and a name in `__()` as it reads `_()` (32).
     Tests: extract tests of each form; a computed name still kept as
     written and reported.
+14b. NVL Character subclasses, and dicts of Characters filled by key
+    (leads from item 14). A subclass of `NVLCharacter` gives its name
+    but its lines are not put in item 11's `nvl` box; and a dict of
+    Characters filled key by key in `init python` (`chars = {}` then
+    `chars["a"] = Character(...)`) is not read, only a dict literal.
+    Cover both. Tests: extract tests of each.
 15. Fixtures and docs. `fixtures/renpy_demo` gains a join opening with
     a sound, a join opening with a decision, a go-back route with
     content beside the filler ones, a scene with sprites at two
@@ -6914,5 +6920,5 @@ The orchestrator's choices, within those decisions:
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11 -> 11b -> 12
--> 12b -> 12c -> 13 -> 14 -> 15 -> 16, serial. Items 4 and 5 need item 3; item 9
+-> 12b -> 12c -> 13 -> 14 -> 14b -> 15 -> 16, serial. Items 4 and 5 need item 3; item 9
 needs item 8; items 11 and 12 need item 10; item 13 needs item 12.

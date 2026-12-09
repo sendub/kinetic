@@ -1005,3 +1005,172 @@ def test_a_dotted_speaker_a_screen_changes_stays(tmp_path: Path) -> None:
         '    return\n')
     _out, manifest, _ledger, _err = extract(tmp_path, script)
     assert lines(manifest) == [("ann.t", "Hello."), ("Ann", "Hi.")]
+
+
+# --- speakers built by the game's Python (Phase 64 item 14) -----------------
+
+def item_notes(manifest: dict, ledger: dict, text: str) -> list[str]:
+    """The ledger notes of the item showing ``text``."""
+    item = next(i for i in manifest["items"] if i.get("text") == text)
+    return ledger["items"][item["id"]]["notes"]
+
+
+def test_a_character_subclass_and_its_properties_show_their_names(
+        tmp_path: Path) -> None:
+    """A subclass of `ADVCharacter`: its object is a Character, named
+    from its call as Ren'Py's ADVCharacter is; a property returning a
+    Character gives that Character, its literal name or one made from
+    the object's own (`kind=self` takes the object's colours). A plain
+    class's property the same."""
+    script = (
+        'init python:\n'
+        '    class Voiced(ADVCharacter):\n'
+        '        @property\n'
+        '        def t(self):\n'
+        '            return Character("Tess", color="#cc0000")\n'
+        '        @property\n'
+        '        def th(self):\n'
+        '            return Character(self.name + " (thinking)", kind=self,\n'
+        '                             what_italic=True)\n'
+        '    class Person:\n'
+        '        def __init__(self, name):\n'
+        '            self.name = name\n'
+        '        @property\n'
+        '        def c(self):\n'
+        '            return Character(self.name, what_color="#dddddd")\n'
+        'define d = Voiced("Dan", color="#0000cc")\n'
+        'define ann = Person("Ann")\n'
+        + START +
+        '    d "Hi."\n'
+        '    d.t "Hello."\n'
+        '    d.th "Hmm."\n'
+        '    ann.c "Oh."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [("Dan", "Hi."), ("Tess", "Hello."),
+                               ("Dan (thinking)", "Hmm."), ("Ann", "Oh.")]
+    assert manifest["characters"] == {
+        "Dan": {"nameColor": "#0000cc"},
+        "Tess": {"nameColor": "#cc0000"},
+        "Dan (thinking)": {"nameColor": "#0000cc"},
+        "Ann": {"textColor": "#dddddd"}}
+    assert any("is the Character 'Tess' its object holds" in n
+               for n in item_notes(manifest, ledger, "Hello."))
+
+
+def test_a_character_subclass_init_sets_a_character(tmp_path: Path) -> None:
+    """A subclass whose `__init__` passes its name on to ADVCharacter's
+    and sets `self.t = Character(...)` from its own arguments, given
+    literally where the object is made."""
+    script = (
+        'init python:\n'
+        '    class Pair(ADVCharacter):\n'
+        '        def __init__(self, name, inner, **kwargs):\n'
+        '            super(Pair, self).__init__(name, **kwargs)\n'
+        '            self.t = Character(inner, what_color="#999999")\n'
+        'define p = Pair("Pia", "Pia, inside", color="#aa00aa")\n'
+        + START +
+        '    p "Out loud."\n'
+        '    p.t "Quietly."\n'
+        '    return\n')
+    _out, manifest, _ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [("Pia", "Out loud."),
+                               ("Pia, inside", "Quietly.")]
+    assert manifest["characters"] == {
+        "Pia": {"nameColor": "#aa00aa"},
+        "Pia, inside": {"textColor": "#999999"}}
+
+
+def test_characters_a_function_makes_show_their_names(tmp_path: Path) -> None:
+    """`ann = person(...)` in `init python`, `$ cy = person(...)` in an
+    `init` block and `$ bo = person(...)` before the first line: the
+    game's function returns a Character, whose name and colours the lines
+    show."""
+    script = (
+        'init python:\n'
+        '    def person(name, color):\n'
+        '        return Character(name, color=color)\n'
+        '    ann = person("Ann", "#ff0000")\n'
+        'init:\n'
+        '    $ cy = person("Cy", "#0000ff")\n'
+        + START +
+        '    $ bo = person("Bo", color="#00ff00")\n'
+        '    ann "Hi."\n'
+        '    bo "Hello."\n'
+        '    cy "Hey."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [("Ann", "Hi."), ("Bo", "Hello."),
+                               ("Cy", "Hey.")]
+    assert manifest["characters"] == {"Ann": {"nameColor": "#ff0000"},
+                                      "Bo": {"nameColor": "#00ff00"},
+                                      "Cy": {"nameColor": "#0000ff"}}
+    assert any("holds the Character 'Bo' here" in n
+               for n in item_notes(manifest, ledger, "Hello."))
+
+
+def test_characters_in_a_dict_show_their_names(tmp_path: Path) -> None:
+    """A dict of Characters with literal keys: a say statement whose
+    speaker is the dict's part (`cast["a"] "Hi."`, which Ren'Py's say
+    statement evaluates) and a variable copied from it show the name."""
+    script = (
+        'define cast = {"a": Character("Ann", color="#ff0000"),\n'
+        '               "b": Character(_("Bo"))}\n'
+        + START +
+        '    cast["a"] "Hi."\n'
+        '    $ b = cast["b"]\n'
+        '    b "Hello."\n'
+        '    return\n')
+    _out, manifest, _ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [("Ann", "Hi."), ("Bo", "Hello.")]
+    assert manifest["characters"] == {"Ann": {"nameColor": "#ff0000"}}
+
+
+def test_a_translated_name_in_double_underscores_shows(
+        tmp_path: Path) -> None:
+    """`Character(__(name))` in an object's `__init__`: the name is the
+    text inside, translated by the game's `strings` as a define's
+    `_()` name is."""
+    script = (
+        'init python:\n'
+        '    class Person:\n'
+        '        def __init__(self, name):\n'
+        '            self.c = Character(__(name), color="#123456")\n'
+        'define ann = Person("Ann")\n'
+        + START +
+        '    ann.c "Hi."\n'
+        '    "[ann.c] waves."\n'
+        '    return\n')
+    tl = ('translate de strings:\n'
+          '    old "Ann"\n    new "Anni"\n')
+    out, manifest, _ledger, _err = extract(tmp_path, script, tl={"de": tl})
+    assert lines(manifest) == [("Ann", "Hi."), (None, "Ann waves.")]
+    assert manifest["characters"] == {"Ann": {"nameColor": "#123456"}}
+    assert lang_file(out, "de")["speakers"] == {"Ann": "Anni"}
+
+
+def test_a_computed_speaker_name_stays_as_written(tmp_path: Path) -> None:
+    """A property or a dict part whose Character's name the converter
+    cannot work out keeps the speaker as written, noted."""
+    script = (
+        'init python:\n'
+        '    import random\n'
+        '    class Voiced(ADVCharacter):\n'
+        '        @property\n'
+        '        def r(self):\n'
+        '            return Character(random.choice(["A", "B"]))\n'
+        'define d = Voiced("Dan")\n'
+        'define cast = {"a": Character("Ann")}\n'
+        'default k = "a"\n'
+        + START +
+        '    d.r "Hi."\n'
+        '    $ k = renpy.random.choice(["a"])\n'
+        '    cast[k] "Hello."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [("d.r", "Hi."), ('cast[k]', "Hello.")]
+    assert any("dotted speaker 'd.r'" in n
+               for n in item_notes(manifest, ledger, "Hi."))
+    assert any("speaker expression 'cast[k]'" in n
+               and "kept as written" in n
+               for n in item_notes(manifest, ledger, "Hello."))

@@ -42,7 +42,11 @@ reach it:
   screen, the value that route's buttons return (one value, else
   unknown), so a copy of it (`$ x = _return`) is known there; a called
   label's return, a `call screen` the converter does not convert or a
-  call it does not follow leaves it unknown (RETURN_UNKNOWN).
+  call it does not follow leaves it unknown (RETURN_UNKNOWN);
+- (Phase 64 item 14) an object of a subclass of `ADVCharacter` is a
+  Character, and a property gives what it returns (Objects); a call of
+  the game's function in an `init python` assignment runs as in a
+  `define`; `Character(kind=x)` starts from a Character x.
 
 A value is a plain literal (text, a number, True, False or None, or a
 list, tuple or dict of them), a CharacterValue, a Typed (what the reader
@@ -55,6 +59,7 @@ build ledger and `kinetic report` give.
 from __future__ import annotations
 
 import ast
+import copy
 import heapq
 import re
 import warnings
@@ -93,6 +98,9 @@ BEFORE_START = frozenset({"splashscreen", "before_main_menu", "main_menu"})
 CHARACTER_CALLS = frozenset({
     "Character", "DynamicCharacter", "ADVCharacter", "NVLCharacter",
     "renpy.character.Character", "renpy.Character"})
+# A say statement's speaker that is a name or a dotted name, not an
+# expression (`cast["a"]`).
+_SPEAKER_NAME_RE = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*")
 # Text methods worked out on a known text, keeping a Typed one typed.
 _TEXT_METHODS = frozenset({
     "strip", "lstrip", "rstrip", "lower", "upper", "title", "capitalize",
@@ -422,12 +430,22 @@ def _call(node: ast.Call, get: Get) -> Any:
             k.arg == "dynamic" and isinstance(k.value, ast.Constant)
             and k.value.value is True for k in node.keywords)
         value = _known(_eval(name, get)) if name is not None else None
+        passed = _passed_keywords(node, get)
+        kind = _character_kind(node, get)
+        if name is None and "name" in passed:
+            value = passed["name"]
+        elif name is None and kind is not None:
+            # No name: the kind's, as Ren'Py copies a kind's properties
+            # (`Character(kind=self)`, Phase 64 item 14).
+            value = kind.name
         if not isinstance(value, str) \
                 or (dynamic and not value.isidentifier()):
             raise _Stop(Unknown("is a Character whose name the converter "
                                 "cannot read"))
+        colors = dict(kind.colors) if kind is not None else {}
+        colors.update(_colour_arguments(node, get))
         return CharacterValue(f"[{value}]" if dynamic else value,
-                              _colour_arguments(node, get))
+                              tuple(colors.items()))
     if isinstance(node.func, ast.Attribute):
         method = node.func.attr
         if func is not None and func.split(".", 1)[0] == "renpy":
@@ -465,9 +483,13 @@ COLOUR_ARGUMENTS = ("color", "who_color", "what_color")
 def _colour_arguments(node: ast.Call, get: Get
                       ) -> tuple[tuple[str, str], ...]:
     """The colour arguments of a Character call worked out to texts
-    (item 9q3); one the converter cannot work out is left out, as an
-    unreadable colour of a define is."""
-    out: list[tuple[str, str]] = []
+    (item 9q3), those of a `**kwargs` passed on too (Phase 64 item 14);
+    one the converter cannot work out is left out, as an unreadable
+    colour of a define is."""
+    out: dict[str, str] = {}
+    for key, value in _passed_keywords(node, get).items():
+        if key in COLOUR_ARGUMENTS and type(value) is str:
+            out[key] = value
     for k in node.keywords:
         if k.arg not in COLOUR_ARGUMENTS:
             continue
@@ -476,8 +498,41 @@ def _colour_arguments(node: ast.Call, get: Get
         except _Stop:
             continue
         if type(value) is str:
-            out.append((k.arg, value))
-    return tuple(out)
+            out[k.arg] = value
+    return tuple(out.items())
+
+
+def _passed_keywords(node: ast.Call, get: Get) -> dict[str, Any]:
+    """The keywords a call passes on from dicts (`**kwargs`, a Character
+    subclass's `__init__` passing its own on, Phase 64 item 14), those
+    the converter can work out."""
+    out: dict[str, Any] = {}
+    for k in node.keywords:
+        if k.arg is not None:
+            continue
+        try:
+            value = _known(_eval(k.value, get))
+        except _Stop:
+            continue
+        if isinstance(value, dict):
+            out.update({key: v for key, v in value.items()
+                        if isinstance(key, str)
+                        and not isinstance(v, Unknown)})
+    return out
+
+
+def _character_kind(node: ast.Call, get: Get) -> CharacterValue | None:
+    """A Character call's `kind=` when it is a Character the converter
+    knows (`kind=self` in a Character subclass's property, Phase 64 item
+    14), whose name and colours the new one starts from; else None."""
+    for k in node.keywords:
+        if k.arg == "kind":
+            try:
+                value = _known(_eval(k.value, get))
+            except _Stop:
+                return None
+            return value if isinstance(value, CharacterValue) else None
+    return None
 
 
 def run_code(tree: ast.Module, env: dict[str, Any], get: Get,
@@ -768,6 +823,9 @@ class Function:
     pure: bool               # sets nothing outside itself
     source: str              # "game/x.rpy:12", its `def` line
     last: int                # its last line's number
+    # A Character subclass's `__init__`'s `**kwargs` (Phase 64 item 14):
+    # the keywords no parameter takes, as a dict.
+    kwarg: str | None = None
 
 
 _STATEMENTS = (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.If, ast.Try,
@@ -790,12 +848,14 @@ def _plain_body(body: list[ast.stmt]) -> bool:
 
 
 def read_function(node: ast.FunctionDef, source: str, last: int,
-                  method: bool = False) -> Function | None:
+                  method: bool = False, kwargs: bool = False
+                  ) -> Function | None:
     """``node`` as a Function, None when the converter cannot run it (a
-    decorator, `*args`, `**kw`, keyword-only parameters, a loop, a
-    `return` before its end, a nested definition, a lambda, `yield`)."""
+    decorator, `*args`, `**kw` unless ``kwargs``, keyword-only
+    parameters, a loop, a `return` before its end, a nested definition,
+    a lambda, `yield`)."""
     args = node.args
-    if node.decorator_list or args.vararg or args.kwarg \
+    if node.decorator_list or args.vararg or (args.kwarg and not kwargs) \
             or args.kwonlyargs or args.posonlyargs:
         return None
     params = [a.arg for a in args.args]
@@ -828,6 +888,9 @@ def read_function(node: ast.FunctionDef, source: str, last: int,
     stored |= {h.name for n in ast.walk(node) if isinstance(n, ast.Try)
                for h in n.handlers if h.name}
     local = (stored - declared) | set(params)
+    kwarg = args.kwarg.arg if args.kwarg else None
+    if kwarg is not None:
+        local.add(kwarg)
     if method:
         local.add(node.args.args[0].arg)
     writes_outside = bool(declared) or any(
@@ -839,7 +902,7 @@ def read_function(node: ast.FunctionDef, source: str, last: int,
     defaults = dict(zip(reversed([a.arg for a in args.args]),
                         reversed(args.defaults)))
     return Function(node.name, params, defaults, body, returns, local,
-                    not writes_outside and not calls, source, last)
+                    not writes_outside and not calls, source, last, kwarg)
 
 
 class Functions:
@@ -886,12 +949,19 @@ class Functions:
             return None
         reader = _Reader(read, self)
         out: dict[str, Any] = {}
+        extra: dict[str, Any] = {}
         for name, arg in zip(fn.params, node.args):
             out[name] = evaluate(arg, reader)
         for k in node.keywords:
+            if k.arg not in fn.params and fn.kwarg is not None \
+                    and k.arg not in extra:
+                extra[k.arg] = evaluate(k.value, reader)
+                continue
             if k.arg not in fn.params or k.arg in out:
                 return None
             out[k.arg] = evaluate(k.value, reader)
+        if fn.kwarg is not None:
+            out[fn.kwarg] = extra
         for name in fn.params:
             if name not in out:
                 if name not in fn.defaults:
@@ -976,12 +1046,58 @@ class _Class:
     init_sets: set[str]       # attributes its __init__ sets on itself
     other_sets: set[str]      # attributes its other methods set
     usable: bool
+    # Phase 64 item 14: its base classes as written; its `@property`
+    # methods (None for one the converter cannot run) with their first
+    # parameter's name; whether it is a Character (a subclass of
+    # ADVCharacter, through the game's own classes), and for one, whether
+    # its `__init__` calls ADVCharacter's (a Character's own name).
+    bases: list[str] = field(default_factory=list)
+    properties: dict[str, tuple[Function | None, str]] = field(
+        default_factory=dict)
+    character: bool = False
+    init_calls_base: bool = False
+    has_init: bool = False    # it defines an `__init__`, read or not
 
 
 # Ren'Py's namespaces, whose attributes are no object's of a class.
 _NAMESPACES = frozenset({"config", "build", "gui", "style", "preferences",
                          "_preferences", "renpy", "persistent", "store",
                          "audio", "achievement", "updater", "layeredimage"})
+# Ren'Py's Character class, which a game's class may subclass (Phase 64
+# item 14): its objects are Characters.
+CHARACTER_BASES = frozenset({"ADVCharacter", "renpy.character.ADVCharacter"})
+# The attribute a Character subclass's object holds its own Character in,
+# set where its `__init__` calls ADVCharacter's.
+_OWN_CHARACTER = "__kinetic_character__"
+
+
+def _base_init_call(stmt: ast.stmt, me: str, bases: list[str]
+                    ) -> ast.Call | None:
+    """The Character a statement of a Character subclass's `__init__`
+    makes when it calls its base class's (`super().__init__(name,
+    **kwargs)`, `super(Cls, self).__init__(...)`, `Base.__init__(self,
+    ...)`), as a `Character(...)` call of the same arguments; else
+    None."""
+    if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value,
+                                                        ast.Call):
+        return None
+    call = stmt.value
+    func = call.func
+    if not isinstance(func, ast.Attribute) or func.attr != "__init__":
+        return None
+    args = list(call.args)
+    holder = func.value
+    if isinstance(holder, ast.Call) and isinstance(holder.func, ast.Name) \
+            and holder.func.id == "super":
+        pass
+    elif dotted(holder) in bases and args and isinstance(
+            args[0], ast.Name) and args[0].id == me:
+        args = args[1:]
+    else:
+        return None
+    made = ast.Call(ast.Name("Character", ast.Load()), args,
+                    list(call.keywords))
+    return ast.copy_location(made, call)
 
 
 class Objects:
@@ -992,7 +1108,14 @@ class Objects:
     to, run with the call's arguments, when nothing else ever writes an
     attribute of that name (its other methods, `c.name = ...`, a
     screen's `SetField`, `setattr`), and no line writes attributes the
-    converter cannot name (`setattr` of a computed name, `__dict__`)."""
+    converter cannot name (`setattr` of a computed name, `__dict__`).
+
+    Phase 64 item 14: an `@property` gives what it returns, worked out
+    from the object's attributes; and a subclass of `ADVCharacter`
+    (directly or through the game's own such classes) makes a Character,
+    named as ADVCharacter names it from the call's arguments, or from
+    those its `__init__` passes on to ADVCharacter's, its `name` that
+    Character's name (``character``)."""
 
     def __init__(self, parses: list[tuple[str, Any]], values: "Values"
                  ) -> None:
@@ -1003,6 +1126,7 @@ class Objects:
         self.dynamic = False
         self.based: set[str] = set()
         self._made: dict[str, dict[str, Any] | None] = {}
+        self._props: dict[tuple[str, str], Any] = {}
         seen: dict[str, int] = {}
         for _rel, parsed in parses:
             self.dynamic = self.dynamic or bool(
@@ -1022,6 +1146,8 @@ class Objects:
         for name, count in seen.items():
             if count != 1:
                 self.classes.pop(name, None)
+        for name in list(self.classes):
+            self._inherit(name, set())
 
     def _read(self, d: Any) -> _Class | None:
         tree = _parse_quietly(d.text)
@@ -1029,39 +1155,122 @@ class Objects:
                 or not isinstance(tree.body[0], ast.ClassDef):
             return None
         node = tree.body[0]
-        for base in node.bases:
-            self.based.add(dotted(base) or "")
+        bases = [dotted(b) or "" for b in node.bases]
+        self.based.update(bases)
         usable = not d.decorated and not node.decorator_list \
-            and not node.keywords and all(
-                dotted(b) == "object" for b in node.bases)
+            and not node.keywords and all(b == "object" for b in bases)
+        character = len(bases) == 1 and bases[0] in CHARACTER_BASES
+        derived = len(bases) == 1 and not character and bases[0] != "object"
+        if (character or derived) and not d.decorated \
+                and not node.decorator_list and not node.keywords:
+            # A Character subclass, or a class of the game's that may be
+            # one (_inherit decides).
+            usable = True
         init: Function | None = None
         init_self = "self"
         init_sets: set[str] = set()
         other_sets: set[str] = set()
+        properties: dict[str, tuple[Function | None, str]] = {}
+        calls_base = has_init = False
         for item in node.body:
             if not isinstance(item, ast.FunctionDef):
                 continue
-            if item.name in ("__getattr__", "__getattribute__",
-                             "__setattr__", "__init_subclass__",
-                             "__new__") or item.decorator_list:
-                usable = False
             me = item.args.args[0].arg if item.args.args else "self"
             sets = {n.attr for n in ast.walk(item)
                     if isinstance(n, ast.Attribute)
                     and isinstance(n.ctx, (ast.Store, ast.Del))
                     and isinstance(n.value, ast.Name) and n.value.id == me}
-            if item.name == "__init__":
+            if len(item.decorator_list) == 1 and isinstance(
+                    item.decorator_list[0], ast.Name) \
+                    and item.decorator_list[0].id == "property" \
+                    and not item.name.startswith("__"):
+                # What it returns, read where the object's attribute is.
+                plain = copy.copy(item)
+                plain.decorator_list = []
                 last = d.line + (item.end_lineno or 1) - 1
-                init = read_function(item, d.source, last, method=True)
+                properties[item.name] = (
+                    read_function(plain, d.source, last, method=True), me)
+                other_sets |= sets
+                continue
+            if item.name in ("__getattr__", "__getattribute__",
+                             "__setattr__", "__init_subclass__",
+                             "__new__") or item.decorator_list:
+                usable = False
+            if item.name == "__init__":
+                has_init = True
+                last = d.line + (item.end_lineno or 1) - 1
+                kwargs = character or derived
+                if kwargs:
+                    # Its call of ADVCharacter's `__init__` sets the
+                    # object's own Character.
+                    body = []
+                    for stmt in item.body:
+                        made = _base_init_call(stmt, me, bases)
+                        if made is not None and not calls_base:
+                            calls_base = True
+                            stmt = ast.copy_location(ast.Assign(
+                                [ast.Attribute(ast.Name(me, ast.Load()),
+                                               _OWN_CHARACTER, ast.Store())],
+                                made), stmt)
+                        body.append(stmt)
+                    item = copy.copy(item)
+                    item.body = body
+                    ast.fix_missing_locations(item)
+                    if calls_base:
+                        sets.add(_OWN_CHARACTER)
+                init = read_function(item, d.source, last, method=True,
+                                     kwargs=kwargs)
                 init_self, init_sets = me, sets
             else:
                 other_sets |= sets
-        return _Class(d.name, init, init_self, init_sets, other_sets, usable)
+        return _Class(d.name, init, init_self, init_sets, other_sets, usable,
+                      bases, properties, character, calls_base, has_init)
+
+    def _inherit(self, name: str, seen: set[str]) -> _Class | None:
+        """``name``'s class with what it inherits from the game's own
+        Character subclass it derives from: that class's `__init__` when
+        it has none, its properties and the attributes its methods set. A
+        class deriving from any other class is not one the converter
+        reads."""
+        cls = self.classes.get(name)
+        if cls is None or cls.character or not cls.bases \
+                or cls.bases == ["object"] or len(cls.bases) != 1:
+            return cls
+        parent = None
+        if cls.bases[0] not in seen:
+            parent = self._inherit(cls.bases[0], seen | {name})
+        if parent is None or not parent.character:
+            cls.usable = False
+            return cls
+        cls.character = True
+        cls.usable = cls.usable and parent.usable
+        if not cls.has_init:
+            cls.init, cls.init_self = parent.init, parent.init_self
+            cls.init_sets = set(parent.init_sets)
+            cls.init_calls_base = parent.init_calls_base
+            cls.has_init = parent.has_init
+        cls.properties = {**parent.properties, **cls.properties}
+        cls.other_sets = cls.other_sets | parent.other_sets
+        return cls
 
     def _in_class(self, source: str) -> bool:
         rel, _sep, line = source.rpartition(":")
         n = int(line) if line.isdigit() else -1
         return any(lo <= n <= hi for lo, hi in self.ranges.get(rel, ()))
+
+    def character(self, root: str) -> CharacterValue | None:
+        """The Character the object ``root`` is, when its class is a
+        Character subclass the converter reads (Phase 64 item 14), else
+        None."""
+        if self.dynamic or "." in root:
+            return None
+        made = self._made.get(root, 0)
+        if made == 0:
+            made = self._made[root] = self._make(root)
+        if made is None:
+            return None
+        value = made.get(_OWN_CHARACTER)
+        return value if isinstance(value, CharacterValue) else None
 
     def attribute(self, var: str) -> Any:
         """The value of ``var`` (`c.name`) an object's class gives it,
@@ -1072,24 +1281,61 @@ class Objects:
         made = self._made.get(root, 0)
         if made == 0:
             made = self._made[root] = self._make(root)
-        if made is None or attr not in made:
+        if made is None:
             return None
         cls = self.classes[made["__class__"]]
-        if attr in cls.other_sets:
-            return None
-        for holder, source in self.writes.get(attr, []):
-            if holder in ("self", cls.init_self) and self._in_class(source):
-                continue   # set by a class on its own objects
-            if holder.split(".", 1)[0] in _NAMESPACES:
-                continue   # `define config.name = ...`: no object's
-            return None
-        value = made[attr]
-        if isinstance(value, CharacterValue) and isinstance(value.name,
-                                                            Translated):
-            return None
+        if attr in cls.properties:
+            value = self._property(root, made, cls, attr)
+        else:
+            if attr not in made or attr == _OWN_CHARACTER \
+                    or attr in cls.other_sets:
+                return None
+            for holder, source in self.writes.get(attr, []):
+                if holder in ("self", cls.init_self) \
+                        and self._in_class(source):
+                    continue   # set by a class on its own objects
+                if holder.split(".", 1)[0] in _NAMESPACES:
+                    continue   # `define config.name = ...`: no object's
+                return None
+            value = made[attr]
         if value is None or isinstance(value, (Unknown, Typed, list, dict,
                                                tuple)):
             return None
+        return value
+
+    def _property(self, root: str, made: dict[str, Any], cls: _Class,
+                  attr: str) -> Any:
+        """What the property ``attr`` of the object ``root`` returns: its
+        body run with the object's attributes (Phase 64 item 14), its
+        first parameter the object itself (a Character subclass's own
+        Character: `Character(..., kind=self)`)."""
+        key = (root, attr)
+        if key in self._props:
+            return self._props[key]
+        self._props[key] = None   # a property reading itself
+        fn, me = cls.properties[attr]
+        if fn is None or fn.params:
+            return None
+        functions = self.values.functions or Functions([], {})
+
+        def get(name: str) -> Any:
+            if name.startswith(me + "."):
+                got = self.attribute(root + name[len(me):])
+                return got if got is not None else Unknown(
+                    OBJECT + f" ({root})")
+            return self.values._constant_get(name)
+
+        env: dict[str, Any] = {name: Unknown(UNSET) for name in fn.local}
+        own = made.get(_OWN_CHARACTER)
+        env[me] = own if isinstance(own, CharacterValue) \
+            else Unknown(OBJECT + f" ({root})")
+        _run(fn.body, env, get, functions, 1)
+        value = None
+        if fn.returns is not None:
+            value = evaluate(fn.returns, _Reader(
+                lambda name: env[name] if name in env else get(name),
+                functions, 1))
+        self._props[key] = value
         return value
 
     def _make(self, root: str) -> dict[str, Any] | None:
@@ -1103,17 +1349,33 @@ class Objects:
                                                             ast.Name):
             return None
         cls = self.classes.get(node.func.id)
-        if cls is None or not cls.usable or cls.init is None \
-                or cls.name in self.based:
+        if cls is None or not cls.usable \
+                or (cls.name in self.based and not cls.character):
             return None
-        env: dict[str, Any] = {f"{cls.init_self}.{a}": Unknown(UNSET)
-                               for a in cls.init_sets}
         functions = values.functions or Functions([], {})
-        _value, after = functions.run(cls.init, node, env,
-                                      values._constant_get)
         out: dict[str, Any] = {"__class__": cls.name}
-        for a in cls.init_sets:
-            out[a] = after.get(f"{cls.init_self}.{a}", Unknown(UNSET))
+        if cls.character and not cls.has_init:
+            # ADVCharacter's own `__init__`: the call names the Character.
+            made = ast.copy_location(ast.Call(
+                ast.Name("Character", ast.Load()), list(node.args),
+                list(node.keywords)), node)
+            out[_OWN_CHARACTER] = evaluate(made, _Reader(
+                values._constant_get, functions))
+        elif cls.init is None or (cls.character
+                                  and not cls.init_calls_base):
+            return None
+        else:
+            env: dict[str, Any] = {f"{cls.init_self}.{a}": Unknown(UNSET)
+                                   for a in cls.init_sets}
+            _value, after = functions.run(cls.init, node, env,
+                                          values._constant_get)
+            for a in cls.init_sets:
+                out[a] = after.get(f"{cls.init_self}.{a}", Unknown(UNSET))
+        own = out.get(_OWN_CHARACTER)
+        if cls.character and isinstance(own, CharacterValue) \
+                and "name" not in out:
+            # ADVCharacter's `self.name`.
+            out["name"] = own.name
         return out
 
 
@@ -1225,7 +1487,12 @@ class Scope:
         if isinstance(value, CharacterValue):
             if depth >= interpolation.DEPTH_MAX:
                 return Unknown("names itself too deep")
-            got = self.fill(value.name, translate, depth + 1)
+            name = value.name
+            if isinstance(name, Translated) and translate is not None:
+                # `Character(__("Ann"))` (Phase 64 item 14): its name in
+                # the language shown.
+                name = translate(str(name))
+            got = self.fill(name, translate, depth + 1)
             if got.kept:
                 return Unknown(got.kept[0][1])
             return got.text
@@ -1345,6 +1612,20 @@ class Values:
                 if "." in name and name not in self.characters
                 and f"character.{name}" not in self.characters
                 and name not in self.nameless}
+        # A name no Character define names, set otherwise (`define d =
+        # Voiced("Dan")`, `ann = person("Ann")`), and an expression
+        # (`cast["a"]`): what they hold (Phase 64 item 14).
+        for name in speakers:
+            if _SPEAKER_NAME_RE.fullmatch(name):
+                if "." not in name and name not in self.characters \
+                        and f"character.{name}" not in self.characters \
+                        and name not in self.nameless \
+                        and self._all_sets(name):
+                    out.add(name)
+                continue
+            node = parse_expr(name)
+            if node is not None:
+                out |= names_read(node)
         return out
 
     def _all_sets(self, var: str) -> list[conditions.Assignment]:
@@ -1407,7 +1688,9 @@ class Values:
         if tree is None or len(tree.body) != 1 or not isinstance(
                 tree.body[0], ast.Assign) or len(tree.body[0].targets) != 1:
             return Unknown(f"is set in Python code (at {a.source})")
-        return evaluate(tree.body[0].value, get)
+        # The game's own functions run (`ann = person("Ann")`, Phase 64
+        # item 14), as in a `define`.
+        return evaluate(tree.body[0].value, _Reader(get, self.functions))
 
     def _classify(self, wanted: set[str]) -> None:
         """Each name the texts read (and the names their values read): a
@@ -1484,6 +1767,11 @@ class Values:
         if not sets:
             # An attribute of an object a class makes (item 9q2).
             return self._objects.attribute(var) if "." in var else None
+        if "." not in var:
+            # An object of a Character subclass (Phase 64 item 14).
+            made = self._objects.character(var)
+            if made is not None:
+                return made
         got: Any = None
         for k, a in enumerate(sets):
             value = self._value_of(a, self._constant_get)

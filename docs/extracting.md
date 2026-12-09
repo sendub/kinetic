@@ -967,7 +967,14 @@ back-quoted.
   in c:` block. A speaker `e` with no Character of its own is
   `define character.e = ...`'s, as Ren'Py also looks there. Any other
   dotted speaker (an attribute of an object the script builds in
-  Python) keeps its name as written, `c.ann`, noted in the ledger.
+  Python) shows the Character or text the attribute holds where the
+  converter can work it out ("Dotted speakers" under "Variables in
+  text"), else keeps its name as written, `c.ann`, noted in the ledger.
+- **An expression as the speaker**, `cast["a"] "Hello."`, is evaluated
+  as Ren'Py's say statement evaluates it: a Character it gives shows
+  its name and colours, a text shows as the name (docs/plan.md Phase 64
+  item 14); one the converter cannot work out keeps its name as
+  written, noted `speaker expression 'cast[k]': ...`.
 - **Two strings**, `"Ann" "Hello."`, are a line said by Ann, the name as
   written (a Character named `Ann` is not looked up), translated like
   any speaker's name.
@@ -2059,14 +2066,30 @@ and 9q2; `kinetic_extract/values.py`, `interpolation.py`, `fill.py`):
 - **An object's attribute** (`[c.name]` of `define c = Person("Ann")`, or
   `default`): what its class's `__init__` sets it to, run with the call's
   arguments, when the class is defined once at the top level of an
-  `init python` block with no base class, decorator or attribute hooks
-  (`__getattr__`, `__setattr__`), and nothing else ever writes an
-  attribute of that name: another method of the class, `x.name = ...`
-  on any object (Ren'Py's `config`, `gui` and the like aside), a
-  screen's `SetField`, `FieldInputValue` or `ToggleField`, `setattr`. A
-  game that writes attributes by a computed name (`setattr(x, name,
-  ...)`, `__dict__`) gets none. `self.c = Character(name, ...)` shows
-  the name.
+  `init python` block with no base class, decorator (`@property`
+  aside) or attribute hooks (`__getattr__`, `__setattr__`), and nothing
+  else ever writes an attribute of that name: another method of the
+  class, `x.name = ...` on any object (Ren'Py's `config`, `gui` and
+  the like aside), a screen's `SetField`, `FieldInputValue` or
+  `ToggleField`, `setattr`. A game that writes attributes by a computed
+  name (`setattr(x, name, ...)`, `__dict__`) gets none. `self.c = Character(name, ...)` shows
+  the name. A property (`@property def c(self): return
+  Character(self.name)`, no setter) is what it returns, worked out from
+  the object's attributes (Phase 64 item 14).
+- **An object of a Character subclass** (Phase 64 item 14): a class
+  deriving from `ADVCharacter`, directly or through the game's own such
+  classes, makes a Character. With no `__init__` the call names it as
+  `ADVCharacter(name, kind=None, **properties)` does (`define d =
+  Voiced("Dan", color="#0000cc")` is a Character named `Dan`); an
+  `__init__` that passes its arguments on (`super().__init__(name,
+  **kwargs)`, `super(Pair, self).__init__(...)` or
+  `ADVCharacter.__init__(self, ...)`) is run with the call's arguments,
+  the Character made from what it passes, `**kwargs` included; one that
+  never calls ADVCharacter's makes no Character the converter knows.
+  The object's `name` is that Character's name, and its properties and
+  the attributes its `__init__` sets are read as for any object; a
+  Character made `kind=self` takes the object's name when it gives
+  none and its colours under its own.
 - **A Character** shows its name, its own fields filled in turn (`[e]`
   is `Eileen`); a Character's variable set to a text later (`$ e =
   renpy.input(...)`) is that text, and its lines show it as the
@@ -2147,7 +2170,21 @@ and 9q2; `kinetic_extract/values.py`, `interpolation.py`, `fill.py`):
   define with the same name gives its colours first); where it gives a
   text, the text is the name, with no Character's look, as Ren'Py shows
   a text speaker. Any other stays as written, noted `dotted speaker
-  ...`. A store namespace's Character (`define e.a = Character(...)`)
+  ...`. Phase 64 item 14 reads more of what a game's Python builds,
+  each speaker shown the same way (its Character's name, filled, and
+  colours; a text as the name): an object of a Character subclass said
+  with directly (`d "Hi."`) and its properties and attributes (`d.t
+  "Hello."`, above); a variable holding a Character a game's function
+  returns, set at init (`ann = person("Ann")` in `init python`, `$ cy
+  = person("Cy")` in an `init` block) or along the story (`$ bo =
+  person("Bo")`), its function run as for any value; a dict of
+  Characters with literal keys, said with directly (`cast["a"]
+  "Hi."`) or copied out (`$ b = cast["b"]`); and a Character whose name
+  is in `__()` (`self.c = Character(__(name))`), its name the text
+  inside, translated by the game's `strings` as a define's `_()` name
+  is, in a speaker and in a field (`[ann.c]`). A Character's name the
+  converter cannot work out (`Character(random.choice(...))`, a key it
+  does not know) keeps the speaker as written, noted as before. A store namespace's Character (`define e.a = Character(...)`)
   is a Character define (item 9m).
 - **Translations.** A dialogue block or `strings` translation is matched
   by the text as the script writes it and filled with the same values,
