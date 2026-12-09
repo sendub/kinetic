@@ -8,12 +8,16 @@ route's picture the same one.
 
 from __future__ import annotations
 
+import json
+import os
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
 from PIL import Image
 
-from test_jump_menus import check_folder, extract
+from test_jump_menus import REPO_ROOT, check_folder, extract, run_kinetic
 
 pytestmark = pytest.mark.browser
 
@@ -414,3 +418,140 @@ def test_a_span_first_read_over_an_unknown_picture_repeats_none(
     assert [s["start"] for s in spans] == [lose["id"]]
     assert lose["type"] == "text"
     check_folder(tmp_path, out, manifest)
+
+
+def nested_span_script(hide: str) -> str:
+    """Fight leaves `eve casual calm` and goes on to the shared label
+    `lose`; Run leaves it too, then a nested menu whose Hide shows
+    ``hide`` and goes on to `lose` as well, Stop going on to the join;
+    Talk shows `eve formal glad` and goes on to the join."""
+    return (HEAD + 'label start:\n'
+            '    scene bg\n'
+            '    "What now?"\n'
+            '    menu:\n'
+            '        "Fight":\n'
+            '            show eve casual calm\n'
+            '            e "Fight."\n'
+            '            jump lose\n'
+            '        "Run":\n'
+            '            show eve casual calm\n'
+            '            e "Run."\n'
+            '            menu:\n'
+            '                "Hide":\n'
+            f'                    show {hide}\n'
+            '                    e "Hide."\n'
+            '                    jump lose\n'
+            '                "Stop":\n'
+            '                    e "Stop."\n'
+            '            jump after\n'
+            '        "Talk":\n'
+            '            show eve formal glad\n'
+            '            e "Talk."\n'
+            '            jump after\n'
+            'label lose:\n'
+            '    "You lose."\n'
+            '    "It hurts."\n'
+            '    jump after\n'
+            'label after:\n'
+            '    "After."\n'
+            '    return\n')
+
+
+def test_a_span_a_nested_route_led_into_from_another_picture_repeats_none(
+        tmp_path: Path) -> None:
+    """Fight leaves `eve casual calm` before the span; the nested route
+    Hide leaves `eve formal calm`. The ways in left different pictures,
+    so the span's first line is a line said over the reader's route's
+    picture (docs/plan.md Phase 65 item 3e: before, only the outer
+    decision's own routes counted, and a reader through Hide saw Fight's
+    casual coat there)."""
+    out, manifest, ledger = run(tmp_path, nested_span_script(
+        "eve formal calm"))
+    spans = [s for b in manifest["branches"] for s in b.get("shared", [])]
+    lose = item_of(manifest, "You lose.")
+    assert [s["start"] for s in spans] == [lose["id"]]
+    hide = [r for b in manifest["branches"] for r in b["routes"]
+            if r["label"] == "Hide"]
+    assert [r["then"] for r in hide] == [spans[0]["id"]]
+    assert lose["type"] == "text"
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_span_nested_routes_led_into_from_one_picture_keeps_its_repeat(
+        tmp_path: Path) -> None:
+    """Guard: Fight and the nested route Hide both leave `eve casual
+    calm`, so the span's first line repeats it after Talk's `eve formal
+    glad`, as before."""
+    out, manifest, ledger = run(tmp_path, nested_span_script(
+        "eve casual calm"))
+    lose = item_of(manifest, "You lose.")
+    assert lose["type"] == "image"
+    assert asset_of(ledger, lose) == "c-calm"
+    assert any("where the walk first read the shared span" in note
+               for note in notes_of(ledger, lose))
+    check_folder(tmp_path, out, manifest)
+
+
+# The testing library, Play all routes off: each path's picks in turn,
+# then the picture on screen at the line `You lose.`.
+SPAN_PICTURES = """\
+const [library, folder, paths] = process.argv.slice(2);
+const { openGame } = await import(library);
+const out = [];
+for (const picks of JSON.parse(paths)) {
+  const game = await openGame(folder, { playAll: false, log: null,
+                                        trace: true });
+  try {
+    for (const pick of picks) {
+      await game.spaceUntil((c) => c.choice !== null);
+      await game.pickRoute(pick);
+    }
+    const at = await game.spaceUntil((c) => c.text === "You lose.");
+    const shown = (await game.trace()).records
+      .filter((r) => r.kind === "item").map((r) => r.itemId);
+    out.push({ picks, file: at.file, id: at.id, shown,
+               errors: game.errors() });
+  } finally {
+    await game.close();
+  }
+}
+console.log(JSON.stringify(out));
+"""
+
+
+def test_each_way_into_a_span_shows_its_own_picture_there(
+        tmp_path: Path) -> None:
+    """In the player, a reader through Fight sees the casual coat at the
+    span's first line and one through Run's nested route Hide the formal
+    coat, each the picture their own route left, as Ren'Py shows it."""
+    if shutil.which("node") is None:
+        pytest.skip("node is not on PATH")
+    if not (REPO_ROOT / "player" / "node_modules").is_dir():
+        pytest.skip("player/node_modules is missing (npm ci in player/)")
+    out, manifest, _ledger = run(tmp_path, nested_span_script(
+        "eve formal calm"))
+    play = tmp_path / "read"
+    proc = run_kinetic("assemble", str(out), str(play))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    script = tmp_path / "pictures.mjs"
+    script.write_text(SPAN_PICTURES, encoding="utf-8")
+    library = REPO_ROOT / "player" / "scripts" / "testing" / "kinetic.mjs"
+    proc = subprocess.run(
+        ["node", str(script), str(library), str(play),
+         json.dumps([[1], [2, 1]])],
+        capture_output=True, text=True, cwd=tmp_path, env=dict(os.environ),
+        timeout=600)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    fight, hide = json.loads(proc.stdout)
+    assert (fight["errors"], hide["errors"]) == ([], [])
+    lose = item_of(manifest, "You lose.")
+    assert fight["id"] == hide["id"] == lose["id"]
+    # The trace: each path reached the span's first item from its own
+    # route's last item.
+    assert fight["shown"][-2:] == [item_of(manifest, "Fight.")["id"],
+                                   lose["id"]]
+    assert hide["shown"][-2:] == [item_of(manifest, "Hide.")["id"],
+                                  lose["id"]]
+    assert fight["file"].endswith(item_of(manifest, "Fight.")["file"])
+    assert hide["file"].endswith(item_of(manifest, "Hide.")["file"])
+    assert fight["file"] != hide["file"]

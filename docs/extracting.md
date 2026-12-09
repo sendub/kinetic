@@ -542,11 +542,18 @@ game whose story order differs from its file order read out of order.
   first line is said over the visual on screen there, repeated as a
   route's first line is when another visual came between (its ledger
   note says `repeats the visual on screen where the walk first read the
-  shared span`). When the routes going on to it left different
-  pictures, or the picture where the walk first read it is unknown (a
-  route starting after such a join, above), its first line repeats none
-  and is a `text` item over the picture the reader's route left (item
-  9r2: before, it repeated the first route's for every reader). Its
+  shared span`). When the ways into it left different pictures, or the
+  picture where the walk first read it is unknown (a route starting
+  after such a join, above), its first line repeats none and is a
+  `text` item over the picture the reader's route left (item 9r2:
+  before, it repeated the first route's for every reader). The ways in
+  are every route and span going on to it: its decision's own routes,
+  the routes of a decision nested in one of them, and a span whose
+  `then` names it (docs/plan.md Phase 65 item 3e: before, outside
+  cross-linked menus, only its decision's own routes counted, so a
+  reader coming from a nested route that showed another picture saw
+  the picture where the walk first read the span). When they all left
+  one picture, its first line repeats that one, as above. Its
   audio cues are read with it, and it plays on from what played there.
   A menu nested in a route whose choices meet at
   such a label (its join, or a `jump` to it with nothing laid out
@@ -3136,8 +3143,11 @@ attribute):
   first read the span carries it too, when every route and span going
   on to the span, a nested decision's routes included, left that same
   media on screen, so every reader reads on into it from that media
-  (docs/plan.md Phase 65 item 3d); when any of them left another
-  picture it starts the media from its start. Nothing else does: a
+  (docs/plan.md Phase 65 item 3d). When any of them left another
+  picture the span's first line is a `text` item instead (item 3e), so
+  the media a reader's route left plays on under it. A repeat some way
+  in may not have left (one that left no picture the walk knows) starts
+  the media from its start. Nothing else does: a
   sprite shown with the video before its first line, a `scene` of the
   movie again, the still of a held last frame, and a route's first item
   repeating a held video's or animation's last frame. A

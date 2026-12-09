@@ -755,9 +755,19 @@ layers, lines and timing. The converter sets it where a sprite changes
 over a looping video or animation after its lines (Layered pictures):
 Ren'Py plays the movie on under the change, and so does the player. It
 sets it too on a route's first item that repeats the looping video or
-animation on screen at the menu, which the pick reads on from, and on
-a picture a say statement's image attributes change to the same video
-or frames (docs/extracting.md, "Sprites and layered images").
+animation on screen at the menu, which the pick reads on from, on a
+shared span's first item that repeats the looping video or animation
+every way into the span left on screen (each route and span going on
+to it, a nested decision's routes included), and on a picture a say
+statement's image attributes change to the same video or frames
+(docs/extracting.md, "Sprites and layered images"). `kinetic validate`
+warns where it can never apply (the continues warnings, under Rules
+and validator invariants): no item a reading enters it from by reading
+on shows the same media. Those items are the item before it; for a
+route's first item, a decision's `continueAt` item and the item past a
+pure choice, the decision's `after` item; and for those and a shared
+span's first item, every route and shared span end inside the
+decision's region, a nested decision's included.
 
 ```jsonc
 { "id": "street-030", "type": "video", "file": "media/street.mp4",

@@ -53,8 +53,11 @@ New in the format and the player (every field optional):
   older than 1.20.0. `kinetic validate` refuses it on image and text
   items (docs/content-format.md, "Playing on"), and warns, as a new
   `continues` warning kind, where it can never apply: no item a reading
-  enters it from (the item before, a decision's `after` item, the route
-  ends meeting at a join) shows the same media.
+  enters it from shows the same media. Those items are the item before
+  it; for a route's first item, a decision's `continueAt` item and the
+  item past a pure choice, the decision's `after` item; and for those
+  and a shared span's first item, every route and shared span end
+  inside the decision's region, a nested decision's included.
 
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
@@ -109,9 +112,18 @@ older converter is unchanged):
   plays it on at the pick (`continues`), where it used to start again;
   Ren'Py plays it on through the menu.
 - A shared span's first item that repeats the looping video or
-  animation plays it on (`continues`) when every route going on to the
-  span left that media on screen; when any route left another picture
-  it starts from its start, as before.
+  animation plays it on (`continues`) when every route and span going
+  on to the span, a nested decision's routes included, left that media
+  on screen.
+- A shared span starts on the picture each reader's way in left. Where
+  the routes and spans going on to it left different pictures, its
+  first line is a `text` item, so the player shows each reader the
+  picture their own route left, as Ren'Py does. Outside cross-linked
+  menus only the span's own decision's routes used to count: a route of
+  a nested decision that showed another picture before going on to the
+  span saw the picture where the converter first read the span (a
+  wrong character's pose, say). Where every way in left one picture the
+  span's first item still repeats it.
 - Say attributes go to the tag a picture was shown as, as Ren'Py's do:
   after `scene bg room as place` or `show eve happy as twin`, a speaker
   of `place` or `twin` changes that picture or sprite, picking an image

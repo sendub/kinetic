@@ -11503,7 +11503,29 @@ truthful: an unchecked box means nothing was accepted.
       passed. Subagent's run: 9 related files 316 passed, 3 span files
       63 passed; renpy_demo manifest, log and `validate --strict`
       identical to HEAD's.)
-- [ ] A span starts on the picture its way in left (item 3e).
+- [x] A span starts on the picture its way in left (item 3e).
+      (2026-12-09: `span_lead_screens` reads only `then_screens` (every
+      route and span going on to the span: own routes, nested routes,
+      span ends naming it, cross-linked menus), the logic cross-linked
+      menus already used; where they differ the existing `unknown_at`
+      path makes the span's first line a `text` item, so each reader
+      keeps their picture (and media plays on under it). "Playing on"
+      and the CHANGELOG name every way in `folder_model.ways_in` counts.
+      Subagent's answer kept: a way in that left no known picture is
+      still not counted as different. Leads taken as item 3f, to be
+      shown by a case first: ways in laid out after the span opens
+      (cross-linked layouts) missed by `then_screens`, and a withdrawn
+      nested decision's routes still counted. New tests in
+      test_join_pictures.py: a nested route from another picture (a
+      `text` first item), nested routes from one picture (still a
+      repeat), and an `openGame` trace for picks [1] and [2, 1] showing
+      each route's own picture at the span; two fail on HEAD; 3d's
+      negative test asserts the `text` item. Orchestrator's run:
+      test_join_pictures, test_sprites, test_shared_spans,
+      test_cross_linked_menus 134 passed. Subagent's run: 9 span and
+      branch files 239 passed, 11 more 180 passed; renpy_demo output
+      identical to HEAD's.)
+- [ ] Late and withdrawn ways into a span (item 3f).
 - [ ] A `hide` of the scene's own tag (item 4). The scene's picture
       goes; what shows next stands on black.
 - [ ] Translated pictures for layers (item 5).

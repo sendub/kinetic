@@ -964,7 +964,9 @@ def test_a_span_repeat_one_route_did_not_leave_the_movie_starts_it(
         tmp_path: Path) -> None:
     """Run's nested route Hide shows another picture before going on to
     the span: not every way in reads on from the video, so the span's
-    first item has no `continues`."""
+    first item repeats nothing, a `text` item over the picture each
+    reader's route left (docs/plan.md Phase 65 item 3e), with no
+    `continues`."""
     proj = film_project(tmp_path, SPAN_SCRIPT.format(run=(
         '            menu:\n'
         '                "Hide":\n'
@@ -982,6 +984,7 @@ def test_a_span_repeat_one_route_did_not_leave_the_movie_starts_it(
     lose = items["You lose."]
     assert any(lose["id"] == s["start"] for b in manifest["branches"]
                for s in b.get("shared", []))
+    assert lose["type"] == "text"
     assert "continues" not in lose
     from kinetic_extract.validate_content import main as validate_main
     with redirect_stdout(StringIO()):

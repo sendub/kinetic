@@ -1073,8 +1073,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # Each shared span's key -> the decisions whose choices meet at it.
     span_joins: dict[str, list[dict[str, Any]]] = {}
     # Each shared span's key -> what every route and span going on to it
-    # (its `then`) left on screen, for a span of cross-linked menus
-    # (docs/plan.md Phase 61 item 13; span_lead_screens).
+    # (its `then`) left on screen, a nested decision's included: its ways
+    # in (docs/plan.md Phase 61 item 13, Phase 65 items 3d and 3e;
+    # span_lead_screens, span_plays_on).
     then_screens: dict[str, list[tuple[list[_Pending | None], Any]]] = {}
     # The index of each laid-out shared span's last item, which no
     # decision may hang off (item 9o2), and of each decision's last item
@@ -1792,25 +1793,21 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return
         unknown_at = (pending, on_screen, list(shown.values()))
 
-    def span_lead_screens(ms: dict[str, Any], key: str
-                          ) -> tuple[list[_Pending], Any] | None:
-        """At a shared span's `shared-open` in menu region ``ms``, when
-        the routes going on to it (its outcome's `then`) left different
-        pictures on screen (route_end_screen): those pictures and the
-        unresolved visual its lines are kept under, their common one or
-        none (item 9r2). None when they left one picture, or fewer than
-        two are known: the span's first line repeats the picture where
-        the walk first read it."""
-        outcome = ms.get("outcome") or {}
-        then = outcome.get("then") or {}
-        ends = [ms["route_screens"][k] for k, name in then.items()
-                if name == key and k in ms["route_screens"]]
-        if any(span["key"] == key and span.get("cross")
-               for span in outcome.get("shared") or ()):
-            # A scene of cross-linked menus: every route and span going
-            # on to it, the menus' nested in other spans included (laid
-            # out before it; Phase 61 item 13).
-            ends = then_screens.get(key, [])
+    def span_lead_screens(key: str) -> tuple[list[_Pending], Any] | None:
+        """At shared span ``key``'s `shared-open`, when the ways into it
+        left different pictures on screen (route_end_screen): those
+        pictures and the unresolved visual its lines are kept under, their
+        common one or none (item 9r2). The ways in are every route and
+        span going on to it (``then_screens``): its decision's own routes,
+        a nested decision's routes, the routes and spans of cross-linked
+        menus nested in other spans (Phase 61 item 13), all laid out
+        before it (docs/plan.md Phase 65 item 3e: before, outside
+        cross-linked menus, only its decision's own routes, so a nested
+        route showing another picture before going on to the span saw the
+        picture where the walk first read it). None when they left one
+        picture, or fewer than two are known: the span's first line
+        repeats the picture where the walk first read it."""
+        ends = then_screens.get(key, [])
         if len(ends) < 2:
             return None
         shown: dict[Any, _Pending] = {}
@@ -4127,7 +4124,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     "route_screens": {},
                     "span_screens": {},
                     # Its outcome, whose `then` names the routes going on
-                    # to each shared span (span_lead_screens).
+                    # to each shared span (span_plays_on).
                     "outcome": lead_outcomes.get(
                         (id(parsed), event.name)) or {},
                     # Whether an `nvl clear` waits at the menu, which each
@@ -4217,8 +4214,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     cues.span_start(mark.get("ambience"))
                     screen = mark.get("screen")
                     stale = mark.get("stale")
-                    leads = span_lead_screens(menu_stack[-1],
-                                              event.name or "")
+                    leads = span_lead_screens(event.name or "")
                     if leads is None and mark.get("unknown") is not None:
                         leads = mark["unknown"], stale
                     if leads is not None:
