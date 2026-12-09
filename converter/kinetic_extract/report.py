@@ -71,6 +71,10 @@ the `--json` object:
   unclosed or crossed one, a closer with nothing open, a `{` that never
   ends) in item texts, prompts, route labels and the listed language
   files' texts, where it is.
+- `unknownTextTags`: each unknown tag's name (a game's custom tag the
+  converter kept as written, or a typo) with the texts holding it, the
+  most first (docs/plan.md Phase 64 item 13); the text report lists them
+  under the text tag problems, `{shake}: 12 texts`.
 - `unusedFiles`: files in the folder nothing references: no item's file,
   frame or poster, no route's picture, no track, voice clip or recorded line (nor its
   `.js` script), no listed language file or its script. The player's
@@ -933,6 +937,15 @@ def text_tags_section(manifest: dict[str, Any], languages: list[
     return problems
 
 
+def unknown_text_tags_section(manifest: dict[str, Any], languages: list[
+        tuple[str, dict[str, Any]]]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for _file, _where, text in _tagged_texts(manifest, languages):
+        for name in text_tags.unknown_names(text):
+            counts[name] = counts.get(name, 0) + 1
+    return dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+
+
 def _one_line(text: str) -> str:
     return _SPACE.sub(" ", text).strip()
 
@@ -1221,6 +1234,7 @@ def build_report(folder: Path) -> dict[str, Any]:
         "transitions": transitions_section(manifest),
         "layers": layers_section(manifest),
         "textTags": text_tags_section(manifest, languages),
+        "unknownTextTags": unknown_text_tags_section(manifest, languages),
         "unusedFiles": unused_files(folder, manifest, languages),
         "longestLines": longest_section(manifest),
         "coverage": validate_content.language_coverage(manifest, folder),
@@ -1385,6 +1399,11 @@ def format_text(report: dict[str, Any]) -> str:
     add(f"Text tag problems: {len(problems) or 'none'}")
     for p in problems:
         add(f"  {p['file']}: {p['where']}: {p['message']}")
+    unknown = report.get("unknownTextTags") or {}
+    if unknown:
+        add(f"Unknown text tags by name: {len(unknown)}")
+        for name, count in unknown.items():
+            add(f"  {{{name}}}: {count} text{'' if count == 1 else 's'}")
 
     unused = report["unusedFiles"]
     add("")

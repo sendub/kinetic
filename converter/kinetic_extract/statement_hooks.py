@@ -52,6 +52,11 @@ in-process with the converter's trust.
   own pixels). A box named ``nvl`` replaces the converter's own, so a
   game whose phone is an NVL screen draws its NVL lines there. A box is
   in the manifest only when a line names it.
+- The module may define ``TEXT_TAGS``: the game's custom text tags by
+  name, each rewritten to a Kinetic tag, left out with its text kept
+  (None) or left out with its text ("drop"), checked when the hook loads
+  (kinetic_extract.custom_text_tags). FUNC is still required: a module
+  for the table alone gives a FUNC that returns None.
 
 The ledger's ``statementHook`` records the hook as given, the sha256 of
 its file, and the statements it turned into items and those left
@@ -67,6 +72,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
 
+from .custom_text_tags import TextTagsError, check_table
 from .decoders import DecoderError, load_function
 
 # The report of a statement the hook failed on (raised, or returned a
@@ -93,7 +99,8 @@ _PLACEHOLDER_FILE = "media/bubble.png"
 
 
 class StatementHookError(RuntimeError):
-    """The hook could not be loaded, or its BOXES are not boxes."""
+    """The hook could not be loaded, or its BOXES are not boxes, or its
+    TEXT_TAGS not a tag table."""
 
 
 @dataclass(frozen=True)
@@ -154,6 +161,8 @@ class StatementHook:
     module: Any
     # BOXES as the module gives them (checked), bubble files under game/.
     boxes: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # TEXT_TAGS as the module gives it (checked): custom tag -> action.
+    text_tags: dict[str, str | None] = field(default_factory=dict)
 
     def record(self) -> dict[str, str]:
         """The ledger's record of the hook."""
@@ -165,15 +174,20 @@ class StatementHook:
 
 
 def load_statement_hook(spec: str) -> StatementHook:
-    """Import ``MODULE:FUNC`` and check its module's ``BOXES``; raises
-    StatementHookError saying why it cannot."""
+    """Import ``MODULE:FUNC`` and check its module's ``BOXES`` and
+    ``TEXT_TAGS``; raises StatementHookError saying why it cannot."""
     try:
         module, func, sha256 = load_function(spec)
     except DecoderError as exc:
         raise StatementHookError(str(exc)) from exc
     boxes = getattr(module, "BOXES", None)
+    table = getattr(module, "TEXT_TAGS", None)
+    try:
+        tags = check_table({} if table is None else table)
+    except TextTagsError as exc:
+        raise StatementHookError(str(exc)) from exc
     return StatementHook(spec, func, sha256, module,
-                         check_boxes({} if boxes is None else boxes))
+                         check_boxes({} if boxes is None else boxes), tags)
 
 
 def _schema_box_validator() -> Any:

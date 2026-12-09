@@ -297,6 +297,20 @@ def cut(text: str, limit: int, ellipsis: str = "") -> str:
     return ellipsis[:limit]
 
 
+def tag_name(tag: str) -> str:
+    """The name of a tag as written: `{/shake=2}` -> `shake`."""
+    content = tag[1:-1] if tag.startswith("{") and tag.endswith("}") \
+        else tag
+    return content.removeprefix("/").split("=", 1)[0]
+
+
+def unknown_names(text: str) -> frozenset[str]:
+    """The names of the unknown tags in `text` (a game's custom tags, or
+    typos), openers and closers alike; an empty tag has none."""
+    return frozenset(name for name in map(tag_name, parse(text).unknown)
+                     if name)
+
+
 def plain_text(text: str) -> str:
     """`text` as shown: tags read, styles dropped, `{p}` a newline."""
     return parse(text).plain

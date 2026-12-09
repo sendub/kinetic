@@ -55,6 +55,9 @@ pictures shipped as media), pictures shown or hidden, sounds and box
 clears, or nothing to leave the statement reported; a hook that raises
 or returns another shape is reported with the statement. The ledger's
 ``statementHook`` records the hook, its file's sha256 and what it did.
+Its module's ``TEXT_TAGS`` rewrites or leaves out the game's custom text
+tags in every text written (kinetic_extract.custom_text_tags); the tags
+no entry names are kept and counted, the ledger's ``customTextTags``.
 
 The story is read as Ren'Py runs it (docs/plan.md Phase 57 item 4e,
 kinetic_extract.flow): from ``label start`` through ``jump``, ``call``
@@ -135,7 +138,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__, assets, conditions, previous_ids, screen_choices
-from . import sprites, statement_hooks, text_boxes
+from . import custom_text_tags, sprites, statement_hooks, text_boxes
 from . import auto_voice as auto_voice_mod
 from . import follow_first as follow_first_mod
 from .assets import run_asset_pass, ship_generated
@@ -1860,7 +1863,8 @@ def main(argv: list[str] | None = None) -> int:
                            "creator-defined statement shows: it returns a "
                            "list of lines, pictures and sounds, or None to "
                            "leave the statement reported; the module's "
-                           "BOXES names text boxes (docs/extracting.md, "
+                           "BOXES names text boxes and its TEXT_TAGS "
+                           "maps custom text tags (docs/extracting.md, "
                            "\"Creator-defined statements: the statement "
                            "hook\")")
     argp.add_argument("--no-translations", dest="translations",
@@ -2177,6 +2181,13 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         lang_files = [auto_voice_mod.with_voice(d, voices.get(d["language"]))
                       for d in lang_files]
+    # The game's custom text tags: the statement hook's TEXT_TAGS applied
+    # to every text written, and those it does not name counted
+    # (docs/plan.md Phase 64 item 13).
+    tags_applied = custom_text_tags.apply(
+        manifest, lang_files,
+        args.statement_hook.text_tags if args.statement_hook is not None
+        else {})
     slice_opts = {"label": args.label, "maxItems": args.max_items,
                   "files": args.files}
     if args.also_label:
@@ -2210,6 +2221,11 @@ def main(argv: list[str] | None = None) -> int:
         ledger["statementHook"] = statement_hook_record(
             args.statement_hook, parses, reports, projects_tl, hook_boxes)
         hook_lines = statement_hook_summary(ledger["statementHook"])
+    tags_record = tags_applied.record()
+    if tags_record is not None:
+        # What TEXT_TAGS did and the custom tags kept as written, in texts
+        # per name (docs/extracting.md, "Custom text tags").
+        ledger["customTextTags"] = tags_record
     box_record = text_boxes.ledger(kept_items, list_length)
     if box_record:
         # The lines put in the built-in boxes (docs/extracting.md, "NVL
@@ -2295,7 +2311,7 @@ def main(argv: list[str] | None = None) -> int:
                                   skipped_tl),
                   presentation_lines + sprite_lines
                   + text_boxes.summary(kept_items, list_length)
-                  + hook_lines
+                  + hook_lines + tags_applied.summary()
                   + condition_summary(condition_record)
                   + route_picture_summary(result),
                   [(f"ep{n}: " if several else "") + line

@@ -652,7 +652,10 @@ kinetic report novel-play --json
   items have layers (sprites), with the layers and their files in all
   (`Layered pictures: 12 items with 20 layers (5 files)`).
 - Text tag problems (an unknown or unclosed tag and the like) in lines,
-  prompts, route labels and language files, with where each is.
+  prompts, route labels and language files, with where each is, then
+  the unknown tags by name with the texts holding each (`{shake}: 12
+  texts`): a game's custom tags, which a statement hook's `TEXT_TAGS`
+  maps (A game's own statements: the statement hook, below).
 - Files in the folder nothing references. The player's own files, the
   manifest and its script, the schema copies, the ledgers, the apps and
   licence and readme files are not listed.
@@ -1126,6 +1129,15 @@ What to know:
   translation as for the script.
 - The lines are plain lines to the player and every tool, and
   `--previous` keeps their ids.
+- The same module may define `TEXT_TAGS`, the game's custom text tags
+  (`{shout}`, `{shake}`, made by its `config.custom_text_tags`) by name:
+  a Kinetic tag to write instead (`"shout": "b"`, `"red":
+  "color=#ff0000"`), `None` to leave the tag out and keep its text, or
+  `"drop"` to leave it out with its text. It applies to every line,
+  choice and translation the converter writes. A tag it does not name
+  is kept (the player shows its text) and counted by name in the
+  summary and `kinetic report`. For the table alone, give a FUNC that
+  returns `None`. docs/extracting.md, "Custom text tags".
 - The hook runs inside the converter with its full trust: use only code
   you have read. Keep it in one self-contained file: the ledger's
   `statementHook` records the hook as given and the sha256 of that

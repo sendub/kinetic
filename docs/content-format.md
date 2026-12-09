@@ -1703,6 +1703,10 @@ read.
   style tag `{=name}`. A self-closing one, such as `{image=...}` or
   `{space=10}`, leaves nothing, and ruby text (`{rt}`) shows inline
   after its base.
+- A game's own custom tags are unknown tags here. The converter keeps
+  them as written unless its statement hook's `TEXT_TAGS` maps each to
+  one of the tags above or leaves it out (docs/extracting.md, "Custom
+  text tags").
 - Tags inside `{alt}` and after `{done}` are still read, so a closer
   after `{done}` still closes; their text is not shown, and an `{alt}`
   never closed hides the rest of the text.

@@ -11195,7 +11195,28 @@ truthful: an unchecked box means nothing was accepted.
       one text; `rpy monologue none` would still clear. Orchestrator's
       run: the NVL, translation, hook, say-form, auto-voice, parser, PO
       and translations tests 342 passed.)
-- [ ] Custom text tags (item 13).
+- [x] Custom text tags (item 13).
+      (2026-12-09: new converter/kinetic_extract/custom_text_tags.py. A
+      statement hook's module may define `TEXT_TAGS = {name: action}`:
+      a tag the player knows, with or without a value (a valueless
+      action keeps the custom tag's own value), `None` (tag left out,
+      text kept) or `"drop"` (tag and its text, nesting counted; a
+      self-closing tag or stray closer alone); names may not be tags the
+      player knows; a bad table exits 2. One pass after the language
+      files are built rewrites every item text, prompt and route label
+      and their translations, cutting a lengthened prompt or label again
+      with its tags whole and moving each translation's `from` hash with
+      its base (a stale one stays stale). Unmapped custom tags are kept
+      as today and counted by name in texts: extract summary, ledger
+      `customTextTags` (mapped and unmapped), and `kinetic report`'s
+      `unknownTextTags` with a per-name list under "Text tag problems".
+      Subagent's answers kept: FUNC stays required (a table-only module
+      gives a FUNC returning None; `MODULE` alone would be ambiguous with
+      Windows paths). New tests: test_custom_text_tags.py (28).
+      docs/extracting.md "Custom text tags", CREATE.md,
+      content-format.md, the CHANGELOG. Orchestrator's run: the hook,
+      report, custom tag, text tag, presentation and validator tests 947
+      passed; the subagent's `run_pytest.py --half rest` 2822 passed.)
 - [ ] Speakers built by the game's Python (item 14).
 - [ ] Fixtures and docs (item 15).
 - [ ] Phase-closer (Phase 64): full suites through `npm run

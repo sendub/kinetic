@@ -214,6 +214,19 @@ older converter is unchanged):
   its own text, hashed. Re-convert a game with translations or
   auto-voice files to take them up (docs/extracting.md,
   "Translations").
+- A game's custom text tags (made by its `config.custom_text_tags`) are
+  mapped by the statement hook module's new `TEXT_TAGS`: each tag by
+  name to a Kinetic tag to write instead (`"shout": "b"`, `"red":
+  "color=#ff0000"`, `"big": "size"` keeping `{big=40}`'s value), `None`
+  to leave the tag out and keep its text, or `"drop"` to leave it out
+  with its text (a self-closing tag alone). It applies to every line,
+  prompt, choice label and translation the converter writes, a
+  translation's `from` following its base; a bad table is a usage error
+  (exit 2). A tag the table does not name is kept as before (the player
+  leaves it out and shows its text) and now counted by name in texts:
+  the summary's `custom text tags kept as written` line and the
+  ledger's new `customTextTags`, which also counts what each entry
+  changed (docs/extracting.md, "Custom text tags").
 
 New in the tools:
 
@@ -221,6 +234,10 @@ New in the tools:
   the app icon, as the player shows it. `kinetic report` adds a
   `Layered pictures: N items with L layers (F files)` line under the
   transitions (JSON `layers`).
+- `kinetic report` counts the unknown text tags by name, a game's
+  custom tags kept as written or a typo, with the texts holding each:
+  `Unknown text tags by name: N` and `  {shake}: 12 texts` lines under
+  the text tag problems (JSON `unknownTextTags`, the most first).
 - `kinetic check` covers every route going back to an earlier choice,
   filler or not, so a check proves every line can be shown. After the
   walk it visits each such route the walk did not show, once: it opens

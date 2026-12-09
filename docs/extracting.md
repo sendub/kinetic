@@ -1141,6 +1141,11 @@ statements: the statement hook", walks through one for a phone chat.
   is reported and its side drawn bare. A box named `nvl` replaces the
   converter's own, for a game whose phone is an NVL screen: its NVL
   Characters' lines are drawn there.
+- **`TEXT_TAGS`.** The module may also define `TEXT_TAGS`, a table of
+  the game's custom text tags (Custom text tags, below), checked when
+  the hook loads. FUNC is required even so: a module for the table alone
+  gives a function that returns `None`, so every creator-defined
+  statement stays reported as without a hook.
 - **Translations.** Ren'Py puts a statement registered
   `translatable=True` in a dialogue block, with the say statement after
   it (several in a row join one block), and hashes its line into the
@@ -1173,6 +1178,64 @@ sha256 of its file, as a decoder hook's), `converted`, `lines`,
 `boxes` (the module's boxes in the manifest) and, with translations,
 `translations`: per tag `statements`, `lines`, `declined`, `failed`,
 `mismatched` and up to five `failures`.
+
+### Custom text tags
+
+A game may define text tags of its own (`config.custom_text_tags` and
+`config.self_closing_custom_text_tags`, functions in its Python), which
+the converter cannot run. Without help it keeps them as written: the
+player leaves such a tag out and shows its text, and the validator warns
+of an unknown tag (docs/content-format.md, "Text tags"). The statement
+hook's module (Creator-defined statements: the statement hook, above)
+says what each becomes in a table, `TEXT_TAGS` (docs/plan.md Phase 64
+item 13; `kinetic_extract/custom_text_tags.py`):
+
+```python
+TEXT_TAGS = {
+    "shout": "b",             # {shout}Stop{/shout} -> {b}Stop{/b}
+    "red": "color=#ff0000",   # {red}x{/red} -> {color=#ff0000}x{/color}
+    "big": "size",            # {big=40}x{/big} -> {size=40}x{/size}
+    "shake": None,            # {shake}x{/shake} -> x
+    "aside": "drop",          # {aside}x{/aside} -> nothing
+}
+```
+
+- **A Kinetic tag**, one the player knows (`b`, `i`, `u`, `s`, `color`,
+  `size`, `w`, `alt`, ...), with or without a value: the custom tag is
+  written as that tag and its closer as that tag's closer. Given without
+  a value, it keeps the custom tag's own (`{big=40}` above).
+- **`None`**: the tag and its closer are left out, their text kept.
+- **`"drop"`**: the tag is left out with its text, through its closer
+  (a tag of the same name inside it counts, so nesting holds), as a tag
+  function that returns nothing; a tag with no closer after it, a
+  self-closing one such as `{beep}`, is left out alone.
+- **Checked at load.** A name is letters, digits, `_` and `-`, and not a
+  tag the player knows; an action is a known tag (with any value but no
+  brace), `None` or `"drop"`. Anything else is a usage error (exit 2)
+  before any work: `TEXT_TAGS['x']: 'shout' is not a tag the player
+  knows`.
+- **Where it applies.** Every text the converter writes that may hold
+  tags: item text (a hook's lines and the converter's own included),
+  decision prompts and route labels, and their translations in the
+  language files. A translation's `from` follows its rewritten base, so
+  it is not made stale; one already stale stays so. A prompt or label
+  the rewrite makes longer than its limit is cut again with its tags
+  whole. `--previous` matches the rewritten text, so convert with the
+  same table each time.
+- **Tags no entry names** are kept as written, and counted by name, in
+  texts, with or without a hook: the summary says `custom text tags kept
+  as written: 2 names ({wave} 12 texts, {glitch} 3 texts); the player
+  leaves the tag out and shows its text (TEXT_TAGS in a statement hook's
+  module maps them)`, and `kinetic report` lists the same counts for a
+  folder (CREATE.md, "Checking a conversion: kinetic report"). A typo
+  (`{I}`) counts as one too.
+
+The summary's `custom text tags (TEXT_TAGS): {shout} {b}: 40 texts;
+{shake} left out, text kept: 3 texts; ...` counts the texts each entry
+changed. The ledger's `customTextTags` holds `mapped` (each entry's
+`to`, its action as given, and `texts`) and `unmapped` (each tag no
+entry names and its texts, the most first); it is left out when there
+is no table and no unknown tag.
 
 ### Conditions
 
@@ -2424,7 +2487,8 @@ the sound's `audioTracks` and video items' `sound`: Shipping the sound,
 below, `transitions`: Colours and transitions, below,
 `interpolations`: Variables in text, above, `textBoxes`: NVL mode and
 show text, above, `statementHook`: Creator-defined statements: the
-statement hook, above, `previousIds`:
+statement hook, above, `customTextTags`: Custom text tags, above,
+`previousIds`:
 Re-converting: stable ids, above, `autoVoice`: Auto-voice files, below,
 and `translations`: Translations, below), it holds
 enough to make every shipped media file again from the original game
