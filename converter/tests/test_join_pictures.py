@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from test_cues_after_nested_menus import withdrawals
 from test_jump_menus import REPO_ROOT, check_folder, extract, run_kinetic
 
 pytestmark = pytest.mark.browser
@@ -493,9 +494,9 @@ def test_a_span_nested_routes_led_into_from_one_picture_keeps_its_repeat(
 
 
 # The testing library, Play all routes off: each path's picks in turn,
-# then the picture on screen at the line `You lose.`.
+# then the picture on screen at the line ``text``.
 SPAN_PICTURES = """\
-const [library, folder, paths] = process.argv.slice(2);
+const [library, folder, paths, text] = process.argv.slice(2);
 const { openGame } = await import(library);
 const out = [];
 for (const picks of JSON.parse(paths)) {
@@ -506,7 +507,7 @@ for (const picks of JSON.parse(paths)) {
       await game.spaceUntil((c) => c.choice !== null);
       await game.pickRoute(pick);
     }
-    const at = await game.spaceUntil((c) => c.text === "You lose.");
+    const at = await game.spaceUntil((c) => c.text === text);
     const shown = (await game.trace()).records
       .filter((r) => r.kind === "item").map((r) => r.itemId);
     out.push({ picks, file: at.file, id: at.id, shown,
@@ -519,17 +520,17 @@ console.log(JSON.stringify(out));
 """
 
 
-def test_each_way_into_a_span_shows_its_own_picture_there(
-        tmp_path: Path) -> None:
-    """In the player, a reader through Fight sees the casual coat at the
-    span's first line and one through Run's nested route Hide the formal
-    coat, each the picture their own route left, as Ren'Py shows it."""
+def needs_player() -> None:
     if shutil.which("node") is None:
         pytest.skip("node is not on PATH")
     if not (REPO_ROOT / "player" / "node_modules").is_dir():
         pytest.skip("player/node_modules is missing (npm ci in player/)")
-    out, manifest, _ledger = run(tmp_path, nested_span_script(
-        "eve formal calm"))
+
+
+def read_paths(tmp_path: Path, out: Path, paths: list[list[int]],
+               text: str) -> list[dict]:
+    """Assemble ``out`` and read each path of picks to the line ``text``
+    (SPAN_PICTURES): where it is, its picture file and the items shown."""
     play = tmp_path / "read"
     proc = run_kinetic("assemble", str(out), str(play))
     assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -537,12 +538,23 @@ def test_each_way_into_a_span_shows_its_own_picture_there(
     script.write_text(SPAN_PICTURES, encoding="utf-8")
     library = REPO_ROOT / "player" / "scripts" / "testing" / "kinetic.mjs"
     proc = subprocess.run(
-        ["node", str(script), str(library), str(play),
-         json.dumps([[1], [2, 1]])],
+        ["node", str(script), str(library), str(play), json.dumps(paths),
+         text],
         capture_output=True, text=True, cwd=tmp_path, env=dict(os.environ),
         timeout=600)
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    fight, hide = json.loads(proc.stdout)
+    return json.loads(proc.stdout)
+
+
+def test_each_way_into_a_span_shows_its_own_picture_there(
+        tmp_path: Path) -> None:
+    """In the player, a reader through Fight sees the casual coat at the
+    span's first line and one through Run's nested route Hide the formal
+    coat, each the picture their own route left, as Ren'Py shows it."""
+    needs_player()
+    out, manifest, _ledger = run(tmp_path, nested_span_script(
+        "eve formal calm"))
+    fight, hide = read_paths(tmp_path, out, [[1], [2, 1]], "You lose.")
     assert (fight["errors"], hide["errors"]) == ([], [])
     lose = item_of(manifest, "You lose.")
     assert fight["id"] == hide["id"] == lose["id"]
@@ -555,3 +567,164 @@ def test_each_way_into_a_span_shows_its_own_picture_there(
     assert fight["file"].endswith(item_of(manifest, "Fight.")["file"])
     assert hide["file"].endswith(item_of(manifest, "Hide.")["file"])
     assert fight["file"] != hide["file"]
+
+
+# --- Ways into a span laid out late, or withdrawn (Phase 65 item 3f) --------
+
+def late_way_in_script() -> str:
+    """Cross-linked menus: Lane leaves `eve casual calm` and goes on to
+    the porch, which the walk reads first there; Orchard and Wander reach
+    the orchard, a scene holding a menu whose Climb and Sit reach the
+    tree, which shows `eve formal calm` and falls into the porch."""
+    return (HEAD + 'label start:\n'
+            '    scene bg\n'
+            '    "Lead."\n'
+            '    menu:\n'
+            '        "Lane":\n'
+            '            jump lane\n'
+            '        "Orchard":\n'
+            '            jump orchard\n'
+            '        "Wander":\n'
+            '            jump orchard\n'
+            'label lane:\n'
+            '    show eve casual calm\n'
+            '    e "The lane."\n'
+            '    jump porch\n'
+            'label orchard:\n'
+            '    show eve formal glad\n'
+            '    e "The orchard."\n'
+            '    menu:\n'
+            '        "Climb":\n'
+            '            jump tree\n'
+            '        "Sit":\n'
+            '            jump tree\n'
+            '        "Leave":\n'
+            '            jump after\n'
+            'label tree:\n'
+            '    show eve formal calm\n'
+            '    e "Up the tree."\n'
+            '    jump porch\n'
+            'label porch:\n'
+            '    "The porch."\n'
+            '    "Its door."\n'
+            '    jump after\n'
+            'label after:\n'
+            '    "After."\n'
+            '    return\n')
+
+
+def test_a_way_in_from_a_scene_inside_a_later_scene_is_counted(
+        tmp_path: Path) -> None:
+    """The porch's ways in are Lane and the tree, a scene of the menu
+    the orchard holds. The walk reads the porch first, in Lane, but the
+    layout puts the orchard's span, the tree's inside it, before the
+    porch's, so the tree's picture counts at the porch's first line,
+    which repeats none: each reader sees their own way in's picture
+    there (docs/plan.md Phase 65 item 3f: a way in laid out after the
+    span would have been missed, and the tree's reader shown Lane's
+    casual coat; the ordering prevents it)."""
+    needs_player()
+    out, manifest, ledger = run(tmp_path, late_way_in_script())
+    first, = [b for b in manifest["branches"] if b["after"] == "bg-001"]
+    assert [s["id"] for s in first["sharedHolding"]] == ["shared-orchard"]
+    assert [s["id"] for s in first["shared"]] == ["shared-porch"]
+    held, = [b for b in manifest["branches"] if b is not first]
+    assert [(s["id"], s["then"]) for s in held["shared"]] == [
+        ("shared-tree", "shared-porch")]
+    ids = [i["id"] for i in manifest["items"]]
+    porch = item_of(manifest, "The porch.")
+    tree = item_of(manifest, "Up the tree.")
+    assert ids.index(tree["id"]) < ids.index(porch["id"])
+    assert porch["type"] == "text"
+    lane, climb = read_paths(tmp_path, out, [[1], [2, 1]], "The porch.")
+    assert (lane["errors"], climb["errors"]) == ([], [])
+    assert lane["shown"][-2:] == [item_of(manifest, "The lane.")["id"],
+                                  porch["id"]]
+    assert climb["shown"][-2:] == [tree["id"], porch["id"]]
+    assert lane["file"].endswith(item_of(manifest, "The lane.")["file"])
+    assert climb["file"].endswith(tree["file"])
+    check_folder(tmp_path, out, manifest)
+
+
+def withdrawn_way_in_script() -> str:
+    """Fight leaves `eve casual calm` and goes on to `lose`. Run holds an
+    `if` chain on the drink picked in a called menu, whose `tea` arm
+    shows `eve formal calm` and goes on to `lose` too; the called menu's
+    Tea route shows a picture the asset pass drops, so that menu and the
+    chain following it are withdrawn."""
+    return ('default drink = ""\n' + HEAD + 'label start:\n'
+            '    scene bg\n'
+            '    "Lead."\n'
+            '    call drinks\n'
+            '    "What now?"\n'
+            '    menu:\n'
+            '        "Fight":\n'
+            '            show eve casual calm\n'
+            '            e "Fight."\n'
+            '            jump lose\n'
+            '        "Run":\n'
+            '            show eve casual glad\n'
+            '            e "Run."\n'
+            '            if drink == "tea":\n'
+            '                show eve formal calm\n'
+            '                e "Hide."\n'
+            '                jump lose\n'
+            '            elif drink == "coffee":\n'
+            '                e "Stop."\n'
+            '            jump after\n'
+            '        "Talk":\n'
+            '            show eve formal glad\n'
+            '            e "Talk."\n'
+            '            jump after\n'
+            'label lose:\n'
+            '    "You lose."\n'
+            '    "It hurts."\n'
+            '    jump after\n'
+            'label after:\n'
+            '    "After."\n'
+            '    return\n'
+            'label drinks:\n'
+            '    menu:\n'
+            '        "Tea":\n'
+            '            $ drink = "tea"\n'
+            '            scene broken\n'
+            '            "You doze."\n'
+            '            scene bg\n'
+            '            "You drink tea."\n'
+            '        "Coffee":\n'
+            '            $ drink = "coffee"\n'
+            '            "You drink coffee."\n'
+            '        "Water":\n'
+            '            $ drink = "water"\n'
+            '            "You drink water."\n'
+            '    "You sit down."\n'
+            '    return\n')
+
+
+def test_a_withdrawn_decisions_way_in_costs_only_the_repeat(
+        tmp_path: Path) -> None:
+    """The withdrawn chain's `tea` arm still counts as a way into `lose`
+    though no reader takes it (Run reads its arms in a row, then the
+    join): the span's first line repeats nothing, a `text` item, where
+    Fight's casual coat alone would do. The reader through Fight still
+    sees that coat there, as Ren'Py shows it: an extra way in can only
+    turn a repeat into a line over the reader's own picture, never show
+    a wrong one (docs/plan.md Phase 65 item 3f)."""
+    needs_player()
+    (tmp_path / "proj" / "game" / "images").mkdir(parents=True)
+    (tmp_path / "proj" / "game" / "images" / "broken.png").write_bytes(
+        b"\x00" * 64)
+    out, manifest, ledger = run(tmp_path, withdrawn_way_in_script())
+    decision, = manifest["branches"]
+    assert [(r["label"], r.get("then")) for r in decision["routes"]] == [
+        ("Fight", "shared-lose"), ("Run", None), ("Talk", None)]
+    assert [r for r in withdrawals(ledger) if r.startswith(
+        "if chain unsupported (the decision it follows was withdrawn)")]
+    lose = item_of(manifest, "You lose.")
+    assert lose["type"] == "text"
+    fight, = read_paths(tmp_path, out, [[1]], "You lose.")
+    assert fight["errors"] == []
+    assert fight["shown"][-2:] == [item_of(manifest, "Fight.")["id"],
+                                   lose["id"]]
+    assert fight["file"].endswith(item_of(manifest, "Fight.")["file"])
+    check_folder(tmp_path, out, manifest)

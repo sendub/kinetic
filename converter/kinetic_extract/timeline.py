@@ -1076,6 +1076,22 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # (its `then`) left on screen, a nested decision's included: its ways
     # in (docs/plan.md Phase 61 item 13, Phase 65 items 3d and 3e;
     # span_lead_screens, span_plays_on).
+    # Every way in has ended by the span's `shared-open` (Phase 65 item
+    # 3f): a span is its owner's, the nearest decision enclosing every way
+    # in, laid out after that decision's routes; and among the scenes of
+    # cross-linked menus, flow's plan_cluster ranks a scene after the
+    # innermost scene holding each way into it, which ranks after the
+    # scene holding its own ways in, so every scene a way in lies in,
+    # however deep, is laid out first (test_join_pictures, the late way
+    # in). A nested decision close_menu keeps linear, or the CLI withdraws
+    # after the walk (a chain by the `follows` rules: an item the asset
+    # pass drops withdraws the span's owner too, whose range holds it),
+    # keeps its routes here, ways in no reader takes, as they were filled
+    # before. That only costs a repeat, never shows a wrong picture: the
+    # repeat and `continues` need every way in to agree, and the route or
+    # span holding the decision, which names the span only when all its
+    # paths go on to it, records what its routes read in a row leave, the
+    # way in a reader then takes.
     then_screens: dict[str, list[tuple[list[_Pending | None], Any]]] = {}
     # The index of each laid-out shared span's last item, which no
     # decision may hang off (item 9o2), and of each decision's last item

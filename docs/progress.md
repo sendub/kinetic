@@ -11525,7 +11525,26 @@ truthful: an unchecked box means nothing was accepted.
       test_cross_linked_menus 134 passed. Subagent's run: 9 span and
       branch files 239 passed, 11 more 180 passed; renpy_demo output
       identical to HEAD's.)
-- [ ] Late and withdrawn ways into a span (item 3f).
+- [x] Late and withdrawn ways into a span (item 3f).
+      (2026-12-09: neither gap shows a wrong picture or `continues`; no
+      behaviour change. A late way in cannot occur: a span belongs to
+      the nearest decision enclosing every way in and is laid out after
+      its routes, and `flow.plan_cluster` ranks each scene after the
+      scenes holding its ways in, so every way in calls `screen_ended`
+      before the span opens; a synthetic cross-linked case (a way in
+      from a scene inside a later-read scene) gives the right `text`
+      first item and each reader's own picture in an `openGame` trace.
+      A withdrawn nested decision's routes do stay in `then_screens`,
+      but an extra way in can only turn a repeat into a `text` item or
+      withhold `continues`, both resolved on the reader's own path;
+      shown with an `if` chain withdrawn with its called menu.
+      Orchestrator's answer: the lost repeat stays, since withdrawals
+      are known only after the asset pass and the `text` item looks the
+      same on a current player. A comment at `then_screens` states both
+      invariants (AST unchanged). Two new tests in test_join_pictures.py
+      on new `needs_player`/`read_paths` helpers. Orchestrator's run:
+      test_join_pictures 19 passed. Subagent's run: 8 span, branch and
+      sprite files 182 passed.)
 - [ ] A `hide` of the scene's own tag (item 4). The scene's picture
       goes; what shows next stands on black.
 - [ ] Translated pictures for layers (item 5).
