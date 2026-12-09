@@ -6860,6 +6860,18 @@ The orchestrator's choices, within those decisions:
     on both sides, a `tl/` copy translated, a statement the hook
     declines left reported, a hook that raises reported with its
     statement); `--previous` keeping the lines' ids.
+12b. Translatable statements' identifiers checked against Ren'Py
+    (lead from item 12). Item 12 groups a statement registered
+    `translatable=True` with the say line after it and hashes its raw
+    line into that group's translation identifier, from memory of
+    Ren'Py's source; this changes the identifiers of say lines after
+    such statements with or without a hook (and auto-voice lookups by
+    them). Check the rule against Ren'Py's own translation code (the
+    `renpy/` source bundled with corpus games, read-only) and against a
+    corpus game's `tl/` output with translatable statements if one
+    exists; fix the converter if it differs, and record what was
+    checked. Tests: extract tests pinned to identifiers computed by
+    Ren'Py's rule.
 13. Custom text tags (the cosmetic gaps; 10,375 lines in 13 corpus
     games). The hook module's tag table,
     as decided, applied to every line and choice the converter writes;
@@ -6893,5 +6905,5 @@ The orchestrator's choices, within those decisions:
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11 -> 11b -> 12
--> 13 -> 14 -> 15 -> 16, serial. Items 4 and 5 need item 3; item 9
+-> 12b -> 13 -> 14 -> 15 -> 16, serial. Items 4 and 5 need item 3; item 9
 needs item 8; items 11 and 12 need item 10; item 13 needs item 12.
