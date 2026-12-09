@@ -189,6 +189,24 @@ def test_layered_pictures_are_counted(tmp_path: Path) -> None:
         report.format_text(data)
 
 
+def test_bubble_files_are_referenced(tmp_path: Path) -> None:
+    """A text box's bubble pictures (docs/plan.md Phase 64 item 10) are
+    files the folder uses, never listed as unused."""
+    border = {"left": 8, "top": 8, "right": 8, "bottom": 8}
+    manifest = {"schemaVersion": 1, "width": 1280, "height": 720,
+                "boxes": {"phone": {
+                    "x": 10, "y": 10, "width": 300, "height": 400,
+                    "bubbles": {"in": {"file": "in.png", "border": border},
+                                "out": {"file": "out.png",
+                                        "border": border}}}},
+                "items": [_image("a", "One."),
+                          _text("b", "Hi.", box="phone")]}
+    folder = _write_folder(tmp_path / "boxed", manifest,
+                           ["a.jpg", "in.png", "out.png", "spare.png"])
+    data = report.build_report(folder)
+    assert data["unusedFiles"] == ["spare.png"]
+
+
 def test_unused_files_leave_out_the_players_own(tmp_path: Path) -> None:
     data = report.build_report(synthetic(tmp_path))
     assert data["unusedFiles"] == ["media/ab/old.webm", "stray.jpg"]

@@ -42,10 +42,12 @@ def voice_entries(manifest: Any) -> Iterator[tuple[str, Any]]:
 def iter_media_paths(manifest: Any) -> Iterator[tuple[str, Any]]:
     """(location, value) for every media path the manifest references:
     the items' files, frames, posters and layers, the routes' pictures,
-    then the audio track files and the voices' reference clips."""
+    the text boxes' bubble pictures, then the audio track files and the
+    voices' reference clips."""
     items = manifest.get("items") if isinstance(manifest, dict) else None
     yield from item_media_paths(items if isinstance(items, list) else [])
     yield from route_pictures(manifest)
+    yield from bubble_files(manifest)
     yield from scripted_files(manifest)
 
 
@@ -63,6 +65,22 @@ def route_pictures(manifest: Any) -> Iterator[tuple[str, Any]]:
                                   else []):
             if isinstance(route, dict) and "picture" in route:
                 yield f"branches[{d}].routes[{r}].picture", route["picture"]
+
+
+def bubble_files(manifest: Any) -> Iterator[tuple[str, Any]]:
+    """(location, value) for each text box's bubble `file`, the picture
+    drawn nine-slice behind its lines (docs/content-format.md, "Text
+    boxes"), in the order of `boxes`, `in` before `out`. Malformed
+    containers yield nothing; the schema reports them."""
+    boxes = manifest.get("boxes") if isinstance(manifest, dict) else None
+    for name, box in (boxes.items() if isinstance(boxes, dict) else []):
+        bubbles = box.get("bubbles") if isinstance(box, dict) else None
+        if not isinstance(bubbles, dict):
+            continue
+        for side in ("in", "out"):
+            bubble = bubbles.get(side)
+            if isinstance(bubble, dict) and "file" in bubble:
+                yield f"boxes.{name}.bubbles.{side}.file", bubble["file"]
 
 
 def scripted_files(manifest: Any) -> Iterator[tuple[str, Any]]:
@@ -119,8 +137,9 @@ def picture_locations(manifest: Any) -> Iterator[tuple[str, Any]]:
     paths a language file's `files` may replace (docs/content-format.md,
     "Per-language pictures"): an image item's `file` and each of its
     layers' files, each animation frame, a video's `poster` and
-    `lastFrame`, then each route's `picture`. A video's own `file` and
-    the audio files are not pictures."""
+    `lastFrame`, then each route's `picture` and each text box's bubble
+    `file`. A video's own `file` and the audio files are not
+    pictures."""
     items = manifest.get("items") if isinstance(manifest, dict) else None
     for i, item in enumerate(items if isinstance(items, list) else []):
         if not isinstance(item, dict):
@@ -139,6 +158,7 @@ def picture_locations(manifest: Any) -> Iterator[tuple[str, Any]]:
                 if field in item:
                     yield f"{base}.{field}", item[field]
     yield from route_pictures(manifest)
+    yield from bubble_files(manifest)
 
 
 def picture_paths(manifest: Any) -> set[str]:

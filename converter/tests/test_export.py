@@ -224,6 +224,36 @@ def test_a_layered_picture_names_its_layers(
     assert '<a id="plain"></a>\n<!-- image: plain.jpg -->' in parts
 
 
+def test_a_boxed_line_names_its_box_and_side(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Phase 64 item 10: a line drawn in a text box starts with its box
+    and side (in by default), and says when it starts a new run."""
+    folder = tmp_path / "boxed"
+    folder.mkdir()
+    (folder / "manifest.json").write_text(json.dumps({
+        "schemaVersion": 1, "width": 960, "height": 540,
+        "boxes": {"phone": {"x": 600, "y": 40, "width": 300,
+                            "height": 460}},
+        "items": [
+            {"id": "room", "type": "image", "file": "room.jpg",
+             "speaker": "Ana", "text": "Are you up?", "box": "phone"},
+            {"id": "reply", "type": "text", "speaker": "Ben",
+             "text": "{i}Now{/i} I am.", "box": "phone", "side": "out"},
+            {"id": "aside", "type": "text", "text": "Later.",
+             "box": "phone", "boxClear": True, "thought": True},
+            {"id": "band", "type": "text", "text": "Back in the room."},
+        ]}), encoding="utf-8")
+    code, out, err = run_cli(["export", str(folder)], capsys)
+    assert code == 0 and err == ""
+    parts = blocks(out)
+    assert ('<a id="room"></a>\n<!-- image: room.jpg -->\n'
+            '[phone, in] Ana: Are you up?') in parts
+    assert '<a id="reply"></a>\n[phone, out] Ben: Now I am.' in parts
+    assert ('<a id="aside"></a>\n[phone, in, new run] (thinks): Later.'
+            in parts)
+    assert '<a id="band"></a>\nBack in the room.' in parts
+
+
 def test_routes_follow_their_choice_nested_inline(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _code, out, _err = run_cli(["export", str(nested_folder(tmp_path))],

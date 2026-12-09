@@ -103,7 +103,9 @@
 //   one holding a word too long to wrap, the walk prints a warning below
 //   each one's step, naming it and saying where it runs past (above the
 //   screen; wider than its column), once each, the summary names both, and
-//   the exit code stays 0.
+//   the exit code stays 0. A line in a text box (Phase 64 item 10) is
+//   judged against its box: one taller than its box warns that it runs
+//   above it, naming the box, and a short line there does not.
 // - Closing lets the process go (docs/plan.md Phase 62, item 1): a child
 //   that opens the demo through openGame on the run's engine and closes it
 //   exits within 0.5 s of printing `closed`, and check-game.mjs within
@@ -192,6 +194,7 @@ export const parts = [
   traceFile,
   languageWalks,
   overflowingLines,
+  boxedOverflow,
   exitAfterClose,
   runsOn(["webkit"], driverTimeoutRetried),
   runsOn(["webkit"], driverTimeoutTwice),
@@ -1528,6 +1531,47 @@ async function overflowingLines({ check }) {
       out.includes(
         "line overflow at 960 x 540: 2 lines: text-thought, text-narration",
       ),
+    evidence(run),
+  );
+}
+
+// Lines in a text box (docs/plan.md Phase 64 item 10) are judged against
+// their box, not the screen: a line taller than its small box warns that
+// it runs above the box, naming it; a short line in the same box, which
+// the walk reads as any line, does not.
+async function boxedOverflow({ check }) {
+  const folder = demoCopy("checkgame-boxes", (copy) => {
+    copy.boxes = {
+      note: { x: 80, y: 60, width: 300, height: 60, size: 18, history: true },
+    };
+    for (const it of copy.items) {
+      if (it.id === "text-thought") {
+        it.text = Array(6).fill("A line taller than its box.").join(" ");
+        it.box = "note";
+      }
+      if (it.id === "text-narration") {
+        it.text = "Short.";
+        it.box = "note";
+      }
+    }
+    return copy;
+  });
+  const run = await checkGame(folder, [
+    "--until",
+    "text-bare",
+    "--no-media-check",
+  ]);
+  const out = lines(run.stdout);
+  const warnings = out.filter((line) => line.startsWith("warning: "));
+  check(
+    "a line taller than its text box warns once that it runs above its box, naming the box; the short line in the box does not; exit 0",
+    run.code === 0 &&
+      warnings.length === 1 &&
+      /^warning: text-thought: its line overflows at 960 x 540: \d+ px above its box 'note'$/.test(
+        warnings[0],
+      ) &&
+      out.includes("line overflow at 960 x 540: 1 line: text-thought") &&
+      itemLines(run.stdout).some((l) => l.id === "text-narration"),
     evidence(run),
   );
 }

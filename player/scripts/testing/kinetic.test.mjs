@@ -1205,6 +1205,42 @@ describe("referencedFiles (what checkMedia's items reference)", () => {
     ]);
   });
 
+  it("lists a boxed line's bubble pictures, each once, a language's replacement in place of one (Phase 64 item 10)", () => {
+    const bubble = (file) => ({
+      file,
+      border: { left: 8, top: 8, right: 8, bottom: 8 },
+    });
+    const boxedManifest = {
+      boxes: {
+        phone: {
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 100,
+          bubbles: { in: bubble("in.png"), out: bubble("out.png") },
+        },
+        page: { x: 0, y: 0, width: 100, height: 100 },
+      },
+      items: [
+        { id: "a", type: "text", text: "Hi.", box: "phone" },
+        { id: "b", type: "text", text: "Hey.", box: "phone", side: "out" },
+        { id: "c", type: "text", text: "Bare.", box: "page" },
+        { id: "d", type: "text", text: "Lost.", box: "nowhere" },
+      ],
+    };
+    expect(
+      referencedFiles(boxedManifest, ["a", "b", "c", "d"]).map((f) => f.path),
+    ).toEqual(["in.png", "out.png"]);
+    expect(
+      referencedFiles(boxedManifest, ["b"], {
+        "in.png": "lang/de/media/in.png",
+      }),
+    ).toEqual([
+      { path: "lang/de/media/in.png", kind: "picture" },
+      { path: "out.png", kind: "picture" },
+    ]);
+  });
+
   it("skips ids the manifest lacks and tracks it does not declare", () => {
     expect(
       referencedFiles(

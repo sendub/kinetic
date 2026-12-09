@@ -298,6 +298,15 @@ export interface Machine {
    */
   visualIndexAt(index: number): number;
   /**
+   * The item before item `index` on the path the wheel walks back
+   * (`visualIndexAt`'s path: through the route last picked at each
+   * decision, with none known the wheel's own choice; a choice screen on
+   * the way passed through), or -1 at the start or for an index outside
+   * the manifest. A text box's run is read back along it
+   * (render/boxes.ts), so it holds the lines read on the reader's path.
+   */
+  pathBack(index: number): number;
+  /**
    * Sorted copy of the seen set — every item index that has been shown,
    * across every route visited (docs/plan.md Phase 13); `MachineState.
    * frontier` is the derived legacy value. Its cost grows with the set:
@@ -6106,6 +6115,10 @@ export function createMachine(options: MachineOptions): Machine {
 
     visualIndexAt(index) {
       return index >= 0 && index < count ? visualAt(index) : index;
+    },
+
+    pathBack(index) {
+      return index >= 0 && index < count ? itemBefore(index) : -1;
     },
 
     visitedList() {

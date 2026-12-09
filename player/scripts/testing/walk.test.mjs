@@ -1401,6 +1401,20 @@ describe("overflowWarning and overflowSummaryLine", () => {
       "warning: word: its line overflows at 960 x 540: 1 px below the screen, 3 px past the screen's left edge, 7 px past the screen's right edge, 120 px wider than its column (a word too long to wrap)",
     );
   });
+  it("measures a line in a text box against its box, named", () => {
+    expect(
+      overflowWarning("chat-9", size, {
+        ...none,
+        top: 30,
+        bottom: 2,
+        left: 4,
+        right: 5,
+        box: "phone",
+      }),
+    ).toBe(
+      "warning: chat-9: its line overflows at 960 x 540: 30 px above its box 'phone', 2 px below its box 'phone', 4 px past the left edge of its box 'phone', 5 px past the right edge of its box 'phone'",
+    );
+  });
   it("sums up the lines that overflowed, up to ten ids", () => {
     expect(overflowSummaryLine(size, [])).toBe(
       "line overflow at 960 x 540: none",

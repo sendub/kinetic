@@ -157,6 +157,9 @@ my-novel/
 - `chapters` (optional): the author's bookmarks, each a named start at
   any item, headings on the branch map and a line on the Esc screen
   (Chapters).
+- `boxes` (optional): named areas of the stage where the lines naming
+  one are drawn in place of the usual text band, such as a phone's chat
+  screen with its message bubbles (Text boxes).
 
 ### Schema version
 
@@ -164,7 +167,8 @@ A new optional field, at the top level or on an item, never changes
 `schemaVersion`: a folder without it means what it meant before. That
 is how `audio`, video `segments`, the game's `version`, `$schema`,
 `voices`, `narrator`, `language`, `languages`, `characters`,
-`chapters` and an item's `transition` and `carries` arrived after
+`chapters`, `boxes` and an item's `transition`, `carries`, `layers`,
+`box`, `side` and `boxClear` arrived after
 Kinetic 1.0.0 with `schemaVersion` still 1. Text tags (Text tags)
 needed no field at all: an older player shows them as written.
 `schemaVersion` changes only when a folder that was valid stops being
@@ -198,6 +202,13 @@ Every item carries `id`, `type`, and optional overlay fields:
   as `speaker`'s unspoken thought rather than spoken dialogue, so the
   overlay draws the two differently. Without a non-empty `text` a
   `thought` is meaningless, and the validator rejects it.
+- `box`, `side`, `boxClear`: optional, on every item type above. `box`
+  names a text box of the manifest's `boxes` that the line is drawn in
+  instead of the usual band; `side` (`"in"`, the default, or `"out"`)
+  says which of its bubbles; `boxClear: true` starts a new run of the
+  box at this line. Text boxes below covers them; a `box` needs a
+  non-empty `text`, and `side` and `boxClear` need a `box`. A player
+  older than 1.19.0 ignores all three and shows the line in the band.
 
 Per type:
 
@@ -297,9 +308,9 @@ Per type:
   scenes, which the `text` items after it never show (Text items). A
   player older than 1.16.0 ignores it.
 - `text` takes no media fields. `id` and `type` are required, `speaker`,
-  `text`, `thought` and `audio` are optional, and no other fields are
-  accepted, `transition` included: a `text` item shows the picture
-  already on screen.
+  `text`, `thought`, `box`, `side`, `boxClear` and `audio` are optional,
+  and no other fields are accepted, `transition` included: a `text` item
+  shows the picture already on screen.
   On a `text` item `thought` behaves as elsewhere: a thought line in a
   dialogue chain. See Text items below.
 
@@ -698,6 +709,128 @@ that character's box:
 - Layers are on image items only: an `animation` or `video` item with
   `layers` is an error.
 - A player older than 1.19.0 ignores `layers` and shows `file` alone.
+
+### Text boxes
+
+A game may draw some of its lines in a text box of its own instead of
+the usual band at the bottom of the screen (since 1.19.0): a phone's
+chat with message bubbles on both sides, a page of narration. The art
+stays the game's: the phone is a layer of the item's picture (Layered
+pictures), and its lines are ordinary items whose `box` names an area
+of the manifest's `boxes`:
+
+```jsonc
+"boxes": {
+  "phone": {
+    "x": 622, "y": 66, "width": 256, "height": 408,
+    "size": 16, "color": "#111111", "nameColor": "#6e6e73",
+    "history": true, "gap": 8,
+    "bubbles": {
+      "in": { "file": "media/chat/in.png",
+              "border": { "left": 16, "top": 16, "right": 16, "bottom": 16 },
+              "padding": { "left": 14, "top": 8, "right": 14, "bottom": 8 } },
+      "out": { "file": "media/chat/out.png",
+               "border": { "left": 16, "top": 16, "right": 16, "bottom": 16 },
+               "padding": { "left": 14, "top": 8, "right": 14, "bottom": 8 },
+               "color": "#ffffff" }
+    }
+  }
+}
+```
+
+```jsonc
+{ "id": "chat-1", "type": "text", "speaker": "Ana",
+  "text": "Are you still at the station?", "box": "phone" }
+{ "id": "chat-2", "type": "text", "speaker": "Ben",
+  "text": "Yes, the train is late again.", "box": "phone", "side": "out" }
+{ "id": "chat-3", "type": "text", "speaker": "Ben", "text": "Home safe?",
+  "box": "phone", "side": "out", "boxClear": true }
+```
+
+To everything but the drawing such a line is a plain line: the wheel,
+skip, auto-forward, saves, bookmarks, translations, spoken lines,
+`kinetic check` and `kinetic export` treat it as any other.
+
+A box (each key of `boxes` an id, as an item's: letters, digits, `-`
+and `_`):
+
+- `x`, `y`, `width`, `height`: its area in stage coordinates, as a
+  layer's box (the manifest's `width` x `height`, scaled with the stage
+  to the screen). `width` and `height` are above 0, and the area lies
+  inside the stage.
+- `size` (optional): the text's size in stage pixels, scaled with the
+  stage as the area is; default the manifest's `height` / 30. A
+  speaker's name is drawn at three quarters of it.
+- `color`, `nameColor` (optional, `#rrggbb`): the lines' colour and the
+  speakers' names' colour. A line's colour is its bubble's `color`, else
+  the box's `color`, else its speaker's `textColor` (Characters), else
+  the player's light ink; a name's is its speaker's `nameColor`, else
+  the box's `nameColor`, else its `color`, else its speaker's
+  `textColor`.
+- `align` (optional, `"left"`, `"center"` or `"right"`, default
+  `"left"`): how each line's text is aligned. A line with no bubble
+  also sits by it, an `out` line by its mirror (left and right swap).
+- `valign` (optional, `"top"`, `"center"` or `"bottom"`, default
+  `"bottom"`): where the run sits in the area while it fits.
+- `names` (optional, default `true`): whether a line's speaker is named
+  above it (above its bubble, lined up with its text).
+- `history` (optional, default `false`): whether the run's earlier lines
+  stay above the newest; without it the box shows its newest line
+  alone.
+- `gap` (optional): the room between lines in stage pixels; default
+  half of `size`.
+- `shade` (optional, 0 to 1, default 0): black of that opacity drawn
+  over the area while a line shows in it, for text over a busy picture.
+- `bubbles` (optional): `in` and `out`, each the bubble that side's
+  lines are drawn in. A side with none draws its lines bare, with the
+  band's text shadow.
+
+A bubble:
+
+- `file`: a picture path, drawn nine-slice as Ren'Py's
+  `Frame(file, left, top, right, bottom)` draws it: `border` (`left`,
+  `top`, `right` and `bottom`, each at least 0) are its corners' sizes
+  in the picture's own pixels, each drawn at that many stage pixels;
+  the corners keep their size and shape, the edges stretch along their
+  length and the middle both ways. Draw a bubble at the size it is in
+  the game's art, and its corners match the game's.
+- `padding` (optional, the same four fields): the room from the
+  bubble's edge to its text, in stage pixels; default the border.
+- `color` (optional, `#rrggbb`): this side's text colour, white on a
+  dark bubble, say.
+- `maxWidth` (optional, above 0): the widest a bubble grows, in stage
+  pixels; default four fifths of the box's width. A bubble is as wide
+  as its text needs up to that, and its text wraps there.
+- An `in` bubble sits at the box's left edge and an `out` bubble at its
+  right, as a phone shows the other person's messages and the reader's
+  own.
+
+A run is the consecutive lines of one box on the reader's own path:
+from the line on screen back, along the path the wheel walks (Text
+items: through the route last picked at each decision), to a line with
+`boxClear: true` (which starts the run), a line in the band or in
+another box, or the story's start. Items with no line, a bare picture
+say, are passed over. So a run that crosses a decision holds the lines
+of the route the reader took, never another's, and going back with the
+wheel, a bookmark, the branch map, `u`, a `#start` link or a reload
+each shows the run as reading left it at that line. The newest line is
+at the bottom; while the run fits it sits by `valign`, and once it no
+longer fits the oldest lines go off the top of the area, as a phone's
+do. A player draws at most the run's last 50 lines.
+
+- The text uses the reader's own system fonts, as the band does: a
+  folder ships no fonts. Text tags (Text tags) are read as in the band,
+  and a thought is italic.
+- The band is hidden while a line in a box shows; `h`, a choice screen
+  and a skip burst hide the box as they hide the band.
+- A line whose `box` names no box of `boxes` is a validator problem; a
+  player shows such a line in the band.
+- `kinetic check` judges a boxed line's overflow against its box
+  (`N px above its box 'phone'`), not the screen.
+- A language translates a boxed line as any line, and may replace a
+  bubble's picture (Per-language pictures).
+- A player older than 1.19.0 ignores `boxes`, `box`, `side` and
+  `boxClear` and shows every line in the band.
 
 ## Branches
 
@@ -2210,8 +2343,8 @@ path to the replacement:
 
 - A key is a picture path the manifest uses: an image item's `file` or
   a layer's `file` (Layered pictures), any frame of an animation's
-  `frames`, a video's `poster` or `lastFrame`, or a route's `picture`
-  (Branches). A video's or audio file's path is never a key: a
+  `frames`, a video's `poster` or `lastFrame`, a route's `picture`
+  (Branches), or a text box's bubble `file` (Text boxes). A video's or audio file's path is never a key: a
   language replaces pictures only. Every item that uses the path shows
   the replacement, so one entry replaces a picture wherever it appears.
 - A value is a picture file of the folder under `lang/<tag>/`, the
@@ -2484,7 +2617,8 @@ The validator checks the schema plus these invariants:
     translated route label shorter than 120, as in 13, and a translated
     chapter label shorter than 120, as in 32. Each `files` key is a
     picture path the manifest uses (an image's `file` or a layer's, an
-    animation frame, a video's `poster` or `lastFrame`, a route's `picture`),
+    animation frame, a video's `poster` or `lastFrame`, a route's
+    `picture`, a text box's bubble `file`),
     never a video's or audio file's path, and each value an existing file under `lang/<tag>/`,
     inside the folder (Per-language pictures).
 23. `characters` (Characters): each key is a non-empty string; each
@@ -2628,6 +2762,24 @@ The validator checks the schema plus these invariants:
     a video it is an unknown key). Each layer's file exists, as 2
     requires of every path. The player leaves out a layer that breaks
     these and draws the rest.
+39. `boxes` (Text boxes) is an object whose keys are ids and whose
+    values are boxes: `x` and `y` numbers at least 0, `width` and
+    `height` above 0, an optional `size` above 0, `color` and
+    `nameColor` colours, `align` one of `"left"`, `"center"` and
+    `"right"`, `valign` one of `"top"`, `"center"` and `"bottom"`,
+    `names` and `history` booleans, `gap` at least 0, `shade` from 0 to
+    1, and `bubbles` with only `in` and `out`, each a bubble with a
+    picture `file`, a `border` and an optional `padding` (each `left`,
+    `top`, `right` and `bottom`, numbers at least 0), an optional
+    `color` and an optional `maxWidth` above 0; none has other keys. The
+    schema enforces these; each bubble's file exists, as 2 requires. A
+    box lies inside the stage (`must lie inside the stage: x + width is
+    N, past the manifest's width W`). An item's `box` names a box of
+    `boxes` (`no box named '<name>' in boxes`) and comes with a
+    non-empty `text`; `side` (`"in"` or `"out"`) and `boxClear` (a
+    boolean) come only with `box` (`must not be set without "box"`).
+    The player plays a box with an unusable area as absent (its lines in
+    the band) and a bad optional field or bubble as absent.
 
 The validator also warns about three things that are not problems: an
 Ogg track file (Audio says why), a looping track in a format that is

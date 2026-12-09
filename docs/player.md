@@ -51,6 +51,19 @@ can carry emphasis (italic, bold, underline, strike-through) and line
 breaks, written with Ren'Py's own text tags (`{i}`, `{b}`, `{u}`, `{s}`,
 `{p}` and the rest); the tags that only time Ren'Py's typing (`{w}`,
 `{nw}`, `{fast}`, `{cps}`) are left out.
+Some lines can sit in a text box of the game's own instead of the band
+at the bottom (since 1.19.0): a phone's chat, say, its messages in the
+game's own bubbles on the phone's screen, the other person's at the left
+and yours at the right, each name above its bubble. The chat's earlier
+messages stay above the newest one, which is at the bottom, and the
+oldest leave off the top as the screen fills, as on a phone. Rewinding
+shows the chat as it was at that line, and a jump, a bookmark or a
+reload shows the messages you read on your way there, never another
+route's. The band is hidden while such a line shows; **h** hides the
+box too, and so do a choice and a skip. Everything else treats these
+lines as any line: Space, the wheel, skip, auto-forward, bookmarks,
+languages and spoken lines. The text is your own system font, scaled
+with the picture.
 
 Pictures, animations (a few pictures looped) and videos fill the screen
 without stretching. A picture can be a scene with characters drawn over
@@ -736,6 +749,8 @@ Authors build them with `kinetic apps` (CREATE.md, "Building the apps").
   JPEG XL, which needs Chrome or Edge 117+, Safari 17+ or Firefox 133+.
 - Pictures with others drawn over them in boxes of their own, such as
   characters standing in a scene (since 1.19.0).
+- Lines in text boxes of the game's own over the picture, such as a
+  phone's chat in its message bubbles (since 1.19.0).
 - Videos can set a loop count, a display duration, a start/end range
   (with that range's own poster), a loop restart point, a minimum play
   time (in auto mode the dialogue over it waits for the clip), playing

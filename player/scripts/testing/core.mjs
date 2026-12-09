@@ -381,7 +381,22 @@ const PAGE_STATE = () => {
   const img = document.getElementById("visual-image");
   const overlay = document.getElementById("overlay");
   const app = document.getElementById("app");
-  const textEl = document.getElementById("overlay-text");
+  // A line drawn in a text box (docs/content-format.md, "Text boxes"):
+  // the newest line of the box's run is the line on screen, read as the
+  // band's is; the band is empty then.
+  const boxes = document.getElementById("boxes");
+  const boxLine =
+    boxes !== null && !boxes.hidden
+      ? document.querySelector("#text-box .box-line[data-newest]")
+      : null;
+  const textEl =
+    document.getElementById("overlay-text") ??
+    boxLine?.querySelector(".box-text") ??
+    null;
+  const speakerEl =
+    document.getElementById("overlay-speaker") ??
+    boxLine?.querySelector(".box-speaker") ??
+    null;
   return {
     appChildren: app ? Array.from(app.children).map((el) => el.id) : [],
     imgSrc: img ? (img.getAttribute("src") ?? "") : null,
@@ -409,8 +424,13 @@ const PAGE_STATE = () => {
     emptyState: document.getElementById("empty-state")?.textContent ?? null,
     overlayHidden: overlay ? overlay.hidden : null,
     overlayChildren: overlay ? overlay.children.length : null,
-    speaker: document.getElementById("overlay-speaker")?.textContent ?? null,
+    speaker: speakerEl?.isConnected ? speakerEl.textContent : null,
     text: textEl?.textContent ?? null,
+    // The text box the line is drawn in, or null for the band.
+    box:
+      boxLine === null
+        ? null
+        : (document.getElementById("text-box")?.dataset.box ?? null),
     // The renderer's speech/thought claim (`data-mode`, set on both the band
     // and the line) and what CSS made of it. The computed font-style is the
     // observable half of docs/plan.md Phase 7b: thought italic, dialogue

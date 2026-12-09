@@ -1149,7 +1149,7 @@ export function summary(now) {
  * `items` checks them: `[{ path, kind }]`, each path once, in item order,
  * paths as the manifest names them. An item's picture or video (`file`),
  * a video's `poster` and `lastFrame`, every animation frame, a layered
- * picture's layers (kind
+ * picture's layers, a boxed line's box's bubbles (kind
  * "picture" or "video"),
  * then each audio track the item names (music, ambience, one-shots,
  * voice, video sound, an animation's frame sounds) as the script the
@@ -1192,6 +1192,14 @@ export function referencedFiles(manifest, ids, pictures = {}) {
       ? it.layers
       : []) {
       add(picture(layer?.file), "picture");
+    }
+    // A boxed line's bubble pictures (docs/content-format.md, "Text boxes").
+    const box =
+      typeof it.box === "string" && Object.hasOwn(manifest?.boxes ?? {}, it.box)
+        ? manifest.boxes[it.box]
+        : null;
+    for (const side of ["in", "out"]) {
+      add(picture(box?.bubbles?.[side]?.file), "picture");
     }
     const audio = it.audio ?? {};
     const named = [

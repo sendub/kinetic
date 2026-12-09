@@ -219,19 +219,28 @@ const sizeOf = ({ width, height }) => `${width} x ${height}`;
  * TEXT_OVERFLOW measures it): `id` names the item, `size` the window, and
  * `overflow` holds how many pixels the text runs past the screen's `top`,
  * `bottom`, `left` and `right` edges and past its own `column` (0 for
- * none).
+ * none). A line drawn in a text box (docs/content-format.md, "Text
+ * boxes") is measured against its box, named by `overflow.box`, in place
+ * of the screen.
  */
 export function overflowWarning(id, size, overflow) {
+  const box = typeof overflow.box === "string" ? overflow.box : null;
+  const above = box === null ? "above the screen" : `above its box '${box}'`;
+  const below = box === null ? "below the screen" : `below its box '${box}'`;
+  const edge = (side) =>
+    box === null
+      ? `past the screen's ${side} edge`
+      : `past the ${side} edge of its box '${box}'`;
   const parts = [];
-  if (overflow.top > 0) parts.push(`${overflow.top} px above the screen`);
+  if (overflow.top > 0) parts.push(`${overflow.top} px ${above}`);
   if (overflow.bottom > 0) {
-    parts.push(`${overflow.bottom} px below the screen`);
+    parts.push(`${overflow.bottom} px ${below}`);
   }
   if (overflow.left > 0) {
-    parts.push(`${overflow.left} px past the screen's left edge`);
+    parts.push(`${overflow.left} px ${edge("left")}`);
   }
   if (overflow.right > 0) {
-    parts.push(`${overflow.right} px past the screen's right edge`);
+    parts.push(`${overflow.right} px ${edge("right")}`);
   }
   if (overflow.column > 0) {
     parts.push(

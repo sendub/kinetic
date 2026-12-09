@@ -11037,7 +11037,38 @@ truthful: an unchecked box means nothing was accepted.
       _check, test_malformed_branches, test_shared_spans and test_routes
       143 passed; the subagent's go-back, validator, routes and report
       run 810 passed.)
-- [ ] Text boxes (item 10). `boxes`, and `box` and `side` on lines.
+- [x] Text boxes (item 10). `boxes`, and `box` and `side` on lines.
+      (2026-12-09: manifest `boxes: {NAME: box}`: `x`, `y`, `width`,
+      `height` in stage coordinates; `size` (default height/30),
+      `color`, `nameColor`, `align`, `valign` (default bottom), `names`
+      (default true), `history` (default false), `gap`, `shade`;
+      `bubbles.in`/`out` each `file`, `border` and `padding` insets,
+      `color`, `maxWidth`. Items take `box`, `side` (default in) and
+      `boxClear` (starts a new run); rule 39. New render/boxes.ts: the
+      run comes from new `Machine.pathBack` (the wheel's own way back,
+      by the last pick at each decision), passing items with no line and
+      stopping at a `boxClear` line, a band line, another box, the start
+      or 50 lines, so the wheel, jumps, reloads and runs across a
+      decision show only lines read on this path. Stage-pixel lengths
+      scale with the stage (container units, item 8's geometry); bubbles
+      are `border-image` nine-slices with the text over them; the band
+      draws nothing while a run shows. Validator, `folder_model.py`
+      (bubble files are media, replaceable per language), `export`
+      (`[phone, out] Name: text`), check (overflow of the newest line
+      against its box, bubbles in the media check). Subagent's answers
+      kept: box fields on any item with text, a box outside the stage
+      a problem, the colour order, a box with an unusable area played as
+      absent. New tests: boxes.test.ts (30), `presentation` parts
+      `chatRun`, `chatReload`, `chatTranslated`, `checkgame` part
+      `boxedOverflow`, validator and export tests. docs/content-format.md
+      "Text boxes", player.md, verify-player.md, CREATE.md, the
+      CHANGELOG. Orchestrator's run: npm test 2569/2569, check clean;
+      `npm run verify -- --engine all presentation checkgame` Chrome
+      130/130, WebKit 135/135; the WebKit chat-run screenshot looked at
+      (grey in-bubbles left, blue out-bubbles right, round corners
+      kept, names above, the oldest line clipped at the box top, the
+      newest at the box bottom); the subagent's `reading languages`
+      runs passed but for the known WebKit fullscreen PARTIAL.)
 - [ ] `nvl` mode and `show text` in boxes (item 11).
 - [ ] Creator-defined statements through a hook (item 12).
 - [ ] Custom text tags (item 13).

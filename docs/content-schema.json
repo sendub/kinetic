@@ -105,11 +105,72 @@
       "propertyNames": { "type": "string", "minLength": 1 },
       "additionalProperties": { "$ref": "#/$defs/character" }
     }
+,
+    "boxes": {
+      "type": "object",
+      "description": "optional text boxes by name: each an area of the stage where lines naming it with `box` are drawn, in place of the usual text band, with the run's earlier lines above when `history` is true; a player older than 1.19.0 shows those lines in the usual band (docs/content-format.md, Text boxes)",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/box" }
+    }
   },
   "$defs": {
     "id": {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+    },
+    "box": {
+      "type": "object",
+      "required": ["x", "y", "width", "height"],
+      "additionalProperties": false,
+      "description": "a text box: its area in the manifest's width x height stage coordinates, inside the stage, and how its lines are drawn (docs/content-format.md, Text boxes)",
+      "properties": {
+        "x": { "type": "number", "minimum": 0, "description": "the area's left edge" },
+        "y": { "type": "number", "minimum": 0, "description": "the area's top edge" },
+        "width": { "type": "number", "exclusiveMinimum": 0 },
+        "height": { "type": "number", "exclusiveMinimum": 0 },
+        "size": { "type": "number", "exclusiveMinimum": 0, "description": "the text's size in stage pixels, scaled with the stage; default the manifest's height / 30" },
+        "color": { "$ref": "#/$defs/color", "description": "the lines' colour (a bubble's own colour wins; absent: the speaker's textColor, else the player's ink)" },
+        "nameColor": { "$ref": "#/$defs/color", "description": "the speakers' names' colour (a speaker's nameColor wins; absent: the lines' colour)" },
+        "align": { "enum": ["left", "center", "right"], "description": "how each line's text is aligned, and where a line without a bubble sits; default left" },
+        "valign": { "enum": ["top", "center", "bottom"], "description": "where the run sits in the area while it fits; one too tall keeps its newest line at the bottom and loses its oldest off the top; default bottom" },
+        "names": { "type": "boolean", "description": "whether a line's speaker is named above it; default true" },
+        "history": { "type": "boolean", "description": "true: the run's earlier lines stay above the newest; default false, the newest alone" },
+        "gap": { "type": "number", "minimum": 0, "description": "the room between lines in stage pixels; default half of size" },
+        "shade": { "type": "number", "minimum": 0, "maximum": 1, "description": "black of this opacity drawn over the area while a line shows in it; default 0" },
+        "bubbles": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "the bubble each side's lines are drawn in; a side with none draws its lines bare",
+          "properties": {
+            "in": { "$ref": "#/$defs/bubble" },
+            "out": { "$ref": "#/$defs/bubble" }
+          }
+        }
+      }
+    },
+    "bubble": {
+      "type": "object",
+      "required": ["file", "border"],
+      "additionalProperties": false,
+      "description": "a picture drawn nine-slice behind a line, as Ren'Py's Frame: its corners at their size, its edges and middle stretched (docs/content-format.md, Text boxes)",
+      "properties": {
+        "file": { "$ref": "#/$defs/imagePath" },
+        "border": { "$ref": "#/$defs/insets", "description": "the corners' size, in the picture's pixels, each drawn at that many stage pixels" },
+        "padding": { "$ref": "#/$defs/insets", "description": "the room from the bubble's edge to its text, in stage pixels; default the border" },
+        "color": { "$ref": "#/$defs/color", "description": "the colour of this side's lines (absent: the box's)" },
+        "maxWidth": { "type": "number", "exclusiveMinimum": 0, "description": "the widest a bubble grows, in stage pixels; default four fifths of the box's width" }
+      }
+    },
+    "insets": {
+      "type": "object",
+      "required": ["left", "top", "right", "bottom"],
+      "additionalProperties": false,
+      "properties": {
+        "left": { "type": "number", "minimum": 0 },
+        "top": { "type": "number", "minimum": 0 },
+        "right": { "type": "number", "minimum": 0 },
+        "bottom": { "type": "number", "minimum": 0 }
+      }
     },
     "languageTag": {
       "type": "string",
@@ -540,6 +601,9 @@
           "type": "boolean",
           "description": "true marks text as the speaker's unspoken thought rather than spoken dialogue; requires a non-empty text, which the validator enforces"
         },
+        "box": { "$ref": "#/$defs/id", "description": "the name of the text box in the manifest's boxes the line is drawn in; requires a non-empty text (docs/content-format.md, Text boxes)" },
+        "side": { "enum": ["in", "out"], "description": "which bubble of its box the line is drawn in, in (default) or out; requires box" },
+        "boxClear": { "type": "boolean", "description": "true: the line starts a new run of its box, the earlier lines gone (Ren'Py's nvl clear); requires box" },
         "carries": {
           "type": "boolean",
           "description": "false: the picture does not carry on: a text item after it never shows it and shows the picture before it on the reader's path instead (with none there, this one after all), and it starts no text chain; default true; an older player ignores it (docs/content-format.md, Text items)"
@@ -618,6 +682,9 @@
           "type": "boolean",
           "description": "true marks text as the speaker's unspoken thought rather than spoken dialogue; requires a non-empty text, which the validator enforces"
         },
+        "box": { "$ref": "#/$defs/id", "description": "the name of the text box in the manifest's boxes the line is drawn in; requires a non-empty text (docs/content-format.md, Text boxes)" },
+        "side": { "enum": ["in", "out"], "description": "which bubble of its box the line is drawn in, in (default) or out; requires box" },
+        "boxClear": { "type": "boolean", "description": "true: the line starts a new run of its box, the earlier lines gone (Ren'Py's nvl clear); requires box" },
         "carries": {
           "type": "boolean",
           "description": "false: the picture does not carry on: a text item after it never shows it and shows the picture before it on the reader's path instead (with none there, this one after all), and it starts no text chain; default true; an older player ignores it (docs/content-format.md, Text items)"
@@ -689,6 +756,9 @@
           "type": "boolean",
           "description": "true marks text as the speaker's unspoken thought rather than spoken dialogue; requires a non-empty text, which the validator enforces"
         },
+        "box": { "$ref": "#/$defs/id", "description": "the name of the text box in the manifest's boxes the line is drawn in; requires a non-empty text (docs/content-format.md, Text boxes)" },
+        "side": { "enum": ["in", "out"], "description": "which bubble of its box the line is drawn in, in (default) or out; requires box" },
+        "boxClear": { "type": "boolean", "description": "true: the line starts a new run of its box, the earlier lines gone (Ren'Py's nvl clear); requires box" },
         "carries": {
           "type": "boolean",
           "description": "false: the picture does not carry on: a text item after it never shows it and shows the picture before it on the reader's path instead (with none there, this one after all), and it starts no text chain; default true; an older player ignores it (docs/content-format.md, Text items)"
@@ -733,6 +803,9 @@
           "type": "boolean",
           "description": "true marks text as the speaker's unspoken thought rather than spoken dialogue; requires a non-empty text, which the validator enforces"
         },
+        "box": { "$ref": "#/$defs/id", "description": "the name of the text box in the manifest's boxes the line is drawn in; requires a non-empty text (docs/content-format.md, Text boxes)" },
+        "side": { "enum": ["in", "out"], "description": "which bubble of its box the line is drawn in, in (default) or out; requires box" },
+        "boxClear": { "type": "boolean", "description": "true: the line starts a new run of its box, the earlier lines gone (Ren'Py's nvl clear); requires box" },
         "audio": { "$ref": "#/$defs/itemAudio" }
       }
     }

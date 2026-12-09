@@ -5423,7 +5423,8 @@ def test_lang_picture_keys_must_be_pictures_the_manifest_uses(
         "pictures are replaced",
         "lang/de.json: files.nowhere.jpg: no item uses the picture "
         "'nowhere.jpg' (an image's file or layer, an animation frame, a "
-        "video's poster or lastFrame, or a route's picture)"]
+        "video's poster or lastFrame, a route's picture or a text box's "
+        "bubble)"]
 
 
 def test_lang_picture_replacements_exist_under_their_language(
@@ -5567,7 +5568,8 @@ def test_lang_picture_may_replace_a_route_picture(folder: Path) -> None:
     assert problems_of(folder) == [
         "lang/de.json: files.nowhere.jpg: no item uses the picture "
         "'nowhere.jpg' (an image's file or layer, an animation frame, a "
-        "video's poster or lastFrame, or a route's picture)"]
+        "video's poster or lastFrame, a route's picture or a text box's "
+        "bubble)"]
 
 
 # ---------------------------------------------------------------------------
@@ -5707,6 +5709,192 @@ def test_lang_picture_may_replace_a_layer(folder: Path) -> None:
     _manifest, files = add_languages(folder, "de")
     add_pictures(folder, files["de"], {
         "media/sprites/ines.png": "lang/de/media/ines-de.png"})
+    assert problems_of(folder) == []
+
+
+# ---------------------------------------------------------------------------
+# Text boxes (docs/content-format.md, Text boxes; docs/plan.md Phase 64
+# item 10)
+# ---------------------------------------------------------------------------
+
+def bubble(file: str = "media/chat/in.png", **fields: Any) -> dict[str, Any]:
+    """A bubble picture with 12-pixel corners."""
+    return {"file": file,
+            "border": {"left": 12, "top": 12, "right": 12, "bottom": 12},
+            **fields}
+
+
+def phone_box(**fields: Any) -> dict[str, Any]:
+    """A box over the right of the demo's 960x540 stage, every field
+    set."""
+    return {"x": 600, "y": 40, "width": 300, "height": 460, "size": 18,
+            "color": "#1a1a1a", "nameColor": "#5a5a5a", "align": "left",
+            "valign": "bottom", "names": True, "history": True, "gap": 6.5,
+            "shade": 0.25,
+            "bubbles": {
+                "in": bubble(padding={"left": 14, "top": 8, "right": 14,
+                                      "bottom": 8}, maxWidth=240),
+                "out": bubble("media/chat/out.png", color="#ffffff")},
+            **fields}
+
+
+def add_bubbles(folder: Path, *names: str) -> None:
+    """Bubble pictures under media/chat/ (copies of a demo picture)."""
+    (folder / "media" / "chat").mkdir(parents=True, exist_ok=True)
+    for name in names:
+        shutil.copyfile(folder / "chain-still.jpg",
+                        folder / "media" / "chat" / name)
+
+
+def boxed(folder: Path, box: dict[str, Any] | None = None
+          ) -> dict[str, Any]:
+    """The demo's manifest with a `phone` box (its bubble files made)
+    and the text item TEXT drawn in it on the out side."""
+    add_bubbles(folder, "in.png", "out.png")
+    manifest = read_manifest(folder)
+    manifest["boxes"] = {"phone": phone_box() if box is None else box}
+    manifest["items"][TEXT].update(box="phone", side="out")
+    return manifest
+
+
+def test_a_box_and_its_lines_pass(folder: Path) -> None:
+    """A box with every field, an image item's line and a text item's
+    line in it, one starting a new run: valid, and no warning."""
+    manifest = boxed(folder)
+    manifest["boxes"]["plain"] = {"x": 0, "y": 0, "width": 960,
+                                  "height": 540}
+    manifest["items"][IMAGE].update(text="Hello there.", box="plain",
+                                    side="in", boxClear=True)
+    manifest["items"][TEXT]["boxClear"] = False
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+    proc = run_cli(folder)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
+
+
+def test_a_line_naming_no_box_is_a_problem(folder: Path) -> None:
+    manifest = boxed(folder)
+    manifest["items"][TEXT]["box"] = "tablet"
+    assert only_problem(folder, manifest) == (
+        f"manifest.json: items[{TEXT}].box: no box named 'tablet' in boxes")
+    del manifest["boxes"]
+    manifest["items"][TEXT]["box"] = "phone"
+    assert only_problem(folder, manifest) == (
+        f"manifest.json: items[{TEXT}].box: no box named 'phone' in boxes")
+
+
+def test_a_box_without_text_is_a_problem(folder: Path) -> None:
+    manifest = boxed(folder)
+    manifest["items"][IMAGE].pop("text", None)
+    manifest["items"][IMAGE]["box"] = "phone"
+    assert only_problem(folder, manifest) == (
+        f"manifest.json: items[{IMAGE}].box: must not be set without "
+        'non-empty "text"')
+
+
+@pytest.mark.parametrize("field,value", [("side", "in"), ("boxClear", True)])
+def test_side_or_clear_without_a_box_is_a_problem(
+        folder: Path, field: str, value: Any) -> None:
+    manifest = boxed(folder)
+    manifest["items"][IMAGE][field] = value
+    assert only_problem(folder, manifest) == (
+        f"manifest.json: items[{IMAGE}].{field}: must not be set without "
+        '"box"')
+
+
+@pytest.mark.parametrize(("fields", "reason"), [
+    ({"x": 700}, "must lie inside the stage: x + width is 1000, past the "
+                 "manifest's width 960"),
+    ({"y": 100, "height": 450.5}, "must lie inside the stage: y + height "
+                                  "is 550.5, past the manifest's height "
+                                  "540"),
+])
+def test_a_box_past_the_stage_is_a_problem(folder: Path,
+                                           fields: dict[str, Any],
+                                           reason: str) -> None:
+    manifest = boxed(folder, phone_box(**fields))
+    assert only_problem(folder, manifest) == \
+        f"manifest.json: boxes.phone: {reason}"
+
+
+@pytest.mark.parametrize(("fields", "loc", "reason"), [
+    ({"width": 0}, "width", "must be greater than 0 (found 0)"),
+    ({"x": -1}, "x", "must be at least 0 (found -1)"),
+    ({"size": 0}, "size", "must be greater than 0 (found 0)"),
+    ({"shade": 1.5}, "shade", "must be at most 1 (found 1.5)"),
+    ({"color": "white"}, "color", None),
+    ({"align": "justify"}, "align", None),
+    ({"history": "yes"}, "history", "must be of type boolean"),
+    ({"font": "Comic"}, "",
+     "Additional properties are not allowed ('font' was unexpected)"),
+    ({"bubbles": {"in": bubble("video-chain.mp4")}}, "bubbles.in.file",
+     "must be a picture file: png, jpg, jpeg, webp, gif or jxl (found "
+     "'video-chain.mp4')"),
+    ({"bubbles": {"in": bubble("media/chat/gone.png")}}, "bubbles.in.file",
+     "media file 'media/chat/gone.png' does not exist in the folder"),
+    ({"bubbles": {"side": bubble()}}, "bubbles",
+     "Additional properties are not allowed ('side' was unexpected)"),
+    ({"bubbles": {"in": {"file": "media/chat/in.png"}}}, "bubbles.in",
+     "'border' is a required property"),
+    ({"bubbles": {"in": bubble(border={"left": 1, "top": 1, "right": 1})}},
+     "bubbles.in.border", "'bottom' is a required property"),
+    ({"bubbles": {"in": bubble(border={"left": -1, "top": 1, "right": 1,
+                                       "bottom": 1})}},
+     "bubbles.in.border.left", "must be at least 0 (found -1)"),
+])
+def test_a_bad_box_is_a_problem(folder: Path, fields: dict[str, Any],
+                                loc: str, reason: str | None) -> None:
+    manifest = boxed(folder, phone_box(**fields))
+    problem = only_problem(folder, manifest)
+    where = f"boxes.phone.{loc}" if loc else "boxes.phone"
+    assert problem.startswith(f"manifest.json: {where}: "), problem
+    if reason is not None:
+        assert problem == f"manifest.json: {where}: {reason}"
+
+
+def test_a_bad_box_name_or_side_is_a_problem(folder: Path) -> None:
+    manifest = boxed(folder)
+    manifest["items"][TEXT]["side"] = "left"
+    problem = only_problem(folder, manifest)
+    assert problem.startswith(f"manifest.json: items[{TEXT}].side: "), problem
+    manifest = boxed(folder)
+    manifest["boxes"]["a phone"] = manifest["boxes"].pop("phone")
+    manifest["items"][TEXT]["box"] = "a phone"
+    problems = (write_manifest(folder, manifest), problems_of(folder))[1]
+    assert any(p.startswith("manifest.json: boxes: ") for p in problems), \
+        problems
+
+
+def test_bubble_files_are_media_and_picture_paths(folder: Path) -> None:
+    """folder_model names each bubble's file among the media paths (so the
+    validator checks it, `kinetic report` counts it as used and `upgrade`
+    links it) and among the picture paths a language may replace."""
+    from kinetic_extract import folder_model, report
+    manifest = boxed(folder)
+    add_bubbles(folder, "unused.png")
+    write_manifest(folder, manifest)
+    want = [("boxes.phone.bubbles.in.file", "media/chat/in.png"),
+            ("boxes.phone.bubbles.out.file", "media/chat/out.png")]
+    paths = list(folder_model.iter_media_paths(manifest))
+    assert [p for p in paths if p[0].startswith("boxes.")] == want
+    pictures = list(folder_model.picture_locations(manifest))
+    assert [p for p in pictures if p[0].startswith("boxes.")] == want
+    unused = report.unused_files(folder, manifest, [])
+    assert "media/chat/unused.png" in unused
+    assert not {"media/chat/in.png", "media/chat/out.png"} & set(unused)
+    assert "media/chat/out.png" in report.media_files(folder, manifest)
+    broken = {"items": [], "boxes": {"a": None, "b": {"bubbles": "x"},
+                                     "c": {"bubbles": {"in": {"x": 1}}}}}
+    assert list(folder_model.iter_media_paths(broken)) == []
+
+
+def test_lang_picture_may_replace_a_bubble(folder: Path) -> None:
+    """A language replaces a bubble's picture by path, and translates a
+    boxed line as any line."""
+    write_manifest(folder, boxed(folder))
+    _manifest, files = add_languages(folder, "de")
+    add_pictures(folder, files["de"], {
+        "media/chat/out.png": "lang/de/media/out-de.png"})
     assert problems_of(folder) == []
 
 

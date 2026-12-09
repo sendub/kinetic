@@ -78,7 +78,7 @@ export interface LayerBox {
  * stays registered with the background at any size the box is drawn.
  */
 export function layerBox(
-  layer: Layer,
+  layer: Pick<Layer, "x" | "y" | "width" | "height">,
   stageWidth: number,
   stageHeight: number,
 ): LayerBox {

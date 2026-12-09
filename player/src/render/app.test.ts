@@ -661,3 +661,104 @@ describe("mountShell: the pill and the end card", () => {
     shell.unmount();
   });
 });
+
+// --------------------------------------------------------------------------
+// Text boxes (docs/plan.md Phase 64 item 10): a line in a box is drawn
+// there with its run and the band draws nothing; `h`, a choice and a skip
+// hide the box as they hide the band.
+// --------------------------------------------------------------------------
+
+describe("mountShell: a line in a text box", () => {
+  const BOXED: readonly Item[] = [
+    picture("room", "The room."),
+    { id: "m1", type: "text", text: "Are you up?", box: "phone" },
+    { id: "m2", type: "text", text: "Now I am.", box: "phone", side: "out" },
+    picture("r1", "Route one."),
+    picture("r2", "Route two."),
+  ];
+  const BOXED_BRANCHES: readonly Branch[] = [
+    {
+      id: "d",
+      after: "m2",
+      prompt: "Reply?",
+      routes: [
+        { id: "one", label: "One", start: "r1", end: "r1", result: "return" },
+        { id: "two", label: "Two", start: "r2", end: "r2", result: "return" },
+      ],
+    },
+  ];
+  function mountBoxed() {
+    const doc = new FakeDocument();
+    const root = doc.createElement();
+    const manifest = {
+      schemaVersion: 1,
+      width: 960,
+      height: 540,
+      items: BOXED,
+      branches: BOXED_BRANCHES,
+      boxes: {
+        phone: { x: 600, y: 40, width: 300, height: 460, history: true },
+      },
+    } as Manifest;
+    const machine = createMachine({
+      items: BOXED,
+      branches: BOXED_BRANCHES,
+      settings: { ...DEFAULT_SETTINGS, playAllRoutes: false },
+      autoAdvance: false,
+    });
+    const shell = mountShell({
+      root: root as unknown as HTMLElement,
+      manifest,
+      machine,
+    });
+    const overlay = byId(root, "overlay") as FakeElement;
+    const boxes = byId(root, "boxes") as FakeElement;
+    const boxLines = (): string[] => {
+      const area = byId(boxes, "text-box");
+      return (area?.children ?? [])
+        .filter((el) => el.className === "box-line")
+        .map((el) => el.textContent);
+    };
+    return { machine, shell, root, overlay, boxes, boxLines };
+  }
+
+  it("draws a band line in the band and leaves the box hidden", () => {
+    const { overlay, boxes, boxLines, shell } = mountBoxed();
+    expect(overlay.hidden).toBe(false);
+    expect(byId(overlay, "overlay-text")?.textContent).toBe("The room.");
+    expect(boxes.hidden).toBe(true);
+    expect(boxLines()).toEqual([]);
+    shell.unmount();
+  });
+
+  it("draws a boxed line in its box with the run, the band hidden and empty", () => {
+    const { machine, overlay, boxes, boxLines, shell } = mountBoxed();
+    machine.advance(); // m1
+    expect(overlay.hidden).toBe(true);
+    expect(byId(overlay, "overlay-text")).toBeNull();
+    expect(boxes.hidden).toBe(false);
+    expect(boxLines()).toEqual(["Are you up?"]);
+    machine.advance(); // m2
+    expect(boxLines()).toEqual(["Are you up?", "Now I am."]);
+    machine.wheelBack(); // m1 again: the run as it was there
+    expect(boxLines()).toEqual(["Are you up?"]);
+    machine.wheelBack(); // the room: back in the band
+    expect(boxes.hidden).toBe(true);
+    expect(byId(overlay, "overlay-text")?.textContent).toBe("The room.");
+    shell.unmount();
+  });
+
+  it("hides the box with h and under an open choice, as the band hides", () => {
+    const { machine, boxes, shell } = mountBoxed();
+    machine.advance();
+    machine.advance(); // m2
+    shell.toggleText();
+    expect(boxes.hidden).toBe(true);
+    shell.toggleText();
+    expect(boxes.hidden).toBe(false);
+    machine.advance(); // the choice opens over m2
+    expect(machine.getState().choice?.decisionId).toBe("d");
+    expect(boxes.hidden).toBe(true);
+    shell.unmount();
+  });
+});

@@ -157,6 +157,7 @@ export function parseManifest(value: unknown, contentRoot: string): Manifest {
   });
   if (candidate.audio !== undefined) checkTracks(candidate.audio, contentRoot);
   checkVoices(candidate, contentRoot);
+  checkBubbles(candidate, contentRoot);
   return withLanguages(candidate as Manifest);
 }
 
@@ -246,6 +247,27 @@ function checkVoices(manifest: Partial<Manifest>, contentRoot: string): void {
       checkVoiceFile(`voices.${speaker}`, voice, contentRoot);
   }
   if (narrator !== undefined) checkVoiceFile("narrator", narrator, contentRoot);
+}
+
+/**
+ * Each text box's bubble pictures (docs/content-format.md, "Text boxes")
+ * name files inside the folder, as an item's pictures must. A box or
+ * bubble of the wrong shape is left to render/boxes.ts, which draws
+ * without it.
+ */
+function checkBubbles(manifest: Partial<Manifest>, contentRoot: string): void {
+  const boxes: unknown = (manifest as { boxes?: unknown }).boxes;
+  if (typeof boxes !== "object" || boxes === null) return;
+  for (const [name, box] of Object.entries(boxes)) {
+    const bubbles: unknown = (box as { bubbles?: unknown } | null)?.bubbles;
+    if (typeof bubbles !== "object" || bubbles === null) continue;
+    for (const side of ["in", "out"] as const) {
+      const file = (bubbles as Record<string, { file?: unknown } | null>)[side]
+        ?.file;
+      if (typeof file === "string")
+        checkPaths(`boxes.${name}.bubbles.${side}`, [file], contentRoot);
+    }
+  }
 }
 
 function checkVoiceFile(

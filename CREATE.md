@@ -3533,6 +3533,12 @@ that showed it, saying by how many pixels and where:
 warning: text-thought: its line overflows at 960 x 540: 307 px above the screen
 ```
 
+A line in a text box (docs/content-format.md, "Text boxes") is measured
+against its box instead: its newest line's text past the box's top,
+bottom or sides warns as `N px above its box 'phone'`. Earlier lines of
+the run going off the box's top are how a box shows a long run, not an
+overflow.
+
 The summary says `line overflow at 960 x 540: none`, or how many lines
 overflowed and up to ten of their ids. An overflowing line is a warning,
 not a failure: the exit status does not change. Split the line into two

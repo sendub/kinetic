@@ -106,7 +106,8 @@
 // (TEXT_OVERFLOW): a line whose text runs past an edge of the screen (the
 // band grows upward, so a long line runs off the top) or wider than its
 // column (a word too long to wrap) prints `warning: <id>: its line
-// overflows at W x H: ...`, saying by how many pixels and where, below
+// overflows at W x H: ...`, saying by how many pixels and where (a line
+// in a text box is judged against its box, which the warning names), below
 // the step that showed it; after the walk, `line overflow at W x H: none`
 // or the count and ids (up to ten). Overflow never changes the exit code.
 //
@@ -238,39 +239,60 @@ const TRACE_DRAIN_STEPS = envCount("KINETIC_CHECK_GAME_TRACE_DRAIN_STEPS", 100);
 
 // In the page: how far the line on screen (#overlay-text) runs past the
 // screen's edges and past its own column, in whole pixels, `{ top,
-// bottom, left, right, column }` (0 for none), measured on the text's
+// bottom, left, right, column, box }` (0 for none), measured on the text's
 // own boxes (a Range over the line); null when it fits, or when no line
 // shows. The band (#overlay) sits at the bottom and grows upward with its
 // text, so a line too long for the screen runs off its top; a word too
-// long to wrap runs out of its column, sideways.
+// long to wrap runs out of its column, sideways. A line drawn in a text
+// box (docs/content-format.md, "Text boxes": `#boxes`, its newest line)
+// is measured against the box's area in place of the screen, `box`
+// naming it (null for the band): a line taller than its box loses its
+// top there, as the run's older lines do.
 const TEXT_OVERFLOW = () => {
   const band = document.getElementById("overlay");
-  const line = document.getElementById("overlay-text");
-  if (band === null || line === null || band.hidden) return null;
+  const boxes = document.getElementById("boxes");
+  const area = document.getElementById("text-box");
+  const boxed =
+    boxes !== null && !boxes.hidden && area !== null
+      ? area.querySelector(".box-line[data-newest] .box-text")
+      : null;
+  const line = boxed ?? document.getElementById("overlay-text");
+  if (line === null) return null;
+  if (boxed === null && (band === null || band.hidden)) return null;
   if (line.textContent.trim() === "") return null;
   const range = document.createRange();
   range.selectNodeContents(line);
-  const boxes = Array.from(range.getClientRects()).filter(
+  const rects = Array.from(range.getClientRects()).filter(
     (box) => box.width > 0 && box.height > 0,
   );
-  if (boxes.length === 0) return null;
+  if (rects.length === 0) return null;
   const text = {
-    top: Math.min(...boxes.map((box) => box.top)),
-    bottom: Math.max(...boxes.map((box) => box.bottom)),
-    left: Math.min(...boxes.map((box) => box.left)),
-    right: Math.max(...boxes.map((box) => box.right)),
+    top: Math.min(...rects.map((box) => box.top)),
+    bottom: Math.max(...rects.map((box) => box.bottom)),
+    left: Math.min(...rects.map((box) => box.left)),
+    right: Math.max(...rects.map((box) => box.right)),
   };
   const column = line.getBoundingClientRect();
   const screen = document.documentElement;
+  const edges =
+    boxed === null
+      ? {
+          top: 0,
+          bottom: screen.clientHeight,
+          left: 0,
+          right: screen.clientWidth,
+        }
+      : area.getBoundingClientRect();
   const past = (px) => (px > 0.5 ? Math.ceil(px) : 0);
   const overflow = {
-    top: past(-text.top),
-    bottom: past(text.bottom - screen.clientHeight),
-    left: past(-text.left),
-    right: past(text.right - screen.clientWidth),
+    top: past(edges.top - text.top),
+    bottom: past(text.bottom - edges.bottom),
+    left: past(edges.left - text.left),
+    right: past(text.right - edges.right),
     column: past(Math.max(column.left - text.left, text.right - column.right)),
   };
-  return Object.values(overflow).some((px) => px > 0) ? overflow : null;
+  if (!Object.values(overflow).some((px) => px > 0)) return null;
+  return { ...overflow, box: boxed === null ? null : area.dataset.box };
 };
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));

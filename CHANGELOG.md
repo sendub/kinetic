@@ -65,6 +65,31 @@ New in the format and the player (every field optional):
   `kinetic check`'s media check loads them, and `kinetic upgrade --to`
   links them as named media. A player older than 1.19.0 shows `file`
   alone (docs/content-format.md, "Layered pictures").
+- Text boxes: a manifest's new `boxes` names areas of the stage where a
+  line is drawn in place of the usual band, and a line's new `box`
+  names one, so a game's phone chat keeps its look: the phone is a layer
+  of the picture, and its lines sit in the phone's screen in the game's
+  own message bubbles. A box gives its area in stage coordinates, its
+  text's size (in stage pixels, scaled with the stage) and colours, its
+  alignment, whether names show, whether earlier lines stay
+  (`history`), and a bubble picture per side, drawn nine-slice as
+  Ren'Py's `Frame` (its corners keep their size, its edges and middle
+  stretch), with padding and a text colour. A line's `side` (`in`, the
+  default, or `out`) picks the bubble, at the box's left or right, and
+  `boxClear: true` starts a new run. A run is the box's lines on the
+  reader's own path, newest at the bottom, the oldest leaving off the
+  top as space runs out; the wheel, jumps and a reload show it as it
+  was at that line, and a run across a choice holds only the route
+  read. To everything else (skip, auto-forward, saves, bookmarks,
+  translations, spoken lines) the lines are plain lines; the text is
+  the reader's system font and its tags are read as in the band.
+  `kinetic validate` checks boxes and lines (rule 39) and bubble files,
+  `kinetic report` counts bubble files as used, `kinetic upgrade --to`
+  links them, a language's `files` replaces them, `kinetic export`
+  writes a boxed line as `[phone, out] Ben: text`, and `kinetic check`
+  judges a boxed line's overflow against its box. A player older than
+  1.19.0 shows those lines in the band (docs/content-format.md, "Text
+  boxes").
 
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):

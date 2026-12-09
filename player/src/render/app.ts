@@ -6,6 +6,7 @@
 import { onUiLanguageChange } from "../i18n/catalogue.ts";
 import type { Machine } from "../machine/machine";
 import type { AnimationItem, MachineState, Manifest } from "../machine/types";
+import { boxRun, createBoxLayer, usableBoxes } from "./boxes";
 import { endCardText } from "./endcard";
 import { createGameWords, type GameWords } from "./gamewords";
 import type { LayeredPicture } from "./layers";
@@ -310,6 +311,11 @@ export function mountShell({
   const overlay = doc.createElement("div");
   overlay.id = "overlay";
   overlay.className = "overlay";
+  // The text boxes (docs/content-format.md, "Text boxes"; render/boxes.ts):
+  // a line naming one is drawn there, over the stage, in place of the band.
+  const boxRoot = doc.createElement("div");
+  boxRoot.id = "boxes";
+  boxRoot.className = "boxes";
   // The end card (docs/plan.md Phase 18, "End card"): a small quiet panel
   // while an ending shows — how many routes (and other content) are still
   // unseen and the `u` key to the next, or that everything has been seen.
@@ -374,7 +380,7 @@ export function mountShell({
     clipPath: "inset(50%)",
     whiteSpace: "nowrap",
   });
-  root.replaceChildren(stage, overlay, endCard, notice, status);
+  root.replaceChildren(stage, boxRoot, overlay, endCard, notice, status);
 
   const visuals = createVisualLayer(stage, manifest, {
     // A standalone video's `ended` (or an autoplay rejection, see
@@ -389,6 +395,9 @@ export function mountShell({
     visuals.videoTime(manifest.items[machine.visualIndex()]),
   );
   const captions = createTextOverlayLayer(overlay, manifest.characters);
+  const boxes = usableBoxes(manifest);
+  const boxLayer = createBoxLayer(boxRoot, manifest, boxes, pictures);
+  const pathBack = (index: number): number => machine.pathBack(index);
   let textVisible = true;
   // The decision overlay hides the story text while it waits for an
   // answer (docs/plan.md Phase 13): a caption under the prompt would be
@@ -404,6 +413,8 @@ export function mountShell({
 
   function applyCaptions(): void {
     captions.setHidden(!textVisible || choiceOpen || skipping);
+    // A line in a text box hides as the band's line does.
+    boxLayer.setHidden(!textVisible || choiceOpen || skipping);
     endCard.hidden = !textVisible || !endCardDue;
     notice.hidden = !textVisible || !noticeDue || endCardDue;
     placeFlash();
@@ -459,7 +470,14 @@ export function mountShell({
       state,
       machine.arrival(),
     );
-    captions.update(shown, words);
+    // A line in a text box is drawn there with its run (the box's lines
+    // read back along the reader's path), and the band draws nothing.
+    const run =
+      boxes.size === 0
+        ? []
+        : boxRun(state.cursor, manifest.items, boxes, pathBack);
+    captions.update(run.length === 0 ? shown : undefined, words);
+    boxLayer.update(run, words);
     // The item whose screen this is, for tests (docs/plan.md Phase 46): the
     // cursor's, whose line and picture were just applied, so no painted
     // frame pairs one item's screen with another's id. Under a choice it is
@@ -666,6 +684,7 @@ export function mountShell({
     },
     setPictures(next) {
       visuals.setPictures(next);
+      boxLayer.setPictures(next);
       render(machine.getState());
     },
     unmount() {

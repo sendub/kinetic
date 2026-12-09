@@ -22,7 +22,9 @@ them, then the line the decision carries on. Each item is:
   cues (music, ambience, sound effects, voice, video sound) with the
   tracks' files;
 - its line: `Speaker: text`, `Speaker (thinks): text` for a thought,
-  narration as the bare text. Text tags are read to the shown text
+  narration as the bare text; a line drawn in a text box starts with
+  its box and side, `[phone, out] Speaker: text`, and `, new run` after
+  the side for a line starting a new run (`boxClear`). Text tags are read to the shown text
   (text_tags.plain_text): emphasis is dropped rather than written as
   Markdown `*`, since asterisks are common in the text of visual novels,
   and `{p}` is a line break. Nothing is escaped, so a line compares
@@ -318,13 +320,26 @@ def item_block(item: Any, index: int, tracks: dict[str, Any],
         shown = text_tags.plain_text(words.text(item_id, text))
         speaker = _str(item.get("speaker"))
         thinks = " (thinks)" if item.get("thought") is True else ""
+        box = _box(item)
         if speaker:
-            lines.append(f"{words.speaker(speaker)}{thinks}: {shown}")
+            lines.append(f"{box}{words.speaker(speaker)}{thinks}: {shown}")
         elif thinks:
-            lines.append(f"(thinks): {shown}")
+            lines.append(f"{box}(thinks): {shown}")
         else:
-            lines.append(shown)
+            lines.append(f"{box}{shown}")
     return "\n".join(lines)
+
+
+def _box(item: dict[str, Any]) -> str:
+    """`[BOX, SIDE] `, or `[BOX, SIDE, new run] ` for a line starting a
+    new run, before a line drawn in a text box (docs/content-format.md,
+    "Text boxes"); "" for a line in the usual band."""
+    box = _str(item.get("box"))
+    if not box:
+        return ""
+    side = "out" if item.get("side") == "out" else "in"
+    clear = ", new run" if item.get("boxClear") is True else ""
+    return f"[{box}, {side}{clear}] "
 
 
 # ---------------------------------------------------------------------------

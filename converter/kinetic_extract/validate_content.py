@@ -129,7 +129,11 @@ invariants:
    pictures) exists, inside the folder, at a path that obeys the folder-layout rules;
    item ids are unique; the first item is not `text` and every `text` item
    has a media-bearing item (image, animation, or video) before it; an item
-   that sets `thought` true has a non-empty `text`; an animation's
+   that sets `thought` true has a non-empty `text`; each text box of
+   `boxes` lies inside the stage, an item's `box` names one of them and
+   comes with a non-empty `text`, and `side` and `boxClear` come only
+   with `box`, while each bubble's picture is a media file as above
+   (docs/content-format.md § Text boxes); an animation's
    `frameSeconds`, `frameDissolveSeconds` and `frameSounds` have one
    entry per frame and each dissolve is at most its frame's time; a
    video that holds its last
@@ -290,12 +294,14 @@ def _path_rule(value: str) -> str | None:
 
 
 def _picture_field(path: list[Any]) -> bool:
-    """A language file's `files` value, a route's `picture` or a layer's
-    `file`."""
+    """A language file's `files` value, a route's `picture`, a layer's
+    `file` or a text box's bubble `file`."""
     return path[:1] == ["files"] or (path[:1] == ["branches"]
                                      and path[-1:] == ["picture"]) \
         or (path[:1] == ["items"] and len(path) == 5
-            and path[2] == "layers" and path[-1] == "file")
+            and path[2] == "layers" and path[-1] == "file") \
+        or (path[:1] == ["boxes"] and len(path) == 5
+            and path[2] == "bubbles" and path[-1] == "file")
 
 
 def _decorate(error: jsonschema.ValidationError,
@@ -324,7 +330,8 @@ def _decorate(error: jsonschema.ValidationError,
             and isinstance(value, str) \
             and _picture_field(list(error.absolute_path)):
         # A language file's picture replacement (Phase 61 item 6), a
-        # route's picture (item 7) or a layer's file (Phase 64 item 8).
+        # route's picture (item 7), a layer's file (Phase 64 item 8) or a
+        # bubble's file (item 10).
         return (f"must be a picture file: png, jpg, jpeg, webp, gif or jxl "
                 f"(found {value!r})")
     if kind == "pattern" and error.validator_value == COLOR_PATTERN \
@@ -543,6 +550,58 @@ def thought_problems(manifest: Any) -> list[str]:
         if not isinstance(text, str) or not text.strip():
             problems.append(_line(f"items[{i}].thought",
                                   'must not be true without non-empty "text"'))
+    return problems
+
+
+def box_problems(manifest: Any) -> list[str]:
+    """Text boxes (docs/content-format.md § Text boxes): each box of
+    `boxes` lies inside the stage (the manifest's `width` x `height`); an
+    item's `box` names a box of `boxes` and comes with a non-empty
+    `text`; `side` and `boxClear` come only with `box`. The schema checks
+    each field's own shape (areas above 0, sides `in` or `out`, bubble
+    files pictures) and the media check that bubble files exist; a
+    malformed value is the schema's problem, not this one."""
+    if not isinstance(manifest, dict):
+        return []
+    problems: list[str] = []
+    boxes = manifest.get("boxes")
+    table = boxes if isinstance(boxes, dict) else {}
+    width, height = manifest.get("width"), manifest.get("height")
+    for name, box in table.items():
+        if not isinstance(box, dict):
+            continue
+        nums = [_numeric_field(box, k) for k in ("x", "y", "width", "height")]
+        if any(n is None for n in nums):
+            continue
+        x, y, w, h = nums
+        for edge, limit, what in ((x + w, width, "width"),
+                                  (y + h, height, "height")):
+            if isinstance(limit, int) and not isinstance(limit, bool) \
+                    and edge > limit:
+                axis = "x + width" if what == "width" else "y + height"
+                problems.append(_line(
+                    f"boxes.{name}",
+                    f"must lie inside the stage: {axis} is {edge:g}, past "
+                    f"the manifest's {what} {limit}"))
+    items = manifest.get("items")
+    for i, item in enumerate(items if isinstance(items, list) else []):
+        if not isinstance(item, dict):
+            continue
+        base = f"items[{i}]"
+        name = item.get("box")
+        if "box" in item and isinstance(name, str):
+            if name not in table:
+                problems.append(_line(f"{base}.box",
+                                      f"no box named {name!r} in boxes"))
+            text = item.get("text")
+            if not isinstance(text, str) or not text.strip():
+                problems.append(_line(f"{base}.box",
+                                      'must not be set without non-empty '
+                                      '"text"'))
+        for field in ("side", "boxClear"):
+            if field in item and "box" not in item:
+                problems.append(_line(f"{base}.{field}",
+                                      'must not be set without "box"'))
     return problems
 
 
@@ -2743,7 +2802,8 @@ def language_picture_problems(content_dir: Path, manifest: Any,
             else:
                 why = (f"no item uses the picture {key!r} (an image's file "
                        "or layer, an animation frame, a video's poster or "
-                       "lastFrame, or a route's picture)")
+                       "lastFrame, a route's picture or a text box's "
+                       "bubble)")
             problems.append(_line(loc, why, file))
         if loc in schema_locs or _path_rule(value):
             continue  # the schema reports a malformed path
@@ -3156,6 +3216,7 @@ def _validate(content_dir: Path, schema_path: Path,
         problems += media_problems(content_dir, manifest, schema_locs)
         problems += text_item_problems(manifest)
         problems += thought_problems(manifest)
+        problems += box_problems(manifest)
         problems += animation_timing_problems(manifest)
         problems += video_hold_problems(manifest)
         problems += video_range_problems(manifest, schema_locs)

@@ -21,6 +21,68 @@ interface OverlayFields {
    * reads it.
    */
   thought?: boolean;
+  /**
+   * The name of the text box in the manifest's `boxes` the line is drawn
+   * in, in place of the usual band (docs/content-format.md, "Text
+   * boxes"); a player older than 1.19.0 ignores it. Read through
+   * render/boxes.ts.
+   */
+  box?: string;
+  /** Which bubble of its box the line is drawn in; absent: `in`. */
+  side?: "in" | "out";
+  /** `true`: the line starts a new run of its box (Ren'Py's `nvl clear`). */
+  boxClear?: boolean;
+}
+
+/** Four distances, one per edge (a text box's bubble border or padding). */
+export interface BoxInsets {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * The bubble a side's lines are drawn in (docs/content-format.md, "Text
+ * boxes"): a picture drawn nine-slice, as Ren'Py's `Frame`, its corners
+ * `border` picture pixels each, drawn at that many stage pixels.
+ */
+export interface BoxBubble {
+  file: string;
+  border: BoxInsets;
+  /** From the bubble's edge to its text, in stage pixels; absent: `border`. */
+  padding?: BoxInsets;
+  /** This side's text colour, `#rrggbb`; absent: the box's. */
+  color?: string;
+  /** The widest a bubble grows, in stage pixels; absent: 4/5 of the box. */
+  maxWidth?: number;
+}
+
+/**
+ * A text box (docs/content-format.md, "Text boxes"): an area of the stage,
+ * in the manifest's `width` x `height` coordinates, where the lines naming
+ * it are drawn, and how.
+ */
+export interface TextBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Text size in stage pixels; absent: the manifest's height / 30. */
+  size?: number;
+  color?: string;
+  nameColor?: string;
+  align?: "left" | "center" | "right";
+  valign?: "top" | "center" | "bottom";
+  /** Whether a line's speaker is named above it; absent: true. */
+  names?: boolean;
+  /** Whether the run's earlier lines stay above the newest; absent: false. */
+  history?: boolean;
+  /** Room between lines in stage pixels; absent: half of `size`. */
+  gap?: number;
+  /** Black of this opacity over the area while a line shows; absent: 0. */
+  shade?: number;
+  bubbles?: { in?: BoxBubble; out?: BoxBubble };
 }
 
 /**
@@ -543,6 +605,11 @@ export interface Manifest {
    * table changes only the name drawn, so a translated name keeps them.
    */
   characters?: Readonly<Record<string, CharacterStyle>>;
+  /**
+   * Optional text boxes by name (docs/content-format.md, "Text boxes"):
+   * where the lines naming one are drawn in place of the usual band.
+   */
+  boxes?: Readonly<Record<string, TextBox>>;
 }
 
 /**

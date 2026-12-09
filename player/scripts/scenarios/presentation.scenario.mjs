@@ -23,8 +23,19 @@
 // sizes, read from the DOM and from the screenshot's pixels; reading on
 // to an item where one sprite changes dissolves the whole stage while the
 // room's pixels never change; a reload on a layered item draws its stack;
-// and the `b` capture's pixels show a sprite. Screenshots go to
-// .tmp/presentation-shots/.
+// and the `b` capture's pixels show a sprite.
+//
+// Text boxes (Phase 64 item 10), on a folder of its own: a chat in a box
+// over a phone that is a layer of the room, its lines in bubbles on both
+// sides. Reading on grows the run, newest at the bottom, the band hidden;
+// the box sits where layerRect puts it, the text scaled with the stage;
+// in bubbles hug the left, out bubbles the right, the words inside them;
+// the screenshot's pixels show each bubble nine-sliced (its corners round
+// and transparent, its edges its colour past them); a run too tall loses
+// its oldest line off the top; a boxClear line starts a new run; wheel
+// steps back show the run as it was at each line; a reload mid-run draws
+// it again; and in German the lines and names are the language file's.
+// Screenshots go to .tmp/presentation-shots/.
 
 import {
   copyFileSync,
@@ -61,7 +72,7 @@ import {
 } from "./languages.scenario.mjs";
 
 export const title =
-  "presentation: text tags drawn as emphasis, speaker colours, translated names keep them, layered pictures";
+  "presentation: text tags drawn as emphasis, speaker colours, translated names keep them, layered pictures, text boxes";
 
 /** `#rrggbb` as getComputedStyle gives a colour. */
 const rgb = (hex) => {
@@ -1115,6 +1126,534 @@ async function layeredCapture({ check }) {
   }
 }
 
+// --- text boxes (Phase 64 item 10) ---------------------------------------
+
+// A phone over the room: its body dark, its screen pale, both opaque; the
+// chat's box is the screen's area inset a little. Each bubble a 48 x 48
+// rounded rectangle of one colour, its 16-pixel corners transparent
+// outside their arcs, drawn nine-slice with 16-pixel borders: a bubble
+// wider or taller than the picture keeps its corners 16 stage pixels
+// round, which a picture stretched whole would not.
+const PHONE_BODY = [30, 30, 36];
+const SCREEN = [242, 242, 247];
+const BUBBLE_GREY = [229, 229, 234];
+const BUBBLE_BLUE = [10, 132, 255];
+const PHONE_LAYER = {
+  file: "media/phone.png",
+  x: 600,
+  y: 10,
+  width: 300,
+  height: 520,
+};
+const PHONE_INSET = { left: 16, top: 50, right: 16, bottom: 50 };
+const CHAT_BOX = {
+  x: 622,
+  y: 66,
+  width: 256,
+  height: 300,
+  size: 16,
+  color: "#111111",
+  nameColor: "#6e6e73",
+  history: true,
+  gap: 8,
+  bubbles: {
+    in: {
+      file: "media/bubble-in.png",
+      border: { left: 16, top: 16, right: 16, bottom: 16 },
+      padding: { left: 14, top: 8, right: 14, bottom: 8 },
+    },
+    out: {
+      file: "media/bubble-out.png",
+      border: { left: 16, top: 16, right: 16, bottom: 16 },
+      padding: { left: 14, top: 8, right: 14, bottom: 8 },
+      color: "#ffffff",
+    },
+  },
+};
+const RADIUS = 16;
+
+/** A 48 x 48 bubble picture of `colour` with RADIUS-round corners. */
+const bubblePicture = (colour) =>
+  png(48, 48, (x, y) => {
+    const cx = x < RADIUS ? RADIUS : x >= 48 - RADIUS ? 47 - RADIUS : x;
+    const cy = y < RADIUS ? RADIUS : y >= 48 - RADIUS ? 47 - RADIUS : y;
+    const inside = (x - cx) ** 2 + (y - cy) ** 2 <= RADIUS ** 2;
+    return inside ? [...colour, 255] : [0, 0, 0, 0];
+  });
+
+const CHAT_LINES = [
+  ["chat-1", "Ana", "in", "Are you still at the station?"],
+  ["chat-2", "Ben", "out", "Yes, the train is late again."],
+  ["chat-3", "Ana", "in", "Wait for me there, I will be ten minutes."],
+  ["chat-4", "Ben", "out", "Fine. Bring an umbrella, it is pouring."],
+  ["chat-5", "Ana", "in", "{i}Ten{/i} minutes, I promise."],
+];
+const CHAT_GERMAN = {
+  "chat-1": "Bist du noch am Bahnhof?",
+  "chat-2": "Ja, der Zug hat wieder Verspätung.",
+  "chat-3": "Warte dort, ich bin in zehn Minuten da.",
+  "chat-4": "Gut. Bring einen Schirm mit, es schüttet.",
+};
+
+/**
+ * The chat folder: the room with the phone as a layer and a band line,
+ * five chat lines in the phone's box (bubbles both sides), a line
+ * starting a new run, then the room again; a German language file
+ * translating four of the chat lines and the names.
+ */
+function chatFolder() {
+  const folder = join(scenarioRoot, "presentation-chat");
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(join(folder, "media"), { recursive: true });
+  mkdirSync(join(folder, "lang"), { recursive: true });
+  for (const file of ["index.html", "app.js"]) {
+    copyFileSync(join(demoDir, file), join(folder, file));
+  }
+  const write = (name, bytes) => writeFileSync(join(folder, name), bytes);
+  write(
+    "media/room.png",
+    png(STAGE.width, STAGE.height, (_x, y) => [
+      ...(y < FLOOR_Y ? WALL : FLOOR),
+      255,
+    ]),
+  );
+  write(
+    "media/phone.png",
+    png(PHONE_LAYER.width, PHONE_LAYER.height, (x, y) =>
+      x >= PHONE_INSET.left &&
+      x < PHONE_LAYER.width - PHONE_INSET.right &&
+      y >= PHONE_INSET.top &&
+      y < PHONE_LAYER.height - PHONE_INSET.bottom
+        ? [...SCREEN, 255]
+        : [...PHONE_BODY, 255],
+    ),
+  );
+  write("media/bubble-in.png", bubblePicture(BUBBLE_GREY));
+  write("media/bubble-out.png", bubblePicture(BUBBLE_BLUE));
+  const chat = {
+    schemaVersion: 1,
+    storyId: "presentation-chat",
+    title: "Text boxes",
+    ...STAGE,
+    languages: ["de"],
+    boxes: { phone: CHAT_BOX },
+    items: [
+      {
+        id: "chat-0",
+        type: "image",
+        file: "media/room.png",
+        layers: [PHONE_LAYER],
+        text: "The phone buzzes.",
+      },
+      ...CHAT_LINES.map(([id, speaker, side, text]) => ({
+        id,
+        type: "text",
+        speaker,
+        text,
+        box: "phone",
+        ...(side === "out" ? { side } : {}),
+      })),
+      {
+        id: "chat-6",
+        type: "text",
+        speaker: "Ben",
+        text: "Home safe?",
+        box: "phone",
+        side: "out",
+        boxClear: true,
+      },
+      {
+        id: "chat-end",
+        type: "image",
+        file: "media/room.png",
+        text: "The phone goes dark.",
+      },
+    ],
+  };
+  const json = JSON.stringify(chat, null, 2);
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  const german = JSON.stringify(
+    {
+      language: "de",
+      name: "Deutsch",
+      speakers: { Ana: "Anna" },
+      items: Object.fromEntries(
+        Object.entries(CHAT_GERMAN).map(([id, text]) => [id, { text }]),
+      ),
+    },
+    null,
+    2,
+  );
+  writeFileSync(join(folder, "lang", "de.json"), german);
+  writeFileSync(
+    join(folder, "lang", "de.js"),
+    `window.KINETIC_LANGUAGES["de"] = ${german};\n`,
+  );
+  return folder;
+}
+
+/** The text box as drawn: its area, each line's name, bubble and text boxes. */
+const READ_CHAT = () => {
+  const rect = (el) => {
+    if (el === null || el === undefined) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  };
+  const textRect = (el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const rs = [...range.getClientRects()].filter((r) => r.width > 0);
+    if (rs.length === 0) return null;
+    const x = Math.min(...rs.map((r) => r.left));
+    const y = Math.min(...rs.map((r) => r.top));
+    return {
+      x,
+      y,
+      width: Math.max(...rs.map((r) => r.right)) - x,
+      height: Math.max(...rs.map((r) => r.bottom)) - y,
+    };
+  };
+  const boxes = document.getElementById("boxes");
+  const area = document.getElementById("text-box");
+  const band = document.getElementById("overlay");
+  return {
+    item: document.getElementById("stage")?.getAttribute("data-item") ?? null,
+    vw: innerWidth,
+    vh: innerHeight,
+    shown: boxes !== null && !boxes.hidden,
+    bandHidden: band?.hidden ?? null,
+    bandText: band?.textContent ?? "",
+    area: rect(area),
+    lines: [...(area?.querySelectorAll(".box-line") ?? [])].map((line) => {
+      const text = line.querySelector(".box-text");
+      const cs = getComputedStyle(text);
+      return {
+        side: line.getAttribute("data-side"),
+        newest: line.hasAttribute("data-newest"),
+        name: line.querySelector(".box-speaker")?.textContent ?? null,
+        text: text.textContent,
+        lang: text.lang,
+        italic: [...text.querySelectorAll("i")].map((el) => el.textContent),
+        color: cs.color,
+        fontSize: Number.parseFloat(cs.fontSize),
+        line: rect(line),
+        bubble: rect(line.querySelector(".box-bubble")),
+        words: textRect(text),
+      };
+    }),
+  };
+};
+
+/** The viewport rectangle of stage rectangle `box` at window `vw` x `vh`. */
+const onScreenBox = (box, vw, vh) =>
+  layerRect(box, STAGE.width, STAGE.height, vw, vh);
+
+const inside = (inner, outer, slack = 1) =>
+  inner !== null &&
+  outer !== null &&
+  inner.x >= outer.x - slack &&
+  inner.y >= outer.y - slack &&
+  inner.x + inner.width <= outer.x + outer.width + slack &&
+  inner.y + inner.height <= outer.y + outer.height + slack;
+
+/**
+ * Viewport points at stage offsets from a bubble's corners, to read its
+ * nine-slice from the pixels: just inside each corner (transparent, the
+ * screen shows) and 24 stage pixels along the top and bottom edges from
+ * each corner (past the 16-pixel corner: the bubble's colour), and its
+ * middle.
+ */
+function bubblePoints(bubble, scale) {
+  const d = 2 * scale;
+  const along = 24 * scale;
+  const { x, y, width: w, height: h } = bubble;
+  return {
+    cornerTopLeft: [x + d, y + d],
+    cornerTopRight: [x + w - d, y + d],
+    cornerBottomLeft: [x + d, y + h - d],
+    cornerBottomRight: [x + w - d, y + h - d],
+    edgeTopLeft: [x + along, y + d],
+    edgeTopRight: [x + w - along, y + d],
+    edgeBottomLeft: [x + along, y + h - d],
+    edgeBottomRight: [x + w - along, y + h - d],
+  };
+}
+
+/** The checks one drawn chat run must pass: geometry, sides, bubbles, newest last. */
+async function checkRun(page, check, chat, b64, ids, label) {
+  const want = CHAT_LINES.filter(([id]) => ids.includes(id));
+  const area = onScreenBox(CHAT_BOX, chat.vw, chat.vh);
+  const scale = area.width / CHAT_BOX.width;
+  check(
+    `${label}: the band is hidden and the box drawn where the stage puts it (layerRect, within 1 px), its text scaled with the stage`,
+    chat.shown &&
+      chat.bandHidden === true &&
+      chat.area !== null &&
+      ["x", "y", "width", "height"].every(
+        (k) => Math.abs(chat.area[k] - area[k]) <= 1,
+      ) &&
+      chat.lines.every((l) => Math.abs(l.fontSize - 16 * scale) < 0.6),
+    { area: chat.area, want: area, sizes: chat.lines.map((l) => l.fontSize) },
+  );
+  const clipped = chat.lines.length > 0 && chat.lines[0].line.y < area.y - 1;
+  const last = chat.lines[chat.lines.length - 1];
+  check(
+    `${label}: the run's lines in order, the newest at the bottom of the box${clipped ? ", the oldest clipped off its top" : ""}`,
+    chat.lines.length === want.length &&
+      chat.lines.every(
+        (l, i) =>
+          l.newest === (i === chat.lines.length - 1) && l.side === want[i][2],
+      ) &&
+      chat.lines.every(
+        (l, i) => i === 0 || l.line.y > chat.lines[i - 1].line.y,
+      ) &&
+      last !== undefined &&
+      Math.abs(last.line.y + last.line.height - (area.y + area.height)) <= 1,
+    chat.lines.map((l) => [l.side, l.newest, l.text, l.line]),
+  );
+  check(
+    `${label}: in bubbles hug the box's left edge and out bubbles its right; each line's words sit inside its bubble, white on blue out, dark on grey in`,
+    chat.lines.every((l) => {
+      const b = l.bubble;
+      if (b === null) return false;
+      const edge =
+        l.side === "out"
+          ? Math.abs(b.x + b.width - (area.x + area.width)) <= 1
+          : Math.abs(b.x - area.x) <= 1;
+      const colour =
+        l.side === "out"
+          ? l.color === "rgb(255, 255, 255)"
+          : l.color === "rgb(17, 17, 17)";
+      return edge && colour && inside(l.words, b);
+    }),
+    chat.lines.map((l) => [l.side, l.color, l.bubble, l.words]),
+  );
+  // Nine-slice, from the screenshot: a fully shown bubble's corners are
+  // transparent just inside (the pale screen shows) and its edges past
+  // the corners are its colour.
+  const whole = chat.lines.filter(
+    (l) => l.bubble !== null && l.bubble.y >= area.y + 1,
+  );
+  const names = Object.keys(bubblePoints(whole[0]?.bubble ?? last.bubble, 1));
+  const colours = await Promise.all(
+    whole.map((l) =>
+      page.evaluate(PIXELS, b64, Object.values(bubblePoints(l.bubble, scale))),
+    ),
+  );
+  const read = whole.map((l, i) => ({
+    side: l.side,
+    size: [Math.round(l.bubble.width), Math.round(l.bubble.height)],
+    ...Object.fromEntries(names.map((n, k) => [n, colours[i][k]])),
+  }));
+  check(
+    `${label}: each bubble is drawn nine-slice: its corners stay ${RADIUS} stage pixels round (transparent just inside each corner), its edges and middle stretched (its colour 24 stage pixels along each edge)`,
+    whole.length > 0 &&
+      read.every((r) => {
+        const fill = r.side === "out" ? BUBBLE_BLUE : BUBBLE_GREY;
+        return (
+          names
+            .filter((n) => n.startsWith("corner"))
+            .every((n) => near(r[n], SCREEN, 20)) &&
+          names
+            .filter((n) => n.startsWith("edge"))
+            .every((n) => near(r[n], fill, 20))
+        );
+      }),
+    read,
+  );
+}
+
+/** Reading the chat on: the run grows in the box over the phone; a new run; the wheel back through it. */
+async function chatRun({ check, open }) {
+  const folder = chatFolder();
+  const { page, cdp } = await open("chat", { folder, closeHelp: true });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 4000, "chat-0");
+  await until(
+    page,
+    () => document.querySelectorAll("#visual-layers img").length === 2,
+  );
+  const band = await page.evaluate(READ_CHAT);
+  check(
+    "a band line over the layered phone shows in the band, the box hidden",
+    band.item === "chat-0" &&
+      !band.shown &&
+      band.bandHidden === false &&
+      band.bandText === "The phone buzzes.",
+    band,
+  );
+  for (const [id] of CHAT_LINES) {
+    await pressSpace(cdp);
+    await until(page, ON_ITEM, 4000, id);
+  }
+  await settle(page);
+  await sleep(300);
+  const chat = await page.evaluate(READ_CHAT);
+  const b64 = await shot(page, "chat-run");
+  await checkRun(
+    page,
+    check,
+    chat,
+    b64,
+    CHAT_LINES.map(([id]) => id),
+    "at chat-5",
+  );
+  const five = chat.lines[4];
+  check(
+    "at chat-5 the names show over the in bubbles, the text tags read (Ten in italic), nothing written as a brace",
+    chat.lines.map((l) => l.name).join() === "Ana,Ben,Ana,Ben,Ana" &&
+      five?.italic.join() === "Ten" &&
+      five.text === "Ten minutes, I promise." &&
+      chat.lines.every((l) => noBrace(l.text)),
+    chat.lines.map((l) => [l.name, l.text, l.italic]),
+  );
+  check(
+    "at chat-5 the run is too tall for the box: the oldest line is clipped off its top, the newest whole at its bottom",
+    chat.lines[0].line.y < chat.area.y - 1 &&
+      inside(chat.lines[4].line, chat.area),
+    { area: chat.area, lines: chat.lines.map((l) => l.line) },
+  );
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "chat-6");
+  await settle(page);
+  const fresh = await page.evaluate(READ_CHAT);
+  await shot(page, "chat-new-run");
+  check(
+    "chat-6 starts a new run (boxClear): its line alone in the box, an out bubble at the bottom right",
+    fresh.lines.length === 1 &&
+      fresh.lines[0].text === "Home safe?" &&
+      fresh.lines[0].side === "out" &&
+      fresh.lines[0].newest,
+    fresh.lines,
+  );
+  const back = await wheelUntil(page, cdp, true, ON_ITEM, "chat-5", 3);
+  await settle(page);
+  const again = await page.evaluate(READ_CHAT);
+  check(
+    "a wheel step back onto chat-5 shows its whole run again, chat-5 newest",
+    back &&
+      again.lines.map((l) => l.text).join("|") ===
+        chat.lines.map((l) => l.text).join("|") &&
+      again.lines[4]?.newest,
+    again.lines.map((l) => l.text),
+  );
+  const back3 = await wheelUntil(page, cdp, true, ON_ITEM, "chat-3", 4);
+  await settle(page);
+  await sleep(200);
+  const three = await page.evaluate(READ_CHAT);
+  const b64b = await shot(page, "chat-wheel-back");
+  check(
+    "two more wheel steps back onto chat-3: the run as it was there, chat-1 to chat-3",
+    back3 &&
+      three.lines.map((l) => l.text).join("|") ===
+        CHAT_LINES.slice(0, 3)
+          .map((l) => l[3])
+          .join("|"),
+    three.lines.map((l) => l.text),
+  );
+  await checkRun(
+    page,
+    check,
+    three,
+    b64b,
+    ["chat-1", "chat-2", "chat-3"],
+    "back at chat-3",
+  );
+  const backBand = await wheelUntil(page, cdp, true, ON_ITEM, "chat-0", 5);
+  const room = await page.evaluate(READ_CHAT);
+  check(
+    "back on chat-0 the box hides and the band shows its line again",
+    backBand && !room.shown && room.bandText === "The phone buzzes.",
+    room,
+  );
+}
+
+/** A reload mid-run draws the run the reading left. */
+async function chatReload({ check, open }) {
+  const folder = chatFolder();
+  const { page, cdp } = await open("chat-reload", { folder, closeHelp: true });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 4000, "chat-0");
+  for (const id of ["chat-1", "chat-2", "chat-3"]) {
+    await pressSpace(cdp);
+    await until(page, ON_ITEM, 4000, id);
+  }
+  await sleep(600); // the place is saved
+  await page.reload();
+  const back = await until(page, ON_ITEM, 6000, "chat-3");
+  await until(
+    page,
+    () => document.querySelectorAll("#text-box .box-line").length === 3,
+  );
+  await settle(page);
+  await sleep(200);
+  const chat = await page.evaluate(READ_CHAT);
+  const b64 = await shot(page, "chat-reloaded");
+  check(
+    "a reload on chat-3 draws the run chat-1 to chat-3 again",
+    back &&
+      chat.lines.map((l) => l.text).join("|") ===
+        CHAT_LINES.slice(0, 3)
+          .map((l) => l[3])
+          .join("|"),
+    chat.lines.map((l) => l.text),
+  );
+  await checkRun(
+    page,
+    check,
+    chat,
+    b64,
+    ["chat-1", "chat-2", "chat-3"],
+    "after the reload",
+  );
+}
+
+/** In German the run's lines and names are the language file's, an untranslated line the base's. */
+async function chatTranslated({ check, open }) {
+  const folder = chatFolder();
+  const { page } = await open("chat-de", {
+    folder,
+    closeHelp: true,
+    languages: ["de"],
+    hash: "#start=chat-5",
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 6000, "chat-5");
+  await until(
+    page,
+    () => document.querySelectorAll("#text-box .box-line").length === 5,
+  );
+  await settle(page);
+  await sleep(200);
+  const chat = await page.evaluate(READ_CHAT);
+  const b64 = await shot(page, "chat-german");
+  check(
+    "entering chat-5 in German: the run's four translated lines in German (lang de), the fifth untranslated in English (lang en), Ana named Anna",
+    chat.lines.length === 5 &&
+      chat.lines
+        .slice(0, 4)
+        .every(
+          (l, i) => l.text === CHAT_GERMAN[CHAT_LINES[i][0]] && l.lang === "de",
+        ) &&
+      chat.lines[4].text === "Ten minutes, I promise." &&
+      chat.lines[4].lang === "en" &&
+      chat.lines.map((l) => l.name).join() === "Anna,Ben,Anna,Ben,Anna",
+    chat.lines.map((l) => [l.name, l.text, l.lang]),
+  );
+  await checkRun(
+    page,
+    check,
+    chat,
+    b64,
+    CHAT_LINES.map(([id]) => id),
+    "in German",
+  );
+}
+
 export const parts = [
   tagsAndColours,
   colouredThought,
@@ -1129,4 +1668,7 @@ export const parts = [
   layeredDissolve,
   layeredReload,
   layeredCapture,
+  chatRun,
+  chatReload,
+  chatTranslated,
 ];
