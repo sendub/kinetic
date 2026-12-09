@@ -300,7 +300,7 @@ async function wholeDemo({ check }) {
   const media = mediaSummary(run.stdout);
   const referenced = referencedCount(manifest);
   check(
-    "the summary counts every file the demo's items reference once: those loaded during the walk and those checked after it, the frames after an animation's first among them never requested",
+    "the summary counts every file the demo's items reference once: those loaded during the walk and those checked after it, the frames after an animation's first, layered pictures and bubbles among them never requested",
     media !== null &&
       media.total === referenced.files &&
       media.loaded + media.checked === media.total &&
@@ -1007,6 +1007,15 @@ function referencedCount(copy) {
       if (file) files.add(file);
     }
     for (const frame of it.frames?.slice(1) ?? []) later.add(frame);
+    // A layered picture's files: the walk can move on while its stack
+    // decodes off the page, so it may never draw them (Layered pictures).
+    if (Array.isArray(it.layers)) {
+      later.add(it.file);
+      for (const layer of it.layers) {
+        files.add(layer.file);
+        later.add(layer.file);
+      }
+    }
     const audio = it.audio ?? {};
     for (const id of [
       audio.music,
@@ -1021,6 +1030,14 @@ function referencedCount(copy) {
   for (const branch of copy.branches ?? []) {
     for (const route of branch.routes) {
       if (route.picture) files.add(route.picture);
+    }
+  }
+  // Bubble pictures are a CSS border-image, never an <img> the media
+  // check sees requested.
+  for (const box of Object.values(copy.boxes ?? {})) {
+    for (const bubble of Object.values(box.bubbles ?? {})) {
+      files.add(bubble.file);
+      later.add(bubble.file);
     }
   }
   return { files: files.size, laterFrames: later.size };

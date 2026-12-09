@@ -31,15 +31,18 @@
 // installed `kinetic`: setup (this checkout's installed media tools are
 // hard-linked into the home first, as tools/test_build_wheel.py does, so
 // setup downloads nothing but still runs the self-test; without them it
-// downloads), extract of fixtures/renpy_demo (its twenty decisions, two
-// that `follow` another, four with a "return" route, two of them going
-// back to a screen choice (`returnTo`), two screen choices' route
+// downloads), extract of fixtures/renpy_demo with its statement hook
+// (its twenty-six decisions, two
+// that `follow` another, six with a "return" route, four of them going
+// back (`returnTo`), three of those filler, two screen choices' route
 // pictures, a shared span that a nested decision's route reaches too, a
 // cross-linked cluster's `sharedHolding` span and a follow-first menu's
 // between-only span, its animations with `frameSeconds` and
 // `holdLastFrame` or `frameDissolveSeconds` and `frameSounds`, a queued
-// sound, a `carries: false` cutscene, three auto-voice lines and the
-// German pictures and voice line checked), validate, report, assemble
+// sound, a `carries: false` cutscene, three auto-voice lines, the
+// German pictures and voice line, and Phase 64's layered sprites, NVL
+// and `show text` lines, the hook's phone chat in its bubbles with its
+// German lines and the `{whisper}` tag mapped checked), validate, report, assemble
 // with --mac --windows (--windows alone off macOS), check --steps all, and
 // on macOS the built app's --self-check. Then what Phase 58 added
 // (items 3 to 5): release-status --json against this checkout, upgrade
@@ -386,6 +389,8 @@ for (const target of targets) await proveTarget(target);
 
 const WHEEL_ROOT = join(repoRoot, ".tmp", "pkg-wheel");
 const RENPY_DEMO = join(repoRoot, "fixtures", "renpy_demo");
+// The demo's statement hook (Phase 64 item 15): its phone chat's lines.
+const DEMO_HOOK = `${join(RENPY_DEMO, "chat_hook.py")}:chat`;
 const KINETIC_VERSION = readFileSync(join(repoRoot, "VERSION"), "utf8").trim();
 
 /** Run a program; returns { code, out } with stdout and stderr joined. */
@@ -599,7 +604,13 @@ function proveWheel() {
 
     // 4. Convert the extract demo and run the agent's checks on it.
     const converted = join(cwd, "converted");
-    const extracted = k("extract", RENPY_DEMO, converted);
+    const extracted = k(
+      "extract",
+      RENPY_DEMO,
+      converted,
+      "--statement-hook",
+      DEMO_HOOK,
+    );
     record(
       "wheel: kinetic extract converts fixtures/renpy_demo",
       extracted.code === 0 && existsSync(join(converted, "manifest.json"))
@@ -623,7 +634,13 @@ function proveWheel() {
     // between-only span both storylines name, a second screen choice
     // (trimmed pictures) whose routes' confirmation menus each have a
     // route going back to it (`returnTo`), three lines voiced by
-    // auto-voice files and German's own recording of one (`voice`).
+    // auto-voice files and German's own recording of one (`voice`). And
+    // Phase 64's: a second set of routes going back, one with a line of
+    // its own beside the filler ones (`filler`), sprites and a layered
+    // image as `layers`, an NVL page and a `show text` caption in the
+    // built-in boxes, and the hook's phone chat in its `phone` box with
+    // bubbles, on both sides, translated into German, `{whisper}` mapped
+    // to `{i}`.
     const shapes = JSON.parse(
       readFileSync(join(converted, "manifest.json"), "utf8"),
     );
@@ -680,9 +697,16 @@ function proveWheel() {
     const voiced = shapes.items.filter(
       (i) => typeof i.audio?.voice === "string",
     );
+    const layered = shapes.items.filter((i) => Array.isArray(i.layers));
+    const boxed = (box) => shapes.items.filter((i) => i.box === box);
+    const chat = boxed("phone");
+    const bubbles = shapes.boxes?.phone?.bubbles ?? {};
+    const deChat = chat.filter(
+      (i) => typeof deJson.items?.[i.id]?.text === "string",
+    );
     record(
       "wheel: the conversion has the demo's decisions and animation",
-      branches.length === 20 &&
+      branches.length === 26 &&
         following.length === 2 &&
         following.every(
           (f) =>
@@ -692,8 +716,9 @@ function proveWheel() {
         following.some((f) =>
           f.routes.some((r) => r.when.some((w) => Array.isArray(w))),
         ) &&
-        refusals.length === 4 &&
-        goingBack.length === 2 &&
+        refusals.length === 6 &&
+        goingBack.length === 4 &&
+        goingBack.filter((r) => r.filler === true).length === 3 &&
         goingBack.every(
           (r) =>
             r.result === "return" && branches.some((b) => b.id === r.returnTo),
@@ -721,7 +746,22 @@ function proveWheel() {
         thens.some(
           (t) => t.then === spilled.id && t.decision !== spilled.decision,
         ) &&
-        thens.some((t) => t.result === "ending")
+        thens.some((t) => t.result === "ending") &&
+        layered.length === 5 &&
+        layered.every((i) =>
+          i.layers.every((l) => existsSync(join(converted, l.file))),
+        ) &&
+        boxed("nvl").length === 3 &&
+        boxed("text").length === 1 &&
+        chat.length === 3 &&
+        chat.some((i) => i.side === "out") &&
+        ["in", "out"].every(
+          (side) =>
+            typeof bubbles[side]?.file === "string" &&
+            existsSync(join(converted, bubbles[side].file)),
+        ) &&
+        deChat.length === 3 &&
+        chat.some((i) => i.text.startsWith("{i}"))
         ? "PASS"
         : "FAIL",
       `${shapes.items.length} items, ${branches.length} decisions; ` +
@@ -734,7 +774,10 @@ function proveWheel() {
           timed.map((i) => `${i.id} ${JSON.stringify(i.frameSeconds)}`),
         )}; dissolving=${dissolving.length}; queued=${queued.length}; ` +
         `cutscenes=${cutscenes.length}; de files=${deFiles.length}; ` +
-        `voiced=${voiced.length}; de voices=${deVoices.length}`,
+        `voiced=${voiced.length}; de voices=${deVoices.length}; ` +
+        `layered=${layered.length}; nvl=${boxed("nvl").length}; ` +
+        `text=${boxed("text").length}; chat=${chat.length}; ` +
+        `de chat=${deChat.length}`,
     );
 
     const validated = k("validate", converted);

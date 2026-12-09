@@ -16,7 +16,10 @@ picture; an animation; a video under a text chain and a chain over a
 still; loopCount (MP4) and holdSeconds (WebM); two ranges of one file with
 a loop restart point; presentation (a dissolve, a speaker with her own
 colours in `characters`, a line with the `{i}` and `{b}` text tags, a
-fade); a minimum-play-time clip; branches (an outer
+fade, a layered picture whose figures are `layers` over its background,
+and a chat run in a text box, a phone's `boxes` entry with bubbles on
+both sides, ended by a line back in the usual band); a
+minimum-play-time clip; branches (an outer
 decision with a continuing route that holds a nested continuing/return
 pair, an ending route, shared aftermath). The outer decision's rows show
 landscape pictures of where they lead, beside the labels, the nested
@@ -98,6 +101,20 @@ def rect(img, x0: int, y0: int, x1: int, y1: int, color: tuple[int, int, int]) -
     from PIL import ImageDraw
 
     ImageDraw.Draw(img).rectangle([x0, y0, x1, y1], fill=color)
+
+
+def rgba_canvas(width: int, height: int):
+    """A transparent canvas and its drawing context (a layer or a
+    bubble picture)."""
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    return img, ImageDraw.Draw(img)
+
+
+def save_png(img, path: Path) -> None:
+    """Pillow writes no timestamps in PNG output either."""
+    img.save(path, "PNG", optimize=True)
 
 
 def save_jpeg(img, path: Path) -> None:
@@ -446,6 +463,111 @@ def section_presentation(out: Path) -> list[dict]:
     ]
 
 
+# The phone in the chat run: a layer of the item's picture, centred, and
+# the text box on its screen, both in the manifest's 960x540 coordinates.
+PHONE = (330, 15, 300, 510)          # x, y, width, height
+PHONE_SCREEN = (22, 52, 278, 452)    # the screen inside the phone picture
+BUBBLE_SIZE = 48
+BUBBLE_BORDER = 16
+
+
+def figure_layer(out: Path, name: str, coat, hair) -> None:
+    """Save `<name>.png`: a standing figure on a 180x390 transparent
+    canvas, a layer of the layered picture."""
+    img, draw = rgba_canvas(180, 390)
+    draw.polygon([(36, 389), (56, 150), (124, 150), (144, 389)],
+                 fill=(*coat, 255))
+    draw.ellipse([52, 40, 128, 136], fill=(232, 196, 160, 255))
+    draw.chord([46, 26, 134, 112], 180, 360, fill=(*hair, 255))
+    save_png(img, out / f"{name}.png")
+
+
+def phone_layer(out: Path) -> None:
+    """Save `layer-phone.png`: a phone, rounded dark frame (transparent
+    outside its corners) round a pale screen."""
+    width, height = PHONE[2], PHONE[3]
+    img, draw = rgba_canvas(width, height)
+    draw.rounded_rectangle([0, 0, width - 1, height - 1], radius=36,
+                           fill=(28, 28, 32, 255))
+    draw.rectangle(PHONE_SCREEN, fill=(242, 242, 246, 255))
+    draw.ellipse([138, 466, 162, 490], fill=(70, 70, 76, 255))
+    save_png(img, out / "layer-phone.png")
+
+
+def bubble(out: Path, name: str, colour) -> None:
+    """Save `<name>.png`: a rounded square the box draws nine-slice, its
+    corners BUBBLE_BORDER pixels."""
+    img, draw = rgba_canvas(BUBBLE_SIZE, BUBBLE_SIZE)
+    draw.rounded_rectangle([0, 0, BUBBLE_SIZE - 1, BUBBLE_SIZE - 1],
+                           radius=14, fill=(*colour, 255))
+    save_png(img, out / f"{name}.png")
+
+
+def phone_box() -> dict:
+    """The phone's text box (docs/content-format.md, "Text boxes"): the
+    phone's screen, the run kept, grey bubbles in and blue ones out."""
+    x0, y0, x1, y1 = PHONE_SCREEN
+    inset = 6
+    edge = {side: BUBBLE_BORDER for side in ("left", "top", "right",
+                                             "bottom")}
+    pad = {"left": 12, "top": 6, "right": 12, "bottom": 6}
+    return {
+        "x": PHONE[0] + x0 + inset, "y": PHONE[1] + y0 + inset,
+        "width": x1 - x0 - 2 * inset, "height": y1 - y0 - 2 * inset,
+        "size": 19, "color": "#1c1c1e", "nameColor": "#6e6e73",
+        "history": True, "gap": 8,
+        "bubbles": {
+            "in": {"file": "bubble-in.png", "border": edge, "padding": pad},
+            "out": {"file": "bubble-out.png", "border": edge,
+                    "padding": pad, "color": "#ffffff"},
+        },
+    }
+
+
+def section_layers_and_boxes(out: Path) -> list[dict]:
+    """A layered picture (`layers`) and a chat run in the phone's text box
+    (`box`, `side`), ended by a line in the usual band (docs/plan.md
+    Phase 64 item 15). The band line last keeps a band caption before
+    floor-title, which the scenarios wheel back to."""
+    scene(out, "look-layers", (70, 60, 52), (150, 128, 104),
+          ("r", (0, 440, WIDTH, HEIGHT), (96, 74, 58)),
+          ("r", (400, 90, 560, 250), (176, 206, 226)))
+    figure_layer(out, "layer-mei", (150, 60, 70), (70, 40, 30))
+    figure_layer(out, "layer-theo", (50, 80, 130), (30, 30, 34))
+    scene(out, "look-chat", (30, 34, 52), (70, 64, 80),
+          ("r", (0, 460, WIDTH, HEIGHT), (40, 36, 44)))
+    phone_layer(out)
+    bubble(out, "bubble-in", (226, 226, 232))
+    bubble(out, "bubble-out", (40, 120, 230))
+    x, y, width, height = PHONE
+    return [
+        {"id": "look-layers", "type": "image", "file": "look-layers.jpg",
+         "layers": [
+             {"file": "layer-mei.png", "x": 150, "y": 150, "width": 180,
+              "height": 390},
+             {"file": "layer-theo.png", "x": 630, "y": 150, "width": 180,
+              "height": 390}],
+         "text": "A layered picture: Mei and Theo are pictures of their "
+                 "own, drawn over the room where the manifest places them."},
+        {"id": "look-chat", "type": "image", "file": "look-chat.jpg",
+         "layers": [{"file": "layer-phone.png", "x": x, "y": y,
+                     "width": width, "height": height}],
+         "speaker": "Mei", "box": "phone",
+         "text": "A chat in a text box: each line in its own bubble, on "
+                 "the phone's screen."},
+        {"id": "look-chat-2", "type": "text", "speaker": "Theo",
+         "box": "phone", "side": "out",
+         "text": "Mine sit on the other side, in blue."},
+        {"id": "look-chat-3", "type": "text", "speaker": "Mei",
+         "box": "phone",
+         "text": "Earlier lines stay above. The wheel walks back through "
+                 "them."},
+        {"id": "look-band", "type": "text",
+         "text": "Back in the usual text band: a line outside the box ends "
+                 "the chat."},
+    ]
+
+
 FLOOR_SECONDS_COLORS = [
     ((14, 38, 30), (66, 106, 78)),
     ((38, 20, 48), (88, 52, 102)),
@@ -778,6 +900,7 @@ def demo_manifest(out: Path) -> dict:
     items += section_loops(out)
     items += section_ranges(out)
     items += section_presentation(out)
+    items += section_layers_and_boxes(out)
     items += section_floor(out)
     branch_items, branches = section_branches(out)
     items += branch_items
@@ -792,6 +915,7 @@ def demo_manifest(out: Path) -> dict:
         "width": WIDTH,
         "height": HEIGHT,
         "characters": CHARACTERS,
+        "boxes": {"phone": phone_box()},
         "items": items,
         "branches": branches,
         "chapters": CHAPTERS,

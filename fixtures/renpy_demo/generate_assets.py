@@ -50,6 +50,19 @@ three lines (`VOICED`; Ren'Py's identifier is the label and the first 8
 hex digits of the MD5 of the line's code), and a German recording of the
 first under `tl/de/voice/`. The Ogg muxer's stream serial number is fixed
 by the bitexact flags.
+
+The evening (docs/plan.md Phase 64 item 15) adds pictures only, each a
+few hundred bytes of flat colour on a transparent canvas: two figures
+shown as sprites at the left and right (`data/fig-ana.png`,
+`data/fig-dmitri.png`, 60x120), the cat's `layeredimage` parts on 80x60
+canvases (`data/cat-body.png` and its eyes open and shut), the phone the
+chat is read on (`data/phone.png`, 100x170, a dark frame round a pale
+screen) and the chat's two bubbles (`gui/phone/bubble-in.png` and
+`bubble-out.png`, 24x24 rounded squares the statement hook's box draws
+nine-slice). `--evening` makes them alone, leaving the other files as
+they are:
+
+    .venv/bin/python fixtures/renpy_demo/generate_assets.py --evening
 """
 
 from __future__ import annotations
@@ -58,6 +71,7 @@ import hashlib
 import math
 import random
 import subprocess
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -300,6 +314,76 @@ def next_day() -> None:
          "sine=frequency=390:sample_rate=48000:duration=0.9", opus)
 
 
+def rgba(size: tuple[int, int]) -> tuple[Image.Image, ImageDraw.ImageDraw]:
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    return img, ImageDraw.Draw(img)
+
+
+def save(img: Image.Image, rel: str) -> None:
+    path = GAME_DIR / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(path, format="PNG", optimize=True)
+
+
+def figure(rel: str, coat: tuple[int, int, int],
+           hair: tuple[int, int, int]) -> None:
+    """A standing figure on a 60x120 canvas: a coat, a face, hair."""
+    img, draw = rgba((60, 120))
+    draw.polygon([(14, 119), (20, 44), (40, 44), (46, 119)],
+                 fill=(*coat, 255))
+    draw.ellipse([18, 10, 42, 40], fill=(232, 196, 160, 255))
+    draw.chord([16, 6, 44, 34], 180, 360, fill=(*hair, 255))
+    save(img, rel)
+
+
+def cat() -> None:
+    """The cat's layered image: a body, and its eyes open or shut, each
+    on an 80x60 canvas the same size so the parts line up."""
+    img, draw = rgba((80, 60))
+    draw.ellipse([10, 26, 70, 58], fill=(60, 56, 54, 255))
+    draw.ellipse([22, 8, 50, 34], fill=(60, 56, 54, 255))
+    draw.polygon([(24, 14), (26, 2), (34, 10)], fill=(60, 56, 54, 255))
+    draw.polygon([(38, 10), (46, 2), (48, 14)], fill=(60, 56, 54, 255))
+    save(img, "data/cat-body.png")
+    img, draw = rgba((80, 60))
+    for x in (29, 39):
+        draw.ellipse([x, 17, x + 5, 22], fill=(230, 200, 60, 255))
+    save(img, "data/cat-eyes-open.png")
+    img, draw = rgba((80, 60))
+    for x in (29, 39):
+        draw.line([(x, 20), (x + 5, 20)], fill=(20, 18, 18, 255))
+    save(img, "data/cat-eyes-shut.png")
+
+
+def phone() -> None:
+    """A phone held up to the screen: a dark frame with rounded
+    corners (transparent outside them) around a pale screen."""
+    img, draw = rgba((100, 170))
+    draw.rounded_rectangle([0, 0, 99, 169], radius=12,
+                           fill=(28, 28, 32, 255))
+    draw.rectangle([7, 18, 92, 151], fill=(242, 242, 246, 255))
+    draw.ellipse([46, 156, 54, 164], fill=(70, 70, 76, 255))
+    save(img, "data/phone.png")
+
+
+def bubble(rel: str, colour: tuple[int, int, int]) -> None:
+    """A 24x24 rounded square, drawn nine-slice with 8-pixel borders."""
+    img, draw = rgba((24, 24))
+    draw.rounded_rectangle([0, 0, 23, 23], radius=7, fill=(*colour, 255))
+    save(img, rel)
+
+
+def evening() -> None:
+    """The evening's pictures (Phase 64 item 15): two sprites, the
+    cat's layered image, the phone and the chat's bubbles."""
+    figure("data/fig-ana.png", (150, 60, 70), (70, 40, 30))
+    figure("data/fig-dmitri.png", (50, 80, 130), (30, 30, 34))
+    cat()
+    phone()
+    bubble("gui/phone/bubble-in.png", (226, 226, 232))
+    bubble("gui/phone/bubble-out.png", (40, 120, 230))
+
+
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     gradient("bg-room.png", (40, 60, 90), (10, 14, 24))
@@ -317,6 +401,7 @@ def main() -> None:
     sounds()
     day()
     next_day()
+    evening()
     for path in sorted(p for p in GAME_DIR.rglob("*")
                        if p.is_file() and p.suffix != ".rpy"):
         print(f"{path.relative_to(GAME_DIR.parent)}: "
@@ -324,4 +409,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--evening"]:
+        evening()
+    else:
+        main()

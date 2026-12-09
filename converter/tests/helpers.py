@@ -11,6 +11,13 @@ import re
 from pathlib import Path
 from typing import Any
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+# fixtures/renpy_demo's statement hook (Phase 64 item 15): it turns the
+# demo's `chat` statements into lines in its phone box and maps the
+# game's `{whisper}` tag. The golden manifest is the demo converted with
+# it; a conversion without it leaves the chat statements reported.
+DEMO_HOOK = f"{REPO_ROOT / 'fixtures' / 'renpy_demo' / 'chat_hook.py'}:chat"
+
 
 def content_ref(data: bytes, ext: str) -> str:
     """The path shipped bytes must be declared by (docs/plan.md Phase 25).

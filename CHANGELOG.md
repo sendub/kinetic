@@ -95,6 +95,11 @@ New in the format and the player (every field optional):
   judges a boxed line's overflow against its box. A player older than
   1.19.0 shows those lines in the band (docs/content-format.md, "Text
   boxes").
+- The demo (https://sendub.github.io/kinetic/) shows both after its
+  fade: Mei and Theo standing in a room as layers over its picture, then
+  a chat on a phone, the phone a layer and the lines in its screen in
+  grey bubbles on the left and a blue one on the right, ended by a line
+  back in the usual band.
 
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
@@ -251,6 +256,13 @@ older converter is unchanged):
   'cast[k]': ...` for an expression), its brackets no longer filled as
   fields. Re-convert to take them up (docs/extracting.md, "Dotted
   speakers", "NVL mode and show text").
+- The extract demo, fixtures/renpy_demo, has an evening with each of
+  these shapes: joins opening with a sound and with a menu, a route
+  going back with a line of its own beside filler ones, sprites and a
+  `layeredimage`, an NVL page and a `show text` caption, and a phone
+  chat in a statement of its own with the statement hook that converts
+  it, `fixtures/renpy_demo/chat_hook.py`, whose `TEXT_TAGS` maps the
+  demo's `{whisper}` tag (CREATE.md, "Converting a Ren'Py project").
 
 New in the tools:
 

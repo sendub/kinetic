@@ -6915,10 +6915,22 @@ The orchestrator's choices, within those decisions:
     `kinetic check` output ("The quick check", "Checking part of a
     game", "Items never shown") is rerun on the current demo (lead from
     item 5).
+15b. Layered pictures keep the stage's one-item frame rule (lead from
+    item 15). While a layered stack decodes, the stage's `data-item`
+    and line already name the new item over the previous picture,
+    though app.ts promises no frame pairs one item's screen with
+    another's id; `kinetic check` can then step on before the stack is
+    drawn, so its layer files show as never requested. Item 15 relaxed
+    `creator`'s frame check and `checkgame`'s media count to allow it.
+    Make a layered item go in as a single picture does (id, line and
+    picture in one frame, once every layer has decoded), and take the
+    layer allowances back out of both scenario files (the bubble one
+    stays: bubbles are a CSS border-image). Tests: the `creator` and
+    `checkgame` scenarios on both engines, a unit test of the swap.
 16. Phase-closer: full suites through `npm run verify:full`; VERSION
     1.19.0, the CHANGELOG dated, tag v1.19.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11 -> 11b -> 12
--> 12b -> 12c -> 13 -> 14 -> 14b -> 15 -> 16, serial. Items 4 and 5 need item 3; item 9
+-> 12b -> 12c -> 13 -> 14 -> 14b -> 15 -> 15b -> 16, serial. Items 4 and 5 need item 3; item 9
 needs item 8; items 11 and 12 need item 10; item 13 needs item 12.

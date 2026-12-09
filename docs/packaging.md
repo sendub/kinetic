@@ -310,12 +310,12 @@ The bundle is about 1.6 MB (`app.js` about 1.46 MB, `index.html` about
 117 KB, measured 2026-12-07, against 1.28 MB for `app.js` on 2026-11-17
 and 354 KB on 2026-11-13, before translations and the player's words in
 39 languages). Everything else is media, so beyond that fixed 1.6 MB a
-novel's size is its media's size. The demo fixture assembles to 37
-files, about 1.90 MB (2026-12-08), and the audio demo to 45 files,
+novel's size is its media's size. The demo fixture assembles to 46
+files, about 1.95 MB (2026-12-09), and the audio demo to 45 files,
 about 4.1 MB, of which its 15 short mono tracks, shipped as their
 scripts, are 2.2 MB; the audio files themselves are 1.7 MB (2026-12-07).
-The extracted demo (fixtures/renpy_demo) assembles to 39 files, about
-1.96 MB (2026-12-08).
+The extracted demo (fixtures/renpy_demo, with its statement hook)
+assembles to 47 files, about 2.02 MB (2026-12-09).
 
 Sound costs a third more than its files, since an assembled folder
 ships each as its base64 script. MP3, AAC or Opus at 96-128 kb/s takes
@@ -372,7 +372,8 @@ screen's Exit and Fullscreen | Window.
 `npm run package-proof` (from `player/`) reruns the headless acceptance:
 it assembles `fixtures/demo` into `.tmp/pkg-demo` and the extracted
 slice (`.tmp/extract-demo`, made by `.venv/bin/kinetic extract
-fixtures/renpy_demo .tmp/extract-demo`) into `.tmp/pkg-extract` with the
+fixtures/renpy_demo .tmp/extract-demo --statement-hook
+fixtures/renpy_demo/chat_hook.py:chat`) into `.tmp/pkg-extract` with the
 script above, proves the overwrite refusal and `--force`, passes the
 validator on both, and loads each folder in headless Chrome over
 `file://` with a fresh profile: first load shows the key help, the first
@@ -388,11 +389,13 @@ installs it into a fresh venv under `.tmp/pkg-wheel/` and, with
 `KINETIC_HOME` there too, runs the installed `kinetic`: `setup` (the
 checkout's installed media tools are hard-linked into the home first,
 so nothing is downloaded but the self-test still runs; without them
-setup downloads), `extract` of `fixtures/renpy_demo`, whose manifest
-must hold its twenty decisions (two that `follow` another, one of them
-through a nested menu so its routes carry a `when` path; four with a
-`"return"` route, two of them going back to a screen choice
-(`returnTo`); two screen choices whose routes carry a `picture`; a
+setup downloads), `extract` of `fixtures/renpy_demo` with its statement
+hook, whose manifest
+must hold its twenty-six decisions (two that `follow` another, one of
+them through a nested menu so its routes carry a `when` path; six with
+a `"return"` route, four of them going back (`returnTo`), two to a
+screen choice and two to a menu, three of the four `filler`; two screen
+choices whose routes carry a `picture`; a
 shared span that its own route and a route of the decision nested in
 another of its routes name in `then`; a cross-linked cluster's
 `sharedHolding` span, with a pure choice whose routes end at their
@@ -401,7 +404,11 @@ storylines name), an animation with `frameSeconds` and `holdLastFrame`,
 one with `frameDissolveSeconds` and `frameSounds`, a queued sound (an
 `sfx` entry with `after`), a cutscene video with `carries: false`, four
 voiced lines (three by auto-voice files), two German pictures in
-`lang/de.json`'s `files` and one German recording in its `voice`,
+`lang/de.json`'s `files` and one German recording in its `voice`, five
+items with `layers` whose files exist, three lines in the `nvl` box
+and one in the `text` box, and three phone chat lines in the hook's
+`phone` box (one on the `out` side, both bubbles' files shipped, all
+three in German, one in `{i}` from the game's `{whisper}`),
 `validate`, `report`, `assemble --mac --windows`
 (`--windows` alone off macOS),
 `check --steps all`, and on macOS the built app's `--self-check`, whose

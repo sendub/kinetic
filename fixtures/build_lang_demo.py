@@ -169,6 +169,19 @@ ITEMS = {
         "look-fade":
             "Eine Abblende: Das letzte Bild wurde schwarz, das Schwarz "
             "hielt kurz, dann kam dieses.",
+        "look-layers":
+            "Ein Bild aus Ebenen: Mei und Theo sind eigene Bilder, über "
+            "das Zimmer gelegt, wo das Manifest sie platziert.",
+        "look-chat":
+            "Ein Chat in einem Textfeld: jede Zeile in ihrer eigenen "
+            "Blase, auf dem Bildschirm des Telefons.",
+        "look-chat-2": "Meine stehen auf der anderen Seite, in Blau.",
+        "look-chat-3":
+            "Frühere Zeilen bleiben darüber. Das Mausrad geht durch sie "
+            "zurück.",
+        "look-band":
+            "Zurück im gewohnten Textband: Eine Zeile außerhalb des Felds "
+            "beendet den Chat.",
         "floor-title":
             "Als Nächstes: ein Clip mit 4,5 s Mindestspielzeit. Im "
             "Automodus laufen seine drei kurzen Zeilen schnell, dann "
@@ -268,6 +281,17 @@ ITEMS = {
         "look-fade":
             "フェード：前の画像が黒くなり、黒が少し続いてから、この画像が"
             "現れました。",
+        "look-layers":
+            "重ねた画像：メイとテオはそれぞれ独立した画像で、マニフェストが"
+            "指定した位置に部屋の上から描かれます。",
+        "look-chat":
+            "テキストボックスのチャット：各行がそれぞれの吹き出しに入り、"
+            "電話の画面に表示されます。",
+        "look-chat-2": "私の行は反対側に、青で表示されます。",
+        "look-chat-3": "前の行は上に残ります。ホイールでさかのぼれます。",
+        "look-band":
+            "いつものテキスト帯に戻りました：ボックスの外の行でチャットは"
+            "終わります。",
         "floor-title":
             "次は最低再生時間 4.5 秒の動画です。自動モードでは短い 3 行がすぐ"
             "に進み、最後の行は動画の終わりを待ちます。Space と Tab は待ちま"
@@ -358,6 +382,16 @@ ITEMS = {
         "look-fade":
             "تلاشٍ: اسودّت الصورة السابقة، وبقي السواد لحظة، ثم ظهرت "
             "هذه.",
+        "look-layers":
+            "صورة بطبقات: مي وثيو صورتان مستقلتان، مرسومتان فوق الغرفة "
+            "حيث يضعهما البيان.",
+        "look-chat":
+            "محادثة في مربع نص: كل سطر في فقاعته الخاصة، على شاشة الهاتف.",
+        "look-chat-2": "رسائلي على الجانب الآخر، باللون الأزرق.",
+        "look-chat-3":
+            "تبقى الأسطر السابقة في الأعلى. تعود عجلة الفأرة عبرها.",
+        "look-band":
+            "عودة إلى شريط النص المعتاد: سطر خارج المربع ينهي المحادثة.",
         "floor-title":
             "التالي: مقطع بحد أدنى للعرض قدره 4.5 ثانية. في الوضع التلقائي "
             "تمر أسطره القصيرة الثلاثة بسرعة، ثم ينتظر الأخير انتهاء "

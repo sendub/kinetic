@@ -755,7 +755,11 @@ game whose story order differs from its file order read out of order.
   screen choice `screen-pick_stall-414` opens with a confirmation whose
   "Choose again" jumps back to `label pick_stall`, a route with
   `returnTo` `screen-pick_stall-414` and, as it holds only its choice's
-  text, `filler: true`.
+  text, `filler: true`. Its evening's songs show both kinds side by
+  side: each route of the menu `menu-pick_song-563` opens with a
+  confirmation whose "Pick another" jumps back to `label pick_song`,
+  the waltz's after a line of Dmitri's (content, no mark), the march's
+  straight away (`filler: true`).
 
   Linear and reported (`menu unsupported (...): branch skipped, its
   choices' lines kept in a row`, `skipped` in `branchDetection`): a
@@ -989,6 +993,8 @@ Ren'Py's NVL mode and its `show text` statement put lines in the
 converter's own text boxes (docs/plan.md Phase 64 item 11;
 docs/content-format.md, "Text boxes"; `kinetic_extract/text_boxes.py`).
 Each box is in the manifest's `boxes` only when a line names it.
+fixtures/renpy_demo's evening has an NVL page cleared once (Ana's
+letter, `label letter`) and a `show text` caption after it.
 
 - **NVL lines.** A line said by an NVL-mode Character names the box
   `nvl`: an `NVLCharacter(...)`, a Character whose literal `kind=` is
@@ -1077,7 +1083,11 @@ does, but cannot know what one shows, so it reports each
 (`creator-defined statement: not converted`). The converting agent
 says what they show once, in a Python module passed with
 `--statement-hook MODULE:FUNC` (docs/plan.md Phase 64 item 12;
-`kinetic_extract/statement_hooks.py`). CREATE.md, "A game's own
+`kinetic_extract/statement_hooks.py`). fixtures/renpy_demo registers a
+`chat` statement, and the hook beside its `game/` folder,
+`fixtures/renpy_demo/chat_hook.py`, turns it into lines in a `phone`
+box with bubbles on both sides and maps the demo's `{whisper}` tag
+(Custom text tags, below). CREATE.md, "A game's own
 statements: the statement hook", walks through one for a phone chat.
 
 ```sh
@@ -1867,6 +1877,13 @@ line, picture or video`, at that statement); a join opening with an
 no line, picture or video`). No format change: it is the line that
 keeps any decision straight after another decision's region off that
 region's last item.
+
+fixtures/renpy_demo's evening has both kinds of join: the clock or the
+cat first (`label evening`), whose join `label supper_bell` plays the
+bell before its first picture, which carries the bell; and who washes
+up first (`label supper_bell`'s menu), whose join `label after_dishes`
+is a menu, the pure choice closing onto the converter's `Another choice
+follows.` before it.
 
 **A scene between storylines** (docs/plan.md Phase 63 item 5). In each
 storyline's chain the arm going on to another storyline may show
@@ -3066,7 +3083,9 @@ it stands (keeping its place unless the statement gives a new one),
 the scene's picture as the item's `file` and gives each item the
 sprites showing under its line as `layers` (docs/content-format.md,
 "Layered pictures"), bottom first, each box in the manifest's stage
-coordinates:
+coordinates (fixtures/renpy_demo's `label supper_bell` shows two sprites
+at `left` and `right` and a `layeredimage`, the cat, whose eyes shut by
+attribute):
 
 - **What is a sprite.** A `show` of a still picture whose tag is not
   the scene's own (a `scene` or `show` of the tag that drew the

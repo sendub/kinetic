@@ -230,27 +230,35 @@ a game can run them all and read what they print.
    line per statement it skipped and per item note (`jxl 131 <
    original 602`, `shares shipped file ...`). Read the `items skipped`
    count, the `walk:` lines and any `warning:` lines (When something
-   fails, below). Here, for fixtures/renpy_demo:
+   fails, below). Here, for fixtures/renpy_demo, converted with the
+   statement hook kept beside its `game/` folder (`--statement-hook
+   fixtures/renpy_demo/chat_hook.py:chat`; A game's own statements: the
+   statement hook, below):
 
    ```text
-   items: 99 (animation 3, image 23, text 70, video 3); media shipped: 35; items skipped: 0
-   walk: from label start; labels reached 23, unreached 0; lines unreached 1
-   branches: 20 detected, 4 menus skipped (ends a storyline of the menu at game/script.rpy:241, a 'which path to follow first' menu: ...)
-   speaker colours: 0 of 4 speakers
+   items: 129 (animation 3, image 32, text 91, video 3); media shipped: 44; items skipped: 0
+   walk: from label start; labels reached 33, unreached 0; lines unreached 1
+   branches: 26 detected, 8 menus skipped (ends a storyline of the menu at game/script.rpy:241, a 'which path to follow first' menu: ...)
+   speaker colours: 0 of 5 speakers
    transitions: kept dissolve 1; with no picture change 2; cut: none
+   sprites: 5 shown as layers (5 items with layers, 6 sprite files)
+   text boxes: nvl 3 lines (2 after nvl clear); show text 1 line
+   statement hook: 3 statements converted (3 lines, 0 pictures, 0 sounds); 0 left reported (0 declined, 0 failed)
+   statement hook de: 3 statements translated (3 lines), 0 declined, 0 failed, 0 not matching their base
+   custom text tags (TEXT_TAGS): {whisper} {i}: 3 texts
    conditions: 3 decisions from if chains (follows 2, ranges 1, words 0)
    route pictures: 2 trimmed to their visible pixels (of 4)
-   audio: 10 items carry sound; 10 tracks shipped (4 copy, 1 extract, 3 remux, 2 transcode), 0 dropped
+   audio: 11 items carry sound; 10 tracks shipped (4 copy, 1 extract, 3 remux, 2 transcode), 0 dropped
    video soundtracks: 1 audible, 0 silent, 2 absent
-   auto-voice: "voice/{id}.ogg" (game/script.rpy:361): 3 of 87 lines matched, 84 missing; lines with a voice statement of their own 1, lines with no identifier 10
+   auto-voice: "voice/{id}.ogg" (game/script.rpy:361): 3 of 109 lines matched, 106 missing; lines with a voice statement of their own 1, lines with no identifier 18
    ```
 
-   The four `menus skipped` are the `if` chains that end the storylines
-   of the demo's two "which path to follow first" menus: each menu
-   became a pure choice and its chains went (What the converter
-   carries, "Menus", below). The one line unreached is the second
-   storyline's copy of the scene played between storylines, which is
-   laid out once from the first.
+   The eight `menus skipped` are the `if` chains that end the
+   storylines of the demo's four "which path to follow first" menus:
+   each menu became a pure choice and its chains went (What the
+   converter carries, "Menus", below). The one line unreached is the
+   second storyline's copy of the scene played between storylines,
+   which is laid out once from the first.
 
    The demo's second day shows the shapes added in 1.16.0, each
    described under What the converter carries, below: a lantern whose
@@ -276,6 +284,24 @@ a game can run them all and read what they print.
    full-screen canvases, shipped trimmed to each stall, each stall's
    route opening with a confirmation whose "Choose again" goes back to
    the screen (`returnTo`).
+
+   The evening shows the shapes added in 1.19.0: a "which path to
+   follow first" menu whose join opens with the supper bell before its
+   picture (the bell rings on the join's first item), and one whose
+   join opens with a menu (the pure choice closes into it, through the
+   converter's lead line); Ana and Dmitri standing at the left and the
+   right and the cat, a `layeredimage` whose eyes shut by attribute,
+   drawn over the room as `layers`; a choice of songs whose
+   confirmations go back to it, the waltz's with a line of its own
+   (a go-back route with content, which Play all routes takes), the
+   march's as `filler`; Ana's letter as an NVL page, cleared between
+   pages, and a `show text` caption, in the converter's `nvl` and `text`
+   boxes; and a phone chat written in a statement the game registers,
+   `chat`, which the statement hook turns into lines in the game's
+   bubbles over the phone (a sprite), translated into German, the
+   game's `{whisper}` tag mapped to italics by its `TEXT_TAGS`.
+   Converted without the hook, the three `chat` statements are reported
+   and `{whisper}` is kept and counted.
 
    The extractor asks for every video's own sound: an audible one becomes
    its item's `videoSound`, and a `silent` one (digital silence) or an
@@ -409,7 +435,11 @@ Ren'Py runs the story in and what Ren'Py draws:
   confirmation inside the door's route) goes back to that choice: the
   confirmation is a decision inside the route, its "Choose again" a
   route with `returnTo` (since 1.18.0; docs/extracting.md, "Choices
-  that go back"). A choice
+  that go back"). Such a route whose block shows nothing before its
+  jump holds only its choice's text and is marked `filler`, so Play all
+  routes passes it by; one that says a line or shows a picture first
+  is content, which Play all routes plays and `u` counts (since
+  1.19.0). A choice
   with no line of its own shows its choice text as its one line, as a
   route that opens with a nested menu does before it. A menu of one
   plain choice shows its choice text as a line and reads on. A
@@ -521,6 +551,21 @@ Ren'Py runs the story in and what Ren'Py draws:
   `sprites:` line counts the layers drawn and those left out by kind,
   and the ledger's report says why for each (docs/extracting.md,
   "Sprites and layered images").
+- **NVL pages and `show text`.** A line by an NVL-mode Character
+  (`kind=nvl`, `NVLCharacter`, narration after `define narrator =
+  nvl_narrator`) is drawn in a page over the whole screen, the page's
+  earlier lines above it, as Ren'Py's NVL window draws it; `nvl clear`
+  starts a new page. `show text "..."` is a line alone in the middle of
+  the screen. Both are text boxes (`boxes`, a line's `box`), added to
+  the manifest only when used; the summary's `text boxes:` line counts
+  the lines (since 1.19.0; docs/extracting.md, "NVL mode and show
+  text").
+- **A game's own statements and text tags.** Statements a game
+  registers with `renpy.register_statement` (a phone chat, say) and its
+  custom text tags (`{shout}`) are reported and kept as written, unless
+  you describe them in a statement hook: lines in the game's own text
+  box and bubbles, pictures, sounds, and a table of tags (since 1.19.0;
+  A game's own statements: the statement hook, below).
 - **Queued sound.** `queue sound "bell.ogg"` while a one-shot may still
   play on that channel becomes a one-shot with `"after": "sound"`,
   which waits for the one before it to end, as Ren'Py's queue does; a
@@ -598,7 +643,11 @@ Ren'Py runs the story in and what Ren'Py draws:
   played, then the story goes on at the join, in the order the reader
   picks. A scene every chain shows before going on to the next
   storyline (time passing) is laid out once and played between one
-  storyline and the next, never before the join. A menu or `if` near a
+  storyline and the next, never before the join. The join may open
+  with sounds, a `hide`, a `with` or a `$` line before its first line
+  or picture (they play on that item), or with a menu or an `if` chain
+  whose every way leads to a line or a picture, into which the pure
+  choice closes (since 1.19.0). A menu or `if` near a
   storyline's end whose every way meets at its chain stays a decision
   inside the storyline's route. `kinetic report` lists them (Which path
   to follow first), and a menu that looks like one but is not proven
@@ -607,7 +656,9 @@ Ren'Py runs the story in and what Ren'Py draws:
 
 docs/extracting.md, "The walk follows labels", "Conditions", "Choices
 made on a screen", "Which path to follow first", "Cutscenes", "ATL
-frame lists" and "Colours and transitions", has every rule. A folder
+frame lists", "Colours and transitions", "Sprites and layered images",
+"NVL mode and show text", "Creator-defined statements: the statement
+hook" and "Custom text tags", has every rule. A folder
 converted before Kinetic 1.12.0 gains colours and transitions, one
 converted before 1.15.0 its jump menus, conditions, one-choice lines and
 frame-by-frame animations, and one converted before 1.16.0 its
@@ -616,7 +667,12 @@ first" menus, frame dissolves and sounds, cutscenes, queued sounds and
 per-language pictures, and one converted before 1.18.0 its scenes
 between storylines, storylines holding a menu, choices that go back,
 follows through jumped-to menus, trimmed button pictures and auto-voice
-files, only by converting it again (Upgrading to a newer Kinetic).
+files, and one converted before 1.19.0 its sprites and layered images
+as layers, NVL pages and `show text` lines in text boxes, `filler`
+marks on routes going back, "which path to follow first" menus whose
+join opens with a sound or a decision, speakers built by the game's
+Python and translation identifiers after a game's own statements, only
+by converting it again (Upgrading to a newer Kinetic).
 
 ### Checking a conversion: kinetic report
 
@@ -2282,6 +2338,68 @@ reload and a reader's reduced-motion setting cut. A `text` item takes
 no transition, and an older player cuts. docs/content-format.md,
 "Transitions", has the rules.
 
+### Layered pictures
+
+An `image` item may draw pictures over its `file` with `layers`, each in
+a box given in the manifest's `width` x `height` coordinates, in order
+(since 1.19.0). A scene with people standing in it ships the scene once
+and each person once, as transparent PNGs:
+
+```jsonc
+{ "id": "kitchen-2", "type": "image", "file": "kitchen.jpg",
+  "layers": [
+    { "file": "mei.png", "x": 150, "y": 150, "width": 180, "height": 390 },
+    { "file": "theo.png", "x": 630, "y": 150, "width": 180, "height": 390 }
+  ],
+  "text": "Mei and Theo stand by the window." }
+```
+
+A box may reach past the stage's edge; what lies outside is not drawn.
+The item shows once every layer has loaded, a transition brings in the
+whole stack, and a player older than 1.19.0 shows `file` alone. A
+`video` or `animation` item takes no `layers`. docs/content-format.md,
+"Layered pictures", has the rules; fixtures/demo's `look-layers` is one.
+
+### Text boxes
+
+A line may sit in a text box of the game's own instead of the band at
+the bottom, a phone's chat with its bubbles, say (since 1.19.0). The
+manifest's `boxes` names each box: its area in stage coordinates, its
+text's size and colours, whether earlier lines stay (`history`), and a
+bubble picture per side, drawn nine-slice (its `border` corners keep
+their size). A line's `box` names the box and its `side` (`in`, the
+default, or `out`) the bubble; `boxClear: true` starts a new run:
+
+```jsonc
+"boxes": {
+  "phone": {
+    "x": 358, "y": 73, "width": 244, "height": 388, "size": 19,
+    "color": "#1c1c1e", "nameColor": "#6e6e73", "history": true,
+    "bubbles": {
+      "in": { "file": "bubble-in.png",
+              "border": { "left": 16, "top": 16, "right": 16, "bottom": 16 } },
+      "out": { "file": "bubble-out.png", "color": "#ffffff",
+               "border": { "left": 16, "top": 16, "right": 16, "bottom": 16 } }
+    }
+  }
+},
+"items": [
+  { "id": "chat-1", "type": "image", "file": "room.jpg",
+    "layers": [{ "file": "phone.png", "x": 330, "y": 15,
+                 "width": 300, "height": 510 }],
+    "speaker": "Mei", "box": "phone", "text": "Are you up?" },
+  { "id": "chat-2", "type": "text", "speaker": "Theo", "box": "phone",
+    "side": "out", "text": "Just about." }
+]
+```
+
+The phone itself is a layer of the picture (Layered pictures, above).
+The run is the box's lines on the reader's own path, the newest at the
+bottom; a line outside the box ends it. A player older than 1.19.0
+shows these lines in the band. docs/content-format.md, "Text boxes",
+has every field (alignment, `padding`, `shade`, `maxLines`,
+`throughBand`); fixtures/demo's `look-chat` run is one.
+
 ### Title, credits and content warnings
 
 Kinetic has no title, menu or credits screen of its own: opening a game
@@ -3580,23 +3698,29 @@ check-game: step 30; 28 items seen; on screen: nest-return "Nested 1b: when it e
 On the demo, `--steps all` starts:
 
 ```text
-webkit: /Users/you/demo-play (Kinetic 1.8.0)
+webkit: /Users/you/demo-play (Kinetic 1.19.0)
   0: intro-title "Kinetic demo. Every line explains what you are seeing. Sp..."
   1: text-speech "Spoken dialogue: the speaker's name, Mei, sits above it."
   2: text-thought "A thought: unspoken, so it is drawn differently from speech."
 ```
 
 and ends, on WebKit and Chrome alike but for how the `media:` line
-splits its 29 files (The media check, below):
+splits its 42 files (The media check, below):
 
 ```text
-  38: route1-end "Route 1 again, after the nested decision. Its end leads t..."
-  39: after-start "Shared aftermath: reached by finishing Route 1. Return to..."
-  40: after-end "The end. Also try: u for unseen content, e for the end of..."
-story ended at step 40
-visited 37 of 37 items
+  54: route1-end "Route 1 again, after the nested decision. Its end leads t..."
+  55: after-start "Shared aftermath: reached by finishing Route 1. Return to..."
+  56: after-end "The end. Also try: u for unseen content, e for the end of..."
+story ended at step 56
+visit 1 of 1: route red-back of choice red-confirm, going back to doors (filler), from door-red
+  visit 1.0: door-red "The red door. A confirmation opens after this line."
+  visit 1.1: door-red "The red door. A confirmation opens after this line." with the choice "Open the red door?" open
+  visit 1.2: red-back "Choose again: this route goes back to the two doors (retu..."
+  visit 1.3: route3-start "Route 3: two doors, to open in either order." with the choice "Route 3: which door first?" open
+visited 50 of 50 items
+go-back routes: 1 visited after the walk
 line overflow at 960 x 540: none
-media: 29 files: 1 loaded during the walk, 28 checked after it (3 never requested)
+media: 42 files: 2 loaded during the walk, 40 checked after it (5 never requested)
 no console or page errors
 ```
 
@@ -3709,18 +3833,19 @@ kinetic check demo-play --start-at route1-start --until after-start
 ```
 
 ```text
-webkit: /Users/you/demo-play (Kinetic 1.8.0)
+webkit: /Users/you/demo-play (Kinetic 1.19.0)
   0: route1-start "Route 1, first line. A nested decision opens after the ne..."
   1: route1-nest "Route 1, second line: the nested decision hangs off this ..."
   2: route1-nest "Route 1, second line: the nested decision hangs off this ..." with the choice "Nested decision inside Route 1:" open
   3: nest-return "Nested 1b: when it ends, the nested decision is offered a..."
-  4: nest-return "Nested 1b: when it ends, the nested decision is offered a..." with the choice "Nested decision inside Route 1:" open
+  4: route1-nest "Route 1, second line: the nested decision hangs off this ..." with the choice "Nested decision inside Route 1:" open
   5: nest-continue "Nested 1a: when it ends, Route 1 carries on."
   6: nest-card "A card closing 1a, marked carries: false: the line after ..."
   7: route1-end "Route 1 again, after the nested decision. Its end leads t..."
   8: after-start "Shared aftermath: reached by finishing Route 1. Return to..."
 stopped after 8 steps: reached after-start (--until)
-visited 7 of 37 items
+visited 7 of 50 items
+go-back routes: none left to visit after the walk
 span: 7 of 7 items shown from route1-start to after-start
 line overflow at 960 x 540: none
 media: 3 files: 0 loaded during the walk, 3 checked after it (0 never requested)
@@ -3734,8 +3859,8 @@ or the `--start-at` item) to the `--until` item: `span: X of Y items
 shown from START to UNTIL`. The span holds the items between the two in
 manifest order, both included, leaving out the other routes of each
 decision whose route holds the start. A reader who starts inside Route
-1 need not play Route 2, so the span above has 7 items, not the 9 that
-lie between in the manifest. From a start on the main line every item
+1 need not play Routes 2 and 3, so the span above has 7 items, not the
+17 that lie between in the manifest. From a start on the main line every item
 between counts, every route of a decision included, since Play all
 routes plays them all. When some were not shown, `not shown in the
 span:` names up to ten in manifest order and the run exits 3. On a copy
@@ -3747,12 +3872,18 @@ kinetic check demo-gap --start-at branch-title --until after-start
 ```
 
 ```text
-stopped after 15 steps: reached after-start (--until)
-visited 12 of 38 items
-span: 12 of 13 items shown from branch-title to after-start
+stopped after 26 steps: reached after-start (--until)
+visit 1 of 1: route red-back of choice red-confirm, going back to doors (filler), from door-red
+  visit 1.0: door-red "The red door. A confirmation opens after this line."
+  visit 1.1: door-red "The red door. A confirmation opens after this line." with the choice "Open the red door?" open
+  visit 1.2: red-back "Choose again: this route goes back to the two doors (retu..."
+  visit 1.3: route3-start "Route 3: two doors, to open in either order." with the choice "Route 3: which door first?" open
+visited 20 of 51 items
+go-back routes: 1 visited after the walk
+span: 20 of 21 items shown from branch-title to after-start
 not shown in the span: aside-unreached
 line overflow at 960 x 540: none
-media: 7 files: 0 loaded during the walk, 7 checked after it (0 never requested)
+media: 13 files: 0 loaded during the walk, 13 checked after it (0 never requested)
 no console or page errors
 ```
 
@@ -3780,11 +3911,17 @@ the summary names them. A copy of the demo with an extra item between
 Route 2's end and the aftermath, in no route, ends:
 
 ```text
-story ended at step 40
-visited 37 of 38 items
+story ended at step 56
+visit 1 of 1: route red-back of choice red-confirm, going back to doors (filler), from door-red
+  visit 1.0: door-red "The red door. A confirmation opens after this line."
+  visit 1.1: door-red "The red door. A confirmation opens after this line." with the choice "Open the red door?" open
+  visit 1.2: red-back "Choose again: this route goes back to the two doors (retu..."
+  visit 1.3: route3-start "Route 3: two doors, to open in either order." with the choice "Route 3: which door first?" open
+visited 50 of 51 items
+go-back routes: 1 visited after the walk
 never shown: aside-unreached
 line overflow at 960 x 540: none
-media: 29 files: 1 loaded during the walk, 28 checked after it (3 never requested)
+media: 42 files: 2 loaded during the walk, 40 checked after it (8 never requested)
 no console or page errors
 ```
 
@@ -3806,13 +3943,13 @@ prints a line naming the route, then a `  visit N.S:` line each time the
 screen changes. On the demo, whose Route 3 has a filler "Choose again":
 
 ```text
-story ended at step 51
+story ended at step 56
 visit 1 of 1: route red-back of choice red-confirm, going back to doors (filler), from door-red
   visit 1.0: door-red "The red door. A confirmation opens after this line."
   visit 1.1: door-red "The red door. A confirmation opens after this line." with the choice "Open the red door?" open
   visit 1.2: red-back "Choose again: this route goes back to the two doors (retu..."
   visit 1.3: route3-start "Route 3: two doors, to open in either order." with the choice "Route 3: which door first?" open
-visited 45 of 45 items
+visited 50 of 50 items
 go-back routes: 1 visited after the walk
 ```
 
@@ -3857,11 +3994,15 @@ The summary's `media:` line counts those files once each:
 - L, the files whose load the page saw finish (or fail) during the walk.
 - C, the files checked after the walk.
 - R, those of the C files the player never asked for, such as the
-  animation frames after the first.
+  animation frames after the first. A text box's bubble pictures are
+  always among them, since the player draws them as a CSS border
+  image, as are a layered picture's files when the walk moves on
+  before its stack has decoded.
 
-On the demo, N is 29 and R is 3, the animation's three later frames;
-how N splits between L and C depends on timing, and differs between
-runs and engines.
+On the demo, N is 42 and R is 5 to 10: the animation's three later
+frames, the phone's two bubbles and, at times, the layered pictures'
+files. How N splits between L and C depends on timing, and differs
+between runs and engines.
 
 When 100 or more files are left to check, a line on stderr says so
 before the check starts, `check-game: checking N media files the walk
@@ -3930,7 +4071,7 @@ kinetic check demo-segments --start-at floor-clip --steps 6
 ```
 
 ```text
-webkit: /Users/you/demo-segments (Kinetic 1.8.0)
+webkit: /Users/you/demo-segments (Kinetic 1.19.0)
   0: floor-clip "Short line one."
   1: floor-2 "Short line two."
   2: floor-3 "Line three waits."
@@ -3939,7 +4080,8 @@ webkit: /Users/you/demo-segments (Kinetic 1.8.0)
   5: branch-title "Next: a decision. Route 1 continues the story and holds a..."
   6: branch-lead "Shared lead-in: every route starts after this. The decisi..."
 stopped after 6 steps
-visited 5 of 37 items
+visited 5 of 50 items
+go-back routes: none left to visit after the walk
 line overflow at 960 x 540: none
 media: 4 files: 1 loaded during the walk, 3 checked after it (0 never requested)
 no console or page errors
@@ -3997,14 +4139,16 @@ German readers see them, and after the walk two lines count the lines
 it met (the items it showed that have text):
 
 ```text
-webkit: /Users/you/lang-demo-play (Kinetic 1.11.0), language de
+webkit: /Users/you/lang-demo-play (Kinetic 1.19.0), language de
   0: intro-title "Kinetic-Demo. Jede Zeile erklärt, was Sie sehen. Die Leer..."
   ...
-story ended at step 40
-visited 37 of 37 items
+story ended at step 56
+  ...
+visited 50 of 50 items
+go-back routes: 1 visited after the walk
 line overflow at 960 x 540: none
-de fallback lines: 1 of 34 met (no translation, the base text shown): floor-2
-de stale lines: 1 of 34 met (translated from an older base text): text-thought
+de fallback lines: 1 of 47 met (no translation, the base text shown): floor-2
+de stale lines: 1 of 47 met (translated from an older base text): text-thought
 ```
 
 A fallback line has no German text, so readers see the original there.
@@ -4412,10 +4556,12 @@ walk's. After the lines saying how the walk stopped, the summary says
 how many records it wrote, the visit records among them:
 
 ```text
-story ended at step 40
-visited 37 of 37 items
+story ended at step 56
+  ...
+visited 50 of 50 items
+go-back routes: 1 visited after the walk
 line overflow at 960 x 540: none
-trace: 42 records written to /Users/you/walk.jsonl, 0 dropped
+trace: 65 records written to /Users/you/walk.jsonl, 0 dropped
 ```
 
 A folder whose player keeps no trace exits 1 before the walk, with the

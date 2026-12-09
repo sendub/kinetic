@@ -203,7 +203,13 @@ describe("runStages", () => {
     expect(ran.slice(4).map((s) => [s.command, s.args, s.cwd])).toEqual([
       [
         join(root, ".venv/bin/kinetic"),
-        ["extract", "fixtures/renpy_demo", ".tmp/extract-demo"],
+        [
+          "extract",
+          "fixtures/renpy_demo",
+          ".tmp/extract-demo",
+          "--statement-hook",
+          "fixtures/renpy_demo/chat_hook.py:chat",
+        ],
         root,
       ],
       [process.execPath, [join(player, "scripts/package-proof.mjs")], player],

@@ -430,4 +430,172 @@ label pick_stall:
         a "The kitchen will smell of spring."
     "The church bell rings noon over the square."
     a "Home, then, with full baskets."
+    jump evening
+
+# The evening (Phase 64). Everything below sits after the next day's
+# scenes, so the ids and line numbers above stay as they were.
+# - A "which path to follow first" menu whose join opens with a sound:
+#   the supper bell (`play sound`) comes before the join's first
+#   picture, and rings on the join's first item.
+# - Sprites over a scene: Ana and Dmitri standing at the left and the
+#   right, and the cat, a `layeredimage` whose eyes open and shut by
+#   attribute, at the centre between them.
+# - A second "which path to follow first" menu whose join opens with a
+#   decision: the join's label is a menu whose every way says a line.
+# - A choice of songs, each confirmed: the waltz's "Pick another" says
+#   a line before going back to the choice (a go-back route with content
+#   of its own), the march's goes straight back (filler, as the market's
+#   "Choose again" does).
+# - Ana's letter as an NVL page (`kind=nvl`), cleared between pages, then
+#   a `show text` caption.
+# - A phone chat in a statement of the game's own, `chat`, registered
+#   below, which the statement hook beside game/ (chat_hook.py) turns
+#   into lines in the phone's text box, in the game's own bubbles, with
+#   the phone a sprite; its `TEXT_TAGS` maps the game's `{whisper}` tag
+#   to italics.
+
+define an = Character("Ana", kind=nvl)
+
+image ana standing = "data/fig-ana.png"
+image dmitri standing = "data/fig-dmitri.png"
+image phone = "data/phone.png"
+
+layeredimage cat:
+    always "data/cat-body.png"
+    group eyes:
+        attribute open default "data/cat-eyes-open.png"
+        attribute shut "data/cat-eyes-shut.png"
+
+python early:
+    def parse_chat(lexer):
+        who = lexer.simple_expression()
+        what = lexer.string()
+        return (who, what)
+
+    def run_chat(parsed):
+        who, what = parsed
+        renpy.show_screen("phone_message", who=who, what=what)
+        renpy.pause()
+
+    renpy.register_statement("chat", parse=parse_chat, execute=run_chat,
+                             translatable=True)
+
+init python:
+    def whisper_tag(tag, argument, contents):
+        return [(renpy.TEXT_TAG, "size=-4")] + contents + [
+            (renpy.TEXT_TAG, "/size")]
+
+    config.custom_text_tags["whisper"] = whisper_tag
+
+label evening:
+    scene bg-room
+    a "The evening has two small jobs in it."
+    menu:
+        "Which job first?"
+        "Wind the clock":
+            $ first_job = "clock"
+            jump wind_clock
+        "Feed the cat":
+            $ first_job = "cat"
+            jump feed_cat
+
+label wind_clock:
+    d "The key turns twelve times, and the clock ticks again."
+    if first_job == "clock":
+        jump feed_cat
+    else:
+        jump supper_bell
+
+label feed_cat:
+    a "The cat eats as if it has never been fed."
+    if first_job == "cat":
+        jump wind_clock
+    else:
+        jump supper_bell
+
+label supper_bell:
+    play sound "audio/chime.wav"
+    scene bg-room
+    show ana standing at left
+    a "That is the supper bell."
+    show dmitri standing at right
+    d "Already? I have only just sat down."
+    show cat at center
+    "The cat settles on the rug between them."
+    show cat shut
+    "Its eyes close slowly."
+    hide ana
+    hide dmitri
+    hide cat
+    a "Who washes up tonight?"
+    menu:
+        "Who washes up first?"
+        "Ana washes":
+            $ first_sink = "ana"
+            jump ana_washes
+        "Dmitri washes":
+            $ first_sink = "dmitri"
+            jump dmitri_washes
+
+label ana_washes:
+    a "I wash, you dry."
+    if first_sink == "ana":
+        jump dmitri_washes
+    else:
+        jump after_dishes
+
+label dmitri_washes:
+    d "I wash the pans, you put them away."
+    if first_sink == "dmitri":
+        jump ana_washes
+    else:
+        jump after_dishes
+
+label after_dishes:
+    menu:
+        "Put the kettle on":
+            d "The kettle sings within a minute."
+        "Open the window":
+            a "Cold air and the smell of rain come in."
+
+label pick_song:
+    a "Shall I play something?"
+    menu:
+        "The waltz":
+            menu:
+                "Play the waltz?"
+                "Play it":
+                    "The waltz turns slowly around the room."
+                "Pick another":
+                    d "Not the waltz. It always makes me sleepy."
+                    jump pick_song
+        "The march":
+            menu:
+                "Play the march?"
+                "Play it":
+                    "The march stamps along, much too loud."
+                "Pick another":
+                    jump pick_song
+    d "{whisper}The cat is asleep, keep it soft.{/whisper}"
+
+label letter:
+    scene black
+    nvl clear
+    an "Dear Mira, the house is warm again."
+    an "The clock runs, the cat is fed, and we washed up together."
+    nvl clear
+    an "Come in spring. The pear tree will be in flower."
+    show text "Later that night"
+    pause 1.0
+    hide text
+
+label phone_chat:
+    scene bg-room
+    show phone at truecenter
+    "The phone buzzes on the table."
+    chat mira "Got your letter! Spring it is."
+    chat ana "The pear tree is waiting for you."
+    chat mira "{whisper}Tell Dmitri I said hello.{/whisper}"
+    hide phone
+    a "I put the phone face down and turn out the lamp."
     return

@@ -4595,14 +4595,14 @@ def test_a_full_translation_passes_with_full_coverage(folder: Path) -> None:
     manifest, _files = add_languages(folder, "de", "ja", version="Episode 1")
     assert problems_of(folder) == []
     assert lang_warnings(folder) == []
-    # title, version, 3 speakers, 40 item texts, 4 prompts, 8 labels and
+    # title, version, 3 speakers, 45 item texts, 4 prompts, 8 labels and
     # 6 chapter labels
     assert coverage_of(folder) == [
-        "de: 66 of 66 strings (100%), 0 stale, 0 unchecked",
-        "ja: 66 of 66 strings (100%), 0 stale, 0 unchecked"]
+        "de: 71 of 71 strings (100%), 0 stale, 0 unchecked",
+        "ja: 71 of 71 strings (100%), 0 stale, 0 unchecked"]
     assert validate_content.language_coverage(read_manifest(folder),
                                               folder) == {
-        tag: {"strings": 66, "translated": 66, "missing": 0, "stale": 0,
+        tag: {"strings": 71, "translated": 71, "missing": 0, "stale": 0,
               "unchecked": 0, "long": 0, "percent": 100.0}
         for tag in ("de", "ja")}
 
@@ -4632,7 +4632,7 @@ def test_a_minimal_language_file_passes_with_warnings(folder: Path) -> None:
     write_language(folder, {"language": "de"})
     assert problems_of(folder) == []
     assert coverage_of(folder) == [
-        "de: 0 of 65 strings (0.0%), 0 stale, 0 unchecked"]
+        "de: 0 of 70 strings (0.0%), 0 stale, 0 unchecked"]
 
 
 @pytest.mark.parametrize("tag, why", [
@@ -4921,7 +4921,7 @@ def test_each_missing_string_warns(folder: Path) -> None:
         "translation (base: 'Route 2: an ending')",
     ]
     assert coverage_of(folder) == [
-        "de: 60 of 66 strings (90.9%), 0 stale, 0 unchecked"]
+        "de: 65 of 71 strings (91.5%), 0 stale, 0 unchecked"]
 
 
 def test_missing_strings_are_listed_up_to_the_cap(folder: Path) -> None:
@@ -4930,10 +4930,10 @@ def test_missing_strings_are_listed_up_to_the_cap(folder: Path) -> None:
     write_language(folder, files["de"])
     warnings = lang_warnings(folder)
     assert len(warnings) == validate_content.LIST_MAX + 1
-    assert warnings[-1] == ("warning: lang/de.json: <root>: and 22 more "
+    assert warnings[-1] == ("warning: lang/de.json: <root>: and 27 more "
                             "strings without a translation")
     assert coverage_of(folder) == [
-        "de: 23 of 65 strings (35.3%), 0 stale, 0 unchecked"]
+        "de: 23 of 70 strings (32.8%), 0 stale, 0 unchecked"]
 
 
 def test_a_stale_translation_warns(folder: Path) -> None:
@@ -4948,7 +4948,7 @@ def test_a_stale_translation_warns(folder: Path) -> None:
         f"text hashing to {old!r}, the base now hashes to {now!r} (base: "
         "'Line three waits.')"]
     assert coverage_of(folder) == [
-        "de: 65 of 65 strings (100%), 1 stale, 0 unchecked"]
+        "de: 70 of 70 strings (100%), 1 stale, 0 unchecked"]
 
 
 def test_a_stale_label_warns(folder: Path) -> None:
@@ -4981,7 +4981,7 @@ def test_a_translation_without_from_is_unchecked_not_warned(
     assert problems_of(folder) == []
     assert lang_warnings(folder) == []
     assert coverage_of(folder) == [
-        "de: 65 of 65 strings (100%), 0 stale, 2 unchecked"]
+        "de: 70 of 70 strings (100%), 0 stale, 2 unchecked"]
 
 
 def test_a_text_over_one_and_a_half_times_its_base_warns(
@@ -5141,8 +5141,8 @@ def test_json_shape(folder: Path) -> None:
     assert all(lines == [] for kind, lines in report["warnings"].items()
                if kind != "translation")
     assert report["coverage"] == {"de": {
-        "strings": 65, "translated": 64, "missing": 1, "stale": 0,
-        "unchecked": 0, "long": 0, "percent": 98.4}}
+        "strings": 70, "translated": 69, "missing": 1, "stale": 0,
+        "unchecked": 0, "long": 0, "percent": 98.5}}
     assert report["exitStatus"] == 0
 
 
@@ -5683,10 +5683,12 @@ def test_layer_files_are_media_and_picture_paths(folder: Path) -> None:
     write_manifest(folder, manifest)
     want = [(f"items[{IMAGE}].layers[0].file", "media/sprites/ines.png"),
             (f"items[{IMAGE}].layers[1].file", "media/sprites/mei.png")]
+    # The demo's own layered items aside.
+    mine = f"items[{IMAGE}].layers["
     paths = list(folder_model.iter_media_paths(manifest))
-    assert [p for p in paths if ".layers[" in p[0]] == want
+    assert [p for p in paths if p[0].startswith(mine)] == want
     pictures = list(folder_model.picture_locations(manifest))
-    assert [p for p in pictures if ".layers[" in p[0]] == want
+    assert [p for p in pictures if p[0].startswith(mine)] == want
     unused = report.unused_files(folder, manifest, [])
     assert "media/sprites/unused.png" in unused
     assert not {"media/sprites/ines.png", "media/sprites/mei.png"} \
@@ -5780,6 +5782,10 @@ def test_a_line_naming_no_box_is_a_problem(folder: Path) -> None:
     assert only_problem(folder, manifest) == (
         f"manifest.json: items[{TEXT}].box: no box named 'tablet' in boxes")
     del manifest["boxes"]
+    # The demo's own chat lines leave the box too, so TEXT's is the one.
+    for item in manifest["items"]:
+        for field in ("box", "side", "boxClear"):
+            item.pop(field, None)
     manifest["items"][TEXT]["box"] = "phone"
     assert only_problem(folder, manifest) == (
         f"manifest.json: items[{TEXT}].box: no box named 'phone' in boxes")
@@ -6541,9 +6547,9 @@ def test_a_language_file_translates_chapter_labels(folder: Path) -> None:
     add_languages(folder, "de")
     assert problems_of(folder) == []
     assert lang_warnings(folder) == []
-    # 56 strings and the four labels
+    # 64 strings and the four labels
     assert coverage_of(folder) == [
-        "de: 63 of 63 strings (100%), 0 stale, 0 unchecked"]
+        "de: 68 of 68 strings (100%), 0 stale, 0 unchecked"]
 
 
 def test_a_missing_or_stale_chapter_label_warns(folder: Path) -> None:

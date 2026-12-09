@@ -57,9 +57,48 @@ def test_the_demo_shows_phase_57s_presentation(built: Path) -> None:
     assert items["look-dissolve"]["transition"]["kind"] == "dissolve"
     assert items["look-fade"]["transition"]["kind"] == "fade"
     ids = [item["id"] for item in manifest["items"]]
-    # Between range-b and floor-title, which the scenarios walk by id.
+    # Between range-b and floor-title, which the scenarios walk by id:
+    # the presentation section, then the layered picture and the chat
+    # run, ended by a line in the band (Phase 64 item 15).
     assert ids[ids.index("range-b") + 1] == "look-dissolve"
-    assert ids[ids.index("floor-title") - 1] == "look-fade"
+    assert ids[ids.index("look-fade") + 1] == "look-layers"
+    assert ids[ids.index("floor-title") - 1] == "look-band"
+    assert "box" not in items["look-band"]
+
+
+def test_the_demo_shows_phase_64s_layers_and_chat(built: Path) -> None:
+    """A layered picture, figures as `layers` over its background, and a
+    chat run in the phone's text box with bubbles on both sides over the
+    phone drawn as a layer (docs/plan.md Phase 64 item 15)."""
+    from PIL import Image
+
+    manifest = json.loads((built / "manifest.json").read_text(
+        encoding="utf-8"))
+    items = {item["id"]: item for item in manifest["items"]}
+    layers = items["look-layers"]["layers"]
+    assert [layer["file"] for layer in layers] == ["layer-mei.png",
+                                                   "layer-theo.png"]
+    for layer in [*layers, *items["look-chat"]["layers"]]:
+        with Image.open(built / layer["file"]) as im:
+            assert im.mode == "RGBA", layer["file"]
+            assert im.size == (layer["width"], layer["height"])
+    phone = manifest["boxes"]["phone"]
+    assert phone["history"] is True
+    assert {side: bubble["file"] for side, bubble in
+            phone["bubbles"].items()} == {"in": "bubble-in.png",
+                                          "out": "bubble-out.png"}
+    chat = [(i, items[i]["box"], items[i].get("side", "in"),
+             items[i]["speaker"])
+            for i in ("look-chat", "look-chat-2", "look-chat-3")]
+    assert chat == [("look-chat", "phone", "in", "Mei"),
+                    ("look-chat-2", "phone", "out", "Theo"),
+                    ("look-chat-3", "phone", "in", "Mei")]
+    # The box lies on the phone's screen.
+    (picture,) = items["look-chat"]["layers"]
+    assert picture["x"] < phone["x"] < phone["x"] + phone["width"] < \
+        picture["x"] + picture["width"]
+    assert picture["y"] < phone["y"] < phone["y"] + phone["height"] < \
+        picture["y"] + picture["height"]
 
 
 def test_the_demo_shows_phase_61s_chapters_card_and_pictures(

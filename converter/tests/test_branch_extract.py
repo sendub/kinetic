@@ -17,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from helpers import encoded_tracks, mask_tracks
+from helpers import DEMO_HOOK, encoded_tracks, mask_tracks
 from kinetic_extract import cli as cli_module
 from kinetic_extract.cli import main as cli_main
 from kinetic_extract.parser import parse_file
@@ -29,7 +29,8 @@ GOLDEN = Path(__file__).parent / "data" / "renpy_demo.manifest.json"
 
 
 def extract(tmp_path: Path) -> dict:
-    rc = cli_main([str(FIXTURE), str(tmp_path)])
+    rc = cli_main([str(FIXTURE), str(tmp_path),
+                   "--statement-hook", DEMO_HOOK])
     assert rc == 0
     return json.loads((tmp_path / "manifest.json").read_text("utf-8"))
 
@@ -46,7 +47,7 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
     assert mask_tracks(manifest, encoded) == mask_tracks(
         json.loads(GOLDEN.read_text("utf-8")), encoded)
     branches = manifest["branches"]
-    assert len(branches) == 20
+    assert len(branches) == 26
     decision = branches[0]
     ids = [i["id"] for i in manifest["items"]]
     assert decision["id"] == "menu-start-47"
@@ -179,7 +180,7 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
     # ways both fall through to its chain; and a screen choice of
     # full-canvas image buttons whose routes open with a confirmation,
     # "Choose again" going back to the screen.
-    baker, visit, fish, flower, stalls = branches[15:]
+    baker, visit, fish, flower, stalls = branches[15:20]
     assert (visit["id"], visit["after"]) == ("menu-next_day-370",
                                              "bg-yard-081")
     assert [(r["label"], r["start"], r["end"], r["result"], r.get("then"))
@@ -228,7 +229,7 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
     notes = ledger["branchDetection"]
     detected = [n for n in notes if n["result"] == "detected"]
     skipped = [n for n in notes if n["result"] == "skipped"]
-    assert len(detected) == 20
+    assert len(detected) == 26
     assert [n["source"] for n in detected] == [
         "game/script.rpy:47", "game/script.rpy:63", "game/script.rpy:98",
         "game/script.rpy:113", "game/script.rpy:118", "game/script.rpy:160",
@@ -236,7 +237,9 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
         "game/script.rpy:285", "game/script.rpy:291", "game/script.rpy:300",
         "game/script.rpy:311", "game/script.rpy:319", "game/script.rpy:327",
         "game/script.rpy:370", "game/script.rpy:382", "game/script.rpy:416",
-        "game/script.rpy:424", "game/script.rpy:414"]
+        "game/script.rpy:424", "game/script.rpy:414", "game/script.rpy:493",
+        "game/script.rpy:531", "game/script.rpy:555", "game/script.rpy:563",
+        "game/script.rpy:565", "game/script.rpy:573"]
     # The `if` chains that end the follow-first menus' storylines go
     # (Phase 61 item 10).
     assert [(n["source"], n["reason"].split(", a 'which")[0])
@@ -248,7 +251,15 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
         ("game/script.rpy:388",
          "ends a storyline of the menu at game/script.rpy:370"),
         ("game/script.rpy:400",
-         "ends a storyline of the menu at game/script.rpy:370")]
+         "ends a storyline of the menu at game/script.rpy:370"),
+        ("game/script.rpy:504",
+         "ends a storyline of the menu at game/script.rpy:493"),
+        ("game/script.rpy:511",
+         "ends a storyline of the menu at game/script.rpy:493"),
+        ("game/script.rpy:542",
+         "ends a storyline of the menu at game/script.rpy:531"),
+        ("game/script.rpy:549",
+         "ends a storyline of the menu at game/script.rpy:531")]
     assert detected[0]["note"] == (
         "decision menu-start-47: 2 routes: 'Warm the room again' continue "
         "(reaches the join at game/script.rpy:59); 'Walk the garden path' "
@@ -297,10 +308,56 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
     assert not any("menu unsupported" in r for r in reasons)
 
 
+def test_the_evening_joins_and_ways_back(tmp_path: Path) -> None:
+    """The evening (Phase 64 item 15): a "which path to follow first"
+    menu whose join opens with a sound (item 1), one whose join opens
+    with a decision (item 2), and a choice of songs whose confirmations
+    go back, the waltz's with a line of its own, the march's as filler
+    (items 3 and 4)."""
+    manifest = extract(tmp_path)
+    ledger = load_ledger(tmp_path)
+    by_id = {d["id"]: d for d in manifest["branches"]}
+    items = {i["id"]: i for i in manifest["items"]}
+    first = {f["decision"]: f for f in ledger["followFirst"]}
+    # The clock or the cat first: the join, `supper_bell`, opens with
+    # the bell before its picture; the bell rings on the join's item.
+    jobs = by_id["menu-evening-493"]
+    assert [(r["label"], r["result"]) for r in jobs["routes"]] == [
+        ("Wind the clock", "ending"), ("Feed the cat", "ending")]
+    assert (first["menu-evening-493"]["join"],
+            first["menu-evening-493"]["joinItem"]) == (
+        "supper_bell", "bg-room-103")
+    assert items["bg-room-103"]["audio"] == {
+        "sfx": [{"track": "chime", "channel": "sound"}]}
+    # Who washes up first: the join, `after_dishes`, is a menu; the pure
+    # choice closes into it, through the converter's lead line.
+    sink = first["menu-supper_bell-531"]
+    assert (sink["join"], sink["joinItem"]) == ("after_dishes", "line-110")
+    assert by_id["menu-after_dishes-555"]["after"] == "line-110"
+    assert [r["label"] for r in by_id["menu-after_dishes-555"]["routes"]] \
+        == ["Put the kettle on", "Open the window"]
+    # The songs: each confirmation's "Pick another" goes back to the
+    # choice of songs; the waltz's says a line (content), the march's
+    # holds only its choice's text (filler).
+    waltz, march = by_id["menu-pick_song-565"], by_id["menu-pick_song-573"]
+    assert waltz["routes"][1] == {
+        "id": "Pick-another-2", "label": "Pick another",
+        "start": "line-116", "end": "line-116", "result": "return",
+        "returnTo": "menu-pick_song-563"}
+    assert items["line-116"]["text"] == \
+        "Not the waltz. It always makes me sleepy."
+    assert march["routes"][1] == {
+        "id": "Pick-another-2", "label": "Pick another",
+        "start": "line-119", "end": "line-119", "result": "return",
+        "returnTo": "menu-pick_song-563", "filler": True}
+    assert items["line-119"]["text"] == "Pick another"
+
+
 def test_cli_summary_counts_branches(tmp_path: Path, capsys) -> None:
-    cli_main([str(FIXTURE), str(tmp_path / "out")])
+    cli_main([str(FIXTURE), str(tmp_path / "out"),
+              "--statement-hook", DEMO_HOOK])
     out = capsys.readouterr().out
-    assert "branches: 20 detected, 4 menus skipped (ends a storyline" in out
+    assert "branches: 26 detected, 8 menus skipped (ends a storyline" in out
 
 
 def test_detected_output_validates(tmp_path: Path) -> None:

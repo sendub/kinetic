@@ -20,7 +20,9 @@
 //    and the rest half have both ended.
 // 5. package-proof: `node scripts/package-proof.mjs`, after making
 //    .tmp/extract-demo with `.venv/bin/kinetic extract fixtures/renpy_demo
-//    .tmp/extract-demo` (from the repo root) when it is missing.
+//    .tmp/extract-demo --statement-hook
+//    fixtures/renpy_demo/chat_hook.py:chat` (from the repo root; the hook
+//    converts the demo's phone chat) when it is missing.
 //
 // Both pytest halves run with this script's own TMPDIR: run_pytest.py
 // sets the browsers' folder itself and keeps pytest's tmp_path folders
@@ -196,10 +198,16 @@ export function planStages(args, { player = playerDir, root = repoRoot } = {}) {
           : [
               {
                 command: join(root, ".venv", "bin", "kinetic"),
-                args: ["extract", "fixtures/renpy_demo", ".tmp/extract-demo"],
+                args: [
+                  "extract",
+                  "fixtures/renpy_demo",
+                  ".tmp/extract-demo",
+                  "--statement-hook",
+                  "fixtures/renpy_demo/chat_hook.py:chat",
+                ],
                 cwd: root,
                 display:
-                  "(from the repo root) .venv/bin/kinetic extract fixtures/renpy_demo .tmp/extract-demo",
+                  "(from the repo root) .venv/bin/kinetic extract fixtures/renpy_demo .tmp/extract-demo --statement-hook fixtures/renpy_demo/chat_hook.py:chat",
               },
             ]),
         node("scripts/package-proof.mjs"),

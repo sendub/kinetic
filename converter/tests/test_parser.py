@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 
 import pytest
-from helpers import encoded_tracks, is_content_addressed, mask_tracks
+from helpers import (DEMO_HOOK, encoded_tracks, is_content_addressed,
+                     mask_tracks)
 from kinetic_extract.cli import main as cli_main
 from kinetic_extract.parser import parse_file
 
@@ -18,7 +19,8 @@ GOLDEN = Path(__file__).parent / "data" / "renpy_demo.manifest.json"
 
 
 def extract(tmp_path: Path) -> dict:
-    rc = cli_main([str(FIXTURE), str(tmp_path)])
+    rc = cli_main([str(FIXTURE), str(tmp_path),
+                   "--statement-hook", DEMO_HOOK])
     assert rc == 0
     return json.loads((tmp_path / "manifest.json").read_text("utf-8"))
 
@@ -219,7 +221,8 @@ def test_unknown_statement_reported_not_fatal() -> None:
 def test_cli_end_to_end(tmp_path: Path) -> None:
     out = tmp_path / "out"
     proc = subprocess.run(
-        [sys.executable, "-m", "kinetic_extract", str(FIXTURE), str(out)],
+        [sys.executable, "-m", "kinetic_extract", str(FIXTURE), str(out),
+         "--statement-hook", DEMO_HOOK],
         capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr
     assert "reported statements:" in proc.stdout  # skipped/notes summary
@@ -233,7 +236,8 @@ def test_cli_end_to_end(tmp_path: Path) -> None:
 def test_validator_passes_with_ledger(tmp_path: Path) -> None:
     """The asset pass shipped every file; the ledger is a tolerated extra."""
     out = tmp_path / "out"
-    assert cli_main([str(FIXTURE), str(out)]) == 0
+    assert cli_main([str(FIXTURE), str(out), "--statement-hook",
+                     DEMO_HOOK]) == 0
     assert (out / "build-ledger.json").exists()
     proc = subprocess.run(
         [sys.executable, str(REPO_ROOT / "tools" / "validate_content.py"),
@@ -243,8 +247,82 @@ def test_validator_passes_with_ledger(tmp_path: Path) -> None:
     assert proc.stdout.strip() == ""
 
 
+def test_the_evening_layers_boxes_and_chat(tmp_path: Path) -> None:
+    """The evening (Phase 64 item 15): two sprites at the left and the
+    right and a `layeredimage` drawn as layers (item 9); an NVL page
+    with a clear and a `show text` caption in the built-in boxes (item
+    11); the `chat` statements turned into lines in the phone's box by
+    the demo's statement hook (item 12), its `TEXT_TAGS` mapping the
+    game's `{whisper}` (item 13)."""
+    manifest = extract(tmp_path)
+    ledger = load_ledger(tmp_path)
+    by_id = {i["id"]: i for i in manifest["items"]}
+
+    def boxes(item_id: str) -> list[tuple]:
+        return [(layer["x"], layer["y"], layer["width"], layer["height"])
+                for layer in by_id[item_id].get("layers", [])]
+
+    # Ana at the left, then Dmitri at the right, each trimmed to the
+    # figure; the cat's body and open eyes at the centre, then shut.
+    ana, dmitri = (14, 66, 33, 114), (274, 66, 33, 114)
+    assert boxes("bg-room-103") == [ana]
+    assert boxes("bg-room-104") == [ana, dmitri]
+    assert boxes("bg-room-105") == [ana, dmitri, (130, 122, 61, 57),
+                                    (149, 137, 16, 6)]
+    assert boxes("bg-room-106")[3] == (149, 140, 16, 1)
+    assert boxes("bg-room-107") == []
+    eyes = {by_id[i]["layers"][3]["file"] for i in ("bg-room-105",
+                                                     "bg-room-106")}
+    assert len(eyes) == 2
+    assert ledger["sprites"]["leftOut"] == {}
+    # The letter: an NVL run, a new page after `nvl clear`; the caption.
+    letter = [(i, by_id[i].get("box"), by_id[i].get("boxClear"))
+              for i in ("black-121", "line-122", "line-123", "line-124")]
+    assert letter == [("black-121", "nvl", True), ("line-122", "nvl", None),
+                      ("line-123", "nvl", True), ("line-124", "text", None)]
+    assert set(manifest["boxes"]) == {"nvl", "text", "phone"}
+    # The chat: Mira's lines on the in side, Ana's own on the out side,
+    # over the phone shown as a sprite at the centre.
+    assert boxes("bg-room-125") == [(110, 5, 100, 170)]
+    chat = [(by_id[i]["speaker"], by_id[i]["text"], by_id[i]["box"],
+             by_id[i].get("side", "in")) for i in
+            ("line-126", "line-127", "line-128")]
+    assert chat == [
+        ("Mira", "Got your letter! Spring it is.", "phone", "in"),
+        ("Ana", "The pear tree is waiting for you.", "phone", "out"),
+        ("Mira", "{i}Tell Dmitri I said hello.{/i}", "phone", "in")]
+    phone = manifest["boxes"]["phone"]
+    for side in ("in", "out"):
+        assert is_content_addressed(tmp_path, phone["bubbles"][side]["file"])
+    # `{whisper}` is italics wherever the game writes it.
+    assert by_id["line-120"]["text"] == \
+        "{i}The cat is asleep, keep it soft.{/i}"
+    hook = ledger["statementHook"]
+    assert (hook["hook"], hook["converted"]) == (DEMO_HOOK, 3)
+    assert ledger["customTextTags"]["mapped"] == {
+        "whisper": {"to": "i", "texts": 3}}
+
+
+def test_the_chat_without_the_hook_is_reported(tmp_path: Path) -> None:
+    """Converted with no statement hook, the demo's `chat` statements are
+    reported and make no items, and `{whisper}` is kept and counted."""
+    assert cli_main([str(FIXTURE), str(tmp_path), "--no-translations"]) == 0
+    manifest = json.loads((tmp_path / "manifest.json").read_text("utf-8"))
+    ledger = load_ledger(tmp_path)
+    texts = [i.get("text") for i in manifest["items"]]
+    assert "Got your letter! Spring it is." not in texts
+    assert "{whisper}The cat is asleep, keep it soft.{/whisper}" in texts
+    assert "phone" not in manifest["boxes"]
+    chats = [r for r in ledger["report"]
+             if r["statement"].startswith("chat ")]
+    assert len(chats) == 3
+    assert all(r["reason"].startswith("creator-defined statement")
+               for r in chats)
+
+
 def test_fixture_size_budget() -> None:
     # 200 KB until Phase 63's next day (auto-voice files, stall buttons)
     # took the fixture past it; the photo-like texture is half of it.
+    # The evening's pictures (Phase 64 item 15) add about 3 KB.
     total = sum(f.stat().st_size for f in FIXTURE.rglob("*") if f.is_file())
     assert total < 256 * 1024, f"fixture is {total} bytes"

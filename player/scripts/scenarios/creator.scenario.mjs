@@ -546,6 +546,8 @@ async function stageItemWalk({ check }) {
 // the task that made them, before the frame paints): `data-item`, the
 // overlay line and the picture, plus one reading of the screen at install.
 // The two samplers each keep only a reading unlike their own one before.
+// A line in a text box (the demo's phone chat) is drawn in the box, not
+// the overlay: `box` is the box's newest line.
 const INSTALL_STAGE_LOG = () => {
   const log = { frames: 0, changes: 0, readings: [] };
   window.__stageLog = log;
@@ -556,6 +558,9 @@ const INSTALL_STAGE_LOG = () => {
     const reading = {
       id: document.getElementById("stage")?.getAttribute("data-item") ?? null,
       text: document.getElementById("overlay-text")?.textContent ?? "",
+      box:
+        [...document.querySelectorAll("#text-box .box-text")].at(-1)
+          ?.textContent ?? null,
       img:
         img !== null && img.style.display !== "none"
           ? img.getAttribute("src")
@@ -601,11 +606,29 @@ function visualOf(index) {
 function readingAgrees(reading) {
   const index = manifest.items.findIndex((it) => it.id === reading.id);
   if (index < 0) return false;
-  // The line as drawn: its text tags read (docs/plan.md Phase 57 item 2).
-  if (reading.text !== shownText(manifest.items[index].text ?? "")) {
+  const shown = manifest.items[index];
+  // The line as drawn: its text tags read (docs/plan.md Phase 57 item 2),
+  // in its text box when it names one, the overlay then empty.
+  const line = shownText(shown.text ?? "");
+  if (
+    shown.box === undefined
+      ? reading.text !== line
+      : reading.text !== "" || reading.box !== line
+  ) {
     return false;
   }
   const visual = visualOf(index);
+  // A layered picture goes in only once its every picture has decoded,
+  // the picture before it staying meanwhile (docs/content-format.md,
+  // "Layered pictures"): its own item may show over that one.
+  if (
+    visual === shown &&
+    Array.isArray(shown.layers) &&
+    reading.img === visualOf(index - 1)?.file &&
+    reading.video === null
+  ) {
+    return true;
+  }
   switch (visual?.type) {
     case "image":
       return reading.img === visual.file && reading.video === null;

@@ -518,7 +518,7 @@ async function wheelBack({ check, open }) {
   await until(page, ON_ITEM, 4000, "look-fade");
   await sleep(1600); // the fade has run
   await pressSpace(cdp);
-  const onNext = await until(page, ON_ITEM, 4000, "floor-title");
+  const onNext = await until(page, ON_ITEM, 4000, "look-layers");
   await sleep(200);
   const back = await wheelUntil(page, cdp, true, ON_ITEM, "look-fade", 3);
   const first = await page.evaluate(PICTURES);

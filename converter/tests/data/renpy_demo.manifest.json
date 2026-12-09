@@ -55,6 +55,81 @@
       }
     }
   },
+  "boxes": {
+    "nvl": {
+      "x": 0,
+      "y": 0,
+      "width": 320,
+      "height": 180,
+      "padding": {
+        "left": 60,
+        "top": 9,
+        "right": 60,
+        "bottom": 9
+      },
+      "valign": "top",
+      "names": true,
+      "history": true,
+      "throughBand": true,
+      "shade": 0.6,
+      "shadeArea": "stage"
+    },
+    "text": {
+      "x": 9,
+      "y": 9,
+      "width": 302,
+      "height": 162,
+      "size": 7.5,
+      "color": "#ffffff",
+      "align": "center",
+      "valign": "center",
+      "names": false
+    },
+    "phone": {
+      "x": 120,
+      "y": 26,
+      "width": 80,
+      "height": 128,
+      "size": 7,
+      "color": "#1c1c1e",
+      "nameColor": "#6e6e73",
+      "history": true,
+      "gap": 3,
+      "bubbles": {
+        "in": {
+          "file": "media/0c/0c9f8d559793af84b59cbe59fd601049e356f26485f0f18b03934f18e33a4936.jxl",
+          "border": {
+            "left": 8,
+            "top": 8,
+            "right": 8,
+            "bottom": 8
+          },
+          "padding": {
+            "left": 5,
+            "top": 3,
+            "right": 5,
+            "bottom": 3
+          }
+        },
+        "out": {
+          "file": "media/96/96dc6e5968c17e64ae8bd77e31efc41f4be39cd4647a84e0e568c14ec703dd42.jxl",
+          "border": {
+            "left": 8,
+            "top": 8,
+            "right": 8,
+            "bottom": 8
+          },
+          "padding": {
+            "left": 5,
+            "top": 3,
+            "right": 5,
+            "bottom": 3
+          },
+          "color": "#ffffff"
+        }
+      }
+    }
+  },
   "items": [
     {
       "id": "bg-room-001",
@@ -763,6 +838,297 @@
       "type": "text",
       "speaker": "Ana",
       "text": "Home, then, with full baskets."
+    },
+    {
+      "id": "bg-room-100",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Ana",
+      "text": "The evening has two small jobs in it."
+    },
+    {
+      "id": "line-101",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "The key turns twelve times, and the clock ticks again."
+    },
+    {
+      "id": "line-102",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "The cat eats as if it has never been fed."
+    },
+    {
+      "id": "bg-room-103",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "layers": [
+        {
+          "file": "media/5a/5a3b2a340a9b3390a9e8968455a53884623c4212ba75f5c0e402620a17184430.jxl",
+          "x": 14,
+          "y": 66,
+          "width": 33,
+          "height": 114
+        }
+      ],
+      "speaker": "Ana",
+      "text": "That is the supper bell.",
+      "audio": {
+        "sfx": [
+          {
+            "track": "chime",
+            "channel": "sound"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bg-room-104",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "layers": [
+        {
+          "file": "media/5a/5a3b2a340a9b3390a9e8968455a53884623c4212ba75f5c0e402620a17184430.jxl",
+          "x": 14,
+          "y": 66,
+          "width": 33,
+          "height": 114
+        },
+        {
+          "file": "media/a0/a02795e543468097627d66d69937bc847af248b74c9306128c56eb641aac8f39.jxl",
+          "x": 274,
+          "y": 66,
+          "width": 33,
+          "height": 114
+        }
+      ],
+      "speaker": "Dmitri",
+      "text": "Already? I have only just sat down."
+    },
+    {
+      "id": "bg-room-105",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "layers": [
+        {
+          "file": "media/5a/5a3b2a340a9b3390a9e8968455a53884623c4212ba75f5c0e402620a17184430.jxl",
+          "x": 14,
+          "y": 66,
+          "width": 33,
+          "height": 114
+        },
+        {
+          "file": "media/a0/a02795e543468097627d66d69937bc847af248b74c9306128c56eb641aac8f39.jxl",
+          "x": 274,
+          "y": 66,
+          "width": 33,
+          "height": 114
+        },
+        {
+          "file": "media/14/14f1e90583ece529e4ddc3921cafd3fcd71d70f5e043c065a12ba13d7de2884a.jxl",
+          "x": 130,
+          "y": 122,
+          "width": 61,
+          "height": 57
+        },
+        {
+          "file": "media/73/736749f7b533e7dc36feb3899a5975d68dbf65830acc4a36458a8aadd29424b7.jxl",
+          "x": 149,
+          "y": 137,
+          "width": 16,
+          "height": 6
+        }
+      ],
+      "text": "The cat settles on the rug between them."
+    },
+    {
+      "id": "bg-room-106",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "layers": [
+        {
+          "file": "media/5a/5a3b2a340a9b3390a9e8968455a53884623c4212ba75f5c0e402620a17184430.jxl",
+          "x": 14,
+          "y": 66,
+          "width": 33,
+          "height": 114
+        },
+        {
+          "file": "media/a0/a02795e543468097627d66d69937bc847af248b74c9306128c56eb641aac8f39.jxl",
+          "x": 274,
+          "y": 66,
+          "width": 33,
+          "height": 114
+        },
+        {
+          "file": "media/14/14f1e90583ece529e4ddc3921cafd3fcd71d70f5e043c065a12ba13d7de2884a.jxl",
+          "x": 130,
+          "y": 122,
+          "width": 61,
+          "height": 57
+        },
+        {
+          "file": "media/64/6425bffc2db33907c8c25e57514fa8399f1bfef7de75961f82bdcc6819974cbb.jxl",
+          "x": 149,
+          "y": 140,
+          "width": 16,
+          "height": 1
+        }
+      ],
+      "text": "Its eyes close slowly."
+    },
+    {
+      "id": "bg-room-107",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Ana",
+      "text": "Who washes up tonight?"
+    },
+    {
+      "id": "line-108",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "I wash, you dry."
+    },
+    {
+      "id": "line-109",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "I wash the pans, you put them away."
+    },
+    {
+      "id": "line-110",
+      "type": "text",
+      "text": "Another choice follows."
+    },
+    {
+      "id": "line-111",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "The kettle sings within a minute."
+    },
+    {
+      "id": "line-112",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Cold air and the smell of rain come in."
+    },
+    {
+      "id": "line-113",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Shall I play something?"
+    },
+    {
+      "id": "line-114",
+      "type": "text",
+      "text": "The waltz"
+    },
+    {
+      "id": "line-115",
+      "type": "text",
+      "text": "The waltz turns slowly around the room."
+    },
+    {
+      "id": "line-116",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "Not the waltz. It always makes me sleepy."
+    },
+    {
+      "id": "line-117",
+      "type": "text",
+      "text": "The march"
+    },
+    {
+      "id": "line-118",
+      "type": "text",
+      "text": "The march stamps along, much too loud."
+    },
+    {
+      "id": "line-119",
+      "type": "text",
+      "text": "Pick another"
+    },
+    {
+      "id": "line-120",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "{i}The cat is asleep, keep it soft.{/i}"
+    },
+    {
+      "id": "black-121",
+      "type": "image",
+      "file": "media/0d/0d44768b5ce4cb77344317fa02bc7e572518c42a65531691d69b420ad3b9daa3.png",
+      "speaker": "Ana",
+      "text": "Dear Mira, the house is warm again.",
+      "box": "nvl",
+      "boxClear": true
+    },
+    {
+      "id": "line-122",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "The clock runs, the cat is fed, and we washed up together.",
+      "box": "nvl"
+    },
+    {
+      "id": "line-123",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Come in spring. The pear tree will be in flower.",
+      "box": "nvl",
+      "boxClear": true
+    },
+    {
+      "id": "line-124",
+      "type": "text",
+      "text": "Later that night",
+      "box": "text"
+    },
+    {
+      "id": "bg-room-125",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "layers": [
+        {
+          "file": "media/19/199b7985e6293dba7f94961a3f494148b623242d422989875ee560046b13a6af.jxl",
+          "x": 110,
+          "y": 5,
+          "width": 100,
+          "height": 170
+        }
+      ],
+      "text": "The phone buzzes on the table."
+    },
+    {
+      "id": "line-126",
+      "type": "text",
+      "speaker": "Mira",
+      "text": "Got your letter! Spring it is.",
+      "box": "phone"
+    },
+    {
+      "id": "line-127",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "The pear tree is waiting for you.",
+      "box": "phone",
+      "side": "out"
+    },
+    {
+      "id": "line-128",
+      "type": "text",
+      "speaker": "Mira",
+      "text": "{i}Tell Dmitri I said hello.{/i}",
+      "box": "phone"
+    },
+    {
+      "id": "bg-room-129",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Ana",
+      "text": "I put the phone face down and turn out the lamp."
     }
   ],
   "branches": [
@@ -1328,6 +1694,143 @@
       ],
       "continuingRoute": "The-flower-stall-2",
       "continueAt": "line-098"
+    },
+    {
+      "id": "menu-evening-493",
+      "after": "bg-room-100",
+      "prompt": "Which job first?",
+      "routes": [
+        {
+          "id": "Wind-the-clock-1",
+          "label": "Wind the clock",
+          "start": "line-101",
+          "end": "line-101",
+          "result": "ending"
+        },
+        {
+          "id": "Feed-the-cat-2",
+          "label": "Feed the cat",
+          "start": "line-102",
+          "end": "line-102",
+          "result": "ending"
+        }
+      ]
+    },
+    {
+      "id": "menu-supper_bell-531",
+      "after": "bg-room-107",
+      "prompt": "Who washes up first?",
+      "routes": [
+        {
+          "id": "Ana-washes-1",
+          "label": "Ana washes",
+          "start": "line-108",
+          "end": "line-108",
+          "result": "ending"
+        },
+        {
+          "id": "Dmitri-washes-2",
+          "label": "Dmitri washes",
+          "start": "line-109",
+          "end": "line-109",
+          "result": "ending"
+        }
+      ]
+    },
+    {
+      "id": "menu-after_dishes-555",
+      "after": "line-110",
+      "prompt": "What happens next?",
+      "routes": [
+        {
+          "id": "Put-the-kettle-on-1",
+          "label": "Put the kettle on",
+          "start": "line-111",
+          "end": "line-111",
+          "result": "continue"
+        },
+        {
+          "id": "Open-the-window-2",
+          "label": "Open the window",
+          "start": "line-112",
+          "end": "line-112",
+          "result": "continue"
+        }
+      ],
+      "continuingRoute": "Open-the-window-2",
+      "continueAt": "line-113"
+    },
+    {
+      "id": "menu-pick_song-565",
+      "after": "line-114",
+      "prompt": "Play the waltz?",
+      "routes": [
+        {
+          "id": "Play-it-1",
+          "label": "Play it",
+          "start": "line-115",
+          "end": "line-115",
+          "result": "continue"
+        },
+        {
+          "id": "Pick-another-2",
+          "label": "Pick another",
+          "start": "line-116",
+          "end": "line-116",
+          "result": "return",
+          "returnTo": "menu-pick_song-563"
+        }
+      ],
+      "continuingRoute": "Play-it-1",
+      "continueAt": "line-120"
+    },
+    {
+      "id": "menu-pick_song-573",
+      "after": "line-117",
+      "prompt": "Play the march?",
+      "routes": [
+        {
+          "id": "Play-it-1",
+          "label": "Play it",
+          "start": "line-118",
+          "end": "line-118",
+          "result": "continue"
+        },
+        {
+          "id": "Pick-another-2",
+          "label": "Pick another",
+          "start": "line-119",
+          "end": "line-119",
+          "result": "return",
+          "returnTo": "menu-pick_song-563",
+          "filler": true
+        }
+      ],
+      "continuingRoute": "Play-it-1",
+      "continueAt": "line-120"
+    },
+    {
+      "id": "menu-pick_song-563",
+      "after": "line-113",
+      "prompt": "What happens next?",
+      "routes": [
+        {
+          "id": "The-waltz-1",
+          "label": "The waltz",
+          "start": "line-114",
+          "end": "line-116",
+          "result": "continue"
+        },
+        {
+          "id": "The-march-2",
+          "label": "The march",
+          "start": "line-117",
+          "end": "line-119",
+          "result": "continue"
+        }
+      ],
+      "continuingRoute": "The-march-2",
+      "continueAt": "line-120"
     }
   ]
 }

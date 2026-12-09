@@ -21,11 +21,13 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
+from helpers import DEMO_HOOK
 from kinetic_extract import rpa as rpa_mod
 from kinetic_extract import translations as tl
 from kinetic_extract.cli import main as cli_main
 from kinetic_extract.images import ImplicitImages
 from kinetic_extract.parser import character_name, parse_project
+from kinetic_extract.statement_hooks import load_statement_hook
 from kinetic_extract.timeline import build_timeline
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -495,8 +497,12 @@ SCRIPT = ('label start:\n'                       # 1
           '    e "Split in two."\n')             # 8
 
 
-def walk(game: Path) -> list:
-    parses, defs, chars, _sources = parse_project(game)
+def walk(game: Path, hook: str | None = None) -> list:
+    """The timeline's records of GAME, with the statement hook HOOK
+    (MODULE:FUNC) when given."""
+    parses, defs, chars, _sources = parse_project(
+        game, statement_hook=None if hook is None
+        else load_statement_hook(hook))
     return build_timeline(parses, defs, chars, game).items
 
 
@@ -589,7 +595,8 @@ def demo(tmp_path_factory: pytest.TempPathFactory) -> dict:
     out = tmp_path_factory.mktemp("translations") / "out"
     printed = StringIO()
     with redirect_stdout(printed):
-        assert cli_main([str(FIXTURE), str(out)]) == 0
+        assert cli_main([str(FIXTURE), str(out),
+                         "--statement-hook", DEMO_HOOK]) == 0
     def read(name: str) -> dict:
         return json.loads((out / name).read_text("utf-8"))
 
@@ -670,6 +677,14 @@ def test_demo_german_language_file(demo: dict) -> None:
         "bg-room-045": "Der Morgen kommt, grau und sanft.",
         # The next day (Phase 63 item 12): the line German records too.
         "bg-yard-081": "Am nächsten Morgen ist die ganze Straße wach.",
+        # The evening (Phase 64 item 15): the converter's lead line
+        # before the menu a join opens with, in the catalogue's German,
+        # and the phone chat, three `chat` statements in one dialogue
+        # block, each read by the statement hook, `{whisper}` mapped.
+        "line-110": "Es folgt eine weitere Wahl.",
+        "line-126": "Brief bekommen! Also im Frühling.",
+        "line-127": "Der Birnbaum wartet auf dich.",
+        "line-128": "{i}Grüß Dmitri von mir.{/i}",
     }
     assert "line-003" not in items                          # `pass`
     for item_id, entry in de["items"].items():
@@ -739,7 +754,8 @@ def test_demo_german_language_file(demo: dict) -> None:
     zh = lang_file(demo["out"], "zh-Hans")
     assert "files" not in zh
     assert {k: v["text"] for k, v in zh["items"].items()} == {
-        "bg-room-001": "欢迎来到这所房子。"}
+        "bg-room-001": "欢迎来到这所房子。",
+        "line-110": "接下来还有一个选择。"}    # the converter's lead line
     assert not (demo["out"] / "lang" / "klingon.json").exists()
     assert (demo["out"] / "lang.schema.json").read_bytes() == \
         (REPO_ROOT / "docs" / "lang.schema.json").read_bytes()
@@ -764,7 +780,7 @@ def test_demo_output_validates_with_coverage(demo: dict) -> None:
     # plan.md Phase 60 item 9o3), and the nested chain's prompt and
     # labels.
     assert validator_coverage(demo["out"]) == {
-        "de": (67, 167, 0, 0), "zh-Hans": (21, 167, 0, 0)}
+        "de": (73, 216, 0, 0), "zh-Hans": (24, 216, 0, 0)}
 
 
 def test_demo_report(demo: dict) -> None:
@@ -774,13 +790,13 @@ def test_demo_report(demo: dict) -> None:
         in printed
     assert ("translations: 2 language file(s) written (de, zh-Hans); "
             "skipped: klingon (unknown name)") in printed
-    assert ("  de (tl/de): dialogue blocks 36: matched to items 33 (by "
+    assert ("  de (tl/de): dialogue blocks 37: matched to items 34 (by "
             "comment only 1), kept as stale 0, lines not in the story 1, "
             "pass or empty 1, unmatched 1; identifier and comment: agree "
-            "34, disagree 0, no comment 0") in printed
+            "35, disagree 0, no comment 0") in printed
     assert ("    strings used 13 of 13; several lines joined 1, duplicates "
-            "0, same as the base text 0; coverage de: 67 of 167 strings "
-            "(40.1%), 0 stale, 0 unchecked; ignored: style blocks 1, "
+            "0, same as the base text 0; coverage de: 73 of 216 strings "
+            "(33.7%), 0 stale, 0 unchecked; ignored: style blocks 1, "
             "python blocks 1") in printed
     assert ("    replacement files 3: pictures shipped 2, same as the base "
             "picture 0, voice lines shipped 1; not shipped: videos 0, "
@@ -792,13 +808,14 @@ def test_demo_report(demo: dict) -> None:
     assert ledger["skipped"] == ["klingon (unknown name)"]
     de = ledger["languages"]["de"]
     assert (de["name"], de["blocks"], de["matched"], de["done"],
-            de["total"]) == ("de", 36, 33, 67, 167)
+            de["total"]) == ("de", 37, 34, 73, 216)
 
 
 def test_demo_without_translations_is_the_english_golden(
         tmp_path: Path) -> None:
     out = tmp_path / "out"
-    assert cli_main([str(FIXTURE), str(out), "--no-translations"]) == 0
+    assert cli_main([str(FIXTURE), str(out), "--no-translations",
+                     "--statement-hook", DEMO_HOOK]) == 0
     manifest = json.loads((out / "manifest.json").read_text("utf-8"))
     assert "languages" not in manifest
     assert not (out / "lang").exists()
@@ -827,7 +844,8 @@ def test_demo_language_map_names_klingon() -> None:
 
 def test_over_limit_strings_are_skipped(demo: dict) -> None:
     manifest = demo["manifest"]
-    records = walk(GAME)     # the same item ids as the demo's manifest
+    # The same item ids as the demo's manifest.
+    records = walk(GAME, DEMO_HOOK)
     assert [r.item["id"] for r in records] == \
         [i["id"] for i in manifest["items"]]
     project = tl.ProjectTranslations()
@@ -838,7 +856,12 @@ def test_over_limit_strings_are_skipped(demo: dict) -> None:
                    "branch": manifest["branches"][0]}]
     files, stats, warnings = tl.language_files(
         manifest, records, candidates, [project], None)
-    assert files == [{"language": "fr", "decisions": {"menu-start-47": {
+    # The converter's lead line before the evening's join menu (Phase 64
+    # item 15) is in the catalogue's French whatever the game holds.
+    assert files == [{"language": "fr", "items": {"line-110": {
+        "text": "Un autre choix suit.", "from": sha8(
+            "Another choice follows.")}},
+        "decisions": {"menu-start-47": {
         "routes": {"Walk-the-garden-path-2": {
             "text": "Le jardin", "from": sha8("Walk the garden path")}}}},
         "keepOriginalVoice": True}]

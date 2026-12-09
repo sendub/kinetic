@@ -281,3 +281,18 @@ translate de next_day_472e542f:
 
     # a "Next morning, the whole street is awake."
     a "Am nächsten Morgen ist die ganze Straße wach."
+
+# The evening (Phase 64): the phone chat, three `chat` statements the game
+# registers `translatable=True`, so Ren'Py puts them in one block. The
+# statement hook (fixtures/renpy_demo/chat_hook.py) reads each copy, so
+# these lines become the German text of the chat's lines.
+
+# game/script.rpy:596
+translate de phone_chat_97beaf82:
+
+    # chat mira "Got your letter! Spring it is."
+    # chat ana "The pear tree is waiting for you."
+    # chat mira "{whisper}Tell Dmitri I said hello.{/whisper}"
+    chat mira "Brief bekommen! Also im Frühling."
+    chat ana "Der Birnbaum wartet auf dich."
+    chat mira "{whisper}Grüß Dmitri von mir.{/whisper}"

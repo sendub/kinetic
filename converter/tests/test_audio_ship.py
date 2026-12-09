@@ -27,7 +27,7 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from helpers import is_content_addressed, script_holds
+from helpers import DEMO_HOOK, is_content_addressed, script_holds
 from kinetic_extract import assets, media_tools
 from kinetic_extract import rpa as rpa_mod
 from kinetic_extract.cli import main as cli_main
@@ -126,7 +126,8 @@ def demo(tmp_path_factory: pytest.TempPathFactory,
          ) -> tuple[Path, dict, dict, str]:
     out = tmp_path_factory.mktemp("demo") / "out"
     proc = subprocess.run(
-        [sys.executable, "-m", "kinetic_extract", str(FIXTURE), str(out)],
+        [sys.executable, "-m", "kinetic_extract", str(FIXTURE), str(out),
+         "--statement-hook", DEMO_HOOK],
         capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr
     manifest = json.loads((out / "manifest.json").read_text("utf-8"))
@@ -164,7 +165,11 @@ def test_demo_items_carry_their_cues(demo) -> None:
     assert audio["bg-yard-088"] == {"voice": "market_dc90a39d"}
     assert audio["black-087"] == {"sfx": [{"track": "door",
                                            "channel": "sound"}]}
-    assert sum(1 for a in audio.values() if a) == 10
+    # The evening (Phase 64 item 15): the supper bell rung before the
+    # join's picture rings on the join's first item.
+    assert audio["bg-room-103"] == {"sfx": [{"track": "chime",
+                                             "channel": "sound"}]}
+    assert sum(1 for a in audio.values() if a) == 11
 
 
 def test_demo_tracks_ship_with_measured_durations(demo) -> None:
@@ -259,7 +264,7 @@ def test_demo_ledger_records_the_sound(demo) -> None:
 
 def test_demo_summary_counts_the_sound(demo) -> None:
     *_, printed = demo
-    assert ("audio: 10 items carry sound; 10 tracks shipped (4 copy, "
+    assert ("audio: 11 items carry sound; 10 tracks shipped (4 copy, "
             "1 extract, 3 remux, 2 transcode), 0 dropped") in printed
     assert "video soundtracks: 1 audible, 0 silent, 2 absent" in printed
     assert "ledger only" not in printed and "not shipped yet" not in printed
