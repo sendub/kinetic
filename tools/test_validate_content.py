@@ -6913,3 +6913,162 @@ def test_a_chapter_translation_breaking_the_schema_is_reported(
     problems = problems_of(folder)
     assert problems and problems[0].startswith(
         "lang/de.json: chapters.ch-open"), problems
+
+
+# Motion (docs/content-format.md, Motion; docs/plan.md Phase 65 item 6).
+
+PUSH_IN = {"tracks": {"zoom": {"from": 1, "steps": [
+    {"to": 1.2, "seconds": 25, "ease": "linear"}]}}}
+KEN_BURNS = {"tracks": {
+    "zoom": {"from": 1.1},
+    "xalign": {"from": 0.5, "steps": [
+        {"to": 0, "seconds": 8, "ease": "ease"},
+        {"to": 1, "seconds": 8, "ease": "easein"}], "repeat": True}},
+    "leave": {"tracks": {"alpha": {"from": 1, "steps": [
+        {"to": 0, "seconds": 1}]}}}}
+GREY = [0.3, 0.59, 0.11, 0, 0, 0.3, 0.59, 0.11, 0, 0,
+        0.3, 0.59, 0.11, 0, 0, 0, 0, 0, 1, 0]
+EVERY_PROPERTY = {"tracks": {
+    "zoom": {"from": 0}, "xzoom": {"from": -1}, "yzoom": {"from": 2},
+    "xalign": {"from": 1.2}, "yalign": {"from": -0.1},
+    "xoffset": {"from": -30.5}, "yoffset": {"from": 12},
+    "rotate": {"from": 0, "steps": [{"to": 360, "seconds": 2}],
+               "repeat": 3},
+    "alpha": {"from": 0.5, "steps": [{"seconds": 1}, {"to": 1,
+                                                       "seconds": 0}]},
+    "blur": {"from": 4, "steps": [{"to": 0, "seconds": 1,
+                                   "ease": [0, 0.7, 1.1, 1]}]},
+    "color": {"from": GREY, "steps": [{"to": GREY, "seconds": 1,
+                                       "ease": "easeout"}]}}}
+
+
+@pytest.mark.parametrize("index", [IMAGE, ANIM, VIDEO])
+@pytest.mark.parametrize("motion", [PUSH_IN, KEN_BURNS, EVERY_PROPERTY])
+def test_motion_on_a_picture_item_passes(folder: Path, index: int,
+                                         motion: dict[str, Any]) -> None:
+    """Since 1.20.0 an image, animation or video item takes `motion`:
+    valid, and no warning."""
+    manifest = read_manifest(folder)
+    manifest["items"][index]["motion"] = motion
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+    proc = run_cli(folder)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
+
+
+def test_motion_on_layers_passes(folder: Path) -> None:
+    """A layer takes `motion`, a text item's sprites too; a motion may be a
+    leave alone."""
+    add_sprites(folder, "ines.png")
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["layers"] = [{**layer(), "motion": KEN_BURNS}]
+    manifest["items"][TEXT]["layers"] = [{**layer(), "motion": {
+        "leave": KEN_BURNS["leave"]}}]
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+
+
+@pytest.mark.parametrize(("motion", "loc", "reason"), [
+    ({"tracks": {"spin": {"from": 0}}}, "motion.tracks",
+     "Additional properties are not allowed ('spin' was unexpected)"),
+    ({"tracks": {}}, "motion.tracks", "{} should be non-empty"),
+    ({}, "motion", "{} should be non-empty"),
+    ({"tracks": {"zoom": {"steps": [{"to": 1, "seconds": 1}]}}},
+     "motion.tracks.zoom", "'from' is a required property"),
+    ({"tracks": {"alpha": {"from": 1.5}}}, "motion.tracks.alpha.from",
+     "must be at most 1 (found 1.5)"),
+    ({"tracks": {"alpha": {"from": 1, "steps": [{"to": -0.5,
+                                                  "seconds": 1}]}}},
+     "motion.tracks.alpha.steps[0].to", "must be at least 0 (found -0.5)"),
+    ({"tracks": {"zoom": {"from": -1}}}, "motion.tracks.zoom.from",
+     "must be at least 0 (found -1)"),
+    ({"tracks": {"blur": {"from": -2}}}, "motion.tracks.blur.from",
+     "must be at least 0 (found -2)"),
+    ({"tracks": {"color": {"from": [1, 0, 0]}}}, "motion.tracks.color.from",
+     "must have at least 20 entries (found 3)"),
+    ({"tracks": {"xalign": {"from": [0.5]}}}, "motion.tracks.xalign.from",
+     "must be of type number"),
+    ({"tracks": {"zoom": {"from": 1, "steps": [{"to": 2}]}}},
+     "motion.tracks.zoom.steps[0]", "'seconds' is a required property"),
+    ({"tracks": {"zoom": {"from": 1, "steps": [{"to": 2,
+                                                 "seconds": -1}]}}},
+     "motion.tracks.zoom.steps[0].seconds", "must be at least 0 (found -1)"),
+    ({"tracks": {"zoom": {"from": 1, "steps": []}}},
+     "motion.tracks.zoom.steps", "must have at least 1 entries (found 0)"),
+    ({"tracks": {"zoom": {"from": 1, "steps": [
+        {"to": 2, "seconds": 1, "ease": "bounce"}]}}},
+     "motion.tracks.zoom.steps[0].ease",
+     "must be one of ['linear', 'ease', 'easein', 'easeout'] or an array "
+     "of samples (found 'bounce')"),
+    ({"tracks": {"zoom": {"from": 1, "steps": [
+        {"to": 2, "seconds": 1, "ease": []}]}}},
+     "motion.tracks.zoom.steps[0].ease",
+     "samples must be at least two numbers"),
+    ({"tracks": {"zoom": {"from": 1, "steps": [
+        {"to": 2, "seconds": 1, "ease": [0, 0.5, 0.9]}]}}},
+     "motion.tracks.zoom.steps[0].ease",
+     "samples must run from 0 to 1: the first 0 and the last 1 "
+     "(found 0 .. 0.9)"),
+    ({"tracks": {"zoom": {"from": 1, "steps": [
+        {"seconds": 1, "ease": "ease"}]}}},
+     "motion.tracks.zoom.steps[0].ease",
+     'a pause (a step with no "to") takes no ease'),
+    ({"tracks": {"zoom": {"from": 1, "repeat": True}}},
+     "motion.tracks.zoom.repeat", "needs steps taking more than 0 seconds"),
+    ({"tracks": {"zoom": {"from": 1, "steps": [{"to": 2, "seconds": 0}],
+                          "repeat": 2}}},
+     "motion.tracks.zoom.repeat", "needs steps taking more than 0 seconds"),
+    ({"tracks": {"zoom": {"from": 1, "steps": [{"to": 2, "seconds": 1}],
+                          "repeat": 0}}},
+     "motion.tracks.zoom.repeat",
+     "must be true or a count of at least 1 (found 0)"),
+    ({"tracks": {"zoom": {"from": 1, "steps": [{"to": 2, "seconds": 1}],
+                          "repeat": False}}},
+     "motion.tracks.zoom.repeat",
+     "must be true or a count of at least 1 (found False)"),
+    ({"tracks": {"zoom": {"from": 1, "steps": [{"to": 2, "seconds": 1}],
+                          "repeat": 1.5}}},
+     "motion.tracks.zoom.repeat", "must be of type ['boolean', 'integer']"),
+    ({"leave": {"tracks": {"alpha": {"from": 1, "steps": [
+        {"to": 0, "seconds": 1}], "repeat": True}}}},
+     "motion.leave.tracks.alpha.repeat",
+     "a leave track must end: it never repeats for ever"),
+    ({"leave": {}}, "motion.leave", "'tracks' is a required property"),
+])
+def test_a_bad_motion_is_a_problem(folder: Path, motion: dict[str, Any],
+                                   loc: str, reason: str) -> None:
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["motion"] = motion
+    assert only_problem(folder, manifest) == \
+        f"manifest.json: items[{IMAGE}].{loc}: {reason}"
+
+
+def test_a_bad_layer_motion_is_a_problem(folder: Path) -> None:
+    add_sprites(folder, "ines.png")
+    manifest = read_manifest(folder)
+    manifest["items"][TEXT]["layers"] = [{**layer(), "motion": {
+        "tracks": {"alpha": {"from": 1, "steps": [
+            {"seconds": 1, "ease": "ease"}]}}}}]
+    assert only_problem(folder, manifest) == (
+        f"manifest.json: items[{TEXT}].layers[0].motion.tracks.alpha"
+        '.steps[0].ease: a pause (a step with no "to") takes no ease')
+
+
+def test_motion_on_a_text_item_is_a_problem(folder: Path) -> None:
+    """A text item has no picture of its own to move."""
+    manifest = read_manifest(folder)
+    manifest["items"][TEXT]["motion"] = PUSH_IN
+    assert only_problem(folder, manifest) == (
+        f"manifest.json: items[{TEXT}]: Additional properties are not "
+        "allowed ('motion' was unexpected)")
+
+
+def test_motion_problems_survive_malformed_manifests() -> None:
+    assert validate_content.motion_problems(None) == []
+    assert validate_content.motion_problems({"items": [
+        "x", {"type": "image", "motion": "x"},
+        {"type": "image", "motion": {"tracks": "x", "leave": []}},
+        {"type": "image", "motion": {"tracks": {"zoom": "x"}}},
+        {"type": "image", "motion": {"tracks": {"zoom": {
+            "steps": ["x", {"to": 1, "seconds": "y", "ease": 3}]}}}},
+        {"type": "image", "layers": ["x", {"motion": 1}]}]}) == []

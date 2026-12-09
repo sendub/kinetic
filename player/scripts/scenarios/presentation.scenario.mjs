@@ -61,6 +61,18 @@
 // band hides the page (the room undimmed); the next page line shows the
 // page again with its earlier lines (`throughBand`); wheel steps back
 // show the band line alone and the page as it was before it.
+// Motion (item 6), on a folder of its own over a checkered room: a
+// push-in over three lines whose zoom only grows, across a text item and a
+// new item with a sprite, and starts again on a wheel step back; a Ken
+// Burns loop zooming and panning back and forth, opened at its item (a
+// load onto a moving picture, which WebKit once left still); a fade-in;
+// a white flash layer pulsing then gone; reduced motion showing a
+// push-in's end, a loop's start and a fade-in whole, nothing animating;
+// and a sprite's
+// leave fading out over the next item, shown at once, and again after a
+// wheel step back. Values are read
+// from getComputedStyle, which gives the compositor's running ones on both
+// engines (the WebKit driver's snapshot shows no running animation).
 // Sprites at a join (item 4b): each route's reader sees the join's
 // sprite over the picture their own route left, a video under it playing
 // on; a dissolve, a reload and wheel steps keep to the reader's path.
@@ -3207,6 +3219,456 @@ async function nvlPage({ check, open }) {
   );
 }
 
+// --- motion (Phase 65 item 6) --------------------------------------------
+
+// A checkered room, so a zoom or a pan shows in a screenshot.
+const CHECK_A = [70, 90, 140];
+const CHECK_B = [200, 170, 110];
+const WHITE = [255, 255, 255];
+const PUSH_SECONDS = 6;
+const PUSH = {
+  tracks: {
+    zoom: {
+      from: 1,
+      steps: [{ to: 1.3, seconds: PUSH_SECONDS, ease: "linear" }],
+    },
+  },
+};
+const BURNS = {
+  tracks: {
+    zoom: {
+      from: 1.2,
+      steps: [
+        { to: 1.3, seconds: 1.5, ease: "ease" },
+        { to: 1.2, seconds: 1.5, ease: "ease" },
+      ],
+      repeat: true,
+    },
+    xalign: {
+      from: 0,
+      steps: [
+        { to: 1, seconds: 2, ease: "ease" },
+        { to: 0, seconds: 2, ease: "ease" },
+      ],
+      repeat: true,
+    },
+  },
+};
+const FADE_IN = {
+  tracks: { alpha: { from: 0, steps: [{ to: 1, seconds: 1.5 }] } },
+};
+const FLASH = {
+  tracks: {
+    alpha: {
+      from: 0,
+      steps: [
+        { to: 1, seconds: 0.2 },
+        { to: 0, seconds: 0.2 },
+      ],
+      repeat: 4,
+    },
+  },
+};
+const LEAVE = {
+  leave: {
+    tracks: { alpha: { from: 1, steps: [{ to: 0, seconds: 1.5 }] } },
+  },
+};
+
+/**
+ * A folder of moving pictures over the checkered room (`name`: one per
+ * part, as parts run side by side): a push-in over three lines, a Ken
+ * Burns loop, a fade-in, a white flash layer, a sprite that fades out as
+ * it goes, and a plain room after it.
+ */
+function motionFolder(name) {
+  const folder = join(scenarioRoot, `presentation-motion-${name}`);
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(join(folder, "media"), { recursive: true });
+  for (const file of ["index.html", "app.js"]) {
+    copyFileSync(join(demoDir, file), join(folder, file));
+  }
+  const write = (file, bytes) => writeFileSync(join(folder, file), bytes);
+  write(
+    "media/checks.png",
+    png(STAGE.width, STAGE.height, (x, y) => [
+      ...((Math.floor(x / 80) + Math.floor(y / 80)) % 2 === 0
+        ? CHECK_A
+        : CHECK_B),
+      255,
+    ]),
+  );
+  write(
+    "media/white.png",
+    png(STAGE.width, STAGE.height, () => [...WHITE, 255]),
+  );
+  write("media/red.png", sprite(100, 240, RED));
+  const items = [
+    {
+      id: "push-a",
+      type: "image",
+      file: "media/checks.png",
+      motion: PUSH,
+      text: "Line one.",
+    },
+    { id: "push-b", type: "text", text: "Line two." },
+    {
+      // The same picture and motion, now with a sprite: one clock.
+      id: "push-c",
+      type: "image",
+      file: "media/checks.png",
+      motion: PUSH,
+      layers: [RED_BOX],
+      text: "Line three.",
+    },
+    {
+      id: "burns",
+      type: "image",
+      file: "media/checks.png",
+      motion: BURNS,
+      text: "A slow pan.",
+    },
+    {
+      id: "fade-in",
+      type: "image",
+      file: "media/checks.png",
+      motion: FADE_IN,
+      text: "It fades in.",
+    },
+    {
+      id: "flash",
+      type: "image",
+      file: "media/checks.png",
+      layers: [
+        {
+          file: "media/white.png",
+          x: 0,
+          y: 0,
+          ...STAGE,
+          motion: FLASH,
+        },
+      ],
+      text: "A flash.",
+    },
+    {
+      id: "leave-a",
+      type: "image",
+      file: "media/checks.png",
+      layers: [{ ...RED_BOX, motion: LEAVE }],
+      text: "She is here.",
+    },
+    {
+      id: "leave-b",
+      type: "image",
+      file: "media/checks.png",
+      text: "She has gone.",
+    },
+  ];
+  const json = JSON.stringify(
+    {
+      schemaVersion: 1,
+      storyId: `presentation-motion-${name}`,
+      title: "Motion",
+      ...STAGE,
+      items,
+    },
+    null,
+    2,
+  );
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  return folder;
+}
+
+/**
+ * The moving parts as drawn now: the stage's picture and each layer, its
+ * computed transform's scale and x move (px) and its opacity, read from
+ * getComputedStyle (the compositor's running values, on both engines),
+ * and how many animations it runs; the item on screen; and a stack
+ * leaving over the stage.
+ */
+const READ_MOTION = () => {
+  const read = (el) => {
+    if (el === null || el === undefined) return null;
+    const style = getComputedStyle(el);
+    const m = new DOMMatrixReadOnly(
+      style.transform === "none" ? undefined : style.transform,
+    );
+    return {
+      src: el.getAttribute("src"),
+      width: el.offsetWidth,
+      scale: Math.hypot(m.a, m.b),
+      x: m.e,
+      opacity: Number(style.opacity),
+      animations: el.getAnimations().length,
+    };
+  };
+  const leaving = document.querySelector(".visual-leaving");
+  return {
+    t: performance.now(),
+    item: document.getElementById("stage")?.getAttribute("data-item") ?? null,
+    line: document.getElementById("overlay-text")?.textContent ?? null,
+    picture: read(document.getElementById("visual-image")),
+    layers: [
+      ...document.querySelectorAll("#visual-layers img.visual-layer"),
+    ].map(read),
+    leaving:
+      leaving === null
+        ? null
+        : [...leaving.querySelectorAll("img")]
+            .filter((img) => img.style.visibility !== "hidden")
+            .map(read),
+    leavingOnTop:
+      leaving !== null && leaving.parentElement?.lastElementChild === leaving,
+  };
+};
+
+/** READ_MOTION every `gapMs` for `ms`. */
+async function sampleMotion(page, ms, gapMs = 100) {
+  const samples = [];
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    samples.push(await page.evaluate(READ_MOTION));
+    await sleep(gapMs);
+  }
+  return samples;
+}
+
+const round3 = (n) =>
+  n === null || n === undefined ? n : Math.round(n * 1000) / 1000;
+
+/** A push-in over three lines: the zoom grows across them, never reset. */
+async function motionPushIn({ check, open }) {
+  const folder = motionFolder("push");
+  const { page, cdp } = await open("motion-push", {
+    folder,
+    closeHelp: true,
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 4000, "push-a");
+  const samples = [await page.evaluate(READ_MOTION)];
+  samples.push(...(await sampleMotion(page, 1200)));
+  const one = samples[samples.length - 1];
+  await shot(page, "motion-push-line1");
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "push-b");
+  samples.push(...(await sampleMotion(page, 1200)));
+  const two = samples[samples.length - 1];
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "push-c");
+  samples.push(...(await sampleMotion(page, 1200)));
+  const three = samples[samples.length - 1];
+  await shot(page, "motion-push-line3");
+  const scales = samples
+    .filter((s) => s.picture !== null)
+    .map((s) => s.picture.scale);
+  const drops = scales.filter((v, i) => i > 0 && v < scales[i - 1] - 0.002);
+  check(
+    "a push-in over three lines: the zoom at line 3 is greater than at line 2, greater than at line 1, the picture animated on the compositor",
+    one.item === "push-a" &&
+      three.item === "push-c" &&
+      one.picture?.animations === 1 &&
+      one.picture.scale > 1.01 &&
+      two.picture.scale > one.picture.scale + 0.02 &&
+      three.picture.scale > two.picture.scale + 0.02 &&
+      three.picture.scale < 1.3,
+    [one, two, three].map((s) => [s.item, round3(s.picture?.scale)]),
+  );
+  check(
+    "the zoom never goes back across the lines and the new item's stack (one clock, timed from push-a)",
+    scales.length > 20 && drops.length === 0,
+    { scales: scales.map(round3), drops },
+  );
+  check(
+    "push-c's sprite stands over the moving room",
+    three.layers.length === 1 && three.layers[0].src === "media/red.png",
+    three.layers,
+  );
+  const wheel = await wheelUntil(page, cdp, true, ON_ITEM, "push-b", 3);
+  await sleep(200);
+  const back = await page.evaluate(READ_MOTION);
+  check(
+    "a wheel step back starts the push-in again from its start",
+    wheel && back.picture !== null && back.picture.scale < 1.03,
+    round3(back.picture?.scale),
+  );
+}
+
+/** A Ken Burns loop: zoom and pan together, back and forth, repeating. */
+async function motionKenBurns({ check, open }) {
+  const folder = motionFolder("burns");
+  const { page } = await open("motion-burns", {
+    folder,
+    closeHelp: true,
+    hash: "#start=burns",
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 4000, "burns");
+  const samples = await sampleMotion(page, 4500, 80);
+  await shot(page, "motion-burns");
+  const shown = samples.filter((s) => s.picture !== null);
+  const scales = shown.map((s) => s.picture.scale);
+  const xs = shown.map((s) => s.picture.x);
+  const late = shown.filter((s) => s.t - shown[0].t > 4200);
+  // At zoom z, xalign 0 puts the picture's left at the stage's left, a
+  // move of (z - 1) / 2 of its width right (0.1 of 1280 at 1.2), and
+  // xalign 1 as far left.
+  check(
+    "a Ken Burns loop: the zoom goes up and down between 1.2 and 1.3 while the picture pans right and back, on and on",
+    Math.min(...scales) >= 1.19 &&
+      Math.max(...scales) <= 1.31 &&
+      Math.max(...scales) - Math.min(...scales) > 0.07 &&
+      Math.max(...xs) - Math.min(...xs) > 150 &&
+      xs.indexOf(Math.min(...xs)) > 0 &&
+      xs.indexOf(Math.min(...xs)) < xs.length - 1 &&
+      late.length > 0 &&
+      late.every((s) => s.picture.animations >= 1),
+    {
+      scales: [Math.min(...scales), Math.max(...scales)].map(round3),
+      xs: [xs[0], Math.min(...xs), xs[xs.length - 1]].map(Math.round),
+    },
+  );
+}
+
+/** A fade-in, and a white flash layer pulsing then gone. */
+async function motionFadeAndFlash({ check, open }) {
+  const folder = motionFolder("fade");
+  const { page, cdp } = await open("motion-fade", {
+    folder,
+    closeHelp: true,
+    hash: "#start=fade-in",
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 4000, "fade-in");
+  const fade = await sampleMotion(page, 2000, 60);
+  const opacities = fade
+    .filter((s) => s.picture !== null)
+    .map((s) => s.picture.opacity);
+  check(
+    "a fade-in: the picture's opacity climbs from below a half to 1, its line shown at once",
+    fade[0].line?.includes("It fades in.") &&
+      opacities[0] < 0.5 &&
+      opacities[opacities.length - 1] === 1 &&
+      opacities.every((o, i) => i === 0 || o >= opacities[i - 1] - 0.001),
+    opacities.map(round3),
+  );
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "flash");
+  const flash = await sampleMotion(page, 2200, 40);
+  await shot(page, "motion-flash-after");
+  const white = flash
+    .filter((s) => s.layers.length === 1)
+    .map((s) => s.layers[0].opacity);
+  const peaks = white.filter((o) => o > 0.6).length;
+  const lows = white.filter((o) => o < 0.4).length;
+  check(
+    "a white flash layer: its opacity pulses up and down, then rests at 0",
+    peaks >= 3 && lows >= 3 && white[white.length - 1] === 0,
+    white.map(round3),
+  );
+}
+
+/** Reduced motion: nothing moves; an ending motion at its end, a loop at its start. */
+async function motionReduced({ check, open }) {
+  const folder = motionFolder("reduced");
+  const { page, cdp } = await open("motion-reduced", {
+    folder,
+    closeHelp: true,
+    reducedMotion: true,
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 4000, "push-a");
+  await settle(page);
+  const push = await page.evaluate(READ_MOTION);
+  await shot(page, "motion-reduced-push");
+  check(
+    "with reduced motion the push-in shows its end at once, nothing animating",
+    push.picture !== null &&
+      Math.abs(push.picture.scale - 1.3) < 0.002 &&
+      push.picture.animations === 0,
+    push.picture,
+  );
+  await page.evaluate(() => {
+    location.hash = "#start=burns";
+    location.reload();
+  });
+  await until(page, ON_ITEM, 6000, "burns");
+  await settle(page);
+  const a = await page.evaluate(READ_MOTION);
+  await sleep(700);
+  const b = await page.evaluate(READ_MOTION);
+  check(
+    "with reduced motion the Ken Burns loop holds its start: zoom 1.2 at xalign 0, still",
+    a.picture !== null &&
+      Math.abs(a.picture.scale - 1.2) < 0.002 &&
+      Math.abs(a.picture.x - 0.1 * a.picture.width) < 2 &&
+      a.picture.animations === 0 &&
+      b.picture.x === a.picture.x,
+    [a.picture, b.picture],
+  );
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "fade-in");
+  await settle(page);
+  const fade = await page.evaluate(READ_MOTION);
+  check(
+    "with reduced motion the fade-in shows the picture whole",
+    fade.picture?.opacity === 1 && fade.picture.animations === 0,
+    fade.picture,
+  );
+}
+
+/** A sprite's leave: it fades out over the next picture, never holding it back. */
+async function motionLeave({ check, open }) {
+  const folder = motionFolder("leave");
+  const { page, cdp } = await open("motion-leave", {
+    folder,
+    closeHelp: true,
+    hash: "#start=leave-a",
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 4000, "leave-a");
+  await sleep(300);
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "leave-b");
+  const first = await page.evaluate(READ_MOTION);
+  await sleep(500);
+  const mid = await page.evaluate(READ_MOTION);
+  await shot(page, "motion-leave-mid");
+  check(
+    "reading on, the next item and its line show at once while the sprite stays over them, fading out",
+    first.item === "leave-b" &&
+      first.line?.includes("She has gone.") &&
+      first.leavingOnTop &&
+      first.leaving?.length === 1 &&
+      first.leaving[0].src === "media/red.png" &&
+      mid.leaving?.length === 1 &&
+      mid.leaving[0].opacity < 0.9 &&
+      mid.leaving[0].opacity > 0.1 &&
+      mid.leaving[0].opacity < first.leaving[0].opacity,
+    { first: first.leaving, mid: mid.leaving },
+  );
+  await sleep(1400);
+  const after = await page.evaluate(READ_MOTION);
+  check(
+    "after its 1.5 s leave the sprite is gone from the stage",
+    after.leaving === null && after.item === "leave-b",
+    after,
+  );
+  const wheeled = await wheelUntil(page, cdp, true, ON_ITEM, "leave-a", 3);
+  await sleep(300);
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "leave-b");
+  const again = await page.evaluate(READ_MOTION);
+  check(
+    "after a wheel step back, reading on plays the leave again",
+    wheeled && again.leaving?.length === 1,
+    again.leaving,
+  );
+}
+
 export const parts = [
   tagsAndColours,
   colouredThought,
@@ -3229,6 +3691,11 @@ export const parts = [
   videoLayersCapture,
   joinEachRoute,
   joinHallSteps,
+  motionPushIn,
+  motionKenBurns,
+  motionFadeAndFlash,
+  motionReduced,
+  motionLeave,
   chatRun,
   chatReload,
   chatTranslated,

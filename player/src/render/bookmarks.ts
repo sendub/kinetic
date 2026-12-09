@@ -29,12 +29,20 @@ import type { Bookmark, BookmarkSummary, SavedContext } from "../storage/types";
 import { thumbSize } from "./capture";
 import {
   drawStack,
+  isLayered,
   type LayeredPicture,
   type StackPart,
   stackBackground,
   stackItem,
   usableLayers,
 } from "./layers";
+import {
+  itemMotion,
+  layerMotion,
+  type Pose,
+  reducedPose,
+  type UsableMotion,
+} from "./motion";
 import { BASE_PICTURES, type PictureResolver } from "./pictures";
 
 /**
@@ -206,6 +214,8 @@ export interface StackStill {
     readonly y: number;
     readonly width: number;
     readonly height: number;
+    /** A moving part's pose: its reduced-motion pose (render/motion.ts). */
+    readonly pose?: Pose;
   }[];
 }
 
@@ -226,19 +236,33 @@ export function stackStill(
 ): StackStill | null {
   const layers = usableLayers(visual);
   const background = stackBackground(visual);
-  if (layers.length === 0 || background === null) return null;
+  if (!isLayered(visual) || background === null) return null;
   const { width, height } = stage;
+  // A moving part shows its reduced-motion pose, as the item's own
+  // previews do (docs/content-format.md, "Motion").
+  const posed = (motion: UsableMotion | null) =>
+    motion === null || Object.keys(motion.tracks).length === 0
+      ? {}
+      : { pose: reducedPose(motion.tracks) };
   return {
     width,
     height,
     parts: [
-      { src: src ?? picture(background), x: 0, y: 0, width, height },
+      {
+        src: src ?? picture(background),
+        x: 0,
+        y: 0,
+        width,
+        height,
+        ...posed(itemMotion(visual)),
+      },
       ...layers.map((layer) => ({
         src: picture(layer.file),
         x: layer.x,
         y: layer.y,
         width: layer.width,
         height: layer.height,
+        ...posed(layerMotion(layer)),
       })),
     ],
   };
@@ -255,7 +279,10 @@ async function decodedStack(
       element.decoding = "async";
       element.src = part.src;
       await element.decode().catch(() => undefined);
-      return { ...part, element };
+      const { pose, ...rest } = part;
+      return pose === undefined
+        ? { ...rest, element }
+        : { ...rest, element, pose: () => pose };
     }),
   );
   return { kind: "layers", width: stack.width, height: stack.height, parts };

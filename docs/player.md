@@ -94,6 +94,18 @@ reduced-motion setting they cut) and play a sound as a frame shows
 A transition never holds up the text: the line shows at once, any key
 ends the transition and does its own job, and skip, the wheel, jumps, a
 reload and a reduced-motion setting cut.
+A picture or a character can move while it shows (since 1.20.0), as
+the game moves it: a slow zoom into a scene that keeps growing over
+several lines, a pan back and forth, a fade-in, a white flash, a
+character fading out as the scene changes. Motion never holds up the
+text either, and a key that ends a transition leaves it moving. Reading
+on keeps a motion going from line to line; the wheel, going back, a
+jump, a bookmark and a reload start it again from its beginning, as the
+game would. The Esc screen and the branch map pause it. With the
+system's reduced-motion setting (macOS: System Settings, Accessibility,
+Display, Reduce motion) nothing moves: a motion that ends shows how it
+ends (a fade-in shows the picture whole) and one that goes on for ever
+shows its start. A player older than 1.20.0 shows the pictures still.
 
 ## Moving through the story
 
@@ -758,6 +770,9 @@ Authors build them with `kinetic apps` (CREATE.md, "Building the apps").
   JPEG XL, which needs Chrome or Edge 117+, Safari 17+ or Firefox 133+.
 - Pictures with others drawn over them in boxes of their own, such as
   characters standing in a scene (since 1.19.0).
+- Pictures and characters that move while they show: zooms, pans,
+  turns, fades, blurs and colour changes, once, a few times or for ever,
+  and a way of going as they leave (since 1.20.0).
 - Lines in text boxes of the game's own over the picture, such as a
   phone's chat in its message bubbles (since 1.19.0).
 - Videos can set a loop count, a display duration, a start/end range

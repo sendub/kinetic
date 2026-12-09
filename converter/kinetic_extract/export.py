@@ -23,7 +23,11 @@ them, then the line the decision carries on. Each item is:
   `keepLayers`, and its transition), each
   ending
   `, does not carry on` for a picture with `carries: false` (the lines
-  after it show the picture before it), and its audio
+  after it show the picture before it); a picture's motion as
+  `<!-- motion: zoom 1 to 1.2 over 25 s; xalign 0.5 to 0 to 1 over 16 s,
+  for ever; leave: alpha 1 to 0 over 1 s -->` and a layer's as `<!--
+  motion of FILE: ... -->` (docs/content-format.md, "Motion"); and its
+  audio
   cues (music, ambience, sound effects, voice, video sound) with the
   tracks' files;
 - its line: `Speaker: text`, `Speaker (thinks): text` for a thought,
@@ -236,6 +240,55 @@ def _layers(item: dict[str, Any]) -> str:
     return f", layers {', '.join(files)}" if files else ""
 
 
+def _value(value: Any) -> str:
+    if isinstance(value, list):
+        return "a colour matrix"
+    return f"{value:g}" if isinstance(value, (int, float)) else "?"
+
+
+def _track(name: str, track: Any) -> str:
+    """`zoom 1 to 1.2 over 25 s`, `, 3 times` or `, for ever` for its
+    repeat; a still value as `alpha 0.5`."""
+    if not isinstance(track, dict):
+        return name
+    steps = track.get("steps")
+    steps = [st for st in steps if isinstance(st, dict)] \
+        if isinstance(steps, list) else []
+    text = f"{name} {_value(track.get('from'))}"
+    if not steps:
+        return text
+    seconds = sum(st["seconds"] for st in steps
+                  if isinstance(st.get("seconds"), (int, float)))
+    text += "".join(f" to {_value(st['to'])}" for st in steps if "to" in st)
+    text += f" over {seconds:g} s"
+    repeat = track.get("repeat")
+    if repeat is True:
+        text += ", for ever"
+    elif isinstance(repeat, int) and not isinstance(repeat, bool) \
+            and repeat > 1:
+        text += f", {repeat} times"
+    return text
+
+
+def _motion(motion: Any) -> str | None:
+    """A motion's tracks, then its leave's: `zoom 1 to 1.2 over 25 s;
+    leave: alpha 1 to 0 over 1 s`; None without a motion."""
+    if not isinstance(motion, dict):
+        return None
+
+    def tracks_of(block: Any) -> list[str]:
+        return [_track(str(name), track) for name, track in block.items()] \
+            if isinstance(block, dict) else []
+
+    parts = tracks_of(motion.get("tracks"))
+    leave = motion.get("leave")
+    gone = tracks_of(leave.get("tracks") if isinstance(leave, dict)
+                     else None)
+    if gone:
+        parts.append("leave: " + "; ".join(gone))
+    return "; ".join(parts) or None
+
+
 def media_comments(item: dict[str, Any], tracks: dict[str, Any],
                    words: Words, item_id: str) -> list[str]:
     out: list[str] = []
@@ -280,6 +333,17 @@ def media_comments(item: dict[str, Any], tracks: dict[str, Any],
 
     if out and item.get("carries") is False:
         out[-1] += ", does not carry on"
+
+    if kind in ("image", "animation", "video"):
+        moving = _motion(item.get("motion"))
+        if moving:
+            out.append(f"motion: {moving}")
+    layers = item.get("layers")
+    for layer in layers if isinstance(layers, list) else []:
+        moving = _motion(layer.get("motion")) if isinstance(layer, dict) \
+            else None
+        if moving:
+            out.append(f"motion of {layer.get('file')}: {moving}")
 
     sounds = item.get("frameSounds") if kind == "animation" else None
     if isinstance(sounds, list) and any(sounds):

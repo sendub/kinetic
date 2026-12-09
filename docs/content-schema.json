@@ -314,6 +314,155 @@
         }
       }
     },
+    "motion": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "since 1.20.0: how the picture or layer moves while it shows, a track per property run side by side as Ren'Py's ATL moves a displayable; consecutive items with the same picture and the same motion, read on, continue one clock; a player older than 1.20.0 shows the picture still (docs/content-format.md, Motion)",
+      "properties": {
+        "tracks": { "$ref": "#/$defs/motionTracks" },
+        "leave": {
+          "type": "object",
+          "required": ["tracks"],
+          "additionalProperties": false,
+          "description": "the tracks played as the picture or layer goes (Ren'Py's on hide), from where its motion stood, never delaying the next item; none repeats for ever, which the validator enforces",
+          "properties": {
+            "tracks": { "$ref": "#/$defs/motionTracks" }
+          }
+        }
+      }
+    },
+    "motionTracks": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "description": "a track per property; a property with no track keeps the picture's or layer's own placement",
+      "properties": {
+        "zoom": { "$ref": "#/$defs/motionTrackNonNegative", "description": "the size, 1 as placed" },
+        "xzoom": { "$ref": "#/$defs/motionTrackNumber", "description": "the width's zoom, times zoom; negative mirrors" },
+        "yzoom": { "$ref": "#/$defs/motionTrackNumber", "description": "the height's zoom, times zoom; negative mirrors" },
+        "xalign": { "$ref": "#/$defs/motionTrackNumber", "description": "the picture's point at this fraction of its zoomed width placed at the same fraction of the stage (an item's picture) or of the layer's box" },
+        "yalign": { "$ref": "#/$defs/motionTrackNumber", "description": "as xalign, down" },
+        "xoffset": { "$ref": "#/$defs/motionTrackNumber", "description": "a move right in stage pixels" },
+        "yoffset": { "$ref": "#/$defs/motionTrackNumber", "description": "a move down in stage pixels" },
+        "rotate": { "$ref": "#/$defs/motionTrackNumber", "description": "degrees clockwise about the picture's centre" },
+        "alpha": { "$ref": "#/$defs/motionTrackAlpha", "description": "the opacity, 0 to 1" },
+        "blur": { "$ref": "#/$defs/motionTrackNonNegative", "description": "a blur in stage pixels" },
+        "color": { "$ref": "#/$defs/motionTrackColor", "description": "a 4x5 colour matrix, interpolated entry by entry" }
+      }
+    },
+    "motionTrackNumber": {
+      "type": "object",
+      "required": ["from"],
+      "additionalProperties": false,
+      "description": "a track of a number",
+      "properties": {
+        "from": { "$ref": "#/$defs/motionNumber", "description": "the value as the clock starts" },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/motionStep" },
+              { "properties": { "to": { "$ref": "#/$defs/motionNumber" } } }
+            ]
+          },
+          "description": "steps run one after another; absent: a still value"
+        },
+        "repeat": { "$ref": "#/$defs/motionRepeat" }
+      }
+    },
+    "motionTrackNonNegative": {
+      "type": "object",
+      "required": ["from"],
+      "additionalProperties": false,
+      "description": "a track of a number at least 0",
+      "properties": {
+        "from": { "$ref": "#/$defs/motionNonNegative", "description": "the value as the clock starts" },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/motionStep" },
+              { "properties": { "to": { "$ref": "#/$defs/motionNonNegative" } } }
+            ]
+          },
+          "description": "steps run one after another; absent: a still value"
+        },
+        "repeat": { "$ref": "#/$defs/motionRepeat" }
+      }
+    },
+    "motionTrackAlpha": {
+      "type": "object",
+      "required": ["from"],
+      "additionalProperties": false,
+      "description": "a track of an opacity from 0 to 1",
+      "properties": {
+        "from": { "$ref": "#/$defs/motionAlpha", "description": "the value as the clock starts" },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/motionStep" },
+              { "properties": { "to": { "$ref": "#/$defs/motionAlpha" } } }
+            ]
+          },
+          "description": "steps run one after another; absent: a still value"
+        },
+        "repeat": { "$ref": "#/$defs/motionRepeat" }
+      }
+    },
+    "motionTrackColor": {
+      "type": "object",
+      "required": ["from"],
+      "additionalProperties": false,
+      "description": "a track of a colour matrix",
+      "properties": {
+        "from": { "$ref": "#/$defs/motionColor", "description": "the value as the clock starts" },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/motionStep" },
+              { "properties": { "to": { "$ref": "#/$defs/motionColor" } } }
+            ]
+          },
+          "description": "steps run one after another; absent: a still value"
+        },
+        "repeat": { "$ref": "#/$defs/motionRepeat" }
+      }
+    },
+    "motionNumber": { "type": "number" },
+    "motionNonNegative": { "type": "number", "minimum": 0 },
+    "motionAlpha": { "type": "number", "minimum": 0, "maximum": 1 },
+    "motionColor": {
+      "type": "array",
+      "minItems": 20,
+      "maxItems": 20,
+      "items": { "type": "number" },
+      "description": "20 numbers, rows R, G, B, A and columns r, g, b, a, 1, applied to straight (not premultiplied) sRGB values from 0 to 1, as an SVG feColorMatrix does"
+    },
+    "motionStep": {
+      "type": "object",
+      "required": ["seconds"],
+      "additionalProperties": false,
+      "description": "a step to its to over seconds; without to, a pause that holds the value (and takes no ease, which the validator enforces)",
+      "properties": {
+        "to": { "description": "the value the step ends at" },
+        "seconds": { "type": "number", "minimum": 0, "description": "how long the step takes; 0 jumps" },
+        "ease": {
+          "type": ["string", "array"],
+          "description": "linear (the default), ease, easein or easeout, Ren'Py's warpers, or an array of at least two samples of a curve at even steps, the first 0 and the last 1, read between them linearly (a game's own warper); the validator checks which"
+        }
+      }
+    },
+    "motionRepeat": {
+      "type": ["boolean", "integer"],
+      "description": "how many times the steps play in all, at least 1, or true for ever; needs steps taking more than 0 seconds, which the validator enforces"
+    },
     "itemAudioFields": {
       "type": "object",
       "description": "the audio fields every item type takes; itemAudio and videoItemAudio close the set",
@@ -619,6 +768,7 @@
           "description": "pictures drawn in order over file, which fills the stage; each placed in the manifest's width x height coordinates; a player older than 1.19.0 shows the picture alone (docs/content-format.md, Layered pictures)"
         },
         "transition": { "$ref": "#/$defs/transition" },
+        "motion": { "$ref": "#/$defs/motion" },
         "audio": { "$ref": "#/$defs/itemAudio" }
       }
     },
@@ -632,7 +782,8 @@
         "x": { "type": "number", "description": "the box's left edge; may be negative" },
         "y": { "type": "number", "description": "the box's top edge; may be negative" },
         "width": { "type": "number", "exclusiveMinimum": 0 },
-        "height": { "type": "number", "exclusiveMinimum": 0 }
+        "height": { "type": "number", "exclusiveMinimum": 0 },
+        "motion": { "$ref": "#/$defs/motion", "description": "since 1.20.0: how the layer moves in its box while it shows (docs/content-format.md, Motion)" }
       }
     },
     "animationItem": {
@@ -704,6 +855,7 @@
           "description": "since 1.20.0: true: reached by reading on from an item showing the same frames at the same pace (fps and frameSeconds), the animation plays on from the frame it is at, its clock going on, rather than from its first frame; reached any other way it starts as without it, and so does a player older than 1.20.0 (docs/content-format.md, Playing on)"
         },
         "transition": { "$ref": "#/$defs/transition" },
+        "motion": { "$ref": "#/$defs/motion" },
         "audio": { "$ref": "#/$defs/itemAudio" }
       }
     },
@@ -788,6 +940,7 @@
           "description": "since 1.20.0: true: reached by reading on from an item showing the same file and range (startSeconds, endSeconds, loopStartSeconds), the video plays on from where it is rather than from startSeconds; reached any other way it starts as without it, and so does a player older than 1.20.0 (docs/content-format.md, Playing on)"
         },
         "transition": { "$ref": "#/$defs/transition" },
+        "motion": { "$ref": "#/$defs/motion" },
         "audio": { "$ref": "#/$defs/videoItemAudio" }
       }
     },

@@ -237,6 +237,40 @@ def test_sprites_over_the_readers_picture_are_counted(tmp_path: Path
         report.format_text(data)
 
 
+PUSH = {"tracks": {"zoom": {"from": 1, "steps": [
+    {"to": 1.2, "seconds": 25}]}}}
+LOOP = {"tracks": {"xalign": {"from": 0, "steps": [
+    {"to": 1, "seconds": 8}], "repeat": True}},
+    "leave": {"tracks": {"alpha": {"from": 1, "steps": [
+        {"to": 0, "seconds": 1}]}}}}
+
+
+def test_motion_is_counted(tmp_path: Path) -> None:
+    """Phase 65 item 6: picture items and layers with a `motion` (a text
+    item's sprites too), those going on for ever and those with a
+    leave; no `Motion:` line without any."""
+    data = report.build_report(synthetic(tmp_path))
+    assert data["motion"] == {"items": 0, "layers": 0, "forever": 0,
+                              "leave": 0}
+    assert "Motion:" not in report.format_text(data)
+    sprite = {"x": 1, "y": 2, "width": 3, "height": 4}
+    manifest = {"schemaVersion": 1, "width": 1280, "height": 720,
+                "items": [
+                    _image("a", "One.", motion=PUSH, layers=[
+                        {"file": "eve.png", **sprite, "motion": LOOP}]),
+                    _image("b", "Two.", motion=LOOP),
+                    {"id": "c", "type": "text", "text": "Eve.",
+                     "layers": [{"file": "eve.png", **sprite,
+                                 "motion": PUSH}]}]}
+    folder = _write_folder(tmp_path / "moving", manifest,
+                           ["a.jpg", "b.jpg", "eve.png"])
+    data = report.build_report(folder)
+    assert data["motion"] == {"items": 2, "layers": 2, "forever": 2,
+                              "leave": 2}
+    assert "Motion: 2 items, 2 layers (2 for ever, 2 with a leave)" in \
+        report.format_text(data)
+
+
 def test_bubble_files_are_referenced(tmp_path: Path) -> None:
     """A text box's bubble pictures (docs/plan.md Phase 64 item 10) are
     files the folder uses, never listed as unused."""

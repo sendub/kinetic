@@ -156,7 +156,10 @@ invariants:
    `segments` are sound (each inside the file, with length and a loop
    point before its end, none starting before the one before ends,
    compared exactly; docs/content-format.md § Video segments); a fade
-   `transition` has `out` or `in` above 0; the optional
+   `transition` has `out` or `in` above 0; each `motion`'s easings are
+   Ren'Py's names or samples from 0 to 1, a pause takes no ease, a
+   `repeat` is true or a count over steps taking time, and no leave track
+   repeats for ever (docs/content-format.md § Motion); the optional
    `branches` table obeys its reference, span, continuingRoute/
    continueAt, `"continue"` result, `follows`/`when`, and `shared`/`then`
    rules, and a route's `picture` is a picture file of the folder
@@ -2507,6 +2510,111 @@ def transition_problems(manifest: Any) -> list[str]:
     return problems
 
 
+# Motion (docs/content-format.md, "Motion"): the schema checks each
+# track's shape, its property names and its values' ranges; these are the
+# rules it leaves to the validator.
+_EASE_NAMES = ("linear", "ease", "easein", "easeout")
+_MOTION_TYPES = ("image", "animation", "video")
+
+
+def _motion_places(manifest: Any) -> Iterator[tuple[str, Any]]:
+    """(location, motion) for every `motion` in the manifest: an image's,
+    an animation's or a video's own, and each layer's, a text item's
+    sprites among them."""
+    items = manifest.get("items") if isinstance(manifest, dict) else None
+    for i, item in enumerate(items if isinstance(items, list) else []):
+        if not isinstance(item, dict):
+            continue
+        if item.get("type") in _MOTION_TYPES and "motion" in item:
+            yield f"items[{i}].motion", item["motion"]
+        layers = item.get("layers")
+        for j, layer in enumerate(layers if isinstance(layers, list)
+                                  else []):
+            if isinstance(layer, dict) and "motion" in layer:
+                yield f"items[{i}].layers[{j}].motion", layer["motion"]
+
+
+def _ease_problem(ease: Any) -> str | None:
+    """Why `ease` is no easing the player knows, or None."""
+    if isinstance(ease, str):
+        return None if ease in _EASE_NAMES else (
+            f"must be one of {list(_EASE_NAMES)} or an array of samples "
+            f"(found {ease!r})")
+    if isinstance(ease, list):
+        numbers = [v for v in ease
+                   if isinstance(v, (int, float)) and not isinstance(v, bool)]
+        if len(numbers) != len(ease) or len(ease) < 2:
+            return "samples must be at least two numbers"
+        if ease[0] != 0 or ease[-1] != 1:
+            return ("samples must run from 0 to 1: the first 0 and the last 1 "
+                    f"(found {ease[0]!r} .. {ease[-1]!r})")
+    return None
+
+
+def _track_problems(track: Any, loc: str, leave: bool) -> list[str]:
+    """A track's rules beyond the schema: its easings, a pause with no
+    ease, its repeat (true or a count of at least 1, over steps taking
+    some time), and no leave track repeating for ever."""
+    if not isinstance(track, dict):
+        return []
+    problems: list[str] = []
+    steps = track.get("steps")
+    steps = steps if isinstance(steps, list) else []
+    total = 0.0
+    for k, step in enumerate(steps):
+        if not isinstance(step, dict):
+            continue
+        seconds = step.get("seconds")
+        if isinstance(seconds, (int, float)) and not isinstance(seconds, bool):
+            total += max(0.0, float(seconds))
+        if "ease" not in step:
+            continue
+        if "to" not in step:
+            problems.append(_line(
+                f"{loc}.steps[{k}].ease",
+                'a pause (a step with no "to") takes no ease'))
+            continue
+        why = _ease_problem(step["ease"])
+        if why is not None:
+            problems.append(_line(f"{loc}.steps[{k}].ease", why))
+    if "repeat" in track:
+        repeat = track["repeat"]
+        if repeat is False or (isinstance(repeat, int)
+                               and not isinstance(repeat, bool)
+                               and repeat < 1):
+            problems.append(_line(
+                f"{loc}.repeat",
+                f"must be true or a count of at least 1 (found {repeat!r})"))
+        elif not total > 0:
+            problems.append(_line(
+                f"{loc}.repeat", "needs steps taking more than 0 seconds"))
+        elif leave and repeat is True:
+            problems.append(_line(
+                f"{loc}.repeat",
+                "a leave track must end: it never repeats for ever"))
+    return problems
+
+
+def motion_problems(manifest: Any) -> list[str]:
+    """Each `motion`'s rules the schema cannot state (docs/content-format.md,
+    "Motion"): every track's easings, pauses and repeat, on an item and on
+    its layers, and its leave tracks ending."""
+    problems: list[str] = []
+    for loc, motion in _motion_places(manifest):
+        if not isinstance(motion, dict):
+            continue
+        for part, leave in (("tracks", False), ("leave", True)):
+            block = motion.get(part)
+            tracks = block.get("tracks") if leave and isinstance(block, dict) \
+                else block
+            if not isinstance(tracks, dict):
+                continue
+            where = f"{loc}.leave.tracks" if leave else f"{loc}.tracks"
+            for name, track in tracks.items():
+                problems += _track_problems(track, f"{where}.{name}", leave)
+    return problems
+
+
 # The text band's background where a line is drawn, for the contrast
 # warning: the band's 84% black (player/index.html, `.overlay`) over a
 # white picture, the lightest it gets behind text.
@@ -3377,6 +3485,7 @@ def _validate(content_dir: Path, schema_path: Path,
         problems += video_range_problems(manifest, schema_locs)
         problems += video_segment_problems(manifest, schema_locs)
         problems += transition_problems(manifest)
+        problems += motion_problems(manifest)
         problems += branches_problems(manifest)
         problems += following_problems(manifest)
         problems += shared_problems(manifest)

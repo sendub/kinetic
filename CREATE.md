@@ -706,7 +706,10 @@ kinetic report novel-play --json
   without one; how many picture items have a dissolve, a fade or a cut,
   and how many do not carry on (`carries: false`); and how many image
   items have layers (sprites), with the layers and their files in all
-  (`Layered pictures: 12 items with 20 layers (5 files)`).
+  (`Layered pictures: 12 items with 20 layers (5 files)`); and how many
+  picture items and layers have a `motion`, with those going on for
+  ever and those with a leave (`Motion: 8 items, 3 layers (2 for ever,
+  1 with a leave)`).
 - Text tag problems (an unknown or unclosed tag and the like) in lines,
   prompts, route labels and language files, with where each is, then
   the unknown tags by name with the texts holding each (`{shake}: 12
@@ -855,7 +858,9 @@ main line: 29 items
 
 `kinetic export` prints the story as Markdown, in the outline's order,
 to lay beside the `.rpy` source: each item as an anchor
-(`<a id="ITEM"></a>`), its media and audio as HTML comments, and its
+(`<a id="ITEM"></a>`), its media and audio as HTML comments (a
+picture's or a layer's motion too, `<!-- motion: zoom 1 to 1.2 over 25
+s -->`), and its
 line as `Speaker: text`, `Speaker (thinks): text` or bare narration.
 Text tags are read to the shown text and emphasis is dropped, not
 written as Markdown asterisks, which are common in a game's own text.

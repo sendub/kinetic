@@ -12,6 +12,13 @@
 
 import type { Item, Layer } from "../machine/types";
 import { mediaPathError } from "./manifest";
+import {
+  applyColor,
+  itemMotion,
+  type Pose,
+  placement,
+  STILL_POSE,
+} from "./motion";
 import { BASE_PICTURES, type PictureResolver } from "./pictures";
 
 const finite = (value: unknown): value is number =>
@@ -102,9 +109,13 @@ export function stackItem(
   return stack;
 }
 
-/** Whether `item` is drawn as a layered picture. */
+/**
+ * Whether `item` is drawn as a layered picture: it has layers, or a
+ * motion of its own (docs/content-format.md, "Motion"), which moves its
+ * picture inside the stage's box, clipped there as layers are.
+ */
 export function isLayered(item: Item | undefined): boolean {
-  return usableLayers(item).length > 0;
+  return usableLayers(item).length > 0 || itemMotion(item) !== null;
 }
 
 /**
@@ -149,9 +160,8 @@ export function layeredFiles(
   picture: PictureResolver = BASE_PICTURES,
   background: string | null = stackBackground(item),
 ): string[] {
-  const layers = layerFiles(item, picture);
-  if (layers.length === 0 || background === null) return [];
-  return [picture(background), ...layers];
+  if (!isLayered(item) || background === null) return [];
+  return [picture(background), ...layerFiles(item, picture)];
 }
 
 /** A layer's box as percentages of the stage box (CSS `left`, `top`, ...). */
@@ -190,22 +200,36 @@ export function layeredKey(
   picture: PictureResolver = BASE_PICTURES,
   background: string | null = stackBackground(item),
 ): string {
-  const layers = usableLayers(item);
-  if (layers.length === 0 || background === null) return "";
-  return JSON.stringify([picture(background), ...layerParts(layers, picture)]);
+  if (!isLayered(item) || background === null) return "";
+  return JSON.stringify([
+    picture(background),
+    motionPart(item),
+    ...layerParts(usableLayers(item), picture),
+  ]);
 }
 
-/** Each layer's resolved picture and box, in order: what a key compares. */
+/** `item`'s own motion as a key compares it; null for none. */
+export function motionPart(item: Item | undefined): unknown {
+  return item === undefined || item.type === "text"
+    ? null
+    : (item.motion ?? null);
+}
+
+/**
+ * Each layer's resolved picture, box and motion, in order: what a key
+ * compares.
+ */
 export function layerParts(
   layers: readonly Layer[],
   picture: PictureResolver = BASE_PICTURES,
-): (string | number)[][] {
+): unknown[][] {
   return layers.map((layer) => [
     picture(layer.file),
     layer.x,
     layer.y,
     layer.width,
     layer.height,
+    layer.motion ?? null,
   ]);
 }
 
@@ -219,6 +243,12 @@ export interface StackPart {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+  /**
+   * Its pose now, for a part that moves (docs/content-format.md,
+   * "Motion"): where `drawStack` paints it in its box, as the stage draws
+   * it at that moment. Absent: as placed.
+   */
+  readonly pose?: () => Pose;
 }
 
 /**
@@ -237,12 +267,21 @@ export interface LayeredPicture {
 /** The minimal 2D context `drawStack` paints with. */
 export interface StackContext {
   drawImage(
-    image: HTMLImageElement | HTMLVideoElement,
+    image: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement,
     x: number,
     y: number,
     width: number,
     height: number,
   ): void;
+  // What a moving part needs (a real canvas has them all): absent, it is
+  // painted as placed.
+  save?(): void;
+  restore?(): void;
+  translate?(x: number, y: number): void;
+  rotate?(radians: number): void;
+  scale?(x: number, y: number): void;
+  globalAlpha?: number;
+  filter?: string;
 }
 
 /**
@@ -284,17 +323,111 @@ export function drawStack(
   for (const part of stack.parts) {
     if (!paintable(part.element)) continue;
     try {
-      ctx.drawImage(
-        part.element,
-        part.x * sx,
-        part.y * sy,
-        part.width * sx,
-        part.height * sy,
-      );
+      const pose = part.pose?.();
+      if (pose !== undefined && pose !== STILL_POSE && canMove(ctx)) {
+        drawPosed(ctx, part, pose, sx, sy);
+      } else {
+        ctx.drawImage(
+          part.element,
+          part.x * sx,
+          part.y * sy,
+          part.width * sx,
+          part.height * sy,
+        );
+      }
       painted = true;
     } catch {
       // A picture the canvas cannot take: the rest still paints.
     }
   }
   return painted;
+}
+
+type MovingContext = StackContext &
+  Required<
+    Pick<StackContext, "save" | "restore" | "translate" | "rotate" | "scale">
+  >;
+
+function canMove(ctx: StackContext): ctx is MovingContext {
+  return (
+    typeof ctx.save === "function" &&
+    typeof ctx.restore === "function" &&
+    typeof ctx.translate === "function" &&
+    typeof ctx.rotate === "function" &&
+    typeof ctx.scale === "function"
+  );
+}
+
+/**
+ * Paints `part` in its box (scaled by `sx`, `sy` from stage pixels) as
+ * `pose` places it (render/motion.ts `placement`): moved, turned and
+ * zoomed about the box's centre, at its alpha, blurred, and through its
+ * colour matrix, which is applied to a copy's pixels where the canvas
+ * lets them be read (else left out).
+ */
+function drawPosed(
+  ctx: MovingContext,
+  part: StackPart,
+  pose: Pose,
+  sx: number,
+  sy: number,
+): void {
+  const w = part.width * sx;
+  const h = part.height * sy;
+  const at = placement(pose, part.width, part.height);
+  const source = pose.color === null ? part.element : colored(part, pose, w, h);
+  ctx.save();
+  try {
+    if (typeof ctx.globalAlpha === "number") ctx.globalAlpha *= at.alpha;
+    if (pose.blur > 0 && typeof ctx.filter === "string") {
+      ctx.filter = `blur(${pose.blur * sx}px)`;
+    }
+    ctx.translate(
+      part.x * sx + w / 2 + at.tx * w,
+      part.y * sy + h / 2 + at.ty * h,
+    );
+    ctx.rotate((at.rotate * Math.PI) / 180);
+    ctx.scale(at.sx, at.sy);
+    ctx.drawImage(source, -w / 2, -h / 2, w, h);
+  } finally {
+    ctx.restore();
+  }
+}
+
+/** `part`'s picture at `w` x `h` through `pose`'s colour matrix. */
+function colored(
+  part: StackPart,
+  pose: Pose,
+  w: number,
+  h: number,
+): HTMLImageElement | HTMLVideoElement | HTMLCanvasElement {
+  const doc = part.element.ownerDocument;
+  const matrix = pose.color;
+  if (matrix === null || doc === undefined || doc === null) return part.element;
+  try {
+    const canvas = doc.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(w));
+    canvas.height = Math.max(1, Math.round(h));
+    const ctx = canvas.getContext("2d");
+    if (ctx === null) return part.element;
+    ctx.drawImage(part.element, 0, 0, canvas.width, canvas.height);
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = image.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b, a] = applyColor(matrix, [
+        data[i] / 255,
+        data[i + 1] / 255,
+        data[i + 2] / 255,
+        data[i + 3] / 255,
+      ]);
+      data[i] = r * 255;
+      data[i + 1] = g * 255;
+      data[i + 2] = b * 255;
+      data[i + 3] = a * 255;
+    }
+    ctx.putImageData(image, 0, 0);
+    return canvas;
+  } catch {
+    return part.element; // pixels the canvas may not read: no matrix
+  }
 }

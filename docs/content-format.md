@@ -168,7 +168,8 @@ A new optional field, at the top level or on an item, never changes
 is how `audio`, video `segments`, the game's `version`, `$schema`,
 `voices`, `narrator`, `language`, `languages`, `characters`,
 `chapters`, `boxes` and an item's `transition`, `carries`, `layers`,
-`keepLayers`, `continues`, `box`, `side` and `boxClear` arrived after
+`keepLayers`, `continues`, `motion`, `box`, `side` and `boxClear`
+arrived after
 Kinetic 1.0.0 with `schemaVersion` still 1. Text tags (Text tags)
 needed no field at all: an older player shows them as written.
 `schemaVersion` changes only when a folder that was valid stops being
@@ -313,7 +314,10 @@ Per type:
   re-encoding, and transcodes every other codec to H.264 MP4
   (docs/extracting.md, Video policy), so no video ships that either
   browser cannot play.
-- `image`, `animation` and `video` items take an optional `transition`,
+- `image`, `animation` and `video` items take an optional `motion`, how
+  the picture moves while it shows, such as a slow push-in or a pan
+  (Motion below; since 1.20.0, a player older than that shows the
+  picture still), and an optional `transition`,
   how the item's picture replaces the one before it (Transitions below),
   and an optional `carries` (boolean, default true): `carries: false`
   marks a picture that does not carry on, such as a title card between
@@ -713,6 +717,9 @@ that character's box:
   shows the stage beneath, so sprites are PNG or WebP with alpha.
 - Layers are drawn in array order, the first just above `file`, the
   last on top.
+- A layer may set `motion` (since 1.20.0): how it moves in its box while
+  it shows, such as a white flash pulsing (Motion below). A player older
+  than 1.20.0 draws it still in its box.
 - The player draws a layered item only once its picture and every layer
   have loaded (for an animation its first frame shown; for a video its
   `poster`, which shows until the video's first frame is ready, then
@@ -905,6 +912,136 @@ having to pick one route's picture for every reader.
 - A player older than 1.20.0 ignores all three: the line shows the
   picture the reader's path resolves to without the sprites, as a plain
   `text` item.
+
+### Motion
+
+An `image`, `animation` or `video` item may set `motion`, and so may
+each of its layers and each sprite of a `text` item's `layers` (since
+1.20.0): how the picture moves while it shows, a track per property as
+Ren'Py's ATL moves a displayable. A slow push-in, a pan that goes back
+and forth, a fade-in and a flash:
+
+```jsonc
+{ "id": "street-050", "type": "image", "file": "media/street.jpg",
+  "motion": {
+    "tracks": {
+      "zoom":   { "from": 1, "steps": [{ "to": 1.2, "seconds": 25, "ease": "linear" }] },
+      "xalign": { "from": 0.5, "steps": [{ "to": 0, "seconds": 8, "ease": "ease" },
+                                          { "to": 1, "seconds": 8, "ease": "ease" }],
+                  "repeat": true }
+    },
+    "leave": { "tracks": { "alpha": { "from": 1, "steps": [{ "to": 0, "seconds": 1 }] } } }
+  } }
+{ "id": "flash-051", "type": "image", "file": "media/room.jpg",
+  "layers": [
+    { "file": "media/white.png", "x": 0, "y": 0, "width": 1280, "height": 720,
+      "motion": { "tracks": { "alpha": { "from": 1, "steps": [
+        { "to": 0, "seconds": 0.15 }, { "to": 1, "seconds": 0.15 }],
+        "repeat": 3 } } } }
+  ] }
+```
+
+- **Tracks.** `tracks` maps a property to a track, `{from, steps,
+  repeat}`; tracks run side by side, as Ren'Py's `parallel` does, each
+  on the same clock. `from` is the value as the clock starts. Each step
+  `{to, seconds, ease}` goes from the value before it (the step before's
+  `to`, or `from`) to `to` over `seconds` (at least 0; 0 jumps); a step
+  with no `to` is a pause, holding the value for `seconds` (Ren'Py's
+  `pause`). After the last step the track keeps its last value. A track
+  with no `steps` is a still value, such as Ren'Py's `alpha 0.5` on a
+  picture.
+- **Easing.** `ease` is `linear` (the default) or one of Ren'Py's
+  warpers, as `renpy/common/000atl.rpy` defines them, `t` the fraction
+  of the step done: `ease` is `0.5 - cos(pi t) / 2`, `easein` is
+  `cos((1 - t) pi / 2)` (fast, then slow) and `easeout` is `1 - cos(t
+  pi / 2)` (slow, then fast; Ren'Py's names are the reverse of CSS's).
+  A game's own warper is an array of at least two samples of its curve
+  at even steps of `t` from 0 to 1, the first 0 and the last 1 (values
+  between may overshoot), read between samples linearly; the converter
+  samples it at conversion time.
+- **Repeat.** `repeat` is how many times the steps play in all (2 plays
+  them twice, as Ren'Py's `repeat 2` does), or `true` for ever. Each
+  pass after the first starts from where the one before ended, as
+  Ren'Py runs the block again from the values it left; a pass that should
+  jump back starts with a 0-second step to its start. It needs steps
+  taking more than 0 seconds.
+- **Properties.** `zoom` (at least 0), `xzoom` and `yzoom` (multiplying
+  `zoom`; a negative one mirrors), `xalign` and `yalign`, `xoffset` and
+  `yoffset` (stage pixels, the manifest's `width` x `height`), `rotate`
+  (degrees clockwise), `alpha` (0 to 1), `blur` (stage pixels, at least
+  0) and `color`: a 4x5 colour matrix, 20 numbers, rows R, G, B, A and
+  columns r, g, b, a, 1, applied to straight (not premultiplied) sRGB
+  values from 0 to 1, as an SVG `feColorMatrix` does, and interpolated
+  entry by entry. Ren'Py's `matrixcolor` works on premultiplied colour,
+  so a converter moves the matrix's fourth column (the alpha-scaled
+  offset) into the fifth. Any other key is an error. A property with no
+  track keeps the picture's or layer's own placement.
+- **Where the picture goes.** The picture's box is the stage for an
+  item's picture (it fills the stage, Layered pictures) and the layer's
+  box for a layer. The picture is zoomed to `zoom * xzoom` by `zoom *
+  yzoom` of its box, turned `rotate` degrees about its centre, and
+  placed as Ren'Py's `align` places a displayable (`xpos` and
+  `xanchor` both `xalign`): its point at `xalign` of its zoomed width
+  goes at `xalign` of its box's width, so its left edge lies at `box.x +
+  xalign * (box.width - |zoom * xzoom| * box.width)`, and the same down
+  with `yalign`. Then `xoffset` and `yoffset` move it. With no `xalign`
+  (or `yalign`) track it keeps its centre where its box puts it, so a
+  zoom grows from the centre. At zoom 1 an align changes nothing; with a
+  zoom above 1, `xalign` 0 shows the picture's left edge at the box's
+  left and 1 its right edge at the box's right, a pan. For a layer the
+  box stands in for the stage: a sprite moving across the stage is an
+  `xoffset` track, and an align on it anchors its zoom in its box
+  (`yalign` 1 keeps its feet on the box's bottom). Ren'Py's own default
+  placement anchors a picture at its bottom centre, so a converter
+  writes a still `yalign` of 1 for a zoom on a picture placed that
+  way. A rotated picture turns about its centre; Ren'Py's
+  `rotate_pad` growth of the box is the converter's to fold into an
+  offset. The stage clips what lies past its edge, as with layers.
+- **Leave.** `leave` holds tracks played as the picture or layer goes
+  (Ren'Py's `on hide`), from where its motion stood: properties without
+  a leave track keep that moment's values. A picture goes when reading
+  on brings in a picture that is not the same media (Playing on, "Same
+  media"); a layer goes when the picture drawn next has no layer with
+  its picture and none in its box (a changed expression in the same box
+  stays). The next item shows at once, under it: the going picture
+  stays on the stage over the new one, everything of it that does not
+  go hidden, until its longest leave track ends, then goes. Under a
+  `transition` the leave plays on the picture going out instead, until
+  the transition ends. Only reading on plays a leave; any other arrival,
+  a skip, the Esc screen or the branch map ends a leave under way, and
+  reduced motion plays none. No leave track repeats for ever.
+- **One clock across items.** Consecutive items with the same picture
+  (the same media, Playing on) and the same `motion` (equal as written)
+  continue one clock, timed from the first, when the reader reads on to
+  each: a push-in over three lines keeps growing across them, whatever
+  their layers. The `text` items under a picture keep its clock too. A
+  layer continues the clock of the layer before with the same picture
+  and the same motion, so a sprite's motion goes on under a `text`
+  item's sprites (Sprites over the reader's picture). Reaching an item
+  any way but reading on (the wheel either way, going back, a skip
+  step, a bookmark, a map jump, `e`, `u`, `#start`, a resume or a
+  reload) starts its motion again, as a Ren'Py rollback does, even where
+  the picture stays on screen. The Esc screen and the branch map pause
+  the clock.
+- **Never in the way.** Motion never delays text, navigation or
+  auto-forward, as transitions do not (Transitions): the item's line
+  shows at once and its timing (Timing) ignores the motion. A key that
+  ends a transition does not end a motion. The player plays a picture's
+  place and opacity on the compositor and its blur and colour matrix
+  per frame, so a busy page never stutters a push-in. An item with
+  motion is drawn as a layered picture (Layered pictures), even without
+  layers, so its moving picture is clipped to the stage.
+- **Reduced motion.** With the reader's reduced-motion setting
+  (`prefers-reduced-motion`) nothing moves: a track that ends shows its
+  end (a fade-in shows the picture whole, a flash that ends is gone), and
+  one that repeats for ever its start, `from`.
+- **Pictures of the moment.** `b`'s bookmark picture paints the stage
+  as it is at that moment, every part where its motion has it. A
+  bookmark card without one, a converter's `<id>.thumb.jpg` (Naming
+  conventions) and a video's `poster` should show the reduced-motion
+  pose: each track's end, or its start for one that repeats for ever.
+- A player older than 1.20.0 ignores `motion` and shows the picture and
+  its layers still, where they are placed, as without it.
 
 ### Text boxes
 
@@ -2706,7 +2843,8 @@ unambiguously:
   frame, named by its hash.)
 - `<id>.thumb.jpg`: a preview no wider than 320 pixels, derived from the
   item's first visual (image, frame 0, or poster, with the item's layers
-  drawn over it). Bookmarks capture the
+  drawn over it, and a picture or layer with `motion` at its
+  reduced-motion pose, Motion). Bookmarks capture the
   visible surface at run time; the thumbnail is the fallback when no surface
   can be captured, such as a video with no decoded frame.
 
@@ -3038,6 +3176,26 @@ The validator checks the schema plus these invariants:
     `layers` (`must not be set without "layers"`; `must not be set on a
     text item without "layers": a line shows the picture already on
     screen`), which the validator reports.
+42. `motion` (Motion) is only on image, animation and video items and
+    on layers (on a text item it is an unknown key): an object with
+    `tracks` and `leave` and no other keys, not empty; `tracks` (and
+    `leave`'s, which is required there) maps only `zoom`, `xzoom`,
+    `yzoom`, `xalign`, `yalign`, `xoffset`, `yoffset`, `rotate`,
+    `alpha`, `blur` and `color` to tracks, at least one. A track has a
+    `from`, optional `steps` (at least one) and an optional `repeat`; a
+    step has `seconds` (at least 0) and optional `to` and `ease`; no
+    other keys. Each value is a number, `alpha` from 0 to 1, `zoom` and
+    `blur` at least 0, and `color` an array of 20 numbers. The schema
+    enforces these. The validator reports an `ease` that is not
+    `linear`, `ease`, `easein` or `easeout` (`must be one of [...] or an
+    array of samples`), samples that are fewer than two numbers or do
+    not run from 0 to 1 (`samples must run from 0 to 1: the first 0 and
+    the last 1`), an `ease` on a pause (`a pause (a step with no "to")
+    takes no ease`), a `repeat` that is not `true` or a count of at
+    least 1, one over steps taking no time (`needs steps taking more
+    than 0 seconds`), and a leave track repeating for ever (`a leave
+    track must end: it never repeats for ever`). The player leaves out
+    a track that breaks these and plays the rest.
 
 The validator also warns about things that are not problems. There are
 ten kinds, printed in this order, each kind's lines followed by a count

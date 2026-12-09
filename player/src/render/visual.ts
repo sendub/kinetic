@@ -87,12 +87,13 @@ import type {
   Layer,
   MachineState,
   Manifest,
+  MotionTracks,
   Transition,
   TransitionKind,
   VideoItem,
   VideoSegment,
 } from "../machine/types";
-import { playsOn, sameMedia } from "./carryon";
+import { playsOn, readOn, sameMedia } from "./carryon";
 import { rowPicture } from "./choice";
 import {
   isLayered,
@@ -102,10 +103,23 @@ import {
   layeredKey,
   layerFiles,
   layerParts,
+  motionPart,
   overLayers,
   type StackPart,
   usableLayers,
 } from "./layers";
+import {
+  itemMotion,
+  layerClockFrom,
+  layerLeaves,
+  layerMotion,
+  motionRestarts,
+  motionSeconds,
+  type Pose,
+  STILL_POSE,
+  sameMotion,
+} from "./motion";
+import { createMotionRun, type MotionRun } from "./motionrun";
 import { BASE_PICTURES, type PictureResolver } from "./pictures";
 import { transitionFor, transitionPlan } from "./transition";
 
@@ -781,6 +795,8 @@ export function createVisualLayer(
     element: HTMLImageElement;
     animation: Animation;
     timer: ReturnType<typeof setTimeout>;
+    /** The frame's motion, on the copy too (docs/content-format.md, "Motion"). */
+    run: MotionRun | null;
   } | null = null;
 
   // --- playing on (docs/content-format.md, "Playing on") -----------------
@@ -1028,7 +1044,7 @@ export function createVisualLayer(
     stopAnimation();
     hideVideo();
     dropImage();
-    dropLayered();
+    dropLayered(false);
     if (notice === null || drawnNotice !== text) {
       notice?.remove();
       notice = doc.createElement("div");
@@ -1112,6 +1128,16 @@ export function createVisualLayer(
     /** What it draws (`layeredKey` for a still; the item for media). */
     key: string;
     itemId: string;
+    /** The visual item it draws (a text item's stack included). */
+    item: Item;
+    /** Its layers as the manifest gives them, in drawing order. */
+    layerDefs: readonly Layer[];
+    /**
+     * The motion playing on each part (`parts` order: the background,
+     * then each layer), null for a part that does not move
+     * (docs/content-format.md, "Motion").
+     */
+    runs: (MotionRun | null)[];
     media: StackMedia;
     /** The wrapper: the `.visual` box. */
     element: HTMLElement;
@@ -1144,8 +1170,15 @@ export function createVisualLayer(
     then: (() => void) | null;
     /** The item whose media it plays on (`playsOn`); null: from its start. */
     carry: string | null;
+    /** Reading on brought it: its motion may go on from the stack before. */
+    motionOn: boolean;
+    /** The stack before it may play its leave tracks as it goes. */
+    leave: boolean;
     timer: ReturnType<typeof setTimeout>;
   } | null = null;
+  // Each stack by its wrapper, so a transition's outgoing picture stops
+  // its motion when it goes (`releaseOutgoing`).
+  const stackOf = new WeakMap<HTMLElement, LayeredStage>();
 
   /**
    * The stage a layered picture's layers are placed in: the manifest's
@@ -1183,12 +1216,13 @@ export function createVisualLayer(
    * waits for in its place; the video's file is set only once it goes in.
    */
   function buildStack(
-    itemId: string,
+    item: Item,
     key: string,
     media: StackMedia,
     background: string,
     layers: readonly Layer[],
   ): LayeredStage {
+    const itemId = item.id;
     const { width, height } = stageSize();
     const element = doc.createElement("div");
     element.className = "visual visual-layered";
@@ -1234,6 +1268,9 @@ export function createVisualLayer(
     return {
       key,
       itemId,
+      item,
+      layerDefs: layers,
+      runs: parts.map(() => null),
       media,
       element,
       background: under,
@@ -1279,26 +1316,246 @@ export function createVisualLayer(
    * it hosts: an animation it shows stops and the shared `<img>` goes with
    * it, a video it plays is released as `retireVideo` does.
    */
-  function removeLayered(): void {
+  function removeLayered(next: Item | undefined, leave: boolean): void {
     if (layered === null) return;
     const gone = layered;
     layered = null;
+    const leaving = leave ? leavingParts(gone, next) : null;
     if (image !== null && image === gone.background) {
       stopAnimation();
       image = null;
       drawnFile = null;
     }
     if (video !== null && video === gone.background) {
+      // A video that leaves goes as a still of its frame.
+      const still = leaving?.[0] === true ? frameStill(video) : null;
+      if (still !== null) {
+        video.replaceWith(still);
+        gone.background = still as unknown as HTMLImageElement;
+      }
       hideVideo();
       retireVideo();
     }
+    if (leaving !== null && startLeave(gone, leaving, false)) return;
+    stopRuns(gone);
     gone.element.remove();
   }
 
-  /** Takes the stack off the stage, and forgets one still decoding. */
-  function dropLayered(): void {
+  /**
+   * Takes the stack off the stage, and forgets one still decoding; with
+   * `leave` (by default when reading on brought the picture `update`
+   * draws), its parts that go play their leave tracks first.
+   */
+  function dropLayered(leave = leaveOn): void {
     cancelPending();
-    removeLayered();
+    removeLayered(drawing, leave);
+  }
+
+  // --- motion (docs/content-format.md, "Motion") ---------------------------
+  //
+  // A part of a stack with motion (its picture, a layer) plays it from the
+  // moment the stack goes in (`startRuns`, render/motionrun.ts), on a fresh
+  // clock or, when reading on brought it (`motionOn`), on the clock of the
+  // stack before where that showed the same picture with the same motion
+  // (render/motion.ts `motionGoesOn`, `layerClockFrom`). A stack that
+  // stays on screen keeps its clocks while the reader reads on, and starts
+  // them again on any other arrival (`motionRestarts`). Reduced motion
+  // draws each part still at its reduced pose.
+  //
+  // Leaving (`startLeave`): when reading on replaces a stack, a part whose
+  // motion has `leave` tracks and that the next picture does not show (the
+  // picture: not the same media; a layer: no layer with its picture or its
+  // box, `layerLeaves`) plays them from where its motion stood. The old
+  // stack stays on the stage over the new picture (`leavingStacks`,
+  // raised over whatever is drawn after it), every part that does not
+  // leave hidden, until the longest leave ends; under a transition the
+  // leave plays on the picture going out instead, until the transition
+  // ends. Leaves never hold anything back: any arrival but reading on, a
+  // skip or a menu's hold ends them.
+
+  // Set by `update` for what it draws: reading on brought it, and its
+  // stack before may leave.
+  let motionOn = false;
+  let leaveOn = false;
+  let drawing: Item | undefined;
+  // Stacks committed so far: `update` restarts the clocks of a stack that
+  // stayed.
+  let commits = 0;
+  const leavingStacks: {
+    stage: LayeredStage;
+    timer: ReturnType<typeof setTimeout>;
+  }[] = [];
+
+  function stopRuns(stack: LayeredStage | undefined): void {
+    if (stack === undefined) return;
+    for (const run of stack.runs) run?.stop();
+    stack.runs = stack.runs.map(() => null);
+  }
+
+  /** The element of part `i` of `stack` (0 the background). */
+  function partElement(stack: LayeredStage, i: number): HTMLElement {
+    return i === 0
+      ? (stack.background as HTMLElement)
+      : stack.layers[i - 1].element;
+  }
+
+  /** The tracks part `i` of `stack` plays, or its leave tracks. */
+  function partMotion(
+    stack: LayeredStage,
+    i: number,
+  ): { tracks: MotionTracks; leave: MotionTracks | null } | null {
+    const motion =
+      i === 0 ? itemMotion(stack.item) : layerMotion(stack.layerDefs[i - 1]);
+    return motion;
+  }
+
+  /** Part `i`'s box in stage pixels. */
+  function partBox(
+    stack: LayeredStage,
+    i: number,
+  ): { width: number; height: number } {
+    if (i === 0) return stageSize();
+    const layer = stack.layerDefs[i - 1];
+    return { width: layer.width, height: layer.height };
+  }
+
+  /**
+   * Starts the motion of every moving part of `built`, just gone in: on
+   * the clock of the part of `from` (the stack before) it goes on from
+   * when `goesOn` (reading on brought it), else on a fresh clock. `clocks`
+   * are copies of `from`'s parts' clocks, taken before it went.
+   */
+  function startRuns(
+    built: LayeredStage,
+    from: LayeredStage | null,
+    goesOn: boolean,
+    clocks: readonly (MotionRun["clock"] | null)[],
+  ): void {
+    const reduced = reducedMotion();
+    const before = goesOn ? from : null;
+    const taken = new Set<number>();
+    const clockOf = (i: number): MotionRun["clock"] | undefined => {
+      if (before === null) return undefined;
+      if (i === 0) {
+        const same =
+          sameMedia(before.item, built.item) &&
+          sameMotion(motionPart(before.item), motionPart(built.item));
+        return same ? (clocks[0] ?? undefined) : undefined;
+      }
+      const j = layerClockFrom(built.layerDefs[i - 1], before.layerDefs, taken);
+      if (j < 0) return undefined;
+      taken.add(j);
+      return clocks[j + 1] ?? undefined;
+    };
+    built.runs = built.parts.map((_part, i) => {
+      const motion = partMotion(built, i);
+      if (motion === null || Object.keys(motion.tracks).length === 0) {
+        return null;
+      }
+      const clock = clockOf(i);
+      return createMotionRun(partElement(built, i), motion.tracks, {
+        ...partBox(built, i),
+        reduced,
+        ...(clock === undefined ? {} : { clock }),
+      });
+    });
+    built.parts = built.parts.map((part, i) => {
+      const run = built.runs[i];
+      return run === null ? part : { ...part, pose: () => run.pose() };
+    });
+  }
+
+  /**
+   * Which parts of `gone` leave as `next` replaces it: a part with leave
+   * tracks that `next` does not show; null when none does.
+   */
+  function leavingParts(
+    gone: LayeredStage,
+    next: Item | undefined,
+  ): boolean[] | null {
+    if (reducedMotion() || held) return null;
+    const nextLayers = usableLayers(next);
+    const parts = gone.parts.map((_part, i) => {
+      if (partMotion(gone, i)?.leave == null) return false;
+      if (i === 0) return next === undefined || !sameMedia(gone.item, next);
+      return layerLeaves(gone.layerDefs[i - 1], nextLayers);
+    });
+    return parts.some(Boolean) ? parts : null;
+  }
+
+  /**
+   * Plays the leave tracks of `gone`'s parts that leave (`parts`), each
+   * from the pose its motion stood at. `inPlace`: the stack is a
+   * transition's picture going out and stays where it is; else it stays
+   * on the stage over what comes next, its other parts hidden, until the
+   * longest leave ends. False when nothing could leave.
+   */
+  function startLeave(
+    gone: LayeredStage,
+    parts: readonly boolean[],
+    inPlace: boolean,
+  ): boolean {
+    let longest = 0;
+    gone.runs = gone.runs.map((run, i) => {
+      const element = partElement(gone, i);
+      const motion = partMotion(gone, i);
+      if (!parts[i] || motion?.leave == null) {
+        if (!inPlace) {
+          run?.stop();
+          element.style.visibility = "hidden";
+          return null;
+        }
+        return run;
+      }
+      const base: Pose = run?.freeze() ?? STILL_POSE;
+      run?.stop();
+      longest = Math.max(longest, motionSeconds(motion.leave));
+      return createMotionRun(element, motion.leave, {
+        ...partBox(gone, i),
+        reduced: false,
+        base,
+      });
+    });
+    if (inPlace) return true;
+    if (!(longest > 0)) return false;
+    const element = gone.element;
+    element.id = "";
+    gone.background.id = "";
+    element.classList.add("visual-leaving");
+    element.style.position = "absolute";
+    element.style.inset = "0";
+    stage.append(element);
+    const entry = {
+      stage: gone,
+      timer: setTimeout(
+        () => endLeave(entry),
+        longest * 1000 + TRANSITION_END_SLACK_MS,
+      ),
+    };
+    leavingStacks.push(entry);
+    return true;
+  }
+
+  function endLeave(entry: (typeof leavingStacks)[number]): void {
+    const at = leavingStacks.indexOf(entry);
+    if (at >= 0) leavingStacks.splice(at, 1);
+    clearTimeout(entry.timer);
+    stopRuns(entry.stage);
+    entry.stage.element.remove();
+  }
+
+  /** Ends every leave under way: their stacks go at once. */
+  function endLeaving(): void {
+    for (const entry of [...leavingStacks]) endLeave(entry);
+  }
+
+  /** Keeps the leaving stacks over whatever was drawn since. */
+  function raiseLeaving(): void {
+    for (const entry of leavingStacks) {
+      if (stage.lastElementChild !== entry.stage.element) {
+        stage.append(entry.stage.element);
+      }
+    }
   }
 
   /**
@@ -1311,7 +1568,14 @@ export function createVisualLayer(
     built: LayeredStage,
     transition: Transition | null,
     carry: string | null = null,
+    goesOn = false,
+    leave = false,
   ): void {
+    const before = layered;
+    // Copies: the stack before keeps its own while it goes.
+    const clocks = (before?.runs ?? []).map((run) =>
+      run === null ? null : { ...run.clock },
+    );
     const kept =
       carry !== null && built.media === "video"
         ? videoPlayingFrom(carry)
@@ -1321,14 +1585,14 @@ export function createVisualLayer(
     }
     let through = transition;
     if (kept !== null && !liftVideo(kept, through !== null)) through = null;
-    const outgoing = through === null ? null : takeOutgoing();
+    const outgoing = through === null ? null : takeOutgoing(built.item, leave);
     stopAnimation();
     hideVideo();
     // A video stack brings its own element: the one before it goes now.
     if (built.media === "video") retireVideo();
     dropImage();
     dropNotice();
-    removeLayered();
+    removeLayered(built.item, leave);
     if (kept !== null) {
       // The video playing on takes the place of the stack's own.
       const own = built.background;
@@ -1345,7 +1609,11 @@ export function createVisualLayer(
     built.background.id =
       built.media === "video" ? "visual-video" : "visual-image";
     stage.append(built.element);
+    stackOf.set(built.element, built);
     layered = built;
+    commits += 1;
+    startRuns(built, before, goesOn, clocks);
+    raiseLeaving();
     if (built.media === "animation") {
       // The frames are drawn on the stack's background from now on.
       image = built.background as HTMLImageElement;
@@ -1384,7 +1652,7 @@ export function createVisualLayer(
     const next = build();
     const decoded = stageDecoded(next);
     if (decoded === null) {
-      commitLayered(next, transition, carry);
+      commitLayered(next, transition, carry, motionOn, leaveOn);
       then?.();
       carriedRun = null;
       return;
@@ -1392,7 +1660,13 @@ export function createVisualLayer(
     const goIn = (): void => {
       if (pending !== entry) return; // something else was drawn meanwhile
       cancelPending();
-      commitLayered(next, entry.transition, entry.carry);
+      commitLayered(
+        next,
+        entry.transition,
+        entry.carry,
+        entry.motionOn,
+        entry.leave,
+      );
       entry.then?.();
       carriedRun = null;
       options.onStackDrawn?.();
@@ -1402,6 +1676,8 @@ export function createVisualLayer(
       transition,
       then,
       carry,
+      motionOn,
+      leave: leaveOn,
       timer: setTimeout(goIn, STACK_WAIT_MS),
     };
     pending = entry;
@@ -1424,7 +1700,7 @@ export function createVisualLayer(
     }
     showStack(
       key,
-      () => buildStack(item.id, key, "still", picture(background), layers),
+      () => buildStack(item, key, "still", picture(background), layers),
       transition,
       null,
     );
@@ -1465,7 +1741,7 @@ export function createVisualLayer(
     showStack(
       key,
       () => {
-        const built = buildStack(item.id, key, "animation", first, layers);
+        const built = buildStack(item, key, "animation", first, layers);
         built.rekey = () => mediaStackKey("animation", item, layers);
         return built;
       },
@@ -1490,7 +1766,7 @@ export function createVisualLayer(
     showStack(
       key,
       () => {
-        const built = buildStack(item.id, key, "video", poster, layers);
+        const built = buildStack(item, key, "video", poster, layers);
         built.rekey = () => mediaStackKey("video", item, layers);
         return built;
       },
@@ -1585,6 +1861,7 @@ export function createVisualLayer(
     frameFade = null;
     clearTimeout(ending.timer);
     ending.animation.cancel();
+    ending.run?.stop();
     ending.element.remove();
   }
 
@@ -1607,10 +1884,20 @@ export function createVisualLayer(
     element.alt = "";
     element.draggable = false;
     element.src = from;
+    let run: MotionRun | null = null;
     if (image !== null && layered?.background === image) {
-      // Over the frame of a stack's animation, under its layers.
+      // Over the frame of a stack's animation, under its layers, moving
+      // with it.
       element.className = "visual-layer-background";
       image.after(element);
+      const moving = layered.runs[0];
+      if (moving != null) {
+        run = createMotionRun(element, moving.tracks, {
+          ...stageSize(),
+          reduced: reducedMotion(),
+          clock: { ...moving.clock },
+        });
+      }
     } else {
       element.className = "visual";
       element.style.position = "absolute";
@@ -1630,6 +1917,7 @@ export function createVisualLayer(
         endFrameDissolve,
         durationMs - late + TRANSITION_END_SLACK_MS,
       ),
+      run,
     };
   }
 
@@ -2278,7 +2566,8 @@ export function createVisualLayer(
     // Layers draw over the video, its poster and its held last frame
     // (docs/plan.md Phase 65 item 2).
     const layers = usableLayers(item);
-    const playOn = carried !== null && layers.length === 0 && mode !== "still";
+    const stacked = isLayered(item);
+    const playOn = carried !== null && !stacked && mode !== "still";
     if (!playOn) dropCarried();
     if (onText && holdsLastFrame(item)) {
       const live =
@@ -2290,7 +2579,7 @@ export function createVisualLayer(
           videoMode !== "still");
       if (!live && item.lastFrame !== undefined) {
         const still = videoStillFrame(item, true);
-        if (layers.length > 0) {
+        if (stacked) {
           showStillStack(item, layers, still, transition);
         } else {
           showImage(picture(still));
@@ -2307,7 +2596,7 @@ export function createVisualLayer(
       item.segments?.[activeSegment] !== undefined
         ? activeSegment
         : null;
-    if (layers.length > 0) {
+    if (stacked) {
       showStackedVideo(item, layers, mode, segment, transition, carry);
       return;
     }
@@ -2470,14 +2759,20 @@ export function createVisualLayer(
     videoGeneration += 1; // retire any pending autoplay fallback
   }
 
-  function takeOutgoing(): TransitionRun["outgoing"] {
+  function takeOutgoing(
+    next: Item | undefined = undefined,
+    leave = false,
+  ): TransitionRun["outgoing"] {
     stopAnimation();
     if (layered !== null) {
       // The whole stack goes out as one picture, the video it plays paused
       // on its frame; its background gives up `#visual-image` (or
-      // `#visual-video`) to the incoming one.
+      // `#visual-video`) to the incoming one. Its parts that leave play
+      // their leave tracks on it meanwhile.
       const gone = layered;
       layered = null;
+      const leaving = leave ? leavingParts(gone, next) : null;
+      if (leaving !== null) startLeave(gone, leaving, true);
       let hosted: HTMLVideoElement | null = null;
       if (video !== null && video === gone.background) {
         hosted = video;
@@ -2519,6 +2814,7 @@ export function createVisualLayer(
   function releaseOutgoing(outgoing: TransitionRun["outgoing"]): void {
     if (outgoing === null) return;
     const { element } = outgoing;
+    stopRuns(stackOf.get(element));
     if (outgoing.video !== null) {
       const v = outgoing.video;
       v.pause();
@@ -2636,7 +2932,7 @@ export function createVisualLayer(
     switch (item.type) {
       case "image": {
         const layers = usableLayers(item);
-        if (layers.length > 0) {
+        if (isLayered(item)) {
           showStillStack(item, layers, item.file, transition);
         } else {
           showImage(picture(item.file));
@@ -2645,7 +2941,7 @@ export function createVisualLayer(
       }
       case "animation": {
         const layers = usableLayers(item);
-        if (layers.length > 0) {
+        if (isLayered(item)) {
           showStackedAnimation(item, layers, mode, onText, transition, carry);
         } else {
           showAnimation(item, mode, onText);
@@ -2674,6 +2970,15 @@ export function createVisualLayer(
   return {
     update(item, state, arrival) {
       const fresh = arrival !== undefined && arrival.number !== lastArrival;
+      // Motion (docs/content-format.md, "Motion"): reading on lets the
+      // picture's motion go on and the stack before leave; any other fresh
+      // arrival starts the motion on screen again and ends the leaves.
+      const restart = motionRestarts(arrival, lastArrival, state.skipping);
+      motionOn = readOn(arrival, lastArrival, state.skipping);
+      leaveOn = motionOn && !held && !reducedMotion();
+      drawing = item;
+      if (restart || state.skipping) endLeaving();
+      const committed = commits;
       // A transition under way ends on any other picture, on skip, and on
       // an arrival that is not reading on; reading on over the same
       // picture (a line of its text chain) leaves it running.
@@ -2693,12 +2998,15 @@ export function createVisualLayer(
       ) {
         pending.transition = null;
       }
-      // Nor does it play on (docs/content-format.md, "Playing on").
+      // Nor does it play on (docs/content-format.md, "Playing on"), nor
+      // its motion, nor does the stack before leave.
       if (
         pending !== null &&
         (state.skipping || (fresh && arrival.kind !== "read"))
       ) {
         pending.carry = null;
+        pending.motionOn = false;
+        pending.leave = false;
       }
       // Items by id are looked up only for an item that may play on.
       const mayPlayOn =
@@ -2726,10 +3034,21 @@ export function createVisualLayer(
         held,
       });
       if (arrival !== undefined) lastArrival = arrival.number;
+      const settle = (): void => {
+        // A stack that stayed on screen starts its motion again on any
+        // arrival but reading on.
+        if (restart && commits === committed && layered !== null) {
+          for (const run of layered.runs) run?.restart();
+        }
+        raiseLeaving();
+        motionOn = false;
+        leaveOn = false;
+      };
       if (item === undefined) {
         shownVisualId = null;
         shownVisual = undefined;
         showNotice("empty-state", emptyStateNoticeText(manifest.items.length));
+        settle();
         return;
       }
       if (transition === null) {
@@ -2738,6 +3057,7 @@ export function createVisualLayer(
         settleCarry();
         shownVisualId = item.type === "text" ? null : item.id;
         shownVisual = item.type === "text" ? undefined : item;
+        settle();
         return;
       }
       if (isLayered(item)) {
@@ -2745,17 +3065,19 @@ export function createVisualLayer(
         draw(item, state, transition, carry);
         shownVisualId = item.id;
         shownVisual = item;
+        settle();
         return;
       }
       // Playing on, the picture going out shows the frame it is at.
       const through = carry === null || liftFor(item, carry, true);
-      const outgoing = takeOutgoing();
+      const outgoing = takeOutgoing(item, leaveOn);
       draw(item, state, null, carry);
       settleCarry();
       shownVisualId = item.id;
       shownVisual = item;
       if (through) startTransition(item.id, transition, outgoing);
       else releaseOutgoing(outgoing);
+      settle();
     },
 
     preloadUpcoming(cursor) {
@@ -2800,7 +3122,16 @@ export function createVisualLayer(
       held = paused;
       if (paused) {
         endTransition();
-        if (pending !== null) pending.transition = null;
+        endLeaving();
+        if (pending !== null) {
+          pending.transition = null;
+          pending.leave = false;
+        }
+      }
+      // A menu's hold stops the motion's clock; its end plays on.
+      for (const run of layered?.runs ?? []) {
+        if (paused) run?.pause();
+        else run?.resume();
       }
       if (video === null || videoPlan === null || videoMode === "still") {
         return;
@@ -2889,7 +3220,8 @@ export function createVisualLayer(
 
     destroy() {
       endTransition();
-      dropLayered();
+      endLeaving();
+      dropLayered(false);
       stopAnimation();
       stopRangeWatch();
       if (video !== null) {

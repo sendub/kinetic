@@ -251,6 +251,45 @@ def test_a_layered_video_or_animation_names_its_layers(
             'frames, layers mei.png -->') in parts
 
 
+def test_motion_is_commented(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Phase 65 item 6: a picture's motion and each moving layer's,
+    after the picture's comment: each track's values and seconds, its
+    repeat, a still value, then the leave."""
+    folder = tmp_path / "moving"
+    folder.mkdir()
+    sprite = {"x": 0, "y": 0, "width": 9, "height": 9}
+    (folder / "manifest.json").write_text(json.dumps({
+        "schemaVersion": 1, "width": 960, "height": 540, "items": [
+            {"id": "room", "type": "image", "file": "room.jpg",
+             "motion": {
+                 "tracks": {
+                     "zoom": {"from": 1, "steps": [
+                         {"to": 1.2, "seconds": 25}]},
+                     "xalign": {"from": 0.5, "steps": [
+                         {"to": 0, "seconds": 8, "ease": "ease"},
+                         {"seconds": 1},
+                         {"to": 1, "seconds": 8}], "repeat": True},
+                     "alpha": {"from": 0.5}},
+                 "leave": {"tracks": {"alpha": {"from": 1, "steps": [
+                     {"to": 0, "seconds": 1}]}}}},
+             "layers": [{"file": "flash.png", **sprite, "motion": {
+                 "tracks": {"alpha": {"from": 1, "steps": [
+                     {"to": 0, "seconds": 0.2}], "repeat": 3}}}},
+                 {"file": "still.png", **sprite}]},
+        ]}), encoding="utf-8")
+    code, out, err = run_cli(["export", str(folder)], capsys)
+    assert code == 0 and err == ""
+    parts = blocks(out)
+    assert ('<a id="room"></a>\n'
+            '<!-- image: room.jpg, layers flash.png, still.png -->\n'
+            '<!-- motion: zoom 1 to 1.2 over 25 s; xalign 0.5 to 0 to 1 '
+            'over 17 s, for ever; alpha 0.5; leave: alpha 1 to 0 over 1 s '
+            '-->\n'
+            '<!-- motion of flash.png: alpha 1 to 0 over 0.2 s, 3 times '
+            '-->') in parts
+
+
 def test_sprites_over_the_readers_picture_are_named(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Phase 65 item 4b: a line with sprites over the reader's picture

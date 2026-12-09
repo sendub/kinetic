@@ -76,6 +76,33 @@ New in the format and the player (every field optional):
   `layers`. A player older than 1.20.0 shows the line over the
   reader's picture without the sprites (docs/content-format.md,
   "Sprites over the reader's picture").
+- An `image`, `animation` or `video` item, and any layer (a `text`
+  item's sprites too), may set `motion`: how the picture moves while it
+  shows, as Ren'Py's ATL moves it. Its `tracks` map `zoom`, `xzoom`,
+  `yzoom`, `xalign`, `yalign`, `xoffset`, `yoffset`, `rotate`, `alpha`,
+  `blur` and `color` (a 4x5 colour matrix) to a track: a `from` value
+  and steps `{to, seconds, ease}` run side by side, a step with no `to`
+  a pause, `repeat` a count or `true` for ever, and no steps a still
+  value. `ease` is `linear`, Ren'Py's own `ease`, `easein` and
+  `easeout`, or samples of a game's warper. `xalign` and `yalign` place
+  the picture as Ren'Py's `align` does, in the stage for an item's
+  picture and in its box for a layer. Its `leave` tracks play as the
+  picture or layer goes (`on hide`), over the next picture, never
+  delaying it. Consecutive items with the same picture and the same
+  motion, read on, continue one clock, so a push-in grows over several
+  lines; the wheel, going back, a jump, a bookmark or a reload start it
+  again. Motion never delays text, navigation or auto-forward; the
+  player plays place and opacity on the compositor, blur and colour per
+  frame, and draws a moving picture clipped to the stage. Reduced motion
+  shows a motion that ends at its end and a loop at its start, and the
+  Esc screen and the branch map pause it. `b`'s capture paints the
+  moment; a bookmark card without one shows the reduced-motion pose, as
+  a converter's `<id>.thumb.jpg` and a video's poster should. `kinetic
+  validate` checks the tracks (properties, ranges, easings, samples from
+  0 to 1, pauses, repeats, leave tracks that end), `kinetic report`
+  counts the items and layers with motion in a new `motion` section,
+  and `kinetic export` comments each motion. A player older than 1.20.0
+  shows the pictures still (docs/content-format.md, "Motion").
 
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):

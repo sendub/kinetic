@@ -69,6 +69,12 @@ the `--json` object:
   they draw in all and the distinct files those name; the text report
   adds a `Layered pictures:` line under the transitions when there are
   any.
+- `motion`: the image, animation and video items with a `motion` of
+  their own (docs/content-format.md, "Motion"), the layers with one (a
+  text item's sprites among them), and of those the motions that go on
+  for ever (a track with `repeat: true`) and those with `leave` tracks;
+  the text report adds a `Motion:` line under the layered pictures when
+  there are any.
 - `textTags`: each text tag problem (text_tags: an unknown tag, an
   unclosed or crossed one, a closer with nothing open, a `{` that never
   ends) in item texts, prompts, route labels and the listed language
@@ -876,6 +882,35 @@ def layers_section(manifest: dict[str, Any]) -> dict[str, int]:
             "files": len(files)}
 
 
+def motion_section(manifest: dict[str, Any]) -> dict[str, int]:
+    """The `motion` section: picture items and layers with a `motion`,
+    those going on for ever and those with a leave."""
+    counts = {"items": 0, "layers": 0, "forever": 0, "leave": 0}
+
+    def count(motion: Any, key: str) -> None:
+        if not isinstance(motion, dict):
+            return
+        counts[key] += 1
+        tracks = motion.get("tracks")
+        if isinstance(tracks, dict) and any(
+                isinstance(t, dict) and t.get("repeat") is True
+                for t in tracks.values()):
+            counts["forever"] += 1
+        if isinstance(motion.get("leave"), dict):
+            counts["leave"] += 1
+
+    for item in _items(manifest):
+        if not isinstance(item, dict):
+            continue
+        if item.get("type") in PICTURE_TYPES:
+            count(item.get("motion"), "items")
+        layers = item.get("layers")
+        for layer in layers if isinstance(layers, list) else []:
+            if isinstance(layer, dict):
+                count(layer.get("motion"), "layers")
+    return counts
+
+
 # ---------------------------------------------------------------------------
 # Text tags and the longest lines
 # ---------------------------------------------------------------------------
@@ -1242,6 +1277,7 @@ def build_report(folder: Path) -> dict[str, Any]:
         "characters": characters_section(manifest),
         "transitions": transitions_section(manifest),
         "layers": layers_section(manifest),
+        "motion": motion_section(manifest),
         "textTags": text_tags_section(manifest, languages),
         "unknownTextTags": unknown_text_tags_section(manifest, languages),
         "unusedFiles": unused_files(folder, manifest, languages),
@@ -1405,6 +1441,15 @@ def format_text(report: dict[str, Any]) -> str:
             + (f"; {layered['lines']} "
                f"line{'' if layered['lines'] == 1 else 's'} with sprites "
                "over the reader's picture" if layered.get("lines") else ""))
+    moving = report.get("motion") or {}
+    if moving.get("items") or moving.get("layers"):
+        extra = [f"{moving[k]} {what}" for k, what in
+                 (("forever", "for ever"), ("leave", "with a leave"))
+                 if moving.get(k)]
+        add(f"Motion: {moving['items']} "
+            f"item{'' if moving['items'] == 1 else 's'}, "
+            f"{moving['layers']} layer{'' if moving['layers'] == 1 else 's'}"
+            + (f" ({', '.join(extra)})" if extra else ""))
 
     problems = report["textTags"]
     add("")

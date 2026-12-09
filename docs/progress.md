@@ -11692,7 +11692,42 @@ truthful: an unchecked box means nothing was accepted.
       files 294 passed, 5 more 121 passed, marker and version tests 31
       passed; renpy_demo identical to HEAD's (its copies are not
       sprites).)
-- [ ] Motion tracks (item 6). `motion` on items and layers.
+- [x] Motion tracks (item 6). `motion` on items and layers.
+      (2026-12-09: docs/content-format.md "Motion" (tracks, Ren'Py's
+      warpers and sample curves, repeat, pause, placement maths, leave,
+      the clock, never delaying, reduced motion, pictures of the moment,
+      older players), schema, rule 42, the validator's `motion_problems`,
+      `export`'s motion comments, `report`'s motion section, player.md,
+      CREATE.md. Player: new pure `render/motion.ts` (warpers, track
+      values, reduced-motion values, align as CSS transform, 30 Hz
+      keyframes, colour matrices, `motionGoesOn`/`motionRestarts`/
+      `layerClockFrom`/`layerLeaves`) and `render/motionrun.ts` (place
+      and opacity as WAAPI in 20 s windows; blur and an SVG
+      feColorMatrix per frame); an item with motion is drawn as a stack
+      so the stage clips it; one clock across items read on with the same
+      picture and motion, restarted any other way; the Esc screen and map
+      pause it; `leave` plays over the next picture; `b` paints the pose,
+      cards the reduced-motion pose. Found and fixed: WebKit left an
+      animation unapplied on a load straight onto a moving picture; it is
+      sought again at the next frame. Subagent's answers kept: align
+      against the stage for an item, the layer's box for a layer; zoom and
+      rotation about the centre without an align track (the converter
+      writes a still `yalign: {from: 1}` for Ren'Py's default anchor;
+      `rotate_pad` folded into an offset); each repeat pass starts where
+      the last ended; the colour matrix on straight sRGB (the converter
+      moves Ren'Py's premultiplied offset column); a leave never repeats
+      for ever and plays only reading on, never under reduced motion; a
+      layer leaves when the next picture has no layer of its file or box;
+      skip restarts motion at each item. New motion.test.ts (48),
+      motionlayers.test.ts (11), six `presentation` parts (WebKit reads
+      `getComputedStyle`, its screenshots not showing compositor
+      animations), validator, report and export tests. Orchestrator's
+      run: npm test 2746/2746, check clean, `npm run verify -- --engine
+      all presentation` 272/272 at load average 6 to 8;
+      test_validate_content, test_report, test_export 879 passed; the
+      Chrome leave screenshot looked at (the sprite half faded over the
+      new picture, its line already shown). Subagent's run: `--smoke` 6/6,
+      `presentation media` both engines 352/352, perf p95 35.5 ms of 41.)
 - [ ] Motion from ATL (item 7).
 - [ ] A re-shown picture keeps its transform (item 7b).
 - [ ] Animated and nested layers (item 8).

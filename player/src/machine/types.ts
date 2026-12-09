@@ -229,6 +229,67 @@ interface PictureFields {
    * Default true; an older player ignores it.
    */
   carries?: boolean;
+  /**
+   * How the picture moves while it shows (docs/content-format.md,
+   * "Motion"); a player older than 1.20.0 shows it still. Read through
+   * render/motion.ts `usableMotion`.
+   */
+  motion?: Motion;
+}
+
+/**
+ * One property's track of a `motion` (docs/content-format.md, "Motion"):
+ * its value at the start, then steps run one after another, the whole
+ * repeated `repeat` times (`true`: for ever). No steps: a still value.
+ * `color` takes a 4x5 colour matrix (20 numbers) where the rest take a
+ * number. The content validator enforces the shapes and ranges; the
+ * player reads a track through render/motion.ts `usableMotion`.
+ */
+export interface MotionTrack {
+  from: number | readonly number[];
+  steps?: readonly MotionStep[];
+  repeat?: number | true;
+}
+
+/**
+ * One step of a track: to `to` over `seconds` (at least 0; 0 jumps)
+ * eased by `ease` (default `linear`); without `to`, a pause that holds
+ * the value for `seconds`. `ease` is Ren'Py's `linear`, `ease`, `easein`
+ * or `easeout`, or samples of a curve from 0 to 1 at even steps (a game's
+ * own warper), read between samples linearly.
+ */
+export interface MotionStep {
+  to?: number | readonly number[];
+  seconds: number;
+  ease?: "linear" | "ease" | "easein" | "easeout" | readonly number[];
+}
+
+/** The properties a motion moves (docs/content-format.md, "Motion"). */
+export type MotionProperty =
+  | "zoom"
+  | "xzoom"
+  | "yzoom"
+  | "xalign"
+  | "yalign"
+  | "xoffset"
+  | "yoffset"
+  | "rotate"
+  | "alpha"
+  | "blur"
+  | "color";
+
+/** A track per property, run side by side. */
+export type MotionTracks = Partial<Record<MotionProperty, MotionTrack>>;
+
+/**
+ * How a picture or a layer moves while it shows (docs/content-format.md,
+ * "Motion"): `tracks`, and `leave`, the tracks played as it goes (Ren'Py's
+ * `on hide`), never delaying the next item. A player older than 1.20.0
+ * ignores it and shows the picture still.
+ */
+export interface Motion {
+  tracks?: MotionTracks;
+  leave?: { tracks: MotionTracks };
 }
 
 /**
@@ -245,6 +306,11 @@ export interface Layer {
   y: number;
   width: number;
   height: number;
+  /**
+   * How the layer moves in its box while it shows (docs/content-format.md,
+   * "Motion"); a player older than 1.20.0 draws it still.
+   */
+  motion?: Motion;
 }
 
 export interface ImageItem extends OverlayFields, PictureFields {
