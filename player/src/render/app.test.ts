@@ -8,7 +8,7 @@
 // shell over a small fake document; scripts/scenarios/creator.scenario.mjs
 // checks it in both browsers, frame by frame.
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMachine, visualIndexFor } from "../machine/machine";
 import type { Branch, Item, MachineState, Manifest } from "../machine/types";
 import { DEFAULT_SETTINGS } from "../machine/types";
@@ -22,6 +22,7 @@ import {
   pillTop,
   ROUTE_PILL_MS,
 } from "./app";
+import { STACK_WAIT_MS } from "./visual";
 
 describe("createPillGate (no pill over a choice screen)", () => {
   it("lets pills show while no choice is open", () => {
@@ -359,8 +360,11 @@ interface Seen {
   file: string | null;
 }
 
-function mountOver(items: readonly Item[], branches?: readonly Branch[]) {
-  const doc = new FakeDocument();
+function mountOver(
+  items: readonly Item[],
+  branches?: readonly Branch[],
+  doc: FakeDocument = new FakeDocument(),
+) {
   const root = doc.createElement();
   const manifest = {
     schemaVersion: 1,
@@ -475,6 +479,226 @@ describe("mountShell: the stage names the item on screen (data-item)", () => {
     const { seen, stage, shell } = mountOver([]);
     expect(seen().dataItem).toBeNull();
     expect(stage.hasAttribute("data-item")).toBe(false);
+    shell.unmount();
+  });
+});
+
+// --------------------------------------------------------------------------
+// A layered picture keeps the one-item frame rule (docs/plan.md Phase 64,
+// item 15b): its stack decodes off the page, and its line and id go in
+// with it, in the task that draws it, as a plain picture's go in with it.
+// --------------------------------------------------------------------------
+
+/** An element that leaves its parent on `remove()`, as a DOM node does. */
+class TrackedElement extends FakeElement {
+  parent: TrackedElement | null = null;
+  private adopt(nodes: (FakeElement | string)[]): void {
+    for (const node of nodes) {
+      if (node instanceof TrackedElement) node.remove();
+    }
+  }
+  private own(): void {
+    for (const child of this.children) {
+      if (child instanceof TrackedElement) child.parent = this;
+    }
+  }
+  append(...nodes: (FakeElement | string)[]): void {
+    this.adopt(nodes);
+    super.append(...nodes);
+    this.own();
+  }
+  appendChild(node: FakeElement): FakeElement {
+    this.adopt([node]);
+    super.appendChild(node);
+    this.own();
+    return node;
+  }
+  replaceChildren(...nodes: (FakeElement | string)[]): void {
+    this.adopt(nodes);
+    super.replaceChildren(...nodes);
+    this.own();
+  }
+  remove(): void {
+    const parent = this.parent;
+    if (parent === null) return;
+    parent.children = parent.children.filter((child) => child !== this);
+    this.parent = null;
+  }
+}
+
+/**
+ * A page whose pictures decode only when the test says (`settle`, by
+ * file): every `<img>`, the stage's and the preloader's, starts unloaded.
+ */
+class DecodingDocument extends FakeDocument {
+  private decodes: {
+    img: FakeElement;
+    resolve: () => void;
+    reject: () => void;
+  }[] = [];
+  createElement(): FakeElement {
+    const el = new TrackedElement(this);
+    // The stack's box takes its stage size as CSS properties.
+    Object.defineProperty(el.style, "setProperty", {
+      value: (name: string, value: string) => {
+        el.style[name] = value;
+      },
+    });
+    el.complete = false;
+    el.naturalWidth = 0;
+    el.decode = () =>
+      new Promise<void>((resolve, reject) => {
+        this.decodes.push({
+          img: el,
+          resolve: () => {
+            el.complete = true;
+            el.naturalWidth = 10;
+            resolve();
+          },
+          reject: () => {
+            el.complete = true;
+            reject(new Error("broken"));
+          },
+        });
+      });
+    return el;
+  }
+  /** Settles every decode under way of `file`: loaded, or failed. */
+  settle(file: string, ok = true): void {
+    const now = this.decodes.filter((d) => d.img.src === file);
+    this.decodes = this.decodes.filter((d) => d.img.src !== file);
+    for (const d of now) (ok ? d.resolve : d.reject)();
+  }
+}
+
+describe("mountShell: a layered picture goes in with its line and id", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const LAYERED: readonly Item[] = [
+    picture("open", "The opening line."),
+    {
+      id: "garden",
+      type: "image",
+      file: "garden.jpg",
+      text: "In the garden.",
+      layers: [{ file: "ana.png", x: 10, y: 20, width: 300, height: 480 }],
+    },
+    { id: "wave", type: "text", text: "Ana waves." },
+    picture("last", "The last line."),
+  ];
+  const OPEN: Seen = {
+    dataItem: "open",
+    text: "The opening line.",
+    file: "open.jpg",
+  };
+  const GARDEN: Seen = {
+    dataItem: "garden",
+    text: "In the garden.",
+    file: "garden.jpg",
+  };
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  function mountLayered() {
+    const doc = new DecodingDocument();
+    const mounted = mountOver(LAYERED, undefined, doc);
+    // What the page shows at each moment the stage's id is set.
+    const atIdSet: Seen[] = [];
+    const set = mounted.stage.setAttribute.bind(mounted.stage);
+    mounted.stage.setAttribute = (name: string, value: string) => {
+      set(name, value);
+      if (name === "data-item") atIdSet.push(mounted.seen());
+    };
+    return { doc, atIdSet, ...mounted };
+  }
+
+  it("keeps the previous item's id, line and picture until every picture of the stack has decoded, then puts in all three in one task", async () => {
+    const { doc, machine, seen, atIdSet, stage, shell } = mountLayered();
+    expect(seen()).toEqual(OPEN);
+    expect(stage.hasAttribute("aria-busy")).toBe(false);
+    machine.advance(); // the layered item: its stack decodes off the page
+    expect(seen()).toEqual(OPEN);
+    // Busy meanwhile, for a test reading the screen to wait out.
+    expect(stage.getAttribute("aria-busy")).toBe("true");
+    doc.settle("garden.jpg");
+    await pause();
+    expect(seen()).toEqual(OPEN); // one layer still to come
+    doc.settle("ana.png");
+    await pause();
+    expect(seen()).toEqual(GARDEN);
+    expect(stage.hasAttribute("aria-busy")).toBe(false);
+    // The id never named the garden over another picture or line.
+    expect(atIdSet.filter((s) => s.dataItem === "garden")).toEqual([GARDEN]);
+    shell.unmount();
+  });
+
+  it("a line read on over the stack still decoding waits with it", async () => {
+    const { doc, machine, seen, shell } = mountLayered();
+    machine.advance();
+    machine.advance(); // `wave`, over the same stack
+    expect(seen()).toEqual(OPEN);
+    doc.settle("garden.jpg");
+    doc.settle("ana.png");
+    await pause();
+    expect(seen()).toEqual({
+      dataItem: "wave",
+      text: "Ana waves.",
+      file: "garden.jpg",
+    });
+    shell.unmount();
+  });
+
+  it("a layer that fails to load holds nothing back: the item goes in without it", async () => {
+    const { doc, machine, seen, root, shell } = mountLayered();
+    machine.advance();
+    doc.settle("garden.jpg");
+    doc.settle("ana.png", false);
+    await pause();
+    expect(seen()).toEqual(GARDEN);
+    const ana = byId(root, "visual-layers")?.children[0]?.children[1];
+    expect(ana?.src).toBe("ana.png");
+    expect(ana?.style.visibility).toBe("hidden");
+    shell.unmount();
+  });
+
+  it("a layer still loading after STACK_WAIT_MS holds it back no longer", async () => {
+    vi.useFakeTimers();
+    const { doc, machine, seen, shell } = mountLayered();
+    machine.advance();
+    doc.settle("garden.jpg");
+    await vi.advanceTimersByTimeAsync(STACK_WAIT_MS - 1);
+    expect(seen()).toEqual(OPEN);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen()).toEqual(GARDEN);
+    shell.unmount();
+  });
+
+  it("moving on to a plain picture first shows it at once, and the wheel back waits for the stack again", async () => {
+    const { doc, machine, seen, shell } = mountLayered();
+    machine.advance();
+    machine.advance();
+    machine.advance(); // `last`, a plain picture, before the stack decoded
+    const last: Seen = {
+      dataItem: "last",
+      text: "The last line.",
+      file: "last.jpg",
+    };
+    expect(seen()).toEqual(last);
+    doc.settle("garden.jpg");
+    doc.settle("ana.png");
+    await pause();
+    expect(seen()).toEqual(last); // the forgotten stack never goes in
+    machine.wheelBack(); // `wave`, over the stack, built afresh
+    expect(seen()).toEqual(last);
+    doc.settle("garden.jpg");
+    doc.settle("ana.png");
+    await pause();
+    expect(seen()).toEqual({
+      dataItem: "wave",
+      text: "Ana waves.",
+      file: "garden.jpg",
+    });
     shell.unmount();
   });
 });

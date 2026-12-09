@@ -52,19 +52,22 @@ New in the format and the player (every field optional):
   so a scene ships once and each character standing in it once. The
   stage (the manifest's size, fitted to the screen as a picture is)
   keeps the layers in place at any window size and clips what reaches
-  past its edge. A layered item is drawn only once its picture and
-  every layer have loaded (the picture before stays meanwhile), and the
-  player loads the next items' layers ahead; a layer that fails to load
-  is left out. A transition brings in the whole stack, so a dissolve
-  between two scenes that differ in one character shows only that
-  character changing. `b`'s thumbnail and a bookmark card's picture
-  show the stack, and a language's `files` replaces a layer's picture by
-  path. A video or animation takes no `layers`; `kinetic validate`
-  checks each layer (rule 38) and its file, `kinetic report` counts
-  layer files as used, `kinetic export` names them (`, layers A, B`),
-  `kinetic check`'s media check loads them, and `kinetic upgrade --to`
-  links them as named media. A player older than 1.19.0 shows `file`
-  alone (docs/content-format.md, "Layered pictures").
+  past its edge. A layered item goes in, its line with it, only once
+  its picture and every layer have loaded (the screen before stays
+  meanwhile, for at most 2 seconds), and the player loads the next
+  items' layers ahead; a layer that fails to load is left out. While
+  it loads the stage is `aria-busy`, which `kinetic check` and
+  `openGame`'s `current()` wait out. A transition brings in the whole
+  stack, so a dissolve between two scenes that differ in one character
+  shows only that character changing. `b`'s thumbnail and a bookmark
+  card's picture show the stack, and a language's `files` replaces a
+  layer's picture by path. A video or animation takes no `layers`;
+  `kinetic validate` checks each layer (rule 38) and its file,
+  `kinetic report` counts layer files as used, `kinetic export` names
+  them (`, layers A, B`), `kinetic check`'s media check loads them, and
+  `kinetic upgrade --to` links them as named media. A player older
+  than 1.19.0 shows `file` alone (docs/content-format.md, "Layered
+  pictures").
 - Text boxes: a manifest's new `boxes` names areas of the stage where a
   line is drawn in place of the usual band, and a line's new `box`
   names one, so a game's phone chat keeps its look: the phone is a layer

@@ -77,10 +77,10 @@ it (since 1.19.0): the scene and its characters scale together, so each
 stays in its place at any window size, in fullscreen and with bars
 beside or above the scene, and anything reaching past the scene's edge
 is cut off there. Such a scene appears only once the scene and every
-character have loaded, never half-built; the picture before stays on
-screen until then. A dissolve to the same scene with one character
-changed shows only that character changing. An
-animation or a video loops under the lines said
+character have loaded, never half-built, its line with it; the picture
+and line before stay on screen until then (at most 2 seconds). A
+dissolve to the same scene with one character changed shows only that
+character changing. An animation or a video loops under the lines said
 over it, or plays its loops (a video, its passes) and then holds its
 last picture under them; skipping, rewinding, reloading or jumping onto
 one of those lines shows that last picture.

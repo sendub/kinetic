@@ -634,6 +634,14 @@ export interface VisualLayer {
    * for the rest (an image, a still).
    */
   setPictures(pictures: PictureResolver): void;
+  /**
+   * Whether the picture `update` last drew is a layered stack still
+   * decoding off the page, the picture before it on screen meanwhile
+   * (render/layers.ts). The shell holds the item's line and `data-item`
+   * back while it is, and puts them in when `onStackDrawn` says the stack
+   * went in, so no frame pairs one item's screen with another's id.
+   */
+  stackPending(): boolean;
   /** Stop all playback and drop the video element. Idempotent. */
   destroy(): void;
 }
@@ -649,7 +657,21 @@ export interface VisualLayerOptions {
    * language's replacements; absent, the manifest's own.
    */
   pictures?: PictureResolver;
+  /**
+   * A layered stack that was decoding (`stackPending`) has just gone in,
+   * in this task: the shell draws the rest of the screen now, before the
+   * frame paints. Never called for a stack drawn within `update`.
+   */
+  onStackDrawn?: () => void;
 }
+
+/**
+ * How long a layered stack waits for its pictures to decode before it goes
+ * in as it stands (docs/content-format.md, "Layered pictures"): a picture
+ * whose file stalls then draws when it arrives, as a plain picture's does,
+ * and the item's line, held back with the stack, shows meanwhile.
+ */
+export const STACK_WAIT_MS = 2000;
 
 interface AnimationRun {
   id: string;
@@ -904,13 +926,16 @@ export function createVisualLayer(
   // letterboxed. Its pictures are built off the page and the stack goes in
   // only once every one of them has decoded (`decode()`), so no half-built
   // scene ever shows: the picture before it stays on screen meanwhile, and
-  // pictures the memory cache holds whole go in at once. A picture that
-  // fails to load is left out and the rest drawn, as a failed `<img>`
-  // draws nothing. The background carries `#visual-image`, so what reads
-  // the stage's picture reads the scene's. A transition takes the whole
-  // stack as one picture, old stack to new (`takeOutgoing`,
-  // `startTransition`): the layers both share are the same pixels, so only
-  // what changed appears to change.
+  // pictures the memory cache holds whole go in at once. The shell holds
+  // the item's line and `data-item` back with it (`stackPending`,
+  // `onStackDrawn`), so the item goes in as a plain picture does: id, line
+  // and picture in one frame. A picture that fails to load is left out and
+  // the rest drawn, as a failed `<img>` draws nothing; one still loading
+  // after `STACK_WAIT_MS` no longer holds the stack back. The background
+  // carries `#visual-image`, so what reads the stage's picture reads the
+  // scene's. A transition takes the whole stack as one picture, old stack
+  // to new (`takeOutgoing`, `startTransition`): the layers both share are
+  // the same pixels, so only what changed appears to change.
 
   interface LayeredStage {
     /** `layeredKey`: what it draws. */
@@ -924,10 +949,14 @@ export function createVisualLayer(
   }
 
   // The stack on screen, and one decoding before it goes in, with the
-  // transition it brings in once it does (null: a cut).
+  // transition it brings in once it does (null: a cut) and the
+  // `STACK_WAIT_MS` timer that brings it in if its pictures are slow.
   let layered: LayeredStage | null = null;
-  let pending: { stage: LayeredStage; transition: Transition | null } | null =
-    null;
+  let pending: {
+    stage: LayeredStage;
+    transition: Transition | null;
+    timer: ReturnType<typeof setTimeout>;
+  } | null = null;
 
   /**
    * The stage a layered picture's layers are placed in: the manifest's
@@ -1011,6 +1040,7 @@ export function createVisualLayer(
   }
 
   function cancelPending(): void {
+    if (pending !== null) clearTimeout(pending.timer);
     pending = null;
   }
 
@@ -1062,13 +1092,19 @@ export function createVisualLayer(
       commitLayered(next, transition);
       return;
     }
-    const entry = { stage: next, transition };
-    pending = entry;
-    decoded.then(() => {
+    const goIn = (): void => {
       if (pending !== entry) return; // something else was drawn meanwhile
-      pending = null;
+      cancelPending();
       commitLayered(next, entry.transition);
-    });
+      options.onStackDrawn?.();
+    };
+    const entry = {
+      stage: next,
+      transition,
+      timer: setTimeout(goIn, STACK_WAIT_MS),
+    };
+    pending = entry;
+    decoded.then(goIn);
   }
 
   // --- animation ---------------------------------------------------------
@@ -2220,6 +2256,10 @@ export function createVisualLayer(
 
     setStartDelay(delay) {
       startDelay = delay;
+    },
+
+    stackPending() {
+      return pending !== null;
     },
 
     videoTime(item) {

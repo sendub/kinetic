@@ -386,6 +386,9 @@ export function mountShell({
     // A standalone video's `ended` (or an autoplay rejection, see
     // render/visual.ts) is the machine's media-end signal.
     onVideoEnded: () => machine.mediaEnded(),
+    // A layered stack that held the screen back went in: the rest of the
+    // screen follows in the same task (`render`).
+    onStackDrawn: () => paintScreen(machine.getState()),
     ...(pictures === undefined ? {} : { pictures }),
   });
   // The machine's segment step reads where the stage's video is (docs/
@@ -464,12 +467,26 @@ export function mountShell({
     // (still / loop-once / loop-forever) derives from the same state, and
     // the arrival says whether the picture comes in through its transition
     // (reading on) or cuts (render/transition.ts).
-    const shown = manifest.items[state.cursor];
     visuals.update(
       manifest.items[machine.visualIndex()],
       state,
       machine.arrival(),
     );
+    // A layered picture still decoding off the page keeps the previous
+    // picture on screen (render/layers.ts), and with it the previous line
+    // and id: the rest of the screen goes in with the stack, in the task
+    // that draws it (`onStackDrawn`), as a plain picture's goes in with it.
+    // Meanwhile the stage is `aria-busy`, which a test reading the screen
+    // waits out (scripts/testing/kinetic.mjs).
+    if (visuals.stackPending()) stage.setAttribute("aria-busy", "true");
+    else paintScreen(state);
+    schedulePreload(state);
+  }
+
+  /** The screen but its picture: the line, the stage's ids, the end card. */
+  function paintScreen(state: MachineState): void {
+    stage.removeAttribute("aria-busy");
+    const shown = manifest.items[state.cursor];
     // A line in a text box is drawn there with its run (the box's lines
     // read back along the reader's path), and the band draws nothing.
     const run =
@@ -511,7 +528,6 @@ export function mountShell({
       endCardHint.hidden = text.hint === undefined;
     }
     applyCaptions();
-    schedulePreload(state);
   }
 
   // Decode preload (docs/plan.md Phase 12, docs/perf.md): warm the next

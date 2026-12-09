@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ImageItem, Item, Manifest } from "../machine/types";
 import { cardPictures, type StackStill, stackStill } from "./bookmarks";
@@ -14,7 +14,11 @@ import {
   usableLayers,
 } from "./layers";
 import { pictureResolver } from "./pictures";
-import { createVisualLayer, upcomingVisualFiles } from "./visual";
+import {
+  createVisualLayer,
+  STACK_WAIT_MS,
+  upcomingVisualFiles,
+} from "./visual";
 
 // Layered pictures (docs/plan.md Phase 64 item 8; docs/content-format.md,
 // "Layered pictures"): an image item's `layers` drawn in order over its
@@ -309,8 +313,14 @@ function stageHarness(items: Item[], cached: readonly string[] = []) {
     height: 540,
     items,
   } as unknown as Manifest;
+  // Each stack that held the screen back and went in (`onStackDrawn`),
+  // with the pictures drawn as it was told.
+  const drawnTold: string[][] = [];
   const layer = createVisualLayer(stage as unknown as HTMLElement, manifest, {
     onVideoEnded() {},
+    onStackDrawn() {
+      drawnTold.push(drawn());
+    },
   });
   let arrival = 0;
   const show = (
@@ -350,7 +360,16 @@ function stageHarness(items: Item[], cached: readonly string[] = []) {
     for (const d of decodes.splice(0)) d.resolve();
     await flush();
   };
-  return { layer, stage, show, byId, drawn, stageDecodes, settleAll };
+  return {
+    layer,
+    stage,
+    show,
+    byId,
+    drawn,
+    stageDecodes,
+    settleAll,
+    drawnTold,
+  };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -479,6 +498,92 @@ describe("drawing a layered picture", () => {
     show(0);
     await settleAll();
     expect(drawn()).toEqual(["room.jpg", "lang/de/media/ines.png", "mei.png"]);
+  });
+});
+
+describe("holding the screen back while a stack decodes (the one-item frame rule)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("says a stack is pending until it goes in, then tells the shell in the task that drew it", async () => {
+    const { layer, show, drawn, stageDecodes, settleAll, drawnTold } =
+      stageHarness([
+        { id: "before", type: "image", file: "before.jpg" },
+        scene(),
+      ]);
+    show(0);
+    expect(layer.stackPending()).toBe(false);
+    show(1);
+    expect(layer.stackPending()).toBe(true);
+    stageDecodes()[0].resolve();
+    await flush();
+    expect(layer.stackPending()).toBe(true);
+    expect(drawnTold).toEqual([]);
+    await settleAll();
+    expect(layer.stackPending()).toBe(false);
+    // Told once, with the whole stack already on the stage.
+    expect(drawnTold).toEqual([["room.jpg", "ines.png", "mei.png"]]);
+    expect(drawn()).toEqual(["room.jpg", "ines.png", "mei.png"]);
+  });
+
+  it("a stack drawn at once, from pictures the cache holds whole, is never pending nor told", () => {
+    const { layer, show, drawnTold } = stageHarness(
+      [scene()],
+      ["room.jpg", "ines.png", "mei.png"],
+    );
+    show(0);
+    expect(layer.stackPending()).toBe(false);
+    expect(drawnTold).toEqual([]);
+  });
+
+  it("a failing layer does not hold it: the stack goes in without it and the shell is told", async () => {
+    const { layer, show, stageDecodes, settleAll, drawnTold } = stageHarness([
+      scene(),
+    ]);
+    show(0);
+    stageDecodes()[2].reject();
+    await settleAll();
+    expect(layer.stackPending()).toBe(false);
+    expect(drawnTold).toEqual([["room.jpg", "ines.png"]]);
+  });
+
+  it("a layer still loading after STACK_WAIT_MS no longer holds it: the stack goes in as it stands", async () => {
+    vi.useFakeTimers();
+    const { layer, show, drawn, stageDecodes, drawnTold } = stageHarness([
+      { id: "before", type: "image", file: "before.jpg" },
+      scene(),
+    ]);
+    show(0);
+    show(1);
+    stageDecodes()[0].resolve();
+    stageDecodes()[1].resolve();
+    await vi.advanceTimersByTimeAsync(STACK_WAIT_MS - 1);
+    expect(layer.stackPending()).toBe(true);
+    expect(drawn()).toEqual(["before.jpg"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(layer.stackPending()).toBe(false);
+    expect(drawnTold).toHaveLength(1);
+    expect(drawn()).toEqual(["room.jpg", "ines.png", "mei.png"]);
+    // Its late decode changes nothing more.
+    stageDecodes()[2].resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(drawnTold).toHaveLength(1);
+  });
+
+  it("a stack forgotten for another picture is no longer pending and is never told", async () => {
+    vi.useFakeTimers();
+    const { layer, show, settleAll, drawnTold } = stageHarness([
+      scene(),
+      { id: "next", type: "image", file: "next.jpg" },
+    ]);
+    show(0);
+    show(1);
+    expect(layer.stackPending()).toBe(false);
+    const settled = settleAll();
+    await vi.advanceTimersByTimeAsync(STACK_WAIT_MS);
+    await settled;
+    expect(drawnTold).toEqual([]);
   });
 });
 

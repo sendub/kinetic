@@ -197,6 +197,31 @@ export async function findItem(game, now, lastIndex) {
 const STAGE_ITEM = () =>
   document.getElementById("stage")?.getAttribute("data-item") ?? null;
 
+// The stage is `aria-busy` while a layered picture decodes off the page
+// (docs/plan.md Phase 64 item 15b): the item's line and `data-item` go in
+// with its stack, so a read waits for that, at most `ms` (the player's
+// STACK_WAIT_MS, src/render/visual.ts, with room to spare). An older
+// player never sets it, and its read waits for nothing.
+const STAGE_BUSY_MS = 3000;
+const STAGE_SETTLED = (ms) =>
+  new Promise((resolve) => {
+    const stage = document.getElementById("stage");
+    if (stage?.getAttribute("aria-busy") !== "true") {
+      resolve();
+      return;
+    }
+    const done = () => {
+      watch.disconnect();
+      clearTimeout(timer);
+      resolve();
+    };
+    const watch = new MutationObserver(() => {
+      if (stage.getAttribute("aria-busy") !== "true") done();
+    });
+    watch.observe(stage, { attributes: true, attributeFilter: ["aria-busy"] });
+    const timer = setTimeout(done, ms);
+  });
+
 // The stage's `data-segment` (docs/plan.md Phase 49, item 4): `n/m` while
 // segment n (from 1) of the video item's m is active; null when none is,
 // and always from a player older than segments.
@@ -274,7 +299,7 @@ export const readAudio = (doc) => {
 };
 
 // Everything current() reports, read in one round trip.
-const READ_NOW = `({
+const READ_NOW = `(async () => (await (${STAGE_SETTLED})(${STAGE_BUSY_MS}), {
   state: (${PAGE_STATE})(),
   dataItem: (${STAGE_ITEM})(),
   segment: (${STAGE_SEGMENT})(),
@@ -283,7 +308,7 @@ const READ_NOW = `({
   map: (${MAP_OPEN})(),
   audio: (${readAudio})(document),
   playAll: document.querySelector(".config-play-all")?.getAttribute("aria-pressed") ?? null,
-})`;
+}))()`;
 
 // The keydown and keyup events the page has received, which the WebKit
 // driver's page shim counts (apps/macos/driver/main.swift); null without

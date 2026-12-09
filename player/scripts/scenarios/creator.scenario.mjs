@@ -618,17 +618,6 @@ function readingAgrees(reading) {
     return false;
   }
   const visual = visualOf(index);
-  // A layered picture goes in only once its every picture has decoded,
-  // the picture before it staying meanwhile (docs/content-format.md,
-  // "Layered pictures"): its own item may show over that one.
-  if (
-    visual === shown &&
-    Array.isArray(shown.layers) &&
-    reading.img === visualOf(index - 1)?.file &&
-    reading.video === null
-  ) {
-    return true;
-  }
   switch (visual?.type) {
     case "image":
       return reading.img === visual.file && reading.video === null;

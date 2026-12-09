@@ -2355,10 +2355,11 @@ and each person once, as transparent PNGs:
 ```
 
 A box may reach past the stage's edge; what lies outside is not drawn.
-The item shows once every layer has loaded, a transition brings in the
-whole stack, and a player older than 1.19.0 shows `file` alone. A
-`video` or `animation` item takes no `layers`. docs/content-format.md,
-"Layered pictures", has the rules; fixtures/demo's `look-layers` is one.
+The item, its line with it, shows once every layer has loaded (at most
+2 seconds), a transition brings in the whole stack, and a player older
+than 1.19.0 shows `file` alone. A `video` or `animation` item takes no
+`layers`. docs/content-format.md, "Layered pictures", has the rules;
+fixtures/demo's `look-layers` is one.
 
 ### Text boxes
 
@@ -4466,7 +4467,10 @@ so the array, not the version, is the sure test.
 For only the item on screen now, any current player names it on the
 stage: `document.getElementById("stage").getAttribute("data-item")`,
 the attribute `current()` reads. A poll of it misses the items of a
-skip burst; the trace does not.
+skip burst; the trace does not. While a layered picture loads, the
+stage is `aria-busy="true"` and still shows the item before, its id
+and line with it; the new item's picture, line and `data-item` go in
+together, and `current()` waits for them (at most 3 seconds).
 
 #### In a test script
 

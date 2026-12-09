@@ -694,9 +694,12 @@ that character's box:
   last on top.
 - The player draws a layered item only once its picture and every layer
   have loaded, so a half-built scene never shows: the picture before it
-  stays on screen meanwhile, and the player loads the next items'
-  layers ahead as it loads their pictures. A layer whose file fails to
-  load is left out and the rest drawn.
+  stays on screen meanwhile, and the item's line waits with it, so the
+  picture and the line go in together as a plain picture's do. The
+  player loads the next items' layers ahead as it loads their pictures.
+  A layer whose file fails to load is left out and the rest drawn; one
+  still loading after 2 seconds no longer holds the item back, and
+  shows when it arrives.
 - A `transition` brings in the whole stack as one picture: a dissolve
   fades the new scene in over the old one, so the layers the two share,
   being the same pixels, do not change, and only what differs

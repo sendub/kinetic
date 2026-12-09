@@ -11297,7 +11297,32 @@ truthful: an unchecked box means nothing was accepted.
       timing check per engine, media's play-once hold reading 8 of 20
       samples); the subagent's package-proof 34/34, `check --steps all`
       129 of 129 on the converted renpy_demo and 50 of 50 on the demo.)
-- [ ] Layered pictures keep the stage's one-item frame rule (item 15b).
+- [x] Layered pictures keep the stage's one-item frame rule (item 15b).
+      (2026-12-09: visual.ts gains `stackPending()` and an `onStackDrawn`
+      callback, called in the task that places a pending stack (never
+      for a stack drawn at once; cancelled by another picture or
+      destroy). app.ts's `render` always updates the picture, then
+      either paints the rest (`paintScreen`: line, text box,
+      `data-item`, `data-segment`, choice and skip flags, end card) or,
+      while a stack is pending, sets `aria-busy="true"` on `#stage` and
+      paints the newest state when the stack goes in. A failed layer is
+      left out at once (rule 38); a stalled one lets the stack in after
+      `STACK_WAIT_MS` (2000 ms). The testing library's `READ_NOW` waits
+      out `aria-busy` (at most 3 s), so `kinetic check` and `current()`
+      no longer step past a decoding stack; an older player never sets
+      it. Both layer allowances taken out of `creator` and `checkgame`
+      (the bubble one stays). Subagent's answers kept: the 2 s cap;
+      `aria-busy` as the signal; the choice overlay is not held back.
+      New tests: 5 in layers.test.ts, 5 shell tests in app.test.ts (4
+      fail with the old unconditional paint). content-format.md,
+      player.md, CREATE.md, the CHANGELOG. Lead not taken (as before):
+      `b` while a stack decodes captures the previous picture under the
+      new id. Orchestrator's run: npm test 2589/2589, check clean,
+      `--smoke` 6/6; `npm run verify -- --engine all creator checkgame
+      presentation media` WebKit 227/227, Chrome 220/222 at load average
+      16 to 37, the two failures media's animation timing checks
+      (dissolve start, frame-0 knock gap), then `npm run verify -- media`
+      40/40 twice.)
 - [ ] Phase-closer (Phase 64): full suites through `npm run
       verify:full`; VERSION 1.19.0, the CHANGELOG dated, tag v1.19.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,
