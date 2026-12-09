@@ -11630,7 +11630,28 @@ truthful: an unchecked box means nothing was accepted.
       test_route_items 163 passed. Subagent's run: 5 files 178 passed,
       test_export and test_report 78 passed; renpy_demo identical to
       HEAD's.)
-- [ ] Temporary attributes at a route's end (item 4d).
+- [x] Temporary attributes at a route's end (item 4d).
+      (2026-12-09: `_Pending.way_back` marks a picture a route left that
+      no item on it shows (`route_way_back`, standing on the emitted
+      picture when only sprites differ) and `paths` keeps each way in's
+      picture; `ways_back_met` turns marked ways in at a join's or a
+      shared span's first line into an image item when they agree
+      (quiet, dropped if no line takes it), item 4c's text item when
+      they differ, or a plain line with the new report `temporary image
+      attributes at a route's end not shown at a join of different
+      pictures: ...`. `join_screen` also handles a join one route
+      reaches; a span with two or more known ways in gets the same.
+      Subagent's answers kept: routes going back need nothing; a way
+      back changing the scene's own picture at differing routes is
+      reported. Lead taken as item 4e: where the last route ends on a
+      plain way back over a different picture, its picture still wins
+      for every reader (decision 1 of this item, kept as the existing
+      withdrawn-decision rule). Nine new tests (seven fail at HEAD) in
+      test_sprites.py and an `openGame` trace in test_join_pictures.py.
+      Orchestrator's run: test_sprites, test_join_pictures,
+      test_shared_spans, test_route_items 170 passed. Subagent's run: 8
+      files 278 passed; renpy_demo identical to HEAD's.)
+- [ ] The last route's way back at a join of different pictures (item 4e).
 - [ ] Translated pictures for layers (item 5).
 - [ ] Motion tracks (item 6). `motion` on items and layers.
 - [ ] Motion from ATL (item 7).

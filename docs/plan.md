@@ -5524,7 +5524,7 @@ The orchestrator's choices, within those decisions:
     v1.15.0, `main` fast-forwarded, the wheel attached to the GitHub
     release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 2b -> 3 -> 4 -> 4b -> 4c -> 4d -> 5 -> 6 -> 6c -> 6b -> 7 -> 8 -> 8b -> 8c -> 9 -> 9b -> 9c -> 9d -> 9e -> 9f -> 9g -> 9h -> 9i -> 9i2 -> 9k -> 9l -> 9m -> 9m2 -> 9n -> 9n2 -> 9n3 -> 9n4 -> 9n4b -> 9n5 -> 9n6 -> 9o -> 9o2 -> 9o2b -> 9o2c -> 9o2d -> 9o2e -> 9o2f -> 9o2g -> 9o2h -> 9o2i -> 9o2j -> 9o2k -> 9o2l -> 9o2m -> 9o3 -> 9o3b -> 9o3c -> 9o3d -> 9o3e -> 9o3f -> 9o3g -> 9o3h -> 9o3i -> 9o4 -> 9o4b -> 9o4c -> 9o4d -> 9p -> 9p2 -> 9p3 -> 9q -> 9q2 -> 9q3 -> 9r -> 9r2 -> 9j -> 9s -> 10, serial.
+Sequencing: 1 -> 2 -> 2b -> 3 -> 4 -> 4b -> 4c -> 4d -> 4e -> 5 -> 6 -> 6c -> 6b -> 7 -> 8 -> 8b -> 8c -> 9 -> 9b -> 9c -> 9d -> 9e -> 9f -> 9g -> 9h -> 9i -> 9i2 -> 9k -> 9l -> 9m -> 9m2 -> 9n -> 9n2 -> 9n3 -> 9n4 -> 9n4b -> 9n5 -> 9n6 -> 9o -> 9o2 -> 9o2b -> 9o2c -> 9o2d -> 9o2e -> 9o2f -> 9o2g -> 9o2h -> 9o2i -> 9o2j -> 9o2k -> 9o2l -> 9o2m -> 9o3 -> 9o3b -> 9o3c -> 9o3d -> 9o3e -> 9o3f -> 9o3g -> 9o3h -> 9o3i -> 9o4 -> 9o4b -> 9o4c -> 9o4d -> 9p -> 9p2 -> 9p3 -> 9q -> 9q2 -> 9q3 -> 9r -> 9r2 -> 9j -> 9s -> 10, serial.
 Item 6 needs items 4 (the fork layout) and 5 (`follows`); item 8 needs
 item 7. Items 1, 2 and 3 stand alone.
 
@@ -7211,6 +7211,17 @@ The orchestrator's choices, within those decisions:
     agree, item 4b's text item otherwise). Tests: extract tests of the
     case with the attributes on the first route, on every route and on
     the last; an `openGame` trace.
+4e. The last route's way back at a join of different pictures (lead
+    from item 4d). When the last route ends on temporary attributes over
+    a different picture from the other routes (X stays in the room with
+    Eve; Y shows the hall with Eve, then `e @ happy "Y."`), the join's
+    line is an image of the last route's picture, so X's reader sees the
+    hall. Use item 4d's way-back handling for the last route too: a text
+    item by item 4c's rules shows each reader their own picture whether
+    the decision is kept or read in a row (withdrawn), since the text
+    item resolves on the path read. Keep the existing withdrawn-decision
+    guard's result. Tests: extract tests of the case, kept and
+    withdrawn; an `openGame` trace.
 5. Translated pictures for layers (the second request). A sprite's or
    layer's picture with a `tl/<language>/` copy ships the copy and
    names it in that language file's `files`, as a scene's picture's
@@ -7322,7 +7333,7 @@ The orchestrator's choices, within those decisions:
     the wheel attached to the GitHub release, the Pages demo
     republished.
 
-Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 3e -> 3f -> 4 -> 4b -> 4c -> 4d -> 5 -> 6 -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 ->
+Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 3e -> 3f -> 4 -> 4b -> 4c -> 4d -> 4e -> 5 -> 6 -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 ->
 11b -> 12 -> 13 -> 14, serial. Item 3 needs item 2; item 7 needs item
 6; item 8 needs items 2 and 6; item 9 needs item 8; item 12 needs items
 6, 10, 11 and 11b.

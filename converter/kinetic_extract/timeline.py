@@ -767,6 +767,18 @@ class _Pending:
         # different pictures (docs/plan.md Phase 65 item 4c): the picture
         # each route shows then, which stays unknown.
         self.joined: list[_Pending] | None = None
+        # What a route leaves on screen at its end when that is the
+        # picture its last line's temporary image attributes went back
+        # to, which no item on the route shows (docs/plan.md Phase 65 item
+        # 4d): the join's line must show it (route_end_screen). Its
+        # ``base_of`` is the route's emitted picture when they differ by
+        # sprites only, else None: no sprites over that picture show it.
+        self.way_back = False
+        # For a picture put at a join or a shared span's start for such a
+        # route (item 4d): the picture each way in left, as the route of a
+        # reader through it shows it, for a route ending before a line
+        # takes it (route_end_screen).
+        self.paths: list[_Pending] | None = None
 
     @property
     def drops_bare(self) -> bool:
@@ -1761,17 +1773,111 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         current = pending if pending is not None else on_screen
         return [] if current is None else [current]
 
+    def route_way_back(kept: _Pending) -> _Pending:
+        """The picture a route's last line's temporary image attributes
+        went back to (``kept``), as the route leaves it for the join it
+        reaches (docs/plan.md Phase 65 item 4d): itself when the route's
+        emitted picture, which a reader's path resolves to, shows it;
+        else a copy marked ``way_back``, standing on that picture
+        (``base_of``) when the two differ by sprites only."""
+        shown = on_screen
+        if shown is None or screen_key(shown) == screen_key(kept):
+            return kept
+        mark = layered_copy(kept, kept.layers, kept.source, "")
+        mark.notes = list(kept.notes)
+        mark.way_back = True
+        if screen_key(shown)[:-1] == screen_key(kept)[:-1]:
+            mark.base_of = shown.base_of or shown
+        return mark
+
+    def distinct(pictures: Iterable[_Pending | None]) -> list[_Pending]:
+        """``pictures`` once each (picture_key), in order, none left out."""
+        kept: dict[Any, _Pending] = {}
+        for picture in pictures:
+            if picture is not None:
+                kept.setdefault(picture_key(picture), picture)
+        return list(kept.values())
+
+    def ways_back_met(parsed: FileParse, pictures: list[_Pending],
+                      between: bool = False) -> bool:
+        """At a join or a shared span's start, ``pictures`` what each way
+        in left: where a route among them ends on a line whose temporary
+        image attributes went back with no item showing it (``way_back``;
+        docs/plan.md Phase 65 item 4d), the first line there shows each
+        route's own picture: an image item where every way in left the
+        same (not past a scene between storylines, whose join's line the
+        player resolves on the last route read), else a text item with
+        `layers` (join_layers, by item 4c's rules), or, where one item
+        cannot show it, the line as it was, reported. Whether it did."""
+        nonlocal pending, unknown_at
+        backs = [p for p in pictures if p.way_back]
+        if not backs:
+            return False
+        source = backs[0].source
+        if not between and len({screen_key(p) for p in pictures}) == 1:
+            pending = layered_copy(
+                backs[0], backs[0].layers, source,
+                f"the picture every way in here left, a route's last line's "
+                f"temporary image attributes at {source} gone back, which "
+                "no item on that route shows")
+            pending.quiet = True
+            pending.paths = list(pictures)
+            unknown_at = None
+            return True
+        got = None if any(p.base_of is None for p in backs) else \
+            join_layers(source, pictures, pictures, over_own=False)
+        if got is None:
+            parsed.reports.append(Report(
+                source, "menu",
+                "temporary image attributes at a route's end not shown at a "
+                "join of different pictures: the line after it shows that "
+                "route's picture with the attributes, as one item over each "
+                "route's picture cannot take them back there"))
+            unknown_at = (pending, on_screen,
+                          [shown_back(p) for p in pictures])
+            return True
+        pending, report = got
+        if report is not None:
+            parsed.reports.append(Report(source, "menu", report))
+        pending.notes.append(
+            f"each route's picture after the temporary image attributes at "
+            f"{source} went back at its end")
+        pending.quiet = True
+        # A route ending before a line takes it leaves each route's own
+        # still to show (route_end_screen); once a line has, each route's
+        # picture is as that line drew it, over the picture the reader's
+        # path resolves to.
+        pending.joined = list(pictures)
+        unknown_at = (pending, on_screen, [shown_back(p) for p in pictures])
+        return True
+
+    def shown_back(picture: _Pending) -> _Pending:
+        """A route's picture marked ``way_back`` (route_way_back) once a
+        line has shown it over the picture the reader's path resolves to:
+        unmarked, on that picture still."""
+        if not picture.way_back:
+            return picture
+        shown = layered_copy(picture, picture.layers, picture.source, "")
+        shown.notes = list(picture.notes)
+        shown.base_of = picture.base_of
+        return shown
+
     def route_end_screen() -> tuple[list[_Pending | None], Any]:
         """What a route (or a shared span) leaves on screen as it ends
         here, for the join it reaches (item 9r): the pictures that may be
         on screen (one, or after a join of its own whose routes left
         different ones, each of those) and the unresolved visual its
         lines are kept under (``stale``). The picture a line's temporary
-        attributes go back to is the one Ren'Py shows; a visual no line
-        took that is dropped leaves the one before it."""
+        attributes go back to is the one Ren'Py shows, marked when no item
+        on the route shows it (route_way_back); a visual no line took that
+        is dropped leaves the one before it."""
         kept = restore_waiting()
-        if kept is not None and kept.joined is None:
-            return [kept], stale
+        if kept is not None and kept.joined is not None:
+            return list(kept.joined), stale
+        if kept is not None:
+            if kept.paths is not None:
+                return list(kept.paths), stale
+            return [route_way_back(kept)], stale
         if not picture_known():
             return list(unknown_at[2]), stale
         shown = pending
@@ -1827,7 +1933,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         ends += [ms["span_screens"].get(key) for key, span in spans.items()
                  if span["result"] == "continue" and key not in between]
         ends = [end for end in ends if end is not None]
+        restore = restore_waiting()
         if len(ends) < 2:
+            if ends and restore is None:
+                # The one route reaching the join may end on a line whose
+                # temporary attributes went back (docs/plan.md Phase 65
+                # item 4d).
+                ways_back_met(ms["parsed"], distinct(ends[0][0]))
             return
         if len({end[1] for end in ends}) > 1:
             stale = None
@@ -1840,13 +1952,23 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         # the scene's last, on screen as the walk laid it out: the join's
         # line stays a `text` item the player resolves on the reader's
         # path, the last route read.
-        restore = restore_waiting()
-        if (len(shown) < 2 and not (between and shown)) \
-                or (restore is not None and restore.joined is None):
+        if restore is not None and restore.joined is None:
             # A picture the last route's temporary attributes go back to
             # still waits for the join's line, as before: it is the one a
             # withdrawn decision's routes read in a row leave, and an
-            # older player shows the last route's anyway.
+            # older player shows the last route's anyway. Where every
+            # route left it, a route ending before a line takes it leaves
+            # each route's own (docs/plan.md Phase 65 item 4d).
+            pictures = list(shown.values())
+            if not between and any(p.way_back for p in pictures) \
+                    and len({screen_key(p) for p in pictures}) == 1:
+                restore.paths = pictures
+            return
+        if ways_back_met(ms["parsed"], list(shown.values()), bool(between)):
+            # A route ending on a line whose temporary attributes went
+            # back, which no item on it shows (item 4d).
+            return
+        if len(shown) < 2 and not (between and shown):
             return
         if restore is not None:
             # The last route's temporary attributes went back over each of
@@ -4723,7 +4845,17 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     leads = span_lead_screens(event.name or "")
                     if leads is None and mark.get("unknown") is not None:
                         leads = mark["unknown"], stale
-                    if leads is not None:
+                    ways = then_screens.get(event.name or "", [])
+                    if len(ways) >= 2 and ways_back_met(parsed, distinct(
+                            p for pictures, _stale in ways
+                            for p in pictures)):
+                        # A way in ending on a line whose temporary
+                        # attributes went back, which no item on it shows
+                        # (docs/plan.md Phase 65 item 4d): the span's first
+                        # line shows each way in's own picture.
+                        stales = {way[1] for way in ways}
+                        stale = stales.pop() if len(stales) == 1 else None
+                    elif leads is not None:
                         # Its routes left different pictures, or the
                         # picture where the walk first read it is unknown
                         # (item 9r2): unknown, its first line a `text`

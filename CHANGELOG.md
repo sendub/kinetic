@@ -105,6 +105,19 @@ older converter is unchanged):
   differing by route in a way that would drop one or draw Eve twice, or
   attributes that would change the scene's own picture differently by
   route (docs/extracting.md, "Sprites and layered images").
+- A route that ends on a line with temporary image attributes (`e @
+  happy "..."`) has them taken back at the join on every route, as
+  Ren'Py does, where only the last route's were: the way back of an
+  earlier route was dropped as the next route started, so the join's
+  line kept Eve happy for a reader through it. The same goes for a
+  route going on to a shared span, whose first line now shows each way
+  in's picture. That line is an image item where every route then
+  shows the same picture, else a `text` item with `layers`; where one
+  item cannot show it (Eve on that route only, or attributes that
+  changed the scene's own picture), it stays a line over each reader's
+  picture, now reported (`temporary image attributes at a route's end
+  not shown at a join of different pictures`; docs/extracting.md,
+  "The walk follows labels").
 
 - `kinetic extract` reports every transform it does not apply to the
   scene's picture, which it used to drop with no word: the `at` list of

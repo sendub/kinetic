@@ -1700,6 +1700,204 @@ def test_say_attributes_at_a_join_where_other_sprites_differ_reported(
 
 
 # --------------------------------------------------------------------------
+# Temporary attributes at a route's end (docs/plan.md Phase 65 item 4d)
+# --------------------------------------------------------------------------
+
+WAY_BACK_REPORT = "temporary image attributes at a route's end not shown"
+
+
+def way_back(xs: str, ys: str, nested: str = "") -> str:
+    """Eve sad over the room; route X's lines ``xs``, Y's ``ys`` and,
+    with ``nested``, a third route Z first going into a menu of its own
+    whose routes' lines are ``nested`` (Z1, then Z2 saying "Z2."); all
+    meet at "The end."."""
+    zs = ('        "Z":\n'
+          '            "In Z."\n'
+          '            menu:\n'
+          '                "Z1":\n'
+          f'{nested}'
+          '                "Z2":\n'
+          '                    "Z2."\n') if nested else ""
+    return (EVE + 'label start:\n'
+            '    scene bg room\n'
+            '    show eve sad\n'
+            '    "Start."\n'
+            '    menu:\n'
+            '        "X":\n'
+            f'{xs}'
+            '        "Y":\n'
+            f'{ys}'
+            f'{zs}'
+            '    "The end."\n'
+            '    return\n')
+
+
+def test_temporary_attributes_ending_the_first_route_go_back_at_the_join(
+        tmp_path: Path) -> None:
+    """X ends on `e @ happy "X."`, Y on a plain line: Ren'Py takes the
+    attributes back after X's line, so the join's line shows Eve sad on
+    both routes, an image item. Before, the way back was dropped at Y's
+    start and the join's line was a line over each route's picture, Eve
+    happy for a reader through X."""
+    manifest, ledger, _ = convert(tmp_path, way_back(
+        '            e @ happy "X."\n', '            "Y."\n'))
+    assert layer_assets(ledger, item_at(manifest, "X.")) == ["eve happy"]
+    end = item_at(manifest, "The end.")
+    assert end["type"] == "image"
+    assert end["file"] == item_at(manifest, "Start.")["file"]
+    assert layer_assets(ledger, end) == ["eve sad"]
+    assert any("temporary image attributes at" in note
+               and "no item on that route shows" in note
+               for note in notes(ledger, end))
+    assert not any(r.startswith(WAY_BACK_REPORT) for r in reasons(ledger))
+    validates(tmp_path / "out")
+
+
+def test_temporary_attributes_ending_every_route_go_back_at_the_join(
+        tmp_path: Path) -> None:
+    """Both routes end on `e @ happy`: the join's line shows Eve sad, an
+    image item."""
+    manifest, ledger, _ = convert(tmp_path, way_back(
+        '            e @ happy "X."\n', '            e @ happy "Y."\n'))
+    end = item_at(manifest, "The end.")
+    assert end["type"] == "image"
+    assert layer_assets(ledger, end) == ["eve sad"]
+    validates(tmp_path / "out")
+
+
+def test_temporary_attributes_ending_the_last_route_still_go_back(
+        tmp_path: Path) -> None:
+    """Guard: only the last route ends on `e @ happy`, whose way back
+    already waited for the join's line: Eve sad there, as before."""
+    manifest, ledger, _ = convert(tmp_path, way_back(
+        '            "X."\n', '            e @ happy "Y."\n'))
+    assert item_at(manifest, "X.")["type"] == "text"
+    end = item_at(manifest, "The end.")
+    assert end["type"] == "image"
+    assert layer_assets(ledger, end) == ["eve sad"]
+    validates(tmp_path / "out")
+
+
+def test_a_way_back_at_a_join_of_different_pictures_is_a_text_item(
+        tmp_path: Path) -> None:
+    """X ends on `e @ happy` in the room, Y shows Eve sad in the hall: the
+    join's line draws Eve sad in place of each route's own sprites, a
+    text item with `layers`, so a reader through X sees her sad again."""
+    manifest, ledger, _ = convert(tmp_path, way_back(
+        '            e @ happy "X."\n',
+        '            scene bg hall\n'
+        '            show eve sad\n'
+        '            "Y."\n'))
+    end = item_at(manifest, "The end.")
+    assert end["type"] == "text" and "keepLayers" not in end
+    assert layer_assets(ledger, end) == ["eve sad"]
+    assert boxes(end) == [figure_box((80, 40))]
+    assert any("went back at its end" in note for note in notes(ledger, end))
+    validates(tmp_path / "out")
+
+
+def test_a_way_back_one_item_cannot_show_is_reported(tmp_path: Path) -> None:
+    """X ends on `e @ happy` in the room, Y in the bare hall: Eve sad in
+    place of X's sprites would stand in the hall too, so the join's line
+    stays a line over each route's picture, reported."""
+    manifest, ledger, _ = convert(tmp_path, way_back(
+        '            e @ happy "X."\n',
+        '            scene bg hall\n'
+        '            "Y."\n'))
+    end = item_at(manifest, "The end.")
+    assert end["type"] == "text" and "layers" not in end
+    assert any(r.startswith(WAY_BACK_REPORT) for r in reasons(ledger))
+    validates(tmp_path / "out")
+
+
+def test_a_way_back_in_a_nested_decision_reaches_the_outer_join(
+        tmp_path: Path) -> None:
+    """Z's nested route Z1 ends on `e @ happy` with no line before the
+    outer join; Z's other routes and the outer ones leave Eve sad in the
+    room: the outer join's line shows her sad, an image item, on every
+    path."""
+    manifest, ledger, _ = convert(tmp_path, way_back(
+        '            "X."\n',
+        '            scene bg hall\n'
+        '            show eve sad\n'
+        '            "Y."\n'
+        '            scene bg room\n'
+        '            show eve sad\n'
+        '            "Back in the room."\n',
+        nested='                    e @ happy "Z1."\n'))
+    assert layer_assets(ledger, item_at(manifest, "Z1.")) == ["eve happy"]
+    end = item_at(manifest, "The end.")
+    assert end["type"] == "image"
+    assert layer_assets(ledger, end) == ["eve sad"]
+    validates(tmp_path / "out")
+
+
+def span_way_back(xs: str, ys: str) -> str:
+    """Eve sad over the room; X (lines ``xs``) and Y (``ys``) go on to the
+    shared label `tail`, Z shows Eve happy and goes on to the join."""
+    return (EVE + 'label start:\n'
+            '    scene bg room\n'
+            '    show eve sad\n'
+            '    "Start."\n'
+            '    menu:\n'
+            '        "X":\n'
+            f'{xs}'
+            '            jump tail\n'
+            '        "Y":\n'
+            f'{ys}'
+            '            jump tail\n'
+            '        "Z":\n'
+            '            show eve happy\n'
+            '            "Z."\n'
+            '            jump after\n'
+            'label tail:\n'
+            '    "The end."\n'
+            '    "More."\n'
+            '    jump after\n'
+            'label after:\n'
+            '    "After."\n'
+            '    return\n')
+
+
+def test_a_way_back_before_a_shared_span_shows_at_its_first_line(
+        tmp_path: Path) -> None:
+    """X ends on `e @ happy` in the room and goes on to the span `tail`,
+    Y shows Eve sad in the hall and goes there too: the span's first line
+    draws Eve sad in place of each way in's sprites. Before, it was a
+    line over each way in's picture, Eve happy for a reader through X.
+    The join after the span is a line again, each reader's picture as
+    the span left it or Z's."""
+    manifest, ledger, _ = convert(tmp_path, span_way_back(
+        '            e @ happy "X."\n',
+        '            scene bg hall\n'
+        '            show eve sad\n'
+        '            "Y."\n'))
+    (decision,) = manifest["branches"]
+    (span,) = decision["shared"]
+    end = item_at(manifest, "The end.")
+    assert span["start"] == end["id"]
+    assert end["type"] == "text" and "keepLayers" not in end
+    assert layer_assets(ledger, end) == ["eve sad"]
+    after = item_at(manifest, "After.")
+    assert after["type"] == "text" and "layers" not in after
+    assert not any(r.startswith(("sprites at a join", WAY_BACK_REPORT))
+                   for r in reasons(ledger))
+    validates(tmp_path / "out")
+
+
+def test_a_way_back_before_a_shared_span_of_one_picture_is_an_image(
+        tmp_path: Path) -> None:
+    """X ends on `e @ happy` and Y on a plain line, both in the room,
+    before the span: its first line shows Eve sad, an image item."""
+    manifest, ledger, _ = convert(tmp_path, span_way_back(
+        '            e @ happy "X."\n', '            "Y."\n'))
+    end = item_at(manifest, "The end.")
+    assert end["type"] == "image"
+    assert layer_assets(ledger, end) == ["eve sad"]
+    validates(tmp_path / "out")
+
+
+# --------------------------------------------------------------------------
 # Layered images
 # --------------------------------------------------------------------------
 

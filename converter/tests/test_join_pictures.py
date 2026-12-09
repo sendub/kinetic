@@ -901,3 +901,46 @@ def test_say_attributes_at_a_join_change_eve_over_each_routes_picture(
     assert room["file"] != hall["file"]
     assert room["lines"][1]["layers"][0].endswith(sad["file"])
     check_folder(tmp_path, out, manifest)
+
+
+# --- Temporary attributes at a route's end (Phase 65 item 4d) ---------------
+
+def test_each_path_sees_eve_as_before_after_a_routes_temporary_attributes(
+        tmp_path: Path) -> None:
+    """In the player, X ends on `e @ happy "X."`: at the join's line a
+    reader through X sees Eve sad again, as one through Y does, each over
+    their own route's picture, whether both routes stay in the room (an
+    image item) or Y goes to the hall (a text item drawing Eve sad over
+    each). Before, a reader through X still saw Eve happy there."""
+    needs_player()
+    from test_sprites import project, way_back
+    for name, ys in (("room", '            "Y."\n'),
+                     ("hall", '            scene bg hall\n'
+                              '            show eve sad\n'
+                              '            "Y."\n')):
+        base = tmp_path / name
+        proj = project(base, way_back('            e @ happy "X."\n', ys))
+        out = base / "out"
+        with redirect_stdout(StringIO()):
+            assert cli_main([str(proj), str(out)]) == 0
+        manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+        ledger = json.loads((out / "build-ledger.json").read_text("utf-8"))
+        end = item_of(manifest, "The end.")
+        start = item_of(manifest, "Start.")
+        (sad,) = start["layers"]
+        x_line, y_line = item_of(manifest, "X."), item_of(manifest, "Y.")
+        (happy,) = x_line["layers"]
+        assert [Path(e["asset"]).stem for e in
+                ledger["items"][x_line["id"]]["layers"]] == ["eve happy"]
+        x, y = read_paths(base, out, [[1], [2]], "The end.")
+        assert (x["errors"], y["errors"]) == ([], [])
+        # The trace: each path came to the join from its own route's line.
+        assert x["shown"][-2:] == [x_line["id"], end["id"]]
+        assert y["shown"][-2:] == [y_line["id"], end["id"]]
+        for path, own in ((x, x_line), (y, y_line)):
+            assert path["file"].endswith(own["file"])
+            assert len(path["layers"]) == 1
+            assert path["layers"][0].endswith(sad["file"])
+            assert not path["layers"][0].endswith(happy["file"])
+        assert (x["file"] == y["file"]) == (name == "room")
+        check_folder(base, out, manifest)
