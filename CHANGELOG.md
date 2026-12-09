@@ -72,6 +72,15 @@ older converter is unchanged):
   to another fork before anything shown is a near miss with the new
   condition `a way of the join's decision shows no line, picture or
   video`.
+- `kinetic extract` marks a route going back `filler: true` when its
+  choice's block shows nothing before its jump, so its only line is the
+  choice's own text: Play all routes never takes it, as 1.18.0 left out
+  every route going back. A route going back whose block shows a line,
+  a picture or a video before its jump has no mark: Play all routes
+  plays it, and `u` and the end card count it. This holds for nested
+  menus going back to a menu and to a screen choice; `--previous` and
+  `kinetic ids match --out` keep the mark (docs/extracting.md,
+  "Choices that go back").
 
 ## 1.18.0 (2026-12-08)
 

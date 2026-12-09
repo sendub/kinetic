@@ -10813,7 +10813,26 @@ truthful: an unchecked box means nothing was accepted.
       verify -- --engine all branches playall resume` Chrome 278/278,
       WebKit 160/160; touched pytest files 782 passed, test_routes
       passed.)
-- [ ] The converter marks filler (item 4).
+- [x] The converter marks filler (item 4).
+      (2026-12-09: `flow.py`'s `finish_menu` lists, in the `menu-close`
+      outcome, the go-back choices with no story event of their own
+      (those whose choice text becomes the route's line); `timeline.py`
+      keeps the mark only for a one-item span; `cli.py`'s
+      `finalize_branches` sets `filler: true` with `returnTo`, so a
+      withdrawn enclosing decision leaves neither, and rule 36's cleanup
+      drops both. Subagent's answer kept: a block of only `$` lines or
+      sounds before the jump is filler (it shows nothing). `--previous`
+      and `ids match --out` rewrite ids only, so the mark carries; tests
+      now assert it. fixtures/renpy_demo's two market "Choose again"
+      routes are filler (golden manifest updated). New tests in
+      test_go_back_choices.py: menu and screen-choice filler, a screen
+      choice's picture-then-jump and line-then-jump routes no filler
+      with `validate --strict`, `routes` and `check`, the mark through
+      `--previous` and `ids match --out`. docs/extracting.md and the
+      CHANGELOG. Lead taken: the stale `.tmp/extract-demo` deleted so
+      package-proof rebuilds it. Orchestrator's run: go-back, return-to,
+      parser, branch, translation, previous-ids and pipeline tests 226
+      passed.)
 - [ ] `check` covers every go-back route (item 5).
 - [ ] A WebKit key timeout in a long walk (item 6). One retry, then
       the `--start-at` that resumes.

@@ -722,7 +722,16 @@ game whose story order differs from its file order read out of order.
   menu stayed linear (`choice N rejoins content read at ...`) and the
   way back was lost. The route's content is what the choice's block
   shows before its jump, or its text as its line when it shows nothing,
-  as for any route with nothing of its own. The nested menu's join
+  as for any route with nothing of its own. A route going back whose
+  only line is its choice's text, its block showing nothing before the
+  jump (`"Choose again":` holding only `jump pick_door`, or a `$` line
+  and the jump), is marked `filler: true` (docs/plan.md Phase 64 item
+  4; docs/content-format.md, "Branches", rule 37): Play all routes never
+  takes it, and `u` and the end card leave it alone. One whose block
+  shows a line, a picture or a video before its jump has no mark and
+  counts as any route does: Play all routes plays it once in each run
+  through the choice it goes back to, and `u` and the end card count
+  its items. The nested menu's join
   leaves the choices going back out, as it leaves out one jumping back
   to its own menu: "Go on" continues at the line after the menu in the
   door's route, not at the doors' join. A choice jumping back to its own
@@ -739,12 +748,14 @@ game whose story order differs from its file order read out of order.
   again' return (goes back to the choice at game/script.rpy:5)`, with
   `through its lead-in at ...` when it passes one) and names the
   decision (`Choose-again-2 goes back to menu-pick_door-5`); `kinetic
-  report`, `routes` and `export` say where it goes back to, and
-  `--previous` renames its `returnTo` with the decision it names.
+  report`, `routes` and `export` say where it goes back to (and
+  "(filler)" for a filler route), and `--previous` renames its
+  `returnTo` with the decision it names and keeps its `filler` mark.
   fixtures/renpy_demo's market has one per stall: each route of the
   screen choice `screen-pick_stall-414` opens with a confirmation whose
   "Choose again" jumps back to `label pick_stall`, a route with
-  `returnTo` `screen-pick_stall-414`.
+  `returnTo` `screen-pick_stall-414` and, as it holds only its choice's
+  text, `filler: true`.
 
   Linear and reported (`menu unsupported (...): branch skipped, its
   choices' lines kept in a row`, `skipped` in `branchDetection`): a

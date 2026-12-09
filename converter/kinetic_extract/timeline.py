@@ -2494,6 +2494,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             # 9): the CLI names that decision in its `returnTo`.
             "return_to": [(outcome.get("return_to") or {}).get(k)
                           for k in kept],
+            # Each route going back that holds only its choice's text as
+            # its line (docs/plan.md Phase 64 item 4): the CLI marks it
+            # `filler` alongside its `returnTo`.
+            "filler": [k in (outcome.get("filler") or ())
+                       and ends[k] - starts[k] == 1 for k in kept],
         }
         if record.condition is not None:
             # Decision made from a condition (Phase 60 item 6): its arms

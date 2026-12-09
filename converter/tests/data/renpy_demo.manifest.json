@@ -1272,7 +1272,8 @@
           "start": "line-092",
           "end": "line-092",
           "result": "return",
-          "returnTo": "screen-pick_stall-414"
+          "returnTo": "screen-pick_stall-414",
+          "filler": true
         }
       ],
       "continuingRoute": "Go-on-1",
@@ -1296,7 +1297,8 @@
           "start": "line-096",
           "end": "line-096",
           "result": "return",
-          "returnTo": "screen-pick_stall-414"
+          "returnTo": "screen-pick_stall-414",
+          "filler": true
         }
       ],
       "continuingRoute": "Go-on-1",

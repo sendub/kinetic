@@ -974,8 +974,9 @@ def finalize_branches(result: TimelineResult,
     span_ids: dict[str, tuple[dict[str, Any], str]] = {}
     pending_then: list[tuple[dict[str, Any], dict[str, Any], str]] = []
     # Each route going back to an enclosing decision: its decision, the
-    # route and the record of the menu it goes back to.
-    pending_back: list[tuple[dict[str, Any], dict[str, Any], Any]] = []
+    # route, the record of the menu it goes back to and whether it is
+    # filler (its choice's text alone).
+    pending_back: list[tuple[dict[str, Any], dict[str, Any], Any, bool]] = []
     span_notes: dict[int, list[tuple[dict[str, Any], dict[str, Any]]]] = {}
 
     withdrawn_ids, why_withdrawn = (withdrawn if withdrawn is not None
@@ -1111,13 +1112,17 @@ def finalize_branches(result: TimelineResult,
         for route, key in zip(routes, cand.get("then") or []):
             if key is not None:
                 pending_then.append((decision, route, key))
-        for route, back in zip(routes, cand.get("return_to") or []):
+        for route, back, filler in zip(
+                routes, cand.get("return_to") or [],
+                cand.get("filler") or [False] * len(routes)):
             if back is not None:
                 # A route going back to an enclosing decision (docs/plan.md
-                # Phase 63 item 9), named once that decision is made.
+                # Phase 63 item 9), named once that decision is made;
+                # filler when its only line is its choice's text (Phase
+                # 64 item 4).
                 parsed_back, menu_back = back
                 pending_back.append((decision, route,
-                                     parsed_back.menus[menu_back]))
+                                     parsed_back.menus[menu_back], filler))
         if continuing is not None:
             decision["continuingRoute"] = routes[continuing]["id"]
             decision["continueAt"] = result.items[at].item["id"]
@@ -1152,17 +1157,22 @@ def finalize_branches(result: TimelineResult,
         # does.
         if key in span_ids:
             route["then"] = span_ids[key][1]
-    for decision, route, rec in pending_back:
+    for decision, route, rec, filler in pending_back:
         # An enclosing decision withdrawn is none: the route goes back to
         # its own choice (its `"return"`), as on a player older than
         # 1.18.0.
         if id(rec) in decision_of:
             route["returnTo"] = decision_of[id(rec)][0]["id"]
-    for decision, _route, _rec in pending_back:
+            if filler:
+                # Rule 37: its choice's text alone, which Play all routes
+                # never takes.
+                route["filler"] = True
+    for decision, _route, _rec, _filler in pending_back:
         if all("returnTo" in route for route in decision["routes"]):
             # Rule 36: a decision keeps a route that does not go back.
             for route in decision["routes"]:
                 route.pop("returnTo", None)
+                route.pop("filler", None)
     notes: list[dict[str, str]] = []
     source_of = {record.item["id"]: record.source for record in result.items
                  if not record.skipped}

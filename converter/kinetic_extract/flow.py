@@ -80,8 +80,9 @@ story events in that order, each statement once:
   enclosing menu or screen choice (docs/plan.md Phase 63 item 9;
   going_back) goes back to it: the choice's path ends `back` for its own
   menu and `left` for each menu between, its `menu-close` outcome gives
-  the decision gone back to (``return_to``), and the way back to the
-  enclosing menu is no ending of that menu's route. The nested menu's
+  the decision gone back to (``return_to``) and the choices going back
+  whose only line is their text (``filler``; Phase 64 item 4), and the
+  way back to the enclosing menu is no ending of that menu's route. The nested menu's
   join leaves such a choice out (_menu_join's ``back``; _back_jumps for
   the post-dominators), as it leaves out one looping back to it. A menu
   whose every choice goes back, or held by or going back to a menu that
@@ -2995,6 +2996,11 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 (parsed_of[ops[link].file], ops[link].menu),
                 "shared": shared,
                 "return_to": {} if linear is not None else return_to,
+                # Each route going back whose only line is its choice's
+                # text, the block showing nothing before its jump
+                # (docs/plan.md Phase 64 item 4): `filler: true`.
+                "filler": set() if linear is not None else {
+                    k for k in return_to if not info["story"][k]},
                 "then": {} if linear is not None else {
                     k: key for (f, k), (key, _src) in then_of.items()
                     if f == fork},

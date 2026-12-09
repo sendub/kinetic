@@ -11,11 +11,15 @@ two levels back too; a choice jumping back to its own menu keeps the
 plain `"return"`; a nested menu whose every choice goes back stays
 linear, saying why.
 
+A route going back whose only line is its choice's text, its block
+showing nothing before the jump, is marked `filler: true` (Phase 64 item
+4): Play all routes never takes it. One whose block shows a line or a
+picture before its jump has no mark and counts as any route does.
+
 Each case is a synthetic project extracted end to end: `kinetic
 validate --strict` prints nothing, `kinetic routes` counts what the
 manifest has, and `kinetic check --steps all` walks the assembled folder
-to the story's end with exit 0 (Play all routes never takes a route
-going back, and its items are not counted as never shown).
+to the story's end with exit 0.
 """
 
 from __future__ import annotations
@@ -121,6 +125,11 @@ def decision_after(manifest: dict, text: str) -> dict[str, Any]:
     return found
 
 
+def fillers(decision: dict) -> list[bool]:
+    """Whether each route of ``decision`` is marked `filler`."""
+    return [route.get("filler", False) for route in decision["routes"]]
+
+
 def note_of(ledger: dict, decision_id: str) -> str:
     (note,) = [n["note"] for n in detection(ledger)
                if n.get("note", "").startswith(f"decision {decision_id}:")]
@@ -145,6 +154,12 @@ def test_a_confirmation_menu_goes_back_to_the_menu_holding_it(
         # What its block shows before the jump.
         ("Choose again", "You let go of the handle.",
          "You let go of the handle.", "return", outer["id"])]
+    # The red "Choose again" holds only its choice's text: filler. The
+    # blue one shows a line of its own, and the green door's plain
+    # "return" goes back to its own menu: no mark.
+    assert fillers(red) == [False, True]
+    assert fillers(blue) == [False, False]
+    assert fillers(outer) == [False, False, False]
     # The nested menus continue in their routes, where "Go on" meets the
     # route's next line, not at the outer join.
     text_of = {i["id"]: i.get("text") for i in manifest["items"]}
@@ -182,17 +197,60 @@ def test_a_confirmation_menu_goes_back_to_a_screen_choice(
         nested = decision_after(manifest, f"Open the {colour} door?")
         assert [r[3:] for r in routes(manifest, nested)] == [
             ("continue", None), ("return", outer["id"])]
+        assert fillers(nested) == [False, True]
         assert ("'Choose again' return (goes back to the choice at "
                 "game/script.rpy:10 through its lead-in at "
                 "game/script.rpy:9)") in note_of(ledger, nested["id"])
     assert [r[3] for r in routes(manifest, outer)] == ["continue",
                                                        "continue"]
+    assert fillers(outer) == [False, False]
     assert texts(manifest) == [
         "You stand in a hall of doors.", "Which door?", "The red door",
         "The red door creaks open.", "Choose again",
         "A red room lies beyond.", "The blue door",
         "The blue door swings open.", "Choose again",
         "A blue room lies beyond.", "The hall fades behind you."]
+    assert menu_reports(ledger) == []
+    check_folder(tmp_path, out, manifest)
+
+
+# The screen's doors again, the red "Choose again" showing a picture
+# before its jump and the blue one a line: neither is filler.
+SCREEN_SHOWN = SCREEN.replace('''\
+            "Choose again":
+                jump pick_door
+        "A red room lies beyond."''', '''\
+            "Choose again":
+                scene bg
+                jump pick_door
+        "A red room lies beyond."''').replace('''\
+            "Choose again":
+                jump pick_door
+        "A blue room lies beyond."''', '''\
+            "Choose again":
+                "You let go of the handle."
+                jump pick_door
+        "A blue room lies beyond."''')
+
+
+def test_a_screen_choice_s_go_back_routes_showing_content_are_no_filler(
+        tmp_path: Path) -> None:
+    assert SCREEN_SHOWN.count("scene bg") == 2
+    assert "You let go of the handle." in SCREEN_SHOWN
+    out, manifest, ledger = extract(tmp_path, SCREEN_SHOWN)
+    outer = decision_after(manifest, "Which door?")
+    red = decision_after(manifest, "Open the red door?")
+    blue = decision_after(manifest, "Open the blue door?")
+    by_item = {i["id"]: i for i in manifest["items"]}
+    (red_back,) = [r for r in red["routes"] if "returnTo" in r]
+    assert red_back["returnTo"] == outer["id"]
+    assert by_item[red_back["start"]]["type"] == "image"
+    assert red_back["start"] == red_back["end"]
+    assert routes(manifest, blue)[1] == (
+        "Choose again", "You let go of the handle.",
+        "You let go of the handle.", "return", outer["id"])
+    assert fillers(red) == [False, False]
+    assert fillers(blue) == [False, False]
     assert menu_reports(ledger) == []
     check_folder(tmp_path, out, manifest)
 
@@ -308,5 +366,21 @@ def test_previous_ids_follow_a_renamed_decision_gone_back_to(
     assert decision_after(new, "Which door?")["id"] == "doors"
     assert [r.get("returnTo") for b in new["branches"]
             for r in b["routes"] if "returnTo" in r] == ["doors", "doors"]
+    # The filler mark stays with the red "Choose again" (Phase 64 item 4).
+    assert fillers(decision_after(new, "Open the red door?")) == [False,
+                                                                  True]
+    assert fillers(decision_after(new, "Open the blue door?")) == [False,
+                                                                   False]
     proc = run_kinetic("validate", str(again), "--strict")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    # `kinetic ids match --out` writes the mark through too.
+    matched = tmp_path / "matched"
+    proc = run_kinetic("ids", "match", str(shipped), str(first),
+                       "--out", str(matched))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    renamed = json.loads((matched / "manifest.json").read_text("utf-8"))
+    assert decision_after(renamed, "Which door?")["id"] == "doors"
+    assert fillers(decision_after(renamed, "Open the red door?")) == [
+        False, True]
+    proc = run_kinetic("validate", str(matched), "--strict")
     assert proc.returncode == 0, proc.stdout + proc.stderr
