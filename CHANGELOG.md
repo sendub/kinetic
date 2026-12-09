@@ -118,6 +118,14 @@ older converter is unchanged):
   picture, now reported (`temporary image attributes at a route's end
   not shown at a join of different pictures`; docs/extracting.md,
   "The walk follows labels").
+- The last route's own way back counts the same at a join of different
+  pictures: where X stays in the room with Eve and Y goes to the hall
+  with Eve, ending on `e @ happy "Y."`, the join's line was an image
+  of the hall with Eve for every reader, so a reader through X saw the
+  hall. It is now a `text` item drawing Eve over each reader's own
+  picture; a withdrawn decision's routes, read in a row, still show the
+  hall there. Where one item cannot show each route's own, the line
+  keeps the last route's picture as before, now reported.
 
 - `kinetic extract` reports every transform it does not apply to the
   scene's picture, which it used to drop with no word: the `at` list of

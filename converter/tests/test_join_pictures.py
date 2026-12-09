@@ -144,7 +144,10 @@ def test_a_temporary_picture_on_the_last_route_still_waits_for_the_join(
     whose picture Ren'Py takes back after it. That picture still goes on
     the join's line, as before, though the other route left another:
     withdrawn, the decision's routes read in a row leave it (item 9o3h),
-    and the walk cannot know the asset pass will withdraw it."""
+    and the walk cannot know the asset pass will withdraw it. Here the
+    routes' pictures are different files, which one text item over each
+    route's picture cannot show (docs/plan.md Phase 65 item 4e): it stays,
+    reported."""
     out, manifest, ledger = run(tmp_path, menu(
         '            show eve casual calm\n'
         '            e "Casual."\n',
@@ -154,6 +157,10 @@ def test_a_temporary_picture_on_the_last_route_still_waits_for_the_join(
     join = item_of(manifest, "They set off.")
     assert join["type"] == "image"
     assert asset_of(ledger, join) == "f-calm"
+    assert any(r["reason"].startswith(
+        "temporary image attributes at a route's end not shown at a join "
+        "of different pictures: the line after it shows the picture the "
+        "last route's") for r in ledger["report"])
     check_folder(tmp_path, out, manifest)
 
 
@@ -944,3 +951,42 @@ def test_each_path_sees_eve_as_before_after_a_routes_temporary_attributes(
             assert not path["layers"][0].endswith(happy["file"])
         assert (x["file"] == y["file"]) == (name == "room")
         check_folder(base, out, manifest)
+
+
+# --- The last route's way back (Phase 65 item 4e) ---------------------------
+
+def test_each_path_sees_its_own_picture_after_the_last_routes_way_back(
+        tmp_path: Path) -> None:
+    """In the player, X stays in the room with Eve sad and Y goes to the
+    hall with Eve sad, ending on `e @ happy "Y."`: at the join's line a
+    reader through X sees the room and one through Y the hall, Eve sad
+    over both. Before, both saw the hall."""
+    needs_player()
+    from test_sprites import project, way_back
+    proj = project(tmp_path, way_back(
+        '            "X."\n',
+        '            scene bg hall\n'
+        '            show eve sad\n'
+        '            e @ happy "Y."\n'))
+    out = tmp_path / "out"
+    with redirect_stdout(StringIO()):
+        assert cli_main([str(proj), str(out)]) == 0
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    ledger = json.loads((out / "build-ledger.json").read_text("utf-8"))
+    start, end = item_of(manifest, "Start."), item_of(manifest, "The end.")
+    y_line = item_of(manifest, "Y.")
+    (sad,) = start["layers"]
+    (happy,) = y_line["layers"]
+    assert Path(ledger["items"][y_line["id"]]["asset"]).stem == "bg hall"
+    x, y = read_paths(tmp_path, out, [[1], [2]], "The end.")
+    assert (x["errors"], y["errors"]) == ([], [])
+    assert x["id"] == y["id"] == end["id"]
+    assert y["shown"][-2:] == [y_line["id"], end["id"]]
+    assert x["file"].endswith(start["file"])
+    assert y["file"].endswith(y_line["file"])
+    assert x["file"] != y["file"]
+    for path in (x, y):
+        assert len(path["layers"]) == 1
+        assert path["layers"][0].endswith(sad["file"])
+        assert not path["layers"][0].endswith(happy["file"])
+    check_folder(tmp_path, out, manifest)

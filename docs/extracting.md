@@ -502,10 +502,17 @@ game whose story order differs from its file order read out of order.
   on that route only, or attributes that changed the scene's own
   picture), a line over each reader's picture as before, reported
   (`temporary image attributes at a route's end not shown at a join of
-  different pictures: ...`). The last route's picture waits for the
-  join's line even when another route reaching the join left a
-  different one, as the withdrawn decision's routes read in a row need
-  it.
+  different pictures: ...`). The same goes for the last route (item
+  4e: before, where routes left different pictures, its picture went
+  on the join's line for every reader, so a reader through another
+  route saw it). The decision's
+  routes read in a row, when it is withdrawn, still show the last
+  route's picture there: the join's `text` item resolves to the item
+  before it, the last route's line, and draws its sprites as they went
+  back. Where one item cannot show each route's own, the last route's
+  picture stays on the join's line, as those routes read in a row need
+  it, reported (`... the line after it shows the picture the last
+  route's temporary image attributes went back to on every route ...`).
   The picture on screen at a join is the one every route reaching it
   left (its own last picture, or its shared span's), or unknown where
   they differ (Phase 60 item 9r: before, the last route's), as the
@@ -3297,11 +3304,11 @@ attribute):
   the last route's sprites, reported (`sprites at a join of different
   pictures not shown exactly: the join's line shows the sprites the
   last route's temporary image attributes went back to ...`). Any
-  other route ending on such a line, or on `e @ happy "..."` over a
-  known picture, has its way back shown on the join's line by the same
+  route ending on `e @ happy "..."` over a known picture, the last
+  included, has its way back shown on the join's line by the same
   rules, reported as `temporary image attributes at a route's end not
-  shown ...` where one item cannot show it (item 4d; The walk follows
-  labels, Menus, above). Where the
+  shown ...` where one item cannot show it (items 4d and 4e; The walk
+  follows labels, Menus, above). Where the
   attributes need the fourth rule, the tag is shown on some of the
   routes only (Ren'Py changes it where it shows, which one item cannot
   do without drawing it on the others), or it drew the scene's picture

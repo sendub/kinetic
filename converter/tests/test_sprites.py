@@ -1897,6 +1897,97 @@ def test_a_way_back_before_a_shared_span_of_one_picture_is_an_image(
     validates(tmp_path / "out")
 
 
+# The last route's way back at a join of different pictures (docs/plan.md
+# Phase 65 item 4e): X stays in the room with Eve sad; Y goes to the hall
+# with Eve sad and ends on `e @ happy "Y."`.
+LAST_HALL = ('            scene bg hall\n'
+             '            show eve sad\n'
+             '            e @ happy "Y."\n')
+
+
+def test_the_last_routes_way_back_at_a_join_of_different_pictures(
+        tmp_path: Path) -> None:
+    """The join's line draws Eve sad in place of each route's own
+    sprites, a text item with `layers`: a reader through X sees the room,
+    one through Y the hall, Eve sad on both. Before, it was an image item
+    of the hall with Eve sad, which a reader through X saw too."""
+    manifest, ledger, _ = convert(tmp_path, way_back(
+        '            "X."\n', LAST_HALL))
+    assert layer_assets(ledger, item_at(manifest, "Y.")) == ["eve happy"]
+    end = item_at(manifest, "The end.")
+    assert end["type"] == "text" and "keepLayers" not in end
+    assert "file" not in end
+    assert layer_assets(ledger, end) == ["eve sad"]
+    assert boxes(end) == [figure_box((80, 40))]
+    assert any("went back at its end" in note for note in notes(ledger, end))
+    assert not any(r.startswith(("sprites at a join", WAY_BACK_REPORT))
+                   for r in reasons(ledger))
+    validates(tmp_path / "out")
+
+
+def test_every_routes_way_back_at_a_join_of_different_pictures(
+        tmp_path: Path) -> None:
+    """X ends on `e @ happy "X."` in the room, Y on `e @ happy "Y."` in
+    the hall: the join's line draws Eve sad over each route's picture.
+    Before, the last route's picture, the hall, stood for both."""
+    manifest, ledger, _ = convert(tmp_path, way_back(
+        '            e @ happy "X."\n', LAST_HALL))
+    end = item_at(manifest, "The end.")
+    assert end["type"] == "text" and "keepLayers" not in end
+    assert layer_assets(ledger, end) == ["eve sad"]
+    assert not any(r.startswith(("sprites at a join", WAY_BACK_REPORT))
+                   for r in reasons(ledger))
+    validates(tmp_path / "out")
+
+
+def test_the_last_routes_way_back_withdrawn_shows_the_last_routes_picture(
+        tmp_path: Path) -> None:
+    """The same decision, withdrawn by the asset pass (a broken picture
+    at Y's start): its routes read in a row, the join's text item
+    resolves to the item before it, Y's line over the hall with Eve
+    happy, and draws Eve sad in its place: the hall with Eve sad, the
+    picture Ren'Py shows reading Y last, as before."""
+    proj = project(tmp_path, way_back(
+        '            "X."\n',
+        '            scene broken\n'
+        '            "You doze."\n' + LAST_HALL))
+    (proj / "game" / "images" / "broken.png").write_bytes(b"\x00" * 64)
+    manifest, ledger, _ = extract(proj, tmp_path / "out")
+    assert manifest.get("branches", []) == []
+    assert any("decision withdrawn, linear flow kept" in r
+               for r in reasons(ledger))
+    texts = [i.get("text") for i in manifest["items"]]
+    assert texts[-2:] == ["Y.", "The end."]
+    y_line, end = manifest["items"][-2:]
+    assert y_line["type"] == "image"
+    assert Path(ledger["items"][y_line["id"]]["asset"]).stem == "bg hall"
+    assert layer_assets(ledger, y_line) == ["eve happy"]
+    assert end["type"] == "text" and "keepLayers" not in end
+    assert layer_assets(ledger, end) == ["eve sad"]
+    validates(tmp_path / "out")
+
+
+def test_the_last_routes_way_back_one_item_cannot_show_stays_its_picture(
+        tmp_path: Path) -> None:
+    """X goes to the bare hall; Y stays in the room and ends on `e @
+    happy`: Eve sad in place of each route's sprites would stand in the
+    hall too, so the join's line keeps the picture Y's attributes went
+    back to, the room with Eve sad, which a withdrawn decision's reader
+    sees, reported."""
+    manifest, ledger, _ = convert(tmp_path, way_back(
+        '            scene bg hall\n'
+        '            "X."\n',
+        '            e @ happy "Y."\n'))
+    end = item_at(manifest, "The end.")
+    assert end["type"] == "image"
+    assert end["file"] == item_at(manifest, "Start.")["file"]
+    assert layer_assets(ledger, end) == ["eve sad"]
+    assert any(r.startswith(WAY_BACK_REPORT)
+               and "the last route's temporary image attributes went back"
+               in r for r in reasons(ledger))
+    validates(tmp_path / "out")
+
+
 # --------------------------------------------------------------------------
 # Layered images
 # --------------------------------------------------------------------------

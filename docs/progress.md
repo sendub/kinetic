@@ -11651,7 +11651,24 @@ truthful: an unchecked box means nothing was accepted.
       Orchestrator's run: test_sprites, test_join_pictures,
       test_shared_spans, test_route_items 170 passed. Subagent's run: 8
       files 278 passed; renpy_demo identical to HEAD's.)
-- [ ] The last route's way back at a join of different pictures (item 4e).
+- [x] The last route's way back at a join of different pictures (item 4e).
+      (2026-12-09: `join_screen` sends the last route's way back through
+      item 4d's `ways_back_met` (new `last` parameter) where the routes
+      left different pictures, giving item 4c's text item; it still
+      waits when every route left the same picture and past a scene
+      between storylines. Where one item cannot show it, the last
+      route's picture stays on the join's line with its own report.
+      Checked: a withdrawn decision has no `branches`, so the join's
+      text item resolves in array order to the last route's picture, as
+      Ren'Py shows it read in a row. Subagent's answers kept: the
+      fallback above (a text item would be wrong for the last route's
+      and a withdrawn reader); the scene-between case left as before.
+      The guard test keeps its result (different files, one item cannot
+      show both) and asserts the new report. Four new extract tests and
+      an `openGame` trace (the room under X, the hall under Y). No
+      leads. Orchestrator's run: test_sprites, test_join_pictures,
+      test_withdrawn_leads 132 passed. Subagent's run: 6
+      files 197 passed; renpy_demo identical to HEAD's.)
 - [ ] Translated pictures for layers (item 5).
 - [ ] Motion tracks (item 6). `motion` on items and layers.
 - [ ] Motion from ATL (item 7).

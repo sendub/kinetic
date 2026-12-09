@@ -1799,7 +1799,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         return list(kept.values())
 
     def ways_back_met(parsed: FileParse, pictures: list[_Pending],
-                      between: bool = False) -> bool:
+                      between: bool = False,
+                      last: _Pending | None = None) -> bool:
         """At a join or a shared span's start, ``pictures`` what each way
         in left: where a route among them ends on a line whose temporary
         image attributes went back with no item showing it (``way_back``;
@@ -1808,7 +1809,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         same (not past a scene between storylines, whose join's line the
         player resolves on the last route read), else a text item with
         `layers` (join_layers, by item 4c's rules), or, where one item
-        cannot show it, the line as it was, reported. Whether it did."""
+        cannot show it, the line as it was, reported. ``last``, the
+        picture the last route's way back left waiting for the join's
+        line (item 4e), stays that line's picture where one item cannot
+        show it: a withdrawn decision's routes read in a row leave it.
+        Whether it did."""
         nonlocal pending, unknown_at
         backs = [p for p in pictures if p.way_back]
         if not backs:
@@ -1826,6 +1831,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return True
         got = None if any(p.base_of is None for p in backs) else \
             join_layers(source, pictures, pictures, over_own=False)
+        if got is None and last is not None:
+            parsed.reports.append(Report(
+                source, "menu",
+                "temporary image attributes at a route's end not shown at a "
+                "join of different pictures: the line after it shows the "
+                "picture the last route's temporary image attributes went "
+                "back to on every route, as one item over each route's "
+                "picture cannot show each route's own there"))
+            return True
         if got is None:
             parsed.reports.append(Report(
                 source, "menu",
@@ -1911,7 +1925,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         they differ (item 9r: before, the last route's), as the player
         shows each reader the picture their route left
         (docs/content-format.md, "Text items"). A picture the last route's
-        temporary attributes go back to still waits for the join's line.
+        temporary attributes go back to waits for the join's line where
+        every route left it, else that line shows each route's own
+        (ways_back_met; docs/plan.md Phase 65 item 4e).
         The unresolved visual lines are kept under is the routes' common
         one, else none. A menu kept linear reads its routes in a row and
         keeps the last route's."""
@@ -1954,15 +1970,21 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         # path, the last route read.
         if restore is not None and restore.joined is None:
             # A picture the last route's temporary attributes go back to
-            # still waits for the join's line, as before: it is the one a
-            # withdrawn decision's routes read in a row leave, and an
-            # older player shows the last route's anyway. Where every
-            # route left it, a route ending before a line takes it leaves
-            # each route's own (docs/plan.md Phase 65 item 4d).
+            # waits for the join's line where every route left it, and
+            # past a scene between storylines: it is the one a withdrawn
+            # decision's routes read in a row leave. Where every route
+            # left it, a route ending before a line takes it leaves each
+            # route's own (docs/plan.md Phase 65 item 4d). Where routes
+            # left different pictures, the join's line shows each route's
+            # own by item 4d's rules (item 4e: before, the last route's
+            # for every reader), which a withdrawn decision's reader,
+            # reading the routes in a row, resolves to the last route's.
             pictures = list(shown.values())
-            if not between and any(p.way_back for p in pictures) \
-                    and len({screen_key(p) for p in pictures}) == 1:
-                restore.paths = pictures
+            if any(p.way_back for p in pictures) and not between:
+                if len({screen_key(p) for p in pictures}) == 1:
+                    restore.paths = pictures
+                else:
+                    ways_back_met(ms["parsed"], pictures, last=restore)
             return
         if ways_back_met(ms["parsed"], list(shown.values()), bool(between)):
             # A route ending on a line whose temporary attributes went
