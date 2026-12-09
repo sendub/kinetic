@@ -7133,6 +7133,16 @@ The orchestrator's choices, within those decisions:
     notes record the moved-video clock quirk item 3b works around.
     Tests: extract tests of each converter case; validator tests of the
     warning.
+3d. Span repeats, attributes by `as` tag, the warning list (leads from
+    item 3c). A shared span's first item repeating a looping video or
+    animation gets `continues` when every route going into it left that
+    media. Say attributes apply to the tag a picture was shown as
+    (`show x as t`, then `t happy "..."`), not its image name's first
+    word, as in Ren'Py. And docs/content-format.md's paragraph listing
+    the validator's warnings names only the audio ones: bring it up to
+    date with every warning kind. Tests: extract tests of the span
+    repeat (all routes leaving the media, and one not) and of attributes
+    on an `as` tag.
 4. A `hide` of the scene's own tag (the second request). As decided:
    the scene's picture goes, sprites stand on black, a line read after
    a bare `hide` is said over black; the `visual unchanged` skip
@@ -7251,7 +7261,7 @@ The orchestrator's choices, within those decisions:
     the wheel attached to the GitHub release, the Pages demo
     republished.
 
-Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 4 -> 5 -> 6 -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 ->
+Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 4 -> 5 -> 6 -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 ->
 11b -> 12 -> 13 -> 14, serial. Item 3 needs item 2; item 7 needs item
 6; item 8 needs items 2 and 6; item 9 needs item 8; item 12 needs items
 6, 10, 11 and 11b.

@@ -753,7 +753,11 @@ reached by reading on from an item showing the same media, it plays that
 media on from where it is, rather than from its start, with its own
 layers, lines and timing. The converter sets it where a sprite changes
 over a looping video or animation after its lines (Layered pictures):
-Ren'Py plays the movie on under the change, and so does the player.
+Ren'Py plays the movie on under the change, and so does the player. It
+sets it too on a route's first item that repeats the looping video or
+animation on screen at the menu, which the pick reads on from, and on
+a picture a say statement's image attributes change to the same video
+or frames (docs/extracting.md, "Sprites and layered images").
 
 ```jsonc
 { "id": "street-030", "type": "video", "file": "media/street.mp4",
@@ -2932,7 +2936,9 @@ The validator checks the schema plus these invariants:
 40. `continues` (Playing on) is a boolean, only on animation and video
     items. The schema enforces both: on an image or a text item it is an
     unknown key. It needs nothing of the item before: an item reached by
-    reading on from other media starts as without it.
+    reading on from other media starts as without it. Where no item a
+    reading enters it from shows the same media, it can never apply,
+    which is a warning, not a problem (the continues warnings, below).
 
 The validator also warns about three things that are not problems: an
 Ogg track file (Audio says why), a looping track in a format that is
@@ -2998,6 +3004,25 @@ each route marked `filler` that holds more than one item (Branches): one
 holds N items: a filler route holds only its choice's text, and Play all
 routes, u and the end card leave all of them out` line per such route,
 followed by a count (`N filler warnings`).
+
+After the filler warnings, before any audio warning, it warns about
+each video or animation item with `continues: true` that can never play
+on (Playing on): one `warning: manifest.json: items[N].continues:
+<type> item '<id>' plays on (continues) only from an item showing the
+same media, and no item leading into it shows its file '<file>': it
+always starts from its start` line per such item (`its frames` for an
+animation), followed by a count (`N continues warnings`). The items
+leading in are those a reading enters it from by reading on: the item
+before it and, through the branches, a decision's `after` item for its
+routes' first items, and every route and shared span end in a
+decision's region for its routes' and spans' first items, its
+`continueAt` and the item past a pure choice. A media item leading in
+stands for its own picture, even one with `carries: false`; a `text`
+item for the picture it shows, found back along the items leading into
+it and past pictures with `carries: false`. These ways in are a
+generous count, so a warning is never wrong, and an item a reading
+only rarely enters from the same media draws none. Decisions that do
+not resolve count as none.
 
 After the voice warnings it warns about characters (Characters): a key
 in `characters` no item's `speaker` names (`no item's speaker is

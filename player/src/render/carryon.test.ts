@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { createMachine } from "../machine/machine";
 import type {
   AnimationItem,
   Arrival,
@@ -7,6 +8,7 @@ import type {
   Item,
   VideoItem,
 } from "../machine/types";
+import { DEFAULT_SETTINGS } from "../machine/types";
 import { playsOn, readOn, sameMedia } from "./carryon";
 
 // Playing on (docs/content-format.md, "Playing on"; docs/plan.md Phase 65
@@ -164,5 +166,68 @@ describe("playsOn", () => {
     ],
   ])("not %s", (_what, fields) => {
     expect(playsOn(cue(fields))).toBe(false);
+  });
+});
+
+// A route's first item repeating the looping video on screen at the menu
+// (docs/plan.md Phase 65 item 3c): the pick entering the route reads on
+// from the menu's item, so the repeat plays on; the wheel back onto it
+// does not.
+describe("a pick entering a route that repeats the video", () => {
+  const items: Item[] = [
+    video({ id: "street" }),
+    { id: "ask", type: "text", text: "Which way?" },
+    image({ id: "hall", file: "hall.jpg", text: "The hall." }),
+    video({ id: "street-again", continues: true, text: "Still here." }),
+    image({ id: "after", file: "after.jpg" }),
+  ];
+  const branches = [
+    {
+      id: "way",
+      after: "ask",
+      prompt: "Which way?",
+      routes: [
+        { id: "hall", label: "Hall", start: "hall", end: "hall" },
+        {
+          id: "stay",
+          label: "Stay",
+          start: "street-again",
+          end: "street-again",
+        },
+      ],
+      continuingRoute: "stay",
+      continueAt: "after",
+    },
+  ];
+
+  it("plays on at the pick, and not when the wheel comes back onto it", () => {
+    const m = createMachine({
+      items,
+      branches,
+      settings: { ...DEFAULT_SETTINGS, playAllRoutes: false },
+      autoAdvance: false,
+    });
+    const cue = (shownIndex: number, lastArrival: number) => ({
+      visual: items[m.visualIndex()],
+      shown: items[shownIndex],
+      arrival: m.arrival(),
+      lastArrival,
+      skipping: m.getState().skipping,
+    });
+    m.advance(); // the line under the video
+    const atMenu = m.visualIndex();
+    expect(items[atMenu].id).toBe("street");
+    m.advance(); // the choice opens over the video
+    expect(m.getState().choice).toBeTruthy();
+    const before = m.arrival().number;
+    m.choose(1);
+    expect(m.getState().cursor).toBe(3);
+    expect(playsOn(cue(atMenu, before))).toBe(true);
+    m.advance(); // the join
+    const joined = m.arrival().number;
+    m.wheelBack();
+    expect(m.getState().cursor).toBe(3);
+    expect(playsOn(cue(4, joined))).toBe(false);
+    m.destroy();
   });
 });

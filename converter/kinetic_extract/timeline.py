@@ -639,6 +639,23 @@ def picture_key(pend: "_Pending | None") -> tuple[Any, ...] | None:
             pend.layers)
 
 
+def same_media(a: "_Pending", b: "_Pending") -> bool:
+    """Whether two videos or two animations show the same media, as the
+    player's `sameMedia` tells it (docs/content-format.md, "Playing on"):
+    two videos the same file (the converter writes no range), two
+    animations the same frames at the same pace."""
+    if a.kind != b.kind:
+        return False
+    if a.kind == "video":
+        return a.asset_rel is not None and a.asset_rel == b.asset_rel
+    if a.kind == "animation":
+        return bool(a.frames) and [f[0] or f[3] for f in a.frames] == [
+            f[0] or f[3] for f in b.frames] and all(
+            a.timing.get(k) == b.timing.get(k)
+            for k in ("fps", "frameSeconds"))
+    return False
+
+
 class _Pending:
     """The current visual, before lines attach to it."""
 
@@ -712,11 +729,14 @@ class _Pending:
         self.tag: str | None = None
         # The sprites drawn over the picture, in drawing order.
         self.layers: tuple[Sprite, ...] = ()
-        # A video or an animation split from one already shown, for a
-        # sprite change after its lines (docs/plan.md Phase 65 item 3b):
-        # its item plays the media on (`continues`, docs/content-format.md
-        # "Playing on"), as Ren'Py plays the movie on under the change.
-        self.continues = False
+        # A video or an animation that goes on from the same media on
+        # screen before it: split from one already shown for a sprite
+        # change after its lines (docs/plan.md Phase 65 item 3b), a say
+        # statement's image attributes naming the same media, or a
+        # route's first item repeating it (item 3c). Its item plays the
+        # media on (`continues`, docs/content-format.md "Playing on"), as
+        # Ren'Py plays the movie on; the text says why, for the ledger.
+        self.continues: str | None = None
 
     @property
     def drops_bare(self) -> bool:
@@ -747,12 +767,16 @@ class _Pending:
         still.layers = self.layers
         return still
 
-    def repeat(self, menu_source: str, note: str | None = None) -> _Pending:
+    def repeat(self, menu_source: str, note: str | None = None,
+               plays_on: bool = False) -> _Pending:
         """This emitted visual again, for a route's first line (or, with
         ``note``, a shared span's): no transition (no new entrance); an
         animation that holds its last frame is that frame's picture, and
         a video that holds it its `lastFrame` still (item 9n6), as
-        Ren'Py shows them by then."""
+        Ren'Py shows them by then. With ``plays_on`` (a route's start,
+        reached from the menu's item showing this visual), a video or an
+        animation plays on (`continues`, docs/plan.md Phase 65 item 3c),
+        as Ren'Py plays it on through the menu."""
         still = self.held_still()
         held = still is not None
         if still is not None:
@@ -771,6 +795,11 @@ class _Pending:
         again.live = self.live
         again.tag = self.tag
         again.layers = self.layers
+        if plays_on and again.kind in ("video", "animation"):
+            again.continues = (
+                f"a route's first item, repeating the {again.kind} on "
+                f"screen at the menu at {menu_source}, which a pick reads "
+                "on from")
         return again
 
 
@@ -957,9 +986,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     stand_ins: set[str] = set()
     # A channel that plays video -> the file it plays (`play movie "f"`),
     # and the channel and name of the `Movie` image on screen that shows
-    # what its channel plays (item 9n2), else None.
+    # what its channel plays (item 9n2), with the tag it is shown as
+    # (`show x as t`: `t`; docs/plan.md Phase 65 item 3c), else None.
     movie_files: dict[str, str] = {}
-    movie_shown: tuple[str, str] | None = None
+    movie_shown: tuple[str, str, str | None] | None = None
     # The channels a `Movie` image with no `play` file shows.
     movie_channels: set[str] = set()
     for def_tag, def_value in image_defs.values():
@@ -1836,7 +1866,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return
         if (on_screen.origin or on_screen) is not (at_menu.origin
                                                    or at_menu):
-            pending = at_menu.repeat(ms["record"].source)
+            pending = at_menu.repeat(ms["record"].source, plays_on=True)
 
     def route_needs_lead() -> bool:
         """Whether a menu opening now, nested in a route, would hang off
@@ -2099,8 +2129,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         # A video or an animation a line has shown plays on under the
         # sprite change; so does one replacing such a split before any
         # line took it (docs/plan.md Phase 65 item 3b).
-        new.continues = base.kind in ("video", "animation") and (
-            base.emitted is not None or base.continues)
+        if base.kind in ("video", "animation") and (
+                base.emitted is not None or base.continues):
+            new.continues = ("split from it for a sprite change after its "
+                             "lines")
         new.notes = [n for n in base.notes
                      if not n.startswith(("repeats ", "sprite ",
                                           "sprites "))]
@@ -2516,6 +2548,28 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                           "which the attributes would change differently")
         ((name, passed),) = names.items()
         current = candidates[0]
+        if len({c.layers for c in candidates}) > 1:
+            return None, (f"image attributes {words!r} ignored: the routes "
+                          "meeting here left different sprites on screen, "
+                          "which the changed picture would keep")
+
+        def in_place(pend: _Pending, before: list[_Pending]) -> _Pending:
+            """``pend`` in the scene picture's place: the sprites over it
+            stay, as Ren'Py keeps them (docs/plan.md Phase 65 item 3c),
+            and a video or an animation showing the same media as each
+            picture in ``before``, each shown by a line by then, plays
+            on (`continues`)."""
+            pend.tag = current.tag if current.tag is not None else tag
+            pend.layers = current.layers
+            if pend.kind in ("video", "animation") and before and all(
+                    same_media(b, pend) for b in before):
+                pend.continues = (
+                    f"the image attributes of the say statement at "
+                    f"{event.source} name the same {pend.kind}")
+            return pend
+
+        shown = [c for c in candidates
+                 if c.emitted is not None or c.continues]
         back = None
         if event.temporary:
             (back_name,) = backs
@@ -2524,11 +2578,18 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 if back is not None:
                     back.quiet = True
         if len(candidates) == 1 and name == current.name:
+            if back is not None:
+                # After the line, which shows the picture on screen.
+                in_place(back, [current])
             return back, None
         new = say_pending(name, event.source)
         if new is None:
             return None, (f"image attributes {words!r} ignored: no image "
                           f"answers {name!r}")
+        in_place(new, shown if len(shown) == len(candidates) else [])
+        if back is not None:
+            # After the line, which shows the changed picture.
+            in_place(back, [new])
         if passed is not None:
             new.notes.append(
                 f"picture {name!r} is the image named as the attributes are "
@@ -2836,8 +2897,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             item["continues"] = True
             record.notes.append(
                 f"plays the {pend.kind} on from the item before "
-                "(continues): split from it for a sprite change after its "
-                "lines")
+                f"(continues): {pend.continues}")
         if pend.layers:
             # Its sprites (docs/plan.md Phase 64 item 9; over a video or
             # an animation, Phase 65 item 3), each picture a record of
@@ -3631,15 +3691,17 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 if got.kind == "movie":
                     # A Movie with no `play` file shows what its channel
                     # plays (item 9n2), nothing while it plays nothing.
+                    shown_as = None if event.bare else (
+                        event.tag or (chosen.split() or [None])[0])
                     playing = movie_files.get(got.found)
                     if playing is None:
                         fresh = False
-                        movie_shown = (got.found, chosen)
+                        movie_shown = (got.found, chosen, shown_as)
                         continue
                     pend = play_video(parsed, event.source, playing, chosen)
                     if pend is None:
                         fresh = False
-                        movie_shown = (got.found, chosen)
+                        movie_shown = (got.found, chosen, shown_as)
                         continue
                     pend.timing = dict(got.timing)
                     pend.notes[:0] = got.extra + [
@@ -3650,7 +3712,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     flush_bare()
                     stale = None
                     pending = pend
-                    movie_shown = (got.found, chosen)
+                    movie_shown = (got.found, chosen, shown_as)
                     if clause is not None:
                         pending.transition = clause.transition
                     continue
@@ -3850,12 +3912,17 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 if pend is None:
                     fresh = False
                     continue
-                if was is not None and was.name == movie_shown[1]:
-                    # The Movie image shows the new file in its place,
-                    # under the same sprites (Phase 65 item 3).
-                    pend.tag, pend.layers = was.tag, was.layers
-                else:
-                    pend.tag = (movie_shown[1].split() or [None])[0]
+                # The tag it was shown as, `show x as t`'s `t` (Phase 65
+                # item 3c).
+                pend.tag = movie_shown[2]
+                if was is not None and (
+                        was.name == movie_shown[1]
+                        or (was.tag is not None and was.tag == pend.tag
+                            and layer_of(was, pend.tag) is None)):
+                    # The Movie image shows the new file in its place (or
+                    # in that of the picture of its tag), under the same
+                    # sprites (Phase 65 item 3).
+                    pend.layers = was.layers
                 image = image_defs.get(movie_shown[1])
                 pend.notes[:0] = (movie_notes(movie_call(image[1]) or {})
                                   if image is not None else []) + [

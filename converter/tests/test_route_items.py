@@ -175,13 +175,17 @@ def test_a_route_s_first_line_over_the_lead_in_s_animation(
     glow = by_text(manifest, "It glows.")
     # The first route's line inherits the lead-in's animation in array
     # order, so it stays a line; the third route's would inherit the
-    # second route's picture, so it replays the animation.
+    # second route's picture, so it replays the animation, played on from
+    # the menu's item, as Ren'Py plays it on (docs/plan.md Phase 65 item
+    # 3c).
     assert by_text(manifest, "Still here.")["type"] == "text"
     assert shown(manifest, "Still here.") is glow
     watch = by_text(manifest, "Watching the glow.")
     assert watch["type"] == "animation"
-    assert {k: v for k, v in watch.items() if k not in ("id", "text")} \
-        == {k: v for k, v in glow.items() if k not in ("id", "text")}
+    assert watch["continues"] is True and "continues" not in glow
+    same = ("id", "text", "continues")
+    assert {k: v for k, v in watch.items() if k not in same} \
+        == {k: v for k, v in glow.items() if k not in same}
     assert shown(manifest, "Watching on.") is watch
     assert [r[1] for r in shape(manifest)[0]["routes"]] == [
         "Still here.", "Somewhere else.", "Watching the glow."]

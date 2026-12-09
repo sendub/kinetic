@@ -2682,8 +2682,8 @@ with the same exit status, `--strict` respected:
 {
   "problems": [],
   "warnings": {
-    "unreachable": [], "backdrop": [], "audio": [], "voice": [],
-    "character": [], "textTag": [],
+    "unreachable": [], "backdrop": [], "filler": [], "continues": [],
+    "audio": [], "voice": [], "character": [], "textTag": [],
     "translation": [
       "warning: lang/de.json: items.floor-2: no translation (base: 'Short line two.')"
     ],
@@ -2733,6 +2733,20 @@ my-novel: 1 backdrop warning
 Give the line a picture of its own, move the card, or drop the flag.
 A card that ends a route, whose join, next route or shared span then
 opens with a line, is what the flag is for and draws no warning.
+
+It warns too about a video or an animation with `continues: true`
+(docs/content-format.md, "Playing on") that no item leading into it
+shows the same media: the item before it, or, through the branches, the
+menu's item before a route's first item and the route ends meeting at a
+join. It can then never play on, and always starts from its start.
+
+```text
+warning: manifest.json: items[40].continues: video item 'street-031' plays on (continues) only from an item showing the same media, and no item leading into it shows its file 'media/street.mp4': it always starts from its start
+my-novel: 1 continues warning
+```
+
+Drop the flag, or make the item before it show the same file and
+range (or frames and pace).
 
 ## Playing the folder
 

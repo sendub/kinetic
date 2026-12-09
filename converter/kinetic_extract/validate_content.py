@@ -25,7 +25,8 @@ on stderr unless the folder cannot be read (exit 2, as above):
 
     {
       "problems": ["manifest.json: items[1].fps: must be ..."],
-      "warnings": {"unreachable": [], "backdrop": [], "audio": [],
+      "warnings": {"unreachable": [], "backdrop": [], "filler": [],
+                   "continues": [], "audio": [],
                    "voice": [], "character": [], "textTag": [],
                    "translation": [
                      "warning: lang/de.json: items.floor-2: no ..."],
@@ -82,6 +83,14 @@ warnings: one `warning: manifest.json: branches[B].routes[R].filler:
 route '<id>' holds N items: ...` line on stderr per route marked
 `filler` (a route going back that holds only its choice's text) holding
 more than one item, then a count.
+
+Continues warnings, `continues_warnings`, need no flag and follow the
+filler warnings: one `warning: manifest.json: items[N].continues: <type>
+item '<id>' plays on (continues) only from an item showing the same
+media, and no item leading into it shows its file '<file>' (or frames):
+it always starts from its start` line on stderr per video or animation
+item with `continues: true` that no item a reading enters it from shows
+the same media (docs/content-format.md, "Playing on"), then a count.
 
 Audio warnings, `audio_warnings`, need no flag: one `warning: <file>:
 <location>: <reason>` line on stderr per Ogg track file, per looping track
@@ -1687,6 +1696,107 @@ def filler_warnings(manifest: Any) -> list[str]:
                 f"route {route.get('id')!r} holds {end - start + 1} items: "
                 f"a filler route holds only its choice's text, and Play all "
                 f"routes, u and the end card leave all of them out"))
+    return warnings
+
+
+# ---------------------------------------------------------------------------
+# `continues` that can never apply (a warning)
+# ---------------------------------------------------------------------------
+
+def same_media(a: Any, b: Any) -> bool:
+    """Whether two items show the same media, as the player's `sameMedia`
+    (player/src/render/carryon.ts; docs/content-format.md, "Playing on"):
+    two images the same `file`; two videos the same `file` and range
+    (`startSeconds`, `endSeconds`, `loopStartSeconds`, each defaulted as
+    the player plays it); two animations the same `frames` at the same
+    pace (`fps`, `frameSeconds`)."""
+    if not isinstance(a, dict) or not isinstance(b, dict) \
+            or a.get("type") != b.get("type"):
+        return False
+    kind = a.get("type")
+    if kind == "image":
+        return a.get("file") == b.get("file")
+    if kind == "video":
+        def start(item: dict[str, Any]) -> Any:
+            return item.get("startSeconds", 0)
+        return (a.get("file") == b.get("file")
+                and start(a) == start(b)
+                and a.get("endSeconds", a.get("durationSeconds"))
+                == b.get("endSeconds", b.get("durationSeconds"))
+                and a.get("loopStartSeconds", start(a))
+                == b.get("loopStartSeconds", start(b)))
+    if kind == "animation":
+        return (a.get("frames") == b.get("frames")
+                and a.get("fps") == b.get("fps")
+                and a.get("frameSeconds") == b.get("frameSeconds"))
+    return False
+
+
+def continues_warnings(manifest: Any) -> list[str]:
+    """One warning line per video or animation item with `continues: true`
+    (docs/content-format.md, "Playing on"; docs/plan.md Phase 65 item 3c)
+    that no item leading into it shows the same media, in item order: it
+    always starts from its start, as without the field.
+
+    The items leading in are the ways a reading enters it by reading on
+    (`folder_model.ways_in`, the item before and, through the branches, a
+    decision's `after` item and the route and span ends of its region),
+    each standing for the picture on screen there: a media item its own,
+    a `text` item the picture it shows, found back along the same ways in
+    and past pictures with `carries: false`. The ways in are generous, so
+    a warning is never wrong; a few that cannot apply may go unwarned.
+    Decisions that do not resolve count as none; a manifest whose
+    decisions break the span rules (problems here) gets none. Warnings
+    never change the exit status."""
+    items = manifest.get("items") if isinstance(manifest, dict) else None
+    if not isinstance(items, list):
+        return []
+    wanted = [i for i, item in enumerate(items)
+              if isinstance(item, dict) and item.get("continues") is True
+              and item.get("type") in ("video", "animation")]
+    if not wanted:
+        return []
+    branches = manifest.get("branches")
+    decisions = (_resolve_decisions(items, branches)
+                 if isinstance(branches, list) else [])
+    if decisions and _span_problems(decisions):
+        return []
+    extra = folder_model.ways_in(items, decisions)
+
+    def ways(index: int) -> set[int]:
+        return extra.get(index, set()) | ({index - 1} if index > 0 else set())
+
+    def media(index: int) -> bool:
+        item = items[index]
+        return isinstance(item, dict) and item.get("type") in MEDIA_ITEM_TYPES
+
+    warnings: list[str] = []
+    for i in wanted:
+        # The pictures on screen as a reading enters item i: a media item
+        # leading in shows its own (a card that does not carry on too); a
+        # `text` item the picture it shows, back along its own ways in.
+        shown = {k for k in ways(i) if media(k)}
+        queue = [k for k in ways(i) if not media(k)]
+        seen = set(queue)
+        while queue:
+            for k in ways(queue.pop()):
+                if k in seen:
+                    continue
+                if media(k) and items[k].get("carries") is not False:
+                    shown.add(k)
+                else:
+                    seen.add(k)
+                    queue.append(k)
+        item = items[i]
+        if any(same_media(items[k], item) for k in shown if k != i):
+            continue
+        what = (f"file {item.get('file')!r}" if item["type"] == "video"
+                else "frames")
+        warnings.append(WARNING_PREFIX + _line(
+            f"items[{i}].continues",
+            f"{item['type']} item {item.get('id')!r} plays on (continues) "
+            f"only from an item showing the same media, and no item leading "
+            f"into it shows its {what}: it always starts from its start"))
     return warnings
 
 
@@ -3384,6 +3494,7 @@ WARNING_KINDS = {
     "unreachable": "unreachable item warning",
     "backdrop": "backdrop warning",
     "filler": "filler warning",
+    "continues": "continues warning",
     "audio": "audio warning",
     "voice": "voice warning",
     "character": "character warning",
@@ -3412,6 +3523,7 @@ def warnings_by_kind(manifest: Any, content_dir: Path,
         "unreachable": reach_warnings(manifest),
         "backdrop": backdrop_warnings(manifest),
         "filler": filler_warnings(manifest),
+        "continues": continues_warnings(manifest),
         "audio": audio_warnings(manifest, content_dir),
         "voice": voice_warnings(manifest),
         "character": character_warnings(manifest),

@@ -549,6 +549,17 @@ allowing; units start longest first by
   `branchmap` reads only `webkitUserSelect` (WebKit has no unprefixed
   `userSelect`), and `screens` focuses the settings button by script
   before Space (WebKit on macOS does not focus a button on click).
+- A moved video's clock: once a `<video>` has had a
+  `requestVideoFrameCallback`, WebKit stops advancing its `currentTime`
+  after the element is moved in the page, while it still reads as
+  playing (`paused` false) and fires no event (the WebKit driver, macOS
+  27.2, 2026-12-09). Playing on (`continues`, docs/content-format.md
+  "Playing on") moves the playing video into the new picture's place, so
+  `player/src/render/visual.ts` seeks it to its own current time right
+  after the move, on both engines, which sets the clock going again; the
+  video's sound ignores so near a seek (audio.ts `videoSought`). The
+  `presentation` part `playOnAcrossSprites` checks on both engines that
+  the video's time goes on after the sprite change.
 
 ## Listening checklist
 

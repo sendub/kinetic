@@ -51,7 +51,10 @@ New in the format and the player (every field optional):
   from media not playing (a still, a counted video held at its end, a
   view of `segments`), it starts as before, and so does it on a player
   older than 1.20.0. `kinetic validate` refuses it on image and text
-  items (docs/content-format.md, "Playing on").
+  items (docs/content-format.md, "Playing on"), and warns, as a new
+  `continues` warning kind, where it can never apply: no item a reading
+  enters it from (the item before, a decision's `after` item, the route
+  ends meeting at a join) shows the same media.
 
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
@@ -92,6 +95,19 @@ older converter is unchanged):
   as before. A sprite whose placement the converter cannot read is
   still left out, reported (docs/extracting.md, "Sprites and layered
   images").
+- A say statement's image attributes that change the scene's own
+  picture (`e happy "..."` where `e`'s tag drew the scene) keep the
+  sprites over it, as Ren'Py does; they used to drop them, over a still
+  as over a video. When the changed picture shows the same looping
+  video or animation, it plays on (`continues`).
+- A `play movie` after `show x as t` of a `Movie` with no file takes the
+  tag `t`, as Ren'Py does, not the image name's: the video replaces the
+  picture of tag `t` under its sprites, and a later `show t ...`
+  replaces the video.
+- A route's first item that repeats the looping video or animation on
+  screen at the menu (because an earlier route changed the picture) now
+  plays it on at the pick (`continues`), where it used to start again;
+  Ren'Py plays it on through the menu.
 
 ## 1.19.0 (2026-12-09)
 

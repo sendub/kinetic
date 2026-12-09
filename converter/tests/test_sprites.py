@@ -787,6 +787,128 @@ label start:
     assert not any("continues" in i for i in items)
 
 
+# Sprites under say attributes, `play movie` tags and route repeats
+# (docs/plan.md Phase 65 item 3c)
+
+
+def test_say_attributes_on_the_scenes_picture_keep_its_sprites(
+        tmp_path: Path) -> None:
+    """A say statement's image attributes that change the scene's own
+    picture keep the sprites over it, the temporary ones' picture and the
+    one it goes back to included, as Ren'Py keeps them."""
+    manifest, _ledger, _ = convert(tmp_path, '''\
+define r = Character("Room", image="bg")
+label start:
+    scene bg room
+    show eve happy at left
+    "Eve in the room."
+    r hall "The room turns into the hall."
+    r @ room "The room for a moment."
+    "The hall again."
+''')
+    shown = by_text(manifest)
+    eve = [figure_box((0, 40))]
+    files = {text: item["file"] for text, item in shown.items()}
+    assert files["The room turns into the hall."] != files["Eve in the room."]
+    assert files["The room for a moment."] == files["Eve in the room."]
+    assert files["The hall again."] == files["The room turns into the hall."]
+    assert [boxes(item) for item in shown.values()] == [eve] * 4
+
+
+def test_say_attributes_naming_the_same_movie_keep_sprites_and_play_on(
+        tmp_path: Path) -> None:
+    """Attributes that change the scene's Movie to another image of the
+    same file keep its sprites and play the video on once a line has
+    shown it; to another file they start the new one."""
+    proj = film_project(tmp_path, '''\
+define r = Character("Room", image="film")
+image film = Movie(play="film.mp4")
+image film calm = Movie(play="film.mp4")
+image film other = Movie(play="film2.mp4")
+label start:
+    scene film
+    show eve happy at left
+    "Eve over the film."
+    r calm "The same film, calm."
+    r other "Another film."
+''')
+    game = proj / "game"
+    (game / "film2.mp4").write_bytes((game / "film.mp4").read_bytes())
+    manifest, ledger, _ = extract_stage(proj, tmp_path / "out")
+    items = manifest["items"]
+    assert [i["type"] for i in items] == ["video"] * 3
+    assert [boxes(i) for i in items] == [[figure_box((0, 40))]] * 3
+    assert [i.get("continues") for i in items] == [None, True, None]
+    assert [ledger["items"][i["id"]]["asset"] for i in items] == [
+        "game/film.mp4", "game/film.mp4", "game/film2.mp4"]
+    assert any("the image attributes of the say statement" in n
+               for n in ledger["items"][items[1]["id"]]["notes"])
+
+
+def test_play_movie_after_a_fileless_movie_shown_as_a_tag_takes_that_tag(
+        tmp_path: Path) -> None:
+    """`show film as bg` of a Movie with no file, then `play movie`: the
+    video takes the `as` tag, so it replaces the scene's picture under
+    its sprites and a later `show bg ...` replaces it."""
+    proj = film_project(tmp_path, '''\
+image film = Movie()
+label start:
+    scene bg room
+    show eve happy at left
+    "Eve in the room."
+    show film as bg
+    play movie "film.mp4"
+    "The film in the room's place."
+    show bg hall
+    "The hall."
+''')
+    manifest, ledger, _ = extract_stage(proj, tmp_path / "out")
+    items = manifest["items"]
+    assert [i["type"] for i in items] == ["image", "video", "image"]
+    assert [boxes(i) for i in items] == [[figure_box((0, 40))]] * 3
+    assert ledger["items"][items[2]["id"]]["asset"].endswith("bg hall.png")
+
+
+def test_a_routes_repeat_of_a_looping_movie_plays_it_on(
+        tmp_path: Path) -> None:
+    """A route's first item repeating the looping video on screen at the
+    menu, after an earlier route changed the picture, plays it on: a pick
+    reads on from the menu's item, which shows the same video. A route
+    start repeating a still or a held video's last frame does not."""
+    proj = film_project(tmp_path, '''\
+image film = Movie(play="film.mp4")
+image once = Movie(play="film.mp4", loop=False)
+label start:
+    scene film
+    "Which way?"
+    menu:
+        "Hall":
+            scene bg hall
+            "The hall."
+        "Stay":
+            "Still the film."
+    scene once
+    "Once more?"
+    menu:
+        "Hall":
+            scene bg hall
+            "The hall again."
+        "Stay":
+            "The film's last frame."
+''')
+    out = tmp_path / "out"
+    manifest, _ledger, _ = extract_stage(proj, out)
+    items = {i.get("text"): i for i in manifest["items"]}
+    film, repeat = items["Which way?"], items["Still the film."]
+    assert repeat["type"] == "video" and repeat["file"] == film["file"]
+    assert repeat["continues"] is True and "continues" not in film
+    held = items["The film's last frame."]
+    assert held["type"] == "image" and "continues" not in held
+    from kinetic_extract.validate_content import main as validate_main
+    with redirect_stdout(StringIO()):
+        assert validate_main([str(out), "--strict"]) == 0
+
+
 def test_an_animated_sprite_is_reported(tmp_path: Path) -> None:
     manifest, ledger, _ = convert(tmp_path, '''\
 image eve blink:

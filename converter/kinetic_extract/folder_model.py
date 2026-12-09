@@ -398,6 +398,44 @@ def filler_items(decisions: list[Decision]) -> set[int]:
             for k in range(start, end + 1)}
 
 
+def ways_in(items: list[Any], decisions: list[Decision]
+            ) -> dict[int, set[int]]:
+    """For each item a reading may enter other than from the item before
+    it, the items it may be entered from by reading on (docs/plan.md
+    Phase 65 item 3c), generous rather than exact: a route's first item
+    from its decision's `after` item; it, a shared span's first item, a
+    `continueAt` item and the item past a pure choice's region from
+    every route and shared span end inside that decision's region, any
+    decision's (a reopened choice, a route of a nested decision ending
+    its enclosing route or going back to it, a `then`), the last two
+    from the `after` item too (a decision passing on). The item before
+    is a way in for every item but the first, and is not listed. An
+    item listed here may be entered from fewer of them; none is left
+    out."""
+    ends = sorted({end for decision in decisions
+                   for _start, end in region_parts(decision)})
+    out: dict[int, set[int]] = {}
+
+    def add(index: int, sources: list[int]) -> None:
+        if 0 <= index < len(items):
+            out.setdefault(index, set()).update(
+                s for s in sources if s != index - 1)
+
+    for decision in decisions:
+        inside = ends[bisect_right(ends, decision.after):
+                      bisect_right(ends, decision.menu_end)]
+        for start, _end, _result in decision.routes:
+            add(start, [decision.after, *inside])
+        for span in decision.shared:
+            add(span.start, inside)
+        # Its `after` item too: a decision that follows another passes
+        # on to its join where no route takes the pick, and one whose
+        # routes have all played resolves past itself.
+        add(decision.continue_at if decision.continue_at >= 0
+            else decision.menu_end + 1, [decision.after, *inside])
+    return out
+
+
 def _keep_inside_spans(decisions: list[Decision]) -> list[Decision]:
     """Nest the decisions (`_resolve_nesting`), dropping each one a shared
     span holds that does not lie inside it (a route or span of it outside

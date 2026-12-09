@@ -3124,11 +3124,24 @@ attribute):
   attributes and the picture they go back to after their line included,
   and so does one replacing such a split before any line took it; its
   ledger entry notes `plays the video on from the item before
-  (continues)`. Nothing else does: a sprite shown with the video before
-  its first line, a `scene` of the movie again, the still of a held
-  last frame, and a route's first item repeating the picture. A `show` of the scene's own tag that is a
-  video or an animation keeps the sprites over it, as a picture's does;
-  `play movie` giving a shown `Movie` image a new file keeps them too.
+  (continues)` and why. Two more items carry it (docs/plan.md Phase 65
+  item 3c): a route's first item repeating the looping video or
+  animation on screen at the menu, because an earlier route changed the
+  picture, which a pick reads on from the menu's item, as Ren'Py plays
+  the movie on through the menu; and the picture a say statement's
+  image attributes change the scene's picture to, or go back to after
+  their line, when it shows the same video file or the same frames as
+  the picture before it and a line has shown that one. Nothing else
+  does: a sprite shown with the video before its first line, a `scene`
+  of the movie again, the still of a held last frame, and a route's
+  first item repeating a held video's or animation's last frame. A
+  `show` of the scene's own tag that is a video or an animation keeps
+  the sprites over it, as a picture's does; `play movie` giving a shown
+  `Movie` image a new file keeps them too. A `Movie` image with no
+  file shown as another tag (`show film as bg`) takes that tag: the
+  `play movie` that gives it a file makes the video the picture of tag
+  `bg`, in the place of the picture of that tag and under its sprites,
+  and a later `show bg ...` replaces it, as in Ren'Py.
   The poster, a held video's `lastFrame` and every other still stay
   the video's own frames, never composited: the player draws the
   layers over them as over the playing video (docs/content-format.md,
@@ -3146,7 +3159,12 @@ attribute):
 - **Say attributes.** `e happy "..."`, with `e` defined with
   `image="eve"`, shows `eve happy` in the sprite's place when Eve's tag
   is a sprite, as it changes the scene's picture when the tag is the
-  scene's; `e @ happy "..."` changes it for that line only.
+  scene's; `e @ happy "..."` changes it for that line only. A change of
+  the scene's picture keeps the sprites over it, the temporary
+  attributes' picture and the one after their line too, as Ren'Py keeps
+  them (docs/plan.md Phase 65 item 3c; before, the sprites went). At a
+  join whose routes left different sprites on screen the attributes
+  are ignored, the line's ledger notes saying so.
 - **Order.** Each `show` of a new tag goes on top; `zorder N` puts the
   tag over every sprite of its zorder or lower and under higher ones;
   `behind a, b` puts it under the first of those tags showing. A sprite

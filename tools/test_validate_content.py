@@ -5132,8 +5132,8 @@ def test_json_shape(folder: Path) -> None:
     assert list(report) == ["problems", "warnings", "coverage", "exitStatus"]
     assert list(report["warnings"]) == list(validate_content.WARNING_KINDS)
     assert list(report["warnings"]) == [
-        "unreachable", "backdrop", "filler", "audio", "voice", "character",
-        "textTag", "translation", "poster"]
+        "unreachable", "backdrop", "filler", "continues", "audio", "voice",
+        "character", "textTag", "translation", "poster"]
     assert report["problems"] == []
     assert report["warnings"]["translation"] == [
         "warning: lang/de.json: items.floor-2: no translation (base: 'Short "
@@ -5789,15 +5789,123 @@ def test_video_and_animation_layer_files_are_media_and_picture_paths(
 @pytest.mark.parametrize("value", [True, False])
 def test_continues_on_a_video_or_animation_passes(folder: Path, index: int,
                                                   value: bool) -> None:
-    """`continues` on a video or an animation item, true or false: valid,
-    and no warning, whether or not the item before shows the same
-    media."""
+    """`continues` on a video or an animation item, true or false: valid.
+    True after an item showing other media is a continues warning (item
+    3c), which leaves the exit status alone."""
     manifest = read_manifest(folder)
-    manifest["items"][index]["continues"] = value
+    item = manifest["items"][index]
+    item["continues"] = value
     write_manifest(folder, manifest)
     assert problems_of(folder) == []
     proc = run_cli(folder)
-    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
+    assert (proc.returncode, proc.stdout) == (0, "")
+    what = f"file {item['file']!r}" if index == VIDEO else "frames"
+    assert proc.stderr == (
+        f"warning: manifest.json: items[{index}].continues: "
+        f"{item['type']} item {item['id']!r} plays on (continues) only "
+        "from an item showing the same media, and no item leading into it "
+        f"shows its {what}: it always starts from its start\n"
+        f"{folder}: 1 continues warning\n" if value else "")
+
+
+# `continues` that can never apply (docs/plan.md Phase 65 item 3c)
+
+def _video(item_id: str, file: str = "media/street.mp4",
+           **fields: Any) -> dict[str, Any]:
+    return {"id": item_id, "type": "video", "file": file,
+            "poster": "media/street.poster.jpg", "durationSeconds": 8,
+            **fields}
+
+
+def _image(item_id: str, file: str = "media/room.jpg",
+           **fields: Any) -> dict[str, Any]:
+    return {"id": item_id, "type": "image", "file": file, **fields}
+
+
+def _line(item_id: str) -> dict[str, Any]:
+    return {"id": item_id, "type": "text", "text": "A line."}
+
+
+def _two_ways(first: dict[str, Any], second: dict[str, Any],
+              join: dict[str, Any]) -> dict[str, Any]:
+    """A decision off a line after a still, its routes ``first`` and
+    ``second`` meeting at ``join``."""
+    return {"items": [_image("intro"), _line("ask"), first, second, join],
+            "branches": [{
+                "id": "way", "after": "ask", "prompt": "Which way?",
+                "routes": [
+                    {"id": "a", "label": "A", "start": first["id"],
+                     "end": first["id"], "result": "continue"},
+                    {"id": "b", "label": "B", "start": second["id"],
+                     "end": second["id"]}],
+                "continuingRoute": "b", "continueAt": join["id"]}]}
+
+
+def test_continues_with_no_item_leading_in_showing_its_media_is_warned_on(
+        ) -> None:
+    manifest = {"items": [_video("street"), _line("hums"),
+                          _image("room"), _line("quiet"),
+                          _video("street-again", continues=True)]}
+    assert validate_content.continues_warnings(manifest) == [
+        "warning: manifest.json: items[4].continues: video item "
+        "'street-again' plays on (continues) only from an item showing the "
+        "same media, and no item leading into it shows its file "
+        "'media/street.mp4': it always starts from its start"]
+    # Another range of the same file is other media too.
+    manifest["items"][2] = _video("street-part", endSeconds=4)
+    assert len(validate_content.continues_warnings(manifest)) == 1
+
+
+def test_continues_after_the_same_media_is_not_warned_on() -> None:
+    """The item before, or the picture a line before it shows (past a card
+    that does not carry on), shows the same media; an animation the same
+    frames at the same pace."""
+    frames = ["media/a.f000.jpg", "media/a.f001.jpg"]
+    manifest = {"items": [
+        _video("street"), _line("hums"),
+        _video("street-again", continues=True),
+        _image("card", "media/card.jpg", carries=False), _line("on"),
+        _video("street-more", continues=True),
+        {"id": "flicker", "type": "animation", "frames": frames, "fps": 4},
+        {"id": "flicker-2", "type": "animation", "frames": frames, "fps": 4,
+         "continues": True}]}
+    assert validate_content.continues_warnings(manifest) == []
+    manifest["items"][7]["fps"] = 8
+    assert [w.split(":")[2] for w in
+            validate_content.continues_warnings(manifest)] == [
+        " items[7].continues"]
+
+
+def test_continues_at_a_routes_start_reads_from_the_menus_picture() -> None:
+    """A route's first item is entered from the decision's `after` item, a
+    line over the video, not from the item laid out before it."""
+    manifest = _two_ways(_image("hall", "media/hall.jpg"),
+                         _video("street-again", continues=True),
+                         _image("after", "media/after.jpg"))
+    manifest["items"][0] = _video("intro")
+    assert validate_content.continues_warnings(manifest) == []
+    manifest["items"][0] = _image("intro")
+    assert len(validate_content.continues_warnings(manifest)) == 1
+
+
+def test_continues_at_a_join_one_way_in_of_two_matching_is_not_warned_on(
+        ) -> None:
+    """The join is entered from the end of either route: one showing the
+    same video is enough; neither is warned on."""
+    manifest = _two_ways(_video("street"), _image("hall", "media/hall.jpg"),
+                         _video("street-again", continues=True))
+    assert validate_content.continues_warnings(manifest) == []
+    manifest["items"][2] = _image("yard", "media/yard.jpg")
+    assert len(validate_content.continues_warnings(manifest)) == 1
+
+
+def test_continues_warnings_reach_the_cli_and_json(folder: Path) -> None:
+    manifest = read_manifest(folder)
+    manifest["items"][VIDEO]["continues"] = True
+    write_manifest(folder, manifest)
+    _proc, report = run_json(folder)
+    assert len(report["warnings"]["continues"]) == 1
+    assert run_cli(folder, "--strict").returncode == 3
 
 
 @pytest.mark.parametrize("kind", ["image", "text"])

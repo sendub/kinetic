@@ -11455,7 +11455,33 @@ truthful: an unchecked box means nothing was accepted.
       and test_validate_content 801 passed; the WebKit dissolve
       screenshot looked at (the old sprite over the loop's colour, no
       black). Subagent's run also `--smoke` 6/6.)
-- [ ] Sprites kept under say attributes, and `play movie` tags (item 3c).
+- [x] Sprites kept under say attributes, and `play movie` tags (item 3c).
+      (2026-12-09: `say_picture` keeps the tag and sprites on the new
+      picture and the temporary attributes' back picture, with
+      `continues` when the media matches one a line has shown; at a join
+      whose routes left different sprites the attributes are ignored
+      with a note. `movie_shown` carries the `as` tag, which `play
+      movie` uses. `repeat(plays_on=)` sets `continues` on a route's
+      repeat of a playing (not held) video or animation; a pick counts
+      as reading on, so the player plays on (a new machine test).
+      `_Pending.continues` holds the reason, in the ledger note. New
+      `folder_model.ways_in` (over-lists the items a reading can enter
+      from, so a warning is never wrong) and the validator's `continues`
+      warning kind (text items count as the picture they show, through
+      `carries: false` cards), in content-format.md, CREATE.md (whose
+      `--json` example also gains the missing `filler`) and the
+      CHANGELOG; the WebKit moved-video clock note in verify-player.md.
+      Subagent's answers kept: `continues` on any unheld video or
+      animation, as `layered_copy`; none on a span's repeat, a cutscene's
+      return or a pre-menu attribute repeat, which would draw false
+      warnings. Leads taken as item 3d. New tests: 4 in test_sprites.py
+      (each fails on the old code), 5 validator tests, one in
+      carryon.test.ts; test_route_items' animation repeat expects
+      `continues`. Orchestrator's run: test_validate_content,
+      test_sprites, test_route_items 818 passed; npm test 2660/2660,
+      check clean. Subagent's run: renpy_demo's summary, manifest and
+      report identical before and after, validate exit 0.)
+- [ ] Span repeats, attributes by `as` tag, the validator's warning list (item 3d).
 - [ ] A `hide` of the scene's own tag (item 4). The scene's picture
       goes; what shows next stands on black.
 - [ ] Translated pictures for layers (item 5).
