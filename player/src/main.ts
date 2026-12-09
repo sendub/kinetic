@@ -1114,6 +1114,7 @@ function start(): void {
         items: manifest.items,
         itemIndex: (row) => itemIndexById.get(row.itemId) ?? -1,
         visualIndex: (index) => machine.visualIndexAt(index),
+        layersIndex: (index) => machine.layersIndexAt(index),
         pictures: () => pictures,
         stage: manifest,
         readCapture: (row) =>

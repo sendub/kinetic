@@ -1332,6 +1332,198 @@ label start:
 
 
 # --------------------------------------------------------------------------
+# Sprites at a join of different pictures (docs/plan.md Phase 65 item 4b)
+# --------------------------------------------------------------------------
+
+def join_script(rooms: str, halls: str, after: str,
+                before: str = "") -> str:
+    """A menu whose routes meet at a join, Room's lines ``rooms`` and
+    Hall's ``halls``, then ``after``."""
+    return ('label start:\n'
+            '    scene bg room\n'
+            f'{before}'
+            '    "Pick."\n'
+            '    menu:\n'
+            '        "Room":\n'
+            f'{rooms}'
+            '        "Hall":\n'
+            f'{halls}'
+            f'{after}'
+            '    "The end."\n'
+            '    return\n')
+
+
+def item_at(manifest: dict, text: str) -> dict:
+    (item,) = [i for i in manifest["items"] if i.get("text") == text]
+    return item
+
+
+def validates(out: Path) -> None:
+    from kinetic_extract.validate_content import main as validate_main
+    with redirect_stdout(StringIO()):
+        assert validate_main([str(out), "--strict"]) == 0
+
+
+def notes(ledger: dict, item: dict) -> list[str]:
+    return ledger["items"][item["id"]]["notes"]
+
+
+def test_a_sprite_at_a_join_of_different_pictures_goes_over_each(
+        tmp_path: Path) -> None:
+    """Room stays in the room, Hall goes to the hall: `show eve happy` at
+    the join draws Eve over each route's own picture, a text item with
+    `layers` that the lines after keep. Before, the line was a generated
+    black with Eve as its layer, for every reader."""
+    manifest, ledger, printed = convert(tmp_path, join_script(
+        '            "Stay."\n',
+        '            scene bg hall\n'
+        '            "Go."\n',
+        '    show eve happy\n'
+        '    "Eve arrives."\n'
+        '    "She smiles."\n'))
+    (decision,) = manifest["branches"]
+    eve = item_at(manifest, "Eve arrives.")
+    assert decision["continueAt"] == eve["id"]
+    assert eve["type"] == "text" and "keepLayers" not in eve
+    assert boxes(eve) == [figure_box((80, 40))]
+    assert "layers" not in item_at(manifest, "She smiles.")
+    assert item_at(manifest, "She smiles.")["type"] == "text"
+    assert not any(generated(ledger, i) for i in manifest["items"]
+                   if i["type"] != "text")
+    assert [entry["tag"] for entry in
+            ledger["items"][eve["id"]]["layers"]] == ["eve"]
+    assert any("over the picture each reader's route left" in note
+               for note in notes(ledger, eve))
+    assert "1 over the picture each route left" in printed
+    validates(tmp_path / "out")
+
+
+def test_a_sprite_changed_and_hidden_at_such_a_join(tmp_path: Path) -> None:
+    """Room leaves Eve over the room, Hall the bare hall. `show eve sad`
+    is Eve sad over each, in Eve's place on Room; `hide eve` then leaves
+    each route's picture bare (`layers: []`), Room's own Eve gone too;
+    `show ann with dissolve` brings Ann in over each through the
+    dissolve."""
+    manifest, ledger, _ = convert(tmp_path, join_script(
+        '            "Stay."\n',
+        '            scene bg hall\n'
+        '            "Go."\n',
+        '    show eve sad\n'
+        '    "Eve frowns."\n'
+        '    hide eve\n'
+        '    "Eve leaves."\n'
+        '    show ann with dissolve\n'
+        '    "Ann comes."\n',
+        before='    show eve happy\n'))
+    sad = item_at(manifest, "Eve frowns.")
+    gone = item_at(manifest, "Eve leaves.")
+    ann = item_at(manifest, "Ann comes.")
+    assert sad["type"] == gone["type"] == ann["type"] == "text"
+    assert [Path(e["asset"]).stem for e in
+            ledger["items"][sad["id"]]["layers"]] == ["eve sad"]
+    assert gone["layers"] == [] and "keepLayers" not in gone
+    assert [Path(e["asset"]).stem for e in
+            ledger["items"][ann["id"]]["layers"]] == ["ann"]
+    assert ann["transition"] == {"kind": "dissolve", "seconds": 0.5}
+    assert "hide not applied: the routes meeting here left different " \
+        "pictures on screen, which it would change differently" \
+        not in reasons(ledger)
+    validates(tmp_path / "out")
+
+
+def test_sprites_kept_by_route_take_one_over_them_and_meet_again(
+        tmp_path: Path) -> None:
+    """Both routes stay in the room, Eve glad on one and sad on the
+    other: Ann at the join goes over each route's own sprites
+    (`keepLayers`), and once Eve leaves every route shows the room with
+    Ann, an image item again."""
+    manifest, ledger, _ = convert(tmp_path, join_script(
+        '            "Glad."\n',
+        '            show eve sad\n'
+        '            "Sad."\n',
+        '    show ann at right\n'
+        '    "Ann arrives."\n'
+        '    hide eve\n'
+        '    "Eve leaves."\n',
+        before='    show eve happy at left\n'))
+    ann = item_at(manifest, "Ann arrives.")
+    assert ann["type"] == "text" and ann["keepLayers"] is True
+    assert [Path(e["asset"]).stem for e in
+            ledger["items"][ann["id"]]["layers"]] == ["ann"]
+    room = item_at(manifest, "Eve leaves.")
+    assert room["type"] == "image"
+    assert layer_assets(ledger, room) == ["ann"]
+    validates(tmp_path / "out")
+
+
+def test_sprites_one_item_cannot_show_are_reported(tmp_path: Path) -> None:
+    """Room keeps Eve and Ann, Hall shows Eve sad in the hall: `show eve
+    happy` leaves Ann on one route and replaces Eve sad on the other,
+    which neither in place nor over each route's sprites can show. It
+    goes over them with Eve happy, reported."""
+    manifest, ledger, _ = convert(tmp_path, join_script(
+        '            "Stay."\n',
+        '            scene bg hall\n'
+        '            show eve sad at left\n'
+        '            "Go."\n',
+        '    show eve happy\n'
+        '    "Eve again."\n',
+        before='    show eve happy at left\n    show ann at right\n'))
+    again = item_at(manifest, "Eve again.")
+    assert again["type"] == "text" and again["keepLayers"] is True
+    assert [Path(e["asset"]).stem for e in
+            ledger["items"][again["id"]]["layers"]] == ["eve happy"]
+    assert any(r.startswith("sprites at a join of different pictures not "
+                            "shown exactly") for r in reasons(ledger))
+    validates(tmp_path / "out")
+
+
+def test_a_sprite_at_a_join_of_one_picture_is_an_image_item(
+        tmp_path: Path) -> None:
+    """Guard: both routes leave the room, so the picture is known at the
+    join and `show eve happy` there is an image item with Eve as its
+    layer, as before."""
+    manifest, ledger, _ = convert(tmp_path, join_script(
+        '            "Stay."\n',
+        '            "Wait."\n',
+        '    show eve happy\n'
+        '    "Eve arrives."\n'))
+    eve = item_at(manifest, "Eve arrives.")
+    assert eve["type"] == "image"
+    assert layer_assets(ledger, eve) == ["eve happy"]
+    assert not any(i["type"] == "text" and "layers" in i
+                   for i in manifest["items"])
+    validates(tmp_path / "out")
+
+
+def test_a_layered_image_at_such_a_join_keeps_each_routes_attributes(
+        tmp_path: Path) -> None:
+    """A layered image's attributes follow each route's own sprite: kit
+    in her coat on Room, in her dress on Hall; `show kit frown` at the
+    join keeps each outfit, so the routes show kit differently, which one
+    item cannot show: every route gets the last route's kit in place of
+    its own, reported, rather than two of her."""
+    manifest, ledger, _ = convert(tmp_path, LAYERED + join_script(
+        '            show kit coat\n'
+        '            "Stay."\n',
+        '            scene bg hall\n'
+        '            show kit\n'
+        '            "Go."\n',
+        '    show kit frown\n'
+        '    "Kit frowns."\n'), kit_pictures())
+    frown = item_at(manifest, "Kit frowns.")
+    assert frown["type"] == "text" and "keepLayers" not in frown
+    assert [Path(e["asset"]).stem for e in
+            ledger["items"][frown["id"]]["layers"]] == [
+        "kit_base", "kit_outfit_dress", "kit_face_frown", "kit_hat",
+        "kit_mark_calm"]
+    assert any(r.startswith("sprites at a join of different pictures not "
+                            "shown exactly: the routes show the same "
+                            "sprites differently") for r in reasons(ledger))
+    validates(tmp_path / "out")
+
+
+# --------------------------------------------------------------------------
 # Layered images
 # --------------------------------------------------------------------------
 

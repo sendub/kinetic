@@ -629,10 +629,19 @@ class TimelineResult:
 def picture_key(pend: "_Pending | None") -> tuple[Any, ...] | None:
     """What a visual shows, to tell whether two routes left the same
     picture on screen (docs/plan.md Phase 60 item 9r): its kind, image
-    name, file, colour or frames, and whether it is a held video's last
-    frame. None for no visual."""
+    name, file, colour or frames, whether it is a held video's last
+    frame, and its sprites, with those of the emitted picture a route's
+    changed one stands on (``screen_key``). None for no visual."""
     if pend is None:
         return None
+    return screen_key(pend) + (
+        pend.base_of.layers if pend.base_of is not None else None,)
+
+
+def screen_key(pend: "_Pending") -> tuple[Any, ...]:
+    """What a visual shows on screen, as Ren'Py draws it: picture_key
+    without the sprites of the picture the player resolves it to
+    (``_Pending.base_of``, docs/plan.md Phase 65 item 4b)."""
     return (pend.kind, pend.name, pend.asset_rel, pend.generated,
             tuple(frame[0] or frame[3] for frame in pend.frames),
             id(pend.held_video) if pend.held_video is not None else None,
@@ -662,7 +671,10 @@ class _Pending:
     def __init__(self, kind: str, name: str | None, asset_rel: str | None,
                  asset_abs: Path | None, source: str,
                  source_ref: dict[str, str] | None = None):
-        self.kind = kind          # image | video | animation
+        # image | video | animation, or text: sprites drawn over each
+        # route's own picture after a join of different ones (docs/plan.md
+        # Phase 65 item 4b), a text item with `layers`.
+        self.kind = kind
         self.name = name
         self.asset_rel = asset_rel   # project-root-relative, for the ledger
         self.asset_abs = asset_abs   # on-disk path (may not exist)
@@ -741,6 +753,15 @@ class _Pending:
         # Phase 65 item 4): the picture it took away, whose size is the
         # stage a picture shown next must cover when the game sets none.
         self.stage: _Pending | None = None
+        # Sprites over each route's own picture (kind text, docs/plan.md
+        # Phase 65 item 4b): `keepLayers`, its ``layers`` drawn over that
+        # picture's own rather than in their place.
+        self.keep = False
+        # A route's picture with the sprites changed since its join, as
+        # Ren'Py shows it there (item 4b): the emitted picture the reader's
+        # path resolves to, whose own layers a text item's sprites replace
+        # or go over; None for a picture shown as it was emitted.
+        self.base_of: _Pending | None = None
 
     @property
     def drops_bare(self) -> bool:
@@ -1700,11 +1721,17 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     def picture_known() -> bool:
         """Whether the walk knows the picture on screen: not at a join
         whose routes left different ones, with no picture since (item
-        9r)."""
+        9r), sprites drawn over each of them since included (docs/plan.md
+        Phase 65 item 4b)."""
         nonlocal unknown_at
         if unknown_at is None:
             return True
-        if unknown_at[0] is pending and unknown_at[1] is on_screen:
+        if unknown_at[1] is on_screen and (
+                unknown_at[0] is pending
+                or (pending is None and unknown_at[0] is not None
+                    and unknown_at[0].kind == "text")):
+            # Sprites over each route's own picture (item 4b) leave it
+            # unknown once emitted too: they are no picture.
             return False
         unknown_at = None
         return True
@@ -2344,6 +2371,124 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         new.notes.extend(extra or [])
         place_pending(new, was_fresh, clause)
 
+    def joined_pictures(tag: str) -> list[_Pending]:
+        """At a join whose routes left different pictures (item 9r), the
+        pictures a sprite of ``tag`` is drawn over, one per route
+        (docs/plan.md Phase 65 item 4b); none when the picture is known,
+        or when ``tag`` drew one of those pictures, whose change the
+        sprites over each route's picture cannot show."""
+        if picture_known():
+            return []
+        joined = pictures_now()
+        if any(layer_of(c, tag) is None and c.tag == tag for c in joined):
+            return []
+        return joined
+
+    def put_joined(parsed: FileParse, event: Event,
+                   made: list[tuple[_Pending, Sprite, Sprite | None]],
+                   was_fresh: bool, clause: Resolved | None,
+                   note: str, extra: list[str] | None = None) -> None:
+        """put_sprite at a join whose routes left different pictures:
+        ``made`` gives each route's picture the sprite and the one of its
+        tag it replaces (docs/plan.md Phase 65 item 4b)."""
+        nonlocal fresh
+        results = []
+        for current, sprite, existing in made:
+            base = sprite_base(current)
+            layers = stacked(base.layers, sprite, existing, event, base.tag)
+            if layers is None:
+                sprite_left_out(parsed, event, "hidden", (
+                    f"sprite {sprite.name!r} is under the scene's picture "
+                    "(`behind` its tag or a negative `zorder`)"))
+                fresh = was_fresh
+                return
+            new = layered_copy(base, layers, event.source, note)
+            new.notes.extend(extra or [])
+            results.append(new)
+        if all(r.layers == c.layers for r, (c, _s, _e) in zip(results, made)):
+            # Nothing on screen changes.
+            fresh = was_fresh
+            return
+        result.sprites_placed += 1
+        join_over(parsed, event, [c for c, _s, _e in made], results,
+                  was_fresh, clause)
+
+    def join_over(parsed: FileParse, event: Event,
+                  candidates: list[_Pending], results: list[_Pending],
+                  was_fresh: bool, clause: Resolved | None) -> None:
+        """A sprite change at a join whose routes left different pictures
+        (item 9r), ``results`` each route's picture in ``candidates`` with
+        it, as Ren'Py draws it (docs/plan.md Phase 65 item 4b). Where they
+        all show the same, that picture is known again and becomes the
+        pending picture. Else the change is a text item with `layers`
+        (docs/content-format.md, "Sprites over the reader's picture"),
+        drawn over the picture each reader's route left, which the player
+        resolves on the reader's path: in place of that picture's own
+        sprites when every route shows the same sprites, else over them
+        (`keepLayers`) when every route shows its own sprites with the
+        same ones over them, else, reported, in place of them as the last
+        route shows them when every route shows the same tags in the same
+        order, else over them with the sprites the last route shows that
+        its own picture lacks. The picture on screen stays unknown, each
+        route's being its result."""
+        nonlocal unknown_at
+        if len({screen_key(r) for r in results}) == 1:
+            place_pending(results[0], was_fresh, clause)
+            return
+        bases = [c.base_of or c for c in candidates]
+        owns = [b.layers for b in bases]
+        drawn = [r.layers for r in results]
+        over = _Pending("text", None, None, None, event.source)
+        tops = {d[len(o):] for d, o in zip(drawn, owns)
+                if d[:len(o)] == o}
+        if len(set(drawn)) == 1:
+            over.layers = drawn[0]
+            how = ("in place of the sprites of the picture each route "
+                   "left, every route showing the same sprites")
+        elif len(tops) == 1 and all(d[:len(o)] == o
+                                    for d, o in zip(drawn, owns)):
+            over.layers, over.keep = tops.pop(), True
+            how = ("over the sprites of the picture each route left, "
+                   "every route keeping its own")
+        elif len({tuple(sprite.tag for sprite in d) for d in drawn}) == 1:
+            # The same tags in the same order on every route, shown
+            # differently (a layered image's attributes kept by route).
+            over.layers = drawn[-1]
+            how = ("in place of the sprites of the picture each route "
+                   "left, as the last route shows them: the routes show "
+                   "the same sprites differently, which one item cannot "
+                   "show")
+            parsed.reports.append(Report(
+                event.source, event.text or event.name or "",
+                "sprites at a join of different pictures not shown "
+                "exactly: the routes show the same sprites differently; "
+                "every route is drawn with the last route's"))
+        else:
+            over.layers = tuple(sprite for sprite in drawn[-1]
+                                if sprite not in owns[-1])
+            over.keep = True
+            how = ("over the sprites of the picture each route left, "
+                   "with the sprites the last route shows that its picture "
+                   "lacks: the routes' sprites differ in a way one item "
+                   "cannot show")
+            parsed.reports.append(Report(
+                event.source, event.text or event.name or "",
+                "sprites at a join of different pictures not shown "
+                "exactly: drawn over each route's own sprites, which the "
+                "change replaces or hides on some routes"))
+        over.notes.append(
+            f"sprites at {event.source} over the picture each reader's "
+            f"route left (the routes meeting here left different "
+            f"pictures): {how}")
+        kept: dict[Any, _Pending] = {}
+        for current, new, base in zip(candidates, results, bases):
+            if new is not current:
+                # A route's picture unchanged stays as it was.
+                new.base_of = base
+            kept.setdefault(picture_key(new), new)
+        place_pending(over, was_fresh, clause)
+        unknown_at = (over, on_screen, list(kept.values()))
+
     def sprite_layered(parsed: FileParse, event: Event, name: str,
                        found: tuple[Any, tuple[str, ...]], was_fresh: bool,
                        clause: Resolved | None) -> None:
@@ -2353,32 +2498,53 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         image, given = found
         tag = event.tag or image.tag
         current = None if event.scene else picture_now()
-        existing = layer_of(current, tag)
-        shown = existing.attrs if existing is not None \
-            and existing.layered == image.name else frozenset()
         what = f"layeredimage {image.name!r}"
+        # At a join whose routes left different pictures, the sprite over
+        # each of them, its attributes and place each route's (docs/plan.md
+        # Phase 65 item 4b).
+        joined = joined_pictures(tag) \
+            if current is None and not event.scene else []
+        made = []
         try:
-            attrs, refs = image.choose(given, shown, known_names,
-                                       layered_condition)
-            state = placement(event, existing, image)
-            zorder = zorder_of(event, existing)
+            for here in (joined or [current]):
+                existing = layer_of(here, tag)
+                shown = existing.attrs if existing is not None \
+                    and existing.layered == image.name else frozenset()
+                attrs, refs = image.choose(given, shown, known_names,
+                                           layered_condition)
+                made.append((here, existing, attrs, refs,
+                             placement(event, existing, image),
+                             zorder_of(event, existing)))
         except sprites.Unplaced as why:
             sprite_left_out(parsed, event, kind_of(str(why)), str(why))
             fresh = was_fresh
             return
-        parts = sprite_parts(parsed, event, refs, what)
-        if parts is None:
-            fresh = was_fresh
+        sprites_made = []
+        read: dict[Any, list[SpritePart] | None] = {}
+        for here, existing, attrs, refs, state, zorder in made:
+            key = tuple(refs)
+            if key not in read:
+                read[key] = sprite_parts(parsed, event, refs, what)
+            parts = read[key]
+            if parts is None:
+                fresh = was_fresh
+                return
+            size = (max((p.x + p.width for p in parts), default=0),
+                    max((p.y + p.height for p in parts), default=0))
+            sprites_made.append((here, Sprite(
+                tag, " ".join([image.name, *sorted(attrs)]), zorder,
+                tuple(sorted(state.items())), tuple(parts), size,
+                event.source, frozenset(attrs), image.name), existing))
+        _here, _existing, attrs, _refs, state, _zorder = made[-1]
+        note = (f"sprite {tag!r}: {what} with "
+                f"{', '.join(sorted(attrs)) or 'no attributes'} at "
+                f"{event.source}, {sprites.describe(state)}")
+        if joined:
+            put_joined(parsed, event, sprites_made, was_fresh, clause, note)
             return
-        size = (max((p.x + p.width for p in parts), default=0),
-                max((p.y + p.height for p in parts), default=0))
-        sprite = Sprite(tag, " ".join([image.name, *sorted(attrs)]), zorder,
-                        tuple(sorted(state.items())), tuple(parts), size,
-                        event.source, frozenset(attrs), image.name)
+        _here, sprite, existing = sprites_made[0]
         put_sprite(parsed, event, current, sprite, existing, was_fresh,
-                   clause, f"sprite {tag!r}: {what} with "
-                   f"{', '.join(sorted(attrs)) or 'no attributes'} at "
-                   f"{event.source}, {sprites.describe(state)}")
+                   clause, note)
 
     def layered_condition(cond: str) -> bool | None:
         """A layered image's condition with the values where it shows,
@@ -2416,11 +2582,19 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         if info is None:
             pend.tag = tag
             return False
+        # At a join whose routes left different pictures, the sprite over
+        # each of them (docs/plan.md Phase 65 item 4b).
+        joined = joined_pictures(tag) if current is None else []
+        # No sprite of the tag on screen, on any route.
+        new_tag = existing is None and all(layer_of(c, tag) is None
+                                           for c in joined)
         try:
             state = placement(event, existing)
             zorder = zorder_of(event, existing)
+            placed = [(c, placement(event, layer_of(c, tag)),
+                       zorder_of(event, layer_of(c, tag))) for c in joined]
         except sprites.Unplaced as why:
-            if existing is None and info.opaque \
+            if new_tag and info.opaque \
                     and covers(info, current, None):
                 # An opaque picture covering the scene, its transform not
                 # read, replaces the picture as before.
@@ -2429,7 +2603,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             sprite_left_out(parsed, event, kind_of(str(why)), str(why))
             fresh = was_fresh
             return True
-        if existing is None and info.opaque and not event.behind \
+        if new_tag and info.opaque and not event.behind \
                 and event.zorder is None and covers(info, current, state):
             # A picture covering the scene, as a `scene` would.
             pend.tag = tag
@@ -2440,14 +2614,21 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 "picture, which a layer does not play"))
             fresh = was_fresh
             return True
+        parts = (SpritePart(pend.asset_rel, pend.asset_abs, pend.source_ref,
+                            0, 0, info.width, info.height),)
+        note = (f"sprite {tag!r}: {chosen!r} at {event.source}, "
+                f"{sprites.describe(state)}")
+        if joined:
+            put_joined(parsed, event, [
+                (c, Sprite(tag, chosen, z, tuple(sorted(st.items())), parts,
+                           (info.width, info.height), event.source),
+                 layer_of(c, tag)) for c, st, z in placed],
+                was_fresh, clause, note, pend.notes)
+            return True
         sprite = Sprite(tag, chosen, zorder, tuple(sorted(state.items())),
-                        (SpritePart(pend.asset_rel, pend.asset_abs,
-                                    pend.source_ref, 0, 0, info.width,
-                                    info.height),),
-                        (info.width, info.height), event.source)
+                        parts, (info.width, info.height), event.source)
         put_sprite(parsed, event, current, sprite, existing, was_fresh,
-                   clause, f"sprite {tag!r}: {chosen!r} at {event.source}, "
-                   f"{sprites.describe(state)}", pend.notes)
+                   clause, note, pend.notes)
         return True
 
     def animated_sprite(parsed: FileParse, event: Event, chosen: str,
@@ -2932,10 +3113,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                    line_source: str | None = None,
                    named: bool = False) -> dict[str, Any]:
         nonlocal on_screen
-        on_screen = pend
-        item_id = result._next_id(_slug(pend.name or pend.asset_rel,
-                                        "scene" if pend.kind == "image"
-                                        else "movie", lead=True))
+        if pend.kind == "text":
+            # Sprites over each route's own picture (docs/plan.md Phase 65
+            # item 4b): a line, the picture on screen still each route's.
+            item_id = result._next_id("line")
+        else:
+            on_screen = pend
+            item_id = result._next_id(_slug(pend.name or pend.asset_rel,
+                                            "scene" if pend.kind == "image"
+                                            else "movie", lead=True))
         record = media_record(pend, item_id, speaker, text, line_source,
                               named, result.source_images)
         cues.attach(record)
@@ -2980,7 +3166,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             # archive and member with the member's sha256 and size.
             record.notes.append(
                 f"asset extracted from .rpa archive ({pend.asset_rel})")
-        if pend.kind == "animation" or pend.generated is not None:
+        if pend.kind in ("animation", "text") or pend.generated is not None:
             pass
         elif pend.asset_abs is not None:
             if not pend.asset_abs.exists():
@@ -3013,6 +3199,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         apply_line(item, record, speaker, text, named)
         if pend.transition is not None:
             item["transition"] = dict(pend.transition)
+        if pend.kind == "text":
+            # Sprites over each route's own picture (docs/plan.md Phase 65
+            # item 4b): in place of its own, or over them; with none, an
+            # empty list, which the layer pass leaves as it is.
+            if pend.keep:
+                item["keepLayers"] = True
+            if not pend.layers:
+                item["layers"] = []
         return record
 
     def speaker_var(speaker: str) -> str:
@@ -3962,7 +4156,19 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     continue
                 after = [h if h is not None else c
                          for c, h in zip(candidates, hidden)]
-                if len({picture_key(a) for a in after}) > 1:
+                if len({screen_key(a) for a in after}) > 1:
+                    if len(candidates) > 1 and all(
+                            h is None or screen_key(h)[:-1] == screen_key(
+                                sprite_base(c))[:-1]
+                            for c, h in zip(candidates, hidden)):
+                        # Only sprites go, differently by route: a text
+                        # item with the sprites over each route's own
+                        # picture (docs/plan.md Phase 65 item 4b).
+                        result.sprites_placed += 1
+                        join_over(parsed, event, candidates, after,
+                                  was_fresh, None)
+                        fresh = True
+                        continue
                     parsed.reports.append(Report(
                         event.source, event.text,
                         "hide not applied: the routes meeting here left "

@@ -444,6 +444,20 @@ export interface TextItem extends OverlayFields {
   id: string;
   type: "text";
   audio?: ItemAudio;
+  /**
+   * Sprites over the picture on screen on the reader's path
+   * (docs/content-format.md, "Sprites over the reader's picture"): from
+   * this item on, until a picture item, the line's picture
+   * (`Machine.visualIndexAt`) is drawn with these layers in place of its
+   * own (`[]`: with none), or over its own with `keepLayers`. A player
+   * older than 1.20.0 ignores them. Read through render/layers.ts
+   * `overLayers` and `stackItem`.
+   */
+  layers?: readonly Layer[];
+  /** True: `layers` are drawn over the picture's own layers. */
+  keepLayers?: boolean;
+  /** How the stack with `layers` replaces the one on screen. */
+  transition?: Transition;
 }
 
 export type Item = ImageItem | AnimationItem | VideoItem | TextItem;

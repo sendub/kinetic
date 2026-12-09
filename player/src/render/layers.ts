@@ -46,6 +46,62 @@ export function usableLayers(item: Item | undefined): readonly Layer[] {
   return layers.every(isUsableLayer) ? layers : layers.filter(isUsableLayer);
 }
 
+/**
+ * The sprites a text item draws over the picture on screen on the
+ * reader's path (docs/content-format.md, "Sprites over the reader's
+ * picture"): its well-formed `layers` entries, possibly none (`[]`: the
+ * picture without its own layers); null for an item that is not a text
+ * item or has no `layers` array.
+ */
+export function overLayers(item: Item | undefined): readonly Layer[] | null {
+  if (item?.type !== "text") return null;
+  const layers: unknown = item.layers;
+  if (!Array.isArray(layers)) return null;
+  return layers.every(isUsableLayer) ? layers : layers.filter(isUsableLayer);
+}
+
+// One stack item per picture and text item with layers, so the visual
+// layer is handed the same object on every line under it.
+const stacks = new WeakMap<Item, WeakMap<Item, Item>>();
+
+/**
+ * What a line shows when a text item's `layers` apply to it (`over`, the
+ * text item `Machine.layersIndexAt` names) over `visual`, its picture
+ * (`Machine.visualIndexAt`): `visual`'s media under `over`'s layers, in
+ * place of `visual`'s own or, with `keepLayers`, over them. The stack
+ * goes by `over`'s id, so it is a picture of its own: `over`'s
+ * `transition` brings it in when the reader reads on to `over`, and a
+ * video or an animation plays on into it (`continues`, render/carryon.ts)
+ * from the picture the reader's route left, as Ren'Py plays a movie on
+ * under a sprite change. `visual` itself when `over` has no layers (or is
+ * undefined) or `visual` is no picture.
+ */
+export function stackItem(
+  visual: Item | undefined,
+  over: Item | undefined,
+): Item | undefined {
+  const layers = overLayers(over);
+  if (visual === undefined || visual.type === "text" || layers === null) {
+    return visual;
+  }
+  const text = over as Item & { type: "text" };
+  let byOver = stacks.get(visual);
+  if (byOver === undefined) {
+    byOver = new WeakMap();
+    stacks.set(visual, byOver);
+  }
+  const known = byOver.get(text);
+  if (known !== undefined) return known;
+  const drawn =
+    text.keepLayers === true ? [...usableLayers(visual), ...layers] : layers;
+  const stack: Item = { ...visual, id: text.id, layers: drawn };
+  if (text.transition === undefined) delete stack.transition;
+  else stack.transition = text.transition;
+  if (stack.type !== "image") stack.continues = true;
+  byOver.set(text, stack);
+  return stack;
+}
+
 /** Whether `item` is drawn as a layered picture. */
 export function isLayered(item: Item | undefined): boolean {
   return usableLayers(item).length > 0;

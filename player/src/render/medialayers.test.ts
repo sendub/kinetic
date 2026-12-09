@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
+import { layersIndexFor } from "../machine/machine";
 import type {
   AnimationItem,
   Item,
   Manifest,
+  TextItem,
   VideoItem,
 } from "../machine/types";
 import { cardPictures, stackStill } from "./bookmarks";
 import { captureVisualThumbnail } from "./capture";
-import { type LayeredPicture, layerBox } from "./layers";
+import { type LayeredPicture, layerBox, stackItem } from "./layers";
 import { pictureResolver } from "./pictures";
 import { createVisualLayer, upcomingVisualFiles } from "./visual";
 
@@ -305,7 +306,8 @@ function harness(items: Item[], cached: readonly string[] = []) {
     const count = shown.type === "video" ? (shown.segments?.length ?? 0) : 0;
     arrival += 1;
     layer.update(
-      items[visual],
+      // A text item's sprites over the picture (Phase 65 item 4b).
+      stackItem(items[visual], items[layersIndexFor(items, index)]),
       {
         cursor: index,
         frontier,
@@ -1216,5 +1218,174 @@ describe("preloading, capturing and stills of layered media", () => {
       "ines.png",
       "mei.png",
     ]);
+  });
+});
+
+// --- a text item's sprites over the reader's picture (Phase 65 item 4b) --
+
+describe("a text item's sprites over the picture on screen", () => {
+  const eve = { file: "eve.png", x: 360, y: 40, width: 240, height: 500 };
+  const over = (id: string, fields: Partial<TextItem> = {}): TextItem => ({
+    id,
+    type: "text",
+    text: "Eve arrives.",
+    layers: [eve],
+    ...fields,
+  });
+  const runOn = (video: VideoEl): void => {
+    video.currentTime = 2.5;
+    video.seeks.length = 0;
+  };
+
+  it("over a playing video: read on to, the video plays on under the sprites in the same element; the lines after keep the stack", async () => {
+    const { show, byId, settleAll, videos } = harness([
+      clip({ layers: undefined }),
+      line("l-1"),
+      over("j-1"),
+      line("j-2"),
+    ]);
+    show(0);
+    show(1);
+    const video = videos[0];
+    runOn(video);
+    show(2);
+    await settleAll();
+    const wrapper = byId("visual-layers");
+    const [under, sprite] = wrapper?.children[0]?.children ?? [];
+    expect(under).toBe(video);
+    expect(sprite.src).toBe("eve.png");
+    expect(new Set(video.seeks)).toEqual(new Set([2.5]));
+    expect(video.paused).toBe(false);
+    expect(video.loads).toBe(0);
+    show(3);
+    await settleAll();
+    expect(byId("visual-layers")).toBe(wrapper);
+    expect(byId("visual-video")).toBe(video);
+    expect(new Set(video.seeks)).toEqual(new Set([2.5]));
+  });
+
+  it("the visual layer hands `b`'s capture the stack: the video under the line's sprites", async () => {
+    const { layer, show, settleAll, videos } = harness([
+      clip({ layers: undefined }),
+      line("l-1"),
+      over("j-1"),
+    ]);
+    show(0);
+    show(2);
+    await settleAll();
+    const visual = layer.currentVisual() as LayeredPicture;
+    expect(visual.kind).toBe("layers");
+    expect(visual.parts).toHaveLength(2);
+    expect(visual.parts[0].element).toBe(videos[0]);
+  });
+
+  it("over a playing animation: its frame and clock go on under the sprites", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    try {
+      const { show, drawn } = harness(
+        [spin({ loopCount: 100 }), line("l-1"), over("j-1"), line("j-2")],
+        ["spin.f000.jpg", "spin.f001.jpg", "spin.f002.jpg", "ines.png"].concat([
+          "eve.png",
+        ]),
+      );
+      show(0);
+      show(1);
+      vi.advanceTimersByTime(150);
+      expect(drawn()).toEqual(["spin.f001.jpg", "ines.png"]);
+      show(2);
+      expect(drawn()).toEqual(["spin.f001.jpg", "eve.png"]);
+      vi.advanceTimersByTime(100);
+      show(3);
+      expect(drawn()).toEqual(["spin.f002.jpg", "eve.png"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("in place of the picture's own layers, over them with keepLayers, and an empty list shows the picture bare", async () => {
+    const { show, drawn, settleAll } = harness([
+      { id: "room", type: "image", file: "room.jpg", layers: [ines] },
+      over("j-1", { layers: [mei] }),
+      over("j-2", { layers: [mei], keepLayers: true }),
+      over("j-3", { layers: [] }),
+      line("j-4"),
+    ]);
+    show(0);
+    await settleAll();
+    expect(drawn()).toEqual(["room.jpg", "ines.png"]);
+    show(1);
+    await settleAll();
+    expect(drawn()).toEqual(["room.jpg", "mei.png"]);
+    show(2);
+    await settleAll();
+    expect(drawn()).toEqual(["room.jpg", "ines.png", "mei.png"]);
+    show(3);
+    await settleAll();
+    expect(drawn()).toEqual(["room.jpg"]);
+    show(4);
+    await settleAll();
+    expect(drawn()).toEqual(["room.jpg"]);
+  });
+
+  it("a dissolve on the text item brings the new stack in when read on to; a line after it, or a wheel step onto it, runs none", async () => {
+    const dissolve = { kind: "dissolve", seconds: 1 } as const;
+    const { show, byId, settleAll, stage } = harness([
+      { id: "room", type: "image", file: "room.jpg" },
+      over("j-1", { transition: dissolve }),
+      line("j-2"),
+    ]);
+    show(0);
+    await settleAll();
+    show(1);
+    await settleAll();
+    const out = byId("visual-outgoing");
+    const wrapper = byId("visual-layers");
+    expect(out?.src).toBe("room.jpg");
+    expect(stage.children).toEqual([out, wrapper]);
+    expect(wrapper?.animations).toHaveLength(1);
+    show(2);
+    await settleAll();
+    expect(byId("visual-layers")).toBe(wrapper);
+    expect(wrapper?.animations).toHaveLength(1);
+    show(0, { kind: "walk", transition: "nav" });
+    await settleAll();
+    show(1, { kind: "walk", transition: "nav" });
+    await settleAll();
+    expect(byId("visual-outgoing")).toBeUndefined();
+    expect(byId("visual-layers")?.animations ?? []).toHaveLength(0);
+  });
+
+  it("reached by a wheel step, a video under them shows as a still under the sprites", async () => {
+    const { show, byId, settleAll, videos } = harness([
+      clip({ layers: undefined }),
+      line("l-1"),
+      over("j-1"),
+      line("j-2"),
+    ]);
+    show(2, { kind: "walk", transition: "nav" });
+    await settleAll();
+    const video = byId("visual-video") as VideoEl;
+    expect(video.parent?.parent).toBe(byId("visual-layers"));
+    expect(video.paused).toBe(true);
+    expect(videos.every((v) => v.plays === 0)).toBe(true);
+  });
+
+  it("a picture item after them shows its own layers again", async () => {
+    const { show, drawn, settleAll } = harness([
+      { id: "room", type: "image", file: "room.jpg", layers: [ines] },
+      over("j-1"),
+      { id: "hall", type: "image", file: "hall.jpg", layers: [mei] },
+      line("h-1"),
+    ]);
+    show(0);
+    await settleAll();
+    show(1);
+    await settleAll();
+    expect(drawn()).toEqual(["room.jpg", "eve.png"]);
+    show(2);
+    await settleAll();
+    show(3);
+    await settleAll();
+    expect(drawn()).toEqual(["hall.jpg", "mei.png"]);
   });
 });

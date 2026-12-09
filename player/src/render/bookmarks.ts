@@ -32,6 +32,7 @@ import {
   type LayeredPicture,
   type StackPart,
   stackBackground,
+  stackItem,
   usableLayers,
 } from "./layers";
 import { BASE_PICTURES, type PictureResolver } from "./pictures";
@@ -333,6 +334,7 @@ export function cardPictures({
   items,
   itemIndex,
   visualIndex,
+  layersIndex = () => -1,
   readCapture,
   pictures = () => BASE_PICTURES,
   stage = null,
@@ -347,6 +349,12 @@ export function cardPictures({
    * asked when the card's picture is made.
    */
   visualIndex(index: number): number;
+  /**
+   * The text item whose sprites item `index` shows over that visual
+   * (`machine.layersIndexAt`, render/layers.ts `stackItem`), or -1;
+   * absent, none.
+   */
+  layersIndex?: (index: number) => number;
   /** The capture's data URL, read from storage (null: none). */
   readCapture(row: BookmarkSummary): Promise<string | null>;
   /**
@@ -398,7 +406,10 @@ export function cardPictures({
       await img.decode().catch(() => undefined);
       return img;
     }
-    const visual = index < 0 ? undefined : items[visualOf(index)];
+    const visual =
+      index < 0
+        ? undefined
+        : stackItem(items[visualOf(index)], items[layersIndex(index)]);
     const stack = stage === null ? null : stackStill(visual, stage, shown, src);
     const key = stack === null ? src : JSON.stringify(stack.parts);
     let shrunk = stills.get(key);

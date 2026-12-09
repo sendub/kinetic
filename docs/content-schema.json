@@ -626,7 +626,7 @@
       "type": "object",
       "required": ["file", "x", "y", "width", "height"],
       "additionalProperties": false,
-      "description": "one picture of a layered image, animation or video item: its file and its box in the manifest's width x height stage coordinates, which it is scaled to fill; the box may lie partly past the stage's edge, which clips it (docs/content-format.md, Layered pictures)",
+      "description": "one picture of a layered image, animation or video item, or one sprite of a text item over the reader's picture: its file and its box in the manifest's width x height stage coordinates, which it is scaled to fill; the box may lie partly past the stage's edge, which clips it (docs/content-format.md, Layered pictures)",
       "properties": {
         "file": { "$ref": "#/$defs/imagePath" },
         "x": { "type": "number", "description": "the box's left edge; may be negative" },
@@ -830,6 +830,19 @@
         "box": { "$ref": "#/$defs/id", "description": "the name of the text box in the manifest's boxes the line is drawn in; requires a non-empty text (docs/content-format.md, Text boxes)" },
         "side": { "enum": ["in", "out"], "description": "which bubble of its box the line is drawn in, in (default) or out; requires box" },
         "boxClear": { "type": "boolean", "description": "true: the line starts a new run of its box, the earlier lines gone (Ren'Py's nvl clear); requires box" },
+        "layers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/layer" },
+          "description": "sprites drawn over the picture on screen on the reader's path, from this item on until a picture item: in place of that picture's own layers (an empty array: the picture without them), or over them with keepLayers; each placed in the manifest's width x height coordinates; a player older than 1.20.0 shows the picture as it is (docs/content-format.md, Sprites over the reader's picture)"
+        },
+        "keepLayers": {
+          "type": "boolean",
+          "description": "true: layers are drawn over the picture's own layers rather than in their place (an empty array: the picture as it is); requires layers, which the validator enforces"
+        },
+        "transition": {
+          "$ref": "#/$defs/transition",
+          "description": "how the picture with this item's layers replaces the one on screen; requires layers, which the validator enforces"
+        },
         "audio": { "$ref": "#/$defs/itemAudio" }
       }
     }

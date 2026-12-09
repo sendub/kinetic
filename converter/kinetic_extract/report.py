@@ -64,7 +64,8 @@ the `--json` object:
   there are any.
 - `layers`: the image, animation and video items with `layers`
   (docs/content-format.md, "Layered pictures": the converter's sprites
-  over a scene, a video or an animation), the layers
+  over a scene, a video or an animation), the text items with them
+  (`lines`, "Sprites over the reader's picture"), the layers
   they draw in all and the distinct files those name; the text report
   adds a `Layered pictures:` line under the transitions when there are
   any.
@@ -853,20 +854,26 @@ def transitions_section(manifest: dict[str, Any]) -> dict[str, Any]:
 
 def layers_section(manifest: dict[str, Any]) -> dict[str, int]:
     """The `layers` section: image, animation and video items with
-    layers, their layers and the distinct files those name."""
-    items = layers = 0
+    layers, the text items with sprites over the reader's picture
+    (`lines`), their layers and the distinct files those name."""
+    items = lines = layers = 0
     files: set[str] = set()
     for item in _items(manifest):
-        found = item.get("layers") if isinstance(item, dict) \
-            and item.get("type") in LAYERED_TYPES else None
+        kind = item.get("type") if isinstance(item, dict) else None
+        found = item.get("layers") if kind in LAYERED_TYPES \
+            or kind == "text" else None
         if not isinstance(found, list) or not found:
             continue
-        items += 1
+        if kind == "text":
+            lines += 1
+        else:
+            items += 1
         layers += len(found)
         files.update(layer["file"] for layer in found
                      if isinstance(layer, dict)
                      and isinstance(layer.get("file"), str))
-    return {"items": items, "layers": layers, "files": len(files)}
+    return {"items": items, "lines": lines, "layers": layers,
+            "files": len(files)}
 
 
 # ---------------------------------------------------------------------------
@@ -1392,9 +1399,12 @@ def format_text(report: dict[str, Any]) -> str:
         f"dissolve, {tr['fade']} fade, {tr['cut']} cut"
         + (f"; {no_carry} {verb} not carry on" if no_carry else ""))
     layered = report.get("layers") or {}
-    if layered.get("items"):
+    if layered.get("items") or layered.get("lines"):
         add(f"Layered pictures: {layered['items']} items with "
-            f"{layered['layers']} layers ({layered['files']} files)")
+            f"{layered['layers']} layers ({layered['files']} files)"
+            + (f"; {layered['lines']} "
+               f"line{'' if layered['lines'] == 1 else 's'} with sprites "
+               "over the reader's picture" if layered.get("lines") else ""))
 
     problems = report["textTags"]
     add("")

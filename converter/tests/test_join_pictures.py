@@ -12,10 +12,14 @@ import json
 import os
 import shutil
 import subprocess
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 
 import pytest
 from PIL import Image
+
+from kinetic_extract.cli import main as cli_main
 
 from test_cues_after_nested_menus import withdrawals
 from test_jump_menus import REPO_ROOT, check_folder, extract, run_kinetic
@@ -510,7 +514,7 @@ for (const picks of JSON.parse(paths)) {
     const at = await game.spaceUntil((c) => c.text === text);
     const shown = (await game.trace()).records
       .filter((r) => r.kind === "item").map((r) => r.itemId);
-    out.push({ picks, file: at.file, id: at.id, shown,
+    out.push({ picks, file: at.file, layers: at.layers, id: at.id, shown,
                errors: game.errors() });
   } finally {
     await game.close();
@@ -530,7 +534,8 @@ def needs_player() -> None:
 def read_paths(tmp_path: Path, out: Path, paths: list[list[int]],
                text: str) -> list[dict]:
     """Assemble ``out`` and read each path of picks to the line ``text``
-    (SPAN_PICTURES): where it is, its picture file and the items shown."""
+    (SPAN_PICTURES): where it is, its picture file, the layers over it
+    and the items shown."""
     play = tmp_path / "read"
     proc = run_kinetic("assemble", str(out), str(play))
     assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -795,4 +800,44 @@ def test_a_hide_at_a_join_it_would_change_differently_is_reported(
     assert any(r["reason"].startswith(
         "hide not applied: the routes meeting here left different "
         "pictures") for r in ledger["report"])
+    check_folder(tmp_path, out, manifest)
+
+
+# --- Sprites at a join of different pictures (Phase 65 item 4b) -------------
+
+def test_a_sprite_at_a_join_stands_on_each_routes_picture(
+        tmp_path: Path) -> None:
+    """In the player, Eve shown at the join stands on the room for a
+    reader through Room and on the hall for one through Hall, on her
+    line and the line after it, each the picture their own route left,
+    as Ren'Py draws her. Before, both saw her on a generated black."""
+    needs_player()
+    from test_sprites import join_script, project
+    proj = project(tmp_path, join_script(
+        '            "Stay."\n',
+        '            scene bg hall\n'
+        '            "Go."\n',
+        '    show eve happy\n'
+        '    "Eve arrives."\n'
+        '    "She smiles."\n'))
+    out = tmp_path / "out"
+    with redirect_stdout(StringIO()):
+        assert cli_main([str(proj), str(out)]) == 0
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    eve = item_of(manifest, "Eve arrives.")
+    smiles = item_of(manifest, "She smiles.")
+    (sprite,) = eve["layers"]
+    room, hall = read_paths(tmp_path, out, [[1], [2]], "She smiles.")
+    assert (room["errors"], hall["errors"]) == ([], [])
+    # The trace: each path came to the join from its own route's last item.
+    assert room["shown"][-3:] == [item_of(manifest, "Stay.")["id"],
+                                  eve["id"], smiles["id"]]
+    assert hall["shown"][-3:] == [item_of(manifest, "Go.")["id"],
+                                  eve["id"], smiles["id"]]
+    assert room["file"].endswith(item_of(manifest, "Pick.")["file"])
+    assert hall["file"].endswith(item_of(manifest, "Go.")["file"])
+    assert room["file"] != hall["file"]
+    for path in (room, hall):
+        assert len(path["layers"]) == 1
+        assert path["layers"][0].endswith(sprite["file"])
     check_folder(tmp_path, out, manifest)

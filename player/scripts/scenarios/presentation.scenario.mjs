@@ -61,6 +61,9 @@
 // band hides the page (the room undimmed); the next page line shows the
 // page again with its earlier lines (`throughBand`); wheel steps back
 // show the band line alone and the page as it was before it.
+// Sprites at a join (item 4b): each route's reader sees the join's
+// sprite over the picture their own route left, a video under it playing
+// on; a dissolve, a reload and wheel steps keep to the reader's path.
 // Screenshots go to .tmp/presentation-shots/.
 
 import { execFileSync } from "node:child_process";
@@ -100,7 +103,7 @@ import {
 } from "./languages.scenario.mjs";
 
 export const title =
-  "presentation: text tags drawn as emphasis, speaker colours, translated names keep them, layered pictures, layers over videos and animations, text boxes";
+  "presentation: text tags drawn as emphasis, speaker colours, translated names keep them, layered pictures, layers over videos and animations, sprites over the reader's picture at a join, text boxes";
 
 /** `#rrggbb` as getComputedStyle gives a colour. */
 const rgb = (hex) => {
@@ -2114,6 +2117,342 @@ async function videoLayersCapture({ check }) {
   }
 }
 
+// --- sprites over the reader's picture at a join (Phase 65 item 4b) -------
+
+const HALL = [140, 120, 40];
+// Hall's own sprite, apart from where the join's sprites stand.
+const HALL_GREEN = { ...GREEN_BOX, x: 330 };
+
+/**
+ * A decision after the room whose routes leave different pictures: Room
+ * the room (a line), Hall the hall with green over it, Film a looping
+ * video. At the join, `j-eve` puts red over each route's own picture in
+ * place of its sprites, `j-still` keeps it, `j-blue` dissolves to blue
+ * over each picture's own sprites (`keepLayers`), red gone, and `j-end`
+ * is the room again. One per part (`name`), as `layeredFolder`.
+ */
+function joinFolder(name) {
+  const folder = join(scenarioRoot, `presentation-join-${name}`);
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(join(folder, "media"), { recursive: true });
+  for (const file of ["index.html", "app.js"]) {
+    copyFileSync(join(demoDir, file), join(folder, file));
+  }
+  const write = (file, bytes) => writeFileSync(join(folder, file), bytes);
+  const solid = (colour) =>
+    png(STAGE.width, STAGE.height, () => [...colour, 255]);
+  execFileSync(
+    "ffmpeg",
+    [
+      "-loglevel",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      `color=c=${hex(LOOP)}:s=${STAGE.width}x${STAGE.height}:r=25:d=8`,
+      "-c:v",
+      "libx264",
+      "-pix_fmt",
+      "yuv420p",
+      "-movflags",
+      "+faststart",
+      join(folder, "media/loop.mp4"),
+    ],
+    { stdio: "pipe" },
+  );
+  write("media/loop.poster.png", solid(LOOP));
+  write("media/room.png", solid(WALL));
+  write("media/hall.png", solid(HALL));
+  write("media/red.png", sprite(100, 240, RED));
+  write("media/blue.png", sprite(110, 210, BLUE));
+  write("media/green.png", sprite(110, 210, GREEN));
+  const story = {
+    schemaVersion: 1,
+    storyId: `presentation-join-${name}`,
+    title: "Sprites at a join",
+    ...STAGE,
+    items: [
+      { id: "j-room", type: "image", file: "media/room.png", text: "Pick." },
+      { id: "j-stay", type: "text", text: "Stay." },
+      {
+        id: "j-hall",
+        type: "image",
+        file: "media/hall.png",
+        layers: [HALL_GREEN],
+        text: "The hall.",
+      },
+      {
+        id: "j-film",
+        type: "video",
+        file: "media/loop.mp4",
+        poster: "media/loop.poster.png",
+        durationSeconds: 8,
+        holdSeconds: 60,
+        text: "The film.",
+      },
+      {
+        id: "j-eve",
+        type: "text",
+        text: "Red arrives.",
+        layers: [RED_BOX],
+      },
+      { id: "j-still", type: "text", text: "Red stays." },
+      {
+        id: "j-blue",
+        type: "text",
+        text: "Blue instead.",
+        layers: [BLUE_BOX],
+        keepLayers: true,
+        transition: { kind: "dissolve", seconds: 1.5 },
+      },
+      { id: "j-end", type: "image", file: "media/room.png", text: "The end." },
+    ],
+    branches: [
+      {
+        id: "j-way",
+        after: "j-room",
+        prompt: "Which way?",
+        routes: [
+          {
+            id: "j-r-room",
+            label: "Room",
+            start: "j-stay",
+            end: "j-stay",
+            result: "continue",
+          },
+          {
+            id: "j-r-hall",
+            label: "Hall",
+            start: "j-hall",
+            end: "j-hall",
+            result: "continue",
+          },
+          {
+            id: "j-r-film",
+            label: "Film",
+            start: "j-film",
+            end: "j-film",
+            result: "continue",
+          },
+        ],
+        continuingRoute: "j-r-film",
+        continueAt: "j-eve",
+      },
+    ],
+  };
+  const json = JSON.stringify(story, null, 2);
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  return folder;
+}
+
+// Stage points above the text band and clear of the route pill: the
+// picture, red, and the picture through red's transparent corner.
+const JOIN_SAMPLES = (colour) => ({
+  wall: { at: [900, 80], colour },
+  red: { at: [100, 260], colour: RED },
+  redCorner: { at: [0, 240], colour },
+});
+
+// On the hall at `j-blue`: the hall where red stood, its green, blue.
+const JOIN_BLUE = {
+  wall: { at: [900, 80], colour: HALL },
+  red: { at: [100, 260], colour: HALL },
+  blue: { at: [760, 300], colour: BLUE },
+  green: { at: [430, 300], colour: GREEN },
+};
+
+/** Open the join folder at the decision and take route `digit`. */
+async function takeRoute(open, folder, session, digit, routeStart) {
+  const opened = await open(session, {
+    folder,
+    closeHelp: true,
+    manualChoices: true,
+  });
+  const { page, cdp } = opened;
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 6000, "j-room");
+  for (let i = 0; i < 4 && !(await page.evaluate(CHOICE_OPEN)); i += 1) {
+    await pressSpace(cdp);
+    await until(page, CHOICE_OPEN, 800);
+  }
+  await pressKey(cdp, digit, `Digit${digit}`, 48 + Number(digit), digit);
+  const took = await until(page, ON_ITEM, 4000, routeStart);
+  return { ...opened, took };
+}
+
+/**
+ * Each route's reader reaches the join's sprite over the picture their
+ * own route left: red over the room, over the hall in place of its green,
+ * over the film, which plays on under it; the line after keeps it.
+ */
+async function joinEachRoute({ check, open }) {
+  const folder = joinFolder("routes");
+  for (const [digit, route, start, picture, colour] of [
+    ["1", "Room", "j-stay", "media/room.png", WALL],
+    ["2", "Hall", "j-hall", "media/hall.png", HALL],
+    ["3", "Film", "j-film", "media/loop.mp4", LOOP],
+  ]) {
+    const { page, cdp, took, close } = await takeRoute(
+      open,
+      folder,
+      `join-${route.toLowerCase()}`,
+      digit,
+      start,
+    );
+    if (route === "Film") {
+      await sleep(1200);
+      await page.evaluate(() => {
+        const video = document.getElementById("visual-video");
+        if (video !== null) video.dataset.playOn = "marked";
+      });
+    }
+    await pressSpace(cdp);
+    const reached = await until(page, ON_ITEM, 4000, "j-eve");
+    await until(
+      page,
+      () =>
+        document.querySelectorAll("#visual-layers img.visual-layer").length ===
+        1,
+      4000,
+    );
+    await settle(page);
+    const stack = await page.evaluate(READ_MEDIA_STACK);
+    const drawn = route === "Film" ? stack.video?.src : (stack.image ?? null);
+    const colours = await sample(
+      page,
+      await shot(page, `join-${route.toLowerCase()}`),
+      1280,
+      720,
+      JOIN_SAMPLES(colour),
+    );
+    const marked = await page.evaluate(
+      () => document.getElementById("visual-video")?.dataset.playOn ?? null,
+    );
+    check(
+      `through ${route}, red at the join stands over the picture that route left (${picture}), in place of its own sprites`,
+      took &&
+        reached &&
+        drawn === picture &&
+        placed(stack, [RED_BOX], 1280, 720) &&
+        near(colours.red, RED) &&
+        near(colours.wall, colour, route === "Film" ? 30 : 14) &&
+        near(colours.redCorner, colour, route === "Film" ? 30 : 14),
+      { took, reached, drawn, layers: stack.layers, colours },
+    );
+    if (route === "Film") {
+      check(
+        "through Film the video plays on under red: the same element, its time going on",
+        marked === "marked" && (await videoPlays(page)),
+        await page.evaluate(READ_MEDIA_STACK),
+      );
+    }
+    await pressSpace(cdp);
+    await until(page, ON_ITEM, 4000, "j-still");
+    await settle(page);
+    const still = await page.evaluate(READ_MEDIA_STACK);
+    check(
+      `through ${route}, the line after keeps red over that picture`,
+      (route === "Film" ? still.video?.src : still.image) === picture &&
+        placed(still, [RED_BOX], 1280, 720),
+      still,
+    );
+    await close();
+  }
+}
+
+/**
+ * Through Hall: `j-blue` dissolves the whole stage to the hall with its
+ * own green and blue over it, red gone; a reload on `j-still` draws the
+ * hall with red again; a wheel step back onto the hall shows its green.
+ */
+async function joinHallSteps({ check, open }) {
+  const folder = joinFolder("hall");
+  const { page, cdp, took } = await takeRoute(
+    open,
+    folder,
+    "join-hall-steps",
+    "2",
+    "j-hall",
+  );
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "j-eve");
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "j-still");
+  await sleep(600); // the place is saved
+  await page.reload();
+  const back = await until(page, ON_ITEM, 6000, "j-still");
+  await until(
+    page,
+    () =>
+      document.querySelectorAll("#visual-layers img.visual-layer").length === 1,
+    4000,
+  );
+  await settle(page);
+  const reloaded = await page.evaluate(READ_MEDIA_STACK);
+  check(
+    "a reload on the line after the join draws the hall with red over it, as the reader's route left it",
+    took &&
+      back &&
+      reloaded.image === "media/hall.png" &&
+      placed(reloaded, [RED_BOX], 1280, 720),
+    reloaded,
+  );
+  const helpOpen = await page.evaluate(
+    () => document.getElementById("help")?.hidden === false,
+  );
+  if (helpOpen) await pressKey(cdp, "Escape", "Escape", 27, "");
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "j-blue");
+  const dissolving = await until(
+    page,
+    () => document.getElementById("visual-outgoing") !== null,
+    1500,
+  );
+  const mid = await page.evaluate(READ_STACK);
+  await sleep(1800);
+  const done = await page.evaluate(READ_MEDIA_STACK);
+  const colours = await sample(
+    page,
+    await shot(page, "join-hall-blue"),
+    1280,
+    720,
+    JOIN_BLUE,
+  );
+  check(
+    "reading on to blue dissolves the stage: the hall and red going out beneath, the hall with its green and blue coming in",
+    dissolving &&
+      mid.out?.beneath === true &&
+      mid.out.srcs.join() === "media/hall.png,media/red.png" &&
+      mid.parts.map((p) => p.src).join() ===
+        "media/hall.png,media/green.png,media/blue.png",
+    mid,
+  );
+  check(
+    "after the dissolve the hall shows its own green and blue over it, red gone (keepLayers)",
+    done.image === "media/hall.png" &&
+      placed(done, [HALL_GREEN, BLUE_BOX], 1280, 720) &&
+      Object.entries(JOIN_BLUE).every(([n, { colour }]) =>
+        near(colours[n], colour),
+      ),
+    { layers: done.layers, colours },
+  );
+  const stepBack = await wheelUntil(page, cdp, true, ON_ITEM, "j-hall", 4);
+  await settle(page);
+  const hall = await page.evaluate(READ_MEDIA_STACK);
+  check(
+    "wheel steps back onto the hall show it with its own green, the join's sprites gone",
+    stepBack &&
+      hall.image === "media/hall.png" &&
+      placed(hall, [HALL_GREEN], 1280, 720),
+    hall,
+  );
+}
+
 // --- text boxes (Phase 64 item 10) ---------------------------------------
 
 // A phone over the room: its body dark, its screen pale, both opaque; the
@@ -2888,6 +3227,8 @@ export const parts = [
   animationLayers,
   playOnAcrossSprites,
   videoLayersCapture,
+  joinEachRoute,
+  joinHallSteps,
   chatRun,
   chatReload,
   chatTranslated,

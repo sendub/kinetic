@@ -168,7 +168,7 @@ A new optional field, at the top level or on an item, never changes
 is how `audio`, video `segments`, the game's `version`, `$schema`,
 `voices`, `narrator`, `language`, `languages`, `characters`,
 `chapters`, `boxes` and an item's `transition`, `carries`, `layers`,
-`box`, `side` and `boxClear` arrived after
+`keepLayers`, `continues`, `box`, `side` and `boxClear` arrived after
 Kinetic 1.0.0 with `schemaVersion` still 1. Text tags (Text tags)
 needed no field at all: an older player shows them as written.
 `schemaVersion` changes only when a folder that was valid stops being
@@ -321,8 +321,10 @@ Per type:
   player older than 1.16.0 ignores it.
 - `text` takes no media fields. `id` and `type` are required, `speaker`,
   `text`, `thought`, `box`, `side`, `boxClear` and `audio` are optional,
-  and no other fields are accepted, `transition` included: a `text` item
-  shows the picture already on screen.
+  and so are `layers`, `keepLayers` and a `transition` with them (since
+  1.20.0): sprites drawn over the picture on the reader's path (Sprites
+  over the reader's picture, below). No other fields are accepted: a
+  `text` item shows the picture already on screen.
   On a `text` item `thought` behaves as elsewhere: a thought line in a
   dialogue chain. See Text items below.
 
@@ -393,7 +395,8 @@ before the card. A line straight after such a card in the same route
 shows the picture before the card too, which the validator warns
 about, since an author rarely means it (Rules and
 validator invariants). The line cuts back to that picture: a `text`
-item takes no `transition`. When the path holds no media item before
+item takes no `transition` unless it draws sprites over the picture
+(`layers`, Sprites over the reader's picture). When the path holds no media item before
 the line that carries on (a flagged picture opens the story, say), the
 line shows the nearest media item on the path after all, flagged or
 not, as a player that knows no flag does, so a line is never without a
@@ -631,7 +634,10 @@ picture cuts, as it always has. There are two kinds:
   is above 0.
 
 Any other `kind`, a missing time, a time out of range or any other key
-is an error, and so is a `transition` on a `text` item.
+is an error, and so is a `transition` on a `text` item without
+`layers`. A `text` item with `layers` may take one (since 1.20.0): it
+brings in the picture on screen with the item's sprites over it as one
+picture (Sprites over the reader's picture).
 
 Transitions never delay navigation or text:
 
@@ -742,6 +748,10 @@ that character's box:
   plays the movie on under the change, so the converter sets
   `continues: true` on that item, and the player plays the media on from
   where it is with the new layers (Playing on, below).
+- A `text` item may set `layers` too (since 1.20.0): sprites over
+  whatever picture the reader's path shows there, for a join whose
+  routes left different pictures (Sprites over the reader's picture,
+  below).
 - A player older than 1.19.0 ignores `layers` and shows `file` alone,
   and one older than 1.20.0 ignores them on an animation or a video
   and shows the frames or the video alone.
@@ -827,6 +837,74 @@ decision's region, a nested decision's included.
   An animation's picture going out keeps the frame it was on.
 - An older player ignores `continues` and starts the item from its
   start, as it did before 1.20.0.
+
+### Sprites over the reader's picture
+
+A `text` item may set `layers` (since 1.20.0): sprites drawn over the
+picture that the reader's path shows at the line (Text items), whichever
+picture that is. It is for a join whose routes left different pictures,
+where a sprite then shows, changes or goes: Ren'Py draws the change over
+each route's own picture, and so does the player, without the converter
+having to pick one route's picture for every reader.
+
+```jsonc
+// Room's route ends on media/room.jpg, Hall's on media/hall.jpg (with
+// Ben standing in it); both continue at line-040.
+{ "id": "line-040", "type": "text", "text": "Ana walks in.",
+  "layers": [
+    { "file": "media/ana-smile.png", "x": 120, "y": 64, "width": 300,
+      "height": 476 }
+  ] },
+{ "id": "line-041", "type": "text", "text": "She looks around." },
+{ "id": "line-042", "type": "text", "text": "Ben waves.",
+  "layers": [
+    { "file": "media/ana-smile.png", "x": 120, "y": 64, "width": 300,
+      "height": 476 }
+  ],
+  "keepLayers": true,
+  "transition": { "kind": "dissolve", "seconds": 0.5 } }
+```
+
+- **In place of the picture's own, or over them.** The layers replace
+  the resolved picture's own `layers`: a reader through Room sees the
+  room with Ana, one through Hall the hall with Ana, Ben gone. With
+  `keepLayers: true` they are drawn over the picture's own instead,
+  so line-042 shows the hall with Ben and Ana, the room with Ana. An
+  empty `layers` shows the picture without its own layers, or, with
+  `keepLayers`, the picture as it is: either ends the sprites of an
+  earlier such line.
+- **The lines after keep them.** The `text` items after it, back to the
+  next item bearing media or the next `text` item with `layers`, show
+  the same stack, on the reader's path as the picture is: a route's
+  first line after a decision inside the span, a shared span's lines,
+  the line at a nested join. An image, animation or video item ends
+  them, as it replaces the picture, `carries: false` or not; another
+  `text` item with `layers` replaces them.
+- **What plays under them.** The picture is the resolved item's: its
+  file, frames or video, its range, views and held last frame as on its
+  own lines. A video or an animation under the sprites plays on from
+  where it is when reading on reaches the line, as with `continues`
+  (Playing on): the same element, its time going on; a counted video's
+  passes count afresh from the line. Where reading on did not bring the
+  reader there (skip, the wheel, a jump, a reload) it starts as the
+  resolved item would.
+- **Transitions.** Without a `transition` the new stack cuts in, as a
+  layered item's does. With one it brings in the whole stack, the
+  picture and the sprites, as one picture, on the arrivals that run
+  transitions (Transitions): a dissolve, the picture being the same,
+  shows only the sprites that differ changing. Over a playing video the
+  picture going out is a still of its frame, as in Playing on.
+- **Everywhere the picture is shown.** Rewind, the wheel, a reload and
+  a resume, `b`'s capture (a picture of the screen) and a bookmark
+  card's picture on the branch map draw the same stack on the reader's
+  path, so the line shows what it showed when read.
+- **Languages.** A language replaces a sprite's picture as it replaces
+  any layer's (Per-language pictures).
+- The validator checks the layers as an image item's (38). `keepLayers`
+  and `transition` on a `text` item need `layers` (41).
+- A player older than 1.20.0 ignores all three: the line shows the
+  picture the reader's path resolves to without the sprites, as a plain
+  `text` item.
 
 ### Text boxes
 
@@ -2517,7 +2595,8 @@ path to the replacement:
   would be. Make it the base picture's size to keep the frame the same.
 - In the player every place that draws one of the manifest's pictures
   draws the chosen language's: the stage (an image, an animation's
-  frames, a video's poster and held `lastFrame`, and their layers), the
+  frames, a video's poster and held `lastFrame`, their layers, and the
+  sprites of a `text` item's `layers`), the
   choice screen's
   row pictures, the preloading ahead, and the stills of the branch map's
   cards and bookmark rows. Switching
@@ -2784,7 +2863,7 @@ The validator checks the schema plus these invariants:
     each `#` and six hex digits in either case, and no other keys. The
     schema enforces all of these.
 24. `transition` (Transitions) is only on image, animation and video
-    items; its `kind` is `"dissolve"` or `"fade"`; a dissolve has
+    items, and on a text item with `layers` (41); its `kind` is `"dissolve"` or `"fade"`; a dissolve has
     `seconds` above 0 and at most 5 and no other keys; a fade has `out`,
     `hold` and `in`, each from 0 to 5, and no other keys. The schema
     enforces these. A fade's `out` or `in` is above 0, which the
@@ -2915,11 +2994,11 @@ The validator checks the schema plus these invariants:
     a non-empty array of objects, each with a `file`, `x`, `y`, `width`
     and `height` and no other keys; `file` is a picture path (`must be a picture file: png,
     jpg, jpeg, webp, gif or jxl (found '<path>')`), `x` and `y` are
-    numbers, and `width` and `height` are numbers above 0. The schema
-    enforces these and keeps `layers` off text items (there it is an
-    unknown key). Each layer's file exists, as 2
-    requires of every path. The player leaves out a layer that breaks
-    these and draws the rest.
+    numbers, and `width` and `height` are numbers above 0. A text
+    item's `layers` (Sprites over the reader's picture) is such an
+    array too, and may be empty. The schema enforces these. Each
+    layer's file exists, as 2 requires of every path. The player
+    leaves out a layer that breaks these and draws the rest.
 39. `boxes` (Text boxes) is an object whose keys are ids and whose
     values are boxes: `x` and `y` numbers at least 0, `width` and
     `height` above 0, an optional `size` above 0, `color` and
@@ -2949,6 +3028,12 @@ The validator checks the schema plus these invariants:
     reading on from other media starts as without it. Where no item a
     reading enters it from shows the same media, it can never apply,
     which is a warning, not a problem (the continues warnings, below).
+41. `keepLayers` (Sprites over the reader's picture) is a boolean, only
+    on text items, which the schema enforces (on a picture item it is
+    an unknown key). On a text item `keepLayers` and `transition` need
+    `layers` (`must not be set without "layers"`; `must not be set on a
+    text item without "layers": a line shows the picture already on
+    screen`), which the validator reports.
 
 The validator also warns about things that are not problems. There are
 ten kinds, printed in this order, each kind's lines followed by a count

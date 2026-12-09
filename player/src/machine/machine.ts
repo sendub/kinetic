@@ -298,6 +298,21 @@ export interface Machine {
    */
   visualIndexAt(index: number): number;
   /**
+   * The text item whose `layers` the picture under the cursor is drawn
+   * with: `layersIndexAt(cursor)`.
+   */
+  layersIndex(): number;
+  /**
+   * The text item whose `layers` item `index` shows over its picture
+   * (docs/content-format.md, "Sprites over the reader's picture"): the
+   * nearest item at or before `index` on `visualIndexAt`'s path that is a
+   * picture item or a text item with `layers`, when it is such a text
+   * item; -1 when it is a picture item, when there is none, for a picture
+   * item `index` and for an index outside the manifest. render/layers.ts
+   * `stackItem` draws the picture with them.
+   */
+  layersIndexAt(index: number): number;
+  /**
    * The item before item `index` on the path the wheel walks back
    * (`visualIndexAt`'s path: through the route last picked at each
    * decision, with none known the wheel's own choice; a choice screen on
@@ -969,6 +984,31 @@ export function visualIndexFor(items: readonly Item[], index: number): number {
     if (media < 0) media = i;
   }
   return Math.max(media, 0);
+}
+
+/**
+ * Whether `item` is a text item with a `layers` array (docs/content-format
+ * .md, "Sprites over the reader's picture"), an empty one included: from
+ * it on, until a picture item, the line's picture is drawn with them.
+ */
+export function hasOverLayers(item: Item | undefined): boolean {
+  return item?.type === "text" && Array.isArray(item.layers);
+}
+
+/**
+ * The text item whose `layers` item `index` shows over its picture IN
+ * ARRAY ORDER (`Machine.layersIndexAt` without decisions): walking back
+ * from `index`, the first text item with `layers` met before any picture
+ * item; -1 when a picture item (one that does not carry on included) or
+ * the start comes first, and for a picture item `index`.
+ */
+export function layersIndexFor(items: readonly Item[], index: number): number {
+  if (items[index]?.type !== "text") return -1;
+  for (let i = index; i >= 0; i -= 1) {
+    if (items[i].type !== "text") return -1;
+    if (hasOverLayers(items[i])) return i;
+  }
+  return -1;
 }
 
 /** A route with its item references resolved to indices. */
@@ -2782,17 +2822,44 @@ export function createMachine(options: MachineOptions): Machine {
   function visualAt(index: number): number {
     if (items[index]?.type !== "text" || decisions.length === 0)
       return visualIndexFor(items, index);
+    const [carried, any] = picturesLookup().at(index);
+    if (carried >= 0) return carried;
+    return any >= 0 ? any : visualIndexFor(items, index);
+  }
+
+  /**
+   * The lookup along the wheel's path back that `visualAt` and `layersAt`
+   * read: the nearest picture that carries on, the nearest picture, and
+   * the nearest picture or text item with `layers`.
+   */
+  function picturesLookup(): PathLookup {
     pictures ??= createPathLookup(
       count,
       {
         linear: linearBack,
         back: itemBefore,
       },
-      [(at) => carriesOn(items, at), (at) => items[at].type !== "text"],
+      [
+        (at) => carriesOn(items, at),
+        (at) => items[at].type !== "text",
+        (at) => items[at].type !== "text" || hasOverLayers(items[at]),
+      ],
     );
-    const [carried, any] = pictures.at(index);
-    if (carried >= 0) return carried;
-    return any >= 0 ? any : visualIndexFor(items, index);
+    return pictures;
+  }
+
+  /**
+   * The text item whose `layers` item `index` shows over its picture
+   * (`Machine.layersIndexAt`): the nearest picture or text item with
+   * `layers` at or before it on the wheel's path back, when that is such
+   * a text item; else -1. Without decisions the path is the array order
+   * (`layersIndexFor`).
+   */
+  function layersAt(index: number): number {
+    if (items[index]?.type !== "text") return -1;
+    if (decisions.length === 0) return layersIndexFor(items, index);
+    const stop = picturesLookup().at(index)[2];
+    return stop >= 0 && items[stop].type === "text" ? stop : -1;
   }
 
   /**
@@ -6115,6 +6182,14 @@ export function createMachine(options: MachineOptions): Machine {
 
     visualIndexAt(index) {
       return index >= 0 && index < count ? visualAt(index) : index;
+    },
+
+    layersIndex() {
+      return layersAt(cursor);
+    },
+
+    layersIndexAt(index) {
+      return index >= 0 && index < count ? layersAt(index) : -1;
     },
 
     pathBack(index) {

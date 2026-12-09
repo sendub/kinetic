@@ -5,11 +5,16 @@
 
 import { onUiLanguageChange } from "../i18n/catalogue.ts";
 import type { Machine } from "../machine/machine";
-import type { AnimationItem, MachineState, Manifest } from "../machine/types";
+import type {
+  AnimationItem,
+  Item,
+  MachineState,
+  Manifest,
+} from "../machine/types";
 import { boxRun, createBoxLayer, usableBoxes } from "./boxes";
 import { endCardText } from "./endcard";
 import { createGameWords, type GameWords } from "./gamewords";
-import type { LayeredPicture } from "./layers";
+import { type LayeredPicture, stackItem } from "./layers";
 import { createTextOverlayLayer } from "./overlay";
 import type { PictureResolver } from "./pictures";
 import { createVisualLayer, type StageVideo } from "./visual";
@@ -382,6 +387,14 @@ export function mountShell({
   });
   root.replaceChildren(stage, boxRoot, overlay, endCard, notice, status);
 
+  // What the stage draws under the cursor: the picture on the reader's
+  // path, with a text item's sprites over it when one applies (docs/
+  // content-format.md, "Sprites over the reader's picture").
+  const visualItem = (): Item | undefined =>
+    stackItem(
+      manifest.items[machine.visualIndex()],
+      manifest.items[machine.layersIndex()],
+    );
   const visuals = createVisualLayer(stage, manifest, {
     // A standalone video's `ended` (or an autoplay rejection, see
     // render/visual.ts) is the machine's media-end signal.
@@ -394,9 +407,7 @@ export function mountShell({
   // The machine's segment step reads where the stage's video is (docs/
   // plan.md Phase 49): its time while the stage plays the video of the
   // item on screen (a menu's hold counts), null for a still or no video.
-  machine.setVideoClock(() =>
-    visuals.videoTime(manifest.items[machine.visualIndex()]),
-  );
+  machine.setVideoClock(() => visuals.videoTime(visualItem()));
   const captions = createTextOverlayLayer(overlay, manifest.characters);
   const boxes = usableBoxes(manifest);
   const boxLayer = createBoxLayer(boxRoot, manifest, boxes, pictures);
@@ -467,11 +478,7 @@ export function mountShell({
     // (still / loop-once / loop-forever) derives from the same state, and
     // the arrival says whether the picture comes in through its transition
     // (reading on) or cuts (render/transition.ts).
-    visuals.update(
-      manifest.items[machine.visualIndex()],
-      state,
-      machine.arrival(),
-    );
+    visuals.update(visualItem(), state, machine.arrival());
     // A layered picture still decoding off the page keeps the previous
     // picture on screen (render/layers.ts), and with it the previous line
     // and id: the rest of the screen goes in with the stack, in the task

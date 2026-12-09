@@ -58,9 +58,41 @@ New in the format and the player (every field optional):
   item past a pure choice, the decision's `after` item; and for those
   and a shared span's first item, every route and shared span end
   inside the decision's region, a nested decision's included.
+- A `text` item may set `layers`: sprites drawn over whatever picture
+  the reader's path shows at the line, in place of that picture's own
+  layers, or over them with `keepLayers: true` (an empty list: the
+  picture without its own, or as it is). The lines after it keep them
+  until a picture item or another such line. A video or animation under
+  them plays on when reading on reaches the line; a `transition` on
+  such a line (allowed only there) brings in the picture and the
+  sprites as one. The wheel, reload, `b`'s capture and the branch map's
+  bookmark cards draw the same stack on the reader's path, and a
+  language's `files` replace a sprite by path. `kinetic validate`
+  checks them as an image's layers and refuses `keepLayers` or a
+  `transition` on a text item without `layers`; `kinetic report` counts
+  such lines in its `layers` line and uses their files, `kinetic
+  export` names them, `kinetic check`'s media check requests them, and
+  the testing library's `current()` gives the layers on screen as
+  `layers`. A player older than 1.20.0 shows the line over the
+  reader's picture without the sprites (docs/content-format.md,
+  "Sprites over the reader's picture").
 
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
+
+- A `show` of a sprite, a change of one or a `hide` of one at a join
+  whose routes left different pictures is drawn over each reader's own
+  picture, as Ren'Py draws it: the line is a `text` item with `layers`
+  (above). It used to be a generated black with the sprite as its only
+  layer for every reader, and a `hide` there was reported `hide not
+  applied`. Where every route then shows the same, the picture is known
+  again and the statement is an image item as before. Where the routes'
+  sprites differ in a way one item cannot show, the line is drawn over
+  each route's own sprites and reported (`sprites at a join of
+  different pictures not shown exactly`). The `sprites:` summary line
+  adds `; K over the picture each route left`, and the ledger's
+  `sprites` an `overLines` count (docs/extracting.md, "Sprites and
+  layered images").
 
 - `kinetic extract` reports every transform it does not apply to the
   scene's picture, which it used to drop with no word: the `at` list of

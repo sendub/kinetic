@@ -1244,6 +1244,27 @@ describe("referencedFiles (what checkMedia's items reference)", () => {
     ]);
   });
 
+  it("lists a text item's sprites over the reader's picture, a language's replacement in place of one (Phase 65 item 4b)", () => {
+    const sprite = { x: 10, y: 20, width: 100, height: 300 };
+    const lines = {
+      items: [
+        { id: "room", type: "image", file: "room.jpg" },
+        {
+          id: "join",
+          type: "text",
+          text: "Eve arrives.",
+          layers: [{ file: "eve.png", ...sprite }],
+        },
+        { id: "gone", type: "text", text: "She goes.", layers: [] },
+      ],
+    };
+    expect(
+      referencedFiles(lines, ["join", "gone"], {
+        "eve.png": "lang/de/media/eve.png",
+      }),
+    ).toEqual([{ path: "lang/de/media/eve.png", kind: "picture" }]);
+  });
+
   it("lists a boxed line's bubble pictures, each once, a language's replacement in place of one (Phase 64 item 10)", () => {
     const bubble = (file) => ({
       file,

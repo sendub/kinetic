@@ -5640,15 +5640,94 @@ def test_layers_on_a_held_video_with_a_range_pass(folder: Path) -> None:
     assert problems_of(folder) == []
 
 
-def test_layers_on_a_text_item_are_a_problem(folder: Path) -> None:
+# A text item's sprites over the reader's picture (docs/content-format.md,
+# Sprites over the reader's picture; docs/plan.md Phase 65 item 4b).
+
+@pytest.mark.parametrize("fields", [
+    {"layers": [layer(), layer("media/sprites/mei.png", x=600)]},
+    {"layers": []},
+    {"layers": [layer()], "keepLayers": True},
+    {"layers": [], "keepLayers": True},
+    {"layers": [layer()], "keepLayers": False,
+     "transition": {"kind": "dissolve", "seconds": 0.5}},
+    {"layers": [], "transition": {"kind": "fade", "out": 0.5, "hold": 0,
+                                  "in": 0.5}},
+])
+def test_layers_on_a_text_item_pass(folder: Path,
+                                    fields: dict[str, Any]) -> None:
+    """Since 1.20.0 a text item takes `layers` (an empty list too),
+    `keepLayers` and a `transition` with them: valid, and no warning."""
+    add_sprites(folder, "ines.png", "mei.png")
+    manifest = read_manifest(folder)
+    manifest["items"][TEXT].update(fields)
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+    proc = run_cli(folder)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
+
+
+@pytest.mark.parametrize(("fields", "loc", "reason"), [
+    ({"keepLayers": True}, "keepLayers", 'must not be set without "layers"'),
+    ({"transition": {"kind": "dissolve", "seconds": 1}}, "transition",
+     'must not be set on a text item without "layers": a line shows the '
+     "picture already on screen"),
+    ({"layers": [layer("media/sprites/gone.png")]}, "layers[0].file",
+     "media file 'media/sprites/gone.png' does not exist in the folder"),
+    ({"layers": [layer(width=0)]}, "layers[0].width",
+     "must be greater than 0 (found 0)"),
+    ({"layers": {"file": "media/sprites/ines.png"}}, "layers",
+     "must be of type array"),
+    ({"layers": [], "keepLayers": "yes"}, "keepLayers",
+     "must be of type boolean"),
+])
+def test_a_bad_text_items_layers_are_a_problem(
+        folder: Path, fields: dict[str, Any], loc: str, reason: str) -> None:
     add_sprites(folder, "ines.png")
     manifest = read_manifest(folder)
-    index = next(i for i, it in enumerate(manifest["items"])
-                 if it["type"] == "text")
-    manifest["items"][index]["layers"] = [layer()]
+    manifest["items"][TEXT].update(fields)
+    assert only_problem(folder, manifest) == \
+        f"manifest.json: items[{TEXT}].{loc}: {reason}"
+
+
+def test_over_layers_problems_survive_malformed_manifests() -> None:
+    assert validate_content.over_layers_problems(None) == []
+    assert validate_content.over_layers_problems({"items": [
+        "x", {"type": "text", "layers": "x", "keepLayers": 1},
+        {"type": "image", "transition": {}}]}) == []
+
+
+def test_keep_layers_on_a_picture_item_is_a_problem(folder: Path) -> None:
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["keepLayers"] = True
     assert only_problem(folder, manifest) == (
-        f"manifest.json: items[{index}]: Additional properties are not "
-        "allowed ('layers' was unexpected)")
+        f"manifest.json: items[{IMAGE}]: Additional properties are not "
+        "allowed ('keepLayers' was unexpected)")
+
+
+def test_text_item_layer_files_are_media_and_picture_paths(
+        folder: Path) -> None:
+    """A text item's sprites are media paths (checked, used for `kinetic
+    report`) and picture paths a language may replace; report counts the
+    line apart from the layered pictures."""
+    from kinetic_extract import folder_model, report
+    add_sprites(folder, "ines.png", "unused.png")
+    manifest = read_manifest(folder)
+    manifest["items"][TEXT]["layers"] = [layer()]
+    write_manifest(folder, manifest)
+    loc = f"items[{TEXT}].layers[0].file"
+    assert (loc, "media/sprites/ines.png") in list(
+        folder_model.iter_media_paths(manifest))
+    assert (loc, "media/sprites/ines.png") in list(
+        folder_model.picture_locations(manifest))
+    unused = report.unused_files(folder, manifest, [])
+    assert "media/sprites/unused.png" in unused
+    assert "media/sprites/ines.png" not in unused
+    section = report.layers_section(manifest)
+    assert section["lines"] == 1
+    _manifest, files = add_languages(folder, "de")
+    add_pictures(folder, files["de"], {
+        "media/sprites/ines.png": "lang/de/media/ines-de.png"})
+    assert problems_of(folder) == []
 
 
 @pytest.mark.parametrize("index", [ANIM, VIDEO])
@@ -6320,11 +6399,14 @@ def test_a_bad_transition_is_a_problem(folder: Path, transition: Any,
 
 
 def test_a_transition_on_a_text_item_is_a_problem(folder: Path) -> None:
+    """A line shows the picture on screen: only with sprites over it
+    (`layers`, Phase 65 item 4b) does it take a transition."""
     manifest = read_manifest(folder)
     manifest["items"][TEXT]["transition"] = TRANSITIONS["dissolve"]
     assert only_problem(folder, manifest) == (
-        f"manifest.json: items[{TEXT}]: Additional properties are not "
-        "allowed ('transition' was unexpected)")
+        f"manifest.json: items[{TEXT}].transition: must not be set on a "
+        'text item without "layers": a line shows the picture already on '
+        "screen")
 
 
 def test_transition_problems_survive_malformed_manifests() -> None:

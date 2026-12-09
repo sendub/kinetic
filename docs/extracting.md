@@ -503,7 +503,10 @@ game whose story order differs from its file order read out of order.
   routes meeting here left different pictures on screen, which the
   attributes would change differently`; a `show` naming no image keeps
   the shown attributes only when they choose the same image for every
-  one; a picture named with a changing value is shown again only over a
+  one; a `show` or `hide` of a sprite there is a line with sprites over
+  each reader's picture (Sprites and layered images, "At a join of
+  different pictures", below); a picture named with a changing value
+  is shown again only over a
   known picture; and the visual that resolved nowhere, whose lines are
   kept over the last one (Finding a script's files, below), is the
   routes' common one, else none. A menu kept linear reads its routes in
@@ -3130,8 +3133,11 @@ attribute):
   docs/content-format.md); at a join whose routes left different
   pictures the `hide` applies when it leaves each of them the same
   picture (each route showed the tag as its scene's picture with the
-  same sprites over it, say), and is reported, `hide not applied`,
-  when it would change them differently. A `hide` of a tag neither
+  same sprites over it, say); a `hide` that takes only sprites away is
+  a line with sprites over each reader's picture (At a join of
+  different pictures, below); one that would change the pictures
+  themselves differently (the scene's tag hidden on one route, black
+  left there) is reported, `hide not applied`. A `hide` of a tag neither
   the scene's nor a sprite's, of `black` over black, or on another
   layer than `master` changes nothing, reported as before, `hide
   skipped (visual unchanged)`.
@@ -3215,6 +3221,45 @@ attribute):
   `show twin calm` keeps the attributes shown under `twin` the same
   way. At a join whose routes left different sprites on screen the
   attributes are ignored, the line's ledger notes saying so.
+- **At a join of different pictures** (docs/plan.md Phase 65 item 4b).
+  Where the routes meeting at a join left different pictures (the
+  picture on screen there is unknown, Choices above), a `show` of a
+  sprite, a change of one (a new picture of its tag, a layered image's
+  attributes) and a `hide` of one are drawn over each reader's own
+  picture, as Ren'Py draws them, rather than over a generated black for
+  every reader. The converter works out what each route's picture shows
+  after the statement. Where that is the same for every route the
+  picture is known again and the statement makes an image item as
+  anywhere. Else the line is a `text` item with `layers`
+  (docs/content-format.md, "Sprites over the reader's picture"), which
+  the lines after it keep until the picture is known again:
+  - every route shows the same sprites: they go in place of each
+    picture's own (`layers`; an empty list when the `hide` took the
+    last one);
+  - every route shows its own sprites with the same ones over them (a
+    new tag added over sprites that differ by route): those go over
+    each picture's own (`keepLayers: true`);
+  - every route shows the same tags in the same order, shown
+    differently (a layered image keeping each route's outfit): the
+    last route's go in place of each picture's own, reported (`sprites
+    at a join of different pictures not shown exactly: the routes show
+    the same sprites differently; ...`);
+  - else they go over each picture's own with the sprites the last
+    route shows that its own picture lacks, reported (`sprites at a
+    join of different pictures not shown exactly: drawn over each
+    route's own sprites, which the change replaces or hides on some
+    routes`).
+
+  The item's ledger notes say `sprites at FILE:LINE over the picture
+  each reader's route left` and which of those it is; its ledger
+  `layers` are the item's. A `with` after it gives it the `transition`.
+  A sprite's place, `zorder` and `behind` are each route's, as over a
+  known picture; a `show` of the tag that drew one of those pictures
+  replaces it and is not this. The summary line adds `; K over the
+  picture each route left` and the ledger's `sprites` an `overLines`
+  count. A player older than 1.20.0 shows such a line over the
+  reader's picture without the sprites. Say attributes at such a join
+  are still ignored as above.
 - **Order.** Each `show` of a new tag goes on top; `zorder N` puts the
   tag over every sprite of its zorder or lower and under higher ones;
   `behind a, b` puts it under the first of those tags showing. A sprite
@@ -3311,9 +3356,10 @@ and shipped once:
 **Reported, the sprite left out.** The picture stays as it was, a
 `sprite not drawn (KIND): WHY; left out` report line names the
 statement, and the summary line counts each kind
-(`sprites: N shown as layers (M items with layers, F sprite files); K
-left out (KIND n, ...; the ledger's report says why)`; the ledger's
-`sprites` holds the same counts):
+(`sprites: N shown as layers (M items with layers, F sprite files; L
+over the picture each route left); K left out (KIND n, ...; the
+ledger's report says why)`, the part after the file count only when
+there are such lines; the ledger's `sprites` holds the same counts):
 
 - `timed ATL`: an `at` transform or `show x:` block that runs over time
   (`linear`, `ease`, `pause`, `repeat`, `block`, `parallel`, `on`,

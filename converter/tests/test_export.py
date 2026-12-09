@@ -251,6 +251,37 @@ def test_a_layered_video_or_animation_names_its_layers(
             'frames, layers mei.png -->') in parts
 
 
+def test_sprites_over_the_readers_picture_are_named(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Phase 65 item 4b: a line with sprites over the reader's picture
+    names them, `none` for an empty list, `over its own` with
+    `keepLayers`, then its transition; a plain line has no comment."""
+    folder = tmp_path / "over"
+    folder.mkdir()
+    sprite = {"x": 0, "y": 0, "width": 9, "height": 9}
+    (folder / "manifest.json").write_text(json.dumps({
+        "schemaVersion": 1, "width": 960, "height": 540, "items": [
+            {"id": "room", "type": "image", "file": "room.jpg"},
+            {"id": "eve", "type": "text", "text": "Eve.",
+             "layers": [{"file": "eve.png", **sprite}],
+             "transition": {"kind": "dissolve", "seconds": 0.5}},
+            {"id": "ann", "type": "text", "text": "Ann.",
+             "layers": [{"file": "ann.png", **sprite}], "keepLayers": True},
+            {"id": "gone", "type": "text", "text": "Gone.", "layers": []},
+            {"id": "plain", "type": "text", "text": "Plain."},
+        ]}), encoding="utf-8")
+    code, out, err = run_cli(["export", str(folder)], capsys)
+    assert code == 0 and err == ""
+    parts = blocks(out)
+    assert ('<a id="eve"></a>\n<!-- sprites over the picture: eve.png, '
+            'dissolve 0.5 s -->\nEve.') in parts
+    assert ('<a id="ann"></a>\n<!-- sprites over the picture: ann.png, '
+            'over its own -->\nAnn.') in parts
+    assert ('<a id="gone"></a>\n<!-- sprites over the picture: none -->'
+            '\nGone.') in parts
+    assert '<a id="plain"></a>\nPlain.' in parts
+
+
 def test_a_boxed_line_names_its_box_and_side(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Phase 64 item 10: a line drawn in a text box starts with its box

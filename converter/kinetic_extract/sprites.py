@@ -1242,7 +1242,9 @@ def place_layers(records: list[Any], stage: tuple[int, int],
                  game: tuple[int, int] | None) -> None:
     """Give each image, animation or video item whose sprites shipped
     its `layers`, right after its pictures (`file`, `frames`, `poster`,
-    `lastFrame`; docs/content-format.md, "Layered pictures"), and its
+    `lastFrame`; docs/content-format.md, "Layered pictures"), and each
+    text item with sprites over the reader's picture its `layers` after
+    its line ("Sprites over the reader's picture"), and its
     ledger entry's ``layers``: each shipped picture's box in the
     ``stage``'s coordinates, placed on a screen of ``game`` pixels (the
     game's own size; the stage's when None), moved by its trim. Records
@@ -1253,7 +1255,9 @@ def place_layers(records: list[Any], stage: tuple[int, int],
         anchor = next((key for key in ("lastFrame", "poster", "file",
                                        "frames") if record.item.get(key)),
                       None)
-        if record.skipped or not record.layer_parts or anchor is None:
+        text = record.item.get("type") == "text"
+        if record.skipped or not record.layer_parts or (anchor is None
+                                                        and not text):
             continue
         layers = []
         ledger = []
@@ -1280,6 +1284,10 @@ def place_layers(records: list[Any], stage: tuple[int, int],
             item[key] = value
             if key == anchor:
                 item["layers"] = layers
+        if text:
+            # A text item's sprites over the reader's picture
+            # (docs/content-format.md), after its line.
+            item["layers"] = layers
         record.asset_meta["layers"] = ledger
 
 
@@ -1291,14 +1299,20 @@ def summary(records: list[Any], placed: int,
     walk met no sprite."""
     layered = [r for r in records if not r.skipped and r.item.get("layers")]
     files = {layer["file"] for r in layered for layer in r.item["layers"]}
+    # Lines drawing sprites over each reader's own picture after a join of
+    # different pictures (docs/plan.md Phase 65 item 4b).
+    lines = sum(1 for r in records if not r.skipped
+                and r.item.get("type") == "text" and "layers" in r.item)
     out = sum(left_out.values())
     record = {"placed": placed, "layeredItems": len(layered),
-              "spriteFiles": len(files),
+              "overLines": lines, "spriteFiles": len(files),
               "leftOut": dict(sorted(left_out.items()))}
     if not placed and not out:
         return [], record
     line = (f"sprites: {placed} shown as layers ({len(layered)} items "
-            f"with layers, {len(files)} sprite files)")
+            f"with layers, {len(files)} sprite files"
+            + (f"; {lines} over the picture each route left"
+               if lines else "") + ")")
     if out:
         line += f"; {out} left out (" + ", ".join(
             f"{kind} {n}" for kind, n in sorted(left_out.items())) \

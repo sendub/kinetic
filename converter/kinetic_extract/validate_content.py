@@ -138,7 +138,10 @@ invariants:
    pictures) exists, inside the folder, at a path that obeys the folder-layout rules;
    item ids are unique; the first item is not `text` and every `text` item
    has a media-bearing item (image, animation, or video) before it; an item
-   that sets `thought` true has a non-empty `text`; each text box of
+   that sets `thought` true has a non-empty `text`; a text item's
+   `keepLayers` and `transition` come only with `layers`
+   (docs/content-format.md § Sprites over the reader's picture); each
+   text box of
    `boxes` lies inside the stage, an item's `box` names one of them and
    comes with a non-empty `text`, and `side` and `boxClear` come only
    with `box`, while each bubble's picture is a media file as above
@@ -559,6 +562,29 @@ def thought_problems(manifest: Any) -> list[str]:
         if not isinstance(text, str) or not text.strip():
             problems.append(_line(f"items[{i}].thought",
                                   'must not be true without non-empty "text"'))
+    return problems
+
+
+def over_layers_problems(manifest: Any) -> list[str]:
+    """A text item's sprites over the reader's picture (docs/content-format
+    .md § Sprites over the reader's picture): `keepLayers`, which draws
+    them over the picture's own, and a `transition`, which brings in the
+    picture with them, come only with `layers`. The schema checks each
+    field's own shape on text items (and keeps `keepLayers` off picture
+    items); a malformed value is its problem, not this one."""
+    items = manifest.get("items") if isinstance(manifest, dict) else None
+    problems: list[str] = []
+    for i, item in enumerate(items if isinstance(items, list) else []):
+        if not isinstance(item, dict) or item.get("type") != "text":
+            continue
+        if "keepLayers" in item and "layers" not in item:
+            problems.append(_line(f"items[{i}].keepLayers",
+                                  'must not be set without "layers"'))
+        if "transition" in item and "layers" not in item:
+            problems.append(_line(
+                f"items[{i}].transition",
+                'must not be set on a text item without "layers": a line '
+                'shows the picture already on screen'))
     return problems
 
 
@@ -2461,9 +2487,10 @@ def voice_warnings(manifest: Any) -> list[str]:
 
 def transition_problems(manifest: Any) -> list[str]:
     """A fade's `out` or `in` is above 0: with both 0 nothing would
-    change over time. The schema keeps `transition` to image, animation
-    and video items, its kind to dissolve or fade, and each time in its
-    range; a non-numeric time is the schema's problem, not this one."""
+    change over time. The schema keeps its kind to dissolve or fade and
+    each time in its range (``over_layers_problems`` keeps it off a text
+    item without `layers`); a non-numeric time is the schema's problem,
+    not this one."""
     items = manifest.get("items") if isinstance(manifest, dict) else None
     problems: list[str] = []
     for i, item in enumerate(items if isinstance(items, list) else []):
@@ -3343,6 +3370,7 @@ def _validate(content_dir: Path, schema_path: Path,
         problems += media_problems(content_dir, manifest, schema_locs)
         problems += text_item_problems(manifest)
         problems += thought_problems(manifest)
+        problems += over_layers_problems(manifest)
         problems += box_problems(manifest)
         problems += animation_timing_problems(manifest)
         problems += video_hold_problems(manifest)

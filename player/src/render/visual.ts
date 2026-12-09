@@ -2,7 +2,8 @@
 // .visualIndex()]`: a media item draws its own visual, a `text` item draws the
 // visual of the latest media-bearing item on the reader's path that carries
 // on, which keeps playing underneath the chain (docs/content-format.md,
-// "Text items").
+// "Text items"), with a text item's sprites over it when one applies
+// (render/layers.ts `stackItem`: a picture of its own, by that item's id).
 //
 // Playback is derived from machine state alone:
 //   playing = !skipping && (cursor >= frontier - 1 || the step that arrived
@@ -101,6 +102,7 @@ import {
   layeredKey,
   layerFiles,
   layerParts,
+  overLayers,
   type StackPart,
   usableLayers,
 } from "./layers";
@@ -423,7 +425,8 @@ export function frameDissolveMs(
  * Each picture is the one the shown language draws (`picture`,
  * render/pictures.ts). A layered item contributes every layer after its
  * own pictures (render/layers.ts), still counting as one media item: it
- * is drawn only once all of them have decoded.
+ * is drawn only once all of them have decoded. A text item with `layers`
+ * (sprites over the reader's picture) contributes them, as one media item.
  */
 export function upcomingVisualFiles(
   items: readonly Item[],
@@ -456,8 +459,17 @@ export function upcomingVisualFiles(
         }
         files.push(...layerFiles(item, picture));
         break;
-      case "text":
-        break; // no new visual of its own
+      case "text": {
+        // Its sprites over the picture on screen (docs/content-format.md,
+        // "Sprites over the reader's picture"); a plain line shows no new
+        // visual of its own.
+        const over = overLayers(item);
+        if (over !== null) {
+          media += 1;
+          files.push(...over.map((layer) => picture(layer.file)));
+        }
+        break;
+      }
     }
   }
   return files;
@@ -567,7 +579,9 @@ export interface StageVideo {
 
 export interface VisualLayer {
   /**
-   * Draw the item under `machine.visualIndex()` with the playback mode that
+   * Draw the item under `machine.visualIndex()` (with the sprites of the
+   * text item under `machine.layersIndex()`, render/layers.ts
+   * `stackItem`) with the playback mode that
    * `state` implies. `skipping` holds media to stills, and so does a nav
    * arrival with the cursor below the frontier; an advance arriving there
    * replays the media (docs/content-format.md, "Timing"). `arrival`, the
@@ -793,14 +807,6 @@ export function createVisualLayer(
   let liftedStill: HTMLCanvasElement | null = null;
   // The animation run the next `showAnimation` plays on from.
   let carriedRun: AnimationRun | null = null;
-  // Items by id, made on first need (`shownItem`).
-  let itemsById: Map<string, Item> | null = null;
-
-  function shownItem(id: string | null): Item | undefined {
-    if (id === null) return undefined;
-    itemsById ??= new Map(manifest.items.map((it) => [it.id, it]));
-    return itemsById.get(id);
-  }
 
   /**
    * The stage's video, while it plays the media of `from` (an item id) on:
@@ -2419,8 +2425,11 @@ export function createVisualLayer(
   }
 
   let run: TransitionRun | null = null;
-  // The visual item last drawn and the arrival it was drawn for.
+  // The visual item last drawn (a text item's stack over a picture,
+  // render/layers.ts `stackItem`, included), its id, and the arrival it
+  // was drawn for.
   let shownVisualId: string | null = null;
+  let shownVisual: Item | undefined;
   let lastArrival = 0;
   let reducedMotionQuery: MediaQueryList | null | undefined;
 
@@ -2699,7 +2708,7 @@ export function createVisualLayer(
         mayPlayOn &&
         playsOn({
           visual: item,
-          shown: shownItem(shownVisualId),
+          shown: shownVisual,
           arrival,
           lastArrival,
           skipping: state.skipping,
@@ -2719,6 +2728,7 @@ export function createVisualLayer(
       if (arrival !== undefined) lastArrival = arrival.number;
       if (item === undefined) {
         shownVisualId = null;
+        shownVisual = undefined;
         showNotice("empty-state", emptyStateNoticeText(manifest.items.length));
         return;
       }
@@ -2727,12 +2737,14 @@ export function createVisualLayer(
         draw(item, state, null, carry);
         settleCarry();
         shownVisualId = item.type === "text" ? null : item.id;
+        shownVisual = item.type === "text" ? undefined : item;
         return;
       }
       if (isLayered(item)) {
         // Its outgoing picture is taken once the stack has decoded.
         draw(item, state, transition, carry);
         shownVisualId = item.id;
+        shownVisual = item;
         return;
       }
       // Playing on, the picture going out shows the frame it is at.
@@ -2741,6 +2753,7 @@ export function createVisualLayer(
       draw(item, state, null, carry);
       settleCarry();
       shownVisualId = item.id;
+      shownVisual = item;
       if (through) startTransition(item.id, transition, outgoing);
       else releaseOutgoing(outgoing);
     },

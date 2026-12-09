@@ -1174,7 +1174,8 @@ export function summary(now) {
  * `items` checks them: `[{ path, kind }]`, each path once, in item order,
  * paths as the manifest names them. An item's picture or video (`file`),
  * a video's `poster` and `lastFrame`, every animation frame, an item's
- * layers (an image's, an animation's or a video's), a boxed line's box's
+ * layers (an image's, an animation's, a video's or a text item's), a
+ * boxed line's box's
  * bubbles (kind
  * "picture" or "video"),
  * then each audio track the item names (music, ambience, one-shots,
@@ -1213,11 +1214,9 @@ export function referencedFiles(manifest, ids, pictures = {}) {
     for (const frame of Array.isArray(it.frames) ? it.frames : []) {
       add(picture(frame), "picture");
     }
-    // An image's, an animation's or a video's layers (docs/content-format
-    // .md, "Layered pictures").
-    for (const layer of it.type !== "text" && Array.isArray(it.layers)
-      ? it.layers
-      : []) {
+    // An item's layers (docs/content-format.md, "Layered pictures"; a text
+    // item's, "Sprites over the reader's picture").
+    for (const layer of Array.isArray(it.layers) ? it.layers : []) {
       add(picture(layer?.file), "picture");
     }
     // A boxed line's bubble pictures (docs/content-format.md, "Text boxes").
@@ -1641,6 +1640,7 @@ function gameHandle(
       text: s.text || null,
       speaker: s.speaker || null,
       file: (videoShown ? s.video.src : s.imgVisible ? s.imgSrc : null) || null,
+      layers: Array.isArray(s.layerSrcs) ? s.layerSrcs : [],
       choice:
         c.present && !c.hidden
           ? {
@@ -1725,9 +1725,12 @@ function gameHandle(
       }
     },
     /**
-     * What the screen shows: `{ id, index, text, speaker, file, choice,
-     * screen, foundBy, ambiguous, endCard, segment, audio }`. `id` and `index` name
-     * the item on screen (null and -1 for none); `foundBy` says how it was
+     * What the screen shows: `{ id, index, text, speaker, file, layers,
+     * choice, screen, foundBy, ambiguous, endCard, segment, audio }`. `id`
+     * and `index` name the item on screen (null and -1 for none); `file`
+     * is the picture or video on screen and `layers` the pictures a
+     * layered stack draws over it, in drawing order (docs/content-format
+     * .md, "Layered pictures"), else []; `foundBy` says how it was
      * named ("player", "screen", "saved place", "guess" or "none",
      * findItem); `ambiguous` lists the look-alike items' ids behind a
      * guess, else []; `endCard` is the words of the player's end card

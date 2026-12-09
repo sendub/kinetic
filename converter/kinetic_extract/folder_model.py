@@ -103,10 +103,12 @@ LAYERED_TYPES = frozenset({"image", "animation", "video"})
 
 def layer_files(item: Any, base: str) -> Iterator[tuple[str, Any]]:
     """(location, value) for each layer's `file` of an image, animation
-    or video item, in order (docs/content-format.md, "Layered pictures");
-    nothing for a text item or a malformed `layers` (the schema reports
-    it)."""
-    if not isinstance(item, dict) or item.get("type") not in LAYERED_TYPES:
+    or video item (docs/content-format.md, "Layered pictures") or a text
+    item (its sprites over the reader's picture, "Sprites over the
+    reader's picture", since 1.20.0), in order; nothing for a malformed
+    `layers` (the schema reports it)."""
+    if not isinstance(item, dict) or (item.get("type") not in LAYERED_TYPES
+                                      and item.get("type") != "text"):
         return
     layers = item.get("layers")
     for j, layer in enumerate(layers if isinstance(layers, list) else []):
@@ -146,7 +148,8 @@ def picture_locations(manifest: Any) -> Iterator[tuple[str, Any]]:
     paths a language file's `files` may replace (docs/content-format.md,
     "Per-language pictures"): an image item's `file`, each animation
     frame, a video's `poster` and `lastFrame`, each of the item's layers'
-    files after them, then each route's `picture` and each text box's
+    files after them (a text item's too), then each route's `picture` and
+    each text box's
     bubble `file`. A video's own `file` and the audio files are not
     pictures."""
     items = manifest.get("items") if isinstance(manifest, dict) else None
@@ -168,6 +171,8 @@ def picture_locations(manifest: Any) -> Iterator[tuple[str, Any]]:
             for field in ("poster", "lastFrame"):
                 if field in item:
                     yield f"{base}.{field}", item[field]
+            yield from layer_files(item, base)
+        elif kind == "text":
             yield from layer_files(item, base)
     yield from route_pictures(manifest)
     yield from bubble_files(manifest)

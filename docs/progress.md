@@ -11570,7 +11570,43 @@ truthful: an unchecked box means nothing was accepted.
       converter files 219 passed; npm test 2660/2660; `npm run verify --
       stableids` 8/8. Subagent's run: 16 files 509 passed, npm run check
       clean.)
-- [ ] Sprites shown at a join of different pictures (item 4b).
+- [x] Sprites shown at a join of different pictures (item 4b).
+      (2026-12-09: a `text` item may carry `layers` (replacing the
+      resolved picture's own; with `keepLayers: true` drawn over them;
+      `[]` ends earlier sprites) and, with layers, a `transition`; the
+      lines after keep the stack until a picture item or another such
+      line. docs/content-format.md "Sprites over the reader's picture",
+      rules 24, 38 and new 41; the validator's `over_layers_problems`.
+      Player: `machine.ts` finds the line whose sprites apply on the
+      reader's path; `layers.ts`'s memoised `stackItem` copies the
+      resolved media item with the line's id, layers and transition
+      (`continues` for video and animation), so transitions, play-on,
+      capture and cards work unchanged; the testing library's
+      `current()` gains `layers` (CREATE.md). Converter: `joined_pictures`,
+      `put_joined` and `join_over` work a `show`, change or `hide` out
+      per route at such a join: the same result gives an image item as
+      before, otherwise a text item (replace, `keepLayers`, or the last
+      route's sprites reported where one item cannot show them all);
+      `sprites:` summary "K over the picture each route left", ledger
+      `overLines`, `report` and `export` lines. Subagent's answers kept:
+      replace as the default; any picture item ends the line's sprites;
+      `continues` and `keepLayers` added to the Schema version list
+      (`continues` was missing). Leads: say attributes at such a join,
+      still ignored with a note, taken as item 4c; CREATE.md's "Layered
+      pictures" still saying video and animation take no layers goes to
+      item 13. New overlayers.test.ts (14), joinlayers.test.ts (5), 7 in
+      medialayers.test.ts, `presentation` parts `joinEachRoute` and
+      `joinHallSteps`, 6 extract tests, an `openGame` trace (room through
+      one route, hall through the other, the same sprite over both),
+      validator, report, export and testing-library tests.
+      Orchestrator's run: npm test 2687/2687, check clean, `npm run
+      verify -- --engine all presentation` 236/236 at load average 6 to
+      8; test_sprites, test_join_pictures, test_validate_content,
+      test_report 919 passed; WebKit's hall screenshot looked at (the
+      sprite over the hall route's picture). Subagent's run: `--smoke`
+      6/6, `presentation media` both engines 316/316, 12 Python files
+      1080 passed; renpy_demo identical to HEAD's.)
+- [ ] Say attributes at a join of different pictures (item 4c).
 - [ ] Translated pictures for layers (item 5).
 - [ ] Motion tracks (item 6). `motion` on items and layers.
 - [ ] Motion from ATL (item 7).

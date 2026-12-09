@@ -17,7 +17,10 @@ them, then the line the decision carries on. Each item is:
   transition; a layered picture's layers follow FILE as `, layers A, B`,
   in drawing order), `<!-- animation: FIRST .. LAST, N frames -->`,
   `<!-- video: FILE -->` (and its range and segments; an animation's or
-  a video's layers follow its frames or its range the same way), each
+  a video's layers follow its frames or its range the same way),
+  `<!-- sprites over the picture: A, B -->` for a line with sprites over
+  the reader's picture (`none` for an empty list, `, over its own` with
+  `keepLayers`, and its transition), each
   ending
   `, does not carry on` for a picture with `carries: false` (the lines
   after it show the picture before it), and its audio
@@ -262,6 +265,12 @@ def media_comments(item: dict[str, Any], tracks: dict[str, Any],
         if isinstance(segments, list) and segments:
             extra += f", {len(segments)} segments"
         out.append(f"video: {item['file']}{extra}{_layers(item)}"
+                   f"{_transition(item)}")
+    elif kind == "text" and isinstance(item.get("layers"), list):
+        # Sprites over the reader's picture (docs/content-format.md).
+        files = _layers(item)[len(", layers "):] or "none"
+        keep = ", over its own" if item.get("keepLayers") is True else ""
+        out.append(f"sprites over the picture: {files}{keep}"
                    f"{_transition(item)}")
 
     def track_name(track_id: Any) -> str:

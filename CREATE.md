@@ -4686,12 +4686,14 @@ that stays inside the folder is fine.
 The game:
 
 - `current()` resolves with what the screen shows: `{ id, index, text,
-  speaker, file, choice, screen, foundBy, ambiguous, endCard, segment,
-  audio }`.
+  speaker, file, layers, choice, screen, foundBy, ambiguous, endCard,
+  segment, audio }`.
   - `id` and `index` name the manifest item, or are `null` and -1 on a
     screen no item makes.
   - `text` and `speaker` are the line on screen (`null` when none).
   - `file` is the picture or video on screen.
+  - `layers` lists the pictures drawn over it, in drawing order, as the
+    page loads them (Layered pictures, above), or `[]` for none.
   - `choice` is `null`, or `{ prompt, rows }` while a choice is open.
     Each row is `{ number, label, seen, next, continue, picture }`:
     `next` marks the route Space takes, `continue` the "Return to main

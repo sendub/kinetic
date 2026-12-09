@@ -403,6 +403,12 @@ const PAGE_STATE = () => {
     imgDecoded: img ? img.complete && img.naturalWidth > 0 : false,
     imgWidth: img ? Math.round(img.getBoundingClientRect().width) : 0,
     imgVisible: img ? getComputedStyle(img).display !== "none" : false,
+    // The pictures a layered stack draws over it, in drawing order
+    // (docs/content-format.md, "Layered pictures").
+    layerSrcs: Array.from(
+      document.querySelectorAll("#visual-layers img.visual-layer"),
+      (layer) => layer.getAttribute("src") ?? "",
+    ),
     video: (() => {
       const v = document.getElementById("visual-video");
       if (v === null) return null;
