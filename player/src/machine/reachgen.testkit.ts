@@ -55,6 +55,8 @@ export interface Coverage {
   returns: number;
   /** Of those, routes going back two or more decisions out. */
   deepReturns: number;
+  /** Of those, filler ones (`filler`, Phase 64 item 3); the rest content. */
+  fillers: number;
 }
 
 export function newCoverage(): Coverage {
@@ -75,6 +77,7 @@ export function newCoverage(): Coverage {
     between: 0,
     returns: 0,
     deepReturns: 0,
+    fillers: 0,
   };
 }
 
@@ -146,8 +149,9 @@ export function addBetween(
  * it (docs/plan.md Phase 63 item 8): a route that is not the continuing
  * one and has no `then` gets `result: "return"` and `returnTo` naming an
  * enclosing decision, through routes and spans, at any depth; one route
- * per decision, so each keeps a route that does not go back. Drawn from
- * `rand`, apart from the generator's own draws.
+ * per decision, so each keeps a route that does not go back. About half
+ * are `filler` (docs/plan.md Phase 64 item 3), the rest content. Drawn
+ * from `rand`, apart from the generator's own draws.
  */
 export function addReturns(
   manifest: Manifest,
@@ -174,22 +178,27 @@ export function addReturns(
     route.returnTo = outer[pick];
     coverage.returns += 1;
     if (pick > 0) coverage.deepReturns += 1;
+    if (rand() < 0.5) {
+      route.filler = true;
+      coverage.fillers += 1;
+    }
   }
 }
 
 /**
- * The items inside a route going back (`returnTo`): Play all routes never
- * picks one, so its items are not warned on (validate_content.py
- * `reach_warnings`) and the machine's play-all walk leaves them out.
+ * The items inside a filler route going back (`returnTo` with `filler`):
+ * Play all routes never picks one, so its items are not warned on
+ * (validate_content.py `reach_warnings`) and the machine's play-all walk
+ * leaves them out. One with content Play all routes takes.
  */
-export function inReturns(manifest: Manifest): Set<number> {
+export function inFillers(manifest: Manifest): Set<number> {
   const found = new Set<number>();
   for (const decision of resolveDecisions(
     manifest.items,
     manifest.branches ?? [],
   ))
     for (const route of decision.routes)
-      if (route.returnTo !== undefined)
+      if (route.filler === true)
         for (let i = route.startIndex; i <= route.endIndex; i += 1)
           found.add(i);
   return found;

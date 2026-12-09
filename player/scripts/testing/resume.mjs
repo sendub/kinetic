@@ -82,9 +82,10 @@ const AUTO_SCALE = 0.25;
  * North and South go on to the shared span `halt` (a red signal), East
  * is the continuing route; all meet at `station`. Inside `halt`, `signal`
  * offers Step down (an ending: the choice again), Stay aboard (its
- * continuing route, joining at the signal's change, h-2) and Pick another
+ * continuing route, joining at the signal's change, h-2), Pick another
  * line, going back to `fork` (`returnTo`, Phase 63 item 8), a decision a
- * shared span holds (Phase 61 item 12). `later` follows `fork`:
+ * shared span holds (Phase 61 item 12), and Look back once more, going
+ * back to `fork` too but marked filler (Phase 64 item 3). `later` follows `fork`:
  * After North for North, After South for South (its continuing route);
  * East passes it, all joining at `tour`, where `visit`, a pure choice,
  * offers two calls (the baker, the smith), each going on to `pause`, a
@@ -144,6 +145,7 @@ export function resumeManifest() {
       line("hd-1", "You step down onto the gravel to stretch your legs."),
       line("hs-1", "You stay in your seat and read."),
       line("hb-1", "You walk back along the platform to pick another line."),
+      line("hf-1", "Look back once more."),
       line("h-2", "At last the signal turns green."),
       image("station", "after-start.jpg", "Every line meets at the junction."),
       image("nl-1", "chain-still.jpg", "Your coat still smells of snow."),
@@ -196,6 +198,13 @@ export function resumeManifest() {
           route("back", "Pick another line", "hb-1", "hb-1", {
             result: "return",
             returnTo: "fork",
+          }),
+          // Goes back to `fork` too, holding only its choice's text, so
+          // marked filler (Phase 64 item 3): Play all routes passes it by.
+          route("look", "Look back once more", "hf-1", "hf-1", {
+            result: "return",
+            returnTo: "fork",
+            filler: true,
           }),
         ],
         continuingRoute: "stay",
@@ -374,6 +383,21 @@ export function sameScreen(expected, after) {
       (key) =>
         `${key}: ${JSON.stringify(want[key])} -> ${JSON.stringify(got[key])}`,
     );
+}
+
+/**
+ * With Play all routes on (`on`), null when the open choice's row Play
+ * all routes takes next (`(next)`) is `label`, else what is wrong: a
+ * route going back with content leaves the line it came in by unplayed
+ * this pass, so the countdown comes back to it; a filler one does not
+ * (docs/plan.md Phase 64 item 3). Null with it off.
+ */
+function nextRow(after, on, label) {
+  if (!on) return null;
+  const next = after.choice?.rows.find((row) => row.endsWith("(next)"));
+  return next?.includes(label)
+    ? null
+    : `Play all routes takes ${JSON.stringify(next)} next, not ${label}`;
 }
 
 /** Space, then waits for the item `id` (an openGame handle). */
@@ -679,7 +703,7 @@ export const RESUME_ROWS = [
   {
     name: "goneBack",
     state:
-      "a choice offered again by a route going back (North, then Pick another line at the signal: the lines again)",
+      "a choice offered again by a route going back with content (North, then Pick another line at the signal: the lines again)",
     startAt: "decide",
     // Drawn over `decide`, saved where the wheel stands (item 12b).
     savedAt: "hb-1",
@@ -692,7 +716,7 @@ export const RESUME_ROWS = [
       await game.press("Space");
       await game.waitForChoice({ timeout: 5000 });
     },
-    async verify(_game, _before, after) {
+    async verify(_game, _before, after, ctx) {
       // Drawn as first offered, over the lines' own item (docs/plan.md
       // Phase 63 item 12b), not over Pick another line's hb-1.
       if (after.item !== "decide") {
@@ -704,7 +728,29 @@ export const RESUME_ROWS = [
       if (JSON.stringify(after.routes) !== "[]") {
         return `the open routes are ${JSON.stringify(after.routes)}, not none`;
       }
-      return null;
+      return nextRow(after, ctx.on, "The northern line");
+    },
+  },
+  {
+    name: "goneBackFiller",
+    state:
+      "a choice offered again by a filler route going back (North, then Look back once more at the signal: the lines again)",
+    startAt: "decide",
+    savedAt: "hf-1",
+    async reach(game, ctx) {
+      await pickTo(game, 1, "n-1");
+      await spaceTo(game, "n-2");
+      await spaceTo(game, "h-1");
+      await pickTo(game, 4, "hf-1");
+      await ctx.playAll();
+      await game.press("Space");
+      await game.waitForChoice({ timeout: 5000 });
+    },
+    async verify(_game, _before, after, ctx) {
+      if (after.item !== "decide") {
+        return `the choice is over ${after.item}, not decide`;
+      }
+      return nextRow(after, ctx.on, "The southern line");
     },
   },
   {

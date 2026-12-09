@@ -189,7 +189,7 @@ class Decision:
     __slots__ = ("index", "id", "after", "routes", "continuing",
                  "continue_at", "parent", "holder_span", "route_parent",
                  "region_end", "branch", "follows", "takes", "shared",
-                 "thens", "span_thens", "menu_end", "returns")
+                 "thens", "span_thens", "menu_end", "returns", "fillers")
 
     def __init__(self, index: int, branch_id: Any, after: int,
                  routes: list[tuple[int, int, str]], continuing: int,
@@ -231,6 +231,9 @@ class Decision:
         # `returnTo` names (since 1.18.0), -1 without one that resolves
         # (`_resolve_returns`).
         self.returns: list[int] = [-1] * len(routes)
+        # For each route, whether it goes back (`returns`) and carries
+        # `filler: true` (since 1.19.0): Play all routes never picks it.
+        self.fillers: list[bool] = [False] * len(routes)
 
 
 def resolve_decisions(items: list[Any], branches: list[Any],
@@ -297,7 +300,8 @@ def _resolve_returns(decisions: list[Decision], branches: list[Any]
     the `parent` chain, through routes and spans), on a route that is not
     the continuing one, has no `then` that resolves and whose `result` is
     `"return"`, and its decision keeps a route without one. Any other
-    reads as absent, as a player older than 1.18.0 reads every one."""
+    reads as absent, as a player older than 1.18.0 reads every one. A
+    resolved one keeps its `filler: true` (`fillers`, since 1.19.0)."""
     for decision in decisions:
         routes = branches[decision.branch]["routes"]
         found = [-1] * len(routes)
@@ -315,24 +319,34 @@ def _resolve_returns(decisions: list[Decision], branches: list[Any]
                 at, depth = decisions[at].parent, depth + 1
         if any(at < 0 for at in found):
             decision.returns = found
+            decision.fillers = [at >= 0 and routes[ri].get("filler") is True
+                                for ri, at in enumerate(found)]
 
 
 def goes_back(decision: Decision, route_idx: int) -> bool:
     """Whether route ``route_idx`` of ``decision`` goes back to an
-    enclosing decision (`returnTo`, since 1.18.0): Play all routes never
-    picks it."""
+    enclosing decision (`returnTo`, since 1.18.0)."""
     return decision.returns[route_idx] >= 0
 
 
-def going_back_items(decisions: list[Decision]) -> set[int]:
-    """The item indices inside a route going back to an enclosing
-    decision (`returnTo`): Play all routes never picks one, so they are
-    never shown by `shown_by_play_all` and are not unreached content (the
-    validator's reachability warning, `kinetic check`'s items never shown,
-    `u` and the end card leave them out)."""
+def is_filler(decision: Decision, route_idx: int) -> bool:
+    """Whether route ``route_idx`` of ``decision`` is a filler route going
+    back (`returnTo` with `filler: true`, since 1.19.0): Play all routes
+    never picks it. One going back without the mark is content, which Play
+    all routes takes once a pass."""
+    return decision.fillers[route_idx]
+
+
+def filler_items(decisions: list[Decision]) -> set[int]:
+    """The item indices inside a filler route going back to an enclosing
+    decision (`returnTo` with `filler`, since 1.19.0): Play all routes
+    never picks one, so they are never shown by `shown_by_play_all` and
+    are not unreached content (the validator's reachability warning,
+    `kinetic check`'s items never shown, `u` and the end card leave them
+    out). A route going back with content counts as any route does."""
     return {k for decision in decisions
             for ri, (start, end, _r) in enumerate(decision.routes)
-            if decision.returns[ri] >= 0
+            if decision.fillers[ri]
             for k in range(start, end + 1)}
 
 
@@ -944,10 +958,15 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
     `endJoins`, `enterSpan`, `endSpan`, `spanReturn`, `spanJoins`, `join`,
     `autoResolve`, `closeIfPureAndComplete`, `relevantDecision`,
     `atRouteEnd`, `nothingFollows`), with each choice taken at once as
-    play-all takes it: the shortest route not played this pass, the
-    continuing route last, never a route going back to an enclosing
-    decision (`returnTo`), whose items it therefore never shows
-    (`going_back_items`). A route with `then` goes on into its shared
+    play-all takes it: a route going back to an enclosing decision with
+    content (`returnTo` without `filler`) first, then the shortest route
+    not played this pass, the continuing route last, never a filler route
+    going back, whose items it therefore never shows (`filler_items`). A
+    route going back with content goes back (`return_to_choice`), leaving
+    the route holding its decision unplayed this pass, and its own record
+    lasts for the pass of the decision it goes back to (`pass_anchor`),
+    so the walk comes back through that route to the decision's other
+    routes. A route with `then` goes on into its shared
     span (a between-only one only while a route of its decision is
     unplayed this pass), and the span's end acts at the span's decision,
     except that one
@@ -963,14 +982,17 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
     `u` jump rather than read. player/src/machine/reach.test.ts holds
     this port to the machine.
 
-    The walk ends: entering a route marks it played this pass and that
-    record only grows, so there are at most as many entries as routes,
-    and between two entries every move of a manifest without span
-    problems (`span_problems`) goes forward (a step, a join to a
-    `continueAt` past its routes, a close past a menu region). A
-    malformed one can join backwards, so the walk also stops where a
-    position and its open routes repeat with no route entered since:
-    from there the moves would repeat, showing nothing new.
+    The walk ends: entering a route marks it played this pass, and that
+    record shrinks only where a route is entered again (`forget_inside`)
+    or a route going back with content leaves the route holding it, which
+    each route going back does once a pass of the decision it goes back
+    to, so the entries are bounded; and between two entries every move of
+    a manifest without span problems (`span_problems`) goes forward (a
+    step, a join to a `continueAt` past its routes, a close past a menu
+    region). A malformed one can join backwards, so the walk also stops
+    where a position and its open routes repeat with no route entered
+    since: from there the moves would repeat, showing nothing new; and
+    a cap on route entries stops it whatever the manifest.
     """
     count = len(items)
     by_after: dict[int, list[Decision]] = {}
@@ -987,6 +1009,14 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
     played: dict[int, set[int]] = {}  # routes entered this pass
     shown = {0}
     cursor = 0
+    # Route entries so far, and a cap no well-formed walk comes near:
+    # each route going back with content brings its holders' routes back
+    # at most once a pass of the decision it goes back to.
+    entries = 0
+    backs = sum(1 for decision in decisions for ri in range(
+        len(decision.routes)) if decision.returns[ri] >= 0)
+    cap = (sum(len(decision.routes) for decision in decisions) + 1) \
+        * (backs + 1) ** 2 + count
     # (cursor, open routes) after each move since the last route entered.
     seen: set[tuple[int, tuple[tuple[int, int], ...]]] = set()
 
@@ -1024,10 +1054,20 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
             and start <= decision.after <= end
 
     def next_auto_route(decision: Decision) -> int:
-        # Never a route going back to an enclosing decision (`returnTo`):
-        # a decision whose only routes left go back counts as all played.
+        # A route going back with content first (the shortest); never a
+        # filler one: a decision whose only routes left are filler counts
+        # as all played.
         done = played.get(decision.index, set())
         best = -1
+        for ri, (start, end, _result) in enumerate(decision.routes):
+            if decision.returns[ri] < 0 or decision.fillers[ri] \
+                    or ri in done:
+                continue
+            if best < 0 or end - start < (decision.routes[best][1]
+                                          - decision.routes[best][0]):
+                best = ri
+        if best >= 0:
+            return best
         for ri, (start, end, _result) in enumerate(decision.routes):
             if ri == decision.continuing or ri in done \
                     or decision.returns[ri] >= 0:
@@ -1055,12 +1095,98 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
                 del stack[depth:]
                 return
 
+    def pass_anchor(decision: Decision, route_idx: int) -> int:
+        """The item a route's played-this-pass record belongs to
+        (machine.ts `passAnchor`): its decision's `after`, or for a route
+        going back with content that of the decision it goes back to."""
+        back = decision.returns[route_idx]
+        if back >= 0 and not decision.fillers[route_idx]:
+            return decisions[back].after
+        return decision.after
+
+    def forget_inside(start: int, end: int) -> None:
+        """machine.ts `forgetPassInside`: the routes whose record belongs
+        inside a route entered again count as unplayed this pass."""
+        for index in list(played):
+            routes = played[index]
+            for ri in [ri for ri in routes
+                       if start <= pass_anchor(decisions[index], ri) <= end]:
+                routes.discard(ri)
+            if not routes:
+                del played[index]
+
     def enter_route(decision: Decision, route_idx: int) -> None:
+        nonlocal entries
+        entries += 1
         seen.clear()  # a route not played before: no earlier state recurs
         close_frames_for(decision)
+        start, end, _result = decision.routes[route_idx]
+        forget_inside(start, end)
         played.setdefault(decision.index, set()).add(route_idx)
         stack.append((decision, route_idx))
-        show(decision.routes[route_idx][0])
+        show(start)
+
+    def frames_around_decision(decision: Decision
+                               ) -> list[tuple[Decision, int]]:
+        """The route frames around ``decision``'s `after` item, outermost
+        first (machine.ts `framesAround`): each route holding it, and for
+        a shared span holding it the route that led in."""
+        found: list[tuple[Decision, int]] = []
+        inner = decision
+        for _depth in range(2 * len(decisions) + 1):
+            if inner.parent < 0:
+                break
+            frame = holder_frame(inner)
+            if frame is not None:
+                found.insert(0, frame)
+            inner = decisions[inner.parent]
+        return found
+
+    def way_in(inner: Decision, outer: Decision
+               ) -> list[tuple[Decision, int]]:
+        """machine.ts `wayIn`: the routes a reading came through from
+        ``outer`` into ``inner``, innermost first: each decision's holding
+        route, or for one inside a span the route that led into it."""
+        way: list[tuple[Decision, int]] = []
+        at = inner
+        for _depth in range(2 * len(decisions) + 1):
+            if at is outer or at.parent < 0:
+                break
+            frame = holder_frame(at)
+            if frame is None or frame[0] is at:
+                at = decisions[at.parent]
+                continue
+            way.append(frame)
+            at = frame[0]
+        return way
+
+    def return_to_choice(frame: tuple[Decision, int]) -> None:
+        """machine.ts `returnToChoice` under Play all routes, for a route
+        going back with content (play-all takes no filler one): the routes
+        it came in by from the decision gone back to count as unplayed
+        this pass (`way_in`); with none left there, the pass starts afresh
+        at that decision (machine.ts `passAt`), the route going back
+        kept."""
+        decision, route_idx = frame
+        outer = decisions[decision.returns[route_idx]]
+        for left, ri in way_in(decision, outer):
+            routes = played.get(left.index, set())
+            routes.discard(ri)
+            if not routes:
+                played.pop(left.index, None)
+        close_inside(outer)
+        if next_auto_route(outer) < 0:
+            for index in list(played):
+                kept = {ri for ri in played[index]
+                        if pass_anchor(decisions[index], ri) < outer.after}
+                if kept:
+                    played[index] = kept
+                else:
+                    del played[index]
+            for d, ri in frames_around_decision(outer):
+                played.setdefault(d.index, set()).add(ri)
+            played.setdefault(decision.index, set()).add(route_idx)
+        offer(outer)
 
     def leaves_enclosing(decision: Decision, target: int) -> bool:
         return bool(stack) and holds(stack[-1], decision) \
@@ -1225,6 +1351,9 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
             else:
                 enter_span(stack[-1], then)
             return
+        if decision.returns[route_idx] >= 0:
+            return_to_choice(stack[-1])
+            return
         if close_if_pure_and_complete(decision):
             return
         stack.pop()
@@ -1255,6 +1384,8 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
         return (len(shown), cursor) != before
 
     while move_forward():
+        if entries > cap:
+            break
         state = (cursor, tuple((d.index, r) for d, r in stack))
         if state in seen:
             break  # a backward join: the moves would repeat from here

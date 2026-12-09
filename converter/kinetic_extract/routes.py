@@ -55,8 +55,12 @@ A route going back to an enclosing decision (`returnTo`, since 1.18.0)
 says so: "goes back to the choice <id>" in the outline, `returnTo` (the
 decision's id; null on any other route) in the JSON, a dashed "back" edge
 to that decision's diamond in DOT. Its outcome is `returns`, its line
-drawn into the named decision's join, as the map draws it. Play all
-routes never picks one, so its items are not listed as never reached.
+drawn into the named decision's join, as the map draws it. One marked
+`filler` (since 1.19.0: it holds only its choice's text) says so too:
+"(filler)" after the choice in the outline, `filler` true in the JSON
+(false on any other route), "back, filler" on its DOT edge. Play all
+routes never picks a filler one, so its items are not listed as never
+reached; it takes one with content.
 
 Default output: an indented outline. `--dot` prints Graphviz DOT
 (stretches as boxes, decisions as diamonds, endings as double circles,
@@ -87,7 +91,7 @@ from kinetic_extract.folder_model import (
     Chapter,
     Decision,
     SharedSpan,
-    going_back_items,
+    filler_items,
     resolve_chapters,
     resolve_decisions,
     shown_by_play_all,
@@ -172,6 +176,9 @@ class Route:
     # its end goes back to that enclosing decision's choice, drawn into
     # that decision's join (outcome RETURNS); None for none.
     return_to: int | None = None
+    # Whether it goes back and is marked `filler` (since 1.19.0): it holds
+    # only its choice's text, and Play all routes never picks it.
+    filler: bool = False
 
 
 @dataclass
@@ -405,7 +412,8 @@ def build_model(manifest: dict[str, Any]) -> Model:
                 when=list(when) if isinstance(when, list) else None,
                 then=then, picture=_str(route.get("picture")),
                 return_to=(decision.returns[ri]
-                           if decision.returns[ri] >= 0 else None)))
+                           if decision.returns[ri] >= 0 else None),
+                filler=decision.fillers[ri]))
         # Each route's line after the route records exist, in route order,
         # as the map lays them out; then the shared spans' lines, a
         # decision a span holds on its line.
@@ -456,10 +464,11 @@ def build_model(manifest: dict[str, Any]) -> Model:
         for span in node.spans:
             chain_leads(span)
             span.leads.sort(key=lambda lead: laid_out[id(lead[1])])
-    # A route going back (`returnTo`) is one Play all routes never picks:
-    # its items are reached by a reader's pick, not unreached.
+    # A filler route going back (`returnTo` with `filler`) is one Play
+    # all routes never picks: its items are reached by a reader's pick,
+    # not unreached.
     shown = shown_by_play_all(items, decisions) \
-        | going_back_items(decisions) if decisions and items \
+        | filler_items(decisions) if decisions and items \
         else set(range(len(items)))
     resolved_ids = {d.id for d in decisions if _hashable(d.id)}
     odd_ids = [d.id for d in decisions if not _hashable(d.id)]
@@ -560,6 +569,7 @@ def model_json(model: Model, folder: Path, manifest: dict[str, Any]
                     "when": route.when,
                     "returnTo": (model.decisions[route.return_to].id
                                  if route.return_to is not None else None),
+                    "filler": route.filler,
                     "then": then_of(route)[0],
                     "thenDecision": then_of(route)[1],
                     "line": line_json(route.line),
@@ -623,7 +633,8 @@ def route_then(route: dict[str, Any], decision: Any = None) -> str:
     if route["outcome"] == CONTINUES:
         return f"joins at {route['joinsAt']}"
     if route.get("returnTo") is not None:
-        return f"goes back to the choice {route['returnTo']}"
+        filler = " (filler)" if route.get("filler") else ""
+        return f"goes back to the choice {route['returnTo']}{filler}"
     if route["outcome"] == RETURNS:
         return "returns to the choice"
     return "an ending (the choice is offered again)"
@@ -847,8 +858,10 @@ def format_dot(model: Model, manifest: dict[str, Any]) -> str:
                         span_name, ' [label="then"]'))
                 elif route.return_to is not None:
                     back = f"d{route.return_to}"
-                    route_follow = (lambda back=back: (
-                        back, ' [style=dashed, label="back"]'))
+                    style = ' [style=dashed, label="back, filler"]' \
+                        if route.filler else ' [style=dashed, label="back"]'
+                    route_follow = (lambda back=back, style=style: (
+                        back, style))
                 else:
                     route_follow = lead_on(route.outcome)
                 text = f"{route.index + 1}. " \

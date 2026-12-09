@@ -1936,11 +1936,18 @@ inside it:
 A route can go back to an earlier choice that encloses its own (since
 1.18.0): give it `returnTo`, the id of that decision, and `result:
 "return"`. At its end the reader leaves the inner choice and the routes
-holding it, and the earlier choice is offered again; Play all routes
-never picks such a route, and the validator's never-shown warning and
-`kinetic check` leave its items out. A player older than 1.18.0 offers
-the route's own choice again. For instance, a confirmation inside the
-red door's route (`red-050` to `red-053`) of a decision `doors`:
+holding it, and the earlier choice is offered again. A player older
+than 1.18.0 offers the route's own choice again. Such a route counts as
+content: Play all routes takes it first at its choice, then comes back
+through the route that led there to the choice's other routes, and `u`
+and the end card count its items. When it holds only its choice's own
+text (the choice's block shows nothing before it goes back), also give
+it `filler: true` (since 1.19.0): Play all routes then never picks it,
+and `u`, the end card, the validator's never-shown warning and `kinetic
+check` leave its items out; `kinetic validate` warns about a filler
+route of more than one item. For instance, a confirmation inside the
+red door's route (`red-050` to `red-053`) of a decision `doors`, its
+"Choose again" filler:
 
 ```json
 {
@@ -1949,7 +1956,8 @@ red door's route (`red-050` to `red-053`) of a decision `doors`:
     { "id": "go", "label": "Open it", "start": "red-051",
       "end": "red-052" },
     { "id": "back", "label": "Choose again", "start": "red-053",
-      "end": "red-053", "result": "return", "returnTo": "doors" }
+      "end": "red-053", "result": "return", "returnTo": "doors",
+      "filler": true }
   ]
 }
 ```
@@ -3370,9 +3378,10 @@ steps`, followed by the reason when there is one (`reached ID
   the folder's player (Upgrading to a newer Kinetic) ends the guessing.
 - After a walk from the opening (no `--start-at`) that reached the
   story's end, `never shown:` and up to ten ids of items it never
-  showed, in manifest order. The items of a route going back to an
-  earlier choice (`returnTo`, docs/content-format.md "Branches") are
-  never listed: the walk's Play all routes never picks such a route.
+  showed, in manifest order. The items of a filler route going back to
+  an earlier choice (`returnTo` with `filler`, docs/content-format.md
+  "Branches") are never listed: the walk's Play all routes never picks
+  such a route. One going back with content it reads.
 - After a walk that reached its `--until` item, `span:` and the items of
   the span not shown (Checking part of a game, below).
 - `line overflow at W x H: none`, or how many lines overflowed and up to

@@ -32,9 +32,10 @@ the `--json` object:
   its pure choice), the main line (shown items in no route and no shared
   span), each route of each decision (its shown items, nested decisions'
   routes included, and with `then` its span's; a route going back to an
-  enclosing decision, `returnTo`, which Play all routes never picks and
-  the shortest reading never takes, counts its own items and names that
-  decision in `returnTo`, None on any other) and each decision's shared
+  enclosing decision, `returnTo`, which the shortest reading never takes
+  and Play all routes takes only without `filler`, counts its own items,
+  names that decision in `returnTo`, None on any other, and says in
+  `filler` whether it is marked so) and each decision's shared
   spans (the routes reaching each named), with the items no reading
   reaches counted apart. A span's items count once in the total, however
   many routes reach it. With `chapters` (docs/content-format.md,
@@ -199,7 +200,7 @@ from kinetic_extract import (
 from kinetic_extract.folder_model import (
     Decision,
     audio_tracks,
-    going_back_items,
+    filler_items,
     iter_media_paths,
     resolve_chapters,
     resolve_decisions,
@@ -602,10 +603,10 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
     holds = item_holds(manifest)
     shown = shown_by_play_all(items, decisions) if decisions \
         else set(range(len(items)))
-    # Play all routes never picks a route going back (`returnTo`): its
-    # items count for its route, never as unreached, and not in the
-    # Play all routes total.
-    reached = shown | going_back_items(decisions)
+    # Play all routes never picks a filler route going back (`returnTo`
+    # with `filler`): its items count for its route, never as unreached,
+    # and not in the Play all routes total.
+    reached = shown | filler_items(decisions)
     in_routes = {k for d in decisions for start, end, _ in d.routes
                  for k in range(start, end + 1)}
     in_routes |= {k for d in decisions for span in d.shared
@@ -683,6 +684,7 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
                          if then is not None else None),
                 "returnTo": (decisions[d.returns[ri]].id
                              if d.returns[ri] >= 0 else None),
+                "filler": d.fillers[ri],
                 "picture": _str(route.get("picture")),
                 "nested": [n.id for n in children.get(d.index, [])
                            if start <= n.after <= end],
@@ -1287,6 +1289,7 @@ def format_text(report: dict[str, Any]) -> str:
                       if route["nested"] else "")
             then = f", then {route['then']}" if route["then"] else ""
             back = (f", goes back to {route['returnTo']}"
+                    f"{' (filler)' if route.get('filler') else ''}"
                     if route.get("returnTo") is not None else "")
             picture = (f", picture {route['picture']}"
                        if route.get("picture") else "")

@@ -382,9 +382,18 @@ export interface Route {
    * whose choice screen is offered again ("Choose again" in a confirmation
    * menu). Its `result` is `"return"`, which a player older than 1.18.0
    * acts on (offering this route's own choice again). Play all routes
-   * never picks such a route.
+   * takes it once a pass, before its decision's other routes, unless it is
+   * `filler`.
    */
   returnTo?: string;
+  /**
+   * On a route with `returnTo` (since 1.19.0; docs/content-format.md,
+   * "Branches"): the route holds only its choice's own text, so it is no
+   * content of its own. Play all routes never picks it, and `u` and the
+   * end card leave its items alone, as 1.18.0 did for every route going
+   * back. Read as absent on a route whose `returnTo` the player ignores.
+   */
+  filler?: boolean;
 }
 
 /**

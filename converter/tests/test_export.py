@@ -576,7 +576,7 @@ def test_the_demo(capsys: pytest.CaptureFixture[str]) -> None:
         "doors/blue)",
         "1. Go on (red-confirm/red-go, continuing: joins at red-end)\n"
         "2. Choose again (red-confirm/red-back, return: goes back to the "
-        "choice doors)",
+        "choice doors (filler))",
         "<!-- the story ends here -->",
     ]:
         assert block in parts, block

@@ -990,6 +990,13 @@ export interface ResolvedRoute {
    * (`resolveReturns`).
    */
   returnTo?: number;
+  /**
+   * True on a route with a `returnTo` that resolves and `filler: true`
+   * (since 1.19.0): Play all routes never picks it, `u` and the end card
+   * leave it alone. A route going back without it is content: Play all
+   * routes takes it once a pass, first at its decision (`nextAutoRoute`).
+   */
+  filler?: boolean;
 }
 
 /** A shared span by its decision and its place in that decision's `shared`. */
@@ -1230,7 +1237,8 @@ export function resolveDecisions(
  * where the route is not the continuing one, has no `then` that resolves
  * and its `result` is `"return"`, and its decision keeps a route without
  * one. Any other reads as absent, as a player older than 1.18.0 reads
- * every one: the route's own `"return"` acts.
+ * every one: the route's own `"return"` acts. A resolved one keeps its
+ * `filler` mark (since 1.19.0).
  */
 function resolveReturns(
   resolved: ResolvedDecision[],
@@ -1255,7 +1263,10 @@ function resolveReturns(
     );
     if (found.every((at) => at !== undefined)) return;
     found.forEach((at, routeIdx) => {
-      if (at !== undefined) decision.routes[routeIdx].returnTo = at;
+      if (at === undefined) return;
+      decision.routes[routeIdx].returnTo = at;
+      if (sources[position].routes[routeIdx].filler === true)
+        decision.routes[routeIdx].filler = true;
     });
   });
 }
@@ -1860,17 +1871,18 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /**
-   * Whether each item lies in a route going back to an enclosing decision
-   * (`returnTo`, since 1.18.0): Play all routes never picks such a route,
-   * so `u` and the end card leave its items alone (`reachableUnseen`,
-   * `endCardView`).
+   * Whether each item lies in a filler route going back to an enclosing
+   * decision (`returnTo` with `filler`, since 1.19.0; every route going
+   * back in 1.18.0): Play all routes never picks such a route, so `u` and
+   * the end card leave its items alone (`reachableUnseen`, `endCardView`).
+   * A route going back with content counts as any route does.
    */
-  const goesBack = new Array<boolean>(count).fill(false);
+  const fillerItem = new Array<boolean>(count).fill(false);
   for (const decision of decisions)
     for (const route of decision.routes)
-      if (route.returnTo !== undefined)
+      if (route.filler === true)
         for (let i = route.startIndex; i <= route.endIndex; i += 1)
-          goesBack[i] = true;
+          fillerItem[i] = true;
 
   /**
    * The narrowest shared span holding each item, or null
@@ -2876,16 +2888,20 @@ export function createMachine(options: MachineOptions): Machine {
    * inside it included, counts as unplayed this pass again, as a walked-to
    * screen counts the decisions after it (`passAt`). Decisions of spans
    * the route goes on into keep theirs: a span's decisions are one
-   * decision whichever route led in.
+   * decision whichever route led in. A route going back with content
+   * keeps its record while the decision it goes back to keeps its own
+   * (`passAnchor`).
    */
   function forgetPassInside(route: ResolvedRoute): void {
     let changed = false;
-    for (const decisionIndex of passPlayed.keys()) {
-      const { afterIndex } = decisions[decisionIndex];
-      if (afterIndex < route.startIndex || afterIndex > route.endIndex)
-        continue;
-      passPlayed.delete(decisionIndex);
-      changed = true;
+    for (const [decisionIndex, routes] of passPlayed) {
+      for (const routeIdx of [...routes]) {
+        const anchor = passAnchor(decisionIndex, routeIdx);
+        if (anchor < route.startIndex || anchor > route.endIndex) continue;
+        routes.delete(routeIdx);
+        changed = true;
+      }
+      if (routes.size === 0) passPlayed.delete(decisionIndex);
     }
     if (!changed) return;
     passExport = null;
@@ -2893,6 +2909,41 @@ export function createMachine(options: MachineOptions): Machine {
       sound?.invalidate();
       pictures?.invalidate();
     }
+  }
+
+  /**
+   * The item a route's played-this-pass record belongs to, for the rules
+   * that forget the record of the decisions at or after an item
+   * (`forgetPassInside`, `passAt`, `enterRoutesAround`): its decision's
+   * `after` item, except for a route going back with content
+   * (`returnTo` without `filler`, docs/plan.md Phase 64 item 3), whose
+   * record belongs to the pass of the decision it goes back to, that
+   * decision's `after` item. Entering again the route that held its
+   * decision, which going back left unplayed, plays the decision afresh
+   * but for that route: Play all routes then takes the decision's other
+   * routes, never going back again in the same pass, so it cannot loop.
+   */
+  function passAnchor(decisionIndex: number, routeIdx: number): number {
+    const decision = decisions[decisionIndex];
+    const route = decision.routes[routeIdx];
+    if (route?.returnTo !== undefined && route.filler !== true)
+      return decisions[route.returnTo].afterIndex;
+    return decision.afterIndex;
+  }
+
+  /** The routes of `sets` whose record belongs before item `index`. */
+  function passBefore(
+    sets: readonly RouteSet[],
+    index: number,
+  ): Map<number, Set<number>> {
+    const map = new Map<number, Set<number>>();
+    for (const set of sets) {
+      const kept = set.routes.filter(
+        (routeIdx) => passAnchor(set.decision, routeIdx) < index,
+      );
+      if (kept.length > 0) map.set(set.decision, new Set(kept));
+    }
+    return map;
   }
 
   /**
@@ -3863,14 +3914,12 @@ export function createMachine(options: MachineOptions): Machine {
   /**
    * The played-this-pass record as of item `anchor` in story order
    * (docs/plan.md Phase 27): the walk's starting record without every
-   * decision at or after the anchor, plus the routes enclosing it.
+   * decision at or after the anchor (a route going back with content by
+   * the decision it goes back to, `passAnchor`), plus the routes
+   * enclosing it.
    */
   function passAt(anchor: number): readonly RouteSet[] {
-    const map = new Map<number, Set<number>>();
-    for (const set of passBase ?? passNow()) {
-      if (decisions[set.decision].afterIndex < anchor)
-        map.set(set.decision, new Set(set.routes));
-    }
+    const map = passBefore(passBase ?? passNow(), anchor);
     for (const frame of framesAround(anchor)) {
       const routes = map.get(frame.decision) ?? new Set<number>();
       routes.add(frame.route);
@@ -3896,6 +3945,8 @@ export function createMachine(options: MachineOptions): Machine {
     if (passBase === null) passBase = passNow();
     const anchor = anchorOf(screen);
     restorePass(passAt(anchor));
+    if (screen.kind === "choice" && goesBackTo(screen))
+      leftByGoingBack(screen.decision, anchor);
     stack.length = 0;
     // A loop, not a spread: the frames are bounded only by the decisions.
     for (const frame of framesAround(
@@ -3928,6 +3979,25 @@ export function createMachine(options: MachineOptions): Machine {
       cancelTimer();
     }
     emit();
+  }
+
+  /**
+   * On decision `outer`'s choice screen offered again by a route going
+   * back that ends on item `end` (`BACK_VIA`), the record as reading left
+   * it there (`returnToChoice`): under Play all routes a route going back
+   * with content leaves the routes it came in by unplayed this pass.
+   */
+  function leftByGoingBack(outer: number, end: number): void {
+    if (!settings.playAllRoutes) return;
+    const around = framesAround(end);
+    const back = around.find((frame) => {
+      const route = decisions[frame.decision].routes[frame.route];
+      return route.returnTo === outer && route.endIndex === end;
+    });
+    if (back === undefined) return;
+    if (decisions[back.decision].routes[back.route].filler === true) return;
+    for (const left of wayIn(back.decision, outer))
+      unplayThisPass(left.decision, left.route);
   }
 
   /**
@@ -4303,13 +4373,33 @@ export function createMachine(options: MachineOptions): Machine {
    * following decision, the route matching the pick at the decision it
    * follows (`lastAutoRoute`, docs/content-format.md, "Branches"). -1 when every
    * route has played this pass — which is also the all-played rule's test
-   * (`closeIfPureAndComplete`). Never the return row, and never a route
-   * that goes back to an enclosing decision (`returnTo`, since 1.18.0): it
-   * holds only its choice's line, and taken first as the shortest it would
-   * cut off the route holding it, so a decision whose only routes unplayed
-   * this pass go back counts as all played.
+   * (`closeIfPureAndComplete`). Never the return row, and never a filler
+   * route going back to an enclosing decision (`returnTo` with `filler`,
+   * since 1.19.0; every route going back in 1.18.0): it holds only its
+   * choice's line, so a decision whose only routes unplayed this pass are
+   * filler counts as all played. Under Play all routes a route going back
+   * with content of its own comes first, before every other route of the
+   * decision (the shortest of them first): it leaves the route holding
+   * the decision unplayed (`returnToChoice`), so the pass comes back
+   * through that route to this decision's other routes, and as its record
+   * lasts for the pass of the decision it goes back to (`passAnchor`), it
+   * is not taken again on the way. With Play all routes off it counts as
+   * a filler one does (docs/plan.md Phase 64 item 3): a reader's "Go on"
+   * at a confirmation closes it, never offering "Choose again" as a route
+   * left to play.
    */
   function nextAutoRoute(decision: ResolvedDecision): number {
+    let back = -1;
+    decision.routes.forEach((route, index) => {
+      if (!settings.playAllRoutes) return;
+      if (route.returnTo === undefined || route.filler === true) return;
+      if (isPassPlayed(decision.index, index)) return;
+      const span = route.endIndex - route.startIndex;
+      const backRoute = decision.routes[back];
+      if (back < 0 || span < backRoute.endIndex - backRoute.startIndex)
+        back = index;
+    });
+    if (back >= 0) return back;
     const last = lastAutoRoute(decision);
     let best = -1;
     decision.routes.forEach((route, index) => {
@@ -5000,11 +5090,7 @@ export function createMachine(options: MachineOptions): Machine {
    * the URL start) treats the record alike (docs/plan.md Phase 63 item 8c).
    */
   function enterRoutesAround(index: number): void {
-    restorePass(
-      (passBase ?? passNow()).filter(
-        (set) => decisions[set.decision].afterIndex < index,
-      ),
-    );
+    restorePass(routeSets(passBefore(passBase ?? passNow(), index)));
     passBase = null;
     noteLeads(); // before the choice goes: one over a span's end notes none
     cancelAutoPick();
@@ -5050,10 +5136,10 @@ export function createMachine(options: MachineOptions): Machine {
       );
     }
     // `u` reads the cumulative record (seen routes), not this pass's; a
-    // route going back to an enclosing decision is never needed.
+    // filler route going back to an enclosing decision is never needed.
     return decision.routes.every(
       (route, routeIdx) =>
-        route.returnTo !== undefined || isPlayed(decision.index, routeIdx),
+        route.filler === true || isPlayed(decision.index, routeIdx),
     );
   }
 
@@ -5150,9 +5236,9 @@ export function createMachine(options: MachineOptions): Machine {
    */
   function reachableUnseen(index: number, scope: UnseenScope): boolean {
     if (visited.has(index) || scope.run.has(index)) return false;
-    // A route going back to an enclosing decision is never unseen content
-    // to find (Play all routes never picks it).
-    if (goesBack[index]) return false;
+    // A filler route going back to an enclosing decision is never unseen
+    // content to find (Play all routes never picks it).
+    if (fillerItem[index]) return false;
     for (const frame of framesAround(index)) {
       if (frame.decision === scope.decision) return false;
       if (scope.reached[frame.decision] !== true) return false;
@@ -5185,7 +5271,7 @@ export function createMachine(options: MachineOptions): Machine {
     for (const decision of decisions) {
       decision.routes.forEach((route, routeIdx) => {
         if (isPlayed(decision.index, routeIdx)) return;
-        if (route.returnTo !== undefined) return; // never needed
+        if (route.filler === true) return; // never needed
         for (let i = route.startIndex; i <= route.endIndex; i += 1) {
           if (!visited.has(i)) {
             unseenRoutes += 1;
@@ -5196,7 +5282,7 @@ export function createMachine(options: MachineOptions): Machine {
     }
     let otherUnseen = false;
     for (let i = 0; i < count && !otherUnseen; i += 1) {
-      if (visited.has(i) || goesBack[i]) continue;
+      if (visited.has(i) || fillerItem[i]) continue;
       otherUnseen = framesAround(i).every((frame) =>
         isPlayed(frame.decision, frame.route),
       );
@@ -5297,21 +5383,86 @@ export function createMachine(options: MachineOptions): Machine {
    * all routes off it is always offered, a pure choice whose every route
    * has played this pass included: the reader asked to choose again, and
    * the route they left was not finished. Under Play all routes (the
-   * reader's own pick: play-all never takes such a route) it counts down
+   * reader's own pick, or play-all's of one with content) it counts down
    * to the next route unplayed this pass, the status line naming the
    * route that went back; with none left, the pass starts afresh from
    * `outer`, as on its choice screen walked to by the wheel (`passAt`:
    * `outer` and every decision after its `after` item unplayed this
    * pass), so the countdown takes the shortest route again. Its screen is
    * the walk's (`afterRouteEnd`): `via` `BACK_VIA`, standing at the item
-   * the step left.
+   * the step left. Under Play all routes a route going back with content
+   * (no `filler`, since 1.19.0; docs/plan.md Phase 64 item 3) leaves the
+   * routes it came in by from `outer` unplayed this pass (`wayIn`), so
+   * the countdown comes back through them to the nested decision's other
+   * routes, and
+   * stays played this pass itself while `outer`'s pass lasts
+   * (`passAnchor`), a pass starting afresh here included.
    */
   function returnToChoice(outer: number, frame: Frame): void {
+    const content =
+      settings.playAllRoutes &&
+      decisions[frame.decision].routes[frame.route].filler !== true;
+    if (content)
+      for (const left of wayIn(frame.decision, outer))
+        unplayThisPass(left.decision, left.route);
     closeInside(outer);
     const decision = decisions[outer];
-    if (settings.playAllRoutes && nextAutoRoute(decision) < 0)
+    if (settings.playAllRoutes && nextAutoRoute(decision) < 0) {
       restorePass(passAt(decision.afterIndex));
+      // Taken this pass all the same: the pass starting afresh must not
+      // take it again (`passAnchor`).
+      if (content) markPlayed(frame.decision, frame.route);
+    }
     openChoice(outer, BACK_VIA, settings.playAllRoutes, frame, cursor);
+  }
+
+  /**
+   * The routes a reading came through from decision `outer` into decision
+   * `inner` nested in it, innermost first: for each decision on the way
+   * out, the route holding it, or for one inside a shared span the route
+   * that led into that span (`leadInto`, which may be a route of a
+   * decision deeper than the span's own, as `ledFrom` walks), up to and
+   * including `outer`'s route. A route going back with content leaves
+   * them all unplayed this pass (`returnToChoice`): entering `outer`'s
+   * route again does not play afresh a decision inside a span it goes on
+   * into, so each is left itself.
+   */
+  function wayIn(inner: number, outer: number): Frame[] {
+    const way: Frame[] = [];
+    let at = inner;
+    for (
+      let depth = 0;
+      at !== outer && at >= 0 && depth <= 2 * decisions.length;
+      depth += 1
+    ) {
+      const holder = holderAt[decisions[at].afterIndex] ?? null;
+      if (holder === null) break;
+      const frame = "frame" in holder ? holder.frame : leadInto(holder.ref);
+      if (frame === null || frame.decision === at) {
+        at = decisions[at].parent;
+        continue;
+      }
+      way.push({ ...frame });
+      at = frame.decision;
+    }
+    return way;
+  }
+
+  /**
+   * Takes route `routeIdx` of decision `decisionIndex` out of this pass's
+   * record (not the cumulative one): the route a route going back with
+   * content left (`returnToChoice`), which Play all routes comes back
+   * through.
+   */
+  function unplayThisPass(decisionIndex: number, routeIdx: number): void {
+    const set = passPlayed.get(decisionIndex);
+    if (set === undefined || !set.delete(routeIdx)) return;
+    if (set.size === 0) passPlayed.delete(decisionIndex);
+    passExport = null;
+    if (hasBetween) {
+      sound?.invalidate();
+      pictures?.invalidate();
+    }
   }
 
   /**

@@ -439,7 +439,11 @@
         },
         "returnTo": {
           "$ref": "#/$defs/id",
-          "description": "id of a decision enclosing this route's decision (since 1.18.0; docs/content-format.md, Branches): when the route ends the reader leaves its decision and every route holding it up to that decision, whose choice screen is offered again (a confirmation's \"Choose again\"). The route's result is \"return\", it is not the continuing route, has no then, and its decision keeps a route without returnTo, which the validator enforces. Play all routes never picks it. A player older than 1.18.0 ignores it and offers this route's own choice again"
+          "description": "id of a decision enclosing this route's decision (since 1.18.0; docs/content-format.md, Branches): when the route ends the reader leaves its decision and every route holding it up to that decision, whose choice screen is offered again (a confirmation's \"Choose again\"). The route's result is \"return\", it is not the continuing route, has no then, and its decision keeps a route without returnTo, which the validator enforces. Play all routes takes it once a pass, before its decision's other routes, unless it is filler. A player older than 1.18.0 ignores it and offers this route's own choice again"
+        },
+        "filler": {
+          "type": "boolean",
+          "description": "true on a route with returnTo that holds only its choice's own text (since 1.19.0; docs/content-format.md, Branches): Play all routes never picks it, and u and the end card leave its items alone. The validator refuses it on a route without returnTo and warns when a filler route holds more than one item. A route with returnTo and no filler counts as content. A player older than 1.19.0 ignores it"
         }
       }
     },

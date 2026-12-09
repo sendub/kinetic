@@ -29,7 +29,7 @@ choice whose portrait pictures stand the doors side by side, Phase 63
 item 12d) with an interlude between
 them that never plays after the second (a between-only span, `between`),
 the red door opening with a confirmation whose "Choose again" goes back
-to the doors (`returnTo`), and a chapter of its own: chapters as
+to the doors (`returnTo`, marked `filler`), and a chapter of its own: chapters as
 bookmarks at any item (docs/plan.md Phase 63 item 12). It is a route of
 its own so that Route 2 stays the one-line ending the player's scenarios
 read.
@@ -629,10 +629,11 @@ def section_branches(out: Path) -> tuple[list[dict], list[dict]]:
                 {"id": "red-go", "label": "Go on", "start": "red-go",
                  "end": "red-go"},
                 # Back to the doors' choice screen (docs/content-format.md,
-                # "returnTo"); Play all routes never takes it.
+                # "returnTo"), holding only its choice's text, so marked
+                # `filler`: Play all routes never takes it.
                 {"id": "red-back", "label": "Choose again",
                  "start": "red-back", "end": "red-back", "result": "return",
-                 "returnTo": "doors"},
+                 "returnTo": "doors", "filler": True},
             ],
             "continuingRoute": "red-go", "continueAt": "red-end",
         },

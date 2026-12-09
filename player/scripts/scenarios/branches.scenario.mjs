@@ -260,6 +260,7 @@ export const parts = [
   joinPictureSession,
   carriesPictureSession,
   runsOn(ALL_ENGINES, goBackSession),
+  runsOn(ALL_ENGINES, goBackPlayAllSession),
 ];
 
 // ------------------------------------------------------------------
@@ -2141,8 +2142,11 @@ const DOORS_PROMPT = "Which door?";
 const SURE_PROMPT = "Open it?";
 const DOORS = ["Red door", "Blue door", "Green door"];
 
-/** A fresh copy of the demo folder at `dir` with the doors story. */
-function buildDoorsFolder(dir) {
+/**
+ * A fresh copy of the demo folder at `dir` with the doors story; the
+ * doors named in `fillers` mark their "Choose again" `filler`.
+ */
+function buildDoorsFolder(dir, fillers = []) {
   const at = (id, file) => ({ id, type: "image", file, text: `Line ${id}.` });
   const sure = (door, go) => ({
     id: `${door}-sure`,
@@ -2157,6 +2161,7 @@ function buildDoorsFolder(dir) {
         end: `${door}-back`,
         result: "return",
         returnTo: "doors",
+        ...(fillers.includes(door) ? { filler: true } : {}),
       },
     ],
   });
@@ -2316,6 +2321,71 @@ async function goBackSession({ check }) {
     );
     check(
       "go-back: no console errors",
+      game.errors().length === 0,
+      game.errors(),
+    );
+  } finally {
+    await game.close();
+  }
+}
+
+// ------------------------------------------------------------------
+// Session "go-back-play-all": the doors story under Play all routes
+// (docs/plan.md Phase 64 item 3), Red's "Choose again" content and
+// Blue's marked filler. Space reads it to the end: Red's confirmation
+// takes Choose again first, which offers the doors again with Red
+// unplayed this pass, so the countdown takes Red again, whose
+// confirmation now goes on; Blue's filler Choose again is never taken;
+// the walk ends, every door read. Rendering and input: both engines.
+// ------------------------------------------------------------------
+async function goBackPlayAllSession({ check }) {
+  const folder = join(dirname(demoDir), "demo-goback-playall");
+  buildDoorsFolder(folder, ["blue"]);
+  const game = await openReloadGame(folder, { playAll: true, trace: true });
+  try {
+    const end = await game.spaceUntil((now) => now.endCard !== null, {
+      limit: 60,
+    });
+    const { records, dropped } = await game.trace();
+    // Item arrivals, in order.
+    const items = records
+      .filter((record) => record.kind === "item")
+      .map((record) => record.itemId);
+    const choices = records
+      .filter((record) => record.kind === "choice")
+      .map((record) => record.decisionId);
+    const count = (id) => items.filter((item) => item === id).length;
+    const order = (ids) => {
+      let at = -1;
+      for (const id of ids) {
+        at = items.indexOf(id, at + 1);
+        if (at < 0) return false;
+      }
+      return true;
+    };
+    check(
+      "go-back-play-all: Play all takes Red's Choose again first, then Red again to Go on; Blue's filler Choose again is never taken; the walk ends at the story's end",
+      end.id === "after" &&
+        dropped === 0 &&
+        count("red-back") === 1 &&
+        count("red-ask") === 2 &&
+        count("blue-back") === 0 &&
+        count("blue-go") === 1 &&
+        order([
+          "red-ask",
+          "red-back",
+          "red-ask",
+          "red-go",
+          "blue-ask",
+          "blue-go",
+          "green",
+          "after",
+        ]) &&
+        choices.filter((id) => id === "red-sure").length === 2,
+      { end: { id: end.id, endCard: end.endCard }, items, choices },
+    );
+    check(
+      "go-back-play-all: no console errors",
       game.errors().length === 0,
       game.errors(),
     );

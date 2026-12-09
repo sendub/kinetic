@@ -10779,8 +10779,40 @@ truthful: an unchecked box means nothing was accepted.
       `openGame`). docs/extracting.md and the CHANGELOG. Orchestrator's
       run: the nine follow-first, branch and chain test files 156
       passed; `run_pytest.py --half rest` 2624 passed, 1 skipped.)
-- [ ] Filler go-back routes (item 3). `filler: true`; a go-back route
+- [x] Filler go-back routes (item 3). `filler: true`; a go-back route
       with content counts and Play all takes it once a pass.
+      (2026-12-09: `filler` on a `returnTo` route only (rule 37), a
+      `filler` validator warning for one of more than one item; schema,
+      `folder_model.py`, `routes`/`export`/`report` "(filler)", the
+      branch map tooltip word (new catalogue key, every locale's PO).
+      Player: a filler route is left out as 1.18.0 left out every
+      go-back route. A content one counts for `u`, the end card and the
+      reach; under Play all `nextAutoRoute` takes unplayed content
+      go-back routes first, and `returnToChoice` unplays this pass every
+      route on the way in from the nested decision out to the named one
+      (`wayIn`, through a span's lead-in route), so the countdown comes
+      back through them. No loop: `passAnchor` files a content go-back
+      route's pass record under the named decision's `after`, so
+      `forgetPassInside` (item 8b's reset), `passAt` and
+      `enterRoutesAround` keep it while that decision's pass lasts; the
+      wheel's `showScreen` unplays the same on a way back. Subagent's
+      answer kept: with Play all off, content go-back routes do not
+      count toward "every route played" and going back unplays nothing,
+      so "Go on" at a pure confirmation closes it as before. `walk.mjs`
+      `goingBackIndexes` leaves out filler only (item 5 removes it).
+      fixtures/demo marks the red door's way back filler. New tests:
+      returnto.test.ts groups (content routes with Play all on, one and
+      two levels, a pure outer choice, wheel round trip, reload, Play
+      all off), the reach generator marking about half filler,
+      mapmodel and walk tests, validator rule and warning, Python
+      `shown_by_play_all` port, the `branches` part
+      `goBackPlayAllSession` on Chrome and WebKit, resume rows
+      `goneBack` (content) and `goneBackFiller`. docs/content-format.md,
+      player.md, verify-player.md, CREATE.md and the CHANGELOG.
+      Orchestrator's run: npm test 2470/2470, check clean; `npm run
+      verify -- --engine all branches playall resume` Chrome 278/278,
+      WebKit 160/160; touched pytest files 782 passed, test_routes
+      passed.)
 - [ ] The converter marks filler (item 4).
 - [ ] `check` covers every go-back route (item 5).
 - [ ] A WebKit key timeout in a long walk (item 6). One retry, then

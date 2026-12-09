@@ -380,14 +380,16 @@ export function untilSpan(manifest, start, until) {
 }
 
 /**
- * The manifest indexes inside a route going back to an enclosing decision
- * (`returnTo`, since 1.18.0; docs/content-format.md, "Branches"), as the
- * player resolves it: a route that is not its decision's continuing one,
- * has no `then` and has `result` "return", naming a decision one of whose
- * routes or shared spans holds the route's decision's `after` item, in a
- * decision keeping a route without one. Play all routes never picks such
- * a route, so a walk's items never shown (and an `--until` span) leave
- * these out.
+ * The manifest indexes inside a filler route going back to an enclosing
+ * decision (`returnTo` with `filler: true`, since 1.19.0;
+ * docs/content-format.md, "Branches"), as the player resolves it: a route
+ * that is not its decision's continuing one, has no `then` and has
+ * `result` "return", naming a decision one of whose routes or shared
+ * spans holds the route's decision's `after` item, in a decision keeping
+ * a route without one. Play all routes never picks such a route, so a
+ * walk's items never shown (and an `--until` span) leave these out. A
+ * route going back without `filler` is content Play all routes takes, so
+ * its items count.
  */
 export function goingBackIndexes(manifest) {
   const items = Array.isArray(manifest?.items) ? manifest.items : [];
@@ -424,6 +426,7 @@ export function goingBackIndexes(manifest) {
     });
     if (back.length === routes.length) continue;
     for (const route of back) {
+      if (route.filler !== true) continue;
       const first = index.get(route.start);
       const last = index.get(route.end);
       if (first === undefined || last === undefined) continue;

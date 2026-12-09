@@ -438,7 +438,7 @@ describe("the summary and the exit code", () => {
   });
 });
 
-describe("routes going back (returnTo, docs/plan.md Phase 63 item 8)", () => {
+describe("filler routes going back (returnTo, docs/plan.md Phase 63 item 8, Phase 64 item 3)", () => {
   // intro doors | red-ask red-go red-back | green | end
   //   0     1   |   2       3       4     |   5   |  6
   const ids = [
@@ -460,6 +460,7 @@ describe("routes going back (returnTo, docs/plan.md Phase 63 item 8)", () => {
   const back = route("back", "red-back", "red-back", {
     result: "return",
     returnTo: "doors",
+    filler: true,
   });
   const manifest = (backRoute = back, extra = {}) => ({
     items: ids.map((id) => ({ id, type: "text" })),
@@ -486,8 +487,14 @@ describe("routes going back (returnTo, docs/plan.md Phase 63 item 8)", () => {
   });
   const at = (id) => ({ ...screen(id), index: ids.indexOf(id) });
 
-  it("are the items of each route going back to an enclosing decision", () => {
+  it("are the items of each filler route going back to an enclosing decision", () => {
     expect([...goingBackIndexes(manifest())]).toEqual([4]);
+  });
+
+  it("leave out a route going back with content: Play all routes takes it", () => {
+    const { filler: _filler, ...content } = back;
+    expect(goingBackIndexes(manifest(content)).size).toBe(0);
+    expect(goingBackIndexes(manifest({ ...back, filler: "yes" })).size).toBe(0);
   });
 
   it("leave out a returnTo the player ignores", () => {

@@ -405,6 +405,8 @@ export const EN = {
   "map.route.ends": "an ending",
   /** Branch map, a route's outcome: it goes on to a scene several routes share. */
   "map.route.shared": "goes on to a shared scene",
+  /** Branch map, a route's mark: it goes back to an earlier choice holding only that choice's own text, so Play all routes passes it by (short). */
+  "map.route.filler": "filler",
   /** Branch map tooltip: a box for a scene several routes go on to, drawn once. */
   "map.span.title": "Shared scene",
   /** Branch map tooltip over a line, under the routes it lists: how many more routes the line lights. */

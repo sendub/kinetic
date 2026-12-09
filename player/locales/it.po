@@ -965,6 +965,11 @@ msgctxt "map.route.shared"
 msgid "goes on to a shared scene"
 msgstr "prosegue in una scena comune"
 
+#. Branch map, a route's mark: it goes back to an earlier choice holding only that choice's own text, so Play all routes passes it by (short).
+msgctxt "map.route.filler"
+msgid "filler"
+msgstr "riempitivo"
+
 #. Branch map tooltip: a box for a scene several routes go on to, drawn once.
 msgctxt "map.span.title"
 msgid "Shared scene"

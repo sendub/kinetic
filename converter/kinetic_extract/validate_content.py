@@ -77,6 +77,12 @@ item directly after a picture with `carries: false` in the same route
 spans and shared spans (docs/content-format.md, "Text items"), then a
 count. A card ending a route whose join opens with a line draws none.
 
+Filler warnings, `filler_warnings`, need no flag and follow the backdrop
+warnings: one `warning: manifest.json: branches[B].routes[R].filler:
+route '<id>' holds N items: ...` line on stderr per route marked
+`filler` (a route going back that holds only its choice's text) holding
+more than one item, then a count.
+
 Audio warnings, `audio_warnings`, need no flag: one `warning: <file>:
 <location>: <reason>` line on stderr per Ogg track file, per looping track
 in a format whose decode shifts a loop's start (MP3, Opus in WebM, Vorbis
@@ -958,7 +964,8 @@ def _return_problems(branches: list[Any],
     shared span holds it, at any depth: ``holders``, each entry's
     enclosing entry); the route's `result` is `"return"`, so an older
     player offers its own choice again; it is not the continuing route
-    and has no `then`; and its decision keeps a route without one."""
+    and has no `then`; and its decision keeps a route without one. Rule
+    37: `filler` (since 1.19.0) lies only on a route with `returnTo`."""
     problems: list[str] = []
     for bi, branch in enumerate(branches):
         if not isinstance(branch, dict) \
@@ -979,6 +986,12 @@ def _return_problems(branches: list[Any],
             if isinstance(branches[at], dict):
                 outer.append(branches[at].get("id"))
         for ri, route in enumerate(routes):
+            if isinstance(route, dict) and "filler" in route \
+                    and not isinstance(route.get("returnTo"), str):
+                problems.append(_line(
+                    f"branches[{bi}].routes[{ri}].filler",
+                    "is allowed only on a route with returnTo: it marks a "
+                    "route going back that holds only its choice's text"))
             if not isinstance(route, dict) \
                     or not isinstance(route.get("returnTo"), str):
                 continue
@@ -1456,9 +1469,11 @@ def reach_warnings(manifest: Any) -> list[str]:
     (which no route's `then` enters); any other says no reading reaches it (a decision that never
     fires, or what lies past a route end the walk reaches with no
     decision open, where the story ends). Warnings never change the exit
-    status. The items of a route going back to an enclosing decision
-    (`returnTo`) are not warned on: Play all routes never picks such a
-    route, and a reader's pick reaches it. A manifest whose decisions
+    status. The items of a filler route going back to an enclosing
+    decision (`returnTo` with `filler`) are not warned on: Play all routes
+    never picks such a route, and a reader's pick reaches it (one with
+    content Play all routes takes, so the walk shows it). A manifest whose
+    decisions
     break the span rules
     (`folder_model.span_problems`, each also a problem here) gets none:
     it has no well-defined reading to walk.
@@ -1475,9 +1490,10 @@ def reach_warnings(manifest: Any) -> list[str]:
     if _span_problems(decisions):
         return []  # malformed: the problems say so, the walk is skipped
     shown = _shown_by_play_all(items, decisions)
-    # A route going back to an enclosing decision (`returnTo`) is never
-    # picked by Play all routes, but a reader's pick reads it.
-    shown |= folder_model.going_back_items(decisions)
+    # A filler route going back to an enclosing decision (`returnTo` with
+    # `filler`) is never picked by Play all routes, but a reader's pick
+    # reads it.
+    shown |= folder_model.filler_items(decisions)
     unshown = [i for i in range(len(items)) if i not in shown]
     innermost = _innermost_regions(decisions, unshown)
     warnings: list[str] = []
@@ -1551,6 +1567,46 @@ def backdrop_warnings(manifest: Any) -> list[str]:
             f"text item {following.get('id')!r} follows {card!r} directly, "
             f"which does not carry on (carries false): it shows the picture "
             f"before {card!r}"))
+    return warnings
+
+
+def filler_warnings(manifest: Any) -> list[str]:
+    """One warning line per route marked `filler` (docs/content-format.md,
+    "Branches"; docs/plan.md Phase 64 item 3) that holds more than one
+    item, in branch and route order. A filler route going back holds only
+    its choice's own text, so Play all routes never takes it and `u` and
+    the end card leave it alone: a longer one hides content the author
+    may mean to count. A route whose `start` or `end` does not resolve
+    (the problems report it) is left out. Warnings never change the exit
+    status."""
+    items = manifest.get("items") if isinstance(manifest, dict) else None
+    branches = manifest.get("branches") if isinstance(manifest, dict) \
+        else None
+    if not isinstance(items, list) or not isinstance(branches, list):
+        return []
+    index: dict[str, int] = {}
+    for i, item in enumerate(items):
+        if isinstance(item, dict) and isinstance(item.get("id"), str):
+            index.setdefault(item["id"], i)
+    warnings: list[str] = []
+    for bi, branch in enumerate(branches):
+        routes = branch.get("routes") if isinstance(branch, dict) else None
+        if not isinstance(routes, list):
+            continue
+        for ri, route in enumerate(routes):
+            if not isinstance(route, dict) or route.get("filler") is not True:
+                continue
+            start = index.get(route.get("start"), -1) \
+                if isinstance(route.get("start"), str) else -1
+            end = index.get(route.get("end"), -1) \
+                if isinstance(route.get("end"), str) else -1
+            if start < 0 or end < start or end == start:
+                continue
+            warnings.append(WARNING_PREFIX + _line(
+                f"branches[{bi}].routes[{ri}].filler",
+                f"route {route.get('id')!r} holds {end - start + 1} items: "
+                f"a filler route holds only its choice's text, and Play all "
+                f"routes, u and the end card leave all of them out"))
     return warnings
 
 
@@ -3245,6 +3301,7 @@ def poster_warnings(manifest: Any, media: dict[str, Any]) -> list[str]:
 WARNING_KINDS = {
     "unreachable": "unreachable item warning",
     "backdrop": "backdrop warning",
+    "filler": "filler warning",
     "audio": "audio warning",
     "voice": "voice warning",
     "character": "character warning",
@@ -3272,6 +3329,7 @@ def warnings_by_kind(manifest: Any, content_dir: Path,
     return {
         "unreachable": reach_warnings(manifest),
         "backdrop": backdrop_warnings(manifest),
+        "filler": filler_warnings(manifest),
         "audio": audio_warnings(manifest, content_dir),
         "voice": voice_warnings(manifest),
         "character": character_warnings(manifest),

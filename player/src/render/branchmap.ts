@@ -416,6 +416,8 @@ export function describeTarget(
     t(ROUTE_WORD[marks.routes[target.key]]),
     t(OUTCOME_WORD[route.outcome]),
   ];
+  // A filler route going back (Phase 64 item 3): Play all passes it by.
+  if (route.filler === true) parts.push(t("map.route.filler"));
   if (marks.lastPick[target.key]) parts.push(t("map.route.lastPick"));
   if (!marks.reached[route.decision]) parts.push(t("map.route.notReached"));
   const title = t("map.route.title", {

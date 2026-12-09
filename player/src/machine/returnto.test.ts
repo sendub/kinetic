@@ -10,7 +10,10 @@ import { DEFAULT_SETTINGS } from "./types";
 // the doors decision in `returnTo` (its `result` "return"): at its end the
 // reader leaves the confirmation and the door, and the doors are offered
 // again, drawn over their own item as first offered (item 12b) while the
-// walk stands at Choose again's line.
+// walk stands at Choose again's line. Unless a test says otherwise each
+// "Choose again" is marked `filler` (Phase 64 item 3), which keeps the
+// 1.18.0 rules: Play all routes never picks it, `u` and the end card
+// leave it alone. The tests at the end leave the mark off.
 
 const OFF: MachineSettings = { ...DEFAULT_SETTINGS, playAllRoutes: false };
 const ALL: MachineSettings = { ...DEFAULT_SETTINGS, playAllRoutes: true };
@@ -53,7 +56,12 @@ const GREEN = 2;
 const GO = 0;
 const BACK = 1;
 
-function confirm(door: string, go: [string, string], back: string): Branch {
+function confirm(
+  door: string,
+  go: [string, string],
+  back: string,
+  filler = true,
+): Branch {
   return {
     id: `${door}-sure`,
     after: `${door}-ask`,
@@ -67,12 +75,13 @@ function confirm(door: string, go: [string, string], back: string): Branch {
         end: back,
         result: "return",
         returnTo: "doors",
+        ...(filler ? { filler: true } : {}),
       },
     ],
   };
 }
 
-function oneLevel(pure = false): readonly Branch[] {
+function oneLevel(pure = false, filler = true): readonly Branch[] {
   return [
     {
       id: "doors",
@@ -103,8 +112,8 @@ function oneLevel(pure = false): readonly Branch[] {
       ],
       ...(pure ? {} : { continuingRoute: "green", continueAt: "after" }),
     },
-    confirm("red", ["red-go-1", "red-go-2"], "red-back"),
-    confirm("blue", ["blue-go", "blue-go"], "blue-back"),
+    confirm("red", ["red-go-1", "red-go-2"], "red-back", filler),
+    confirm("blue", ["blue-go", "blue-go"], "blue-back", filler),
   ];
 }
 
@@ -128,7 +137,7 @@ const TWO = [
   "end",
 ];
 
-function twoLevels(): readonly Branch[] {
+function twoLevels(filler = true): readonly Branch[] {
   return [
     {
       id: "doors",
@@ -147,7 +156,7 @@ function twoLevels(): readonly Branch[] {
       continuingRoute: "green",
       continueAt: "after",
     },
-    confirm("red", ["red-go-1", "deep-back"], "red-back"),
+    confirm("red", ["red-go-1", "deep-back"], "red-back", filler),
     {
       id: "path",
       after: "path-ask",
@@ -161,6 +170,7 @@ function twoLevels(): readonly Branch[] {
           end: "deep-back",
           result: "return",
           returnTo: "doors",
+          ...(filler ? { filler: true } : {}),
         },
       ],
     },
@@ -623,5 +633,238 @@ describe("the wheel and a reload on the doors offered again", () => {
     r.wheelBack();
     expect(r.getState().cursor).toBe(at("red-back"));
     expect(frames(r)).toBe("0.0,1.1");
+  });
+});
+
+// Routes going back with content (docs/plan.md Phase 64 item 3): the same
+// doors with `filler` left off the confirmations' "Choose again", which
+// then counts as any route does. Play all routes takes it once a pass,
+// first at its confirmation; going back leaves the door unplayed this
+// pass, so the countdown comes back through the door to "Go on", and the
+// "Choose again" taken this pass is not taken again: no loop.
+describe("a route going back with content, Play all routes on", () => {
+  it("is taken first, then the door again to Go on, one level in, every door read", () => {
+    vi.useFakeTimers();
+    const m = machine({ settings: ALL, branches: oneLevel(false, false) });
+    expect(readAll(m, ONE)).toEqual([
+      "doors",
+      "?doors",
+      // Blue is the shortest door; its Choose again comes first.
+      "blue-ask",
+      "?blue-sure",
+      "blue-back",
+      "?doors",
+      // Blue is unplayed this pass again: the countdown takes it, and its
+      // confirmation goes on, Choose again played already.
+      "blue-ask",
+      "?blue-sure",
+      "blue-go",
+      "?doors",
+      "red-ask",
+      "?red-sure",
+      "red-back",
+      "?doors",
+      "red-ask",
+      "?red-sure",
+      "red-go-1",
+      "red-go-2",
+      "?doors",
+      "green-1",
+      "green-2",
+      "after",
+      "end",
+    ]);
+    expect(m.getState().endCard).toEqual({
+      unseenRoutes: 0,
+      otherUnseen: false,
+      nextUnseen: false,
+    });
+    m.destroy();
+  });
+
+  it("does the same at a pure choice of doors", () => {
+    vi.useFakeTimers();
+    const m = machine({ settings: ALL, branches: oneLevel(true, false) });
+    expect(readAll(m, ONE)).toEqual([
+      "doors",
+      "?doors",
+      "green-1",
+      "green-2",
+      "?doors",
+      "blue-ask",
+      "?blue-sure",
+      "blue-back",
+      "?doors",
+      "blue-ask",
+      "?blue-sure",
+      "blue-go",
+      "?doors",
+      "red-ask",
+      "?red-sure",
+      "red-back",
+      "?doors",
+      "red-ask",
+      "?red-sure",
+      "red-go-1",
+      "red-go-2",
+      // Every door played this pass: the doors close past their region.
+      "after",
+      "end",
+    ]);
+    expect(m.visitedList()).toHaveLength(ONE.length);
+    expect(m.getState().endCard?.unseenRoutes).toBe(0);
+    m.destroy();
+  });
+
+  it("two levels in: each Choose again once, the door read through after them", () => {
+    vi.useFakeTimers();
+    const m = machine({
+      items: TWO,
+      branches: twoLevels(false),
+      settings: ALL,
+    });
+    expect(readAll(m, TWO)).toEqual([
+      "doors",
+      "?doors",
+      "red-ask",
+      "?red-sure",
+      "red-back",
+      "?doors",
+      "red-ask",
+      "?red-sure",
+      "red-go-1",
+      "path-ask",
+      "?path",
+      "deep-back",
+      "?doors",
+      // The door entered again plays its questions afresh, but for the
+      // routes going back taken this pass of the doors.
+      "red-ask",
+      "?red-sure",
+      "red-go-1",
+      "path-ask",
+      "?path",
+      "deep-1",
+      "?doors",
+      "green-1",
+      "after",
+      "end",
+    ]);
+    expect(m.visitedList()).toHaveLength(TWO.length);
+    expect(m.getState().endCard).toEqual({
+      unseenRoutes: 0,
+      otherUnseen: false,
+      nextUnseen: false,
+    });
+    m.destroy();
+  });
+
+  it("leaves the door unplayed this pass and keeps Choose again's record with the doors", () => {
+    vi.useFakeTimers();
+    const m = machine({ settings: ALL, branches: oneLevel(false, false) });
+    toChoice(m);
+    m.advance(); // blue
+    toChoice(m);
+    m.advance(); // blue's Choose again
+    toChoice(m);
+    expect(where(m)).toBe("doors ?doors []");
+    expect(m.exportContext().passRoutes).toEqual([
+      { decision: 2, routes: [BACK] },
+    ]);
+    const auto = m.getState().choice?.autoPick;
+    expect(auto?.routeIdx).toBe(BLUE);
+    expect(auto?.backFromLabel).toBe("Choose again");
+    // A notch back and forward keeps the record reading left.
+    m.wheelBack();
+    expect(where(m)).toBe("blue-back [0.1,2.1]");
+    m.wheelForward();
+    expect(where(m)).toBe("doors ?doors []");
+    expect(m.exportContext().passRoutes).toEqual([
+      { decision: 2, routes: [BACK] },
+    ]);
+    m.destroy();
+  });
+
+  it("a reload on the doors offered again counts down to the door again, then Go on", () => {
+    vi.useFakeTimers();
+    const m = machine({ settings: ALL, branches: oneLevel(false, false) });
+    toChoice(m);
+    m.advance();
+    toChoice(m);
+    m.advance();
+    toChoice(m);
+    const saved = m.exportContext();
+    m.destroy();
+    const r = machine({
+      settings: ALL,
+      branches: oneLevel(false, false),
+      resumeContext: saved,
+    });
+    expect(where(r)).toBe("doors ?doors []");
+    expect(r.getState().choice?.autoPick?.routeIdx).toBe(BLUE);
+    r.advance();
+    toChoice(r);
+    expect(r.getState().choice?.autoPick?.routeIdx).toBe(GO);
+    r.destroy();
+  });
+
+  it("a manual Go on first still comes back for Choose again, then reads the door to its end", () => {
+    vi.useFakeTimers();
+    const m = machine({ settings: ALL, branches: oneLevel(false, false) });
+    const shown = readAll(m, ONE, [RED, GO]);
+    // Go on read, the confirmation offers Choose again, which goes back;
+    // the red door's countdown comes back to Go on.
+    expect(shown.slice(0, 11)).toEqual([
+      "doors",
+      "?doors",
+      "red-ask",
+      "?red-sure",
+      "red-go-1",
+      "red-go-2",
+      "?red-sure",
+      "red-back",
+      "?doors",
+      "blue-ask",
+      "?blue-sure",
+    ]);
+    expect(m.visitedList()).toHaveLength(ONE.length);
+    m.destroy();
+  });
+});
+
+describe("a route going back with content, Play all routes off", () => {
+  it("Go on closes the confirmation, as a filler route would", () => {
+    const m = machine({ branches: oneLevel(true, false) });
+    expect(readAll(m, ONE, [RED, GO]).slice(0, 7)).toEqual([
+      "doors",
+      "?doors",
+      "red-ask",
+      "?red-sure",
+      "red-go-1",
+      "red-go-2",
+      "?doors",
+    ]);
+  });
+
+  it("Choose again offers the doors again, the door kept as played this pass", () => {
+    const m = machine({ branches: oneLevel(false, false) });
+    chooseAgain(m);
+    expect(where(m)).toBe("doors ?doors []");
+    expect(m.exportContext().passRoutes).toEqual([
+      { decision: 0, routes: [RED] },
+      { decision: 1, routes: [BACK] },
+    ]);
+  });
+
+  it("u and the end card count its items", () => {
+    const m = machine({ branches: oneLevel(false, false) });
+    readAll(m, ONE, [RED, GO]);
+    expect(where(m)).toBe("end []");
+    // The blue and green doors, blue's Go on, and both Choose agains.
+    expect(m.getState().endCard?.unseenRoutes).toBe(5);
+    m.jumpToUnseen();
+    expect(where(m)).toBe("red-back [0.0,1.1]");
+    m.advance();
+    expect(where(m)).toBe("doors ?doors []");
   });
 });

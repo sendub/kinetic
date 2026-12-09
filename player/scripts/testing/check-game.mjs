@@ -103,10 +103,10 @@
 // older player (no item id on the page), how many steps were named from
 // the screen and how many of those were guesses; after a walk from the
 // opening (no --start-at) that reached the end, up to ten ids never shown,
-// in manifest order; the items of a route going back to an enclosing
-// decision (`returnTo`, docs/content-format.md "Branches"), which Play all
-// routes never picks, are never counted as not shown (walk.mjs
-// goingBackIndexes), nor in an --until span. Then every media file the walk passed is checked
+// in manifest order; the items of a filler route going back to an
+// enclosing decision (`returnTo` with `filler`, docs/content-format.md
+// "Branches"), which Play all routes never picks, are never counted as not
+// shown (walk.mjs goingBackIndexes), nor in an --until span. Then every media file the walk passed is checked
 // (game.checkMedia(): on Chrome in 4 pages of their own, on WebKit 8 at a
 // time in the game's page) before the errors are read: each file the page
 // did not see load, and each file a shown item references that the page

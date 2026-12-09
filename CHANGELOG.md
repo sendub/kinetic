@@ -19,6 +19,34 @@ something more of an author.
 
 ## 1.19.0-dev
 
+New in the format and the player (every field optional):
+
+- A route going back to an earlier choice (`returnTo`) now counts as
+  content unless it carries the new `filler: true`. Play all routes
+  takes a route going back with content once in each run through the
+  choice it goes back to, first at its own choice; going back leaves
+  the route that led into that choice unplayed in the run, so the
+  countdown comes back through it and plays the choice's other routes
+  ("Choose again", then the door again to "Go on"), and the walk cannot
+  loop. `u` and the end card count its items. A filler route (one
+  holding only its choice's own text) is left out as 1.18.0 left out
+  every route going back: Play all routes never takes it, and `u` and
+  the end card leave it alone. With Play all routes off nothing changes
+  for the reader: "Go on" at a confirmation goes on. `filler` is allowed
+  only on a route with `returnTo` (rule 37), and `kinetic validate`
+  warns (a new `filler` kind) when a filler route holds more than one
+  item. The branch map's tooltip says "filler" for one; `kinetic
+  routes`, `export` and `report` add "(filler)" (JSON `filler`, a DOT
+  edge labelled "back, filler"). The validator's never-shown warning and
+  `kinetic check`'s items never shown leave out filler routes only, so
+  a route going back with content that Play all routes cannot reach is
+  reported. **A folder made for 1.18.0 has no `filler` marks, so every
+  route going back in it now counts as content** (Play all reads its
+  "Choose again" lines, and `u` and the end card count them) until the
+  game is converted again with a converter that marks filler; a player
+  older than 1.19.0 ignores the mark (docs/content-format.md,
+  "Branches").
+
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
 

@@ -2828,6 +2828,97 @@ def test_return_to_is_an_id(branch_folder: Path) -> None:
         for p in problems), problems
 
 
+def test_filler_on_a_route_going_back_passes(branch_folder: Path) -> None:
+    """Phase 64 item 3: `filler: true` marks a route going back that holds
+    only its choice's text."""
+    manifest = return_manifest(branch_folder)
+    manifest["branches"][1]["routes"][1]["filler"] = True
+    assert shared_problems(branch_folder, manifest) == []
+    assert validate_content.reach_warnings(manifest) == []
+    assert validate_content.filler_warnings(manifest) == []
+
+
+def test_play_all_shows_a_route_going_back_with_content_only(
+        branch_folder: Path) -> None:
+    """The validator's walk takes a route going back with content (item 4
+    shown) and passes a filler one by, which it does not warn on."""
+    from kinetic_extract import folder_model
+    manifest = return_manifest(branch_folder)
+    items, branches = manifest["items"], manifest["branches"]
+    decisions = folder_model.resolve_decisions(items, branches)
+    assert 4 in folder_model.shown_by_play_all(items, decisions)
+    assert folder_model.filler_items(decisions) == set()
+    branches[1]["routes"][1]["filler"] = True
+    decisions = folder_model.resolve_decisions(items, branches)
+    assert 4 not in folder_model.shown_by_play_all(items, decisions)
+    assert folder_model.filler_items(decisions) == {4}
+    assert validate_content.reach_warnings(manifest) == []
+
+
+@pytest.mark.parametrize("route", [0, None])
+def test_filler_needs_return_to(branch_folder: Path,
+                                route: int | None) -> None:
+    manifest = return_manifest(branch_folder)
+    routes = manifest["branches"][1]["routes"]
+    if route is None:  # on the route going back, its returnTo dropped
+        del routes[1]["returnTo"]
+        routes[1]["filler"] = True
+        route = 1
+    else:
+        routes[route]["filler"] = True
+    assert shared_problems(branch_folder, manifest) == [
+        f"manifest.json: branches[1].routes[{route}].filler: is allowed "
+        f"only on a route with returnTo: it marks a route going back that "
+        f"holds only its choice's text"]
+
+
+def test_filler_is_a_boolean(branch_folder: Path) -> None:
+    manifest = return_manifest(branch_folder)
+    manifest["branches"][1]["routes"][1]["filler"] = "yes"
+    problems = shared_problems(branch_folder, manifest)
+    assert problems and all(
+        p.startswith("manifest.json: branches[1].routes[1]")
+        for p in problems), problems
+
+
+def test_a_filler_route_of_two_items_is_warned_on(
+        branch_folder: Path) -> None:
+    """Red made 2..5, green at 6 joining at 7: back at 4..5, two items,
+    marked filler, draws one warning and no problem."""
+    manifest = return_manifest(branch_folder)
+    ids = [item["id"] for item in manifest["items"]]
+    doors, sure = manifest["branches"]
+    doors["routes"][0]["end"] = ids[5]
+    doors["routes"][1].update(start=ids[6], end=ids[6])
+    doors["continueAt"] = ids[7]
+    sure["routes"][1].update(end=ids[5], filler=True)
+    assert shared_problems(branch_folder, manifest) == []
+    assert validate_content.filler_warnings(manifest) == [
+        "warning: manifest.json: branches[1].routes[1].filler: route "
+        "'back' holds 2 items: a filler route holds only its choice's "
+        "text, and Play all routes, u and the end card leave all of them "
+        "out"]
+    # Unmarked, the same route is content: no warning.
+    del sure["routes"][1]["filler"]
+    assert validate_content.filler_warnings(manifest) == []
+
+
+def test_filler_warnings_reach_the_cli_and_json(branch_folder: Path) -> None:
+    manifest = return_manifest(branch_folder)
+    ids = [item["id"] for item in manifest["items"]]
+    doors, sure = manifest["branches"]
+    doors["routes"][0]["end"] = ids[5]
+    doors["routes"][1].update(start=ids[6], end=ids[6])
+    doors["continueAt"] = ids[7]
+    sure["routes"][1].update(end=ids[5], filler=True)
+    write_manifest(branch_folder, manifest)
+    plain = run_cli(branch_folder)
+    assert (plain.returncode, plain.stdout) == (0, ""), plain.stderr
+    assert f"{branch_folder}: 1 filler warning\n" in plain.stderr
+    _proc, report = run_json(branch_folder)
+    assert len(report["warnings"]["filler"]) == 1
+
+
 # ---------------------------------------------------------------------------
 # storyId (docs/plan.md Phase 21): optional, a lowercase slug when present
 # ---------------------------------------------------------------------------
@@ -5041,8 +5132,8 @@ def test_json_shape(folder: Path) -> None:
     assert list(report) == ["problems", "warnings", "coverage", "exitStatus"]
     assert list(report["warnings"]) == list(validate_content.WARNING_KINDS)
     assert list(report["warnings"]) == [
-        "unreachable", "backdrop", "audio", "voice", "character", "textTag",
-        "translation", "poster"]
+        "unreachable", "backdrop", "filler", "audio", "voice", "character",
+        "textTag", "translation", "poster"]
     assert report["problems"] == []
     assert report["warnings"]["translation"] == [
         "warning: lang/de.json: items.floor-2: no translation (base: 'Short "

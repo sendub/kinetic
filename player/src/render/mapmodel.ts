@@ -408,6 +408,11 @@ export interface MapRoute {
   readonly endY: number;
   /** The shared span it feeds, by position in `MapModel.spans`; else -1. */
   readonly span: number;
+  /**
+   * True on a filler route going back (`returnTo` with `filler`, since
+   * 1.19.0): its tooltip says so. Absent on any other route.
+   */
+  readonly filler?: true;
 }
 
 /** One shared span's box and the line after it. */
@@ -936,6 +941,8 @@ export interface StripRoute extends OnLine {
   readonly x: number;
   readonly endX: number;
   readonly span: number;
+  /** As `MapRoute.filler`. */
+  readonly filler?: true;
 }
 
 /** A shared span's box on the strip, its line ending at `endX`. */
@@ -1534,6 +1541,7 @@ function stripOf(
         endX: inner.x,
         span: -1,
         line: own,
+        ...(route.filler === true ? { filler: true as const } : {}),
       });
       routeKeys.push(key);
       if (route.then !== undefined) {
@@ -3344,6 +3352,7 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
       endX: wx(e, r.endX),
       endY: wy(e, r.y),
       span: r.span,
+      ...(r.filler === true ? { filler: true as const } : {}),
     };
   });
   const spans: MapSpan[] = strip.spans.map((sp) => {

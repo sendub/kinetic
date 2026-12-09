@@ -3886,6 +3886,84 @@ describe("shared spans (docs/plan.md Phase 60 item 9h)", () => {
     expect(plain.ends).toHaveLength(2);
   });
 
+  it("marks a filler route going back in its tooltip, drawn as any route going back (Phase 64 item 3)", () => {
+    const items = [
+      "lead",
+      "doors",
+      "red-ask",
+      "red-go",
+      "red-back",
+      "blue-ask",
+      "blue-go",
+      "blue-back",
+      "green",
+      "after",
+    ].map(image);
+    const sure = (door: string, filler: boolean): Branch => ({
+      id: `${door}-sure`,
+      after: `${door}-ask`,
+      prompt: "Open it?",
+      routes: [
+        { id: "go", label: "Go on", start: `${door}-go`, end: `${door}-go` },
+        {
+          id: "back",
+          label: "Choose again",
+          start: `${door}-back`,
+          end: `${door}-back`,
+          result: "return",
+          returnTo: "doors",
+          ...(filler ? { filler: true } : {}),
+        },
+      ],
+    });
+    const door = (id: string): Route => ({
+      id,
+      label: id,
+      start: `${id}-ask`,
+      end: `${id}-back`,
+      result: "continue",
+    });
+    const model = buildMapModel(items, [
+      {
+        id: "doors",
+        after: "doors",
+        prompt: "Which door?",
+        continuingRoute: "green",
+        continueAt: "after",
+        routes: [
+          door("red"),
+          door("blue"),
+          { id: "green", label: "Green", start: "green", end: "green" },
+        ],
+      },
+      sure("red", false),
+      sure("blue", true),
+    ]);
+    const red = routeKey(model, 1, 1);
+    const blue = routeKey(model, 2, 1);
+    expect(model.routes[red].filler).toBeUndefined();
+    expect(model.routes[blue].filler).toBe(true);
+    // Both go back the same way: the blue way-back drawing is kept.
+    expect([model.routes[red].outcome, model.routes[blue].outcome]).toEqual([
+      "returns",
+      "returns",
+    ]);
+    expect(model.returns.map((way) => way.target)).toEqual([0, 0]);
+    const marks = markMap(model, {
+      visited: [],
+      playedRoutes: [],
+      completedRoutes: [],
+      lastPicks: [],
+      cursor: 0,
+    });
+    const status = (key: number) =>
+      describeTarget(model, marks, { kind: "route", key }).status;
+    expect(status(blue)).toBe(
+      "not seen · returns to the choice · filler · decision not reached yet",
+    );
+    expect(status(red)).not.toContain("filler");
+  });
+
   it("draws a route going back into the join of the decision its returnTo names (Phase 63 item 8)", () => {
     // lead doors | red-ask red-go red-back | blue-ask blue-go blue-back |
     // green | after

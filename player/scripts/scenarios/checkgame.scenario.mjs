@@ -5,9 +5,9 @@
 // stderr and exit code.
 //
 // - The whole demo with `--steps all` stops with `story ended at step N`
-//   at the demo's last screen, every item visited but Route 3's going back
-//   (`returnTo`, which Play all routes never takes), exit 0, and a heartbeat
-//   on stderr (its interval shortened through
+//   at the demo's last screen, every item visited but Route 3's going
+//   back (`returnTo`, marked filler, which Play all routes never takes),
+//   exit 0, and a heartbeat on stderr (its interval shortened through
 //   KINETIC_CHECK_GAME_HEARTBEAT_MS); `--steps 1000` stops at the same step.
 // - A linear copy (no branches, so no end card) stops at its last item.
 // - A copy whose story ends on a route's last item before the manifest's
@@ -126,8 +126,9 @@ import {
   langFolder,
 } from "./languages.scenario.mjs";
 
-// Route 3's "Choose again" goes back to the doors (`returnTo`, docs/
-// content-format.md "Branches"); Play all routes never takes it, so a walk
+// Route 3's "Choose again" goes back to the doors (`returnTo` with
+// `filler`, docs/content-format.md "Branches"); Play all routes never
+// takes it, so a walk
 // from the opening shows every item but its, and counts none of it as
 // never shown (walk.mjs goingBackIndexes).
 const BACK = goingBackIndexes(manifest);

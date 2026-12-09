@@ -1036,13 +1036,34 @@ and items always use ids, never array positions.
   every route played this pass. With it on the countdown takes the next
   route of the named decision unplayed this pass; with none left the
   pass starts afresh there, as a walked-to choice screen does, so the
-  countdown takes its shortest route again. Play all routes never picks
-  a route with `returnTo`: a decision whose only unplayed routes have it
-  counts as every route played (a pure choice closes, a continuing
-  route's end joins). The route counts as played once entered, as any
-  route (its row's seen mark). `u` and the end card do not count its
-  items as unseen or the route as unplayed, and its last item is never
-  an ending. The wheel walks from its end to the named decision's choice
+  countdown takes its shortest route again. The route counts as played
+  once entered, as any route (its row's seen mark), and its last item is
+  never an ending.
+
+  A route going back is content unless it is marked `filler` (since
+  1.19.0, below). Under `Play all routes` one with content is taken once
+  a pass, before every other route of its decision (the shortest of them
+  first). Going back from it leaves unplayed this pass the routes the
+  reader came in by, from the named decision's route inwards (through a
+  shared span, the route that led into it), so the countdown comes back
+  through them to its decision, whose other routes then play: a
+  confirmation's "Choose again" is read first, then the door again to
+  "Go on". It stays played this pass while the named decision's pass
+  lasts (entering again a route that holds its decision does not play it
+  afresh), so it is not taken twice and the pass ends. With `Play all
+  routes` off it counts as a filler one does for whether a decision has
+  played every route (a reader's "Go on" closes the confirmation), and
+  going back leaves the routes as they were. `u` and the end card count
+  its items as unseen and the route as unplayed, as any route's. A
+  folder written for 1.18.0 marks none, so every route going back in it
+  counts as content until it is converted again.
+
+  A filler route going back (`filler: true`) is never picked by Play all
+  routes: a decision whose only unplayed routes are filler counts as
+  every route played (a pure choice closes, a continuing route's end
+  joins). `u` and the end card do not count its items as unseen or the
+  route as unplayed. This is how 1.18.0 treats every route going back.
+  The wheel walks from its end to the named decision's choice
   screen (drawn over that decision's `after` item, standing at the
   route's last item) and on along that decision's last pick, so one
   notch back and one forward come back to the same screen; walking back
@@ -1050,15 +1071,28 @@ and items always use ids, never array positions.
   screen offered again shows it again (Play all routes on: counting down
   again). The branch map draws the route going back: its line runs into
   the named decision's join, as that decision's own `"return"` routes'
-  do, never an end mark; `kinetic routes` says "goes back to the choice
-  <id>" (JSON `returnTo`, a dashed "back" edge in DOT), `export` the
-  same, and `report` names it ("goes back to <id>") and counts its items
-  for the route, while Play all routes' total and the shortest reading
-  leave them out. Its items are not unreached content: the validator's
-  never-shown warning and `check-game`'s items never shown (exit 3) skip
-  them. A player older than 1.18.0 ignores the field and acts on the
-  `"return"`: the route's own choice is offered again, so the reader
-  picks the other way on there.
+  do, never an end mark, and a filler one's tooltip adds "filler";
+  `kinetic routes` says "goes back to the choice <id>" with "(filler)"
+  after a filler one (JSON `returnTo` and `filler`, a dashed "back" edge
+  in DOT, "back, filler" for a filler one), `export` the same, and
+  `report` names it ("goes back to <id>", "(filler)" after a filler
+  one; JSON `filler`) and counts its items for the route, while the
+  shortest reading leaves them out, and Play all routes' total a filler
+  one's. A filler one's items are not unreached content: the
+  validator's never-shown warning and `check-game`'s items never shown
+  (exit 3) skip them; one with content Play all routes reads, so both
+  count its items. A player older than 1.18.0 ignores the field and
+  acts on the `"return"`: the route's own choice is offered again, so
+  the reader picks the other way on there.
+- `filler` (optional, on a route, since 1.19.0): `true` on a route with
+  `returnTo` that holds only its choice's own text, which a converter
+  writes when the choice's block shows nothing before it goes back (a
+  confirmation's "Choose again"). It makes the route filler: Play all
+  routes never takes it, and `u` and the end card leave it alone
+  (`returnTo` above). It is allowed only on a route with `returnTo`
+  (rule 37), and the validator warns when a filler route holds more than
+  one item. A player older than 1.19.0 ignores it, as 1.18.0 treats
+  every route going back as filler.
 
 Player-side notes, the format's promises (machine rules in
 docs/plan.md Phase 13):
@@ -1220,7 +1254,8 @@ docs/plan.md Phase 13):
   change at the pick: the status line keeps its last "picks in 1 s" (the
   seconds never show 0) and the hint keeps "Space picks now". It picks the shortest route not yet played this
   pass (fewest items; see the timeline on rewinding), the
-  continuing route last, never the return row, repeats until every route
+  continuing route last, never the return row (a route going back with
+  content first, never a filler one, `returnTo`), repeats until every route
   has played once this pass, then continues via `continueAt` (a pure choice: past
   the region end, per the rule above). So a `"continue"` route's end
   re-offers the choice while a route is unplayed this pass, and joins at
@@ -2512,6 +2547,10 @@ The validator checks the schema plus these invariants:
     route has returnTo: a decision needs a route that does not go back,
     which Play all routes takes`). The player reads any other `returnTo`
     as absent.
+37. A route's `filler` (Branches) lies only on a route with `returnTo`
+    (`is allowed only on a route with returnTo: it marks a route going
+    back that holds only its choice's text`). The player reads it as
+    absent on a route whose `returnTo` it reads as absent.
 
 The validator also warns about three things that are not problems: an
 Ogg track file (Audio says why), a looping track in a format that is
@@ -2554,9 +2593,10 @@ decision overlapping, a `continueAt` not after every route end, or a
 shared span breaking the same rules, 28): those
 are problems, and such a manifest has no reading to replay.
 `check-game` finds the same items by walking (exit 3, "never shown").
-Neither counts the items of a route going back to an enclosing decision
-(`returnTo`, Branches): Play all routes never picks one, so they are
-reached by a reader's pick only.
+Neither counts the items of a filler route going back to an enclosing
+decision (`returnTo` with `filler`, Branches): Play all routes never
+picks one, so they are reached by a reader's pick only. A route going
+back with content Play all routes takes, so both count its items.
 
 After the unreachable item warnings, before any audio warning, it
 warns about each `text` item that directly follows, in the same route,
@@ -2569,6 +2609,13 @@ spans and shared spans, the main line being none, so a card that ends a
 route, whose join, next route or shared span then opens with a line, is
 the intended use and draws no warning. Decisions that do not resolve
 count as none.
+
+After the backdrop warnings, before any audio warning, it warns about
+each route marked `filler` that holds more than one item (Branches): one
+`warning: manifest.json: branches[B].routes[R].filler: route '<id>'
+holds N items: a filler route holds only its choice's text, and Play all
+routes, u and the end card leave all of them out` line per such route,
+followed by a count (`N filler warnings`).
 
 After the voice warnings it warns about characters (Characters): a key
 in `characters` no item's `speaker` names (`no item's speaker is

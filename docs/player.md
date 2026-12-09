@@ -155,8 +155,10 @@ first time did (since 1.18.0). A route already played is marked "seen".
 A route can also go
 back to an earlier choice around it (a "Choose again" at a
 confirmation inside a door's route): at its end that earlier choice is
-offered again as you first saw it, and Play all routes never picks such
-a route.
+offered again as you first saw it. Such a route that holds only its
+choice's own words is marked filler by the game (since 1.19.0): Play
+all routes never picks it, and the end card and **u** leave it alone.
+Any other counts as a route like the rest (below).
 
 - **1-9**: pick a route (or click it).
 - **0**: "Return to main route", when that row is shown.
@@ -291,11 +293,27 @@ text, but no decision waits for an answer. The auto-forward speed also
 times the countdown. Turn it off on the Esc screen to choose every route
 yourself; that choice is saved, and Reset progress turns it back on.
 
+A route that goes back to an earlier choice and has words of its own
+(since 1.19.0; before, Play all routes never picked one) is taken first
+at its choice, before that choice's other routes. Going back leaves the
+route you came in by unplayed in this run through the earlier choice,
+so the countdown comes back to it, and the inner choice then plays its
+other routes: a confirmation's "Choose again", then the door again to
+"Go on". Each such route is taken once in a run through the earlier
+choice, so the reading never goes round for ever. A filler one (only
+its choice's words) is never taken. With Play all routes off, picking
+"Go on" at such a confirmation goes on as before: the route going back
+is not a route left to play there.
+
 ### Seen content and the end card
 
 Seen tracking is per item and per route; skip, resume and `u` respect
 it. An ending shows a small end card: how many routes are still unseen,
-with `u` for the next one, or "You have seen everything.".
+with `u` for the next one, or "You have seen everything.". A route
+going back to an earlier choice counts there as any route does, unless
+the game marks it filler (since 1.19.0; before, none counted); a game
+converted for 1.18.0 marks none, so its routes going back count until it
+is converted again.
 
 ## Bookmarks
 
@@ -368,7 +386,9 @@ choice, and a small gap in it is a story line crossing it, never a
 meeting; a blue line curving up off a story line is that route going
 back as well as on.
 
-Hover a node, pill or box for its full text. Since 1.18.0 the hover
+Hover a node, pill or box for its full text; a filler route going back
+to an earlier choice (above) says "filler" there (since 1.19.0). Since
+1.18.0 the hover
 also lights its whole path and dims the rest of the map: a route its
 line, the choices inside it with all their routes, the shared scene it
 goes on to and every way back from any of them, then on past the end of
@@ -747,7 +767,8 @@ screen. Its sections:
   ending, offers two doors to open in either order, with an interlude
   between them that never plays after the second, the red door's
   confirmation offering "Choose again", which goes back to the doors
-  (since 1.18.0). Every route leads back to the choice, and finishing
+  (since 1.18.0) and is marked filler, so Play all routes passes it by
+  (since 1.19.0). Every route leads back to the choice, and finishing
   Route 1 reaches the shared aftermath.
 
 Its six chapters (Lines and pictures, Video, Presentation, Decisions,

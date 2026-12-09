@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMachine, resolveDecisions } from "./machine";
 import {
   generate,
-  inReturns,
+  inFillers,
   leadThens,
   newCoverage,
   seeded,
@@ -25,7 +25,9 @@ import { DEFAULT_SETTINGS } from "./types";
 // span, spans whose own `then` goes on into another, and pure choices
 // whose routes all go on into a between-only span of theirs, Phase 63
 // item 3, and nested decisions with a route going back to a decision
-// enclosing them, item 8, whose items the validator does not warn on),
+// enclosing them, item 8: a filler one, whose items the validator does
+// not warn on, or one with content, which play-all takes once a pass and
+// comes back from through the routes it left, Phase 64 item 3),
 // the items the validator warns on are exactly the items the machine's
 // play-all walk from the opening never shows, and still are when the walk
 // jumps by the map to the start of each span it enters (item 13c). One
@@ -120,8 +122,8 @@ function neverShown(
   expect(presses, "the play-all walk did not end").toBeLessThan(cap);
   const shown = new Set(m.visitedList());
   m.destroy();
-  // A route going back is never picked by play-all, nor warned on.
-  const back = inReturns(manifest);
+  // A filler route going back is never picked by play-all, nor warned on.
+  const back = inFillers(manifest);
   return manifest.items
     .map((_, i) => i)
     .filter((i) => !shown.has(i) && !back.has(i));
@@ -305,6 +307,13 @@ describe("the validator's unreachable items match the machine", {
     expect(coverage.deepReturns, JSON.stringify(coverage)).toBeGreaterThan(
       MANIFESTS / 20,
     );
+    expect(coverage.fillers, JSON.stringify(coverage)).toBeGreaterThan(
+      MANIFESTS / 10,
+    );
+    expect(
+      coverage.returns - coverage.fillers,
+      JSON.stringify(coverage),
+    ).toBeGreaterThan(MANIFESTS / 10);
   });
 });
 

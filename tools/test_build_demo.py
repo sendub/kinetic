@@ -108,7 +108,8 @@ def test_route_3_shows_phase_63s_doors(built: Path) -> None:
     assert [r["then"] for r in doors["routes"]] == ["interlude", "interlude"]
     assert confirm["after"] == "door-red"
     back = confirm["routes"][1]
-    assert (back["result"], back["returnTo"]) == ("return", "doors")
+    assert (back["result"], back["returnTo"], back["filler"]) == (
+        "return", "doors", True)
     ids = [item["id"] for item in manifest["items"]]
     assert ids[ids.index("door-interlude") + 1] == "route3-end"
     route2, route3 = branches["outer"]["routes"][1:]
