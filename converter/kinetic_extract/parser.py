@@ -1247,6 +1247,9 @@ class AtlOther:
 
     source: str
     refs: list[str]
+    # The block's lines, which the timeline reads as a picture with
+    # motion (docs/plan.md Phase 65 item 7).
+    block: list[tuple[int, str, int]] = field(default_factory=list)
 
 
 def _atl_refs(block: list[tuple[int, str, int]]) -> list[str]:
@@ -1258,6 +1261,28 @@ def _atl_refs(block: list[tuple[int, str, int]]) -> list[str]:
             if parsed is not None and parsed[0]:
                 refs.append(parsed[0])
     return refs
+
+
+def picture_with_motion(block: list[tuple[int, str, int]]) -> bool:
+    """Whether an `image x:` block shows one picture, a quoted string or
+    a `Solid(...)` at its top level and no other, with no `contains`:
+    the timeline reads it as that picture with motion (docs/plan.md
+    Phase 65 item 7)."""
+    if not block:
+        return False
+    top = block[0][2]
+    shown = 0
+    for _lineno, text, depth in block:
+        for clause in _call_arguments(text + ")", 0) or [text]:
+            words = clause.strip()
+            if string_at(words) is not None \
+                    or re.match(r"Solid\s*\(", words):
+                if depth != top:
+                    return False
+                shown += 1
+            elif re.match(r"contains\b", words):
+                return False
+    return shown == 1
 
 
 def _image_statement(raw_lines: list[str], i: int, line: str, rest: str,
@@ -1276,6 +1301,12 @@ def _image_statement(raw_lines: list[str], i: int, line: str, rest: str,
         head = _name_tokens(rest[:-1])
         block, i = _gather_block(raw_lines, i, indent)
         image, notes = read_atl_image(block, relname, source)
+        if image is None and picture_with_motion(block):
+            # One picture with motion: the timeline reads it where it
+            # shows, and reports there what it cannot (docs/plan.md
+            # Phase 65 item 7).
+            notes = [n for n in notes
+                     if not n.reason.startswith("image without a file")]
         for note in notes:
             note.statement = note.statement or line
         result.reports.extend(notes)
@@ -1283,7 +1314,8 @@ def _image_statement(raw_lines: list[str], i: int, line: str, rest: str,
             result.image_defs[head] = ("atl", image)
         elif head:
             result.image_defs[head] = ("atl-other",
-                                       AtlOther(source, _atl_refs(block)))
+                                       AtlOther(source, _atl_refs(block),
+                                                block))
         return i, False
     if defined is None:
         result.reports.append(Report(source, line, "image without a file"))
@@ -1357,6 +1389,10 @@ class AtlImage:
     # The last frame had no pause after it and took the block's shortest
     # (a block with no `repeat`, which Ren'Py holds on that frame).
     held_time: bool = False
+    # A one-frame image's transform properties, ``(source, clause)`` each,
+    # which the timeline applies as motion (docs/plan.md Phase 65 item
+    # 7).
+    props: list[tuple[str, str]] = field(default_factory=list)
 
     def timing(self, seconds: list[float] | None = None
                ) -> dict[str, Any]:
@@ -1508,13 +1544,10 @@ def read_atl_image(block: list[tuple[int, str, int]], relname: str,
     if not frames:
         return None, [Report(source, "", "image without a file")]
     if len(frames) == 1:
-        if props:
-            reports.append(Report(source, "", (
-                "ATL image with one frame: a still; "
-                + ", ".join(f"`{p}`" for _s, p in props)
-                + " not applied")))
+        # Its properties are the picture's motion where it shows (Phase
+        # 65 item 7), reported there when the converter cannot draw them.
         frames[0].seconds = frames[0].seconds or 1.0
-        return AtlImage(source, frames, still=True), reports
+        return AtlImage(source, frames, still=True, props=props), reports
     if props:
         return reject(props[0][1], props[0][0])
     timed = [f.seconds for f in frames if f.seconds > 0]

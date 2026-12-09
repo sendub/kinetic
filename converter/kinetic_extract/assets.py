@@ -2144,6 +2144,11 @@ def _ship_layers(record: ItemRecord, run: _Pass) -> None:
     kept = []
     for k, layer in enumerate(record.layer_parts):
         part = layer.record
+        if part.generated is not None:
+            # A solid colour's still (docs/plan.md Phase 65 item 7), which
+            # ship_generated makes.
+            kept.append(layer)
+            continue
         found = run.input(part)
         if found is None:
             part.skipped = True
@@ -2257,6 +2262,9 @@ def ship_generated(records: list[ItemRecord], out_dir: Path,
                 animations.append(record)
         else:
             made = [record] if record.generated is not None else []
+        # Solid-colour layers (docs/plan.md Phase 65 item 7).
+        made = made + [layer.record for layer in record.layer_parts
+                       if layer.record.generated is not None]
         for one in made:
             by_colour.setdefault(one.generated, []).append(one)
     if not by_colour:

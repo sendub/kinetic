@@ -4052,7 +4052,7 @@ The orchestrator's choices, within those decisions:
 11. Phase-closer: full suites; VERSION 1.11.0, the CHANGELOG dated, tag,
     `main` fast-forwarded.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11,
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 7c -> 8 -> 9 -> 9b -> 10 -> 11,
 serial. Items 8 and 9 need only item 1 and may run before 3 if the
 player items stall.
 
@@ -4412,7 +4412,7 @@ The orchestrator's choices, within those decisions:
     tag, `main` fast-forwarded, and the wheel attached to the GitHub
     release v1.12.0.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11 ->
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 7c -> 8 -> 9 -> 9b -> 10 -> 11 ->
 12, serial. Items 5 to 7 need only item 1, and item 8 needs nothing
 before it, so either may move earlier if the player items stall.
 
@@ -5530,7 +5530,7 @@ item 7. Items 1, 2 and 3 stand alone.
 
 ## Sequencing
 
-1 -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 8 -> 9 -> 9b -> 9c -> 9d ->
+1 -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 7c -> 8 -> 9 -> 9b -> 9c -> 9d ->
 10 -> 11 -> 13 -> 12 -> 15, serial. The default is serial per the
 single-slot model serving rule. Phase 12 (perf, packaging, final doc
 pass) had run when Phase 15 (external tester) arrived; a final README
@@ -5905,7 +5905,7 @@ The orchestrator's choices, within those decisions:
     v1.16.0, `main` fast-forwarded, the wheel attached to the GitHub
     release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 7c -> 8 -> 9 -> 9b -> 10 -> 11
 -> 12 -> 13 -> 13b -> 13c -> 13d -> 14 -> 15 -> 15b -> 16 -> 16b -> 17, serial. Item 8 needs item 7; item 9 needs
 item 8; item 13 needs item 12; item 15 comes after the converter items
 so it matches their output.
@@ -6150,7 +6150,7 @@ The orchestrator's choices, within those decisions:
     the wheel attached to the GitHub release, the Pages demo
     republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 8b ->
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 7c -> 8 -> 9 -> 9b -> 8b ->
 9c -> 9c2 -> 9d -> 9e -> 9f -> 10 -> 11, serial. Item 1 first because it shortens every later run; item 8 needs
 items 2, 3 and 6; item 9 needs every item before it.
 
@@ -6594,7 +6594,7 @@ The orchestrator's choices, within those decisions:
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 8b -> 8c
+Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 7c -> 8 -> 8b -> 8c
 -> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 12d -> 12e -> 12f -> 12g -> 12h -> 12i -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
 
 ## Phase 64: Joins past cues, go-back routes checked, layered pictures, text boxes (2026-12-08, converting agents and the user)
@@ -6931,7 +6931,7 @@ The orchestrator's choices, within those decisions:
     1.19.0, the CHANGELOG dated, tag v1.19.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11 -> 11b -> 12
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 7c -> 8 -> 9 -> 9b -> 10 -> 11 -> 11b -> 12
 -> 12b -> 12c -> 13 -> 14 -> 14b -> 15 -> 15b -> 16, serial. Items 4 and 5 need item 3; item 9
 needs item 8; items 11 and 12 need item 10; item 13 needs item 12.
 
@@ -7266,6 +7266,14 @@ The orchestrator's choices, within those decisions:
     attribute changes it), and `show bg at other` replaces it, as in
     Ren'Py. Tests: extract tests of a re-show with no `at`, an attribute
     change and a new `at`, on a scene picture and on a sprite.
+7c. A loop after a lead-in (lead from item 7). A track's `repeat`
+    repeats all its steps, so ATL that runs a lead-in and then loops for
+    ever (`linear 2 alpha 1` then a `block:` that sways and repeats) is
+    reported `timed ATL`. An optional `loopFrom` on a track (the index
+    of the first step the repeat covers) lets the format hold it.
+    Format, schema, validator, player, converter, docs. Tests: validator
+    and track-maths tests; extract tests of a lead-in then a loop, and
+    of `parallel` tracks with different lead-ins.
 8. Animated and nested layers (request 3's corner animation, the
    format, player and converter). A layer may be an animation, and may
    hold layers, as decided. The converter makes an ATL frame list or an
@@ -7333,7 +7341,7 @@ The orchestrator's choices, within those decisions:
     the wheel attached to the GitHub release, the Pages demo
     republished.
 
-Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 3e -> 3f -> 4 -> 4b -> 4c -> 4d -> 4e -> 5 -> 6 -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 ->
+Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 3e -> 3f -> 4 -> 4b -> 4c -> 4d -> 4e -> 5 -> 6 -> 7 -> 7b -> 7c -> 8 -> 9 -> 10 -> 11 ->
 11b -> 12 -> 13 -> 14, serial. Item 3 needs item 2; item 7 needs item
 6; item 8 needs items 2 and 6; item 9 needs item 8; item 12 needs items
 6, 10, 11 and 11b.

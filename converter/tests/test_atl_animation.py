@@ -215,29 +215,33 @@ def test_a_statement_after_repeat_is_not_converted() -> None:
                for r in reasons(parsed))
 
 
-def test_a_one_frame_block_is_a_still_its_properties_reported() -> None:
+def test_a_one_frame_block_is_a_still_its_properties_kept() -> None:
     parsed, image = atl('image big:\n'
                         '    "room.png"\n'
                         '    zoom 1.5\n'
                         '    xalign 0.5\n')
     assert image.still
     assert frames(image)[0][0] == "room.png"
-    (note,) = [r for r in parsed.reports if "not applied" in r.reason]
-    assert "zoom 1.5" in note.reason and "xalign 0.5" in note.reason
-    assert not any("image without a file" in r for r in reasons(parsed))
+    # Kept for the timeline, which reads them as the picture's motion
+    # where it shows (docs/plan.md Phase 65 item 7).
+    assert image.props == [("game/x.rpy:3", "zoom 1.5"),
+                           ("game/x.rpy:4", "xalign 0.5")]
+    assert parsed.reports == []
 
 
-def test_a_one_frame_block_with_motion_is_not_converted() -> None:
+def test_a_one_frame_block_with_motion_is_left_to_the_timeline() -> None:
     parsed, image = atl('image pan:\n'
                         '    "room.png"\n'
                         '    linear 5.0 xalign 1.0\n')
     assert image is None
-    # Reported at the image statement, the statement and its line named.
-    (report,) = [r for r in parsed.reports
-                 if r.reason.startswith("image without a file")]
-    assert (report.source, report.statement) == ("game/x.rpy:1",
-                                                 "image pan:")
-    assert "`linear 5.0 xalign 1.0` (game/x.rpy:3)" in report.reason
+    # One picture with motion: the timeline reads it where it shows, and
+    # reports there what it cannot (docs/plan.md Phase 65 item 7).
+    kind, other = parsed.image_defs["pan"]
+    assert kind == "atl-other" and other.refs == ["room.png"]
+    assert [text for _n, text, _d in other.block] == [
+        '"room.png"', "linear 5.0 xalign 1.0"]
+    assert not any(r.reason.startswith("image without a file")
+                   for r in parsed.reports)
 
 
 def test_frames_by_image_name_and_a_name_with_attributes() -> None:
@@ -362,8 +366,11 @@ def test_extract_ships_animations_and_keeps_their_lines(
     assert not any(reason.startswith("image without a file")
                    for _s, reason in reports)
     assert not any("a cut" in reason for _s, reason in reports)
-    assert any(s == "game/script.rpy:18" and "zoom 1.5" in reason
-               for s, reason in reports)
+    # A one-frame block's zoom is the picture's motion (docs/plan.md
+    # Phase 65 item 7), about Ren'Py's bottom-centre anchor.
+    assert by_id["big-001"]["motion"] == {"tracks": {"zoom": {"from": 1.5},
+                                                     "yalign": {"from": 1}}}
+    assert not any("zoom 1.5" in reason for _s, reason in reports)
     entry = ledger["items"]["glow-002"]
     assert [f["file"] for f in entry["frames"]] == glow["frames"]
     assert entry["frames"][1]["asset"] == "game/images/f2.png"

@@ -22,10 +22,10 @@ item's `file` and makes each sprite a layer (docs/content-format.md,
   sets `xpos` and `xanchor` to the same fraction; unset properties keep
   the tag's earlier ones, or for a new tag the default transform's
   (centred, standing on the bottom edge).
-- **Transforms on the scene's picture.** ``picture_transform`` says why
-  a `scene`/`show` transform on the scene's picture, which fills the
-  stage, is not applied, by kind (docs/plan.md Phase 65 item 1), and
-  ``transform_summary`` counts them.
+- **Transforms on the scene's picture.** motion.py reads a
+  `scene`/`show` transform as the picture's or the layer's motion
+  (docs/plan.md Phase 65 item 7); what it cannot read is reported by
+  kind (item 1), and ``transform_summary`` counts those.
 - **Layered images.** ``read_layeredimage`` reads a `layeredimage`
   block, ``LayeredImage.choose`` picks its layers for a set of
   attributes as Ren'Py does (a group's attributes exclude each other,
@@ -38,7 +38,8 @@ item's `file` and makes each sprite a layer (docs/content-format.md,
 - **The layer boxes.** ``place_layers`` gives each item's layers their
   boxes in stage coordinates once the game's size is known, each box
   moved by its file's trim (assets.trim_image) so the visible pixels
-  stay where Ren'Py draws them.
+  stay where Ren'Py draws them, and a moving sprite's layers their
+  motion against those boxes (motion.py; docs/plan.md Phase 65 item 7).
 """
 
 from __future__ import annotations
@@ -546,71 +547,13 @@ def nest(inner: dict[str, Any], outer: dict[str, Any]) -> dict[str, Any]:
 
 
 # What a `scene`/`show` transform on the scene's picture (an image,
-# video, animation or solid colour item, which fills the stage) is
-# counted by when the converter does not apply it (docs/extracting.md,
-# "Transforms on the scene's picture"): each kind one a later change can
-# retire as it draws what the kind names.
+# video, animation or solid colour item) is counted by when the
+# converter cannot read it as motion (docs/extracting.md, "Transforms on
+# the scene's picture"; motion.py adds `warper`, `contains` and
+# `function`).
 TIMED_ATL = "timed ATL"
-POSITION_OR_ZOOM = "position or zoom"
 PROPERTY = "property"
 UNREAD = "unread"
-
-
-def _without_alpha(block: list[tuple[int, str, int]]
-                   ) -> list[tuple[int, str, int]]:
-    """``block`` with its `alpha` property pairs taken out, for a solid
-    colour whose block's `alpha` the colour already shows."""
-    out = []
-    for lineno, text, indent in block:
-        words = tokens(text)
-        if words and len(words) % 2 == 0 and not _timed_word(words[0]):
-            kept = [w for name, value in zip(words[::2], words[1::2])
-                    if name != "alpha" for w in (name, value)]
-            if not kept:
-                continue
-            text = " ".join(kept)
-        out.append((lineno, text, indent))
-    return out
-
-
-def picture_transform(at: tuple[str, ...] | list[str],
-                      atl: list[tuple[int, str, int]] | None,
-                      transforms: Transforms,
-                      size: tuple[float, float],
-                      area: tuple[float, float],
-                      alpha_shown: bool = False) -> tuple[str, str] | None:
-    """Why the converter does not apply a `scene`/`show`'s transform to
-    the scene's picture, as (kind, why); None when the statement has
-    none, or one that draws the picture (``size`` pixels on a screen of
-    ``area``) where the default transform does (`at truecenter` on a
-    picture the screen's size), which the item, filling the stage,
-    shows as it is. ``alpha_shown``: a solid colour that shows the
-    block's `alpha` already."""
-    if not at and not atl:
-        return None
-    timed = timed_statement(at, atl, transforms)
-    if timed is not None:
-        return TIMED_ATL, timed
-    block = list(atl or ())
-    if alpha_shown:
-        block = _without_alpha(block)
-    try:
-        props = at_list(list(at), transforms) if at else {}
-        if block:
-            props = nest(props, atl_properties(block, None, transforms))
-    except Unplaced as why:
-        text = str(why)
-        if "not one the converter places" in text or "zoom of 0" in text:
-            return PROPERTY, text
-        return UNREAD, text
-    state = {**DEFAULT_STATE, **props}
-    got = sprite_box(state, size, area)
-    plain = sprite_box(DEFAULT_STATE, size, area)
-    if all(abs(a - b) < 1e-6 for a, b in zip(got, plain)):
-        return None
-    return POSITION_OR_ZOOM, (f"it places the picture at {describe(state)}, "
-                              "which an item filling the stage does not "
-                              "take")
 
 
 def transform_summary(not_applied: dict[str, int]
@@ -1247,10 +1190,15 @@ def place_layers(records: list[Any], stage: tuple[int, int],
     its line ("Sprites over the reader's picture"), and its
     ledger entry's ``layers``: each shipped picture's box in the
     ``stage``'s coordinates, placed on a screen of ``game`` pixels (the
-    game's own size; the stage's when None), moved by its trim. Records
-    are timeline.ItemRecord; their ``layer_parts`` are the sprites the
-    asset pass shipped."""
+    game's own size; the stage's when None), moved by its trim, with a
+    moving sprite's `motion` (docs/plan.md Phase 65 item 7) worked out
+    against that box, and a solid colour's still filling the stage.
+    Records are timeline.ItemRecord; their ``layer_parts`` are the
+    sprites the asset pass shipped."""
+    from . import motion
+
     screen = game or stage
+    sx, sy = stage[0] / screen[0], stage[1] / screen[1]
     for record in records:
         anchor = next((key for key in ("lastFrame", "poster", "file",
                                        "frames") if record.item.get(key)),
@@ -1264,14 +1212,44 @@ def place_layers(records: list[Any], stage: tuple[int, int],
         for layer in record.layer_parts:
             part, sprite, shipped = layer.part, layer.sprite, layer.record
             trim = shipped.asset_meta.get("trimBox")
-            box = layer_box(dict(sprite.state), sprite.size,
-                            (part.x, part.y, part.width, part.height),
-                            tuple(trim) if trim else None, screen, stage)
-            layers.append({"file": shipped.item["file"], **box})
+            if part.generated is not None:
+                # A solid colour filling the stage (docs/plan.md Phase 65
+                # item 7).
+                box = {"x": 0, "y": 0, "width": stage[0],
+                       "height": stage[1]}
+            else:
+                box = layer_box(dict(sprite.state), sprite.size,
+                                (part.x, part.y, part.width, part.height),
+                                tuple(trim) if trim else None, screen, stage)
+            one = {"file": shipped.item["file"], **box}
+            if sprite.motion is not None:
+                # Its motion against this part's box (docs/plan.md Phase
+                # 65 item 7), the part trimmed as shipped.
+                left, top, right, bottom = trim if trim else (
+                    0, 0, part.width, part.height)
+                rect = (part.x + left, part.y + top, right - left,
+                        bottom - top)
+                try:
+                    geo = (motion.item_geometry(screen)
+                           if part.generated is not None else
+                           motion.layer_geometry(dict(sprite.state), screen,
+                                                 sprite.size, rect))
+                    got = motion.derive(sprite.motion.program,
+                                        sprite.motion.outer, geo)
+                except motion.NotMotion as why:
+                    record.notes.append(f"layer motion left out: {why.why}")
+                    got = None
+                if got is not None:
+                    one["motion"] = motion.scaled(got, sx, sy)
+            layers.append(one)
             entry = {"tag": sprite.tag, "image": sprite.name,
                      "source": sprite.source, "asset": shipped.asset,
                      "file": shipped.item["file"],
                      "placement": describe(dict(sprite.state))}
+            if part.generated is not None:
+                entry["generated"] = part.generated
+            if "motion" in one:
+                entry["motion"] = motion.describe(sprite.motion.program)
             if sprite.zorder:
                 entry["zorder"] = sprite.zorder
             if trim:

@@ -161,15 +161,47 @@ older converter is unchanged):
   picture, video, animation or solid colour. Each such statement gets a
   `transform not applied (KIND)` report line, and the summary's new
   `transforms:` line and the ledger's new `transforms` count them by
-  kind: `timed ATL` (a push-in, a pan, a shake), `position or zoom` (a
-  static `zoom 1.2`), `property` (`alpha 0.5`, `rotate 45`) and
-  `unread` (a Python function, a computed value). A transform that
-  draws the picture where it stands (`at truecenter` on a picture the
-  screen's size) is applied, so not reported. A sprite's `show x:`
-  block that opens a block (`parallel:`, `on show:`), or has a static
-  property before its timing, is now counted `timed ATL` with the
-  sprites, as documented, not `placement` (docs/extracting.md,
-  "Transforms on the scene's picture").
+  kind: `timed ATL` (a loop with a lead-in, a loop inside a block that
+  goes on after it), `property` (`crop`), `unread` (a Python function,
+  a computed value or argument), `warper` (a game's warper that is not
+  arithmetic), `contains` and `function`. Since motion from ATL (next)
+  most transforms are drawn, so these are what remains. A transform
+  that draws the picture where it stands (`at truecenter` on a picture
+  the screen's size) needs no motion and is not reported. A sprite's
+  `show x:` block the converter cannot read is counted with the
+  sprites, `timed ATL` when its timing is what it cannot read
+  (docs/extracting.md, "Transforms on the scene's picture").
+- `kinetic extract` turns timed ATL into `motion` (above), on the
+  scene's picture (an image, video or animation item) and on sprites
+  (layers): a timed `at` transform, a `scene x:` or `show x:` block,
+  and an `image x:` block showing one picture with motion around it.
+  It reads steps with Ren'Py's warpers (its extra ones sampled), `pause`,
+  `parallel` blocks as tracks side by side, `repeat` (a count or for
+  ever), `choice` (its first branch, noted), `on show` and `on appear`
+  as the motion and `on hide` as its `leave`, transform arguments given
+  as constants, a game's `@renpy.atl_warper` whose body is arithmetic
+  (sampled), the properties `zoom`, `xzoom`, `yzoom`, `xalign`,
+  `yalign`, `align`, `xpos`, `ypos`, `pos` with their anchors,
+  `xoffset`, `yoffset`, `rotate`, `alpha` and `blur`, and `matrixcolor`
+  from products of Ren'Py's named matrices, computed as Ren'Py does. A
+  push-in, a pan across a wide picture, a Ken Burns drift, a sway, a
+  fade-in with an `on hide` fade-out, a tint over time and a flash all
+  play as in Ren'Py. Static transforms are motion too: `zoom 1.5`,
+  `alpha 0.5` on a picture or a sprite, a one-frame image block's
+  properties. A solid colour shown over the picture with alpha or
+  motion (`show black: alpha 0.5`, a translucent `"#00000080"`, a white
+  flash) is now a generated still of the colour as a layer with an
+  `alpha` track, where its lines used to be kept over the picture,
+  reported `translucent`; a `scene` of a colour with timed alpha fades
+  in over black. A tag shown again with no transform keeps its motion,
+  as Ren'Py keeps its transform. A sprite with motion has its layer's
+  box where the motion rests (where it ends, or where a loop for ever
+  starts). The summary's new `motion:` line and the ledger's new
+  `motion` count the statements read as motion by construct and the
+  items and layers with motion; each item's ledger notes describe its
+  motion. What the converter cannot read is reported as before, the
+  picture shown still, and the kind `position or zoom` is gone
+  (docs/extracting.md, "Motion from ATL").
 - A sprite over a video or an animation is now a layer of that item,
   as over a still picture, where 1.19.0 left it out (`sprite not drawn
   (over a video)`, `(over an animation)`, two report kinds now gone)

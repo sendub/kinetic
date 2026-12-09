@@ -2596,7 +2596,9 @@ show text, above, `statementHook`: Creator-defined statements: the
 statement hook, above, `customTextTags`: Custom text tags, above,
 `previousIds`:
 Re-converting: stable ids, above, `autoVoice`: Auto-voice files, below,
-and `translations`: Translations, below), it holds
+`sprites`: Sprites and layered images, below, `transforms`: Transforms
+on the scene's picture, below, `motion`: Motion from ATL, below, and
+`translations`: Translations, below), it holds
 enough to make every shipped media file again from the original game
 files (docs/plan.md Phase 25), which `kinetic-media rebuild` reads:
 
@@ -2908,12 +2910,12 @@ docs/plan.md Phase 60 item 9n3 read solid colours:
   of the image's name still shows in its place (item 9n), `black.png`
   for `scene black` included.
 - **A translucent colour** (alpha under 255): a `show` of it over a
-  picture cannot be shown, as a still would hide the picture, so the
-  picture stays and its lines are kept over it, reported (`solid
-  colour: ... translucent`) and noted (`kept over the last visual`). A
-  `scene` clears the layer to black, so there, and with no picture
-  before it, the colour is laid over black (`"#ff000080"` is the still
-  `#800000`).
+  picture is a still of the colour as a layer filling the stage, at the
+  colour's alpha (an `alpha` track with no steps: Motion from ATL,
+  below). Until docs/plan.md Phase 65 item 7 the picture stayed with
+  its lines kept over it, reported `translucent`. A `scene` clears the
+  layer to black, so there, and with no picture before it, the colour
+  is laid over black (`"#ff000080"` is the still `#800000`).
 - **A `Solid` the converter cannot show**, one sized (`xysize=`,
   `xsize=`, `width=` and the like) or of a colour it cannot read (a
   variable), leaves the picture as it was, its lines kept over it and
@@ -2945,23 +2947,19 @@ docs/plan.md Phase 60 item 9n5 read solid colours in the last places:
 - **Solid-colour frames** of an ATL frame list (ATL frame lists, below)
   are stills of their colour at the game's size, the same file as any
   other still of that colour.
-- **A solid colour's ATL `alpha`**: `scene x:` or `show x:` of a solid
-  colour with a block that sets `alpha`, bare (`alpha 0.5`) or as a
-  warper's end value (`linear 1.0 alpha 0.5`, `ease`, `easein_quad`
-  and the rest), takes the last `alpha` the block sets, multiplied
-  into the colour's own alpha, and the translucent rule above follows:
-  over a picture its lines are kept over that picture (the report and
-  note name the alpha), on a `scene`, or with no picture before it, it
-  is laid over black (`scene white:` then `alpha 0.5` is the still
-  `#808080`), and one that ends opaque is the colour's still. A block
-  that sets no `alpha` changes nothing. One whose `alpha` the converter
-  cannot follow, a value that is not a number, a nested block
-  (`block:`, `parallel:`, `on show:`) or a `repeat`, `choice`,
-  `contains`, `time`, `event` or `function`, leaves the colour as it is,
-  reported and noted (`ATL `alpha` ... not read`), and its block is
-  reported as not applied (Transforms on the scene's picture, below).
-  The ATL block of a picture, an animation or a video is not read, and
-  is reported so.
+- **A solid colour's ATL `alpha`**: since docs/plan.md Phase 65 item
+  7 a `show` of a solid colour over the picture with an `at` list, a
+  `show x:` block or an `image x:` block of its own is a still of the
+  colour as a layer with that motion (a flash, a dimming; Motion from
+  ATL, below). On a `scene`, or with no picture before it, a block of
+  still values takes the `alpha` it sets, multiplied into the colour's
+  own alpha, and lays the colour over black (`scene white:` then `alpha
+  0.5` is the still `#808080`); timed alpha there is the colour's still
+  with an `alpha` track, fading in over the black stage. A block that
+  sets no `alpha` and does not move changes nothing. One the converter
+  cannot read (`alpha fade_to`, a value that is not a number) leaves
+  the colour as it is, noted (`ATL `alpha` ... not read`) and reported
+  as not applied (Transforms on the scene's picture, below).
 
 ### Cutscenes
 
@@ -3096,7 +3094,7 @@ frame ships as it is (the image rule never re-encodes an animated
 image), so the browser plays it inside its frame time. A block of one
 frame, or whose frames are all one picture, is that picture as a still
 `image` item; a one-frame block's transform properties (`zoom 1.5`,
-`xalign 0.5`) are reported as not applied. A frame that resolves
+`xalign 0.5`) are its motion where it shows (Motion from ATL, below). A frame that resolves
 nowhere leaves the picture on screen as it was, its lines kept over
 it, the `unresolvedVisual` report naming the frame.
 
@@ -3110,11 +3108,14 @@ after `repeat`, an expression frame (`Image("x.png")`), and a transform
 property in a block of several frames. A `scene` or `show` of such an
 image (docs/plan.md Phase 60 item 9n) shows the first of the block's
 quoted strings that resolves, at any depth, as a still, its ledger
-notes saying so; a block with none, a `Solid` flash, leaves the picture
-on screen as it was, reported once per image, and its lines are said
-over that picture. A `scene x:` or `show x:` block, or an `at`
-transform, on the scene's picture is reported when not applied
-(Transforms on the scene's picture, below).
+notes saying so; a block with none leaves the picture on screen as it
+was, reported once per image, and its lines are said over that
+picture. Since docs/plan.md Phase 65 item 7 a block that shows one
+picture, a quoted string or a `Solid(...)` at its top level and no
+other, with no `contains`, is not reported here: it is that picture
+with the rest of the block as its motion where it shows, a `Solid`
+flash a layer over the picture (Motion from ATL, below), and what the
+converter cannot read there is reported at the `scene` or `show`.
 
 ### Sprites and layered images
 
@@ -3423,14 +3424,16 @@ ledger's report says why)`, the part after the file count only when
 there are such lines; the ledger's `sprites` holds the same counts):
 
 - `timed ATL`: an `at` transform or `show x:` block that runs over time
-  (`linear`, `ease`, `pause`, `repeat`, `block`, `parallel`, `on`,
-  `function` and the rest) or opens a block (`parallel:`, `on show:`),
-  wherever in the block it stands, a static property before it
-  included;
-- `placement`: a position the converter cannot work out, a computed
-  value or argument, a transform it does not read (a Python function,
-  one with a picture of its own), a property it does not draw
-  (`rotate 45`, `alpha 0.5`, a zoom of 0 or less, `crop`);
+  in a way motion cannot show (Motion from ATL, below: a loop with a
+  lead-in, a loop inside a block that goes on after it); since
+  docs/plan.md Phase 65 item 7 the rest is the layer's motion, and the
+  other kinds Motion from ATL names (`warper`, `contains`, `function`,
+  `unread`, `property`) count here too;
+- `placement`: a static position the converter cannot work out, a
+  computed value or argument, a transform it does not read (a Python
+  function, one with a picture of its own), a property it does not
+  draw (a zoom of 0 or less, `crop`); `rotate`, `alpha` and the other
+  properties motion draws are the layer's motion;
 - `layered image`: an attribute the image does not have, a condition on
   a value the converter does not know, a layer resolving to no picture,
   or an `attribute_function`, `format_function` or `image_format`;
@@ -3462,47 +3465,136 @@ written.
 
 ### Transforms on the scene's picture
 
-docs/plan.md Phase 65 item 1. The scene's picture is the item's
-`file`, drawn to fill the stage, so a transform on it is not drawn:
-the `at` list of a `scene x at t`, of a `show` of the scene's own tag
-or of a picture that covers the scene (What is a sprite, above), and a
-`scene x:` or `show x:` ATL block. The same holds for a video, an
-animation or a solid colour shown as the scene's picture. Each
-statement whose transform changes what Ren'Py draws gets a
-`transform not applied (KIND): WHY; the picture 'NAME' shows without
-it` report line (`the video`, `the animation`, `the colour` for
-those), and the summary counts each kind (`transforms: N not applied
-to the scene's picture (KIND n, ...; the ledger's report says why)`;
-the ledger's `transforms` holds `notApplied`, the same counts, and
-neither is written when there are none):
+docs/plan.md Phase 65 item 1, narrowed by item 7. The scene's picture
+is the item's `file`, and a transform on it is the item's `motion`
+(Motion from ATL, below): the `at` list of a `scene x at t`, of a
+`show` of the scene's own tag or of a picture that covers the scene
+(What is a sprite, above), a `scene x:` or `show x:` ATL block and the
+image's own `image x:` block. The same holds for a video and an
+animation. What the converter cannot read as motion is not applied,
+the picture shown still: each such statement gets a `transform not
+applied (KIND): WHY; the picture 'NAME' shows without it` report line
+(`the video`, `the animation`, `the colour` for those), and the
+summary counts each kind (`transforms: N not applied to the scene's
+picture (KIND n, ...; the ledger's report says why)`; the ledger's
+`transforms` holds `notApplied`, the same counts, and neither is
+written when there are none):
 
-- `timed ATL`: a transform that runs over time or opens a block, as
-  the sprites' kind of that name (a push-in `linear 25.0 zoom 1.2`, a
-  shake, a pan; a transform with parameters given a time as its
-  argument included);
-- `position or zoom`: a static transform that moves or zooms the
-  picture (`zoom 1.2`, `xoffset 40`), which the item filling the
-  stage does not take;
-- `property`: a static property the converter does not draw (`alpha
-  0.5`, `rotate 45`, `blur`, `crop`);
+- `timed ATL`: timing motion cannot show: a loop with a lead-in (`a
+  loop that starts 2 s in`), a loop inside a block that goes on after
+  it, a parallel block whose tracks clash, a picture an `image x:`
+  block shows partway through;
+- `property`: a property the converter does not draw (`crop`, `xsize`,
+  `matrixcolor` whose alpha depends on the colour);
 - `unread`: a transform the converter cannot read (a Python function,
-  a computed value or argument, a transform with a picture of its
-  own).
+  a computed value or argument, a value that is no number, a transform
+  that shows another picture);
+- `warper`: a game's warper whose body is not arithmetic, naming what
+  it calls;
+- `contains`: a `contains:` block (pictures with motion of their own);
+- `function`: a `function` statement.
 
-A static transform that draws the picture where the default transform
-does is applied, so not reported: `scene bg at truecenter`, `at left`
-or `xalign 0.5` on a picture the screen's size. The test measures the
-picture's box on the game's screen (Placement, above), the picture's
-own size when the converter reads it, else the screen's. A solid
-colour's block `alpha` the colour shows (Finding a script's files, "A
-solid colour's ATL `alpha`") is applied too; a flash (`linear 0.5
-alpha 0.0`) is reported `timed ATL`, the translucent colour's own
-report standing beside it. A sprite's transform is not counted here:
-a sprite whose transform the converter cannot read is left out,
-reported with the sprites above. A statement whose picture shows
-nothing (it resolves nowhere, or is an ATL image with no picture) is
-not reported for its transform. `show text "..." at t` is a line of the built-in `text` box
-(NVL mode and show text), not a picture.
+`position or zoom`, item 1's kind for a static move or zoom, is gone:
+such a transform is motion with still tracks. A static transform that
+draws the picture where the default transform does needs no motion:
+`scene bg at truecenter`, `at left` or `xalign 0.5` on a picture the
+screen's size. A solid colour's motion is its layer's or its still's
+(Finding a script's files, "A solid colour's ATL `alpha`"). A sprite's
+transform is not counted here: a sprite whose transform the converter
+cannot read is left out, reported with the sprites above. A statement
+whose picture shows nothing (it resolves nowhere, or is an ATL image
+with no picture) is not reported for its transform. `show text "..."
+at t` is a line of the built-in `text` box (NVL mode and show text),
+not a picture.
+
+### Motion from ATL
+
+docs/plan.md Phase 65 item 7. The converter turns Ren'Py's transforms
+into the format's `motion` (docs/content-format.md, "Motion"): on the
+scene's picture (an `image`, `video` or `animation` item's `motion`)
+and on sprites (a layer's `motion`). It reads, as Ren'Py would run it:
+
+- **Where the transforms come from.** A `scene`/`show`'s `at` list
+  (inner to outer), its ATL block (outermost), and the image's own
+  block: an `image x:` block showing one picture with motion around it,
+  or a one-frame block's properties (ATL frame lists, above). At most
+  one of them may run over time; static ones inside it are folded into
+  its start, static ones outside it apply on top (zoom and alpha
+  multiply, a matrix multiplies, a position replaces). A named
+  transform's arguments bind from constants at the call (`slide(6.0,
+  b=0.75)`, its defaults); a computed argument is reported `unread`.
+- **Statements.** Steps with a warper and a time (`linear`, `ease`,
+  `easein`, `easeout`, `pause` (a jump at the end), `instant`, Ren'Py's
+  extra warpers such as `easein_quad` or `ease_bounce`, sampled into
+  the format's array of 65 points), a bare number or `pause N` as a
+  pause, statements setting properties at once, `block:`, `parallel:`
+  blocks as tracks side by side (a property two blocks both move is
+  reported), `repeat` and `repeat N` at the end of a block (a loop for
+  ever or N passes; one before more statements is unrolled when it has
+  a count), `choice` taking its first branch (noted in the item's
+  ledger notes: `ATL `choice` at SRC: its first branch of N, as the
+  converter takes it`), and `on show` (`on replace` for a tag already
+  shown, `on appear` read as `on show`) as the motion with `on hide`
+  as its `leave`; the statements after an `on` never run in Ren'Py, so
+  neither here. `contains`, `function`, `time` and `event` are
+  reported.
+- **A game's warper.** A function decorated `@renpy.atl_warper` used as
+  a warper is read without running game code: a small evaluator walks
+  its body, which may hold arithmetic, comparisons, `if`, local
+  assignments, `math`'s functions and constants, `abs`, `min`, `max`,
+  `pow`, `round` and calls of other warpers, and samples it at 65
+  points into the step's `ease` array. Anything else (`renpy.random`, a
+  global, a loop) is reported `warper`, naming what it calls.
+- **Properties.** `zoom`, `xzoom`, `yzoom` (a negative one mirrors),
+  `xalign`, `yalign`, `align`, `xpos`, `ypos`, `pos` and their anchors
+  (`xanchor`, `yanchor`, `anchor`, `xcenter`, `ycenter`, `xycenter`),
+  converted to the format's align and offset as Ren'Py places the
+  picture (a zoom stays about Ren'Py's anchor, its default the bottom
+  centre, whatever the timing), `xoffset`, `yoffset`, `rotate` (with
+  Ren'Py's padding of the box to its diagonal), `alpha`, `blur` and
+  `matrixcolor`: a product of Ren'Py's named matrices
+  (`SaturationMatrix`, `TintMatrix`, `SepiaMatrix`, `BrightnessMatrix`,
+  `ContrastMatrix`, `InvertMatrix`, `OpacityMatrix`, `HueMatrix`,
+  `ColorizeMatrix`, `IdentityMatrix`), computed as Ren'Py computes it
+  and turned from premultiplied to straight colour. A matrix of the
+  same shape moves entry by entry (exact when one factor changes
+  linearly, close for `HueMatrix`); a change of shape jumps, as in
+  Ren'Py. Offsets and blur count in the game's pixels and ship in the
+  stage's. Properties that change nothing visible (`subpixel`,
+  `transform_anchor`, a zero `additive`) are ignored; any other is
+  reported `property`.
+- **Pictures not the screen's size.** Ren'Py shows such a picture at
+  its own size: when its motion places it (a pan along a wide or tall
+  picture), the item's motion carries the picture's size as still
+  `xzoom`/`yzoom` tracks, else it fills the stage as before.
+- **Sprites.** A sprite whose transform moves has its layer's box where
+  the motion rests, the reduced-motion pose the player shows when the
+  reader asks for less motion (where the motion ends, or where a loop
+  for ever starts), and the motion is worked out for each part of a
+  layered image against its own trimmed box, so the parts move as one.
+- **Solid colours.** A solid colour shown over the picture with alpha
+  or motion (`show black: alpha 0.5`, a translucent colour, a white
+  flash `alpha 0 / linear .25 alpha 1 / linear .25 alpha 0` three
+  times) is a generated still of the colour filling the stage as a
+  layer, its motion an `alpha` track with the colour's own alpha
+  multiplied in; the still is shipped and rebuilt as any generated
+  still (Finding a script's files, "Solid colours").
+- **Kept transforms.** A tag shown again with no transform (`show eve
+  sad` after `show eve happy at sway`, a say statement's attributes, a
+  `show` of the scene's own tag) keeps its motion, as Ren'Py keeps the
+  tag's transform; a `scene` starts without it.
+
+The item's ledger notes describe each motion (`motion from ATL at
+SRC: parallel, repeat, steps; for ever`), a sprite's in its
+`sprite ...` note, and the ledger's `layers` entries name it under
+`motion`. The summary line `motion: N statements read as motion (I
+items and L layers with motion; CONSTRUCT n, ...)` and the ledger's
+`motion` record (`statements`, `items`, `layers` and `constructs`,
+counted by `steps`, `pause`, `parallel`, `repeat`, `choice`, `on
+show`, `on hide`, `warper`, `arguments` and `static`) say how much was
+read. The converter makes no thumbnails or posters of a moving
+picture: the player draws a picture's motion, and in its reduced-motion
+pose, over its own poster and stills.
 
 ## Image policy
 

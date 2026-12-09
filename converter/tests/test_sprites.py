@@ -272,16 +272,20 @@ label start:
         [figure_box((160, 0))]
 
 
-@pytest.mark.parametrize("statement", [
-    "show eve happy:\n        xalign 0.0\n        linear 1.0 xalign 1.0",
-    "show eve happy at slide",
-    "show eve happy:\n        xalign 0.0\n        pause 1.0\n"
-    "        xalign 1.0",
-    "show eve happy:\n        xalign 0.0\n        repeat",
+@pytest.mark.parametrize("statement, xoffset", [
+    ("show eve happy:\n        xalign 0.0\n        linear 1.0 xalign 1.0",
+     {"from": -160, "steps": [{"to": 0, "seconds": 1.0}]}),
+    ("show eve happy at slide",
+     {"from": -160, "steps": [{"to": 0, "seconds": 0.5, "ease": "ease"}]}),
+    ("show eve happy:\n        xalign 0.0\n        pause 1.0\n"
+     "        xalign 1.0",
+     {"from": -160, "steps": [{"seconds": 1.0}, {"to": 0, "seconds": 0.0}]}),
 ])
-def test_timed_atl_is_reported_and_left_out(tmp_path: Path,
-                                            statement: str) -> None:
-    manifest, ledger, printed = convert(tmp_path, f'''\
+def test_timed_atl_is_the_layer_s_motion(tmp_path: Path, statement: str,
+                                          xoffset: dict) -> None:
+    """Timed ATL on a sprite is its layer's motion (docs/plan.md Phase 65
+    item 7), the box where it rests."""
+    manifest, ledger, _ = convert(tmp_path, f'''\
 transform slide:
     xalign 0.0
     ease 0.5 xalign 1.0
@@ -291,11 +295,31 @@ label start:
     {statement}
     "After."
 ''')
+    (layer,) = by_text(manifest)["After."]["layers"]
+    assert boxes(by_text(manifest)["After."]) == [figure_box((160, 40))]
+    assert layer["motion"] == {"tracks": {"xoffset": xoffset}}
+    assert ledger["sprites"]["leftOut"] == {}
+
+
+def test_timed_atl_it_cannot_read_is_reported_and_left_out(
+        tmp_path: Path) -> None:
+    manifest, ledger, printed = convert(tmp_path, '''\
+label start:
+    scene bg room
+    "Before."
+    show eve happy:
+        block:
+            linear 1.0 xalign 0.0
+            repeat
+        linear 1.0 xalign 1.0
+    "After."
+''')
     shown = by_text(manifest)
     assert "layers" not in shown["After."]
-    assert shown["After."]["file"] == shown["Before."]["file"]
-    assert any(r.startswith("sprite not drawn (timed ATL): ") and
-               "runs over time" in r for r in reasons(ledger))
+    assert shown["After."].get("file", shown["Before."]["file"]) == \
+        shown["Before."]["file"]
+    assert "sprite not drawn (timed ATL): a loop inside a block that goes " \
+        "on after it; left out" in reasons(ledger)
     assert ledger["sprites"]["leftOut"] == {"timed ATL": 1}
     assert "1 left out (timed ATL 1;" in printed
 

@@ -138,7 +138,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__, assets, conditions, previous_ids, screen_choices
-from . import custom_text_tags, sprites, statement_hooks, text_boxes
+from . import custom_text_tags, motion, sprites, statement_hooks, text_boxes
 from . import auto_voice as auto_voice_mod
 from . import follow_first as follow_first_mod
 from .assets import run_asset_pass, ship_generated
@@ -2075,6 +2075,12 @@ def main(argv: list[str] | None = None) -> int:
     # most common picture size (docs/plan.md Phase 64 item 9).
     sprites.place_layers(result.items, (width, height),
                          result.screen_size or size_found)
+    # Each moving picture's `motion` on the same screen (docs/plan.md
+    # Phase 65 item 7).
+    motion.place(result.items, (width, height),
+                 result.screen_size or size_found)
+    motion_lines, motion_record = motion.summary(result.motion_statements,
+                                                 result.items)
     sprite_lines, sprite_record = sprites.summary(
         result.items, result.sprites_placed, result.sprites_left_out)
     transform_lines, transform_record = sprites.transform_summary(
@@ -2225,6 +2231,10 @@ def main(argv: list[str] | None = None) -> int:
         # The transforms on the scene's picture not applied, by kind
         # (docs/extracting.md, "Transforms on the scene's picture").
         ledger["transforms"] = transform_record
+    if motion_record is not None:
+        # The statements read as motion, by construct, and the items and
+        # layers with motion (docs/extracting.md, "Motion from ATL").
+        ledger["motion"] = motion_record
     hook_lines: list[str] = []
     if args.statement_hook is not None:
         # What the statement hook made of the creator-defined statements
@@ -2321,7 +2331,8 @@ def main(argv: list[str] | None = None) -> int:
                   + summary_lines(lang_stats,
                                   [d["language"] for d in lang_files],
                                   skipped_tl),
-                  presentation_lines + sprite_lines + transform_lines
+                  presentation_lines + sprite_lines + motion_lines
+                  + transform_lines
                   + text_boxes.summary(kept_items, list_length)
                   + hook_lines + tags_applied.summary()
                   + condition_summary(condition_record)
@@ -2536,6 +2547,9 @@ def _join_results(results: list[TimelineResult]) -> TimelineResult:
         for kind, count in result.transforms_not_applied.items():
             joined.transforms_not_applied[kind] = \
                 joined.transforms_not_applied.get(kind, 0) + count
+        for kind, count in result.motion_statements.items():
+            joined.motion_statements[kind] = \
+                joined.motion_statements.get(kind, 0) + count
         joined.screen_size = joined.screen_size or result.screen_size
         for cand in result.branch_candidates:
             copies[id(cand)] = {

@@ -11728,7 +11728,45 @@ truthful: an unchecked box means nothing was accepted.
       Chrome leave screenshot looked at (the sprite half faded over the
       new picture, its line already shown). Subagent's run: `--smoke` 6/6,
       `presentation media` both engines 352/352, perf p95 35.5 ms of 41.)
-- [ ] Motion from ATL (item 7).
+- [x] Motion from ATL (item 7).
+      (2026-12-10: new `converter/kinetic_extract/motion.py`: a constant
+      evaluator, colours and Ren'Py's named matrices (multiplied as
+      Ren'Py does, made straight 4x5), Ren'Py's warpers (extras sampled
+      at 65 points), a game's `@renpy.atl_warper` read by a restricted
+      AST walker (else reported `warper`), an ATL parser and compiler
+      (steps, pause, `instant`, `block`, `parallel` as tracks, `repeat`,
+      `choice` first branch noted, `on show`/`replace`/`appear` as the
+      body and `on hide` as `leave`, arguments bound from constants),
+      chains (inner static folded into the start, outer applied on top,
+      one timed transform per chain), placement keeping Ren'Py's anchor
+      under zoom, `rotate_pad` folded into offsets. `timeline.py` carries
+      motion on pictures, sprites and copies; scene pictures get motion
+      or item 1's report with the `NotMotion` kind; sprites try static
+      placement, then motion (the layer's box the pose the motion rests
+      at); `image x:` blocks of one picture with motion are read; a solid
+      colour over the picture with alpha or motion is a generated
+      full-stage layer with an alpha track. `parser.py` keeps raw image
+      blocks; `sprites.py` scales layer motion per trimmed part; a
+      `motion:` summary line and ledger record. Item 1's `position or
+      zoom` kind is gone (still tracks). Subagent's answers kept: a
+      picture of another size gets its size factor only when its motion
+      places it; mirroring (`xzoom` < 0) allowed; a matrix changing shape
+      jumps, a non-linear one (`HueMatrix`) approximated entry by entry;
+      a lead-in followed by a loop for ever is reported `timed ATL` (the
+      format cannot hold it; taken as item 7c); the static report wins
+      where both fail. A tag shown again with no transform keeps its
+      motion (one test; item 7b adds the rest). Corpus, like for like on
+      loose scripts of 258 folders (not item 1's method): reported on the
+      scene's picture 3,115 before, 908 after (timed ATL 2,358 to 1;
+      unread 715 to 907, 708 of them transforms defined only in archived
+      scripts, which a real extract reads; a chain mixing an unknown and
+      a timed transform now counts unread); sprites 271 statements become
+      motion. New test_motion_from_atl.py (30); test_picture_transforms,
+      test_sprites, test_atl_animation, test_picture_forms rewritten for
+      the new behaviour. Orchestrator's run: those five files 247 passed.
+      Subagent's run: the listed set 1,091 passed, 8 more files 213
+      passed; renpy_demo identical to HEAD's (no timed ATL).)
+- [ ] A loop after a lead-in (item 7c).
 - [ ] A re-shown picture keeps its transform (item 7b).
 - [ ] Animated and nested layers (item 8).
 - [ ] Sounds at frames (item 9).

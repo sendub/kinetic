@@ -292,18 +292,26 @@ def test_a_condition_switch_shows_its_first_picture_that_resolves(
 
 def test_an_atl_image_that_is_not_a_frame_list_shows_its_picture(
         tmp_path: Path) -> None:
+    # Twice the screen's width (the 32x18 pictures'), to pan across.
+    wide = tmp_path / "proj" / "game" / "pics" / "corridor.png"
+    wide.parent.mkdir(parents=True)
+    Image.new("RGB", (64, 18), (200, 100, 0)).save(wide)
     out, manifest, ledger = run(tmp_path, (
+        'init python:\n    gui.init(32, 18)\n'
         'image pan:\n'
         '    "pics/corridor.png"\n'
         '    linear 5.0 xalign 1.0\n'
         'label start:\n'
         '    scene pan\n    "Panning."\n'
-        '    return\n'), {"pics/corridor.png": (200, 100, 0)})
+        '    return\n'))
     assert texts(manifest) == ["Panning."]
     assert assets(manifest, ledger) == ["corridor"]
-    notes = notes_of(manifest, ledger, "Panning.")
-    assert any("not a frame list" in n and "first picture" in n
-               for n in notes), notes
+    # One picture with motion: the picture, with the block's motion
+    # (docs/plan.md Phase 65 item 7).
+    (item,) = manifest["items"]
+    assert item["motion"]["tracks"]["xalign"]["steps"] == [
+        {"to": 1, "seconds": 5.0}]
+    assert not any("image without a file" in r for r in reasons(ledger))
 
 
 FLASH = ('image flash:\n'
@@ -332,9 +340,13 @@ def test_a_solid_flash_before_the_first_line_keeps_its_picture(
         '    scene bg with dissolve\n'
         '    show flash\n    "During."\n'
         '    return\n'))
+    # The scene dissolves in, then the flash plays over it as a layer
+    # (docs/plan.md Phase 65 item 7), as a sprite shown there does.
     assert [(i["type"], i.get("text")) for i in manifest["items"]] == [
-        ("image", "During.")]
+        ("image", None), ("image", "During.")]
     assert manifest["items"][0]["transition"]["kind"] == "dissolve"
+    (layer,) = manifest["items"][1]["layers"]
+    assert layer["motion"]["tracks"]["alpha"]["from"] == 0
 
 
 # --------------------------------------------------------------------------
@@ -1011,11 +1023,17 @@ def test_a_translucent_show_keeps_its_lines_over_the_picture(tmp_path: Path
         '    show dim\n    "B."\n'
         '    scene dim\n    "C."\n'
         '    return\n'))
+    # Shown over the picture: a still of the colour as a layer at the
+    # colour's alpha (docs/plan.md Phase 65 item 7); a scene of it is the
+    # colour laid over black, as before.
     assert [(i["type"], i.get("text")) for i in manifest["items"]] == [
-        ("image", "A."), ("text", "B."), ("image", "C.")]
+        ("image", "A."), ("image", "B."), ("image", "C.")]
     assert shown(out, manifest, ledger) == ["bg", "bg", "#000000"]
-    assert any("translucent" in n for n in notes_of(manifest, ledger, "B."))
-    assert any("translucent" in r for r in reasons(ledger))
+    (layer,) = manifest["items"][1]["layers"]
+    assert layer["motion"] == {"tracks": {"alpha": {"from": 0.50196}}}
+    assert ledger["media"][layer["file"]]["source"] == {"generated": "black"}
+    assert not any("translucent" in r for r in reasons(ledger)
+                   if "B." in r or "show dim" in r)
 
 
 def test_a_translucent_show_before_any_picture_shows_over_black(
@@ -1242,10 +1260,7 @@ def test_a_bare_scene_with_the_built_in_black_is_noted_no_more(
 
 @pytest.mark.parametrize(("block", "colour"), [
     ("    alpha 0.5\n", "#808080"),
-    ("    alpha 0.0\n    linear 1.0 alpha 0.5\n", "#808080"),
-    ("    ease 0.5 alpha 0.25 xalign 0.5\n", "#404040"),
     ("    alpha 0.5, xalign 0.5\n    pause 1.0\n", "#808080"),
-    ("    alpha 0.3\n    easein_quad 1.0 alpha 1.0\n", "#ffffff"),
 ])
 def test_a_scene_of_a_solid_with_atl_alpha_blends_onto_black(
         tmp_path: Path, block: str, colour: str) -> None:
@@ -1258,13 +1273,44 @@ def test_a_scene_of_a_solid_with_atl_alpha_blends_onto_black(
     assert shown(out, manifest, ledger) == ["bg", colour]
     assert any("alpha" in n and "ATL" in n
                for n in notes_of(manifest, ledger, "B."))
+    assert "motion" not in manifest["items"][1]
+
+
+@pytest.mark.parametrize(("block", "alpha"), [
+    ("    alpha 0.0\n    linear 1.0 alpha 0.5\n",
+     {"from": 0, "steps": [{"to": 0.5, "seconds": 1.0}]}),
+    ("    ease 0.5 alpha 0.25 xalign 0.5\n",
+     {"from": 1, "steps": [{"to": 0.25, "seconds": 0.5, "ease": "ease"}]}),
+    ("    alpha 0.3\n    easein_quad 1.0 alpha 1.0\n",
+     {"from": 0.3,
+      "steps": [{"to": 1, "seconds": 1.0, "ease": "easein_quad"}]}),
+])
+def test_a_scene_of_a_solid_with_timed_alpha_fades_over_black(
+        tmp_path: Path, block: str, alpha: dict) -> None:
+    """The colour's still with the alpha's motion, over the black stage
+    (docs/plan.md Phase 65 item 7)."""
+    out, manifest, ledger = run(tmp_path, (
+        'label start:\n'
+        '    scene bg\n    "A."\n'
+        f'    scene white:\n{indent(block, "    ")}'
+        '    "B."\n'
+        '    return\n'))
+    assert shown(out, manifest, ledger) == ["bg", "#ffffff"]
+    got = manifest["items"][1]["motion"]["tracks"]["alpha"]
+    if alpha["steps"][0].get("ease") == "easein_quad":
+        # Ren'Py's extra warpers are sampled.
+        ease = got["steps"][0].pop("ease")
+        assert isinstance(ease, list) and ease[0] == 0 and ease[-1] == 1
+        del alpha["steps"][0]["ease"]
+    assert got == alpha
 
 
 def test_a_show_of_a_solid_with_atl_alpha_follows_the_translucent_rule(
         tmp_path: Path) -> None:
-    """Item 9n3's rule with the alpha the block ends at: over a picture a
-    translucent colour keeps its lines over it; with no picture before
-    it, or ending opaque, it is a still."""
+    """With no picture before it, a translucent colour is a still laid
+    over black (item 9n3); over a picture, a colour with alpha or motion
+    is a still of the colour as a layer with the alpha's motion
+    (docs/plan.md Phase 65 item 7)."""
     out, manifest, ledger = run(tmp_path, (
         'image tint = "#ff0000"\n'
         'label start:\n'
@@ -1277,14 +1323,17 @@ def test_a_show_of_a_solid_with_atl_alpha_follows_the_translucent_rule(
         '    "Dark."\n'
         '    return\n'))
     assert [(i["type"], i.get("text")) for i in manifest["items"]] == [
-        ("image", "Over black."), ("image", "Room."), ("text", "Dimmed."),
+        ("image", "Over black."), ("image", "Room."), ("image", "Dimmed."),
         ("image", "Dark.")]
-    assert shown(out, manifest, ledger) == [
-        "#800000", "bg", "bg", "#000000"]
-    assert any(KEPT in n and "translucent" in n
-               for n in notes_of(manifest, ledger, "Dimmed."))
-    assert any(r["statement"] == "black" and "translucent" in r["reason"]
-               for r in ledger["report"])
+    assert shown(out, manifest, ledger) == ["#800000", "bg", "bg", "bg"]
+    dimmed, dark = manifest["items"][2], manifest["items"][3]
+    assert [layer["motion"] for layer in dimmed["layers"]] == [
+        {"tracks": {"alpha": {"from": 0, "steps": [
+            {"to": 0.6, "seconds": 1.0}]}}}]
+    assert [layer["motion"] for layer in dark["layers"]] == [
+        {"tracks": {"alpha": {"from": 0, "steps": [
+            {"to": 1, "seconds": 1.0}]}}}]
+    assert not any("translucent" in r["reason"] for r in ledger["report"])
 
 
 def test_an_atl_block_on_a_solid_with_no_alpha_changes_nothing(
@@ -1300,10 +1349,7 @@ def test_an_atl_block_on_a_solid_with_no_alpha_changes_nothing(
 
 
 @pytest.mark.parametrize("block", [
-    "    block:\n        alpha 0.5\n        pause 1.0\n        repeat\n",
     "    alpha fade_to\n",
-    "    alpha 0.5\n    repeat\n",
-    "    parallel:\n        linear 1.0 alpha 0.5\n",
 ])
 def test_an_atl_alpha_the_converter_cannot_read_keeps_the_colour(
         tmp_path: Path, block: str) -> None:
@@ -1342,6 +1388,10 @@ def test_item_9n5_forms_together_make_a_folder_that_plays(tmp_path: Path
         '    return\n'), {"images/dark.png": (1, 2, 3)})
     assert texts(manifest) == ["A.", "Cleared.", "Flashing.", "Grey.",
                                "Dimmed.", "The game's black."]
+    # The grey fades in as white over black (docs/plan.md Phase 65 item
+    # 7); the dimmed room has the white as a layer at half alpha.
     assert shown(out, manifest, ledger) == [
-        "bg", "#000000", "(animation)", "#808080", "bg", "dark"]
+        "bg", "#000000", "(animation)", "#ffffff", "bg", "dark"]
+    assert manifest["items"][3]["motion"] == {"tracks": {"alpha": {
+        "from": 1, "steps": [{"to": 0.5, "seconds": 0.5}]}}}
     check_folder(tmp_path, out, manifest)

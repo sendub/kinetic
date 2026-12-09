@@ -1,0 +1,543 @@
+"""Motion from ATL (docs/plan.md Phase 65 item 7; docs/extracting.md,
+"Motion from ATL").
+
+A timed `at` transform, a `scene x:`/`show x:` block and an `image x:`
+block of motion become the item's or the layer's `motion`, a track per
+property as docs/content-format.md "Motion" has it; static `alpha`
+becomes a track with no steps; a solid colour flash over the scene is a
+generated still layer with an `alpha` track. What the converter cannot
+read is item 1's report, the picture shown still. The shapes are the
+survey's commonest, in generic form; the project is test_sprites' (a
+200x100 scene, 40x60 sprite canvases) on a 200x100 screen, with a wide
+(400x100) and a tall (200x300) picture to pan over.
+"""
+
+from __future__ import annotations
+
+import textwrap
+from pathlib import Path
+
+import pytest
+from PIL import Image
+from test_sprites import by_text, extract, project, reasons, validates
+
+from kinetic_extract import motion, sprites
+
+SCREEN = "init python:\n    gui.init(200, 100)\n"
+PICTURES = {"bg wide.png": Image.new("RGB", (400, 100), (10, 120, 30)),
+            "bg tall.png": Image.new("RGB", (200, 300), (120, 10, 30))}
+
+
+def run(tmp_path: Path, script: str) -> tuple[dict, dict, str]:
+    """Convert SCREEN + ``script``; the folder validates strictly."""
+    out = tmp_path / "out"
+    got = extract(project(tmp_path, SCREEN + script, PICTURES), out,
+                  "--width", "200", "--height", "100")
+    validates(out)
+    return got
+
+
+def tracks(item: dict) -> dict:
+    return item["motion"]["tracks"]
+
+
+def step(to: float, seconds: float, ease: object = None) -> dict:
+    out = {"to": to, "seconds": seconds}
+    if ease is not None:
+        out["ease"] = ease
+    return out
+
+
+def not_applied(ledger: dict) -> list[str]:
+    return [r for r in reasons(ledger)
+            if r.startswith("transform not applied (")]
+
+
+# --------------------------------------------------------------------------
+# On the scene's picture
+# --------------------------------------------------------------------------
+
+def test_a_pan_down_a_tall_picture(tmp_path: Path) -> None:
+    manifest, ledger, printed = run(tmp_path, '''\
+transform pan_down:
+    yalign 0.0
+    linear 10.0 yalign 1.0
+label start:
+    scene bg tall at pan_down
+    "Down."
+''')
+    item = by_text(manifest)["Down."]
+    # Ren'Py shows the picture at its own size: three screens tall, its
+    # top then its bottom on the screen.
+    assert tracks(item) == {"yzoom": {"from": 3},
+                            "yalign": {"from": 0, "steps": [step(1, 10.0)]}}
+    assert not_applied(ledger) == []
+    assert ledger["motion"]["statements"] == 1
+    assert "motion: 1 statement read as motion (1 items and 0 layers " \
+        "with motion; steps 1)" in printed
+
+
+def test_a_slow_push_in_over_several_lines(tmp_path: Path) -> None:
+    manifest, ledger, _ = run(tmp_path, '''\
+transform push_in:
+    zoom 1.0
+    linear 25.0 zoom 1.2
+label start:
+    scene bg room at push_in
+    "One."
+    "Two."
+''')
+    shown = by_text(manifest)
+    # Zoomed about Ren'Py's default anchor, the bottom centre.
+    want = {"zoom": {"from": 1, "steps": [step(1.2, 25.0)]},
+            "yalign": {"from": 1}}
+    assert tracks(shown["One."]) == want
+    # The next line keeps the same picture and motion: one clock.
+    assert shown["Two."]["motion"] == shown["One."]["motion"]
+    notes = ledger["items"][shown["One."]["id"]]["notes"]
+    assert any(n.startswith("motion from ATL at game/script.rpy:")
+               for n in notes)
+
+
+def test_an_eased_zoom_in_a_scene_block(tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, '''\
+label start:
+    scene bg room:
+        ease 4.0 zoom 1.3
+    "Closer."
+''')
+    assert tracks(by_text(manifest)["Closer."]) == {
+        "zoom": {"from": 1, "steps": [step(1.3, 4.0, "ease")]},
+        "yalign": {"from": 1}}
+
+
+def test_a_parametric_pan_on_show_with_arguments(tmp_path: Path) -> None:
+    manifest, ledger, _ = run(tmp_path, '''\
+transform slide(d, a=0.0, b=1.0):
+    on show:
+        xalign a
+        linear d xalign b
+label start:
+    scene bg wide at slide(6.0, b=0.75)
+    "Across."
+''')
+    assert tracks(by_text(manifest)["Across."]) == {
+        "xzoom": {"from": 2},
+        "xalign": {"from": 0, "steps": [step(0.75, 6.0)]}}
+    assert ledger["motion"]["constructs"] == {
+        "arguments": 1, "on show": 1, "steps": 1}
+
+
+def test_ken_burns_in_parallel_blocks_repeating(tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, '''\
+label start:
+    scene bg room:
+        parallel:
+            ease 8.0 zoom 1.2
+            ease 8.0 zoom 1.0
+        parallel:
+            align (.5, .5)
+            linear 8.0 align (.5, 0.0)
+        repeat
+    "Drifting."
+''')
+    assert tracks(by_text(manifest)["Drifting."]) == {
+        "zoom": {"from": 1, "steps": [step(1.2, 8.0, "ease"),
+                                      step(1, 8.0, "ease")],
+                 "repeat": True},
+        # Each pass jumps back to the centre and pans up, then holds while
+        # the zoom finishes.
+        "yalign": {"from": 0.5, "steps": [step(0.5, 0.0), step(0, 8.0),
+                                          {"seconds": 8.0}],
+                   "repeat": True}}
+
+
+def test_a_sway_that_repeats_for_ever(tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, '''\
+transform sway:
+    linear 5.0 xalign .375
+    linear 10.0 xalign .625
+    linear 5.0 xalign .5
+    repeat
+label start:
+    scene bg wide at sway
+    "Swaying."
+''')
+    assert tracks(by_text(manifest)["Swaying."]) == {
+        "xzoom": {"from": 2},
+        "xalign": {"from": 0.5, "steps": [step(0.375, 5.0),
+                                          step(0.625, 10.0),
+                                          step(0.5, 5.0)],
+                   "repeat": True}}
+
+
+def test_rotate_with_zoom(tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, '''\
+label start:
+    scene bg room:
+        rotate 0
+        linear 2.0 rotate 90 zoom 1.5
+    "Turning."
+''')
+    got = tracks(by_text(manifest)["Turning."])
+    assert got["rotate"] == {"from": 0, "steps": [step(90, 2.0)]}
+    assert got["zoom"] == {"from": 1, "steps": [step(1.5, 2.0)]}
+    # Ren'Py pads a rotated picture's box to its diagonal and stands it on
+    # the bottom edge: the picture rises by half the growth.
+    d = (200 ** 2 + 100 ** 2) ** 0.5
+    assert got["yoffset"]["from"] == pytest.approx(-(d - 100) / 2, abs=1e-3)
+    assert got["yoffset"]["steps"][0]["to"] == pytest.approx(
+        -(d - 100) * 1.5 / 2, abs=1e-3)
+
+
+def test_an_eased_blur(tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, '''\
+label start:
+    scene bg room
+    "Clear."
+    show bg room:
+        ease 1.5 blur 8
+    "Blurred."
+''')
+    assert tracks(by_text(manifest)["Blurred."]) == {
+        "blur": {"from": 0, "steps": [step(8, 1.5, "ease")]}}
+
+
+def test_tint_times_saturation_over_time(tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, '''\
+label start:
+    scene bg room:
+        matrixcolor TintMatrix("#ffffff") * SaturationMatrix(1.0)
+        linear 3.0 matrixcolor TintMatrix("#ff8000") * SaturationMatrix(0.0)
+    "Sunset."
+''')
+    colour = tracks(by_text(manifest)["Sunset."])["color"]
+    assert colour["from"] == motion.IDENTITY
+    (end,) = colour["steps"]
+    # Desaturated by Ren'Py's luma weights, then tinted: red stays, green
+    # halves (0x80), blue goes.
+    g = 128 / 255
+    assert end["seconds"] == 3.0 and "ease" not in end
+    assert end["to"] == pytest.approx([
+        0.2126, 0.7152, 0.0722, 0, 0,
+        0.2126 * g, 0.7152 * g, 0.0722 * g, 0, 0,
+        0, 0, 0, 0, 0,
+        0, 0, 0, 1, 0], abs=1e-4)
+
+
+def test_named_matrices_as_ren_py_computes_them() -> None:
+    brightness = motion.colour_matrix(motion.value("BrightnessMatrix(0.25)"))
+    # Ren'Py's offset times alpha, on straight colour an offset.
+    assert brightness[4] == 0.25 and brightness[3] == 0
+    opacity = motion.colour_matrix(motion.value("OpacityMatrix(0.5)"))
+    assert opacity == pytest.approx([1, 0, 0, 0, 0, 0, 1, 0, 0, 0,
+                                     0, 0, 1, 0, 0, 0, 0, 0, 0.5, 0])
+    contrast = motion.colour_matrix(motion.value("ContrastMatrix(2.0)"))
+    assert contrast[:5] == pytest.approx([2, 0, 0, 0, -0.5])
+    invert = motion.colour_matrix(motion.value("InvertMatrix(1.0)"))
+    assert invert[:5] == pytest.approx([-1, 0, 0, 0, 1])
+    sepia = motion.value("SepiaMatrix()")
+    assert sepia == motion.value(
+        'TintMatrix("#ffeec2") * SaturationMatrix(0.0)')
+    hue = motion.colour_matrix(motion.value("HueMatrix(0)"))
+    assert hue == pytest.approx(motion.IDENTITY, abs=1e-3)
+    assert motion.colour_matrix(motion.value("IdentityMatrix()")) == \
+        motion.IDENTITY
+
+
+def test_a_game_warper_is_sampled(tmp_path: Path) -> None:
+    manifest, ledger, _ = run(tmp_path, '''\
+init python:
+    import math
+
+    @renpy.atl_warper
+    def soft(t):
+        if t < 0.5:
+            return 2 * t * t
+        return 1 - math.pow(-2 * t + 2, 2) / 2
+
+    @renpy.atl_warper
+    def odd(t):
+        return renpy.random.random() * t
+label start:
+    scene bg room:
+        soft 2.0 zoom 1.5
+    "Soft."
+    scene bg hall:
+        odd 2.0 zoom 1.5
+    "Odd."
+''')
+    shown = by_text(manifest)
+    (zoom,) = tracks(shown["Soft."])["zoom"]["steps"]
+    ease = zoom["ease"]
+    assert len(ease) == motion.SAMPLES and ease[0] == 0 and ease[-1] == 1
+    assert ease[16] == pytest.approx(2 * 0.25 ** 2, abs=1e-5)
+    assert ease[48] == pytest.approx(1 - (-2 * .75 + 2) ** 2 / 2, abs=1e-5)
+    # A warper that is not arithmetic in its argument: reported, still.
+    assert "motion" not in shown["Odd."]
+    (why,) = not_applied(ledger)
+    assert why.startswith("transform not applied (warper): warper `odd` is "
+                          "not read (it calls `renpy.random.random`)")
+
+
+def test_ren_py_s_extra_warpers_are_sampled() -> None:
+    curve = motion.sample(motion.EXTRA_WARPERS["easein_quad"], "easein_quad")
+    assert curve[32] == pytest.approx(0.75)
+    assert motion.sample(motion.EXTRA_WARPERS["ease_bounce"],
+                         "ease_bounce")[-1] == 1
+
+
+def test_a_computed_argument_is_reported(tmp_path: Path) -> None:
+    manifest, ledger, printed = run(tmp_path, '''\
+transform slide(d, a=0.0, b=1.0):
+    xalign a
+    linear d xalign b
+label start:
+    $ wait = 3.0
+    scene bg wide at slide(wait)
+    "Across."
+''')
+    assert "motion" not in by_text(manifest)["Across."]
+    (why,) = not_applied(ledger)
+    assert why == (
+        "transform not applied (unread): transform `slide`'s argument `d` "
+        "is `wait`, computed, not a constant; the picture 'bg wide' shows "
+        "without it")
+    assert ledger["transforms"] == {"notApplied": {"unread": 1}}
+    assert "transforms: 1 not applied to the scene's picture (unread 1; " \
+        in printed
+
+
+@pytest.mark.parametrize("block, kind, words", [
+    ("    contains:\n        \"eve happy\"\n", "contains",
+     "`contains:` at game/script.rpy:"),
+    ("    function bump\n    linear 1.0 zoom 1.2\n", "function",
+     "`function bump` at game/script.rpy:"),
+    ("    linear 2.0 xalign 1.0\n    block:\n        linear 1.0 zoom 1.1\n"
+     "        repeat\n", "timed ATL", "a loop that starts 2 s in"),
+    ("    linear 1.0 crop (0, 0, 10, 10)\n", "property",
+     "property `crop` is not drawn"),
+])
+def test_what_cannot_be_read_is_reported_by_kind(
+        tmp_path: Path, block: str, kind: str, words: str) -> None:
+    manifest, ledger, _ = run(tmp_path, "label start:\n    scene bg room:\n"
+                              + textwrap.indent(block, "    ")
+                              + '    "Still."\n')
+    assert "motion" not in by_text(manifest)["Still."]
+    (why,) = not_applied(ledger)
+    assert why.startswith(f"transform not applied ({kind}): ")
+    assert words in why
+
+
+def test_choice_takes_its_first_branch_noted(tmp_path: Path) -> None:
+    manifest, ledger, _ = run(tmp_path, '''\
+label start:
+    scene bg room:
+        choice:
+            linear 0.1 xoffset 2
+        choice:
+            linear 0.1 xoffset -2
+        linear 0.1 xoffset 0
+        repeat
+    "Jitter."
+''')
+    item = by_text(manifest)["Jitter."]
+    assert tracks(item)["xoffset"] == {
+        "from": 0, "steps": [step(2, 0.1), step(0, 0.1)], "repeat": True}
+    notes = ledger["items"][item["id"]]["notes"]
+    assert any("`choice` at game/script.rpy:" in n and "first branch of 2"
+               in n for n in notes)
+
+
+def test_an_image_block_of_motion_moves_its_picture(tmp_path: Path) -> None:
+    manifest, ledger, _ = run(tmp_path, '''\
+image drift:
+    "bg wide"
+    xalign 0.0
+    linear 4.0 xalign 1.0
+label start:
+    scene drift
+    "Drifting."
+''')
+    item = by_text(manifest)["Drifting."]
+    assert tracks(item) == {"xzoom": {"from": 2}, "xalign": {
+        "from": 0, "steps": [step(1, 4.0)]}}
+    assert reasons(ledger) == []
+
+
+# --------------------------------------------------------------------------
+# Solid colours, flashes and static alpha
+# --------------------------------------------------------------------------
+
+def test_a_white_flash_is_a_still_layer_with_an_alpha_track(
+        tmp_path: Path) -> None:
+    manifest, ledger, _ = run(tmp_path, '''\
+image flash:
+    Solid("#fff")
+    alpha 0.0
+    linear .25 alpha 1.0
+    linear .25 alpha 0.0
+    repeat 3
+label start:
+    scene bg room
+    "Before."
+    show flash
+    "Flash."
+''')
+    shown = by_text(manifest)
+    item = shown["Flash."]
+    assert item["file"] == shown["Before."]["file"]
+    (layer,) = item["layers"]
+    assert (layer["x"], layer["y"], layer["width"], layer["height"]) == (
+        0, 0, 200, 100)
+    assert layer["motion"] == {"tracks": {"alpha": {
+        "from": 0, "steps": [step(1, 0.25), step(0, 0.25)], "repeat": 3}}}
+    assert ledger["media"][layer["file"]]["source"] == {
+        "generated": "#ffffff"}
+    assert ledger["motion"]["layers"] == 1
+
+
+def test_a_fade_in_on_show_with_an_on_hide_fade_out(tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, '''\
+transform fade_io:
+    on show:
+        alpha 0.0
+        linear 1.0 alpha 1.0
+    on hide:
+        linear 1.5 alpha 0.0
+label start:
+    scene bg room
+    show eve happy at fade_io
+    "In."
+''')
+    (layer,) = by_text(manifest)["In."]["layers"]
+    assert layer["motion"] == {
+        "tracks": {"alpha": {"from": 0, "steps": [step(1, 1.0)]}},
+        "leave": {"tracks": {"alpha": {"from": 1,
+                                       "steps": [step(0, 1.5)]}}}}
+
+
+def test_a_sprite_sliding_across(tmp_path: Path) -> None:
+    manifest, ledger, _ = run(tmp_path, '''\
+label start:
+    scene bg room
+    show eve happy:
+        xalign 0.0
+        linear 2.0 xalign 1.0
+    "Across."
+''')
+    (layer,) = by_text(manifest)["Across."]["layers"]
+    # The layer's box is where the slide ends (the canvas at the right
+    # edge, its figure at 170); the motion starts it 160 to the left.
+    assert (layer["x"], layer["y"], layer["width"], layer["height"]) == (
+        170, 60, 20, 40)
+    assert layer["motion"] == {"tracks": {"xoffset": {
+        "from": -160, "steps": [step(0, 2.0)]}}}
+    assert ledger["sprites"]["leftOut"] == {}
+    assert ledger["motion"] == {"statements": 1, "items": 0, "layers": 1,
+                                "constructs": {"steps": 1}}
+
+
+def test_a_sprite_zooming_keeps_its_anchor(tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, '''\
+label start:
+    scene bg room
+    show eve happy:
+        zoom 1.0
+        linear 1.0 zoom 2.0
+    "Bigger."
+''')
+    (layer,) = by_text(manifest)["Bigger."]["layers"]
+    got = layer["motion"]["tracks"]
+    assert got["zoom"] == {"from": 0.5, "steps": [step(1, 1.0)]}
+    # The canvas's anchor (its bottom centre) as a fraction of the
+    # trimmed figure: x (0.5 * 40 - 10) / 20, y (1.0 * 60 - 20) / 40.
+    # Centred across: no xalign track.
+    assert "xalign" not in got and got["yalign"] == {"from": 1}
+    assert "xoffset" not in got and "yoffset" not in got
+
+
+@pytest.mark.parametrize("script, kind, alpha", [
+    # A translucent colour over the picture.
+    ("    show black:\n        alpha 0.5\n", "solid", 0.5),
+    ('    show dim\n', "solid", 0.6),
+    # A named transform's alpha on a sprite.
+    ("    show eve happy at half\n", "sprite", 0.5),
+    # A one-frame image block's alpha.
+    ("    show ghost\n", "sprite", 0.4),
+])
+def test_static_alpha(tmp_path: Path, script: str, kind: str,
+                      alpha: float) -> None:
+    manifest, ledger, _ = run(tmp_path, f'''\
+transform half:
+    alpha 0.5
+image ghost:
+    "eve happy"
+    alpha 0.4
+image dim:
+    "#000000"
+    alpha 0.6
+label start:
+    scene bg room
+    "Before."
+{script}    "After."
+''')
+    shown = by_text(manifest)
+    assert shown["After."]["file"] == shown["Before."]["file"]
+    (layer,) = shown["After."]["layers"]
+    assert layer["motion"] == {"tracks": {"alpha": {"from": alpha}}}
+    if kind == "solid":
+        assert ledger["media"][layer["file"]]["source"] == {
+            "generated": "black"}
+    assert not_applied(ledger) == []
+    assert ledger["sprites"]["leftOut"] == {}
+
+
+def test_alpha_on_the_scene_picture(tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, '''\
+label start:
+    scene bg room:
+        alpha 0.5
+    "Faint."
+''')
+    assert tracks(by_text(manifest)["Faint."]) == {"alpha": {"from": 0.5}}
+
+
+def test_motion_specs_compare_by_program() -> None:
+    lines = [(1, "linear 1.0 zoom 1.2", 4)]
+    stmts = motion.parse_atl(lines, "g.rpy", motion.warper_test(
+        motion.GameWarpers()))
+    transforms = sprites.Transforms({}, {})
+    one = motion.compile_chain([motion.Element(stmts)], {}, transforms,
+                               motion.GameWarpers(), "g.rpy")
+    two = motion.compile_chain([motion.Element(stmts)], {}, transforms,
+                               motion.GameWarpers(), "g.rpy")
+    assert motion.Spec.of(*one) == motion.Spec.of(*two)
+
+
+def test_a_tag_shown_again_with_no_transform_keeps_its_motion(
+        tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, '''\
+transform bob:
+    yoffset 0
+    ease 1.0 yoffset -4
+    ease 1.0 yoffset 0
+    repeat
+label start:
+    scene bg room at bob
+    show eve happy at bob
+    "Bobbing."
+    show eve sad
+    "Still bobbing."
+    show bg room
+    "The room too."
+    scene bg room
+    "A scene resets it."
+''')
+    shown = by_text(manifest)
+    bob = shown["Bobbing."]["motion"]
+    assert bob["tracks"]["yoffset"]["repeat"] is True
+    # Ren'Py keeps a tag's transform when it is shown again without one.
+    assert shown["Still bobbing."]["layers"][0]["motion"] == bob
+    assert shown["The room too."]["motion"] == bob
+    assert "motion" not in shown["A scene resets it."]

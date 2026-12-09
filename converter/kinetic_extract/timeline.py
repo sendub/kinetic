@@ -94,7 +94,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import conditions, sprites
+from . import conditions, motion, parser, sprites
 from .audio_cues import (AudioFiles, AudioLog, AudioTrack, CueWalker,
                          collapse_copies, sound_function)
 from .flow import follow_labels
@@ -350,6 +350,10 @@ class _Target:
     # A video item's fields from its Movie (`holdLastFrame` for
     # `loop=False`, item 9n4).
     timing: dict[str, Any] = field(default_factory=dict)
+    # An `image x:` block's motion around its picture (docs/plan.md Phase
+    # 65 item 7): its statements, the picture's own transform, and the
+    # image's name for the report.
+    image_motion: Any = None
 
 
 def movie_call(value: str) -> dict[str, str] | None:
@@ -402,6 +406,10 @@ class SpritePart:
     y: float = 0
     width: int = 0
     height: int = 0
+    # A still of one colour (ItemRecord.generated) that fills the stage:
+    # a solid colour shown over the picture with alpha or motion
+    # (docs/plan.md Phase 65 item 7).
+    generated: str | None = None
 
 
 @dataclass(frozen=True)
@@ -422,6 +430,9 @@ class Sprite:
     source: str = field(compare=False, hash=False)
     attrs: frozenset[str] = frozenset()
     layered: str | None = None
+    # Its motion (docs/plan.md Phase 65 item 7; motion.Spec), its
+    # ``state`` the pose it rests at, which its layer's box shows.
+    motion: Any = None
 
 
 @dataclass
@@ -554,6 +565,10 @@ class ItemRecord:
     # the asset pass ships trimmed; sprites.place_layers gives the item
     # its `layers` once the game's size is known.
     layer_parts: list["LayerPart"] = field(default_factory=list)
+    # The picture's motion (docs/plan.md Phase 65 item 7; motion.Spec),
+    # which motion.item_motion writes as the item's `motion` once the
+    # game's size is known.
+    motion: Any = None
 
 
 def set_video_duration(record: ItemRecord,
@@ -624,9 +639,12 @@ class TimelineResult:
     sprites_placed: int = 0
     sprites_left_out: dict[str, int] = field(default_factory=dict)
     # The `scene`/`show` transforms on the scene's picture the converter
-    # does not apply, by kind (docs/plan.md Phase 65 item 1;
-    # sprites.picture_transform).
+    # cannot read as motion, by kind (docs/plan.md Phase 65 items 1 and
+    # 7; motion.NotMotion).
     transforms_not_applied: dict[str, int] = field(default_factory=dict)
+    # The `scene`/`show` statements read as motion (docs/plan.md Phase 65
+    # item 7), by construct, ``"\0total"`` the statements.
+    motion_statements: dict[str, int] = field(default_factory=dict)
     # The game's screen size the scripts set (`gui.init`), else None: the
     # pixels sprites' int positions count in.
     screen_size: tuple[int, int] | None = None
@@ -658,7 +676,7 @@ def screen_key(pend: "_Pending") -> tuple[Any, ...]:
     return (pend.kind, pend.name, pend.asset_rel, pend.generated,
             tuple(frame[0] or frame[3] for frame in pend.frames),
             id(pend.held_video) if pend.held_video is not None else None,
-            pend.layers)
+            pend.motion, pend.layers)
 
 
 def same_media(a: "_Pending", b: "_Pending") -> bool:
@@ -792,6 +810,8 @@ class _Pending:
         # reader through it shows it, for a route ending before a line
         # takes it (route_end_screen).
         self.paths: list[_Pending] | None = None
+        # The picture's motion (docs/plan.md Phase 65 item 7; motion.Spec).
+        self.motion: Any = None
 
     @property
     def drops_bare(self) -> bool:
@@ -820,6 +840,7 @@ class _Pending:
             return None
         still.tag = self.tag
         still.layers = self.layers
+        still.motion = self.motion
         return still
 
     def repeat(self, menu_source: str, note: str | None = None,
@@ -850,6 +871,7 @@ class _Pending:
         again.live = self.live
         again.tag = self.tag
         again.layers = self.layers
+        again.motion = self.motion
         again.stage = self.stage
         # Sprites over each route's own picture, which temporary image
         # attributes went back to (docs/plan.md Phase 65 item 4c).
@@ -1065,6 +1087,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # (skipped with its `init` block) a converted frame sound withdraws.
     py_parses = {d.name: p for _rel, p in parses for d in p.py_defs
                  if d.kind == "def"}
+    # A game's own warpers, sampled where a motion uses one (docs/plan.md
+    # Phase 65 item 7).
+    game_warpers = motion.GameWarpers(py_functions)
+    is_warper = motion.warper_test(game_warpers)
     # Each ATL frame list's item fields, read once (its reports with it).
     atl_fields: dict[int, dict[str, Any]] = {}
     # Whether the pending visual changed since the last interaction, so
@@ -1380,7 +1406,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return _Target("layered", value)
         kind = "image"
         if tag == "atl-other":
-            # Ren'Py shows the block, never a file of the name.
+            # A picture with motion around it (docs/plan.md Phase 65 item
+            # 7), else the block's first picture: Ren'Py shows the block,
+            # never a file of the name.
+            moving = image_block_target(value, depth)
+            if moving is not None:
+                return moving
             return first_picture(
                 value.refs, depth,
                 f"ATL image {name!r} ({value.source}) is not a frame list",
@@ -1430,6 +1461,89 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return got
         fallback = implicit_target(name, kind, got.reason or "")
         return fallback if fallback.kind != "none" else got
+
+    def image_block_target(block: Any, depth: int) -> _Target | None:
+        """An `image x:` block that shows one picture (a string, or a
+        `Solid(...)`) with motion around it (docs/plan.md Phase 65 item
+        7): the picture, its ``image_motion`` the other statements; None
+        for any other block. Only statements setting properties at once
+        may come before the picture."""
+        if not parser.picture_with_motion(block.block):
+            # Reported where the image is defined.
+            return None
+        try:
+            stmts = motion.parse_atl(block.block,
+                                     block.source.rsplit(":", 1)[0],
+                                     is_warper)
+            for k, stmt in enumerate(stmts):
+                if stmt.kind != "interp" or stmt.unread is not None:
+                    raise motion.NotMotion(motion.TIMED_ATL, (
+                        f"the image's block at {block.source} shows its "
+                        "picture partway through"))
+                if len(stmt.exprs) == 1 and not stmt.props \
+                        and stmt.warper is None:
+                    break
+                if stmt.exprs or stmt.warper is not None:
+                    raise motion.NotMotion(motion.TIMED_ATL, (
+                        f"the image's block at {block.source} shows its "
+                        "picture after time passes"))
+            else:
+                raise motion.NotMotion(motion.UNREAD, (
+                    f"the image's block at {block.source} shows no "
+                    "picture the converter reads"))
+        except motion.NotMotion as why:
+            # Its first picture, the motion reported where it shows.
+            got = first_picture(block.refs, depth, "ATL image",
+                                "unchanged")
+            if got.kind in ("picture", "atl"):
+                got.notes.clear()
+                got.image_motion = why
+                return got
+            return None
+        expr = stmt.exprs[0]
+        literal = string_literal(expr)
+        if literal is not None:
+            got = displayable(literal, depth)
+        elif re.match(r"\s*Solid\s*\(", expr):
+            colour, why = solid_call(expr)
+            got = _Target("solid", colour, reason=why or None)
+        else:
+            return None
+        if got.kind not in ("picture", "solid", "atl"):
+            return None
+        rest = stmts[:k] + stmts[k + 1:]
+        if rest:
+            got.image_motion = rest
+        return got
+
+    def image_block(got: _Target) -> list[Any] | None:
+        """The motion statements of the image a name showed: an `image
+        x:` block's around its picture, or a one-frame block's
+        properties (docs/plan.md Phase 65 item 7)."""
+        if got.image_motion:
+            return got.image_motion
+        atl = got.found if got.kind == "atl" else None
+        if atl is None or not atl.still or not atl.props:
+            return None
+        out: list[Any] = []
+        for source, clause in atl.props:
+            rel, _sep, line = source.rpartition(":")
+            out += motion.parse_atl([(int(line) if line.isdigit() else 0,
+                                      clause, 0)], rel, is_warper)
+        return out
+
+    def solid_still(got: _Target) -> _Target:
+        """A one-frame `image x:` block of a solid colour as that colour,
+        its properties its motion (docs/plan.md Phase 65 item 7), so a
+        translucent or moving one goes over the picture; else ``got``."""
+        atl = got.found if got.kind == "atl" else None
+        if atl is None or not atl.still:
+            return got
+        hit = resolve_frame(atl.frames[0].ref)
+        if hit is None or hit[0] != "solid":
+            return got
+        return _Target("solid", hit[1], notes=got.notes, extra=got.extra,
+                       image_motion=image_block(got))
 
     def resolve_frame(ref: str, depth: int = 0) -> Any:
         """An ATL frame's picture, resolved as a displayable string is
@@ -1691,6 +1805,61 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         return _Target("solid", faded, notes=got.notes, extra=got.extra + [
             f"ATL block at {event.source} ends at alpha {alpha:g}: the "
             "colour shown with that alpha"]), alpha
+
+    def faded_solid(event: Event, got: _Target,
+                    alpha: float) -> tuple[_Target, float | None]:
+        """A solid colour with the still `alpha` its transforms give it
+        (item 9n5; docs/plan.md Phase 65 item 7), and that alpha; the
+        colour as it is, and None, at alpha 1."""
+        if alpha >= 1:
+            return got, None
+        r, g, b, a = got.found
+        return _Target("solid", (r, g, b, round(a * max(0.0, alpha))),
+                       notes=got.notes, extra=got.extra + [
+            f"ATL at {event.source} gives alpha {alpha:g}: the colour shown "
+            "with that alpha"]), alpha
+
+    def solid_layer(parsed: FileParse, event: Event, name: str,
+                    got: _Target, image: list[Any] | None, was_fresh: bool,
+                    clause: Resolved | None) -> bool:
+        """A `show` of a solid colour over the picture, translucent or with
+        motion (a flash, a dimming), as a layer: a generated still of the
+        colour filling the stage with the colour's alpha and the
+        transforms' motion (docs/plan.md Phase 65 item 7). False, changing
+        nothing, when there is no picture on screen, the colour is opaque
+        and still, or its motion cannot be read."""
+        current = picture_now()
+        if event.scene or current is None:
+            return False
+        r, g, b, a = got.found
+        extra = [motion.Element(props={"alpha": a / 255})] if a < 255 else []
+        tag = event.tag or (name.split() or [name])[0]
+        existing = layer_of(current, tag)
+        try:
+            program, outer = motion.compile_chain(
+                chain_of(event, image) + extra, {}, transforms, game_warpers,
+                event.source.rsplit(":", 1)[0],
+                "replace" if existing is not None else "show")
+            area = result.screen_size or NOMINAL_SCREEN
+            if motion.derive(program, outer,
+                             motion.item_geometry(area)) is None:
+                return False
+            zorder = zorder_of(event, existing)
+        except (motion.NotMotion, sprites.Unplaced):
+            return False
+        spec = motion.Spec.of(program, outer)
+        part = SpritePart(None, None, None, 0, 0, int(area[0]), int(area[1]),
+                          generated=solid_key((r, g, b)))
+        sprite = Sprite(tag, name, zorder,
+                        tuple(sorted(sprites.DEFAULT_STATE.items())),
+                        (part,), area, event.source, motion=spec)
+        written = "#" + "".join(f"{c:02x}" for c in (r, g, b))
+        note = (f"solid colour {name!r} ({written}) at {event.source}: a "
+                "still of that colour over the picture, as a layer"
+                + sprite_motion_note(spec))
+        put_sprite(parsed, event, current, sprite, existing, was_fresh,
+                   clause, note)
+        return True
 
     def play_video(parsed: FileParse, source: str, asset: str | None,
                    name: str) -> _Pending | None:
@@ -2283,29 +2452,71 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             event.source, statement,
             f"sprite not drawn ({kind}): {why}; left out"))
 
-    def picture_transform(parsed: FileParse, event: Event, name: str,
-                          pend: _Pending | None,
-                          alpha_shown: bool = False) -> None:
-        """Report a `scene`/`show` transform the converter does not apply
-        to the scene's picture ``pend`` (None: a translucent solid
-        colour the converter cannot lay over the picture) named ``name``
-        (docs/plan.md Phase 65 item 1), counted by kind; the picture
-        shows without it."""
-        if not event.at and not event.atl:
-            return
-        area: tuple[float, float] = result.screen_size or NOMINAL_SCREEN
-        size = area
+    def chain_of(event: Event, image: list[Any] | None
+                 ) -> list[motion.Element]:
+        """The transforms a `scene`/`show` applies, innermost first (docs/
+        plan.md Phase 65 item 7): its image's own `image x:` block, its
+        `at` list, its ATL block; raises motion.NotMotion."""
+        elements = []
+        if isinstance(image, motion.NotMotion):
+            raise image
+        if image:
+            elements.append(motion.Element(image, label="the image's block"))
+        for expr in event.at:
+            elements.append(motion.at_element(expr, transforms, is_warper))
+        if event.atl:
+            elements.append(motion.Element(motion.parse_atl(
+                event.atl, event.source.rsplit(":", 1)[0], is_warper),
+                label="the ATL block"))
+        return elements
+
+    def count_motion(program: motion.Program) -> None:
+        """One statement read as motion, counted by its constructs."""
+        stats = result.motion_statements
+        stats["\0total"] = stats.get("\0total", 0) + 1
+        for name in program.constructs:
+            stats[name] = stats.get(name, 0) + 1
+
+    def picture_canvas(pend: _Pending | None) -> tuple[int, int] | None:
+        """A still picture's pixel size, which its motion draws it at
+        when it differs from the screen."""
         if pend is not None and pend.kind == "image" \
                 and pend.generated is None:
             info = probe(pend.asset_abs, pend.source_ref)
             if info is not None:
-                size = (info.width, info.height)
-                area = result.screen_size or size
-        got = sprites.picture_transform(event.at, event.atl, transforms,
-                                        size, area, alpha_shown)
-        if got is None:
-            return
-        kind, why = got
+                return (info.width, info.height)
+        return None
+
+    def item_spec(event: Event, pend: _Pending | None,
+                  image: list[Any] | None,
+                  extra: list[motion.Element] | None = None,
+                  event_name: str = "show") -> motion.Spec | None:
+        """The motion of the scene's picture ``pend`` a `scene`/`show`
+        gives (None when it moves and sets nothing); raises
+        motion.NotMotion."""
+        elements = chain_of(event, image) + list(extra or [])
+        if not elements:
+            return None
+        program, outer = motion.compile_chain(
+            elements, {}, transforms, game_warpers,
+            event.source.rsplit(":", 1)[0], event_name)
+        spec = motion.Spec.of(program, outer, picture_canvas(pend))
+        # The game's size may be known only once the walk is done (the
+        # most common picture size): a picture of another size that the
+        # motion places keeps it.
+        area = result.screen_size or NOMINAL_SCREEN
+        if motion.item_motion(spec, area) is None and not (
+                result.screen_size is None and spec.canvas is not None
+                and motion.places(spec)):
+            return None
+        return spec
+
+    def report_not_motion(parsed: FileParse, event: Event, name: str,
+                          pend: _Pending | None,
+                          why: motion.NotMotion) -> None:
+        """Item 1's report of a transform not applied to the scene's
+        picture, by the kind motion.NotMotion gives."""
+        kind = why.kind
         result.transforms_not_applied[kind] = \
             result.transforms_not_applied.get(kind, 0) + 1
         what = ("colour" if pend is None or pend.generated is not None
@@ -2314,8 +2525,114 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             f"{'scene' if event.scene else 'show'} {event.name}")
         parsed.reports.append(Report(
             event.source, statement,
-            f"transform not applied ({kind}): {why}; the {what} {name!r} "
-            "shows without it"))
+            f"transform not applied ({kind}): {why.why}; the {what} "
+            f"{name!r} shows without it"))
+
+    def attach_motion(pend: _Pending, spec: motion.Spec,
+                      event: Event) -> None:
+        pend.motion = spec
+        pend.notes.append(f"motion from ATL at {event.source}: "
+                          f"{motion.describe(spec.program)}")
+        pend.notes.extend(spec.program.notes)
+        count_motion(spec.program)
+
+    def picture_motion(parsed: FileParse, event: Event, name: str,
+                       pend: _Pending, image: list[Any] | None,
+                       replacing: bool = False,
+                       current_motion: Any = None) -> None:
+        """Give the scene's picture ``pend`` the motion its `scene`/`show`
+        and its image's block give it (docs/plan.md Phase 65 item 7), or
+        report what the converter cannot read (item 1), the picture shown
+        still."""
+        if not event.at and not event.atl and not image:
+            if replacing and current_motion is not None:
+                # The scene's tag shown again with no transform keeps its
+                # motion, as Ren'Py keeps its transform.
+                pend.motion = current_motion
+            return
+        try:
+            spec = item_spec(event, pend, image,
+                             event_name="replace" if replacing else "show")
+        except motion.NotMotion as why:
+            report_not_motion(parsed, event, name, pend, why)
+            return
+        if spec is not None:
+            attach_motion(pend, spec, event)
+
+    def sprite_placement(event: Event, existing: Sprite | None,
+                         image: Any, size: tuple[float, float],
+                         image_block: list[Any] | None = None
+                         ) -> tuple[dict[str, Any], Any]:
+        """A sprite's placement and motion (docs/plan.md Phase 65 item 7):
+        the static placement when it has one, else the pose its motion
+        rests at, which its layer's box shows, and the motion; raises
+        sprites.Unplaced or motion.NotMotion."""
+        unplaced: sprites.Unplaced | None = None
+        if not image_block:
+            try:
+                state = placement(event, existing, image)
+                # A tag shown again with no transform keeps its motion,
+                # as Ren'Py keeps its transform.
+                kept = existing.motion if existing is not None \
+                    and not event.at and not event.atl \
+                    and not (image is not None
+                             and (image.props or image.at)) else None
+                return state, kept
+            except sprites.Unplaced as why:
+                if not event.at and not event.atl:
+                    raise
+                if kind_of(str(why)) != "timed ATL":
+                    unplaced = why
+        try:
+            return sprite_motion(event, existing, image, size, image_block)
+        except motion.NotMotion:
+            # A static transform the converter cannot read: its own
+            # report, unless motion reads it.
+            if unplaced is not None:
+                raise unplaced from None
+            raise
+
+    def sprite_motion(event: Event, existing: Sprite | None, image: Any,
+                      size: tuple[float, float],
+                      image_block: list[Any] | None
+                      ) -> tuple[dict[str, Any], Any]:
+        """sprite_placement's motion: the pose it rests at and the
+        motion.Spec; raises motion.NotMotion."""
+        start = dict(existing.state) if existing is not None \
+            else dict(sprites.DEFAULT_STATE)
+        elements = []
+        if image is not None and (image.props or image.at):
+            elements.append(motion.Element(
+                props=sprites.image_transform(image, transforms)))
+        elements += chain_of(event, image_block)
+        program, outer = motion.compile_chain(
+            elements, start, transforms, game_warpers,
+            event.source.rsplit(":", 1)[0],
+            "replace" if existing is not None else "show")
+        area = result.screen_size or NOMINAL_SCREEN
+        rest = None
+        for pose in (program.rest, program.start):
+            state = {k: pose[k] for k in sprites.DEFAULT_STATE}
+            state["xzoom"], state["yzoom"] = (abs(state["xzoom"]),
+                                              abs(state["yzoom"]))
+            if state["zoom"] * state["xzoom"] * state["yzoom"] > 0:
+                rest = state
+                break
+        if rest is None:
+            raise motion.NotMotion(motion.UNREAD,
+                                   "the picture shows at a zoom of 0")
+        got = motion.derive(program, outer, motion.layer_geometry(
+            rest, area, size, (0, 0, *size)))
+        return rest, (motion.Spec.of(program, outer) if got else None)
+
+    def sprite_motion_note(spec: Any) -> str:
+        """A sprite's note's words on its motion, counted once."""
+        if spec is None:
+            return ""
+        count_motion(spec.program)
+        return (", resting there; motion from ATL: "
+                + motion.describe(spec.program)
+                + "".join(f"; {n}" for n in spec.program.notes))
 
     def placement(event: Event, existing: Sprite | None,
                   image: Any = None) -> dict[str, Any]:
@@ -2393,6 +2710,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         new.translucent = base.translucent
         new.tag = base.tag
         new.layers = layers
+        new.motion = base.motion
         new.stage = base.stage
         # A video or an animation a line has shown plays on under the
         # sprite change; so does one replacing such a split before any
@@ -2731,7 +3049,6 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 attrs, refs = image.choose(given, shown, known_names,
                                            layered_condition)
                 made.append((here, existing, attrs, refs,
-                             placement(event, existing, image),
                              zorder_of(event, existing)))
         except sprites.Unplaced as why:
             sprite_left_out(parsed, event, kind_of(str(why)), str(why))
@@ -2739,7 +3056,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return
         sprites_made = []
         read: dict[Any, list[SpritePart] | None] = {}
-        for here, existing, attrs, refs, state, zorder in made:
+        state: dict[str, Any] = {}
+        for here, existing, attrs, refs, zorder in made:
             key = tuple(refs)
             if key not in read:
                 read[key] = sprite_parts(parsed, event, refs, what)
@@ -2749,14 +3067,26 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 return
             size = (max((p.x + p.width for p in parts), default=0),
                     max((p.y + p.height for p in parts), default=0))
+            try:
+                # Its place, and its motion (docs/plan.md Phase 65 item 7).
+                state, spec = sprite_placement(event, existing, image, size)
+            except (sprites.Unplaced, motion.NotMotion) as why:
+                kind = why.kind if isinstance(why, motion.NotMotion) \
+                    else kind_of(str(why))
+                sprite_left_out(parsed, event, kind, str(why))
+                fresh = was_fresh
+                return
             sprites_made.append((here, Sprite(
                 tag, " ".join([image.name, *sorted(attrs)]), zorder,
                 tuple(sorted(state.items())), tuple(parts), size,
-                event.source, frozenset(attrs), image.name), existing))
-        _here, _existing, attrs, _refs, state, _zorder = made[-1]
+                event.source, frozenset(attrs), image.name, spec),
+                existing))
+        _here, _existing, attrs, _refs, _zorder = made[-1]
+        spec = sprites_made[-1][1].motion
         note = (f"sprite {tag!r}: {what} with "
                 f"{', '.join(sorted(attrs)) or 'no attributes'} at "
-                f"{event.source}, {sprites.describe(state)}")
+                f"{event.source}, {sprites.describe(state)}"
+                + sprite_motion_note(spec))
         if joined:
             put_joined(parsed, event, sprites_made, was_fresh, clause, note)
             return
@@ -2782,7 +3112,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
 
     def sprite_picture(parsed: FileParse, event: Event, chosen: str,
                        pend: _Pending, was_fresh: bool,
-                       clause: Resolved | None) -> bool:
+                       clause: Resolved | None,
+                       image_block: list[Any] | None = None) -> bool:
         """A `show` of a still picture: True when it is a sprite (drawn
         over the scene, or left out and reported); False when it is the
         scene's picture (its tag, or an opaque picture covering the
@@ -2806,19 +3137,25 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         # No sprite of the tag on screen, on any route.
         new_tag = existing is None and all(layer_of(c, tag) is None
                                            for c in joined)
+        size = (info.width, info.height)
         try:
-            state = placement(event, existing)
+            # Its place, and its motion (docs/plan.md Phase 65 item 7).
+            state, spec = sprite_placement(event, existing, None, size,
+                                           image_block)
             zorder = zorder_of(event, existing)
-            placed = [(c, placement(event, layer_of(c, tag)),
+            placed = [(c, *sprite_placement(event, layer_of(c, tag), None,
+                                            size, image_block),
                        zorder_of(event, layer_of(c, tag))) for c in joined]
-        except sprites.Unplaced as why:
+        except (sprites.Unplaced, motion.NotMotion) as why:
             if new_tag and info.opaque \
                     and covers(info, current, None):
                 # An opaque picture covering the scene, its transform not
                 # read, replaces the picture as before.
                 pend.tag = tag
                 return False
-            sprite_left_out(parsed, event, kind_of(str(why)), str(why))
+            kind = why.kind if isinstance(why, motion.NotMotion) \
+                else kind_of(str(why))
+            sprite_left_out(parsed, event, kind, str(why))
             fresh = was_fresh
             return True
         if new_tag and info.opaque and not event.behind \
@@ -2835,16 +3172,18 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         parts = (SpritePart(pend.asset_rel, pend.asset_abs, pend.source_ref,
                             0, 0, info.width, info.height),)
         note = (f"sprite {tag!r}: {chosen!r} at {event.source}, "
-                f"{sprites.describe(state)}")
+                f"{sprites.describe(state)}" + sprite_motion_note(spec))
         if joined:
             put_joined(parsed, event, [
                 (c, Sprite(tag, chosen, z, tuple(sorted(st.items())), parts,
-                           (info.width, info.height), event.source),
-                 layer_of(c, tag)) for c, st, z in placed],
+                           (info.width, info.height), event.source,
+                           motion=sp),
+                 layer_of(c, tag)) for c, st, sp, z in placed],
                 was_fresh, clause, note, pend.notes)
             return True
         sprite = Sprite(tag, chosen, zorder, tuple(sorted(state.items())),
-                        parts, (info.width, info.height), event.source)
+                        parts, (info.width, info.height), event.source,
+                        motion=spec)
         put_sprite(parsed, event, current, sprite, existing, was_fresh,
                    clause, note, pend.notes)
         return True
@@ -2951,7 +3290,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 return Sprite(layer.tag, " ".join([image.name, *sorted(got)]),
                               layer.zorder, layer.state, tuple(parts),
                               layer.size, event.source, frozenset(got),
-                              image.name)
+                              image.name, layer.motion)
             kept = layer.name.split()[1:]
             name = say_name(tag, kept, attrs)[0]
             if name in (layer.name, " ".join([tag, *kept])):
@@ -2966,7 +3305,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                           (SpritePart(got_pend.asset_rel, got_pend.asset_abs,
                                       got_pend.source_ref, 0, 0, info.width,
                                       info.height),),
-                          (info.width, info.height), event.source)
+                          (info.width, info.height), event.source,
+                          motion=layer.motion)
 
         new_sprite = changed(event.attributes + event.temporary)
         if isinstance(new_sprite, str):
@@ -3521,6 +3861,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                             last_frame_of=pend.held_video)
         pend.emitted = record
         record.notes.extend(pend.notes)
+        if pend.kind != "text":
+            record.motion = pend.motion
         if pend.kind == "animation":
             item.update(pend.timing)
             for k, (rel, path, ref, generated) in enumerate(pend.frames):
@@ -3572,7 +3914,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 record.layer_parts.append(LayerPart(sprite, part, ItemRecord(
                     item={"id": f"{item_id}.l{k:03d}", "type": "image"},
                     source=sprite.source, asset=part.rel,
-                    asset_abs=part.path, source_ref=part.ref, trim=True)))
+                    asset_abs=part.path, source_ref=part.ref,
+                    generated=part.generated,
+                    trim=part.generated is None)))
         apply_line(item, record, speaker, text, named)
         if pend.transition is not None:
             item["transition"] = dict(pend.transition)
@@ -4360,6 +4704,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     # stays.
                     fresh = False
                     continue
+                # The image's own motion (docs/plan.md Phase 65 item 7).
+                got = solid_still(got)
+                image = image_block(got)
+                replacing = not event.scene and current is not None \
+                    and current.tag is not None and current.tag == (
+                        event.tag or (chosen.split() or [None])[0])
                 if got.kind == "movie":
                     # A Movie with no `play` file shows what its channel
                     # plays (item 9n2), nothing while it plays nothing.
@@ -4380,7 +4730,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                         f"Movie image {chosen!r} shows the {got.found!r} "
                         f"channel's video ({playing})"]
                     keep_layers(event, chosen, pend, current)
-                    picture_transform(parsed, event, chosen, pend)
+                    picture_motion(parsed, event, chosen, pend, None,
+                                   replacing,
+                                   current.motion if current else None)
                     flush_bare()
                     stale = None
                     pending = pend
@@ -4393,8 +4745,31 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 movie_under = movie_shown
                 movie_shown = None
                 faded = None
-                if got.kind == "solid" and got.found is not None \
-                        and event.atl is not None:
+                solid = got.kind == "solid" and got.found is not None
+                solid_spec: motion.Spec | None = None
+                solid_why: motion.NotMotion | None = None
+                if solid and (event.at or event.atl or image
+                              or got.found[3] < 255):
+                    # A solid colour over the picture with alpha or motion
+                    # is a still of the colour as a layer (docs/plan.md
+                    # Phase 65 item 7).
+                    if solid_layer(parsed, event, name, got, image,
+                                   was_fresh, clause):
+                        movie_shown = movie_under
+                        continue
+                if solid and (event.at or event.atl or image):
+                    try:
+                        solid_spec = item_spec(event, None, image)
+                    except motion.NotMotion as why:
+                        solid_why = why
+                    still_alpha = motion.still_alpha(solid_spec)
+                    if still_alpha is not None:
+                        # Still values only: the colour shown with its
+                        # alpha, laid over black (item 9n5).
+                        solid_spec = None
+                        got, faded = faded_solid(event, got, still_alpha)
+                if solid and event.atl is not None and solid_spec is None \
+                        and faded is None and solid_why is not None:
                     got, faded = atl_alpha(parsed, event, name, got)
                 if got.kind == "solid" and (
                         got.found is None
@@ -4419,11 +4794,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     parsed.reports.append(Report(
                         event.source, name, f"solid colour: {name!r} {why}; "
                         f"its lines {KEPT}"))
-                    if got.found is not None:
-                        # A flash's motion, which the colour's report
-                        # does not name (docs/plan.md Phase 65 item 1).
-                        picture_transform(parsed, event, name, None,
-                                          faded is not None)
+                    if solid_why is not None:
+                        # A flash's motion the converter cannot read,
+                        # which the colour's report does not name
+                        # (docs/plan.md Phase 65 items 1 and 7).
+                        report_not_motion(parsed, event, name, None,
+                                          solid_why)
                     continue
                 if got.kind == "unchanged":
                     # An ATL image showing no picture (a flash): the
@@ -4478,7 +4854,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     # A sprite over the scene (docs/plan.md Phase 64 item
                     # 9), or the scene's picture.
                     if sprite_picture(parsed, event, chosen, pend,
-                                      was_fresh, clause):
+                                      was_fresh, clause, image):
                         movie_shown = movie_under
                         continue
                 elif not event.scene and pend.kind == "animation" \
@@ -4486,10 +4862,18 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     fresh = was_fresh
                     movie_shown = movie_under
                     continue
-                # The scene's picture: its transform is not drawn
-                # (docs/plan.md Phase 65 item 1).
-                picture_transform(parsed, event, chosen, pend,
-                                  faded is not None)
+                # The scene's picture's motion (docs/plan.md Phase 65 item
+                # 7), or the report of what is not drawn (item 1).
+                if solid and pend.generated is not None:
+                    if solid_spec is not None:
+                        attach_motion(pend, solid_spec, event)
+                    elif solid_why is not None:
+                        report_not_motion(parsed, event, chosen, pend,
+                                          solid_why)
+                else:
+                    picture_motion(parsed, event, chosen, pend, image,
+                                   replacing,
+                                   current.motion if current else None)
                 if pend.kind != "image":
                     keep_layers(event, chosen, pend, current)
                 if pend.tag is None and not event.bare:
