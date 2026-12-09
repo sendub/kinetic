@@ -11097,7 +11097,28 @@ truthful: an unchecked box means nothing was accepted.
       723 passed; npm test 2570/2570, check clean; the subagent's
       `run_pytest.py` halves 2739 and 895 passed and `--engine all
       presentation` 142/142.)
-- [ ] Box padding, and NVL pages that come back (item 11b).
+- [x] Box padding, and NVL pages that come back (item 11b).
+      (2026-12-09: new optional box fields `padding` (insets in stage
+      pixels; the lines' area is the box less it, clipped; a padding
+      leaving no room is a validator problem and plays as none),
+      `shadeArea` (`"box"` default or `"stage"`, the shade now its own
+      element under the lines) and `throughBand` (a run passes over band
+      lines: hidden while one shows, back with its earlier lines at the
+      box's next line; still stops at `boxClear`, another box, the start,
+      `maxLines` (band lines not counted) and 50 lines). The built-in
+      `nvl` box is now the whole stage with padding W*3/16 at the sides
+      (Ren'Py's default NVL inset) and H/20 top and bottom,
+      `shadeArea: "stage"`, `throughBand: true`. New tests: 10 in
+      boxes.test.ts (geometry, shade, runs across a band line on a real
+      Machine with the wheel, a jump and a reload), validator cases,
+      test_nvl_text's box, `presentation` part `nvlPage` on Chrome and
+      WebKit. docs/content-format.md, extracting.md (the interrupted
+      page note gone), player.md, verify-player.md, the CHANGELOG.
+      Orchestrator's run: npm test 2579/2579, check clean; `npm run
+      verify -- --engine all presentation` Chrome 80/80, WebKit 80/80;
+      test_nvl_text and test_validate_content 749 passed; the WebKit
+      page-back screenshot looked at (whole stage dimmed, three page
+      lines inset from the left and top, the ADV line not among them).)
 - [ ] Creator-defined statements through a hook (item 12).
 - [ ] Custom text tags (item 13).
 - [ ] Speakers built by the game's Python (item 14).

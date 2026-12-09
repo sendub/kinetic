@@ -783,11 +783,41 @@ and `_`):
   line of the run (below).
 - `gap` (optional): the room between lines in stage pixels; default
   half of `size`.
+- `padding` (optional, `left`, `top`, `right` and `bottom`, each at
+  least 0, as a bubble's): the room from the area's edges to its lines,
+  in stage pixels; default none. The lines sit in the area less its
+  padding, and a run too tall loses its oldest lines at the padding's
+  edge; the shade still covers the whole area. `left` + `right` is less
+  than `width`, and `top` + `bottom` less than `height`.
 - `shade` (optional, 0 to 1, default 0): black of that opacity drawn
-  over the area while a line shows in it, for text over a busy picture.
+  under the lines while a line shows in the box, for text over a busy
+  picture.
+- `shadeArea` (optional, `"box"` or `"stage"`, default `"box"`): what
+  the shade covers, the box's area or the whole stage, as Ren'Py's NVL
+  window darkens the whole screen.
+- `throughBand` (optional, default `false`): whether a run passes over
+  lines in the band. With it a band line does not end the run: while
+  one shows the box is hidden and the band shows the line, and at the
+  box's next line its earlier lines are back, as Ren'Py shows an NVL
+  page again with its earlier lines after an ADV line. A line in
+  another box, `boxClear`, `maxLines` and the 50-line limit still end
+  the run as below.
 - `bubbles` (optional): `in` and `out`, each the bubble that side's
   lines are drawn in. A side with none draws its lines bare, with the
   band's text shadow.
+
+A page of narration over the whole screen, darkened, its text inset from
+the edges, that an aside in the band does not end (the converter's own
+`nvl` box, docs/extracting.md, "NVL mode and show text", is one):
+
+```jsonc
+"page": {
+  "x": 0, "y": 0, "width": 960, "height": 540,
+  "padding": { "left": 180, "top": 27, "right": 180, "bottom": 27 },
+  "valign": "top", "history": true, "throughBand": true,
+  "shade": 0.6, "shadeArea": "stage"
+}
+```
 
 A bubble:
 
@@ -812,9 +842,10 @@ A bubble:
 A run is the consecutive lines of one box on the reader's own path:
 from the line on screen back, along the path the wheel walks (Text
 items: through the route last picked at each decision), to a line with
-`boxClear: true` (which starts the run), a line in the band or in
-another box, or the story's start. Items with no line, a bare picture
-say, are passed over. So a run that crosses a decision holds the lines
+`boxClear: true` (which starts the run), a line in the band (unless the
+box has `throughBand`, which passes over band lines) or in another box,
+or the story's start. Items with no line, a bare picture say, are
+passed over. So a run that crosses a decision holds the lines
 of the route the reader took, never another's, and going back with the
 wheel, a bookmark, the branch map, `u`, a `#start` link or a reload
 each shows the run as reading left it at that line. The newest line is
@@ -2771,19 +2802,24 @@ The validator checks the schema plus these invariants:
     `height` above 0, an optional `size` above 0, `color` and
     `nameColor` colours, `align` one of `"left"`, `"center"` and
     `"right"`, `valign` one of `"top"`, `"center"` and `"bottom"`,
-    `names` and `history` booleans, `maxLines` an integer at least 1,
-    `gap` at least 0, `shade` from 0 to 1, and `bubbles` with only `in` and `out`, each a bubble with a
-    picture `file`, a `border` and an optional `padding` (each `left`,
-    `top`, `right` and `bottom`, numbers at least 0), an optional
-    `color` and an optional `maxWidth` above 0; none has other keys. The
-    schema enforces these; each bubble's file exists, as 2 requires. A
-    box lies inside the stage (`must lie inside the stage: x + width is
-    N, past the manifest's width W`). An item's `box` names a box of
+    `names`, `history` and `throughBand` booleans, `maxLines` an
+    integer at least 1, `gap` at least 0, a `padding` (insets as a
+    bubble's), `shade` from 0 to 1, `shadeArea` one of `"box"` and
+    `"stage"`, and `bubbles` with only `in` and `out`, each a bubble
+    with a picture `file`, a `border` and an optional `padding` (each
+    `left`, `top`, `right` and `bottom`, numbers at least 0), an
+    optional `color` and an optional `maxWidth` above 0; none has other
+    keys. The schema enforces these; each bubble's file exists, as 2
+    requires. A box lies inside the stage (`must lie inside the stage: x
+    + width is N, past the manifest's width W`), and its `padding`
+    leaves it room both ways (`must leave the box some room: left +
+    right is N, not less than its width W`). An item's `box` names a box of
     `boxes` (`no box named '<name>' in boxes`) and comes with a
     non-empty `text`; `side` (`"in"` or `"out"`) and `boxClear` (a
     boolean) come only with `box` (`must not be set without "box"`).
     The player plays a box with an unusable area as absent (its lines in
-    the band) and a bad optional field or bubble as absent.
+    the band) and a bad optional field or bubble, or a padding leaving
+    no room, as absent.
 
 The validator also warns about three things that are not problems: an
 Ogg track file (Audio says why), a looping track in a format that is

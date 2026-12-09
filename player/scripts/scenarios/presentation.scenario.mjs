@@ -35,6 +35,14 @@
 // its oldest line off the top; a boxClear line starts a new run; wheel
 // steps back show the run as it was at each line; a reload mid-run draws
 // it again; and in German the lines and names are the language file's.
+//
+// An NVL page (Phase 64 item 11b), on a folder of its own: a box over the
+// whole stage, as the converter's `nvl` box, its text inset by `padding`
+// and the whole stage shaded (`shadeArea: "stage"`, read from the DOM and
+// from the screenshot's pixels at the stage's corners). An ADV line in the
+// band hides the page (the room undimmed); the next page line shows the
+// page again with its earlier lines (`throughBand`); wheel steps back
+// show the band line alone and the page as it was before it.
 // Screenshots go to .tmp/presentation-shots/.
 
 import {
@@ -1654,6 +1662,231 @@ async function chatTranslated({ check, open }) {
   );
 }
 
+// --- an NVL page an ADV line interrupts (Phase 64 item 11b) --------------
+
+// A light room, so the page's shade shows plainly in the pixels.
+const PAGE_ROOM = [200, 180, 140];
+const PAGE_SHADE = 0.6;
+const PAGE_BOX = {
+  x: 0,
+  y: 0,
+  width: STAGE.width,
+  height: STAGE.height,
+  padding: { left: 180, top: 27, right: 180, bottom: 27 },
+  valign: "top",
+  names: true,
+  history: true,
+  throughBand: true,
+  shade: PAGE_SHADE,
+  shadeArea: "stage",
+};
+const PAGE_TEXT = { x: 180, y: 27, width: 600, height: 486 };
+const PAGE_LINES = [
+  ["page-1", null, "nvl", "It began at dusk, with the rain."],
+  ["page-2", "Nora", "nvl", "Nobody in the house said a word."],
+  ["page-adv", "Max", null, "Did you hear that?"],
+  ["page-3", "Nora", "nvl", "We listened, and heard nothing more."],
+];
+// Stage points outside the text area: the top corners and the side
+// margins (the band covers the bottom while an ADV line shows).
+const PAGE_POINTS = {
+  topLeft: [12, 12],
+  topRight: [948, 12],
+  leftMargin: [90, 300],
+  rightMargin: [870, 300],
+};
+
+/** The NVL folder: the room with a band line, a page, an ADV line, the page again, the room. */
+function pageFolder() {
+  const folder = join(scenarioRoot, "presentation-page");
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(join(folder, "media"), { recursive: true });
+  for (const file of ["index.html", "app.js"]) {
+    copyFileSync(join(demoDir, file), join(folder, file));
+  }
+  writeFileSync(
+    join(folder, "media/room.png"),
+    png(STAGE.width, STAGE.height, () => [...PAGE_ROOM, 255]),
+  );
+  const story = {
+    schemaVersion: 1,
+    storyId: "presentation-page",
+    title: "An NVL page",
+    ...STAGE,
+    boxes: { nvl: PAGE_BOX },
+    items: [
+      {
+        id: "page-0",
+        type: "image",
+        file: "media/room.png",
+        text: "Night fell over the town.",
+      },
+      ...PAGE_LINES.map(([id, speaker, box, text], k) => ({
+        id,
+        type: "text",
+        text,
+        ...(speaker === null ? {} : { speaker }),
+        ...(box === null ? {} : { box }),
+        ...(k === 0 ? { boxClear: true } : {}),
+      })),
+      {
+        id: "page-end",
+        type: "image",
+        file: "media/room.png",
+        text: "Morning came.",
+      },
+    ],
+  };
+  const json = JSON.stringify(story, null, 2);
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};
+`,
+  );
+  return folder;
+}
+
+/** The page's shade as drawn: its rectangle, colour and what it covers. */
+const READ_SHADE = () => {
+  const shade = document.querySelector("#boxes .box-shade");
+  if (shade === null) return null;
+  const r = shade.getBoundingClientRect();
+  return {
+    rect: { x: r.x, y: r.y, width: r.width, height: r.height },
+    covers: shade.getAttribute("data-area"),
+    background: getComputedStyle(shade).backgroundColor,
+  };
+};
+
+const dimmed = (colour, shade) =>
+  colour.map((c) => Math.round(c * (1 - shade)));
+const sameRect = (a, b, slack = 1) =>
+  a !== null &&
+  ["x", "y", "width", "height"].every((k) => Math.abs(a[k] - b[k]) <= slack);
+
+/** The page's pixels outside its text, at PAGE_POINTS. */
+async function pagePixels(page, b64, vw, vh) {
+  const names = Object.keys(PAGE_POINTS);
+  const colours = await page.evaluate(
+    PIXELS,
+    b64,
+    names.map((n) => onScreen(PAGE_POINTS[n], vw, vh)),
+  );
+  return Object.fromEntries(names.map((n, i) => [n, colours[i]]));
+}
+
+/** An NVL page: the whole stage shaded, the text inset; an ADV line hides it; the page comes back with its earlier lines. */
+async function nvlPage({ check, open }) {
+  const folder = pageFolder();
+  const { page, cdp } = await open("nvl-page", { folder, closeHelp: true });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 4000, "page-0");
+  for (const id of ["page-1", "page-2"]) {
+    await pressSpace(cdp);
+    await until(page, ON_ITEM, 4000, id);
+  }
+  await settle(page);
+  await sleep(300);
+  const two = await page.evaluate(READ_CHAT);
+  const shade = await page.evaluate(READ_SHADE);
+  const b64 = await shot(page, "nvl-page");
+  const stageRect = onScreenBox(
+    { x: 0, y: 0, width: STAGE.width, height: STAGE.height },
+    two.vw,
+    two.vh,
+  );
+  const textRect = onScreenBox(PAGE_TEXT, two.vw, two.vh);
+  check(
+    "at page-2 the page shows its two lines, top first, the band hidden",
+    two.shown &&
+      two.bandHidden === true &&
+      two.lines.map((l) => l.text).join("|") ===
+        PAGE_LINES.slice(0, 2)
+          .map((l) => l[3])
+          .join("|") &&
+      two.lines[1]?.newest === true &&
+      two.lines[1]?.name === "Nora",
+    two.lines.map((l) => [l.name, l.text, l.newest]),
+  );
+  check(
+    "the shade covers the whole stage (shadeArea stage), black at the box's shade",
+    shade !== null &&
+      shade.covers === "stage" &&
+      sameRect(shade.rect, stageRect) &&
+      shade.background === `rgba(0, 0, 0, ${PAGE_SHADE})`,
+    { shade, want: stageRect },
+  );
+  check(
+    "the lines sit in the stage less the padding: the area where layerRect puts the inset box, each line's words inside it, the first at its top-left",
+    sameRect(two.area, textRect) &&
+      two.lines.every((l) => inside(l.words, textRect)) &&
+      Math.abs((two.lines[0]?.words?.x ?? 0) - textRect.x) <= 2 &&
+      (two.lines[0]?.line.y ?? 0) - textRect.y <= 2,
+    { area: two.area, want: textRect, words: two.lines.map((l) => l.words) },
+  );
+  const dark = await pagePixels(page, b64, two.vw, two.vh);
+  const darkRoom = dimmed(PAGE_ROOM, PAGE_SHADE);
+  check(
+    `the screenshot shows the whole room dimmed, to the stage's top corners and the side margins (${darkRoom} for ${PAGE_ROOM})`,
+    Object.values(dark).every((c) => near(c, darkRoom, 10)),
+    dark,
+  );
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "page-adv");
+  await settle(page);
+  await sleep(300);
+  const adv = await page.evaluate(READ_CHAT);
+  const advB64 = await shot(page, "nvl-adv");
+  const light = await pagePixels(page, advB64, adv.vw, adv.vh);
+  check(
+    "the ADV line shows in the band, the page hidden and the room undimmed",
+    !adv.shown &&
+      adv.bandHidden === false &&
+      adv.bandText.includes("Did you hear that?") &&
+      (await page.evaluate(READ_SHADE)) === null &&
+      Object.values(light).every((c) => near(c, PAGE_ROOM, 10)),
+    { adv, light },
+  );
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "page-3");
+  await settle(page);
+  await sleep(300);
+  const back = await page.evaluate(READ_CHAT);
+  await shot(page, "nvl-page-back");
+  check(
+    "page-3 shows the page again with its earlier lines (throughBand): page-1, page-2 and page-3 newest, the ADV line not among them",
+    back.shown &&
+      back.bandHidden === true &&
+      back.lines.map((l) => l.text).join("|") ===
+        [PAGE_LINES[0], PAGE_LINES[1], PAGE_LINES[3]]
+          .map((l) => l[3])
+          .join("|") &&
+      back.lines[2]?.newest === true &&
+      (await page.evaluate(READ_SHADE))?.covers === "stage",
+    back.lines.map((l) => [l.name, l.text, l.newest]),
+  );
+  const wheelAdv = await wheelUntil(page, cdp, true, ON_ITEM, "page-adv", 3);
+  await settle(page);
+  const again = await page.evaluate(READ_CHAT);
+  check(
+    "a wheel step back onto the ADV line hides the page and shows the line in the band",
+    wheelAdv && !again.shown && again.bandText.includes("Did you hear that?"),
+    again,
+  );
+  const wheelTwo = await wheelUntil(page, cdp, true, ON_ITEM, "page-2", 3);
+  await settle(page);
+  const before = await page.evaluate(READ_CHAT);
+  check(
+    "another wheel step back onto page-2 shows the page as it was there, page-1 and page-2",
+    wheelTwo &&
+      before.shown &&
+      before.lines.map((l) => l.text).join("|") ===
+        two.lines.map((l) => l.text).join("|"),
+    before.lines.map((l) => l.text),
+  );
+}
+
 export const parts = [
   tagsAndColours,
   colouredThought,
@@ -1671,4 +1904,5 @@ export const parts = [
   chatRun,
   chatReload,
   chatTranslated,
+  nvlPage,
 ];

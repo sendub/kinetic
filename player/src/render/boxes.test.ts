@@ -10,6 +10,7 @@ import {
   lineLook,
   MAX_RUN,
   stageLength,
+  textArea,
   usableBox,
   usableBoxes,
 } from "./boxes";
@@ -72,9 +73,58 @@ describe("usableBoxes", () => {
       history: false,
       maxLines: MAX_RUN,
       gap: 9,
+      padding: { left: 0, top: 0, right: 0, bottom: 0 },
       shade: 0,
+      shadeArea: "box",
+      throughBand: false,
       bubbles: {},
     });
+  });
+
+  it("keeps a padding that leaves the area room both ways, a whole-stage shade and throughBand", () => {
+    const box = usableBox(
+      "page",
+      {
+        x: 0,
+        y: 0,
+        width: 960,
+        height: 540,
+        padding: { left: 180, top: 27, right: 180, bottom: 27 },
+        shade: 0.6,
+        shadeArea: "stage",
+        throughBand: true,
+      },
+      540,
+    );
+    expect(box?.padding).toEqual({
+      left: 180,
+      top: 27,
+      right: 180,
+      bottom: 27,
+    });
+    expect(box?.shadeArea).toBe("stage");
+    expect(box?.throughBand).toBe(true);
+    expect(box === null ? null : textArea(box)).toEqual({
+      x: 180,
+      y: 27,
+      width: 600,
+      height: 486,
+    });
+    // A padding with no room left, or malformed, plays as none.
+    const none = { left: 0, top: 0, right: 0, bottom: 0 };
+    for (const padding of [
+      { left: 500, top: 0, right: 460, bottom: 0 },
+      { left: 0, top: 300, right: 0, bottom: 240 },
+      { left: -1, top: 0, right: 0, bottom: 0 },
+      { left: 1 },
+    ]) {
+      const odd = usableBox(
+        "odd",
+        { x: 0, y: 0, width: 960, height: 540, padding } as unknown as TextBox,
+        540,
+      );
+      expect(odd?.padding).toEqual(none);
+    }
   });
 
   it("keeps the fields given, a bubble's padding defaulting to its border", () => {
@@ -103,6 +153,8 @@ describe("usableBoxes", () => {
           align: "justify",
           valign: "middle",
           shade: 4,
+          shadeArea: "window",
+          throughBand: "yes",
           maxLines: 2.5,
           bubbles: {
             in: { file: "../x.png", border: BUBBLE_IN.border },
@@ -118,6 +170,8 @@ describe("usableBoxes", () => {
     expect(odd?.align).toBe("left");
     expect(odd?.valign).toBe("bottom");
     expect(odd?.shade).toBe(1);
+    expect(odd?.shadeArea).toBe("box");
+    expect(odd?.throughBand).toBe(false);
     expect(odd?.maxLines).toBe(MAX_RUN);
     expect(odd?.bubbles).toEqual({});
     expect(usableBoxes({ height: 540 }).size).toBe(0);
@@ -222,6 +276,49 @@ describe("boxRun on a story without decisions (the path is the array)", () => {
       boxes: { phone: { ...PHONE, maxLines: MAX_RUN + 10 } },
     });
     expect(many.get("phone")?.maxLines).toBe(MAX_RUN);
+  });
+
+  it("with throughBand passes over band lines to the box's earlier lines, still ending at boxClear, another box and the start", () => {
+    const paged = usableBoxes({
+      ...STAGE,
+      boxes: {
+        phone: { ...PHONE, throughBand: true },
+        caption: { x: 80, y: 400, width: 800, height: 100 },
+      },
+    });
+    // m7 after the band line: back over it to m6 and m5, which starts the run.
+    expect(ids(boxRun(10, ITEMS, paged, back))).toEqual(["m5", "m6", "m7"]);
+    // The band line itself is in no box: the box is hidden there.
+    expect(boxRun(9, ITEMS, paged, back)).toEqual([]);
+    // A line in another box still ends the run.
+    expect(ids(boxRun(6, ITEMS, paged, back))).toEqual(["m4"]);
+    // Back over the opening band line to the start.
+    expect(ids(boxRun(4, ITEMS, paged, back))).toEqual(["m1", "m2", "m3"]);
+    // A line naming no usable box shows in the band, so is passed over too.
+    const odd = [
+      line("p1", "One.", { box: "phone" }),
+      line("x", "Elsewhere.", { box: "tablet" }),
+      picture("still", { text: "A caption." }),
+      line("p2", "Two.", { box: "phone" }),
+    ];
+    expect(boxRun(3, odd, paged, back)).toEqual([0, 3]);
+    // Without the flag the same band line ends the run, as before.
+    expect(ids(boxRun(10, ITEMS, BOXES, back))).toEqual(["m7"]);
+    expect(boxRun(3, odd, BOXES, back)).toEqual([3]);
+  });
+
+  it("with throughBand still holds at most maxLines, the band lines not counted", () => {
+    const paged = usableBoxes({
+      ...STAGE,
+      boxes: { phone: { ...PHONE, throughBand: true, maxLines: 2 } },
+    });
+    const items = [
+      line("p1", "One.", { box: "phone" }),
+      line("p2", "Two.", { box: "phone" }),
+      line("adv", "Aside."),
+      line("p3", "Three.", { box: "phone" }),
+    ];
+    expect(boxRun(3, items, paged, back)).toEqual([1, 3]);
   });
 
   it("stops at a step that comes back to an item already passed", () => {
@@ -360,6 +457,98 @@ describe("boxRun on the reader's path (Machine.pathBack)", () => {
     expect(m.pathBack(-1)).toBe(-1);
     expect(m.pathBack(ITEMS.length)).toBe(-1);
     expect(m.pathBack(at("m1"))).toBe(at("room"));
+  });
+});
+
+describe("boxRun with throughBand on the reader's path (an NVL page an ADV line interrupts)", () => {
+  // idx id      box
+  //  0  room    (band)
+  //  1  n1      page, boxClear
+  //  2  n2      page
+  //  3  adv     (band)   the page hidden, the band shows it
+  //  4  n3      page     the page back with n1, n2
+  //  5  n4      page, boxClear
+  //  6  end     (band)
+  const PAGE = usableBoxes({
+    ...STAGE,
+    boxes: {
+      page: {
+        x: 0,
+        y: 0,
+        width: 960,
+        height: 540,
+        history: true,
+        throughBand: true,
+        valign: "top",
+      },
+    },
+  });
+  const ITEMS: Item[] = [
+    picture("room", { text: "The room." }),
+    line("n1", "It began at dusk.", { box: "page", boxClear: true }),
+    line("n2", "Nobody spoke.", { box: "page", speaker: "Ana" }),
+    line("adv", "Did you hear that?", { speaker: "Ben" }),
+    line("n3", "We listened.", { box: "page" }),
+    line("n4", "Morning came.", { box: "page", boxClear: true }),
+    line("end", "The end."),
+  ];
+  const machine = (resumeContext?: ReturnType<M["exportContext"]>) =>
+    createMachine({
+      items: ITEMS,
+      branches: [],
+      settings: { ...DEFAULT_SETTINGS, playAllRoutes: false },
+      autoAdvance: false,
+      ...(resumeContext === undefined ? {} : { resumeContext }),
+    });
+  type M = ReturnType<typeof createMachine>;
+  const runAt = (m: M) =>
+    boxRun(m.getState().cursor, ITEMS, PAGE, (i) => m.pathBack(i)).map(
+      (i) => ITEMS[i].id,
+    );
+  const cursorId = (m: M) => ITEMS[m.getState().cursor].id;
+
+  it("reading on: the page, hidden for the ADV line, back with its earlier lines, a new page at boxClear", () => {
+    const m = machine();
+    const seen: [string, string[]][] = [];
+    for (let k = 0; k < ITEMS.length; k += 1) {
+      seen.push([cursorId(m), runAt(m)]);
+      m.advance();
+    }
+    expect(seen).toEqual([
+      ["room", []],
+      ["n1", ["n1"]],
+      ["n2", ["n1", "n2"]],
+      ["adv", []],
+      ["n3", ["n1", "n2", "n3"]],
+      ["n4", ["n4"]],
+      ["end", []],
+    ]);
+  });
+
+  it("the wheel back across the ADV line hides the page there and shows it whole before it", () => {
+    const m = machine();
+    for (let k = 0; k < 4; k += 1) m.advance(); // n3
+    expect(cursorId(m)).toBe("n3");
+    m.wheelBack();
+    expect(cursorId(m)).toBe("adv");
+    expect(runAt(m)).toEqual([]);
+    m.wheelBack();
+    expect(cursorId(m)).toBe("n2");
+    expect(runAt(m)).toEqual(["n1", "n2"]);
+    m.advance();
+    m.advance();
+    expect(cursorId(m)).toBe("n3");
+    expect(runAt(m)).toEqual(["n1", "n2", "n3"]);
+  });
+
+  it("a jump to the line after the ADV line, and a reload there, show the page with its earlier lines", () => {
+    const m = machine();
+    m.enterAt(ITEMS.findIndex((it) => it.id === "n3"));
+    expect(cursorId(m)).toBe("n3");
+    expect(runAt(m)).toEqual(["n1", "n2", "n3"]);
+    const reloaded = machine(m.exportContext());
+    expect(cursorId(reloaded)).toBe("n3");
+    expect(runAt(reloaded)).toEqual(["n1", "n2", "n3"]);
   });
 });
 
@@ -557,6 +746,88 @@ describe("createBoxLayer", () => {
     expect(
       area()?.children.filter((el) => el.className === "box-spacer").length,
     ).toBe(0);
+  });
+
+  it("draws no shade for a box without one", () => {
+    const { root, layer } = mount();
+    layer.update([1]);
+    expect(walk(root).some((el) => el.className === "box-shade")).toBe(false);
+  });
+
+  it("insets the lines' area by the box's padding, the shade over the whole box area", () => {
+    const padded = usableBoxes({
+      ...STAGE,
+      boxes: {
+        page: {
+          x: 48,
+          y: 27,
+          width: 864,
+          height: 486,
+          padding: { left: 132, top: 13, right: 132, bottom: 27 },
+          shade: 0.6,
+        },
+      },
+    });
+    const doc = new FakeDocument();
+    const root = doc.createElement("div");
+    createBoxLayer(
+      root as unknown as HTMLElement,
+      { ...STAGE, items: [line("n", "Dusk.", { box: "page" })] },
+      padded,
+    ).update([0]);
+    const area = walk(root).find((el) => el.id === "text-box");
+    expect(area?.style.left).toBe(`${(180 / 960) * 100}%`);
+    expect(area?.style.top).toBe(`${(40 / 540) * 100}%`);
+    expect(area?.style.width).toBe(`${(600 / 960) * 100}%`);
+    expect(area?.style.height).toBe(`${(446 / 540) * 100}%`);
+    const shade = walk(root).find((el) => el.className === "box-shade");
+    expect(shade?.getAttribute("data-area")).toBe("box");
+    expect(shade?.style.left).toBe(`${(48 / 960) * 100}%`);
+    expect(shade?.style.top).toBe(`${(27 / 540) * 100}%`);
+    expect(shade?.style.width).toBe(`${(864 / 960) * 100}%`);
+    expect(shade?.style.height).toBe(`${(486 / 540) * 100}%`);
+    expect(shade?.style.background).toBe("rgba(0, 0, 0, 0.6)");
+    // The shade is under the lines: drawn first in the stage.
+    const stage = walk(root).find((el) => el.className === "box-stage");
+    expect(stage?.children.map((el) => el.className)).toEqual([
+      "box-shade",
+      "text-box",
+    ]);
+  });
+
+  it("with shadeArea stage shades the whole stage, the lines still in the box's area", () => {
+    const paged = usableBoxes({
+      ...STAGE,
+      boxes: {
+        page: {
+          x: 96,
+          y: 54,
+          width: 480,
+          height: 270,
+          shade: 0.5,
+          shadeArea: "stage",
+        },
+      },
+    });
+    const doc = new FakeDocument();
+    const root = doc.createElement("div");
+    createBoxLayer(
+      root as unknown as HTMLElement,
+      { ...STAGE, items: [line("n", "Dusk.", { box: "page" })] },
+      paged,
+    ).update([0]);
+    const shade = walk(root).find((el) => el.className === "box-shade");
+    expect(shade?.getAttribute("data-area")).toBe("stage");
+    expect([
+      shade?.style.left,
+      shade?.style.top,
+      shade?.style.width,
+      shade?.style.height,
+    ]).toEqual(["0%", "0%", "100%", "100%"]);
+    expect(shade?.style.background).toBe("rgba(0, 0, 0, 0.5)");
+    const area = walk(root).find((el) => el.id === "text-box");
+    expect(area?.style.left).toBe("10%");
+    expect(area?.style.width).toBe("50%");
   });
 
   it("the h toggle hides the box and shows it again with its run", () => {

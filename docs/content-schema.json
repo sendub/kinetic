@@ -137,7 +137,10 @@
         "history": { "type": "boolean", "description": "true: the run's earlier lines stay above the newest; default false, the newest alone" },
         "maxLines": { "type": "integer", "minimum": 1, "description": "with history, the most lines of a run drawn, the newest, as Ren'Py's config.nvl_list_length keeps; default every line of the run (a player draws at most 50)" },
         "gap": { "type": "number", "minimum": 0, "description": "the room between lines in stage pixels; default half of size" },
-        "shade": { "type": "number", "minimum": 0, "maximum": 1, "description": "black of this opacity drawn over the area while a line shows in it; default 0" },
+        "padding": { "$ref": "#/$defs/insets", "description": "the room from the area's edges to its lines, in stage pixels, leaving the area some room both ways; default none (the shade still covers the whole area)" },
+        "shade": { "type": "number", "minimum": 0, "maximum": 1, "description": "black of this opacity drawn under the lines while a line shows in the box, over its area or, with shadeArea stage, the whole stage; default 0" },
+        "shadeArea": { "enum": ["box", "stage"], "description": "what shade covers: the box's area (box, the default) or the whole stage, as Ren'Py's NVL window darkens the screen" },
+        "throughBand": { "type": "boolean", "description": "true: a run passes over lines in the band, the box hidden while one shows and its earlier lines back at its next line, as Ren'Py shows an NVL page again after an ADV line; default false, a band line ends the run" },
         "bubbles": {
           "type": "object",
           "additionalProperties": false,

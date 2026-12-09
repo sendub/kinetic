@@ -5,7 +5,10 @@ Phase 64 item 11; docs/extracting.md, "NVL mode and show text").
   `NVLCharacter`, Ren'Py's `nvl_narrator`, and narration once `define
   narrator = nvl_narrator`) names the box `nvl`; `nvl clear` (or `$
   nvl_clear()`) makes the next nvl line start a new run (`boxClear`).
-  An ADV line between nvl lines is in the band, which ends the run.
+  An ADV line between nvl lines is in the band; the `nvl` box's
+  `throughBand` brings the page back with its earlier lines at the next
+  nvl line, as Ren'Py does. The box covers the whole stage, shaded
+  (`shadeArea: "stage"`), its text inset by `padding`.
 - `config.nvl_list_length` set to a literal number is the `nvl` box's
   `maxLines`.
 - `show text "..."` is a narration line in the box `text`, centred
@@ -183,6 +186,24 @@ NVL = (
     '    return\n')
 
 
+def test_the_nvl_box_is_renpys_window() -> None:
+    """On Ren'Py's 1920x1080 default the text starts 360 pixels in, as
+    its GUI's NVL text does, under a shade over the whole screen; the
+    page passes over ADV lines in the band."""
+    box = text_boxes.nvl_box(1920, 1080, 6)
+    assert box == {
+        "x": 0, "y": 0, "width": 1920, "height": 1080,
+        "padding": {"left": 360, "top": 54, "right": 360, "bottom": 54},
+        "valign": "top", "names": True, "history": True,
+        "throughBand": True, "shade": 0.6, "shadeArea": "stage",
+        "maxLines": 6}
+    # The `show text` box keeps the stage less the margin, unshaded.
+    assert text_boxes.text_box(1920, 1080) == {
+        "x": 54, "y": 54, "width": 1812, "height": 972, "size": 45.0,
+        "color": "#ffffff", "align": "center", "valign": "center",
+        "names": False}
+
+
 def test_an_nvl_run_a_clear_and_an_adv_line(tmp_path: Path) -> None:
     out, manifest, ledger, summary = convert(tmp_path, NVL)
     assert lines(manifest) == [
@@ -192,11 +213,14 @@ def test_an_nvl_run_a_clear_and_an_adv_line(tmp_path: Path) -> None:
         ("Nora", "I opened it at the window.", "nvl", True),
         ("Max", "Who is it from?", None, None),
         ("Nora", "It had no name on it.", "nvl", None)]
-    margin = round(STAGE[1] / 20)
+    side, edge = round(STAGE[0] * 3 / 16), round(STAGE[1] / 20)
     assert manifest["boxes"] == {"nvl": {
-        "x": margin, "y": margin, "width": STAGE[0] - 2 * margin,
-        "height": STAGE[1] - 2 * margin, "valign": "top", "names": True,
-        "history": True, "shade": text_boxes.NVL_SHADE}}
+        "x": 0, "y": 0, "width": STAGE[0], "height": STAGE[1],
+        "padding": {"left": side, "top": edge, "right": side,
+                    "bottom": edge},
+        "valign": "top", "names": True, "history": True,
+        "throughBand": True, "shade": text_boxes.NVL_SHADE,
+        "shadeArea": "stage"}}
     assert ledger["textBoxes"] == {"nvlLines": 5, "nvlClears": 1,
                                    "showTextLines": 0}
     assert ("text boxes: nvl 5 lines (1 after nvl clear); show text 0 "

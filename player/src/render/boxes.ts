@@ -11,7 +11,9 @@
 // back from the line on screen along the path the wheel walks
 // (`Machine.pathBack`), to a line that starts a new run (`boxClear`), a
 // line in another box or in the band, or the start. Items with no line
-// (a bare picture) are passed over. With `history` the run's lines are
+// (a bare picture) are passed over, and so are band lines in a box with
+// `throughBand` (Ren'Py's NVL page, hidden for an ADV line and back with
+// its earlier lines at the next NVL line). With `history` the run's lines are
 // drawn oldest first, the newest at the bottom; the area clips what no
 // longer fits off its top, as a phone does. Without it the newest alone.
 //
@@ -75,7 +77,13 @@ export interface UsableBox {
   /** The most lines of a run drawn, the newest (`maxLines`, else MAX_RUN). */
   readonly maxLines: number;
   readonly gap: number;
+  /** Room from the area's edges to its lines (zero when absent or unusable). */
+  readonly padding: BoxInsets;
   readonly shade: number;
+  /** What the shade covers: the box's area or the whole stage. */
+  readonly shadeArea: "box" | "stage";
+  /** Whether a run passes over band lines (`throughBand`). */
+  readonly throughBand: boolean;
   readonly bubbles: { readonly in?: UsableBubble; readonly out?: UsableBubble };
 }
 
@@ -112,6 +120,25 @@ function usableBubble(value: unknown): UsableBubble | undefined {
     ...(textColor === undefined ? {} : { color: textColor }),
     ...(above0(bubble.maxWidth) ? { maxWidth: bubble.maxWidth } : {}),
   };
+}
+
+const NO_INSETS: BoxInsets = { left: 0, top: 0, right: 0, bottom: 0 };
+
+/**
+ * A box's `padding` as drawn: its insets when they leave the area some
+ * room both ways, else none.
+ */
+function usablePadding(
+  value: unknown,
+  width: number,
+  height: number,
+): BoxInsets {
+  const insets = usableInsets(value);
+  return insets !== null &&
+    insets.left + insets.right < width &&
+    insets.top + insets.bottom < height
+    ? insets
+    : NO_INSETS;
 }
 
 const oneOf = <T extends string>(
@@ -167,7 +194,10 @@ export function usableBox(
         ? Math.min(box.maxLines as number, MAX_RUN)
         : MAX_RUN,
     gap: atLeast0(box.gap) ? box.gap : size / 2,
+    padding: usablePadding(box.padding, box.width, box.height),
     shade: finite(box.shade) ? Math.min(1, Math.max(0, box.shade)) : 0,
+    shadeArea: oneOf(box.shadeArea, ["box", "stage"] as const, "box"),
+    throughBand: box.throughBand === true,
     bubbles: {
       ...(sideIn === undefined ? {} : { in: sideIn }),
       ...(sideOut === undefined ? {} : { out: sideOut }),
@@ -223,7 +253,9 @@ export function sideOf(item: Item | undefined): "in" | "out" {
  * another box or in the band, the start, `limit` lines or the box's
  * `maxLines` (as Ren'Py's `config.nvl_list_length`), or a step that
  * comes back to an item already passed (a malformed table); items with no
- * line are passed over.
+ * line are passed over, and so are band lines in a box with
+ * `throughBand` (Ren'Py's NVL page, back after an ADV line with its
+ * earlier lines).
  */
 export function boxRun(
   index: number,
@@ -238,6 +270,11 @@ export function boxRun(
   const box = boxes.get(name);
   if (box?.history !== true) return run;
   const most = Math.min(limit, box.maxLines);
+  // An item the walk passes over: one with no line, or with `throughBand`
+  // a line in the band.
+  const passOver = (i: number): boolean =>
+    !hasLine(items[i]) ||
+    (box.throughBand && boxNameOf(items[i], boxes) === null);
   const passed = new Set([index]);
   let at = index;
   let steps = 0;
@@ -246,7 +283,7 @@ export function boxRun(
     while (
       before >= 0 &&
       !passed.has(before) &&
-      !hasLine(items[before]) &&
+      passOver(before) &&
       steps < MAX_WALK
     ) {
       passed.add(before);
@@ -317,6 +354,22 @@ export function lineLook(
     textAlign: bubble === null ? bare : box.align,
     ...(textColor === undefined ? {} : { textColor }),
     ...(nameColor === undefined ? {} : { nameColor }),
+  };
+}
+
+/**
+ * Where `box`'s lines are drawn, in stage coordinates: its area inset by
+ * its padding.
+ */
+export function textArea(
+  box: Pick<UsableBox, "x" | "y" | "width" | "height" | "padding">,
+): { x: number; y: number; width: number; height: number } {
+  const { left, top, right, bottom } = box.padding;
+  return {
+    x: box.x + left,
+    y: box.y + top,
+    width: box.width - left - right,
+    height: box.height - top - bottom,
   };
 }
 
@@ -492,14 +545,15 @@ export function createBoxLayer(
     area.className = "text-box";
     area.setAttribute("data-box", box.name);
     area.setAttribute("data-valign", box.valign);
-    const place = layerBox(box, stageWidth, stageHeight);
+    // The lines' area: the box's, inset by its padding. It clips, so a run
+    // too tall loses its oldest lines at the padding's edge, not the box's.
+    const place = layerBox(textArea(box), stageWidth, stageHeight);
     area.style.left = `${place.left}%`;
     area.style.top = `${place.top}%`;
     area.style.width = `${place.width}%`;
     area.style.height = `${place.height}%`;
     area.style.fontSize = stageLength(box.size, stageWidth);
     area.style.gap = stageLength(box.gap, stageWidth);
-    area.style.background = box.shade > 0 ? `rgba(0, 0, 0, ${box.shade})` : "";
     const lines = run.flatMap((index, k) => {
       const item = manifest.items[index];
       return item === undefined
@@ -517,7 +571,26 @@ export function createBoxLayer(
     const before = box.valign === "center" ? [spacer()] : [];
     const after = box.valign === "bottom" ? [] : [spacer()];
     area.replaceChildren(...before, ...lines, ...after);
-    stage.replaceChildren(area);
+    const shade = shadeElement(box);
+    stage.replaceChildren(...(shade === null ? [] : [shade]), area);
+  }
+
+  /** The shade under the lines, over the box's area or the whole stage. */
+  function shadeElement(box: UsableBox): HTMLElement | null {
+    if (box.shade <= 0) return null;
+    const shade = doc.createElement("div");
+    shade.className = "box-shade";
+    shade.setAttribute("data-area", box.shadeArea);
+    const place =
+      box.shadeArea === "stage"
+        ? { left: 0, top: 0, width: 100, height: 100 }
+        : layerBox(box, stageWidth, stageHeight);
+    shade.style.left = `${place.left}%`;
+    shade.style.top = `${place.top}%`;
+    shade.style.width = `${place.width}%`;
+    shade.style.height = `${place.height}%`;
+    shade.style.background = `rgba(0, 0, 0, ${box.shade})`;
+    return shade;
   }
 
   return {

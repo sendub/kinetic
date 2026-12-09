@@ -5730,7 +5730,9 @@ def phone_box(**fields: Any) -> dict[str, Any]:
     return {"x": 600, "y": 40, "width": 300, "height": 460, "size": 18,
             "color": "#1a1a1a", "nameColor": "#5a5a5a", "align": "left",
             "valign": "bottom", "names": True, "history": True, "gap": 6.5,
-            "shade": 0.25, "maxLines": 12,
+            "shade": 0.25, "maxLines": 12, "shadeArea": "stage",
+            "throughBand": True,
+            "padding": {"left": 10, "top": 12, "right": 10, "bottom": 12},
             "bubbles": {
                 "in": bubble(padding={"left": 14, "top": 8, "right": 14,
                                       "bottom": 8}, maxWidth=240),
@@ -5827,6 +5829,12 @@ def test_a_box_past_the_stage_is_a_problem(folder: Path,
     ({"history": "yes"}, "history", "must be of type boolean"),
     ({"maxLines": 0}, "maxLines", "must be at least 1 (found 0)"),
     ({"maxLines": 2.5}, "maxLines", "must be of type integer"),
+    ({"shadeArea": "screen"}, "shadeArea", None),
+    ({"throughBand": 1}, "throughBand", "must be of type boolean"),
+    ({"padding": {"left": 1, "top": 1, "right": 1}}, "padding",
+     "'bottom' is a required property"),
+    ({"padding": {"left": -2, "top": 1, "right": 1, "bottom": 1}},
+     "padding.left", "must be at least 0 (found -2)"),
     ({"font": "Comic"}, "",
      "Additional properties are not allowed ('font' was unexpected)"),
     ({"bubbles": {"in": bubble("video-chain.mp4")}}, "bubbles.in.file",
@@ -5852,6 +5860,22 @@ def test_a_bad_box_is_a_problem(folder: Path, fields: dict[str, Any],
     assert problem.startswith(f"manifest.json: {where}: "), problem
     if reason is not None:
         assert problem == f"manifest.json: {where}: {reason}"
+
+
+@pytest.mark.parametrize(("padding", "reason"), [
+    ({"left": 150, "top": 0, "right": 150, "bottom": 0},
+     "must leave the box some room: left + right is 300, not less than "
+     "its width 300"),
+    ({"left": 0, "top": 400, "right": 0, "bottom": 60.5},
+     "must leave the box some room: top + bottom is 460.5, not less than "
+     "its height 460"),
+])
+def test_a_padding_leaving_no_room_is_a_problem(folder: Path,
+                                                padding: dict[str, Any],
+                                                reason: str) -> None:
+    manifest = boxed(folder, phone_box(padding=padding))
+    assert only_problem(folder, manifest) == \
+        f"manifest.json: boxes.phone.padding: {reason}"
 
 
 def test_a_bad_box_name_or_side_is_a_problem(folder: Path) -> None:

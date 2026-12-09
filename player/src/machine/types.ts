@@ -82,8 +82,24 @@ export interface TextBox {
   maxLines?: number;
   /** Room between lines in stage pixels; absent: half of `size`. */
   gap?: number;
-  /** Black of this opacity over the area while a line shows; absent: 0. */
+  /**
+   * Room from the area's edges to its lines, in stage pixels; absent:
+   * none. The shade still covers the whole area.
+   */
+  padding?: BoxInsets;
+  /**
+   * Black of this opacity while a line shows, over the area or, with
+   * `shadeArea: "stage"`, the whole stage; absent: 0.
+   */
   shade?: number;
+  /** What `shade` covers: the box's area (absent) or the whole stage. */
+  shadeArea?: "box" | "stage";
+  /**
+   * Whether a run passes over lines in the band: the box hidden while
+   * one shows, its earlier lines back at its next line (Ren'Py's NVL
+   * page after an ADV line); absent: false, a band line ends the run.
+   */
+  throughBand?: boolean;
   bubbles?: { in?: BoxBubble; out?: BoxBubble };
 }
 

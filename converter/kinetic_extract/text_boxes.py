@@ -9,12 +9,17 @@ those boxes for the manifest's `boxes` table (docs/content-format.md,
 summary and the build ledger. A box is in the table only when a kept
 item names it.
 
-- ``nvl``: Ren'Py's NVL window, the whole stage less a margin: the run's
-  earlier lines kept above the newest, filling from the top, names
-  shown, the picture darkened under it as Ren'Py's translucent window
-  does. No text colour of its own, so a speaker's `what_color` shows as
-  in Ren'Py, else the player's light ink. `config.nvl_list_length`, set
-  to a literal number, is its `maxLines`.
+- ``nvl``: Ren'Py's NVL window, the whole stage darkened as Ren'Py's
+  translucent full-screen window darkens it (`shadeArea: "stage"`), its
+  text inset from the edges (`padding`: a margin top and bottom, and at
+  each side the share of the width Ren'Py's default GUI leaves beside
+  its NVL text): the run's earlier lines kept above the newest, filling
+  from the top, names shown. An ADV line between NVL lines hides it and
+  the next NVL line shows the page again with its earlier lines
+  (`throughBand`), as in Ren'Py. No text colour of its own, so a
+  speaker's `what_color` shows as in Ren'Py, else the player's light
+  ink. `config.nvl_list_length`, set to a literal number, is its
+  `maxLines`.
 - ``text``: Ren'Py's text image, centred on the stage less the margin,
   one line at a time, a little larger than a line in the band.
 """
@@ -25,8 +30,13 @@ from typing import Any
 
 from .parser import NVL_BOX, TEXT_BOX
 
-# The share of the stage's height left clear around a built-in box.
+# The share of the stage's height left clear around a built-in box (the
+# `text` box's area, the `nvl` box's padding top and bottom).
 MARGIN = 1 / 20
+# The share of the stage's width the `nvl` box's text is inset at each
+# side: Ren'Py's default GUI starts its NVL text 360 pixels in on a
+# 1920-wide screen (gui.nvl_thought_xpos) and gives it 1170 of the rest.
+NVL_SIDE = 3 / 16
 # Black over the picture while an nvl line shows: Ren'Py's NVL window is
 # a translucent dark window over the scene.
 NVL_SHADE = 0.6
@@ -43,10 +53,15 @@ def _area(width: int, height: int) -> dict[str, float]:
 
 def nvl_box(width: int, height: int,
             max_lines: int | None = None) -> dict[str, Any]:
-    """The `nvl` box on a ``width`` x ``height`` stage."""
-    box: dict[str, Any] = {**_area(width, height), "valign": "top",
-                           "names": True, "history": True,
-                           "shade": NVL_SHADE}
+    """The `nvl` box on a ``width`` x ``height`` stage: the whole stage,
+    shaded, its text inset."""
+    side, edge = round(width * NVL_SIDE), round(height * MARGIN)
+    box: dict[str, Any] = {"x": 0, "y": 0, "width": width, "height": height,
+                           "padding": {"left": side, "top": edge,
+                                       "right": side, "bottom": edge},
+                           "valign": "top", "names": True, "history": True,
+                           "throughBand": True, "shade": NVL_SHADE,
+                           "shadeArea": "stage"}
     if max_lines is not None:
         box["maxLines"] = max_lines
     return box

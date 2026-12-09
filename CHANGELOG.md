@@ -72,7 +72,11 @@ New in the format and the player (every field optional):
   own message bubbles. A box gives its area in stage coordinates, its
   text's size (in stage pixels, scaled with the stage) and colours, its
   alignment, whether names show, whether earlier lines stay
-  (`history`) and how many at most (`maxLines`), and a bubble picture
+  (`history`) and how many at most (`maxLines`), the room from its
+  edges to its lines (`padding`), a shade over its area or the whole
+  stage (`shade`, `shadeArea`), whether its run passes over lines in
+  the band (`throughBand`: the box hidden while one shows, its earlier
+  lines back at its next line), and a bubble picture
   per side, drawn nine-slice as
   Ren'Py's `Frame` (its corners keep their size, its edges and middle
   stretch), with padding and a text colour. A line's `side` (`in`, the
@@ -154,10 +158,12 @@ older converter is unchanged):
 - `kinetic extract` puts Ren'Py's NVL mode and `show text` in text
   boxes. A line by an NVL-mode Character (`kind=nvl`, `NVLCharacter`,
   `nvl_narrator`, narration after `define narrator = nvl_narrator`)
-  goes into a built-in `nvl` box: the whole stage less a margin, the
-  page's earlier lines kept above, filling from the top over a
-  darkened picture; `nvl clear` (or `$ nvl_clear()`) starts a new page,
-  and an ADV line between them stays in the band. A literal
+  goes into a built-in `nvl` box: the whole stage darkened, its text
+  set in from the edges as Ren'Py's default NVL window sets it, the
+  page's earlier lines kept above, filling from the top; `nvl clear`
+  (or `$ nvl_clear()`) starts a new page, and an ADV line between them
+  shows in the band with the page hidden, the page coming back with
+  its earlier lines at the next NVL line, as in Ren'Py. A literal
   `config.nvl_list_length` is the box's `maxLines`. `show text "..."`
   is a line of its own in a built-in `text` box, centred and a little
   larger than a line in the band, whatever its `at` clause; a

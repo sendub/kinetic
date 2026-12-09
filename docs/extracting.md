@@ -987,11 +987,14 @@ Each box is in the manifest's `boxes` only when a line names it.
   `"Ann" "..."` and the converter's own lines (a choice's text laid out
   as a line, a menu's caption, its words before a decision) stay in the
   band. An `extend` continues its line in that line's box.
-- **The `nvl` box** is the whole stage less a margin of a twentieth of
-  its height on each side: the run's earlier lines stay above the
-  newest (`history`), it fills from the top (`valign: top`) as Ren'Py's
-  NVL page does, each speaker named, and the picture under it darkened
-  (`shade` 0.6) as Ren'Py's translucent NVL window darkens it. It sets
+- **The `nvl` box** is the whole stage, darkened (`shade` 0.6 with
+  `shadeArea: "stage"`) as Ren'Py's translucent full-screen NVL window
+  darkens it, its text set in from the edges (`padding`: a twentieth of
+  the stage's height at the top and bottom, and three sixteenths of its
+  width at each side, where Ren'Py's default GUI starts its NVL text,
+  360 pixels in on a 1920-wide screen): the run's earlier lines stay
+  above the newest (`history`), it fills from the top (`valign: top`)
+  as Ren'Py's NVL page does, and each speaker is named. It sets
   no text colour, so a Character's `what_color` shows as in Ren'Py, and
   the player's light ink otherwise; a name takes its Character's colour.
 - **`nvl clear`**, or `$ nvl_clear()`, makes the next NVL line start a
@@ -999,11 +1002,12 @@ Each box is in the manifest's `boxes` only when a line names it.
   first NVL line's run; one at the end of a route carries past the
   menu's join only when every route ends with one. `nvl show` and `nvl
   hide` are passed over silently: a line in the box shows the page.
-- **ADV lines between NVL lines** are in the band, so the player's run
-  ends there and the next NVL line starts a new one. Ren'Py hides its
+- **ADV lines between NVL lines** are in the band. Ren'Py hides its
   NVL window for an ADV line and, at the next NVL line, shows the page
-  again with its earlier lines; here those earlier lines do not come
-  back.
+  again with its earlier lines, and so does the player: the `nvl` box
+  has `throughBand`, so its run passes over band lines, the page hidden
+  while one shows and back with its earlier lines at the next NVL line,
+  until an `nvl clear`.
 - **`config.nvl_list_length`** (or the older `nvl_list_length`), set to
   a literal number (`define`, `$` or a python block; the last one
   read), is the box's `maxLines`: the run shows that many newest lines,
@@ -1015,8 +1019,8 @@ Each box is in the manifest's `boxes` only when a line names it.
 - **An NVL menu** (`menu (nvl=True):`, `define menu = nvl_menu`) is an
   ordinary choice, drawn as every decision is.
 - **`show text "..."`** (the string plain or in `_()`) is a line with no
-  speaker in the box `text`: centred both ways on the stage less the
-  same margin, white, at 1.25 times a line's size in the band (the
+  speaker in the box `text`: centred both ways on the stage less a
+  margin of a twentieth of its height on each side, white, at 1.25 times a line's size in the band (the
   manifest's height / 30), with no run and no names. It is always
   centred: its `at`, `as`, `zorder` and `with` clauses and an ATL block
   under it are passed over. It is an item of its own, so a `show text`

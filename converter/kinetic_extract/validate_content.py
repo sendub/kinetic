@@ -555,7 +555,8 @@ def thought_problems(manifest: Any) -> list[str]:
 
 def box_problems(manifest: Any) -> list[str]:
     """Text boxes (docs/content-format.md § Text boxes): each box of
-    `boxes` lies inside the stage (the manifest's `width` x `height`); an
+    `boxes` lies inside the stage (the manifest's `width` x `height`) and
+    its `padding` leaves it some room both ways; an
     item's `box` names a box of `boxes` and comes with a non-empty
     `text`; `side` and `boxClear` come only with `box`. The schema checks
     each field's own shape (areas above 0, sides `in` or `out`, bubble
@@ -583,6 +584,22 @@ def box_problems(manifest: Any) -> list[str]:
                     f"boxes.{name}",
                     f"must lie inside the stage: {axis} is {edge:g}, past "
                     f"the manifest's {what} {limit}"))
+        padding = box.get("padding")
+        # An area not above 0 is the schema's problem, not this one.
+        if isinstance(padding, dict) and w > 0 and h > 0:
+            insets = [_numeric_field(padding, k)
+                      for k in ("left", "right", "top", "bottom")]
+            if all(n is not None for n in insets):
+                left, right, top, bottom = insets
+                for sides, room, what in ((left + right, w, "width"),
+                                          (top + bottom, h, "height")):
+                    if sides >= room:
+                        pair = ("left + right" if what == "width"
+                                else "top + bottom")
+                        problems.append(_line(
+                            f"boxes.{name}.padding",
+                            f"must leave the box some room: {pair} is "
+                            f"{sides:g}, not less than its {what} {room:g}"))
     items = manifest.get("items")
     for i, item in enumerate(items if isinstance(items, list) else []):
         if not isinstance(item, dict):
