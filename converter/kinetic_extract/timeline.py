@@ -530,6 +530,19 @@ class ItemRecord:
     # any opacity before shipping it (assets.trim_image); a picture with
     # no transparent margin ships as it is.
     trim: bool = False
+    # A layer picture's translated copies (docs/plan.md Phase 65 item 5):
+    # image records of the ``tl/<language>/`` pictures that replace it
+    # (kinetic_extract.language_pictures.mark_layer_copies). Its trim box
+    # holds their visible pixels as well as its own (assets._trim_shared),
+    # so each copy, cut to the same box, is drawn in the layer's box.
+    trim_with: list["ItemRecord"] = field(default_factory=list)
+    # The box a picture trimmed with its copies is cut to, and the pixel
+    # size of the picture that box is in: ``((left, top, right, bottom),
+    # (width, height))``. The asset pass sets it on a layer picture that
+    # has ``trim_with`` (None when it ships whole); a copy is given its
+    # layer's before it ships and is cut to that box, scaled to its own
+    # size.
+    trim_box: tuple[tuple[int, int, int, int], tuple[int, int]] | None = None
     # A `renpy.movie_cutscene` video called with `stop_music` (its
     # default, docs/plan.md Phase 61 item 14): its own sound, when it
     # ships, ducks the music to silence

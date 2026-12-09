@@ -3302,7 +3302,8 @@ the language replaces under `game/tl/<language>/` (such as
 recording of the line, in its language file's `voice` (Spoken lines
 per language, below); `--no-auto-voice` on `kinetic extract` leaves
 auto-voice files out in every language. A picture the game replaces for a language (a file under
-`game/tl/<language>/` at the path of a picture the story shows, such as
+`game/tl/<language>/` at the path of a picture the story shows, a
+sprite's included, such as
 `game/tl/german/images/sign.png` for `game/images/sign.png`) ships
 under `lang/<tag>/media/` as that language's picture (Per-language
 pictures, below); replaced videos and sounds, and Ren'Py's

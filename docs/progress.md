@@ -11669,7 +11669,29 @@ truthful: an unchecked box means nothing was accepted.
       leads. Orchestrator's run: test_sprites, test_join_pictures,
       test_withdrawn_leads 132 passed. Subagent's run: 6
       files 197 passed; renpy_demo identical to HEAD's.)
-- [ ] Translated pictures for layers (item 5).
+- [x] Translated pictures for layers (item 5).
+      (2026-12-09: converter only; the player and check's media check
+      already replaced layer files by path. `language_pictures.py`
+      yields layer records (`layer_records`, ready for item 8's animated
+      layers) and `mark_layer_copies`, run before the asset pass, finds
+      each layer's copy per language; `assets.py` cuts a layer picture
+      with copies, and every copy, to the union of their visible boxes
+      (`_trim_shared`, a copy of another size to that box scaled), since
+      the player stretches a replacement to the layer's box; the image
+      share key includes the box; `ItemRecord.trim_with`/`trim_box`.
+      Subagent's answers kept: every language's copy counts toward the
+      box; a copy that cannot be trimmed or has no margin ships all
+      whole; route pictures unchanged; no per-item ledger note (the box
+      is in the layer's `trimBox`). docs/extracting.md's "replace a
+      scene's picture but not a sprite's" replaced, content-format.md,
+      CREATE.md, CHANGELOG. New test_language_layers.py (5) and the
+      browser-marked test_language_layers_check.py (`check --lang de`
+      passing, the copy's file on screen in German, the base in
+      English). No leads. Orchestrator's run: the two new files,
+      test_language_pictures, test_sprites 117 passed. Subagent's run: 7
+      files 294 passed, 5 more 121 passed, marker and version tests 31
+      passed; renpy_demo identical to HEAD's (its copies are not
+      sprites).)
 - [ ] Motion tracks (item 6). `motion` on items and layers.
 - [ ] Motion from ATL (item 7).
 - [ ] A re-shown picture keeps its transform (item 7b).

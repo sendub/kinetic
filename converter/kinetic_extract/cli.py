@@ -142,8 +142,9 @@ from . import custom_text_tags, sprites, statement_hooks, text_boxes
 from . import auto_voice as auto_voice_mod
 from . import follow_first as follow_first_mod
 from .assets import run_asset_pass, ship_generated
-from .language_pictures import (Lookups, search_prefixes,
-                                ship_language_pictures, with_files)
+from .language_pictures import (Lookups, mark_layer_copies,
+                                search_prefixes, ship_language_pictures,
+                                with_files)
 from .audio_cues import (AudioFiles, carry_dropped_audio, collapse_copies,
                          rename_tracks)
 from .audio_ship import SoundShipment, ship_sound
@@ -1986,6 +1987,14 @@ def main(argv: list[str] | None = None) -> int:
         reports.extend(parsed.reports)
     tools = run_tools(__version__)
     cache = open_cache(tools)
+    lookups = {n: Lookups(e.result.loader_names, search_prefixes(e.parses))
+               for n, e in enumerate(episodes, start=1)}
+    tl_projects = [(n, e.translations)
+                   for n, e in enumerate(episodes, start=1)
+                   if e.translations is not None]
+    # Each layer picture's translated copies, so the asset pass cuts it
+    # to a box that holds theirs too (docs/plan.md Phase 65 item 5).
+    mark_layer_copies(result.items, tl_projects, several, lookups)
     try:
         skipped, media = run_asset_pass(result.items, args.out_dir, tools,
                                         args.decoder, result.decoded_sizes,
@@ -1995,9 +2004,10 @@ def main(argv: list[str] | None = None) -> int:
         withdrawn = withdrawn_candidates(result)
         collapse_withdrawn_cues(result, withdrawn[0])
         drop_withdrawn_leads(result, withdrawn[0])
-        media = ship_caption_pictures(
-            lay_out_withdrawn_captions(result, withdrawn[0], reports),
-            args.out_dir, tools, args.decoder, result, media, cache)
+        captions = lay_out_withdrawn_captions(result, withdrawn[0], reports)
+        mark_layer_copies(captions, tl_projects, several, lookups)
+        media = ship_caption_pictures(captions, args.out_dir, tools,
+                                      args.decoder, result, media, cache)
         # The pictures on the choice rows of choices made on a screen
         # (docs/plan.md Phase 61 item 8).
         media = ship_route_pictures(result, args.out_dir, tools,
@@ -2147,13 +2157,9 @@ def main(argv: list[str] | None = None) -> int:
         # Phase 61 item 6), found by the names the script wrote (item
         # 6b).
         lang_pictures, sound.media = ship_language_pictures(
-            manifest, result.items + route_pictures(result),
-            [(n, e.translations) for n, e in enumerate(episodes, start=1)
-             if e.translations is not None],
+            manifest, result.items + route_pictures(result), tl_projects,
             [d["language"] for d in lang_files], lang_stats, args.out_dir,
-            tools, args.decoder, sound.media, cache, several,
-            {n: Lookups(e.result.loader_names, search_prefixes(e.parses))
-             for n, e in enumerate(episodes, start=1)})
+            tools, args.decoder, sound.media, cache, several, lookups)
     except (DecoderError, ExistingFileError) as exc:
         print(f"kinetic-extract: {exc}", file=sys.stderr)
         return 1

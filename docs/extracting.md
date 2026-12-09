@@ -2641,8 +2641,11 @@ files (docs/plan.md Phase 25), which `kinetic-media rebuild` reads:
       wrapped image);
     - `{"step": "trim", "box": [L, T, R, B], "mode": "RGBA"|"LA",
       "format": "png", "params": {"optimize": true}}`: a route picture
-      cropped to the box of its pixels with any opacity (Choices made
-      on a screen, above): Pillow converts it to `mode`, crops it to
+      or a sprite picture cropped to the box of its pixels with any
+      opacity (Choices made on a screen, above), a sprite picture with
+      translated copies to the box holding theirs too, and each copy to
+      that box (Sprites and layered images): Pillow converts it to
+      `mode`, crops it to
       the box (left, top, right and bottom, in pixels) and saves it as
       PNG with these save parameters. The still-image rule follows it
       (`jxl` when strictly smaller, else `preserve`). The media
@@ -3325,7 +3328,9 @@ attribute):
   `trim` step route pictures take (Choices made on a screen; Build
   ledger, `trim`), cut to its visible
   pixels, and its box is moved by the trim, so the visible pixels stand
-  where Ren'Py draws them. A picture shipped once serves every item
+  where Ren'Py draws them (a picture a translation replaces is trimmed
+  to a box holding the copy's visible pixels too, below). A picture
+  shipped once serves every item
   that shows it with the same trim; its ledger media entry's steps
   start with the trim, so `kinetic media rebuild` makes it again. Each
   item's ledger entry has `layers`: per layer its tag, image, source
@@ -3439,8 +3444,21 @@ Choice pictures are as before; a sprite's
 `show` inside a menu's way is a layer of that way's items. Until
 Kinetic 1.20.0 a sprite over a video or an animation was left out,
 reported `over a video` or `over an animation`. A
-translation's own pictures (`game/tl/<lang>/`) replace a scene's
-picture but not a sprite's.
+translation's own pictures (`game/tl/<lang>/`) replace a sprite's as
+they replace a scene's picture (Translations, "Replaced pictures";
+docs/plan.md Phase 65 item 5): each layer picture's copy ships into
+`lang/<tag>/media/` and the language file's `files` names it. The
+player draws the copy in the layer's box, so a sprite picture with
+copies is trimmed to the box holding its own and every copy's visible
+pixels, and each copy is cut to that same box: the translated pixels
+stand where Ren'Py draws them. A copy of another pixel size is cut to
+the box scaled to its size and drawn in the layer's box; a copy that
+cannot be trimmed (frames, a `.jxl` source, an EXIF orientation), or
+one with no transparent margin, makes the sprite and its copies ship
+whole. Every language's copy counts toward the box, one whose language
+gets no language file too (which do is known only after the pictures
+ship), so the base picture's trim is the same whichever languages are
+written.
 
 ### Transforms on the scene's picture
 
@@ -5182,7 +5200,9 @@ What is read, per language:
   matched lower case and NFC-normalised, among loose files and every
   archive's members alike),
   for any file: pictures, movies, sounds. For each picture the manifest
-  shows (an image item's file, an animation frame) that a replacement
+  shows (an image item's file, an animation frame, a layer's picture on
+  any item, since Kinetic 1.20.0: a sprite, a `layeredimage` part) that
+  a replacement
   under `tl/<language>/` (loose or archived, in any case) replaces, the
   replacement ships through the same asset pass as the base picture
   into `lang/<tag>/media/`, and the language file's `files` maps the
@@ -5190,7 +5210,10 @@ What is read, per language:
   (docs/content-format.md, "Per-language pictures"); its build ledger
   `media` entry is keyed by that path, with the replacement as its
   source, so `kinetic media rebuild` makes it again. A replacement with
-  the base picture's bytes ships nothing. fixtures/renpy_demo's German
+  the base picture's bytes ships nothing. A layer's picture and its
+  replacements are trimmed to one box (Sprites and layered images,
+  above), and the summary's `pictures shipped` counts them with the
+  rest. fixtures/renpy_demo's German
   folder replaces two: `tl/de/data/bg-room.png` for the room the script
   names `data/bg-room.png`, and `tl/de/walk_lake.png` for the lake
   button's picture, which the screen names `walk_lake.png` and which

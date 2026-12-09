@@ -210,6 +210,20 @@ older converter is unchanged):
   that would change them differently is reported as `hide not
   applied`. A hide of a tag not shown is still reported as skipped
   (docs/extracting.md, "Sprites and layered images").
+- A translation's own picture of a sprite now ships, as a scene
+  picture's does: a sprite's, a `layeredimage` part's or any other
+  layer's picture (over a still, a video, an animation or a line) that
+  a language replaces under `game/tl/<language>/` ships under
+  `lang/<tag>/media/` and is named in that language file's `files`, so
+  readers of the translation see their own letter or sign, where 1.19.0
+  showed them the base language's. The player draws the copy in the
+  layer's box, so a sprite picture and its copies are trimmed to one
+  box holding the visible pixels of all of them (a copy of another size
+  is cut to that box scaled to its size); a sprite with a copy reaching
+  past its own visible pixels ships with that wider margin.
+  The summary's and the ledger's per-language picture counts include
+  them, `kinetic check --lang` checks them, and `kinetic media rebuild`
+  makes them again (docs/extracting.md, "Translations").
 
 ## 1.19.0 (2026-12-09)
 

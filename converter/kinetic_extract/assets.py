@@ -44,7 +44,10 @@ file extensions - corpus extensions lie. Policies:
   is first cropped to the box of its pixels with alpha > 0 (a ``trim``
   step, saved as PNG), then follows the same preserve-or-JXL rule; one
   with no transparent margin, no opaque pixel, or frames ships as any
-  picture does.
+  picture does. A layer picture with translated copies
+  (``ItemRecord.trim_with``, docs/plan.md Phase 65 item 5) is cropped to
+  the box holding its own and its copies' visible pixels, and each copy
+  to that same box (``ItemRecord.trim_box``).
 - Videos: the measured rule (docs/plan.md Phase 26). ffprobe gives the
   true container (ISO-BMFF major brand: mp4/m4v/mov/3gp; EBML DocType:
   webm/mkv; never the file name), video codec and codec tag; a stream
@@ -119,6 +122,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
+import math
 import os
 import re
 import shutil
@@ -832,35 +836,61 @@ def _alpha_box(img: Any) -> tuple[tuple[int, int, int, int] | None, str]:
     return (tuple(box) if box is not None else None), mode
 
 
+def visible_box(data: bytes, fmt: str
+                ) -> tuple[tuple[int, int, int, int] | None,
+                           tuple[int, int], str] | str:
+    """(the box of effective image `data`'s pixels with alpha > 0, None
+    when it has none; its size; the mode a trim converts it to), or why
+    it cannot be trimmed: an animation, a ``.jxl`` source, a picture
+    Pillow cannot convert or one with an EXIF orientation."""
+    from PIL import Image
+
+    if fmt == "jxl":
+        return "not trimmed: a JPEG XL source"
+    if is_animated(data, fmt):
+        return "not trimmed: animated"
+    try:
+        with Image.open(BytesIO(data)) as img:
+            img.load()
+            if img.getexif().get(_EXIF_ORIENTATION, 1) != 1:
+                return "not trimmed: EXIF orientation"
+            box, mode = _alpha_box(img)
+            return box, (img.width, img.height), mode
+    except (OSError, ValueError) as exc:
+        return f"not trimmed: {type(exc).__name__}: {exc}"
+
+
 def trim_image(data: bytes, fmt: str
                ) -> tuple[dict[str, Any] | None, str]:
     """(the ``trim`` step for effective image `data`, or None; what was
     found). A still picture Pillow decodes is cropped to the box of its
     pixels with alpha > 0 (``TRIMMED``); one whose box is the whole
     picture (``NO_MARGIN``), one with no opaque pixel at all
-    (``TRANSPARENT``), an animation, a ``.jxl`` source, a picture Pillow
-    cannot convert or one with an EXIF orientation ships as it is (the
-    reason)."""
-    from PIL import Image
-
-    if fmt == "jxl":
-        return None, "not trimmed: a JPEG XL source"
-    if is_animated(data, fmt):
-        return None, "not trimmed: animated"
-    try:
-        with Image.open(BytesIO(data)) as img:
-            img.load()
-            if img.getexif().get(_EXIF_ORIENTATION, 1) != 1:
-                return None, "not trimmed: EXIF orientation"
-            whole = (0, 0, img.width, img.height)
-            box, mode = _alpha_box(img)
-    except (OSError, ValueError) as exc:
-        return None, f"not trimmed: {type(exc).__name__}: {exc}"
+    (``TRANSPARENT``), and one ``visible_box`` cannot trim ships as it
+    is (the reason)."""
+    seen = visible_box(data, fmt)
+    if isinstance(seen, str):
+        return None, seen
+    box, size, mode = seen
     if box is None:
         return None, TRANSPARENT
-    if box == whole:
+    if box == (0, 0, *size):
         return None, NO_MARGIN
     return trim_step(box, mode), TRIMMED
+
+
+def scale_box(box: tuple[int, int, int, int], size: tuple[int, int],
+              to: tuple[int, int]) -> tuple[int, int, int, int]:
+    """`box` in a picture of `size` pixels, in a picture of `to` pixels
+    covering the same area: grown outward to whole pixels, kept inside
+    the picture."""
+    if size == to:
+        return box
+    sx, sy = to[0] / size[0], to[1] / size[1]
+    left, top, right, bottom = box
+    return (max(0, math.floor(left * sx)), max(0, math.floor(top * sy)),
+            min(to[0], math.ceil(right * sx)),
+            min(to[1], math.ceil(bottom * sy)))
 
 
 def trim_cached(cache: MediaCache | None, data: bytes, digest: str,
@@ -2055,6 +2085,11 @@ class _Pass:
         self.sniffs: dict[Path, tuple[str | None, int, str]] = {}
         self.probes: dict[Path, VideoProbe | None] = {}
         self.audio_probes: dict[Path, AudioProbe | None] = {}
+        # A picture's trim shared with its translated copies
+        # (``_trim_shared``), by its effective sha256, its copies' sources
+        # and the box it is given: (step, output, what was found, the box
+        # it is cut to).
+        self.shared_trims: dict[tuple[Any, ...], tuple[Any, ...]] = {}
 
     def input(self, record: ItemRecord) -> _Input | None:
         """The record's source (after the hooks), or None when missing."""
@@ -2488,7 +2523,8 @@ def _ship_image(record: ItemRecord, found: _Input, run: _Pass) -> int:
     effective = data[offset:]
     language = record.language
     trim = _trim(record, run, effective, digest, fmt)
-    key = digest if trim is None else f"{digest}+trim"
+    key = digest if trim is None else \
+        f"{digest}+trim{','.join(str(v) for v in trim[0]['box'])}"
     if key in share:
         first, decision, steps = share[key]
         shipped, already = placed.place_as(first, language)
@@ -2529,7 +2565,10 @@ def _trim(record: ItemRecord, run: _Pass, data: bytes, digest: str,
     with no opaque pixel, or one not trimmed, gets a note."""
     if not record.trim:
         return None
-    step, out, found = trim_cached(run.cache, data, digest, fmt)
+    if record.trim_with or record.trim_box is not None:
+        step, out, found = _trim_shared(record, run, data, digest, fmt)
+    else:
+        step, out, found = trim_cached(run.cache, data, digest, fmt)
     record.asset_meta["trim"] = found
     if step is None or out is None:
         if found != NO_MARGIN:
@@ -2537,6 +2576,84 @@ def _trim(record: ItemRecord, run: _Pass, data: bytes, digest: str,
         return None
     record.asset_meta["trimBox"] = step["box"]
     return step, out
+
+
+def _trim_shared(record: ItemRecord, run: _Pass, data: bytes, digest: str,
+                 fmt: str) -> tuple[dict[str, Any] | None, bytes | None,
+                                    str]:
+    """A trim one box serves for a layer picture and its translated
+    copies (docs/plan.md Phase 65 item 5): a language file replaces the
+    layer's file by path and the player draws the copy in the layer's
+    box, so both are cut to the same box. A layer picture with copies
+    (``trim_with``) is cut to the box holding its own visible pixels and
+    each copy's (a copy of another size scaled to its size; a copy that
+    cannot be trimmed holds the whole picture), and its ``trim_box`` set
+    to that box (None when it ships whole); a copy is cut to the box it
+    was given, scaled to its own size. (step or None, output, what was
+    found), as ``trim_cached``."""
+    copies = tuple(_source_identity(copy.source_ref
+                                    or {"path": str(copy.asset)})
+                   for copy in record.trim_with)
+    key = (digest, copies, record.trim_box)
+    if key not in run.shared_trims:
+        run.shared_trims[key] = _shared_box(record, run, data, digest, fmt)
+    step, out, found, box = run.shared_trims[key]
+    if record.trim_with:
+        record.trim_box = box
+    return step, out, found
+
+
+def _shared_box(record: ItemRecord, run: _Pass, data: bytes, digest: str,
+                fmt: str) -> tuple[Any, ...]:
+    """``_trim_shared``'s work: (step, output, what was found, the box
+    and size the picture is cut to or None)."""
+    seen = visible_box(data, fmt)
+    if isinstance(seen, str):
+        return None, None, seen, None
+    own, size, mode = seen
+    whole = (0, 0, *size)
+    if record.trim_with:
+        box = own
+        for copy in record.trim_with:
+            other = _copy_box(copy, run, size)
+            if other is not None:
+                box = other if box is None else (
+                    min(box[0], other[0]), min(box[1], other[1]),
+                    max(box[2], other[2]), max(box[3], other[3]))
+        if box == own:
+            step, out, found = trim_cached(run.cache, data, digest, fmt)
+            return step, out, found, ((own, size) if step is not None
+                                      else None)
+    else:
+        assert record.trim_box is not None
+        given, given_size = record.trim_box
+        box = scale_box(given, given_size, size)
+    if box is None:
+        return None, None, TRANSPARENT, None
+    if box == whole:
+        return None, None, NO_MARGIN, None
+    step = trim_step(box, mode)
+    return step, run_image_step(step, data), TRIMMED, (box, size)
+
+
+def _copy_box(copy: ItemRecord, run: _Pass, size: tuple[int, int]
+              ) -> tuple[int, int, int, int] | None:
+    """A translated copy's visible pixels as a box in its layer picture
+    of `size` pixels: the whole picture when the copy cannot be trimmed,
+    None when it has no visible pixel or cannot be read (it does not
+    ship either)."""
+    found = run.input(copy)
+    if found is None:
+        return None
+    data = found.path.read_bytes()
+    fmt, offset, _digest = run.sniff(found, data)
+    if fmt is None:
+        return None
+    seen = visible_box(data[offset:], fmt)
+    if isinstance(seen, str):
+        return (0, 0, *size)
+    box, own_size, _mode = seen
+    return None if box is None else scale_box(box, own_size, size)
 
 
 def _ship_video(record: ItemRecord, found: _Input, run: _Pass) -> int:

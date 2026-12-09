@@ -2593,6 +2593,10 @@ path to the replacement:
   picture would be drawn, fitted to the stage as any picture is, so a
   replacement of another size or aspect is letterboxed as such a picture
   would be. Make it the base picture's size to keep the frame the same.
+  A layer's replacement fills the layer's box, as the layer's own
+  picture does, so it must cover the same area of the sprite: the tools
+  cut a sprite's picture and its replacements to one box
+  (docs/extracting.md, "Sprites and layered images").
 - In the player every place that draws one of the manifest's pictures
   draws the chosen language's: the stage (an image, an animation's
   frames, a video's poster and held `lastFrame`, their layers, and the
