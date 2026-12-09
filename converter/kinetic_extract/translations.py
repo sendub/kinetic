@@ -10,7 +10,10 @@ loose or inside its ``.rpa`` archives:
   hex digits of the MD5 of the say statement's code as Ren'Py normalises
   it (``Say.get_code``), together with the translatable statements just
   before it in the same block (``voice``, ``voice sustain``, ``nvl
-  clear``), each code followed by ``\\r\\n``. A repeated identifier gets
+  clear`` and creator-defined statements registered
+  ``translatable=True``, whose code is their line as written,
+  ``UserStatement.get_code``; _FileIds.creator_statement), each code
+  followed by ``\\r\\n``. A repeated identifier gets
   ``_1``, ``_2``, ... (``Restructurer.unique_identifier`` in Ren'Py's
   ``renpy/translation/__init__.py``). The comment ``# game/file.rpy:LINE``
   Ren'Py writes above each block names the first statement of the group
@@ -60,8 +63,9 @@ from typing import Any
 from . import conditions, text_tags
 from .fill import fill_text
 from .language_file import base_hash, canonical_tag
-from .parser import (LABEL_MAX, PROMPT_MAX, say_key, script_lines,
-                     statement_registrations, walked_scripts)
+from .parser import (LABEL_MAX, PROMPT_MAX, SAY_STATEMENT, Registration,
+                     say_key, script_lines, statement_registrations,
+                     walked_scripts)
 from .statement_hooks import Line as HookLine
 from .statement_hooks import call as call_hook
 from .statement_hooks import split_statement
@@ -261,6 +265,12 @@ class Group:
     # registered `translatable=True` (Ren'Py groups one with the say
     # statement after it; docs/plan.md Phase 64 item 12), in order.
     statement_lines: list[int] = field(default_factory=list)
+    # The lines of its say statements when the game registers its own
+    # say statement (parser.SAY_STATEMENT) `translatable=True`: Ren'Py
+    # then groups each with the say statements after it, until another
+    # statement (docs/plan.md Phase 64 item 12b), in order; `say_line`
+    # is the last.
+    said_lines: list[int] = field(default_factory=list)
 
     def say_source(self) -> str | None:
         """The say statement's source as item records name it
@@ -269,6 +279,15 @@ class Group:
             return None
         return say_key(f"{self.item_file or self.file}:{self.say_line}",
                        self.paragraph)
+
+    def say_sources(self) -> list[str]:
+        """The sources of all its say statements: several only when the
+        game's own say statement groups them (``said_lines``)."""
+        if self.said_lines:
+            file = self.item_file or self.file
+            return [f"{file}:{line}" for line in self.said_lines]
+        source = self.say_source()
+        return [] if source is None else [source]
 
 
 def _first_word(text: str) -> str:
@@ -294,15 +313,20 @@ class _FileIds:
 
     def __init__(self, file: str, taken: set[str], creator: set[str],
                  explicit: set[str],
-                 translatable: set[str] = frozenset()) -> None:
+                 registrations: dict[str, Registration] | None = None
+                 ) -> None:
         self.file = file
         self.taken = taken
         self.creator = creator
         self.explicit = explicit
-        # The creator-defined statements registered `translatable=True`,
-        # and the lines of those met.
-        self.translatable = translatable
+        # How each creator-defined statement was registered (parser.
+        # Registration), and the lines of those met that are registered
+        # `translatable=True`.
+        self.registrations = registrations or {}
         self.statement_lines: set[int] = set()
+        # The lines of the say statements the game's own say statement
+        # (SAY_STATEMENT, registered `translatable=True`) took.
+        self.said: set[int] = set()
         self.label: str | None = None
         self.alternate: str | None = None
         self.global_label: str | None = None
@@ -345,14 +369,18 @@ class _FileIds:
         if alternate is not None:
             self.identifiers.add(alternate)
         says = [line for line, _code, say in group if say is not None]
+        said = [line for line, _code, say in group
+                if say is None and line in self.said]
         self.groups.append(Group(identifier, alternate, self.file,
                                  group[0][0], [c for _l, c, _s in group],
-                                 says[-1] if says else None,
+                                 says[-1] if says else
+                                 said[-1] if said else None,
                                  paragraph=paragraph,
                                  statement_lines=[
                                      line for line, _c, say in group
                                      if say is None
-                                     and line in self.statement_lines]))
+                                     and line in self.statement_lines],
+                                 said_lines=said))
 
     def set_label(self, name: str, hidden: bool) -> None:
         if name.startswith(".") and self.global_label:
@@ -365,6 +393,34 @@ class _FileIds:
             self.alternate = name
         else:
             self.label, self.alternate = name, None
+
+    def creator_statement(self, line: Line) -> str:
+        """How a creator-defined statement's ``line`` stands in Ren'Py's
+        translation blocks (``Restructurer.callback`` in ``renpy/
+        translation/__init__.py``, ``UserStatement`` in ``renpy/ast.py``,
+        ``register`` in ``renpy/statements.py``; Ren'Py 6.99 to 8.5
+        alike). The block of one registered `block="script"` is script,
+        restructured first. One registered `translatable=True` is hashed
+        by its logical line as written (``UserStatement.get_code`` is
+        ``self.line``, the block left out) into the group of the say
+        statement after it ("translatable"); with `post_execute` or
+        `post_label` the PostUserStatement after it ends that group with
+        it ("translatable-last"); with `init=True` its Init wrapper makes
+        it a group of its own, made before the open group is closed
+        ("other"). Any other is "other", which closes the open group."""
+        reg = self.registrations.get(_creator_name(line.text,
+                                                   self.creator))
+        if reg is None:
+            return "other"
+        if reg.script_block:
+            self.callback(line.block)
+        if not reg.translatable:
+            return "other"
+        self.statement_lines.add(line.number)
+        if reg.init:
+            self.create([(line.number, line.text, None)])
+            return "other"
+        return "translatable-last" if reg.post else "translatable"
 
     def callback(self, lines: list[Line]) -> None:
         group: list[tuple[int, str, Say | None]] = []
@@ -400,27 +456,35 @@ class _FileIds:
             elif word in _RECURSE_WORDS:
                 self.callback(line.block)
             elif word == "init":
+                # `init python:` holds Python, not statements.
                 if (text.rstrip().endswith(":")
-                        and "python" not in text.split()):
+                        and "python" not in text.replace(":",
+                                                         " ").split()):
                     self.callback(line.block)
             elif word == "voice" or (word == "nvl"
                                      and text.split()[:2] == ["nvl",
                                                               "clear"]):
                 kind = "translatable"
-            elif (word not in STATEMENT_WORDS and self.translatable
-                  and _is_creator(text, self.translatable)
-                  and _creator_name(text, self.creator)
-                  in self.translatable):
-                # A creator-defined statement registered translatable:
-                # Ren'Py hashes its line (UserStatement.get_code) into
-                # the say statement's group after it.
-                kind = "translatable"
-                self.statement_lines.add(line.number)
             elif (word not in STATEMENT_WORDS
-                  and not _is_creator(text, self.creator)):
+                  and _is_creator(text, self.creator)):
+                kind = self.creator_statement(line)
+            elif word not in STATEMENT_WORDS:
                 say = parse_say(text)
                 if say is not None:
                     kind = "say"
+                said = self.registrations.get(SAY_STATEMENT)
+                if said is not None:
+                    # The game's own say statement in place of Ren'Py's
+                    # takes every line no statement's keyword starts,
+                    # a say statement or not: a UserStatement, hashed by
+                    # its line as written (a monologue too), grouped as
+                    # any creator-defined statement registered as it is.
+                    kind = "other"
+                    if said.translatable:
+                        if say is not None:
+                            self.said.add(line.number)
+                        kind = "translatable-last" if said.post \
+                            else "translatable"
             if kind == "say":
                 assert say is not None
                 # A monologue is one say statement per paragraph, the
@@ -429,8 +493,11 @@ class _FileIds:
                     group.append((line.number, say.code(what), say))
                     self.create(group, paragraph=k)
                     group = []
-            elif kind == "translatable":
+            elif kind in ("translatable", "translatable-last"):
                 group.append((line.number, text, None))
+                if kind == "translatable-last":
+                    self.create(group)
+                    group = []
             elif group:
                 self.create(group)
                 group = []
@@ -487,29 +554,26 @@ def source_files(game_dir: Path,
 
 
 def statement_names(texts: list[tuple[str, str]]
-                    ) -> tuple[set[str], set[str]]:
+                    ) -> tuple[set[str], dict[str, Registration]]:
     """The creator-defined statements the sources `texts` register, and
-    those of them registered `translatable=True`."""
-    creator: set[str] = set()
-    translatable: set[str] = set()
+    how each is registered (parser.Registration; the last registration
+    in load order wins, as in Ren'Py)."""
+    registrations: dict[str, Registration] = {}
     for _name, text in texts:
-        for name, flag in statement_registrations(text).items():
-            creator.add(name)
-            if flag:
-                translatable.add(name)
-    return creator, translatable
+        registrations.update(statement_registrations(text))
+    return set(registrations) - {SAY_STATEMENT}, registrations
 
 
 def source_groups(texts: list[tuple[str, str]]) -> list[Group]:
     """The translation groups of the sources `texts` (``(ledger name,
     text)`` in load order), with Ren'Py's identifiers."""
-    creator, translatable = statement_names(texts)
+    creator, registrations = statement_names(texts)
     taken: set[str] = set()
     groups: list[Group] = []
     for name, text in texts:
         lines = grouped_lines(text)
         ids = _FileIds(name, taken, creator, _explicit_ids(lines),
-                       translatable)
+                       registrations)
         ids.callback(lines)
         groups += ids.groups
         taken |= ids.primary
@@ -806,6 +870,10 @@ class LanguageStats:
     # Items of several say statements (`extend` lines) with a part
     # untranslated: no translation.
     incomplete: int = 0
+    # Blocks of a group of the game's own say statements (Group.
+    # said_lines) whose say statements do not count the same: none
+    # taken.
+    uneven: int = 0
     duplicates: int = 0
     same_as_base: int = 0
     string_pairs: int = 0
@@ -930,7 +998,8 @@ def stale_base(block: Block, group: Group) -> str | None:
     label is the label of the statement there now, and the old and new
     say statements have the same speaker. None otherwise."""
     old = _label_of(block.identifier)
-    if old is None or not block.original or group.say_line is None:
+    if (old is None or not block.original or group.say_line is None
+            or len(group.said_lines) > 1):
         return None
     md5 = hashlib.md5()
     for code in block.original:
@@ -987,7 +1056,7 @@ def read_project(game_dir: Path, records: list[Any],
         return project
     sources = project_sources(game_dir, files_glob)
     groups = project_groups(game_dir, files_glob, sources)
-    creator, _translatable = statement_names(sources[0])
+    creator, _registrations = statement_names(sources[0])
     for lang in languages.values():
         for block in lang.blocks:
             split_statements(block, creator)
@@ -1107,7 +1176,10 @@ def _take(block: Block, group: Group, old_english: str | None,
     say statement (made from `old_english`, when not None, instead of
     the part's English now), and to the prompt of the menu whose say
     menuitem it is (`prompt_at`, in language `tag`); False, counted, when
-    there is neither."""
+    there is neither. A group of the game's own say statements
+    (``said_lines``) takes its block line for line (_take_said)."""
+    if len(group.said_lines) > 1:
+        return _take_said(block, group, parts_at, found, stats)
     source = group.say_source()
     text = join_texts(block.texts, block.whos)
     menu = (prompt_at or {}).get(source) if source is not None else None
@@ -1140,6 +1212,39 @@ def _take(block: Block, group: Group, old_english: str | None,
         stats.same_as_base += 1
     parts[k] = _Part(text, english if old_english is None else old_english)
     return True
+
+
+def _take_said(block: Block, group: Group,
+               parts_at: dict[str, tuple[Any, int]],
+               found: dict[int, dict[int, _Part]],
+               stats: LanguageStats) -> bool:
+    """Give the item parts made from the say statements of `group`, a
+    group of the game's own say statement (Group.said_lines), `block`'s
+    say statements line for line: its n-th translates the group's n-th.
+    A block that does not count the same translates nothing (``uneven``).
+    False, counted, when nothing was taken."""
+    if len(block.texts) != len(group.said_lines):
+        stats.uneven += 1
+        return False
+    took = False
+    for source, text in zip(group.say_sources(), block.texts):
+        at = parts_at.get(source)
+        if at is None or not at[0].item.get("text", "").strip() \
+                or not text.strip():
+            continue
+        record, k = at
+        parts = found.setdefault(id(record), {})
+        if k in parts:
+            stats.duplicates += 1
+            continue
+        english = record.text_parts[k][1]
+        if text == english:
+            stats.same_as_base += 1
+        parts[k] = _Part(text, english)
+        took = True
+    if not took:
+        stats.not_converted += 1
+    return took
 
 
 def _take_statements(block: Block, group: Group, hook: Any,
@@ -1613,6 +1718,8 @@ def summary_lines(stats: dict[str, LanguageStats], written: list[str],
             f"same as the base text {s.same_as_base}"
             + (f", extended lines missing a part {s.incomplete}"
                if s.incomplete else "")
+            + (f", blocks not line for line with their say statements "
+               f"{s.uneven}" if s.uneven else "")
             + f"; coverage {tag}: "
             f"{s.done} of {s.total} strings ({percent(s.done, s.total)}), "
             f"{s.stale} stale, 0 unchecked; ignored: style blocks "

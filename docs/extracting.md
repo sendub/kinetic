@@ -1135,7 +1135,8 @@ statements: the statement hook", walks through one for a phone chat.
   it (several in a row join one block), and hashes its line into the
   block's identifier; the converter computes the same identifiers, so
   that say statement's translation matches whether or not a hook is
-  given. With a hook, each creator-defined statement in a matched
+  given (Translations, below, "Creator-defined statements in the
+  identifiers", for the rule as checked against Ren'Py's source). With a hook, each creator-defined statement in a matched
   block goes to the hook with the language, and the lines it returns
   translate the lines it made of the block's statement in the script,
   in order: the k-th statement of the block translates the k-th of the
@@ -4641,6 +4642,45 @@ What is read, per language:
   (a translator's split) joins them with a space, an `extend` line
   continuing the line before as written. A block of `pass` (or without a
   say statement) gives no translation.
+- **Creator-defined statements in the identifiers** (docs/plan.md
+  Phase 64 items 12 and 12b). Ren'Py groups any statement whose
+  `translatable` is set with the say statement after it, as it does
+  `voice` and `nvl clear` (themselves statements registered so in
+  `renpy/common/`); any other statement closes the group
+  (`Restructurer.callback`). A creator-defined statement's code is its
+  logical line as the lexer gave it (`UserStatement.get_code()` returns
+  `self.line`): the comment gone but the spaces before it kept, the
+  spacing not normalised, its block left out. From the
+  `renpy.register_statement` call (`register` in
+  `renpy/statements.py`), the converter reads: `translatable=True` (the
+  statement joins the group); `post_execute` or `post_label` (Ren'Py
+  puts a PostUserStatement, which is not translatable, after the
+  statement, so the group ends with the statement and the say statement
+  after it has a group of its own); `init=True` (an Init wraps the
+  statement, so it is a group alone, made before the open group is
+  closed); and `block="script"` or `"script-possible"` (the block is
+  parsed as script, and Ren'Py gives its say statements identifiers
+  before the statement's own group). A statement registered with the
+  empty name replaces the say statement: every line no statement's
+  keyword starts, a say statement or not, is that statement. Registered
+  `translatable=True`, its say lines join one group, hashed as written,
+  until another statement, and the block translates them line for line
+  (its n-th say statement the group's n-th; a block with another count
+  translates none, counted as "blocks not line for line with their say
+  statements"). Each of its auto-voice lines plays the group's file. The
+  last registration of a name wins, as in Ren'Py. Checked against the
+  `renpy/` source bundled with corpus games, Ren'Py 6.99.14, 7.1 to 7.8
+  and 8.1 to 8.5 (`translation/__init__.py`, `ast.py`,
+  `statements.py`; the PostUserStatement since 7.3, `script-possible`
+  later, the rest unchanged in all of them), and against the `tl/`
+  files of a corpus game that registers its own say statement this way
+  (two episodes, the same `tl/` in each): of its 2,257 dialogue blocks,
+  the identifiers matched 985 before and 1,760 now, the rest in labels
+  or lines its scripts have since changed; the other 19 corpus game
+  folders with dialogue blocks (about 1.13 million blocks) match
+  exactly as before. Not followed: say statements parsed by a statement's own
+  parse function (Ren'Py's subparses), and a statement written as
+  `renpy.statements.register(...)`.
 - **`extend` lines.** Ren'Py shows an `extend "..."` line as the line
   before it with the text added, as written, in one box with the same
   speaker (`_Extend` in `renpy/common/00library.rpy`; the `{fast}` it

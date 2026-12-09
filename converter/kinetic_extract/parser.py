@@ -280,11 +280,23 @@ _NAMED_MENU_RE = re.compile(r"menu\s+(" + _LABEL_NAME_RE.pattern + r")\s*:")
 # `$ renpy.jump("x")` and `$ renpy.call("x")` with a literal label.
 _PY_FLOW_RE = re.compile(
     r"""\$\s*renpy\.(jump|call)\(\s*(?:"([^"]*)"|'([^']*)'|(.*?))\s*[,)]""")
-# `renpy.register_statement("name", ...)`: a creator-defined statement.
+# `renpy.register_statement("name", ...)`: a creator-defined statement;
+# the empty name replaces the say statement (SAY_STATEMENT).
 _REGISTER_STATEMENT_RE = re.compile(
-    r"register_statement\(\s*(?:name\s*=\s*)?[\"']([^\"']+)[\"']")
-# Its `translatable=True` argument.
+    r"register_statement\(\s*(?:name\s*=\s*)?[\"']([^\"']*)[\"']")
+# The name `renpy.register_statement` gives the say statement: Ren'Py
+# parses every line no statement's keyword starts as the creator's
+# statement registered with it.
+SAY_STATEMENT = ""
+# Its arguments that shape Ren'Py's translation blocks: `translatable=
+# True`; `post_execute=`/`post_label=` (a PostUserStatement follows the
+# statement); `init=True` (an Init wraps it); `block="script"` or
+# `"script-possible"` (its block is parsed as script).
 _TRANSLATABLE_RE = re.compile(r"\btranslatable\s*=\s*True\b")
+_POST_RE = re.compile(r"\bpost_(?:execute|label)\s*=\s*(?!None\b)\w")
+_INIT_TRUE_RE = re.compile(r"\binit\s*=\s*True\b")
+_SCRIPT_BLOCK_RE = re.compile(
+    r"\bblock\s*=\s*[\"'](?:script|script-possible)[\"']")
 _AUDIO_KEYWORDS = frozenset({"play", "queue", "stop", "voice"})
 # The built-in text boxes the converter draws Ren'Py's NVL window and
 # `show text` lines in (docs/plan.md Phase 64 item 11; kinetic_extract.
@@ -3057,26 +3069,53 @@ def _hook_statement(raw_lines: list[str], i: int, line: str, indent: int,
     result.hook_converted.append((source, counts))
 
 
-def statement_registrations(text: str) -> dict[str, bool]:
+@dataclass(frozen=True)
+class Registration:
+    """What a `renpy.register_statement` call gives that shapes Ren'Py's
+    translation blocks (docs/extracting.md, "Translations"; Ren'Py's
+    ``renpy/statements.py`` ``register``, ``renpy/translation/
+    __init__.py`` ``Restructurer.callback``)."""
+
+    # `translatable=True`: the statement joins the say statement after
+    # it in one translation block, its line hashed into the identifier.
+    translatable: bool = False
+    # `post_execute`/`post_label`: Ren'Py puts a PostUserStatement, not
+    # translatable, after it, which ends its block there.
+    post: bool = False
+    # `init=True`: an Init wraps it, so it is a block of its own.
+    init: bool = False
+    # `block="script"`/`"script-possible"`: its block is script, whose
+    # say statements Ren'Py gives identifiers too, before its own.
+    script_block: bool = False
+
+
+def statement_registrations(text: str) -> dict[str, Registration]:
     """The names a script registers with `renpy.register_statement`, each
-    with whether the call gives `translatable=True` (Ren'Py then puts the
-    statement in a translation block, with the say statement after it,
-    docs/plan.md Phase 64 item 12)."""
+    with the arguments that shape Ren'Py's translation blocks
+    (Registration; docs/plan.md Phase 64 items 12 and 12b), the say
+    statement's as SAY_STATEMENT. A name registered twice is as its last
+    call registers it, as in Ren'Py."""
     raw_lines = parser_lines(text)
-    names: dict[str, bool] = {}
+    names: dict[str, Registration] = {}
     for n, raw in enumerate(raw_lines):
         if "register_statement(" in raw:
             call = _call_text(raw_lines, n)
             m = _REGISTER_STATEMENT_RE.search(call)
             if m:
-                names[m.group(1)] = names.get(m.group(1), False) or bool(
-                    _TRANSLATABLE_RE.search(call[m.end():]))
+                rest = call[m.end():]
+                names[m.group(1)] = Registration(
+                    bool(_TRANSLATABLE_RE.search(rest)),
+                    bool(_POST_RE.search(rest)),
+                    bool(_INIT_TRUE_RE.search(rest)),
+                    bool(_SCRIPT_BLOCK_RE.search(rest)))
     return names
 
 
 def creator_statement_names(text: str) -> set[str]:
-    """The names a script registers with `renpy.register_statement`."""
-    return set(statement_registrations(text))
+    """The names a script registers with `renpy.register_statement`, but
+    the say statement's (SAY_STATEMENT): its lines are still read as
+    say statements."""
+    return set(statement_registrations(text)) - {SAY_STATEMENT}
 
 
 def label_parameters(text: str) -> list[conditions.Param]:

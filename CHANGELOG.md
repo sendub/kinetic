@@ -196,6 +196,19 @@ older converter is unchanged):
   dropped (docs/extracting.md, "Creator-defined statements: the
   statement hook"; CREATE.md, "A game's own statements: the statement
   hook").
+- Translation identifiers follow Ren'Py's rule for a game's own
+  statements, checked against Ren'Py's source from 6.99 to 8.5: a
+  statement registered with `post_execute` or `post_label` ends its
+  dialogue block, one registered `init=True` is a block of its own, the
+  say statements in a `block="script"` statement's block get identifiers
+  too, and a game that registers its own say statement (the empty name)
+  `translatable=True` has its say lines grouped into one block until
+  another statement, each hashed as written, the block translating them
+  line for line (a new `uneven` count in the ledger's language stats for
+  a block that does not), and the group's auto-voice file played for
+  each. The Python in an `init python:` block no longer counts towards
+  identifiers. Re-convert a game with translations or auto-voice files
+  to take them up (docs/extracting.md, "Translations").
 
 New in the tools:
 

@@ -413,3 +413,35 @@ def test_episodes_each_use_their_own_files(tmp_path: Path) -> None:
         f"ep2:game/tl/german/voice/{FOUR}.ogg",
         f"ep2:game/tl/german/voice/{ONE}.ogg"]
     assert media_main(["rebuild", str(first), str(second), str(out)]) == 0
+
+
+def test_a_group_of_the_games_own_say_lines_shares_its_file(
+        tmp_path: Path) -> None:
+    """A game that registers its own say statement `translatable=True`
+    groups its say lines into one translation block (docs/plan.md Phase
+    64 item 12b): Ren'Py plays the block's file at each of them."""
+    game = tmp_path / "proj" / "game"
+    game.mkdir(parents=True)
+    (game / "script.rpy").write_text(
+        'define e = Character("Eve")\n'
+        'init python:\n'
+        '    renpy.register_statement("", parse=p, execute=x,\n'
+        '                             translatable=True)\n'
+        'label start:\n'
+        '    scene bg\n'
+        '    "One."\n'
+        '    e "Two."\n'
+        '    return\n', encoding="utf-8")
+    (game / "options.rpy").write_text(OPTIONS, encoding="utf-8")
+    (game / "bg.png").write_bytes(tiny_png_bytes((20, 40, 60)))
+    # md5('"One."\r\ne "Two."\r\n'), first 8 hex digits.
+    tone(game / "voice" / "start_932d2ea9.ogg", 500)
+    out = tmp_path / "out"
+    extract(game.parent, out)
+    manifest, ledger = read(out)
+    sources = {track: ledger["audioTracks"][track]["asset"]
+               for track in manifest["audio"]["tracks"]}
+    assert {text: sources.get(track)
+            for text, track in voices(manifest).items()} == {
+        "One.": "game/voice/start_932d2ea9.ogg",
+        "Two.": "game/voice/start_932d2ea9.ogg"}

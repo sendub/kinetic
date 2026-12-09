@@ -11147,7 +11147,35 @@ truthful: an unchecked box means nothing was accepted.
       not taken: a repeated `show` counted as a picture. Orchestrator's
       run: the hook, translation, decoder, auto-voice and parser tests
       207 passed; `run_pytest.py --half rest` 2780 passed.)
-- [ ] Translatable statements' identifiers checked against Ren'Py (item 12b).
+- [x] Translatable statements' identifiers checked against Ren'Py (item 12b).
+      (2026-12-09: item 12's rule confirmed from Ren'Py's bundled source,
+      read fully at 7.6.3 and 8.5.0 and by script in 30 other versions
+      from 6.99.14 to 8.5.4: a Say joins the open group and closes it, a
+      `translatable` node joins it, any other node closes it; the
+      identifier is the label, `_` and the first 8 hex digits of the MD5
+      of each statement's `get_code()` plus `\r\n`; a user statement's
+      code is its logical line as lexed (comment removed, spacing kept,
+      no block); only `voice`, `voice sustain` and `nvl clear` are
+      built-in translatable. Fixed: a statement with `post_execute` or
+      `post_label` ends its group; `init=True` is a group of its own;
+      `block="script"`/`"script-possible"` say lines get identifiers
+      first; a game's own say statement (`register_statement("", ...,
+      translatable=True)`) groups its lines, `tl/` blocks translating
+      them line for line (an uneven block translates nothing, counted
+      `uneven`), each line playing the group's auto-voice file; `init
+      python:` blocks are no longer read as script; the last
+      registration of a name wins. Corpus `tl/` check (read-only, in
+      memory): one game with translatable statements went from 985 to
+      1,760 of 2,257 blocks matched (the rest stale); 19 other folders,
+      about 1.13 million blocks, unchanged. New tests: 8 identifier tests
+      with MD5s by Ren'Py's rule, `init python` print lines, a group's
+      shared auto-voice file. docs/extracting.md, the CHANGELOG. Leads:
+      item 12c; not taken (rare, documented): `renpy.statements.register`,
+      statements' own subparses, `init=True` inside `init:`, explicit
+      `id` clauses under a game's own say statement. Orchestrator's run:
+      the hook, translation, auto-voice, PO and pipeline tests 265
+      passed; `run_pytest.py --half rest` passed.)
+- [ ] `{clear}` paragraphs in monologues (item 12c).
 - [ ] Custom text tags (item 13).
 - [ ] Speakers built by the game's Python (item 14).
 - [ ] Fixtures and docs (item 15).

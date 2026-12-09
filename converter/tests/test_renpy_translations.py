@@ -129,8 +129,13 @@ def test_repeated_lines_get_suffixes_within_the_label() -> None:
 def test_blocks_ren_py_restructures_and_those_it_does_not() -> None:
     """Say statements in if/while/menu/init blocks have identifiers;
     python, screen and the statement keywords do not."""
+    # `print "..."` (Python 2, as Ren'Py 7 runs it) reads as a say
+    # statement, but Python is not restructured.
     text = ('init python:\n'
             '    e = "not a say"\n'
+            '    print "not a say either"\n'
+            'init 5 python:\n'
+            '    print "nor this"\n'
             'screen s():\n'
             '    text "nor this"\n'
             'label start:\n'

@@ -16,6 +16,13 @@ as a sprite.
 - A `tl/` copy of a statement registered `translatable=True`, in the
   dialogue block Ren'Py makes with the say statement after it,
   translated through the hook.
+- Identifiers by Ren'Py's rule, pinned to digests worked out by hand:
+  a statement registered `translatable=True` joins the say statement
+  after it, hashed by its line as written; `post_execute` ends its
+  group, `init=True` makes it a group of its own, a `block="script"`
+  statement's say statements get identifiers first; a game's own say
+  statement (registered with the empty name) groups its lines, each
+  hashed as written, and a `tl/` block translates them line for line.
 - A statement the hook declines left reported as without a hook; a hook
   that raises, or returns a bad shape, reported with the statement and
   the run goes on.
@@ -38,6 +45,7 @@ import pytest
 from PIL import Image
 
 from kinetic_extract import statement_hooks
+from kinetic_extract import translations as tl
 from kinetic_extract.cli import main as cli_main
 from kinetic_extract.parser import CREATOR_STATEMENT, parse_file
 from kinetic_extract.statement_hooks import (Clear, Hide, Line, Show,
@@ -504,6 +512,179 @@ def test_a_box_named_nvl_replaces_the_converters_own(
     box = manifest["boxes"]["nvl"]
     assert (box["x"], box["width"], box["history"]) == (10, 120, True)
     assert "shade" not in box and set(box["bubbles"]) == {"out"}
+
+
+# Identifiers by Ren'Py's rule (docs/plan.md Phase 64 item 12b), checked
+# in the `renpy/` source of Ren'Py 7.6 and 8.4/8.5: `Restructurer.
+# callback` (renpy/translation/__init__.py) puts each statement whose
+# `translatable` is set in the group of the say statement after it, any
+# other statement closing the group; `create_translate` hashes each
+# statement's `get_code()` followed by "\r\n" (MD5, first 8 hex digits,
+# after the label and `_`); `UserStatement.get_code()` (renpy/ast.py) is
+# `self.line`, the logical line as the lexer gave it (comment gone, the
+# spaces before it kept, the block left out), and renpy/statements.py's
+# `register` sets `translatable` from the argument, follows the statement
+# with a PostUserStatement (not translatable) for `post_execute` or
+# `post_label`, wraps it in an Init for `init=True`, and parses a
+# `block="script"` block as script, which `UserStatement.restructure`
+# restructures before the statement itself is grouped. The digests below
+# were worked out by hand from that rule, not by the converter.
+
+def _ids(script: str) -> list[tuple[str, int | None, list[int]]]:
+    return [(g.identifier, g.say_line, g.statement_lines)
+            for g in tl.source_groups([("game/script.rpy", script)])]
+
+
+REGISTER = (
+    'init python:\n'
+    '    renpy.register_statement("chat", parse=p, execute=e{chat})\n'
+    '    renpy.register_statement("chat clear", parse=p, execute=e)\n'
+    '    renpy.register_statement("ping", parse=p, execute=e,\n'
+    '                             translatable=True, init=True)\n'
+    '    renpy.register_statement("mood", parse=p, execute=e,\n'
+    '                             block="script")\n'
+    'define e = Character("Eve")\n'
+    'label start:\n')
+
+
+def test_a_translatable_statement_joins_the_say_after_it() -> None:
+    script = REGISTER.format(chat=", translatable=True") + (
+        '    chat anna "See you at eight"\n'         # line 10
+        '    e "On my way"\n')                       # line 11
+    # md5('chat anna "See you at eight"\r\ne "On my way"\r\n')[:8]
+    assert _ids(script) == [("start_208017bc", 11, [10])]
+    # With `nvl clear` before it: all three in one group.
+    script = REGISTER.format(chat=", translatable=True") + (
+        '    nvl clear\n'
+        '    chat anna "See you at eight"\n'
+        '    e "On my way"\n')
+    assert _ids(script) == [("start_1ba16d63", 12, [11])]
+
+
+def test_the_line_is_hashed_as_written_with_its_comment_gone() -> None:
+    # `self.line` keeps the spaces before the comment.
+    script = REGISTER.format(chat=", translatable=True") + (
+        '    chat anna "See you at eight"  # first message\n'
+        '    e "On my way"\n')
+    # md5('chat anna "See you at eight"  \r\ne "On my way"\r\n')[:8]
+    assert _ids(script) == [("start_c5adf821", 11, [10])]
+
+
+def test_a_statement_not_translatable_closes_the_group() -> None:
+    script = REGISTER.format(chat="") + (
+        '    voice "v1.ogg"\n'
+        '    chat anna "See you at eight"\n'
+        '    e "On my way"\n')
+    assert _ids(script) == [
+        (ident("start", 'voice "v1.ogg"'), None, []),
+        ("start_0a55f7fb", 12, [])]           # md5('e "On my way"\r\n')
+
+
+def test_post_execute_ends_the_statements_group() -> None:
+    script = REGISTER.format(chat=", translatable=True,\n"
+                                  "                             "
+                                  "post_execute=after") + (
+        '    voice "v1.ogg"\n'                       # line 11
+        '    chat anna "See you at eight"\n'
+        '    e "On my way"\n')
+    # md5('voice "v1.ogg"\r\nchat anna "See you at eight"\r\n')[:8]
+    assert _ids(script) == [("start_b42ba9fa", None, [12]),
+                            ("start_0a55f7fb", 13, [])]
+
+
+def test_init_makes_the_statement_a_group_of_its_own() -> None:
+    script = REGISTER.format(chat="") + (
+        '    voice "v1.ogg"\n'
+        '    ping "Ding"\n'                          # line 11
+        '    e "On my way"\n')
+    # The Init's own block is restructured first: `ping` alone
+    # (md5('ping "Ding"\r\n')), then the voice line the Init closed.
+    assert _ids(script) == [
+        ("start_eaec160c", None, [11]),
+        (ident("start", 'voice "v1.ogg"'), None, []),
+        ("start_0a55f7fb", 12, [])]
+
+
+def test_a_script_blocks_say_statements_get_identifiers_first() -> None:
+    script = REGISTER.format(chat="") + (
+        '    mood:\n'
+        '        e "Inside"\n'                       # line 11
+        '    e "Inside"\n')                          # line 12
+    # md5('e "Inside"\r\n')[:8]; the second takes the `_1` suffix.
+    assert _ids(script) == [("start_127ae86a", 11, []),
+                            ("start_127ae86a_1", 12, [])]
+
+
+SAY_WRAPPER = (
+    'init python:\n'
+    '    renpy.register_statement("", parse=p, execute=e{flags})\n'
+    'define e = Character("Eve")\n'
+    'label start:\n')
+
+
+def test_the_games_own_say_statement_groups_its_lines() -> None:
+    # Registered with the empty name, the statement takes every line no
+    # statement's keyword starts (Ren'Py's ParseTrie default): each is a
+    # UserStatement, translatable here, so say lines join one group,
+    # hashed as written (`e   "Spaced."` is not normalised), until
+    # another statement.
+    script = SAY_WRAPPER.format(flags=", translatable=True") + (
+        '    voice "v1.ogg"\n'
+        '    e "Hello there."\n'                     # line 6
+        '    e   "Spaced."\n'                        # line 7
+        '    show eve\n'
+        '    W\n'                                    # not a say statement
+        '    "Narration."\n')                        # line 10
+    groups = tl.source_groups([("game/script.rpy", script)])
+    # md5('voice "v1.ogg"\r\ne "Hello there."\r\ne   "Spaced."\r\n')
+    # and md5('W\r\n"Narration."\r\n'), first 8 hex digits.
+    assert [(g.identifier, g.say_line, g.said_lines) for g in groups] == [
+        ("start_893e83ee", 7, [6, 7]), ("start_24b5c086", 10, [10])]
+    # Registered without `translatable`, a say line is in no group, and
+    # closes the one before it.
+    script = SAY_WRAPPER.format(flags="") + (
+        '    voice "v1.ogg"\n'
+        '    e "Hello there."\n')
+    assert _ids(script) == [("start_5842d2d5", None, [])]
+
+
+def test_a_block_translates_the_games_own_say_lines_one_by_one(
+        tmp_path: Path) -> None:
+    script = SAY_WRAPPER.format(flags=", translatable=True") + (
+        '    scene bg\n'
+        '    e "Good morning."\n'
+        '    e "Coffee?"\n'
+        '    scene bg\n'
+        '    "It rains."\n'
+        '    "All day."\n'
+        '    return\n')
+    # md5('e "Good morning."\r\ne "Coffee?"\r\n') and
+    # md5('"It rains."\r\n"All day."\r\n'), first 8 hex digits.
+    tl_file = (
+        'translate german start_3048d65f:\n'
+        '    e "Guten Morgen."\n'
+        '    e "Kaffee?"\n\n'
+        'translate german start_958dc6a0:\n'
+        '    "Es regnet den ganzen Tag."\n')
+    out = tmp_path / "out"
+    with redirect_stdout(StringIO()):
+        assert cli_main([str(project(tmp_path, script,
+                                     tl={"german": tl_file})),
+                         str(out)]) == 0
+    # Valid, its untranslated lines warned of.
+    assert run_kinetic("validate", str(out)).returncode == 0
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    ledger = json.loads((out / "build-ledger.json").read_text("utf-8"))
+    de = json.loads((out / "lang" / "de.json").read_text("utf-8"))
+    texts = {i["text"]: de["items"].get(i["id"], {}).get("text")
+             for i in manifest["items"] if i.get("text")}
+    assert texts == {"Good morning.": "Guten Morgen.",
+                     "Coffee?": "Kaffee?", "It rains.": None,
+                     "All day.": None}
+    stats = ledger["translations"]["languages"]["de"]
+    # The second block has one line for two say statements: not taken.
+    assert (stats["matched"], stats["uneven"], stats["unmatched"]) == (
+        1, 1, 0)
 
 
 def test_a_translated_copy_goes_through_the_hook(tmp_path: Path) -> None:

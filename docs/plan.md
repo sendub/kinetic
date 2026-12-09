@@ -6872,6 +6872,15 @@ The orchestrator's choices, within those decisions:
     exists; fix the converter if it differs, and record what was
     checked. Tests: extract tests pinned to identifiers computed by
     Ren'Py's rule.
+12c. `{clear}` paragraphs in monologues (lead from item 12b). Ren'Py
+    (7.6.3 and 8.5 parsers) turns a monologue paragraph that is exactly
+    `{clear}` into an `nvl clear` statement, which is not translatable,
+    so it closes the translation group and is never hashed; the
+    converter hashes it as a say paragraph, adding an identifier and
+    shifting suffixes. Treat it as Ren'Py does, in identifiers and as
+    an `nvl clear` for item 11's `nvl` box. Tests: extract tests of a
+    monologue with a `{clear}` paragraph (identifiers by Ren'Py's rule,
+    the next NVL line starting a new run).
 13. Custom text tags (the cosmetic gaps; 10,375 lines in 13 corpus
     games). The hook module's tag table,
     as decided, applied to every line and choice the converter writes;
@@ -6905,5 +6914,5 @@ The orchestrator's choices, within those decisions:
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11 -> 11b -> 12
--> 12b -> 13 -> 14 -> 15 -> 16, serial. Items 4 and 5 need item 3; item 9
+-> 12b -> 12c -> 13 -> 14 -> 15 -> 16, serial. Items 4 and 5 need item 3; item 9
 needs item 8; items 11 and 12 need item 10; item 13 needs item 12.

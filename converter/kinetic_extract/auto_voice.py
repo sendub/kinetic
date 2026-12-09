@@ -109,8 +109,9 @@ class AutoVoice:
         self.files = files
         self._groups: dict[str, Group] = {}
         for group in groups:
-            source = group.say_source()
-            if source is not None:
+            # Each say statement of a group of the game's own say
+            # statements plays the group's file, as in Ren'Py.
+            for source in group.say_sources():
                 self._groups.setdefault(source, group)
         self.candidates: dict[int, Candidate] = {}
 
