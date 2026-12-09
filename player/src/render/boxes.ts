@@ -72,6 +72,8 @@ export interface UsableBox {
   readonly valign: "top" | "center" | "bottom";
   readonly names: boolean;
   readonly history: boolean;
+  /** The most lines of a run drawn, the newest (`maxLines`, else MAX_RUN). */
+  readonly maxLines: number;
   readonly gap: number;
   readonly shade: number;
   readonly bubbles: { readonly in?: UsableBubble; readonly out?: UsableBubble };
@@ -160,6 +162,10 @@ export function usableBox(
     valign: oneOf(box.valign, ["top", "center", "bottom"] as const, "bottom"),
     names: box.names !== false,
     history: box.history === true,
+    maxLines:
+      Number.isInteger(box.maxLines) && (box.maxLines as number) >= 1
+        ? Math.min(box.maxLines as number, MAX_RUN)
+        : MAX_RUN,
     gap: atLeast0(box.gap) ? box.gap : size / 2,
     shade: finite(box.shade) ? Math.min(1, Math.max(0, box.shade)) : 0,
     bubbles: {
@@ -214,7 +220,8 @@ export function sideOf(item: Item | undefined): "in" | "out" {
  * `index`'s line is not in a box. `back(i)` is the item before item `i`
  * on the reader's path, -1 at the start (`Machine.pathBack`). The walk
  * stops at a line that starts a new run (which is kept), a line in
- * another box or in the band, the start, `limit` lines, or a step that
+ * another box or in the band, the start, `limit` lines or the box's
+ * `maxLines` (as Ren'Py's `config.nvl_list_length`), or a step that
  * comes back to an item already passed (a malformed table); items with no
  * line are passed over.
  */
@@ -228,11 +235,13 @@ export function boxRun(
   const name = boxNameOf(items[index], boxes);
   if (name === null) return [];
   const run = [index];
-  if (boxes.get(name)?.history !== true) return run;
+  const box = boxes.get(name);
+  if (box?.history !== true) return run;
+  const most = Math.min(limit, box.maxLines);
   const passed = new Set([index]);
   let at = index;
   let steps = 0;
-  while (run.length < limit && items[at]?.boxClear !== true) {
+  while (run.length < most && items[at]?.boxClear !== true) {
     let before = back(at);
     while (
       before >= 0 &&

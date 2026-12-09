@@ -6837,6 +6837,19 @@ The orchestrator's choices, within those decisions:
     `show text "..."` becomes a line in a centred box with no run.
     Tests: extract tests of an `nvl` run with a clear and a `show
     text`; a translated `nvl` line.
+11b. Box padding, and NVL pages that come back (leads from item 11).
+    The `nvl` box's shade covers only its area and its text sits against
+    the panel's edge, where Ren'Py's NVL window shades the whole screen
+    with its text inset: an optional box `padding` (insets, stage
+    pixels) and a way to shade the whole stage behind a box, used by the
+    built-in `nvl` box. And Ren'Py shows an NVL page again, with its
+    earlier lines, after an ADV line interrupts it, where a band line
+    ends the run today: an optional box field letting a run pass over
+    band lines (the box hidden while a band line shows, its earlier
+    lines back at its next line), set on the `nvl` box. Format, schema,
+    validator, player, docs. Tests: boxes.test.ts; extract tests of the
+    `nvl` box; a `presentation` part on Chrome and WebKit (an NVL page,
+    an ADV line, the page back), screenshots looked at.
 12. Creator-defined statements through a hook (docs/future.md; about
     1,000 lines in 2 corpus games are reported today). The
     `--statement-hook` option, as decided, on `kinetic extract`; its
@@ -6879,6 +6892,6 @@ The orchestrator's choices, within those decisions:
     1.19.0, the CHANGELOG dated, tag v1.19.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11 -> 12
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11 -> 11b -> 12
 -> 13 -> 14 -> 15 -> 16, serial. Items 4 and 5 need item 3; item 9
 needs item 8; items 11 and 12 need item 10; item 13 needs item 12.

@@ -135,6 +135,7 @@
         "valign": { "enum": ["top", "center", "bottom"], "description": "where the run sits in the area while it fits; one too tall keeps its newest line at the bottom and loses its oldest off the top; default bottom" },
         "names": { "type": "boolean", "description": "whether a line's speaker is named above it; default true" },
         "history": { "type": "boolean", "description": "true: the run's earlier lines stay above the newest; default false, the newest alone" },
+        "maxLines": { "type": "integer", "minimum": 1, "description": "with history, the most lines of a run drawn, the newest, as Ren'Py's config.nvl_list_length keeps; default every line of the run (a player draws at most 50)" },
         "gap": { "type": "number", "minimum": 0, "description": "the room between lines in stage pixels; default half of size" },
         "shade": { "type": "number", "minimum": 0, "maximum": 1, "description": "black of this opacity drawn over the area while a line shows in it; default 0" },
         "bubbles": {

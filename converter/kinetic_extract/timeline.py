@@ -78,6 +78,11 @@ visual still waiting to be emitted when that visual changed since the
 last interaction (a line, a pause, a menu, an earlier `with`), as Ren'Py
 applies a `with` to the changes since the last one. A `with` with no such
 change gives nothing. kinetic_extract.presentation reads the expression.
+
+Text boxes (docs/plan.md Phase 64 item 11): a line by an NVL-mode
+Character names the built-in box `nvl`, the first after an `nvl clear`
+with `boxClear`; a `show text` line names `text` (box_line;
+kinetic_extract.text_boxes describes both).
 """
 
 from __future__ import annotations
@@ -94,10 +99,11 @@ from .audio_cues import (AudioFiles, AudioLog, AudioTrack, CueWalker,
                          collapse_copies, sound_function)
 from .flow import follow_labels
 from .media import probe_duration_seconds
-from .parser import (_KEYWORD_ARG_RE, ID_MAX, SKIPPED_AUDIO, Event,
-                     FileParse, Report, _call_arguments, atl_end_alpha,
-                     character_images, nameless_characters, say_key,
-                     slug as _slug, string_literal)
+from .parser import (_KEYWORD_ARG_RE, ID_MAX, NVL_BOX, SKIPPED_AUDIO,
+                     Event, FileParse, Report, _call_arguments,
+                     atl_end_alpha, character_images, nameless_characters,
+                     nvl_characters, say_key, slug as _slug,
+                     string_literal)
 from .interpolation import Unknown
 from .values import CharacterValue, Values
 from .presentation import (CharacterColors, Resolved, TransitionCounts,
@@ -892,6 +898,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     image_tags = character_images(parses)
     # The Characters with no name, whose lines are narration (item 9m2).
     nameless = nameless_characters(parses)
+    # The Characters that speak in NVL mode, whose lines go into the
+    # built-in `nvl` box (docs/plan.md Phase 64 item 11).
+    nvl_speakers = nvl_characters(parses)
+    # An `nvl clear` met since the last nvl line: the next one starts a
+    # new run of the box.
+    nvl_clear = False
     # Tag -> each image name with the tag and its attributes: the `image`
     # definitions and the images folder's names (item 9n), built when
     # first needed.
@@ -2831,6 +2843,32 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         note_interpolations(record)
         last_line = record
 
+    def box_line(record: ItemRecord, event: Event,
+                 speaker: str | None) -> None:
+        """Put the line just made in its built-in text box (docs/plan.md
+        Phase 64 item 11): a `show text` line in its event's box; a line
+        by an NVL-mode Character (narration when `narrator` is one) in
+        the `nvl` box, a new run after an `nvl clear`. The converter's
+        own lines (a choice's or caption's text, its words) stay in the
+        band."""
+        nonlocal nvl_clear
+        text = record.item.get("text")
+        if not isinstance(text, str) or not text.strip():
+            return
+        if event.box is not None:
+            record.item["box"] = event.box
+            return
+        if event.from_strings or event.phrase is not None \
+                or event.arm is not None or event.speaker_named:
+            return
+        if (speaker_var(speaker) if speaker is not None
+                else "narrator") not in nvl_speakers:
+            return
+        record.item["box"] = NVL_BOX
+        if nvl_clear:
+            record.item["boxClear"] = True
+            nvl_clear = False
+
     def is_extend(event: Event) -> bool:
         """Ren'Py's `extend` speaker, unless the game defines its own."""
         return event.speaker == "extend" and "extend" not in characters
@@ -2854,6 +2892,16 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                                   event.text))
         record.notes.append(f"extended by the extend line at {event.source}")
         note_interpolations(record)
+
+    def nvl_route_end(state: dict[str, Any], ended: bool) -> None:
+        """At a route's or shared span's start in the menu ``state``: an
+        `nvl clear` waiting at the end of the route before (``ended``) is
+        recorded, and the new one starts with the menu's own (docs/plan.md
+        Phase 64 item 11), since each route is read from the menu."""
+        nonlocal nvl_clear
+        if ended:
+            state["nvl_ends"].append(nvl_clear)
+        nvl_clear = state["nvl_clear"]
 
     def resolve_awaiting(follows: dict[str, Any] | None = None,
                          boundary: dict[str, Any] | None = None) -> None:
@@ -3713,6 +3761,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 if id(event) in linear_captions and last_line is not None:
                     last_line.notes.append(LINEAR_CAPTION_NOTE.format(
                         linear_captions.pop(id(event))))
+                if last_line is not None:
+                    box_line(last_line, event, speaker)
+            elif event.kind == "nvl-clear":
+                nvl_clear = True
             elif event.kind == "path-end" and event.name == "crossed":
                 # The join's path went on through a `return` or past an
                 # `if` that shows nothing to a menu (item 9l): the
@@ -3788,6 +3840,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     # to each shared span (span_lead_screens).
                     "outcome": lead_outcomes.get(
                         (id(parsed), event.name)) or {},
+                    # Whether an `nvl clear` waits at the menu, which each
+                    # route starts with, and whether one waits at each
+                    # route's end (nvl_route_end).
+                    "nvl_clear": nvl_clear,
+                    "nvl_ends": [],
                 }
                 resolve_awaiting(state)
                 chain = state["record"].condition
@@ -3837,6 +3894,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     top = menu_stack[-1]
                     top["suppress"] = len(top["starts"]) in top.get(
                         "drop", ())
+                    nvl_route_end(top, bool(top["starts"]))
                     top["starts"].append(len(result.items))
                     cues.route_start()
                     repeat_at_route_start(top)
@@ -3860,6 +3918,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     last_line = None
                     resolve_awaiting()
                     end_route(menu_stack[-1])
+                    nvl_route_end(menu_stack[-1], True)
                     menu_stack[-1].setdefault("spans", []).append(
                         (event.name or "", len(result.items)))
                     for joined in span_joins.get(event.name or "", []):
@@ -3896,6 +3955,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     last_line = None
                     resolve_awaiting(boundary=menu_stack[-1])
                     end_route(menu_stack[-1])
+                    nvl_route_end(menu_stack[-1], bool(
+                        menu_stack[-1]["starts"]))
+                    ends = menu_stack[-1]["nvl_ends"]
+                    # After the menu one waits only if every way out of it
+                    # left one waiting.
+                    nvl_clear = all(ends) if ends \
+                        else menu_stack[-1]["nvl_clear"]
                     close_menu(parsed, menu_stack[-1], event.outcome)
                     join_screen(menu_stack[-1], event.outcome)
                     release_held(menu_stack[-1], event.outcome)

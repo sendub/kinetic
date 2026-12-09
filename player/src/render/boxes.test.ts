@@ -70,6 +70,7 @@ describe("usableBoxes", () => {
       valign: "bottom",
       names: true,
       history: false,
+      maxLines: MAX_RUN,
       gap: 9,
       shade: 0,
       bubbles: {},
@@ -102,6 +103,7 @@ describe("usableBoxes", () => {
           align: "justify",
           valign: "middle",
           shade: 4,
+          maxLines: 2.5,
           bubbles: {
             in: { file: "../x.png", border: BUBBLE_IN.border },
             out: { file: "a.png", border: { left: 1 } },
@@ -116,6 +118,7 @@ describe("usableBoxes", () => {
     expect(odd?.align).toBe("left");
     expect(odd?.valign).toBe("bottom");
     expect(odd?.shade).toBe(1);
+    expect(odd?.maxLines).toBe(MAX_RUN);
     expect(odd?.bubbles).toEqual({});
     expect(usableBoxes({ height: 540 }).size).toBe(0);
     expect(
@@ -201,6 +204,24 @@ describe("boxRun on a story without decisions (the path is the array)", () => {
     expect(run[run.length - 1]).toBe(long.length - 1);
     expect(run[0]).toBe(long.length - MAX_RUN);
     expect(boxRun(5, long, BOXES, back, 3)).toEqual([3, 4, 5]);
+  });
+
+  it("holds at most the box's maxLines, the newest kept, as Ren'Py's nvl_list_length", () => {
+    const page = usableBoxes({
+      ...STAGE,
+      boxes: { phone: { ...PHONE, maxLines: 3 } },
+    });
+    const long = Array.from({ length: 6 }, (_, i) =>
+      line(`l${i}`, `Line ${i}.`, { box: "phone" }),
+    );
+    expect(boxRun(5, long, page, back)).toEqual([3, 4, 5]);
+    expect(boxRun(5, long, page, back, 2)).toEqual([4, 5]);
+    expect(boxRun(1, long, page, back)).toEqual([0, 1]);
+    const many = usableBoxes({
+      ...STAGE,
+      boxes: { phone: { ...PHONE, maxLines: MAX_RUN + 10 } },
+    });
+    expect(many.get("phone")?.maxLines).toBe(MAX_RUN);
   });
 
   it("stops at a step that comes back to an item already passed", () => {

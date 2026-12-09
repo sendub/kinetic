@@ -11069,7 +11069,35 @@ truthful: an unchecked box means nothing was accepted.
       kept, names above, the oldest line clipped at the box top, the
       newest at the box bottom); the subagent's `reading languages`
       runs passed but for the known WebKit fullscreen PARTIAL.)
-- [ ] `nvl` mode and `show text` in boxes (item 11).
+- [x] `nvl` mode and `show text` in boxes (item 11).
+      (2026-12-09: new converter/kinetic_extract/text_boxes.py. The
+      built-in `nvl` box (the stage less a margin of H/20, `valign: top`,
+      names, history, `shade: 0.6`, no colour so a Character's
+      `what_color` shows) and `text` box (same area, white, centred, 1.25
+      times the band's size, no names) go into `boxes` only when used.
+      NVL speakers: `NVLCharacter`, a literal `kind=` chain to one, the
+      built-in `nvl`/`nvl_narrator`, and plain aliases (`define narrator
+      = nvl_narrator`). `nvl clear` and `$ nvl_clear()` become an
+      `nvl-clear` event making the next NVL line `boxClear` (before a
+      menu, each route's first NVL line; past a join only if every route
+      ended with one); `nvl show`/`hide` are silent. A literal
+      `config.nvl_list_length` (or the older store name) becomes the new
+      optional box field `maxLines` (schema, validator, player's
+      `boxRun`); other values are reported. `show text "..."` is a
+      narration line in the `text` box, its own item, translated through
+      `translate strings` as captions are; its clauses are ignored and
+      `hide text` is silent. Ledger `textBoxes` and a summary line count
+      them. Subagent's answers kept: as in its report (a `"Name" "..."`
+      NVL line stays in the band; transitions on `show text` dropped).
+      New tests: test_nvl_text.py (19, one `kinetic check` walk),
+      validator `maxLines` cases, boxes.test.ts. docs/extracting.md "NVL
+      mode and show text", content-format.md, player.md, the CHANGELOG.
+      Leads: item 11b. Orchestrator's run: test_nvl_text, parser,
+      pipeline and follow-first joins 65 passed; test_validate_content
+      723 passed; npm test 2570/2570, check clean; the subagent's
+      `run_pytest.py` halves 2739 and 895 passed and `--engine all
+      presentation` 142/142.)
+- [ ] Box padding, and NVL pages that come back (item 11b).
 - [ ] Creator-defined statements through a hook (item 12).
 - [ ] Custom text tags (item 13).
 - [ ] Speakers built by the game's Python (item 14).

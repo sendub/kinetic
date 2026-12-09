@@ -72,7 +72,8 @@ New in the format and the player (every field optional):
   own message bubbles. A box gives its area in stage coordinates, its
   text's size (in stage pixels, scaled with the stage) and colours, its
   alignment, whether names show, whether earlier lines stay
-  (`history`), and a bubble picture per side, drawn nine-slice as
+  (`history`) and how many at most (`maxLines`), and a bubble picture
+  per side, drawn nine-slice as
   Ren'Py's `Frame` (its corners keep their size, its edges and middle
   stretch), with padding and a text colour. A line's `side` (`in`, the
   default, or `out`) picks the bubble, at the box's left or right, and
@@ -150,6 +151,22 @@ older converter is unchanged):
   sprite replaced the whole picture with the sprite's own. An opaque
   picture covering the scene still replaces it as before
   (docs/extracting.md, "Sprites and layered images").
+- `kinetic extract` puts Ren'Py's NVL mode and `show text` in text
+  boxes. A line by an NVL-mode Character (`kind=nvl`, `NVLCharacter`,
+  `nvl_narrator`, narration after `define narrator = nvl_narrator`)
+  goes into a built-in `nvl` box: the whole stage less a margin, the
+  page's earlier lines kept above, filling from the top over a
+  darkened picture; `nvl clear` (or `$ nvl_clear()`) starts a new page,
+  and an ADV line between them stays in the band. A literal
+  `config.nvl_list_length` is the box's `maxLines`. `show text "..."`
+  is a line of its own in a built-in `text` box, centred and a little
+  larger than a line in the band, whatever its `at` clause; a
+  language's `strings` block translates it. Each box is in the manifest
+  only when a line uses it; a new `text boxes:` summary line and the
+  ledger's `textBoxes` count the lines. Before, NVL lines were ordinary
+  lines, `nvl clear` was reported, and `show text` was a picture that
+  resolved nowhere, its words lost (docs/extracting.md, "NVL mode and
+  show text").
 
 New in the tools:
 

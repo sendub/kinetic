@@ -78,6 +78,8 @@ export interface TextBox {
   names?: boolean;
   /** Whether the run's earlier lines stay above the newest; absent: false. */
   history?: boolean;
+  /** With `history`, the most lines of a run drawn; absent: all (MAX_RUN). */
+  maxLines?: number;
   /** Room between lines in stage pixels; absent: half of `size`. */
   gap?: number;
   /** Black of this opacity over the area while a line shows; absent: 0. */

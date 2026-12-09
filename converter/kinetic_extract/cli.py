@@ -125,7 +125,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__, assets, conditions, previous_ids, screen_choices
-from . import sprites
+from . import sprites, text_boxes
 from . import auto_voice as auto_voice_mod
 from . import follow_first as follow_first_mod
 from .assets import run_asset_pass, ship_generated
@@ -143,7 +143,8 @@ from .media import (DEFAULT_SIZE, ExistingFileError,
                     most_common_image_size)
 from .media_cache import open_cache
 from .media_tools import MediaToolsError, run_tools
-from .parser import ID_MAX, FileParse, Report, parse_project, slug
+from .parser import (ID_MAX, FileParse, Report, nvl_list_length,
+                     parse_project, slug)
 from .presentation import characters_table, transition_summary
 from .rpa import AssetArchives
 from .schema_copy import LANG_SCHEMA_REF, SCHEMA_REF, write_schema_copy
@@ -453,6 +454,7 @@ def build_manifest(result: TimelineResult, width: int, height: int,
                    languages: list[str] | None = None,
                    language: str | None = None,
                    characters: dict[str, dict[str, str]] | None = None,
+                   boxes: dict[str, Any] | None = None,
                    ) -> dict[str, Any]:
     manifest: dict[str, Any] = {
         # First, where editors look: the schema copy write_outputs puts
@@ -483,6 +485,10 @@ def build_manifest(result: TimelineResult, width: int, height: int,
         # Speaker colours from the Character defines (docs/extracting.md,
         # "Colours and transitions").
         manifest["characters"] = characters
+    if boxes:
+        # The built-in boxes of NVL mode and `show text` the lines name
+        # (docs/extracting.md, "NVL mode and show text").
+        manifest["boxes"] = boxes
     manifest["items"] = [record.item for record in result.items
                          if not record.skipped]
     if branches:
@@ -1916,12 +1922,17 @@ def main(argv: list[str] | None = None) -> int:
         version, version_source = derive_game_version(configs)
         if several:
             version_source += " of the first project"
+    kept_items = [record.item for record in result.items
+                  if not record.skipped]
+    list_length = nvl_list_length(parses)
+    boxes = text_boxes.boxes(kept_items, width, height,
+                             list_length[0] if list_length else None)
     manifest = build_manifest(result, width, height, branches=branches,
                               story_id=story_id, title=title,
                               version=version,
                               audio_tracks=sound.tracks,
                               language=args.base_language,
-                              characters=characters)
+                              characters=characters, boxes=boxes)
     projects_tl = [e.translations for e in episodes
                    if e.translations is not None]
     lang_files, lang_stats, lang_warnings = language_files(
@@ -1942,7 +1953,7 @@ def main(argv: list[str] | None = None) -> int:
                                   language=args.base_language,
                                   languages=[d["language"]
                                              for d in lang_files],
-                                  characters=characters)
+                                  characters=characters, boxes=boxes)
     try:
         # Each language's own pictures, from its tl/ folder's
         # replacements of the pictures the manifest shows (docs/plan.md
@@ -2010,6 +2021,11 @@ def main(argv: list[str] | None = None) -> int:
         # The sprites drawn as layers and those left out (docs/extracting.md,
         # "Sprites and layered images").
         ledger["sprites"] = sprite_record
+    box_record = text_boxes.ledger(kept_items, list_length)
+    if box_record:
+        # The lines put in the built-in boxes (docs/extracting.md, "NVL
+        # mode and show text").
+        ledger["textBoxes"] = box_record
     if interpolations["counts"]:
         # The `[name]` fields filled and kept as written, each kept one
         # with why (docs/extracting.md, "Variables in text").
@@ -2089,6 +2105,7 @@ def main(argv: list[str] | None = None) -> int:
                                   [d["language"] for d in lang_files],
                                   skipped_tl),
                   presentation_lines + sprite_lines
+                  + text_boxes.summary(kept_items, list_length)
                   + condition_summary(condition_record)
                   + route_picture_summary(result),
                   [(f"ep{n}: " if several else "") + line

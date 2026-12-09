@@ -968,6 +968,74 @@ back-quoted.
 - **`if(x == 1):`**, with no space after the keyword, is an `if`, as are
   `elif(...)` and `while(...)`.
 
+### NVL mode and show text
+
+Ren'Py's NVL mode and its `show text` statement put lines in the
+converter's own text boxes (docs/plan.md Phase 64 item 11;
+docs/content-format.md, "Text boxes"; `kinetic_extract/text_boxes.py`).
+Each box is in the manifest's `boxes` only when a line names it.
+
+- **NVL lines.** A line said by an NVL-mode Character names the box
+  `nvl`: an `NVLCharacter(...)`, a Character whose literal `kind=` is
+  one through a chain of kinds (`kind=nvl`, `kind=n` where `n` is an
+  NVL Character), Ren'Py's own `nvl` and `nvl_narrator` unless the game
+  defines that name itself, and a plain `define x = y` naming one.
+  `define narrator = nvl_narrator` (or a `narrator` Character with
+  `kind=nvl`) makes narration, the lines with no speaker, NVL. An
+  `ADVCharacter`, a Character with no `kind=` (Ren'Py's default kind,
+  `adv`) and one whose `kind` is an expression are not. A line written
+  `"Ann" "..."` and the converter's own lines (a choice's text laid out
+  as a line, a menu's caption, its words before a decision) stay in the
+  band. An `extend` continues its line in that line's box.
+- **The `nvl` box** is the whole stage less a margin of a twentieth of
+  its height on each side: the run's earlier lines stay above the
+  newest (`history`), it fills from the top (`valign: top`) as Ren'Py's
+  NVL page does, each speaker named, and the picture under it darkened
+  (`shade` 0.6) as Ren'Py's translucent NVL window darkens it. It sets
+  no text colour, so a Character's `what_color` shows as in Ren'Py, and
+  the player's light ink otherwise; a name takes its Character's colour.
+- **`nvl clear`**, or `$ nvl_clear()`, makes the next NVL line start a
+  new run (`boxClear: true`). One before a menu starts each route's
+  first NVL line's run; one at the end of a route carries past the
+  menu's join only when every route ends with one. `nvl show` and `nvl
+  hide` are passed over silently: a line in the box shows the page.
+- **ADV lines between NVL lines** are in the band, so the player's run
+  ends there and the next NVL line starts a new one. Ren'Py hides its
+  NVL window for an ADV line and, at the next NVL line, shows the page
+  again with its earlier lines; here those earlier lines do not come
+  back.
+- **`config.nvl_list_length`** (or the older `nvl_list_length`), set to
+  a literal number (`define`, `$` or a python block; the last one
+  read), is the box's `maxLines`: the run shows that many newest lines,
+  older ones leaving the top as new ones come, as Ren'Py keeps that
+  many entries on the page. `None` keeps every line; any other value is
+  reported and read as `None`. Ren'Py's other paging settings
+  (`config.nvl_page_ctc`, `config.nvl_paged_rollback`) change nothing
+  the folder shows and are not read.
+- **An NVL menu** (`menu (nvl=True):`, `define menu = nvl_menu`) is an
+  ordinary choice, drawn as every decision is.
+- **`show text "..."`** (the string plain or in `_()`) is a line with no
+  speaker in the box `text`: centred both ways on the stage less the
+  same margin, white, at 1.25 times a line's size in the band (the
+  manifest's height / 30), with no run and no names. It is always
+  centred: its `at`, `as`, `zorder` and `with` clauses and an ATL block
+  under it are passed over. It is an item of its own, so a `show text`
+  then a `pause` (or `with`) then a line is two items, and a `show text`
+  straight before a line, which Ren'Py shows with that line, is too.
+  `hide text` needs nothing (the next line replaces it) and is passed
+  over silently. Ren'Py translates its string in a language's `strings`
+  block (`old`/`new`), as a menu's caption, and so does the converter
+  (Translations, below); an NVL line is a say statement, translated by
+  its dialogue block as any line (an `nvl clear` before it joins its
+  identifier, as Ren'Py's does).
+
+The summary says how many lines went into each box (`text boxes: nvl 12
+lines (3 after nvl clear, at most 6 shown); show text 2 lines`, the
+`at most` part only with `config.nvl_list_length`), and the ledger's
+`textBoxes` holds `nvlLines`, `nvlClears`, `showTextLines` and, when
+the game sets it, `nvlListLength` (`maxLines`, `null` for `None` or an
+unread value, and the `source` line).
+
 ### Conditions
 
 An `if`/`elif`/`else` chain becomes a decision (docs/plan.md Phase 60
@@ -2216,7 +2284,8 @@ Conditions, above, `screenChoices`: Choices made on a screen, above,
 above,
 the sound's `audioTracks` and video items' `sound`: Shipping the sound,
 below, `transitions`: Colours and transitions, below,
-`interpolations`: Variables in text, above, `previousIds`:
+`interpolations`: Variables in text, above, `textBoxes`: NVL mode and
+show text, above, `previousIds`:
 Re-converting: stable ids, above, `autoVoice`: Auto-voice files, below,
 and `translations`: Translations, below), it holds
 enough to make every shipped media file again from the original game

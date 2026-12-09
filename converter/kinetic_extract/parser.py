@@ -284,6 +284,29 @@ _PY_FLOW_RE = re.compile(
 _REGISTER_STATEMENT_RE = re.compile(
     r"register_statement\(\s*(?:name\s*=\s*)?[\"']([^\"']+)[\"']")
 _AUDIO_KEYWORDS = frozenset({"play", "queue", "stop", "voice"})
+# The built-in text boxes the converter draws Ren'Py's NVL window and
+# `show text` lines in (docs/plan.md Phase 64 item 11; kinetic_extract.
+# text_boxes).
+NVL_BOX = "nvl"
+TEXT_BOX = "text"
+# NVL mode (docs/plan.md Phase 64 item 11): `nvl clear` and its Python
+# form `$ nvl_clear()`, which start a new page of the NVL window; `nvl
+# show` and `nvl hide` only show or hide the window, which a run in the
+# `nvl` box does by itself.
+_NVL_CLEAR_RE = re.compile(r"nvl\s+clear\s*")
+_NVL_CLEAR_CALL_RE = re.compile(r"\$\s*(?:renpy\.)?(?:store\.)?nvl_clear"
+                                r"\(\s*\)\s*")
+_NVL_WINDOW_RE = re.compile(r"nvl\s+(?:show|hide)\b.*")
+# `config.nvl_list_length` (or the older store variable
+# `nvl_list_length`): the most NVL entries Ren'Py keeps on the page.
+_NVL_LIST_LENGTH_RE = re.compile(
+    r"(?:(?:define|\$)\s*(?:[+-]?\d+\s+)?)?(?:store\.)?(?:config\.)?"
+    r"nvl_list_length\s*=(?!=)\s*(.*?)\s*")
+NVL_LIST_LENGTH_UNREAD = ("nvl_list_length is not a literal number or None: "
+                          "an nvl run keeps all its lines")
+# `show text "..."`: Ren'Py's text image, a line shown centred on the
+# screen (docs/plan.md Phase 64 item 11), its string plain or in `_()`.
+_SHOW_TEXT_RE = re.compile(r"text\s+(?:(_)\s*\(\s*)?(?=[\"'])")
 CREATOR_STATEMENT = "creator-defined statement: not converted"
 SHOW_SCREEN = "show screen: a screen, not an image; not converted"
 CALL_SCREEN = "call screen: a screen, not converted; the walk goes on after it"
@@ -696,6 +719,9 @@ class Event:
     behind: tuple[str, ...] = ()
     onlayer: str | None = None
     zorder: str | None = None
+    # A dialogue event of a `show text "..."` statement: the built-in box
+    # its line is drawn in (TEXT_BOX, docs/plan.md Phase 64 item 11).
+    box: str | None = None
 
 
 @dataclass
@@ -921,6 +947,11 @@ class FileParse:
     # The last assignment to `config.auto_voice` in this file, None when
     # there is none (kinetic_extract.auto_voice).
     auto_voice: AutoVoiceSetting | None = None
+    # The last assignment to `config.nvl_list_length` in this file
+    # (docs/plan.md Phase 64 item 11): ``(lines, source)``, ``lines`` the
+    # literal number, or None for `None` or a value the converter cannot
+    # read (reported); None when there is none.
+    nvl_list_length: tuple[int | None, str] | None = None
     # `define audio.NAME = "file"` names; None when the value is not a
     # string literal (an expression the converter cannot follow).
     audio_defs: dict[str, str | None] = field(default_factory=dict)
@@ -1063,6 +1094,28 @@ def _split_image_def(rest: str) -> tuple[str, tuple[str, str] | None]:
     name = rest[:quote_at]
     parsed = _parse_quoted(rest, quote_at)
     return " ".join(name.split()), ("file", parsed[0]) if parsed else None
+
+
+def show_text(rest: str) -> str | None:
+    """The string of a `show text "..."` statement's ``rest`` (the string
+    plain or in `_()`), else None: Ren'Py's text image, shown centred
+    (docs/plan.md Phase 64 item 11)."""
+    m = _SHOW_TEXT_RE.match(rest)
+    if m is None:
+        return None
+    got = string_at(rest, m.end())
+    if got is None:
+        return None
+    text, end = got
+    tail = rest[end:].strip()
+    if m.group(1):
+        if not tail.startswith(")"):
+            return None
+        tail = tail[1:].strip()
+    words = tail.split()
+    if words and words[0] not in _SHOW_CLAUSES and not tail.startswith(":"):
+        return None
+    return text
 
 
 def _visual_event(source: str, rest: str, default: str | None) -> Event:
@@ -2722,6 +2775,8 @@ def _scan_settings(raw_lines: list[str], relname: str,
             _read_search_prefixes(raw_lines, n, stripped, relname, result)
         if "config.auto_voice" in text:
             _read_auto_voice(raw_lines, n, stripped, relname, result)
+        if "nvl_list_length" in text:
+            _read_nvl_list_length(stripped, f"{relname}:{n + 1}", result)
         defined = read_audio_define(text)
         if defined is not None:
             result.audio_defs[defined[0]] = defined[1]
@@ -2741,6 +2796,25 @@ def _scan_settings(raw_lines: list[str], relname: str,
                     "literals: channel not read"))
             else:
                 result.channels[channel.name] = channel
+
+
+def _read_nvl_list_length(stripped: str, source: str,
+                          result: FileParse) -> None:
+    """Record an assignment to `config.nvl_list_length` (or the store's
+    `nvl_list_length`): a literal number above 0 is the most lines an nvl
+    run shows, `None` none; any other value is reported and read as
+    none."""
+    m = _NVL_LIST_LENGTH_RE.fullmatch(stripped)
+    if m is None:
+        return
+    value = m.group(1)
+    if value.isdigit() and int(value) > 0:
+        result.nvl_list_length = (int(value), source)
+        return
+    if value != "None":
+        result.reports.append(Report(source, stripped,
+                                     NVL_LIST_LENGTH_UNREAD))
+    result.nvl_list_length = (None, source)
 
 
 def _read_search_prefixes(raw_lines: list[str], n: int, stripped: str,
@@ -3467,6 +3541,9 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
             # A call may run over several lines (a playlist, a
             # Character); they are not statements of their own.
             line, i = _continued(raw_lines, lineno - 1, line)
+            if _NVL_CLEAR_CALL_RE.fullmatch(line):
+                events.append(Event("nvl-clear", source, text=line))
+                continue
             step = flow_statement(line, source, cur_global)
             if isinstance(step, FlowStep):
                 events.append(Event(step.kind, source, text=line,
@@ -3507,6 +3584,13 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
             continue
         if keyword in _QUIET_STATEMENT_KEYWORDS:
             continue
+        if keyword == "nvl" and _NVL_CLEAR_RE.fullmatch(line):
+            # A new page of the NVL window: the next nvl line starts a new
+            # run of the `nvl` box (docs/plan.md Phase 64 item 11).
+            events.append(Event("nvl-clear", source, text=line))
+            continue
+        if keyword == "nvl" and _NVL_WINDOW_RE.fullmatch(line):
+            continue
         if keyword == "image":
             i, opens = _image_statement(raw_lines, i, line, rest, indent,
                                         relname, source, result)
@@ -3540,6 +3624,17 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                 result.reports.append(Report(source, line, SHOW_SCREEN))
                 _screen_event(events, source, line)
                 continue
+            shown_text = show_text(rest)
+            if shown_text is not None:
+                # Ren'Py's text image (docs/plan.md Phase 64 item 11): a
+                # line of the built-in `text` box, centred whatever its
+                # `at` clause; Ren'Py translates its string in a
+                # `strings` block.
+                events.append(Event("dialogue", source, text=shown_text,
+                                    from_strings=True, box=TEXT_BOX))
+                if line.endswith(":"):
+                    open_block()        # its ATL block places it
+                continue
             visual = _visual_event(source, rest, None)
             if visual.name:
                 events.append(visual)
@@ -3557,6 +3652,10 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
             # 64 item 9). `hide x with t` is `with None`, `hide x`, `with
             # t`.
             clause = with_clause(rest)
+            if _name_tokens(rest) == "text":
+                # `show text`'s line goes when the next line shows
+                # (docs/plan.md Phase 64 item 11).
+                continue
             if rest.startswith("screen ") or not _name_tokens(rest):
                 result.reports.append(
                     Report(source, line, "hide skipped (visual unchanged)"))
@@ -4124,6 +4223,68 @@ def nameless_characters(parses: list[tuple[str, FileParse]]) -> set[str]:
 
     found = {var for var in own if nameless(var, frozenset({var}))}
     return found | {var for var in BUILTIN_NAMELESS if var not in own}
+
+
+# Ren'Py's own NVL-mode Characters (renpy/common/00nvl_mode.rpy): the
+# kind `nvl` and `nvl_narrator`. A game's own define of the name wins.
+BUILTIN_NVL = frozenset({"nvl", "nvl_narrator"})
+
+
+def nvl_characters(parses: list[tuple[str, FileParse]]) -> set[str]:
+    """The variables whose Character speaks in NVL mode (docs/plan.md
+    Phase 64 item 11), whose lines go into the built-in `nvl` box: an
+    `NVLCharacter(...)`; a Character whose literal `kind=` is one, through
+    a chain of kinds (`kind=nvl`); Ren'Py's own `nvl` and `nvl_narrator`
+    the game does not define; and a plain `define x = y` naming one
+    (`define narrator = nvl_narrator`, which makes narration NVL). An
+    `ADVCharacter`, a Character with no `kind=` (Ren'Py's default kind,
+    `adv`) and one whose `kind` the converter cannot read are not. A
+    later define replaces an earlier one."""
+    own: dict[str, bool | None] = {}
+    kinds: dict[str, str | None] = {}
+    aliases: dict[str, str] = {}
+    for _rel, parsed in parses:
+        for var, value in parsed.simple_defines.items():
+            if _DOTTED_NAME_RE.fullmatch(value.strip()):
+                aliases[var] = value.strip()
+                own.pop(var, None)
+        for var, (_source, statement) in parsed.character_defs.items():
+            aliases.pop(var, None)
+            m = _DEFINE_CHAR_RE.match(statement)
+            kinds[var] = _literal_kind(statement)
+            if m is not None and m.group(2) == "NVLCharacter":
+                own[var] = True
+            elif m is not None and m.group(2) == "ADVCharacter":
+                own[var] = False
+            else:
+                # No literal kind: Ren'Py's default `adv`, or a kind the
+                # converter cannot read.
+                own[var] = None if kinds[var] is not None else False
+
+    def nvl(var: str, seen: frozenset[str]) -> bool:
+        if var in aliases:
+            to = aliases[var]
+            return to not in seen and nvl(to, seen | {to})
+        if var not in own:
+            return var in BUILTIN_NVL
+        if own[var] is not None:
+            return own[var]
+        kind = kinds[var] or ""
+        return kind not in seen and nvl(kind, seen | {kind})
+
+    names = set(own) | set(aliases) | BUILTIN_NVL
+    return {var for var in names if nvl(var, frozenset({var}))}
+
+
+def nvl_list_length(parses: list[tuple[str, FileParse]]
+                    ) -> tuple[int | None, str] | None:
+    """The game's `config.nvl_list_length` (FileParse.nvl_list_length):
+    the last file's that sets it, None when none does."""
+    found = None
+    for _rel, parsed in parses:
+        if parsed.nvl_list_length is not None:
+            found = parsed.nvl_list_length
+    return found
 
 
 def kind_names(characters: dict[str, str],

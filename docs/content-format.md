@@ -777,6 +777,10 @@ and `_`):
 - `history` (optional, default `false`): whether the run's earlier lines
   stay above the newest; without it the box shows its newest line
   alone.
+- `maxLines` (optional, an integer at least 1): with `history`, the most
+  lines of a run drawn, the newest, older ones dropped as new ones come,
+  as Ren'Py's `config.nvl_list_length` keeps its NVL page; default every
+  line of the run (below).
 - `gap` (optional): the room between lines in stage pixels; default
   half of `size`.
 - `shade` (optional, 0 to 1, default 0): black of that opacity drawn
@@ -2767,8 +2771,8 @@ The validator checks the schema plus these invariants:
     `height` above 0, an optional `size` above 0, `color` and
     `nameColor` colours, `align` one of `"left"`, `"center"` and
     `"right"`, `valign` one of `"top"`, `"center"` and `"bottom"`,
-    `names` and `history` booleans, `gap` at least 0, `shade` from 0 to
-    1, and `bubbles` with only `in` and `out`, each a bubble with a
+    `names` and `history` booleans, `maxLines` an integer at least 1,
+    `gap` at least 0, `shade` from 0 to 1, and `bubbles` with only `in` and `out`, each a bubble with a
     picture `file`, a `border` and an optional `padding` (each `left`,
     `top`, `right` and `bottom`, numbers at least 0), an optional
     `color` and an optional `maxWidth` above 0; none has other keys. The

@@ -59,7 +59,10 @@ messages stay above the newest one, which is at the bottom, and the
 oldest leave off the top as the screen fills, as on a phone. Rewinding
 shows the chat as it was at that line, and a jump, a bookmark or a
 reload shows the messages you read on your way there, never another
-route's. The band is hidden while such a line shows; **h** hides the
+route's. A game written in Ren'Py's NVL mode shows its lines as a page
+over the darkened picture, filling from the top, and a title card a game
+shows with `show text` sits alone in the middle of the screen. The band
+is hidden while such a line shows; **h** hides the
 box too, and so do a choice and a skip. Everything else treats these
 lines as any line: Space, the wheel, skip, auto-forward, bookmarks,
 languages and spoken lines. The text is your own system font, scaled
