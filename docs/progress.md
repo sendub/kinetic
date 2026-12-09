@@ -11343,7 +11343,31 @@ truthful: an unchecked box means nothing was accepted.
 
 ## Phase 65: Sprites over videos, motion, shakes and Ren'Py's transitions (2026-12-09, a converting agent and the user)
 
-- [ ] Every `at` not applied is reported (docs/plan.md Phase 65, item 1).
+- [x] Every `at` not applied is reported (docs/plan.md Phase 65, item 1).
+      (2026-12-09: `sprites.py` gains `Transforms.timed`/`first_timed`
+      (named and parametric transforms looked into) and
+      `picture_transform`, which `timeline.py` calls where a picture,
+      video, animation or solid becomes the scene's picture (the main
+      path, the Movie image branch, a translucent flash). Report line
+      `transform not applied (KIND): WHY; the picture 'NAME' shows
+      without it`, kinds `timed ATL`, `position or zoom`, `property`,
+      `unread`; a summary `transforms:` line and ledger `transforms.
+      notApplied`, both absent at zero. A transform whose box equals the
+      default's is applied (size from the probe, else the game's screen,
+      else 1920x1080). A sprite block opening a block or with a static
+      property before its timing is now `timed ATL`. Subagent's answers
+      kept: no report where the statement shows nothing; a solid whose
+      alpha cannot be read gets both reports. Corpus count (113 folders,
+      scripts only, every statement reachable or not): on the scene's
+      picture by text, timed ATL 6,061 (37 games), position or zoom 667,
+      unread 388, property 13; 1,129 more `show`s of pictures in
+      archives split later between these and the sprite kinds. Lead
+      taken as item 7b: `show bg` with no `at` after `scene bg at t`
+      keeps the transform in Ren'Py. New
+      converter/tests/test_picture_transforms.py, 15 tests.
+      Orchestrator's run: test_picture_transforms, test_sprites,
+      test_picture_forms, test_route_items 152 passed; renpy_demo
+      extract gives no new report.)
 - [ ] Layers on video and animation items (item 2).
 - [ ] Sprites over videos and animations as layers (item 3).
 - [ ] A `hide` of the scene's own tag (item 4). The scene's picture
@@ -11351,6 +11375,7 @@ truthful: an unchecked box means nothing was accepted.
 - [ ] Translated pictures for layers (item 5).
 - [ ] Motion tracks (item 6). `motion` on items and layers.
 - [ ] Motion from ATL (item 7).
+- [ ] A re-shown picture keeps its transform (item 7b).
 - [ ] Animated and nested layers (item 8).
 - [ ] Sounds at frames (item 9).
 - [ ] Shakes (item 10). `shake` on any item.

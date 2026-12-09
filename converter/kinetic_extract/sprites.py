@@ -21,6 +21,10 @@ item's `file` and makes each sprite a layer (docs/content-format.md,
   sets `xpos` and `xanchor` to the same fraction; unset properties keep
   the tag's earlier ones, or for a new tag the default transform's
   (centred, standing on the bottom edge).
+- **Transforms on the scene's picture.** ``picture_transform`` says why
+  a `scene`/`show` transform on the scene's picture, which fills the
+  stage, is not applied, by kind (docs/plan.md Phase 65 item 1), and
+  ``transform_summary`` counts them.
 - **Layered images.** ``read_layeredimage`` reads a `layeredimage`
   block, ``LayeredImage.choose`` picks its layers for a set of
   attributes as Ren'Py does (a group's attributes exclude each other,
@@ -385,6 +389,23 @@ class Transforms:
         raise Unplaced(f"transform `{expr}` is not one the converter "
                        "reads")
 
+    def timed(self, expr: str, depth: int = 0) -> str | None:
+        """The first statement of the transform one `at` expression
+        names that runs over time or opens a block (first_timed), else
+        None: also None for one the converter cannot resolve, which
+        ``resolve`` reports."""
+        expr = expr.strip()
+        if depth > 8:
+            return None
+        call = _CALL_RE.match(expr)
+        name = call.group(1) if call is not None and expr.endswith(")") \
+            else expr
+        if name in self.defs:
+            return first_timed(self.defs[name].block, self, depth + 1)
+        if name == expr and name in self.defines:
+            return self.timed(self.defines[name], depth + 1)
+        return None
+
     def _keywords(self, expr: str, args: list[str]) -> dict[str, Any]:
         props: dict[str, Any] = {}
         for arg in args:
@@ -465,6 +486,145 @@ def atl_properties(block: tuple[tuple[int, str, int], ...] | list[
                 raise Unplaced(f"{what}: property `{name}` is not one the "
                                "converter places")
     return props
+
+
+def _timed_word(first: str) -> bool:
+    """Whether an ATL statement's first word makes it run over time."""
+    return first in TIMED or first.startswith(("ease", "linear")) \
+        or _NUMBER_RE.fullmatch(first) is not None
+
+
+def first_timed(block: tuple[tuple[int, str, int], ...] | list[
+        tuple[int, str, int]], transforms: Transforms | None,
+                depth: int = 0) -> str | None:
+    """The first statement of an ATL block that runs over time (a warper
+    and its time, `pause`, `repeat` and the rest of TIMED) or opens a
+    block (`parallel:`, `on show:`, `contains:`), looking into the
+    transforms it names; None when it has none."""
+    for _lineno, text, _indent in block:
+        if text.endswith(":"):
+            return text
+        words = tokens(text)
+        if not words:
+            continue
+        if _timed_word(words[0]):
+            return text
+        if len(words) == 1 and transforms is not None:
+            got = transforms.timed(words[0], depth + 1)
+            if got is not None:
+                return got
+    return None
+
+
+def timed_statement(at: tuple[str, ...] | list[str],
+                    atl: tuple[tuple[int, str, int], ...] | list[
+                        tuple[int, str, int]] | None,
+                    transforms: Transforms) -> str | None:
+    """Why a `scene`/`show`'s `at` list or ATL block runs over time, as
+    a report's words, else None."""
+    for expr in at:
+        got = transforms.timed(expr)
+        if got is not None:
+            return f"the `at` transform `{expr}` runs over time (`{got}`)"
+    got = first_timed(atl or (), transforms)
+    if got is not None:
+        return f"the ATL block runs over time (`{got}`)"
+    return None
+
+
+def nest(inner: dict[str, Any], outer: dict[str, Any]) -> dict[str, Any]:
+    """The properties of a transform ``outer`` applied over ``inner``:
+    positions from the outer where it sets them, zooms multiplied."""
+    out = dict(inner)
+    for key, value in outer.items():
+        if key in ("zoom", "xzoom", "yzoom") and key in out:
+            out[key] = out[key] * value
+        else:
+            out[key] = value
+    return out
+
+
+# What a `scene`/`show` transform on the scene's picture (an image,
+# video, animation or solid colour item, which fills the stage) is
+# counted by when the converter does not apply it (docs/extracting.md,
+# "Transforms on the scene's picture"): each kind one a later change can
+# retire as it draws what the kind names.
+TIMED_ATL = "timed ATL"
+POSITION_OR_ZOOM = "position or zoom"
+PROPERTY = "property"
+UNREAD = "unread"
+
+
+def _without_alpha(block: list[tuple[int, str, int]]
+                   ) -> list[tuple[int, str, int]]:
+    """``block`` with its `alpha` property pairs taken out, for a solid
+    colour whose block's `alpha` the colour already shows."""
+    out = []
+    for lineno, text, indent in block:
+        words = tokens(text)
+        if words and len(words) % 2 == 0 and not _timed_word(words[0]):
+            kept = [w for name, value in zip(words[::2], words[1::2])
+                    if name != "alpha" for w in (name, value)]
+            if not kept:
+                continue
+            text = " ".join(kept)
+        out.append((lineno, text, indent))
+    return out
+
+
+def picture_transform(at: tuple[str, ...] | list[str],
+                      atl: list[tuple[int, str, int]] | None,
+                      transforms: Transforms,
+                      size: tuple[float, float],
+                      area: tuple[float, float],
+                      alpha_shown: bool = False) -> tuple[str, str] | None:
+    """Why the converter does not apply a `scene`/`show`'s transform to
+    the scene's picture, as (kind, why); None when the statement has
+    none, or one that draws the picture (``size`` pixels on a screen of
+    ``area``) where the default transform does (`at truecenter` on a
+    picture the screen's size), which the item, filling the stage,
+    shows as it is. ``alpha_shown``: a solid colour that shows the
+    block's `alpha` already."""
+    if not at and not atl:
+        return None
+    timed = timed_statement(at, atl, transforms)
+    if timed is not None:
+        return TIMED_ATL, timed
+    block = list(atl or ())
+    if alpha_shown:
+        block = _without_alpha(block)
+    try:
+        props = at_list(list(at), transforms) if at else {}
+        if block:
+            props = nest(props, atl_properties(block, None, transforms))
+    except Unplaced as why:
+        text = str(why)
+        if "not one the converter places" in text or "zoom of 0" in text:
+            return PROPERTY, text
+        return UNREAD, text
+    state = {**DEFAULT_STATE, **props}
+    got = sprite_box(state, size, area)
+    plain = sprite_box(DEFAULT_STATE, size, area)
+    if all(abs(a - b) < 1e-6 for a, b in zip(got, plain)):
+        return None
+    return POSITION_OR_ZOOM, (f"it places the picture at {describe(state)}, "
+                              "which an item filling the stage does not "
+                              "take")
+
+
+def transform_summary(not_applied: dict[str, int]
+                      ) -> tuple[list[str], dict[str, Any] | None]:
+    """The summary line and the ledger's ``transforms`` record for the
+    transforms on the scene's picture not applied, by kind; no line and
+    no record when there are none."""
+    total = sum(not_applied.values())
+    if not total:
+        return [], None
+    counts = dict(sorted(not_applied.items()))
+    line = (f"transforms: {total} not applied to the scene's picture ("
+            + ", ".join(f"{kind} {n}" for kind, n in counts.items())
+            + "; the ledger's report says why)")
+    return [line], {"notApplied": counts}
 
 
 def at_list(exprs: list[str], transforms: Transforms) -> dict[str, Any]:

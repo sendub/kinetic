@@ -118,6 +118,11 @@ _SPEAKER_ROOT_RE = re.compile(r"[A-Za-z_]\w*")
 # How a line under a visual that resolves nowhere is kept (Phase 60 item
 # 9n): its ledger note and the visual's report say so.
 KEPT = "kept over the last visual"
+# The screen a transform on the scene's picture is measured on when the
+# scripts set no size and the picture's own is unknown (a video, an
+# animation, a colour): any size serves to tell a transform that moves
+# or zooms the picture from one that draws it where it stands.
+NOMINAL_SCREEN = (1920, 1080)
 _INTERPOLATION_NOTE = " interpolation(s) literal in text"
 # `image X = Movie(play="f.webm", ...)` (parser stores the value verbatim
 # as an expression): the play file is the item's video (BUG 2), either
@@ -604,6 +609,10 @@ class TimelineResult:
     # layer, and the sprites left out, by kind.
     sprites_placed: int = 0
     sprites_left_out: dict[str, int] = field(default_factory=dict)
+    # The `scene`/`show` transforms on the scene's picture the converter
+    # does not apply, by kind (docs/plan.md Phase 65 item 1;
+    # sprites.picture_transform).
+    transforms_not_applied: dict[str, int] = field(default_factory=dict)
     # The game's screen size the scripts set (`gui.init`), else None: the
     # pixels sprites' int positions count in.
     screen_size: tuple[int, int] | None = None
@@ -1960,18 +1969,39 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             event.source, statement,
             f"sprite not drawn ({kind}): {why}; left out"))
 
-    def nest(inner: dict[str, Any], outer: dict[str, Any]
-             ) -> dict[str, Any]:
-        """The properties of a transform ``outer`` applied over
-        ``inner``: positions from the outer where it sets them, zooms
-        multiplied."""
-        out = dict(inner)
-        for key, value in outer.items():
-            if key in ("zoom", "xzoom", "yzoom") and key in out:
-                out[key] = out[key] * value
-            else:
-                out[key] = value
-        return out
+    def picture_transform(parsed: FileParse, event: Event, name: str,
+                          pend: _Pending | None,
+                          alpha_shown: bool = False) -> None:
+        """Report a `scene`/`show` transform the converter does not apply
+        to the scene's picture ``pend`` (None: a translucent solid
+        colour the converter cannot lay over the picture) named ``name``
+        (docs/plan.md Phase 65 item 1), counted by kind; the picture
+        shows without it."""
+        if not event.at and not event.atl:
+            return
+        area: tuple[float, float] = result.screen_size or NOMINAL_SCREEN
+        size = area
+        if pend is not None and pend.kind == "image" \
+                and pend.generated is None:
+            info = probe(pend.asset_abs, pend.source_ref)
+            if info is not None:
+                size = (info.width, info.height)
+                area = result.screen_size or size
+        got = sprites.picture_transform(event.at, event.atl, transforms,
+                                        size, area, alpha_shown)
+        if got is None:
+            return
+        kind, why = got
+        result.transforms_not_applied[kind] = \
+            result.transforms_not_applied.get(kind, 0) + 1
+        what = ("colour" if pend is None or pend.generated is not None
+                else "picture" if pend.kind == "image" else pend.kind)
+        statement = event.text or (
+            f"{'scene' if event.scene else 'show'} {event.name}")
+        parsed.reports.append(Report(
+            event.source, statement,
+            f"transform not applied ({kind}): {why}; the {what} {name!r} "
+            "shows without it"))
 
     def placement(event: Event, existing: Sprite | None,
                   image: Any = None) -> dict[str, Any]:
@@ -1984,10 +2014,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         props: dict[str, Any] = {}
         if image is not None and (image.props or image.at):
             props = sprites.image_transform(image, transforms)
+        timed = sprites.timed_statement(event.at, event.atl, transforms)
+        if timed is not None:
+            raise sprites.Unplaced(timed)
         if event.at:
-            props = nest(props, sprites.at_list(list(event.at), transforms))
+            props = sprites.nest(props, sprites.at_list(list(event.at),
+                                                        transforms))
         if event.atl:
-            props = nest(props, sprites.atl_properties(
+            props = sprites.nest(props, sprites.atl_properties(
                 event.atl, None, transforms))
         if not event.at and not event.atl and existing is not None:
             # The tag keeps its transform.
@@ -2194,7 +2228,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
 
     def kind_of(why: str) -> str:
         """The kind a placement's failure is counted by."""
-        if "runs over time" in why:
+        if "runs over time" in why or "opens a block" in why:
             return "timed ATL"
         if "layeredimage" in why:
             return "layered image"
@@ -3550,6 +3584,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     pend.notes[:0] = got.extra + [
                         f"Movie image {chosen!r} shows the {got.found!r} "
                         f"channel's video ({playing})"]
+                    picture_transform(parsed, event, chosen, pend)
                     flush_bare()
                     stale = None
                     pending = pend
@@ -3585,6 +3620,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     parsed.reports.append(Report(
                         event.source, name, f"solid colour: {name!r} {why}; "
                         f"its lines {KEPT}"))
+                    if got.found is not None:
+                        # A flash's motion, which the colour's report
+                        # does not name (docs/plan.md Phase 65 item 1).
+                        picture_transform(parsed, event, name, None,
+                                          faded is not None)
                     continue
                 if got.kind == "unchanged":
                     # An ATL image showing no picture (a flash): the
@@ -3645,6 +3685,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                         and animated_sprite(parsed, event, chosen, pend):
                     fresh = was_fresh
                     continue
+                # The scene's picture: its transform is not drawn
+                # (docs/plan.md Phase 65 item 1).
+                picture_transform(parsed, event, chosen, pend,
+                                  faded is not None)
                 if pend.tag is None and not event.bare:
                     pend.tag = event.tag or (chosen.split() or [None])[0]
                 flush_bare()

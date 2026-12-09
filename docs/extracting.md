@@ -2921,8 +2921,10 @@ docs/plan.md Phase 60 item 9n5 read solid colours in the last places:
   cannot follow, a value that is not a number, a nested block
   (`block:`, `parallel:`, `on show:`) or a `repeat`, `choice`,
   `contains`, `time`, `event` or `function`, leaves the colour as it is,
-  reported and noted (`ATL `alpha` ... not read`). The ATL block of a
-  picture, an animation or a video is not read.
+  reported and noted (`ATL `alpha` ... not read`), and its block is
+  reported as not applied (Transforms on the scene's picture, below).
+  The ATL block of a picture, an animation or a video is not read, and
+  is reported so.
 
 ### Cutscenes
 
@@ -3071,7 +3073,9 @@ image (docs/plan.md Phase 60 item 9n) shows the first of the block's
 quoted strings that resolves, at any depth, as a still, its ledger
 notes saying so; a block with none, a `Solid` flash, leaves the picture
 on screen as it was, reported once per image, and its lines are said
-over that picture.
+over that picture. A `scene x:` or `show x:` block, or an `at`
+transform, on the scene's picture is reported when not applied
+(Transforms on the scene's picture, below).
 
 ### Sprites and layered images
 
@@ -3208,7 +3212,9 @@ left out (KIND n, ...; the ledger's report says why)`; the ledger's
 
 - `timed ATL`: an `at` transform or `show x:` block that runs over time
   (`linear`, `ease`, `pause`, `repeat`, `block`, `parallel`, `on`,
-  `function` and the rest);
+  `function` and the rest) or opens a block (`parallel:`, `on show:`),
+  wherever in the block it stands, a static property before it
+  included;
 - `placement`: a position the converter cannot work out, a computed
   value or argument, a transform it does not read (a Python function,
   one with a picture of its own), a property it does not draw
@@ -3228,6 +3234,50 @@ Choice pictures, videos and animations are as before; a sprite's
 `show` inside a menu's way is a layer of that way's items. A
 translation's own pictures (`game/tl/<lang>/`) replace a scene's
 picture but not a sprite's.
+
+### Transforms on the scene's picture
+
+docs/plan.md Phase 65 item 1. The scene's picture is the item's
+`file`, drawn to fill the stage, so a transform on it is not drawn:
+the `at` list of a `scene x at t`, of a `show` of the scene's own tag
+or of a picture that covers the scene (What is a sprite, above), and a
+`scene x:` or `show x:` ATL block. The same holds for a video, an
+animation or a solid colour shown as the scene's picture. Each
+statement whose transform changes what Ren'Py draws gets a
+`transform not applied (KIND): WHY; the picture 'NAME' shows without
+it` report line (`the video`, `the animation`, `the colour` for
+those), and the summary counts each kind (`transforms: N not applied
+to the scene's picture (KIND n, ...; the ledger's report says why)`;
+the ledger's `transforms` holds `notApplied`, the same counts, and
+neither is written when there are none):
+
+- `timed ATL`: a transform that runs over time or opens a block, as
+  the sprites' kind of that name (a push-in `linear 25.0 zoom 1.2`, a
+  shake, a pan; a transform with parameters given a time as its
+  argument included);
+- `position or zoom`: a static transform that moves or zooms the
+  picture (`zoom 1.2`, `xoffset 40`), which the item filling the
+  stage does not take;
+- `property`: a static property the converter does not draw (`alpha
+  0.5`, `rotate 45`, `blur`, `crop`);
+- `unread`: a transform the converter cannot read (a Python function,
+  a computed value or argument, a transform with a picture of its
+  own).
+
+A static transform that draws the picture where the default transform
+does is applied, so not reported: `scene bg at truecenter`, `at left`
+or `xalign 0.5` on a picture the screen's size. The test measures the
+picture's box on the game's screen (Placement, above), the picture's
+own size when the converter reads it, else the screen's. A solid
+colour's block `alpha` the colour shows (Finding a script's files, "A
+solid colour's ATL `alpha`") is applied too; a flash (`linear 0.5
+alpha 0.0`) is reported `timed ATL`, the translucent colour's own
+report standing beside it. A sprite's transform is not counted here:
+a sprite whose transform the converter cannot read is left out,
+reported with the sprites above. A statement whose picture shows
+nothing (it resolves nowhere, or is an ATL image with no picture) is
+not reported for its transform. `show text "..." at t` is a line of the built-in `text` box
+(NVL mode and show text), not a picture.
 
 ## Image policy
 

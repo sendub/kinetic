@@ -19,6 +19,26 @@ something more of an author.
 
 ## 1.20.0-dev
 
+New in the converter (re-convert to take them up; a folder made by an
+older converter is unchanged):
+
+- `kinetic extract` reports every transform it does not apply to the
+  scene's picture, which it used to drop with no word: the `at` list of
+  a `scene x at t`, of a `show` of the scene's own tag or of a picture
+  covering the scene, and a `scene x:` or `show x:` ATL block, on a
+  picture, video, animation or solid colour. Each such statement gets a
+  `transform not applied (KIND)` report line, and the summary's new
+  `transforms:` line and the ledger's new `transforms` count them by
+  kind: `timed ATL` (a push-in, a pan, a shake), `position or zoom` (a
+  static `zoom 1.2`), `property` (`alpha 0.5`, `rotate 45`) and
+  `unread` (a Python function, a computed value). A transform that
+  draws the picture where it stands (`at truecenter` on a picture the
+  screen's size) is applied, so not reported. A sprite's `show x:`
+  block that opens a block (`parallel:`, `on show:`), or has a static
+  property before its timing, is now counted `timed ATL` with the
+  sprites, as documented, not `placement` (docs/extracting.md,
+  "Transforms on the scene's picture").
+
 ## 1.19.0 (2026-12-09)
 
 New in the format and the player (every field optional):

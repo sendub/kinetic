@@ -7148,6 +7148,15 @@ The orchestrator's choices, within those decisions:
    (generic), a parametric pan, a parallel loop, a flash, a fade-in on
    `on show` with an `on hide` fade-out, a game warper, a computed
    argument reported; the corpus count before and after.
+7b. A re-shown picture keeps its transform (lead from item 1). In
+    Ren'Py, `show bg` or `show bg night` with no `at` after `scene bg
+    at t` keeps the tag's transform running; the converter treats the
+    statement as having none. A `show` of a tag with no `at` or block
+    keeps the tag's motion (the same `motion`, its clock going on, when
+    the picture is the same; the motion on the new picture when an
+    attribute changes it), and `show bg at other` replaces it, as in
+    Ren'Py. Tests: extract tests of a re-show with no `at`, an attribute
+    change and a new `at`, on a scene picture and on a sprite.
 8. Animated and nested layers (request 3's corner animation, the
    format, player and converter). A layer may be an animation, and may
    hold layers, as decided. The converter makes an ATL frame list or an
@@ -7214,7 +7223,7 @@ The orchestrator's choices, within those decisions:
     the wheel attached to the GitHub release, the Pages demo
     republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11 ->
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 ->
 11b -> 12 -> 13 -> 14, serial. Item 3 needs item 2; item 7 needs item
 6; item 8 needs items 2 and 6; item 9 needs item 8; item 12 needs items
 6, 10, 11 and 11b.

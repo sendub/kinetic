@@ -2067,6 +2067,8 @@ def main(argv: list[str] | None = None) -> int:
                          result.screen_size or size_found)
     sprite_lines, sprite_record = sprites.summary(
         result.items, result.sprites_placed, result.sprites_left_out)
+    transform_lines, transform_record = sprites.transform_summary(
+        result.transforms_not_applied)
     first = episodes[0]
     configs = _identity_configs(first, args.files)
     derived_ids = [derive_story_id(configs, first.project)[0]]
@@ -2213,6 +2215,10 @@ def main(argv: list[str] | None = None) -> int:
         # The sprites drawn as layers and those left out (docs/extracting.md,
         # "Sprites and layered images").
         ledger["sprites"] = sprite_record
+    if transform_record is not None:
+        # The transforms on the scene's picture not applied, by kind
+        # (docs/extracting.md, "Transforms on the scene's picture").
+        ledger["transforms"] = transform_record
     hook_lines: list[str] = []
     if args.statement_hook is not None:
         # What the statement hook made of the creator-defined statements
@@ -2309,7 +2315,7 @@ def main(argv: list[str] | None = None) -> int:
                   + summary_lines(lang_stats,
                                   [d["language"] for d in lang_files],
                                   skipped_tl),
-                  presentation_lines + sprite_lines
+                  presentation_lines + sprite_lines + transform_lines
                   + text_boxes.summary(kept_items, list_length)
                   + hook_lines + tags_applied.summary()
                   + condition_summary(condition_record)
@@ -2521,6 +2527,9 @@ def _join_results(results: list[TimelineResult]) -> TimelineResult:
         for kind, count in result.sprites_left_out.items():
             joined.sprites_left_out[kind] = \
                 joined.sprites_left_out.get(kind, 0) + count
+        for kind, count in result.transforms_not_applied.items():
+            joined.transforms_not_applied[kind] = \
+                joined.transforms_not_applied.get(kind, 0) + count
         joined.screen_size = joined.screen_size or result.screen_size
         for cand in result.branch_candidates:
             copies[id(cand)] = {
