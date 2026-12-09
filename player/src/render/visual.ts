@@ -82,7 +82,9 @@ import type {
   AnimationItem,
   Arrival,
   Branch,
+  ImageItem,
   Item,
+  Layer,
   MachineState,
   Manifest,
   Transition,
@@ -91,6 +93,14 @@ import type {
   VideoSegment,
 } from "../machine/types";
 import { rowPicture } from "./choice";
+import {
+  type LayeredPicture,
+  layerBox,
+  layeredFiles,
+  layeredKey,
+  type StackPart,
+  usableLayers,
+} from "./layers";
 import { BASE_PICTURES, type PictureResolver } from "./pictures";
 import { transitionFor, transitionPlan } from "./transition";
 
@@ -408,7 +418,9 @@ export function frameDissolveMs(
  * poster through the same img decode path (docs/verify-player.md step 9);
  * the file itself is the element's `preload=auto` business, never a gate.
  * Each picture is the one the shown language draws (`picture`,
- * render/pictures.ts).
+ * render/pictures.ts). A layered image contributes its picture and every
+ * layer (render/layers.ts), still counting as one media item: it is drawn
+ * only once all of them have decoded.
  */
 export function upcomingVisualFiles(
   items: readonly Item[],
@@ -421,10 +433,13 @@ export function upcomingVisualFiles(
   for (let i = cursor + 1; i < items.length && media < ahead; i += 1) {
     const item = items[i];
     switch (item.type) {
-      case "image":
+      case "image": {
         media += 1;
-        files.push(picture(item.file));
+        const stack = layeredFiles(item, picture);
+        if (stack.length > 0) files.push(...stack);
+        else files.push(picture(item.file));
         break;
+      }
       case "animation":
         media += 1;
         files.push(...item.frames.map(picture));
@@ -565,11 +580,12 @@ export interface VisualLayer {
    */
   preloadUpcoming(cursor: number): void;
   /**
-   * The `<img>` or `<video>` currently painted, for thumbnail capture
-   * (render/capture.ts). Null while a notice is on screen — nothing is
-   * drawable then, and the caller falls back or skips.
+   * The `<img>` or `<video>` currently painted, or the layered picture's
+   * stack (render/layers.ts), for thumbnail capture (render/capture.ts).
+   * Null while a notice is on screen — nothing is drawable then, and the
+   * caller falls back or skips.
    */
-  currentVisual(): HTMLImageElement | HTMLVideoElement | null;
+  currentVisual(): HTMLImageElement | HTMLVideoElement | LayeredPicture | null;
   /**
    * Hold (true) or release (false) a playing video in place — the Esc
    * screen and the branch map pause the timeline (docs/plan.md Phase 18). While held a video
@@ -751,6 +767,10 @@ export function createVisualLayer(
   // the browser reclaims (an ImageBitmap map would `close()` here instead).
   const PRELOAD_AHEAD = 3;
   const PRELOAD_CAP = 8;
+  // A layered picture is several files (render/layers.ts): the cap grows
+  // to hold the files ahead and those on screen, so warming the next items
+  // never evicts what they or the stage need.
+  let warmCap = PRELOAD_CAP;
   const warm = new Map<string, HTMLImageElement>();
   // Route pictures (docs/plan.md Phase 61 item 7): the rows of a choice
   // that may open within ROUTE_PICTURES_AHEAD items, warmed apart from the
@@ -802,7 +822,7 @@ export function createVisualLayer(
     // entry evicted mid-decode needs nothing more than dropping its ref.
     if (typeof img.decode === "function") img.decode().catch(() => undefined);
     warm.set(file, img);
-    while (warm.size > PRELOAD_CAP) {
+    while (warm.size > warmCap) {
       const oldest = warm.keys().next().value;
       if (oldest === undefined) break;
       warm.delete(oldest); // drop the ref; GC frees the decoded bitmap
@@ -825,6 +845,7 @@ export function createVisualLayer(
     stopAnimation();
     hideVideo();
     dropImage();
+    dropLayered();
     if (notice === null || drawnNotice !== text) {
       notice?.remove();
       notice = doc.createElement("div");
@@ -863,11 +884,191 @@ export function createVisualLayer(
     stopAnimation();
     hideVideo();
     dropNotice();
+    dropLayered();
     const img = ensureImage();
     warmFile(file); // hold the on-screen file's decode, LRU-fresh
     if (drawnFile === file) return;
     img.src = file;
     drawnFile = file;
+  }
+
+  // --- layered pictures (docs/content-format.md, "Layered pictures") ------
+  //
+  // An image item with `layers` draws a stage (render/layers.ts): a wrapper
+  // the size of the `<img>` box (`.visual.visual-layered`, a size
+  // container) holding a box of the manifest's aspect, contain-fitted in it
+  // by CSS (`.visual-layers` in index.html; render/fit.ts `layerRect` is
+  // the same rule as arithmetic), with the item's picture filling the box
+  // and each layer an `<img>` placed by percentages of it (`layerBox`), so
+  // the stack stays registered at any window size, fullscreen and
+  // letterboxed. Its pictures are built off the page and the stack goes in
+  // only once every one of them has decoded (`decode()`), so no half-built
+  // scene ever shows: the picture before it stays on screen meanwhile, and
+  // pictures the memory cache holds whole go in at once. A picture that
+  // fails to load is left out and the rest drawn, as a failed `<img>`
+  // draws nothing. The background carries `#visual-image`, so what reads
+  // the stage's picture reads the scene's. A transition takes the whole
+  // stack as one picture, old stack to new (`takeOutgoing`,
+  // `startTransition`): the layers both share are the same pixels, so only
+  // what changed appears to change.
+
+  interface LayeredStage {
+    /** `layeredKey`: what it draws. */
+    key: string;
+    itemId: string;
+    /** The wrapper: the `.visual` box. */
+    element: HTMLElement;
+    background: HTMLImageElement;
+    /** Its pictures in drawing order, the background first. */
+    parts: StackPart[];
+  }
+
+  // The stack on screen, and one decoding before it goes in, with the
+  // transition it brings in once it does (null: a cut).
+  let layered: LayeredStage | null = null;
+  let pending: { stage: LayeredStage; transition: Transition | null } | null =
+    null;
+
+  /**
+   * The stage a layered picture's layers are placed in: the manifest's
+   * size. The one place the visual layer reads it; a plain picture fits
+   * by its own aspect alone (docs/plan.md Phase 7b).
+   */
+  function stageSize(): { width: number; height: number } {
+    return { width: manifest.width, height: manifest.height };
+  }
+
+  function stagePicture(file: string, className: string): HTMLImageElement {
+    const img = doc.createElement("img");
+    img.className = className;
+    img.alt = "";
+    img.draggable = false;
+    img.src = file;
+    return img;
+  }
+
+  function buildLayered(
+    item: ImageItem,
+    layers: readonly Layer[],
+    key: string,
+  ): LayeredStage {
+    const { width, height } = stageSize();
+    const element = doc.createElement("div");
+    element.className = "visual visual-layered";
+    const box = doc.createElement("div");
+    box.className = "visual-layers";
+    box.style.setProperty("--k-stage-w", String(width));
+    box.style.setProperty("--k-stage-h", String(height));
+    const background = stagePicture(
+      picture(item.file),
+      "visual-layer-background",
+    );
+    const parts: StackPart[] = [
+      { element: background, x: 0, y: 0, width, height },
+    ];
+    for (const layer of layers) {
+      const img = stagePicture(picture(layer.file), "visual-layer");
+      const at = layerBox(layer, width, height);
+      img.style.left = `${at.left}%`;
+      img.style.top = `${at.top}%`;
+      img.style.width = `${at.width}%`;
+      img.style.height = `${at.height}%`;
+      parts.push({
+        element: img,
+        x: layer.x,
+        y: layer.y,
+        width: layer.width,
+        height: layer.height,
+      });
+    }
+    box.append(...parts.map((part) => part.element));
+    element.append(box);
+    return { key, itemId: item.id, element, background, parts };
+  }
+
+  /**
+   * Null when `built`'s pictures can be drawn now (each already whole, or
+   * an engine without `decode()`, which draws as a plain `<img>` does);
+   * else a promise that settles once each has decoded or failed, a failed
+   * one hidden.
+   */
+  function stageDecoded(built: LayeredStage): Promise<void> | null {
+    const images = built.parts.map((part) => part.element);
+    if (images.every((img) => img.complete && img.naturalWidth > 0)) {
+      return null;
+    }
+    if (images.some((img) => typeof img.decode !== "function")) return null;
+    return Promise.all(
+      images.map((img) =>
+        img.decode().then(
+          () => undefined,
+          () => {
+            img.style.visibility = "hidden";
+          },
+        ),
+      ),
+    ).then(() => undefined);
+  }
+
+  function cancelPending(): void {
+    pending = null;
+  }
+
+  /** Takes the stack off the stage, and forgets one still decoding. */
+  function dropLayered(): void {
+    cancelPending();
+    if (layered === null) return;
+    layered.element.remove();
+    layered = null;
+  }
+
+  /** Puts `built` on screen, through `transition` when there is one. */
+  function commitLayered(
+    built: LayeredStage,
+    transition: Transition | null,
+  ): void {
+    const outgoing = transition === null ? null : takeOutgoing();
+    stopAnimation();
+    hideVideo();
+    dropImage();
+    dropNotice();
+    if (layered !== null) layered.element.remove();
+    built.element.id = "visual-layers";
+    built.background.id = "visual-image";
+    stage.append(built.element);
+    layered = built;
+    if (transition !== null)
+      startTransition(built.itemId, transition, outgoing);
+  }
+
+  function showLayered(
+    item: ImageItem,
+    layers: readonly Layer[],
+    transition: Transition | null,
+  ): void {
+    const key = layeredKey(item, picture);
+    const files = layeredFiles(item, picture);
+    for (const file of files) warmFile(file); // LRU-fresh while shown
+    if (transition === null) {
+      if (pending?.stage.key === key) return; // still decoding
+      cancelPending();
+      if (layered?.key === key) return; // on screen already
+    } else {
+      cancelPending();
+    }
+    const next = buildLayered(item, layers, key);
+    const decoded = stageDecoded(next);
+    if (decoded === null) {
+      commitLayered(next, transition);
+      return;
+    }
+    const entry = { stage: next, transition };
+    pending = entry;
+    decoded.then(() => {
+      if (pending !== entry) return; // something else was drawn meanwhile
+      pending = null;
+      commitLayered(next, entry.transition);
+    });
   }
 
   // --- animation ---------------------------------------------------------
@@ -1009,6 +1210,7 @@ export function createVisualLayer(
   ): void {
     hideVideo();
     dropNotice();
+    dropLayered();
     const held = item.holdLastFrame === true;
     // A held animation's run goes on from its own item onto its lines.
     const runMode = held && mode === "loop-forever" ? "loop-once" : mode;
@@ -1564,6 +1766,7 @@ export function createVisualLayer(
     }
     stopAnimation();
     dropNotice();
+    dropLayered();
     hideImage();
     const newSource = drawnVideoSrc !== item.file;
     // A new file (or the first video after a picture) gets a fresh element;
@@ -1707,6 +1910,14 @@ export function createVisualLayer(
       dropImage();
       return { element, video: true };
     }
+    if (layered !== null) {
+      // The whole stack goes out as one picture; its background gives up
+      // `#visual-image` to the incoming one.
+      const { element, background } = layered;
+      layered = null;
+      background.id = "";
+      return { element, video: false };
+    }
     if (
       image !== null &&
       drawnFile !== null &&
@@ -1749,11 +1960,13 @@ export function createVisualLayer(
     outgoing: TransitionRun["outgoing"],
   ): void {
     const incoming: HTMLElement | null =
-      video !== null && drawnVideoSrc !== null
-        ? video
-        : image !== null && drawnFile !== null
-          ? image
-          : null;
+      layered !== null
+        ? layered.element
+        : video !== null && drawnVideoSrc !== null
+          ? video
+          : image !== null && drawnFile !== null
+            ? image
+            : null;
     if (incoming === null || typeof incoming.animate !== "function") {
       releaseOutgoing(outgoing); // a notice, or no animation: a cut
       return;
@@ -1826,9 +2039,12 @@ export function createVisualLayer(
       state.skipVideo === true,
     );
     switch (item.type) {
-      case "image":
-        showImage(picture(item.file));
+      case "image": {
+        const layers = usableLayers(item);
+        if (layers.length > 0) showLayered(item, layers, null);
+        else showImage(picture(item.file));
         return;
+      }
       case "animation":
         showAnimation(
           item,
@@ -1867,6 +2083,14 @@ export function createVisualLayer(
       ) {
         endTransition();
       }
+      // A stack still decoding brings in its transition only while reading
+      // on: skip, a menu's hold or another kind of arrival cuts it in.
+      if (
+        pending !== null &&
+        (state.skipping || held || (fresh && arrival.kind !== "read"))
+      ) {
+        pending.transition = null;
+      }
       const transition = transitionFor({
         visual: item,
         cursorItem: manifest.items[state.cursor],
@@ -1888,6 +2112,13 @@ export function createVisualLayer(
         shownVisualId = item.type === "text" ? null : item.id;
         return;
       }
+      const layers = usableLayers(item);
+      if (item.type === "image" && layers.length > 0) {
+        // Its outgoing picture is taken once the stack has decoded.
+        showLayered(item, layers, transition);
+        shownVisualId = item.id;
+        return;
+      }
       const outgoing = takeOutgoing();
       draw(item, state);
       shownVisualId = item.id;
@@ -1898,20 +2129,27 @@ export function createVisualLayer(
       // Warm what the reader is most likely to enter next, in array order
       // (see `upcomingVisualFiles`). Repeat calls on the same cursor are
       // LRU touches, not refetches, so the caller can fire on every idle.
-      for (const file of upcomingVisualFiles(
+      const files = upcomingVisualFiles(
         manifest.items,
         cursor,
         PRELOAD_AHEAD,
         picture,
-      )) {
-        warmFile(file);
-      }
+      );
+      warmCap = Math.max(
+        PRELOAD_CAP,
+        files.length + (layered?.parts.length ?? 1),
+      );
+      for (const file of files) warmFile(file);
       warmRoutePictures(cursor);
     },
 
     currentVisual() {
       // Exactly one surface is visible at a time: showVideo hides the <img>
-      // and showImage/showAnimation/showNotice hide the <video>.
+      // and showImage/showAnimation/showNotice hide the <video>; a stack
+      // (`showLayered`) drops both, and every other draw drops it.
+      if (layered !== null) {
+        return { kind: "layers", ...stageSize(), parts: layered.parts };
+      }
       if (video !== null && drawnVideoSrc !== null) return video;
       if (
         image !== null &&
@@ -1926,7 +2164,10 @@ export function createVisualLayer(
     setPaused(paused) {
       if (held === paused) return;
       held = paused;
-      if (paused) endTransition();
+      if (paused) {
+        endTransition();
+        if (pending !== null) pending.transition = null;
+      }
       if (video === null || videoPlan === null || videoMode === "still") {
         return;
       }
@@ -1997,6 +2238,7 @@ export function createVisualLayer(
 
     destroy() {
       endTransition();
+      dropLayered();
       stopAnimation();
       stopRangeWatch();
       if (video !== null) {

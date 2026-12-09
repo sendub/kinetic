@@ -27,6 +27,13 @@ import {
 import type { Item, MachineContext } from "../machine/types";
 import type { Bookmark, BookmarkSummary, SavedContext } from "../storage/types";
 import { thumbSize } from "./capture";
+import {
+  drawStack,
+  type LayeredPicture,
+  layeredKey,
+  type StackPart,
+  usableLayers,
+} from "./layers";
 import { BASE_PICTURES, type PictureResolver } from "./pictures";
 
 /**
@@ -185,15 +192,80 @@ export function entryThumbSrc(
 export type StillPicture = () => HTMLElement;
 
 /**
+ * A layered picture's still (render/layers.ts): the stage's size (the
+ * manifest's) and each picture with its box in stage coordinates, the
+ * background first, filling the stage.
+ */
+export interface StackStill {
+  readonly width: number;
+  readonly height: number;
+  readonly parts: readonly {
+    readonly src: string;
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  }[];
+}
+
+/**
+ * The stack a card's still draws when the item under it is a layered
+ * picture (`visual`, in the shown language's pictures), in a stage of
+ * `stage`'s size; null for any other item.
+ */
+export function stackStill(
+  visual: Item | undefined,
+  stage: { readonly width: number; readonly height: number },
+  picture: PictureResolver = BASE_PICTURES,
+): StackStill | null {
+  const layers = usableLayers(visual);
+  if (visual?.type !== "image" || layers.length === 0) return null;
+  const { width, height } = stage;
+  return {
+    width,
+    height,
+    parts: [
+      { src: picture(visual.file), x: 0, y: 0, width, height },
+      ...layers.map((layer) => ({
+        src: picture(layer.file),
+        x: layer.x,
+        y: layer.y,
+        width: layer.width,
+        height: layer.height,
+      })),
+    ],
+  };
+}
+
+/** Decodes each part's picture off the page; a failed one stays undrawn. */
+async function decodedStack(
+  doc: Document,
+  stack: StackStill,
+): Promise<LayeredPicture> {
+  const parts: StackPart[] = await Promise.all(
+    stack.parts.map(async (part) => {
+      const element = doc.createElement("img");
+      element.decoding = "async";
+      element.src = part.src;
+      await element.decode().catch(() => undefined);
+      return { ...part, element };
+    }),
+  );
+  return { kind: "layers", width: stack.width, height: stack.height, parts };
+}
+
+/**
  * The browser's still shrinker: loads `src`, decodes it off the page, and
  * draws it once into a canvas no wider than a capture (`thumbSize`); each
- * card then gets a copy of that small canvas. Null when it cannot (no 2D
- * canvas, or the file does not decode) — the card then shows the file as
- * an image, as before.
+ * card then gets a copy of that small canvas. With `stack`, a layered
+ * picture's, it draws the whole stack (`drawStack`) at the stage's aspect
+ * instead. Null when it cannot (no 2D canvas, or the file does not
+ * decode) — the card then shows the file as an image, as before.
  */
 export async function shrinkStill(
   doc: Document,
   src: string,
+  stack: StackStill | null = null,
 ): Promise<StillPicture | null> {
   const image = doc.createElement("img");
   image.decoding = "async";
@@ -203,7 +275,11 @@ export async function shrinkStill(
   } catch {
     return null;
   }
-  const { width, height } = thumbSize(image.naturalWidth, image.naturalHeight);
+  const layered = stack === null ? null : await decodedStack(doc, stack);
+  const { width, height } =
+    layered === null
+      ? thumbSize(image.naturalWidth, image.naturalHeight)
+      : thumbSize(layered.width, layered.height);
   if (width === 0 || height === 0) return null;
   const canvasOf = (): HTMLCanvasElement | null => {
     const canvas = doc.createElement("canvas");
@@ -217,10 +293,14 @@ export async function shrinkStill(
     return null;
   }
   smallCtx.imageSmoothingQuality = "high";
-  try {
-    smallCtx.drawImage(image, 0, 0, width, height);
-  } catch {
-    return null;
+  if (layered !== null) {
+    if (!drawStack(smallCtx, layered, width, height)) return null;
+  } else {
+    try {
+      smallCtx.drawImage(image, 0, 0, width, height);
+    } catch {
+      return null;
+    }
   }
   // The full-size image is dropped here; only the small copy is kept.
   return () => {
@@ -238,8 +318,9 @@ export async function shrinkStill(
  * before it goes in; else the manifest still (`entryThumbSrc`) SHRUNK, once
  * per file for the page's life, so two cards on one still share the work
  * and a reopen draws at once; the file itself when it cannot be shrunk. A
- * capture that cannot be read falls back to the still. Null when there is
- * nothing to show.
+ * layered picture's still is its whole stack (`stackStill`), shrunk once
+ * per stack. A capture that cannot be read falls back to the still. Null
+ * when there is nothing to show.
  */
 export function cardPictures({
   doc,
@@ -248,7 +329,8 @@ export function cardPictures({
   visualIndex,
   readCapture,
   pictures = () => BASE_PICTURES,
-  shrink = (src) => shrinkStill(doc, src),
+  stage = null,
+  shrink = (src, stack) => shrinkStill(doc, src, stack ?? null),
 }: {
   doc: Document;
   items: readonly Item[];
@@ -266,7 +348,16 @@ export function cardPictures({
    * card's picture is made; absent, the manifest's own.
    */
   pictures?: () => PictureResolver;
-  shrink?: (src: string) => Promise<StillPicture | null>;
+  /**
+   * The stage's size (the manifest's `width` and `height`), which a
+   * layered picture's layers are placed in; absent, its background alone
+   * is the still.
+   */
+  stage?: { readonly width: number; readonly height: number } | null;
+  shrink?: (
+    src: string,
+    stack?: StackStill | null,
+  ) => Promise<StillPicture | null>;
 }): (row: BookmarkSummary) => Promise<HTMLElement | null> {
   const stills = new Map<string, Promise<StillPicture | null>>();
   const image = (src: string): HTMLImageElement => {
@@ -280,12 +371,20 @@ export function cardPictures({
     const capture = row.hasThumb
       ? await readCapture(row).catch(() => null)
       : null;
+    const index = itemIndex(row);
+    const shown = pictures();
+    // The visual is asked once, and only when the card has no capture.
+    let at: number | undefined;
+    const visualOf = (i: number): number => {
+      at ??= visualIndex(i);
+      return at;
+    };
     const src = entryThumbSrc(
       { itemId: row.itemId, thumbDataUrl: capture },
       items,
-      itemIndex(row),
-      visualIndex,
-      pictures(),
+      index,
+      visualOf,
+      shown,
     );
     if (src === null) return null;
     if (src.startsWith("data:")) {
@@ -293,10 +392,15 @@ export function cardPictures({
       await img.decode().catch(() => undefined);
       return img;
     }
-    let shrunk = stills.get(src);
+    const visual = index < 0 ? undefined : items[visualOf(index)];
+    const stack = stage === null ? null : stackStill(visual, stage, shown);
+    const key = stack === null ? src : layeredKey(visual, shown);
+    let shrunk = stills.get(key);
     if (shrunk === undefined) {
-      shrunk = shrink(src).catch(() => null);
-      stills.set(src, shrunk);
+      shrunk = (stack === null ? shrink(src) : shrink(src, stack)).catch(
+        () => null,
+      );
+      stills.set(key, shrunk);
     }
     const make = await shrunk;
     const picture = make === null ? image(src) : make();

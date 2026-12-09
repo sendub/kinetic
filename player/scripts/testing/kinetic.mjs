@@ -1148,7 +1148,8 @@ export function summary(now) {
  * The files the items `ids` of `manifest` reference, as checkMedia()'s
  * `items` checks them: `[{ path, kind }]`, each path once, in item order,
  * paths as the manifest names them. An item's picture or video (`file`),
- * a video's `poster` and `lastFrame`, every animation frame (kind
+ * a video's `poster` and `lastFrame`, every animation frame, a layered
+ * picture's layers (kind
  * "picture" or "video"),
  * then each audio track the item names (music, ambience, one-shots,
  * voice, video sound, an animation's frame sounds) as the script the
@@ -1185,6 +1186,12 @@ export function referencedFiles(manifest, ids, pictures = {}) {
     add(picture(it.lastFrame), "picture");
     for (const frame of Array.isArray(it.frames) ? it.frames : []) {
       add(picture(frame), "picture");
+    }
+    // A layered picture's layers (docs/content-format.md, "Layered pictures").
+    for (const layer of it.type === "image" && Array.isArray(it.layers)
+      ? it.layers
+      : []) {
+      add(picture(layer?.file), "picture");
     }
     const audio = it.audio ?? {};
     const named = [

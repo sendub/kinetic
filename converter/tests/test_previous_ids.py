@@ -756,3 +756,17 @@ def test_a_chapter_in_a_route_or_a_span_carries_over() -> None:
     assert new["chapters"] == old["chapters"]
     assert ids.tallies["chapters"].matched == 4
     assert ids.tallies["chapters"].dropped == []
+
+def test_a_layered_picture_is_its_picture_and_its_layers() -> None:
+    """Phase 64 item 8: two items on one background with different sprites
+    show different pictures; without layers the picture is the file, as
+    before."""
+    from kinetic_extract.previous_ids import item_key, picture_of
+    sprite = {"x": 0, "y": 0, "width": 9, "height": 9}
+    calm = {"type": "image", "file": "room.jpg",
+            "layers": [{"file": "mei.png", **sprite}]}
+    smiling = {"type": "image", "file": "room.jpg",
+               "layers": [{"file": "mei-smile.png", **sprite}]}
+    assert picture_of(calm) == ("room.jpg", ("mei.png",))
+    assert item_key(calm) != item_key(smiling)
+    assert picture_of({"type": "image", "file": "room.jpg"}) == "room.jpg"

@@ -111,6 +111,14 @@ function declaredPaths(item: unknown): string[] {
     for (const frame of frames)
       if (typeof frame === "string") paths.push(frame);
   }
+  // A layered picture's layers (docs/content-format.md, "Layered pictures").
+  const layers = record.layers;
+  if (Array.isArray(layers)) {
+    for (const layer of layers) {
+      const file = (layer as { file?: unknown } | null)?.file;
+      if (typeof file === "string") paths.push(file);
+    }
+  }
   return paths;
 }
 

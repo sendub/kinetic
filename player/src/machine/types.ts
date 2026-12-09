@@ -151,10 +151,31 @@ interface PictureFields {
   carries?: boolean;
 }
 
+/**
+ * One picture drawn over an image item's `file` (docs/content-format.md,
+ * "Layered pictures"): a picture path and its box in the manifest's
+ * `width` x `height` stage coordinates, `width` and `height` above 0, `x`
+ * and `y` any number (a box may lie partly past the stage's edge, which
+ * clips it). The picture is scaled to fill its box.
+ */
+export interface Layer {
+  file: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface ImageItem extends OverlayFields, PictureFields {
   id: string;
   type: "image";
   file: string;
+  /**
+   * Pictures drawn in order over `file`, which fills the stage
+   * (docs/content-format.md, "Layered pictures"); a player older than
+   * 1.19.0 ignores them. Read through render/layers.ts `usableLayers`.
+   */
+  layers?: readonly Layer[];
   audio?: ItemAudio;
   transition?: Transition;
 }

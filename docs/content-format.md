@@ -206,6 +206,11 @@ Per type:
   117+, Safari 17+, or Firefox 133+; the converter ships `.jxl` only
   after probing an encoder and confirming the encode is smaller than
   the compatible original, else it keeps the compatible original.
+  Optional `layers` (a non-empty array of `{file, x, y, width,
+  height}`) draws pictures over `file`, such as characters standing in
+  a scene; Layered pictures below covers it, and no other item type
+  takes it. A player older than 1.19.0 ignores it and shows `file`
+  alone.
 - `animation` with `frames` (ordered display-resolution frames, at least
   two), `fps` (frames per second, greater than 0), and `loopCount` (how
   many times the sequence plays before auto-advance, at least 1).
@@ -635,6 +640,64 @@ during a dissolve the old picture stays whole under the new one, so
 where the two differ in shape the old one's edges show beside the new
 one until the dissolve ends. An older player ignores `transition` and
 cuts.
+
+### Layered pictures
+
+An `image` item may set `layers`: pictures drawn over its `file`, in
+order, each in a box of its own (since 1.19.0). A scene with characters
+standing in it ships the scene once and each character once, and an
+item where one character changes expression names another picture in
+that character's box:
+
+```jsonc
+{ "id": "garden-020", "type": "image", "file": "media/garden.jpg",
+  "layers": [
+    { "file": "media/ana-smile.png", "x": 120, "y": 64, "width": 300,
+      "height": 476 },
+    { "file": "media/ben.png", "x": 610, "y": 40, "width": 330,
+      "height": 520 }
+  ] }
+{ "id": "garden-021", "type": "image", "file": "media/garden.jpg",
+  "layers": [
+    { "file": "media/ana-frown.png", "x": 120, "y": 64, "width": 300,
+      "height": 476 },
+    { "file": "media/ben.png", "x": 610, "y": 40, "width": 330,
+      "height": 520 }
+  ],
+  "transition": { "kind": "dissolve", "seconds": 0.5 } }
+```
+
+- The stage is the manifest's `width` x `height`, fitted to the screen
+  as a picture is (the largest box of that aspect, centred, the rest
+  letterboxed). The item's `file` fills the stage, so it should have
+  the manifest's aspect ratio; one of another aspect is stretched to it.
+- Each layer is `file` (a picture path, as an image item's `file`:
+  `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif` or `.jxl`) and its box in
+  stage coordinates: `x` and `y` its top-left corner, `width` and
+  `height` its size, all numbers, `width` and `height` above 0. The
+  picture is scaled to fill its box. A box may lie partly or wholly past
+  the stage's edge (`x` or `y` negative, or past `width` or `height`):
+  the stage clips what lies outside it. A layer's own transparency
+  shows the stage beneath, so sprites are PNG or WebP with alpha.
+- Layers are drawn in array order, the first just above `file`, the
+  last on top.
+- The player draws a layered item only once its picture and every layer
+  have loaded, so a half-built scene never shows: the picture before it
+  stays on screen meanwhile, and the player loads the next items'
+  layers ahead as it loads their pictures. A layer whose file fails to
+  load is left out and the rest drawn.
+- A `transition` brings in the whole stack as one picture: a dissolve
+  fades the new scene in over the old one, so the layers the two share,
+  being the same pixels, do not change, and only what differs
+  dissolves. Without one the new stack cuts in, as a picture does.
+- `b`'s bookmark picture and a bookmark card's picture show the stack,
+  and a layered item's `<id>.thumb.jpg` preview (Naming conventions)
+  should show it too.
+- A language may replace a layer's picture as it replaces any picture
+  (Per-language pictures).
+- Layers are on image items only: an `animation` or `video` item with
+  `layers` is an error.
+- A player older than 1.19.0 ignores `layers` and shows `file` alone.
 
 ## Branches
 
@@ -2145,9 +2208,10 @@ path to the replacement:
 }
 ```
 
-- A key is a picture path the manifest uses: an image item's `file`,
-  any frame of an animation's `frames`, a video's `poster` or
-  `lastFrame`, or a route's `picture` (Branches). A video's or audio file's path is never a key: a
+- A key is a picture path the manifest uses: an image item's `file` or
+  a layer's `file` (Layered pictures), any frame of an animation's
+  `frames`, a video's `poster` or `lastFrame`, or a route's `picture`
+  (Branches). A video's or audio file's path is never a key: a
   language replaces pictures only. Every item that uses the path shows
   the replacement, so one entry replaces a picture wherever it appears.
 - A value is a picture file of the folder under `lang/<tag>/`, the
@@ -2161,8 +2225,9 @@ path to the replacement:
   replacement of another size or aspect is letterboxed as such a picture
   would be. Make it the base picture's size to keep the frame the same.
 - In the player every place that draws one of the manifest's pictures
-  draws the chosen language's: the stage (an image, an animation's
-  frames, a video's poster and held `lastFrame`), the choice screen's
+  draws the chosen language's: the stage (an image and its layers, an
+  animation's frames, a video's poster and held `lastFrame`), the choice
+  screen's
   row pictures, the preloading ahead, and the stills of the branch map's
   cards and bookmark rows. Switching
   language on the Esc screen redraws the picture on screen, a running
@@ -2266,7 +2331,8 @@ unambiguously:
   holds it (`holdLastFrame`, Text items). (The converter ships the same
   frame, named by its hash.)
 - `<id>.thumb.jpg`: a preview no wider than 320 pixels, derived from the
-  item's first visual (image, frame 0, or poster). Bookmarks capture the
+  item's first visual (image with its layers drawn over it, frame 0, or
+  poster). Bookmarks capture the
   visible surface at run time; the thumbnail is the fallback when no surface
   can be captured, such as a video with no decoded frame.
 
@@ -2417,8 +2483,8 @@ The validator checks the schema plus these invariants:
     in `chapters`. A translated prompt is shorter than 200 characters, a
     translated route label shorter than 120, as in 13, and a translated
     chapter label shorter than 120, as in 32. Each `files` key is a
-    picture path the manifest uses (an image's `file`, an animation
-    frame, a video's `poster` or `lastFrame`, a route's `picture`),
+    picture path the manifest uses (an image's `file` or a layer's, an
+    animation frame, a video's `poster` or `lastFrame`, a route's `picture`),
     never a video's or audio file's path, and each value an existing file under `lang/<tag>/`,
     inside the folder (Per-language pictures).
 23. `characters` (Characters): each key is a non-empty string; each
@@ -2553,6 +2619,15 @@ The validator checks the schema plus these invariants:
     (`is allowed only on a route with returnTo: it marks a route going
     back that holds only its choice's text`). The player reads it as
     absent on a route whose `returnTo` it reads as absent.
+38. An image item's `layers` (Layered pictures) is a non-empty array of
+    objects, each with a `file`, `x`, `y`, `width` and `height` and no
+    other keys; `file` is a picture path (`must be a picture file: png,
+    jpg, jpeg, webp, gif or jxl (found '<path>')`), `x` and `y` are
+    numbers, and `width` and `height` are numbers above 0. The schema
+    enforces these and keeps `layers` to image items (on an animation or
+    a video it is an unknown key). Each layer's file exists, as 2
+    requires of every path. The player leaves out a layer that breaks
+    these and draws the rest.
 
 The validator also warns about three things that are not problems: an
 Ogg track file (Audio says why), a looping track in a format that is

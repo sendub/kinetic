@@ -40,8 +40,8 @@ def voice_entries(manifest: Any) -> Iterator[tuple[str, Any]]:
 
 def iter_media_paths(manifest: Any) -> Iterator[tuple[str, Any]]:
     """(location, value) for every media path the manifest references:
-    the items' files, frames and posters, the routes' pictures, then the
-    audio track files and the voices' reference clips."""
+    the items' files, frames, posters and layers, the routes' pictures,
+    then the audio track files and the voices' reference clips."""
     items = manifest.get("items") if isinstance(manifest, dict) else None
     yield from item_media_paths(items if isinstance(items, list) else [])
     yield from route_pictures(manifest)
@@ -76,6 +76,18 @@ def scripted_files(manifest: Any) -> Iterator[tuple[str, Any]]:
             yield f"{loc}.file", voice["file"]
 
 
+def layer_files(item: Any, base: str) -> Iterator[tuple[str, Any]]:
+    """(location, value) for each layer's `file` of an image item, in
+    order (docs/content-format.md, "Layered pictures"); nothing for any
+    other item or a malformed `layers` (the schema reports it)."""
+    if not isinstance(item, dict) or item.get("type") != "image":
+        return
+    layers = item.get("layers")
+    for j, layer in enumerate(layers if isinstance(layers, list) else []):
+        if isinstance(layer, dict) and "file" in layer:
+            yield f"{base}.layers[{j}].file", layer["file"]
+
+
 def item_media_paths(items: list[Any]) -> Iterator[tuple[str, Any]]:
     for i, item in enumerate(items):
         if not isinstance(item, dict):
@@ -98,23 +110,26 @@ def item_media_paths(items: list[Any]) -> Iterator[tuple[str, Any]]:
         for field in ("file", "poster"):
             if field in item:
                 yield f"{base}.{field}", item[field]
+        yield from layer_files(item, base)
 
 
 def picture_locations(manifest: Any) -> Iterator[tuple[str, Any]]:
     """(location, value) for every picture path the manifest uses, the
     paths a language file's `files` may replace (docs/content-format.md,
-    "Per-language pictures"): an image item's `file`, each animation
-    frame, a video's `poster` and `lastFrame`, then each route's
-    `picture`. A video's own `file` and the audio files are not
-    pictures."""
+    "Per-language pictures"): an image item's `file` and each of its
+    layers' files, each animation frame, a video's `poster` and
+    `lastFrame`, then each route's `picture`. A video's own `file` and
+    the audio files are not pictures."""
     items = manifest.get("items") if isinstance(manifest, dict) else None
     for i, item in enumerate(items if isinstance(items, list) else []):
         if not isinstance(item, dict):
             continue
         base = f"items[{i}]"
         kind = item.get("type")
-        if kind == "image" and "file" in item:
-            yield f"{base}.file", item["file"]
+        if kind == "image":
+            if "file" in item:
+                yield f"{base}.file", item["file"]
+            yield from layer_files(item, base)
         elif kind == "animation" and isinstance(item.get("frames"), list):
             for f, frame in enumerate(item["frames"]):
                 yield f"{base}.frames[{f}]", frame

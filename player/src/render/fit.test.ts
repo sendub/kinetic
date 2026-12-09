@@ -118,8 +118,32 @@ describe("fill-the-screen CSS rule", () => {
     expect(visualRule).toContain("object-fit: contain");
   });
 
-  it("takes no size from the manifest, whose w/h are the asset's own", () => {
-    expect(visualSrc).not.toMatch(/manifest\.width|manifest\.height/);
+  it("takes no size from the manifest for a picture, whose w/h are the asset's own", () => {
+    // Only a layered picture's stage reads it (Phase 64 item 8): its
+    // layers are placed in the manifest's coordinates, through the one
+    // `stageSize` helper.
+    expect(visualSrc.match(/manifest\.width|manifest\.height/g)).toEqual([
+      "manifest.width",
+      "manifest.height",
+    ]);
+    expect(visualSrc).toContain(
+      "return { width: manifest.width, height: manifest.height };",
+    );
+    expect(visualSrc.match(/stageSize\(\)/g)?.length).toBe(3);
+  });
+
+  it("fits a layered picture's stage by the same contain rule, layers by percentages of it", () => {
+    const stageRule = /\.visual-layers\s*\{[^}]*\}/.exec(html)?.[0] ?? "";
+    expect(stageRule).toContain(
+      "width: min(100cqw, 100cqh * var(--k-stage-w) / var(--k-stage-h))",
+    );
+    expect(stageRule).toContain(
+      "height: min(100cqh, 100cqw * var(--k-stage-h) / var(--k-stage-w))",
+    );
+    expect(stageRule).toContain("margin: auto");
+    expect(stageRule).toContain("overflow: hidden");
+    expect(html).toMatch(/\.visual-layered\s*\{[^}]*container-type: size/);
+    expect(visualSrc).toContain('className = "visual visual-layered"');
   });
 
   it("reaches image, animation frame and video through one class", () => {

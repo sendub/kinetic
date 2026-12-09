@@ -199,6 +199,31 @@ def test_a_picture_that_does_not_carry_on_says_so(
     assert '<a id="q"></a>\n<!-- image: q.jpg -->' in parts
 
 
+def test_a_layered_picture_names_its_layers(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Phase 64 item 8: a layered picture's comment names its layers after
+    its picture, in drawing order, before its transition."""
+    folder = tmp_path / "layered"
+    folder.mkdir()
+    (folder / "manifest.json").write_text(json.dumps({
+        "schemaVersion": 1, "width": 960, "height": 540, "items": [
+            {"id": "room", "type": "image", "file": "room.jpg",
+             "layers": [
+                 {"file": "ines.png", "x": 0, "y": 0, "width": 9,
+                  "height": 9},
+                 {"file": "mei.png", "x": 9, "y": 0, "width": 9,
+                  "height": 9}],
+             "transition": {"kind": "dissolve", "seconds": 0.5}},
+            {"id": "plain", "type": "image", "file": "plain.jpg"},
+        ]}), encoding="utf-8")
+    code, out, err = run_cli(["export", str(folder)], capsys)
+    assert code == 0 and err == ""
+    parts = blocks(out)
+    assert ('<a id="room"></a>\n<!-- image: room.jpg, layers ines.png, '
+            'mei.png, dissolve 0.5 s -->') in parts
+    assert '<a id="plain"></a>\n<!-- image: plain.jpg -->' in parts
+
+
 def test_routes_follow_their_choice_nested_inline(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _code, out, _err = run_cli(["export", str(nested_folder(tmp_path))],

@@ -14,7 +14,8 @@ them, then the line the decision carries on. Each item is:
 - an anchor, `<a id="ITEM"></a>`, on its own line, so a search for an
   item id lands on it;
 - its media as HTML comments: `<!-- image: FILE -->` (and its
-  transition), `<!-- animation: FIRST .. LAST, N frames -->`,
+  transition; a layered picture's layers follow FILE as `, layers A, B`,
+  in drawing order), `<!-- animation: FIRST .. LAST, N frames -->`,
   `<!-- video: FILE -->` (and its range and segments), each ending
   `, does not carry on` for a picture with `carries: false` (the lines
   after it show the picture before it), and its audio
@@ -217,12 +218,23 @@ def _transition(item: dict[str, Any]) -> str:
     return ""
 
 
+def _layers(item: dict[str, Any]) -> str:
+    """`, layers A, B`: a layered picture's layer files in drawing order
+    (docs/content-format.md, "Layered pictures"); "" without any."""
+    layers = item.get("layers")
+    files = [str(layer["file"]) for layer in
+             (layers if isinstance(layers, list) else [])
+             if isinstance(layer, dict) and _str(layer.get("file"))]
+    return f", layers {', '.join(files)}" if files else ""
+
+
 def media_comments(item: dict[str, Any], tracks: dict[str, Any],
                    words: Words, item_id: str) -> list[str]:
     out: list[str] = []
     kind = item.get("type")
     if kind == "image" and _str(item.get("file")):
-        out.append(f"image: {item['file']}{_transition(item)}")
+        out.append(f"image: {item['file']}{_layers(item)}"
+                   f"{_transition(item)}")
     elif kind == "animation" and isinstance(item.get("frames"), list) \
             and item["frames"]:
         frames = [str(f) for f in item["frames"]]

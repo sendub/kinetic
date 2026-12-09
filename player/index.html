@@ -63,6 +63,37 @@
         height: 100%;
         object-fit: contain;
       }
+      /* A layered picture (docs/content-format.md, "Layered pictures";
+         src/render/layers.ts). The wrapper is the `.visual` box and a size
+         container; the stage inside it is the manifest's width x height
+         (`--k-stage-w`, `--k-stage-h`) contain-fitted and centred, the
+         rule src/render/fit.ts `layerRect` states as arithmetic, and it
+         clips what lies past its edge. The item's picture fills the
+         stage; each layer is placed by percentages of it, so the stack
+         stays registered at any window size, fullscreen and letterboxed. */
+      .visual-layered {
+        position: relative;
+        container-type: size;
+      }
+      .visual-layers {
+        position: absolute;
+        inset: 0;
+        margin: auto;
+        width: min(100cqw, 100cqh * var(--k-stage-w) / var(--k-stage-h));
+        height: min(100cqh, 100cqw * var(--k-stage-h) / var(--k-stage-w));
+        overflow: hidden;
+      }
+      .visual-layers > img {
+        position: absolute;
+        display: block;
+        max-width: none;
+      }
+      .visual-layers > .visual-layer-background {
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+      }
       .notice {
         margin: auto;
         max-width: 68ch;

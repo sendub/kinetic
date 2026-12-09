@@ -186,11 +186,16 @@ def read_previous(folder: Path, name: str = "--previous") -> Previous:
 # --------------------------------------------------------------------------
 
 def picture_of(item: dict[str, Any]) -> Hashable:
-    """What an item shows: an image's file, an animation's frames, a
-    video's file and range; None for a text item."""
+    """What an item shows: an image's file (with its layers' files, in
+    order, when it has any), an animation's frames, a video's file and
+    range; None for a text item."""
     kind = item.get("type")
     if kind == "image":
-        return item.get("file")
+        layers = item.get("layers")
+        files = tuple(layer.get("file") for layer in
+                      (layers if isinstance(layers, list) else [])
+                      if isinstance(layer, dict))
+        return (item.get("file"), files) if files else item.get("file")
     if kind == "animation":
         frames = item.get("frames")
         return tuple(frames) if isinstance(frames, list) else None

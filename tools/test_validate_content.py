@@ -5422,8 +5422,8 @@ def test_lang_picture_keys_must_be_pictures_the_manifest_uses(
         "lang/de.json: files.rain.wav: 'rain.wav' is an audio file: only "
         "pictures are replaced",
         "lang/de.json: files.nowhere.jpg: no item uses the picture "
-        "'nowhere.jpg' (an image's file, an animation frame, a video's "
-        "poster or lastFrame, or a route's picture)"]
+        "'nowhere.jpg' (an image's file or layer, an animation frame, a "
+        "video's poster or lastFrame, or a route's picture)"]
 
 
 def test_lang_picture_replacements_exist_under_their_language(
@@ -5566,8 +5566,148 @@ def test_lang_picture_may_replace_a_route_picture(folder: Path) -> None:
         "nowhere.jpg": "lang/de/media/c.jpg"})
     assert problems_of(folder) == [
         "lang/de.json: files.nowhere.jpg: no item uses the picture "
-        "'nowhere.jpg' (an image's file, an animation frame, a video's "
-        "poster or lastFrame, or a route's picture)"]
+        "'nowhere.jpg' (an image's file or layer, an animation frame, a "
+        "video's poster or lastFrame, or a route's picture)"]
+
+
+# ---------------------------------------------------------------------------
+# Layered pictures (docs/content-format.md, Layered pictures; docs/plan.md
+# Phase 64 item 8)
+# ---------------------------------------------------------------------------
+
+def layer(file: str = "media/sprites/ines.png", **fields: Any
+          ) -> dict[str, Any]:
+    """A layer of the demo's 960x540 stage, partly past its left edge."""
+    return {"file": file, "x": -40, "y": 30, "width": 240, "height": 510,
+            **fields}
+
+
+def add_sprites(folder: Path, *names: str) -> None:
+    """Sprite pictures under media/sprites/ (copies of a demo picture:
+    the validator reads no pixels)."""
+    (folder / "media" / "sprites").mkdir(parents=True, exist_ok=True)
+    for name in names:
+        shutil.copyfile(folder / "chain-still.jpg",
+                        folder / "media" / "sprites" / name)
+
+
+def test_layers_on_an_image_pass(folder: Path) -> None:
+    """Two layers, one partly past the stage's edge, one wholly inside,
+    fractional numbers allowed: valid, and no warning."""
+    add_sprites(folder, "ines.png", "mei.png")
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["layers"] = [
+        layer(),
+        layer("media/sprites/mei.png", x=600.5, y=0, width=300.25,
+              height=540)]
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+    proc = run_cli(folder)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
+
+
+@pytest.mark.parametrize("index", [ANIM, VIDEO])
+def test_layers_on_a_video_or_animation_are_a_problem(folder: Path,
+                                                      index: int) -> None:
+    add_sprites(folder, "ines.png")
+    manifest = read_manifest(folder)
+    manifest["items"][index]["layers"] = [layer()]
+    assert only_problem(folder, manifest) == (
+        f"manifest.json: items[{index}]: Additional properties are not "
+        "allowed ('layers' was unexpected)")
+
+
+def test_a_layers_missing_file_is_a_problem(folder: Path) -> None:
+    add_sprites(folder, "ines.png")
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["layers"] = [
+        layer(), layer("media/sprites/gone.png")]
+    assert only_problem(folder, manifest) == (
+        f"manifest.json: items[{IMAGE}].layers[1].file: media file "
+        "'media/sprites/gone.png' does not exist in the folder")
+
+
+@pytest.mark.parametrize(("fields", "loc", "reason"), [
+    ({"width": 0}, "layers[0].width", "must be greater than 0 (found 0)"),
+    ({"height": -2}, "layers[0].height",
+     "must be greater than 0 (found -2)"),
+    ({"x": "10"}, "layers[0].x", "must be of type number"),
+    ({"y": None}, "layers[0].y", "must be of type number"),
+    ({"x": True}, "layers[0].x", "must be of type number"),
+    ({"zoom": 2}, "layers[0]",
+     "Additional properties are not allowed ('zoom' was unexpected)"),
+    ({"file": "video-chain.mp4"}, "layers[0].file",
+     "must be a picture file: png, jpg, jpeg, webp, gif or jxl (found "
+     "'video-chain.mp4')"),
+    ({"file": "../outside.png"}, "layers[0].file",
+     "invalid media path '../outside.png': path must contain no \"..\" "
+     "segments"),
+])
+def test_a_bad_layer_is_a_problem(folder: Path, fields: dict[str, Any],
+                                  loc: str, reason: str) -> None:
+    add_sprites(folder, "ines.png")
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["layers"] = [layer(**fields)]
+    assert only_problem(folder, manifest) == \
+        f"manifest.json: items[{IMAGE}].{loc}: {reason}"
+
+
+@pytest.mark.parametrize(("layers", "loc", "reason"), [
+    ([], "layers", "must have at least 1 entries (found 0)"),
+    ("ines.png", "layers", "must be of type array"),
+    (["ines.png"], "layers[0]", "must be of type object"),
+    ([{"file": "media/sprites/ines.png", "x": 0, "y": 0, "width": 9}],
+     "layers[0]", "'height' is a required property"),
+])
+def test_a_malformed_layers_list_is_a_problem(folder: Path, layers: Any,
+                                              loc: str, reason: str) -> None:
+    add_sprites(folder, "ines.png")
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["layers"] = layers
+    assert only_problem(folder, manifest) == \
+        f"manifest.json: items[{IMAGE}].{loc}: {reason}"
+
+
+def test_layer_files_are_media_and_picture_paths(folder: Path) -> None:
+    """folder_model names each layer's file among the media paths (so the
+    validator checks it, `kinetic report` counts it as used and `upgrade`
+    links it) and among the picture paths a language may replace; a
+    malformed layers list names nothing."""
+    from kinetic_extract import folder_model, report
+    add_sprites(folder, "ines.png", "mei.png", "unused.png")
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["layers"] = [
+        layer(), layer("media/sprites/mei.png")]
+    write_manifest(folder, manifest)
+    want = [(f"items[{IMAGE}].layers[0].file", "media/sprites/ines.png"),
+            (f"items[{IMAGE}].layers[1].file", "media/sprites/mei.png")]
+    paths = list(folder_model.iter_media_paths(manifest))
+    assert [p for p in paths if ".layers[" in p[0]] == want
+    pictures = list(folder_model.picture_locations(manifest))
+    assert [p for p in pictures if ".layers[" in p[0]] == want
+    unused = report.unused_files(folder, manifest, [])
+    assert "media/sprites/unused.png" in unused
+    assert not {"media/sprites/ines.png", "media/sprites/mei.png"} \
+        & set(unused)
+    assert "media/sprites/mei.png" in report.media_files(folder, manifest)
+    broken = {"items": [{"type": "image", "file": "a.jpg", "layers": "x"},
+                        {"type": "image", "file": "b.jpg",
+                         "layers": [None, {"x": 1}]}]}
+    assert list(folder_model.iter_media_paths(broken)) == [
+        ("items[0].file", "a.jpg"), ("items[1].file", "b.jpg")]
+
+
+def test_lang_picture_may_replace_a_layer(folder: Path) -> None:
+    """A language replaces a layer's file by path as it replaces a
+    picture."""
+    add_sprites(folder, "ines.png")
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["layers"] = [layer()]
+    write_manifest(folder, manifest)
+    _manifest, files = add_languages(folder, "de")
+    add_pictures(folder, files["de"], {
+        "media/sprites/ines.png": "lang/de/media/ines-de.png"})
+    assert problems_of(folder) == []
 
 
 # ---------------------------------------------------------------------------

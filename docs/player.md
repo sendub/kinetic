@@ -53,7 +53,15 @@ breaks, written with Ren'Py's own text tags (`{i}`, `{b}`, `{u}`, `{s}`,
 `{nw}`, `{fast}`, `{cps}`) are left out.
 
 Pictures, animations (a few pictures looped) and videos fill the screen
-without stretching. An animation or a video loops under the lines said
+without stretching. A picture can be a scene with characters drawn over
+it (since 1.19.0): the scene and its characters scale together, so each
+stays in its place at any window size, in fullscreen and with bars
+beside or above the scene, and anything reaching past the scene's edge
+is cut off there. Such a scene appears only once the scene and every
+character have loaded, never half-built; the picture before stays on
+screen until then. A dissolve to the same scene with one character
+changed shows only that character changing. An
+animation or a video loops under the lines said
 over it, or plays its loops (a video, its passes) and then holds its
 last picture under them; skipping, rewinding, reloading or jumping onto
 one of those lines shows that last picture.
@@ -318,6 +326,7 @@ is converted again.
 ## Bookmarks
 
 - **b**: bookmark the current moment. A brief pill says "Bookmarked".
+  Its thumbnail is the picture on screen, a scene's characters included.
 
 Your bookmarks are on the branch map (**m**), each a thumbnail sitting
 on the story line at the very place you took it, in story order; one
@@ -725,6 +734,8 @@ Authors build them with `kinetic apps` (CREATE.md, "Building the apps").
 - Images, animations and videos in any format both Safari and Chrome
   play (for example H.264 MP4, WebM, or MKV with VP9). Images may be
   JPEG XL, which needs Chrome or Edge 117+, Safari 17+ or Firefox 133+.
+- Pictures with others drawn over them in boxes of their own, such as
+  characters standing in a scene (since 1.19.0).
 - Videos can set a loop count, a display duration, a start/end range
   (with that range's own poster), a loop restart point, a minimum play
   time (in auto mode the dialogue over it waits for the clip), playing

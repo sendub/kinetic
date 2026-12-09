@@ -1,13 +1,17 @@
 // Thumbnail capture of the currently visible surface (docs/plan.md Phase 8,
 // docs/player.md "Bookmarks"). The `b` binding will pass the visual layer's
 // current element to `captureVisualThumbnail`, which paints its CURRENT
-// pixels — a decoded video frame, the on-screen animation frame, or an
-// image — into an offscreen canvas scaled per `thumbSize` (no wider than
-// 480 pixels, Phase 26) and returns a JPEG blob.
+// pixels — a decoded video frame, the on-screen animation frame, an
+// image, or a layered picture's whole stack (render/layers.ts, its
+// background and every layer at their places) — into an offscreen canvas
+// scaled per `thumbSize` (no wider than 480 pixels, Phase 26) and returns
+// a JPEG blob.
 //
 // The module never throws: when nothing is drawable (no element, undecoded
 // video with no poster, failed poster load, tainted or unsupported canvas)
 // it resolves null so the caller can skip or fall back to `<id>.thumb.jpg`.
+
+import { drawStack, type LayeredPicture } from "./layers";
 
 /**
  * Bookmark captures are no wider than this. Wider than the converter's
@@ -56,10 +60,14 @@ export function thumbSize(assetWidth: number, assetHeight: number): ThumbSize {
   };
 }
 
-/** The element `render/visual.ts` currently paints, or null while a notice shows. */
+/**
+ * The element `render/visual.ts` currently paints, a layered picture's
+ * stack, or null while a notice shows.
+ */
 export type VisualSource =
   | HTMLImageElement
   | HTMLVideoElement
+  | LayeredPicture
   | null
   | undefined;
 
@@ -75,9 +83,15 @@ export interface CaptureOptions {
 }
 
 interface Drawable {
-  element: HTMLImageElement | HTMLVideoElement;
+  element: HTMLImageElement | HTMLVideoElement | LayeredPicture;
   width: number;
   height: number;
+}
+
+function isStack(
+  source: HTMLImageElement | HTMLVideoElement | LayeredPicture,
+): source is LayeredPicture {
+  return (source as Partial<LayeredPicture>).kind === "layers";
 }
 
 function isVideo(
@@ -130,6 +144,10 @@ async function resolveDrawable(
   createImage: () => HTMLImageElement,
 ): Promise<Drawable | null> {
   if (source === null || source === undefined) return null;
+  if (isStack(source)) {
+    // The stage's size, the manifest's: the stack scales from it.
+    return { element: source, width: source.width, height: source.height };
+  }
   if (!isVideo(source)) {
     return {
       element: source,
@@ -199,10 +217,15 @@ export async function captureVisualThumbnail(
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (ctx === null) return null;
-  try {
-    ctx.drawImage(drawable.element, 0, 0, width, height);
-  } catch {
-    return null; // e.g. a video frame the decoder cannot paint yet
+  const { element } = drawable;
+  if (isStack(element)) {
+    if (!drawStack(ctx, element, width, height)) return null;
+  } else {
+    try {
+      ctx.drawImage(element, 0, 0, width, height);
+    } catch {
+      return null; // e.g. a video frame the decoder cannot paint yet
+    }
   }
   return canvasToBlob(
     canvas,

@@ -125,7 +125,8 @@ invariants:
    A `oneOf` failure is reported as the problems of the item type that matched
    the item's `type`, so each broken field gets its own line.
 2. The invariants the schema cannot express: every referenced media file
-   exists, inside the folder, at a path that obeys the folder-layout rules;
+   (an image item's `layers` among them, docs/content-format.md § Layered
+   pictures) exists, inside the folder, at a path that obeys the folder-layout rules;
    item ids are unique; the first item is not `text` and every `text` item
    has a media-bearing item (image, animation, or video) before it; an item
    that sets `thought` true has a non-empty `text`; an animation's
@@ -289,9 +290,12 @@ def _path_rule(value: str) -> str | None:
 
 
 def _picture_field(path: list[Any]) -> bool:
-    """A language file's `files` value or a route's `picture`."""
+    """A language file's `files` value, a route's `picture` or a layer's
+    `file`."""
     return path[:1] == ["files"] or (path[:1] == ["branches"]
-                                     and path[-1:] == ["picture"])
+                                     and path[-1:] == ["picture"]) \
+        or (path[:1] == ["items"] and len(path) == 5
+            and path[2] == "layers" and path[-1] == "file")
 
 
 def _decorate(error: jsonschema.ValidationError,
@@ -319,8 +323,8 @@ def _decorate(error: jsonschema.ValidationError,
     if kind == "pattern" and error.validator_value == IMAGE_EXT_PATTERN \
             and isinstance(value, str) \
             and _picture_field(list(error.absolute_path)):
-        # A language file's picture replacement (Phase 61 item 6) or a
-        # route's picture (item 7).
+        # A language file's picture replacement (Phase 61 item 6), a
+        # route's picture (item 7) or a layer's file (Phase 64 item 8).
         return (f"must be a picture file: png, jpg, jpeg, webp, gif or jxl "
                 f"(found {value!r})")
     if kind == "pattern" and error.validator_value == COLOR_PATTERN \
@@ -2737,9 +2741,9 @@ def language_picture_problems(content_dir: Path, manifest: Any,
             elif key in audio:
                 why = f"{key!r} is an audio file: only pictures are replaced"
             else:
-                why = (f"no item uses the picture {key!r} (an image's file, "
-                       "an animation frame, a video's poster or lastFrame, "
-                       "or a route's picture)")
+                why = (f"no item uses the picture {key!r} (an image's file "
+                       "or layer, an animation frame, a video's poster or "
+                       "lastFrame, or a route's picture)")
             problems.append(_line(loc, why, file))
         if loc in schema_locs or _path_rule(value):
             continue  # the schema reports a malformed path

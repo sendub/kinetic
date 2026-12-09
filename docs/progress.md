@@ -10944,7 +10944,37 @@ truthful: an unchecked box means nothing was accepted.
       CHANGELOG. Orchestrator's run: test_ids_match, test_previous_ids,
       test_go_back_choices 46 passed; the subagent's `stableids` Chrome
       8/8.)
-- [ ] Layered pictures (item 8). `layers` on image items.
+- [x] Layered pictures (item 8). `layers` on image items.
+      (2026-12-09: schema `$defs/layer`, `imageItem.layers` (at least
+      one; rule 38); `folder_model.py`'s `layer_files` feeds
+      `item_media_paths` and `picture_locations`, so file checks,
+      `report`'s unused files, `upgrade`, `assemble` and per-language
+      `files` cover layers; `export` names them; `previous_ids` counts
+      layer files in a picture's identity. Player: new render/layers.ts;
+      the layered stage is a size container whose inner box keeps the
+      manifest's aspect (`--k-stage-w/h`), clips at the stage edge, the
+      background stretched to it (`#visual-image` kept on it), each layer
+      an absolute img placed by percentages. Preload lists every layer;
+      the stack is built off the page and goes in only when every part
+      has decoded (the old visual stays meanwhile; a newer draw cancels
+      it); a failed layer is hidden, the rest drawn. A `transition`
+      dissolves the whole stack over the old one; the `b` capture and a
+      bookmark card's still composite the stack. Subagent's answers kept:
+      clipping at the stage edge, no decode timeout, a malformed layer
+      entry dropped by the player, layers on video/animation refused by
+      the schema's generic message. New tests: 28 in layers.test.ts,
+      `layerRect` in fit.test.ts, validator cases, export and
+      previous-ids cases, 4 `presentation` parts on Chrome and WebKit
+      (placement at 1280x720 and 1000x900, a sprite's dissolve, reload,
+      capture over HTTP). docs/content-format.md "Layered pictures",
+      player.md, verify-player.md, the CHANGELOG. `npm run perf` p95
+      36.8 ms (budget 41). Lead for item 9: `kinetic apps`' icon takes
+      only a layered first item's background. Orchestrator's run: npm
+      test 2534/2534, check clean; `npm run verify -- --engine all
+      presentation` Chrome 43/43, WebKit 43/43; screenshots looked at
+      (the 1000x900 letterboxed stage with the red sprite cut at the
+      stage's edge, the 480x270 capture with both sprites); touched
+      pytest files 794 and test_assemble_folder 15 passed.)
 - [ ] Sprites and `layeredimage` as layers (item 9).
 - [ ] Text boxes (item 10). `boxes`, and `box` and `side` on lines.
 - [ ] `nvl` mode and `show text` in boxes (item 11).

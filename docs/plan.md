@@ -6804,7 +6804,8 @@ The orchestrator's choices, within those decisions:
    values the converter knows where it shows). Sprites ship trimmed to
    their visible pixels with the offset kept, through the media request
    (Phase 63's `trim` step), so `rebuild` reproduces them; the item
-   thumbnails are composited. Anything else is reported, the sprite
+   thumbnails, and `kinetic apps`' icon from the first picture (lead
+   from item 8), are composited. Anything else is reported, the sprite
    left out. Tests: extract tests per placement form, `layeredimage`
    attributes, a timed ATL reported; a `rebuild` round trip; the
    corpus count before and after in the evidence note (no real archive

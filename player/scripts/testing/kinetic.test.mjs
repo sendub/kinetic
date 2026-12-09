@@ -1168,6 +1168,43 @@ describe("referencedFiles (what checkMedia's items reference)", () => {
     ]);
   });
 
+  it("lists a layered picture's layers after its picture, each once, a language's replacement in place of a layer (Phase 64 item 8)", () => {
+    const layeredManifest = {
+      items: [
+        {
+          id: "scene",
+          type: "image",
+          file: "room.jpg",
+          layers: [
+            { file: "ines.png", x: 10, y: 20, width: 100, height: 300 },
+            { file: "mei.png", x: 500, y: 20, width: 100, height: 300 },
+          ],
+        },
+        {
+          id: "scene-2",
+          type: "image",
+          file: "room.jpg",
+          layers: [
+            { file: "ines.png", x: 10, y: 20, width: 100, height: 300 },
+            { file: "mei-smile.png", x: 500, y: 20, width: 100, height: 300 },
+          ],
+        },
+      ],
+    };
+    expect(
+      referencedFiles(layeredManifest, ["scene", "scene-2"]).map((f) => f.path),
+    ).toEqual(["room.jpg", "ines.png", "mei.png", "mei-smile.png"]);
+    expect(
+      referencedFiles(layeredManifest, ["scene"], {
+        "mei.png": "lang/de/media/mei.png",
+      }),
+    ).toEqual([
+      { path: "room.jpg", kind: "picture" },
+      { path: "ines.png", kind: "picture" },
+      { path: "lang/de/media/mei.png", kind: "picture" },
+    ]);
+  });
+
   it("skips ids the manifest lacks and tracks it does not declare", () => {
     expect(
       referencedFiles(

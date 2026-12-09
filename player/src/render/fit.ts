@@ -48,3 +48,29 @@ export function containFit(
     height,
   };
 }
+
+/**
+ * Where a layered picture's layer paints (docs/content-format.md,
+ * "Layered pictures"): the stage is the manifest's `stageW x stageH`
+ * contain-fitted into the viewport (`containFit`), and the layer's box,
+ * given in stage coordinates, scales with it. Unclipped: a box past the
+ * stage's edge reaches past the fitted rectangle, where the stage clips
+ * it. `index.html`'s `.visual-layers` states the same rule as CSS, and the
+ * `presentation` scenario checks the drawn boxes against this.
+ */
+export function layerRect(
+  layer: { x: number; y: number; width: number; height: number },
+  stageW: number,
+  stageH: number,
+  viewportW: number,
+  viewportH: number,
+): FitRect {
+  const stage = containFit(stageW, stageH, viewportW, viewportH);
+  const scale = stage.width > 0 ? stage.width / stageW : 0;
+  return {
+    x: stage.x + layer.x * scale,
+    y: stage.y + layer.y * scale,
+    width: layer.width * scale,
+    height: layer.height * scale,
+  };
+}

@@ -16,18 +16,41 @@
 // `look-fade` shows it whole at once; Space mid-dissolve lands on the next
 // item at once with the picture whole; and with reduced motion the
 // dissolve is a cut.
+//
+// Layered pictures (Phase 64 item 8), on a folder of its own: a room with
+// two sprites (PNGs with transparent corners, one partly past the stage's
+// edge) drawn where render/fit.ts `layerRect` puts them at two window
+// sizes, read from the DOM and from the screenshot's pixels; reading on
+// to an item where one sprite changes dissolves the whole stage while the
+// room's pixels never change; a reload on a layered item draws its stack;
+// and the `b` capture's pixels show a sprite. Screenshots go to
+// .tmp/presentation-shots/.
 
-import { cpSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
+import { containFit, layerRect } from "../../src/render/fit.ts";
+import { openGame } from "../testing/kinetic.mjs";
 import {
   branch,
   CHOICE_OPEN,
   demoDir,
+  engine,
   item,
   manifest,
+  onWebKit,
   pressKey,
   pressSpace,
+  repoRoot,
+  resizeTo,
   scenarioRoot,
+  settle,
   sleep,
   wheelUntil,
 } from "./harness.mjs";
@@ -38,7 +61,7 @@ import {
 } from "./languages.scenario.mjs";
 
 export const title =
-  "presentation: text tags drawn as emphasis, speaker colours, translated names keep them";
+  "presentation: text tags drawn as emphasis, speaker colours, translated names keep them, layered pictures";
 
 /** `#rrggbb` as getComputedStyle gives a colour. */
 const rgb = (hex) => {
@@ -550,6 +573,548 @@ async function reducedMotion({ check, open }) {
   );
 }
 
+// --- layered pictures (Phase 64 item 8) ----------------------------------
+
+const shots = join(repoRoot, ".tmp", "presentation-shots");
+
+/** An RGBA PNG of `width` x `height`, each pixel `[r, g, b, a]` from `pixel(x, y)`. */
+function png(width, height, pixel) {
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(data.length, 0);
+    head.write(type, 4, "latin1");
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])), 0);
+    return Buffer.concat([head, data, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 6; // RGBA
+  const rows = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y += 1) {
+    const row = y * (width * 4 + 1);
+    for (let x = 0; x < width; x += 1) {
+      const at = row + 1 + x * 4;
+      const [r, g, b, a] = pixel(x, y);
+      rows[at] = r;
+      rows[at + 1] = g;
+      rows[at + 2] = b;
+      rows[at + 3] = a;
+    }
+  }
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+// The room: a wall above a floor. Each sprite a solid colour with its
+// top-left corner (two fifths of its width, a quarter of its height)
+// transparent, so the room shows through there.
+const WALL = [40, 60, 90];
+const FLOOR = [90, 75, 60];
+const RED = [220, 40, 40];
+const BLUE = [40, 60, 230];
+const GREEN = [40, 200, 60];
+const BLACK = [0, 0, 0];
+const STAGE = { width: 960, height: 540 };
+const FLOOR_Y = 360;
+// Red reaches past the stage's left and bottom edges; blue is inside it.
+const RED_BOX = {
+  file: "media/red.png",
+  x: -40,
+  y: 200,
+  width: 200,
+  height: 480,
+};
+const BLUE_BOX = {
+  file: "media/blue.png",
+  x: 600,
+  y: 100,
+  width: 220,
+  height: 420,
+};
+const GREEN_BOX = { ...BLUE_BOX, file: "media/green.png" };
+
+const sprite = (width, height, colour) =>
+  png(width, height, (x, y) =>
+    x < width * 0.4 && y < height * 0.25 ? [0, 0, 0, 0] : [...colour, 255],
+  );
+
+/**
+ * The layered pictures' folder: three items over one room, the layered
+ * two bare pictures, so no text band lies over the pixels sampled.
+ */
+function layeredFolder() {
+  const folder = join(scenarioRoot, "presentation-layers");
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(join(folder, "media"), { recursive: true });
+  for (const file of ["index.html", "app.js"]) {
+    copyFileSync(join(demoDir, file), join(folder, file));
+  }
+  const write = (name, bytes) => writeFileSync(join(folder, name), bytes);
+  write(
+    "media/room.png",
+    png(STAGE.width, STAGE.height, (_x, y) => [
+      ...(y < FLOOR_Y ? WALL : FLOOR),
+      255,
+    ]),
+  );
+  write("media/red.png", sprite(100, 240, RED));
+  write("media/blue.png", sprite(110, 210, BLUE));
+  write("media/green.png", sprite(110, 210, GREEN));
+  const layered = {
+    schemaVersion: 1,
+    storyId: "presentation-layers",
+    title: "Layered pictures",
+    ...STAGE,
+    items: [
+      {
+        id: "layer-a",
+        type: "image",
+        file: "media/room.png",
+        layers: [RED_BOX, BLUE_BOX],
+      },
+      {
+        id: "layer-b",
+        type: "image",
+        file: "media/room.png",
+        layers: [RED_BOX, GREEN_BOX],
+        transition: { kind: "dissolve", seconds: 2 },
+      },
+      {
+        id: "layer-end",
+        type: "image",
+        file: "media/room.png",
+        text: "The room alone.",
+      },
+    ],
+  };
+  const json = JSON.stringify(layered, null, 2);
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  return folder;
+}
+
+/** The stack as drawn: its pictures' boxes, and what a transition keeps beneath. */
+const READ_STACK = () => {
+  const wrap = document.getElementById("visual-layers");
+  const out = document.getElementById("visual-outgoing");
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  };
+  const srcs = (el) =>
+    [...el.querySelectorAll("img")].map((img) => img.getAttribute("src"));
+  return {
+    t: performance.now(),
+    item: document.getElementById("stage")?.getAttribute("data-item") ?? null,
+    vw: innerWidth,
+    vh: innerHeight,
+    background: document.getElementById("visual-image")?.getAttribute("src"),
+    parts:
+      wrap === null
+        ? []
+        : [...wrap.querySelectorAll("img")].map((img) => ({
+            src: img.getAttribute("src"),
+            box: box(img),
+            decoded: img.complete && img.naturalWidth > 0,
+          })),
+    opacity: wrap === null ? null : Number(getComputedStyle(wrap).opacity),
+    out:
+      out === null
+        ? null
+        : {
+            srcs: srcs(out),
+            opacity: Number(getComputedStyle(out).opacity),
+            beneath:
+              wrap !== null &&
+              (out.compareDocumentPosition(wrap) &
+                Node.DOCUMENT_POSITION_FOLLOWING) !==
+                0,
+          },
+  };
+};
+
+/** The colours at viewport points `points` of the PNG `b64`, scaled to the page. */
+const PIXELS = async (b64, points, type = "image/png") => {
+  const img = new Image();
+  img.src = `data:${type};base64,${b64}`;
+  await img.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  const scale = img.naturalWidth / innerWidth;
+  return points.map(([x, y]) => [
+    ...ctx
+      .getImageData(Math.round(x * scale), Math.round(y * scale), 1, 1)
+      .data.slice(0, 3),
+  ]);
+};
+
+/** A screenshot, saved as `name` under the shots folder; its base64. */
+async function shot(page, name) {
+  const b64 = await page.screenshot({ encoding: "base64" });
+  mkdirSync(shots, { recursive: true });
+  writeFileSync(
+    join(shots, `${engine}-${name}.png`),
+    Buffer.from(b64, "base64"),
+  );
+  return b64;
+}
+
+/** The viewport point of stage point `[x, y]` at window `vw` x `vh`. */
+function onScreen([x, y], vw, vh) {
+  const fit = containFit(STAGE.width, STAGE.height, vw, vh);
+  const scale = fit.width / STAGE.width;
+  return [fit.x + x * scale, fit.y + y * scale];
+}
+
+const near = (got, want, tolerance = 14) =>
+  Array.isArray(got) && got.every((c, i) => Math.abs(c - want[i]) <= tolerance);
+
+// Stage points and the colour each shows on layer-a.
+const SAMPLES = {
+  wall: { at: [480, 60], colour: WALL },
+  floor: { at: [480, 500], colour: FLOOR },
+  red: { at: [100, 400], colour: RED },
+  // Inside red's box, in its transparent corner: the wall shows.
+  redCorner: { at: [0, 240], colour: WALL },
+  blue: { at: [760, 400], colour: BLUE },
+  blueCorner: { at: [640, 140], colour: WALL },
+};
+
+/** The sampled colours of `b64` at window `vw` x `vh`, by SAMPLES name (plus `extra`). */
+async function sample(page, b64, vw, vh, extra = {}) {
+  const named = { ...SAMPLES, ...extra };
+  const names = Object.keys(named);
+  const colours = await page.evaluate(
+    PIXELS,
+    b64,
+    names.map((name) => onScreen(named[name].at, vw, vh)),
+  );
+  return Object.fromEntries(names.map((name, i) => [name, colours[i]]));
+}
+
+const roundBox = (b) =>
+  Object.fromEntries(
+    Object.entries(b).map(([k, v]) => [k, Math.round(v * 10) / 10]),
+  );
+
+/** A background and two sprites, where layerRect puts them, at two window sizes. */
+async function layeredPlacement({ check, open }) {
+  const folder = layeredFolder();
+  const { page } = await open("layers", { folder, closeHelp: true });
+  for (const [vw, vh, name] of [
+    [1280, 720, "1280x720"],
+    [1000, 900, "1000x900"],
+  ]) {
+    await resizeTo(page, { width: vw, height: vh });
+    await until(page, ON_ITEM, 4000, "layer-a");
+    await until(
+      page,
+      () => document.querySelectorAll("#visual-layers img").length === 3,
+    );
+    await settle(page);
+    const stack = await page.evaluate(READ_STACK);
+    const want = [
+      { src: "media/room.png", ...STAGE, x: 0, y: 0 },
+      RED_BOX,
+      BLUE_BOX,
+    ].map((layer) => ({
+      src: layer.file ?? layer.src,
+      box: layerRect(layer, STAGE.width, STAGE.height, vw, vh),
+    }));
+    check(
+      `at ${name} the room fills the fitted stage and each sprite sits in its box scaled with it (layerRect, within 1 px)`,
+      stack.item === "layer-a" &&
+        stack.background === "media/room.png" &&
+        stack.parts.length === 3 &&
+        stack.parts.every(
+          (part, i) =>
+            part.decoded &&
+            part.src === want[i].src &&
+            ["x", "y", "width", "height"].every(
+              (k) => Math.abs(part.box[k] - want[i].box[k]) <= 1,
+            ),
+        ),
+      {
+        got: stack.parts.map((p) => [p.src, roundBox(p.box)]),
+        want: want.map((w) => [w.src, roundBox(w.box)]),
+      },
+    );
+    const b64 = await shot(page, `layers-${name}`);
+    // Past the stage's bottom edge, under red's box: clipped there.
+    const extra =
+      vh / vw > STAGE.height / STAGE.width
+        ? { clipped: { at: [60, 600], colour: BLACK } }
+        : {};
+    const colours = await sample(page, b64, vw, vh, extra);
+    const wanted = { ...SAMPLES, ...extra };
+    check(
+      `at ${name} the screenshot shows the room, both sprites, the room through their transparent corners${extra.clipped ? " and black where red reaches past the stage" : ""}`,
+      Object.entries(wanted).every(([n, s]) => near(colours[n], s.colour)),
+      {
+        colours,
+        want: Object.fromEntries(
+          Object.entries(wanted).map(([n, s]) => [n, s.colour]),
+        ),
+      },
+    );
+  }
+}
+
+/** Reading on to layer-b, where blue becomes green: the whole stage dissolves, the room unchanged. */
+async function layeredDissolve({ check, open }) {
+  const folder = layeredFolder();
+  const { page, cdp } = await open("layers-dissolve", {
+    folder,
+    closeHelp: true,
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 4000, "layer-a");
+  await until(
+    page,
+    () => document.querySelectorAll("#visual-layers img").length === 3,
+  );
+  await sleep(300);
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "layer-b");
+  // Halfway into the 2 s dissolve, so the screenshot is of a blend.
+  await until(
+    page,
+    () => {
+      const wrap = document.getElementById("visual-layers");
+      return (
+        document.getElementById("visual-outgoing") !== null &&
+        wrap !== null &&
+        Number(getComputedStyle(wrap).opacity) > 0.3
+      );
+    },
+    2000,
+  );
+  const before = await page.evaluate(READ_STACK);
+  const b64 = await shot(page, "layers-dissolving");
+  const after = await page.evaluate(READ_STACK);
+  const colours = await sample(page, b64, 1280, 720);
+  check(
+    "reading on to layer-b dissolves the whole stage: the old stack beneath at full opacity, the new one on top climbing",
+    before.out?.beneath &&
+      before.out.opacity === 1 &&
+      before.out.srcs.join() ===
+        "media/room.png,media/red.png,media/blue.png" &&
+      before.parts.map((p) => p.src).join() ===
+        "media/room.png,media/red.png,media/green.png" &&
+      before.opacity > 0.3 &&
+      after.opacity < 0.9 &&
+      after.opacity >= before.opacity,
+    { before, after: { opacity: after.opacity } },
+  );
+  // The WebKit driver's snapshot draws the page without the compositor's
+  // running opacity ramp (the new stack shows at its starting opacity), so
+  // there the blend is read from the computed opacity above alone, and the
+  // pixels prove only that the room and the unchanged sprite never change.
+  const blend = colours.blue;
+  const blended =
+    blend[1] > BLUE[1] + 10 &&
+    blend[1] < GREEN[1] - 10 &&
+    blend[2] > GREEN[2] + 10 &&
+    blend[2] < BLUE[2] - 10;
+  check(
+    onWebKit
+      ? "mid-dissolve the room and the unchanged sprite keep their pixels (the snapshot shows no running ramp on WebKit)"
+      : "mid-dissolve the room and the unchanged sprite keep their pixels; only the changed sprite blends blue into green",
+    near(colours.wall, WALL) &&
+      near(colours.floor, FLOOR) &&
+      near(colours.red, RED) &&
+      near(colours.redCorner, WALL) &&
+      near(colours.blueCorner, WALL) &&
+      (onWebKit || blended),
+    { colours, opacity: [before.opacity, after.opacity] },
+  );
+  await sleep(2300);
+  const done = await page.evaluate(READ_STACK);
+  const end = await sample(
+    page,
+    await shot(page, "layers-after-dissolve"),
+    1280,
+    720,
+  );
+  check(
+    "after the dissolve the old stack is gone and the new one shows whole: green where blue was",
+    done.out === null &&
+      done.opacity === 1 &&
+      near(end.blue, GREEN) &&
+      near(end.red, RED) &&
+      near(end.wall, WALL),
+    { done, end },
+  );
+}
+
+/** A reload on layer-b draws its stack again; Space on cuts to the plain room. */
+async function layeredReload({ check, open }) {
+  const folder = layeredFolder();
+  const { page, cdp } = await open("layers-reload", {
+    folder,
+    closeHelp: true,
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 4000, "layer-a");
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "layer-b");
+  await sleep(2400); // the dissolve has run and the place is saved
+  await page.reload();
+  const back = await until(page, ON_ITEM, 6000, "layer-b");
+  await until(
+    page,
+    () => document.querySelectorAll("#visual-layers img").length === 3,
+  );
+  await settle(page);
+  const stack = await page.evaluate(READ_STACK);
+  const colours = await sample(
+    page,
+    await shot(page, "layers-reloaded"),
+    1280,
+    720,
+  );
+  check(
+    "a reload on layer-b draws its whole stack at once, nothing beneath: the room, red and green",
+    back &&
+      stack.out === null &&
+      stack.parts.map((p) => p.src).join() ===
+        "media/room.png,media/red.png,media/green.png" &&
+      stack.parts.every((p) => p.decoded) &&
+      near(colours.blue, GREEN) &&
+      near(colours.red, RED) &&
+      near(colours.wall, WALL),
+    { stack: stack.parts.map((p) => p.src), colours },
+  );
+  // The help sheet may have reopened on the reload: close it first.
+  const helpOpen = await page.evaluate(
+    () => document.getElementById("help")?.hidden === false,
+  );
+  if (helpOpen) await pressKey(cdp, "Escape", "Escape", 27, "");
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "layer-end");
+  const plain = await page.evaluate(READ_STACK);
+  check(
+    "reading on to a picture without layers draws it alone: the stack is gone",
+    plain.item === "layer-end" &&
+      plain.parts.length === 0 &&
+      plain.background === "media/room.png",
+    plain,
+  );
+}
+
+/** The bookmark of `itemId` with a capture: its data URL, null while there is none. */
+const READ_THUMB = async (itemId) => {
+  const db = await new Promise((resolve, reject) => {
+    const req = indexedDB.open("kinetic", 1);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  try {
+    const rows = await new Promise((resolve, reject) => {
+      const req = db
+        .transaction("bookmarks", "readonly")
+        .objectStore("bookmarks")
+        .getAll();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const row = rows.find(
+      (r) => r.itemId === itemId && typeof r.thumbDataUrl === "string",
+    );
+    return row?.thumbDataUrl ?? null;
+  } finally {
+    db.close();
+  }
+};
+
+/** The colours of the picture at data URL `url` at its own pixels `points`. */
+const PICTURE_PIXELS = async (url, points) => {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  return {
+    size: [img.naturalWidth, img.naturalHeight],
+    at: points.map(([x, y]) => [
+      ...ctx.getImageData(x, y, 1, 1).data.slice(0, 3),
+    ]),
+  };
+};
+
+/**
+ * The `b` capture of layer-a: its pixels show the sprites over the room.
+ * Over HTTP, as a web host serves the game: a page from disk may not read
+ * its own pictures' pixels in Chrome (the canvas is tainted), so `b` keeps
+ * no capture there for any picture (the http scenario's progress part).
+ */
+async function layeredCapture({ check }) {
+  const folder = layeredFolder();
+  const game = await openGame(folder, { engine, log: null, http: true });
+  try {
+    const { page } = game;
+    await until(
+      page,
+      () => document.querySelectorAll("#visual-layers img").length === 3,
+      6000,
+    );
+    await settle(page);
+    await game.press("b");
+    let thumb = null;
+    for (let n = 0; n < 30 && thumb === null; n += 1) {
+      await sleep(150);
+      thumb = await page.evaluate(READ_THUMB, "layer-a");
+    }
+    if (thumb !== null) {
+      mkdirSync(shots, { recursive: true });
+      writeFileSync(
+        join(shots, `${engine}-layers-capture.jpg`),
+        Buffer.from(thumb.slice(thumb.indexOf(",") + 1), "base64"),
+      );
+    }
+    // The capture is the stage at 480x270: stage point p lies at p / 2.
+    const colours =
+      thumb === null
+        ? null
+        : await page.evaluate(
+            PICTURE_PIXELS,
+            thumb,
+            ["wall", "red", "redCorner", "blue", "blueCorner"].map((n) =>
+              SAMPLES[n].at.map((v) => Math.max(0, Math.round(v / 2))),
+            ),
+          );
+    check(
+      "the b capture of a layered picture paints the stack: the room, both sprites, the room through their transparent corners",
+      colours !== null &&
+        colours.size.join() === "480,270" &&
+        near(colours.at[0], WALL, 30) &&
+        near(colours.at[1], RED, 30) &&
+        near(colours.at[2], WALL, 30) &&
+        near(colours.at[3], BLUE, 30) &&
+        near(colours.at[4], WALL, 30),
+      { url: game.url, colours },
+    );
+  } finally {
+    await game.close();
+  }
+}
+
 export const parts = [
   tagsAndColours,
   colouredThought,
@@ -560,4 +1125,8 @@ export const parts = [
   wheelBack,
   spaceMidway,
   reducedMotion,
+  layeredPlacement,
+  layeredDissolve,
+  layeredReload,
+  layeredCapture,
 ];

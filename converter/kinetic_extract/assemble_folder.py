@@ -59,7 +59,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import audio_format, language_file, paths
+from . import audio_format, folder_model, language_file, paths
 from .schema_copy import COPY_NAMES
 from .version import add_version_option
 
@@ -207,11 +207,8 @@ def leave_out_audio_files(out: Path) -> int:
     scripts."""
     manifest = _read_manifest(out)
     items = manifest.get("items") if manifest is not None else None
-    shown = {value for item in (items if isinstance(items, list) else [])
-             if isinstance(item, dict)
-             for value in [item.get("file"), item.get("poster"),
-                           item.get("lastFrame"),
-                           *(item.get("frames") or [])]
+    shown = {value for _loc, value in folder_model.item_media_paths(
+                 items if isinstance(items, list) else [])
              if isinstance(value, str)}
     removed = 0
     for file in _audio_files(out, manifest):

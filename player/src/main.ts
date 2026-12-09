@@ -1115,6 +1115,7 @@ function start(): void {
         itemIndex: (row) => itemIndexById.get(row.itemId) ?? -1,
         visualIndex: (index) => machine.visualIndexAt(index),
         pictures: () => pictures,
+        stage: manifest,
         readCapture: (row) =>
           storage
             .getBookmark(row.key)

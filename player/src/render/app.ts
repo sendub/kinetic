@@ -8,6 +8,7 @@ import type { Machine } from "../machine/machine";
 import type { AnimationItem, MachineState, Manifest } from "../machine/types";
 import { endCardText } from "./endcard";
 import { createGameWords, type GameWords } from "./gamewords";
+import type { LayeredPicture } from "./layers";
 import { createTextOverlayLayer } from "./overlay";
 import type { PictureResolver } from "./pictures";
 import { createVisualLayer, type StageVideo } from "./visual";
@@ -224,8 +225,11 @@ export interface Shell {
   setVideoStartDelay(
     delay: ((element: HTMLVideoElement) => number) | null,
   ): void;
-  /** The visual element currently painted, for `b`-key thumbnail capture. */
-  currentVisual(): HTMLImageElement | HTMLVideoElement | null;
+  /**
+   * The visual element currently painted, or a layered picture's stack,
+   * for `b`-key thumbnail capture.
+   */
+  currentVisual(): HTMLImageElement | HTMLVideoElement | LayeredPicture | null;
   /**
    * A small transient notice — the `b` confirmation flash (Phase 8). It is
    * its own element, outside `#overlay`, so `h` never touches it, and it
