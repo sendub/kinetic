@@ -1,10 +1,11 @@
 """`kinetic check` passes a folder with routes that go back
 (docs/content-format.md, "Branches", `returnTo`; docs/plan.md Phase 63
-item 8, Phase 64 item 3): Play all routes never picks a filler route
-going back, so a walk from the opening never shows its items, and they
-are not counted as items never shown (walk.mjs `goingBackIndexes`): the
-walk exits 0, not 3. One with content Play all routes takes, so the walk
-shows its items."""
+item 8, Phase 64 items 3 and 5): Play all routes never picks a filler
+route going back, so the walk from the opening never shows its items;
+check then visits it at its decision (walk.mjs `startVisit`), so every
+item is shown and the run exits 0. One with content Play all routes
+takes, so the walk itself shows its items and nothing is left to
+visit."""
 
 from __future__ import annotations
 
@@ -74,7 +75,14 @@ def test_check_passes_a_folder_with_a_route_going_back(tmp_path: Path,
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "story ended" in proc.stdout
     assert "never shown" not in proc.stdout
-    # A filler back route's item the walk passes by: 10 of the 11 shown;
-    # one with content it reads.
-    shown = 10 if filler else 11
-    assert f"visited {shown} of 11 items" in proc.stdout
+    # Every item is shown: a filler back route's on its visit after the
+    # walk, one with content by the walk itself.
+    assert "visited 11 of 11 items" in proc.stdout
+    if filler:
+        assert ("\nvisit 1 of 1: route back of choice sure, going back to "
+                "doors (filler), from ") in proc.stdout
+        assert "\ngo-back routes: 1 visited after the walk\n" in proc.stdout
+    else:
+        assert "\nvisit 1 of 1" not in proc.stdout
+        assert ("\ngo-back routes: none left to visit after the walk\n"
+                in proc.stdout)

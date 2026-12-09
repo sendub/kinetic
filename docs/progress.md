@@ -10833,7 +10833,34 @@ truthful: an unchecked box means nothing was accepted.
       package-proof rebuilds it. Orchestrator's run: go-back, return-to,
       parser, branch, translation, previous-ids and pipeline tests 226
       passed.)
-- [ ] `check` covers every go-back route (item 5).
+- [x] `check` covers every go-back route (item 5).
+      (2026-12-09: after a walk that stopped at the end, its `--until`
+      item or its `--steps` count, `kinetic check` visits every go-back
+      route, filler or not, whose decision's `after` the walk showed and
+      that has an item the walk did not show (inside the span for
+      `--until`): new `openAt(id)` in the testing library reloads at
+      `#start=<after>`, Space to the choice, the route's row picked, Space
+      through the route until it goes back, then a media check for that
+      load (media already answered carried over, counted once). Visited
+      items count in visited, never shown and the span; a visit that
+      cannot open or show its route is never shown (exit 3), one that
+      throws exit 1. The summary adds `go-back routes: N visited after
+      the walk`; step lines read `  visit N.S:`; the trace gets a
+      `{"kind":"visit",...}` record before each visit's own records,
+      whose `n` restart at 0. `goingBackIndexes` stays for scenarios on
+      what Play all shows; check no longer uses it. Subagent's answers
+      kept: visits only for decisions the walk reached; a failed visit
+      exits 3 even after `--start-at`; visits after `--steps N`. New
+      tests: walk.test.mjs (route list, the visit rule, `startVisit`,
+      exit codes), `checkgame` parts `goBackVisits` and
+      `goBackUnreachable`, updated counts in checkgame, http and
+      test_return_to_check (11 of 11 both kinds). CREATE.md, AGENTS.md's
+      exit-3 clause, content-format.md, verify-player.md, the CHANGELOG
+      ("New in the tools"). Lead for item 15: CREATE.md's example check
+      output is from an older demo. Orchestrator's run: npm test
+      2481/2481, check clean; `npm run verify -- --engine all checkgame
+      trace http` Chrome 85/85, WebKit 85/85; test_return_to_check and
+      test_check 22 passed.)
 - [ ] A WebKit key timeout in a long walk (item 6). One retry, then
       the `--start-at` that resumes.
 - [ ] `ids match` across renamed ids (item 7).

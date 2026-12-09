@@ -5,10 +5,22 @@
 // stderr and exit code.
 //
 // - The whole demo with `--steps all` stops with `story ended at step N`
-//   at the demo's last screen, every item visited but Route 3's going
-//   back (`returnTo`, marked filler, which Play all routes never takes),
-//   exit 0, and a heartbeat on stderr (its interval shortened through
-//   KINETIC_CHECK_GAME_HEARTBEAT_MS); `--steps 1000` stops at the same step.
+//   at the demo's last screen, its walk showing every item but Route 3's
+//   going back (`returnTo`, marked filler, which Play all routes never
+//   takes), which it then visits (docs/plan.md Phase 64 item 5): opened at
+//   the red door, "Choose again" picked, its line shown and the doors
+//   offered again, so every item is visited, `go-back routes: 1 visited
+//   after the walk`, exit 0, and a heartbeat on stderr (its interval
+//   shortened through KINETIC_CHECK_GAME_HEARTBEAT_MS); `--steps 1000`
+//   stops at the same step.
+// - Routes going back (Phase 64 item 5): a copy whose Route 3 doors each
+//   open with a confirmation, Red's "Choose again" content (Play all
+//   routes reads it) and Blue's filler: the walk shows all but Blue's,
+//   the visit shows it, every item counted, exit 0; an `--until` span
+//   holding Blue's is visited and counted the same way. A copy whose
+//   page swallows the digit keys on a load opened at an item (`#start=`):
+//   the visit's pick never lands, so the route is reported not shown and
+//   its item never shown, exit 3.
 // - A linear copy (no branches, so no end card) stops at its last item.
 // - A copy whose story ends on a route's last item before the manifest's
 //   last item (a pure choice closing, the end card up) stops there.
@@ -62,9 +74,12 @@
 // - The item trace (docs/plan.md Phase 54, item 2): `--trace FILE` on the
 //   whole demo with `--steps all`, drained every 3 steps
 //   (KINETIC_CHECK_GAME_TRACE_DRAIN_STEPS), writes one JSON record per
-//   line, `n` from 0 with no gap, the item records' ids the walk's own
-//   steps in order, an end record last; the summary says `trace: N records
-//   written to FILE, 0 dropped`, N the file's lines, exit 0. A copy whose player keeps no
+//   line: the walk's, `n` from 0 with no gap, the item records' ids the
+//   walk's own steps in order, an end record last; then the visit of
+//   Route 3's going back, check-game's `visit` record naming it, then that
+//   load's records, `n` from 0 again: the red door, its choice, "Choose
+//   again", the doors; the summary says `trace: N records written to FILE,
+//   0 dropped`, N the file's lines, exit 0. A copy whose player keeps no
 //   trace (stamped 1.9.1) exits 1 before the walk, naming its player and
 //   the fix; `--trace` with no file, or a folder for FILE, exits 2 before
 //   any browser starts.
@@ -108,6 +123,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { goingBackIndexes } from "../testing/walk.mjs";
+import { buildDoorsFolder } from "./branches.scenario.mjs";
 import {
   audioDemoDir,
   demoDir,
@@ -128,16 +144,17 @@ import {
 
 // Route 3's "Choose again" goes back to the doors (`returnTo` with
 // `filler`, docs/content-format.md "Branches"); Play all routes never
-// takes it, so a walk
-// from the opening shows every item but its, and counts none of it as
-// never shown (walk.mjs goingBackIndexes).
+// takes it, so a walk from the opening shows every item but its
+// (WALKED), and check-game then visits it, so every item counts as shown.
 const BACK = goingBackIndexes(manifest);
-const SHOWN = manifest.items.length - BACK.size;
+const WALKED = manifest.items.length - BACK.size;
 
 export const title = "check-game.mjs: the quick check on the demo and copies";
 
 export const parts = [
   wholeDemo,
+  goBackVisits,
+  goBackUnreachable,
   stepsLimit,
   linearCopy,
   endCardEnd,
@@ -240,13 +257,13 @@ async function wholeDemo({ check }) {
   const last = shown.at(-1);
   const ended = endStep(run.stdout);
   check(
-    "--steps all on the demo stops with `story ended at step N` at the demo's last screen, every item visited, exit 0",
+    "--steps all on the demo stops with `story ended at step N` at the demo's last screen, its walk showing all but Route 3's going back, which it then visits: every item visited, exit 0",
     run.code === 0 &&
       last?.id === LAST.id &&
       ended === last.step &&
-      new Set(shown.map((s) => s.id)).size === SHOWN &&
+      new Set(shown.map((s) => s.id)).size === WALKED &&
       run.stdout.includes(
-        `\nvisited ${SHOWN} of ${manifest.items.length} items\n`,
+        `\nvisited ${manifest.items.length} of ${manifest.items.length} items\ngo-back routes: 1 visited after the walk\n`,
       ) &&
       !run.stdout.includes("never shown") &&
       run.stdout.trimEnd().endsWith("no console or page errors"),
@@ -285,6 +302,125 @@ async function wholeDemo({ check }) {
     "a heartbeat on stderr names the step, the items seen and the screen (its interval shortened for the test)",
     beats.length >= 2 && !run.stdout.includes("check-game: step"),
     { beats: beats.slice(0, 3), count: beats.length },
+  );
+}
+
+// The doors story of branches.scenario.mjs (intro, doors; red-ask
+// red-go red-back; blue-ask blue-go blue-back; green; after), Red's
+// "Choose again" content and Blue's filler: the walk shows Red's, never
+// Blue's, which check-game visits after the walk.
+const DOOR_IDS = [
+  "intro",
+  "doors",
+  "red-ask",
+  "red-go",
+  "red-back",
+  "blue-ask",
+  "blue-go",
+  "blue-back",
+  "green",
+  "after",
+];
+const BLUE_VISIT =
+  "visit 1 of 1: route back of choice blue-sure, going back to doors (filler), from blue-ask";
+
+/** The `  visit N.S: <summary>` lines of a run, as `{ id, line }`. */
+const visitLines = (stdout) =>
+  stdout
+    .split("\n")
+    .map((line) => /^ {2}visit \d+\.\d+: (\S+)/.exec(line))
+    .filter((m) => m !== null)
+    .map((m) => ({ id: m[1], line: m.input }));
+
+async function goBackVisits({ check }) {
+  const folder = join(scenarioRoot, "checkgame-goback");
+  buildDoorsFolder(folder, ["blue"]);
+  const run = await checkGame(folder, ["--steps", "all"]);
+  const walked = new Set(itemLines(run.stdout).map((s) => s.id));
+  const visited = visitLines(run.stdout).map((s) => s.id);
+  check(
+    "a copy with a route going back with content (Red's) and a filler one (Blue's): the walk reads Red's, then the visit opens Blue's at its confirmation and shows it, every item counted, exit 0",
+    run.code === 0 &&
+      endStep(run.stdout) !== null &&
+      walked.has("red-back") &&
+      !walked.has("blue-back") &&
+      walked.size === DOOR_IDS.length - 1 &&
+      run.stdout.includes(`\n${BLUE_VISIT}\n`) &&
+      JSON.stringify(visited) ===
+        JSON.stringify(["blue-ask", "blue-ask", "blue-back", "doors"]) &&
+      run.stdout.includes(
+        `\nvisited ${DOOR_IDS.length} of ${DOOR_IDS.length} items\ngo-back routes: 1 visited after the walk\n`,
+      ) &&
+      !run.stdout.includes("never shown") &&
+      run.stdout.trimEnd().endsWith("no console or page errors"),
+    { walked: [...walked], visited, ...evidence(run) },
+  );
+  const until = await checkGame(folder, ["--until", "after"]);
+  check(
+    "an --until span holding Blue's route going back visits it and counts it: 10 of 10 items shown, exit 0",
+    until.code === 0 &&
+      until.stdout.includes(`\n${BLUE_VISIT}\n`) &&
+      until.stdout.includes("\ngo-back routes: 1 visited after the walk\n") &&
+      until.stdout.includes(
+        `\nspan: ${DOOR_IDS.length} of ${DOOR_IDS.length} items shown from intro to after\n`,
+      ),
+    evidence(until),
+  );
+  const late = await checkGame(folder, [
+    "--start-at",
+    "blue-ask",
+    "--steps",
+    "all",
+  ]);
+  check(
+    "a walk from --start-at inside Blue's door, which reaches Blue's confirmation, visits its route going back too, exit 0",
+    late.code === 0 &&
+      late.stdout.includes(`\n${BLUE_VISIT}\n`) &&
+      late.stdout.includes("\ngo-back routes: 1 visited after the walk\n"),
+    evidence(late),
+  );
+}
+
+// On a load opened at an item (`#start=`, as a visit opens one), a
+// listener the copy's page adds before the player's own takes every digit
+// key first and stops it, so a visit's pick never lands.
+const SWALLOW_DIGITS = `if (location.hash.startsWith("#start=")) {
+  window.addEventListener("keydown", (event) => {
+    if (!/^[0-9]$/.test(event.key)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+}
+`;
+
+async function goBackUnreachable({ check }) {
+  const folder = join(scenarioRoot, "checkgame-goback-unreached");
+  buildDoorsFolder(folder, ["blue"]);
+  writeFileSync(join(folder, "swallow-digits.js"), SWALLOW_DIGITS);
+  const index = join(folder, "index.html");
+  const html = readFileSync(index, "utf8");
+  const at = html.indexOf('<script src="manifest.js">');
+  writeFileSync(
+    index,
+    `${html.slice(0, at)}<script src="swallow-digits.js"></script>\n    ${html.slice(at)}`,
+  );
+  const run = await checkGame(folder, ["--steps", "all"]);
+  const failed = lines(run.stdout).find((line) =>
+    line.startsWith("go-back route back of choice blue-sure not shown: "),
+  );
+  check(
+    "a route going back the visit cannot show (its pick swallowed) is reported not shown, its item never shown, exit 3",
+    at >= 0 &&
+      run.code === 3 &&
+      endStep(run.stdout) !== null &&
+      run.stdout.includes(`\n${BLUE_VISIT}\n`) &&
+      run.stdout.includes(
+        `\nvisited ${DOOR_IDS.length - 1} of ${DOOR_IDS.length} items\ngo-back routes: 0 of 1 visited after the walk\n`,
+      ) &&
+      failed?.includes('picking row 2 ("Choose again") showed ') === true &&
+      run.stdout.includes("\nnever shown: blue-back\n") &&
+      run.stdout.includes("\nno console or page errors"),
+    { failed: failed ?? null, ...evidence(run) },
   );
 }
 
@@ -372,7 +508,7 @@ async function endCardEnd({ check }) {
     run.code === 0 &&
       shown.at(-1)?.id === "route3-end" &&
       endStep(run.stdout) === shown.at(-1).step &&
-      run.stdout.includes(`\nvisited ${count - BACK.size} of ${count} items\n`),
+      run.stdout.includes(`\nvisited ${count} of ${count} items\n`),
     evidence(run),
   );
 }
@@ -404,9 +540,7 @@ async function unreachedItem({ check }) {
     run.code === 3 &&
       itemLines(run.stdout).at(-1)?.id === LAST.id &&
       endStep(run.stdout) !== null &&
-      run.stdout.includes(
-        `\nvisited ${count - 1 - BACK.size} of ${count} items\n`,
-      ) &&
+      run.stdout.includes(`\nvisited ${count - 1} of ${count} items\n`) &&
       run.stdout.includes(`\nnever shown: ${UNREACHED.id}\n`) &&
       run.stdout.includes("\nno console or page errors"),
     evidence(run),
@@ -534,23 +668,55 @@ async function traceFile({ check }) {
   const written = existsSync(file)
     ? lines(readFileSync(file, "utf8")).map((line) => JSON.parse(line))
     : [];
+  // The walk's records, then the visit of Route 3's going back: its
+  // `visit` record, then that load's own.
+  const mark = written.findIndex((record) => record.kind === "visit");
+  const walkRecords = mark < 0 ? written : written.slice(0, mark);
+  const visitRecords = mark < 0 ? [] : written.slice(mark + 1);
   // The walk's steps, each item once in a row (a choice opening on the
   // same item is a step of its own).
   const walked = itemLines(run.stdout)
     .map((s) => s.id)
     .filter((id, n, all) => n === 0 || id !== all[n - 1]);
-  const traced = written
+  const traced = walkRecords
     .filter((record) => record.kind === "item")
     .map((record) => record.itemId);
   check(
-    "--trace FILE on the whole demo writes one JSON record per line, `n` from 0 with no gap, the item records the walk's own steps in order, an end record last, exit 0",
+    "--trace FILE on the whole demo writes one JSON record per line, the walk's first: `n` from 0 with no gap, the item records the walk's own steps in order, an end record last, exit 0",
     run.code === 0 &&
-      written.length > 0 &&
-      written.every((record, n) => record.n === n) &&
+      walkRecords.length > 0 &&
+      walkRecords.every((record, n) => record.n === n) &&
       JSON.stringify(traced) === JSON.stringify(walked) &&
-      written.at(-1).kind === "end" &&
-      written.at(-1).itemId === LAST.id,
+      walkRecords.at(-1).kind === "end" &&
+      walkRecords.at(-1).itemId === LAST.id,
     { records: written.length, traced, walked, ...evidence(run) },
+  );
+  const visitShape = visitRecords.map((record) =>
+    record.kind === "item" ? record.itemId : `${record.kind}:${record.itemId}`,
+  );
+  check(
+    "then the visit of Route 3's going back: check-game's visit record naming it (no `n`), then that load's records, `n` from 0 again: the red door, its choice, Choose again, the doors offered again",
+    mark > 0 &&
+      JSON.stringify(written[mark]) ===
+        JSON.stringify({
+          kind: "visit",
+          visit: 1,
+          decisionId: "red-confirm",
+          routeId: "red-back",
+          returnTo: "doors",
+          filler: true,
+          from: "door-red",
+        }) &&
+      visitRecords.every((record, n) => record.n === n) &&
+      JSON.stringify(visitShape.slice(0, 5)) ===
+        JSON.stringify([
+          "door-red",
+          "choice:door-red",
+          "red-back",
+          "route3-start",
+          "choice:route3-start",
+        ]),
+    { mark: written[mark] ?? null, visitShape },
   );
   check(
     "the summary says how many records were written to the file and how many dropped",
@@ -940,9 +1106,8 @@ async function untilSpans({ check }) {
   );
   const first = manifest.items[1].id;
   const ids = manifest.items.map((it) => it.id);
-  // Every item between, but Route 3's going back (Play all never takes it).
-  const between =
-    ids.indexOf("after-start") - ids.indexOf(first) + 1 - BACK.size;
+  // Every item between, Route 3's going back too (visited after the walk).
+  const between = ids.indexOf("after-start") - ids.indexOf(first) + 1;
   const mainLine = await checkGame(demoDir, [
     "--start-at",
     first,
@@ -994,8 +1159,10 @@ async function untilSpanGap({ check }) {
   check(
     "a span holding an item no route reaches says how many were shown, names the item and exits 3",
     run.code === 3 &&
-      span?.shown === 19 &&
-      span.of === 20 &&
+      // Route 3's going back counts in the span: its visit shows it.
+      span?.shown === 20 &&
+      span.of === 21 &&
+      run.stdout.includes("\ngo-back routes: 1 visited after the walk\n") &&
       run.stdout.includes(`\nnot shown in the span: ${UNREACHED.id}\n`) &&
       run.stdout.includes("\nno console or page errors"),
     { span, ...evidence(run) },
@@ -1095,7 +1262,7 @@ async function segmentsAlone({ check }) {
   const shown = itemLines(run.stdout);
   const views = steppedViews(shown, "range-a", 6, "range-b");
   const count = manifest.items.length;
-  const visited = count - BACK.size;
+  const visited = count;
   check(
     "a video item with no lines after it and six segments: the walk prints its six steps, `view 1 of 6` to `view 6 of 6` on consecutive steps, then moves on; no stuck player, the story's end reached, exit 0",
     run.code === 0 &&
@@ -1158,7 +1325,7 @@ async function segmentsAtEnd({ check }) {
       shown.at(-1)?.id === id &&
       viewOf(shown.at(-1).line)?.[0] === 3 &&
       endStep(run.stdout) === shown.at(-1).step &&
-      run.stdout.includes(`\nvisited ${count - BACK.size} of ${count} items\n`),
+      run.stdout.includes(`\nvisited ${count} of ${count} items\n`),
     { views: views.lines, ...evidence(run) },
   );
 }
@@ -1188,9 +1355,8 @@ async function languageWalks({ check }) {
   const de = await checkGame(folder, ["--lang", "de", "--steps", "all"]);
   const shown = itemLines(de.stdout);
   const deReport = languageReport(de.stdout, "de");
-  // Route 3's going back, which Play all never takes, is never met.
-  const back = goingBackIndexes(base);
-  const met = base.items.filter((it, n) => it.text && !back.has(n)).length;
+  // Every line is met, Route 3's going back on its visit after the walk.
+  const met = base.items.filter((it) => it.text).length;
   check(
     "--lang de --steps all walks the language demo to its end, the first line ending `, language de`, exit 0",
     de.code === 0 &&
@@ -1198,7 +1364,7 @@ async function languageWalks({ check }) {
         `${engine}: ${resolve(folder)} (Kinetic ${kineticVersion}), language de` &&
       endStep(de.stdout) === shown.at(-1)?.step &&
       de.stdout.includes(
-        `\nvisited ${base.items.length - back.size} of ${base.items.length} items\n`,
+        `\nvisited ${base.items.length} of ${base.items.length} items\n`,
       ),
     evidence(de),
   );

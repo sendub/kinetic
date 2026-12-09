@@ -4,9 +4,11 @@
 // stuck player, `--steps`, the `--steps all` cap, `--until`), the lines it
 // prints after the walk (with `--trace`, docs/plan.md Phase 54, item 2,
 // the trace summary line), the media check's progress line, its exit code
-// and, with `--lang` (docs/plan.md Phase 56, item 10), the language checks.
-// check-game.mjs opens the game, presses Space and hands each step's
-// current() reading to the walk.
+// and, with `--lang` (docs/plan.md Phase 56, item 10), the language checks;
+// and the visits of routes going back after the walk (docs/plan.md Phase
+// 64, item 5): which routes, and each visit's steps. check-game.mjs opens
+// the game, presses Space and hands each step's current() reading to the
+// walk, and each visit's to its visit.
 import { createHash } from "node:crypto";
 import { summary } from "./kinetic.mjs";
 
@@ -380,18 +382,20 @@ export function untilSpan(manifest, start, until) {
 }
 
 /**
- * The manifest indexes inside a filler route going back to an enclosing
- * decision (`returnTo` with `filler: true`, since 1.19.0;
- * docs/content-format.md, "Branches"), as the player resolves it: a route
- * that is not its decision's continuing one, has no `then` and has
- * `result` "return", naming a decision one of whose routes or shared
- * spans holds the route's decision's `after` item, in a decision keeping
- * a route without one. Play all routes never picks such a route, so a
- * walk's items never shown (and an `--until` span) leave these out. A
- * route going back without `filler` is content Play all routes takes, so
- * its items count.
+ * Every route going back to an enclosing decision (`returnTo`, since
+ * 1.18.0; docs/content-format.md, "Branches"), filler or not, as the
+ * player resolves it: a route that is not its decision's continuing one,
+ * has no `then` and has `result` "return", naming a decision one of whose
+ * routes or shared spans holds the route's decision's `after` item, in a
+ * decision keeping a route without one. Each is `{ decision, route,
+ * routeIdx, label, returnTo, filler, after, afterId, first, last }`: the
+ * decision's and the route's ids, the route's index among its decision's
+ * routes (its row is number routeIdx + 1 on the choice screen), its label,
+ * the decision it goes back to, whether it is marked `filler`, the
+ * manifest index and id of its decision's `after` item, and the manifest
+ * indexes of its first and last items. In order of their first items.
  */
-export function goingBackIndexes(manifest) {
+export function goingBackRoutes(manifest) {
   const items = Array.isArray(manifest?.items) ? manifest.items : [];
   const branches = Array.isArray(manifest?.branches) ? manifest.branches : [];
   const index = new Map();
@@ -408,7 +412,7 @@ export function goingBackIndexes(manifest) {
   for (const branch of branches)
     if (typeof branch?.id === "string" && !byId.has(branch.id))
       byId.set(branch.id, branch);
-  const out = new Set();
+  const out = [];
   for (const branch of branches) {
     const routes = Array.isArray(branch?.routes) ? branch.routes : [];
     const after = index.get(branch?.after);
@@ -426,14 +430,145 @@ export function goingBackIndexes(manifest) {
     });
     if (back.length === routes.length) continue;
     for (const route of back) {
-      if (route.filler !== true) continue;
       const first = index.get(route.start);
       const last = index.get(route.end);
-      if (first === undefined || last === undefined) continue;
-      for (let n = first; n <= last; n += 1) out.add(n);
+      if (first === undefined || last === undefined || first > last) continue;
+      out.push({
+        decision: branch.id,
+        route: route.id,
+        routeIdx: routes.indexOf(route),
+        label: typeof route.label === "string" ? route.label : route.id,
+        returnTo: route.returnTo,
+        filler: route.filler === true,
+        after,
+        afterId: branch.after,
+        first,
+        last,
+      });
     }
   }
+  return out.sort((a, b) => a.first - b.first);
+}
+
+/**
+ * The manifest indexes inside a filler route going back to an enclosing
+ * decision (goingBackRoutes with `filler: true`, since 1.19.0), which Play
+ * all routes never picks: a Space walk with it on never shows them. A
+ * route going back without `filler` is content Play all routes takes.
+ * check-game counts both kinds (it visits the routes the walk did not
+ * show, goingBackRoutes); the scenarios use this for what a Play all
+ * walk itself shows.
+ */
+export function goingBackIndexes(manifest) {
+  const out = new Set();
+  for (const { filler, first, last } of goingBackRoutes(manifest)) {
+    if (!filler) continue;
+    for (let n = first; n <= last; n += 1) out.add(n);
+  }
   return out;
+}
+
+// A visit presses at most this many more than twice its items and
+// segments (startVisit).
+const VISIT_SLACK = 20;
+
+/**
+ * One visit of a route going back (goingBackRoutes' `route`) after the
+ * walk: check-game opens the game at the decision's `after` item
+ * (openAt), presses Space until the decision's choice opens there, picks
+ * the route's row, and presses Space through the route's items until the
+ * screen leaves them (going back) or the visit fails. Hand it each
+ * reading with see(now, ms); it answers what to do next: `{ press:
+ * "Space" }`, `{ pick: routeIdx }` (pick that row, then read again) or
+ * `{ done: true }`. `segments` is how many video segments the items from
+ * the `after` item to the route's last carry (for the press limit:
+ * twice those items and segments, plus 20). It fails, ending the visit,
+ * when no choice opens at the `after` item (Space goes on elsewhere), the
+ * choice has no row for the route, the pick shows something other than
+ * the route's first item, Space changes nothing STUCK_PRESSES times over
+ * STUCK_MS, or the presses run out. `result` is then `{ reached, why,
+ * shown }`: whether it went through the route and out (why null) or
+ * failed (why says how), and the manifest indexes of the route's items
+ * it showed either way, in order.
+ */
+export function startVisit(route, { segments = 0 } = {}) {
+  const limit = 2 * (route.last - route.after + 1 + segments) + VISIT_SLACK;
+  const shown = new Set();
+  let phase = "open";
+  let presses = 0;
+  let still = 0;
+  let key = null;
+  let shownMs = 0;
+  let result = null;
+  const finish = (why) => {
+    result = {
+      reached: why === null,
+      why,
+      shown: [...shown].sort((a, b) => a - b),
+    };
+    return { done: true };
+  };
+  const press = (now, ms) => {
+    if (still >= STUCK_PRESSES && ms - shownMs >= STUCK_MS) {
+      return finish(
+        `Space changed nothing ${still} times in ${((ms - shownMs) / 1000).toFixed(1)} s (a stuck player), on screen: ${summary(now)}`,
+      );
+    }
+    if (presses >= limit) {
+      return finish(
+        `gave up after ${plural(presses, "press", "presses")}, on screen: ${summary(now)}`,
+      );
+    }
+    presses += 1;
+    return { press: "Space" };
+  };
+  return {
+    /** Presses in a row that changed nothing. */
+    get still() {
+      return still;
+    },
+    /** `{ reached, why, shown }` once the visit has ended, else null. */
+    get result() {
+      return result;
+    },
+    /** Records a reading at `ms` and says what to do next. */
+    see(now, ms) {
+      if (result !== null) throw new Error("visit: see() after it ended");
+      const nowKey = screenKey(now);
+      if (nowKey === key) still += 1;
+      else {
+        still = 0;
+        shownMs = ms;
+      }
+      key = nowKey;
+      const inside = now.index >= route.first && now.index <= route.last;
+      if (phase === "open" && !inside) {
+        if (now.index !== route.after) {
+          return finish(
+            `no choice opened at ${route.afterId}: on screen: ${summary(now)}`,
+          );
+        }
+        if (now.choice === null) return press(now, ms);
+        const number = route.routeIdx + 1;
+        if (!now.choice.rows.some((row) => row.number === number)) {
+          return finish(
+            `the choice "${now.choice.prompt}" at ${route.afterId} has no row ${number}`,
+          );
+        }
+        phase = "pick";
+        return { pick: route.routeIdx };
+      }
+      if (phase === "pick" && !inside) {
+        return finish(
+          `picking row ${route.routeIdx + 1} ("${route.label}") showed ${summary(now)}, not the route`,
+        );
+      }
+      phase = "inside";
+      if (!inside) return finish(null);
+      shown.add(now.index);
+      return press(now, ms);
+    },
+  };
 }
 
 /**
@@ -441,8 +576,9 @@ export function goingBackIndexes(manifest) {
  * `segments` how many video segments its items carry (segmentCount, for
  * the cap); `steps` is a whole number or "all"; `until` an item id or null; `fromOpening`
  * false for a walk from `--start-at`; `span` the walk's untilSpan, reported
- * once the walk reaches `until`; `exempt` the indexes never counted as not
- * shown (goingBackIndexes). Hand it every step's reading with see();
+ * once the walk reaches `until`; `goingBack` the manifest's routes going
+ * back (goingBackRoutes), which toVisit() picks from once the walk has
+ * stopped and recordVisit() records. Hand it every step's reading with see();
  * after the first stop it takes no more.
  */
 export function startWalk({
@@ -452,7 +588,7 @@ export function startWalk({
   until = null,
   fromOpening = true,
   span = null,
-  exempt = new Set(),
+  goingBack = [],
 }) {
   const count = ids.length;
   const limit = steps === "all" ? capFor(count, segments) : steps;
@@ -465,6 +601,9 @@ export function startWalk({
   let shownMs = 0; // ... and when
   let still = 0; // presses in a row that changed nothing
   let stop = null;
+  // The visits of routes going back after the walk, in order: `{ route,
+  // reached, why, error }`.
+  const visits = [];
 
   /** How the walk ended, or null while it goes on. */
   function decide(now, ms) {
@@ -480,7 +619,12 @@ export function startWalk({
     return null;
   }
 
-  const missed = (index) => !seen.has(index) && !exempt.has(index);
+  const missed = (index) => !seen.has(index);
+  // Whether routes going back are visited after this walk (toVisit).
+  const visiting = () =>
+    stop !== null &&
+    ["end", "until", "steps"].includes(stop.reason) &&
+    !(until !== null && stop.reason !== "until");
   const neverShown = () => ids.filter((_, index) => missed(index));
   // The span's items not shown, once the walk has reached `until`.
   const spanMissed = () =>
@@ -575,15 +719,62 @@ export function startWalk({
       const shown = last === null ? "nothing yet" : summary(last);
       return `step ${grouped(Math.max(step, 0))}${of}; ${items} seen; on screen: ${shown}`;
     },
+    /**
+     * The routes going back (`goingBack`) to visit after the walk, in
+     * order: once the walk stopped at the story's end, its `--until` item
+     * or its `--steps` (not a failure, a stuck player, the cap or an
+     * `--until` not reached), each route whose decision's `after` item the
+     * walk showed and some of whose items it did not; after reaching
+     * `--until`, only those whose first item lies in the span.
+     */
+    toVisit() {
+      if (!visiting()) return [];
+      const inSpan =
+        stop.reason === "until" && span !== null ? new Set(span.indexes) : null;
+      return goingBack.filter((route) => {
+        if (!seen.has(route.after)) return false;
+        if (inSpan !== null && !inSpan.has(route.first)) return false;
+        for (let n = route.first; n <= route.last; n += 1) {
+          if (!seen.has(n)) return true;
+        }
+        return false;
+      });
+    },
+    /**
+     * Records the visit of `route` (one toVisit() gave): `reached` false
+     * with `why` when it could not go through the route, `error` true when
+     * it failed on an error (the page went away), and `shown` the manifest
+     * indexes it showed, which count as shown.
+     */
+    recordVisit(route, { reached, why = null, shown = [], error = false }) {
+      for (const index of shown) seen.add(index);
+      visits.push({ route, reached, why, error });
+    },
+    /** The visits recorded, `{ route, reached, why, error }`, in order. */
+    get visits() {
+      return [...visits];
+    },
     /** The lines after the walk: how it stopped, then the summary. */
     lines() {
+      return [...this.stopLines(), ...this.summaryLines()];
+    },
+    /** How the walk stopped (and an --until it never reached). */
+    stopLines() {
       const out = [stopLine()];
       if (this.untilMissed) {
         out.push(
           `never reached ${until} (--until)${stop.reason === "steps" ? "; raise --steps or use --steps all" : ""}`,
         );
       }
-      out.push(`visited ${seen.size} of ${count} items`);
+      return out;
+    },
+    /**
+     * The summary after the walk and its visits: the items visited, how
+     * steps were named, the routes going back visited, the items never
+     * shown and the span.
+     */
+    summaryLines() {
+      const out = [`visited ${seen.size} of ${count} items`];
       if (naming.screen + naming.none > 0) {
         const guesses =
           naming.guess === 1
@@ -593,6 +784,25 @@ export function startWalk({
         if (naming.none > 0)
           line += `; ${plural(naming.none, "step")} named no item`;
         out.push(line);
+      }
+      if (goingBack.length > 0 && visiting()) {
+        const reached = visits.filter((visit) => visit.reached).length;
+        if (visits.length === 0) {
+          out.push("go-back routes: none left to visit after the walk");
+        } else if (reached === visits.length) {
+          out.push(`go-back routes: ${reached} visited after the walk`);
+        } else {
+          out.push(
+            `go-back routes: ${reached} of ${visits.length} visited after the walk`,
+          );
+        }
+        for (const { route, reached: through, why } of visits) {
+          if (!through) {
+            out.push(
+              `go-back route ${route.route} of choice ${route.decision} not shown: ${why}`,
+            );
+          }
+        }
       }
       if (this.judged) {
         const missing = neverShown();
@@ -605,7 +815,7 @@ export function startWalk({
           );
         } else {
           const missing = spanMissed();
-          const count = span.indexes.filter((n) => !exempt.has(n)).length;
+          const count = span.indexes.length;
           out.push(
             `span: ${count - missing.length} of ${plural(count, "item")} shown from ${span.start} to ${until}`,
           );
@@ -621,16 +831,21 @@ export function startWalk({
 
 /**
  * The exit code for a stopped walk with `errors` console or page errors: 1
- * for errors, a failed walk, a stuck player, the cap or an `--until` not
- * reached; else 3 when a walk from the opening reached the end with items
- * never shown, or a walk reached its `--until` with items of its span not
- * shown; else 0. (2, bad arguments, is check-game's before any walk.)
+ * for errors, a failed walk, a stuck player, the cap, an `--until` not
+ * reached or a visit of a route going back that failed on an error; else
+ * 3 when a visit could not go through its route, a walk from the opening
+ * reached the end with items never shown, or a walk reached its `--until`
+ * with items of its span not shown; else 0. (2, bad arguments, is
+ * check-game's before any walk.)
  */
 export function exitCode(walk, errors) {
   const { stop } = walk;
   if (errors > 0 || stop === null) return 1;
   if (["failed", "stuck", "cap"].includes(stop.reason)) return 1;
   if (walk.untilMissed) return 1;
+  const visits = walk.visits ?? [];
+  if (visits.some((visit) => visit.error)) return 1;
+  if (visits.some((visit) => !visit.reached)) return 3;
   if (walk.judged && walk.neverShown().length > 0) return 3;
   if (walk.spanMissed().length > 0) return 3;
   return 0;

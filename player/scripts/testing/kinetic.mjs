@@ -423,7 +423,9 @@ const READ_STATE = async (key, placeOnly) => {
 // (`<file>.js`), which the player reads in place of the file and decodes
 // with decodeAudioData, as the check does; a script the page added counts
 // as requested. `offPage: false` (the openGame option mediaChecks) checks
-// nothing off the page: only the elements' own events count.
+// nothing off the page: only the elements' own events count. A file an
+// earlier load of the page answered (openAt reloads it) is carried
+// (carry): never checked or counted again.
 const TRACK_MEDIA = ({ offPage = true } = {}) => {
   // Checks at once in this page while the walk pauses; checkMedia() sets
   // its own number while it drains.
@@ -441,7 +443,8 @@ const TRACK_MEDIA = ({ offPage = true } = {}) => {
   const AUDIO_CHECK_RATE = 22050;
   // URL -> { kind: "picture" | "video" | "audio", state: "given" (on an
   // element, no event yet), "queued", "checking" (here), "elsewhere"
-  // (taken by another page), "ok" or "failed" }.
+  // (taken by another page), "ok" or "failed", carried: true for a file
+  // an earlier load answered }.
   const files = new Map();
   // The scripts the page added (an audio track's is its request).
   const scripts = new Set();
@@ -603,7 +606,7 @@ const TRACK_MEDIA = ({ offPage = true } = {}) => {
   };
   const enqueue = (url) => {
     const file = files.get(url);
-    if (file?.state !== "given") return;
+    if (file?.state !== "given" || file.carried === true) return;
     file.state = "queued";
     queue.push(url);
     pump();
@@ -734,7 +737,10 @@ const TRACK_MEDIA = ({ offPage = true } = {}) => {
         let open = 0;
         const waiting = [];
         const failed = [];
+        let counted = 0;
         for (const [url, file] of files) {
+          if (file.carried === true) continue;
+          counted += 1;
           if (file.state === "given") enqueue(url);
           if (file.state === "failed") failed.push(url);
           else if (file.state !== "ok") {
@@ -743,7 +749,27 @@ const TRACK_MEDIA = ({ offPage = true } = {}) => {
           }
         }
         pump();
-        return { open, waiting, files: files.size, failed };
+        return { open, waiting, files: counted, failed };
+      },
+      // Every file this load was given, by URL.
+      urls: () => [...files.keys()],
+      // The files this load answered (loaded or failed) that no earlier
+      // load did, by URL: openAt carries them into the next load.
+      answered: () =>
+        [...files]
+          .filter(
+            ([, file]) =>
+              file.carried !== true &&
+              (file.state === "ok" || file.state === "failed"),
+          )
+          .map(([url]) => url),
+      // Marks the files `list` (URLs) as answered by an earlier load:
+      // settle() neither checks nor counts them.
+      carry(list) {
+        for (const url of list) {
+          const file = files.get(url);
+          if (file !== undefined) file.carried = true;
+        }
       },
       // Queues `list` ([{ path, kind }], paths as the manifest names
       // them) where the page was never given a file: says how many it
@@ -822,8 +848,9 @@ async function waitForPlayer(page) {
 
 // Throws unless the player, now up, shows the item `id`, as one that opened
 // at `#start=<id>` does. waitForPlayer has seen the first screen applied,
-// so the wait only covers a slow machine.
-async function checkStartedAt(page, id) {
+// so the wait only covers a slow machine. `who` names the caller in the
+// error.
+async function checkStartedAt(page, id, who = "openGame") {
   const shown = await page
     .waitForFunction(
       (want) =>
@@ -839,7 +866,7 @@ async function checkStartedAt(page, id) {
       ? "its stage names no item"
       : `it opened at ${JSON.stringify(shown)}`;
   throw new Error(
-    `openGame: the folder's player does not support starting at an item (asked for ${JSON.stringify(id)}, ${opened}); rebuilding the folder with a current player fixes this (CREATE.md, "Upgrading to a newer Kinetic")`,
+    `${who}: the folder's player does not support starting at an item (asked for ${JSON.stringify(id)}, ${opened}); rebuilding the folder with a current player fixes this (CREATE.md, "Upgrading to a newer Kinetic")`,
   );
 }
 
@@ -1443,6 +1470,9 @@ function gameHandle(
   // the item's id on the page never needs it.
   let screens = null;
   let lastIndex = 0;
+  // The media files earlier loads of the page answered (openAt), by URL:
+  // checkMedia() neither checks nor counts them again.
+  const carried = new Set();
 
   const read = () => page.evaluate(READ_NOW);
 
@@ -1678,6 +1708,42 @@ function gameHandle(
         )) ?? current()
       );
     },
+    /**
+     * Opens the game again at the item `id`, as the `startAt` option opens
+     * it (index.html#start=<id>, entering its routes as `u` does): the page
+     * reloads, keeping the reader's saved progress and settings, and the
+     * first-load Esc screen is closed as at the open (`closeHelp`).
+     * Resolves with current(). A reload starts the item trace again from
+     * `n` 0, so read trace() first; await checkMedia() first too, since the
+     * page then forgets files it had not yet confirmed (the files it did
+     * confirm or report failed are never checked or counted again).
+     * check-game opens each route going back at its decision this way.
+     * Throws for an id the manifest lacks, and on a folder whose player
+     * cannot start at an item (an older one).
+     */
+    async openAt(id) {
+      if (typeof id !== "string" || !ids.has(id)) {
+        throw new Error(`openAt: this game has no item ${JSON.stringify(id)}`);
+      }
+      if (mediaChecks) {
+        const answered = await page.evaluate(
+          () => window.__kineticMedia?.answered() ?? [],
+        );
+        for (const url of answered) carried.add(url);
+      }
+      await page.evaluate(
+        (hash) => {
+          window.location.hash = hash;
+        },
+        `#start=${encodeURIComponent(id)}`,
+      );
+      await page.reload();
+      await waitForPlayer(page);
+      await checkStartedAt(page, id, "openAt");
+      if (closeHelp) await dismissHelp(page, cdp);
+      lastIndex = ids.get(id);
+      return current();
+    },
     /** Reloads the page, as a reader's reload does; resolves with current(). */
     async reload() {
       await page.reload();
@@ -1711,7 +1777,9 @@ function gameHandle(
      * the page was given (with those `items` added), the URLs that failed,
      * how many had loaded (or failed) before the check, how many it
      * checked, and how many of those the page was never given (an audio
-     * script the player added counts as given). Throws if `stall`
+     * script the player added counts as given). After openAt(), a file
+     * an earlier load of the page confirmed or found failed is neither
+     * checked nor counted again, `items`' files included. Throws if `stall`
      * ms pass with no file answered (default 20 s; a video check gives up,
      * as failed, after 15 s), if a checking page fails, or on a game
      * opened with `mediaChecks: false`. `onWaiting(count)`, if given, is
@@ -1739,6 +1807,18 @@ function gameHandle(
       };
       const settle = () =>
         page.evaluate((how) => window.__kineticMedia.settle(how), drain);
+      // After openAt: the files an earlier load answered are not checked
+      // or counted again.
+      if (carried.size > 0) {
+        const given = await page.evaluate(() => window.__kineticMedia.urls());
+        const again = given.filter((url) => carried.has(url));
+        if (again.length > 0) {
+          await page.evaluate(
+            (list) => window.__kineticMedia.carry(list),
+            again,
+          );
+        }
+      }
       let status = await settle();
       const loaded = status.files - status.open;
       let added = { added: 0, neverRequested: 0 };
@@ -1758,7 +1838,7 @@ function gameHandle(
           fields.language === null
             ? {}
             : (readLanguageFile(fields.folder, fields.language)?.files ?? {}),
-        );
+        ).filter(({ path }) => !carried.has(new URL(path, indexUrl).href));
         ({ added, status: counted } = await page.evaluate(
           ({ list, how }) => ({
             added: window.__kineticMedia.add(list),

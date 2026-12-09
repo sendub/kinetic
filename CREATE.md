@@ -1943,8 +1943,9 @@ through the route that led there to the choice's other routes, and `u`
 and the end card count its items. When it holds only its choice's own
 text (the choice's block shows nothing before it goes back), also give
 it `filler: true` (since 1.19.0): Play all routes then never picks it,
-and `u`, the end card, the validator's never-shown warning and `kinetic
-check` leave its items out; `kinetic validate` warns about a filler
+and `u`, the end card and the validator's never-shown warning leave its
+items out, while `kinetic check` visits it after its walk to show its
+line (Testing your game); `kinetic validate` warns about a filler
 route of more than one item. For instance, a confirmation inside the
 red door's route (`red-050` to `red-053`) of a decision `doors`, its
 "Choose again" filler:
@@ -3370,18 +3371,19 @@ N being the step that first showed the last screen, or `stopped after N
 steps`, followed by the reason when there is one (`reached ID
 (--until)`, a stuck player, the `--steps all` limit). Then a summary:
 
-- `visited X of Y items`: how many of the manifest's items the walk
-  showed.
+- `visited X of Y items`: how many of the manifest's items the walk,
+  and its visits of routes going back, showed.
 - For a folder with an older player, one that does not name the item on
   screen, how many steps the check named from the screen instead and
   how many of those were guesses between look-alike items. Upgrading
   the folder's player (Upgrading to a newer Kinetic) ends the guessing.
+- For a game with routes going back to an earlier choice (`returnTo`),
+  `go-back routes: N visited after the walk`, or `none left to visit
+  after the walk` when the walk showed them all (Routes that go back,
+  below).
 - After a walk from the opening (no `--start-at`) that reached the
   story's end, `never shown:` and up to ten ids of items it never
-  showed, in manifest order. The items of a filler route going back to
-  an earlier choice (`returnTo` with `filler`, docs/content-format.md
-  "Branches") are never listed: the walk's Play all routes never picks
-  such a route. One going back with content it reads.
+  showed, in manifest order.
 - After a walk that reached its `--until` item, `span:` and the items of
   the span not shown (Checking part of a game, below).
 - `line overflow at W x H: none`, or how many lines overflowed and up to
@@ -3440,7 +3442,7 @@ The exit status says how it went:
 | 0 | Passed. |
 | 1 | Console or page errors (a file that failed to load or decode, a symbolic link out of the folder), a game that would not open (a player too old for `--start-at` among them, or a game that opened in another language than `--lang` asked for), a stuck player, the `--steps all` limit, an `--until` item not reached, a media check that stalled or failed, or a `--trace` the folder's player cannot keep (an older player). |
 | 2 | Bad arguments: an unknown option, an `--engine` other than `webkit`, `chrome` or `auto`, a `--steps` that is neither a number nor `all`, an id the manifest does not have, a `--trace` with no FILE or one that cannot be written, or a `--lang` the game does not offer (checked before anything opens). |
-| 3 | A walk from the opening reached the story's end with items never shown, or a walk reached its `--until` item with items of its span not shown. |
+| 3 | A walk from the opening reached the story's end with items never shown, a walk reached its `--until` item with items of its span not shown, or a route going back could not be shown on its visit. |
 
 1 wins over 3: a walk with errors and items never shown exits 1.
 
@@ -3560,6 +3562,50 @@ no console or page errors
 Play all routes never reaches such an item: put it in a route or on the
 main line, or remove it. The validator accepts the folder (exit 0) but
 warns about the same item without opening a browser (Validating).
+
+#### Routes that go back
+
+A route going back to an earlier choice (`returnTo`, docs/content-format.md
+"Branches") that is marked `filler` is never picked by Play all routes,
+so the walk never shows its line. check-game still proves every line can
+be shown: after the walk (and its media check) it visits each route going
+back that the walk did not show, filler or not, once. A visit opens the
+game again at the route's choice's item (as `--start-at` does, your
+progress kept), presses Space until the choice opens, picks the route's
+row and presses Space through the route until it goes back. Each visit
+prints a line naming the route, then a `  visit N.S:` line each time the
+screen changes. On the demo, whose Route 3 has a filler "Choose again":
+
+```text
+story ended at step 51
+visit 1 of 1: route red-back of choice red-confirm, going back to doors (filler), from door-red
+  visit 1.0: door-red "The red door. A confirmation opens after this line."
+  visit 1.1: door-red "The red door. A confirmation opens after this line." with the choice "Open the red door?" open
+  visit 1.2: red-back "Choose again: this route goes back to the two doors (retu..."
+  visit 1.3: route3-start "Route 3: two doors, to open in either order." with the choice "Route 3: which door first?" open
+visited 45 of 45 items
+go-back routes: 1 visited after the walk
+```
+
+The items a visit shows count as shown, in `visited`, in `never shown`
+and in an `--until` span, and their lines and media are checked as the
+walk's are. Which routes are visited:
+
+- After any walk that stopped at the story's end, at its `--until` item
+  or after its `--steps`: each route going back whose choice's item the
+  walk showed and some of whose items it did not. A walk from
+  `--start-at` visits those it reached in the same way.
+- After reaching `--until`, only those whose first item lies in the
+  span.
+- None after a walk that failed, a stuck player, the `--steps all` limit
+  or an `--until` it never reached.
+
+A visit that cannot go through its route (no choice opens at the item,
+the choice has no row for it, the pick shows something else, Space stops
+changing anything, or it runs out of presses) prints `go-back route
+ROUTE of choice CHOICE not shown:` and why; its items stay unshown and
+the run exits 3. One that fails on an error, such as the page going
+away, exits 1.
 
 #### The media check
 
@@ -4120,8 +4166,18 @@ object per line, in the order the player made them: `n` runs from 0
 with no gap unless the player dropped some. It drains the trace at the
 open, every 100 steps and after the walk, so the page's array never
 nears its cap. A view step prints as a step of the walk but writes no
-record. After the lines saying how the walk stopped, the summary says
-how many records it wrote:
+record. Before each visit of a route going back (Routes that go back),
+it writes a record of its own, with no `n`, naming the visit:
+
+```json
+{"kind": "visit", "visit": 1, "decisionId": "red-confirm", "routeId": "red-back", "returnTo": "doors", "filler": true, "from": "door-red"}
+```
+
+The visit's records follow it, `n` from 0 again, since a visit reopens
+the game: the choice's item, its choice, the route's items and the
+choice offered again. Everything before the first visit record is the
+walk's. After the lines saying how the walk stopped, the summary says
+how many records it wrote, the visit records among them:
 
 ```text
 story ended at step 40
@@ -4286,6 +4342,15 @@ The game:
   first screen. Rows past 9 take `press("ArrowDown")` and
   `press("Enter")`.
 - `reload()` reloads the page, as a reader's reload does.
+- `openAt(id)` opens the game again at item `id`, as the `startAt`
+  option does (a reload at `index.html#start=<id>`, the reader's
+  progress and settings kept), closes the first-load Esc screen when
+  `closeHelp` is on, and resolves with `current()`. The reload starts
+  the item trace again from `n` 0, so read `trace()` first. Await
+  `checkMedia()` first too: the files it confirmed or found failed are
+  then never checked or counted again, while files the page had not yet
+  confirmed are forgotten. check-game opens each route going back at its
+  choice this way (Routes that go back).
 - `screenshot(path)` saves a PNG of the page, making its folders.
 - `checkMedia({ items, onProgress, pages, stall, onWaiting })` waits
   until every picture, video and poster the page has been given is

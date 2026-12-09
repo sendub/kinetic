@@ -37,10 +37,10 @@ New in the format and the player (every field optional):
   warns (a new `filler` kind) when a filler route holds more than one
   item. The branch map's tooltip says "filler" for one; `kinetic
   routes`, `export` and `report` add "(filler)" (JSON `filler`, a DOT
-  edge labelled "back, filler"). The validator's never-shown warning and
-  `kinetic check`'s items never shown leave out filler routes only, so
-  a route going back with content that Play all routes cannot reach is
-  reported. **A folder made for 1.18.0 has no `filler` marks, so every
+  edge labelled "back, filler"). The validator's never-shown warning
+  leaves out filler routes only, so a route going back with content
+  that Play all routes cannot reach is reported, and `kinetic check`
+  visits every route going back its walk did not show (below). **A folder made for 1.18.0 has no `filler` marks, so every
   route going back in it now counts as content** (Play all reads its
   "Choose again" lines, and `u` and the end card count them) until the
   game is converted again with a converter that marks filler; a player
@@ -81,6 +81,27 @@ older converter is unchanged):
   menus going back to a menu and to a screen choice; `--previous` and
   `kinetic ids match --out` keep the mark (docs/extracting.md,
   "Choices that go back").
+
+New in the tools:
+
+- `kinetic check` covers every route going back to an earlier choice,
+  filler or not, so a check proves every line can be shown. After the
+  walk it visits each such route the walk did not show, once: it opens
+  the game again at the route's choice (as `--start-at` does), picks
+  the route and steps through its items, which then count as shown
+  (`visited N of N items`, `never shown`, an `--until` span) and have
+  their lines and media checked as the walk's. Each visit prints `visit
+  N of T: route ...` and `  visit N.S:` lines, the summary says
+  `go-back routes: N visited after the walk`, and a route a visit cannot
+  show is reported (`go-back route R of choice D not shown: ...`) and
+  exits 3. Before, filler routes' items were left out of the never-shown
+  total and the span. With `--trace`, each visit starts with a record of
+  check-game's own (`"kind": "visit"`, no `n`) and its records follow,
+  `n` from 0 again. Visits follow a walk that reached the end, its
+  `--until` (the routes inside the span) or its `--steps`, from the
+  opening or `--start-at`, for the routes whose choice the walk reached.
+  The testing library's game gains `openAt(id)`, which reopens the game
+  at an item (CREATE.md, "Routes that go back").
 
 ## 1.18.0 (2026-12-08)
 

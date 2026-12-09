@@ -20,6 +20,7 @@ import {
   exitCode,
   gameLanguages,
   goingBackIndexes,
+  goingBackRoutes,
   headerLine,
   languageLines,
   languageProblem,
@@ -31,6 +32,7 @@ import {
   STUCK_MS,
   STUCK_PRESSES,
   segmentCount,
+  startVisit,
   startWalk,
   traceSummaryLine,
   USAGE,
@@ -438,7 +440,7 @@ describe("the summary and the exit code", () => {
   });
 });
 
-describe("filler routes going back (returnTo, docs/plan.md Phase 63 item 8, Phase 64 item 3)", () => {
+describe("routes going back (returnTo, docs/plan.md Phase 63 item 8, Phase 64 items 3 and 5)", () => {
   // intro doors | red-ask red-go red-back | green | end
   //   0     1   |   2       3       4     |   5   |  6
   const ids = [
@@ -458,6 +460,7 @@ describe("filler routes going back (returnTo, docs/plan.md Phase 63 item 8, Phas
     ...extra,
   });
   const back = route("back", "red-back", "red-back", {
+    label: "Choose again",
     result: "return",
     returnTo: "doors",
     filler: true,
@@ -479,22 +482,53 @@ describe("filler routes going back (returnTo, docs/plan.md Phase 63 item 8, Phas
       {
         id: "red-sure",
         after: "red-ask",
-        prompt: "?",
+        prompt: "Open it?",
         routes: [route("go", "red-go", "red-go"), backRoute],
         ...extra,
       },
     ],
   });
-  const at = (id) => ({ ...screen(id), index: ids.indexOf(id) });
-
-  it("are the items of each filler route going back to an enclosing decision", () => {
-    expect([...goingBackIndexes(manifest())]).toEqual([4]);
+  const BACK = {
+    decision: "red-sure",
+    route: "back",
+    routeIdx: 1,
+    label: "Choose again",
+    returnTo: "doors",
+    filler: true,
+    after: 2,
+    afterId: "red-ask",
+    first: 4,
+    last: 4,
+  };
+  const at = (id, extra = {}) => ({
+    ...screen(id),
+    index: ids.indexOf(id),
+    ...extra,
   });
+  // The Play all walk: red-sure's "go", then green, never red-back.
+  const PLAY_ALL = ["intro", "doors", "red-ask", "red-go", "green", "end"];
+  const walked = (options = {}, readings = [...PLAY_ALL, "end"]) => {
+    const walk = startWalk({
+      ids,
+      steps: "all",
+      goingBack: goingBackRoutes(manifest()),
+      ...options,
+    });
+    readings.forEach((id, n) => {
+      if (walk.stop === null) walk.see(at(id), n * 10);
+    });
+    return walk;
+  };
 
-  it("leave out a route going back with content: Play all routes takes it", () => {
+  it("are every route going back to an enclosing decision, filler or not, with where to pick it", () => {
+    expect(goingBackRoutes(manifest())).toEqual([BACK]);
     const { filler: _filler, ...content } = back;
-    expect(goingBackIndexes(manifest(content)).size).toBe(0);
-    expect(goingBackIndexes(manifest({ ...back, filler: "yes" })).size).toBe(0);
+    expect(goingBackRoutes(manifest(content))).toEqual([
+      { ...BACK, filler: false },
+    ]);
+    expect(goingBackRoutes(manifest({ ...back, filler: "yes" }))).toEqual([
+      { ...BACK, filler: false },
+    ]);
   });
 
   it("leave out a returnTo the player ignores", () => {
@@ -504,7 +538,7 @@ describe("filler routes going back (returnTo, docs/plan.md Phase 63 item 8, Phas
       { returnTo: "nowhere" },
       { then: "tail" },
     ])
-      expect(goingBackIndexes(manifest({ ...back, ...change })).size).toBe(0);
+      expect(goingBackRoutes(manifest({ ...back, ...change }))).toEqual([]);
     // Every route going back: none does.
     const all = manifest();
     all.branches[1].routes[0] = {
@@ -513,47 +547,276 @@ describe("filler routes going back (returnTo, docs/plan.md Phase 63 item 8, Phas
       start: "red-go",
       end: "red-go",
     };
-    expect(goingBackIndexes(all).size).toBe(0);
+    expect(goingBackRoutes(all)).toEqual([]);
   });
 
-  it("are never counted as not shown: a Play all walk passing them by exits 0", () => {
-    const exempt = goingBackIndexes(manifest());
-    const walk = startWalk({ ids, steps: "all", exempt });
-    ["intro", "doors", "red-ask", "red-go", "green", "end", "end"].forEach(
-      (id, n) => {
-        walk.see(at(id), n * 10);
-      },
-    );
-    expect(walk.lines()).toEqual([
-      "story ended at step 5",
-      "visited 6 of 7 items",
-    ]);
-    expect(exitCode(walk, 0)).toBe(0);
-    // Without the exemption the same walk misses red-back.
-    const plain = startWalk({ ids, steps: "all" });
-    ["intro", "doors", "red-ask", "red-go", "green", "end", "end"].forEach(
-      (id, n) => {
-        plain.see(at(id), n * 10);
-      },
-    );
-    expect(exitCode(plain, 0)).toBe(3);
+  it("goingBackIndexes keeps the filler ones' items only, which a Play all walk never shows", () => {
+    expect([...goingBackIndexes(manifest())]).toEqual([4]);
+    const { filler: _filler, ...content } = back;
+    expect(goingBackIndexes(manifest(content)).size).toBe(0);
   });
 
-  it("are not counted in an --until span", () => {
-    const walk = startWalk({
+  it("are visited after a walk that passed them by: each whose decision the walk reached and whose items it did not all show", () => {
+    expect(walked().toVisit()).toEqual([BACK]);
+    // A walk that showed red-back (a content route Play all took) has none.
+    expect(
+      walked({}, [
+        ...PLAY_ALL.slice(0, 4),
+        "red-back",
+        "green",
+        "end",
+        "end",
+      ]).toVisit(),
+    ).toEqual([]);
+    // A walk that never reached red-sure's item has none to visit.
+    expect(walked({ steps: 1 }).toVisit()).toEqual([]);
+    expect(walked({ steps: 1 }).stop.reason).toBe("steps");
+    // A walk stopped by its --steps past the decision visits it.
+    expect(walked({ steps: 3 }).toVisit()).toEqual([BACK]);
+  });
+
+  it("are not visited after a walk that failed, stuck, or missed its --until", () => {
+    const failed = walked();
+    failed.fail("the page went away");
+    expect(failed.toVisit()).toEqual([]);
+    const stuck = startWalk({
       ids,
       steps: "all",
+      goingBack: goingBackRoutes(manifest()),
+    });
+    ["intro", "doors", "red-ask"].forEach((id, n) => {
+      stuck.see(at(id), n * 10);
+    });
+    for (let n = 0; stuck.stop === null; n += 1) {
+      stuck.see(at("red-ask"), 100 + n * 1000);
+    }
+    expect(stuck.stop.reason).toBe("stuck");
+    expect(stuck.toVisit()).toEqual([]);
+    const missed = walked({ until: "end", steps: 4 });
+    expect(missed.untilMissed).toBe(true);
+    expect(missed.toVisit()).toEqual([]);
+    expect(missed.summaryLines().some((l) => l.startsWith("go-back"))).toBe(
+      false,
+    );
+  });
+
+  it("count their items once visited: every item shown, the summary saying how many were visited, exit 0", () => {
+    const walk = walked();
+    expect(exitCode(walk, 0)).toBe(3);
+    expect(walk.neverShown()).toEqual(["red-back"]);
+    walk.recordVisit(BACK, { reached: true, shown: [4] });
+    expect(walk.lines()).toEqual([
+      "story ended at step 5",
+      "visited 7 of 7 items",
+      "go-back routes: 1 visited after the walk",
+    ]);
+    expect(walk.shown()).toEqual(ids);
+    expect(exitCode(walk, 0)).toBe(0);
+  });
+
+  it("say so when none was left to visit", () => {
+    const walk = walked({}, [
+      ...PLAY_ALL.slice(0, 4),
+      "red-back",
+      "green",
+      "end",
+      "end",
+    ]);
+    expect(walk.summaryLines()).toEqual([
+      "visited 7 of 7 items",
+      "go-back routes: none left to visit after the walk",
+    ]);
+    // A game without routes going back says nothing of them.
+    expect(
+      walkThrough(["a", "b", "e", "e"].map((id) => screen(id))).lines(),
+    ).toEqual([
+      "story ended at step 2",
+      "visited 3 of 5 items",
+      "never shown: c, d",
+    ]);
+  });
+
+  it("one that could not be shown is reported, its items never shown, exit 3; one that failed on an error exits 1", () => {
+    const walk = walked();
+    walk.recordVisit(BACK, {
+      reached: false,
+      why: 'the choice "Open it?" at red-ask has no row 2',
+    });
+    expect(walk.summaryLines()).toEqual([
+      "visited 6 of 7 items",
+      "go-back routes: 0 of 1 visited after the walk",
+      'go-back route back of choice red-sure not shown: the choice "Open it?" at red-ask has no row 2',
+      "never shown: red-back",
+    ]);
+    expect(exitCode(walk, 0)).toBe(3);
+    expect(exitCode(walk, 1)).toBe(1);
+    const broken = walked();
+    broken.recordVisit(BACK, {
+      reached: false,
+      why: "Target closed",
+      error: true,
+    });
+    expect(exitCode(broken, 0)).toBe(1);
+    // From --start-at (no coverage judged), a visit that failed still exits 3.
+    const late = walked({ fromOpening: false });
+    late.recordVisit(BACK, { reached: false, why: "no choice opened" });
+    expect(late.judged).toBe(false);
+    expect(exitCode(late, 0)).toBe(3);
+  });
+
+  it("in an --until span: those inside the span are visited and counted", () => {
+    const options = {
       until: "end",
       span: untilSpan(manifest(), "intro", "end"),
-      exempt: goingBackIndexes(manifest()),
-    });
-    ["intro", "doors", "red-ask", "red-go", "green", "end"].forEach((id, n) => {
-      walk.see(at(id), n * 10);
-    });
+    };
+    const walk = walked(options, PLAY_ALL);
+    expect(walk.stop.reason).toBe("until");
+    expect(walk.toVisit()).toEqual([BACK]);
+    expect(walk.spanMissed()).toEqual(["red-back"]);
+    expect(exitCode(walk, 0)).toBe(3);
+    walk.recordVisit(BACK, { reached: true, shown: [4] });
     expect(walk.lines()).toContain(
-      "span: 6 of 6 items shown from intro to end",
+      "span: 7 of 7 items shown from intro to end",
     );
     expect(exitCode(walk, 0)).toBe(0);
+    // A span that ends before the route going back leaves it alone.
+    const short = walked({
+      until: "red-go",
+      span: untilSpan(manifest(), "intro", "red-go"),
+    });
+    expect(short.stop.reason).toBe("until");
+    expect(short.toVisit()).toEqual([]);
+    // From a start inside green, the span leaves out red and its route
+    // going back.
+    const green = walked(
+      {
+        until: "end",
+        fromOpening: false,
+        span: untilSpan(manifest(), "green", "end"),
+      },
+      ["red-ask", "green", "end"],
+    );
+    expect(green.toVisit()).toEqual([]);
+  });
+});
+
+describe("a visit of a route going back (startVisit)", () => {
+  const ROUTE = {
+    decision: "sure",
+    route: "back",
+    routeIdx: 1,
+    label: "Choose again",
+    returnTo: "doors",
+    filler: true,
+    after: 1,
+    afterId: "b",
+    first: 3,
+    last: 3,
+  };
+  const choice = (rows = [1, 2]) => ({
+    choice: {
+      prompt: "Open it?",
+      rows: rows.map((number) => ({ number, label: `row ${number}` })),
+    },
+  });
+  /**
+   * Feeds `readings` ([reading, ms] or a reading, 10 ms apart) until the
+   * visit ends; resolves with its answers.
+   */
+  const feed = (visit, readings) =>
+    readings.flatMap((entry, n) => {
+      if (visit.result !== null) return [];
+      const [now, ms] = Array.isArray(entry) ? entry : [entry, n * 10];
+      return [visit.see(now, ms)];
+    });
+
+  it("presses Space at the decision's item until its choice opens, picks the route's row, and steps through the route until the screen leaves it", () => {
+    const visit = startVisit(ROUTE);
+    expect(
+      feed(visit, [
+        screen("b"),
+        screen("b", choice()),
+        screen("d"),
+        screen("a", choice()),
+      ]),
+    ).toEqual([
+      { press: "Space" },
+      { pick: 1 },
+      { press: "Space" },
+      { done: true },
+    ]);
+    expect(visit.result).toEqual({ reached: true, why: null, shown: [3] });
+    expect(() => visit.see(screen("a"), 100)).toThrow(/after it ended/);
+  });
+
+  it("steps through a route of several items, a video's segments among them", () => {
+    const visit = startVisit({ ...ROUTE, first: 2, last: 3 });
+    const segment = (index) => ({ segment: { index, count: 2 } });
+    expect(
+      feed(visit, [
+        screen("b", choice()),
+        screen("c", segment(0)),
+        screen("c", segment(1)),
+        screen("d"),
+        screen("e"),
+      ]).at(-1),
+    ).toEqual({ done: true });
+    expect(visit.result).toEqual({ reached: true, why: null, shown: [2, 3] });
+  });
+
+  it("fails when no choice opens at the decision's item", () => {
+    const visit = startVisit(ROUTE);
+    feed(visit, [screen("b"), screen("c")]);
+    expect(visit.result).toEqual({
+      reached: false,
+      why: 'no choice opened at b: on screen: c "The line of c."',
+      shown: [],
+    });
+  });
+
+  it("fails when the choice has no row for the route", () => {
+    const visit = startVisit(ROUTE);
+    feed(visit, [screen("b", choice([1]))]);
+    expect(visit.result.why).toBe('the choice "Open it?" at b has no row 2');
+  });
+
+  it("fails when the pick shows something other than the route", () => {
+    const visit = startVisit(ROUTE);
+    feed(visit, [screen("b", choice()), screen("c")]);
+    expect(visit.result.why).toBe(
+      'picking row 2 ("Choose again") showed c "The line of c.", not the route',
+    );
+    const open = startVisit(ROUTE);
+    feed(open, [screen("b", choice()), screen("b", choice())]);
+    expect(open.result.why).toMatch(
+      /^picking row 2 \("Choose again"\) showed b /,
+    );
+  });
+
+  it("fails on a stuck player inside the route, keeping what it showed", () => {
+    const visit = startVisit({ ...ROUTE, last: 4 });
+    const readings = [screen("b", choice()), screen("d")];
+    for (let n = 0; n <= STUCK_PRESSES; n += 1) {
+      readings.push([screen("d"), 100 + n * 1000]);
+    }
+    feed(visit, readings);
+    expect(visit.result.reached).toBe(false);
+    expect(visit.result.why).toMatch(
+      /^Space changed nothing 5 times in \d+\.\d s \(a stuck player\), on screen: d /,
+    );
+    expect(visit.result.shown).toEqual([3]);
+  });
+
+  it("gives up after twice its items and segments plus 20 presses", () => {
+    // From b to e: 4 items, 1 segment: 30 presses.
+    const visit = startVisit({ ...ROUTE, last: 4 }, { segments: 1 });
+    const actions = feed(visit, [
+      screen("b", choice()),
+      ...Array.from({ length: 40 }, (_, n) => screen(n % 2 === 0 ? "d" : "e")),
+    ]);
+    const presses = actions.filter((action) => action.press !== undefined);
+    expect(presses.length).toBe(30);
+    expect(visit.result.why).toMatch(/^gave up after 30 presses, on screen: /);
   });
 });
 

@@ -6840,7 +6840,10 @@ The orchestrator's choices, within those decisions:
     registered chat statement with a hook in the fixtures and a custom
     text tag; `fixtures/demo` gains a layered scene and a chat run in a
     box. CREATE.md, docs/extracting.md, docs/content-format.md,
-    docs/player.md and the CHANGELOG; package-proof.
+    docs/player.md and the CHANGELOG; package-proof. CREATE.md's example
+    `kinetic check` output ("The quick check", "Checking part of a
+    game", "Items never shown") is rerun on the current demo (lead from
+    item 5).
 16. Phase-closer: full suites through `npm run verify:full`; VERSION
     1.19.0, the CHANGELOG dated, tag v1.19.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.

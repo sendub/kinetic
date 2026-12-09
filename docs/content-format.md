@@ -1079,9 +1079,11 @@ and items always use ids, never array positions.
   one; JSON `filler`) and counts its items for the route, while the
   shortest reading leaves them out, and Play all routes' total a filler
   one's. A filler one's items are not unreached content: the
-  validator's never-shown warning and `check-game`'s items never shown
-  (exit 3) skip them; one with content Play all routes reads, so both
-  count its items. A player older than 1.18.0 ignores the field and
+  validator's never-shown warning skips them, and `check-game` visits
+  every route going back its walk did not show, filler or not, picking
+  it at its choice (since 1.19.0; CREATE.md, "Routes that go back"), so
+  its items count as any; one with content Play all routes reads, so
+  the validator counts its items too. A player older than 1.18.0 ignores the field and
   acts on the `"return"`: the route's own choice is offered again, so
   the reader picks the other way on there.
 - `filler` (optional, on a route, since 1.19.0): `true` on a route with

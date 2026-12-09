@@ -17,7 +17,6 @@ import { execFile } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { openGame } from "../testing/kinetic.mjs";
-import { goingBackIndexes } from "../testing/walk.mjs";
 import {
   audioDemoDir,
   demoDir,
@@ -63,14 +62,13 @@ async function walk({ check }) {
   });
   const lines = run.stdout.split("\n").filter((line) => line !== "");
   const count = manifest.items.length;
-  // Every item but Route 3's going back (`returnTo`), which Play all
-  // routes never takes.
-  const shown = count - goingBackIndexes(manifest).size;
+  // Every item, Route 3's going back (which Play all routes never takes)
+  // on its visit after the walk.
   check(
-    "check-game --http walks the demo over HTTP: every item shown (but the route going back), every media file checked, no errors, exit 0",
+    "check-game --http walks the demo over HTTP: every item shown (the route going back on its visit after the walk), every media file checked, no errors, exit 0",
     run.code === 0 &&
       / over HTTP at http:\/\/127\.0\.0\.1:\d+\/index\.html$/.test(lines[0]) &&
-      lines.includes(`visited ${shown} of ${count} items`) &&
+      lines.includes(`visited ${count} of ${count} items`) &&
       lines.some((line) => /^media: \d+ files: /.test(line)) &&
       lines.includes("no console or page errors"),
     {

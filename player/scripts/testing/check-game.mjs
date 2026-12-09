@@ -59,9 +59,13 @@
 //              trace is drained every TRACE_DRAIN_STEPS steps and after
 //              the walk, so the page's array stays far below its cap
 //              (KINETIC_CHECK_GAME_TRACE_DRAIN_STEPS sets that interval,
-//              for tests). The
-//              summary says `trace: N records written to FILE, D
-//              dropped`. A folder whose player keeps no trace (an older
+//              for tests). Before each visit of a route going back
+//              (below), a record of check-game's own, with no `n`:
+//              `{"kind": "visit", "visit": N, "decisionId", "routeId",
+//              "returnTo", "filler", "from": <after item>}`; the visit's
+//              load then traces afresh, `n` from 0 again. The summary
+//              says `trace: N records written to FILE, D dropped`, N
+//              every line, visit records included. A folder whose player keeps no trace (an older
 //              one) fails the run before the walk, exit 1, naming its
 //              version and that rebuilding with a current player fixes it.
 // --lang TAG   walks with that game language shown (docs/content-format.md
@@ -99,25 +103,56 @@
 // the step that showed it; after the walk, `line overflow at W x H: none`
 // or the count and ids (up to ten). Overflow never changes the exit code.
 //
-// After the walk: the items visited out of the manifest's count; for an
-// older player (no item id on the page), how many steps were named from
-// the screen and how many of those were guesses; after a walk from the
-// opening (no --start-at) that reached the end, up to ten ids never shown,
-// in manifest order; the items of a filler route going back to an
-// enclosing decision (`returnTo` with `filler`, docs/content-format.md
-// "Branches"), which Play all routes never picks, are never counted as not
-// shown (walk.mjs goingBackIndexes), nor in an --until span. Then every media file the walk passed is checked
+// After the walk, how it stopped (`story ended at step N`, `stopped after
+// N steps...`). Then every media file the walk passed is checked
 // (game.checkMedia(): on Chrome in 4 pages of their own, on WebKit 8 at a
-// time in the game's page) before the errors are read: each file the page
-// did not see load, and each file a shown item references that the page
-// was never given (an animation's later frames, each audio track's
-// script); stderr says first how many (`checking N media files the walk
-// did not see load...`, from 100). The summary then says `media: N files:
-// L loaded during the walk, C checked after it (R never requested)`. Every 30 s a
+// time in the game's page): each file the page did not see load, and each
+// file a shown item references that the page was never given (an
+// animation's later frames, each audio track's script); stderr says first
+// how many (`checking N media files the walk did not see load...`, from
+// 100).
+//
+// Then the routes going back to an enclosing decision (`returnTo`,
+// docs/content-format.md "Branches"; walk.mjs goingBackRoutes) that the
+// walk did not show are visited, one visit each (docs/plan.md Phase 64
+// item 5): filler ones, which Play all routes never picks, and any with
+// content the walk missed. Once the walk stopped at the story's end, its
+// --until item or its --steps (not on a failure, a stuck player, the cap
+// or an --until not reached), each route whose decision's `after` item the
+// walk showed and some of whose items it did not is visited
+// (walk.toVisit); after reaching --until, only those whose first item
+// lies in the span. A visit opens the game again at the decision's
+// `after` item (game.openAt: a reload at index.html#start=<id>, the saved
+// progress kept), presses Space until the decision's choice opens there,
+// picks the route's row (its digit, or the arrows and Enter past row 9)
+// and presses Space through the route until the screen leaves it, going
+// back (walk.mjs startVisit). It prints `visit N of T: route R of choice
+// D, going back to B[ (filler)], from <after>`, then `  visit N.S:
+// <summary>` each time the screen changes, measures each new line for
+// overflow, and checks the media of its load and of the items it showed,
+// as for the walk (files an earlier load answered are not checked or
+// counted again). The items it showed count as shown. A visit that cannot
+// go through its route (no choice opens, no row for the route, the pick
+// shows something else, a stuck player, more than twice its items and
+// segments plus 20 presses) prints `go-back route R of choice D not shown:
+// <why>` and exits 3; one that fails on an error (the page went away, a
+// player too old to open at an item) exits 1.
+//
+// Then the summary: the items visited (by the walk and the visits) out of
+// the manifest's count; for an older player (no item id on the page), how
+// many steps were named from the screen and how many of those were
+// guesses; for a game with routes going back, when visits were due,
+// `go-back routes: N visited after the walk` (`R of N` when some could not
+// be shown, or `none left to visit after the walk`); after a walk from the
+// opening (no --start-at) that reached the end, up to ten ids never shown,
+// in manifest order; the --until span. The media line then says `media: N
+// files: L loaded during the walk, C checked after it (R never
+// requested)`, the walk's and the visits' counts added. Every 30 s a
 // heartbeat on stderr names the step, the items seen so far and the
-// screen, and while the media check runs, says `media check: C of T files
-// checked`; KINETIC_CHECK_GAME_HEARTBEAT_MS sets that interval in
-// milliseconds for both (for tests).
+// screen (during a visit, the route and its step), and while the media
+// check runs, says `media check: C of T files checked`;
+// KINETIC_CHECK_GAME_HEARTBEAT_MS sets that interval in milliseconds for
+// both (for tests).
 //
 // Exit codes: 0 passed; 1 console or page errors, a game that would not
 // open (or opened in another language than --lang), a stuck player, the
@@ -126,9 +161,10 @@
 // written; 2 bad arguments (a bad --engine or --steps, an id the manifest
 // lacks, a --trace FILE missing or not writable, a --lang the game does
 // not offer), all checked before any browser starts; 3 a
-// walk from the opening reached the story's end with items never shown, or
-// a walk reached its --until with items of its span not shown. 1 wins
-// over 3.
+// walk from the opening reached the story's end with items never shown, a
+// walk reached its --until with items of its span not shown, or a route
+// going back could not be shown on its visit. 1 wins over 3 (a visit that
+// failed on an error is 1).
 import { closeSync, openSync, writeSync } from "node:fs";
 import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -141,7 +177,7 @@ import {
 } from "./kinetic.mjs";
 import {
   exitCode,
-  goingBackIndexes,
+  goingBackRoutes,
   headerLine,
   languageLines,
   languageProblem,
@@ -151,6 +187,7 @@ import {
   overflowWarning,
   readArgs,
   segmentCount,
+  startVisit,
   startWalk,
   traceSummaryLine,
   USAGE,
@@ -326,6 +363,7 @@ let traceFailed = false;
 let mediaFailed = false;
 let errors = [];
 const items = Array.isArray(game.manifest.items) ? game.manifest.items : [];
+const goingBack = goingBackRoutes(game.manifest);
 const walk = startWalk({
   ids: items.map((it) => it.id),
   segments: segmentCount(items),
@@ -336,25 +374,145 @@ const walk = startWalk({
     args.until === null
       ? null
       : untilSpan(game.manifest, args.startAt ?? items[0]?.id, args.until),
-  exempt: goingBackIndexes(game.manifest),
+  goingBack,
 });
-const heartbeat = setInterval(() => say(walk.heartbeat()), HEARTBEAT_MS);
+// What the heartbeat says: the walk's line, then the visit under way;
+// nothing while a media check prints its own progress (null).
+let beat = () => walk.heartbeat();
+const heartbeat = setInterval(() => {
+  if (beat !== null) say(beat());
+}, HEARTBEAT_MS);
 // The lines measured for overflow (by item id, or by text on a screen no
 // item names), and the ids of those that overflowed, in walk order.
 const measured = new Set();
 const overflowing = [];
-/** Measures `now`'s line the first time it shows; warns if it overflows. */
-async function checkOverflow(now) {
+/**
+ * Measures `now`'s line the first time it shows; warns if it overflows.
+ * `where` names a screen no item names (`the line at step N`).
+ */
+async function checkOverflow(now, where) {
   if (now.text === null) return;
   const key = now.id ?? now.text;
   if (measured.has(key)) return;
   measured.add(key);
   const overflow = await game.page.evaluate(TEXT_OVERFLOW).catch(() => null);
   if (overflow === null) return;
-  const id = now.id ?? `the line at step ${walk.step}`;
+  const id = now.id ?? `the line at ${where}`;
   overflowing.push(id);
   console.log(overflowWarning(id, gameWindow, overflow));
 }
+
+// The media check's counts over the walk and the visits.
+const media = { loaded: 0, checked: 0, neverRequested: 0 };
+/** Checks the media files of the page's load and of `shown` (item ids). */
+async function checkMedia(shown) {
+  let progress = null;
+  const progressBeat = setInterval(() => {
+    if (progress !== null) say(mediaCheckLine(progress));
+  }, HEARTBEAT_MS);
+  try {
+    const counts = await game.checkMedia({
+      items: shown,
+      onWaiting: (count) => {
+        if (count >= MANY_MEDIA) {
+          say(
+            `checking ${count.toLocaleString("en-US")} media files the walk did not see load...`,
+          );
+        }
+      },
+      onProgress: (now) => {
+        progress = now;
+      },
+    });
+    media.loaded += counts.loaded;
+    media.checked += counts.checked;
+    media.neverRequested += counts.neverRequested;
+  } catch (error) {
+    console.error(error.message);
+    mediaFailed = true;
+  } finally {
+    clearInterval(progressBeat);
+  }
+}
+
+/**
+ * Visits `route` (walk.toVisit()'s), visit `number` of `total`: opens the
+ * game at its decision's `after` item, picks the route there and presses
+ * Space through it (walk.mjs startVisit), printing `  visit N.S:
+ * <summary>` each time the screen changes; with --trace, a visit record
+ * then the load's own records; then the media check of what it showed.
+ */
+async function visitRoute(route, number, total) {
+  console.log(
+    `visit ${number} of ${total}: route ${route.route} of choice ${route.decision}, going back to ${route.returnTo}${route.filler ? " (filler)" : ""}, from ${route.afterId}`,
+  );
+  const ids = items.map((it) => it.id);
+  const visit = startVisit(route, {
+    segments: segmentCount(items.slice(route.after, route.last + 1)),
+  });
+  let step = 0;
+  let last = null;
+  beat = () =>
+    `go-back route ${number} of ${total} (${route.route}), step ${step}; on screen: ${last ?? "nothing yet"}`;
+  try {
+    if (traceFd !== null) {
+      await writeTrace();
+      writeSync(
+        traceFd,
+        `${JSON.stringify({
+          kind: "visit",
+          visit: number,
+          decisionId: route.decision,
+          routeId: route.route,
+          returnTo: route.returnTo,
+          filler: route.filler,
+          from: route.afterId,
+        })}\n`,
+      );
+      traced.written += 1;
+    }
+    let now = await game.openAt(route.afterId);
+    for (;;) {
+      const next = visit.see(now, performance.now());
+      const line = summary(now);
+      if (line !== last) console.log(`  visit ${number}.${step}: ${line}`);
+      last = line;
+      await checkOverflow(now, `visit ${number}.${step}`);
+      if (next.done) break;
+      if (next.pick !== undefined) {
+        if (next.pick < 9) await game.press(String(next.pick + 1));
+        else {
+          await game.press("ArrowDown", { times: next.pick + 1 });
+          await game.press("Enter");
+        }
+        await game
+          .waitForItem((after) => after.choice === null, { timeout: 5000 })
+          .catch(() => {});
+      } else {
+        if (visit.still > 0) await sleep(STILL_GAP_MS);
+        await game.press(next.press);
+      }
+      step += 1;
+      now = await game.current();
+    }
+    beat = null;
+    if (traceFd !== null) await writeTrace();
+    walk.recordVisit(route, visit.result);
+  } catch (error) {
+    beat = null;
+    walk.recordVisit(route, {
+      reached: false,
+      why: error.message,
+      shown: visit.result?.shown ?? [],
+      error: true,
+    });
+  }
+  if (args.mediaCheck) {
+    const shown = new Set(visit.result?.shown ?? []);
+    await checkMedia(ids.filter((_, n) => shown.has(n)));
+  }
+}
+
 try {
   console.log(
     headerLine(
@@ -380,14 +538,22 @@ try {
       const line = summary(now);
       if (line !== last) console.log(`  ${walk.step}: ${line}`);
       last = line;
-      await checkOverflow(now);
+      await checkOverflow(now, `step ${walk.step}`);
       if (stop !== null) break;
     }
   } catch (error) {
     walk.fail(error.message);
   }
+  beat = null;
+  for (const line of walk.stopLines()) console.log(line);
+  // The walk's media are checked before any visit reloads the page.
+  if (args.mediaCheck) await checkMedia(walk.shown());
+  const visits = walk.toVisit();
+  for (const [n, route] of visits.entries()) {
+    await visitRoute(route, n + 1, visits.length);
+  }
   clearInterval(heartbeat);
-  for (const line of walk.lines()) console.log(line);
+  for (const line of walk.summaryLines()) console.log(line);
   console.log(overflowSummaryLine(gameWindow, overflowing));
   if (traceFd !== null) {
     try {
@@ -408,34 +574,10 @@ try {
       console.log(line);
     }
   }
-  if (args.mediaCheck) {
-    let progress = null;
-    const progressBeat = setInterval(() => {
-      if (progress !== null) say(mediaCheckLine(progress));
-    }, HEARTBEAT_MS);
-    try {
-      const media = await game.checkMedia({
-        items: walk.shown(),
-        onWaiting: (count) => {
-          if (count >= MANY_MEDIA) {
-            say(
-              `checking ${count.toLocaleString("en-US")} media files the walk did not see load...`,
-            );
-          }
-        },
-        onProgress: (now) => {
-          progress = now;
-        },
-      });
-      console.log(mediaSummaryLine(media));
-    } catch (error) {
-      console.error(error.message);
-      mediaFailed = true;
-    } finally {
-      clearInterval(progressBeat);
-    }
-  } else {
+  if (!args.mediaCheck) {
     console.log("media files not checked (--no-media-check)");
+  } else if (!mediaFailed) {
+    console.log(mediaSummaryLine(media));
   }
   await sleep(SETTLE_MS);
   errors = game.errors();

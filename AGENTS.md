@@ -188,8 +188,11 @@ are implementing and docs/stack.md for settled decisions.
   stalled media check, a player too old to trace or a game opened in
   another language than `--lang`, 2 bad arguments (a bad `--engine`, an
   unwritable `--trace` FILE or a `--lang` the game lacks too), 3 a walk
-  from the opening reached the end with items never shown, or a span
-  with items not shown; 1 wins over 3; it runs `node
+  from the opening reached the end with items never shown, a span
+  with items not shown, or a route going back (`returnTo`) that its
+  visit after the walk could not show (each such route the walk did not
+  show is visited once, CREATE.md "Routes that go back"); 1 wins over 3;
+  it runs `node
   player/scripts/testing/check-game.mjs`, which takes the same
   arguments), or a script using `openGame` from
   `player/scripts/testing/kinetic.mjs` (`trace: true` and the handle's

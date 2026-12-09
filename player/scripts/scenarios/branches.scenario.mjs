@@ -2144,9 +2144,10 @@ const DOORS = ["Red door", "Blue door", "Green door"];
 
 /**
  * A fresh copy of the demo folder at `dir` with the doors story; the
- * doors named in `fillers` mark their "Choose again" `filler`.
+ * doors named in `fillers` mark their "Choose again" `filler`. The
+ * checkgame scenario's go-back parts use it too.
  */
-function buildDoorsFolder(dir, fillers = []) {
+export function buildDoorsFolder(dir, fillers = []) {
   const at = (id, file) => ({ id, type: "image", file, text: `Line ${id}.` });
   const sure = (door, go) => ({
     id: `${door}-sure`,
