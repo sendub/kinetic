@@ -762,6 +762,11 @@ class _Pending:
         # path resolves to, whose own layers a text item's sprites replace
         # or go over; None for a picture shown as it was emitted.
         self.base_of: _Pending | None = None
+        # For the text item a say statement's temporary image attributes
+        # go back to after their line at a join whose routes left
+        # different pictures (docs/plan.md Phase 65 item 4c): the picture
+        # each route shows then, which stays unknown.
+        self.joined: list[_Pending] | None = None
 
     @property
     def drops_bare(self) -> bool:
@@ -821,6 +826,9 @@ class _Pending:
         again.tag = self.tag
         again.layers = self.layers
         again.stage = self.stage
+        # Sprites over each route's own picture, which temporary image
+        # attributes went back to (docs/plan.md Phase 65 item 4c).
+        again.keep, again.joined = self.keep, self.joined
         if plays_on and again.kind in ("video", "animation"):
             again.continues = (
                 f"a route's first item, repeating the {again.kind} on "
@@ -1762,7 +1770,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         attributes go back to is the one Ren'Py shows; a visual no line
         took that is dropped leaves the one before it."""
         kept = restore_waiting()
-        if kept is not None:
+        if kept is not None and kept.joined is None:
             return [kept], stale
         if not picture_known():
             return list(unknown_at[2]), stale
@@ -1801,7 +1809,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         The unresolved visual lines are kept under is the routes' common
         one, else none. A menu kept linear reads its routes in a row and
         keeps the last route's."""
-        nonlocal stale, unknown_at
+        nonlocal stale, unknown_at, pending
         cand = ms.get("cand")
         if cand is None or outcome is None:
             return
@@ -1832,13 +1840,34 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         # the scene's last, on screen as the walk laid it out: the join's
         # line stays a `text` item the player resolves on the reader's
         # path, the last route read.
+        restore = restore_waiting()
         if (len(shown) < 2 and not (between and shown)) \
-                or restore_waiting() is not None:
+                or (restore is not None and restore.joined is None):
             # A picture the last route's temporary attributes go back to
             # still waits for the join's line, as before: it is the one a
             # withdrawn decision's routes read in a row leave, and an
             # older player shows the last route's anyway.
             return
+        if restore is not None:
+            # The last route's temporary attributes went back over each of
+            # its own pictures (docs/plan.md Phase 65 item 4c): the join's
+            # line shows every route's picture as it left it instead, its
+            # sprites from its own path.
+            got = join_layers(restore.source, list(shown.values()),
+                              list(shown.values()), over_own=False)
+            if got is not None:
+                pending = got[0]
+                pending.quiet = True
+                pending.joined = list(shown.values())
+            else:
+                # The routes' sprites differ in a way one item cannot
+                # show: the last route's stand for every route's.
+                ms["parsed"].reports.append(Report(
+                    restore.source, "menu",
+                    "sprites at a join of different pictures not shown "
+                    "exactly: the join's line shows the sprites the last "
+                    "route's temporary image attributes went back to over "
+                    "every route's picture"))
         unknown_at = (pending, on_screen, list(shown.values()))
 
     def span_lead_screens(key: str) -> tuple[list[_Pending], Any] | None:
@@ -1920,6 +1949,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 f"statement before the menu at {ms['record'].source} leave "
                 "on screen: a route's first line, which would otherwise "
                 "show the picture from before them"))
+            if after.joined is not None:
+                # Sprites over each route's own picture at a join whose
+                # routes left different ones (docs/plan.md Phase 65 item
+                # 4c): the picture stays unknown.
+                unknown_at = (pending, on_screen, list(after.joined))
             return
         if ms["unknown"] is not None:
             unknown_at = (pending, on_screen, list(ms["unknown"]))
@@ -2421,26 +2455,46 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         it, as Ren'Py draws it (docs/plan.md Phase 65 item 4b). Where they
         all show the same, that picture is known again and becomes the
         pending picture. Else the change is a text item with `layers`
-        (docs/content-format.md, "Sprites over the reader's picture"),
-        drawn over the picture each reader's route left, which the player
-        resolves on the reader's path: in place of that picture's own
-        sprites when every route shows the same sprites, else over them
-        (`keepLayers`) when every route shows its own sprites with the
-        same ones over them, else, reported, in place of them as the last
-        route shows them when every route shows the same tags in the same
-        order, else over them with the sprites the last route shows that
-        its own picture lacks. The picture on screen stays unknown, each
-        route's being its result."""
+        (join_layers), drawn over the picture each reader's route left.
+        The picture on screen stays unknown, each route's being its
+        result."""
         nonlocal unknown_at
         if len({screen_key(r) for r in results}) == 1:
             place_pending(results[0], was_fresh, clause)
             return
+        got = join_layers(event.source, candidates, results)
+        assert got is not None
+        over, report = got
+        if report is not None:
+            parsed.reports.append(Report(
+                event.source, event.text or event.name or "", report))
+        place_pending(over, was_fresh, clause)
+        unknown_at = (over, on_screen, joined_bases(candidates, results))
+
+    def join_layers(source: str, candidates: list[_Pending],
+                    results: list[_Pending], over_own: bool = True
+                    ) -> tuple[_Pending, str | None] | None:
+        """The text item with `layers` (docs/content-format.md, "Sprites
+        over the reader's picture") that draws ``results``, each route's
+        picture in ``candidates`` changed, over the picture each reader's
+        route left, which the player resolves on the reader's path
+        (docs/plan.md Phase 65 item 4b), and the report when it cannot
+        show every route exactly, else None: in place of that picture's
+        own sprites when every route shows the same sprites, else over
+        them (`keepLayers`) when every route shows its own sprites with
+        the same ones over them, else, reported, in place of them as the
+        last route shows them when every route shows the same tags in the
+        same order, else over them with the sprites the last route shows
+        that its own picture lacks, reported; that last only with
+        ``over_own``, else None (a say statement's image attributes, item
+        4c, which would draw a sprite twice or where its tag is not)."""
         bases = [c.base_of or c for c in candidates]
         owns = [b.layers for b in bases]
         drawn = [r.layers for r in results]
-        over = _Pending("text", None, None, None, event.source)
+        over = _Pending("text", None, None, None, source)
         tops = {d[len(o):] for d, o in zip(drawn, owns)
                 if d[:len(o)] == o}
+        report = None
         if len(set(drawn)) == 1:
             over.layers = drawn[0]
             how = ("in place of the sprites of the picture each route "
@@ -2458,12 +2512,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                    "left, as the last route shows them: the routes show "
                    "the same sprites differently, which one item cannot "
                    "show")
-            parsed.reports.append(Report(
-                event.source, event.text or event.name or "",
-                "sprites at a join of different pictures not shown "
-                "exactly: the routes show the same sprites differently; "
-                "every route is drawn with the last route's"))
-        else:
+            report = ("sprites at a join of different pictures not shown "
+                      "exactly: the routes show the same sprites "
+                      "differently; every route is drawn with the last "
+                      "route's")
+        elif over_own:
             over.layers = tuple(sprite for sprite in drawn[-1]
                                 if sprite not in owns[-1])
             over.keep = True
@@ -2471,23 +2524,31 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                    "with the sprites the last route shows that its picture "
                    "lacks: the routes' sprites differ in a way one item "
                    "cannot show")
-            parsed.reports.append(Report(
-                event.source, event.text or event.name or "",
-                "sprites at a join of different pictures not shown "
-                "exactly: drawn over each route's own sprites, which the "
-                "change replaces or hides on some routes"))
+            report = ("sprites at a join of different pictures not shown "
+                      "exactly: drawn over each route's own sprites, which "
+                      "the change replaces or hides on some routes")
+        else:
+            return None
         over.notes.append(
-            f"sprites at {event.source} over the picture each reader's "
+            f"sprites at {source} over the picture each reader's "
             f"route left (the routes meeting here left different "
             f"pictures): {how}")
+        return over, report
+
+    def joined_bases(candidates: list[_Pending],
+                     results: list[_Pending]) -> list[_Pending]:
+        """The pictures on screen after a change at a join of different
+        pictures (join_layers), one per route as Ren'Py shows it: each
+        result changed from its route's picture standing on the emitted
+        picture the reader's path resolves to (``base_of``; docs/plan.md
+        Phase 65 item 4b), once each."""
         kept: dict[Any, _Pending] = {}
-        for current, new, base in zip(candidates, results, bases):
+        for current, new in zip(candidates, results):
             if new is not current:
                 # A route's picture unchanged stays as it was.
-                new.base_of = base
+                new.base_of = current.base_of or current
             kept.setdefault(picture_key(new), new)
-        place_pending(over, was_fresh, clause)
-        unknown_at = (over, on_screen, list(kept.values()))
+        return list(kept.values())
 
     def sprite_layered(parsed: FileParse, event: Event, name: str,
                        found: tuple[Any, tuple[str, ...]], was_fresh: bool,
@@ -2684,11 +2745,33 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         picture changes in its place, temporary attributes for the one
         line."""
         nonlocal pending
+        words = " ".join(event.attributes + (
+            ("@",) + event.temporary if event.temporary else ()))
+        got = sprite_said(parsed, event, tag, current)
+        if isinstance(got, str):
+            return None, f"image attributes {words!r} ignored: {got}"
+        new, back = got
+        if new is None:
+            return back, None
+        result.sprites_placed += 1
+        if pending is not None and not pending.consumed:
+            new.transition = pending.transition
+        else:
+            flush_bare()
+        pending = new
+        return back, None
+
+    def sprite_said(parsed: FileParse, event: Event, tag: str,
+                    current: _Pending
+                    ) -> tuple[_Pending | None, _Pending | None] | str:
+        """``current`` with a say statement's image attributes applied to
+        the sprite of the speaker's tag (say_sprite), None when they
+        change nothing, and the picture after the line, which temporary
+        attributes go back to, None when it is that one; or why the
+        attributes cannot apply."""
         layer = layer_of(current, tag)
         assert layer is not None
         base = sprite_base(current)
-        words = " ".join(event.attributes + (
-            ("@",) + event.temporary if event.temporary else ()))
 
         def changed(attrs: tuple[str, ...]) -> Sprite | None | str:
             # A layered image's own attributes while it shows as its own
@@ -2730,7 +2813,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
 
         new_sprite = changed(event.attributes + event.temporary)
         if isinstance(new_sprite, str):
-            return None, f"image attributes {words!r} ignored: {new_sprite}"
+            return new_sprite
         back = None
         if event.temporary:
             back_sprite = changed(event.attributes)
@@ -2744,19 +2827,141 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     f"attributes at {event.source}")
                 back.quiet = True
         if new_sprite is None:
-            return back, None
+            return None, back
         layers = tuple(new_sprite if s is layer else s
                        for s in current.layers)
-        new = layered_copy(base, layers, event.source,
-                           f"sprite {tag!r}: {new_sprite.name!r} from the "
-                           f"image attributes of the say statement at "
-                           f"{event.source}")
+        return layered_copy(base, layers, event.source,
+                            f"sprite {tag!r}: {new_sprite.name!r} from the "
+                            f"image attributes of the say statement at "
+                            f"{event.source}"), back
+
+    def attributes_ignored(parsed: FileParse, event: Event, words: str,
+                           why: str) -> tuple[None, str]:
+        """A say statement's image attributes ``words`` not applied at a
+        join whose routes left different pictures, which one item cannot
+        show changed: reported, with the note for the line saying why
+        (docs/plan.md Phase 65 item 4c)."""
+        parsed.reports.append(Report(
+            event.source, event.text or "",
+            "image attributes at a join of different pictures not "
+            f"applied: {why}"))
+        return None, f"image attributes {words!r} ignored: {why}"
+
+    def say_joined(parsed: FileParse, event: Event, tag: str,
+                   candidates: list[_Pending], words: str
+                   ) -> tuple[_Pending | None, str | None]:
+        """say_sprite at a join whose routes left different pictures
+        (item 9r), ``candidates`` the picture each route left, the
+        speaker's tag a sprite on one at least (docs/plan.md Phase 65
+        item 4c): the attributes are worked out per route, as Ren'Py
+        applies them to each route's own sprite, and a route not showing
+        the tag is left as it is. Where every route then shows the same,
+        the picture is known again (an image item, as say_sprite makes);
+        else the line is a text item with `layers` (join_layers, the
+        sprites as item 4b draws a `show` there), and temporary
+        attributes go back after their line the same way, a text item
+        or a known picture, the answer for the caller to make the
+        pending picture once the line has shown. Where one item cannot
+        show every route (the tag shown on some routes only, or drawing
+        the scene's picture on one, or other sprites differing in a way
+        item 4b reports), the attributes are not applied, reported."""
+        nonlocal pending, unknown_at
+
+        def not_applied(why: str) -> tuple[None, str]:
+            return attributes_ignored(parsed, event, words, why)
+
+        results, afters = [], []
+        for current in candidates:
+            if layer_of(current, tag) is None:
+                if shown_tag(current) == tag:
+                    return not_applied(
+                        f"{tag!r} is the scene's picture on some routes and "
+                        "a sprite on others, which one item cannot change "
+                        "on both")
+                results.append(current)
+                afters.append(current)
+                continue
+            got = sprite_said(parsed, event, tag, current)
+            if isinstance(got, str):
+                return None, f"image attributes {words!r} ignored: {got}"
+            new, back = got
+            results.append(new or current)
+            afters.append(back or new or current)
+        if all(r is c and a is c for r, a, c
+               in zip(results, afters, candidates)):
+            return None, None
+        if any(layer_of(c, tag) is None for c in candidates):
+            return not_applied(
+                f"{tag!r} is shown on some of the routes meeting here only; "
+                "one item cannot change it there without showing it on "
+                "the others")
+        same = len({screen_key(r) for r in results}) == 1
+        same_after = len({screen_key(a) for a in afters}) == 1
+        during = None
+        if not same or not same_after:
+            # A known picture for the line would be the reader's path's
+            # picture after it, so temporary attributes going back to
+            # different pictures need a text item for the line too.
+            during = join_layers(event.source, candidates, results,
+                                 over_own=False)
+            if during is None:
+                return not_applied(
+                    "the routes show other sprites in ways one item cannot "
+                    "keep")
+        back_over = None
+        if event.temporary and not same_after:
+            back_over = join_layers(event.source, candidates, afters,
+                                    over_own=False)
+            if back_over is None:
+                return not_applied(
+                    "the routes show other sprites in ways one item cannot "
+                    "keep after the line")
+        note = (f"sprite {tag!r} changed by the image attributes of the say "
+                f"statement at {event.source} on each route's picture")
+
+        def fresh_of(pictures: list[_Pending]) -> _Pending:
+            """One of ``pictures``, all showing the same, that is no
+            route's own picture, as a picture of its own."""
+            for got, current in zip(pictures, candidates):
+                if got is not current:
+                    return got
+            return layered_copy(sprite_base(pictures[0]),
+                                pictures[0].layers, event.source, note)
+
+        reports = [r for r in (during, back_over)
+                   if r is not None and r[1] is not None]
+        for _over, report in reports[:1]:
+            parsed.reports.append(Report(event.source, event.text or "",
+                                         report))
         result.sprites_placed += 1
+        if during is None:
+            new = fresh_of(results)
+            kept = None
+        else:
+            new = during[0]
+            new.notes.append(note)
+            kept = joined_bases(candidates, results)
         if pending is not None and not pending.consumed:
             new.transition = pending.transition
         else:
             flush_bare()
         pending = new
+        if kept is not None:
+            unknown_at = (new, on_screen, kept)
+        back = None
+        if event.temporary:
+            if back_over is None:
+                if during is not None \
+                        or screen_key(afters[0]) != screen_key(new):
+                    back = fresh_of(afters)
+            else:
+                back = back_over[0]
+                back.notes.append(
+                    f"sprite {tag!r} back after the temporary attributes "
+                    f"at {event.source} on each route's picture")
+                back.joined = joined_bases(candidates, afters)
+            if back is not None:
+                back.quiet = True
         return back, None
 
     def say_pending(name: str, source: str) -> _Pending | None:
@@ -2770,7 +2975,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                           f"the say statement at {source}")
         return pend
 
-    def say_picture(parsed: FileParse, event: Event
+    def say_picture(parsed: FileParse, event: Event, joined: bool = True
                     ) -> tuple[_Pending | None, str | None]:
         """Apply a say statement's image attributes (Phase 60 item 9m):
         when the speaker's Character names an image tag and the picture
@@ -2778,7 +2983,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         attrs` would, and temporary (`@`) ones last for the one line: the
         answer is then the picture to go back to after it (None when it
         is the same), with no note. Otherwise the picture stays, and the
-        note says why the attributes were ignored."""
+        note says why the attributes were ignored. At a join whose routes
+        left different pictures, a sprite's attributes are worked out per
+        route (say_joined; docs/plan.md Phase 65 item 4c), unless
+        ``joined`` is False (a menu's caption line, held for the menu):
+        then, as where one item cannot show the change, they are ignored,
+        reported."""
         nonlocal pending, parsed_now
         parsed_now = parsed
         words = " ".join(event.attributes + (
@@ -2789,17 +2999,24 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return None, (f"image attributes {words!r} ignored: speaker "
                           f"{event.speaker!r} has no image tag the "
                           "converter reads (Character `image=`)")
+        def join_ignored(why: str) -> tuple[None, str]:
+            return attributes_ignored(parsed, event, words, why)
+
         # At a join whose routes left different pictures (item 9r), each
         # of them: the attributes apply when they give every one the same
-        # picture.
+        # picture, or, to a sprite, as each route's (say_joined).
         candidates = pictures_now()
         if any(layer_of(c, tag) is not None for c in candidates):
-            # The speaker's sprite (docs/plan.md Phase 64 item 9).
+            # The speaker's sprite (docs/plan.md Phase 64 item 9), at a
+            # join whose routes left different pictures each route's
+            # (Phase 65 item 4c).
             if len(candidates) > 1:
-                return None, (f"image attributes {words!r} ignored: the "
-                              "routes meeting here left different pictures "
-                              "on screen, which the attributes would change "
-                              "differently")
+                if not joined:
+                    return join_ignored(
+                        "the routes meeting here left different pictures on "
+                        "screen, which the attributes would change "
+                        "differently")
+                return say_joined(parsed, event, tag, candidates, words)
             return say_sprite(parsed, event, tag, candidates[0])
         # The picture's tag is the one it was shown as (`show x as t`),
         # not its image name's first word, as Ren'Py keeps the shown
@@ -2819,9 +3036,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                  for shown in with_tag} if event.temporary else set()
         if len(with_tag) < len(candidates) or len(names) > 1 \
                 or len(backs) > 1:
-            return None, (f"image attributes {words!r} ignored: the routes "
-                          "meeting here left different pictures on screen, "
-                          "which the attributes would change differently")
+            # The scene's own picture changed differently by route, or on
+            # some routes only, which no item over each route's picture
+            # shows (docs/plan.md Phase 65 item 4c).
+            return join_ignored(
+                "the routes meeting here left different pictures on screen, "
+                "which the attributes would change differently")
         ((name, passed),) = names.items()
         current = candidates[0]
         if len(candidates) == 1 and current.name is not None:
@@ -2831,9 +3051,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             name = current.name if name == alias else name
             backs = {current.name if b == alias else b for b in backs}
         if len({c.layers for c in candidates}) > 1:
-            return None, (f"image attributes {words!r} ignored: the routes "
-                          "meeting here left different sprites on screen, "
-                          "which the changed picture would keep")
+            return join_ignored(
+                "the routes meeting here left different sprites on screen, "
+                "which the changed picture would keep")
 
         def in_place(pend: _Pending, before: list[_Pending]) -> _Pending:
             """``pend`` in the scene picture's place: the sprites over it
@@ -3083,7 +3303,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 speaker=record.caption_speaker,
                 speaker_named=record.caption_named,
                 attributes=record.caption_attributes,
-                temporary=record.caption_temporary))
+                temporary=record.caption_temporary), joined=False)
             if pending is not before:
                 picture = pending
             pending = before
@@ -4316,6 +4536,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 if restore is not None:
                     # The picture the temporary attributes go back to.
                     pending = restore
+                    if restore.joined is not None:
+                        # Each route's own, at a join whose routes left
+                        # different pictures (docs/plan.md Phase 65 item
+                        # 4c): still unknown.
+                        unknown_at = (restore, on_screen, restore.joined)
                 if event.from_strings and last_line is not None:
                     last_line.string_sources.add(event.source)
                 if event.arm is not None and last_line is not None \

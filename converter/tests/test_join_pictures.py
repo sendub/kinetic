@@ -92,6 +92,12 @@ def test_attributes_at_a_join_of_different_pictures_are_not_applied(
     assert join["type"] == "text"
     assert any("routes meeting here left different pictures" in note
                for note in notes_of(ledger, join))
+    # One item over each route's picture cannot change the picture
+    # itself: reported (docs/plan.md Phase 65 item 4c).
+    assert any(r["reason"].startswith(
+        "image attributes at a join of different pictures not applied: "
+        "the routes meeting here left different pictures")
+        for r in ledger["report"])
     check_folder(tmp_path, out, manifest)
 
 
@@ -511,11 +517,17 @@ for (const picks of JSON.parse(paths)) {
       await game.spaceUntil((c) => c.choice !== null);
       await game.pickRoute(pick);
     }
-    const at = await game.spaceUntil((c) => c.text === text);
+    // One line's text, or a JSON list of lines read in turn.
+    const lines = [];
+    for (const line of text.startsWith("[") ? JSON.parse(text) : [text]) {
+      const got = await game.spaceUntil((c) => c.text === line);
+      lines.push({ file: got.file, layers: got.layers, id: got.id });
+    }
+    const at = lines[lines.length - 1];
     const shown = (await game.trace()).records
       .filter((r) => r.kind === "item").map((r) => r.itemId);
-    out.push({ picks, file: at.file, layers: at.layers, id: at.id, shown,
-               errors: game.errors() });
+    out.push({ picks, file: at.file, layers: at.layers, id: at.id, lines,
+               shown, errors: game.errors() });
   } finally {
     await game.close();
   }
@@ -532,10 +544,11 @@ def needs_player() -> None:
 
 
 def read_paths(tmp_path: Path, out: Path, paths: list[list[int]],
-               text: str) -> list[dict]:
+               text: str | list[str]) -> list[dict]:
     """Assemble ``out`` and read each path of picks to the line ``text``
     (SPAN_PICTURES): where it is, its picture file, the layers over it
-    and the items shown."""
+    and the items shown. ``text`` a list: each of those lines in turn,
+    their ids, files and layers in ``lines``, the rest the last's."""
     play = tmp_path / "read"
     proc = run_kinetic("assemble", str(out), str(play))
     assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -544,7 +557,7 @@ def read_paths(tmp_path: Path, out: Path, paths: list[list[int]],
     library = REPO_ROOT / "player" / "scripts" / "testing" / "kinetic.mjs"
     proc = subprocess.run(
         ["node", str(script), str(library), str(play), json.dumps(paths),
-         text],
+         text if isinstance(text, str) else json.dumps(text)],
         capture_output=True, text=True, cwd=tmp_path, env=dict(os.environ),
         timeout=600)
     assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -840,4 +853,51 @@ def test_a_sprite_at_a_join_stands_on_each_routes_picture(
     for path in (room, hall):
         assert len(path["layers"]) == 1
         assert path["layers"][0].endswith(sprite["file"])
+    check_folder(tmp_path, out, manifest)
+
+
+# --- Say attributes at a join of different pictures (Phase 65 item 4c) ------
+
+def test_say_attributes_at_a_join_change_eve_over_each_routes_picture(
+        tmp_path: Path) -> None:
+    """In the player, `e @ happy` at the join shows Eve happy over the
+    room for a reader through Room and over the hall for one through
+    Hall, and on the line after it each route's own Eve again, sad over
+    the room and happy over the hall, as Ren'Py draws them. Before, the
+    attributes were ignored and both kept their route's Eve."""
+    needs_player()
+    from test_sprites import project, say_join
+    proj = project(tmp_path, say_join(
+        "eve happy", '    e @ happy "Hello."\n    "After."\n'))
+    out = tmp_path / "out"
+    with redirect_stdout(StringIO()):
+        assert cli_main([str(proj), str(out)]) == 0
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    ledger = json.loads((out / "build-ledger.json").read_text("utf-8"))
+    hello = item_of(manifest, "Hello.")
+    after = item_of(manifest, "After.")
+    (happy,) = hello["layers"]
+    pick = item_of(manifest, "Pick.")
+    go = item_of(manifest, "Go.")
+    (sad,) = pick["layers"]
+    assert [Path(e["asset"]).stem for e in
+            ledger["items"][go["id"]]["layers"]] == ["eve happy"]
+    room, hall = read_paths(tmp_path, out, [[1], [2]], ["Hello.", "After."])
+    assert (room["errors"], hall["errors"]) == ([], [])
+    # The trace: each path came to the join from its own route's last item.
+    assert room["shown"][-3:] == [item_of(manifest, "Stay.")["id"],
+                                  hello["id"], after["id"]]
+    assert hall["shown"][-3:] == [go["id"], hello["id"], after["id"]]
+    for path, own in ((room, pick), (hall, go)):
+        at_hello, at_after = path["lines"]
+        # Each route's own picture under the changed sprite, then under
+        # its own Eve again.
+        assert at_hello["file"].endswith(own["file"])
+        assert at_after["file"].endswith(own["file"])
+        assert len(at_hello["layers"]) == 1
+        assert at_hello["layers"][0].endswith(happy["file"])
+        assert len(at_after["layers"]) == 1
+        assert at_after["layers"][0].endswith(own["layers"][0]["file"])
+    assert room["file"] != hall["file"]
+    assert room["lines"][1]["layers"][0].endswith(sad["file"])
     check_folder(tmp_path, out, manifest)

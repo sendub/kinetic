@@ -5524,7 +5524,7 @@ The orchestrator's choices, within those decisions:
     v1.15.0, `main` fast-forwarded, the wheel attached to the GitHub
     release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 2b -> 3 -> 4 -> 4b -> 4c -> 5 -> 6 -> 6c -> 6b -> 7 -> 8 -> 8b -> 8c -> 9 -> 9b -> 9c -> 9d -> 9e -> 9f -> 9g -> 9h -> 9i -> 9i2 -> 9k -> 9l -> 9m -> 9m2 -> 9n -> 9n2 -> 9n3 -> 9n4 -> 9n4b -> 9n5 -> 9n6 -> 9o -> 9o2 -> 9o2b -> 9o2c -> 9o2d -> 9o2e -> 9o2f -> 9o2g -> 9o2h -> 9o2i -> 9o2j -> 9o2k -> 9o2l -> 9o2m -> 9o3 -> 9o3b -> 9o3c -> 9o3d -> 9o3e -> 9o3f -> 9o3g -> 9o3h -> 9o3i -> 9o4 -> 9o4b -> 9o4c -> 9o4d -> 9p -> 9p2 -> 9p3 -> 9q -> 9q2 -> 9q3 -> 9r -> 9r2 -> 9j -> 9s -> 10, serial.
+Sequencing: 1 -> 2 -> 2b -> 3 -> 4 -> 4b -> 4c -> 4d -> 5 -> 6 -> 6c -> 6b -> 7 -> 8 -> 8b -> 8c -> 9 -> 9b -> 9c -> 9d -> 9e -> 9f -> 9g -> 9h -> 9i -> 9i2 -> 9k -> 9l -> 9m -> 9m2 -> 9n -> 9n2 -> 9n3 -> 9n4 -> 9n4b -> 9n5 -> 9n6 -> 9o -> 9o2 -> 9o2b -> 9o2c -> 9o2d -> 9o2e -> 9o2f -> 9o2g -> 9o2h -> 9o2i -> 9o2j -> 9o2k -> 9o2l -> 9o2m -> 9o3 -> 9o3b -> 9o3c -> 9o3d -> 9o3e -> 9o3f -> 9o3g -> 9o3h -> 9o3i -> 9o4 -> 9o4b -> 9o4c -> 9o4d -> 9p -> 9p2 -> 9p3 -> 9q -> 9q2 -> 9q3 -> 9r -> 9r2 -> 9j -> 9s -> 10, serial.
 Item 6 needs items 4 (the fork layout) and 5 (`follows`); item 8 needs
 item 7. Items 1, 2 and 3 stand alone.
 
@@ -7201,6 +7201,16 @@ The orchestrator's choices, within those decisions:
     (temporary attributes going back after their line). Tests: extract
     tests of permanent and temporary attributes there, Eve on both
     routes and on one; an `openGame` trace.
+4d. Temporary attributes at a route's end (lead from item 4c, there
+    before this phase). A route that is not its decision's last, ending
+    on `e @ happy "..."`, loses the attributes' way back at the next
+    route's opening (`flush_bare`), so the join's line keeps Eve happy
+    for that route's reader where Ren'Py shows her as before. Keep each
+    route's way back until the join, as the last route's is kept, so the
+    join's line shows each route's own picture (an image item when they
+    agree, item 4b's text item otherwise). Tests: extract tests of the
+    case with the attributes on the first route, on every route and on
+    the last; an `openGame` trace.
 5. Translated pictures for layers (the second request). A sprite's or
    layer's picture with a `tl/<language>/` copy ships the copy and
    names it in that language file's `files`, as a scene's picture's
@@ -7312,7 +7322,7 @@ The orchestrator's choices, within those decisions:
     the wheel attached to the GitHub release, the Pages demo
     republished.
 
-Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 3e -> 3f -> 4 -> 4b -> 4c -> 5 -> 6 -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 ->
+Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 3e -> 3f -> 4 -> 4b -> 4c -> 4d -> 5 -> 6 -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 ->
 11b -> 12 -> 13 -> 14, serial. Item 3 needs item 2; item 7 needs item
 6; item 8 needs items 2 and 6; item 9 needs item 8; item 12 needs items
 6, 10, 11 and 11b.

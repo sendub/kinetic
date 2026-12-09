@@ -3219,8 +3219,13 @@ attribute):
   went by its name's first word). Attributes naming the picture shown
   (`t happy` while `eve happy` shows as `twin`) change nothing. A
   `show twin calm` keeps the attributes shown under `twin` the same
-  way. At a join whose routes left different sprites on screen the
-  attributes are ignored, the line's ledger notes saying so.
+  way. At a join whose routes left different pictures, the attributes
+  of a sprite are worked out per route (below); a change of the scene's
+  own picture there applies only when it gives every route the same
+  picture with the same sprites, as no item over each route's picture
+  can change the picture itself. Where it would differ, the attributes
+  are ignored, reported (`image attributes at a join of different
+  pictures not applied: ...`) and named in the line's ledger notes.
 - **At a join of different pictures** (docs/plan.md Phase 65 item 4b).
   Where the routes meeting at a join left different pictures (the
   picture on screen there is unknown, Choices above), a `show` of a
@@ -3258,8 +3263,32 @@ attribute):
   replaces it and is not this. The summary line adds `; K over the
   picture each route left` and the ledger's `sprites` an `overLines`
   count. A player older than 1.20.0 shows such a line over the
-  reader's picture without the sprites. Say attributes at such a join
-  are still ignored as above.
+  reader's picture without the sprites.
+
+  A say statement's image attributes at such a join (`e happy "..."`,
+  Eve a sprite on the routes; docs/plan.md Phase 65 item 4c) are worked
+  out on each route's own sprite of the speaker's tag, as Ren'Py applies
+  them, by the first three rules above: the same result on every route
+  is an image item, else a `text` item with `layers` (or `keepLayers`).
+  Temporary attributes (`e @ happy "..."`) go back after their line the
+  same way: the next line shows each route's own sprites again, a
+  `text` item with an empty `layers` and `keepLayers` where they differ
+  by route. Where they go back to different pictures, the line itself
+  stays a `text` item even when every route shows the same during it,
+  since an image item there would stand in for each route's picture on
+  the reader's path after it. A decision's last route ending on such a
+  line leaves the join's line showing every route's picture as that
+  route left it; where one item cannot show that, the join's line keeps
+  the last route's sprites, reported (`sprites at a join of different
+  pictures not shown exactly: the join's line shows the sprites the
+  last route's temporary image attributes went back to ...`). Where the
+  attributes need the fourth rule, the tag is shown on some of the
+  routes only (Ren'Py changes it where it shows, which one item cannot
+  do without drawing it on the others), or it drew the scene's picture
+  on one route and a sprite on another, they are not applied, reported
+  (`image attributes at a join of different pictures not applied:
+  ...`), and the line is drawn over each route's picture as it was. A
+  menu's caption with attributes there is ignored the same way.
 - **Order.** Each `show` of a new tag goes on top; `zorder N` puts the
   tag over every sprite of its zorder or lower and under higher ones;
   `behind a, b` puts it under the first of those tags showing. A sprite

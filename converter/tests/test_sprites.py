@@ -1524,6 +1524,182 @@ def test_a_layered_image_at_such_a_join_keeps_each_routes_attributes(
 
 
 # --------------------------------------------------------------------------
+# Say attributes at a join of different pictures (docs/plan.md Phase 65
+# item 4c)
+# --------------------------------------------------------------------------
+
+EVE = 'define e = Character("Eve", image="eve")\n'
+
+ATTRIBUTE_REPORT = "image attributes at a join of different pictures not " \
+    "applied"
+
+
+def say_join(hall_eve: str | None, after: str) -> str:
+    """Eve sad over the room before the menu; Room stays there, Hall goes
+    to the hall and shows Eve as ``hall_eve`` (None: no Eve), then
+    ``after`` at the join."""
+    halls = '            scene bg hall\n'
+    if hall_eve is not None:
+        halls += f'            show {hall_eve}\n'
+    return EVE + join_script('            "Stay."\n',
+                             halls + '            "Go."\n', after,
+                             before='    show eve sad\n')
+
+
+def test_say_attributes_at_a_join_change_eve_over_each_routes_picture(
+        tmp_path: Path) -> None:
+    """Both routes leave Eve sad, over the room and over the hall: `e
+    happy` at the join is Eve happy over each route's own picture, a text
+    item with `layers` in place of each picture's own Eve, which the line
+    after keeps. Before, the attributes were ignored with a ledger note."""
+    manifest, ledger, _ = convert(tmp_path, say_join(
+        "eve sad", '    e happy "Hello."\n    "After."\n'))
+    hello = item_at(manifest, "Hello.")
+    assert hello["type"] == "text" and "keepLayers" not in hello
+    assert layer_assets(ledger, hello) == ["eve happy"]
+    assert boxes(hello) == [figure_box((80, 40))]
+    after = item_at(manifest, "After.")
+    assert after["type"] == "text" and "layers" not in after
+    assert not any("ignored" in note for note in notes(ledger, hello))
+    assert any("changed by the image attributes of the say statement"
+               in note for note in notes(ledger, hello))
+    assert ATTRIBUTE_REPORT not in " ".join(reasons(ledger))
+    validates(tmp_path / "out")
+
+
+def test_temporary_say_attributes_at_a_join_go_back_on_each_route(
+        tmp_path: Path) -> None:
+    """Room leaves Eve sad, Hall Eve happy: `e @ happy` at the join shows
+    Eve happy over each route's picture for its line, and after it each
+    route's own Eve again, sad over the room and happy over the hall: an
+    empty `layers` with `keepLayers`, the picture as its route left it."""
+    manifest, ledger, _ = convert(tmp_path, say_join(
+        "eve happy", '    e @ happy "Hello."\n    "After."\n'
+                     '    "Later."\n'))
+    hello = item_at(manifest, "Hello.")
+    assert hello["type"] == "text" and "keepLayers" not in hello
+    assert layer_assets(ledger, hello) == ["eve happy"]
+    after = item_at(manifest, "After.")
+    assert after["type"] == "text"
+    assert after["layers"] == [] and after["keepLayers"] is True
+    assert any("back after the temporary attributes" in note
+               for note in notes(ledger, after))
+    later = item_at(manifest, "Later.")
+    assert later["type"] == "text" and "layers" not in later
+    validates(tmp_path / "out")
+
+
+def test_say_attributes_at_a_join_with_eve_on_one_route_are_reported(
+        tmp_path: Path) -> None:
+    """Room leaves Eve sad over the room, Hall the bare hall. Ren'Py
+    changes Eve on Room only; one item over each route's picture cannot
+    do that without drawing her over the hall too, so the attributes are
+    not applied, reported, and the line is a plain line over each
+    route's picture."""
+    manifest, ledger, _ = convert(tmp_path, say_join(
+        None, '    e happy "Hello."\n'))
+    hello = item_at(manifest, "Hello.")
+    assert hello["type"] == "text" and "layers" not in hello
+    assert any(r.startswith(ATTRIBUTE_REPORT + ": 'eve' is shown on some "
+                            "of the routes") for r in reasons(ledger))
+    assert any("image attributes 'happy' ignored" in note
+               for note in notes(ledger, hello))
+    validates(tmp_path / "out")
+
+
+def test_say_attributes_giving_every_route_one_picture_are_an_image(
+        tmp_path: Path) -> None:
+    """Both routes stay in the room, Eve sad on Room and happy on the
+    other: `e sad` at the join leaves the room with Eve sad on every
+    route, so the picture is known again and the line an image item."""
+    manifest, ledger, _ = convert(tmp_path, EVE + join_script(
+        '            "Stay."\n',
+        '            show eve happy\n'
+        '            "Smile."\n',
+        '    e sad "Hello."\n'
+        '    "After."\n',
+        before='    show eve sad\n'))
+    hello = item_at(manifest, "Hello.")
+    assert hello["type"] == "image"
+    assert hello["file"] == item_at(manifest, "Pick.")["file"]
+    assert layer_assets(ledger, hello) == ["eve sad"]
+    assert not any(i["type"] == "text" and "layers" in i
+                   for i in manifest["items"])
+    assert item_at(manifest, "After.")["type"] == "text"
+    validates(tmp_path / "out")
+
+
+def test_temporary_say_attributes_giving_one_picture_stay_a_text_item(
+        tmp_path: Path) -> None:
+    """Both routes in the room, Eve sad on Room and happy on the other:
+    `e @ happy` gives every route the room with Eve happy for the line,
+    but after it each route's own Eve again, which a known picture on the
+    line would hide from the reader's path: the line stays a text item
+    with Eve happy in place of each route's Eve, and the line after it
+    shows each route's picture as it left it."""
+    manifest, ledger, _ = convert(tmp_path, EVE + join_script(
+        '            "Stay."\n',
+        '            show eve happy\n'
+        '            "Smile."\n',
+        '    e @ happy "Hello."\n'
+        '    "After."\n',
+        before='    show eve sad\n'))
+    hello = item_at(manifest, "Hello.")
+    assert hello["type"] == "text" and "keepLayers" not in hello
+    assert layer_assets(ledger, hello) == ["eve happy"]
+    after = item_at(manifest, "After.")
+    assert after["type"] == "text"
+    assert after["layers"] == [] and after["keepLayers"] is True
+    validates(tmp_path / "out")
+
+
+def test_temporary_say_attributes_at_a_join_before_a_menu(
+        tmp_path: Path) -> None:
+    """`e @ happy` at the join right before a menu: each route's first
+    line shows the routes' own Eve again (Ren'Py takes the attributes
+    back before the menu), and Ann shown later on route A goes over each
+    route's own sprites, the picture still unknown there."""
+    manifest, ledger, _ = convert(tmp_path, say_join(
+        "eve happy", '    e @ happy "Hello."\n'
+                     '    menu:\n'
+                     '        "A":\n'
+                     '            "In A."\n'
+                     '            show ann at right\n'
+                     '            "Ann in A."\n'
+                     '        "B":\n'
+                     '            "In B."\n'))
+    assert layer_assets(ledger, item_at(manifest, "Hello.")) == ["eve happy"]
+    for text in ("In A.", "In B."):
+        first = item_at(manifest, text)
+        assert first["type"] == "text"
+        assert first["layers"] == [] and first["keepLayers"] is True
+    ann = item_at(manifest, "Ann in A.")
+    assert ann["type"] == "text" and ann["keepLayers"] is True
+    assert layer_assets(ledger, ann) == ["ann"]
+    validates(tmp_path / "out")
+
+
+def test_say_attributes_at_a_join_where_other_sprites_differ_reported(
+        tmp_path: Path) -> None:
+    """Room keeps Ann beside Eve, Hall shows Eve alone: Eve's change
+    would replace her among Ann on one route and alone on the other,
+    which neither in place of nor over each route's sprites can show
+    without dropping Ann or drawing Eve twice: not applied, reported."""
+    manifest, ledger, _ = convert(tmp_path, EVE + join_script(
+        '            "Stay."\n',
+        '            scene bg hall\n'
+        '            show eve sad\n'
+        '            "Go."\n',
+        '    e happy "Hello."\n',
+        before='    show eve sad\n    show ann at right\n'))
+    hello = item_at(manifest, "Hello.")
+    assert hello["type"] == "text" and "layers" not in hello
+    assert any(r.startswith(ATTRIBUTE_REPORT + ": the routes show other "
+                            "sprites") for r in reasons(ledger))
+    validates(tmp_path / "out")
+
+
+# --------------------------------------------------------------------------
 # Layered images
 # --------------------------------------------------------------------------
 

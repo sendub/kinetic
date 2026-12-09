@@ -11606,7 +11606,31 @@ truthful: an unchecked box means nothing was accepted.
       sprite over the hall route's picture). Subagent's run: `--smoke`
       6/6, `presentation media` both engines 316/316, 12 Python files
       1080 passed; renpy_demo identical to HEAD's.)
-- [ ] Say attributes at a join of different pictures (item 4c).
+- [x] Say attributes at a join of different pictures (item 4c).
+      (2026-12-09: `timeline.py`'s `join_over` split into `join_layers`
+      (pure, `over_own=False` refusing 4b's last-route rule) and
+      `joined_bases`; `say_sprite`'s core is `sprite_said`; new
+      `say_joined` works attributes out on each route's own sprite: the
+      same result an image item, otherwise a text item with `layers` or
+      `keepLayers`; temporary attributes go back the same way, a quiet
+      text back holding each route's picture (`_Pending.joined`) through
+      route starts, route ends and the join's line. New report `image
+      attributes at a join of different pictures not applied: ...`
+      where one item cannot show it (the tag on some routes only, scene
+      picture on one route and sprite on another, other sprites
+      differing), used for the scene's own tag too (notes only before)
+      and a menu caption. Subagent's answers kept: 4b's last-route rule
+      not used for attributes (it could draw Eve twice or where not
+      shown); 4b's same-tags rule used; a temporary back differing by
+      route keeps the line a text item; one report per statement. Lead
+      taken as item 4d. Seven new extract tests in test_sprites.py, an
+      `openGame` trace in test_join_pictures.py (Eve happy over each
+      route's picture, then each route's own Eve back). Orchestrator's
+      run: test_sprites, test_join_pictures, test_say_forms,
+      test_route_items 163 passed. Subagent's run: 5 files 178 passed,
+      test_export and test_report 78 passed; renpy_demo identical to
+      HEAD's.)
+- [ ] Temporary attributes at a route's end (item 4d).
 - [ ] Translated pictures for layers (item 5).
 - [ ] Motion tracks (item 6). `motion` on items and layers.
 - [ ] Motion from ATL (item 7).

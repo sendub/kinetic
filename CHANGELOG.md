@@ -93,6 +93,18 @@ older converter is unchanged):
   adds `; K over the picture each route left`, and the ledger's
   `sprites` an `overLines` count (docs/extracting.md, "Sprites and
   layered images").
+- A say statement's image attributes at such a join (`e happy "..."`,
+  with Eve shown on the routes) change Eve on each route's own picture,
+  as Ren'Py does, where they used to be ignored with only a ledger
+  note: an image item where every route then shows the same, else a
+  `text` item with `layers`. Temporary attributes (`e @ happy "..."`)
+  go back after their line on each route the same way. Where one item
+  cannot show the change, the attributes are still not applied, now
+  reported (`image attributes at a join of different pictures not
+  applied`): Eve shown on some of the routes only, the other sprites
+  differing by route in a way that would drop one or draw Eve twice, or
+  attributes that would change the scene's own picture differently by
+  route (docs/extracting.md, "Sprites and layered images").
 
 - `kinetic extract` reports every transform it does not apply to the
   scene's picture, which it used to drop with no word: the `at` list of
