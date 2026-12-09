@@ -10907,7 +10907,25 @@ truthful: an unchecked box means nothing was accepted.
       AGENTS.md, the CHANGELOG. Orchestrator's run: npm test 2504/2504,
       check clean; `npm run verify -- --engine all checkgame trace
       branches` Chrome 171/171, WebKit 95/95.)
-- [ ] `ids match` across renamed ids (item 7).
+- [x] `ids match` across renamed ids (item 7).
+      (2026-12-09: no code change; `ids match` never matches by id.
+      Items match by type, speaker, text and picture in story order (a
+      diff), plus rewording in place within equal-length stretches;
+      decisions by `after`, else their routes' first items; routes by
+      first item, label, last item; spans and chapters likewise. It
+      cannot match a changed type or speaker, words changed where the
+      item count around them changed, or content moved elsewhere. New
+      tests in test_ids_match.py: every id renamed (fresh names, and
+      rotated so each NEW id is an OLD id on something else) comes back
+      as OLD's (manifest, `manifest.js`, language files, map, ledger);
+      renamed plus a reworded, a split and a re-spoken line (counts,
+      dropped ids retired, a later `-2` suffix); a moved stretch counted
+      new. `validate --strict` exits 3 on the demo's untranslated
+      strings, so the test compares DIR's `--strict --json` report with
+      OLD's. docs/extracting.md "When NEW renames every id"; the
+      CHANGELOG. Leads: item 7b. Orchestrator's run: test_ids_match and
+      test_previous_ids 37 passed.)
+- [ ] Moved content keeps its ids (item 7b).
 - [ ] Layered pictures (item 8). `layers` on image items.
 - [ ] Sprites and `layeredimage` as layers (item 9).
 - [ ] Text boxes (item 10). `boxes`, and `box` and `side` on lines.

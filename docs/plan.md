@@ -4052,7 +4052,7 @@ The orchestrator's choices, within those decisions:
 11. Phase-closer: full suites; VERSION 1.11.0, the CHANGELOG dated, tag,
     `main` fast-forwarded.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10 -> 11,
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 10 -> 11,
 serial. Items 8 and 9 need only item 1 and may run before 3 if the
 player items stall.
 
@@ -4412,7 +4412,7 @@ The orchestrator's choices, within those decisions:
     tag, `main` fast-forwarded, and the wheel attached to the GitHub
     release v1.12.0.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10 -> 11 ->
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 ->
 12, serial. Items 5 to 7 need only item 1, and item 8 needs nothing
 before it, so either may move earlier if the player items stall.
 
@@ -5905,7 +5905,7 @@ The orchestrator's choices, within those decisions:
     v1.16.0, `main` fast-forwarded, the wheel attached to the GitHub
     release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10 -> 11
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 10 -> 11
 -> 12 -> 13 -> 13b -> 13c -> 13d -> 14 -> 15 -> 15b -> 16 -> 16b -> 17, serial. Item 8 needs item 7; item 9 needs
 item 8; item 13 needs item 12; item 15 comes after the converter items
 so it matches their output.
@@ -6150,7 +6150,7 @@ The orchestrator's choices, within those decisions:
     the wheel attached to the GitHub release, the Pages demo
     republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 9b -> 8b ->
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 8b ->
 9c -> 9c2 -> 9d -> 9e -> 9f -> 10 -> 11, serial. Item 1 first because it shortens every later run; item 8 needs
 items 2, 3 and 6; item 9 needs every item before it.
 
@@ -6594,7 +6594,7 @@ The orchestrator's choices, within those decisions:
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 8b -> 8c
+Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 8b -> 8c
 -> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 12d -> 12e -> 12f -> 12g -> 12h -> 12i -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
 
 ## Phase 64: Joins past cues, go-back routes checked, layered pictures, text boxes (2026-12-08, converting agents and the user)
@@ -6766,6 +6766,18 @@ The orchestrator's choices, within those decisions:
    it cannot match, and how the counts read. Tests: a NEW folder with
    every item, decision, route and chapter id renamed, matched back to
    OLD's ids; one with the text changed as well, counted as new.
+7b. Moved content keeps its ids (leads from item 7). Matching follows
+    story order, so a build that moves a stretch (parts assembled in
+    another order) loses the moved stretch's ids though its words are
+    unchanged. After the ordered match, match the items still unmatched
+    on both sides whose type, speaker, text and picture are unique on
+    each side, then decisions, routes, spans and chapters through them
+    as today; `--previous` gains it too. And the module docstring and
+    docs/extracting.md's `--previous` text say a reworded item needs
+    "the same text or the same picture", where an item with no picture
+    or no text keeps its id on type and speaker alone: say so. Tests:
+    the moved-stretch test of item 7 now matched; a moved item whose
+    words repeat elsewhere left new; `--previous` with a moved scene.
 8. Layered pictures (the format and player's part). `layers` on image
    items, as decided: format, schema, validator (files exist, numbers
    positive, not on video or animation), `folder_model.py`, the player
@@ -6857,6 +6869,6 @@ The orchestrator's choices, within those decisions:
     1.19.0, the CHANGELOG dated, tag v1.19.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 -> 12
 -> 13 -> 14 -> 15 -> 16, serial. Items 4 and 5 need item 3; item 9
 needs item 8; items 11 and 12 need item 10; item 13 needs item 12.

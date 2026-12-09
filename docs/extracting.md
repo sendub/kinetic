@@ -2083,6 +2083,55 @@ runs the same matcher on two folders already made:
   arguments, DIR or FILE refused, or OLD and NEW the same folder.
   `kinetic ids` alone prints its help (exit 2).
 
+### When NEW renames every id
+
+A build that names its ids its own way, a game assembled from parts
+built separately say, can give NEW none of OLD's ids, or OLD's ids on
+other things. `kinetic ids match` still works, because it never matches
+by id (docs/plan.md Phase 64 item 7):
+
+- What it matches by: items by type, speaker, text and picture, in
+  story order; decisions by the item they follow (`after`), else by
+  their routes' first items; within a matched decision, routes by
+  their first item, else their label, else their last item, and shared
+  spans by their first item, else their last; chapters by their first
+  item, else their label. The ids on either side play no part. NEW with
+  the same story in the same order as OLD matches whole, whatever its
+  ids: every kind reads `N matched, 0 new, 0 dropped`, and DIR has
+  OLD's ids throughout, even when NEW gave OLD's ids to other items (a
+  renumbering).
+- What it cannot match:
+  - An item whose type or speaker changed. An item whose words
+    changed, where the number of items around it changed too: a line
+    split in two, or lines added among rewritten ones. A line reworded
+    in place (the same type and speaker, between items that match, and
+    the same number of items on both sides) keeps OLD's id, counted as
+    `reworded in place`, as does a picture whose file changed in place.
+    A picture with words whose words and file both changed is new.
+  - Content moved to another place. Items match in story order, as a
+    diff lines up two files, so if two parts swap places only one of
+    them matches; the other's items are new and their OLD ids dropped,
+    though their words are the same. Assemble the parts in the order
+    OLD has them.
+  - A decision whose `after` item and every route's first item are new
+    is new, with all its routes and spans. A route of a matched
+    decision is new when its first and last items are new and its
+    label changed.
+- How the counts read, per kind (items, decisions, routes, spans,
+  chapters): `matched` ones take OLD's id. `new` ones keep NEW's own
+  id, so DIR mixes the two schemes, OLD's ids on what matched and NEW's
+  on the rest; a new one whose NEW id OLD used or retired takes the
+  first free `-2`, `-3`. `dropped` are OLD's ids that nothing in NEW
+  matched, each listed (`  dropped item line-042`). They are retired:
+  DIR's build ledger lists them in `previousIds.retired`, so no later
+  match against DIR gives one out (when NEW has no build ledger, DIR
+  has none and a note says the retired ids are not carried forward).
+- To see whether it fits a build, run it with no option first: it
+  writes nothing. Large `new` and `dropped` counts mean the story or its
+  order changed between the folders, not only the ids. NEW's `storyId`
+  is kept (the note above), so a build that names ids its own way
+  should keep OLD's `storyId` as well, or readers start again.
+
 ## Output layout
 
 Every shipped media file, posters included, is content-addressed

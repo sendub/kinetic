@@ -11,13 +11,15 @@ retired ids stay unused, and both folders are only read.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from kinetic_extract import kinetic_cli, previous_ids, upgrade_folder
+from kinetic_extract import (
+    folder_model, kinetic_cli, previous_ids, upgrade_folder)
 from kinetic_extract.ids import extra_items
 
 from test_jump_menus import run_kinetic
@@ -379,3 +381,269 @@ def test_version_help_and_usage_errors() -> None:
         proc = run_kinetic(*argv)
         assert proc.returncode == 2, argv
         assert proc.stdout == "", argv
+
+
+# --------------------------------------------------------------------------
+# A NEW folder that renames every id (docs/plan.md Phase 64 item 7):
+# items, decisions, routes and spans match by content and place, never
+# by id, so wholesale renames come back as OLD's ids.
+# --------------------------------------------------------------------------
+
+_QUOTED_RE = re.compile(r'"((?:[^"\\]|\\.)*)"')
+
+
+def every_id(manifest: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """(the item, decision and chapter ids, one space; the distinct route
+    and span names) of a manifest, in order."""
+    space = [i["id"] for i in manifest["items"]]
+    space += [b["id"] for b in manifest.get("branches", [])]
+    space += [c["id"] for c in manifest.get("chapters", [])]
+    names: list[str] = []
+    for branch in manifest.get("branches", []):
+        for entry in [*branch["routes"],
+                      *(s for _k, _n, s in folder_model.span_entries(branch))]:
+            if entry["id"] not in names:
+                names.append(entry["id"])
+    assert len(set(space)) == len(space) and not set(space) & set(names)
+    return space, names
+
+
+def renames(manifest: dict[str, Any], scheme: str) -> dict[str, str]:
+    """Each id of the manifest -> another: `fresh` gives every id a name
+    of another scheme (as another build's tools would), `rotated` gives
+    each id the next one's within its kind (every NEW id one OLD used,
+    on another item, decision, route or span)."""
+    space, names = every_id(manifest)
+    if scheme == "fresh":
+        out = {old: f"part1-{k:04d}" for k, old in enumerate(space)}
+        out.update({old: f"way-{k}" for k, old in enumerate(names)})
+        return out
+    out = {old: space[(k + 1) % len(space)] for k, old in enumerate(space)}
+    out.update({old: names[(k + 1) % len(names)]
+                for k, old in enumerate(names)})
+    return out
+
+
+def rename_all(folder: Path, names: dict[str, str]) -> None:
+    """Rename ids wholesale, at once (so a rotation never renames twice):
+    every quoted string that is an id, in the manifest, its script, the
+    language files and their scripts and the build ledger."""
+    paths = [folder / "manifest.json", folder / "manifest.js",
+             *sorted((folder / "lang").glob("*.js*")),
+             folder / "build-ledger.json"]
+    for path in paths:
+        text = path.read_text("utf-8")
+        text = _QUOTED_RE.sub(
+            lambda m: f'"{names.get(m.group(1), m.group(1))}"', text)
+        path.write_text(text, "utf-8")
+
+
+def write_manifest(folder: Path, manifest: dict[str, Any]) -> None:
+    (folder / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", "utf-8")
+    (folder / "manifest.js").write_text(
+        "window.KINETIC_MANIFEST = "
+        + json.dumps(manifest, ensure_ascii=False) + ";\n", "utf-8")
+
+
+def renamed_copy(old: Path, into: Path, scheme: str) -> dict[str, str]:
+    """`into`: a copy of OLD with every id renamed by `scheme`; the
+    renames."""
+    shutil.copytree(old, into)
+    names = renames(read(old), scheme)
+    rename_all(into, names)
+    return names
+
+
+@pytest.mark.parametrize("scheme", ["fresh", "rotated"])
+def test_every_id_renamed_comes_back_as_olds(folders, tmp_path: Path,
+                                             capsys, scheme: str) -> None:
+    _game, old, _new = folders
+    new = tmp_path / "new"
+    names = renamed_copy(old, new, scheme)
+    shipped, news = read(old), read(new)
+    # Every id differs from the one in its place in OLD: `fresh` ids are
+    # none of OLD's, `rotated` ones are all OLD's, on other things.
+    for was, mine in zip(every_id(shipped), every_id(news)):
+        assert all(a != b for a, b in zip(was, mine))
+        if scheme == "fresh":
+            assert not set(was) & set(mine)
+        else:
+            assert set(was) == set(mine)
+    out, map_file = tmp_path / "out", tmp_path / "ids.json"
+    code, said, err = ids_match(capsys, str(old), str(new), "--out", str(out),
+                                "--map", str(map_file))
+    assert code == 0, err
+
+    # Everything matched: nothing new, nothing dropped.
+    routes = sum(len(b["routes"]) for b in shipped["branches"])
+    spans = sum(len(folder_model.span_entries(b))
+                for b in shipped["branches"])
+    assert said.splitlines()[0] == (
+        f"previous ids (from {old}): "
+        f"items {len(shipped['items'])} matched, 0 new, 0 dropped; "
+        f"decisions {len(shipped['branches'])} matched, 0 new, 0 dropped; "
+        f"routes {routes} matched, 0 new, 0 dropped; "
+        f"spans {spans} matched, 0 new, 0 dropped; "
+        "chapters 1 matched, 0 new, 0 dropped")
+    assert "  dropped" not in said
+
+    # DIR is OLD again: its manifest, script and language files.
+    assert read(out) == shipped
+    assert (out / "manifest.js").read_bytes() == \
+        (old / "manifest.js").read_bytes()
+    for name in ["lang/de.json", "lang/zh-Hans.json"]:
+        assert read(out, name) == read(old, name), name
+    ledger = read(out, "build-ledger.json")
+    assert set(ledger["items"]) == set(read(old, "build-ledger.json")[
+        "items"])
+    record = ledger["previousIds"]
+    assert record["items"] == {"matched": len(shipped["items"]), "new": 0,
+                               "dropped": [], "reworded": 0}
+    assert record["retired"] == {"ids": [], "routes": {}}
+
+    # The map takes each NEW id back to the OLD id it renamed.
+    back = {mine: was for was, mine in names.items()}
+    got = json.loads(map_file.read_text("utf-8"))
+    assert got["items"] == {i["id"]: back[i["id"]] for i in news["items"]}
+    assert got["decisions"] == {b["id"]: back[b["id"]]
+                                for b in news["branches"]}
+    assert got["chapters"] == {c["id"]: back[c["id"]]
+                               for c in news["chapters"]}
+    assert got["carriedChapters"] == []
+    for branch in news["branches"]:
+        assert got["routes"][branch["id"]] == {
+            r["id"]: back[r["id"]] for r in branch["routes"]}
+        assert got["spans"][branch["id"]] == {
+            s["id"]: back[s["id"]]
+            for _k, _n, s in folder_model.span_entries(branch)}
+
+    # DIR validates as OLD does, with --strict too: no problem, and no
+    # warning beyond the demo's own translation gaps, which OLD has too.
+    validate(out)
+    strict = [run_kinetic("validate", "--strict", "--json", str(folder))
+              for folder in (old, out)]
+    assert [p.returncode for p in strict] == [3, 3]
+    reports = [json.loads(p.stdout) for p in strict]
+    assert reports[0]["problems"] == reports[1]["problems"] == []
+    assert reports[1] == reports[0]
+
+
+def plain_lines(manifest: dict[str, Any]) -> list[int]:
+    """The places of the text items that no decision or chapter names, so
+    editing one leaves the branches as they are."""
+    named = set()
+    for branch in manifest["branches"]:
+        named.update(v for v in json.dumps(branch).split('"'))
+    named.update(c["start"] for c in manifest.get("chapters", []))
+    return [k for k, item in enumerate(manifest["items"])
+            if item["type"] == "text" and item["id"] not in named]
+
+
+def test_renamed_ids_with_lines_changed(folders, tmp_path: Path,
+                                        capsys) -> None:
+    _game, old, _new = folders
+    new = tmp_path / "new"
+    renamed_copy(old, new, "fresh")
+    shipped, manifest = read(old), read(new)
+    places = plain_lines(manifest)
+    # Three lines well apart, each between items that match as they are.
+    reword, split, recast = places[2], places[len(places) // 2], places[-3]
+    assert reword + 1 < split and split + 1 < recast
+    speakers = sorted({i["speaker"] for i in manifest["items"]
+                       if i.get("speaker")})
+    items = manifest["items"]
+    old_ids = [i["id"] for i in shipped["items"]]
+    # Reworded in place, the same speaker: one item edited, OLD's id kept.
+    items[reword]["text"] = "The kettle sings on the stove."
+    # Another speaker and other words: new.
+    items[recast]["text"] = "Someone else answers from the stairs."
+    items[recast]["speaker"] = next(
+        s for s in speakers if s != items[recast].get("speaker"))
+    # Rewritten as two lines: an unequal stretch, so both are new.
+    added = dict(items[split], id="part1-added",
+                 text="Rain taps on the window.")
+    items[split]["text"] = "The lamp flickers once."
+    items.insert(split + 1, added)
+    write_manifest(new, manifest)
+    reword_id, split_id, recast_id = (
+        items[reword]["id"], items[split]["id"], items[recast + 1]["id"])
+    out, map_file = tmp_path / "out", tmp_path / "ids.json"
+    code, said, err = ids_match(capsys, str(old), str(new), "--out", str(out),
+                                "--map", str(map_file))
+    assert code == 0, err
+    total = len(shipped["items"])
+    dropped = [old_ids[split], old_ids[recast]]
+    assert said.splitlines()[0].startswith(
+        f"previous ids (from {old}): items {total - 2} matched "
+        "(1 reworded in place), 3 new, 2 dropped; decisions "
+        f"{len(shipped['branches'])} matched, 0 new, 0 dropped; ")
+    assert [line for line in said.splitlines()
+            if line.startswith("  dropped")] == [
+                f"  dropped item {d}" for d in dropped]
+
+    # The reworded line has OLD's id; the new lines keep NEW's own ids,
+    # and OLD's ids for the lines they replaced are retired, not reused.
+    got = json.loads(map_file.read_text("utf-8"))["items"]
+    assert got[reword_id] == old_ids[reword]
+    for mine in (split_id, "part1-added", recast_id):
+        assert got[mine] == mine
+    finals = by_id(read(out))
+    assert finals[old_ids[reword]]["text"] == "The kettle sings on the stove."
+    assert not set(dropped) & set(finals)
+    record = read(out, "build-ledger.json")["previousIds"]
+    assert record["items"] == {"matched": total - 2, "new": 3,
+                               "dropped": dropped, "reworded": 1}
+    assert set(dropped) <= set(record["retired"]["ids"])
+    validate(out)
+
+    # A later match against DIR never gives a retired id out: a NEW item
+    # whose own id is one takes a suffix.
+    later = tmp_path / "later"
+    shutil.copytree(out, later)
+    manifest = read(later)
+    kept = old_ids[next(k for k in places if k not in (reword, split, recast))]
+    target = next(i for i in manifest["items"] if i["id"] == kept)
+    target["text"] = "A cart rattles past the gate."
+    target["speaker"] = next(s for s in speakers
+                             if s != target.get("speaker"))
+    target["id"] = dropped[0]
+    write_manifest(later, manifest)
+    code, said, err = ids_match(capsys, str(out), str(later), "--map",
+                                str(tmp_path / "later.json"))
+    assert code == 0, err
+    assert json.loads((tmp_path / "later.json").read_text("utf-8"))[
+        "items"][dropped[0]] == f"{dropped[0]}-2"
+    assert f"  dropped item {kept}" in said.splitlines()
+
+
+def line(item_id: str, words: str) -> dict[str, Any]:
+    return {"id": item_id, "type": "text", "speaker": "Ana", "text": words}
+
+
+def test_a_moved_stretch_is_new_even_with_its_words_unchanged() -> None:
+    # Items match in story order, as a diff lines up two files: a part
+    # moved to another place matches only where the order allows, and
+    # the rest of it is new, whatever the ids say.
+    parts = {name: [f"{name} line {k}." for k in range(3)]
+             for name in ("First", "Second", "Third")}
+    old = {"schemaVersion": 1, "items": [
+        line(f"{name.lower()}-{k}", words)
+        for name in ("First", "Second", "Third")
+        for k, words in enumerate(parts[name])]}
+    new = {"schemaVersion": 1, "items": [
+        line(f"n-{name.lower()}-{k}", words)
+        for name in ("Second", "First", "Third")
+        for k, words in enumerate(parts[name])]}
+    ids = previous_ids.match(new, old)
+    tally = ids.tallies["items"]
+    assert (tally.matched, tally.new) == (6, 3)
+    # One of the two swapped parts keeps OLD's ids; the other is new, its
+    # OLD ids dropped.
+    assert tally.dropped in (["first-0", "first-1", "first-2"],
+                             ["second-0", "second-1", "second-2"])
+    moved = tally.dropped[0].split("-")[0]
+    for k in range(3):
+        assert ids.items[f"n-{moved}-{k}"] == f"n-{moved}-{k}"
+    assert [ids.items[f"n-third-{k}"] for k in range(3)] == [
+        "third-0", "third-1", "third-2"]

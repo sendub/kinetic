@@ -125,6 +125,13 @@ New in the tools:
   and `trace()` retry the same way on WebKit; a second timeout throws
   an error whose `driverTimeout` is true (CREATE.md, "When the WebKit
   driver stops answering").
+- docs/extracting.md, "When NEW renames every id", now says what
+  `kinetic ids match` does with a folder whose build names every id its
+  own way: it matches by content and story order, never by id, so the
+  same story in the same order matches whole; what it cannot match (an
+  item whose type or speaker changed, words changed where the number of
+  items changed too, content moved to another place); and how the
+  matched, new and dropped counts read. Nothing changed in the command.
 
 ## 1.18.0 (2026-12-08)
 
