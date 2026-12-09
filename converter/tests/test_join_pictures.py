@@ -728,3 +728,71 @@ def test_a_withdrawn_decisions_way_in_costs_only_the_repeat(
                                    lose["id"]]
     assert fight["file"].endswith(item_of(manifest, "Fight.")["file"])
     check_folder(tmp_path, out, manifest)
+
+
+# --- A hide of the scene's own tag in a route (Phase 65 item 4) -------------
+# The coats here are opaque pictures the size of `bg`: each shown covers
+# the scene, so it is the scene's picture, of the tag `eve`.
+
+def test_a_hide_of_the_scene_in_a_route_shows_black_at_the_join_there(
+        tmp_path: Path) -> None:
+    """Casual hides the coat, so the reader through it sees black at the
+    join and one through Formal the formal coat, each the picture their
+    own route left, as Ren'Py shows it."""
+    needs_player()
+    out, manifest, ledger = run(tmp_path, menu(
+        '            show eve casual calm\n'
+        '            e "Casual."\n'
+        '            hide eve\n'
+        '            "In the dark."\n',
+        '            show eve formal calm\n'
+        '            e "Formal."\n',
+        ''))
+    dark = item_of(manifest, "In the dark.")
+    assert dark["type"] == "image"
+    assert ledger["items"][dark["id"]]["decision"] == "generated"
+    end = item_of(manifest, "The end.")
+    assert end["type"] == "text"
+    casual, formal = read_paths(tmp_path, out, [[1], [2]], "The end.")
+    assert (casual["errors"], formal["errors"]) == ([], [])
+    assert casual["shown"][-2:] == [dark["id"], end["id"]]
+    assert casual["file"].endswith(dark["file"])
+    assert formal["file"].endswith(item_of(manifest, "Formal.")["file"])
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_hide_at_a_join_whose_routes_showed_the_tag_leaves_black(
+        tmp_path: Path) -> None:
+    """Both routes leave a coat of the tag `eve`, different ones: a hide
+    of it at the join leaves black on both, so the join's line is a black
+    item. Before, the hide was skipped and each route kept its coat."""
+    out, manifest, ledger = run(tmp_path, menu(
+        '            show eve casual calm\n'
+        '            e "Casual."\n',
+        '            show eve formal calm\n'
+        '            e "Formal."\n',
+        '    hide eve\n'))
+    end = item_of(manifest, "The end.")
+    assert end["type"] == "image"
+    assert ledger["items"][end["id"]]["decision"] == "generated"
+    assert "hide skipped (visual unchanged)" not in [
+        r["reason"] for r in ledger["report"]]
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_hide_at_a_join_it_would_change_differently_is_reported(
+        tmp_path: Path) -> None:
+    """Casual shows the coat, Formal stays on `bg`: a hide of `eve` at
+    the join leaves black on one route and `bg` on the other, which one
+    item cannot show, so it is reported and the join's line stays a line
+    over each route's picture."""
+    out, manifest, ledger = run(tmp_path, menu(
+        '            show eve casual calm\n'
+        '            e "Casual."\n',
+        '            e "Formal."\n',
+        '    hide eve\n'))
+    assert item_of(manifest, "The end.")["type"] == "text"
+    assert any(r["reason"].startswith(
+        "hide not applied: the routes meeting here left different "
+        "pictures") for r in ledger["report"])
+    check_folder(tmp_path, out, manifest)

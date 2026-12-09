@@ -451,9 +451,9 @@ CHAPTERS = [
     {"id": "harbour-arrival", "label": "Chapter 1: The harbour",
      "start": "bg-room-001"},
     {"id": "harbour-night", "label": "Chapter 2: Night on the quay",
-     "start": "line-012"},
+     "start": "line-013"},
     {"id": "harbour-sleep", "label": "Chapter 3: The harbour sleeps",
-     "start": "line-035"},
+     "start": "line-036"},
 ]
 
 
@@ -484,8 +484,8 @@ def test_hand_added_chapters_carry_over(first: Path, tmp_path: Path) -> None:
     new = read(out)
     assert new["chapters"] == CHAPTERS
     items = by_id(new)
-    assert items["line-012"]["text"] == "The night settles over the house."
-    assert items["line-035"]["text"] == "The house sleeps."
+    assert items["line-013"]["text"] == "The night settles over the house."
+    assert items["line-036"]["text"] == "The house sleeps."
     assert "chapters 3 matched, 0 new, 0 dropped" in said
     assert read(out, "build-ledger.json")["previousIds"]["chapters"] == {
         "matched": 3, "new": 0, "dropped": []}

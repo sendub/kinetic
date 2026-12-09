@@ -3111,6 +3111,30 @@ attribute):
   the picture as before, as does one whose placement cannot be read:
   it covers the scene, so nothing under it shows. A sprite shown with
   no picture before it stands on black, as on Ren'Py's empty scene.
+- **A `hide` of the scene's own tag** (docs/plan.md Phase 65 item 4)
+  takes the scene's picture away, as Ren'Py does: the sprites still
+  shown, and any shown next, stand on black (the black still a line
+  before any picture shows over), and a line read after the `hide`
+  with nothing shown between is said over black. `hide bg` then `show
+  note`, an opaque picture smaller than the stage at its default
+  place, is a layer on black; the stage it must cover to replace the
+  black is the game's size, else the hidden picture's. A `scene`, or a
+  picture that replaces the scene's picture, before any line, pause,
+  menu or `with` shows the black leaves no item for it, as a solid
+  colour nobody sees is none (item 9n3's solid colours, above); `hide bg with
+  dissolve` dissolves to it. A hidden video or animation stops:
+  nothing plays on from it (`continues`), and a `play movie` after a
+  hidden `Movie` image shows nothing. The black item's ledger notes
+  say `the scene's picture 'bg' hidden at ...`. In a route the black
+  is that route's picture, at its join as anywhere (Text items in
+  docs/content-format.md); at a join whose routes left different
+  pictures the `hide` applies when it leaves each of them the same
+  picture (each route showed the tag as its scene's picture with the
+  same sprites over it, say), and is reported, `hide not applied`,
+  when it would change them differently. A `hide` of a tag neither
+  the scene's nor a sprite's, of `black` over black, or on another
+  layer than `master` changes nothing, reported as before, `hide
+  skipped (visual unchanged)`.
 - **Over a video or an animation** (docs/plan.md Phase 65 item 3). The
   picture on screen may be a video (a `Movie` image, the file `play
   movie` gives one) or an animation (an ATL frame list): its sprites
@@ -4839,7 +4863,8 @@ earlier `with`. When several `scene` and `show` lines come before one
 the one the `with` lands on, takes the transition. A `with` after no
 picture change (only a sound, a `hide` of nothing shown, or a
 translucent solid colour shown over a picture) gives nothing; a `show`
-or `hide` of a sprite changes the picture (Sprites and layered images,
+or `hide` of a sprite changes the picture, and so does a `hide` of the
+scene's own tag, which leaves black (Sprites and layered images,
 above).
 
 | Ren'Py | `transition` |

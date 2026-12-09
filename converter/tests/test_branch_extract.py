@@ -53,11 +53,13 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
     assert decision["id"] == "menu-start-47"
     assert decision["id"] not in ids
     assert decision["prompt"] == "The evening is yours to spend."
-    assert decision["after"] == "line-007"
+    # The yard's `hide` before the menu leaves black, which the menu
+    # shows over (docs/plan.md Phase 65 item 4).
+    assert decision["after"] == "black-008"
     routes = decision["routes"]
     assert [(r["label"], r["start"], r["end"]) for r in routes] == [
-        ("Warm the room again", "bg-room-008", "line-009"),
-        ("Walk the garden path", "bg-yard-010", "line-011"),
+        ("Warm the room again", "bg-room-009", "line-010"),
+        ("Walk the garden path", "bg-yard-011", "line-012"),
     ]
     for route in routes:
         assert route["result"] == "continue"
@@ -66,69 +68,69 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
     # Both choices fall through to the line after the menu: the walk's
     # join, so the last is the continuing route (Phase 60 item 4).
     assert decision["continuingRoute"] == "Walk-the-garden-path-2"
-    assert decision["continueAt"] == "line-012"
+    assert decision["continueAt"] == "line-013"
     # The route spans tile the region: block two starts right after the
     # last item of block one, and nothing else was attributed.
     assert ids.index(routes[1]["start"]) == ids.index(routes[0]["end"]) + 1
     # The second menu's first choice jumps straight to label inside, where
     # the second choice's path goes too: its route is its choice text.
     second = branches[1]
-    assert (second["id"], second["after"]) == ("menu-start-63", "line-012")
+    assert (second["id"], second["after"]) == ("menu-start-63", "line-013")
     assert [(r["label"], r["start"], r["end"], r["result"])
             for r in second["routes"]] == [
-        ("Go back inside", "line-013", "line-013", "continue"),
-        ("Stay under the stars", "line-014", "line-014", "continue")]
-    assert manifest["items"][12]["text"] == "Go back inside"
+        ("Go back inside", "line-014", "line-014", "continue"),
+        ("Stay under the stars", "line-015", "line-015", "continue")]
+    assert manifest["items"][13]["text"] == "Go back inside"
     assert second["continuingRoute"] == "Stay-under-the-stars-2"
-    assert second["continueAt"] == "bg-room-015"
+    assert second["continueAt"] == "bg-room-016"
     # The nightcap (Phase 60 item 9): a menu whose choices jump to a
     # shared label, the empty first choice its text, the refusal a
     # "return" through the lead-in; an `if` chain on its choice that
     # follows it; a counter chain labelled by ranges.
     drink, chain, counter = branches[2:5]
     assert (drink["id"], drink["after"]) == ("menu-ask_drink-98",
-                                             "bg-room-023")
+                                             "bg-room-024")
     assert [(r["label"], r["start"], r["end"], r["result"])
             for r in drink["routes"]] == [
-        ("Tea, please", "line-024", "line-024", "continue"),
-        ("Cocoa", "line-025", "line-025", "continue"),
-        ("Not yet", "line-026", "line-026", "return")]
+        ("Tea, please", "line-025", "line-025", "continue"),
+        ("Cocoa", "line-026", "line-026", "continue"),
+        ("Not yet", "line-027", "line-027", "return")]
     assert (drink["continuingRoute"], drink["continueAt"]) == (
-        "Cocoa-2", "line-027")
+        "Cocoa-2", "line-028")
     assert (chain["follows"], chain["after"]) == ("menu-ask_drink-98",
-                                                  "line-027")
+                                                  "line-028")
     assert [(r["label"], r["when"]) for r in chain["routes"]] == [
         ("If you chose: Tea, please", ["Tea-please-1"]),
         ("If you chose: Cocoa", ["Cocoa-2"])]
-    assert chain["continueAt"] == "line-030"
+    assert chain["continueAt"] == "line-031"
     assert "follows" not in counter
     assert [r["label"] for r in counter["routes"]] == [
         "warmth 2 or more", "warmth exactly 1", "warmth under 1"]
-    assert counter["continueAt"] == "candle-034"
+    assert counter["continueAt"] == "candle-035"
     # The noise in the night (Phase 60 item 9j): `spilled`, which the
     # outer choice "Call out from bed" and the nested "Feel for the light
     # switch" both reach before the routes meet at `morning`, is laid out
     # once, a shared span of the outer menu that rejoins the story there.
     nested, outer = branches[5:7]
     assert (outer["id"], outer["after"]) == ("menu-night_noise-160",
-                                             "black-036")
+                                             "black-037")
     assert [(r["label"], r["start"], r["end"], r.get("then"))
             for r in outer["routes"]] == [
-        ("Creep down the stairs", "line-037", "line-040", None),
-        ("Call out from bed", "line-041", "line-041", "shared-spilled"),
-        ("Pull the blanket over your head", "line-042", "line-042", None)]
-    assert outer["shared"] == [{"id": "shared-spilled", "start": "line-043",
-                                "end": "line-044", "result": "continue"}]
+        ("Creep down the stairs", "line-038", "line-041", None),
+        ("Call out from bed", "line-042", "line-042", "shared-spilled"),
+        ("Pull the blanket over your head", "line-043", "line-043", None)]
+    assert outer["shared"] == [{"id": "shared-spilled", "start": "line-044",
+                                "end": "line-045", "result": "continue"}]
     assert (outer["continuingRoute"], outer["continueAt"]) == (
-        "Pull-the-blanket-over-your-head-3", "bg-room-045")
+        "Pull-the-blanket-over-your-head-3", "bg-room-046")
     assert (nested["id"], nested["after"]) == ("menu-night_noise-163",
-                                               "line-037")
+                                               "line-038")
     assert [(r["label"], r["start"], r["end"], r.get("then"))
             for r in nested["routes"]] == [
-        ("Feel for the light switch", "line-038", "line-038",
+        ("Feel for the light switch", "line-039", "line-039",
          "shared-spilled"),
-        ("Wait for your eyes to adjust", "line-039", "line-040", None)]
-    assert nested["continueAt"] == "bg-room-045"
+        ("Wait for your eyes to adjust", "line-040", "line-041", None)]
+    assert nested["continueAt"] == "bg-room-046"
     # The day (Phase 61 item 16): a "which path to follow first" menu, a
     # pure choice whose routes are the two rooms; a choice made on a
     # screen of picture buttons, staying in a "return" route; menus nested
@@ -137,14 +139,14 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
     # whose orchard holds a menu of its own.
     first, walk, room, supper, chain, lane, orchard, night = branches[7:15]
     assert (first["id"], first["after"]) == ("menu-day_begins-241",
-                                             "lantern-049")
+                                             "lantern-050")
     assert [(r["label"], r["start"], r["end"], r["result"])
             for r in first["routes"]] == [
-        ("The kitchen", "bg-room-050", "line-051", "ending"),
-        ("The garden", "bg-yard-052", "line-053", "ending")]
+        ("The kitchen", "bg-room-051", "line-052", "ending"),
+        ("The garden", "bg-yard-053", "line-054", "ending")]
     assert "continuingRoute" not in first
-    assert ids[ids.index("line-053") + 1] == "bg-room-054"
-    assert (walk["id"], walk["after"]) == ("screen-pick_walk-274", "line-055")
+    assert ids[ids.index("line-054") + 1] == "bg-room-055"
+    assert (walk["id"], walk["after"]) == ("screen-pick_walk-274", "line-056")
     assert [(r["label"], r["result"], "picture" in r)
             for r in walk["routes"]] == [
         ("Down to the lake", "continue", True),
@@ -154,20 +156,20 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
             for r in walk["routes"][:2]] == [
         "The lake, then. The water lies flat and bright.",
         "The woods, then. Pine needles soften every step."]
-    assert (room["after"], supper["after"]) == ("line-062", "line-060")
+    assert (room["after"], supper["after"]) == ("line-063", "line-061")
     assert chain["follows"] == supper["id"]
     assert [r["when"] for r in chain["routes"]] == [
         ["Outside-under-the-pear-tree-1"],
         [["Inside-2", room["id"], "The-kitchen-table-1"]],
         [["Inside-2", room["id"], "By-the-window-2"]]]
     assert (night["id"], night["after"]) == ("menu-night_walk-311",
-                                             "black-071")
+                                             "black-072")
     assert night["sharedHolding"] == [{
-        "id": "shared-orchard", "start": "line-076", "end": "line-078",
+        "id": "shared-orchard", "start": "line-077", "end": "line-079",
         "result": "continue"}]
-    assert night["shared"] == [{"id": "shared-porch", "start": "line-079",
-                                "end": "line-079", "result": "continue"}]
-    assert (orchard["after"], lane["after"]) == ("line-076", "line-072")
+    assert night["shared"] == [{"id": "shared-porch", "start": "line-080",
+                                "end": "line-080", "result": "continue"}]
+    assert (orchard["after"], lane["after"]) == ("line-077", "line-073")
     assert [r.get("then") for r in lane["routes"]] == [
         "shared-orchard", "shared-porch"]
     assert [r.get("then") for r in orchard["routes"]] == [
@@ -182,30 +184,30 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
     # "Choose again" going back to the screen.
     baker, visit, fish, flower, stalls = branches[15:20]
     assert (visit["id"], visit["after"]) == ("menu-next_day-370",
-                                             "bg-yard-081")
+                                             "bg-yard-082")
     assert [(r["label"], r["start"], r["end"], r["result"], r.get("then"))
             for r in visit["routes"]] == [
-        ("The baker", "bg-room-082", "line-084", "ending", "shared-between"),
-        ("The potter", "bg-yard-085", "line-086", "ending",
+        ("The baker", "bg-room-083", "line-085", "ending", "shared-between"),
+        ("The potter", "bg-yard-086", "line-087", "ending",
          "shared-between")]
-    assert visit["shared"] == [{"id": "shared-between", "start": "black-087",
-                                "end": "black-087", "result": "ending",
+    assert visit["shared"] == [{"id": "shared-between", "start": "black-088",
+                                "end": "black-088", "result": "ending",
                                 "between": True}]
     assert "continuingRoute" not in visit
-    assert ids[ids.index("black-087") + 1] == "bg-yard-088"
-    assert (baker["id"], baker["after"]) == ("menu-baker-382", "bg-room-082")
+    assert ids[ids.index("black-088") + 1] == "bg-yard-089"
+    assert (baker["id"], baker["after"]) == ("menu-baker-382", "bg-room-083")
     assert [(r["label"], r["result"]) for r in baker["routes"]] == [
         ("Ask for a second loaf", "continue"),
         ("Thank him and go", "continue")]
-    assert baker["continueAt"] == "bg-yard-088"
+    assert baker["continueAt"] == "bg-yard-089"
     assert (stalls["id"], stalls["after"]) == ("screen-pick_stall-414",
-                                               "line-089")
+                                               "line-090")
     assert [(r["label"], r["result"], "picture" in r)
             for r in stalls["routes"]] == [
         ("The fish stall", "continue", True),
         ("The flower stall", "continue", True)]
-    for confirm, after, back in ((fish, "line-090", "line-092"),
-                                 (flower, "line-094", "line-096")):
+    for confirm, after, back in ((fish, "line-091", "line-093"),
+                                 (flower, "line-095", "line-097")):
         assert confirm["after"] == after
         assert [(r["label"], r["start"], r["result"], r.get("returnTo"))
                 for r in confirm["routes"]] == [
@@ -264,7 +266,7 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
         "decision menu-start-47: 2 routes: 'Warm the room again' continue "
         "(reaches the join at game/script.rpy:59); 'Walk the garden path' "
         "continue (reaches the join at game/script.rpy:59); "
-        "continuingRoute Walk-the-garden-path-2, continueAt line-012")
+        "continuingRoute Walk-the-garden-path-2, continueAt line-013")
     assert "reaches the join at game/script.rpy:73" in detected[1]["note"]
     assert ("'Not yet' return (jumps back to the menu through its lead-in "
             "at game/script.rpy:97)") in detected[2]["note"]
@@ -326,14 +328,14 @@ def test_the_evening_joins_and_ways_back(tmp_path: Path) -> None:
         ("Wind the clock", "ending"), ("Feed the cat", "ending")]
     assert (first["menu-evening-493"]["join"],
             first["menu-evening-493"]["joinItem"]) == (
-        "supper_bell", "bg-room-103")
-    assert items["bg-room-103"]["audio"] == {
+        "supper_bell", "bg-room-104")
+    assert items["bg-room-104"]["audio"] == {
         "sfx": [{"track": "chime", "channel": "sound"}]}
     # Who washes up first: the join, `after_dishes`, is a menu; the pure
     # choice closes into it, through the converter's lead line.
     sink = first["menu-supper_bell-531"]
-    assert (sink["join"], sink["joinItem"]) == ("after_dishes", "line-110")
-    assert by_id["menu-after_dishes-555"]["after"] == "line-110"
+    assert (sink["join"], sink["joinItem"]) == ("after_dishes", "line-111")
+    assert by_id["menu-after_dishes-555"]["after"] == "line-111"
     assert [r["label"] for r in by_id["menu-after_dishes-555"]["routes"]] \
         == ["Put the kettle on", "Open the window"]
     # The songs: each confirmation's "Pick another" goes back to the
@@ -342,15 +344,15 @@ def test_the_evening_joins_and_ways_back(tmp_path: Path) -> None:
     waltz, march = by_id["menu-pick_song-565"], by_id["menu-pick_song-573"]
     assert waltz["routes"][1] == {
         "id": "Pick-another-2", "label": "Pick another",
-        "start": "line-116", "end": "line-116", "result": "return",
+        "start": "line-117", "end": "line-117", "result": "return",
         "returnTo": "menu-pick_song-563"}
-    assert items["line-116"]["text"] == \
+    assert items["line-117"]["text"] == \
         "Not the waltz. It always makes me sleepy."
     assert march["routes"][1] == {
         "id": "Pick-another-2", "label": "Pick another",
-        "start": "line-119", "end": "line-119", "result": "return",
+        "start": "line-120", "end": "line-120", "result": "return",
         "returnTo": "menu-pick_song-563", "filler": True}
-    assert items["line-119"]["text"] == "Pick another"
+    assert items["line-120"]["text"] == "Pick another"
 
 
 def test_cli_summary_counts_branches(tmp_path: Path, capsys) -> None:

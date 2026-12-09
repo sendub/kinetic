@@ -31,7 +31,7 @@
 //
 // Walk: fixtures/demo (50 items incl. the Phase 13 branch fixture and the
 // shared-clip ranges; each decision answered with its first UNSEEN route)
-// and, when present, .tmp/extract-demo (the extracted 129-item folder incl.
+// and, when present, .tmp/extract-demo (the extracted 130-item folder incl.
 // .jxl images, its twenty decisions and four shared spans). Each folder is reassembled into .tmp/perf-* from the CURRENT
 // dist/ bundle; the content's manifest.js is never overwritten. Run from
 // player/:  npm run perf   (npm run build first). `npm run perf -- DIR...`
@@ -99,7 +99,7 @@ const FOLDERS =
         },
         {
           name: "extract",
-          label: ".tmp/extract-demo (129 items incl. .jxl)",
+          label: ".tmp/extract-demo (130 items incl. .jxl)",
           src: join(repoRoot, ".tmp", "extract-demo"),
           dir: join(repoRoot, ".tmp", "perf-extract-demo"),
           optional: true,

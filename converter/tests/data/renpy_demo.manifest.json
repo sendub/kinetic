@@ -196,20 +196,25 @@
       "text": "It almost feels like home."
     },
     {
-      "id": "bg-room-008",
+      "id": "black-008",
+      "type": "image",
+      "file": "media/0d/0d44768b5ce4cb77344317fa02bc7e572518c42a65531691d69b420ad3b9daa3.png"
+    },
+    {
+      "id": "bg-room-009",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Ana",
       "text": "The fire crackles as the room warms."
     },
     {
-      "id": "line-009",
+      "id": "line-010",
       "type": "text",
       "speaker": "Dmitri",
       "text": "Tea, then. The strong kind."
     },
     {
-      "id": "bg-yard-010",
+      "id": "bg-yard-011",
       "type": "image",
       "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
       "speaker": "Гостья",
@@ -221,74 +226,74 @@
       }
     },
     {
-      "id": "line-011",
+      "id": "line-012",
       "type": "text",
       "text": "Somewhere past the hedge, water runs."
     },
     {
-      "id": "line-012",
+      "id": "line-013",
       "type": "text",
       "text": "The night settles over the house."
     },
     {
-      "id": "line-013",
+      "id": "line-014",
       "type": "text",
       "text": "Go back inside"
     },
     {
-      "id": "line-014",
+      "id": "line-015",
       "type": "text",
       "speaker": "Dmitri",
       "text": "The sky is impossibly wide."
     },
     {
-      "id": "bg-room-015",
+      "id": "bg-room-016",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Ana",
       "text": "Back inside, where it is quiet."
     },
     {
-      "id": "line-016",
+      "id": "line-017",
       "type": "text",
       "speaker": "Dmitri",
       "text": "Good night."
     },
     {
-      "id": "mislabel-bmp-017",
+      "id": "mislabel-bmp-018",
       "type": "image",
       "file": "media/76/766061c78f173b2148c2b73008b3807be584b2c7d3303271a74e6dd6fb05ebff.jxl",
       "speaker": "Ana",
       "text": "A small painting on the wall."
     },
     {
-      "id": "mislabel-png-018",
+      "id": "mislabel-png-019",
       "type": "image",
       "file": "media/a0/a036d597c7e05081cefdce07aae1b742b412828d1a057122550198beebed306c.jxl",
       "text": "The frame beside it hides its true format too."
     },
     {
-      "id": "bg-reprise-019",
+      "id": "bg-reprise-020",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Dmitri",
       "text": "The same room again, seen from the hall."
     },
     {
-      "id": "photo-noise-020",
+      "id": "photo-noise-021",
       "type": "image",
       "file": "media/ef/ef6b0278107596046cd6e0f11016e1492ecc56a5039e47b82d89ad76a54a4806.jxl",
       "speaker": "Ana",
       "text": "A photograph, grainy and warm."
     },
     {
-      "id": "bg-gif-021",
+      "id": "bg-gif-022",
       "type": "image",
       "file": "media/fd/fd849da0b478645ebd5dcf09a7f259ba2ec932ab90163b5c9fc376e6908f5ce9.gif",
       "text": "A tiny paper lantern blinks by the door."
     },
     {
-      "id": "talk-022",
+      "id": "talk-023",
       "type": "video",
       "file": "media/7d/7dd5cee1ea4e38b3bbe5f372d3a9ad2ad5e25464725aeb08fb2b4a9ca2f4a9ca.mp4",
       "poster": "media/08/08df9d4410047764f5d58739a45aa3a14c8ef5318d17ab78f95c4708092f1b4f.jxl",
@@ -302,72 +307,72 @@
       }
     },
     {
-      "id": "bg-room-023",
+      "id": "bg-room-024",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Ana",
       "text": "Something warm before bed?"
     },
     {
-      "id": "line-024",
-      "type": "text",
-      "text": "Tea, please"
-    },
-    {
       "id": "line-025",
       "type": "text",
-      "speaker": "Dmitri",
-      "text": "I will melt the chocolate slowly."
+      "text": "Tea, please"
     },
     {
       "id": "line-026",
       "type": "text",
       "speaker": "Dmitri",
-      "text": "Take your time."
+      "text": "I will melt the chocolate slowly."
     },
     {
       "id": "line-027",
       "type": "text",
-      "text": "You settle by the window with your cup."
+      "speaker": "Dmitri",
+      "text": "Take your time."
     },
     {
       "id": "line-028",
       "type": "text",
-      "speaker": "Dmitri",
-      "text": "The tea is strong and dark."
+      "text": "You settle by the window with your cup."
     },
     {
       "id": "line-029",
       "type": "text",
       "speaker": "Dmitri",
-      "text": "The cocoa is sweet and thick."
+      "text": "The tea is strong and dark."
     },
     {
       "id": "line-030",
       "type": "text",
-      "speaker": "Ana",
-      "text": "The rain has stopped."
+      "speaker": "Dmitri",
+      "text": "The cocoa is sweet and thick."
     },
     {
       "id": "line-031",
       "type": "text",
       "speaker": "Ana",
-      "text": "The whole house feels warm now."
+      "text": "The rain has stopped."
     },
     {
       "id": "line-032",
       "type": "text",
       "speaker": "Ana",
-      "text": "One warm corner is enough."
+      "text": "The whole house feels warm now."
     },
     {
       "id": "line-033",
       "type": "text",
       "speaker": "Ana",
+      "text": "One warm corner is enough."
+    },
+    {
+      "id": "line-034",
+      "type": "text",
+      "speaker": "Ana",
       "text": "The cold creeps back in."
     },
     {
-      "id": "candle-034",
+      "id": "candle-035",
       "type": "animation",
       "frames": [
         "media/05/056d24eefa035765253298862c620164bcdd6b42acd26390728ad8191b0b16cd.jxl",
@@ -386,70 +391,70 @@
       "text": "A candle gutters on the sill, then holds still."
     },
     {
-      "id": "line-035",
+      "id": "line-036",
       "type": "text",
       "text": "The house sleeps."
     },
     {
-      "id": "black-036",
+      "id": "black-037",
       "type": "image",
       "file": "media/0d/0d44768b5ce4cb77344317fa02bc7e572518c42a65531691d69b420ad3b9daa3.png",
       "text": "A crash downstairs wakes the house."
     },
     {
-      "id": "line-037",
+      "id": "line-038",
       "type": "text",
       "speaker": "Ana",
       "text": "Every step creaks louder than the last."
     },
     {
-      "id": "line-038",
-      "type": "text",
-      "text": "Your hand finds the shelf instead."
-    },
-    {
       "id": "line-039",
       "type": "text",
-      "speaker": "Ana",
-      "text": "Shapes settle out of the dark."
+      "text": "Your hand finds the shelf instead."
     },
     {
       "id": "line-040",
       "type": "text",
       "speaker": "Ana",
-      "text": "Only the cat, by the empty bowl."
+      "text": "Shapes settle out of the dark."
     },
     {
       "id": "line-041",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Only the cat, by the empty bowl."
+    },
+    {
+      "id": "line-042",
       "type": "text",
       "speaker": "Dmitri",
       "text": "Hello? Who is there?"
     },
     {
-      "id": "line-042",
+      "id": "line-043",
       "type": "text",
       "text": "Sleep comes back, slowly."
     },
     {
-      "id": "line-043",
+      "id": "line-044",
       "type": "text",
       "text": "The cat bolts, and a jar of honey hits the floor."
     },
     {
-      "id": "line-044",
+      "id": "line-045",
       "type": "text",
       "speaker": "Dmitri",
       "text": "Well. Now everyone is awake."
     },
     {
-      "id": "bg-room-045",
+      "id": "bg-room-046",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Ana",
       "text": "Morning comes, grey and kind."
     },
     {
-      "id": "line-046",
+      "id": "line-047",
       "type": "text",
       "speaker": "Dmitri",
       "text": "Someone knocks, and the old bell answers.",
@@ -467,7 +472,7 @@
       }
     },
     {
-      "id": "lantern-047",
+      "id": "lantern-048",
       "type": "animation",
       "frames": [
         "media/05/056d24eefa035765253298862c620164bcdd6b42acd26390728ad8191b0b16cd.jxl",
@@ -492,7 +497,7 @@
       "text": "The lantern on the porch breathes slowly in and out."
     },
     {
-      "id": "clip-048",
+      "id": "clip-049",
       "type": "video",
       "file": "media/f3/f3f95674ec5ca4acac14de72647a1e926e99f11f852633d46e1b9073a8fd4e3f.mp4",
       "poster": "media/78/78417a2f84fc75e63ee5c5652fe4fd4769e6a5b7e052b1ee04e00b9fed105b96.jxl",
@@ -500,7 +505,7 @@
       "durationSeconds": 1.0
     },
     {
-      "id": "lantern-049",
+      "id": "lantern-050",
       "type": "animation",
       "frames": [
         "media/05/056d24eefa035765253298862c620164bcdd6b42acd26390728ad8191b0b16cd.jxl",
@@ -525,189 +530,189 @@
       "text": "The film runs once more, then the reel clicks off."
     },
     {
-      "id": "bg-room-050",
+      "id": "bg-room-051",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Ana",
       "text": "Bread rises by the warm stove."
     },
     {
-      "id": "line-051",
+      "id": "line-052",
       "type": "text",
       "speaker": "Dmitri",
       "text": "There is flour on every surface."
     },
     {
-      "id": "bg-yard-052",
+      "id": "bg-yard-053",
       "type": "image",
       "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
       "speaker": "Гостья",
       "text": "Dew on the gravel, cold underfoot."
     },
     {
-      "id": "line-053",
+      "id": "line-054",
       "type": "text",
       "text": "A blackbird watches from the hedge."
     },
     {
-      "id": "bg-room-054",
+      "id": "bg-room-055",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Ana",
       "text": "Lunch is cleared away."
     },
     {
-      "id": "line-055",
+      "id": "line-056",
       "type": "text",
       "speaker": "Dmitri",
       "text": "Where shall we walk this afternoon?"
     },
     {
-      "id": "line-056",
+      "id": "line-057",
       "type": "text",
       "speaker": "Гостья",
       "text": "The lake, then. The water lies flat and bright."
     },
     {
-      "id": "line-057",
+      "id": "line-058",
       "type": "text",
       "speaker": "Гостья",
       "text": "The woods, then. Pine needles soften every step."
     },
     {
-      "id": "line-058",
+      "id": "line-059",
       "type": "text",
       "speaker": "Ana",
       "text": "Too sleepy to go anywhere. Ask again in a minute."
     },
     {
-      "id": "line-059",
+      "id": "line-060",
       "type": "text",
       "text": "The afternoon slips by."
     },
     {
-      "id": "line-060",
+      "id": "line-061",
       "type": "text",
       "speaker": "Ana",
       "text": "Supper outside or in?"
     },
     {
-      "id": "line-061",
+      "id": "line-062",
       "type": "text",
       "speaker": "Гостья",
       "text": "The table wobbles on the grass."
     },
     {
-      "id": "line-062",
+      "id": "line-063",
       "type": "text",
       "speaker": "Dmitri",
       "text": "Then which room?"
     },
     {
-      "id": "line-063",
+      "id": "line-064",
       "type": "text",
       "speaker": "Dmitri",
       "text": "Close to the stove."
     },
     {
-      "id": "line-064",
+      "id": "line-065",
       "type": "text",
       "speaker": "Ana",
       "text": "Where the last light comes in."
     },
     {
-      "id": "line-065",
+      "id": "line-066",
       "type": "text",
       "speaker": "Dmitri",
       "text": "Plates and candles, then."
     },
     {
-      "id": "line-066",
+      "id": "line-067",
       "type": "text",
       "text": "Supper is slow and long."
     },
     {
-      "id": "line-067",
+      "id": "line-068",
       "type": "text",
       "speaker": "Гостья",
       "text": "Pears drop into the grass while we eat."
     },
     {
-      "id": "line-068",
+      "id": "line-069",
       "type": "text",
       "speaker": "Dmitri",
       "text": "The stove ticks as it cools."
     },
     {
-      "id": "line-069",
+      "id": "line-070",
       "type": "text",
       "speaker": "Ana",
       "text": "The window goes dark, pane by pane."
     },
     {
-      "id": "line-070",
+      "id": "line-071",
       "type": "text",
       "text": "The dishes can wait until morning."
     },
     {
-      "id": "black-071",
+      "id": "black-072",
       "type": "image",
       "file": "media/0d/0d44768b5ce4cb77344317fa02bc7e572518c42a65531691d69b420ad3b9daa3.png",
       "speaker": "Ana",
       "text": "One more walk before bed?"
     },
     {
-      "id": "line-072",
+      "id": "line-073",
       "type": "text",
       "text": "The lane is lit by a single lamp."
     },
     {
-      "id": "line-073",
+      "id": "line-074",
       "type": "text",
       "text": "Turn into the orchard"
     },
     {
-      "id": "line-074",
+      "id": "line-075",
       "type": "text",
       "text": "Head home"
     },
     {
-      "id": "line-075",
+      "id": "line-076",
       "type": "text",
       "text": "Cut through the orchard"
     },
     {
-      "id": "line-076",
+      "id": "line-077",
       "type": "text",
       "speaker": "Гостья",
       "text": "The orchard smells of fallen apples."
     },
     {
-      "id": "line-077",
+      "id": "line-078",
       "type": "text",
       "speaker": "Ana",
       "text": "Three apples, still cold from the night."
     },
     {
-      "id": "line-078",
+      "id": "line-079",
       "type": "text",
       "text": "Head home"
     },
     {
-      "id": "line-079",
+      "id": "line-080",
       "type": "text",
       "speaker": "Dmitri",
       "text": "The porch light is still on."
     },
     {
-      "id": "bg-room-080",
+      "id": "bg-room-081",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Ana",
       "text": "The house is warm, and the day is done."
     },
     {
-      "id": "bg-yard-081",
+      "id": "bg-yard-082",
       "type": "image",
       "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
       "speaker": "Ana",
@@ -717,7 +722,7 @@
       }
     },
     {
-      "id": "bg-room-082",
+      "id": "bg-room-083",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Dmitri",
@@ -727,31 +732,31 @@
       }
     },
     {
-      "id": "line-083",
+      "id": "line-084",
       "type": "text",
       "speaker": "Dmitri",
       "text": "He wraps it in paper with a wink."
     },
     {
-      "id": "line-084",
+      "id": "line-085",
       "type": "text",
       "speaker": "Ana",
       "text": "We wave from the doorway."
     },
     {
-      "id": "bg-yard-085",
+      "id": "bg-yard-086",
       "type": "image",
       "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
       "speaker": "Гостья",
       "text": "The potter's wheel hums under wet clay."
     },
     {
-      "id": "line-086",
+      "id": "line-087",
       "type": "text",
       "text": "A row of blue cups dries in the sun."
     },
     {
-      "id": "black-087",
+      "id": "black-088",
       "type": "image",
       "file": "media/0d/0d44768b5ce4cb77344317fa02bc7e572518c42a65531691d69b420ad3b9daa3.png",
       "text": " ",
@@ -769,7 +774,7 @@
       }
     },
     {
-      "id": "bg-yard-088",
+      "id": "bg-yard-089",
       "type": "image",
       "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
       "speaker": "Гостья",
@@ -779,87 +784,87 @@
       }
     },
     {
-      "id": "line-089",
+      "id": "line-090",
       "type": "text",
       "speaker": "Ana",
       "text": "Which stall first?"
     },
     {
-      "id": "line-090",
+      "id": "line-091",
       "type": "text",
       "text": "The fish stall"
     },
     {
-      "id": "line-091",
+      "id": "line-092",
       "type": "text",
       "speaker": "Dmitri",
       "text": "The fishmonger weighs a silver trout."
     },
     {
-      "id": "line-092",
+      "id": "line-093",
       "type": "text",
       "text": "Choose again"
     },
     {
-      "id": "line-093",
+      "id": "line-094",
       "type": "text",
       "speaker": "Ana",
       "text": "Supper is settled, then."
     },
     {
-      "id": "line-094",
+      "id": "line-095",
       "type": "text",
       "text": "The flower stall"
     },
     {
-      "id": "line-095",
+      "id": "line-096",
       "type": "text",
       "speaker": "Гостья",
       "text": "Yellow tulips, wrapped in newspaper."
     },
     {
-      "id": "line-096",
+      "id": "line-097",
       "type": "text",
       "text": "Choose again"
     },
     {
-      "id": "line-097",
+      "id": "line-098",
       "type": "text",
       "speaker": "Ana",
       "text": "The kitchen will smell of spring."
     },
     {
-      "id": "line-098",
+      "id": "line-099",
       "type": "text",
       "text": "The church bell rings noon over the square."
     },
     {
-      "id": "line-099",
+      "id": "line-100",
       "type": "text",
       "speaker": "Ana",
       "text": "Home, then, with full baskets."
     },
     {
-      "id": "bg-room-100",
+      "id": "bg-room-101",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Ana",
       "text": "The evening has two small jobs in it."
     },
     {
-      "id": "line-101",
+      "id": "line-102",
       "type": "text",
       "speaker": "Dmitri",
       "text": "The key turns twelve times, and the clock ticks again."
     },
     {
-      "id": "line-102",
+      "id": "line-103",
       "type": "text",
       "speaker": "Ana",
       "text": "The cat eats as if it has never been fed."
     },
     {
-      "id": "bg-room-103",
+      "id": "bg-room-104",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "layers": [
@@ -883,7 +888,7 @@
       }
     },
     {
-      "id": "bg-room-104",
+      "id": "bg-room-105",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "layers": [
@@ -906,7 +911,7 @@
       "text": "Already? I have only just sat down."
     },
     {
-      "id": "bg-room-105",
+      "id": "bg-room-106",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "layers": [
@@ -942,7 +947,7 @@
       "text": "The cat settles on the rug between them."
     },
     {
-      "id": "bg-room-106",
+      "id": "bg-room-107",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "layers": [
@@ -978,86 +983,86 @@
       "text": "Its eyes close slowly."
     },
     {
-      "id": "bg-room-107",
+      "id": "bg-room-108",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Ana",
       "text": "Who washes up tonight?"
     },
     {
-      "id": "line-108",
+      "id": "line-109",
       "type": "text",
       "speaker": "Ana",
       "text": "I wash, you dry."
     },
     {
-      "id": "line-109",
+      "id": "line-110",
       "type": "text",
       "speaker": "Dmitri",
       "text": "I wash the pans, you put them away."
     },
     {
-      "id": "line-110",
+      "id": "line-111",
       "type": "text",
       "text": "Another choice follows."
     },
     {
-      "id": "line-111",
+      "id": "line-112",
       "type": "text",
       "speaker": "Dmitri",
       "text": "The kettle sings within a minute."
     },
     {
-      "id": "line-112",
+      "id": "line-113",
       "type": "text",
       "speaker": "Ana",
       "text": "Cold air and the smell of rain come in."
     },
     {
-      "id": "line-113",
+      "id": "line-114",
       "type": "text",
       "speaker": "Ana",
       "text": "Shall I play something?"
     },
     {
-      "id": "line-114",
+      "id": "line-115",
       "type": "text",
       "text": "The waltz"
     },
     {
-      "id": "line-115",
+      "id": "line-116",
       "type": "text",
       "text": "The waltz turns slowly around the room."
     },
     {
-      "id": "line-116",
+      "id": "line-117",
       "type": "text",
       "speaker": "Dmitri",
       "text": "Not the waltz. It always makes me sleepy."
     },
     {
-      "id": "line-117",
+      "id": "line-118",
       "type": "text",
       "text": "The march"
     },
     {
-      "id": "line-118",
+      "id": "line-119",
       "type": "text",
       "text": "The march stamps along, much too loud."
     },
     {
-      "id": "line-119",
+      "id": "line-120",
       "type": "text",
       "text": "Pick another"
     },
     {
-      "id": "line-120",
+      "id": "line-121",
       "type": "text",
       "speaker": "Dmitri",
       "text": "{i}The cat is asleep, keep it soft.{/i}"
     },
     {
-      "id": "black-121",
+      "id": "black-122",
       "type": "image",
       "file": "media/0d/0d44768b5ce4cb77344317fa02bc7e572518c42a65531691d69b420ad3b9daa3.png",
       "speaker": "Ana",
@@ -1066,14 +1071,14 @@
       "boxClear": true
     },
     {
-      "id": "line-122",
+      "id": "line-123",
       "type": "text",
       "speaker": "Ana",
       "text": "The clock runs, the cat is fed, and we washed up together.",
       "box": "nvl"
     },
     {
-      "id": "line-123",
+      "id": "line-124",
       "type": "text",
       "speaker": "Ana",
       "text": "Come in spring. The pear tree will be in flower.",
@@ -1081,13 +1086,13 @@
       "boxClear": true
     },
     {
-      "id": "line-124",
+      "id": "line-125",
       "type": "text",
       "text": "Later that night",
       "box": "text"
     },
     {
-      "id": "bg-room-125",
+      "id": "bg-room-126",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "layers": [
@@ -1102,14 +1107,14 @@
       "text": "The phone buzzes on the table."
     },
     {
-      "id": "line-126",
+      "id": "line-127",
       "type": "text",
       "speaker": "Mira",
       "text": "Got your letter! Spring it is.",
       "box": "phone"
     },
     {
-      "id": "line-127",
+      "id": "line-128",
       "type": "text",
       "speaker": "Ana",
       "text": "The pear tree is waiting for you.",
@@ -1117,14 +1122,14 @@
       "side": "out"
     },
     {
-      "id": "line-128",
+      "id": "line-129",
       "type": "text",
       "speaker": "Mira",
       "text": "{i}Tell Dmitri I said hello.{/i}",
       "box": "phone"
     },
     {
-      "id": "bg-room-129",
+      "id": "bg-room-130",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Ana",
@@ -1134,90 +1139,90 @@
   "branches": [
     {
       "id": "menu-start-47",
-      "after": "line-007",
+      "after": "black-008",
       "prompt": "The evening is yours to spend.",
       "routes": [
         {
           "id": "Warm-the-room-again-1",
           "label": "Warm the room again",
-          "start": "bg-room-008",
-          "end": "line-009",
+          "start": "bg-room-009",
+          "end": "line-010",
           "result": "continue"
         },
         {
           "id": "Walk-the-garden-path-2",
           "label": "Walk the garden path",
-          "start": "bg-yard-010",
-          "end": "line-011",
+          "start": "bg-yard-011",
+          "end": "line-012",
           "result": "continue"
         }
       ],
       "continuingRoute": "Walk-the-garden-path-2",
-      "continueAt": "line-012"
+      "continueAt": "line-013"
     },
     {
       "id": "menu-start-63",
-      "after": "line-012",
+      "after": "line-013",
       "prompt": "What happens next?",
       "routes": [
         {
           "id": "Go-back-inside-1",
           "label": "Go back inside",
-          "start": "line-013",
-          "end": "line-013",
+          "start": "line-014",
+          "end": "line-014",
           "result": "continue"
         },
         {
           "id": "Stay-under-the-stars-2",
           "label": "Stay under the stars",
-          "start": "line-014",
-          "end": "line-014",
+          "start": "line-015",
+          "end": "line-015",
           "result": "continue"
         }
       ],
       "continuingRoute": "Stay-under-the-stars-2",
-      "continueAt": "bg-room-015"
+      "continueAt": "bg-room-016"
     },
     {
       "id": "menu-ask_drink-98",
-      "after": "bg-room-023",
+      "after": "bg-room-024",
       "prompt": "What happens next?",
       "routes": [
         {
           "id": "Tea-please-1",
           "label": "Tea, please",
-          "start": "line-024",
-          "end": "line-024",
-          "result": "continue"
-        },
-        {
-          "id": "Cocoa-2",
-          "label": "Cocoa",
           "start": "line-025",
           "end": "line-025",
           "result": "continue"
         },
         {
-          "id": "Not-yet-3",
-          "label": "Not yet",
+          "id": "Cocoa-2",
+          "label": "Cocoa",
           "start": "line-026",
           "end": "line-026",
+          "result": "continue"
+        },
+        {
+          "id": "Not-yet-3",
+          "label": "Not yet",
+          "start": "line-027",
+          "end": "line-027",
           "result": "return"
         }
       ],
       "continuingRoute": "Cocoa-2",
-      "continueAt": "line-027"
+      "continueAt": "line-028"
     },
     {
       "id": "if-nightcap-113",
-      "after": "line-027",
+      "after": "line-028",
       "prompt": "Which fits your story so far?",
       "routes": [
         {
           "id": "If-you-chose-Tea-please-1",
           "label": "If you chose: Tea, please",
-          "start": "line-028",
-          "end": "line-028",
+          "start": "line-029",
+          "end": "line-029",
           "result": "continue",
           "when": [
             "Tea-please-1"
@@ -1226,8 +1231,8 @@
         {
           "id": "If-you-chose-Cocoa-2",
           "label": "If you chose: Cocoa",
-          "start": "line-029",
-          "end": "line-029",
+          "start": "line-030",
+          "end": "line-030",
           "result": "continue",
           "when": [
             "Cocoa-2"
@@ -1235,211 +1240,211 @@
         }
       ],
       "continuingRoute": "If-you-chose-Cocoa-2",
-      "continueAt": "line-030",
+      "continueAt": "line-031",
       "follows": "menu-ask_drink-98"
     },
     {
       "id": "if-nightcap-118",
-      "after": "line-030",
+      "after": "line-031",
       "prompt": "Which fits your story so far?",
       "routes": [
         {
           "id": "warmth-2-or-more-1",
           "label": "warmth 2 or more",
-          "start": "line-031",
-          "end": "line-031",
-          "result": "continue"
-        },
-        {
-          "id": "warmth-exactly-1-2",
-          "label": "warmth exactly 1",
           "start": "line-032",
           "end": "line-032",
           "result": "continue"
         },
         {
-          "id": "warmth-under-1-3",
-          "label": "warmth under 1",
+          "id": "warmth-exactly-1-2",
+          "label": "warmth exactly 1",
           "start": "line-033",
           "end": "line-033",
+          "result": "continue"
+        },
+        {
+          "id": "warmth-under-1-3",
+          "label": "warmth under 1",
+          "start": "line-034",
+          "end": "line-034",
           "result": "continue"
         }
       ],
       "continuingRoute": "warmth-under-1-3",
-      "continueAt": "candle-034"
+      "continueAt": "candle-035"
     },
     {
       "id": "menu-night_noise-163",
-      "after": "line-037",
+      "after": "line-038",
       "prompt": "What happens next?",
       "routes": [
         {
           "id": "Feel-for-the-light-switch-1",
           "label": "Feel for the light switch",
-          "start": "line-038",
-          "end": "line-038",
+          "start": "line-039",
+          "end": "line-039",
           "result": "continue",
           "then": "shared-spilled"
         },
         {
           "id": "Wait-for-your-eyes-to-adjust-2",
           "label": "Wait for your eyes to adjust",
-          "start": "line-039",
-          "end": "line-040",
+          "start": "line-040",
+          "end": "line-041",
           "result": "continue"
         }
       ],
       "continuingRoute": "Wait-for-your-eyes-to-adjust-2",
-      "continueAt": "bg-room-045"
+      "continueAt": "bg-room-046"
     },
     {
       "id": "menu-night_noise-160",
-      "after": "black-036",
+      "after": "black-037",
       "prompt": "What happens next?",
       "routes": [
         {
           "id": "Creep-down-the-stairs-1",
           "label": "Creep down the stairs",
-          "start": "line-037",
-          "end": "line-040",
+          "start": "line-038",
+          "end": "line-041",
           "result": "continue"
         },
         {
           "id": "Call-out-from-bed-2",
           "label": "Call out from bed",
-          "start": "line-041",
-          "end": "line-041",
+          "start": "line-042",
+          "end": "line-042",
           "result": "continue",
           "then": "shared-spilled"
         },
         {
           "id": "Pull-the-blanket-over-your-head-3",
           "label": "Pull the blanket over your head",
-          "start": "line-042",
-          "end": "line-042",
+          "start": "line-043",
+          "end": "line-043",
           "result": "continue"
         }
       ],
       "shared": [
         {
           "id": "shared-spilled",
-          "start": "line-043",
-          "end": "line-044",
+          "start": "line-044",
+          "end": "line-045",
           "result": "continue"
         }
       ],
       "continuingRoute": "Pull-the-blanket-over-your-head-3",
-      "continueAt": "bg-room-045"
+      "continueAt": "bg-room-046"
     },
     {
       "id": "menu-day_begins-241",
-      "after": "lantern-049",
+      "after": "lantern-050",
       "prompt": "Where should the morning start?",
       "routes": [
         {
           "id": "The-kitchen-1",
           "label": "The kitchen",
-          "start": "bg-room-050",
-          "end": "line-051",
+          "start": "bg-room-051",
+          "end": "line-052",
           "result": "ending"
         },
         {
           "id": "The-garden-2",
           "label": "The garden",
-          "start": "bg-yard-052",
-          "end": "line-053",
+          "start": "bg-yard-053",
+          "end": "line-054",
           "result": "ending"
         }
       ]
     },
     {
       "id": "screen-pick_walk-274",
-      "after": "line-055",
+      "after": "line-056",
       "prompt": "Where shall we walk this afternoon?",
       "routes": [
         {
           "id": "Down-to-the-lake-1",
           "label": "Down to the lake",
-          "start": "line-056",
-          "end": "line-056",
+          "start": "line-057",
+          "end": "line-057",
           "result": "continue",
           "picture": "media/7c/7c37d2a44a8ff6f58d1af0e2e0559becfa707dde719c79332af3cd5735da4bc0.jxl"
         },
         {
           "id": "Into-the-woods-2",
           "label": "Into the woods",
-          "start": "line-057",
-          "end": "line-057",
+          "start": "line-058",
+          "end": "line-058",
           "result": "continue",
           "picture": "media/0a/0a6b428da49771ffc5a749dca4936574df624935f39a7b63865b233239d642cc.jxl"
         },
         {
           "id": "Stay-in-3",
           "label": "Stay in",
-          "start": "line-058",
-          "end": "line-058",
+          "start": "line-059",
+          "end": "line-059",
           "result": "return"
         }
       ],
       "continuingRoute": "Into-the-woods-2",
-      "continueAt": "line-059"
+      "continueAt": "line-060"
     },
     {
       "id": "menu-pick_walk-291",
-      "after": "line-062",
+      "after": "line-063",
       "prompt": "What happens next?",
       "routes": [
         {
           "id": "The-kitchen-table-1",
           "label": "The kitchen table",
-          "start": "line-063",
-          "end": "line-063",
+          "start": "line-064",
+          "end": "line-064",
           "result": "continue"
         },
         {
           "id": "By-the-window-2",
           "label": "By the window",
-          "start": "line-064",
-          "end": "line-064",
+          "start": "line-065",
+          "end": "line-065",
           "result": "continue"
         }
       ],
       "continuingRoute": "By-the-window-2",
-      "continueAt": "line-065"
+      "continueAt": "line-066"
     },
     {
       "id": "menu-pick_walk-285",
-      "after": "line-060",
+      "after": "line-061",
       "prompt": "What happens next?",
       "routes": [
         {
           "id": "Outside-under-the-pear-tree-1",
           "label": "Outside, under the pear tree",
-          "start": "line-061",
-          "end": "line-061",
+          "start": "line-062",
+          "end": "line-062",
           "result": "continue"
         },
         {
           "id": "Inside-2",
           "label": "Inside",
-          "start": "line-062",
-          "end": "line-065",
+          "start": "line-063",
+          "end": "line-066",
           "result": "continue"
         }
       ],
       "continuingRoute": "Inside-2",
-      "continueAt": "line-066"
+      "continueAt": "line-067"
     },
     {
       "id": "if-pick_walk-300",
-      "after": "line-066",
+      "after": "line-067",
       "prompt": "Which fits your story so far?",
       "routes": [
         {
           "id": "If-you-chose-Outside-under-the-pear-tree-1",
           "label": "If you chose: Outside, under the pear tree",
-          "start": "line-067",
-          "end": "line-067",
+          "start": "line-068",
+          "end": "line-068",
           "result": "continue",
           "when": [
             "Outside-under-the-pear-tree-1"
@@ -1448,8 +1453,8 @@
         {
           "id": "If-you-chose-The-kitchen-table-2",
           "label": "If you chose: The kitchen table",
-          "start": "line-068",
-          "end": "line-068",
+          "start": "line-069",
+          "end": "line-069",
           "result": "continue",
           "when": [
             [
@@ -1462,8 +1467,8 @@
         {
           "id": "If-you-chose-By-the-window-3",
           "label": "If you chose: By the window",
-          "start": "line-069",
-          "end": "line-069",
+          "start": "line-070",
+          "end": "line-070",
           "result": "continue",
           "when": [
             [
@@ -1475,27 +1480,27 @@
         }
       ],
       "continuingRoute": "If-you-chose-By-the-window-3",
-      "continueAt": "line-070",
+      "continueAt": "line-071",
       "follows": "menu-pick_walk-285"
     },
     {
       "id": "menu-lane-319",
-      "after": "line-072",
+      "after": "line-073",
       "prompt": "What happens next?",
       "routes": [
         {
           "id": "Turn-into-the-orchard-1",
           "label": "Turn into the orchard",
-          "start": "line-073",
-          "end": "line-073",
+          "start": "line-074",
+          "end": "line-074",
           "result": "ending",
           "then": "shared-orchard"
         },
         {
           "id": "Head-home-2",
           "label": "Head home",
-          "start": "line-074",
-          "end": "line-074",
+          "start": "line-075",
+          "end": "line-075",
           "result": "ending",
           "then": "shared-porch"
         }
@@ -1503,45 +1508,45 @@
     },
     {
       "id": "menu-orchard-327",
-      "after": "line-076",
+      "after": "line-077",
       "prompt": "What happens next?",
       "routes": [
         {
           "id": "Fill-a-pocket-with-apples-1",
           "label": "Fill a pocket with apples",
-          "start": "line-077",
-          "end": "line-077",
+          "start": "line-078",
+          "end": "line-078",
           "result": "continue"
         },
         {
           "id": "Head-home-2",
           "label": "Head home",
-          "start": "line-078",
-          "end": "line-078",
+          "start": "line-079",
+          "end": "line-079",
           "result": "continue",
           "then": "shared-porch"
         }
       ],
       "continuingRoute": "Fill-a-pocket-with-apples-1",
-      "continueAt": "bg-room-080"
+      "continueAt": "bg-room-081"
     },
     {
       "id": "menu-night_walk-311",
-      "after": "black-071",
+      "after": "black-072",
       "prompt": "What happens next?",
       "routes": [
         {
           "id": "Take-the-lane-1",
           "label": "Take the lane",
-          "start": "line-072",
-          "end": "line-074",
+          "start": "line-073",
+          "end": "line-075",
           "result": "continue"
         },
         {
           "id": "Cut-through-the-orchard-2",
           "label": "Cut through the orchard",
-          "start": "line-075",
-          "end": "line-075",
+          "start": "line-076",
+          "end": "line-076",
           "result": "continue",
           "then": "shared-orchard"
         }
@@ -1549,63 +1554,63 @@
       "shared": [
         {
           "id": "shared-porch",
-          "start": "line-079",
-          "end": "line-079",
+          "start": "line-080",
+          "end": "line-080",
           "result": "continue"
         }
       ],
       "sharedHolding": [
         {
           "id": "shared-orchard",
-          "start": "line-076",
-          "end": "line-078",
+          "start": "line-077",
+          "end": "line-079",
           "result": "continue"
         }
       ],
       "continuingRoute": "Cut-through-the-orchard-2",
-      "continueAt": "bg-room-080"
+      "continueAt": "bg-room-081"
     },
     {
       "id": "menu-baker-382",
-      "after": "bg-room-082",
+      "after": "bg-room-083",
       "prompt": "The baker waits, smiling.",
       "routes": [
         {
           "id": "Ask-for-a-second-loaf-1",
           "label": "Ask for a second loaf",
-          "start": "line-083",
-          "end": "line-083",
+          "start": "line-084",
+          "end": "line-084",
           "result": "continue"
         },
         {
           "id": "Thank-him-and-go-2",
           "label": "Thank him and go",
-          "start": "line-084",
-          "end": "line-084",
+          "start": "line-085",
+          "end": "line-085",
           "result": "continue"
         }
       ],
       "continuingRoute": "Thank-him-and-go-2",
-      "continueAt": "bg-yard-088"
+      "continueAt": "bg-yard-089"
     },
     {
       "id": "menu-next_day-370",
-      "after": "bg-yard-081",
+      "after": "bg-yard-082",
       "prompt": "Who should we visit first?",
       "routes": [
         {
           "id": "The-baker-1",
           "label": "The baker",
-          "start": "bg-room-082",
-          "end": "line-084",
+          "start": "bg-room-083",
+          "end": "line-085",
           "result": "ending",
           "then": "shared-between"
         },
         {
           "id": "The-potter-2",
           "label": "The potter",
-          "start": "bg-yard-085",
-          "end": "line-086",
+          "start": "bg-yard-086",
+          "end": "line-087",
           "result": "ending",
           "then": "shared-between"
         }
@@ -1613,8 +1618,8 @@
       "shared": [
         {
           "id": "shared-between",
-          "start": "black-087",
-          "end": "black-087",
+          "start": "black-088",
+          "end": "black-088",
           "result": "ending",
           "between": true
         }
@@ -1622,215 +1627,215 @@
     },
     {
       "id": "menu-pick_stall-416",
-      "after": "line-090",
+      "after": "line-091",
       "prompt": "Queue at the fish stall?",
       "routes": [
         {
           "id": "Go-on-1",
           "label": "Go on",
-          "start": "line-091",
-          "end": "line-091",
+          "start": "line-092",
+          "end": "line-092",
           "result": "continue"
         },
         {
           "id": "Choose-again-2",
           "label": "Choose again",
-          "start": "line-092",
-          "end": "line-092",
+          "start": "line-093",
+          "end": "line-093",
           "result": "return",
           "returnTo": "screen-pick_stall-414",
           "filler": true
         }
       ],
       "continuingRoute": "Go-on-1",
-      "continueAt": "line-093"
+      "continueAt": "line-094"
     },
     {
       "id": "menu-pick_stall-424",
-      "after": "line-094",
+      "after": "line-095",
       "prompt": "Queue at the flower stall?",
       "routes": [
         {
           "id": "Go-on-1",
           "label": "Go on",
-          "start": "line-095",
-          "end": "line-095",
+          "start": "line-096",
+          "end": "line-096",
           "result": "continue"
         },
         {
           "id": "Choose-again-2",
           "label": "Choose again",
-          "start": "line-096",
-          "end": "line-096",
+          "start": "line-097",
+          "end": "line-097",
           "result": "return",
           "returnTo": "screen-pick_stall-414",
           "filler": true
         }
       ],
       "continuingRoute": "Go-on-1",
-      "continueAt": "line-097"
+      "continueAt": "line-098"
     },
     {
       "id": "screen-pick_stall-414",
-      "after": "line-089",
+      "after": "line-090",
       "prompt": "Which stall first?",
       "routes": [
         {
           "id": "The-fish-stall-1",
           "label": "The fish stall",
-          "start": "line-090",
-          "end": "line-093",
+          "start": "line-091",
+          "end": "line-094",
           "result": "continue",
           "picture": "media/44/4419c68f3ebdab874728a634df50ddd7a3dcf574cca87c122f422997dae29a04.jxl"
         },
         {
           "id": "The-flower-stall-2",
           "label": "The flower stall",
-          "start": "line-094",
-          "end": "line-097",
+          "start": "line-095",
+          "end": "line-098",
           "result": "continue",
           "picture": "media/0e/0e27fc77b8f56c6613416fa7fa88ca913ab53fe461b9d16093df1c1a5d2d6c5e.jxl"
         }
       ],
       "continuingRoute": "The-flower-stall-2",
-      "continueAt": "line-098"
+      "continueAt": "line-099"
     },
     {
       "id": "menu-evening-493",
-      "after": "bg-room-100",
+      "after": "bg-room-101",
       "prompt": "Which job first?",
       "routes": [
         {
           "id": "Wind-the-clock-1",
           "label": "Wind the clock",
-          "start": "line-101",
-          "end": "line-101",
+          "start": "line-102",
+          "end": "line-102",
           "result": "ending"
         },
         {
           "id": "Feed-the-cat-2",
           "label": "Feed the cat",
-          "start": "line-102",
-          "end": "line-102",
+          "start": "line-103",
+          "end": "line-103",
           "result": "ending"
         }
       ]
     },
     {
       "id": "menu-supper_bell-531",
-      "after": "bg-room-107",
+      "after": "bg-room-108",
       "prompt": "Who washes up first?",
       "routes": [
         {
           "id": "Ana-washes-1",
           "label": "Ana washes",
-          "start": "line-108",
-          "end": "line-108",
+          "start": "line-109",
+          "end": "line-109",
           "result": "ending"
         },
         {
           "id": "Dmitri-washes-2",
           "label": "Dmitri washes",
-          "start": "line-109",
-          "end": "line-109",
+          "start": "line-110",
+          "end": "line-110",
           "result": "ending"
         }
       ]
     },
     {
       "id": "menu-after_dishes-555",
-      "after": "line-110",
+      "after": "line-111",
       "prompt": "What happens next?",
       "routes": [
         {
           "id": "Put-the-kettle-on-1",
           "label": "Put the kettle on",
-          "start": "line-111",
-          "end": "line-111",
+          "start": "line-112",
+          "end": "line-112",
           "result": "continue"
         },
         {
           "id": "Open-the-window-2",
           "label": "Open the window",
-          "start": "line-112",
-          "end": "line-112",
+          "start": "line-113",
+          "end": "line-113",
           "result": "continue"
         }
       ],
       "continuingRoute": "Open-the-window-2",
-      "continueAt": "line-113"
+      "continueAt": "line-114"
     },
     {
       "id": "menu-pick_song-565",
-      "after": "line-114",
+      "after": "line-115",
       "prompt": "Play the waltz?",
       "routes": [
         {
           "id": "Play-it-1",
           "label": "Play it",
-          "start": "line-115",
-          "end": "line-115",
+          "start": "line-116",
+          "end": "line-116",
           "result": "continue"
         },
         {
           "id": "Pick-another-2",
           "label": "Pick another",
-          "start": "line-116",
-          "end": "line-116",
+          "start": "line-117",
+          "end": "line-117",
           "result": "return",
           "returnTo": "menu-pick_song-563"
         }
       ],
       "continuingRoute": "Play-it-1",
-      "continueAt": "line-120"
+      "continueAt": "line-121"
     },
     {
       "id": "menu-pick_song-573",
-      "after": "line-117",
+      "after": "line-118",
       "prompt": "Play the march?",
       "routes": [
         {
           "id": "Play-it-1",
           "label": "Play it",
-          "start": "line-118",
-          "end": "line-118",
+          "start": "line-119",
+          "end": "line-119",
           "result": "continue"
         },
         {
           "id": "Pick-another-2",
           "label": "Pick another",
-          "start": "line-119",
-          "end": "line-119",
+          "start": "line-120",
+          "end": "line-120",
           "result": "return",
           "returnTo": "menu-pick_song-563",
           "filler": true
         }
       ],
       "continuingRoute": "Play-it-1",
-      "continueAt": "line-120"
+      "continueAt": "line-121"
     },
     {
       "id": "menu-pick_song-563",
-      "after": "line-113",
+      "after": "line-114",
       "prompt": "What happens next?",
       "routes": [
         {
           "id": "The-waltz-1",
           "label": "The waltz",
-          "start": "line-114",
-          "end": "line-116",
+          "start": "line-115",
+          "end": "line-117",
           "result": "continue"
         },
         {
           "id": "The-march-2",
           "label": "The march",
-          "start": "line-117",
-          "end": "line-119",
+          "start": "line-118",
+          "end": "line-120",
           "result": "continue"
         }
       ],
       "continuingRoute": "The-march-2",
-      "continueAt": "line-120"
+      "continueAt": "line-121"
     }
   ]
 }

@@ -1174,6 +1174,164 @@ label start:
 
 
 # --------------------------------------------------------------------------
+# A hide of the scene's own tag (docs/plan.md Phase 65 item 4)
+# --------------------------------------------------------------------------
+
+# An opaque picture smaller than the stage: 80x40, which the default
+# transform stands centred on the bottom edge, at 60..140, 60..100.
+NOTE = {"note.png": Image.new("RGB", (80, 40), (220, 220, 200))}
+
+
+def generated(ledger: dict, item: dict) -> bool:
+    return ledger["items"][item["id"]]["decision"] == "generated"
+
+
+def test_a_hide_of_the_scene_then_a_small_picture_is_a_layer_on_black(
+        tmp_path: Path) -> None:
+    """`hide bg` takes the room away: `note`, opaque but smaller than
+    the stage, stands on black, as Ren'Py draws it. Before, the hide was
+    skipped and the note was a layer over the room."""
+    manifest, ledger, _ = convert(tmp_path, '''\
+label start:
+    scene bg room
+    "The room."
+    hide bg
+    show note
+    "A note in the dark."
+''', NOTE)
+    images = [i for i in manifest["items"] if i["type"] == "image"]
+    # The black the hide leaves, replaced before any line, is no item.
+    assert len(images) == 2
+    note = by_text(manifest)["A note in the dark."]
+    assert generated(ledger, note)
+    assert boxes(note) == [(60, 60, 80, 40)]
+    assert "hide skipped (visual unchanged)" not in reasons(ledger)
+    assert any("scene's picture 'bg room' hidden" in n
+               for n in ledger["items"][note["id"]]["notes"])
+
+
+def test_sprites_left_after_a_hide_of_the_scene_stand_on_black(
+        tmp_path: Path) -> None:
+    manifest, ledger, _ = convert(tmp_path, '''\
+label start:
+    scene bg room
+    show eve happy at left
+    "Eve in the room."
+    hide bg
+    "Eve in the dark."
+    show ann at right
+    "Ann joins her."
+''')
+    shown = by_text(manifest)
+    dark, both = shown["Eve in the dark."], shown["Ann joins her."]
+    assert generated(ledger, dark) and generated(ledger, both)
+    assert boxes(dark) == [figure_box((0, 40))]
+    assert boxes(both) == [figure_box((0, 40)), figure_box((160, 40))]
+
+
+def test_a_line_after_a_hide_of_the_scene_is_said_over_black(
+        tmp_path: Path) -> None:
+    manifest, ledger, _ = convert(tmp_path, '''\
+label start:
+    scene bg room
+    "The room."
+    hide bg
+    "Darkness."
+    "Still dark."
+''')
+    room, dark, still = manifest["items"]
+    assert (room["type"], dark["type"], still["type"]) == \
+        ("image", "image", "text")
+    assert generated(ledger, dark) and "layers" not in dark
+    assert dark["file"] != room["file"]
+
+
+def test_a_hide_of_the_scene_then_a_scene_is_no_black_item(
+        tmp_path: Path) -> None:
+    """Hidden, then replaced before any line: Ren'Py never shows the
+    black, so the folder has no item for it, a covering `show` of
+    another tag included."""
+    manifest, ledger, _ = convert(tmp_path, '''\
+label start:
+    scene bg room
+    "The room."
+    hide bg
+    scene bg hall
+    "The hall."
+    hide bg
+    show cg kiss
+    "The picture."
+''', {"cg kiss.png": Image.new("RGB", STAGE, (1, 2, 3))})
+    assert [i["type"] for i in manifest["items"]] == ["image"] * 3
+    assert not any(generated(ledger, i) for i in manifest["items"])
+
+
+def test_a_hide_of_the_scene_with_dissolve_dissolves_to_black(
+        tmp_path: Path) -> None:
+    manifest, ledger, _ = convert(tmp_path, '''\
+label start:
+    scene bg room
+    show eve happy
+    "The room."
+    hide bg with dissolve
+    "Darkness."
+    hide eve
+    with dissolve
+    show ann
+    "Ann alone."
+''')
+    room, dark, empty, ann = manifest["items"]
+    assert generated(ledger, dark)
+    assert dark["transition"]["kind"] == "dissolve"
+    assert boxes(dark) == [figure_box((80, 40))]
+    # The dissolve to the empty black shows (a bare item), then Ann.
+    assert generated(ledger, empty) and "text" not in empty
+    assert "layers" not in empty
+    assert empty["transition"]["kind"] == "dissolve"
+    assert generated(ledger, ann) and "transition" not in ann
+
+
+def test_a_hide_of_black_or_of_nothing_shown_changes_nothing(
+        tmp_path: Path) -> None:
+    manifest, ledger, _ = convert(tmp_path, '''\
+label start:
+    scene black
+    "Dark."
+    hide black
+    "Still dark."
+''')
+    assert [i["type"] for i in manifest["items"]] == ["image", "text"]
+    assert "hide skipped (visual unchanged)" in reasons(ledger)
+
+
+def test_a_hide_of_a_scene_video_stops_it(tmp_path: Path) -> None:
+    """A hidden looping Movie stops: the sprite over it stands on black,
+    nothing plays on, and a `play movie` after it shows nothing."""
+    proj = film_project(tmp_path, '''\
+image film = Movie(play="film.mp4")
+label start:
+    scene film
+    show eve happy at left
+    "Eve over the film."
+    hide film
+    "Eve in the dark."
+    play movie "film.mp4"
+    "Still dark."
+''')
+    out = tmp_path / "out"
+    manifest, ledger, _ = extract_stage(proj, out)
+    video, dark, still = manifest["items"]
+    assert video["type"] == "video"
+    assert dark["type"] == "image" and generated(ledger, dark)
+    assert "continues" not in dark
+    assert boxes(dark) == [figure_box((0, 40))]
+    assert still["type"] == "text"
+    from kinetic_extract.validate_content import main as validate_main
+    with redirect_stdout(StringIO()):
+        assert validate_main([str(out), "--strict"]) == 0
+
+
+# --------------------------------------------------------------------------
 # Layered images
 # --------------------------------------------------------------------------
 

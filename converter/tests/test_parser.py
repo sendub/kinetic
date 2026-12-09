@@ -45,7 +45,7 @@ def test_movie_item_gets_duration_via_ffprobe(tmp_path: Path) -> None:
     videos = {i["id"]: i for i in manifest["items"] if i["type"] == "video"}
     # The day's renpy.movie_cutscene (Phase 61 item 14) plays the first
     # clip again, as a video that does not carry on.
-    assert list(videos) == ["clip-004", "talk-022", "clip-048"]
+    assert list(videos) == ["clip-004", "talk-023", "clip-049"]
     video = videos["clip-004"]
     # The fixture clip is 1 s; allow a little slack for ffprobe rounding.
     assert 0.9 < video["durationSeconds"] <= 1.1
@@ -53,7 +53,7 @@ def test_movie_item_gets_duration_via_ffprobe(tmp_path: Path) -> None:
     assert video["poster"].rsplit(".", 1)[1] in ("png", "jxl")
     assert is_content_addressed(tmp_path, video["file"])
     assert is_content_addressed(tmp_path, video["poster"])
-    cutscene = videos["clip-048"]
+    cutscene = videos["clip-049"]
     assert cutscene["file"] == video["file"]
     assert cutscene["carries"] is False
     assert "text" not in cutscene
@@ -74,7 +74,9 @@ def test_skipped_report_contents(tmp_path: Path) -> None:
     assert ("call target 'distant_scene' is not a label of the walked "
             "scripts; not followed") in reasons
     assert any("transform statement" in r for r in reasons)
-    assert any("hide skipped" in r for r in reasons)
+    # The yard's `hide` takes the scene's picture away (docs/plan.md
+    # Phase 65 item 4): no longer skipped.
+    assert not any("hide skipped" in r for r in reasons)
     # Every item carries its source location and (where known) asset.
     for entry in ledger["items"].values():
         assert entry["source"].startswith("game/script.rpy:")
@@ -265,28 +267,28 @@ def test_the_evening_layers_boxes_and_chat(tmp_path: Path) -> None:
     # Ana at the left, then Dmitri at the right, each trimmed to the
     # figure; the cat's body and open eyes at the centre, then shut.
     ana, dmitri = (14, 66, 33, 114), (274, 66, 33, 114)
-    assert boxes("bg-room-103") == [ana]
-    assert boxes("bg-room-104") == [ana, dmitri]
-    assert boxes("bg-room-105") == [ana, dmitri, (130, 122, 61, 57),
+    assert boxes("bg-room-104") == [ana]
+    assert boxes("bg-room-105") == [ana, dmitri]
+    assert boxes("bg-room-106") == [ana, dmitri, (130, 122, 61, 57),
                                     (149, 137, 16, 6)]
-    assert boxes("bg-room-106")[3] == (149, 140, 16, 1)
-    assert boxes("bg-room-107") == []
-    eyes = {by_id[i]["layers"][3]["file"] for i in ("bg-room-105",
-                                                     "bg-room-106")}
+    assert boxes("bg-room-107")[3] == (149, 140, 16, 1)
+    assert boxes("bg-room-108") == []
+    eyes = {by_id[i]["layers"][3]["file"] for i in ("bg-room-106",
+                                                     "bg-room-107")}
     assert len(eyes) == 2
     assert ledger["sprites"]["leftOut"] == {}
     # The letter: an NVL run, a new page after `nvl clear`; the caption.
     letter = [(i, by_id[i].get("box"), by_id[i].get("boxClear"))
-              for i in ("black-121", "line-122", "line-123", "line-124")]
-    assert letter == [("black-121", "nvl", True), ("line-122", "nvl", None),
-                      ("line-123", "nvl", True), ("line-124", "text", None)]
+              for i in ("black-122", "line-123", "line-124", "line-125")]
+    assert letter == [("black-122", "nvl", True), ("line-123", "nvl", None),
+                      ("line-124", "nvl", True), ("line-125", "text", None)]
     assert set(manifest["boxes"]) == {"nvl", "text", "phone"}
     # The chat: Mira's lines on the in side, Ana's own on the out side,
     # over the phone shown as a sprite at the centre.
-    assert boxes("bg-room-125") == [(110, 5, 100, 170)]
+    assert boxes("bg-room-126") == [(110, 5, 100, 170)]
     chat = [(by_id[i]["speaker"], by_id[i]["text"], by_id[i]["box"],
              by_id[i].get("side", "in")) for i in
-            ("line-126", "line-127", "line-128")]
+            ("line-127", "line-128", "line-129")]
     assert chat == [
         ("Mira", "Got your letter! Spring it is.", "phone", "in"),
         ("Ana", "The pear tree is waiting for you.", "phone", "out"),
@@ -295,7 +297,7 @@ def test_the_evening_layers_boxes_and_chat(tmp_path: Path) -> None:
     for side in ("in", "out"):
         assert is_content_addressed(tmp_path, phone["bubbles"][side]["file"])
     # `{whisper}` is italics wherever the game writes it.
-    assert by_id["line-120"]["text"] == \
+    assert by_id["line-121"]["text"] == \
         "{i}The cat is asleep, keep it soft.{/i}"
     hook = ledger["statementHook"]
     assert (hook["hook"], hook["converted"]) == (DEMO_HOOK, 3)

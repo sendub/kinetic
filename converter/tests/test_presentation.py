@@ -310,13 +310,15 @@ def test_none_and_unsupported_are_cuts_counted_by_name(
 
 def test_with_after_no_picture_change_gives_nothing(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # A hide of a tag not shown changes nothing (a hide of the scene's
+    # own tag, `bg`, fades to black: docs/plan.md Phase 65 item 4).
     script = ('label start:\n'
               '    scene bg one\n'
               '    "One."\n'
               '    play sound "nothing.ogg"\n'
               '    with dissolve\n'
               '    "Two."\n'
-              '    hide bg with fade\n'
+              '    hide eve with fade\n'
               '    "Three."\n'
               '    scene bg two with dissolve\n'
               '    with fade\n'

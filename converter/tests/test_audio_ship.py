@@ -144,30 +144,30 @@ def test_demo_items_carry_their_cues(demo) -> None:
     assert audio["line-003"] == {"sfx": [{"track": "door",
                                           "channel": "sound"}]}
     # The choice block's stop and play reach its route's first item.
-    assert audio["bg-yard-010"] == {"music": "theme-2", "ambience": [],
+    assert audio["bg-yard-011"] == {"music": "theme-2", "ambience": [],
                                     "fadeMs": 1000}
     # The movie with sound plays it; the one with no audio stream has none.
-    assert audio["talk-022"] == {"videoSound": {"track": "talk"}}
+    assert audio["talk-023"] == {"videoSound": {"track": "talk"}}
     assert audio["clip-004"] is None
     # The day's knock, then the bell queued after it on the sound channel
     # (Phase 61 item 4); the lantern's creak is a frame sound, on the
     # animation's `frameSounds`, not a cue, on the knock's own track
     # (Phase 61 item 16b).
-    assert audio["line-046"] == {"sfx": [
+    assert audio["line-047"] == {"sfx": [
         {"track": "door", "channel": "sound"},
         {"track": "chime", "after": "sound"}]}
-    lantern = next(i for i in manifest["items"] if i["id"] == "lantern-047")
+    lantern = next(i for i in manifest["items"] if i["id"] == "lantern-048")
     assert lantern["frameSounds"] == [None, ["door"], None]
     # The next day (Phase 63 item 12): three lines voiced by auto-voice
     # files, and the door again in the scene between storylines.
-    assert audio["bg-yard-081"] == {"voice": "next_day_472e542f"}
-    assert audio["bg-room-082"] == {"voice": "baker_8b869daa"}
-    assert audio["bg-yard-088"] == {"voice": "market_dc90a39d"}
-    assert audio["black-087"] == {"sfx": [{"track": "door",
+    assert audio["bg-yard-082"] == {"voice": "next_day_472e542f"}
+    assert audio["bg-room-083"] == {"voice": "baker_8b869daa"}
+    assert audio["bg-yard-089"] == {"voice": "market_dc90a39d"}
+    assert audio["black-088"] == {"sfx": [{"track": "door",
                                            "channel": "sound"}]}
     # The evening (Phase 64 item 15): the supper bell rung before the
     # join's picture rings on the join's first item.
-    assert audio["bg-room-103"] == {"sfx": [{"track": "chime",
+    assert audio["bg-room-104"] == {"sfx": [{"track": "chime",
                                              "channel": "sound"}]}
     assert sum(1 for a in audio.values() if a) == 11
 
@@ -256,7 +256,7 @@ def test_demo_ledger_records_the_sound(demo) -> None:
         "file": tracks["door"]["file"]}
     # Both theme tracks name the one file.
     assert ledger["audioTracks"]["theme-2"]["file"] == tracks["theme"]["file"]
-    assert ledger["items"]["talk-022"]["sound"] == "extract"
+    assert ledger["items"]["talk-023"]["sound"] == "extract"
     assert ledger["items"]["clip-004"]["sound"] == "no audio"
     # The cues live in the manifest now, not in the ledger's items.
     assert all("audio" not in e for e in ledger["items"].values())

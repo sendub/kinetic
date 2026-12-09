@@ -737,6 +737,10 @@ class _Pending:
         # media on (`continues`, docs/content-format.md "Playing on"), as
         # Ren'Py plays the movie on; the text says why, for the ledger.
         self.continues: str | None = None
+        # For the black a `hide` of the scene's own tag leaves (docs/plan.md
+        # Phase 65 item 4): the picture it took away, whose size is the
+        # stage a picture shown next must cover when the game sets none.
+        self.stage: _Pending | None = None
 
     @property
     def drops_bare(self) -> bool:
@@ -795,6 +799,7 @@ class _Pending:
         again.live = self.live
         again.tag = self.tag
         again.layers = self.layers
+        again.stage = self.stage
         if plays_on and again.kind in ("video", "animation"):
             again.continues = (
                 f"a route's first item, repeating the {again.kind} on "
@@ -2170,6 +2175,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         new.translucent = base.translucent
         new.tag = base.tag
         new.layers = layers
+        new.stage = base.stage
         # A video or an animation a line has shown plays on under the
         # sprite change; so does one replacing such a split before any
         # line took it (docs/plan.md Phase 65 item 3b).
@@ -2222,6 +2228,35 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         black.generated = BLACK
         black.notes.append("no picture before this sprite: it stands on "
                            "black, as on Ren'Py's empty scene")
+        return black
+
+    def hidden_picture(current: _Pending, tag: str,
+                       source: str) -> _Pending | None:
+        """What a `hide` of ``tag`` at ``source`` leaves of ``current``:
+        without the sprite of the tag (docs/plan.md Phase 64 item 9); for
+        the tag that drew the scene's picture, black with the sprites
+        over it, as Ren'Py's scene shows once the picture goes (Phase 65
+        item 4), a black no line, pause, menu or transition shows being
+        no item; None when it changes nothing."""
+        layer = layer_of(current, tag)
+        if layer is not None:
+            return layered_copy(
+                sprite_base(current),
+                tuple(s for s in current.layers if s is not layer), source,
+                f"sprite {layer.tag!r} hidden at {source}")
+        if current.tag != tag or (current.kind == "image"
+                                  and current.generated == BLACK):
+            return None
+        black = _Pending("image", BLACK, None, None, source)
+        black.generated = BLACK
+        black.layers = current.layers
+        black.stage = current.stage or current
+        black.unseen = True
+        black.notes.append(
+            f"the scene's picture {current.name!r} hidden at {source}: "
+            + ("the sprites over it stand on black" if current.layers
+               else "black")
+            + ", as Ren'Py's scene shows once the picture goes")
         return black
 
     def place_pending(new: _Pending, was_fresh: bool,
@@ -2440,8 +2475,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         """Whether an opaque picture placed by ``state`` (None: where it
         stands, unread) covers the picture on screen: at least its size
         (the game's for a colour, or when nothing is on screen; the
-        picture's own when unknown) and, placed, over all of it."""
+        picture's own when unknown) and, placed, over all of it. On the
+        black a `hide` of the scene's tag left, the stage is the size of
+        the picture it took away (docs/plan.md Phase 65 item 4)."""
         area = None
+        if current is not None and current.stage is not None:
+            current = current.stage
         if current is not None and current.generated is None \
                 and current.kind == "image":
             got = probe(current.asset_abs, current.source_ref)
@@ -3896,22 +3935,42 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     pending.transition = clause.transition
             elif event.kind == "hide":
                 # A sprite's layer goes (docs/plan.md Phase 64 item 9);
-                # any other hide changes no picture the folder shows.
+                # the scene's own tag takes its picture away, the sprites
+                # left standing on black (Phase 65 item 4); any other hide
+                # changes no picture the folder shows.
                 was_fresh = fresh
-                current = picture_now()
-                layer = (layer_of(current, (event.name or "").split()[0])
-                         if event.onlayer in (None, "master") else None)
-                if current is None or layer is None:
+                tag = (event.name or "").split()[0]
+                if event.onlayer not in (None, "master"):
                     parsed.reports.append(Report(
                         event.source, event.text,
                         "hide skipped (visual unchanged)"))
                     continue
-                place_pending(layered_copy(
-                    sprite_base(current), tuple(s for s in current.layers
-                                                if s is not layer),
-                    event.source,
-                    f"sprite {layer.tag!r} hidden at {event.source}"),
-                    was_fresh, None)
+                if movie_shown is not None and movie_shown[2] == tag:
+                    # A hidden Movie image shows nothing a `play movie`
+                    # gives its channel after.
+                    movie_shown = None
+                # At a join whose routes left different pictures (item
+                # 9r), each of them: the hide applies when it leaves every
+                # one the same picture.
+                candidates = pictures_now()
+                hidden = [hidden_picture(c, tag, event.source)
+                          for c in candidates]
+                if all(h is None for h in hidden):
+                    parsed.reports.append(Report(
+                        event.source, event.text,
+                        "hide skipped (visual unchanged)"))
+                    continue
+                after = [h if h is not None else c
+                         for c, h in zip(candidates, hidden)]
+                if len({picture_key(a) for a in after}) > 1:
+                    parsed.reports.append(Report(
+                        event.source, event.text,
+                        "hide not applied: the routes meeting here left "
+                        "different pictures on screen, which it would "
+                        "change differently"))
+                    continue
+                place_pending(next(h for h in hidden if h is not None),
+                              was_fresh, None)
                 fresh = True
             elif event.kind == "video" and event.cutscene is not None:
                 # `renpy.movie_cutscene` (docs/plan.md Phase 61 item 14):

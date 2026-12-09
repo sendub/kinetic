@@ -458,7 +458,7 @@ Ren'Py runs the story in and what Ren'Py draws:
   bed" and from "Feel for the light switch", a choice of the menu inside
   "Creep down the stairs"; `kinetic routes` lists it after the outer
   decision's routes as `shared span shared-spilled: continue, 2 items,
-  line-043..line-044; joins at bg-room-045; reached from routes ...`,
+  line-044..line-045; joins at bg-room-046; reached from routes ...`,
   and the two routes say `then shared-spilled` where a route says where
   it joins (the nested one adding `(decision menu-night_noise-160)`).
   The branch map (`m` while playing) draws it as one box with rounded

@@ -7177,6 +7177,22 @@ The orchestrator's choices, within those decisions:
    place (a layer on black), a `hide` with sprites left (sprites on
    black), a `hide` then a line, and a `hide` then `scene` (no black
    item).
+4b. Sprites shown at a join of different pictures (lead from item 4,
+    Phase 64 code). After a decision whose routes left different
+    pictures, `show eve happy` then a line becomes a generated black
+    with Eve as its layer for every reader, where Ren'Py draws Eve over
+    each route's own picture. A `text` item may carry `layers`, drawn
+    over the picture on screen on the reader's own path (as a text
+    item's picture is resolved today), until a picture item replaces
+    them; the items after it keep the same layers while no picture is
+    known, and a sprite change there is another such text item. A
+    player older than 1.20.0 shows the line over the reader's picture
+    without the sprites. Format, schema, validator, player (the stack
+    built over the resolved picture, a transition, `b`, a reload and the
+    wheel onto such an item), converter, docs. Tests: validator tests;
+    render unit tests; extract tests of the case and of a sprite hidden
+    and changed there; an `openGame` trace showing each route's picture
+    under the sprite; a `presentation` part on Chrome and WebKit.
 5. Translated pictures for layers (the second request). A sprite's or
    layer's picture with a `tl/<language>/` copy ships the copy and
    names it in that language file's `files`, as a scene's picture's
@@ -7287,7 +7303,7 @@ The orchestrator's choices, within those decisions:
     the wheel attached to the GitHub release, the Pages demo
     republished.
 
-Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 3e -> 3f -> 4 -> 5 -> 6 -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 ->
+Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 3e -> 3f -> 4 -> 4b -> 5 -> 6 -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 ->
 11b -> 12 -> 13 -> 14, serial. Item 3 needs item 2; item 7 needs item
 6; item 8 needs items 2 and 6; item 9 needs item 8; item 12 needs items
 6, 10, 11 and 11b.

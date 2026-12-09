@@ -131,6 +131,20 @@ older converter is unchanged):
   `eve` changes nothing. The scene's picture used to go by its image
   name's first word, and a layered image shown as another tag by its
   own. A `show twin ...` keeps the attributes shown under `twin` too.
+- A `hide` of the scene's own tag takes the scene's picture away, as
+  Ren'Py does. The converter used to skip it as `hide skipped (visual
+  unchanged)`, so the hidden picture stayed: `hide bg` then `show note`
+  (an opaque picture smaller than the stage) drew the note over `bg`,
+  where Ren'Py draws it on black. Now the sprites still shown, and any
+  shown next, stand on black, and a line read after the `hide` is said
+  over black; a `scene` or a picture replacing the scene's picture
+  before any line leaves no black item, and `hide bg with dissolve`
+  dissolves to black. A hidden video or animation stops, nothing
+  playing on from it. At a join whose routes left different pictures,
+  a `hide` that leaves each of them the same picture applies, and one
+  that would change them differently is reported as `hide not
+  applied`. A hide of a tag not shown is still reported as skipped
+  (docs/extracting.md, "Sprites and layered images").
 
 ## 1.19.0 (2026-12-09)
 

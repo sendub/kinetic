@@ -637,54 +637,54 @@ def test_demo_german_language_file(demo: dict) -> None:
         "line-002": "Das Licht ist gedämpft. Are you ready?",
         "clip-004": "Der Bildschirm erwacht flackernd.",    # extend joined
         "bg-yard-006": "Stille im Garten. [wind]",          # narrator
-        "bg-room-008": "Das Feuer knistert, und das Zimmer wird warm.",
-        "line-012": "Die Nacht legt sich über das Haus.",
+        "bg-room-009": "Das Feuer knistert, und das Zimmer wird warm.",
+        "line-013": "Die Nacht legt sich über das Haus.",
         # A choice that jumps straight on is its text, from `strings`;
         # the other choice's line is walked since Phase 60 item 4.
-        "line-013": "Wieder hineingehen",
-        "line-014": "Der Himmel ist unglaublich weit.",
-        "line-016": "Gute Nacht.",                          # suffix _1
+        "line-014": "Wieder hineingehen",
+        "line-015": "Der Himmel ist unglaublich weit.",
+        "line-017": "Gute Nacht.",                          # suffix _1
         # By comment only, and its extend line's block joined to it.
-        "talk-022": "Der Fernseher summt mit. Dann verstummt er.",
+        "talk-023": "Der Fernseher summt mit. Dann verstummt er.",
         # The nightcap (Phase 60 item 9): the empty choice's text from
         # `strings`, the lines of the menu's routes and both chains' arms,
         # and the line said over the candle's animation.
-        "bg-room-023": "Etwas Warmes vor dem Schlafengehen?",
-        "line-024": "Tee, bitte",
-        "line-025": "Ich lasse die Schokolade langsam schmelzen.",
-        "line-026": "Lass dir Zeit.",
-        "line-027": "Du setzt dich mit deiner Tasse ans Fenster.",
-        "line-028": "Der Tee ist stark und dunkel.",
-        "line-029": "Der Kakao ist süß und sämig.",
-        "line-030": "Der Regen hat aufgehört.",
-        "line-031": "Jetzt ist das ganze Haus warm.",
-        "line-032": "Eine warme Ecke genügt.",
-        "line-033": "Die Kälte kriecht zurück.",
-        "candle-034": "Eine Kerze flackert auf dem Sims und steht dann "
+        "bg-room-024": "Etwas Warmes vor dem Schlafengehen?",
+        "line-025": "Tee, bitte",
+        "line-026": "Ich lasse die Schokolade langsam schmelzen.",
+        "line-027": "Lass dir Zeit.",
+        "line-028": "Du setzt dich mit deiner Tasse ans Fenster.",
+        "line-029": "Der Tee ist stark und dunkel.",
+        "line-030": "Der Kakao ist süß und sämig.",
+        "line-031": "Der Regen hat aufgehört.",
+        "line-032": "Jetzt ist das ganze Haus warm.",
+        "line-033": "Eine warme Ecke genügt.",
+        "line-034": "Die Kälte kriecht zurück.",
+        "candle-035": "Eine Kerze flackert auf dem Sims und steht dann "
                       "still.",
-        "line-035": "Das Haus schläft.",
+        "line-036": "Das Haus schläft.",
         # The noise in the night (Phase 60 item 9j): the lines of both
         # menus' routes, of the shared span and of the join after it.
-        "black-036": "Ein Krachen unten weckt das ganze Haus.",
-        "line-037": "Jede Stufe knarrt lauter als die letzte.",
-        "line-038": "Deine Hand findet stattdessen das Regal.",
-        "line-039": "Aus dem Dunkel schälen sich Umrisse.",
-        "line-040": "Nur die Katze, am leeren Napf.",
-        "line-041": "Hallo? Wer ist da?",
-        "line-042": "Langsam kehrt der Schlaf zurück.",
-        "line-043": "Die Katze flieht, ein Honigglas zerschellt.",
-        "line-044": "Na gut. Jetzt sind alle wach.",
-        "bg-room-045": "Der Morgen kommt, grau und sanft.",
+        "black-037": "Ein Krachen unten weckt das ganze Haus.",
+        "line-038": "Jede Stufe knarrt lauter als die letzte.",
+        "line-039": "Deine Hand findet stattdessen das Regal.",
+        "line-040": "Aus dem Dunkel schälen sich Umrisse.",
+        "line-041": "Nur die Katze, am leeren Napf.",
+        "line-042": "Hallo? Wer ist da?",
+        "line-043": "Langsam kehrt der Schlaf zurück.",
+        "line-044": "Die Katze flieht, ein Honigglas zerschellt.",
+        "line-045": "Na gut. Jetzt sind alle wach.",
+        "bg-room-046": "Der Morgen kommt, grau und sanft.",
         # The next day (Phase 63 item 12): the line German records too.
-        "bg-yard-081": "Am nächsten Morgen ist die ganze Straße wach.",
+        "bg-yard-082": "Am nächsten Morgen ist die ganze Straße wach.",
         # The evening (Phase 64 item 15): the converter's lead line
         # before the menu a join opens with, in the catalogue's German,
         # and the phone chat, three `chat` statements in one dialogue
         # block, each read by the statement hook, `{whisper}` mapped.
-        "line-110": "Es folgt eine weitere Wahl.",
-        "line-126": "Brief bekommen! Also im Frühling.",
-        "line-127": "Der Birnbaum wartet auf dich.",
-        "line-128": "{i}Grüß Dmitri von mir.{/i}",
+        "line-111": "Es folgt eine weitere Wahl.",
+        "line-127": "Brief bekommen! Also im Frühling.",
+        "line-128": "Der Birnbaum wartet auf dich.",
+        "line-129": "{i}Grüß Dmitri von mir.{/i}",
     }
     assert "line-003" not in items                          # `pass`
     for item_id, entry in de["items"].items():
@@ -746,7 +746,7 @@ def test_demo_german_language_file(demo: dict) -> None:
         assert demo["ledger"]["media"][replaced]["source"]["path"] == source
     # German's own recording of the next day's first line (auto-voice,
     # Phase 63 item 11): tl/de/voice/ under the pattern's file name.
-    assert de["voice"]["items"] == {"bg-yard-081": "next_day_472e542f"}
+    assert de["voice"]["items"] == {"bg-yard-082": "next_day_472e542f"}
     track = de["voice"]["tracks"]["next_day_472e542f"]
     assert (demo["out"] / track["file"]).is_file()
     assert demo["ledger"]["media"][track["file"]]["source"]["path"] == \
@@ -755,7 +755,7 @@ def test_demo_german_language_file(demo: dict) -> None:
     assert "files" not in zh
     assert {k: v["text"] for k, v in zh["items"].items()} == {
         "bg-room-001": "欢迎来到这所房子。",
-        "line-110": "接下来还有一个选择。"}    # the converter's lead line
+        "line-111": "接下来还有一个选择。"}    # the converter's lead line
     assert not (demo["out"] / "lang" / "klingon.json").exists()
     assert (demo["out"] / "lang.schema.json").read_bytes() == \
         (REPO_ROOT / "docs" / "lang.schema.json").read_bytes()
@@ -858,7 +858,7 @@ def test_over_limit_strings_are_skipped(demo: dict) -> None:
         manifest, records, candidates, [project], None)
     # The converter's lead line before the evening's join menu (Phase 64
     # item 15) is in the catalogue's French whatever the game holds.
-    assert files == [{"language": "fr", "items": {"line-110": {
+    assert files == [{"language": "fr", "items": {"line-111": {
         "text": "Un autre choix suit.", "from": sha8(
             "Another choice follows.")}},
         "decisions": {"menu-start-47": {

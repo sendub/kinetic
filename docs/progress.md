@@ -11545,8 +11545,32 @@ truthful: an unchecked box means nothing was accepted.
       on new `needs_player`/`read_paths` helpers. Orchestrator's run:
       test_join_pictures 19 passed. Subagent's run: 8 span, branch and
       sprite files 182 passed.)
-- [ ] A `hide` of the scene's own tag (item 4). The scene's picture
+- [x] A `hide` of the scene's own tag (item 4). The scene's picture
       goes; what shows next stands on black.
+      (2026-12-09: `timeline.py`'s new `hidden_picture` turns a hide of
+      the tag the scene's picture was shown with (`pend.tag`, never a
+      name's first word) into a generated black keeping the sprites,
+      marked unseen so a replacement before any line, pause, menu or
+      `with` leaves no item; a `with` dissolves to it. The hide is tried
+      on every picture that may be on screen: applied when all agree,
+      `hide skipped (visual unchanged)` when none changes, and the new
+      `hide not applied: the routes meeting here left different
+      pictures ...` otherwise (sprite hides at such joins now apply when
+      all agree too). A hidden Movie clears the movie channel state. New
+      `_Pending.stage` keeps the stage size for `covers()`, so a smaller
+      opaque picture stands on the black. renpy_demo's `hide bg-yard`
+      before its first menu now gives `black-008` (130 items, later ids
+      up by one): its manifest, the tests naming its ids, CREATE.md's
+      `routes` example and perf.mjs's label updated; test_presentation's
+      no-op `hide bg with fade` now hides an unshown sprite. Lead taken
+      as item 4b: a sprite shown at a join whose routes left different
+      pictures stands on black for every route (Phase 64 code). New
+      tests: 7 in test_sprites.py, 3 in test_join_pictures.py (an
+      `openGame` trace of a hide in one route). Orchestrator's run: 7
+      converter files 219 passed; npm test 2660/2660; `npm run verify --
+      stableids` 8/8. Subagent's run: 16 files 509 passed, npm run check
+      clean.)
+- [ ] Sprites shown at a join of different pictures (item 4b).
 - [ ] Translated pictures for layers (item 5).
 - [ ] Motion tracks (item 6). `motion` on items and layers.
 - [ ] Motion from ATL (item 7).
