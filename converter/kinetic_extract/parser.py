@@ -804,6 +804,11 @@ class MenuRecord:
     # CONDITIONS) and `at`, where it first failed; the CLI adds the
     # `decision` it became (None when none) for the ledger.
     follow_first_miss: dict[str, Any] | None = None
+    # The decision a 'which path to follow first' menu's join opens with
+    # (docs/plan.md Phase 64 item 2): that menu's source, for the line the
+    # timeline lays out before this menu or chain, which the pure choice
+    # closes onto.
+    follow_first_join: str | None = None
 
     def line_of(self, k: int) -> tuple[str, bool]:
         """The line choice ``k`` with no item of its own becomes, and

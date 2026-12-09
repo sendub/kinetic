@@ -42,7 +42,14 @@ where each storyline sets a flag:
   join is reached by a literal jump and leads, past labels and jumps,
   then past what shows nothing (cues, `stop`, `with`, `hide`, `pause`,
   `$` lines; Phase 64 item 1), to a line, a picture or a video before
-  any other jump, call, fork or return. An arm going on to another
+  any other jump, call, fork or return, or to a decision (a menu, a
+  screen's choice or an `if` chain the parser converts, a `follows`
+  chain among them; Phase 64 item 2) each way of which comes so, past
+  literal jumps too, to a line, a picture or a video: the plan names
+  its record (``join_record``), which the timeline gives the line a
+  decision straight after another decision's join gets, even for a
+  chain whose arms jump, so the pure choice closes onto that line and
+  the decision hangs off it. An arm going on to another
   storyline may show content first (docs/plan.md Phase 63 item 5: a
   scene between storylines) when every such arm of every chain shows
   the same content (_scene_key: the same statements in the same order,
@@ -108,6 +115,10 @@ class Plan:
     # content is laid out, and the first source line of that content.
     scene: tuple[int, str, int] | None = None
     scene_at: str = ""
+    # The decision the join opens with (Phase 64 item 2), its menu or
+    # chain record; None when the join opens with a line, picture or
+    # video.
+    join_record: Any = None
 
 
 # The conditions a near miss names, each a short stable phrase
@@ -139,6 +150,8 @@ ARM_ELSEWHERE = ("a chain arm goes somewhere other than another "
 NO_JOIN_ARM = "a chain never goes on to the join"
 NO_STORYLINE_ARM = "a chain goes on to no other storyline"
 JOIN_SHOWS_NOTHING = "the join shows no line, picture or video"
+JOIN_DECISION_SHOWS_NOTHING = ("a way of the join's decision shows no line, "
+                               "picture or video")
 SHARED_CONTENT = "two storylines share content"
 ENTERED = "a storyline is entered from elsewhere"
 NOT_LITERAL = "a chain tests a value not set to a literal"
@@ -157,8 +170,9 @@ CONDITIONS = (
     TO_MENU, TO_JOIN, TO_OTHER, CALL_MEETS, SHOWS_NOTHING, SCENES_DIFFER,
     JOIN_ARM_CONTENT, ARM_UNREAD, ARM_PYTHON, SHARED_CHAIN, ARM_OWN,
     ARM_ELSEWHERE, NO_JOIN_ARM, NO_STORYLINE_ARM, JOIN_SHOWS_NOTHING,
-    SHARED_CONTENT, ENTERED, NOT_LITERAL, SET_ELSEWHERE, MANY_BEFORE,
-    UNREAD_VALUE, NO_ARM, TWICE, UNREAD, KEPT, SCENE_NOT_FOUND)
+    JOIN_DECISION_SHOWS_NOTHING, SHARED_CONTENT, ENTERED, NOT_LITERAL,
+    SET_ELSEWHERE, MANY_BEFORE, UNREAD_VALUE, NO_ARM, TWICE, UNREAD, KEPT,
+    SCENE_NOT_FOUND)
 
 
 @dataclass
@@ -391,25 +405,62 @@ def recognise(parses: list[tuple[str, FileParse]],
             steps += 1
         return n, first
 
-    def join_shows(n: int) -> bool:
-        """Whether the join, read from op ``n`` past what shows nothing
-        (cues, `stop`, a bare `with`, a hide's `with`, a `pause`, `$`
-        lines, labels; docs/plan.md Phase 64 item 1), comes to a line, a
-        picture or a video before a jump, call, fork, return or the end;
-        the cues passed play on that first item, as before any join."""
+    def shows_first(n: int, jumps: bool = False) -> int:
+        """Where op ``n`` comes to, read past what shows nothing (cues,
+        `stop`, a bare `with`, a hide's `with`, a `pause`, `$` lines,
+        labels; docs/plan.md Phase 64 item 1) and, with ``jumps``, literal
+        jumps: a line, a picture or a video, or the jump, call, fork,
+        return or end that stops it (``exit_`` past the program)."""
         steps = 0
         while 0 <= n < exit_ and steps < _STEPS_MAX:
             if story(n):
-                return True
+                return n
             op = ops[n]
             if op.kind == "goto":
                 n = op.to
+            elif op.kind == "jump" and jumps and op.target in labels:
+                n = labels[op.target or ""]
             elif op.kind in ("emit", *_PASS):
                 n += 1
             else:
-                return False
+                return n
             steps += 1
-        return False
+        return exit_
+
+    def join_decision(c: int) -> bool:
+        """Whether fork ``c`` is one the walk may make a decision (Phase
+        64 item 2): a menu, a screen's choice or an `if` chain the parser
+        converts (a `follows` chain among them), with no reason of its
+        own to stay linear known before the walk."""
+        op = ops[c]
+        if op.menu is None:
+            return False
+        record = parsed_of[op.file].menus[op.menu]
+        return record.skip_reason is None and record.parse_reason is None
+
+    def join_shows(n: int) -> tuple[bool, int | None]:
+        """Whether the join, read from op ``n`` past what shows nothing
+        (shows_first), comes to a line, a picture or a video, or to a
+        decision each way of which comes to one past what shows nothing
+        and literal jumps (Phase 64 item 2: the pure choice closes into
+        it), before a jump, call, other fork, return or the end, and that
+        decision's fork (None for none); the cues passed play on that
+        first item, as before any join. _Miss for a decision with a way
+        that shows nothing first."""
+        n = shows_first(n)
+        if n < exit_ and story(n):
+            return True, None
+        if n >= exit_ or ops[n].kind != "fork" or not join_decision(n):
+            return False, None
+        for alt in ops[n].alts:
+            got = shows_first(alt, jumps=True)
+            if got >= exit_ or not story(got):
+                # At what stops the way (its `return`, `jump`, fork), else
+                # at the decision.
+                raise _Miss(JOIN_DECISION_SHOWS_NOTHING,
+                            ops[got].source if got < exit_
+                            and ops[got].source else ops[n].source)
+        return True, n
 
     def where(n: int) -> str:
         """Op ``n``'s source, or the nearest one before it in its block
@@ -747,7 +798,8 @@ def recognise(parses: list[tuple[str, FileParse]],
             dests.append(mine)
             tests.append(arms)
         assert join is not None
-        if not join_shows(resolve(join, [])[0]):
+        shown, join_fork = join_shows(resolve(join, [])[0])
+        if not shown:
             raise _Miss(JOIN_SHOWS_NOTHING, where(join))
         # The scene between storylines: the same in every arm going on to
         # another storyline, or none in any.
@@ -877,6 +929,9 @@ def recognise(parses: list[tuple[str, FileParse]],
             if sorted(order) != list(range(len(starts))):
                 raise _Miss(UNREAD, where(chains[order[-1]]))
         found = Plan(fork.file, fork.source, record, join_label=join_label)
+        if join_fork is not None:
+            op = ops[join_fork]
+            found.join_record = parsed_of[op.file].menus[op.menu]
         if first_scene:
             shown, c, a, _jump = scenes[0]
             found.scene = (ops[c].file, ops[c].source, a)

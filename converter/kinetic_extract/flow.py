@@ -850,6 +850,8 @@ def _follow_first(parses: list[tuple[str, FileParse]], ops: list[_Op],
         plan.record.follow_first = {
             "chains": [source for _f, source, _s in plan.chains],
             "join": plan.join_label}
+        if plan.join_record is not None:
+            plan.join_record.follow_first_join = plan.menu_source
         for record in plan.chain_records:
             record.skip_reason = FOLLOW_FIRST.format(menu=plan.menu_source)
         for f, source, _statement in plan.chains:

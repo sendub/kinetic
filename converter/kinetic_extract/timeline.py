@@ -1931,7 +1931,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                         or pending.drops_bare) or record.parse_reason \
                         or (event.outcome or {}).get("linear") \
                         or (event.outcome or {}).get("joinless") \
-                        or record.condition.leaves \
+                        or (record.condition.leaves
+                            and record.follow_first_join is None) \
                         or route_needs_lead():
                     return None
                 record.lead_kind = lead_kind

@@ -10753,7 +10753,32 @@ truthful: an unchecked box means nothing was accepted.
       test_follow_first_joins, _near_misses and test_branch_extract 55
       passed; the browser modules test_follow_first_menus, _between and
       _nested 25 passed.)
-- [ ] Joins that open with a decision (item 2).
+- [x] Joins that open with a decision (item 2).
+      (2026-12-09: no format change. `follow_first.py`'s `join_shows`
+      accepts a fork with a menu record and no parse or skip reason (a
+      menu, a screen choice, a converted `if` chain) whose every way
+      reaches a line, picture or video past literal jumps and cues; a way
+      that does not is the new near miss JOIN_DECISION_SHOWS_NOTHING ("a
+      way of the join's decision shows no line, picture or video"),
+      reported where the way stops. The existing lead line before a
+      decision straight after a join (Phase 60 items 9o and 9p,
+      `menu_lead`) holds it: laid after the last storyline and any
+      between span, it is the close's landing, the ledger's `joinItem`
+      and the join decision's `after`, and cues before the fork play on
+      it. Item 9p's gate keeping a chain whose arms leave by `jump`
+      linear after a join is skipped only for a chain the follow-first
+      plan marks as its join's decision (new `MenuRecord.follow_first_join`);
+      outside follow-first the gate stays, as item 9p chose it.
+      Subagent's answers kept: a join decision the CLI's later checks
+      keep linear still gets its lead line. New tests: 6 in
+      test_follow_first_joins.py (a `follows` chain with no "Otherwise",
+      cues then a chain past a between span, a menu, two near misses;
+      the chain tests fail with the gate change reverted); new browser
+      module test_follow_first_join_walks.py (check with Play all on for
+      chain and menu, the join decision reached once; Play all off by
+      `openGame`). docs/extracting.md and the CHANGELOG. Orchestrator's
+      run: the nine follow-first, branch and chain test files 156
+      passed; `run_pytest.py --half rest` 2624 passed, 1 skipped.)
 - [ ] Filler go-back routes (item 3). `filler: true`; a go-back route
       with content counts and Play all takes it once a pass.
 - [ ] The converter marks filler (item 4).

@@ -232,9 +232,11 @@ def test_every_condition_is_named_once_and_documented() -> None:
     so a converting agent can look up what a near miss means."""
     assert len(set(ff.CONDITIONS)) == len(ff.CONDITIONS)
     tested = {condition for condition, _line, _menu in CASES.values()}
-    # The CLI's own, test_a_menu_the_cli_keeps_is_a_near_miss below, and
-    # the walk's, test_follow_first_nested.py.
-    tested.update({ff.KEPT, ff.SCENE_NOT_FOUND})
+    # The CLI's own, test_a_menu_the_cli_keeps_is_a_near_miss below, the
+    # walk's, test_follow_first_nested.py, and a join decision's way
+    # showing nothing, test_follow_first_joins.py.
+    tested.update({ff.KEPT, ff.SCENE_NOT_FOUND,
+                   ff.JOIN_DECISION_SHOWS_NOTHING})
     # Two are kept from the proof as written but no script reaches them
     # past the conditions before: storylines sharing content (each
     # would first reach the other's chain or start) and a chain taking

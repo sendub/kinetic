@@ -30,6 +30,20 @@ older converter is unchanged):
   menu was a near miss, `the join shows no line, picture or video`; a
   join reaching a `jump`, `call`, menu, `if` or `return` before anything
   shown still is (docs/extracting.md, "Which path to follow first").
+- `kinetic extract` converts a "which path to follow first" menu whose
+  join opens with a decision: an `if` chain following an earlier menu's
+  pick (its arms only jumping, as such chains often do), or a menu,
+  each way leading to a line, a picture or a video, perhaps past a
+  sound. The pure choice closes onto the line the converter already
+  writes before a decision straight after another decision's join
+  (`Your earlier choice decides what follows.`, or the menu's caption),
+  and the join's decision hangs off it and plays as any decision does:
+  a following decision takes the earlier pick's route. No format
+  change. Before, such a menu was a near miss, `the join shows no line,
+  picture or video`; a join decision with a way that returns or goes on
+  to another fork before anything shown is a near miss with the new
+  condition `a way of the join's decision shows no line, picture or
+  video`.
 
 ## 1.18.0 (2026-12-08)
 

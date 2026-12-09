@@ -1497,10 +1497,11 @@ The converter proves the shape before the walk, on its program:
   show nothing (a sound or music, a `stop`, a `hide`, a bare `with`, a
   `pause`, `$` lines), which are passed over to its first line, picture
   or video and play on that item as cues do on any item (docs/plan.md
-  Phase 64 item 1), but a `jump`, `call`, menu, `if` or `return` before
-  it leaves the join showing nothing; an arm going on to another
-  storyline may show a scene first (below), an arm going on to the join
-  shows nothing, and no arm runs Python;
+  Phase 64 item 1), or to a decision whose every way leads to one
+  (below), but a `jump`, `call` or `return` before it, or a menu or
+  `if` that cannot be such a decision, leaves the join showing nothing;
+  an arm going on to another storyline may show a scene first (below),
+  an arm going on to the join shows nothing, and no arm runs Python;
 - the chains' tests read only variables the menu's choices set to
   literals, label flow sets to literals on every way through a
   storyline, a literal `default` or `define` gives, or label flow sets
@@ -1541,6 +1542,34 @@ its note saying `it tests the reading order a 'which path to follow
 first' menu sets (<the menu's source>), which the player does not
 track: kept as a words decision` (docs/plan.md Phase 63 item 6b;
 docs/future.md, "Cosmetic gaps from the corpus survey").
+
+**A join that opens with a decision** (docs/plan.md Phase 64 item 2).
+The join may open, past statements that show nothing as above, with a
+decision: an `if` chain the converter converts (often a "follows"
+chain on what an earlier menu set, Conditions, above, whose arms only
+`jump`), a menu or a screen's choice, each way of which leads, past
+labels, literal `jump`s and statements that show nothing, to a line, a
+picture or a video. The menu is proven, and its pure choice closes
+into that decision: the converter lays out the line it writes before
+any menu or chain straight after another decision's join (`Your
+earlier choice decides what follows.` before a following chain,
+`Another choice follows.` before another chain, a menu's caption; "The
+walk follows labels", above), straight after the last storyline (and
+the scene between storylines, when there is one), the join's sounds on
+it; the choice closes onto that line, the ledger's `joinItem`, and the
+join's decision hangs off it. That decision then acts as it does
+anywhere: a following decision takes the route of the reader's earlier
+pick with no choice shown (Play all routes off) or plays every route
+(on), and a menu shows its choice. A chain whose arms jump, which
+straight after any other decision's join stays linear, becomes a
+decision here. A way of the join's decision that `return`s, jumps on to
+another menu or `if`, or reaches another statement that stops it before
+anything shown is a near miss (`a way of the join's decision shows no
+line, picture or video`, at that statement); a join opening with an
+`if` the converter does not convert is one as before (`the join shows
+no line, picture or video`). No format change: it is the line that
+keeps any decision straight after another decision's region off that
+region's last item.
 
 **A scene between storylines** (docs/plan.md Phase 63 item 5). In each
 storyline's chain the arm going on to another storyline may show
@@ -1636,8 +1665,11 @@ to release (`kinetic_extract.follow_first.CONDITIONS`):
   joins, or a scene before the join), `a chain never goes on to the
   join`, `a chain goes on to no other storyline`, `the join shows no
   line, picture or video` (at the join's first statement: nothing but
-  statements that show nothing before its next `jump`, `call`, menu,
-  `if`, `return` or the file's end).
+  statements that show nothing before its next `jump`, `call`, `return`,
+  the file's end, or a menu or `if` the converter cannot make a
+  decision, such as an `if` it does not convert), `a way of the
+  join's decision shows no line, picture or video` (at the `return`,
+  `jump`, menu or `if` that stops that way, else at the decision).
 - Who enters a storyline: `two storylines share content`, `a storyline
   is entered from elsewhere` (at the `jump` or `call` that enters it).
 - The chains' tests: `a chain tests a value not set to a literal` (a
