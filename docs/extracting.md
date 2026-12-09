@@ -1959,10 +1959,20 @@ folder takes that folder's ids for everything that matches:
   as a diff lines up two files: items that occur once on each side
   anchor the match, and the stretches between anchors are lined up the
   same way. In a stretch the same length on both sides, an item in the
-  same place with the same type and speaker and the same text or the
-  same picture matches too: a line reworded in place keeps its id (a
+  same place with the same type and speaker matches too unless both its
+  text and its picture changed: a line reworded in place keeps its id (a
   translation of it then reads as stale, by its `from`, instead of
-  being lost), as does a picture whose bytes changed.
+  being lost), as does a picture whose bytes changed. A line has no
+  picture and a picture without words has no text, so there the type
+  and speaker alone are enough: any line by the same speaker in the
+  same place of such a stretch keeps the id.
+- Then moved content (docs/plan.md Phase 64 item 7b): of the items
+  still unmatched on both sides, each whose type, speaker, text and
+  picture occur once among the previous folder's unmatched items and
+  once among the new folder's is matched, wherever it now lies. So a
+  scene moved to another place, or parts assembled in another order,
+  keep their ids. An item whose key repeats on either side (a "Yes."
+  said twice) cannot be told apart and stays new.
 - A decision matches by its `after` item, else by the first items of
   its routes, so a line added just before a menu leaves its decision
   matched. Within a matched decision a route matches by its first item,
@@ -2015,12 +2025,15 @@ folder takes that folder's ids for everything that matches:
   says `story id: ... (from --previous)`.
 - The summary counts, for items, decisions, routes, spans and chapters,
   how many matched (for chapters, carried over), how many are new and
-  how many were dropped, with the items reworded in place, then lists
+  how many were dropped, with the items moved and reworded in place
+  (`items 9120 matched (12 moved, 2 reworded in place), 640 new, 3
+  dropped`; each note only when not 0), then lists
   each dropped id (`dropped item line-007`, a route or span as
   `decision/route`, a chapter with why). The build ledger's
-  `previousIds` records the folder, the same counts and lists, and
-  `retired`. A reader whose saved place is a dropped item starts the
-  game again, as for any id a folder lacks.
+  `previousIds` records the folder, the same counts and lists (`items`
+  also `reworded` and `moved`), and `retired`. A reader whose saved
+  place is a dropped item starts the game again, as for any id a folder
+  lacks.
 - The previous folder is only read: its `manifest.json`, which must be
   a manifest of schemaVersion 1 with an id on every item (a folder that
   is not is a usage error, exit 2), and its `build-ledger.json` when
@@ -2091,15 +2104,16 @@ other things. `kinetic ids match` still works, because it never matches
 by id (docs/plan.md Phase 64 item 7):
 
 - What it matches by: items by type, speaker, text and picture, in
-  story order; decisions by the item they follow (`after`), else by
-  their routes' first items; within a matched decision, routes by
-  their first item, else their label, else their last item, and shared
-  spans by their first item, else their last; chapters by their first
-  item, else their label. The ids on either side play no part. NEW with
-  the same story in the same order as OLD matches whole, whatever its
-  ids: every kind reads `N matched, 0 new, 0 dropped`, and DIR has
-  OLD's ids throughout, even when NEW gave OLD's ids to other items (a
-  renumbering).
+  story order, then out of order where that key is unique among the
+  items left on each side (moved content, below); decisions by the item
+  they follow (`after`), else by their routes' first items; within a
+  matched decision, routes by their first item, else their label, else
+  their last item, and shared spans by their first item, else their
+  last; chapters by their first item, else their label. The ids on
+  either side play no part. NEW with the same story in the same order
+  as OLD matches whole, whatever its ids: every kind reads `N matched,
+  0 new, 0 dropped`, and DIR has OLD's ids throughout, even when NEW
+  gave OLD's ids to other items (a renumbering).
 - What it cannot match:
   - An item whose type or speaker changed. An item whose words
     changed, where the number of items around it changed too: a line
@@ -2108,11 +2122,15 @@ by id (docs/plan.md Phase 64 item 7):
     the same number of items on both sides) keeps OLD's id, counted as
     `reworded in place`, as does a picture whose file changed in place.
     A picture with words whose words and file both changed is new.
-  - Content moved to another place. Items match in story order, as a
-    diff lines up two files, so if two parts swap places only one of
-    them matches; the other's items are new and their OLD ids dropped,
-    though their words are the same. Assemble the parts in the order
-    OLD has them.
+  - Moved content whose items repeat. Items match in story order first,
+    as a diff lines up two files, so if two parts swap places only one
+    of them matches in order. The other's items then match out of order
+    (since 1.19.0), each one whose type, speaker, text and picture
+    occur once among OLD's unmatched items and once among NEW's,
+    counted as `moved` (`items 80 matched (3 moved), ...`). A moved
+    item whose key repeats there (a "Yes." said twice, a picture shown
+    twice with no words) is new, and so is a moved item that was also
+    reworded. Before 1.19.0 the whole moved part was new.
   - A decision whose `after` item and every route's first item are new
     is new, with all its routes and spans. A route of a matched
     decision is new when its first and last items are new and its
@@ -2127,10 +2145,11 @@ by id (docs/plan.md Phase 64 item 7):
   match against DIR gives one out (when NEW has no build ledger, DIR
   has none and a note says the retired ids are not carried forward).
 - To see whether it fits a build, run it with no option first: it
-  writes nothing. Large `new` and `dropped` counts mean the story or its
-  order changed between the folders, not only the ids. NEW's `storyId`
-  is kept (the note above), so a build that names ids its own way
-  should keep OLD's `storyId` as well, or readers start again.
+  writes nothing. Large `new` and `dropped` counts mean the story
+  changed between the folders, not only the ids (or its order, where
+  the moved items repeat). NEW's `storyId` is kept (the note above), so
+  a build that names ids its own way should keep OLD's `storyId` as
+  well, or readers start again.
 
 ## Output layout
 

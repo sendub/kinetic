@@ -159,7 +159,8 @@ def test_an_unchanged_game_comes_out_the_same(first: Path,
     record = read(out, "build-ledger.json")["previousIds"]
     manifest = read(first)
     assert record["items"] == {"matched": len(manifest["items"]), "new": 0,
-                               "dropped": [], "reworded": 0}
+                               "dropped": [], "reworded": 0,
+                               "moved": 0}
     assert record["decisions"]["matched"] == len(manifest["branches"])
     # The night's span and the day's orchard and porch (Phase 61 item 16).
     assert record["spans"] == {"matched": 4, "new": 0, "dropped": []}
@@ -215,7 +216,8 @@ def test_lines_added_keep_every_other_id(first: Path, tmp_path: Path) -> None:
     ledger = read(out, "build-ledger.json")
     assert set(ledger["items"]) == set(new_items)
     assert ledger["previousIds"]["items"] == {
-        "matched": len(old_items), "new": 3, "dropped": [], "reworded": 0}
+        "matched": len(old_items), "new": 3, "dropped": [], "reworded": 0,
+        "moved": 0}
     assert f"items {len(old_items)} matched, 3 new, 0 dropped" in said
     validate(out)
 
@@ -307,6 +309,44 @@ def test_dropped_and_reworded_lines(first: Path, tmp_path: Path) -> None:
     assert record["items"]["reworded"] == 1
     assert f"  dropped item {gone[0]}" in said.splitlines()
     assert "(1 reworded in place)" in said
+    validate(out)
+
+
+PAINTINGS = ('    scene mislabel-bmp\n'
+             '    a "A small painting on the wall."\n'
+             '    show mislabel-png\n'
+             '    "The frame beside it hides its true format too."\n')
+LANTERN = '    "A tiny paper lantern blinks by the door."\n'
+
+
+def test_a_moved_scene_keeps_its_ids(first: Path, tmp_path: Path) -> None:
+    # The paintings scene moves two scenes later (Phase 64 item 7b): its
+    # items match out of story order and keep their ids.
+    game = project(tmp_path, "harbour", [(PAINTINGS, ""),
+                                         (LANTERN, LANTERN + PAINTINGS)])
+    out = tmp_path / "next"
+    said = extract(game, out, "--previous", str(first))
+    old, new = read(first), read(out)
+    assert {k: item_key(v) for k, v in by_id(new).items()} == {
+        k: item_key(v) for k, v in by_id(old).items()}
+    painting = next(i["id"] for i in old["items"]
+                    if i.get("text") == "A small painting on the wall.")
+    lantern = next(i["id"] for i in old["items"]
+                   if i.get("text") == LANTERN.strip().strip('"'))
+    order = [i["id"] for i in new["items"]]
+    assert order.index(lantern) < order.index(painting)
+    assert order != [i["id"] for i in old["items"]]
+    assert structure(new) == structure(old)
+    record = read(out, "build-ledger.json")["previousIds"]
+    # The scene's two pictures with words moved; the three it now
+    # follows matched in order.
+    assert record["items"] == {"matched": len(old["items"]), "new": 0,
+                               "dropped": [], "reworded": 0, "moved": 2}
+    assert (f"items {len(old['items'])} matched (2 moved), 0 new, "
+            "0 dropped") in said
+    for tag in ("de", "zh-Hans"):
+        assert read(out, f"lang/{tag}.json")["items"] == read(
+            first, f"lang/{tag}.json")["items"], tag
     validate(out)
 
 

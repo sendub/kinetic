@@ -499,7 +499,8 @@ def test_every_id_renamed_comes_back_as_olds(folders, tmp_path: Path,
         "items"])
     record = ledger["previousIds"]
     assert record["items"] == {"matched": len(shipped["items"]), "new": 0,
-                               "dropped": [], "reworded": 0}
+                               "dropped": [], "reworded": 0,
+                               "moved": 0}
     assert record["retired"] == {"ids": [], "routes": {}}
 
     # The map takes each NEW id back to the OLD id it renamed.
@@ -593,7 +594,8 @@ def test_renamed_ids_with_lines_changed(folders, tmp_path: Path,
     assert not set(dropped) & set(finals)
     record = read(out, "build-ledger.json")["previousIds"]
     assert record["items"] == {"matched": total - 2, "new": 3,
-                               "dropped": dropped, "reworded": 1}
+                               "dropped": dropped, "reworded": 1,
+                               "moved": 0}
     assert set(dropped) <= set(record["retired"]["ids"])
     validate(out)
 
@@ -621,12 +623,14 @@ def line(item_id: str, words: str) -> dict[str, Any]:
     return {"id": item_id, "type": "text", "speaker": "Ana", "text": words}
 
 
-def test_a_moved_stretch_is_new_even_with_its_words_unchanged() -> None:
-    # Items match in story order, as a diff lines up two files: a part
-    # moved to another place matches only where the order allows, and
-    # the rest of it is new, whatever the ids say.
-    parts = {name: [f"{name} line {k}." for k in range(3)]
-             for name in ("First", "Second", "Third")}
+def swapped_parts(second: int = 3) -> tuple[dict[str, Any],
+                                           dict[str, Any]]:
+    """OLD with three parts in order, NEW with the first two swapped and
+    every id renamed: parts assembled in another order. The parts have
+    three lines each, the second `second`."""
+    parts = {name: [f"{name} line {k}." for k in range(n)]
+             for name, n in (("First", 3), ("Second", second),
+                             ("Third", 3))}
     old = {"schemaVersion": 1, "items": [
         line(f"{name.lower()}-{k}", words)
         for name in ("First", "Second", "Third")
@@ -635,15 +639,89 @@ def test_a_moved_stretch_is_new_even_with_its_words_unchanged() -> None:
         line(f"n-{name.lower()}-{k}", words)
         for name in ("Second", "First", "Third")
         for k, words in enumerate(parts[name])]}
+    return old, new
+
+
+def test_a_moved_stretch_keeps_its_ids() -> None:
+    # Items match in story order, as a diff lines up two files, so only
+    # one of two swapped parts matches in order; the other's items, each
+    # unique on both sides, then match out of order (Phase 64 item 7b).
+    old, new = swapped_parts()
     ids = previous_ids.match(new, old)
     tally = ids.tallies["items"]
-    assert (tally.matched, tally.new) == (6, 3)
-    # One of the two swapped parts keeps OLD's ids; the other is new, its
-    # OLD ids dropped.
-    assert tally.dropped in (["first-0", "first-1", "first-2"],
-                             ["second-0", "second-1", "second-2"])
-    moved = tally.dropped[0].split("-")[0]
-    for k in range(3):
-        assert ids.items[f"n-{moved}-{k}"] == f"n-{moved}-{k}"
-    assert [ids.items[f"n-third-{k}"] for k in range(3)] == [
-        "third-0", "third-1", "third-2"]
+    assert (tally.matched, tally.new, tally.dropped) == (9, 0, [])
+    assert ids.moved == 3
+    for name in ("first", "second", "third"):
+        for k in range(3):
+            assert ids.items[f"n-{name}-{k}"] == f"{name}-{k}"
+    assert ids.summary_lines(Path("OLD"))[0].startswith(
+        "previous ids (from OLD): items 9 matched (3 moved), 0 new, "
+        "0 dropped; ")
+    assert ids.record(Path("OLD"))["items"] == {
+        "matched": 9, "new": 0, "dropped": [], "reworded": 0, "moved": 3}
+
+
+def test_a_moved_item_whose_words_repeat_stays_new() -> None:
+    # "Yes." is said twice in the moved part (the second part, longer,
+    # matches in order): which OLD "Yes." is which cannot be told, so
+    # both are new and their OLD ids dropped; the part's other lines move.
+    old, new = swapped_parts(second=4)
+    for items, prefix in ((old["items"], ""), (new["items"], "n-")):
+        at = next(k for k, i in enumerate(items)
+                  if i["id"] == f"{prefix}first-1")
+        items[at:at] = [line(f"{prefix}yes-a", "Yes."),
+                        line(f"{prefix}yes-b", "Yes.")]
+    ids = previous_ids.match(new, old)
+    tally = ids.tallies["items"]
+    assert (tally.matched, tally.new, tally.dropped) == (
+        10, 2, ["yes-a", "yes-b"])
+    assert ids.moved == 3
+    assert (ids.items["n-yes-a"], ids.items["n-yes-b"]) == (
+        "n-yes-a", "n-yes-b")
+    for name, n in (("first", 3), ("second", 4), ("third", 3)):
+        for k in range(n):
+            assert ids.items[f"n-{name}-{k}"] == f"{name}-{k}"
+
+
+def scene_with_decision(prefix: str) -> tuple[list[dict[str, Any]],
+                                              dict[str, Any]]:
+    """A scene that opens with a question, offers two ways, and joins."""
+    p = prefix
+    items = [line(f"{p}ask", "Which way to the harbour?"),
+             line(f"{p}go-left", "Take the cliff path."),
+             line(f"{p}left-1", "The wind pulls at the coat."),
+             line(f"{p}go-right", "Take the lane."),
+             line(f"{p}right-1", "Hedges close in on both sides."),
+             line(f"{p}join", "The harbour opens below.")]
+    branch = {"id": f"{p}way", "after": f"{p}ask", "prompt": "Which way?",
+              "routes": [
+                  {"id": f"{p}cliff", "label": "Cliff", "start": f"{p}go-left",
+                   "end": f"{p}left-1", "result": "continue"},
+                  {"id": f"{p}lane", "label": "Lane", "start": f"{p}go-right",
+                   "end": f"{p}right-1"}],
+              "continuingRoute": f"{p}lane", "continueAt": f"{p}join"}
+    return items, branch
+
+
+def test_a_moved_decision_keeps_its_ids() -> None:
+    # The scene with the decision moves after a part that came after it;
+    # NEW renames everything. The decision and its routes match through
+    # their moved items.
+    tail = [f"Tail line {k}." for k in range(8)]
+    scene, branch = scene_with_decision("")
+    old = {"schemaVersion": 1,
+           "items": scene + [line(f"tail-{k}", w)
+                             for k, w in enumerate(tail)],
+           "branches": [branch]}
+    scene, branch = scene_with_decision("n-")
+    new = {"schemaVersion": 1,
+           "items": [line(f"n-tail-{k}", w) for k, w in enumerate(tail)]
+           + scene,
+           "branches": [branch]}
+    ids = previous_ids.match(new, old)
+    assert ids.moved == len(scene)
+    assert all(t.new == 0 and not t.dropped for t in ids.tallies.values())
+    ids.apply_manifest(new)
+    assert new["branches"] == old["branches"]
+    assert [i["id"] for i in new["items"]] == [
+        *(f"tail-{k}" for k in range(8)), *(i["id"] for i in old["items"][:6])]

@@ -130,8 +130,18 @@ New in the tools:
   own way: it matches by content and story order, never by id, so the
   same story in the same order matches whole; what it cannot match (an
   item whose type or speaker changed, words changed where the number of
-  items changed too, content moved to another place); and how the
-  matched, new and dropped counts read. Nothing changed in the command.
+  items changed too); and how the matched, new and dropped counts read.
+- Moved content keeps its ids, in `kinetic extract --previous` and
+  `kinetic ids match` alike. Items still match in story order first;
+  then each item left over on both sides whose type, speaker, text and
+  picture occur once among OLD's leftovers and once among NEW's is
+  matched too, so a scene moved elsewhere, or parts assembled in
+  another order, keep OLD's ids, and their decisions, routes, spans and
+  chapters match through them as before. A moved line whose words
+  repeat (a "Yes." said twice) stays new. The summary counts them
+  (`items 9120 matched (12 moved), ...`) and the build ledger's
+  `previousIds.items` gains `moved` beside `reworded`. Before, a moved
+  stretch's items were new and their OLD ids dropped.
 
 ## 1.18.0 (2026-12-08)
 

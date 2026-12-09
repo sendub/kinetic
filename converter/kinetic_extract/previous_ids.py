@@ -14,10 +14,15 @@ ids wherever its content matches:
   match, the gaps between anchors are aligned the same way, then by
   `difflib`), keyed on type, speaker, text and picture (`item_key`).
   In a gap the same length on both sides, an item in the same place of
-  the same type and speaker, with the same text or the same picture,
-  is matched too (`_loose`): a line reworded in place, or a picture
+  the same type and speaker is matched too (`_loose`) unless both its
+  text and its picture changed: a line reworded in place, or a picture
   shipped as other bytes, keeps its id, and a translation of it reads
-  as stale rather than lost.
+  as stale rather than lost. An item with no picture (a line) or no
+  text (a picture without words) thus keeps its id on type and
+  speaker alone. Then content moved to another place (`_moved`, Phase
+  64 item 7b): of the items still unmatched on both sides, those whose
+  key is unique among OLD's unmatched items and among NEW's are
+  matched; a key that repeats on either side stays unmatched.
 - Decisions: by their `after` item, else by the route starts most of
   their routes share. Routes and shared spans of a matched decision:
   by their first item, else by label (routes) and last item. Chapters:
@@ -204,7 +209,9 @@ def item_key(item: dict[str, Any]) -> Hashable:
 
 def _loose(old: dict[str, Any], new: dict[str, Any]) -> bool:
     """Whether two items in the same place of a gap are one item edited:
-    the same type and speaker, and the same text or the same picture."""
+    the same type and speaker, and the same text or the same picture (so
+    two lines, whose pictures are both None, need only the type and
+    speaker, as do two pictures without words)."""
     return (old.get("type") == new.get("type")
             and old.get("speaker") == new.get("speaker")
             and (old.get("text") == new.get("text")
@@ -286,10 +293,13 @@ def align(a: Sequence[Hashable], b: Sequence[Hashable]
 
 
 def match_items(old: Sequence[dict[str, Any]], new: Sequence[dict[str, Any]]
-                ) -> tuple[dict[int, int], set[int]]:
-    """New item index -> old item index for every matched item, and the
-    new indices matched loosely (`_loose`) in equal gaps."""
-    pairs = align([item_key(i) for i in old], [item_key(i) for i in new])
+                ) -> tuple[dict[int, int], set[int], set[int]]:
+    """New item index -> old item index for every matched item; the new
+    indices matched loosely (`_loose`) in equal gaps; and those matched
+    out of story order (`_moved`)."""
+    old_keys = [item_key(i) for i in old]
+    new_keys = [item_key(i) for i in new]
+    pairs = align(old_keys, new_keys)
     matched = {j: i for i, j in pairs}
     loose: set[int] = set()
     bounds = [(-1, -1)] + pairs + [(len(old), len(new))]
@@ -299,7 +309,27 @@ def match_items(old: Sequence[dict[str, Any]], new: Sequence[dict[str, Any]]
                 if _loose(old[i0 + k], new[j0 + k]):
                     matched[j0 + k] = i0 + k
                     loose.add(j0 + k)
-    return matched, loose
+    moved = _moved(old_keys, new_keys, matched)
+    matched.update(moved)
+    return matched, loose, set(moved)
+
+
+def _moved(old_keys: Sequence[Hashable], new_keys: Sequence[Hashable],
+           matched: dict[int, int]) -> dict[int, int]:
+    """New index -> old index for content moved to another place: of the
+    items the ordered match left unmatched on both sides, those whose key
+    occurs once among OLD's unmatched items and once among NEW's. A key
+    that repeats on either side pairs nothing, since which of its items
+    is which cannot be told."""
+    taken = set(matched.values())
+    old_left = [i for i in range(len(old_keys)) if i not in taken]
+    new_left = [j for j in range(len(new_keys)) if j not in matched]
+    count_old = Counter(old_keys[i] for i in old_left)
+    count_new = Counter(new_keys[j] for j in new_left)
+    where_old = {old_keys[i]: i for i in old_left
+                 if count_old[old_keys[i]] == 1}
+    return {j: where_old[new_keys[j]] for j in new_left
+            if count_new[new_keys[j]] == 1 and new_keys[j] in where_old}
 
 
 # --------------------------------------------------------------------------
@@ -380,6 +410,8 @@ class IdMap:
     then_owner: dict[tuple[str, str, int], str] = field(
         default_factory=dict)
     reworded: int = 0
+    # Items matched out of story order (content moved to another place).
+    moved: int = 0
     # The previous folder's chapters carried over (copies, ids unchanged),
     # and why each dropped chapter was dropped.
     carried: list[dict[str, Any]] = field(default_factory=list)
@@ -602,6 +634,7 @@ class IdMap:
         for kind, tally in self.tallies.items():
             out[kind] = tally.record()
         out["items"]["reworded"] = self.reworded
+        out["items"]["moved"] = self.moved
         out["retired"] = self.retired.record()
         return out
 
@@ -611,8 +644,12 @@ class IdMap:
         parts = []
         for kind, tally in self.tallies.items():
             text = f"{kind} {tally.matched} matched"
+            notes = [f"{self.moved} moved"] if kind == "items" \
+                and self.moved else []
             if kind == "items" and self.reworded:
-                text += f" ({self.reworded} reworded in place)"
+                notes.append(f"{self.reworded} reworded in place")
+            if notes:
+                text += f" ({', '.join(notes)})"
             parts.append(f"{text}, {tally.new} new, "
                          f"{len(tally.dropped)} dropped")
         lines = [f"previous ids (from {folder}): " + "; ".join(parts)]
@@ -729,8 +766,9 @@ def match(new: dict[str, Any], old: dict[str, Any],
     retired = retired if retired is not None else Retired()
     extra_items = list(extra_items)
     new_items, old_items = new.get("items", []), old.get("items", [])
-    found, loose = match_items(old_items, new_items)
+    found, loose, moved = match_items(old_items, new_items)
     ids.reworded = len(loose)
+    ids.moved = len(moved)
     old_branches, new_branches = _branches(old), _branches(new)
     old_chapters = [c for c in old.get("chapters", []) if isinstance(c, dict)]
     new_chapters = [c for c in new.get("chapters", []) if isinstance(c, dict)]

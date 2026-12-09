@@ -10925,7 +10925,25 @@ truthful: an unchecked box means nothing was accepted.
       OLD's. docs/extracting.md "When NEW renames every id"; the
       CHANGELOG. Leads: item 7b. Orchestrator's run: test_ids_match and
       test_previous_ids 37 passed.)
-- [ ] Moved content keeps its ids (item 7b).
+- [x] Moved content keeps its ids (item 7b).
+      (2026-12-09: `previous_ids.py`'s new `_moved` runs after the
+      ordered match and rewording in place: an item still unmatched
+      whose key (type, speaker, text, picture) occurs exactly once among
+      OLD's unmatched items and once among NEW's takes OLD's id; repeated
+      keys stay new. Decisions, routes, spans and chapters follow through
+      `found` unchanged; `--previous` and `ids match` share `match`. The
+      summary reads `items N matched (M moved)` when M is not 0; the
+      ledger's `previousIds.items` gains `moved`. Docstrings and docs say
+      a line with no picture, or a picture with no words, keeps its id on
+      type and speaker alone in an equal-length stretch. Subagent's
+      answers kept: a moved and reworded item stays new; uniqueness among
+      unmatched items only. New tests: the moved stretch matched (9 of
+      9), a moved "Yes." said twice left new, a moved decision with its
+      routes keeping ids, `--previous` with the demo's scene moved two
+      scenes later (2 moved). docs/extracting.md, CREATE.md, the
+      CHANGELOG. Orchestrator's run: test_ids_match, test_previous_ids,
+      test_go_back_choices 46 passed; the subagent's `stableids` Chrome
+      8/8.)
 - [ ] Layered pictures (item 8). `layers` on image items.
 - [ ] Sprites and `layeredimage` as layers (item 9).
 - [ ] Text boxes (item 10). `boxes`, and `box` and `side` on lines.

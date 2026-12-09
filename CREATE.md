@@ -853,18 +853,20 @@ kinetic extract ~/games/RainyDay/Ep1 ~/games/RainyDay/Ep2 \
 Every item, decision, route, shared scene and chapter that matches one
 in the shipped folder (items by type, speaker, text and picture, in
 story order) keeps that one's id, including ids you renamed by hand
-there; a line reworded in place keeps its id too. Only new ones get new
-ids, never one the shipped folder or any conversion before it used (the
-build ledger's `previousIds.retired` carries the dropped ids forward, so
-keep each shipped folder's `build-ledger.json` with it), and its
-`storyId` stays. Chapters you added to the shipped folder carry over
-with their ids, wherever their first line now sits; one whose first
-line was dropped is dropped and listed with why. The summary ends with a line
+there; a line reworded in place keeps its id too, and so does a scene
+moved elsewhere, except a line of it whose words repeat (a "Yes." said
+twice; docs/extracting.md, "Re-converting: stable ids"). Only new ones
+get new ids, never one the shipped folder or any conversion before it
+used (the build ledger's `previousIds.retired` carries the dropped ids
+forward, so keep each shipped folder's `build-ledger.json` with it), and
+its `storyId` stays. Chapters you added to the shipped folder carry over
+with their ids, wherever their first line now sits; one whose first line
+was dropped is dropped and listed with why. The summary ends with a line
 such as `previous ids (from ~/games/RainyDay-Kinetic): items 9120
-matched (2 reworded in place), 640 new, 3 dropped; ...`, then one line
-per dropped id (`dropped item line-0412`): a reader whose saved place
-was a dropped line starts that game again. The shipped folder is only
-read. Other hand edits (a changed label, say) are not carried over:
+matched (12 moved, 2 reworded in place), 640 new, 3 dropped; ...`, then
+one line per dropped id (`dropped item line-0412`): a reader whose saved
+place was a dropped line starts that game again. The shipped folder is
+only read. Other hand edits (a changed label, say) are not carried over:
 make them again in the new folder, and import your PO files again
 (`tools/translations.py import`): their entries are kept by id, so they
 find their lines and chapters. Then check the new folder as above.
