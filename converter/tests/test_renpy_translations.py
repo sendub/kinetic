@@ -229,6 +229,66 @@ def test_monologue_is_one_line_per_paragraph() -> None:
                             ident("start", 'e "Second one."')]
 
 
+def test_a_clear_paragraph_closes_the_group_unhashed() -> None:
+    """A monologue paragraph that is exactly `{clear}` is Ren'Py's `nvl
+    clear`, built by the constructor and so not translatable
+    (``finish_say`` in renpy/parser.py; ``Restructurer.callback`` in
+    renpy/translation/__init__.py): no identifier of its own, and the
+    later paragraphs and lines keep Ren'Py's (docs/plan.md Phase 64 item
+    12c). The digests are the first 8 hex digits of the MD5 of each
+    statement's code plus "\\r\\n" (``create_translate``)."""
+    text = ('label start:\n'
+            '    n """\n'
+            '    The rain had stopped.\n'
+            '\n'
+            '      {clear}  \n'
+            '\n'
+            '    A new page.\n'
+            '    """\n'
+            '    n "{clear}"\n')
+    groups = groups_of(("game/script.rpy", text))
+    # A single-quoted "{clear}" is a say statement, hashed; no suffix,
+    # since the paragraph above it was never hashed.
+    assert [g.identifier for g in groups] == [
+        "start_216c8ca7",      # n "The rain had stopped."
+        "start_031b6497",      # n "A new page."
+        "start_8624466e"]      # n "{clear}"
+    assert [g.identifier for g in groups] == [
+        ident("start", 'n "The rain had stopped."'),
+        ident("start", 'n "A new page."'),
+        ident("start", 'n "{clear}"')]
+    # The paragraph after it keeps its place, as its item does.
+    assert [g.say_source() for g in groups] == [
+        "game/script.rpy:2", "game/script.rpy:2#2", "game/script.rpy:9"]
+
+
+def test_a_clear_paragraph_closes_a_voice_group() -> None:
+    """A `voice` line before a monologue that opens with `{clear}` is a
+    group of its own, with no say statement; the paragraph after starts
+    a new group (docs/plan.md Phase 64 item 12c)."""
+    text = ('label start:\n'
+            '    voice "a.ogg"\n'
+            '    m """\n'
+            '    {clear}\n'
+            '\n'
+            '    After it.\n'
+            '    """\n')
+    groups = groups_of(("game/script.rpy", text))
+    assert [(g.identifier, g.say_line) for g in groups] == [
+        ("start_fc3316ab", None),      # voice "a.ogg"
+        ("start_4ab6e113", 3)]         # m "After it."
+
+
+@pytest.mark.parametrize("literal, code", [
+    ('"""{Clear}"""', 'n "{Clear}"'),          # case matters
+    ('"""{clear} now"""', 'n "{clear} now"'),  # the whole paragraph
+    ('r"""{clear}"""', 'n "{clear}"'),         # a raw string is no list
+])
+def test_what_is_not_a_clear_paragraph(literal: str, code: str) -> None:
+    assert ids_of(f'label start:\n    n {literal}\n') == [
+        ident("start", code)]
+
+
 def test_demo_identifiers_match_its_tl_files() -> None:
     texts = [(source.rel, source.text()) for source in tl.source_files(GAME)]
     assert [name for name, _text in texts] == ["game/script.rpy"]

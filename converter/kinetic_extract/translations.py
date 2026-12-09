@@ -488,8 +488,17 @@ class _FileIds:
             if kind == "say":
                 assert say is not None
                 # A monologue is one say statement per paragraph, the
-                # first joining the group before it, all on its line.
-                for k, what in enumerate(say.whats()):
+                # first joining the group before it, all on its line. A
+                # `{clear}` paragraph is an `nvl clear` that is not
+                # translatable (Say.clears): it closes the open group
+                # and is never hashed (docs/plan.md Phase 64 item 12c).
+                for k, (what, clear) in enumerate(zip(say.whats(),
+                                                      say.clears())):
+                    if clear:
+                        if group:
+                            self.create(group)
+                            group = []
+                        continue
                     group.append((line.number, say.code(what), say))
                     self.create(group, paragraph=k)
                     group = []

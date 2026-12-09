@@ -207,8 +207,13 @@ older converter is unchanged):
   line for line (a new `uneven` count in the ledger's language stats for
   a block that does not), and the group's auto-voice file played for
   each. The Python in an `init python:` block no longer counts towards
-  identifiers. Re-convert a game with translations or auto-voice files
-  to take them up (docs/extracting.md, "Translations").
+  identifiers. A monologue paragraph that is exactly `{clear}` is
+  Ren'Py's `nvl clear`, as its parser makes it: no line shown, the next
+  NVL line starting a new page, and no identifier of its own, so the
+  lines after it keep Ren'Py's identifiers; before, it was a line of
+  its own text, hashed. Re-convert a game with translations or
+  auto-voice files to take them up (docs/extracting.md,
+  "Translations").
 
 New in the tools:
 

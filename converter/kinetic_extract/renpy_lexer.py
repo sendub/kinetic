@@ -10,6 +10,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+# A monologue paragraph Ren'Py's parser turns into `nvl clear` (Say.clears).
+MONOLOGUE_CLEAR = "{clear}"
+
 _QUOTE_ESCAPES = {"\"": "\"", "\\": "\\", "n": "\n", "#": "#", "[": "["}
 
 
@@ -459,6 +462,20 @@ class Say:
                 out.append(re.sub(r"\\(u([0-9a-fA-F]{1,4})|.)",
                                   _dequote, part))
         return out
+
+    def clears(self) -> list[bool]:
+        """For each text of `whats()`, whether Ren'Py's parser makes it
+        an ``nvl clear`` statement in place of a say statement: a
+        paragraph of a triple-quoted (monologue) string that is exactly
+        ``{clear}`` once split, case and all (``finish_say`` in
+        ``renpy/parser.py``, in every Ren'Py with monologue mode: 7.1 to
+        8.5 alike). Built by the constructor, that statement is not
+        translatable: it closes a translation group and is never hashed.
+        A raw triple-quoted string is one text, never a clear."""
+        whats = self.whats()
+        if not self.triple or self.literal.startswith("r"):
+            return [False] * len(whats)
+        return [what == MONOLOGUE_CLEAR for what in whats]
 
     def code(self, what: str | None = None) -> str:
         """Ren'Py's ``Say.get_code()`` (for one text of a monologue,

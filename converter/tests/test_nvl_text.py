@@ -4,7 +4,8 @@ Phase 64 item 11; docs/extracting.md, "NVL mode and show text").
 - A line by an NVL-mode Character (`kind=nvl`, through a chain of kinds,
   `NVLCharacter`, Ren'Py's `nvl_narrator`, and narration once `define
   narrator = nvl_narrator`) names the box `nvl`; `nvl clear` (or `$
-  nvl_clear()`) makes the next nvl line start a new run (`boxClear`).
+  nvl_clear()`, or a monologue paragraph that is exactly `{clear}`)
+  makes the next nvl line start a new run (`boxClear`).
   An ADV line between nvl lines is in the band; the `nvl` box's
   `throughBand` brings the page back with its earlier lines at the next
   nvl line, as Ren'Py does. The box covers the whole stage, shaded
@@ -288,6 +289,77 @@ def test_a_clear_before_a_menu_starts_each_routes_run(
         ("Nora", "The knocking stopped.", "nvl", None)]
     (decision,) = manifest["branches"]
     assert [r["label"] for r in decision["routes"]] == ["Open it", "Wait"]
+
+
+def test_a_clear_paragraph_in_an_nvl_monologue(tmp_path: Path) -> None:
+    """A monologue paragraph that is exactly `{clear}` is Ren'Py's `nvl
+    clear` (docs/plan.md Phase 64 item 12c): no line, and the next nvl
+    line starts a new run; the paragraph after it keeps its place
+    (`#2`) and its translation, its identifier Ren'Py's."""
+    script = (
+        'define config.name = _("Pages")\n'
+        'define n = Character(_("Nora"), kind=nvl)\n'
+        'label start:\n'
+        '    scene bg\n'
+        '    n """\n'
+        '    The rain had stopped.\n'
+        '\n'
+        '    {clear}\n'
+        '\n'
+        '    A new page.\n'
+        '    """\n'
+        '    n "The letter waited."\n'
+        '    return\n')
+    # Ren'Py's identifiers: the `{clear}` paragraph is never hashed.
+    rain = ident("start", 'n "The rain had stopped."')
+    page = ident("start", 'n "A new page."')
+    letter = ident("start", 'n "The letter waited."')
+    assert page == "start_031b6497"
+    tl = (f'translate de {rain}:\n'
+          '    n "Der Regen war vorbei."\n\n'
+          f'translate de {page}:\n'
+          '    n "Eine neue Seite."\n\n'
+          f'translate de {letter}:\n'
+          '    n "Der Brief wartete."\n\n'
+          'translate de strings:\n'
+          '    old "Pages"\n    new "Seiten"\n'
+          '    old "Nora"\n    new "Nora"\n')
+    out, manifest, ledger, _summary = convert(tmp_path, script, {"de": tl})
+    assert lines(manifest) == [
+        ("Nora", "The rain had stopped.", "nvl", None),
+        ("Nora", "A new page.", "nvl", True),
+        ("Nora", "The letter waited.", "nvl", None)]
+    assert ledger["textBoxes"]["nvlClears"] == 1
+    de = json.loads((out / "lang" / "de.json").read_text("utf-8"))
+    assert [de["items"][i["id"]]["text"] for i in manifest["items"]] == [
+        "Der Regen war vorbei.", "Eine neue Seite.",
+        "Der Brief wartete."]
+
+
+def test_a_clear_paragraph_in_an_adv_monologue(tmp_path: Path) -> None:
+    """Spoken by an ADV Character, the `{clear}` paragraph still shows
+    nothing and changes no band line, as Ren'Py's `nvl clear` only
+    empties the NVL page; the next nvl line starts a new run."""
+    _out, manifest, _ledger, _summary = convert(tmp_path, (
+        'define n = Character("Nora", kind=nvl)\n'
+        'define m = Character("Max")\n'
+        'label start:\n'
+        '    scene bg\n'
+        '    n "The rain had stopped."\n'
+        '    m """\n'
+        '    Are you there?\n'
+        '\n'
+        '    {clear}\n'
+        '\n'
+        '    Nora?\n'
+        '    """\n'
+        '    n "I did not answer."\n'
+        '    return\n'))
+    assert lines(manifest) == [
+        ("Nora", "The rain had stopped.", "nvl", None),
+        ("Max", "Are you there?", None, None),
+        ("Max", "Nora?", None, None),
+        ("Nora", "I did not answer.", "nvl", True)]
 
 
 def test_show_text_is_a_centred_line(tmp_path: Path) -> None:

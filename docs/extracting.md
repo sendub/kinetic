@@ -913,7 +913,15 @@ back-quoted.
   say statement of each paragraph, all named by the string's first line,
   each with its own translation identifier and `translate` block
   (docs/plan.md Phase 60 item 9m2), and each paragraph's item takes its
-  own block's text (Translations, below).
+  own block's text (Translations, below). A paragraph that is exactly
+  `{clear}` once split (case as written) is no line: Ren'Py makes it an
+  `nvl clear` statement (`finish_say` in `renpy/parser.py`, in every
+  Ren'Py with monologue mode, 7.1 to 8.5), and so does the converter
+  (NVL mode and show text, below; docs/plan.md Phase 64 item 12c). The
+  paragraphs after it keep their place on the line (`#2` after a first
+  paragraph and a `{clear}`). A `{clear}` in a single-quoted string or a
+  raw triple-quoted one is text, as in Ren'Py. The game's Ren'Py version
+  is not consulted: the rule is as old as the splitting.
 - **A nameless speaker**, a Character with no name, is narration, as
   Ren'Py shows its lines (docs/plan.md Phase 60 item 9m2): `define n =
   Character(None, ...)` or `Character(name=None, ...)`; a Character with
@@ -997,8 +1005,11 @@ Each box is in the manifest's `boxes` only when a line names it.
   as Ren'Py's NVL page does, and each speaker is named. It sets
   no text colour, so a Character's `what_color` shows as in Ren'Py, and
   the player's light ink otherwise; a name takes its Character's colour.
-- **`nvl clear`**, or `$ nvl_clear()`, makes the next NVL line start a
-  new run (`boxClear: true`). One before a menu starts each route's
+- **`nvl clear`**, `$ nvl_clear()` or a monologue paragraph that is
+  exactly `{clear}` makes the next NVL line start a new run
+  (`boxClear: true`). A `{clear}` paragraph spoken by an ADV Character
+  shows nothing and changes no band line, as Ren'Py's `nvl clear` only
+  empties the NVL page; the next NVL line still starts a new run. One before a menu starts each route's
   first NVL line's run; one at the end of a route carries past the
   menu's join only when every route ends with one. `nvl show` and `nvl
   hide` are passed over silently: a line in the box shows the page.
@@ -4678,9 +4689,13 @@ What is read, per language:
   the identifiers matched 985 before and 1,760 now, the rest in labels
   or lines its scripts have since changed; the other 19 corpus game
   folders with dialogue blocks (about 1.13 million blocks) match
-  exactly as before. Not followed: say statements parsed by a statement's own
-  parse function (Ren'Py's subparses), and a statement written as
-  `renpy.statements.register(...)`.
+  exactly as before. A monologue's `{clear}` paragraph (Triple-quoted
+  strings, above) is an `nvl clear` built by Ren'Py's parser, not
+  registered, so it is not translatable: it closes the open group and
+  is never hashed (item 12c), and the paragraphs and lines after it keep
+  Ren'Py's identifiers and `_N` suffixes. Not followed: say statements
+  parsed by a statement's own parse function (Ren'Py's subparses), and
+  a statement written as `renpy.statements.register(...)`.
 - **`extend` lines.** Ren'Py shows an `extend "..."` line as the line
   before it with the text added, as written, in one box with the same
   speaker (`_Extend` in `renpy/common/00library.rpy`; the `{fast}` it

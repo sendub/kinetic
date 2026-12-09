@@ -11175,7 +11175,26 @@ truthful: an unchecked box means nothing was accepted.
       `id` clauses under a game's own say statement. Orchestrator's run:
       the hook, translation, auto-voice, PO and pipeline tests 265
       passed; `run_pytest.py --half rest` passed.)
-- [ ] `{clear}` paragraphs in monologues (item 12c).
+- [x] `{clear}` paragraphs in monologues (item 12c).
+      (2026-12-09: confirmed in Ren'Py's `finish_say` (renpy/parser.py)
+      in every version with monologue mode, 7.1.1 to 8.5.4: a
+      triple-quoted paragraph exactly `{clear}` after stripping (case
+      sensitive; not in a raw string, not a single-quoted line) is an
+      `nvl clear` UserStatement, not translatable, so it closes the
+      translation group unhashed and shows nothing. `renpy_lexer.py`'s
+      `Say.clears()` marks such paragraphs; the parser emits an
+      `nvl-clear` event for them (the next NVL line gets `boxClear`);
+      `translations.py` closes the group and adds no identifier. No
+      version gating: the rule is as old as monologue splitting.
+      Paragraph sources keep counting the clear (`#0` then `#2`), so
+      later paragraphs keep their ids. New tests: 5 identifier tests with
+      hand MD5s in test_renpy_translations.py, 2 extract tests in
+      test_nvl_text.py (NVL and ADV speakers, a `tl/de` block after the
+      clear matched). docs/extracting.md, the CHANGELOG. Leads not taken
+      (rare): a `tl/` block holding a triple-quoted monologue is read as
+      one text; `rpy monologue none` would still clear. Orchestrator's
+      run: the NVL, translation, hook, say-form, auto-voice, parser, PO
+      and translations tests 342 passed.)
 - [ ] Custom text tags (item 13).
 - [ ] Speakers built by the game's Python (item 14).
 - [ ] Fixtures and docs (item 15).

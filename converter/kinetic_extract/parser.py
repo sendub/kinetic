@@ -95,9 +95,9 @@ from .audio_statements import (AudioChannel, AudioStatement, mentions_audio,
                                read_audio_define, read_channel, read_python,
                                read_statement)
 from .cutscenes import Cutscene
-from .renpy_lexer import (STATEMENT_WORDS, Say, _Cursor, _parse_quoted,
-                          item_text, parse_say, renpy_newlines, say_texts,
-                          story_lines)
+from .renpy_lexer import (MONOLOGUE_CLEAR, STATEMENT_WORDS, Say, _Cursor,
+                          _parse_quoted, item_text, parse_say,
+                          renpy_newlines, say_texts, story_lines)
 
 # The report on audio in a block the walk skips; the timeline withdraws
 # it for an `init python` function a frame plays (docs/plan.md Phase 61
@@ -3941,7 +3941,16 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
             speaker, named = say.who, False
             if speaker is not None and _QUOTED_WHO_RE.match(speaker):
                 speaker, named = item_text(speaker), True
+            clears = say.clears()
             for k, said in enumerate(say_texts(say)):
+                if clears[k]:
+                    # A `{clear}` paragraph is Ren'Py's `nvl clear`
+                    # (docs/plan.md Phase 64 item 12c): no line, the next
+                    # nvl line a new run. Later paragraphs keep their
+                    # place `#k`, as their translation groups do.
+                    events.append(Event("nvl-clear", source,
+                                        text=MONOLOGUE_CLEAR))
+                    continue
                 events.append(Event(
                     "dialogue", source, text=said, speaker=speaker,
                     attributes=tuple(say.attributes),
