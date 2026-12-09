@@ -2100,7 +2100,8 @@ def _ship_record(record: ItemRecord, run: _Pass,
 
 
 def _ship_layers(record: ItemRecord, run: _Pass) -> None:
-    """Ship an image item's layers (docs/plan.md Phase 64 item 9): each
+    """Ship an item's layers (docs/plan.md Phase 64 item 9; on a video or
+    an animation, Phase 65 item 3): each
     sprite picture as an image item's file, trimmed to its visible
     pixels (``ItemRecord.trim``), so a picture several items show ships
     once. A layer that does not ship is left out, noted; the rest are

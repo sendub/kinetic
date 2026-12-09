@@ -1,5 +1,6 @@
-"""Sprites shown over a scene, as an image item's layers (docs/plan.md
-Phase 64 item 9; docs/extracting.md, "Sprites and layered images").
+"""Sprites shown over a scene, as an image, animation or video item's
+layers (docs/plan.md Phase 64 item 9 and Phase 65 item 3;
+docs/extracting.md, "Sprites and layered images").
 
 Ren'Py draws a `show` of an image tag over the scene: the `scene`'s
 picture stays, each tag shown since is drawn over it at its place, a
@@ -1239,17 +1240,20 @@ def layer_box(state: dict[str, Any], sprite_size: tuple[float, float],
 
 def place_layers(records: list[Any], stage: tuple[int, int],
                  game: tuple[int, int] | None) -> None:
-    """Give each image item whose sprites shipped its `layers`, right
-    after its `file` (docs/content-format.md, "Layered pictures"), and
-    its ledger entry's ``layers``: each shipped picture's box in the
+    """Give each image, animation or video item whose sprites shipped
+    its `layers`, right after its pictures (`file`, `frames`, `poster`,
+    `lastFrame`; docs/content-format.md, "Layered pictures"), and its
+    ledger entry's ``layers``: each shipped picture's box in the
     ``stage``'s coordinates, placed on a screen of ``game`` pixels (the
     game's own size; the stage's when None), moved by its trim. Records
     are timeline.ItemRecord; their ``layer_parts`` are the sprites the
     asset pass shipped."""
     screen = game or stage
     for record in records:
-        if record.skipped or not record.layer_parts \
-                or not record.item.get("file"):
+        anchor = next((key for key in ("lastFrame", "poster", "file",
+                                       "frames") if record.item.get(key)),
+                      None)
+        if record.skipped or not record.layer_parts or anchor is None:
             continue
         layers = []
         ledger = []
@@ -1274,7 +1278,7 @@ def place_layers(records: list[Any], stage: tuple[int, int],
         item.clear()
         for key, value in rest.items():
             item[key] = value
-            if key == "file":
+            if key == anchor:
                 item["layers"] = layers
         record.asset_meta["layers"] = ledger
 

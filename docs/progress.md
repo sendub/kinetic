@@ -11397,7 +11397,36 @@ truthful: an unchecked box means nothing was accepted.
       letterboxed at 1000x900, the held last frame after a reload under
       its sprite). Subagent's run: `--engine all presentation media
       creator checkgame` 485/485, perf p95 32.8 ms of 41.)
-- [ ] Sprites over videos and animations as layers (item 3).
+- [x] Sprites over videos and animations as layers (item 3).
+      (2026-12-09: `timeline.py`'s new `sprite_base` puts a sprite on
+      the video or animation it is shown over: on the item itself before
+      a line has shown it, on a new item restarting a loop after lines,
+      and on an image item of the held last frame (`lastFrame` or the
+      last frame) once a holding one has shown. `place_layers` handles
+      both types; `layered_copy` keeps frames and timing; layer parts
+      ship through `_ship_layers` unchanged, so trim, ledger and
+      `rebuild` work. Movie pictures now carry their tag (a later `show
+      tag other` replaces them, sprites kept), and a sprite `show` no
+      longer clears the movie channel state, so `play movie` under a
+      sprite still changes the Movie. The `over a video` and `over an
+      animation` kinds are gone. Subagent's answer kept, and the plan's
+      "composited" read as at draw time: posters and `lastFrame` stay
+      pure frames, since item 2's player draws the layers over them (a
+      composited still would show each sprite twice and fail `media
+      posters`); the converter writes no thumbnails or segments. Leads
+      taken: item 3b (a loop restarting at a sprite change after lines,
+      where Ren'Py plays on) and item 3c (say attributes on the scene's
+      own picture drop the sprites over it, before this item too; a
+      `play movie` after a fileless `show ... as tag` takes the image
+      name's tag). New tests in test_sprites.py (9, a combined folder
+      passing `media rebuild`, `media posters` and `validate --strict`).
+      Orchestrator's run: test_sprites, test_atl_animation,
+      test_media_posters, test_picture_transforms, test_presentation 165
+      passed; renpy_demo's sprite lines unchanged. Subagent's run: 17
+      related files 561 passed; renpy_demo's summary and manifest
+      byte-identical to HEAD's.)
+- [ ] A loop plays on across a sprite change (item 3b).
+- [ ] Sprites kept under say attributes, and `play movie` tags (item 3c).
 - [ ] A `hide` of the scene's own tag (item 4). The scene's picture
       goes; what shows next stands on black.
 - [ ] Translated pictures for layers (item 5).

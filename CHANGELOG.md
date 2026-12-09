@@ -57,6 +57,24 @@ older converter is unchanged):
   property before its timing, is now counted `timed ATL` with the
   sprites, as documented, not `placement` (docs/extracting.md,
   "Transforms on the scene's picture").
+- A sprite over a video or an animation is now a layer of that item,
+  as over a still picture, where 1.19.0 left it out (`sprite not drawn
+  (over a video)`, `(over an animation)`, two report kinds now gone)
+  and did not ship its file: a full-stage picture with transparent
+  areas over a looping `Movie` image, a character over a video `scene`,
+  a sprite over an ATL frame list. Placement, trimming, `kinetic media
+  rebuild`, the ledger's `layers` and the `sprites:` counts are as for
+  a still. A sprite shown with the video or animation, before its
+  first line, plays with it; one shown after its lines makes a new
+  item, a looping video or animation starting again, and one that
+  holds its last frame (`Movie(..., loop=False)`) an image item of
+  that held frame with the sprites over it. A video or animation shown
+  in the scene's own tag's place keeps the sprites, as a picture does.
+  Posters and `lastFrame` stills stay the video's own frames: the
+  player draws the layers over them, and `kinetic media posters` passes
+  as before. A sprite whose placement the converter cannot read is
+  still left out, reported (docs/extracting.md, "Sprites and layered
+  images").
 
 ## 1.19.0 (2026-12-09)
 

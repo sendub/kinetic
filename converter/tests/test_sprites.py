@@ -434,25 +434,250 @@ label start:
     assert {boxes(shown[t])[0] for t in files} == {figure_box((0, 40))}
 
 
-def test_a_sprite_over_a_video_is_reported(tmp_path: Path) -> None:
+# --------------------------------------------------------------------------
+# Sprites over videos and animations (docs/plan.md Phase 65 item 3)
+# --------------------------------------------------------------------------
+
+# A full-stage picture with transparent areas: an opaque strip along the
+# bottom of a 200x100 canvas, the rest clear.
+STRIP = (0, 70, 200, 100)
+
+
+def film_project(tmp_path: Path, script: str) -> Path:
+    """``project`` with the demo's 1 s clip as game/film.mp4 and the
+    full-stage picture `overlay` (STRIP opaque, the rest clear)."""
     demo = Path(__file__).resolve().parents[2] / "fixtures" / "renpy_demo"
-    clip = (demo / "game" / "data" / "clip.mp4").read_bytes()
-    proj = project(tmp_path, '''\
+    proj = project(tmp_path, script,
+                   {"overlay.png": figure((200, 200, 0), STRIP, STAGE)})
+    (proj / "game" / "film.mp4").write_bytes(
+        (demo / "game" / "data" / "clip.mp4").read_bytes())
+    return proj
+
+
+def extract_stage(proj: Path, out: Path) -> tuple[dict, dict, str]:
+    return extract(proj, out, "--width", "200", "--height", "100")
+
+
+def test_a_full_stage_picture_over_a_looping_movie_is_a_layer(
+        tmp_path: Path) -> None:
+    proj = film_project(tmp_path, '''\
+image film = Movie(play="film.mp4")
+label start:
+    scene film
+    show overlay
+    "Over the film."
+    "Still over it."
+''')
+    out = tmp_path / "out"
+    manifest, ledger, printed = extract_stage(proj, out)
+    video, text = manifest["items"]
+    assert (video["type"], text["type"]) == ("video", "text")
+    assert "holdLastFrame" not in video
+    # The picture ships trimmed to its strip, placed where Ren'Py draws
+    # it: the canvas fills the stage.
+    assert boxes(video) == [STRIP[:2] + (200, 30)]
+    shipped = video["layers"][0]["file"]
+    assert ledger["media"][shipped]["steps"][0]["step"] == "trim"
+    entry = ledger["items"][video["id"]]
+    assert [layer["image"] for layer in entry["layers"]] == ["overlay"]
+    # The poster stays the video's own frame; the player draws the
+    # layers over it.
+    assert ledger["media"][video["poster"]]["kind"] == "poster"
+    assert not any("over a video" in r for r in reasons(ledger))
+    assert "sprites: 1 shown as layers (1 items with layers, 1 sprite " \
+        "files)" in printed
+    assert ledger["sprites"]["leftOut"] == {}
+
+
+def test_a_sprite_over_a_video_scene(tmp_path: Path) -> None:
+    proj = film_project(tmp_path, '''\
 image film = Movie(play="film.mp4")
 label start:
     scene film
     "The film plays."
     show eve happy at left
     "Eve over the film."
+    hide eve
+    "Eve goes."
 ''')
-    (proj / "game" / "film.mp4").write_bytes(clip)
-    manifest, ledger, printed = extract(proj, tmp_path / "out")
+    manifest, ledger, printed = extract_stage(proj, tmp_path / "out")
     items = manifest["items"]
-    assert [i["type"] for i in items] == ["video", "text"]
-    assert any(r.startswith("sprite not drawn (over a video): sprite "
-                            "'eve happy' over the video") for r in
-               reasons(ledger))
-    assert "over a video 1" in printed
+    assert [i["type"] for i in items] == ["video", "video", "video"]
+    assert {i["file"] for i in items} == {items[0]["file"]}
+    assert [boxes(i) for i in items] == [[], [figure_box((0, 40))], []]
+    assert items[1]["text"] == "Eve over the film."
+    assert "sprites: 1 shown as layers (1 items with layers" in printed
+    assert ledger["sprites"]["leftOut"] == {}
+
+
+def test_a_sprite_after_a_held_videos_lines_is_over_its_last_frame(
+        tmp_path: Path) -> None:
+    """A video that plays once holds its last frame: a sprite shown after
+    its lines stands on that still, as Ren'Py shows it by then; one
+    shown with the video, before any line, plays with it."""
+    proj = film_project(tmp_path, '''\
+image film = Movie(play="film.mp4", loop=False)
+label start:
+    scene film
+    show ann at right
+    "Ann with the film."
+    show eve happy at left
+    "Eve joins."
+''')
+    manifest, ledger, _ = extract_stage(proj, tmp_path / "out")
+    video, still = manifest["items"]
+    assert video["type"] == "video" and video["holdLastFrame"] is True
+    assert boxes(video) == [figure_box((160, 40))]
+    assert still["type"] == "image" and still["file"] == video["lastFrame"]
+    assert boxes(still) == [figure_box((160, 40)), figure_box((0, 40))]
+    assert ledger["items"][still["id"]]["decision"] == "lastFrame"
+
+
+def test_a_movie_shown_in_the_scenes_place_keeps_the_sprites(
+        tmp_path: Path) -> None:
+    proj = film_project(tmp_path, '''\
+image bg film = Movie(play="film.mp4")
+label start:
+    scene bg room
+    show eve happy at left
+    "Eve in the room."
+    show bg film
+    "The room becomes the film."
+    scene film_two
+    "Cleared."
+image film_two = Movie(play="film.mp4")
+''')
+    manifest, _ledger, _ = extract_stage(proj, tmp_path / "out")
+    image, video, cleared = manifest["items"]
+    assert image["type"] == "image" and video["type"] == "video"
+    assert boxes(video) == boxes(image) == [figure_box((0, 40))]
+    assert cleared["type"] == "video" and "layers" not in cleared
+
+
+def test_play_movie_keeps_the_sprites_over_its_movie_image(
+        tmp_path: Path) -> None:
+    proj = film_project(tmp_path, '''\
+image film = Movie()
+label start:
+    play movie "film.mp4"
+    scene film
+    show eve happy at left
+    "Eve over the film."
+    play movie "film2.mp4"
+    "Another film, Eve still there."
+''')
+    game = proj / "game"
+    (game / "film2.mp4").write_bytes((game / "film.mp4").read_bytes())
+    manifest, ledger, _ = extract_stage(proj, tmp_path / "out")
+    first, second = manifest["items"]
+    assert (first["type"], second["type"]) == ("video", "video")
+    assert boxes(first) == boxes(second) == [figure_box((0, 40))]
+    assert ledger["items"][second["id"]]["asset"] == "game/film2.mp4"
+
+
+def test_a_sprite_over_an_atl_animation(tmp_path: Path) -> None:
+    manifest, ledger, printed = convert(tmp_path, '''\
+image flicker:
+    "bg room"
+    pause 0.2
+    "bg hall"
+    pause 0.2
+    repeat
+label start:
+    scene flicker
+    show eve happy at right
+    "Eve by the flicker."
+''')
+    (item,) = manifest["items"]
+    assert item["type"] == "animation" and len(item["frames"]) == 2
+    assert boxes(item) == [figure_box((160, 40))]
+    assert list(item)[:4] == ["id", "type", "frames", "layers"]
+    assert ledger["items"][item["id"]]["layers"][0]["image"] == "eve happy"
+    assert not any("over an animation" in r for r in reasons(ledger))
+    assert "sprites: 1 shown as layers (1 items with layers" in printed
+
+
+def test_a_sprite_after_a_held_animations_lines_is_over_its_last_frame(
+        tmp_path: Path) -> None:
+    manifest, _ledger, _ = convert(tmp_path, '''\
+image door:
+    "bg room"
+    pause 0.2
+    "bg hall"
+label start:
+    scene door
+    "The door swings."
+    show eve happy
+    "Eve comes in."
+''')
+    animation, still = manifest["items"]
+    assert animation["type"] == "animation" and "layers" not in animation
+    assert animation["holdLastFrame"] is True
+    assert still["type"] == "image"
+    assert still["file"] == animation["frames"][-1]
+    assert boxes(still) == [figure_box((80, 40))]
+
+
+def test_a_sprite_over_a_video_it_cannot_place_is_reported(
+        tmp_path: Path) -> None:
+    proj = film_project(tmp_path, '''\
+image film = Movie(play="film.mp4")
+label start:
+    scene film
+    show eve happy at Transform(xpos=renpy.random.random())
+    "Eve somewhere."
+''')
+    manifest, ledger, printed = extract_stage(proj, tmp_path / "out")
+    (video,) = manifest["items"]
+    assert video["type"] == "video" and "layers" not in video
+    assert any(r.startswith("sprite not drawn (placement): ")
+               for r in reasons(ledger))
+    assert "1 left out (placement 1" in printed
+
+
+def test_sprites_over_videos_rebuild_and_posters_pass(
+        tmp_path: Path) -> None:
+    from kinetic_extract.media_cli import main as media_main
+    from kinetic_extract.validate_content import main as validate_main
+
+    proj = film_project(tmp_path, '''\
+image film = Movie(play="film.mp4")
+image once = Movie(play="film.mp4", loop=False)
+image flicker:
+    "bg room"
+    pause 0.2
+    "bg hall"
+    pause 0.2
+    repeat
+label start:
+    scene film
+    show overlay
+    "Over the film."
+    scene once
+    show eve happy at left
+    "Eve with the film."
+    show ann at right
+    "Ann over the still."
+    scene flicker
+    show ann at right
+    "Ann by the flicker."
+''')
+    out = tmp_path / "out"
+    manifest, ledger, _ = extract_stage(proj, out)
+    layered = [i for i in manifest["items"] if i.get("layers")]
+    assert [i["type"] for i in layered] == \
+        ["video", "video", "image", "animation"]
+    with redirect_stdout(StringIO()) as said:
+        assert media_main(["rebuild", str(proj), str(out),
+                           "--out", str(tmp_path / "rebuilt")]) == 0
+    assert f"{len(ledger['media'])} matched, 0 failed" in said.getvalue()
+    for item in layered:
+        for layer in item["layers"]:
+            assert (tmp_path / "rebuilt" / layer["file"]).read_bytes() == \
+                (out / layer["file"]).read_bytes()
+    with redirect_stdout(StringIO()):
+        assert media_main(["posters", str(proj), str(out)]) == 0
+        assert validate_main([str(out), "--strict"]) == 0
 
 
 def test_an_animated_sprite_is_reported(tmp_path: Path) -> None:

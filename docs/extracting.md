@@ -2851,7 +2851,9 @@ docs/plan.md Phase 60 item 9n2 read these too:
   carried`: a `loop` that is not `True` or `False` (the video loops
   under its lines), `size` (the player fits the video to the screen),
   `mask`, `image` and `start_image`, and any other but `play`,
-  `channel`, `fps` and `loop`.
+  `channel`, `fps` and `loop`. Sprites shown over the video are its
+  `layers` (Sprites and layered images, "Over a video or an
+  animation", below).
 
 docs/plan.md Phase 60 item 9n3 read solid colours:
 
@@ -2993,7 +2995,9 @@ joined by commas as Ren'Py allows:
 
 Such a block becomes an `animation` item wherever `scene` or `show`
 names it (a name with attributes, `image door 2:`, included), and the
-lines said over it are kept:
+lines said over it are kept, with the sprites shown over it as its
+`layers` (Sprites and layered images, "Over a video or an animation",
+below):
 
 - `fps` alone when every frame shows as long (`1 / pause`), else
   `frameSeconds`, one per frame, with `fps` the frames over their sum
@@ -3084,7 +3088,8 @@ the last `scene` over the scene's picture: a `show` of a new tag adds
 it on top, a `show` of a tag already shown replaces its picture where
 it stands (keeping its place unless the statement gives a new one),
 `hide` removes it, and `scene` clears them all. The converter keeps
-the scene's picture as the item's `file` and gives each item the
+the scene's picture as the item's `file` (a video's `file`, an
+animation's `frames`) and gives each item the
 sprites showing under its line as `layers` (docs/content-format.md,
 "Layered pictures"), bottom first, each box in the manifest's stage
 coordinates (fixtures/renpy_demo's `label supper_bell` shows two sprites
@@ -3099,6 +3104,28 @@ attribute):
   the picture as before, as does one whose placement cannot be read:
   it covers the scene, so nothing under it shows. A sprite shown with
   no picture before it stands on black, as on Ren'Py's empty scene.
+- **Over a video or an animation** (docs/plan.md Phase 65 item 3). The
+  picture on screen may be a video (a `Movie` image, the file `play
+  movie` gives one) or an animation (an ATL frame list): its sprites
+  are its item's `layers` as over a still, a full-stage picture with
+  transparent areas over a looping video included. A sprite shown with
+  the video or animation, before its first line, plays with it from
+  its start. One shown after its lines makes a new item: a looping
+  video or animation again, which the player starts from its start; a
+  video or animation that holds its last frame (`Movie(...,
+  loop=False)`, `holdLastFrame`) an image item of that held frame (the
+  video's `lastFrame` still, made as a route's start repeating it
+  makes it; the animation's last frame), with the sprites over it, as
+  Ren'Py shows it by then. A `show` of the scene's own tag that is a
+  video or an animation keeps the sprites over it, as a picture's does;
+  `play movie` giving a shown `Movie` image a new file keeps them too.
+  The poster, a held video's `lastFrame` and every other still stay
+  the video's own frames, never composited: the player draws the
+  layers over them as over the playing video (docs/content-format.md,
+  "Layered pictures"), so a composited still would show each sprite
+  twice, and `kinetic media posters` checks each still against the
+  frame it is made from. The converter writes no `<id>.thumb.jpg` and
+  no video `segments`.
 - **Items.** Sprite changes before a line show with that line, as one
   item: `scene`, `show eve`, `show ann with dissolve`, then a line is
   one item with two layers and the dissolve. A sprite change after a
@@ -3224,14 +3251,14 @@ left out (KIND n, ...; the ledger's report says why)`; the ledger's
   or an `attribute_function`, `format_function` or `image_format`;
 - `animated sprite`: a sprite that is an ATL animation or an animated
   GIF, WebP or PNG;
-- `over a video`, `over an animation`: a sprite over a picture that
-  takes no layers (the video or animation keeps today's behaviour);
 - `other layer`: `show ... onlayer x` for a layer other than `master`;
 - `hidden`: under the scene's picture (Order, above);
 - `unreadable`: a sprite picture the converter cannot read.
 
-Choice pictures, videos and animations are as before; a sprite's
-`show` inside a menu's way is a layer of that way's items. A
+Choice pictures are as before; a sprite's
+`show` inside a menu's way is a layer of that way's items. Until
+Kinetic 1.20.0 a sprite over a video or an animation was left out,
+reported `over a video` or `over an animation`. A
 translation's own pictures (`game/tl/<lang>/`) replace a scene's
 picture but not a sprite's.
 
@@ -4309,7 +4336,9 @@ Checks that every video item's poster is the frame at the item's
 requires, and that every video that holds its last frame
 (`holdLastFrame`) has the last frame of its range as its `lastFrame`
 (Text items there), and with `--fix` ships the stills that are not
-(docs/plan.md Phases 44 and 45, Phase 60 item 9n6):
+(docs/plan.md Phases 44 and 45, Phase 60 item 9n6). A video item's
+`layers` change nothing here: its poster and `lastFrame` are the
+video's own frames, which the player draws the layers over:
 
 ```sh
 .venv/bin/kinetic-media posters <game_root> <folder> [--manifest FILE] \

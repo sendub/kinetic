@@ -535,8 +535,9 @@ class ItemRecord:
     # ships, ducks the music to silence
     # (kinetic_extract.audio_ship._place_video_sound).
     stops_music: bool = False
-    # An image item's layers (docs/plan.md Phase 64 item 9): each sprite
-    # picture drawn over its `file`, in drawing order, whose own record
+    # An image, animation or video item's layers (docs/plan.md Phase 64
+    # item 9, Phase 65 item 3): each sprite picture drawn over its
+    # picture, frames or video, in drawing order, whose own record
     # the asset pass ships trimmed; sprites.place_layers gives the item
     # its `layers` once the game's size is known.
     layer_parts: list["LayerPart"] = field(default_factory=list)
@@ -719,27 +720,38 @@ class _Pending:
         return (self.origin is not None or self.quiet or self.unseen
                 or self.superseded)
 
+    def held_still(self) -> _Pending | None:
+        """The picture this emitted video or animation shows once it
+        holds its last frame (item 9n6): the video's `lastFrame` still
+        (the asset pass ships it from the video's source,
+        assets._ship_held_still), the animation's last frame; None for
+        one that does not hold it, or a video not yet emitted."""
+        if not self.timing.get("holdLastFrame"):
+            return None
+        if self.kind == "video" and self.emitted is not None:
+            still = _Pending("image", self.name, self.asset_rel,
+                             self.asset_abs, self.source, self.source_ref)
+            still.held_video = self.emitted
+        elif self.kind == "animation" and self.frames:
+            rel, path, ref, generated = self.frames[-1]
+            still = _Pending("image", self.name, rel, path, self.source, ref)
+            still.generated = generated
+        else:
+            return None
+        still.tag = self.tag
+        still.layers = self.layers
+        return still
+
     def repeat(self, menu_source: str, note: str | None = None) -> _Pending:
         """This emitted visual again, for a route's first line (or, with
         ``note``, a shared span's): no transition (no new entrance); an
         animation that holds its last frame is that frame's picture, and
         a video that holds it its `lastFrame` still (item 9n6), as
         Ren'Py shows them by then."""
-        holds = bool(self.timing.get("holdLastFrame"))
-        held_video = self.emitted if self.kind == "video" and holds \
-            else None
-        held = held_video is not None or (self.kind == "animation"
-                                          and holds)
-        if held_video is not None:
-            # The video's source: the asset pass ships the still as the
-            # video's `lastFrame` (assets._ship_held_still).
-            again = _Pending("image", self.name, self.asset_rel,
-                             self.asset_abs, self.source, self.source_ref)
-            again.held_video = held_video
-        elif held:
-            rel, path, ref, generated = self.frames[-1]
-            again = _Pending("image", self.name, rel, path, self.source, ref)
-            again.generated = generated
+        still = self.held_still()
+        held = still is not None
+        if still is not None:
+            again = still
         else:
             again = _Pending(self.kind, self.name, self.asset_rel,
                              self.asset_abs, self.source, self.source_ref)
@@ -753,7 +765,7 @@ class _Pending:
         again.origin = self.origin or self
         again.live = self.live
         again.tag = self.tag
-        again.layers = self.layers if again.kind == "image" else ()
+        again.layers = self.layers
         return again
 
 
@@ -2073,6 +2085,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                        base.asset_abs, source, base.source_ref)
         new.generated = base.generated
         new.held_video = base.held_video
+        # An animation's frames and timing, a video's (docs/plan.md Phase
+        # 65 item 3).
+        new.frames, new.timing = base.frames, base.timing
+        new.translucent = base.translucent
         new.tag = base.tag
         new.layers = layers
         new.notes = [n for n in base.notes
@@ -2080,6 +2096,38 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                                           "sprites "))]
         new.notes.append(note)
         return new
+
+    def keep_layers(event: Event, chosen: str, pend: _Pending,
+                    current: _Pending | None) -> None:
+        """Give a video or an animation ``pend`` shown as the scene's
+        picture its tag and, shown with `show` in the scene's own tag's
+        place, the sprites over the picture it replaces, as Ren'Py keeps
+        them (docs/plan.md Phase 65 item 3); a `scene` clears them, and
+        another tag's picture covers them."""
+        if event.bare:
+            return
+        pend.tag = event.tag or (chosen.split() or [None])[0]
+        if not event.scene and current is not None \
+                and current.tag is not None and pend.tag == current.tag \
+                and layer_of(current, pend.tag) is None:
+            pend.layers = current.layers
+
+    def sprite_base(current: _Pending) -> _Pending:
+        """The picture a sprite change over ``current`` is drawn on:
+        ``current`` itself (a video or an animation not yet shown plays
+        with the sprite from its start, a shown looping one again with
+        it), or for a video or an animation that holds its last frame,
+        once a line has shown it, that frame's still, as Ren'Py shows it
+        by then and as a route's start repeats it (item 9n6)."""
+        if current.kind == "image" or current.emitted is None:
+            return current
+        still = current.held_still()
+        if still is None:
+            return current
+        still.notes = list(current.notes) + [
+            f"the held last frame of the {current.kind} {current.name!r}, "
+            "which the sprite change after its lines is drawn over"]
+        return still
 
     def black_base(source: str) -> _Pending:
         """Ren'Py's empty scene, black, which a sprite shown before any
@@ -2153,19 +2201,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                    was_fresh: bool, clause: Resolved | None,
                    note: str, extra: list[str] | None = None) -> None:
         """Draw ``sprite`` over the picture on screen (black when there is
-        none), in place of ``existing``; a sprite over a video or an
-        animation is left out, reported. ``extra``: the picture's own
+        none: a video or an animation included, docs/plan.md Phase 65
+        item 3), in place of ``existing``. ``extra``: the picture's own
         notes, for the item's ledger entry."""
         nonlocal fresh
-        if current is not None and current.kind != "image":
-            over = ("over a video" if current.kind == "video"
-                    else "over an animation")
-            sprite_left_out(parsed, event, over, (
-                f"sprite {sprite.name!r} over the {current.kind} "
-                f"{current.name!r}, which takes no layers"))
-            fresh = was_fresh
-            return
-        base = current if current is not None else black_base(event.source)
+        base = sprite_base(current) if current is not None \
+            else black_base(event.source)
         layers = stacked(base.layers, sprite, existing, event, base.tag)
         if layers is None:
             sprite_left_out(parsed, event, "hidden", (
@@ -2248,8 +2289,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         existing = layer_of(current, tag)
         if current is not None and existing is None \
                 and tag == current.tag:
-            pend.tag, pend.layers = tag, (
-                current.layers if pend.kind == "image" else ())
+            pend.tag, pend.layers = tag, current.layers
             return False
         info = probe(pend.asset_abs, pend.source_ref)
         if info is None:
@@ -2340,6 +2380,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         nonlocal pending
         layer = layer_of(current, tag)
         assert layer is not None
+        base = sprite_base(current)
         words = " ".join(event.attributes + (
             ("@",) + event.temporary if event.temporary else ()))
 
@@ -2385,7 +2426,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     back_sprite is None and new_sprite is not None):
                 use = back_sprite if isinstance(back_sprite, Sprite) \
                     else layer
-                back = layered_copy(current, tuple(
+                back = layered_copy(base, tuple(
                     use if s is layer else s for s in current.layers),
                     event.source, f"sprite {tag!r} back after the temporary "
                     f"attributes at {event.source}")
@@ -2394,7 +2435,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return back, None
         layers = tuple(new_sprite if s is layer else s
                        for s in current.layers)
-        new = layered_copy(current, layers, event.source,
+        new = layered_copy(base, layers, event.source,
                            f"sprite {tag!r}: {new_sprite.name!r} from the "
                            f"image attributes of the say statement at "
                            f"{event.source}")
@@ -2773,16 +2814,18 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             if not pend.asset_abs.exists():
                 record.notes.append(
                     f"source asset {pend.asset_rel!r} not found yet")
-            elif pend.kind == "image" and pend.origin is None:
+            elif pend.kind == "image" and pend.origin is None \
+                    and pend.held_video is None:
                 probe.append(pend.asset_abs)
         else:
             record.notes.append("no source asset resolved")
         if pend.kind == "video":
             item.update(pend.timing)  # a Movie's `holdLastFrame`
             set_video_duration(record, probed_duration)
-        if pend.kind == "image":
-            # Its sprites (docs/plan.md Phase 64 item 9), each picture a
-            # record of its own, shipped trimmed to its visible pixels.
+        if pend.layers:
+            # Its sprites (docs/plan.md Phase 64 item 9; over a video or
+            # an animation, Phase 65 item 3), each picture a record of
+            # its own, shipped trimmed to its visible pixels.
             parts = [(sprite, part) for sprite in pend.layers
                      for part in sprite.parts]
             for k, (sprite, part) in enumerate(parts):
@@ -3542,8 +3585,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                                  else None)
                 if found_layered is not None:
                     # A layered image: a sprite of its chosen layers
-                    # (docs/plan.md Phase 64 item 9).
-                    movie_shown = None
+                    # (docs/plan.md Phase 64 item 9), over a Movie
+                    # image that stays (Phase 65 item 3).
+                    if event.scene:
+                        movie_shown = None
                     sprite_layered(parsed, event, name, found_layered,
                                    was_fresh, clause)
                     continue
@@ -3584,6 +3629,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     pend.notes[:0] = got.extra + [
                         f"Movie image {chosen!r} shows the {got.found!r} "
                         f"channel's video ({playing})"]
+                    keep_layers(event, chosen, pend, current)
                     picture_transform(parsed, event, chosen, pend)
                     flush_bare()
                     stale = None
@@ -3592,6 +3638,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     if clause is not None:
                         pending.transition = clause.transition
                     continue
+                # A sprite leaves a Movie image on screen (Phase 65 item
+                # 3): what its channel plays next still shows under it.
+                movie_under = movie_shown
                 movie_shown = None
                 faded = None
                 if got.kind == "solid" and got.found is not None \
@@ -3680,15 +3729,19 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     # 9), or the scene's picture.
                     if sprite_picture(parsed, event, chosen, pend,
                                       was_fresh, clause):
+                        movie_shown = movie_under
                         continue
                 elif not event.scene and pend.kind == "animation" \
                         and animated_sprite(parsed, event, chosen, pend):
                     fresh = was_fresh
+                    movie_shown = movie_under
                     continue
                 # The scene's picture: its transform is not drawn
                 # (docs/plan.md Phase 65 item 1).
                 picture_transform(parsed, event, chosen, pend,
                                   faded is not None)
+                if pend.kind != "image":
+                    keep_layers(event, chosen, pend, current)
                 if pend.tag is None and not event.bare:
                     pend.tag = event.tag or (chosen.split() or [None])[0]
                 flush_bare()
@@ -3714,8 +3767,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                         "hide skipped (visual unchanged)"))
                     continue
                 place_pending(layered_copy(
-                    current, tuple(s for s in current.layers
-                                   if s is not layer), event.source,
+                    sprite_base(current), tuple(s for s in current.layers
+                                                if s is not layer),
+                    event.source,
                     f"sprite {layer.tag!r} hidden at {event.source}"),
                     was_fresh, None)
                 fresh = True
@@ -3774,11 +3828,18 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 movie_files[channel] = playing
                 if movie_shown is None or movie_shown[0] != channel:
                     continue
+                was = picture_now()
                 pend = play_video(parsed, event.source, playing,
                                   movie_shown[1])
                 if pend is None:
                     fresh = False
                     continue
+                if was is not None and was.name == movie_shown[1]:
+                    # The Movie image shows the new file in its place,
+                    # under the same sprites (Phase 65 item 3).
+                    pend.tag, pend.layers = was.tag, was.layers
+                else:
+                    pend.tag = (movie_shown[1].split() or [None])[0]
                 image = image_defs.get(movie_shown[1])
                 pend.notes[:0] = (movie_notes(movie_call(image[1]) or {})
                                   if image is not None else []) + [

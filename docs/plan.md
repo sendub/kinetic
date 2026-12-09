@@ -7105,6 +7105,28 @@ The orchestrator's choices, within those decisions:
    Tests: extract tests of a full-stage picture with alpha over a
    looping `Movie` image and of a sprite over an ATL animation; a
    `rebuild` round trip; `kinetic media posters` passing on them.
+3b. A loop plays on across a sprite change (lead from item 3). A
+    sprite change after lines over a looping video or animation makes a
+    new item, and the player starts it again from its start (a video's
+    `startSeconds`), so the loop jumps back where Ren'Py plays on. An
+    optional `continues: true` on a video or animation item: reached by
+    reading on from an item showing the same file (or frames) and range,
+    it plays on from where that item's media is, with the new layers;
+    reached any other way, or on a player older than 1.20.0, it starts
+    as today. The converter sets it on the items it splits from one
+    showing for sprite changes. Format, schema, validator, player,
+    converter, docs. Tests: validator tests; render unit tests (reading
+    on continues, the wheel back and a jump restart); extract tests; a
+    `presentation` part on Chrome and WebKit (a sprite's expression
+    changing over a looping video after a line, the video's time going
+    on).
+3c. Sprites under say attributes, and `play movie` tags (leads from
+    item 3). Say attributes that change the scene's own picture
+    (`e happy "..."` where `e` drew the scene) drop the sprites shown
+    over it, for stills as for videos: keep them, as Ren'Py does. And
+    after `show x as t` of a `Movie` with no file, a later `play movie`
+    takes the image name's tag rather than `t`: use the `as` tag. Tests:
+    extract tests of both.
 4. A `hide` of the scene's own tag (the second request). As decided:
    the scene's picture goes, sprites stand on black, a line read after
    a bare `hide` is said over black; the `visual unchanged` skip
@@ -7223,7 +7245,7 @@ The orchestrator's choices, within those decisions:
     the wheel attached to the GitHub release, the Pages demo
     republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 ->
+Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 4 -> 5 -> 6 -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 ->
 11b -> 12 -> 13 -> 14, serial. Item 3 needs item 2; item 7 needs item
 6; item 8 needs items 2 and 6; item 9 needs item 8; item 12 needs items
 6, 10, 11 and 11b.
