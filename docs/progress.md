@@ -11019,7 +11019,24 @@ truthful: an unchecked box means nothing was accepted.
       report and apps tests 314 passed; the subagent's `run_pytest.py
       --half browser` 876 passed and `--half rest` 2710 passed with only
       item 9b's test failing.)
-- [ ] `shown_by_play_all` near-linear again (item 9b).
+- [x] `shown_by_play_all` near-linear again (item 9b).
+      (2026-12-09: item 3's `forget_inside` scanned every played record
+      on each route entry (main-line records are never dropped), and
+      `return_to_choice`'s pass-afresh branch did the same, so the walk
+      was quadratic. Played records are now indexed by their fixed
+      anchor item (`by_anchor` and a sorted `anchors` list, kept in step
+      by `mark`/`unmark`/`forget_anchors`); `forget_inside` is a bisect
+      range drop. Same results: the old and new functions agreed on
+      60,080 generated manifests with go-back routes, and on 4,000 with
+      the afresh branch forced (476 hits). 20,000 decisions: 134.7 s ->
+      0.35-0.67 s; the scale test 5.0-5.3 s. Leads not taken: the
+      player's `forgetPassInside` has the same scan but costs one pass
+      per interaction (perf within budget, item 8); the afresh branch is
+      unreachable under Play all on every generated shape, as the
+      player's is. Orchestrator's run: test_decision_scale, test_return_to,
+      _check, test_malformed_branches, test_shared_spans and test_routes
+      143 passed; the subagent's go-back, validator, routes and report
+      run 810 passed.)
 - [ ] Text boxes (item 10). `boxes`, and `box` and `side` on lines.
 - [ ] `nvl` mode and `show text` in boxes (item 11).
 - [ ] Creator-defined statements through a hook (item 12).

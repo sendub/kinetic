@@ -13,6 +13,7 @@ parsed JSON and tolerates a malformed one: the schema reports that.
 from __future__ import annotations
 
 import heapq
+from bisect import bisect_left, bisect_right, insort
 from typing import Any, Iterator, NamedTuple, Union
 
 
@@ -1022,6 +1023,11 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
     # The frame whose route last led into each span (decision, place).
     entered: dict[tuple[int, int], tuple[Decision, int]] = {}
     played: dict[int, set[int]] = {}  # routes entered this pass
+    # The same records by the item they belong to (`pass_anchor`), and
+    # those items in order, so a route entered again forgets the records
+    # inside it without scanning every one (`forget_inside`).
+    by_anchor: dict[int, set[tuple[int, int]]] = {}
+    anchors: list[int] = []
     shown = {0}
     cursor = 0
     # Route entries so far, and a cap no well-formed walk comes near:
@@ -1119,16 +1125,47 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
             return decisions[back].after
         return decision.after
 
+    def mark(index: int, route_idx: int) -> None:
+        """Record a route as played this pass."""
+        played.setdefault(index, set()).add(route_idx)
+        anchor = pass_anchor(decisions[index], route_idx)
+        records = by_anchor.get(anchor)
+        if records is None:
+            records = by_anchor[anchor] = set()
+            insort(anchors, anchor)
+        records.add((index, route_idx))
+
+    def unmark(index: int, route_idx: int) -> None:
+        """Drop a route's played-this-pass record, if it has one."""
+        routes = played.get(index)
+        if routes is None or route_idx not in routes:
+            return
+        routes.discard(route_idx)
+        if not routes:
+            del played[index]
+        anchor = pass_anchor(decisions[index], route_idx)
+        records = by_anchor[anchor]
+        records.discard((index, route_idx))
+        if not records:
+            del by_anchor[anchor]
+            del anchors[bisect_left(anchors, anchor)]
+
+    def forget_anchors(lo: int, hi: int) -> None:
+        """Drop every record belonging to an item from ``anchors[lo]``
+        up to, not including, ``anchors[hi]``."""
+        for anchor in anchors[lo:hi]:
+            for index, route_idx in by_anchor.pop(anchor):
+                routes = played[index]
+                routes.discard(route_idx)
+                if not routes:
+                    del played[index]
+        del anchors[lo:hi]
+
     def forget_inside(start: int, end: int) -> None:
         """machine.ts `forgetPassInside`: the routes whose record belongs
         inside a route entered again count as unplayed this pass."""
-        for index in list(played):
-            routes = played[index]
-            for ri in [ri for ri in routes
-                       if start <= pass_anchor(decisions[index], ri) <= end]:
-                routes.discard(ri)
-            if not routes:
-                del played[index]
+        forget_anchors(bisect_left(anchors, start),
+                       bisect_right(anchors, end))
 
     def enter_route(decision: Decision, route_idx: int) -> None:
         nonlocal entries
@@ -1137,7 +1174,7 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
         close_frames_for(decision)
         start, end, _result = decision.routes[route_idx]
         forget_inside(start, end)
-        played.setdefault(decision.index, set()).add(route_idx)
+        mark(decision.index, route_idx)
         stack.append((decision, route_idx))
         show(start)
 
@@ -1185,22 +1222,13 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
         decision, route_idx = frame
         outer = decisions[decision.returns[route_idx]]
         for left, ri in way_in(decision, outer):
-            routes = played.get(left.index, set())
-            routes.discard(ri)
-            if not routes:
-                played.pop(left.index, None)
+            unmark(left.index, ri)
         close_inside(outer)
         if next_auto_route(outer) < 0:
-            for index in list(played):
-                kept = {ri for ri in played[index]
-                        if pass_anchor(decisions[index], ri) < outer.after}
-                if kept:
-                    played[index] = kept
-                else:
-                    del played[index]
+            forget_anchors(bisect_left(anchors, outer.after), len(anchors))
             for d, ri in frames_around_decision(outer):
-                played.setdefault(d.index, set()).add(ri)
-            played.setdefault(decision.index, set()).add(route_idx)
+                mark(d.index, ri)
+            mark(decision.index, route_idx)
         offer(outer)
 
     def leaves_enclosing(decision: Decision, target: int) -> bool:
