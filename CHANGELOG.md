@@ -37,6 +37,21 @@ New in the format and the player (every field optional):
   `kinetic apps` composites them into the icon. A player older than
   1.20.0 shows the frames or the video alone (docs/content-format.md,
   "Layered pictures").
+- A `video` or `animation` item may set `continues: true`: reached by
+  reading on (Space, auto-forward, a pick entering a route) from an item
+  showing the same file and range, or the same frames at the same pace,
+  it plays the media on from where it is, with its own layers and
+  lines, rather than from its start. The video keeps its element, so
+  its frames never fall back to the poster and its sound plays on; an
+  animation keeps its frame and clock, and the frame on screen does not
+  sound its `frameSounds` again. Its passes or loops count from the one
+  under way, so `holdLastFrame` and `loopCount` count from there. Its
+  `transition` runs over a still of the video's frame. Reached any
+  other way (the wheel, going back, a jump, a bookmark, the load), or
+  from media not playing (a still, a counted video held at its end, a
+  view of `segments`), it starts as before, and so does it on a player
+  older than 1.20.0. `kinetic validate` refuses it on image and text
+  items (docs/content-format.md, "Playing on").
 
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
@@ -66,8 +81,10 @@ older converter is unchanged):
   rebuild`, the ledger's `layers` and the `sprites:` counts are as for
   a still. A sprite shown with the video or animation, before its
   first line, plays with it; one shown after its lines makes a new
-  item, a looping video or animation starting again, and one that
-  holds its last frame (`Movie(..., loop=False)`) an image item of
+  item, a looping video or animation that plays on from where it is
+  (`continues`, above; an expression change, a `hide` and a say
+  statement's image attributes included), and one that holds its last
+  frame (`Movie(..., loop=False)`) an image item of
   that held frame with the sprites over it. A video or animation shown
   in the scene's own tag's place keeps the sprites, as a picture does.
   Posters and `lastFrame` stills stay the video's own frames: the

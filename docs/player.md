@@ -38,6 +38,9 @@ To look at one item without reading up to it, an author adds
 Text sits over the picture: dialogue with the speaker's name above it,
 thoughts (drawn differently), and narration with no name. A run of text
 items keeps the previous picture or video on screen, a video playing on.
+A character who changes over a playing video or animation as you read
+on leaves it playing on from where it is (since 1.20.0); going back,
+the wheel, a jump or a reload start it again.
 Where routes meet again after a choice, the lines go on over the picture
 your own route left on screen, and rewinding to them, a bookmark of
 them (its card on the map too) and a reload show that same picture.

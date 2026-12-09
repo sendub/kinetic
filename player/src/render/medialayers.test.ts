@@ -95,6 +95,15 @@ class El {
     this.parent = null;
   }
 
+  replaceWith(el: El): void {
+    const parent = this.parent;
+    if (parent === null) return;
+    el.remove();
+    el.parent = parent;
+    parent.children.splice(parent.children.indexOf(this), 1, el);
+    this.parent = null;
+  }
+
   get isConnected(): boolean {
     let el: El | null = this;
     while (el.parent !== null) el = el.parent;
@@ -211,6 +220,14 @@ function harness(items: Item[], cached: readonly string[] = []) {
         return v;
       }
       const el = new El(tag);
+      if (tag === "canvas") {
+        // A canvas that draws: a still of a video's frame (`frameStill`).
+        Object.assign(el, {
+          width: 0,
+          height: 0,
+          getContext: () => ({ drawImage() {} }),
+        });
+      }
       if (tag === "img") {
         const whole = () => {
           el.complete = true;
@@ -274,7 +291,7 @@ function harness(items: Item[], cached: readonly string[] = []) {
       skipping = false,
       segment,
     }: {
-      kind?: "read" | "nav";
+      kind?: "read" | "nav" | "walk" | "jump";
       transition?: "advance" | "nav";
       skipping?: boolean;
       segment?: number;
@@ -734,6 +751,331 @@ describe("an animation with layers", () => {
     vi.advanceTimersByTime(500);
     expect(byId("visual-layers")).toBeUndefined();
     expect(drawn()).toEqual(["plain.jpg"]);
+  });
+});
+
+// --- playing on (docs/content-format.md, "Playing on") -------------------
+
+describe("a video that plays on (continues)", () => {
+  const plain = (id: string, fields: Partial<VideoItem> = {}) =>
+    clip({ id, layers: undefined, ...fields });
+
+  /**
+   * The video has run on to 2.5 s, playing; playing on, it is sought only
+   * to where it stands (WebKit's time stops after a move otherwise).
+   */
+  const runOn = (video: VideoEl): void => {
+    video.currentTime = 2.5;
+    video.seeks.length = 0;
+  };
+
+  it("read on to from a plain video of the same file, plays on in the same element, never sought away", () => {
+    const { show, stage, videos } = harness([
+      plain("clip-1"),
+      line("l-1"),
+      plain("clip-2", { continues: true }),
+    ]);
+    show(0);
+    show(1);
+    const video = videos[0];
+    runOn(video);
+    show(2);
+    expect(videos).toHaveLength(1);
+    expect(stage.children).toEqual([video]);
+    expect(video.id).toBe("visual-video");
+    expect(new Set(video.seeks)).toEqual(new Set([2.5]));
+    expect(video.currentTime).toBe(2.5);
+    expect(video.paused).toBe(false);
+    expect(video.loads).toBe(0);
+  });
+
+  it("without continues the same file starts again from its start", () => {
+    const { show, videos } = harness([
+      plain("clip-1"),
+      line("l-1"),
+      plain("clip-2", { startSeconds: 0 }),
+    ]);
+    show(0);
+    show(1);
+    runOn(videos[0]);
+    show(2);
+    expect(videos[0].seeks).toEqual([0]);
+  });
+
+  it("a sprite's change over it: the new stack takes in the playing video, its own element never loading", async () => {
+    const { show, byId, settleAll, videos } = harness([
+      clip({ layers: [ines] }),
+      line("l-1"),
+      clip({ id: "clip-2", layers: [mei], continues: true }),
+    ]);
+    show(0);
+    await settleAll();
+    show(1);
+    const video = videos[0];
+    runOn(video);
+    show(2);
+    // Decoding: the stack before plays on with the video.
+    expect(video.parent?.parent).toBe(byId("visual-layers"));
+    await settleAll();
+    const wrapper = byId("visual-layers");
+    const [under, sprite] = wrapper?.children[0]?.children ?? [];
+    expect(under).toBe(video);
+    expect(sprite.src).toBe("mei.png");
+    expect(video.id).toBe("visual-video");
+    expect(video.className).toBe("visual-layer-background");
+    expect(new Set(video.seeks)).toEqual(new Set([2.5]));
+    expect(video.paused).toBe(false);
+    expect(video.loads).toBe(0);
+    expect(video.listenerCount()).toBeGreaterThan(0);
+    // The new stack's own element was never given the file.
+    expect(videos.slice(1).every((v) => v.src === "" && v.plays === 0)).toBe(
+      true,
+    );
+  });
+
+  it("a plain video plays on into a layered one, and a layered one into a plain one", async () => {
+    const { show, byId, settleAll, stage, videos } = harness([
+      plain("clip-0"),
+      line("l-1"),
+      clip({ id: "clip-1", continues: true }),
+      line("l-2"),
+      plain("clip-2", { continues: true }),
+    ]);
+    show(0);
+    show(1);
+    const video = videos[0];
+    runOn(video);
+    show(2);
+    await settleAll();
+    expect(byId("visual-video")).toBe(video);
+    expect(video.parent?.parent).toBe(byId("visual-layers"));
+    expect(video.style.backgroundSize).toBe("100% 100%");
+    show(3);
+    show(4);
+    expect(byId("visual-layers")).toBeUndefined();
+    expect(stage.children).toEqual([video]);
+    expect(video.className).toBe("visual");
+    expect(video.style.backgroundSize).toBe("contain");
+    expect(new Set(video.seeks)).toEqual(new Set([2.5]));
+    expect(video.paused).toBe(false);
+  });
+
+  it.each([
+    ["walk", "a wheel step"],
+    ["jump", "a jump"],
+  ] as const)(
+    "reached by %s (%s) it starts again on its own element",
+    async (kind, _what) => {
+      const { show, byId, settleAll, videos } = harness([
+        clip({ layers: [ines] }),
+        line("l-1"),
+        clip({ id: "clip-2", layers: [mei], continues: true, startSeconds: 1 }),
+      ]);
+      show(0);
+      await settleAll();
+      show(1);
+      const before = videos[0];
+      runOn(before);
+      show(2, { kind });
+      await settleAll();
+      const now = byId("visual-video") as VideoEl;
+      expect(now).not.toBe(before);
+      expect(now.src).toBe("clip.mp4");
+      expect(now.seeks).toEqual([1]);
+      expect(before.src).toBe("");
+      expect(before.isConnected).toBe(false);
+    },
+  );
+
+  it("other media starts as before: another file, or another range", async () => {
+    const { show, byId, settleAll, videos } = harness([
+      clip({ layers: [ines] }),
+      line("l-1"),
+      clip({ id: "clip-2", file: "other.mp4", continues: true }),
+      line("l-2"),
+      clip({ id: "clip-3", file: "other.mp4", continues: true, endSeconds: 4 }),
+    ]);
+    show(0);
+    await settleAll();
+    show(1);
+    runOn(videos[0]);
+    show(2);
+    await settleAll();
+    const other = byId("visual-video") as VideoEl;
+    expect(other).not.toBe(videos[0]);
+    expect(other.src).toBe("other.mp4");
+    expect(videos[0].src).toBe("");
+    show(3);
+    runOn(other);
+    show(4);
+    await settleAll();
+    expect(byId("visual-video")).not.toBe(other);
+  });
+
+  it("a video not playing (a skip's still) starts as before", async () => {
+    const { show, byId, settleAll, videos } = harness([
+      clip({ layers: [ines] }),
+      line("l-1"),
+      clip({ id: "clip-2", layers: [mei], continues: true }),
+    ]);
+    show(0, { skipping: true });
+    show(1, { skipping: true });
+    await settleAll();
+    show(2);
+    await settleAll();
+    expect(byId("visual-video")).not.toBe(videos[0]);
+  });
+
+  it("a dissolve takes out a still of the frame in the stack going out, the video playing on in the new one", async () => {
+    const dissolve = { kind: "dissolve" as const, seconds: 1 };
+    const { show, byId, settleAll, stage, videos } = harness([
+      clip({ layers: [ines] }),
+      line("l-1"),
+      clip({
+        id: "clip-2",
+        layers: [mei],
+        continues: true,
+        transition: dissolve,
+      }),
+    ]);
+    show(0);
+    await settleAll();
+    show(1);
+    const video = videos[0];
+    Object.assign(video, { videoWidth: 960, videoHeight: 540, readyState: 4 });
+    runOn(video);
+    show(2);
+    await settleAll();
+    const out = byId("visual-outgoing");
+    const wrapper = byId("visual-layers");
+    expect(stage.children).toEqual([out, wrapper]);
+    const [still, oldSprite] = out?.children[0]?.children ?? [];
+    expect(still.tag).toBe("canvas");
+    expect(oldSprite.src).toBe("ines.png");
+    expect(wrapper?.children[0]?.children[0]).toBe(video);
+    expect(wrapper?.animations).toHaveLength(1);
+    expect(new Set(video.seeks)).toEqual(new Set([2.5]));
+    expect(video.paused).toBe(false);
+  });
+
+  it("a dissolve from a plain video takes out a still of its frame; with no frame to copy it cuts", () => {
+    const dissolve = { kind: "dissolve" as const, seconds: 1 };
+    const { show, byId, stage, videos } = harness([
+      plain("clip-1"),
+      line("l-1"),
+      plain("clip-2", { continues: true, transition: dissolve }),
+      line("l-2"),
+      plain("clip-3", { continues: true, transition: dissolve }),
+    ]);
+    show(0);
+    show(1);
+    const video = videos[0];
+    Object.assign(video, { videoWidth: 960, videoHeight: 540, readyState: 4 });
+    runOn(video);
+    show(2);
+    const out = byId("visual-outgoing");
+    expect(out?.tag).toBe("canvas");
+    expect(stage.children).toEqual([out, video]);
+    expect(video.animations).toHaveLength(1);
+    expect(new Set(video.seeks)).toEqual(new Set([2.5]));
+    show(3);
+    Object.assign(video, { readyState: 1 });
+    show(4);
+    expect(stage.children.filter((c) => c.tag === "canvas")).toHaveLength(0);
+    expect(byId("visual-video")).toBe(video);
+    expect(new Set(video.seeks)).toEqual(new Set([2.5]));
+  });
+});
+
+describe("an animation that plays on (continues)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const cache = [
+    "spin.f000.jpg",
+    "spin.f001.jpg",
+    "spin.f002.jpg",
+    "ines.png",
+    "mei.png",
+  ];
+  const items = (fields: Partial<AnimationItem> = {}): Item[] => [
+    spin({ loopCount: 100 }),
+    line("l-1"),
+    spin({
+      id: "spin-2",
+      loopCount: 100,
+      layers: [mei],
+      continues: true,
+      ...fields,
+    }),
+  ];
+
+  it("read on to, keeps its frame and clock under the new layers, the frame on screen sounding no frame sound again", () => {
+    const { layer, show, drawn } = harness(items(), cache);
+    const heard: string[] = [];
+    layer.watchFrames((item, frame) => heard.push(`${item.id}:${frame}`));
+    show(0);
+    show(1);
+    vi.advanceTimersByTime(150);
+    expect(drawn()).toEqual(["spin.f001.jpg", "ines.png"]);
+    show(2);
+    expect(drawn()).toEqual(["spin.f001.jpg", "mei.png"]);
+    vi.advanceTimersByTime(50);
+    expect(drawn()).toEqual(["spin.f002.jpg", "mei.png"]);
+    expect(heard).toEqual(["spin-1:0", "spin-1:1", "spin-2:2"]);
+  });
+
+  it("from a plain animation into a plain one it plays on too", () => {
+    const { show, drawn } = harness(
+      [
+        spin({ loopCount: 100, layers: undefined }),
+        line("l-1"),
+        spin({
+          id: "spin-2",
+          loopCount: 100,
+          layers: undefined,
+          continues: true,
+        }),
+      ],
+      cache,
+    );
+    show(0);
+    show(1);
+    vi.advanceTimersByTime(250);
+    show(2);
+    expect(drawn()).toEqual(["spin.f002.jpg"]);
+    vi.advanceTimersByTime(50);
+    expect(drawn()).toEqual(["spin.f000.jpg"]);
+  });
+
+  it.each([["walk"], ["jump"]] as const)(
+    "reached by %s it starts again from its first frame",
+    (kind) => {
+      const { show, drawn } = harness(items(), cache);
+      show(0);
+      show(1);
+      vi.advanceTimersByTime(150);
+      show(2, { kind });
+      expect(drawn()).toEqual(["spin.f000.jpg", "mei.png"]);
+    },
+  );
+
+  it("other frames, or another pace, start again from the first frame", () => {
+    for (const fields of [
+      { frames: ["spin.f000.jpg", "spin.f002.jpg", "spin.f001.jpg"] },
+      { fps: 5 },
+    ]) {
+      const { show, drawn } = harness(items(fields), cache);
+      show(0);
+      show(1);
+      vi.advanceTimersByTime(150);
+      show(2);
+      expect(drawn()).toEqual(["spin.f000.jpg", "mei.png"]);
+    }
   });
 });
 

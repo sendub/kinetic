@@ -712,6 +712,11 @@ class _Pending:
         self.tag: str | None = None
         # The sprites drawn over the picture, in drawing order.
         self.layers: tuple[Sprite, ...] = ()
+        # A video or an animation split from one already shown, for a
+        # sprite change after its lines (docs/plan.md Phase 65 item 3b):
+        # its item plays the media on (`continues`, docs/content-format.md
+        # "Playing on"), as Ren'Py plays the movie on under the change.
+        self.continues = False
 
     @property
     def drops_bare(self) -> bool:
@@ -2091,6 +2096,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         new.translucent = base.translucent
         new.tag = base.tag
         new.layers = layers
+        # A video or an animation a line has shown plays on under the
+        # sprite change; so does one replacing such a split before any
+        # line took it (docs/plan.md Phase 65 item 3b).
+        new.continues = base.kind in ("video", "animation") and (
+            base.emitted is not None or base.continues)
         new.notes = [n for n in base.notes
                      if not n.startswith(("repeats ", "sprite ",
                                           "sprites "))]
@@ -2822,6 +2832,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         if pend.kind == "video":
             item.update(pend.timing)  # a Movie's `holdLastFrame`
             set_video_duration(record, probed_duration)
+        if pend.continues:
+            item["continues"] = True
+            record.notes.append(
+                f"plays the {pend.kind} on from the item before "
+                "(continues): split from it for a sprite change after its "
+                "lines")
         if pend.layers:
             # Its sprites (docs/plan.md Phase 64 item 9; over a video or
             # an animation, Phase 65 item 3), each picture a record of

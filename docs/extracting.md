@@ -3111,12 +3111,22 @@ attribute):
   transparent areas over a looping video included. A sprite shown with
   the video or animation, before its first line, plays with it from
   its start. One shown after its lines makes a new item: a looping
-  video or animation again, which the player starts from its start; a
+  video or animation again, with `continues: true` (docs/plan.md Phase
+  65 item 3b; docs/content-format.md, "Playing on"), so the player plays
+  the media on from where it is under the new sprites, as Ren'Py plays
+  the movie on, where a player older than 1.20.0 starts it again; a
   video or animation that holds its last frame (`Movie(...,
   loop=False)`, `holdLastFrame`) an image item of that held frame (the
   video's `lastFrame` still, made as a route's start repeating it
   makes it; the animation's last frame), with the sprites over it, as
-  Ren'Py shows it by then. A `show` of the scene's own tag that is a
+  Ren'Py shows it by then. Every item split that way carries
+  `continues`, an expression change, a `hide`, a say statement's image
+  attributes and the picture they go back to after their line included,
+  and so does one replacing such a split before any line took it; its
+  ledger entry notes `plays the video on from the item before
+  (continues)`. Nothing else does: a sprite shown with the video before
+  its first line, a `scene` of the movie again, the still of a held
+  last frame, and a route's first item repeating the picture. A `show` of the scene's own tag that is a
   video or an animation keeps the sprites over it, as a picture's does;
   `play movie` giving a shown `Movie` image a new file keeps them too.
   The poster, a held video's `lastFrame` and every other still stay

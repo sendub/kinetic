@@ -7125,8 +7125,14 @@ The orchestrator's choices, within those decisions:
     (`e happy "..."` where `e` drew the scene) drop the sprites shown
     over it, for stills as for videos: keep them, as Ren'Py does. And
     after `show x as t` of a `Movie` with no file, a later `play movie`
-    takes the image name's tag rather than `t`: use the `as` tag. Tests:
-    extract tests of both.
+    takes the image name's tag rather than `t`: use the `as` tag. Leads
+    from item 3b: a route's first item repeating a looping video
+    restarts it at a pick, where Ren'Py plays on: set `continues` there
+    too; the validator warns where `continues` can never apply (no item
+    leading in shows the same media); and docs/verify-player.md's WebKit
+    notes record the moved-video clock quirk item 3b works around.
+    Tests: extract tests of each converter case; validator tests of the
+    warning.
 4. A `hide` of the scene's own tag (the second request). As decided:
    the scene's picture goes, sprites stand on black, a line read after
    a bare `hide` is said over black; the `visual unchanged` skip

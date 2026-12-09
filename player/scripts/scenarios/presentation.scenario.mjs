@@ -36,6 +36,13 @@
 // under the sprite; an animation's frames change under its sprite; and
 // the `b` capture's pixels show the sprites over the video.
 //
+// Playing on (Phase 65 item 3b), on a folder of its own: a sprite's
+// expression changes over a looping video after a line, the new item
+// with `continues`: reading on keeps the same video element playing in
+// the new stack, its time going on, and a wheel step back and forward
+// starts it again on a fresh one; over an animation the frame it was on
+// stays under the new sprite.
+//
 // Text boxes (Phase 64 item 10), on a folder of its own: a chat in a box
 // over a phone that is a layer of the room, its lines in bubbles on both
 // sides. Reading on grows the run, newest at the bottom, the band hidden;
@@ -1744,6 +1751,304 @@ async function animationLayers({ check, open }) {
   );
 }
 
+// --- playing on across a sprite change (Phase 65 item 3b) -----------------
+
+/**
+ * A folder where a sprite changes over a looping video, and over an
+ * animation, after a line, the second item of each with `continues`:
+ * - `po-vid-1`, `po-vid-line`, `po-vid-2`: an 8 s video, red over it,
+ *   then green in the same box (the expression change); `po-vid-3` red
+ *   again, through a dissolve;
+ * - `po-anim-1`, `po-anim-line`, `po-anim-2`: three frames, the first
+ *   0.3 s and the others 5 s each, blue over them, then green;
+ * - `po-end`: the room.
+ */
+function playOnFolder(name) {
+  const folder = join(scenarioRoot, `presentation-play-on-${name}`);
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(join(folder, "media"), { recursive: true });
+  for (const file of ["index.html", "app.js"]) {
+    copyFileSync(join(demoDir, file), join(folder, file));
+  }
+  const write = (file, bytes) => writeFileSync(join(folder, file), bytes);
+  const solid = (colour) =>
+    png(STAGE.width, STAGE.height, () => [...colour, 255]);
+  execFileSync(
+    "ffmpeg",
+    [
+      "-loglevel",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      `color=c=${hex(LOOP)}:s=${STAGE.width}x${STAGE.height}:r=25:d=8`,
+      "-c:v",
+      "libx264",
+      "-pix_fmt",
+      "yuv420p",
+      "-movflags",
+      "+faststart",
+      join(folder, "media/loop.mp4"),
+    ],
+    { stdio: "pipe" },
+  );
+  write("media/loop.poster.png", solid(LOOP));
+  for (const [i, c] of FRAMES.entries()) {
+    write(`media/anim.f00${i}.png`, solid(c));
+  }
+  write("media/room.png", solid(WALL));
+  write("media/red.png", sprite(100, 240, RED));
+  write("media/blue.png", sprite(110, 210, BLUE));
+  write("media/green.png", sprite(110, 210, GREEN));
+  const loop = {
+    type: "video",
+    file: "media/loop.mp4",
+    poster: "media/loop.poster.png",
+    durationSeconds: 8,
+    holdSeconds: 60,
+  };
+  const anim = {
+    type: "animation",
+    frames: FRAMES.map((_c, i) => `media/anim.f00${i}.png`),
+    fps: 0.3,
+    frameSeconds: [0.3, 5, 5],
+    loopCount: 100,
+  };
+  const story = {
+    schemaVersion: 1,
+    storyId: `presentation-play-on-${name}`,
+    title: "Playing on",
+    ...STAGE,
+    items: [
+      { id: "po-vid-1", ...loop, layers: [RED_BOX] },
+      { id: "po-vid-line", type: "text", text: "Red over the loop." },
+      {
+        id: "po-vid-2",
+        ...loop,
+        layers: [{ ...RED_BOX, file: "media/green.png" }],
+        continues: true,
+        text: "Green now.",
+      },
+      {
+        id: "po-vid-3",
+        ...loop,
+        layers: [RED_BOX],
+        continues: true,
+        transition: { kind: "dissolve", seconds: 1.5 },
+        text: "Red again, dissolving.",
+      },
+      { id: "po-anim-1", ...anim, layers: [BLUE_BOX] },
+      { id: "po-anim-line", type: "text", text: "Blue over the frames." },
+      {
+        id: "po-anim-2",
+        ...anim,
+        layers: [GREEN_BOX],
+        continues: true,
+        text: "Green now.",
+      },
+      {
+        id: "po-end",
+        type: "image",
+        file: "media/room.png",
+        text: "The end.",
+      },
+    ],
+  };
+  const json = JSON.stringify(story, null, 2);
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  return folder;
+}
+
+/**
+ * Every animation frame from now on: the item on show, its layers, and
+ * the stage's video (marked by the test or not, its time) or frame.
+ */
+const WATCH_PLAY_ON = () => {
+  window.__playOn = [];
+  const tick = () => {
+    const wrap = document.getElementById("visual-layers");
+    const video = document.getElementById("visual-video");
+    window.__playOn.push({
+      item: document.getElementById("stage")?.getAttribute("data-item"),
+      layers: wrap
+        ? [...wrap.querySelectorAll("img.visual-layer")].map((img) =>
+            img.getAttribute("src"),
+          )
+        : [],
+      marked: video?.dataset.playOn === "marked",
+      t: video?.currentTime ?? null,
+      frame:
+        document.getElementById("visual-image")?.getAttribute("src") ?? null,
+    });
+    if (window.__playOn.length < 90) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+};
+
+/**
+ * A sprite's expression changing over a looping video after a line, the
+ * new item with `continues`: reading on keeps the same `<video>` playing
+ * in the new stack, its time going on, never back to its start; a wheel
+ * step back and forward onto it starts it again on a fresh element; and
+ * reading on through a dissolve takes out a still of the frame (a canvas)
+ * under the old sprite while the same video plays on in the new stack. Over
+ * an animation of a short first frame and long ones after, reading on
+ * keeps the frame it was on under the new sprite, never its first.
+ */
+async function playOnAcrossSprites({ check, open }) {
+  const folder = playOnFolder("run");
+  const { page, cdp } = await open("play-on", {
+    folder,
+    closeHelp: true,
+    hash: "#start=po-vid-1",
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 6000, "po-vid-1");
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "po-vid-line");
+  await sleep(1500);
+  const before = await page.evaluate(() => {
+    const video = document.getElementById("visual-video");
+    if (video === null) return null;
+    video.dataset.playOn = "marked";
+    return { t: video.currentTime, paused: video.paused };
+  });
+  await page.evaluate(WATCH_PLAY_ON);
+  await pressSpace(cdp);
+  const reached = await until(page, ON_ITEM, 4000, "po-vid-2");
+  await sleep(600);
+  const seen = await page.evaluate(() => window.__playOn);
+  const on = seen.filter((s) => s.item === "po-vid-2");
+  const later = await page.evaluate(READ_MEDIA_STACK);
+  check(
+    "reading on to the sprite's change keeps the same video playing in the new stack, its time going on from where it was, never back to its start",
+    before !== null &&
+      !before.paused &&
+      before.t > 1 &&
+      reached &&
+      on.length > 0 &&
+      on.every(
+        (s) =>
+          s.marked &&
+          s.t >= before.t - 0.05 &&
+          s.layers.join() === "media/green.png",
+      ) &&
+      later.videoInStack &&
+      !later.video.paused &&
+      later.video.t > on[0].t,
+    { before, on: on.slice(0, 6), later: later.video },
+  );
+  const back = await wheelUntil(page, cdp, true, ON_ITEM, "po-vid-line", 3);
+  const forward = await wheelUntil(page, cdp, false, ON_ITEM, "po-vid-2", 3);
+  await until(
+    page,
+    () => document.getElementById("visual-video")?.dataset.playOn === undefined,
+    4000,
+  );
+  await sleep(200);
+  const again = await page.evaluate(() => {
+    const video = document.getElementById("visual-video");
+    return video === null
+      ? null
+      : { marked: video.dataset.playOn === "marked", t: video.currentTime };
+  });
+  check(
+    "a wheel step back and forward onto it starts it again on a fresh element",
+    back && forward && again !== null && !again.marked && again.t < 1,
+    { back, forward, again },
+  );
+
+  await sleep(800);
+  const fresh = await page.evaluate(() => {
+    const video = document.getElementById("visual-video");
+    if (video === null) return null;
+    video.dataset.playOn = "marked";
+    return { t: video.currentTime, paused: video.paused };
+  });
+  await pressSpace(cdp);
+  const dissolving = await until(
+    page,
+    () =>
+      document.getElementById("stage")?.getAttribute("data-item") ===
+        "po-vid-3" && document.getElementById("visual-outgoing") !== null,
+    4000,
+  );
+  const mid = await page.evaluate(() => {
+    const out = document.getElementById("visual-outgoing");
+    const wrap = document.getElementById("visual-layers");
+    const video = document.getElementById("visual-video");
+    return {
+      outStill: out?.querySelector("canvas") !== null && out !== null,
+      outVideo: out?.querySelector("video") ?? null,
+      inStack: video !== null && wrap?.contains(video) === true,
+      marked: video?.dataset.playOn === "marked",
+      t: video?.currentTime ?? null,
+      paused: video?.paused ?? null,
+    };
+  });
+  // Early in the dissolve the room shows the loop's colour: the still
+  // going out is the video's frame, not a blank (which would show black).
+  const midColours = await sample(
+    page,
+    await shot(page, "play-on-dissolve"),
+    1280,
+    720,
+    { wall: { at: [480, 60], colour: LOOP } },
+  );
+  await sleep(600);
+  const after = await page.evaluate(
+    () => document.getElementById("visual-video")?.currentTime ?? null,
+  );
+  check(
+    "reading on through a dissolve takes out a still of the video's frame under the old sprite, the same video playing on in the new stack",
+    fresh !== null &&
+      !fresh.paused &&
+      dissolving &&
+      mid.outStill &&
+      mid.outVideo === null &&
+      mid.inStack &&
+      mid.marked &&
+      mid.t >= fresh.t - 0.05 &&
+      !mid.paused &&
+      after > mid.t &&
+      near(midColours.wall, LOOP, 30),
+    { fresh, dissolving, mid, after, wall: midColours.wall },
+  );
+
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "po-anim-1");
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "po-anim-line");
+  await sleep(800);
+  const frameBefore = await page.evaluate(
+    () => document.getElementById("visual-image")?.getAttribute("src") ?? null,
+  );
+  await page.evaluate(WATCH_PLAY_ON);
+  await pressSpace(cdp);
+  const animReached = await until(page, ON_ITEM, 4000, "po-anim-2");
+  await sleep(600);
+  const frames = (await page.evaluate(() => window.__playOn)).filter(
+    (s) => s.item === "po-anim-2",
+  );
+  check(
+    "reading on to the sprite's change over the animation keeps the frame it was on under the new sprite, never its first",
+    frameBefore === "media/anim.f001.png" &&
+      animReached &&
+      frames.length > 0 &&
+      frames.every(
+        (s) =>
+          s.frame === "media/anim.f001.png" &&
+          s.layers.join() === "media/green.png",
+      ),
+    { frameBefore, frames: frames.slice(0, 6) },
+  );
+}
+
 /**
  * The `b` capture of the layered video: its pixels show the sprites over
  * the video's frame (or its poster, the same colour). Over HTTP, as the
@@ -2581,6 +2886,7 @@ export const parts = [
   videoSegmentLayers,
   heldFrameLayers,
   animationLayers,
+  playOnAcrossSprites,
   videoLayersCapture,
   chatRun,
   chatReload,

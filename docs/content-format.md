@@ -253,7 +253,10 @@ Per type:
   older than 1.16.0 ignores both: its frames cut and play no sound.
   Optional `layers` draws pictures over the frames as they play
   (Layered pictures); a player older than 1.20.0 ignores it and shows
-  the frames alone.
+  the frames alone. Optional `continues` (boolean, default false), when
+  true, plays the frames on from where they are when the reader reads
+  on to the item from one showing the same frames, rather than from the
+  first (Playing on); an older player starts them again.
 - `video` with `file` (a video file with any extension: there is no
   video extension list, and playability is the browser's call; the
   converter ships `.mp4`, `.mov`, `.m4v`, `.3gp`, `.webm` or `.mkv`),
@@ -283,7 +286,11 @@ Per type:
   player loops it on there and never shows `lastFrame`.
   Optional `layers` draws pictures over the video as it plays, and over
   its `poster` and held `lastFrame` (Layered pictures); a player older
-  than 1.20.0 ignores it and shows the video alone.
+  than 1.20.0 ignores it and shows the video alone. Optional `continues`
+  (boolean, default false), when true, plays the video on from where it
+  is when the reader reads on to the item from one showing the same file
+  and range, rather than from `startSeconds` (Playing on); an older
+  player starts it again.
   Measured 2026-11-02 (Safari 26.6.2 on an
   M2, headless Chrome 156; a probe page of container x codec samples
   counting decoded frames), video track only, since the player plays
@@ -730,9 +737,82 @@ that character's box:
   conventions) should show it too.
 - A language may replace a layer's picture as it replaces any picture
   (Per-language pictures).
+- A sprite that changes over a playing video or animation, after its
+  lines, makes a new item with the same media and the new layers. Ren'Py
+  plays the movie on under the change, so the converter sets
+  `continues: true` on that item, and the player plays the media on from
+  where it is with the new layers (Playing on, below).
 - A player older than 1.19.0 ignores `layers` and shows `file` alone,
   and one older than 1.20.0 ignores them on an animation or a video
   and shows the frames or the video alone.
+
+### Playing on
+
+A video or an animation item may set `continues: true` (since 1.20.0):
+reached by reading on from an item showing the same media, it plays that
+media on from where it is, rather than from its start, with its own
+layers, lines and timing. The converter sets it where a sprite changes
+over a looping video or animation after its lines (Layered pictures):
+Ren'Py plays the movie on under the change, and so does the player.
+
+```jsonc
+{ "id": "street-030", "type": "video", "file": "media/street.mp4",
+  "poster": "media/street.poster.jpg", "durationSeconds": 8,
+  "layers": [
+    { "file": "media/ana-smile.png", "x": 120, "y": 64, "width": 300,
+      "height": 476 }
+  ] },
+{ "id": "street-031", "type": "text", "text": "The traffic hums." },
+{ "id": "street-032", "type": "video", "file": "media/street.mp4",
+  "poster": "media/street.poster.jpg", "durationSeconds": 8,
+  "layers": [
+    { "file": "media/ana-frown.png", "x": 120, "y": 64, "width": 300,
+      "height": 476 }
+  ],
+  "continues": true, "text": "Ana frowns." }
+```
+
+- **Same media.** A video shows the same media as another video with the
+  same `file` and the same range: `startSeconds`, `endSeconds` and
+  `loopStartSeconds`, each as the player defaults it. An animation shows
+  the same media as another animation with the same `frames`, in order,
+  at the same pace: `fps` and `frameSeconds`. Layers, lines, `loopCount`,
+  `holdSeconds` and the rest do not count.
+- **Reading on.** Only reading on plays the media on, the arrivals that
+  run a transition (Transitions): Space, auto-forward, and a pick on a
+  choice screen entering the route it leads to. The item before is the
+  one whose picture was on screen, the last line of its text chain
+  included. Every other way in starts the item as without `continues`:
+  skip (every skip mode), the wheel either way, going back, jumps (the
+  branch map, a bookmark, `e`, `u`, `#start`) and the load, so a reload
+  or a resume.
+- **Only while it plays.** The media plays on only while it is playing
+  as the item comes in. Media that does not play starts as before: a
+  still (skip, a wheel step back), a counted video held at the end of
+  its last pass, an animation stopped on its last frame after its loops,
+  and a video in one of its `segments`' views, which Space stepped to.
+- **What goes on.** A video goes on from its time, in the same element,
+  so its frames never go back to the poster, and its sound (`videoSound`)
+  plays on with it when the new item names the same track. An animation
+  goes on from the frame on screen, on its clock. The new item's layers
+  replace the old ones at once, or through its `transition`.
+- **Passes and loops count afresh.** The pass or loop under way is the
+  new item's first: a video with `loopCount` reports its passes, and one
+  that holds its last frame (`holdLastFrame`) holds, after that many
+  passes from here; an animation plays its `loopCount` loops from here.
+  Timing's holds count from the item's arrival, as always.
+- **Views.** A video with `segments` plays its own range on; Space after
+  its lines then steps its views from the first, as on any video.
+- **Frame sounds and dissolves.** The frame on screen does not play its
+  `frameSounds` again; the next frames play theirs as they show. A frame
+  dissolve under way as the item comes in ends there, on its new frame.
+- **Transitions.** An item's `transition` runs as usual. The picture
+  going out shows the video's frame as it was when the item came in, a
+  still, under the old layers, while the video plays on in the picture
+  coming in; where the browser cannot copy the frame, the change cuts.
+  An animation's picture going out keeps the frame it was on.
+- An older player ignores `continues` and starts the item from its
+  start, as it did before 1.20.0.
 
 ### Text boxes
 
@@ -2849,6 +2929,10 @@ The validator checks the schema plus these invariants:
     The player plays a box with an unusable area as absent (its lines in
     the band) and a bad optional field or bubble, or a padding leaving
     no room, as absent.
+40. `continues` (Playing on) is a boolean, only on animation and video
+    items. The schema enforces both: on an image or a text item it is an
+    unknown key. It needs nothing of the item before: an item reached by
+    reading on from other media starts as without it.
 
 The validator also warns about three things that are not problems: an
 Ogg track file (Audio says why), a looping track in a format that is

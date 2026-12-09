@@ -303,6 +303,13 @@ export interface AnimationItem extends OverlayFields, PictureFields {
    */
   layers?: readonly Layer[];
   /**
+   * `true`: reached by reading on from an item showing the same frames at
+   * the same pace, the animation plays on from the frame it is at
+   * (docs/content-format.md, "Playing on"); a player older than 1.20.0
+   * starts it again. Read through render/carryon.ts `playsOn`.
+   */
+  continues?: boolean;
+  /**
    * After `loopCount` loops the last frame stays, under the `text` items
    * after it too, instead of looping on; their stills show it
    * (docs/content-format.md, "Text items").
@@ -336,6 +343,13 @@ export interface VideoItem extends OverlayFields, PictureFields {
    * Read through render/layers.ts `usableLayers`.
    */
   layers?: readonly Layer[];
+  /**
+   * `true`: reached by reading on from an item showing the same file and
+   * range, the video plays on from where it is (docs/content-format.md,
+   * "Playing on"); a player older than 1.20.0 starts it again. Read
+   * through render/carryon.ts `playsOn`.
+   */
+  continues?: boolean;
   audio?: VideoItemAudio;
   transition?: Transition;
   /**

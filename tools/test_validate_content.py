@@ -5780,6 +5780,48 @@ def test_video_and_animation_layer_files_are_media_and_picture_paths(
     assert problems_of(folder) == []
 
 
+# ---------------------------------------------------------------------------
+# Playing on (docs/content-format.md, Playing on; docs/plan.md Phase 65
+# item 3b)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("index", [ANIM, VIDEO])
+@pytest.mark.parametrize("value", [True, False])
+def test_continues_on_a_video_or_animation_passes(folder: Path, index: int,
+                                                  value: bool) -> None:
+    """`continues` on a video or an animation item, true or false: valid,
+    and no warning, whether or not the item before shows the same
+    media."""
+    manifest = read_manifest(folder)
+    manifest["items"][index]["continues"] = value
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+    proc = run_cli(folder)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
+
+
+@pytest.mark.parametrize("kind", ["image", "text"])
+def test_continues_on_another_item_type_is_a_problem(folder: Path,
+                                                     kind: str) -> None:
+    manifest = read_manifest(folder)
+    index = IMAGE if kind == "image" else next(
+        i for i, it in enumerate(manifest["items"]) if it["type"] == "text")
+    manifest["items"][index]["continues"] = True
+    assert only_problem(folder, manifest) == (
+        f"manifest.json: items[{index}]: Additional properties are not "
+        "allowed ('continues' was unexpected)")
+
+
+@pytest.mark.parametrize("index", [ANIM, VIDEO])
+def test_continues_not_a_boolean_is_a_problem(folder: Path,
+                                              index: int) -> None:
+    manifest = read_manifest(folder)
+    manifest["items"][index]["continues"] = "yes"
+    problem = only_problem(folder, manifest)
+    assert problem.startswith(f"manifest.json: items[{index}].continues:")
+    assert "boolean" in problem
+
+
 def test_lang_picture_may_replace_a_layer(folder: Path) -> None:
     """A language replaces a layer's file by path as it replaces a
     picture."""

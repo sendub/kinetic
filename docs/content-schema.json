@@ -699,6 +699,10 @@
           "items": { "$ref": "#/$defs/layer" },
           "description": "pictures drawn in order over the playing frames, which fill the stage; each placed in the manifest's width x height coordinates; a player older than 1.20.0 shows the frames alone (docs/content-format.md, Layered pictures)"
         },
+        "continues": {
+          "type": "boolean",
+          "description": "since 1.20.0: true: reached by reading on from an item showing the same frames at the same pace (fps and frameSeconds), the animation plays on from the frame it is at, its clock going on, rather than from its first frame; reached any other way it starts as without it, and so does a player older than 1.20.0 (docs/content-format.md, Playing on)"
+        },
         "transition": { "$ref": "#/$defs/transition" },
         "audio": { "$ref": "#/$defs/itemAudio" }
       }
@@ -778,6 +782,10 @@
           "minItems": 1,
           "items": { "$ref": "#/$defs/layer" },
           "description": "pictures drawn in order over the playing video, which fills the stage, and over its poster and lastFrame; each placed in the manifest's width x height coordinates; a player older than 1.20.0 shows the video alone (docs/content-format.md, Layered pictures)"
+        },
+        "continues": {
+          "type": "boolean",
+          "description": "since 1.20.0: true: reached by reading on from an item showing the same file and range (startSeconds, endSeconds, loopStartSeconds), the video plays on from where it is rather than from startSeconds; reached any other way it starts as without it, and so does a player older than 1.20.0 (docs/content-format.md, Playing on)"
         },
         "transition": { "$ref": "#/$defs/transition" },
         "audio": { "$ref": "#/$defs/videoItemAudio" }

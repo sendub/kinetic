@@ -11425,7 +11425,36 @@ truthful: an unchecked box means nothing was accepted.
       passed; renpy_demo's sprite lines unchanged. Subagent's run: 17
       related files 561 passed; renpy_demo's summary and manifest
       byte-identical to HEAD's.)
-- [ ] A loop plays on across a sprite change (item 3b).
+- [x] A loop plays on across a sprite change (item 3b).
+      (2026-12-09: `continues` on video and animation items (schema;
+      refused elsewhere as an unknown key), docs/content-format.md
+      "Playing on" and invariant 40. Player: new `render/carryon.ts`
+      (`readOn`, `sameMedia`, `playsOn`, kept pure for item 6's motion
+      clock); `visual.ts` moves the playing `<video>` into the new
+      picture's place in one task (plain or stack either way) and keeps
+      an animation's clock and frame, re-checked at a stack's commit;
+      passes and loops count again from the new item; a transition runs
+      over a canvas still of the frame, cutting if none can be copied.
+      Converter: `layered_copy` sets it on items split from a showing a
+      line has already shown, with a ledger note; not on a sprite before
+      the first line, a `scene` again, a held still or a route repeat.
+      Subagent's answers kept: WebKit (macOS 27.2) stops a moved video's
+      clock once it has had a `requestVideoFrameCallback`, so a seek to
+      its own time follows the move on both engines (the video sound
+      ignores so near a seek); plays on only while the media plays (not
+      a held end, a stopped animation or a segments view); a carried
+      video then steps segments from the first; the frame on screen does
+      not sound again. Leads taken into item 3c: `continues` on a route's
+      repeat of a looping video, a validator warning where `continues`
+      can never apply, and a note on the WebKit clock quirk. New
+      carryon.test.ts (28), 13 in medialayers.test.ts (7 fail with
+      `playsOn` off), 8 validator and 4 converter tests, the
+      `presentation` part `playOnAcrossSprites`. Orchestrator's run: npm
+      test 2659/2659, check clean, `npm run verify -- --engine all
+      presentation media` 286/286 at load average 9 to 12, test_sprites
+      and test_validate_content 801 passed; the WebKit dissolve
+      screenshot looked at (the old sprite over the loop's colour, no
+      black). Subagent's run also `--smoke` 6/6.)
 - [ ] Sprites kept under say attributes, and `play movie` tags (item 3c).
 - [ ] A `hide` of the scene's own tag (item 4). The scene's picture
       goes; what shows next stands on black.

@@ -91,6 +91,7 @@ import type {
   VideoItem,
   VideoSegment,
 } from "../machine/types";
+import { playsOn, sameMedia } from "./carryon";
 import { rowPicture } from "./choice";
 import {
   isLayered,
@@ -768,6 +769,157 @@ export function createVisualLayer(
     timer: ReturnType<typeof setTimeout>;
   } | null = null;
 
+  // --- playing on (docs/content-format.md, "Playing on") -----------------
+  //
+  // An item with `continues: true` reached by reading on from an item
+  // showing the same media (render/carryon.ts `playsOn`) plays on from
+  // where that media is. A video plays on in its own element: the playing
+  // `<video>` is lifted out of the picture it plays in (`liftVideo`; the
+  // stage, or a stack's background) and put in the new one's place
+  // (`showVideo`, `commitLayered`) in the same task, which neither engine
+  // pauses, so its time, its sound and its decoded frames carry over;
+  // under a transition a still of its frame (`frameStill`) stands in the
+  // picture going out. An animation plays on with its run's clock
+  // (`carriedRun`), the frame on screen staying. Each is checked again as
+  // the new picture goes in (a stack goes in once decoded): media that no
+  // longer plays (a still, a counted video held at its end, fixed loops
+  // stopped, a view of its `segments`) starts as before.
+  //
+  // The video lifted out, between `liftVideo` and its new place: `video`
+  // is null meanwhile, so what drops the old picture leaves it alone.
+  let carried: HTMLVideoElement | null = null;
+  // A still of the lifted video's frame standing in the stage (not in a
+  // stack) for a transition's outgoing picture (`takeOutgoing`).
+  let liftedStill: HTMLCanvasElement | null = null;
+  // The animation run the next `showAnimation` plays on from.
+  let carriedRun: AnimationRun | null = null;
+  // Items by id, made on first need (`shownItem`).
+  let itemsById: Map<string, Item> | null = null;
+
+  function shownItem(id: string | null): Item | undefined {
+    if (id === null) return undefined;
+    itemsById ??= new Map(manifest.items.map((it) => [it.id, it]));
+    return itemsById.get(id);
+  }
+
+  /**
+   * The stage's video, while it plays the media of `from` (an item id) on:
+   * playing (not a still), in the item's own range (no view of its
+   * `segments`), not held at the end of its last pass. Null otherwise.
+   */
+  function videoPlayingFrom(from: string): HTMLVideoElement | null {
+    if (
+      video === null ||
+      drawnVideoItem !== from ||
+      videoPlan === null ||
+      videoMode === null ||
+      videoMode === "still" ||
+      videoSegment !== null ||
+      passesDone(videoPlan)
+    ) {
+      return null;
+    }
+    return video;
+  }
+
+  /** The animation run of `from` (an item id), while it plays: not stopped. */
+  function runPlayingFrom(from: string): AnimationRun | null {
+    const anim = animation;
+    if (anim === null || anim.id !== from) return null;
+    const step = animationStepAt(anim.item, anim.loops, now() - anim.startedAt);
+    return step.nextMs === null ? null : anim;
+  }
+
+  /**
+   * A canvas holding the frame `from` shows, for a transition's picture
+   * going out while the video plays on in the new one; null when it has no
+   * frame to copy or the engine draws none.
+   */
+  function frameStill(from: HTMLVideoElement): HTMLCanvasElement | null {
+    const width = from.videoWidth;
+    const height = from.videoHeight;
+    if (!(width > 0 && height > 0) || from.readyState < 2) return null;
+    const canvas = doc.createElement("canvas");
+    const ctx =
+      typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
+    if (ctx === null) return null;
+    canvas.width = width;
+    canvas.height = height;
+    try {
+      ctx.drawImage(from, 0, 0, width, height);
+    } catch {
+      return null;
+    }
+    canvas.className = from.className;
+    return canvas;
+  }
+
+  /**
+   * Lifts `kept`, the stage's playing video, out of the picture it plays
+   * in, leaving a still of its frame in its place when `withStill` asks
+   * (a transition takes that picture out). It goes on playing, held in
+   * `carried` until its new place takes it in this same task. False when
+   * a still was asked and none could be made: the change then cuts.
+   */
+  function liftVideo(kept: HTMLVideoElement, withStill: boolean): boolean {
+    const still = withStill ? frameStill(kept) : null;
+    if (still !== null) kept.replaceWith(still);
+    else kept.remove();
+    if (layered !== null && layered.background === kept) {
+      if (still !== null) layered.background = still;
+    } else if (still !== null) {
+      liftedStill = still;
+    }
+    video = null;
+    carried = kept;
+    return still !== null || !withStill;
+  }
+
+  /**
+   * The lifted video, if no new place took it (the new item turned out
+   * not to play): released as `retireVideo` does, its playback forgotten.
+   */
+  function dropCarried(): void {
+    const kept = carried;
+    if (kept === null) return;
+    carried = null;
+    if (video === null) {
+      video = kept;
+      hideVideo();
+      retireVideo();
+      return;
+    }
+    kept.pause();
+    kept.removeEventListener("ended", onVideoEnded);
+    kept.removeEventListener("timeupdate", onTimeUpdate);
+    kept.removeAttribute("src");
+    kept.load();
+    kept.remove();
+  }
+
+  /**
+   * Readies a plain picture's playing on from `from`, before what it
+   * replaces is taken down: the video lifted out (`liftVideo`), or the
+   * animation's run kept (`carriedRun`). False when `withStill` asked for
+   * a still of the video's frame and none could be made.
+   */
+  function liftFor(item: Item, from: string, withStill: boolean): boolean {
+    if (item.type === "animation") {
+      carriedRun = runPlayingFrom(from);
+      return true;
+    }
+    const kept = videoPlayingFrom(from);
+    return kept === null || liftVideo(kept, withStill);
+  }
+
+  /** After a draw: whatever was readied to play on and not taken goes. */
+  function settleCarry(): void {
+    dropCarried();
+    liftedStill?.remove();
+    liftedStill = null;
+    carriedRun = null;
+  }
+
   // --- decode preload (docs/plan.md Phase 12, docs/perf.md) ---------------
   //
   // MEASURED (docs/perf.md, headless Chrome 156, file://): a cold
@@ -957,8 +1109,12 @@ export function createVisualLayer(
     media: StackMedia;
     /** The wrapper: the `.visual` box. */
     element: HTMLElement;
-    /** The picture under the layers: an `<img>`, or a video's `<video>`. */
-    background: HTMLImageElement | HTMLVideoElement;
+    /**
+     * The picture under the layers: an `<img>`, or a video's `<video>`;
+     * a still of its frame once the video played on in the next picture
+     * (`liftVideo`).
+     */
+    background: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement;
     /** The file the background was built with (a frame, a poster). */
     backgroundFile: string;
     /** Its pictures in drawing order, the background first. */
@@ -980,6 +1136,8 @@ export function createVisualLayer(
     stage: LayeredStage;
     transition: Transition | null;
     then: (() => void) | null;
+    /** The item whose media it plays on (`playsOn`); null: from its start. */
+    carry: string | null;
     timer: ReturnType<typeof setTimeout>;
   } | null = null;
 
@@ -1137,12 +1295,27 @@ export function createVisualLayer(
     removeLayered();
   }
 
-  /** Puts `built` on screen, through `transition` when there is one. */
+  /**
+   * Puts `built` on screen, through `transition` when there is one. With
+   * `carry` (the item whose media it plays on, `playsOn`) a video stack
+   * takes in the playing `<video>` in place of its own, and an animation
+   * stack's run plays on (`carriedRun`), while that media still plays.
+   */
   function commitLayered(
     built: LayeredStage,
     transition: Transition | null,
+    carry: string | null = null,
   ): void {
-    const outgoing = transition === null ? null : takeOutgoing();
+    const kept =
+      carry !== null && built.media === "video"
+        ? videoPlayingFrom(carry)
+        : null;
+    if (carry !== null && built.media === "animation") {
+      carriedRun = runPlayingFrom(carry);
+    }
+    let through = transition;
+    if (kept !== null && !liftVideo(kept, through !== null)) through = null;
+    const outgoing = through === null ? null : takeOutgoing();
     stopAnimation();
     hideVideo();
     // A video stack brings its own element: the one before it goes now.
@@ -1150,6 +1323,18 @@ export function createVisualLayer(
     dropImage();
     dropNotice();
     removeLayered();
+    if (kept !== null) {
+      // The video playing on takes the place of the stack's own.
+      const own = built.background;
+      own.replaceWith(kept);
+      kept.className = own.className;
+      paintPoster(kept, built.backgroundFile);
+      fillPoster(kept);
+      built.background = kept;
+      built.parts[0] = { ...built.parts[0], element: kept };
+      video = kept;
+      carried = null;
+    }
     built.element.id = "visual-layers";
     built.background.id =
       built.media === "video" ? "visual-video" : "visual-image";
@@ -1160,8 +1345,8 @@ export function createVisualLayer(
       image = built.background as HTMLImageElement;
       drawnFile = built.backgroundFile;
     }
-    if (transition !== null)
-      startTransition(built.itemId, transition, outgoing);
+    if (through !== null) startTransition(built.itemId, through, outgoing);
+    else releaseOutgoing(outgoing);
   }
 
   /**
@@ -1175,6 +1360,7 @@ export function createVisualLayer(
     build: () => LayeredStage,
     transition: Transition | null,
     then: (() => void) | null,
+    carry: string | null = null,
   ): void {
     if (transition === null) {
       if (pending?.stage.key === key) {
@@ -1192,21 +1378,24 @@ export function createVisualLayer(
     const next = build();
     const decoded = stageDecoded(next);
     if (decoded === null) {
-      commitLayered(next, transition);
+      commitLayered(next, transition, carry);
       then?.();
+      carriedRun = null;
       return;
     }
     const goIn = (): void => {
       if (pending !== entry) return; // something else was drawn meanwhile
       cancelPending();
-      commitLayered(next, entry.transition);
+      commitLayered(next, entry.transition, entry.carry);
       entry.then?.();
+      carriedRun = null;
       options.onStackDrawn?.();
     };
     const entry = {
       stage: next,
       transition,
       then,
+      carry,
       timer: setTimeout(goIn, STACK_WAIT_MS),
     };
     pending = entry;
@@ -1251,12 +1440,19 @@ export function createVisualLayer(
     mode: PlaybackMode,
     onText: boolean,
     transition: Transition | null,
+    carry: string | null,
   ): void {
     const held = item.holdLastFrame === true;
     const still = mode === "still" || (held && onText);
-    // Its first paint, as `showAnimation` would draw it.
+    // Its first paint, as `showAnimation` would draw it: playing on, the
+    // frame on screen now.
+    const from = carry === null || still ? null : runPlayingFrom(carry);
     const first = picture(
-      still ? animationStillFrame(item, onText) : item.frames[0],
+      still
+        ? animationStillFrame(item, onText)
+        : from !== null && from.shown >= 0
+          ? item.frames[from.shown % item.frames.length]
+          : item.frames[0],
     );
     for (const file of [first, ...layerFiles(item, picture)]) warmFile(file);
     const key = mediaStackKey("animation", item, layers);
@@ -1269,6 +1465,7 @@ export function createVisualLayer(
       },
       transition,
       () => showAnimation(item, mode, onText, true),
+      still ? null : carry,
     );
   }
 
@@ -1279,6 +1476,7 @@ export function createVisualLayer(
     mode: PlaybackMode,
     segment: number | null,
     transition: Transition | null,
+    carry: string | null,
   ): void {
     const poster = picture(item.poster);
     for (const file of [poster, ...layerFiles(item, picture)]) warmFile(file);
@@ -1292,14 +1490,17 @@ export function createVisualLayer(
       },
       transition,
       () => playStackedVideo(item, mode, segment),
+      mode === "still" ? null : carry,
     );
   }
 
   /**
    * The stack on screen plays `item`'s video: on its first call its
    * `<video>` becomes the stage's video, entered as a fresh item (its
-   * file, its poster, the seek to its start); after that only a change of
-   * mode or segment reaches the element, as on a plain video.
+   * file, its poster, the seek to its start), or, the video before played
+   * on into it (`commitLayered`), takes `item`'s plan where it is; after
+   * that only a change of mode or segment reaches the element, as on a
+   * plain video.
    */
   function playStackedVideo(
     item: VideoItem,
@@ -1323,6 +1524,13 @@ export function createVisualLayer(
       paintPoster(element, picture(item.poster));
       fillPoster(element);
       applyVideoMode(element, item, mode, true, segment);
+      return;
+    }
+    if (drawnVideoItem !== null && drawnVideoItem !== item.id) {
+      // Played on from the item before: its passes count afresh from here.
+      drawnVideoItem = item.id;
+      drawnVideoPoster = item.poster;
+      applyVideoMode(element, item, mode, false, segment, true);
       return;
     }
     if (videoMode !== mode || videoSegment !== segment) {
@@ -1468,7 +1676,10 @@ export function createVisualLayer(
    * a reload, a route entry) shows that last frame and plays nothing, as
    * the loops have long played out (docs/content-format.md, "Text items").
    * `stacked`: the stack on screen hosts the frames under its layers
-   * (`showStackedAnimation`), so it stays.
+   * (`showStackedAnimation`), so it stays. A run to play on from
+   * (`carriedRun`, docs/content-format.md "Playing on") keeps its frame
+   * and its clock: the loop under way is this run's first, and the frame
+   * on screen sounds no frame sound again.
    */
   function showAnimation(
     item: AnimationItem,
@@ -1485,6 +1696,8 @@ export function createVisualLayer(
     // A held animation's run goes on from its own item onto its lines.
     const runMode = held && mode === "loop-forever" ? "loop-once" : mode;
     const key = `${item.id}\u0000${runMode}`;
+    const from = carriedRun;
+    carriedRun = null;
     if (animation !== null && animationKey() === key) return; // same run
     stopAnimation();
     const still = animationStillFrame(item, onText);
@@ -1492,19 +1705,40 @@ export function createVisualLayer(
       setFrame(picture(still)); // rewind/skip: a still, never play
       return;
     }
-    setFrame(picture(item.frames[0])); // a run's first paint is frame 0
     // Warm the decode cache so looped swaps never wait on the file (the
     // same LRU the Phase 12 preload uses).
     for (const frame of item.frames) warmFile(picture(frame));
+    const at =
+      from !== null && sameMedia(from.item, item) ? playOnAt(from) : null;
+    // A run's first paint is frame 0; playing on, the frame on screen.
+    setFrame(picture(item.frames[at?.frame ?? 0]));
     animation = {
       id: item.id,
       mode: runMode,
       item,
       loops: runMode === "loop-forever" ? Infinity : item.loopCount,
-      startedAt: now(),
-      shown: -1,
+      startedAt: now() - (at?.intoLoopMs ?? 0),
+      shown: at?.frame ?? -1,
     };
     animationTick();
+  }
+
+  /**
+   * Where `from`, a run still playing, stands now: its frame and how far
+   * into the loop under way it is; null once it has stopped.
+   */
+  function playOnAt(
+    from: AnimationRun,
+  ): { frame: number; intoLoopMs: number } | null {
+    const elapsed = now() - from.startedAt;
+    const step = animationStepAt(from.item, from.loops, elapsed);
+    if (step.nextMs === null) return null;
+    const seconds = animationFrameSeconds(from.item);
+    const loopMs =
+      seconds === null
+        ? (from.item.frames.length * 1000) / from.item.fps
+        : seconds.reduce((sum, s) => sum + s * 1000, 0);
+    return { frame: step.frame, intoLoopMs: elapsed - step.loop * loopMs };
   }
 
   function animationKey(): string | null {
@@ -1918,7 +2152,11 @@ export function createVisualLayer(
    * video keeps playing forward from where it is — never re-seeked on a
    * text advance (docs/plan.md Phase 9c). A change of `segment` (a step,
    * or the segment cleared) seeks once to the new plan's start: the
-   * segment's, or the item's own (docs/plan.md Phase 49).
+   * segment's, or the item's own (docs/plan.md Phase 49). `playOn`: the
+   * video plays on from the item before (docs/content-format.md, "Playing
+   * on"), where it is, sought only to its own time; its passes count
+   * afresh from here,
+   * the one under way the first.
    */
   function applyVideoMode(
     element: HTMLVideoElement,
@@ -1926,6 +2164,7 @@ export function createVisualLayer(
     mode: PlaybackMode,
     freshEntry: boolean,
     segment: number | null,
+    playOn = false,
   ): void {
     const stepped = segment !== videoSegment;
     videoMode = mode;
@@ -1958,7 +2197,7 @@ export function createVisualLayer(
     // A start on a video held at its file's end (a segment stepped to from
     // a counted video's last pass) plays once its seek lands.
     const ended = element.ended;
-    if (freshEntry || mode === "loop-once" || stepped) {
+    if (!playOn && (freshEntry || mode === "loop-once" || stepped)) {
       seekTo(element, videoPlan.startSeconds);
     }
     // Heard before it plays: its sound may hold its start back.
@@ -1970,6 +2209,16 @@ export function createVisualLayer(
     });
     if (ended) playOnceLanded(element, videoPlan, true);
     else playVideo(element, videoPlan, true);
+    if (playOn) {
+      // Sought where it stands, after its move in the page (`liftVideo`):
+      // WebKit stops the time of a video that has had a
+      // requestVideoFrameCallback once it is moved in the page, though it
+      // reads as playing, with no event (the WebKit driver, macOS 27.2,
+      // 2026-12-09); a seek to its own time sets it going again. Its
+      // sound, as near as that, stays where it is (audio.ts
+      // `videoSought`).
+      seekTo(element, element.currentTime, true);
+    }
     startRangeWatch(element);
   }
 
@@ -2007,7 +2256,10 @@ export function createVisualLayer(
    * a route entry), and every still of its lines, shows its `lastFrame`
    * and plays nothing, as the passes have long played out
    * (docs/content-format.md, "Text items"); without a `lastFrame` (a
-   * folder the validator refuses) its poster.
+   * folder the validator refuses) its poster. `carry`: the item whose
+   * media it plays on (`playsOn`): a plain video takes in the video
+   * lifted out for it (`carried`), a layered one the playing video as
+   * its stack goes in (`commitLayered`).
    */
   function showVideo(
     item: VideoItem,
@@ -2015,17 +2267,21 @@ export function createVisualLayer(
     activeSegment: number | null,
     onText: boolean,
     transition: Transition | null = null,
+    carry: string | null = null,
   ): void {
     // Layers draw over the video, its poster and its held last frame
     // (docs/plan.md Phase 65 item 2).
     const layers = usableLayers(item);
+    const playOn = carried !== null && layers.length === 0 && mode !== "still";
+    if (!playOn) dropCarried();
     if (onText && holdsLastFrame(item)) {
       const live =
-        mode !== "still" &&
-        drawnVideoItem === item.id &&
-        drawnVideoSrc === item.file &&
-        videoMode !== null &&
-        videoMode !== "still";
+        playOn ||
+        (mode !== "still" &&
+          drawnVideoItem === item.id &&
+          drawnVideoSrc === item.file &&
+          videoMode !== null &&
+          videoMode !== "still");
       if (!live && item.lastFrame !== undefined) {
         const still = videoStillFrame(item, true);
         if (layers.length > 0) {
@@ -2046,13 +2302,20 @@ export function createVisualLayer(
         ? activeSegment
         : null;
     if (layers.length > 0) {
-      showStackedVideo(item, layers, mode, segment, transition);
+      showStackedVideo(item, layers, mode, segment, transition, carry);
       return;
     }
     stopAnimation();
     dropNotice();
     dropLayered();
     hideImage();
+    if (playOn && carried !== null) {
+      // The video lifted out plays on as the stage's own (`ensureVideo`).
+      video = carried;
+      carried = null;
+      video.id = "visual-video";
+      video.className = "visual";
+    }
     const newSource = drawnVideoSrc !== item.file;
     // A new file (or the first video after a picture) gets a fresh element;
     // the same file keeps its element (`retireVideo`).
@@ -2075,7 +2338,7 @@ export function createVisualLayer(
       element.style.backgroundSize = "contain";
       element.style.backgroundRepeat = "no-repeat";
       element.style.backgroundPosition = "center";
-      applyVideoMode(element, item, mode, true, segment);
+      applyVideoMode(element, item, mode, !playOn, segment, playOn);
       return;
     }
     if (videoMode !== mode || videoSegment !== segment) {
@@ -2218,6 +2481,13 @@ export function createVisualLayer(
       gone.background.id = "";
       return { element: gone.element, video: hosted };
     }
+    if (liftedStill !== null) {
+      // The frame of a video that plays on in the incoming picture.
+      const element = liftedStill;
+      liftedStill = null;
+      dropImage();
+      return { element, video: null };
+    }
     if (video !== null && drawnVideoSrc !== null) {
       const element = video;
       detachVideo(element);
@@ -2342,6 +2612,7 @@ export function createVisualLayer(
     item: Item,
     state: MachineState,
     transition: Transition | null,
+    carry: string | null = null,
   ): void {
     const mode = playbackModeFor(
       manifest.items[state.cursor],
@@ -2366,14 +2637,21 @@ export function createVisualLayer(
       case "animation": {
         const layers = usableLayers(item);
         if (layers.length > 0) {
-          showStackedAnimation(item, layers, mode, onText, transition);
+          showStackedAnimation(item, layers, mode, onText, transition, carry);
         } else {
           showAnimation(item, mode, onText);
         }
         return;
       }
       case "video":
-        showVideo(item, mode, state.segment?.index ?? null, onText, transition);
+        showVideo(
+          item,
+          mode,
+          state.segment?.index ?? null,
+          onText,
+          transition,
+          carry,
+        );
         return;
       case "text":
         // Unreachable for a valid manifest: visualIndex() resolves a `text`
@@ -2406,6 +2684,28 @@ export function createVisualLayer(
       ) {
         pending.transition = null;
       }
+      // Nor does it play on (docs/content-format.md, "Playing on").
+      if (
+        pending !== null &&
+        (state.skipping || (fresh && arrival.kind !== "read"))
+      ) {
+        pending.carry = null;
+      }
+      // Items by id are looked up only for an item that may play on.
+      const mayPlayOn =
+        (item?.type === "video" || item?.type === "animation") &&
+        item.continues === true;
+      const carry =
+        mayPlayOn &&
+        playsOn({
+          visual: item,
+          shown: shownItem(shownVisualId),
+          arrival,
+          lastArrival,
+          skipping: state.skipping,
+        })
+          ? shownVisualId
+          : null;
       const transition = transitionFor({
         visual: item,
         cursorItem: manifest.items[state.cursor],
@@ -2423,20 +2723,26 @@ export function createVisualLayer(
         return;
       }
       if (transition === null) {
-        draw(item, state, null);
+        if (carry !== null && !isLayered(item)) liftFor(item, carry, false);
+        draw(item, state, null, carry);
+        settleCarry();
         shownVisualId = item.type === "text" ? null : item.id;
         return;
       }
       if (isLayered(item)) {
         // Its outgoing picture is taken once the stack has decoded.
-        draw(item, state, transition);
+        draw(item, state, transition, carry);
         shownVisualId = item.id;
         return;
       }
+      // Playing on, the picture going out shows the frame it is at.
+      const through = carry === null || liftFor(item, carry, true);
       const outgoing = takeOutgoing();
-      draw(item, state, null);
+      draw(item, state, null, carry);
+      settleCarry();
       shownVisualId = item.id;
-      startTransition(item.id, transition, outgoing);
+      if (through) startTransition(item.id, transition, outgoing);
+      else releaseOutgoing(outgoing);
     },
 
     preloadUpcoming(cursor) {

@@ -72,7 +72,9 @@
          animation's frame or a video, its poster beneath) fills the
          stage, stretched to it; each layer is placed by percentages of
          it, so the stack stays registered at any window size, fullscreen
-         and letterboxed. */
+         and letterboxed. A canvas is a still of a video's frame in a stack
+         going out while the video plays on in the next (src/render/
+         visual.ts `frameStill`). */
       .visual-layered {
         position: relative;
         container-type: size;
@@ -86,7 +88,8 @@
         overflow: hidden;
       }
       .visual-layers > img,
-      .visual-layers > video {
+      .visual-layers > video,
+      .visual-layers > canvas {
         position: absolute;
         display: block;
         max-width: none;

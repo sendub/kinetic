@@ -680,6 +680,113 @@ label start:
         assert validate_main([str(out), "--strict"]) == 0
 
 
+# Playing on across a sprite change (docs/plan.md Phase 65 item 3b)
+
+
+def test_a_sprite_change_over_a_looping_movie_plays_it_on(
+        tmp_path: Path) -> None:
+    """Each item split from a shown looping video for a sprite change
+    after its lines carries `continues`, the expression change and the
+    `hide` included; the video's first item does not."""
+    proj = film_project(tmp_path, '''\
+image film = Movie(play="film.mp4")
+label start:
+    scene film
+    "The film plays."
+    show eve happy at left
+    "Eve over the film."
+    show eve sad
+    "Eve frowns."
+    hide eve
+    "Eve goes."
+''')
+    out = tmp_path / "out"
+    manifest, ledger, _ = extract_stage(proj, out)
+    items = manifest["items"]
+    assert [i["type"] for i in items] == ["video"] * 4
+    assert {(i["file"], i.get("startSeconds"), i.get("endSeconds"))
+            for i in items} == {(items[0]["file"], None, None)}
+    assert [i.get("continues") for i in items] == [None, True, True, True]
+    assert [len(i.get("layers", [])) for i in items] == [0, 1, 1, 0]
+    assert any(n.startswith("plays the video on from the item before")
+               for n in ledger["items"][items[1]["id"]]["notes"])
+    from kinetic_extract.validate_content import main as validate_main
+    with redirect_stdout(StringIO()):
+        assert validate_main([str(out), "--strict"]) == 0
+
+
+def test_a_sprite_change_over_an_animation_plays_it_on(
+        tmp_path: Path) -> None:
+    manifest, _ledger, _ = convert(tmp_path, '''\
+image flicker:
+    "bg room"
+    pause 0.2
+    "bg hall"
+    pause 0.2
+    repeat
+label start:
+    scene flicker
+    "The flicker."
+    show eve happy at right
+    show ann at left
+    "Eve and Ann by the flicker."
+''')
+    first, second = manifest["items"]
+    assert first["type"] == second["type"] == "animation"
+    assert second["frames"] == first["frames"]
+    assert "continues" not in first
+    # Two sprite changes before the line: one item, which plays on.
+    assert second["continues"] is True
+    assert len(second["layers"]) == 2
+
+
+def test_say_attributes_over_a_movie_play_it_on(tmp_path: Path) -> None:
+    """A say statement's temporary image attributes change the sprite over
+    a shown looping video: the item with the changed sprite and the one
+    it goes back to after the line both play the video on."""
+    proj = film_project(tmp_path, '''\
+define e = Character("Eve", image="eve")
+image film = Movie(play="film.mp4")
+label start:
+    scene film
+    show eve happy at left
+    "Eve with the film."
+    e @ sad "Eve frowns a moment."
+    "After."
+''')
+    manifest, _ledger, _ = extract_stage(proj, tmp_path / "out")
+    items = manifest["items"]
+    assert [i["type"] for i in items] == ["video"] * 3
+    assert [i.get("continues") for i in items] == [None, True, True]
+    assert items[1]["layers"][0]["file"] != items[0]["layers"][0]["file"]
+    assert items[2]["layers"][0]["file"] == items[0]["layers"][0]["file"]
+
+
+def test_sprites_shown_with_a_movie_or_a_re_shown_movie_do_not_play_on(
+        tmp_path: Path) -> None:
+    """A sprite shown with the video, before its first line, plays with it
+    from its start; a `scene` of the same movie again starts it again; a
+    held video's split is a still: none carries `continues`."""
+    proj = film_project(tmp_path, '''\
+image film = Movie(play="film.mp4")
+image once = Movie(play="film.mp4", loop=False)
+label start:
+    scene film
+    show eve happy at left
+    "Eve with the film."
+    scene film
+    "The film again."
+    scene once
+    "Once."
+    show ann at right
+    "Ann over the still."
+''')
+    manifest, _ledger, _ = extract_stage(proj, tmp_path / "out")
+    items = manifest["items"]
+    assert [i["type"] for i in items] == ["video", "video", "video", "image"]
+    assert not any("continues" in i for i in items)
+
+
 def test_an_animated_sprite_is_reported(tmp_path: Path) -> None:
     manifest, ledger, _ = convert(tmp_path, '''\
 image eve blink:
