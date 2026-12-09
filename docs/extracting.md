@@ -2727,6 +2727,160 @@ notes saying so; a block with none, a `Solid` flash, leaves the picture
 on screen as it was, reported once per image, and its lines are said
 over that picture.
 
+### Sprites and layered images
+
+docs/plan.md Phase 64 item 9. Ren'Py draws each image tag shown since
+the last `scene` over the scene's picture: a `show` of a new tag adds
+it on top, a `show` of a tag already shown replaces its picture where
+it stands (keeping its place unless the statement gives a new one),
+`hide` removes it, and `scene` clears them all. The converter keeps
+the scene's picture as the item's `file` and gives each item the
+sprites showing under its line as `layers` (docs/content-format.md,
+"Layered pictures"), bottom first, each box in the manifest's stage
+coordinates:
+
+- **What is a sprite.** A `show` of a still picture whose tag is not
+  the scene's own (a `scene` or `show` of the tag that drew the
+  picture replaces the picture, keeping the sprites over it), over a
+  picture on screen. An opaque picture (every pixel's alpha 255) as
+  large as the picture on screen and placed over all of it replaces
+  the picture as before, as does one whose placement cannot be read:
+  it covers the scene, so nothing under it shows. A sprite shown with
+  no picture before it stands on black, as on Ren'Py's empty scene.
+- **Items.** Sprite changes before a line show with that line, as one
+  item: `scene`, `show eve`, `show ann with dissolve`, then a line is
+  one item with two layers and the dissolve. A sprite change after a
+  line, a `pause` or a menu makes a new item for the next line; one
+  with no line before the next change shows bare, as any picture
+  replaced before a line does. A `with` after a sprite change gives
+  the item its transition, as it does for a picture.
+- **Say attributes.** `e happy "..."`, with `e` defined with
+  `image="eve"`, shows `eve happy` in the sprite's place when Eve's tag
+  is a sprite, as it changes the scene's picture when the tag is the
+  scene's; `e @ happy "..."` changes it for that line only.
+- **Order.** Each `show` of a new tag goes on top; `zorder N` puts the
+  tag over every sprite of its zorder or lower and under higher ones;
+  `behind a, b` puts it under the first of those tags showing. A sprite
+  `behind` the scene's own tag, or with a negative `zorder`, is under
+  the scene's picture and is not drawn (reported, kind `hidden`).
+- **Trimmed, shipped once.** Each sprite picture ships through the
+  `trim` step route pictures take (Choices made on a screen; Build
+  ledger, `trim`), cut to its visible
+  pixels, and its box is moved by the trim, so the visible pixels stand
+  where Ren'Py draws them. A picture shipped once serves every item
+  that shows it with the same trim; its ledger media entry's steps
+  start with the trim, so `kinetic media rebuild` makes it again. Each
+  item's ledger entry has `layers`: per layer its tag, image, source
+  line, asset, shipped file, placement as the ledger names it, any
+  `zorder` and `trimBox`.
+
+**Placement.** A sprite's box is worked out from Ren'Py's transform
+properties, as Ren'Py works them out:
+
+- An int position is pixels; a float is a fraction of the screen's
+  width or height; an anchor's float is a fraction of the picture's
+  zoomed size, its int pixels. `absolute(n)` is pixels. So `xpos 100`
+  is 100 pixels from the left and `xpos 1.0` is the right edge.
+  `xalign a` sets `xpos` and `xanchor` both to the fraction `a` (an int
+  `xalign 1` is the fraction 1.0, as Ren'Py makes it); `align (a, b)`,
+  `pos (x, y)`, `anchor (x, y)`, `xcenter x` (`xpos x`, `xanchor 0.5`),
+  `ycenter`, `xycenter (x, y)` and `offset (x, y)` set their pairs.
+- The picture's top-left corner is at `xpos - xanchor + xoffset` (and
+  the same for y), its size the picture's size times `zoom` times
+  `xzoom` (or `yzoom`).
+- A tag shown for the first time starts from Ren'Py's default
+  transform: `xpos 0.5`, `xanchor 0.5`, `ypos 1.0`, `yanchor 1.0`
+  (centred, standing on the bottom edge). A transform applied later
+  keeps every property it does not set from the tag's earlier
+  placement, as Ren'Py's transforms take the old one's state; a `show`
+  with no `at` keeps the tag's place.
+- The screen is the game's size, `gui.init(w, h)` or
+  `config.screen_width` and `config.screen_height` when the game
+  declares them, else the most common picture size; the boxes are
+  scaled from it to the manifest's stage.
+
+The built-in positions, as Ren'Py's `renpy/common/00definitions.rpy`
+defines them (each sets the four as fractions):
+
+| Position | `xpos` | `xanchor` | `ypos` | `yanchor` |
+| --- | --- | --- | --- | --- |
+| `left` | 0.0 | 0.0 | 1.0 | 1.0 |
+| `right` | 1.0 | 1.0 | 1.0 | 1.0 |
+| `center`, `default` | 0.5 | 0.5 | 1.0 | 1.0 |
+| `truecenter` | 0.5 | 0.5 | 0.5 | 0.5 |
+| `topleft` | 0.0 | 0.0 | 0.0 | 0.0 |
+| `topright` | 1.0 | 1.0 | 0.0 | 0.0 |
+| `top` | 0.5 | 0.5 | 0.0 | 0.0 |
+| `offscreenleft` | 0.0 | 1.0 | 1.0 | 1.0 |
+| `offscreenright` | 1.0 | 0.0 | 1.0 | 1.0 |
+
+`reset` puts every property back to 0 pixels and every zoom to 1.
+
+The properties are read from:
+
+- an `at` list (`show eve at left, half`): each transform applied in
+  turn, a later one's positions over an earlier one's;
+- a `transform name:` block holding only those properties with literal
+  values, with no timing, or a `transform name(a, b=0.5):` with
+  parameters, given literal arguments (`at slot(0.25)`);
+- `Transform(xalign=0.0, zoom=0.5)` and `Position(xpos=0.2)` of
+  literals, and a name `define`d as one;
+- a `show eve:` block of those properties with no timing;
+- `subpixel`, `transform_anchor` and `nearest` change nothing drawn and
+  are passed over, as are `alpha 1.0`, `rotate 0` and `additive 0`.
+
+**Layered images.** A `layeredimage name:` block (at the top level or
+in an `init` block) is read as Ren'Py reads it, and a `show` of its tag
+draws the layers its attributes choose, each its own picture, trimmed
+and shipped once:
+
+- `always` layers; `group` with its attributes, one at a time unless
+  the group is `multiple`, its `default` attribute showing while the
+  group has none of its own; a group's `auto` attributes, from the
+  images named `<name>_<group>_<attribute>`; `attribute` outside a
+  group; a layer's picture given or named as Ren'Py names it (the
+  image name, group, variant and attribute joined by `_`); a group's
+  `variant`, and its `prefix` joined to its attribute names; `if_any`, `if_all` and `if_not`; `if`/`elif`/`else`
+  layers (`condition` statements) on values the converter knows where
+  the sprite shows (Variables in text, above: the same value tracking
+  and `--values`); `at` on the image or a layer and the layer's `pos`,
+  `xpos` and `ypos` in pixels.
+- `show kit coat` adds attributes to the ones the tag shows (an
+  attribute replaces the other attributes of its group); `-coat`
+  removes one; say attributes change them as for any sprite.
+- An animated layer (an ATL frame list, a blink) shows its first frame,
+  reported (`sprite layer shows its first frame`).
+
+**Reported, the sprite left out.** The picture stays as it was, a
+`sprite not drawn (KIND): WHY; left out` report line names the
+statement, and the summary line counts each kind
+(`sprites: N shown as layers (M items with layers, F sprite files); K
+left out (KIND n, ...; the ledger's report says why)`; the ledger's
+`sprites` holds the same counts):
+
+- `timed ATL`: an `at` transform or `show x:` block that runs over time
+  (`linear`, `ease`, `pause`, `repeat`, `block`, `parallel`, `on`,
+  `function` and the rest);
+- `placement`: a position the converter cannot work out, a computed
+  value or argument, a transform it does not read (a Python function,
+  one with a picture of its own), a property it does not draw
+  (`rotate 45`, `alpha 0.5`, a zoom of 0 or less, `crop`);
+- `layered image`: an attribute the image does not have, a condition on
+  a value the converter does not know, a layer resolving to no picture,
+  or an `attribute_function`, `format_function` or `image_format`;
+- `animated sprite`: a sprite that is an ATL animation or an animated
+  GIF, WebP or PNG;
+- `over a video`, `over an animation`: a sprite over a picture that
+  takes no layers (the video or animation keeps today's behaviour);
+- `other layer`: `show ... onlayer x` for a layer other than `master`;
+- `hidden`: under the scene's picture (Order, above);
+- `unreadable`: a sprite picture the converter cannot read.
+
+Choice pictures, videos and animations are as before; a sprite's
+`show` inside a menu's way is a layer of that way's items. A
+translation's own pictures (`game/tl/<lang>/`) replace a scene's
+picture but not a sprite's.
+
 ## Image policy
 
 docs/plan.md Phase 25. A browser-compatible still image (PNG, JPEG,
@@ -4200,9 +4354,10 @@ item when that picture changed since the last line, `pause`, menu or
 earlier `with`. When several `scene` and `show` lines come before one
 `with`, each still becomes its own item as before, and only the last,
 the one the `with` lands on, takes the transition. A `with` after no
-picture change (only a sound, a `hide`, which changes no picture the
-folder shows, or a translucent solid colour shown over a picture)
-gives nothing.
+picture change (only a sound, a `hide` of nothing shown, or a
+translucent solid colour shown over a picture) gives nothing; a `show`
+or `hide` of a sprite changes the picture (Sprites and layered images,
+above).
 
 | Ren'Py | `transition` |
 | --- | --- |

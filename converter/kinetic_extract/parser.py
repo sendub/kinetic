@@ -89,7 +89,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import conditions, cutscenes, text_tags
+from . import conditions, cutscenes, sprites, text_tags
 from . import screen_choices as screen_mod
 from .audio_statements import (AudioChannel, AudioStatement, mentions_audio,
                                read_audio_define, read_channel, read_python,
@@ -131,6 +131,11 @@ _PLAIN_NAME_RE = re.compile(r"[A-Za-z_]\w*")
 # `config.version` (the manifest `version`, docs/plan.md Phase 51) the
 # same way, except that the literal must be the whole value: `"1." +
 # str(build)` gives no version rather than its first part.
+# The game's screen size (docs/plan.md Phase 64 item 9): `gui.init(w, h)`
+# and `config.screen_width = N` / `config.screen_height = N`.
+_GUI_INIT_RE = re.compile(r"\bgui\.init\(\s*(\d+)\s*,\s*(\d+)\s*\)")
+_SCREEN_SIZE_RE = re.compile(
+    r"\bconfig\.screen_(width|height)\s*=\s*(\d+)\s*$")
 _CONFIG_STRING_RE = re.compile(
     r"""\s*(?:define\s+)?"""
     r"""config\.(save_directory|name|voice_filename_format|version)"""
@@ -610,7 +615,8 @@ class Event:
     decision) and ``path-end`` (the join's path ended before any story
     event) markers."""
 
-    kind: str            # visual | video | dialogue | stop-movie | label |
+    kind: str            # visual | hide | video | dialogue | stop-movie |
+                         # label |
                          # menu-open | choice-open | menu-close | audio |
                          # with (a bare `with`) | interact (a `pause`, or
                          # the implicit `with None` of a hide's clause) |
@@ -681,6 +687,15 @@ class Event:
     # 61 item 14): the call's file, fields and notes; ``asset`` is its
     # file. None for a `movie` statement's video.
     cutscene: Cutscene | None = None
+    # A `scene`/`show`'s clauses (docs/plan.md Phase 64 item 9): its `at`
+    # list's expressions, the tag `as` names, the tags `behind` names, the
+    # layer `onlayer` names and its `zorder` as written; a `hide`'s
+    # `onlayer` too.
+    at: tuple[str, ...] = ()
+    tag: str | None = None
+    behind: tuple[str, ...] = ()
+    onlayer: str | None = None
+    zorder: str | None = None
 
 
 @dataclass
@@ -874,7 +889,8 @@ class FileParse:
     # name -> ("file", quoted path) | ("expr", verbatim non-quoted value,
     # e.g. `Movie(play="x.webm")` — kinetic_extract.timeline classifies it)
     # | ("atl", AtlImage), an `image name:` block read as a frame list,
-    # | ("atl-other", AtlOther), any other `image name:` block.
+    # | ("atl-other", AtlOther), any other `image name:` block,
+    # | ("layered", sprites.LayeredImage), a `layeredimage name:` block.
     image_defs: dict[str, tuple[str, Any]] = field(default_factory=dict)
     characters: dict[str, str] = field(default_factory=dict)   # var -> display
     # var -> (source, statement) of each Character define, the call
@@ -886,6 +902,13 @@ class FileParse:
     # name -> value text of every other `define NAME = value` with a
     # plain name (transition aliases).
     simple_defines: dict[str, str] = field(default_factory=dict)
+    # name -> each `transform name(params):` statement (docs/plan.md Phase
+    # 64 item 9), which an `at` list places a sprite by.
+    transforms: dict[str, sprites.TransformDef] = field(default_factory=dict)
+    # The game's screen size, `gui.init(w, h)` or `config.screen_width`
+    # and `config.screen_height` with literal values: the pixels a
+    # sprite's int positions count in.
+    screen_size: dict[str, int] = field(default_factory=dict)
     reports: list[Report] = field(default_factory=list)
     # First string literal assigned to `config.save_directory`,
     # `config.name` (the manifest storyId and title), `config.version`
@@ -1048,6 +1071,7 @@ def _visual_event(source: str, rest: str, default: str | None) -> Event:
     literal string, which Ren'Py reads as a displayable) the string as
     the event's ``asset``; its `with` clause's expression."""
     transition = with_clause(rest)
+    clauses = show_clauses(rest)
     if rest.startswith("expression "):
         tail = rest[len("expression "):].lstrip()
         quoted = _parse_quoted(tail, 0)
@@ -1056,9 +1080,80 @@ def _visual_event(source: str, rest: str, default: str | None) -> Event:
                 not after or after[0] in _SHOW_CLAUSES
                 or after[0].startswith(":")):
             return Event("visual", source, name=quoted[0], asset=quoted[0],
-                         transition=transition)
+                         transition=transition, **clauses)
     return Event("visual", source, name=_name_tokens(rest) or default,
-                 transition=transition)
+                 transition=transition, **clauses)
+
+
+def _top_words(text: str) -> list[str]:
+    """``text``'s words split at spaces outside brackets and quotes."""
+    out: list[str] = []
+    cur: list[str] = []
+    depth = 0
+    quote: str | None = None
+    for ch in text:
+        if quote is not None:
+            cur.append(ch)
+            if ch == quote:
+                quote = None
+            continue
+        if ch in "\"'":
+            quote = ch
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch.isspace() and depth == 0:
+            if cur:
+                out.append("".join(cur))
+                cur = []
+            continue
+        cur.append(ch)
+    if cur:
+        out.append("".join(cur))
+    return out
+
+
+def show_clauses(rest: str) -> dict[str, Any]:
+    """The clauses of a scene/show/hide statement's ``rest`` after its
+    image name, as Event fields (docs/plan.md Phase 64 item 9): ``at``
+    (the `at` list's expressions), ``tag`` (`as`), ``behind`` (its
+    tags), ``onlayer`` and ``zorder`` (as written). An ATL block's `:`
+    and the `with` clause are left off."""
+    words = _top_words(rest)
+    if words and words[-1].endswith(":"):
+        words[-1] = words[-1][:-1]
+        if not words[-1]:
+            words.pop()
+    out: dict[str, Any] = {}
+    clause: str | None = None
+    held: list[str] = []
+
+    def close() -> None:
+        text = " ".join(held).strip()
+        if clause == "at" and text:
+            out["at"] = tuple(out.get("at", ())) + tuple(
+                sprites.split_top(text))
+        elif clause == "behind" and text:
+            out["behind"] = tuple(sprites.split_top(text))
+        elif clause == "as" and held:
+            out["tag"] = held[0]
+        elif clause == "onlayer" and held:
+            out["onlayer"] = held[0]
+        elif clause == "zorder" and text:
+            out["zorder"] = text
+
+    for word in words:
+        if word in _SHOW_CLAUSES:
+            close()
+            clause, held = word, []
+            if word == "with":
+                break
+        elif clause is not None:
+            held.append(word)
+    if clause != "with":
+        close()
+    return out
 
 
 @dataclass
@@ -1114,6 +1209,34 @@ def _image_statement(raw_lines: list[str], i: int, line: str, rest: str,
     else:
         result.image_defs[head] = defined
     return i, True
+
+
+def _layeredimage_statement(raw_lines: list[str], i: int, rest: str,
+                            indent: int, relname: str, source: str,
+                            result: FileParse) -> int:
+    """Read a `layeredimage name:` statement (``rest`` after the keyword,
+    ``i`` the index after it) into ``result.image_defs``; the index after
+    its block."""
+    block, end = _gather_block(raw_lines, i, indent)
+    name = " ".join(rest.rstrip(":").split())
+    if name:
+        result.image_defs[name] = ("layered", sprites.read_layeredimage(
+            name, block, source, relname))
+    return end
+
+
+def _transform_statement(raw_lines: list[str], i: int, line: str,
+                         indent: int, source: str,
+                         result: FileParse) -> int:
+    """Read a `transform name(params):` statement into
+    ``result.transforms``; the index after its block."""
+    block, end = _gather_block(raw_lines, i, indent)
+    head = sprites.read_transform_head(line)
+    if head is not None:
+        name, params = head
+        result.transforms[name] = sprites.TransformDef(
+            name, source, tuple(block), params)
+    return end
 
 
 @dataclass
@@ -2585,6 +2708,12 @@ def _scan_settings(raw_lines: list[str], relname: str,
             for act in _SET_VARIABLE_RE.finditer(stripped):
                 result.assignments.append((act.group(1), None,
                                            act.group(2)))
+        size = _GUI_INIT_RE.search(text)
+        if size is not None:
+            result.screen_size.setdefault("width", int(size.group(1)))
+            result.screen_size.setdefault("height", int(size.group(2)))
+        for axis in _SCREEN_SIZE_RE.finditer(text):
+            result.screen_size.setdefault(axis.group(1), int(axis.group(2)))
         m = _CONFIG_STRING_RE.match(text)
         if m and m.group(1) not in result.config and _whole_enough(m, text):
             value = m.group(3) if m.group(3) is not None else m.group(4)
@@ -3280,6 +3409,18 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                             line[len("image"):].strip(), indent, relname,
                             source, result)
                         continue
+                    if indent == init_top \
+                            and statement_word(line) == "layeredimage":
+                        i = _layeredimage_statement(
+                            raw_lines, i,
+                            line[len("layeredimage"):].strip(), indent,
+                            relname, source, result)
+                        continue
+                    if indent == init_top \
+                            and statement_word(line) == "transform":
+                        i = _transform_statement(raw_lines, i, line, indent,
+                                                 source, result)
+                        continue
                 if mentions_audio(line):
                     result.reports.append(Report(
                         source, line,
@@ -3411,14 +3552,37 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                 open_block()
             continue
         if keyword == "hide":
-            result.reports.append(
-                Report(source, line, "hide skipped (visual unchanged)"))
+            # The walk removes a sprite's layer, or reports the hide when
+            # it changes no picture the folder shows (docs/plan.md Phase
+            # 64 item 9). `hide x with t` is `with None`, `hide x`, `with
+            # t`.
             clause = with_clause(rest)
+            if rest.startswith("screen ") or not _name_tokens(rest):
+                result.reports.append(
+                    Report(source, line, "hide skipped (visual unchanged)"))
+                if clause is not None:
+                    events.append(Event("interact", source))
+                    events.append(Event("with", source, name=clause))
+                continue
+            hide = Event("hide", source, name=_name_tokens(rest),
+                         text=line,
+                         onlayer=show_clauses(rest).get("onlayer"))
             if clause is not None:
-                # `hide x with t` is `with None`, `hide x`, `with t`: the
-                # hide changes no picture the folder shows.
                 events.append(Event("interact", source))
+                events.append(hide)
                 events.append(Event("with", source, name=clause))
+            else:
+                events.append(hide)
+            continue
+        if keyword == "layeredimage":
+            # A layered image (docs/plan.md Phase 64 item 9): its layers,
+            # which a `show` of its tag draws as a sprite.
+            i = _layeredimage_statement(raw_lines, i, rest, indent,
+                                        relname, source, result)
+            continue
+        if keyword == "transform":
+            i = _transform_statement(raw_lines, i, line, indent, source,
+                                     result)
             continue
         if keyword == "movie":
             quoted = _parse_quoted(rest, rest.find("\""))

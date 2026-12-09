@@ -165,6 +165,30 @@ def test_characters_transitions_and_tags(tmp_path: Path) -> None:
     assert problem["kind"] == "unknown" and problem["tag"] == "{foo}"
 
 
+def test_layered_pictures_are_counted(tmp_path: Path) -> None:
+    """The `layers` section (docs/plan.md Phase 64 item 9): image items
+    with layers, their layers and the files those name."""
+    data = report.build_report(synthetic(tmp_path))
+    assert data["layers"] == {"items": 0, "layers": 0, "files": 0}
+    assert "Layered pictures" not in report.format_text(data)
+    sprite = {"x": 1, "y": 2, "width": 3, "height": 4}
+    manifest = {"schemaVersion": 1, "width": 1280, "height": 720,
+                "items": [
+                    _image("a", "One.", layers=[
+                        {"file": "eve.png", **sprite},
+                        {"file": "ann.png", **sprite}]),
+                    _image("b", "Two.", layers=[
+                        {"file": "eve.png", **sprite}]),
+                    _image("c", "Three.")]}
+    folder = _write_folder(tmp_path / "layered", manifest,
+                           ["a.jpg", "b.jpg", "c.jpg", "eve.png", "ann.png"])
+    data = report.build_report(folder)
+    assert data["layers"] == {"items": 2, "layers": 3, "files": 2}
+    assert data["unusedFiles"] == []
+    assert "Layered pictures: 2 items with 3 layers (2 files)" in \
+        report.format_text(data)
+
+
 def test_unused_files_leave_out_the_players_own(tmp_path: Path) -> None:
     data = report.build_report(synthetic(tmp_path))
     assert data["unusedFiles"] == ["media/ab/old.webm", "stray.jpg"]

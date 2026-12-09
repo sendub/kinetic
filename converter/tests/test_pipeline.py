@@ -282,9 +282,9 @@ def _make_project(tmp: Path, good_png: bytes, wrapped_png: bytes) -> Path:
         'label start:\n'
         '    scene good\n'
         '    "First a real image."\n'
-        '    show wrapped\n'
+        '    scene wrapped\n'
         '    "Carved out of a wrapped file."\n'
-        '    show junk\n'
+        '    scene junk\n'
         '    "An unreadable image, then one more line."\n',
         encoding="utf-8")
     return tmp / "proj"

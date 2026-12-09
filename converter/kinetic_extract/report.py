@@ -62,6 +62,11 @@ the `--json` object:
   (`carries: false`: the lines after them show the picture before them,
   docs/content-format.md "Text items"), named in the text only when
   there are any.
+- `layers`: the image items with `layers` (docs/content-format.md,
+  "Layered pictures": the converter's sprites over a scene), the layers
+  they draw in all and the distinct files those name; the text report
+  adds a `Layered pictures:` line under the transitions when there are
+  any.
 - `textTags`: each text tag problem (text_tags: an unknown tag, an
   unclosed or crossed one, a closer with nothing open, a `{` that never
   ends) in item texts, prompts, route labels and the listed language
@@ -840,6 +845,24 @@ def transitions_section(manifest: dict[str, Any]) -> dict[str, Any]:
     return counts
 
 
+def layers_section(manifest: dict[str, Any]) -> dict[str, int]:
+    """The `layers` section: image items with layers, their layers and
+    the distinct files those name."""
+    items = layers = 0
+    files: set[str] = set()
+    for item in _items(manifest):
+        found = item.get("layers") if isinstance(item, dict) \
+            and item.get("type") == "image" else None
+        if not isinstance(found, list) or not found:
+            continue
+        items += 1
+        layers += len(found)
+        files.update(layer["file"] for layer in found
+                     if isinstance(layer, dict)
+                     and isinstance(layer.get("file"), str))
+    return {"items": items, "layers": layers, "files": len(files)}
+
+
 # ---------------------------------------------------------------------------
 # Text tags and the longest lines
 # ---------------------------------------------------------------------------
@@ -1196,6 +1219,7 @@ def build_report(folder: Path) -> dict[str, Any]:
         "speakers": speakers_section(manifest),
         "characters": characters_section(manifest),
         "transitions": transitions_section(manifest),
+        "layers": layers_section(manifest),
         "textTags": text_tags_section(manifest, languages),
         "unusedFiles": unused_files(folder, manifest, languages),
         "longestLines": longest_section(manifest),
@@ -1351,6 +1375,10 @@ def format_text(report: dict[str, Any]) -> str:
     add(f"Transitions: {tr['pictures']} picture items: {tr['dissolve']} "
         f"dissolve, {tr['fade']} fade, {tr['cut']} cut"
         + (f"; {no_carry} {verb} not carry on" if no_carry else ""))
+    layered = report.get("layers") or {}
+    if layered.get("items"):
+        add(f"Layered pictures: {layered['items']} items with "
+            f"{layered['layers']} layers ({layered['files']} files)")
 
     problems = report["textTags"]
     add("")

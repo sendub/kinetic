@@ -1322,6 +1322,10 @@ class Values:
                     r'"([^"\n]*\[[^"\n]*)"', value))
             else:
                 texts.extend(getattr(value, "refs", []) or [])
+                # A layered image's conditions (docs/plan.md Phase 64 item
+                # 9), read where its sprite shows.
+                texts.extend(f"[{cond}]" for cond in
+                             getattr(value, "conditions", []) or [])
                 for frame in getattr(value, "frames", []) or []:
                     ref = getattr(frame, "ref", None)
                     if isinstance(ref, str):

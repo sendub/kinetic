@@ -10975,7 +10975,51 @@ truthful: an unchecked box means nothing was accepted.
       (the 1000x900 letterboxed stage with the red sprite cut at the
       stage's edge, the 480x270 capture with both sprites); touched
       pytest files 794 and test_assemble_folder 15 passed.)
-- [ ] Sprites and `layeredimage` as layers (item 9).
+- [x] Sprites and `layeredimage` as layers (item 9).
+      (2026-12-09: new converter/kinetic_extract/sprites.py. A shown
+      picture is a sprite unless it is opaque, screen-sized and placed
+      over the whole screen; a sprite becomes a layer of each item while
+      it shows (tag replacement, `hide`, `scene`, `behind`, `zorder`).
+      Placement from Ren'Py's default transform and built-ins
+      (00definitions.rpy; the table in docs/extracting.md), int pixels
+      and float fractions (anchors of the zoomed size), `xalign` always a
+      fraction, align/pos/anchor/xycenter/offset/zoom, from timeless
+      `transform` blocks, parameterised transforms with literal
+      arguments, `Transform(...)`/`Position(...)` literals and inline
+      blocks; a new transform keeps properties it does not set. Screen
+      size from `gui.init` or `config.screen_*`, else the most common
+      picture size. `layeredimage`: always, groups (multiple, default,
+      auto, prefix, variant), attributes, if_any/all/not, conditions on
+      tracked values, `at`, a layer's pixel pos; an animated layer shows
+      its first frame. Layers ship as image records with `trim`, the box
+      moved by the trim offset, shared by digest and trim; the ledger
+      records layers and a `sprites` count; `media rebuild` reproduces
+      them. Reported and left out, counted on a `sprites:` summary line:
+      timed ATL, unreadable placement, animated sprites, sprites over a
+      video or animation, other layers, hidden ones. `kinetic report`
+      gains a layers section; `kinetic apps` composites a layered first
+      item into the icon. The converter writes no `<id>.thumb.jpg`, so
+      there was no thumbnail to composite. fixtures/renpy_demo's
+      animated GIF shows with `scene` (as a sprite it would be left out);
+      the golden manifest is unchanged. Subagent's answers kept: as
+      listed in its report (sprite test by pixels, a sprite change with
+      no interaction replacing the pending picture, unknown layeredimage
+      conditions leaving the sprite out). Corpus count (loose scripts
+      only; archive pictures cannot be read without extraction, which
+      the corpus rule forbids): 12,468 `show` statements in 31 games
+      sampled, 12,452 with no transform (layer or picture decided by
+      pixels), 1 `at` read, 15 reported as placement, 0 timed ATL, 0
+      `layeredimage`; a 21-game walk sample drew no layer, its readable
+      shows being full-screen pictures. New tests: test_sprites.py (46)
+      and browser test_sprites_check.py (`validate --strict`, `check
+      --steps all` with the media check), report and apps tests.
+      docs/extracting.md, CREATE.md, the CHANGELOG. Lead: item 9b
+      (`shown_by_play_all` slow, failing on the commit before this
+      item). Orchestrator's run: the sprite, parser, pipeline, episode,
+      report and apps tests 314 passed; the subagent's `run_pytest.py
+      --half browser` 876 passed and `--half rest` 2710 passed with only
+      item 9b's test failing.)
+- [ ] `shown_by_play_all` near-linear again (item 9b).
 - [ ] Text boxes (item 10). `boxes`, and `box` and `side` on lines.
 - [ ] `nvl` mode and `show text` in boxes (item 11).
 - [ ] Creator-defined statements through a hook (item 12).

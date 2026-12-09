@@ -32,8 +32,9 @@ def is_content_addressed(out: Path, ref: str) -> bool:
 
 
 def declared_media(manifest: dict[str, Any]) -> list[str]:
-    """Every media path the manifest declares: file, poster, frames and
-    `lastFrame`, then the routes' pictures, then the audio track files."""
+    """Every media path the manifest declares: file, poster, frames,
+    `lastFrame` and layers, then the routes' pictures, then the audio
+    track files."""
     paths: list[str] = []
     for item in manifest["items"]:
         for key in ("file", "poster", "frames", "lastFrame"):
@@ -42,6 +43,7 @@ def declared_media(manifest: dict[str, Any]) -> list[str]:
                 paths.append(value)
             elif isinstance(value, list):
                 paths.extend(value)
+        paths.extend(layer["file"] for layer in item.get("layers", []))
     paths.extend(route["picture"] for branch in manifest.get("branches", [])
                  for route in branch["routes"] if "picture" in route)
     tracks = manifest.get("audio", {}).get("tracks", {})

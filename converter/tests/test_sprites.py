@@ -1,0 +1,828 @@
+"""Sprites and `layeredimage` as layers (docs/plan.md Phase 64 item 9;
+docs/extracting.md, "Sprites and layered images").
+
+A `show` of a sprite over a scene becomes a layer of each item while it
+shows; the scene's picture stays the item's `file`. Each sprite ships
+once, trimmed to its visible pixels, its box moved by the trim so the
+visible pixels stay where Ren'Py draws them. Every picture here is
+generated: a 200x100 scene and 40x60 transparent canvases each holding
+one opaque figure.
+"""
+
+from __future__ import annotations
+
+import json
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from kinetic_extract import sprites
+from kinetic_extract.cli import main as cli_main
+
+STAGE = (200, 100)
+CANVAS = (40, 60)
+# The opaque figure on each sprite canvas: left, top, right, bottom.
+FIGURE = (10, 20, 30, 60)
+
+
+def figure(colour: tuple[int, int, int], box: tuple[int, int, int, int]
+           = FIGURE, size: tuple[int, int] = CANVAS) -> Image.Image:
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    img.paste((*colour, 255), box)
+    return img
+
+
+def project(tmp_path: Path, script: str,
+            extra: dict[str, Image.Image] | None = None) -> Path:
+    """A game with SCRIPT, the scene `bg room` (200x100, opaque), the
+    sprites `eve happy`, `eve sad` and `ann` (figures on 40x60 canvases)
+    and the pictures in ``extra`` (path under game/images -> picture)."""
+    game = tmp_path / "proj" / "game"
+    images = game / "images"
+    images.mkdir(parents=True)
+    Image.new("RGB", STAGE, (40, 60, 80)).save(images / "bg room.png")
+    Image.new("RGB", STAGE, (90, 20, 20)).save(images / "bg hall.png")
+    figure((250, 0, 0)).save(images / "eve happy.png")
+    figure((0, 250, 0)).save(images / "eve sad.png")
+    figure((0, 0, 250)).save(images / "ann.png")
+    for rel, img in (extra or {}).items():
+        path = images / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        img.save(path)
+    (game / "script.rpy").write_text(script, encoding="utf-8")
+    return game.parent
+
+
+def extract(proj: Path, out: Path, *args: str) -> tuple[dict, dict, str]:
+    buf = StringIO()
+    with redirect_stdout(buf):
+        assert cli_main([str(proj), str(out), *args]) == 0
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    ledger = json.loads((out / "build-ledger.json").read_text("utf-8"))
+    return manifest, ledger, buf.getvalue()
+
+
+def convert(tmp_path: Path, script: str,
+            extra: dict[str, Image.Image] | None = None
+            ) -> tuple[dict, dict, str]:
+    return extract(project(tmp_path, script, extra), tmp_path / "out")
+
+
+def by_text(manifest: dict) -> dict[str, dict]:
+    """Line text -> the picture item on screen under it (the item itself
+    or the last image item before it)."""
+    out = {}
+    last = None
+    for item in manifest["items"]:
+        if item["type"] == "image":
+            last = item
+        if item.get("text"):
+            out[item["text"]] = last
+    return out
+
+
+def boxes(item: dict) -> list[tuple]:
+    return [(round(layer["x"], 3), round(layer["y"], 3),
+             round(layer["width"], 3), round(layer["height"], 3))
+            for layer in item.get("layers", [])]
+
+
+def reasons(ledger: dict) -> list[str]:
+    return [r["reason"] for r in ledger["report"]]
+
+
+def test_a_sprite_over_a_scene_is_a_layer(tmp_path: Path) -> None:
+    manifest, ledger, printed = convert(tmp_path, '''\
+label start:
+    scene bg room
+    "Empty room."
+    show eve happy
+    "Eve arrives."
+    hide eve
+    "Eve leaves."
+''')
+    shown = by_text(manifest)
+    assert "layers" not in shown["Empty room."]
+    eve = shown["Eve arrives."]
+    assert eve["file"] == shown["Empty room."]["file"]
+    # The default place: centred, standing on the bottom edge. The
+    # canvas lies at x 80..120, y 40..100; its figure at 90..110, 60..100.
+    assert boxes(eve) == [(90, 60, 20, 40)]
+    assert "layers" not in shown["Eve leaves."]
+    assert shown["Eve leaves."]["file"] == eve["file"]
+    assert "sprites: 1 shown as layers (1 items with layers" in printed
+    assert ledger["sprites"]["placed"] == 1
+
+
+# --------------------------------------------------------------------------
+# Placement
+# --------------------------------------------------------------------------
+
+# Where each built-in position draws the 40x60 canvas on the 200x100
+# stage (its top-left corner), by Ren'Py's definitions: xpos/xanchor and
+# ypos/yanchor as fractions (renpy/common/00definitions.rpy).
+BUILTIN_CORNERS = {
+    "left": (0, 40), "right": (160, 40), "center": (80, 40),
+    "default": (80, 40), "truecenter": (80, 20), "topleft": (0, 0),
+    "topright": (160, 0), "top": (80, 0), "offscreenleft": (-40, 40),
+    "offscreenright": (200, 40)}
+
+
+def figure_box(corner: tuple[float, float], zoom: tuple[float, float]
+               = (1, 1)) -> tuple:
+    """The trimmed figure's box for a canvas drawn at ``corner``."""
+    x, y = corner
+    return (x + FIGURE[0] * zoom[0], y + FIGURE[1] * zoom[1],
+            (FIGURE[2] - FIGURE[0]) * zoom[0],
+            (FIGURE[3] - FIGURE[1]) * zoom[1])
+
+
+def test_each_built_in_position(tmp_path: Path) -> None:
+    lines = "".join(f'    show eve happy at {name}\n    "At {name}."\n'
+                    for name in BUILTIN_CORNERS)
+    manifest, ledger, _ = convert(
+        tmp_path, f"label start:\n    scene bg room\n{lines}")
+    shown = by_text(manifest)
+    for name, corner in BUILTIN_CORNERS.items():
+        assert boxes(shown[f"At {name}."]) == [figure_box(corner)], name
+    # One trimmed sprite file serves every item.
+    assert len({shown[f"At {n}."]["layers"][0]["file"]
+                for n in BUILTIN_CORNERS}) == 1
+
+
+def test_int_positions_are_pixels_floats_are_fractions(
+        tmp_path: Path) -> None:
+    manifest, _ledger, _ = convert(tmp_path, '''\
+transform px:
+    xpos 100 ypos 90 xanchor 10 yanchor 0
+transform frac:
+    xpos 0.1 ypos 0.9 xanchor 0.5 yanchor 0.0
+transform one_pixel:
+    xpos 1 xanchor 0
+transform right_edge:
+    xpos 1.0 xanchor 1.0
+label start:
+    scene bg room
+    show eve happy at px
+    "Pixels."
+    show eve happy at frac
+    "Fractions."
+    show eve happy at one_pixel
+    "One pixel."
+    show eve happy at right_edge
+    "The right edge."
+''')
+    shown = by_text(manifest)
+    # xpos 100 px less an anchor of 10 px of the image; ypos 90 px.
+    assert boxes(shown["Pixels."]) == [figure_box((90, 90))]
+    # 0.1 of 200 less half of the canvas's 40; 0.9 of 100.
+    assert boxes(shown["Fractions."]) == [figure_box((0, 90))]
+    # The tag keeps its earlier ypos and yanchor (Ren'Py's transforms
+    # take the old one's state): `xpos 1` is one pixel.
+    assert boxes(shown["One pixel."]) == [figure_box((1, 90))]
+    assert boxes(shown["The right edge."]) == [figure_box((160, 90))]
+
+
+def test_align_pos_anchor_offset_and_zoom(tmp_path: Path) -> None:
+    manifest, _ledger, _ = convert(tmp_path, '''\
+define corner = Transform(align=(0.0, 0.0))
+define placed = Position(pos=(50, 10), anchor=(0.5, 0))
+transform halved:
+    zoom 0.5
+transform stretched:
+    xzoom 2.0 yzoom 0.5
+transform nudged:
+    xalign 0.0 yalign 0.0
+    xoffset 7 yoffset -5
+transform centred_on:
+    xycenter (100, 50)
+label start:
+    scene bg room
+    show eve happy at corner
+    "Corner."
+    show eve happy at placed
+    "Placed."
+    show ann at halved
+    "Halved."
+    show ann at stretched
+    "Stretched."
+    show ann at nudged
+    "Nudged."
+    show ann at centred_on
+    "Centred on a point."
+    show ann at reset, halved, Transform(xpos=0, ypos=0, xanchor=0, yanchor=0)
+    "An at list."
+''')
+    shown = by_text(manifest)
+    assert boxes(shown["Corner."]) == [figure_box((0, 0))]
+    assert boxes(shown["Placed."]) == [figure_box((30, 10))]
+    # zoom 0.5 at the default place: a 20x30 canvas at 90, 70.
+    eve = figure_box((30, 10))
+    assert boxes(shown["Halved."]) == [eve, figure_box((90, 70), (.5, .5))]
+    # A new transform keeps what it does not set from the tag's earlier
+    # one (Ren'Py's transforms take the old state): zoom 0.5 stays, so
+    # the canvas is 40x15.
+    assert boxes(shown["Stretched."])[1] == figure_box((80, 85), (1, .25))
+    assert boxes(shown["Nudged."])[1] == figure_box((7, -5), (1, .25))
+    # The offsets stay too.
+    assert boxes(shown["Centred on a point."])[1] == \
+        figure_box((87, 37.5), (1, .25))
+    # An at list: `reset`, then the zoom, then the placement (positions
+    # from the last transform that sets them).
+    assert boxes(shown["An at list."])[1] == figure_box((0, 0), (.5, .5))
+
+
+def test_a_transform_with_parameters_given_literals(tmp_path: Path) -> None:
+    manifest, ledger, _ = convert(tmp_path, '''\
+transform slot(x=0.5, y=1.0):
+    xalign x yalign y
+label start:
+    scene bg room
+    show eve happy at slot(0.0)
+    "Slot one."
+    show eve happy at slot(x=1.0, y=0.0)
+    "Slot two."
+    show eve happy at slot(where)
+    "Computed."
+''')
+    shown = by_text(manifest)
+    assert boxes(shown["Slot one."]) == [figure_box((0, 40))]
+    assert boxes(shown["Slot two."]) == [figure_box((160, 0))]
+    # A computed argument: the sprite is left out, reported, and the
+    # picture stays as it was.
+    assert boxes(shown["Computed."]) == [figure_box((160, 0))]
+    assert any(r.startswith("sprite not drawn (placement): `where` is "
+                            "computed") for r in reasons(ledger))
+
+
+def test_an_atl_block_with_no_timing_places_the_sprite(
+        tmp_path: Path) -> None:
+    manifest, _ledger, _ = convert(tmp_path, '''\
+label start:
+    scene bg room
+    show eve happy:
+        xalign 1.0
+        yalign 0.0
+    "Top right."
+''')
+    assert boxes(by_text(manifest)["Top right."]) == \
+        [figure_box((160, 0))]
+
+
+@pytest.mark.parametrize("statement", [
+    "show eve happy:\n        xalign 0.0\n        linear 1.0 xalign 1.0",
+    "show eve happy at slide",
+    "show eve happy:\n        xalign 0.0\n        pause 1.0\n"
+    "        xalign 1.0",
+    "show eve happy:\n        xalign 0.0\n        repeat",
+])
+def test_timed_atl_is_reported_and_left_out(tmp_path: Path,
+                                            statement: str) -> None:
+    manifest, ledger, printed = convert(tmp_path, f'''\
+transform slide:
+    xalign 0.0
+    ease 0.5 xalign 1.0
+label start:
+    scene bg room
+    "Before."
+    {statement}
+    "After."
+''')
+    shown = by_text(manifest)
+    assert "layers" not in shown["After."]
+    assert shown["After."]["file"] == shown["Before."]["file"]
+    assert any(r.startswith("sprite not drawn (timed ATL): ") and
+               "runs over time" in r for r in reasons(ledger))
+    assert ledger["sprites"]["leftOut"] == {"timed ATL": 1}
+    assert "1 left out (timed ATL 1;" in printed
+
+
+def test_behind_and_zorder_order_the_layers(tmp_path: Path) -> None:
+    manifest, _ledger, _ = convert(tmp_path, '''\
+label start:
+    scene bg room
+    show eve happy at left
+    show ann at right
+    "Ann over Eve."
+    show ann behind eve
+    "Ann behind Eve."
+    show eve happy zorder 2
+    show ann at center
+    "Eve stays on top."
+    show bob at left behind bg
+    "Bob behind the scene."
+''', {"bob.png": figure((9, 9, 9))})
+    shown = by_text(manifest)
+    eve, ann = figure_box((0, 40)), figure_box((160, 40))
+    assert boxes(shown["Ann over Eve."]) == [eve, ann]
+    assert boxes(shown["Ann behind Eve."]) == [ann, eve]
+    assert boxes(shown["Eve stays on top."]) == [figure_box((80, 40)), eve]
+    # Under the scene's picture: hidden, so not drawn.
+    assert boxes(shown["Bob behind the scene."]) == \
+        [figure_box((80, 40)), eve]
+
+
+def test_tag_replacement_hide_and_scene(tmp_path: Path) -> None:
+    manifest, _ledger, _ = convert(tmp_path, '''\
+label start:
+    scene bg room
+    show eve happy at left
+    show ann at right
+    "Both."
+    show eve sad
+    "Eve sad, where she stood."
+    hide ann
+    "Ann leaves."
+    scene bg hall
+    "A new scene."
+''')
+    shown = by_text(manifest)
+    both, sad = shown["Both."], shown["Eve sad, where she stood."]
+    assert boxes(sad) == boxes(both)
+    assert sad["layers"][0]["file"] != both["layers"][0]["file"]
+    assert sad["layers"][1]["file"] == both["layers"][1]["file"]
+    assert boxes(shown["Ann leaves."]) == [figure_box((0, 40))]
+    assert shown["Ann leaves."]["layers"][0]["file"] == \
+        sad["layers"][0]["file"]
+    assert "layers" not in shown["A new scene."]
+    assert shown["A new scene."]["file"] != both["file"]
+
+
+def test_sprites_shown_together_make_one_item(tmp_path: Path) -> None:
+    manifest, _ledger, _ = convert(tmp_path, '''\
+label start:
+    scene bg room
+    show eve happy at left
+    show ann at right with dissolve
+    "Both at once."
+    show eve sad
+    pause
+    hide eve
+    "Eve gone."
+''')
+    images = [i for i in manifest["items"] if i["type"] == "image"]
+    # The scene and both sprites show at the dissolve, as one item; the
+    # sad face shows at the pause, a bare item, then Eve goes.
+    assert [len(i.get("layers", [])) for i in images] == [2, 2, 1]
+    assert images[0]["transition"]["kind"] == "dissolve"
+    assert "text" not in images[1]
+
+
+def test_the_scenes_own_tag_keeps_the_sprites(tmp_path: Path) -> None:
+    manifest, _ledger, _ = convert(tmp_path, '''\
+label start:
+    show bg room
+    show eve happy
+    "Eve in the room."
+    show bg hall
+    "Eve in the hall."
+''')
+    shown = by_text(manifest)
+    room, hall = shown["Eve in the room."], shown["Eve in the hall."]
+    assert room["file"] != hall["file"]
+    assert boxes(room) == boxes(hall) == [figure_box((80, 40))]
+
+
+def test_an_opaque_picture_covering_the_scene_replaces_it(
+        tmp_path: Path) -> None:
+    manifest, ledger, _ = convert(tmp_path, '''\
+label start:
+    scene bg room
+    show eve happy
+    "Eve."
+    show cg kiss
+    "A full picture over everything."
+''', {"cg kiss.png": Image.new("RGB", STAGE, (1, 2, 3))})
+    shown = by_text(manifest)
+    cg = shown["A full picture over everything."]
+    assert "layers" not in cg
+    assert ledger["items"][cg["id"]]["asset"] == "game/images/cg kiss.png"
+
+
+def test_a_sprite_before_any_scene_stands_on_black(tmp_path: Path) -> None:
+    proj = project(tmp_path, '''\
+label start:
+    show eve happy
+    "Eve in the dark."
+''')
+    manifest, ledger, _ = extract(proj, tmp_path / "out", "--width", "200",
+                                  "--height", "100")
+    item = by_text(manifest)["Eve in the dark."]
+    assert boxes(item) == [figure_box((80, 40))]
+    assert ledger["items"][item["id"]]["decision"] == "generated"
+
+
+def test_say_attributes_change_the_speakers_sprite(tmp_path: Path) -> None:
+    manifest, _ledger, _ = convert(tmp_path, '''\
+define e = Character("Eve", image="eve")
+label start:
+    scene bg room
+    show eve happy at left
+    e "Happy."
+    e sad "Sad now."
+    e @ happy "Happy for a moment."
+    e "Sad again."
+''')
+    shown = by_text(manifest)
+    files = {text: shown[text]["layers"][0]["file"] for text in
+             ("Happy.", "Sad now.", "Happy for a moment.", "Sad again.")}
+    assert files["Happy."] == files["Happy for a moment."]
+    assert files["Sad now."] == files["Sad again."] != files["Happy."]
+    assert {boxes(shown[t])[0] for t in files} == {figure_box((0, 40))}
+
+
+def test_a_sprite_over_a_video_is_reported(tmp_path: Path) -> None:
+    demo = Path(__file__).resolve().parents[2] / "fixtures" / "renpy_demo"
+    clip = (demo / "game" / "data" / "clip.mp4").read_bytes()
+    proj = project(tmp_path, '''\
+image film = Movie(play="film.mp4")
+label start:
+    scene film
+    "The film plays."
+    show eve happy at left
+    "Eve over the film."
+''')
+    (proj / "game" / "film.mp4").write_bytes(clip)
+    manifest, ledger, printed = extract(proj, tmp_path / "out")
+    items = manifest["items"]
+    assert [i["type"] for i in items] == ["video", "text"]
+    assert any(r.startswith("sprite not drawn (over a video): sprite "
+                            "'eve happy' over the video") for r in
+               reasons(ledger))
+    assert "over a video 1" in printed
+
+
+def test_an_animated_sprite_is_reported(tmp_path: Path) -> None:
+    manifest, ledger, _ = convert(tmp_path, '''\
+image eve blink:
+    "eve happy"
+    pause 0.2
+    "eve sad"
+    pause 0.2
+    repeat
+label start:
+    scene bg room
+    "Before."
+    show eve blink
+    "After."
+''')
+    shown = by_text(manifest)
+    assert "layers" not in shown["After."]
+    assert any(r.startswith("sprite not drawn (animated sprite)")
+               for r in reasons(ledger))
+
+
+def test_an_animated_picture_sprite_is_reported(tmp_path: Path) -> None:
+    proj = project(tmp_path, '''\
+label start:
+    scene bg room
+    "Before."
+    show lamp
+    "A lamp flickers."
+''')
+    frames = [figure((250, 200, 0)).convert("P"),
+              figure((200, 150, 0)).convert("P")]
+    frames[0].save(proj / "game" / "images" / "lamp.gif", save_all=True,
+                   append_images=frames[1:], transparency=0, duration=100)
+    manifest, ledger, _ = extract(proj, tmp_path / "out")
+    shown = by_text(manifest)
+    assert "layers" not in shown["A lamp flickers."]
+    assert shown["A lamp flickers."]["file"] == shown["Before."]["file"]
+    assert any(r.startswith("sprite not drawn (animated sprite): sprite "
+                            "'lamp'") for r in reasons(ledger))
+
+
+def test_a_sprite_on_another_layer_is_reported(tmp_path: Path) -> None:
+    manifest, ledger, _ = convert(tmp_path, '''\
+label start:
+    scene bg room
+    show eve happy onlayer overlay
+    "Eve on the overlay."
+''')
+    assert "layers" not in by_text(manifest)["Eve on the overlay."]
+    assert any(r.startswith("sprite not drawn (other layer): shown on the "
+                            "layer 'overlay'") for r in reasons(ledger))
+
+
+def test_a_hide_of_no_sprite_is_reported_as_before(tmp_path: Path) -> None:
+    _manifest, ledger, _ = convert(tmp_path, '''\
+label start:
+    scene bg room
+    hide nobody
+    "Nothing changes."
+''')
+    assert "hide skipped (visual unchanged)" in reasons(ledger)
+
+
+# --------------------------------------------------------------------------
+# Layered images
+# --------------------------------------------------------------------------
+
+LAYERED = '''\
+default mood = "calm"
+layeredimage kit:
+    always:
+        "kit_base"
+    group outfit:
+        attribute dress default
+        attribute coat
+    group face:
+        attribute smile default "kit_face_smile"
+        attribute frown "kit_face_frown"
+    attribute blush if_any "smile"
+    always:
+        "kit_hat"
+        if_not ["coat"]
+    if mood == "angry":
+        "kit_mark_angry"
+    else:
+        "kit_mark_calm"
+'''
+
+# Each of kit's pictures: a figure in its own part of one 40x60 canvas.
+KIT = {"kit_base.png": (0, 0, 40, 60), "kit_outfit_dress.png": (5, 30, 35, 60),
+       "kit_outfit_coat.png": (2, 28, 38, 60),
+       "kit_face_smile.png": (15, 10, 25, 15),
+       "kit_face_frown.png": (15, 12, 25, 16), "kit_blush.png": (12, 8, 28, 9),
+       "kit_hat.png": (10, 0, 30, 5), "kit_mark_angry.png": (0, 0, 2, 2),
+       "kit_mark_calm.png": (38, 0, 40, 2)}
+
+
+def kit_pictures() -> dict[str, Image.Image]:
+    return {name: figure((30 * k % 256, 90, 160), box)
+            for k, (name, box) in enumerate(KIT.items())}
+
+
+def layer_assets(ledger: dict, item: dict) -> list[str]:
+    return [Path(entry["asset"]).stem
+            for entry in ledger["items"][item["id"]]["layers"]]
+
+
+def test_a_layered_image_draws_its_chosen_layers(tmp_path: Path) -> None:
+    manifest, ledger, _ = convert(tmp_path, LAYERED + '''\
+label start:
+    scene bg room
+    show kit at left
+    "Defaults."
+    show kit coat frown
+    "Coat and frown."
+    show kit -coat
+    "Back to the dress, still frowning."
+    show kit blush
+    "A blush only shows with a smile."
+    $ mood = "angry"
+    show kit smile
+    "Smiling, blushing, angry mark."
+''', kit_pictures())
+    shown = by_text(manifest)
+    assert layer_assets(ledger, shown["Defaults."]) == [
+        "kit_base", "kit_outfit_dress", "kit_face_smile", "kit_hat",
+        "kit_mark_calm"]
+    assert layer_assets(ledger, shown["Coat and frown."]) == [
+        "kit_base", "kit_outfit_coat", "kit_face_frown", "kit_mark_calm"]
+    frowning = ["kit_base", "kit_outfit_dress", "kit_face_frown", "kit_hat",
+                "kit_mark_calm"]
+    assert layer_assets(
+        ledger, shown["Back to the dress, still frowning."]) == frowning
+    assert layer_assets(
+        ledger, shown["A blush only shows with a smile."]) == frowning
+    assert layer_assets(ledger, shown["Smiling, blushing, angry mark."]) == [
+        "kit_base", "kit_outfit_dress", "kit_face_smile", "kit_blush",
+        "kit_hat", "kit_mark_angry"]
+    # Each layer is its own picture trimmed, its box where its pixels lie
+    # in the sprite drawn at the left.
+    hat = shown["Defaults."]["layers"][3]
+    left, top, right, bottom = KIT["kit_hat.png"]
+    assert (hat["x"], hat["y"], hat["width"], hat["height"]) == \
+        (left, 40 + top, right - left, bottom - top)
+
+
+def test_layered_image_attributes_from_say_statements(tmp_path: Path) -> None:
+    manifest, ledger, _ = convert(tmp_path, LAYERED + '''\
+define k = Character("Kit", image="kit")
+label start:
+    scene bg room
+    show kit
+    k frown "Frowning."
+    k @ coat "In a coat for a moment."
+    k "Frowning in the dress."
+''', kit_pictures())
+    shown = by_text(manifest)
+    assert "kit_face_frown" in layer_assets(ledger, shown["Frowning."])
+    assert "kit_outfit_coat" in layer_assets(
+        ledger, shown["In a coat for a moment."])
+    assert layer_assets(ledger, shown["Frowning in the dress."]) == \
+        layer_assets(ledger, shown["Frowning."])
+
+
+def test_an_animated_layer_shows_its_first_frame(tmp_path: Path) -> None:
+    pictures = {"pip_base.png": figure((1, 1, 1)),
+                "pip_open.png": figure((2, 2, 2), (10, 10, 20, 12)),
+                "pip_shut.png": figure((3, 3, 3), (10, 11, 20, 12))}
+    manifest, ledger, _ = convert(tmp_path, '''\
+image pip blink:
+    "pip_open"
+    pause 2.0
+    "pip_shut"
+    pause 0.1
+    repeat
+layeredimage pip:
+    always "pip_base"
+    always "pip blink"
+label start:
+    scene bg room
+    show pip
+    "Pip blinks."
+''', pictures)
+    item = by_text(manifest)["Pip blinks."]
+    assert layer_assets(ledger, item) == ["pip_base", "pip_open"]
+    assert any(r.startswith("sprite layer shows its first frame")
+               for r in reasons(ledger))
+
+
+def test_sprites_carry_into_a_menus_ways(tmp_path: Path) -> None:
+    manifest, _ledger, _ = convert(tmp_path, '''\
+label start:
+    scene bg room
+    show eve happy at left
+    "Which way?"
+    menu:
+        "Stay":
+            "Eve stays."
+        "Ann comes":
+            show ann at right
+            "Ann comes in."
+    "Together again."
+''')
+    shown = by_text(manifest)
+    eve = figure_box((0, 40))
+    assert boxes(shown["Eve stays."]) == [eve]
+    assert boxes(shown["Ann comes in."]) == [eve, figure_box((160, 40))]
+
+
+def test_an_auto_group_and_a_multiple_group(tmp_path: Path) -> None:
+    pictures = {"pip_base.png": figure((1, 1, 1)),
+                "pip_eyes_open.png": figure((2, 2, 2), (10, 10, 20, 12)),
+                "pip_eyes_shut.png": figure((3, 3, 3), (10, 11, 20, 12)),
+                "pip_extra_bow.png": figure((4, 4, 4), (0, 0, 5, 5)),
+                "pip_extra_pin.png": figure((5, 5, 5), (35, 0, 40, 5))}
+    manifest, ledger, _ = convert(tmp_path, '''\
+layeredimage pip:
+    always "pip_base"
+    group eyes auto:
+        attribute open default
+    group extra multiple:
+        attribute bow
+        attribute pin
+label start:
+    scene bg room
+    show pip
+    "Eyes open."
+    show pip shut bow pin
+    "Eyes shut, bow and pin."
+''', pictures)
+    shown = by_text(manifest)
+    assert layer_assets(ledger, shown["Eyes open."]) == \
+        ["pip_base", "pip_eyes_open"]
+    assert layer_assets(ledger, shown["Eyes shut, bow and pin."]) == \
+        ["pip_base", "pip_extra_bow", "pip_extra_pin", "pip_eyes_shut"]
+
+
+def test_layered_image_problems_are_reported(tmp_path: Path) -> None:
+    manifest, ledger, printed = convert(tmp_path, LAYERED.replace(
+        'if mood == "angry":', 'if unknown_flag:') + '''\
+label start:
+    scene bg room
+    show kit
+    "An unknown condition."
+    show kit wings
+    "No such attribute."
+''', kit_pictures())
+    shown = by_text(manifest)
+    assert "layers" not in shown["An unknown condition."]
+    assert "layers" not in shown["No such attribute."]
+    found = reasons(ledger)
+    assert any(r.startswith("sprite not drawn (layered image): "
+                            "layeredimage 'kit': condition `unknown_flag`")
+               for r in found)
+    assert any("layeredimage 'kit' has no attribute 'wings'" in r
+               for r in found)
+    assert ledger["sprites"]["leftOut"] == {"layered image": 2}
+
+
+# --------------------------------------------------------------------------
+# Trimmed sprites ship once and rebuild
+# --------------------------------------------------------------------------
+
+def test_sprites_ship_once_trimmed_and_rebuild(tmp_path: Path) -> None:
+    from kinetic_extract.media_cli import main as media_main
+    from kinetic_extract.validate_content import main as validate_main
+
+    proj = project(tmp_path, '''\
+define e = Character("Eve", image="eve")
+label start:
+    scene bg room
+    show eve happy at left
+    e "One."
+    show ann at right
+    e "Two."
+    e sad "Three."
+    e happy "Four."
+''')
+    out = tmp_path / "out"
+    manifest, ledger, _ = extract(proj, out)
+    files = [layer["file"] for item in manifest["items"]
+             for layer in item.get("layers", [])]
+    assert len(files) == 7 and len(set(files)) == 3
+    for shipped in set(files):
+        entry = ledger["media"][shipped]
+        assert entry["steps"][0] == {
+            "step": "trim", "box": list(FIGURE), "mode": "RGBA",
+            "format": "png", "params": {"optimize": True}}
+    with redirect_stdout(StringIO()):
+        assert media_main(["rebuild", str(proj), str(out)]) == 0
+        assert validate_main([str(out), "--strict"]) == 0
+
+
+def test_layers_survive_previous_ids(tmp_path: Path) -> None:
+    script = '''\
+label start:
+    scene bg room
+    show eve happy at left
+    "Eve."
+'''
+    proj = project(tmp_path, script)
+    first, _l, _ = extract(proj, tmp_path / "one")
+    again, _l, _ = extract(proj, tmp_path / "two", "--previous",
+                           str(tmp_path / "one"))
+    assert [i["id"] for i in again["items"]] == \
+        [i["id"] for i in first["items"]]
+    assert again["items"][0]["layers"] == first["items"][0]["layers"]
+
+
+def test_screen_size_counts_int_positions(tmp_path: Path) -> None:
+    """With `gui.init`, int positions count in the game's pixels, scaled
+    to the stage when `--width`/`--height` make it another size."""
+    proj = project(tmp_path, '''\
+init python:
+    gui.init(200, 100)
+transform px:
+    xpos 100 xanchor 0 ypos 100 yanchor 1.0
+label start:
+    scene bg room
+    show eve happy at px
+    "Half way."
+''')
+    manifest, _l, _ = extract(proj, tmp_path / "out", "--width", "400",
+                              "--height", "200")
+    assert boxes(manifest["items"][0]) == \
+        [tuple(v * 2 for v in figure_box((100, 40)))]
+
+
+# --------------------------------------------------------------------------
+# Units
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize(("name", "value", "state"), [
+    ("xpos", "100", {"xpos": (100.0, False)}),
+    ("xpos", "0.5", {"xpos": (0.5, True)}),
+    ("xpos", "absolute(12.5)", {"xpos": (12.5, False)}),
+    ("xanchor", "-3", {"xanchor": (-3.0, False)}),
+    ("xalign", "1", {"xpos": (1.0, True), "xanchor": (1.0, True)}),
+    ("align", "(0.0, 1.0)", {"xpos": (0.0, True), "xanchor": (0.0, True),
+                             "ypos": (1.0, True), "yanchor": (1.0, True)}),
+    ("pos", "(10, 0.5)", {"xpos": (10.0, False), "ypos": (0.5, True)}),
+    ("xcenter", "0.25", {"xpos": (0.25, True), "xanchor": (0.5, True)}),
+    ("offset", "(3, -4)", {"xoffset": 3.0, "yoffset": -4.0}),
+    ("zoom", "0.5", {"zoom": 0.5}),
+])
+def test_property_values(name: str, value: str, state: dict) -> None:
+    assert sprites.property_values(name, sprites.literal(value)) == state
+
+
+@pytest.mark.parametrize(("name", "value"), [
+    ("xzoom", "-1.0"), ("zoom", "0"), ("rotate", "45"), ("xpos", "x")])
+def test_properties_not_placed(name: str, value: str) -> None:
+    with pytest.raises(sprites.Unplaced):
+        sprites.property_values(name, sprites.literal(value))
+
+
+def test_show_clauses() -> None:
+    from kinetic_extract.parser import parse_file
+
+    parsed = parse_file(
+        'label start:\n'
+        '    show eve happy at left, Transform(zoom=0.5) as e2 behind ann, '
+        'bob zorder 3 with dissolve\n'
+        '    show eve onlayer overlay\n'
+        '    hide eve with dissolve\n', "game/x.rpy")
+    show, other, *rest = [e for e in parsed.events
+                          if e.kind in ("visual", "hide", "with")]
+    assert (show.name, show.at, show.tag, show.behind, show.zorder,
+            show.transition) == ("eve happy", ("left", "Transform(zoom=0.5)"),
+                                 "e2", ("ann", "bob"), "3", "dissolve")
+    assert other.onlayer == "overlay"
+    assert [e.kind for e in rest] == ["hide", "with"]

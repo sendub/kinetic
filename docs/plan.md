@@ -4052,7 +4052,7 @@ The orchestrator's choices, within those decisions:
 11. Phase-closer: full suites; VERSION 1.11.0, the CHANGELOG dated, tag,
     `main` fast-forwarded.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 10 -> 11,
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11,
 serial. Items 8 and 9 need only item 1 and may run before 3 if the
 player items stall.
 
@@ -4412,7 +4412,7 @@ The orchestrator's choices, within those decisions:
     tag, `main` fast-forwarded, and the wheel attached to the GitHub
     release v1.12.0.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 ->
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11 ->
 12, serial. Items 5 to 7 need only item 1, and item 8 needs nothing
 before it, so either may move earlier if the player items stall.
 
@@ -5905,7 +5905,7 @@ The orchestrator's choices, within those decisions:
     v1.16.0, `main` fast-forwarded, the wheel attached to the GitHub
     release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 10 -> 11
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11
 -> 12 -> 13 -> 13b -> 13c -> 13d -> 14 -> 15 -> 15b -> 16 -> 16b -> 17, serial. Item 8 needs item 7; item 9 needs
 item 8; item 13 needs item 12; item 15 comes after the converter items
 so it matches their output.
@@ -6810,6 +6810,15 @@ The orchestrator's choices, within those decisions:
    attributes, a timed ATL reported; a `rebuild` round trip; the
    corpus count before and after in the evidence note (no real archive
    lookup).
+9b. `shown_by_play_all` near-linear again (lead from item 9).
+    `converter/tests/test_decision_scale.py`'s
+    `test_twenty_thousand_decisions_stay_fast` fails: `folder_model.
+    shown_by_play_all` takes about 130 s for 20,000 decisions against a
+    10 s bound, on the commit before item 9 too; item 3 rewrote that
+    port (pass anchors, `way_in`, `return_to_choice`). Find the
+    super-linear step and make it near-linear again with the same
+    results. Tests: the scale test passing; item 3's Python tests
+    unchanged.
 10. Text boxes (the format and player's part). The `boxes` table and
     `box` and `side` on text items, as decided: format, schema,
     validator, `folder_model.py`, the player (the line drawn in its
@@ -6870,6 +6879,6 @@ The orchestrator's choices, within those decisions:
     1.19.0, the CHANGELOG dated, tag v1.19.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 -> 12
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11 -> 12
 -> 13 -> 14 -> 15 -> 16, serial. Items 4 and 5 need item 3; item 9
 needs item 8; items 11 and 12 need item 10; item 13 needs item 12.

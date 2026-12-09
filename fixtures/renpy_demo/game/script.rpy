@@ -84,7 +84,7 @@ label inside:
     d "The same room again, seen from the hall."
     scene photo-noise
     a "A photograph, grainy and warm."
-    show bg-gif
+    scene bg-gif
     "A tiny paper lantern blinks by the door."
     movie "data/talk.mp4"
     d "The television hums along."

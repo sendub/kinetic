@@ -2091,8 +2091,44 @@ MEDIA_TYPES = ("image", "video", "audio")
 
 def _ship_record(record: ItemRecord, run: _Pass,
                  decoded_sizes: list[tuple[int, int]] | None) -> int:
-    """Place one record's media (in record order); 1 when skipped. A
-    generated picture ships later (``ship_generated``)."""
+    """Place one record's media (in record order), then its layers'
+    (``_ship_layers``); 1 when skipped."""
+    skipped = _ship_own(record, run, decoded_sizes)
+    if not skipped and record.layer_parts:
+        _ship_layers(record, run)
+    return skipped
+
+
+def _ship_layers(record: ItemRecord, run: _Pass) -> None:
+    """Ship an image item's layers (docs/plan.md Phase 64 item 9): each
+    sprite picture as an image item's file, trimmed to its visible
+    pixels (``ItemRecord.trim``), so a picture several items show ships
+    once. A layer that does not ship is left out, noted; the rest are
+    drawn."""
+    kept = []
+    for k, layer in enumerate(record.layer_parts):
+        part = layer.record
+        found = run.input(part)
+        if found is None:
+            part.skipped = True
+            record.notes.append(f"layer {k} ({part.asset}): source asset "
+                                "missing: layer left out")
+            continue
+        if _ship_image(part, found, run):
+            record.notes.append(f"layer {k} ({part.asset}) did not ship: "
+                                "layer left out")
+            continue
+        record.notes.extend(
+            f"layer {k}: {note}" for note in part.notes
+            if not note.startswith("shares shipped file"))
+        kept.append(layer)
+    record.layer_parts = kept
+
+
+def _ship_own(record: ItemRecord, run: _Pass,
+              decoded_sizes: list[tuple[int, int]] | None) -> int:
+    """Place one record's own media; 1 when skipped. A generated picture
+    ships later (``ship_generated``)."""
     if record.generated is not None:
         return 0
     if record.last_frame_of is not None:

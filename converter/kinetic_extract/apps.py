@@ -241,6 +241,16 @@ def identity(manifest: dict, folder: Path) -> Identity:
 def first_graphic(manifest: dict, folder: Path) -> Path:
     """The first picture the story shows: an image, an animation's first
     frame or a video's poster."""
+    return folder / _first_picture(manifest)[0]
+
+
+def first_layers(manifest: dict) -> list[dict]:
+    """The layers drawn over the first picture (docs/content-format.md,
+    "Layered pictures"): an image item's `layers`, else none."""
+    return _first_picture(manifest)[1]
+
+
+def _first_picture(manifest: dict) -> tuple[str, list[dict]]:
     for item in manifest.get("items") or []:
         if not isinstance(item, dict):
             continue
@@ -255,7 +265,10 @@ def first_graphic(manifest: dict, folder: Path) -> Path:
         else:
             continue
         if isinstance(picture, str) and picture:
-            return folder / picture
+            layers = item.get("layers") if kind == "image" else None
+            return picture, [layer for layer in (
+                layers if isinstance(layers, list) else [])
+                if isinstance(layer, dict)]
     raise BuildError(
         "the manifest has no picture to make the app's icon from (no "
         "image, animation or video item); pass --icon IMAGE")
@@ -345,20 +358,50 @@ def centred_square(image: Image.Image) -> Image.Image:
     return image.crop((left, top, left + side, top + side))
 
 
-def load_icon(path: Path) -> Image.Image:
-    """The icon picture from `path`: decoded and cut to a centred square."""
+def _read_picture(path: Path) -> Image.Image:
+    """A picture decoded to RGBA, or BuildError."""
     try:
         data = path.read_bytes()
     except OSError as exc:
         raise BuildError(
             f"cannot read the icon image {path}: {exc.strerror or exc}") from None
     try:
-        image = _decode(data)
+        return _decode(data)
     except (OSError, ValueError, RuntimeError, EOFError, SyntaxError,
             Image.DecompressionBombError) as exc:
         raise BuildError(
             f"cannot read the icon image {path} ({exc}); use "
             f"{ICON_FORMATS}") from None
+
+
+def load_icon(path: Path, layers: list[dict] | None = None,
+              stage: tuple[int, int] | None = None,
+              folder: Path | None = None) -> Image.Image:
+    """The icon picture from `path`: decoded, with ``layers`` (their
+    files under ``folder``) drawn over it (a layered first picture,
+    docs/plan.md Phase 64 item 9: the picture fills the ``stage``, each
+    layer its box, as the player draws them) and cut to a centred
+    square. A layer whose file does not read is left out, as the player
+    leaves it out."""
+    image = _read_picture(path)
+    if layers and folder is not None and stage and stage[0] > 0 \
+            and stage[1] > 0:
+        image = image.resize(stage, Image.Resampling.LANCZOS)
+        for layer in layers:
+            try:
+                x, y = float(layer["x"]), float(layer["y"])
+                width = round(float(layer["width"]))
+                height = round(float(layer["height"]))
+                picture = _read_picture(folder / str(layer["file"]))
+            except (KeyError, TypeError, ValueError, BuildError):
+                continue
+            if width <= 0 or height <= 0:
+                continue
+            picture = picture.resize((width, height),
+                                     Image.Resampling.LANCZOS)
+            sheet = Image.new("RGBA", image.size, (0, 0, 0, 0))
+            sheet.paste(picture, (round(x), round(y)))
+            image = Image.alpha_composite(image, sheet)
     return centred_square(image)
 
 
@@ -540,7 +583,11 @@ def prepare(folder: Path, icon: Path | None, *, mac: bool = False,
     if mac:
         check_mac()
     source = icon if icon is not None else first_graphic(manifest, folder)
-    square = load_icon(source)
+    stage = (manifest.get("width"), manifest.get("height"))
+    square = load_icon(source, first_layers(manifest) if icon is None
+                       else None,
+                       stage if all(isinstance(v, int) for v in stage)
+                       else None, folder)
     # Last, as a checkout may compile them now.
     mac_host = app_hosts.mac_host() if mac else None
     windows_host = app_hosts.windows_host() if windows else None

@@ -100,9 +100,38 @@ older converter is unchanged):
   menus going back to a menu and to a screen choice; `--previous` and
   `kinetic ids match --out` keep the mark (docs/extracting.md,
   "Choices that go back").
+- `kinetic extract` draws sprites as layers: a `show` of a character
+  (any tag not the scene's) over a scene becomes a layer of each item
+  while it shows, and the scene's picture stays the item's `file`, so
+  the scene ships once and each sprite once, trimmed to its visible
+  pixels. Several sprites stack; `show` of a tag again replaces its
+  layer in place, `hide` removes it, `scene` clears them all, and say
+  attributes (`e happy "..."`, `e @ sad "..."`) change the speaker's
+  sprite. Placement follows Ren'Py: the built-in positions (`left`,
+  `right`, `center`, `truecenter`, `topleft`, `topright`, `top`,
+  `offscreenleft`, `offscreenright`, `default`), literal `xpos`,
+  `ypos`, `xanchor`, `yanchor`, `xalign`, `yalign`, `align`, `pos`,
+  `anchor`, `xcenter`, `ycenter`, `zoom`, `xzoom`, `yzoom` and offsets
+  in an `at` transform (`transform name:` blocks, `Transform(...)`, a
+  transform with literal arguments) or a `show x:` block with no
+  timing, an int as pixels and a float as a fraction; `behind` and
+  `zorder` order the layers. A `layeredimage` draws the layers its
+  attributes choose (`always`, groups with `default`, `auto` and
+  `multiple`, `if_any`/`if_all`/`if_not`, conditions on values the
+  converter knows). A sprite it cannot draw (timed ATL, a computed
+  position, an animated sprite, one over a video, one on another
+  layer) is left out and reported, counted by kind on a new `sprites:`
+  summary line and in the ledger's `sprites`. Before, a `show` of a
+  sprite replaced the whole picture with the sprite's own. An opaque
+  picture covering the scene still replaces it as before
+  (docs/extracting.md, "Sprites and layered images").
 
 New in the tools:
 
+- `kinetic apps` draws a layered first picture's layers over it for
+  the app icon, as the player shows it. `kinetic report` adds a
+  `Layered pictures: N items with L layers (F files)` line under the
+  transitions (JSON `layers`).
 - `kinetic check` covers every route going back to an earlier choice,
   filler or not, so a check proves every line can be shown. After the
   walk it visits each such route the walk did not show, once: it opens

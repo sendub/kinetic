@@ -507,6 +507,39 @@ def test_default_icon_is_the_first_graphic(item, picked) -> None:
     assert build_apps.first_graphic(manifest, Path("g")) == Path("g") / picked
 
 
+def test_a_layered_first_picture_is_composited(tmp_path) -> None:
+    """The icon from a first picture with layers (docs/plan.md Phase 64
+    item 9) draws them over it, each in its box on the stage, as the
+    player does."""
+    write_picture(tmp_path / "bg.png", numpy.full((50, 100, 3), (0, 200, 0),
+                                                  numpy.uint8))
+    sprite = numpy.zeros((10, 10, 4), numpy.uint8)
+    sprite[:, :] = (200, 0, 0, 255)
+    sprite[:, 5:, 3] = 0  # its right half transparent
+    Image.fromarray(sprite, "RGBA").save(tmp_path / "eve.png")
+    manifest = {"width": 200, "height": 100, "items": [
+        {"id": "a", "type": "image", "file": "bg.png", "layers": [
+            {"file": "eve.png", "x": 80, "y": 30, "width": 40,
+             "height": 40},
+            {"file": "missing.png", "x": 0, "y": 0, "width": 9,
+             "height": 9}]}]}
+    assert build_apps.first_layers(manifest) == manifest["items"][0]["layers"]
+    square = build_apps.load_icon(
+        build_apps.first_graphic(manifest, tmp_path),
+        build_apps.first_layers(manifest), (200, 100), tmp_path)
+    # The 200x100 stage cut to its centred 100x100 square: the sprite's
+    # box starts at x 30, its opaque left half red, the rest the scene.
+    assert square.size == (100, 100)
+    assert square.getpixel((40, 50))[:3] == (200, 0, 0)
+    assert square.getpixel((60, 50))[:3] == (0, 200, 0)
+    assert square.getpixel((10, 10))[:3] == (0, 200, 0)
+    assert square.getpixel((40, 20))[:3] == (0, 200, 0)
+    # A video's layers do not exist: only an image item's count.
+    assert build_apps.first_layers({"items": [
+        {"id": "v", "type": "video", "file": "v.mp4", "poster": "p.jpg",
+         "durationSeconds": 1, "layers": [{"file": "eve.png"}]}]}) == []
+
+
 def test_no_graphic_asks_for_an_icon() -> None:
     with pytest.raises(build_apps.BuildError, match="pass --icon IMAGE"):
         build_apps.first_graphic({"items": []}, Path("g"))

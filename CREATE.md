@@ -508,6 +508,19 @@ Ren'Py runs the story in and what Ren'Py draws:
   `delay=S` holds it S seconds, and `stop_music` (the default) silences
   the music under the video's own sound. A file named by an expression
   is reported and plays nothing (docs/extracting.md, "Cutscenes").
+- **Sprites.** A `show` of a character over a scene (any tag but the
+  scene's own) is a layer of each item while it shows, placed where
+  Ren'Py draws it: the built-in positions, literal positions, anchors,
+  zooms and offsets in an `at` transform or a `show x:` block with no
+  timing, `behind` and `zorder`. A `layeredimage` draws the layers its
+  attributes choose. Each sprite ships once, trimmed to its visible
+  pixels. `show` of the tag again replaces its layer, `hide` removes
+  it and `scene` clears them. A sprite the converter cannot place
+  (timed ATL, a computed position, an animated sprite, one over a
+  video) is left out, the picture staying as it was: the summary's
+  `sprites:` line counts the layers drawn and those left out by kind,
+  and the ledger's report says why for each (docs/extracting.md,
+  "Sprites and layered images").
 - **Queued sound.** `queue sound "bell.ogg"` while a one-shot may still
   play on that channel becomes a one-shot with `"after": "sound"`,
   which waits for the one before it to end, as Ren'Py's queue does; a
@@ -635,7 +648,9 @@ kinetic report novel-play --json
   digit (`Guard 1`, `Guard 2`) is not flagged.
 - The `characters` entries, the ones no speaker uses and the speakers
   without one; how many picture items have a dissolve, a fade or a cut,
-  and how many do not carry on (`carries: false`).
+  and how many do not carry on (`carries: false`); and how many image
+  items have layers (sprites), with the layers and their files in all
+  (`Layered pictures: 12 items with 20 layers (5 files)`).
 - Text tag problems (an unknown or unclosed tag and the like) in lines,
   prompts, route labels and language files, with where each is.
 - Files in the folder nothing references. The player's own files, the

@@ -125,6 +125,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__, assets, conditions, previous_ids, screen_choices
+from . import sprites
 from . import auto_voice as auto_voice_mod
 from . import follow_first as follow_first_mod
 from .assets import run_asset_pass, ship_generated
@@ -1856,11 +1857,13 @@ def main(argv: list[str] | None = None) -> int:
                "kinetic report lists them, --values gives them)"
                if kept else ""))
 
+    size_found = None
     if args.width and args.height:
         width, height, source_note = args.width, args.height, "--width/--height override"
     else:
         size = most_common_image_size(result.source_images,
                                       result.decoded_sizes)
+        size_found = size
         width = args.width or (size[0] if size else DEFAULT_SIZE[0])
         height = args.height or (size[1] if size else DEFAULT_SIZE[1])
         source_note = ("most common source image size" if size
@@ -1876,6 +1879,13 @@ def main(argv: list[str] | None = None) -> int:
     except ExistingFileError as exc:
         print(f"kinetic-extract: {exc}", file=sys.stderr)
         return 1
+    # Each layered item's sprites in the stage's coordinates, placed on
+    # the game's screen: its own size when the scripts set one, else the
+    # most common picture size (docs/plan.md Phase 64 item 9).
+    sprites.place_layers(result.items, (width, height),
+                         result.screen_size or size_found)
+    sprite_lines, sprite_record = sprites.summary(
+        result.items, result.sprites_placed, result.sprites_left_out)
     first = episodes[0]
     configs = _identity_configs(first, args.files)
     derived_ids = [derive_story_id(configs, first.project)[0]]
@@ -1996,6 +2006,10 @@ def main(argv: list[str] | None = None) -> int:
     # What became of the `with` statements (docs/extracting.md, "Colours
     # and transitions").
     ledger["transitions"] = transition_record
+    if sprite_lines:
+        # The sprites drawn as layers and those left out (docs/extracting.md,
+        # "Sprites and layered images").
+        ledger["sprites"] = sprite_record
     if interpolations["counts"]:
         # The `[name]` fields filled and kept as written, each kept one
         # with why (docs/extracting.md, "Variables in text").
@@ -2074,7 +2088,8 @@ def main(argv: list[str] | None = None) -> int:
                   + summary_lines(lang_stats,
                                   [d["language"] for d in lang_files],
                                   skipped_tl),
-                  presentation_lines + condition_summary(condition_record)
+                  presentation_lines + sprite_lines
+                  + condition_summary(condition_record)
                   + route_picture_summary(result),
                   [(f"ep{n}: " if several else "") + line
                    for n, e in enumerate(episodes, start=1)
@@ -2141,7 +2156,9 @@ def _walk_project(project: Path, args: argparse.Namespace
                             include_unreached=args.include_unreached,
                             automatic_names=implicit.automatic_names,
                             given_values=args.values,
-                            auto_voice=auto)
+                            auto_voice=auto,
+                            picture_probe=sprites.PictureProbe(
+                                args.decoder))
     if auto_problem is not None:
         # A pattern not used (not a literal string, or not fillable).
         auto_problem[0].reports.append(auto_problem[1])
@@ -2213,7 +2230,8 @@ def _mark_episode(n: int, episode: _Episode) -> None:
                 None if entry is None else [new_id[t] for t in entry]
                 for entry in sounds]
         record.source = f"{tag}:{record.source}"
-        for media in [record, *record.frames]:
+        for media in [record, *record.frames,
+                      *(layer.record for layer in record.layer_parts)]:
             if media.source_ref is not None:
                 media.source_ref = {**media.source_ref, "project": n}
     for cand in episode.result.branch_candidates:
@@ -2275,6 +2293,11 @@ def _join_results(results: list[TimelineResult]) -> TimelineResult:
         joined.audio_tracks |= result.audio_tracks
         joined.audio_log += result.audio_log
         joined.transitions.add(result.transitions)
+        joined.sprites_placed += result.sprites_placed
+        for kind, count in result.sprites_left_out.items():
+            joined.sprites_left_out[kind] = \
+                joined.sprites_left_out.get(kind, 0) + count
+        joined.screen_size = joined.screen_size or result.screen_size
         for cand in result.branch_candidates:
             copies[id(cand)] = {
                 **cand,

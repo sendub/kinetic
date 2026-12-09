@@ -89,7 +89,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import conditions
+from . import conditions, sprites
 from .audio_cues import (AudioFiles, AudioLog, AudioTrack, CueWalker,
                          collapse_copies, sound_function)
 from .flow import follow_labels
@@ -98,6 +98,7 @@ from .parser import (_KEYWORD_ARG_RE, ID_MAX, SKIPPED_AUDIO, Event,
                      FileParse, Report, _call_arguments, atl_end_alpha,
                      character_images, nameless_characters, say_key,
                      slug as _slug, string_literal)
+from .interpolation import Unknown
 from .values import CharacterValue, Values
 from .presentation import (CharacterColors, Resolved, TransitionCounts,
                            character_colors, made_colors,
@@ -372,6 +373,53 @@ def movie_notes(keywords: dict[str, str]) -> list[str]:
     return notes
 
 
+@dataclass(frozen=True)
+class SpritePart:
+    """One picture of a sprite (docs/plan.md Phase 64 item 9): its file
+    (ledger rel, path, source ref), where it lies in the sprite (``x``,
+    ``y`` in the sprite's pixels: a layered image's layer may be moved)
+    and its pixel size."""
+
+    rel: str | None
+    path: Path | None
+    ref: Any = field(compare=False, hash=False)
+    x: float = 0
+    y: float = 0
+    width: int = 0
+    height: int = 0
+
+
+@dataclass(frozen=True)
+class Sprite:
+    """A sprite on screen over the scene's picture (docs/plan.md Phase 64
+    item 9): its image tag, the image shown, its `zorder`, its placement
+    (sprites.DEFAULT_STATE's keys, as sorted items), its pictures (one,
+    or a layered image's chosen layers, ``layered`` its name and
+    ``attrs`` its attributes), its size in pixels and the statement that
+    showed it."""
+
+    tag: str
+    name: str
+    zorder: int
+    state: tuple[tuple[str, Any], ...]
+    parts: tuple[SpritePart, ...]
+    size: tuple[float, float]
+    source: str = field(compare=False, hash=False)
+    attrs: frozenset[str] = frozenset()
+    layered: str | None = None
+
+
+@dataclass
+class LayerPart:
+    """One layer of an image item: the sprite and its picture, and the
+    picture's own record, which the asset pass ships trimmed to its
+    visible pixels."""
+
+    sprite: Sprite
+    part: SpritePart
+    record: "ItemRecord"
+
+
 @dataclass
 class ItemRecord:
     """One manifest item plus its ledger entry.
@@ -468,6 +516,11 @@ class ItemRecord:
     # ships, ducks the music to silence
     # (kinetic_extract.audio_ship._place_video_sound).
     stops_music: bool = False
+    # An image item's layers (docs/plan.md Phase 64 item 9): each sprite
+    # picture drawn over its `file`, in drawing order, whose own record
+    # the asset pass ships trimmed; sprites.place_layers gives the item
+    # its `layers` once the game's size is known.
+    layer_parts: list["LayerPart"] = field(default_factory=list)
 
 
 def set_video_duration(record: ItemRecord,
@@ -532,6 +585,14 @@ class TimelineResult:
     # each language's replacements by (kinetic_extract.language_pictures;
     # docs/plan.md Phase 61 item 6b).
     loader_names: dict[str, list[str]] = field(default_factory=dict)
+    # What became of the sprites shown (docs/plan.md Phase 64 item 9):
+    # how many `show`s, `hide`s and say statements' attributes changed a
+    # layer, and the sprites left out, by kind.
+    sprites_placed: int = 0
+    sprites_left_out: dict[str, int] = field(default_factory=dict)
+    # The game's screen size the scripts set (`gui.init`), else None: the
+    # pixels sprites' int positions count in.
+    screen_size: tuple[int, int] | None = None
 
     def _next_id(self, slug: str) -> str:
         """``slug`` then the item's place, within the 64-character id
@@ -550,7 +611,8 @@ def picture_key(pend: "_Pending | None") -> tuple[Any, ...] | None:
         return None
     return (pend.kind, pend.name, pend.asset_rel, pend.generated,
             tuple(frame[0] or frame[3] for frame in pend.frames),
-            id(pend.held_video) if pend.held_video is not None else None)
+            id(pend.held_video) if pend.held_video is not None else None,
+            pend.layers)
 
 
 class _Pending:
@@ -620,6 +682,12 @@ class _Pending:
         # Phase 61 item 14), waiting for a line: a menu opening before
         # one shows over it, so it is emitted for the decision to follow.
         self.after_cutscene = False
+        # The image tag of the scene's picture (docs/plan.md Phase 64 item
+        # 9): a `show` of it replaces the picture; any other tag's is a
+        # sprite. None when no statement named it.
+        self.tag: str | None = None
+        # The sprites drawn over the picture, in drawing order.
+        self.layers: tuple[Sprite, ...] = ()
 
     @property
     def drops_bare(self) -> bool:
@@ -661,6 +729,8 @@ class _Pending:
             "line, which would otherwise show an earlier route's visual")]
         again.origin = self.origin or self
         again.live = self.live
+        again.tag = self.tag
+        again.layers = self.layers if again.kind == "image" else ()
         return again
 
 
@@ -741,6 +811,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                    = None,
                    given_values: dict[str, Any] | None = None,
                    auto_voice: Any = None,
+                   picture_probe: Callable[[Path | None, Any],
+                                           sprites.PictureInfo | None]
+                   | None = None,
                    ) -> TimelineResult:
     """Walk the parsed files' story as Ren'Py runs it, from `label start`
     through jumps, calls and fall-through (kinetic_extract.flow; file-name
@@ -785,10 +858,33 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     ``auto_voice`` (kinetic_extract.auto_voice.AutoVoice) gives a line
     with no voice of its own its auto-voice file (docs/plan.md Phase 63
     item 11).
+
+    ``picture_probe(path, source_ref)`` reads a picture's size and
+    whether it is opaque (sprites.PictureProbe; the CLI's runs the
+    `--decoder` hooks), which tells a sprite from a picture covering the
+    scene (docs/plan.md Phase 64 item 9).
     """
     result = TimelineResult()
     cues = CueWalker(parses, audio_files or AudioFiles(game_dir),
                      auto_voice)
+    # Sprites (docs/plan.md Phase 64 item 9): the pictures' probe, the
+    # transforms an `at` list names, the layered images by tag and the
+    # game's screen size.
+    probe = picture_probe or sprites.PictureProbe()
+    transforms = sprites.Transforms(
+        {name: tdef for _rel, p in parses for name, tdef
+         in p.transforms.items()}, transition_defines(parses))
+    layered_by_tag: dict[str, list[Any]] = {}
+    for def_tag, def_value in image_defs.values():
+        if def_tag == "layered":
+            layered_by_tag.setdefault(def_value.tag, []).append(def_value)
+    for _rel, p in parses:
+        if {"width", "height"} <= set(p.screen_size):
+            result.screen_size = (p.screen_size["width"],
+                                  p.screen_size["height"])
+            break
+    # Every image name, for a layered image's `auto` groups.
+    all_names: list[str] | None = None
     pending: _Pending | None = None
     colors = character_colors(parses)
     # Each Character's image tag, and the `image` definitions by tag with
@@ -1126,6 +1222,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         tag, value = defined
         if tag == "atl":
             return _Target("atl", value)
+        if tag == "layered":
+            # A layered image is drawn as a sprite (sprite_layered).
+            return _Target("layered", value)
         kind = "image"
         if tag == "atl-other":
             # Ren'Py shows the block, never a file of the name.
@@ -1779,13 +1878,478 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return name
         chosen = set()
         for current in ([] if scene else pictures_now()):
-            shown = (current.name or "").split()
+            layer = layer_of(current, parts[0])
+            shown = (layer.name if layer is not None
+                     else current.name or "").split()
             chosen.add(attribute_name(
                 parts[0], shown[1:] if shown[:1] == parts[:1] else [],
                 tuple(parts[1:])))
         if len(chosen) == 1:
             return chosen.pop()
         return attribute_name(parts[0], [], tuple(parts[1:]))
+
+    # -- sprites (docs/plan.md Phase 64 item 9) ----------------------------
+
+    def layer_of(current: _Pending | None, tag: str) -> Sprite | None:
+        """The sprite of ``tag`` drawn over ``current``, else None."""
+        if current is None:
+            return None
+        return next((s for s in current.layers if s.tag == tag), None)
+
+    def known_names() -> list[str]:
+        """Every image name: the definitions and the images folder's."""
+        nonlocal all_names
+        if all_names is None:
+            names = dict.fromkeys(image_defs)
+            for auto in (automatic_names() if automatic_names else ()):
+                names.setdefault(auto)
+            all_names = list(names)
+        return all_names
+
+    def layered_for(name: str) -> tuple[Any, tuple[str, ...]] | None:
+        """The layered image a `show` of ``name`` draws, and the
+        attributes it gives it, else None: the one of the name's tag
+        whose own attributes the name holds, the most of them; an image
+        defined by exactly the name is not one."""
+        words = name.split()
+        if not words or words[0] not in layered_by_tag:
+            return None
+        if name in image_defs and image_defs[name][0] != "layered":
+            return None
+        best = None
+        for image in layered_by_tag[words[0]]:
+            own = image.name.split()[1:]
+            if set(own) <= set(words[1:]) and (
+                    best is None or len(own) > len(best.name.split())):
+                best = image
+        if best is None:
+            return None
+        own = set(best.name.split()[1:])
+        return best, tuple(w for w in words[1:] if w not in own)
+
+    def sprite_left_out(parsed: FileParse, event: Event, kind: str,
+                        why: str) -> None:
+        """Report a sprite the converter does not draw, counted by
+        ``kind``; the picture stays as it was."""
+        result.sprites_left_out[kind] = \
+            result.sprites_left_out.get(kind, 0) + 1
+        statement = event.text or (
+            f"{'scene' if event.scene else 'show'} {event.name}")
+        parsed.reports.append(Report(
+            event.source, statement,
+            f"sprite not drawn ({kind}): {why}; left out"))
+
+    def nest(inner: dict[str, Any], outer: dict[str, Any]
+             ) -> dict[str, Any]:
+        """The properties of a transform ``outer`` applied over
+        ``inner``: positions from the outer where it sets them, zooms
+        multiplied."""
+        out = dict(inner)
+        for key, value in outer.items():
+            if key in ("zoom", "xzoom", "yzoom") and key in out:
+                out[key] = out[key] * value
+            else:
+                out[key] = value
+        return out
+
+    def placement(event: Event, existing: Sprite | None,
+                  image: Any = None) -> dict[str, Any]:
+        """A sprite's placement: the tag's earlier one (a new tag: the
+        default transform's) with the layered ``image``'s own transform,
+        the `at` list and the ATL block over it, as Ren'Py's new
+        transforms take the old one's state; raises sprites.Unplaced."""
+        start = dict(existing.state) if existing is not None \
+            else dict(sprites.DEFAULT_STATE)
+        props: dict[str, Any] = {}
+        if image is not None and (image.props or image.at):
+            props = sprites.image_transform(image, transforms)
+        if event.at:
+            props = nest(props, sprites.at_list(list(event.at), transforms))
+        if event.atl:
+            props = nest(props, sprites.atl_properties(
+                event.atl, None, transforms))
+        if not event.at and not event.atl and existing is not None:
+            # The tag keeps its transform.
+            return start
+        return {**start, **props}
+
+    def zorder_of(event: Event, existing: Sprite | None) -> int:
+        """A `show`'s `zorder`, else the tag's own (0 for a new tag);
+        raises sprites.Unplaced for one that is not an int."""
+        if event.zorder is None:
+            return existing.zorder if existing is not None else 0
+        got = sprites.literal(event.zorder)
+        if isinstance(got, bool) or not isinstance(got, int):
+            raise sprites.Unplaced(f"`zorder {event.zorder}` is not a "
+                                   "literal int")
+        return got
+
+    def stacked(layers: tuple[Sprite, ...], sprite: Sprite,
+                existing: Sprite | None, event: Event, base_tag: str | None
+                ) -> tuple[Sprite, ...] | None:
+        """The sprites over the scene with ``sprite`` placed among them as
+        Ren'Py's scene list places a tag: in its old place when it shows
+        again with no `zorder` or `behind`, else under the first tag it
+        is `behind`, else over every sprite of its `zorder` or lower.
+        None when it goes under the scene's picture (`behind` its tag,
+        or a negative `zorder`), which hides it."""
+        rest = [s for s in layers if s is not existing]
+        if existing is not None and event.zorder is None \
+                and not event.behind:
+            return tuple(sprite if s is existing else s for s in layers)
+        if event.behind:
+            for k, other in enumerate(rest):
+                if other.tag in event.behind:
+                    return tuple(rest[:k] + [sprite] + rest[k:])
+            if base_tag is not None and base_tag in event.behind:
+                return None
+        if sprite.zorder < 0:
+            return None
+        at = len(rest)
+        while at > 0 and rest[at - 1].zorder > sprite.zorder:
+            at -= 1
+        return tuple(rest[:at] + [sprite] + rest[at:])
+
+    def layered_copy(base: _Pending, layers: tuple[Sprite, ...],
+                     source: str, note: str) -> _Pending:
+        """The picture of ``base`` with ``layers`` drawn over it, as the
+        item ``source`` shows."""
+        new = _Pending(base.kind, base.name, base.asset_rel,
+                       base.asset_abs, source, base.source_ref)
+        new.generated = base.generated
+        new.held_video = base.held_video
+        new.tag = base.tag
+        new.layers = layers
+        new.notes = [n for n in base.notes
+                     if not n.startswith(("repeats ", "sprite ",
+                                          "sprites "))]
+        new.notes.append(note)
+        return new
+
+    def black_base(source: str) -> _Pending:
+        """Ren'Py's empty scene, black, which a sprite shown before any
+        picture stands on."""
+        black = _Pending("image", BLACK, None, None, source)
+        black.generated = BLACK
+        black.notes.append("no picture before this sprite: it stands on "
+                           "black, as on Ren'Py's empty scene")
+        return black
+
+    def place_pending(new: _Pending, was_fresh: bool,
+                      clause: Resolved | None) -> None:
+        """Make ``new`` the pending picture. A change since the last
+        interaction that no line showed yet replaces the pending picture
+        with no item of its own (Ren'Py draws both changes at once),
+        keeping its transition; else the pending picture is emitted as
+        any replaced picture is."""
+        nonlocal pending, stale
+        if pending is not None and not pending.consumed and was_fresh:
+            new.transition = pending.transition
+        else:
+            flush_bare()
+        stale = None
+        pending = new
+        if clause is not None:
+            pending.transition = clause.transition
+
+    def sprite_parts(parsed: FileParse, event: Event, refs: list[tuple[
+            str, float, float]], what: str) -> list[SpritePart] | None:
+        """The pictures of a layered image's chosen layers (``refs``:
+        displayable, x, y), each read as a displayable, an animated one
+        its first frame; None (reported) when one resolves nowhere or is
+        no picture the probe reads."""
+        parts = []
+        for ref, x, y in refs:
+            got = displayable(ref, 0)
+            pend = (target_pending(parsed, event.source, ref, got)
+                    if got.kind in ("picture", "atl") else None)
+            if pend is not None and pend.kind == "animation" \
+                    and pend.frames and pend.frames[0][3] is None:
+                # An animated layer (a blink) shows its first frame.
+                rel, path, src, _gen = pend.frames[0]
+                parsed.reports.append(Report(
+                    event.source, event.text or f"show {event.name}",
+                    f"sprite layer shows its first frame: {what}'s layer "
+                    f"{ref!r} is an animation"))
+                pend = _Pending("image", ref, rel, path, event.source, src)
+            if pend is None or pend.unresolved or pend.kind != "image" \
+                    or pend.generated is not None:
+                sprite_left_out(parsed, event, "layered image", (
+                    f"{what}: layer {ref!r} resolves to no picture"))
+                return None
+            info = probe(pend.asset_abs, pend.source_ref)
+            if info is None:
+                sprite_left_out(parsed, event, "unreadable", (
+                    f"{what}: layer {ref!r} ({pend.asset_rel}) is no "
+                    "picture the converter reads"))
+                return None
+            if info.animated:
+                sprite_left_out(parsed, event, "animated sprite", (
+                    f"{what}: layer {ref!r} ({pend.asset_rel}) is an "
+                    "animated picture, which a layer does not play"))
+                return None
+            parts.append(SpritePart(pend.asset_rel, pend.asset_abs,
+                                    pend.source_ref, x, y, info.width,
+                                    info.height))
+        return parts
+
+    def put_sprite(parsed: FileParse, event: Event, current: _Pending | None,
+                   sprite: Sprite, existing: Sprite | None,
+                   was_fresh: bool, clause: Resolved | None,
+                   note: str, extra: list[str] | None = None) -> None:
+        """Draw ``sprite`` over the picture on screen (black when there is
+        none), in place of ``existing``; a sprite over a video or an
+        animation is left out, reported. ``extra``: the picture's own
+        notes, for the item's ledger entry."""
+        nonlocal fresh
+        if current is not None and current.kind != "image":
+            over = ("over a video" if current.kind == "video"
+                    else "over an animation")
+            sprite_left_out(parsed, event, over, (
+                f"sprite {sprite.name!r} over the {current.kind} "
+                f"{current.name!r}, which takes no layers"))
+            fresh = was_fresh
+            return
+        base = current if current is not None else black_base(event.source)
+        layers = stacked(base.layers, sprite, existing, event, base.tag)
+        if layers is None:
+            sprite_left_out(parsed, event, "hidden", (
+                f"sprite {sprite.name!r} is under the scene's picture "
+                "(`behind` its tag or a negative `zorder`)"))
+            fresh = was_fresh
+            return
+        if current is not None and layers == current.layers:
+            # Nothing on screen changes.
+            fresh = was_fresh
+            return
+        result.sprites_placed += 1
+        new = layered_copy(base, layers, event.source, note)
+        new.notes.extend(extra or [])
+        place_pending(new, was_fresh, clause)
+
+    def sprite_layered(parsed: FileParse, event: Event, name: str,
+                       found: tuple[Any, tuple[str, ...]], was_fresh: bool,
+                       clause: Resolved | None) -> None:
+        """A `scene`/`show` of a layered image: its chosen layers, as one
+        sprite of its tag."""
+        nonlocal fresh
+        image, given = found
+        tag = event.tag or image.tag
+        current = None if event.scene else picture_now()
+        existing = layer_of(current, tag)
+        shown = existing.attrs if existing is not None \
+            and existing.layered == image.name else frozenset()
+        what = f"layeredimage {image.name!r}"
+        try:
+            attrs, refs = image.choose(given, shown, known_names,
+                                       layered_condition)
+            state = placement(event, existing, image)
+            zorder = zorder_of(event, existing)
+        except sprites.Unplaced as why:
+            sprite_left_out(parsed, event, kind_of(str(why)), str(why))
+            fresh = was_fresh
+            return
+        parts = sprite_parts(parsed, event, refs, what)
+        if parts is None:
+            fresh = was_fresh
+            return
+        size = (max((p.x + p.width for p in parts), default=0),
+                max((p.y + p.height for p in parts), default=0))
+        sprite = Sprite(tag, " ".join([image.name, *sorted(attrs)]), zorder,
+                        tuple(sorted(state.items())), tuple(parts), size,
+                        event.source, frozenset(attrs), image.name)
+        put_sprite(parsed, event, current, sprite, existing, was_fresh,
+                   clause, f"sprite {tag!r}: {what} with "
+                   f"{', '.join(sorted(attrs)) or 'no attributes'} at "
+                   f"{event.source}, {sprites.describe(state)}")
+
+    def layered_condition(cond: str) -> bool | None:
+        """A layered image's condition with the values where it shows,
+        None when the converter does not know them."""
+        got = scope_now.resolve(cond)
+        if isinstance(got, Unknown):
+            return None
+        return bool(got)
+
+    def kind_of(why: str) -> str:
+        """The kind a placement's failure is counted by."""
+        if "runs over time" in why:
+            return "timed ATL"
+        if "layeredimage" in why:
+            return "layered image"
+        return "placement"
+
+    def sprite_picture(parsed: FileParse, event: Event, chosen: str,
+                       pend: _Pending, was_fresh: bool,
+                       clause: Resolved | None) -> bool:
+        """A `show` of a still picture: True when it is a sprite (drawn
+        over the scene, or left out and reported); False when it is the
+        scene's picture (its tag, or an opaque picture covering the
+        scene), which replaces the picture as before, taking the
+        sprites over it with it only when it is the scene's tag."""
+        nonlocal fresh
+        tag = event.tag or (chosen.split()[0] if chosen.split() else chosen)
+        current = picture_now()
+        existing = layer_of(current, tag)
+        if current is not None and existing is None \
+                and tag == current.tag:
+            pend.tag, pend.layers = tag, (
+                current.layers if pend.kind == "image" else ())
+            return False
+        info = probe(pend.asset_abs, pend.source_ref)
+        if info is None:
+            pend.tag = tag
+            return False
+        try:
+            state = placement(event, existing)
+            zorder = zorder_of(event, existing)
+        except sprites.Unplaced as why:
+            if existing is None and info.opaque \
+                    and covers(info, current, None):
+                # An opaque picture covering the scene, its transform not
+                # read, replaces the picture as before.
+                pend.tag = tag
+                return False
+            sprite_left_out(parsed, event, kind_of(str(why)), str(why))
+            fresh = was_fresh
+            return True
+        if existing is None and info.opaque and not event.behind \
+                and event.zorder is None and covers(info, current, state):
+            # A picture covering the scene, as a `scene` would.
+            pend.tag = tag
+            return False
+        if info.animated:
+            sprite_left_out(parsed, event, "animated sprite", (
+                f"sprite {chosen!r} ({pend.asset_rel}) is an animated "
+                "picture, which a layer does not play"))
+            fresh = was_fresh
+            return True
+        sprite = Sprite(tag, chosen, zorder, tuple(sorted(state.items())),
+                        (SpritePart(pend.asset_rel, pend.asset_abs,
+                                    pend.source_ref, 0, 0, info.width,
+                                    info.height),),
+                        (info.width, info.height), event.source)
+        put_sprite(parsed, event, current, sprite, existing, was_fresh,
+                   clause, f"sprite {tag!r}: {chosen!r} at {event.source}, "
+                   f"{sprites.describe(state)}", pend.notes)
+        return True
+
+    def animated_sprite(parsed: FileParse, event: Event, chosen: str,
+                        pend: _Pending) -> bool:
+        """Whether a `show` of an animation is an animated sprite, left out
+        and reported: a tag not the scene's, shown over a picture, its
+        first frame not opaque."""
+        tag = event.tag or (chosen.split() or [chosen])[0]
+        current = picture_now()
+        if current is None or (tag == current.tag
+                               and layer_of(current, tag) is None):
+            return False
+        rel, path, ref, generated = pend.frames[0] if pend.frames \
+            else (None, None, None, None)
+        info = probe(path, ref) if generated is None else None
+        if info is None or info.opaque:
+            return False
+        sprite_left_out(parsed, event, "animated sprite", (
+            f"sprite {chosen!r} is an animation ({len(pend.frames)} "
+            "frames), which a layer cannot play"))
+        return True
+
+    def covers(info: sprites.PictureInfo, current: _Pending | None,
+               state: dict[str, Any] | None) -> bool:
+        """Whether an opaque picture placed by ``state`` (None: where it
+        stands, unread) covers the picture on screen: at least its size
+        (the game's for a colour, or when nothing is on screen; the
+        picture's own when unknown) and, placed, over all of it."""
+        area = None
+        if current is not None and current.generated is None \
+                and current.kind == "image":
+            got = probe(current.asset_abs, current.source_ref)
+            area = (got.width, got.height) if got is not None else None
+        area = area or result.screen_size or (info.width, info.height)
+        if info.width < area[0] or info.height < area[1]:
+            return False
+        if state is None:
+            return True
+        x, y, zx, zy = sprites.sprite_box(state, (info.width, info.height),
+                                          area)
+        return x <= 0.5 and y <= 0.5 \
+            and x + info.width * zx >= area[0] - 0.5 \
+            and y + info.height * zy >= area[1] - 0.5
+
+    def say_sprite(parsed: FileParse, event: Event, tag: str,
+                   current: _Pending) -> tuple[_Pending | None, str | None]:
+        """Apply a say statement's image attributes to the sprite of the
+        speaker's tag (as say_picture does to the scene's picture): its
+        picture changes in its place, temporary attributes for the one
+        line."""
+        nonlocal pending
+        layer = layer_of(current, tag)
+        assert layer is not None
+        words = " ".join(event.attributes + (
+            ("@",) + event.temporary if event.temporary else ()))
+
+        def changed(attrs: tuple[str, ...]) -> Sprite | None | str:
+            if layer.layered is not None:
+                group = layered_by_tag[layer.layered.split()[0]]
+                image = next(i for i in group if i.name == layer.layered)
+                try:
+                    got, refs = image.choose(attrs, layer.attrs, known_names,
+                                             layered_condition)
+                except sprites.Unplaced as why:
+                    return str(why)
+                parts = sprite_parts(parsed, event, refs,
+                                     f"layeredimage {image.name!r}")
+                if parts is None:
+                    return "a layer resolves to no picture"
+                return Sprite(layer.tag, " ".join([image.name, *sorted(got)]),
+                              layer.zorder, layer.state, tuple(parts),
+                              layer.size, event.source, frozenset(got),
+                              image.name)
+            name = say_name(tag, layer.name.split()[1:], attrs)[0]
+            if name == layer.name:
+                return None
+            got_pend = say_pending(name, event.source)
+            info = probe(got_pend.asset_abs, got_pend.source_ref) \
+                if got_pend is not None and got_pend.kind == "image" \
+                and got_pend.generated is None else None
+            if info is None:
+                return f"no picture answers {name!r}"
+            return Sprite(layer.tag, name, layer.zorder, layer.state,
+                          (SpritePart(got_pend.asset_rel, got_pend.asset_abs,
+                                      got_pend.source_ref, 0, 0, info.width,
+                                      info.height),),
+                          (info.width, info.height), event.source)
+
+        new_sprite = changed(event.attributes + event.temporary)
+        if isinstance(new_sprite, str):
+            return None, f"image attributes {words!r} ignored: {new_sprite}"
+        back = None
+        if event.temporary:
+            back_sprite = changed(event.attributes)
+            if isinstance(back_sprite, Sprite) or (
+                    back_sprite is None and new_sprite is not None):
+                use = back_sprite if isinstance(back_sprite, Sprite) \
+                    else layer
+                back = layered_copy(current, tuple(
+                    use if s is layer else s for s in current.layers),
+                    event.source, f"sprite {tag!r} back after the temporary "
+                    f"attributes at {event.source}")
+                back.quiet = True
+        if new_sprite is None:
+            return back, None
+        layers = tuple(new_sprite if s is layer else s
+                       for s in current.layers)
+        new = layered_copy(current, layers, event.source,
+                           f"sprite {tag!r}: {new_sprite.name!r} from the "
+                           f"image attributes of the say statement at "
+                           f"{event.source}")
+        result.sprites_placed += 1
+        if pending is not None and not pending.consumed:
+            new.transition = pending.transition
+        else:
+            flush_bare()
+        pending = new
+        return back, None
 
     def say_pending(name: str, source: str) -> _Pending | None:
         """The picture an image name shows, resolved as a `show` of it is,
@@ -1821,6 +2385,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         # of them: the attributes apply when they give every one the same
         # picture.
         candidates = pictures_now()
+        if any(layer_of(c, tag) is not None for c in candidates):
+            # The speaker's sprite (docs/plan.md Phase 64 item 9).
+            if len(candidates) > 1:
+                return None, (f"image attributes {words!r} ignored: the "
+                              "routes meeting here left different pictures "
+                              "on screen, which the attributes would change "
+                              "differently")
+            return say_sprite(parsed, event, tag, candidates[0])
         named = [(c.name or "").split() for c in candidates]
         with_tag = [shown for shown in named if shown and shown[0] == tag]
         if not with_tag:
@@ -2153,6 +2725,16 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         if pend.kind == "video":
             item.update(pend.timing)  # a Movie's `holdLastFrame`
             set_video_duration(record, probed_duration)
+        if pend.kind == "image":
+            # Its sprites (docs/plan.md Phase 64 item 9), each picture a
+            # record of its own, shipped trimmed to its visible pixels.
+            parts = [(sprite, part) for sprite in pend.layers
+                     for part in sprite.parts]
+            for k, (sprite, part) in enumerate(parts):
+                record.layer_parts.append(LayerPart(sprite, part, ItemRecord(
+                    item={"id": f"{item_id}.l{k:03d}", "type": "image"},
+                    source=sprite.source, asset=part.rel,
+                    asset_abs=part.path, source_ref=part.ref, trim=True)))
         apply_line(item, record, speaker, text, named)
         if pend.transition is not None:
             item["transition"] = dict(pend.transition)
@@ -2795,10 +3377,19 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 # A `with` clause: `with None`, the statement, then
                 # the clause's `with`, so the visual takes it and the
                 # changes before it are settled.
+                was_fresh = fresh
                 clause = (read_transition(parsed, event.source,
                                           event.transition)
                           if event.transition is not None else None)
                 fresh = clause is None
+                if event.onlayer not in (None, "master"):
+                    # Another layer than the scene's (docs/plan.md Phase
+                    # 64 item 9): the picture stays.
+                    sprite_left_out(parsed, event, "other layer", (
+                        f"shown on the layer {event.onlayer!r}, not the "
+                        "scene's (master)"))
+                    fresh = was_fresh
+                    continue
                 name = event.name or "black"
                 live_fields = []
                 if "[" in name:
@@ -2812,6 +3403,16 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                         if how == CHANGES:
                             live_fields.append((name, filled.text))
                         name = filled.text
+                found_layered = (layered_for(name)
+                                 if event.asset is None and not event.bare
+                                 else None)
+                if found_layered is not None:
+                    # A layered image: a sprite of its chosen layers
+                    # (docs/plan.md Phase 64 item 9).
+                    movie_shown = None
+                    sprite_layered(parsed, event, name, found_layered,
+                                   was_fresh, clause)
+                    continue
                 # `show expression "file"` shows the string as Ren'Py
                 # reads a displayable (item 9n); a name, the image
                 # Ren'Py's attribute choice picks (item 9n2).
@@ -2933,6 +3534,19 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     stand_ins.add(name)
                     parsed.reports.append(Report(event.source, name,
                                                  got.notes[0]))
+                if not event.scene and pend.kind == "image" \
+                        and pend.generated is None:
+                    # A sprite over the scene (docs/plan.md Phase 64 item
+                    # 9), or the scene's picture.
+                    if sprite_picture(parsed, event, chosen, pend,
+                                      was_fresh, clause):
+                        continue
+                elif not event.scene and pend.kind == "animation" \
+                        and animated_sprite(parsed, event, chosen, pend):
+                    fresh = was_fresh
+                    continue
+                if pend.tag is None and not event.bare:
+                    pend.tag = event.tag or (chosen.split() or [None])[0]
                 flush_bare()
                 stale = None
                 pending = pend
@@ -2943,6 +3557,24 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 pending.unseen = pend.generated is not None and clause is None
                 if clause is not None:
                     pending.transition = clause.transition
+            elif event.kind == "hide":
+                # A sprite's layer goes (docs/plan.md Phase 64 item 9);
+                # any other hide changes no picture the folder shows.
+                was_fresh = fresh
+                current = picture_now()
+                layer = (layer_of(current, (event.name or "").split()[0])
+                         if event.onlayer in (None, "master") else None)
+                if current is None or layer is None:
+                    parsed.reports.append(Report(
+                        event.source, event.text,
+                        "hide skipped (visual unchanged)"))
+                    continue
+                place_pending(layered_copy(
+                    current, tuple(s for s in current.layers
+                                   if s is not layer), event.source,
+                    f"sprite {layer.tag!r} hidden at {event.source}"),
+                    was_fresh, None)
+                fresh = True
             elif event.kind == "video" and event.cutscene is not None:
                 # `renpy.movie_cutscene` (docs/plan.md Phase 61 item 14):
                 # the movie plays full screen, then Ren'Py shows the scene
