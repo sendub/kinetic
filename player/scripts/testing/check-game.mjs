@@ -65,9 +65,12 @@
 //              "returnTo", "filler", "from": <after item>}`; the visit's
 //              load then traces afresh, `n` from 0 again. The summary
 //              says `trace: N records written to FILE, D dropped`, N
-//              every line, visit records included. When the last drain
-//              fails (a WebKit driver that stopped answering), the file
-//              keeps what earlier drains wrote and the line ends `;
+//              every line, visit records included. A drain that fails
+//              leaves its records in the page for the next one, and on
+//              WebKit one that times out is read again (trace()). When
+//              the last drain fails (a WebKit driver that stopped
+//              answering), the file keeps what earlier drains wrote and
+//              the line ends `;
 //              partial: the records after step S were not read (<why>)`
 //              (exit 1). A folder whose player keeps no trace (an older
 //              one) fails the run before the walk, exit 1, naming its
@@ -451,7 +454,8 @@ async function checkMedia(shown) {
     media.checked += counts.checked;
     media.neverRequested += counts.neverRequested;
   } catch (error) {
-    console.error(error.message);
+    // Says what failed: a WebKit driver error, say, names no check.
+    say(`media check: ${error.message.replace(/^checkMedia: /, "")}`);
     mediaFailed = true;
   } finally {
     clearInterval(progressBeat);

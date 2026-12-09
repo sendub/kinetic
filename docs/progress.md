@@ -10888,7 +10888,25 @@ truthful: an unchecked box means nothing was accepted.
       verify -- --engine all checkgame trace` WebKit 77/77, Chrome 73 of
       74 at load average 63 from another session's app build; Chrome
       `checkgame trace` rerun alone passed with no failure.)
-- [ ] Driver timeouts outside key presses (item 6b).
+- [x] Driver timeouts outside key presses (item 6b).
+      (2026-12-09: `drainTrace(win, ack)` in kinetic.mjs first removes
+      the page's records with `n <= ack.through` (only when `ack.page`
+      is this load's `performance.timeOrigin`), then returns a copy of
+      the rest and the page's never-reset drop counter; the new
+      `traceReader` keeps the ack of the last answer received, filters
+      `n <= through` and counts drops as differences. A drain that fails
+      or answers late changes nothing, so a retry loses and repeats
+      nothing; on WebKit `trace()` retries once through `readRetried`.
+      Two timeouts in a mid-walk drain stop the walk as a key's do; a
+      failed last drain's partial line names both timeouts. A failed
+      media check prints `check-game: media check: <why>`. Test-only
+      `KINETIC_TEST_DRIVER_TIMEOUT` takes `drain:N[+]`. New tests: 5
+      drain tests in retry.test.mjs, `drainTrace` tests in
+      kinetic.test.mjs, WebKit `checkgame` part `drainTimeoutRetried`
+      (fails with the old clearing drain swapped back in). CREATE.md,
+      AGENTS.md, the CHANGELOG. Orchestrator's run: npm test 2504/2504,
+      check clean; `npm run verify -- --engine all checkgame trace
+      branches` Chrome 171/171, WebKit 95/95.)
 - [ ] `ids match` across renamed ids (item 7).
 - [ ] Layered pictures (item 8). `layers` on image items.
 - [ ] Sprites and `layeredimage` as layers (item 9).

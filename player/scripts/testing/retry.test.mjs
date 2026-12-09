@@ -4,12 +4,14 @@
 // each test says.
 import { describe, expect, it } from "vitest";
 import { testDriverTimeout } from "../webkit/puppet.mjs";
+import { drainTrace, traceReader } from "./kinetic.mjs";
 import {
   DriverTimeoutError,
   isTimeout,
   pressRetried,
   readRetried,
 } from "./retry.mjs";
+import { traceSummaryLine } from "./walk.mjs";
 
 const timeout = (cmd) => {
   const error = new Error(`WebKit driver: ${cmd} timed out`);
@@ -214,11 +216,171 @@ describe("readRetried (a read of the page over the WebKit driver)", () => {
   });
 });
 
+/**
+ * A stubbed driver's traced page (docs/plan.md Phase 64 item 6b): a window
+ * whose player appends numbered records (`play(k)`), and the trace drain
+ * as trace() sends it, read again once on a timeout (readRetried). `plan`
+ * lists what each drain request does: "ok"; "timeout" (it times out and
+ * never runs); "late" (it times out, and runs in the page before the next
+ * request, as the driver acts on a request after its caller gave up; the
+ * player may append in between, `between`). `load()` reloads the page: a
+ * new array, `n` from 0, a new time origin.
+ */
+function tracedPage(plan, { between = 0 } = {}) {
+  let n = 0;
+  let origin = 100;
+  const win = {
+    __kineticTrace: [],
+    __kineticTraceDropped: 0,
+    performance: { timeOrigin: origin },
+  };
+  const play = (k) => {
+    for (let i = 0; i < k; i += 1) {
+      win.__kineticTrace.push(Object.freeze({ n, kind: "item" }));
+      n += 1;
+    }
+  };
+  const load = () => {
+    n = 0;
+    origin += 1;
+    win.__kineticTrace = [];
+    win.__kineticTraceDropped = 0;
+    win.performance = { timeOrigin: origin };
+  };
+  let at = 0;
+  const notes = [];
+  const read = traceReader((ack) =>
+    readRetried(
+      async () => {
+        const fate = plan[at++] ?? "ok";
+        // The page runs the drain from its source, as page.evaluate does.
+        const run = () =>
+          new Function(
+            "window",
+            `return (${drainTrace})(window, ${JSON.stringify(ack)});`,
+          )(win);
+        if (fate === "timeout") throw timeout("eval");
+        if (fate === "late") {
+          run();
+          play(between);
+          throw timeout("eval");
+        }
+        return run();
+      },
+      (line) => notes.push(line),
+    ),
+  );
+  return { win, play, load, read, notes };
+}
+
+const numbers = (records) => records.map((record) => record.n);
+const upTo = (k) => Array.from({ length: k }, (_, i) => i);
+
+describe("trace drains over the WebKit driver (drainTrace, traceReader)", () => {
+  it("a drain that times out and is read again loses nothing and repeats nothing", async () => {
+    const page = tracedPage(["ok", "timeout"]);
+    page.play(3);
+    const first = await page.read();
+    page.play(4);
+    const second = await page.read();
+    expect(numbers(first.records)).toEqual([0, 1, 2]);
+    expect(numbers(second.records)).toEqual([3, 4, 5, 6]);
+    expect(page.notes).toEqual([
+      "WebKit driver: eval timed out; reading the page again",
+    ]);
+  });
+
+  it("a drain that runs late, after its request timed out, and its retry give contiguous n", async () => {
+    const page = tracedPage(["ok", "late", "ok", "late"], { between: 2 });
+    const got = [];
+    for (let k = 0; k < 3; k += 1) {
+      page.play(5);
+      got.push(...(await page.read()).records);
+    }
+    expect(numbers(got)).toEqual(upTo(19));
+    // The page keeps no more than the last drain's records.
+    expect(numbers(page.win.__kineticTrace)).toEqual(upTo(19).slice(12));
+  });
+
+  it("two timeouts reject with DriverTimeoutError, the partial line names it, and the next drain still gets every record", async () => {
+    const page = tracedPage(["ok", "late", "timeout"]);
+    page.play(2);
+    const first = await page.read();
+    page.play(3);
+    const thrown = await page.read().catch((error) => error);
+    expect(thrown).toBeInstanceOf(DriverTimeoutError);
+    expect(
+      traceSummaryLine({
+        written: first.records.length,
+        dropped: 0,
+        file: "/w/walk.jsonl",
+        partial: { after: "step 101", why: thrown.message },
+      }),
+    ).toBe(
+      "trace: 2 records written to /w/walk.jsonl, 0 dropped; partial: the records after step 101 were not read (WebKit driver timed out twice (eval timed out, then eval timed out))",
+    );
+    page.play(1);
+    expect(numbers((await page.read()).records)).toEqual([2, 3, 4, 5]);
+  });
+
+  it("counts drops since the last answer from the page's own counter, and starts again on a new page load", async () => {
+    const page = tracedPage(["ok", "late"]);
+    page.play(2);
+    page.win.__kineticTraceDropped = 3;
+    expect((await page.read()).dropped).toBe(3);
+    page.win.__kineticTraceDropped = 5;
+    expect(await page.read()).toEqual({ records: [], dropped: 2 });
+    expect(page.win.__kineticTraceDropped).toBe(5);
+    page.load();
+    page.play(2);
+    page.win.__kineticTraceDropped = 1;
+    const reloaded = await page.read();
+    expect(numbers(reloaded.records)).toEqual([0, 1]);
+    expect(reloaded.dropped).toBe(1);
+  });
+
+  it("resolves null from a page whose player keeps no trace", async () => {
+    const read = traceReader(async (ack) =>
+      new Function(
+        "window",
+        `return (${drainTrace})(window, ${JSON.stringify(ack)});`,
+      )({}),
+    );
+    expect(await read()).toBeNull();
+  });
+});
+
 describe("testDriverTimeout (the test-only KINETIC_TEST_DRIVER_TIMEOUT)", () => {
-  it("reads key:N and key:N+, and nothing else", () => {
-    expect(testDriverTimeout("key:7")).toEqual({ at: 7, onward: false });
-    expect(testDriverTimeout("key:12+")).toEqual({ at: 12, onward: true });
-    for (const value of [undefined, "", "key:0", "eval:3", "key:3-", "7"]) {
+  it("reads key:N, key:N+, drain:N and drain:N+, and nothing else", () => {
+    expect(testDriverTimeout("key:7")).toEqual({
+      kind: "key",
+      at: 7,
+      onward: false,
+    });
+    expect(testDriverTimeout("key:12+")).toEqual({
+      kind: "key",
+      at: 12,
+      onward: true,
+    });
+    expect(testDriverTimeout("drain:2")).toEqual({
+      kind: "drain",
+      at: 2,
+      onward: false,
+    });
+    expect(testDriverTimeout("drain:3+")).toEqual({
+      kind: "drain",
+      at: 3,
+      onward: true,
+    });
+    for (const value of [
+      undefined,
+      "",
+      "key:0",
+      "eval:3",
+      "key:3-",
+      "7",
+      "drain:",
+    ]) {
       expect(testDriverTimeout(value)).toBeNull();
     }
   });

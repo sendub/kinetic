@@ -119,7 +119,11 @@
 //   N); resume with --start-at <id>`, <id> the last item line's, and the
 //   `kinetic check` command that resumes there below it; the --trace file
 //   keeps the records drained before, `n` from 0 with no gap, and the
-//   summary says it is partial and after which step.
+//   summary says it is partial and after which step; the media check
+//   after the stop fails as `check-game: media check: WebKit driver: ...`.
+// - A trace drain that times out (Phase 64 item 6b; WebKit only): a drain
+//   given up on at once but run in the page late is read again, and the
+//   --trace file is that of a walk with no timeout, `n` with no gap.
 
 import { execFile, spawn } from "node:child_process";
 import {
@@ -191,6 +195,7 @@ export const parts = [
   exitAfterClose,
   runsOn(["webkit"], driverTimeoutRetried),
   runsOn(["webkit"], driverTimeoutTwice),
+  runsOn(["webkit"], drainTimeoutRetried),
 ];
 
 const CHECK_GAME = join(playerDir, "scripts", "testing", "check-game.mjs");
@@ -1665,7 +1670,7 @@ async function driverTimeoutTwice({ check }) {
     ? lines(readFileSync(file, "utf8")).map((line) => JSON.parse(line))
     : [];
   const partial =
-    /^trace: (\d+) records? written to (.+), 0 dropped; partial: the records after step (\d+) were not read \(WebKit driver: eval timed out\)$/m.exec(
+    /^trace: (\d+) records? written to (.+), 0 dropped; partial: the records after step (\d+) were not read \(WebKit driver timed out twice \(eval timed out, then eval timed out\)\)$/m.exec(
       run.stdout,
     );
   check(
@@ -1680,6 +1685,94 @@ async function driverTimeoutTwice({ check }) {
       records: written.length,
       partial: partial?.[0] ?? null,
       ...evidence(run),
+    },
+  );
+  const mediaLine = lines(run.stderr).filter((line) =>
+    line.startsWith("check-game: media check: "),
+  );
+  check(
+    "the media check after the stop fails saying what failed, `check-game: media check: WebKit driver: ... timed out`, and the run still exits 1",
+    run.code === 1 &&
+      mediaLine.length === 1 &&
+      /^check-game: media check: WebKit driver: \w+ timed out$/.test(
+        mediaLine[0],
+      ) &&
+      !lines(run.stderr).some((line) =>
+        /^WebKit driver: \w+ timed out$/.test(line),
+      ),
+    { mediaLine, ...evidence(run) },
+  );
+}
+
+/** A --trace file's lines, parsed. */
+const traceLines = (file) =>
+  existsSync(file)
+    ? lines(readFileSync(file, "utf8")).map((line) => JSON.parse(line))
+    : [];
+
+/**
+ * Whether the trace records `written` (check-game's visit records among
+ * them) number each page load's records from 0 with no gap: the walk's,
+ * then each visit's after its visit record.
+ */
+const contiguous = (written) => {
+  let n = 0;
+  for (const record of written) {
+    if (record.kind === "visit") n = 0;
+    else if (record.n !== n++) return false;
+  }
+  return true;
+};
+
+// A trace drain the adapter gives up on at once, though the driver runs it
+// in the page (docs/plan.md Phase 64 item 6b): the drain read again must
+// return the records the late one saw, so the file has no gap in `n`.
+async function drainTimeoutRetried({ check }) {
+  const dir = join(scenarioRoot, "checkgame-drain-timeout");
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const plainFile = join(dir, "plain.jsonl");
+  const lateFile = join(dir, "late.jsonl");
+  const args = ["--steps", "all", "--no-media-check", "--trace"];
+  const every = { KINETIC_CHECK_GAME_TRACE_DRAIN_STEPS: "3" };
+  const [plain, late] = await Promise.all([
+    checkGame(demoDir, [...args, plainFile], every),
+    checkGame(demoDir, [...args, lateFile], {
+      ...every,
+      KINETIC_TEST_DRIVER_TIMEOUT: "drain:3",
+    }),
+  ]);
+  const notes = lines(late.stderr).filter((line) =>
+    line.startsWith("WebKit driver: eval timed out; "),
+  );
+  const shape = (written) =>
+    written.map((record) =>
+      record.kind === "visit"
+        ? `visit ${record.routeId}`
+        : `${record.n} ${record.kind} ${record.itemId}`,
+    );
+  const [plainWritten, lateWritten] = [
+    traceLines(plainFile),
+    traceLines(lateFile),
+  ];
+  const summary = (run) =>
+    /^trace: (\d+) records? written to .+, 0 dropped$/m.exec(run.stdout)?.[1];
+  check(
+    "a trace drain the driver runs after its request timed out is read again (the note on stderr says so), and the file has every record once, `n` with no gap, as a run with no timeout writes it, exit 0",
+    plain.code === 0 &&
+      late.code === 0 &&
+      notes.length === 1 &&
+      notes[0] === "WebKit driver: eval timed out; reading the page again" &&
+      lateWritten.length > 6 &&
+      contiguous(lateWritten) &&
+      JSON.stringify(shape(lateWritten)) ===
+        JSON.stringify(shape(plainWritten)) &&
+      summary(late) === String(lateWritten.length) &&
+      endStep(late.stdout) === endStep(plain.stdout),
+    {
+      notes,
+      records: { plain: plainWritten.length, late: lateWritten.length },
+      late: evidence(late),
     },
   );
 }

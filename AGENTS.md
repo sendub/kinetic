@@ -215,7 +215,8 @@ are implementing and docs/stack.md for settled decisions.
   `KINETIC_TEST_DRIVER_TIMEOUT=key:N` (test-only,
   `player/scripts/webkit/puppet.mjs`) gives up at once on the WebKit
   driver's Nth key request, still sent (`key:N+`: that one and every
-  request after it), to test the retry in `testing/retry.mjs`; never
+  request after it; `drain:N` and `drain:N+` the same from the Nth read
+  of the item trace), to test the retry in `testing/retry.mjs`; never
   set it for a real check.
   `KINETIC_SCRATCH_DIR` moves the testing library's scratch folder
   (fresh Chrome profiles, crash dumps; default a checkout's `.tmp/`,

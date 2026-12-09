@@ -35,23 +35,37 @@ const START_TIMEOUT_MS = 15000;
  * driver's Nth key request (counted from 1 since it started), which is
  * still sent, so the driver acts on it after its request timed out, as a
  * stalled page does; `key:N+` gives up at once on that request and every
- * request after it, as on a driver that stopped answering. Returns `{ at,
- * onward }`, or null when unset or malformed. Never set it for a real
- * check (docs/plan.md Phase 64 item 6; checkgame.scenario.mjs).
+ * request after it, as on a driver that stopped answering. `drain:N` and
+ * `drain:N+` do the same from the Nth read of the item trace (an eval that
+ * reads `__kineticTrace`: the testing library's trace() drain). Returns `{
+ * kind, at, onward }` (`kind` "key" or "drain"), or null when unset or
+ * malformed. Never set it for a real check (docs/plan.md Phase 64 items 6
+ * and 6b; checkgame.scenario.mjs).
  */
 export function testDriverTimeout(
   value = process.env.KINETIC_TEST_DRIVER_TIMEOUT,
 ) {
-  const m = /^key:([1-9]\d*)(\+?)$/.exec(value ?? "");
-  return m === null ? null : { at: Number(m[1]), onward: m[2] === "+" };
+  const m = /^(key|drain):([1-9]\d*)(\+?)$/.exec(value ?? "");
+  return m === null
+    ? null
+    : { kind: m[1], at: Number(m[2]), onward: m[3] === "+" };
 }
+
+/** The kind of request testDriverTimeout counts, or null for others. */
+const timeoutKind = (cmd, params) =>
+  cmd === "key"
+    ? "key"
+    : cmd === "eval" && String(params.body).includes("__kineticTrace")
+      ? "drain"
+      : null;
 
 /** The JSON-lines connection to one driver process. */
 function connect(proc) {
   let next = 1;
   const pending = new Map();
   const giveUp = testDriverTimeout();
-  let keys = 0;
+  // How many requests of giveUp's kind have been sent.
+  let counted = 0;
   const listeners = new Map();
   let buffer = "";
   let stderr = "";
@@ -120,12 +134,13 @@ function connect(proc) {
         return;
       }
       const id = next++;
-      if (cmd === "key") keys += 1;
+      const kind = timeoutKind(cmd, params);
+      if (giveUp !== null && kind === giveUp.kind) counted += 1;
       const given =
         giveUp !== null &&
         (giveUp.onward
-          ? keys >= giveUp.at
-          : cmd === "key" && keys === giveUp.at);
+          ? counted >= giveUp.at
+          : kind === giveUp.kind && counted === giveUp.at);
       const expire = () => {
         pending.delete(id);
         // Tagged so the testing library can retry a timed-out key once

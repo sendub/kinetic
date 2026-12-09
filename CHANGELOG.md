@@ -111,11 +111,18 @@ New in the tools:
   --start-at <id>` and below it the `kinetic check` command that resumes
   there (your options, the steps left, a `--trace` file of its own).
   Before, the walk failed with `WebKit driver: key timed out` and no
-  way on. With `--trace`, the file keeps the records read before, and
-  when the last read fails the summary's trace line ends `; partial:
-  the records after step S were not read (...)` in place of printing no
-  trace line. The testing library's `press`, `spaceUntil`, `pickRoute`
-  and `current()` retry the same way on WebKit; a second timeout throws
+  way on. A read of the `--trace` records is tried once more too, and
+  each read now leaves the records in the page until the next read has
+  them, so one that timed out but ran late in the page loses none:
+  before, it emptied the page's records unseen and left a gap in `n`
+  that only the player's own drops should make. With `--trace`, the
+  file keeps the records read before, and when the last read fails the
+  summary's trace line ends `; partial: the records after step S were
+  not read (...)` in place of printing no trace line. A media check
+  that fails says so, `check-game: media check: <why>`, where a driver
+  timeout used to print a bare `WebKit driver: eval timed out`. The
+  testing library's `press`, `spaceUntil`, `pickRoute`, `current()`
+  and `trace()` retry the same way on WebKit; a second timeout throws
   an error whose `driverTimeout` is true (CREATE.md, "When the WebKit
   driver stops answering").
 

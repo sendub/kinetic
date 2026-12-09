@@ -881,25 +881,69 @@ async function checkStartedAt(page, id, who = "openGame") {
 }
 
 /**
- * trace()'s read of the page `win` (its window), in one round trip so no
- * record the player appends can fall between the read and the emptying:
- * `{ records, dropped }`, every record in `__kineticTrace`, which it empties
- * in place (`length = 0`: the player keeps appending to the same array),
- * and `__kineticTraceDropped`, the records the player dropped past its cap
- * since the last read, which it resets to 0 (the player adds to the
- * counter as it finds it). Null when the page has no trace array: a player
+ * trace()'s read of the page `win` (its window), in one round trip, safe to
+ * repeat: `{ page, records, dropped }`. It first removes from the front of
+ * `__kineticTrace` the records the caller says it has (`ack`, `{ page,
+ * through }` from traceReader: every record up to `n` `through` of the
+ * page load `page`), in place (the player keeps appending to the same
+ * array), then returns a copy of what is left without removing it, with
+ * `__kineticTraceDropped` as it stands (the records the player dropped past
+ * its cap since the page loaded; never reset here). `page` names the page
+ * load (`performance.timeOrigin`), so an `ack` from an earlier load, whose
+ * `n` started from 0 too, removes nothing. A read whose answer never
+ * reaches the caller (a WebKit request that timed out but ran late) thus
+ * loses nothing: the next read, with the same `ack`, returns the same
+ * records and any since. Null when the page has no trace array: a player
  * that keeps no trace (src/render/trace.ts). Runs in the page, so it uses
  * nothing from outside its own body.
  */
-export const drainTrace = (win) => {
+export const drainTrace = (win, ack = null) => {
   const trace = win.__kineticTrace;
   if (!Array.isArray(trace)) return null;
-  const records = trace.slice();
-  trace.length = 0;
-  const dropped = win.__kineticTraceDropped ?? 0;
-  win.__kineticTraceDropped = 0;
-  return { records, dropped };
+  const page = win.performance?.timeOrigin ?? null;
+  if (ack !== null && ack.page === page) {
+    let had = 0;
+    while (had < trace.length && trace[had].n <= ack.through) had += 1;
+    if (had > 0) trace.splice(0, had);
+  }
+  return {
+    page,
+    records: trace.slice(),
+    dropped: win.__kineticTraceDropped ?? 0,
+  };
 };
+
+/**
+ * trace()'s reader: `drain(ack)` runs drainTrace in the page with `ack`
+ * and resolves its answer (null for a page with no trace). Each call of the
+ * returned function resolves `{ records, dropped }`, the records since the
+ * last answer received and the drops since then (null for no trace), and
+ * tells the next drain to remove those records from the page. A drain that
+ * fails leaves the page's records in place for the next one; a record the
+ * caller already has is never handed out again, and the drop counter is
+ * read as a difference, so a repeated or late drain neither loses nor
+ * duplicates anything.
+ */
+export function traceReader(drain) {
+  let ack = null;
+  let droppedSeen = 0;
+  return async () => {
+    const got = await drain(ack);
+    if (got === null) return null;
+    const same = ack !== null && ack.page === got.page;
+    const records = same
+      ? got.records.filter((record) => record.n > ack.through)
+      : got.records;
+    const before = same ? droppedSeen : 0;
+    const dropped = got.dropped >= before ? got.dropped - before : got.dropped;
+    droppedSeen = got.dropped;
+    ack = {
+      page: got.page,
+      through: records.at(-1)?.n ?? (same ? ack.through : -1),
+    };
+    return { records, dropped };
+  };
+}
 
 /**
  * trace()'s refusal on a folder whose player keeps no trace (an older
@@ -1506,6 +1550,14 @@ function gameHandle(
         })
       : pressNamed(cdp, name);
 
+  // trace()'s drains (traceReader): safe to repeat, so on WebKit a drain
+  // that times out is read again as the screen is.
+  const readTrace = traceReader((ack) => {
+    const drain = () =>
+      page.evaluate(`(${drainTrace})(window, ${JSON.stringify(ack)})`);
+    return webkit ? readRetried(drain, note) : drain();
+  });
+
   // The saved place, when it is one of `hits`: waited for briefly, since
   // the player issues its write as the screen changes.
   const savedAmong = async (hits) => {
@@ -2005,8 +2057,12 @@ function gameHandle(
      * player made them (`n` from 0 per page load, so a gap shows) and
      * `dropped` how many the player dropped past its cap of 200,000 since
      * the last call (0 unless the array went that long undrained). Each
-     * call empties the page's array and resets that counter in the same
-     * round trip (drainTrace), so call it often on a long walk. A reload()
+     * call is one round trip (drainTrace) that also removes from the page's
+     * array the records the last call returned, so call it often on a long
+     * walk; a call that fails loses nothing, the next one returning its
+     * records too. On WebKit a call that times out is tried once more
+     * (retry.mjs readRetried); a second timeout rejects with
+     * DriverTimeoutError. A reload()
      * starts the trace again from `n` 0: read it before reloading. Rejects
      * on a game opened without `trace: true`, and on a folder whose player
      * keeps no trace (an older one), naming its version and the fix
@@ -2018,7 +2074,7 @@ function gameHandle(
           "trace: this game was opened without trace: true, so the player keeps no item trace",
         );
       }
-      const drained = await page.evaluate(`(${drainTrace})(window)`);
+      const drained = await readTrace();
       if (drained === null)
         throw new Error(traceRefusal(fields.kineticVersion));
       return drained;

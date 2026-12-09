@@ -16,8 +16,8 @@
 //   trace() holds the records since, `n` going on with no gap: every item
 //   in story order, the decision's choice record (not Play all's, not
 //   walked) and route 2's first item inside it; nothing dropped. A trace()
-//   with nothing new resolves no records: each call empties the page's
-//   array.
+//   with nothing new resolves no records: each call returns only what
+//   the last did not.
 // - A Play all run from the opening to the end card: `n` from 0 with no
 //   gap, every item of the demo once (but the route going back, which Play
 //   all never takes; a decision's item shown again under its choice
@@ -253,7 +253,7 @@ async function libraryPick({ check }) {
     await sleep(300);
     const empty = await game.trace();
     check(
-      "trace(): a call with nothing new resolves no records (each call empties the page's array)",
+      "trace(): a call with nothing new resolves no records (each call returns only what the last did not)",
       empty.records.length === 0 && empty.dropped === 0,
       empty,
     );

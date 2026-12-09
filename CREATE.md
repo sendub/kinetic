@@ -3450,18 +3450,23 @@ The exit status says how it went:
 
 #### When the WebKit driver stops answering
 
-On WebKit every key press and every read of the screen is a request to
-the hidden driver, which gives up on a request after 30 s. A long walk
-on a busy Mac can stall the page for that long and then go on. When a
-press or read times out, check-game tries it once more and says so on
-stderr. A key is sent again only if the page never received it, so a
-press that lands late is not counted as a second step:
+On WebKit every key press, every read of the screen and every read of
+the `--trace` records is a request to the hidden driver, which gives up
+on a request after 30 s. A long walk on a busy Mac can stall the page
+for that long and then go on. When a press or read times out,
+check-game tries it once more and says so on stderr. A key is sent
+again only if the page never received it, so a press that lands late is
+not counted as a second step:
 
 ```text
 WebKit driver: key timed out; the page received its keydown late, so it was not sent again
 ```
 
-The walk then goes on as if nothing happened. If the second try times
+A read of the trace leaves the records in the page until the next read
+has them, so one that timed out but ran late loses none, and none is
+written twice: `n` in the file still has a gap only where the player
+dropped records. The walk then goes on as if nothing happened. If the
+second try times
 out too, the walk stops and exits 1. The line names the last item it
 read on screen and the step, and the line below it is the command that
 resumes from there:
@@ -3478,16 +3483,20 @@ name of its own (`-from-<id>` before its extension), since `--trace`
 empties its file. The resumed walk shows that item again as its step 0,
 so nothing between the two runs goes unchecked. After a stop like this
 no route going back is visited, and the media check and the last trace
-read may time out as well. Run the resume command when the Mac is less
-busy. If the stops come back at the same item, report it with both
+read may time out as well. A media check that fails says so on stderr,
+`check-game: media check: WebKit driver: eval timed out`, and the
+summary has no `media:` line. Run the resume command when the Mac is
+less busy. If the stops come back at the same item, report it with both
 runs' output.
 
 With `--trace`, the file keeps every record read before the stop: the
-trace is read every 100 steps, so at most the last 100 steps' records
-are missing. The summary says the trace is partial and from which step:
+trace is read every 100 steps and once more after the walk, so when
+that last read fails too, at most the last 100 steps' records are
+missing. The summary then says the trace is partial and from which
+step:
 
 ```text
-trace: 26,700 records written to /Users/you/walk.jsonl, 0 dropped; partial: the records after step 26701 were not read (WebKit driver: eval timed out)
+trace: 26,700 records written to /Users/you/walk.jsonl, 0 dropped; partial: the records after step 26701 were not read (WebKit driver timed out twice (eval timed out, then eval timed out))
 ```
 
 #### Lines that overflow
@@ -4144,8 +4153,11 @@ skip burst; the trace does not.
 `openGame(folder, { trace: true })` sets the flag before the player
 starts, on every load. The game's `trace()` resolves with `{ records,
 dropped }`: the records since the last call, oldest first, and how many
-the player dropped past its cap since then. Each call empties the
-page's array and resets the counter, so call it often on a long walk.
+the player dropped past its cap since then. Each call also removes
+from the page's array the records the last call returned, so call it
+often on a long walk. A call that fails loses nothing: the next one
+returns its records too. On WebKit a call that times out is tried once
+more, as a key is (When the WebKit driver stops answering).
 After a `reload()` the trace starts again from `n` 0, so read it before
 reloading. On the demo:
 
@@ -4441,7 +4453,8 @@ The game:
   decode. After a walk, await `checkMedia()` first.
 - `trace()` resolves with `{ records, dropped }`, the item trace's
   records since the last call and how many the player dropped since
-  then, emptying the page's array (The item trace, above). It rejects
+  then; the page keeps no more than one call's records (The item
+  trace, above). It rejects
   on a game opened without `trace: true` and on a folder whose player
   keeps no trace.
 - `close()` closes the game; every open needs one.
