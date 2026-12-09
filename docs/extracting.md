@@ -3131,10 +3131,16 @@ attribute):
   the movie on through the menu; and the picture a say statement's
   image attributes change the scene's picture to, or go back to after
   their line, when it shows the same video file or the same frames as
-  the picture before it and a line has shown that one. Nothing else
-  does: a sprite shown with the video before its first line, a `scene`
-  of the movie again, the still of a held last frame, and a route's
-  first item repeating a held video's or animation's last frame. A
+  the picture before it and a line has shown that one. A shared span's
+  first item repeating the looping video or animation where the walk
+  first read the span carries it too, when every route and span going
+  on to the span, a nested decision's routes included, left that same
+  media on screen, so every reader reads on into it from that media
+  (docs/plan.md Phase 65 item 3d); when any of them left another
+  picture it starts the media from its start. Nothing else does: a
+  sprite shown with the video before its first line, a `scene` of the
+  movie again, the still of a held last frame, and a route's first item
+  repeating a held video's or animation's last frame. A
   `show` of the scene's own tag that is a video or an animation keeps
   the sprites over it, as a picture's does; `play movie` giving a shown
   `Movie` image a new file keeps them too. A `Movie` image with no
@@ -3162,9 +3168,19 @@ attribute):
   scene's; `e @ happy "..."` changes it for that line only. A change of
   the scene's picture keeps the sprites over it, the temporary
   attributes' picture and the one after their line too, as Ren'Py keeps
-  them (docs/plan.md Phase 65 item 3c; before, the sprites went). At a
-  join whose routes left different sprites on screen the attributes
-  are ignored, the line's ledger notes saying so.
+  them (docs/plan.md Phase 65 item 3c; before, the sprites went). The
+  attributes go to the tag a picture was shown as, as Ren'Py's do
+  (docs/plan.md Phase 65 item 3d): after `scene bg room as place` or
+  `show eve happy as twin`, a speaker whose image tag is `place` or
+  `twin` changes that picture or sprite, picking an image of that tag
+  with the attributes the shown name had kept (`p hall` shows `place
+  hall`, `t sad` `twin sad`), while a speaker of `bg` or `eve`, the
+  image name's first word, changes nothing (before, the scene's picture
+  went by its name's first word). Attributes naming the picture shown
+  (`t happy` while `eve happy` shows as `twin`) change nothing. A
+  `show twin calm` keeps the attributes shown under `twin` the same
+  way. At a join whose routes left different sprites on screen the
+  attributes are ignored, the line's ledger notes saying so.
 - **Order.** Each `show` of a new tag goes on top; `zorder N` puts the
   tag over every sprite of its zorder or lower and under higher ones;
   `behind a, b` puts it under the first of those tags showing. A sprite

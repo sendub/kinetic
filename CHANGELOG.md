@@ -108,6 +108,17 @@ older converter is unchanged):
   screen at the menu (because an earlier route changed the picture) now
   plays it on at the pick (`continues`), where it used to start again;
   Ren'Py plays it on through the menu.
+- A shared span's first item that repeats the looping video or
+  animation plays it on (`continues`) when every route going on to the
+  span left that media on screen; when any route left another picture
+  it starts from its start, as before.
+- Say attributes go to the tag a picture was shown as, as Ren'Py's do:
+  after `scene bg room as place` or `show eve happy as twin`, a speaker
+  of `place` or `twin` changes that picture or sprite, picking an image
+  of that tag with the shown attributes kept, and a speaker of `bg` or
+  `eve` changes nothing. The scene's picture used to go by its image
+  name's first word, and a layered image shown as another tag by its
+  own. A `show twin ...` keeps the attributes shown under `twin` too.
 
 ## 1.19.0 (2026-12-09)
 

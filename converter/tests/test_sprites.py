@@ -909,6 +909,205 @@ label start:
         assert validate_main([str(out), "--strict"]) == 0
 
 
+# Span repeats and say attributes by `as` tag (docs/plan.md Phase 65
+# item 3d)
+
+SPAN_SCRIPT = '''\
+image film = Movie(play="film.mp4")
+label start:
+    scene film
+    "Lead."
+    menu:
+        "Fight":
+            "You swing."
+            jump lose
+        "Run":
+            "You run."
+{run}            jump lose
+        "Talk":
+            scene bg hall
+            "You talk."
+            jump after
+label lose:
+    "You lose."
+    "It hurts."
+    jump after
+label after:
+    "After."
+    return
+'''
+
+
+def test_a_span_repeat_of_a_movie_every_route_left_plays_it_on(
+        tmp_path: Path) -> None:
+    """Fight and Run both leave the looping video on screen and go on to
+    the span `lose`; Talk changes the picture first, so the span's first
+    item repeats the video, and plays it on: every way into it reads on
+    from the video."""
+    proj = film_project(tmp_path, SPAN_SCRIPT.format(run=""))
+    out = tmp_path / "out"
+    manifest, ledger, _ = extract_stage(proj, out)
+    items = {i.get("text"): i for i in manifest["items"]}
+    lose = items["You lose."]
+    ((span,),) = [b["shared"] for b in manifest["branches"]]
+    assert span["start"] == lose["id"]
+    assert lose["type"] == "video" and lose["file"] == items["Lead."]["file"]
+    assert lose["continues"] is True
+    assert any("a shared span's first item" in n
+               for n in ledger["items"][lose["id"]]["notes"])
+    from kinetic_extract.validate_content import main as validate_main
+    with redirect_stdout(StringIO()):
+        assert validate_main([str(out), "--strict"]) == 0
+
+
+def test_a_span_repeat_one_route_did_not_leave_the_movie_starts_it(
+        tmp_path: Path) -> None:
+    """Run's nested route Hide shows another picture before going on to
+    the span: not every way in reads on from the video, so the span's
+    first item has no `continues`."""
+    proj = film_project(tmp_path, SPAN_SCRIPT.format(run=(
+        '            menu:\n'
+        '                "Hide":\n'
+        '                    scene bg room\n'
+        '                    "You hide."\n'
+        '                    jump lose\n'
+        '                "Stop":\n'
+        '                    "You stop."\n'
+        '            jump after\n')).replace(
+            '            jump after\n            jump lose\n',
+            '            jump after\n'))
+    out = tmp_path / "out"
+    manifest, _ledger, _ = extract_stage(proj, out)
+    items = {i.get("text"): i for i in manifest["items"]}
+    lose = items["You lose."]
+    assert any(lose["id"] == s["start"] for b in manifest["branches"]
+               for s in b.get("shared", []))
+    assert "continues" not in lose
+    from kinetic_extract.validate_content import main as validate_main
+    with redirect_stdout(StringIO()):
+        assert validate_main([str(out), "--strict"]) == 0
+
+
+def ignored_attributes(manifest: dict, ledger: dict) -> dict[str, str]:
+    """Line text -> its item's note saying its image attributes were
+    ignored."""
+    return {item["text"]: note for item in manifest["items"]
+            for note in ledger["items"][item["id"]]["notes"]
+            if note.startswith("image attributes ")}
+
+
+def test_say_attributes_change_the_scene_picture_shown_as_their_tag(
+        tmp_path: Path) -> None:
+    """`scene bg room as place`: a speaker whose image tag is `place`
+    changes it, picking an image of `place` with the shown attributes
+    kept (`place hall`), temporary attributes for one line, as Ren'Py
+    does; a speaker of `bg`, the image name's first word, changes
+    nothing."""
+    manifest, ledger, _ = convert(tmp_path, '''\
+define p = Character("Place", image="place")
+define b = Character("Back", image="bg")
+image place hall = "bg hall.png"
+label start:
+    scene bg room as place
+    "The room."
+    b hall "The bg tag changes nothing."
+    p room "The picture itself: no change."
+    p @ hall "The hall for a moment."
+    "The room again."
+    p hall "The hall."
+''')
+    shown = by_text(manifest)
+    asset = {text: Path(ledger["items"][item["id"]]["asset"]).stem
+             for text, item in shown.items()}
+    assert asset == {
+        "The room.": "bg room", "The bg tag changes nothing.": "bg room",
+        "The picture itself: no change.": "bg room",
+        "The hall for a moment.": "bg hall", "The room again.": "bg room",
+        "The hall.": "bg hall"}
+    # No item for the unchanged lines: they say over the room.
+    assert [i["type"] for i in manifest["items"]] == [
+        "image", "text", "text", "image", "image", "image"]
+    assert ignored_attributes(manifest, ledger) == {
+        "The bg tag changes nothing.": "image attributes 'hall' ignored: "
+        "no 'bg' picture on screen (Ren'Py then shows them in a side image "
+        "only)"}
+
+
+def test_say_attributes_change_a_sprite_shown_as_their_tag(
+        tmp_path: Path) -> None:
+    """`show eve happy as twin`: a speaker of `twin` changes the sprite to
+    an image of `twin`, temporary attributes going back after their line;
+    a speaker of `eve`, the image name's first word, changes nothing. A
+    layered image shown as another tag takes that tag's images too."""
+    manifest, ledger, _ = convert(tmp_path, LAYERED + '''\
+define t = Character("Twin", image="twin")
+define e = Character("Eve", image="eve")
+define k = Character("Kit", image="kit")
+define c = Character("Copy", image="copy")
+image twin sad = "eve sad.png"
+image copy calm = "ann.png"
+label start:
+    scene bg room
+    show eve happy as twin at left
+    "Twin."
+    e sad "The eve tag changes nothing."
+    t happy "The sprite itself: no change."
+    t @ sad "Sad for a moment."
+    "Happy again."
+    t sad "Sad."
+    show kit as copy at right
+    "A layered copy."
+    k frown "The kit tag changes nothing."
+    c calm "Copy calm."
+''', kit_pictures())
+    shown = by_text(manifest)
+
+    def left(text: str) -> str:
+        return Path(ledger["items"][shown[text]["id"]]["layers"][0][
+            "asset"]).stem
+
+    assert {text: left(text) for text in (
+        "Twin.", "The eve tag changes nothing.",
+        "The sprite itself: no change.", "Sad for a moment.",
+        "Happy again.", "Sad.")} == {
+        "Twin.": "eve happy", "The eve tag changes nothing.": "eve happy",
+        "The sprite itself: no change.": "eve happy",
+        "Sad for a moment.": "eve sad", "Happy again.": "eve happy",
+        "Sad.": "eve sad"}
+    copy = layer_assets(ledger, shown["A layered copy."])[1:]
+    assert "kit_face_smile" in copy
+    assert layer_assets(ledger, shown["The kit tag changes nothing."])[
+        1:] == copy
+    assert layer_assets(ledger, shown["Copy calm."])[1:] == ["ann"]
+    side = "picture on screen (Ren'Py then shows them in a side image only)"
+    assert ignored_attributes(manifest, ledger) == {
+        "The eve tag changes nothing.":
+            f"image attributes 'sad' ignored: no 'eve' {side}",
+        "The kit tag changes nothing.":
+            f"image attributes 'frown' ignored: no 'kit' {side}"}
+
+
+def test_show_attributes_keep_those_shown_under_an_as_tag(
+        tmp_path: Path) -> None:
+    """`show twin calm` after `show eve happy left as twin` keeps the
+    attributes shown under the `as` tag, as Ren'Py keeps them: it picks
+    `twin calm left`, which only the kept `left` allows."""
+    manifest, ledger, _ = convert(tmp_path, '''\
+image eve happy left = "eve happy.png"
+image twin calm left = "eve sad.png"
+image twin calm right = "ann.png"
+label start:
+    scene bg room
+    show eve happy left as twin at left
+    "Twin."
+    show twin calm
+    "Calm, still left."
+''')
+    shown = by_text(manifest)
+    assert Path(ledger["items"][shown["Calm, still left."]["id"]]["layers"][
+        0]["asset"]).stem == "eve sad"
+
+
 def test_an_animated_sprite_is_reported(tmp_path: Path) -> None:
     manifest, ledger, _ = convert(tmp_path, '''\
 image eve blink:

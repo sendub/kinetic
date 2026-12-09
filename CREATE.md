@@ -2633,16 +2633,21 @@ referenced file exists inside the folder, item ids are unique, each
 video's playback range fits inside its `durationSeconds`, every track an
 item names exists, each sound file has its script holding its bytes (or
 ships as that script alone, as an assembled folder does), and a present
-`manifest.js` embeds JSON equal to `manifest.json`. An Ogg track, a
-looping track in MP3 or Opus in WebM, and a track no item uses each
-print a `warning:` line on stderr, then a count, which leaves the exit
-status alone, as do a text tag problem and a `characters` key no
-speaker uses or a colour too dim to read (Text tags and Speaker
-colours, above). A translated game's language files are checked too: a
-missing or stale translation is a warning (docs/content-format.md,
-"Rules and validator invariants"). Each language's coverage is not
-printed, so a game with translations, even complete ones, is silent
-when clean; `kinetic report` and `--json` give the coverage.
+`manifest.js` embeds JSON equal to `manifest.json`. Things that are not
+problems print a `warning:` line each on stderr, then a count per kind,
+and leave the exit status alone: an item no reading shows, a line
+straight after a card that does not carry on, a `continues` that can
+never apply (these three below), a filler route with more than its
+choice's text (Branches, above), an Ogg track, a looping track in MP3 or
+Opus in WebM, a track no item uses, a voice no line uses, a `characters`
+key no speaker uses or a colour too dim to read, a text tag problem
+(Text tags and Speaker colours, above), a missing or stale translation
+in a translated game's language files, and, with `--ledger`, a poster
+not made at its video's start. docs/content-format.md, "Rules and
+validator invariants", lists each kind and its lines. Each language's
+coverage is not printed, so a game with translations, even complete
+ones, is silent when clean; `kinetic report` and `--json` give the
+coverage.
 
 A converted Ren'Py game whose Characters have colours nearly always
 gets colour warnings, `characters.<name>.nameColor: '#6a3d8f' has a
@@ -2737,8 +2742,9 @@ opens with a line, is what the flag is for and draws no warning.
 It warns too about a video or an animation with `continues: true`
 (docs/content-format.md, "Playing on") that no item leading into it
 shows the same media: the item before it, or, through the branches, the
-menu's item before a route's first item and the route ends meeting at a
-join. It can then never play on, and always starts from its start.
+menu's item before a route's first item and the route and shared span
+ends meeting at a join or a span. It can then never play on, and always
+starts from its start.
 
 ```text
 warning: manifest.json: items[40].continues: video item 'street-031' plays on (continues) only from an item showing the same media, and no item leading into it shows its file 'media/street.mp4': it always starts from its start

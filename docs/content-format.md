@@ -2940,13 +2940,37 @@ The validator checks the schema plus these invariants:
     reading enters it from shows the same media, it can never apply,
     which is a warning, not a problem (the continues warnings, below).
 
-The validator also warns about three things that are not problems: an
-Ogg track file (Audio says why), a looping track in a format that is
-not loop-safe (Audio, Loop-safe formats; a WebM or Ogg file's codec is
-read from its head), and a track no item uses. Each warning is one
-`warning: manifest.json: <location>: <reason>` line on stderr, followed
-by a count. Warnings leave stdout alone and, unless `--strict` is given
-(below), the exit status; a manifest without audio prints none.
+The validator also warns about things that are not problems. There are
+ten kinds, printed in this order, each kind's lines followed by a count
+(`N <kind> warnings`):
+
+- unreachable item: an item no reading from the opening shows;
+- backdrop: a line straight after a card that does not carry on
+  (Text items);
+- filler: a filler route holding more than its choice's text
+  (Branches);
+- continues: a `continues` that can never apply (Playing on);
+- audio: an Ogg track, a looping track that is not loop-safe, and a
+  track no item uses;
+- voice: a voice or `narrator` no line uses (Voices);
+- character: a `characters` key no speaker names, and a colour too dim
+  to read (Characters);
+- text tag: an unknown, unclosed or mis-nested text tag (Text tags);
+- translation: a language file not listed, and missing, stale and long
+  translations (Translations);
+- poster, only with `--ledger`: a video whose poster the ledger does
+  not record as made at its `startSeconds` (docs/extracting.md, "The
+  validator's cheap check").
+
+Each warning is one `warning: manifest.json: <location>: <reason>` line
+on stderr, a language file's path in place of `manifest.json` for its
+own. Warnings leave stdout alone and, unless `--strict` is given
+(below), the exit status. The paragraphs below give each kind's lines.
+
+The audio warnings are three: an Ogg track file (Audio says why), a
+looping track in a format that is not loop-safe (Audio, Loop-safe
+formats; a WebM or Ogg file's codec is read from its head), and a track
+no item uses. A manifest without audio prints none.
 
 After the audio warnings it warns, in the same form, about a voice in
 `voices` no item's `speaker` names (`no item's speaker is '<name>'`)
@@ -3078,14 +3102,15 @@ So a clean folder, languages and all, prints nothing at all and exits
 0, and a gate can rely on that silence. The exit status is 0 without
 problems, 1 with problems and 2 for unusable arguments, schema or
 `--ledger` file. Warnings leave it 0 unless `--strict` is given: then a
-folder with warnings of any kind (unreachable item, audio, voice,
-character, text tag, translation, and poster with `--ledger`) and no
-problems exits 3; problems still exit 1. `--json` prints one JSON object
-on stdout and nothing else (stderr stays empty unless the folder cannot
-be read, exit 2): `problems`, the problem lines; `warnings`, the warning
-lines under `unreachable`, `audio`, `voice`, `character`, `textTag`,
-`translation` and `poster`, each a list, empty when there are none,
-count lines left out; `coverage`, each listed language's counts as
-`{"strings", "translated", "missing", "stale", "unchecked", "long",
-"percent"}` (`{}` without languages); and `exitStatus`, the status the
-run exits with, as without `--json` and respecting `--strict`.
+folder with warnings of any kind (the ten above, poster only with
+`--ledger`) and no problems exits 3; problems still exit 1. `--json`
+prints one JSON object on stdout and nothing else (stderr stays empty
+unless the folder cannot be read, exit 2): `problems`, the problem
+lines; `warnings`, the warning lines under `unreachable`, `backdrop`,
+`filler`, `continues`, `audio`, `voice`, `character`, `textTag`,
+`translation` and `poster`, in that order, each a list, empty when
+there are none, count lines left out; `coverage`, each listed
+language's counts as `{"strings", "translated", "missing", "stale",
+"unchecked", "long", "percent"}` (`{}` without languages); and
+`exitStatus`, the status the run exits with, as without `--json` and
+respecting `--strict`.

@@ -7143,6 +7143,21 @@ The orchestrator's choices, within those decisions:
     date with every warning kind. Tests: extract tests of the span
     repeat (all routes leaving the media, and one not) and of attributes
     on an `as` tag.
+3e. A span starts on the picture its way in left (lead from item 3d,
+    there before this phase). Outside cross-linked menus,
+    `span_lead_screens` reads only the enclosing decision's own routes,
+    so when a nested decision's route goes on to a shared span after
+    showing another picture, the span's first item still repeats the
+    picture where the walk first read it, and that reader sees the
+    wrong picture. Use every way in (`then_screens`): where the ways in
+    left different pictures, the span's first item is the span's own
+    first content, not a repeat (a `text` item when it shows none). And
+    docs/content-format.md's "Playing on" and the CHANGELOG's validator
+    entry name every way in the validator counts, span ends included.
+    Tests: extract tests of a nested route showing another picture
+    before a shared span, and of nested routes all leaving the same
+    picture (still a repeat); `kinetic check` on such a folder showing
+    each route's own picture at the span.
 4. A `hide` of the scene's own tag (the second request). As decided:
    the scene's picture goes, sprites stand on black, a line read after
    a bare `hide` is said over black; the `visual unchanged` skip
@@ -7261,7 +7276,7 @@ The orchestrator's choices, within those decisions:
     the wheel attached to the GitHub release, the Pages demo
     republished.
 
-Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 4 -> 5 -> 6 -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 ->
+Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 3e -> 4 -> 5 -> 6 -> 7 -> 7b -> 8 -> 9 -> 10 -> 11 ->
 11b -> 12 -> 13 -> 14, serial. Item 3 needs item 2; item 7 needs item
 6; item 8 needs items 2 and 6; item 9 needs item 8; item 12 needs items
 6, 10, 11 and 11b.

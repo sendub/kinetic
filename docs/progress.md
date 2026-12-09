@@ -11481,7 +11481,29 @@ truthful: an unchecked box means nothing was accepted.
       test_sprites, test_route_items 818 passed; npm test 2660/2660,
       check clean. Subagent's run: renpy_demo's summary, manifest and
       report identical before and after, validate exit 0.)
-- [ ] Span repeats, attributes by `as` tag, the validator's warning list (item 3d).
+- [x] Span repeats, attributes by `as` tag, the validator's warning list (item 3d).
+      (2026-12-09: `timeline.py`'s `span_plays_on` gives a span's
+      repeat of a video or animation `continues` only when every route
+      and span going on to it (`then_screens`, nested routes included)
+      left the same media, the ledger note saying why. `shown_tag` makes
+      say attributes match the `as` tag and resolve against that tag's
+      images, as Ren'Py does (checked in a corpus copy of Ren'Py's
+      source, read-only); a speaker named by the image's first word is
+      ignored with a note; `show t attrs` keeps attributes shown under
+      an `as` tag too (beyond the brief, kept). content-format.md lists
+      all ten warning kinds with cross-references, and its `--strict`
+      and `--json` kind lists and CREATE.md's "Validating" sentence,
+      stale too, are brought up to date. Lead taken as item 3e: a span's
+      first item repeats the picture the walk first read there, so a
+      reader coming from a nested route that showed another picture sees
+      the wrong one; and "Playing on" and the CHANGELOG describe the
+      ways in too narrowly. Five new tests in test_sprites.py (four fail
+      on HEAD's timeline.py). Orchestrator's run: test_sprites,
+      test_shared_spans, test_shared_tails, test_join_pictures 141
+      passed. Subagent's run: 9 related files 316 passed, 3 span files
+      63 passed; renpy_demo manifest, log and `validate --strict`
+      identical to HEAD's.)
+- [ ] A span starts on the picture its way in left (item 3e).
 - [ ] A `hide` of the scene's own tag (item 4). The scene's picture
       goes; what shows next stands on black.
 - [ ] Translated pictures for layers (item 5).

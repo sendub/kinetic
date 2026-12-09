@@ -1824,6 +1824,24 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         return list(shown.values()), (stales.pop() if len(stales) == 1
                                       else None)
 
+    def span_plays_on(ms: dict[str, Any], key: str,
+                      screen: _Pending) -> bool:
+        """Whether the first item of shared span ``key`` in menu region
+        ``ms``, repeating ``screen``, plays its media on (`continues`,
+        docs/plan.md Phase 65 item 3d): every route and span going on to
+        it, a nested decision's routes included (``then_screens``), left
+        a video or an animation showing the same media, so each reader
+        reaches it reading on from that media. None known, or fewer than
+        its decision's own routes naming it, is no."""
+        ends = then_screens.get(key, [])
+        then = (ms.get("outcome") or {}).get("then") or {}
+        named = sum(1 for name in then.values() if name == key)
+        if not ends or len(ends) < named:
+            return False
+        return all(pictures and all(
+            picture is not None and same_media(picture, screen)
+            for picture in pictures) for pictures, _stale in ends)
+
     def flush_keeping_restore() -> None:
         """flush_bare at a join or the end of a join's path, the picture
         a line's temporary attributes go back to kept for the next item:
@@ -1955,17 +1973,30 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return name
         chosen = set()
         for current in ([] if scene else pictures_now()):
+            # The attributes shown under the tag: a sprite's, or the
+            # scene picture's when it shows as the tag, `as` included
+            # (docs/plan.md Phase 65 item 3d).
             layer = layer_of(current, parts[0])
-            shown = (layer.name if layer is not None
-                     else current.name or "").split()
-            chosen.add(attribute_name(
-                parts[0], shown[1:] if shown[:1] == parts[:1] else [],
-                tuple(parts[1:])))
+            if layer is not None:
+                kept = layer.name.split()[1:]
+            elif shown_tag(current) == parts[0]:
+                kept = (current.name or "").split()[1:]
+            else:
+                kept = []
+            chosen.add(attribute_name(parts[0], kept, tuple(parts[1:])))
         if len(chosen) == 1:
             return chosen.pop()
         return attribute_name(parts[0], [], tuple(parts[1:]))
 
     # -- sprites (docs/plan.md Phase 64 item 9) ----------------------------
+
+    def shown_tag(current: _Pending) -> str | None:
+        """The tag the scene's picture ``current`` shows as: the one its
+        statement gave it (`show x as t`), else its image name's first
+        word."""
+        if current.tag is not None:
+            return current.tag
+        return ((current.name or "").split() or [None])[0]
 
     def layer_of(current: _Pending | None, tag: str) -> Sprite | None:
         """The sprite of ``tag`` drawn over ``current``, else None."""
@@ -2427,7 +2458,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             ("@",) + event.temporary if event.temporary else ()))
 
         def changed(attrs: tuple[str, ...]) -> Sprite | None | str:
-            if layer.layered is not None:
+            # A layered image's own attributes while it shows as its own
+            # tag; shown as another (`show x as t`), the attributes pick
+            # an image of that tag, as Ren'Py's do (docs/plan.md Phase
+            # 65 item 3d).
+            if layer.layered is not None \
+                    and layer.layered.split()[0] == tag:
                 group = layered_by_tag[layer.layered.split()[0]]
                 image = next(i for i in group if i.name == layer.layered)
                 try:
@@ -2443,8 +2479,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                               layer.zorder, layer.state, tuple(parts),
                               layer.size, event.source, frozenset(got),
                               image.name)
-            name = say_name(tag, layer.name.split()[1:], attrs)[0]
-            if name == layer.name:
+            kept = layer.name.split()[1:]
+            name = say_name(tag, kept, attrs)[0]
+            if name in (layer.name, " ".join([tag, *kept])):
                 return None
             got_pend = say_pending(name, event.source)
             info = probe(got_pend.asset_abs, got_pend.source_ref) \
@@ -2531,8 +2568,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                               "on screen, which the attributes would change "
                               "differently")
             return say_sprite(parsed, event, tag, candidates[0])
-        named = [(c.name or "").split() for c in candidates]
-        with_tag = [shown for shown in named if shown and shown[0] == tag]
+        # The picture's tag is the one it was shown as (`show x as t`),
+        # not its image name's first word, as Ren'Py keeps the shown
+        # attributes under that tag (docs/plan.md Phase 65 item 3d): the
+        # attributes pick an image of the tag, the name's own attributes
+        # kept.
+        with_tag = [(c.name or "").split() for c in candidates
+                    if shown_tag(c) == tag]
         if not with_tag:
             return None, (f"image attributes {words!r} ignored: no {tag!r} "
                           "picture on screen (Ren'Py then shows them in a "
@@ -2542,12 +2584,19 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                      for shown in with_tag)
         backs = {say_name(tag, shown[1:], event.attributes)[0]
                  for shown in with_tag} if event.temporary else set()
-        if len(with_tag) < len(named) or len(names) > 1 or len(backs) > 1:
+        if len(with_tag) < len(candidates) or len(names) > 1 \
+                or len(backs) > 1:
             return None, (f"image attributes {words!r} ignored: the routes "
                           "meeting here left different pictures on screen, "
                           "which the attributes would change differently")
         ((name, passed),) = names.items()
         current = candidates[0]
+        if len(candidates) == 1 and current.name is not None:
+            # The picture on screen named by its tag and attributes (`t
+            # happy` while `eve happy` shows as `t`): itself.
+            alias = " ".join([tag, *with_tag[0][1:]])
+            name = current.name if name == alias else name
+            backs = {current.name if b == alias else b for b in backs}
         if len({c.layers for c in candidates}) > 1:
             return None, (f"image attributes {words!r} ignored: the routes "
                           "meeting here left different sprites on screen, "
@@ -4189,6 +4238,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                             f"first read the shared span at {event.source}: "
                             "the span's first line, which would otherwise "
                             "show its decision's last route's visual")
+                        if pending.kind in ("video", "animation") \
+                                and span_plays_on(menu_stack[-1],
+                                                  event.name or "", screen):
+                            pending.continues = (
+                                f"a shared span's first item, repeating the "
+                                f"{pending.kind} every route going on to the "
+                                f"span at {event.source} left on screen")
             elif event.kind == "menu-close":
                 if menu_stack:
                     screen_ended(menu_stack[-1])
