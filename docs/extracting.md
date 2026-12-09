@@ -998,7 +998,17 @@ Each box is in the manifest's `boxes` only when a line names it.
   `define narrator = nvl_narrator` (or a `narrator` Character with
   `kind=nvl`) makes narration, the lines with no speaker, NVL. An
   `ADVCharacter`, a Character with no `kind=` (Ren'Py's default kind,
-  `adv`) and one whose `kind` is an expression are not. A line written
+  `adv`) and one whose `kind` is an expression are not. A speaker the
+  converter reads from the game's Python ("Dotted speakers" below:
+  an object of a Character subclass, a Character a function makes, a
+  dict's part, a copy of one) speaks in NVL mode by the same rule
+  (Phase 64 item 14b): an object of a subclass of `NVLCharacter`,
+  directly or through the game's own classes, whatever `kind=` it was
+  made with (one of a subclass of `ADVCharacter` never is); an
+  `NVLCharacter(...)`; a `Character(...)` whose `kind=` is an NVL
+  Character, Ren'Py's `nvl` or one of the game's NVL defines, nameless
+  ones included; a Character made `kind=self` in an NVL object's
+  property. A line written
   `"Ann" "..."` and the converter's own lines (a choice's text laid out
   as a line, a menu's caption, its words before a decision) stay in the
   band. An `extend` continues its line in that line's box.
@@ -2077,8 +2087,9 @@ and 9q2; `kinetic_extract/values.py`, `interpolation.py`, `fill.py`):
   Character(self.name)`, no setter) is what it returns, worked out from
   the object's attributes (Phase 64 item 14).
 - **An object of a Character subclass** (Phase 64 item 14): a class
-  deriving from `ADVCharacter`, directly or through the game's own such
-  classes, makes a Character. With no `__init__` the call names it as
+  deriving from `ADVCharacter` or `NVLCharacter` (item 14b), directly
+  or through the game's own such classes, makes a Character, an
+  NVL-mode one for `NVLCharacter`'s (NVL mode and show text, above). With no `__init__` the call names it as
   `ADVCharacter(name, kind=None, **properties)` does (`define d =
   Voiced("Dan", color="#0000cc")` is a Character named `Dan`); an
   `__init__` that passes its arguments on (`super().__init__(name,
@@ -2179,12 +2190,21 @@ and 9q2; `kinetic_extract/values.py`, `interpolation.py`, `fill.py`):
   = person("Cy")` in an `init` block) or along the story (`$ bo =
   person("Bo")`), its function run as for any value; a dict of
   Characters with literal keys, said with directly (`cast["a"]
-  "Hi."`) or copied out (`$ b = cast["b"]`); and a Character whose name
+  "Hi."`) or copied out (`$ b = cast["b"]`); a dict filled key by key
+  at init (item 14b): made once by a `define` or an `init python`
+  assignment (`chars = {}`), then its parts set after it at init,
+  outside any label, function or class (`chars["a"] =
+  Character("Ann")` in `init python`, over several lines too; `$
+  chars["b"] = ...` in an `init:` block; `chars.update({...})` with one
+  dict and keywords), run in the order written, the files in the order
+  read, a part the story sets later followed from there; a dict a
+  function fills is not read; and a Character whose name
   is in `__()` (`self.c = Character(__(name))`), its name the text
   inside, translated by the game's `strings` as a define's `_()` name
   is, in a speaker and in a field (`[ann.c]`). A Character's name the
   converter cannot work out (`Character(random.choice(...))`, a key it
-  does not know) keeps the speaker as written, noted as before. A store namespace's Character (`define e.a = Character(...)`)
+  does not know) keeps the speaker as written, noted as before, with
+  nothing in its brackets filled (`chars["a"]` stays so). A store namespace's Character (`define e.a = Character(...)`)
   is a Character define (item 9m).
 - **Translations.** A dialogue block or `strings` translation is matched
   by the text as the script writes it and filled with the same values,

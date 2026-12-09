@@ -106,7 +106,8 @@ def fill_story(items: list[Any], candidates: list[dict[str, Any]],
                                       item["id"],
                                       record.text_source or record.source))
         speaker = item.get("speaker")
-        filled = fill_text(speaker, scope)
+        filled = None if getattr(record, "speaker_expression", False) \
+            else fill_text(speaker, scope)
         if filled is not None:
             record.written_speaker = speaker
             count("speaker", filled)

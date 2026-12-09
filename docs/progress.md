@@ -11239,7 +11239,31 @@ truthful: an unchecked box means nothing was accepted.
       say-form, parser, presentation, translation, NVL, hook and flow
       tests 399 passed; the subagent's `run_pytest.py --half rest` 2822
       passed and browser converter files with `Character(` 475 passed.)
-- [ ] NVL Character subclasses, and dicts of Characters filled by key (item 14b).
+- [x] NVL Character subclasses, and dicts of Characters filled by key (item 14b).
+      (2026-12-09: `CharacterValue` gains `nvl` (not compared):
+      `NVLCharacter(...)` is NVL, `ADVCharacter(...)` never, `Character`
+      takes its kind's mode (a resolved value, or a name in the parser's
+      `nvl_characters`, which stays the one source for defines);
+      `NVLCharacter` subclasses are Character bases and an object's mode
+      is its class's. timeline's `speaks_nvl` uses a resolved
+      Character's `nvl` (objects, dict parts, copies, function-made,
+      expressions), else the static set. Dicts: a `define x = {}` or
+      init-python `x = {}` base, then key sets at init (`x["a"] =`,
+      `$ x["b"] =` in `init:`, `x.update({...}, k=...)`) in written
+      order; a later story change followed; a dict filled in a function
+      stays unknown; story `$ d.update(...)` now evaluated. Fixed in
+      passing (item 14): a speaker expression kept as written had its
+      brackets filled as a field (`charsa`); fill.py now skips it.
+      Subagent's answers kept: only the class decides an object's mode;
+      `default` bases not filled at init; init priorities ignored. New
+      tests: 2 in test_nvl_text.py, 2 in test_text_values.py (all fail
+      on the old code). docs/extracting.md, the CHANGELOG. Leads not
+      taken (rare): `$ x["a"] =` inside a screen counts as init;
+      narration made NVL only by a resolved narrator; same-name
+      Characters differing only in mode compare equal. Orchestrator's
+      run: values, NVL, say-form, parser, chain, flow, presentation,
+      translation and hook tests 462 passed; `run_pytest.py --half rest`
+      passed.)
 - [ ] Fixtures and docs (item 15).
 - [ ] Phase-closer (Phase 64): full suites through `npm run
       verify:full`; VERSION 1.19.0, the CHANGELOG dated, tag v1.19.0,

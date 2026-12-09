@@ -426,3 +426,85 @@ def test_translated_nvl_and_show_text_lines(tmp_path: Path) -> None:
     assert [de["items"][i["id"]]["text"] for i in manifest["items"]] == [
         "Erstes Kapitel", "Es regnete immer noch.",
         "Dann kam der Brief."]
+
+
+# --------------------------------------------------------------------------
+# NVL speakers built by the game's Python (Phase 64 item 14b)
+# --------------------------------------------------------------------------
+
+def test_an_nvl_character_subclass_speaks_in_the_nvl_box(
+        tmp_path: Path) -> None:
+    """A subclass of `NVLCharacter`, directly or through the game's own
+    class with an `__init__` passing its name on, names its Character and
+    puts its lines in the `nvl` box, a new run after `nvl clear`; a
+    property made with `kind=self` is NVL too. A subclass of
+    `ADVCharacter` stays in the band even made with `kind=nvl`, as
+    Ren'Py's class decides the mode."""
+    script = (
+        'init python:\n'
+        '    class Diary(NVLCharacter):\n'
+        '        @property\n'
+        '        def th(self):\n'
+        '            return Character(self.name + " (thinking)", kind=self)\n'
+        '    class Journal(Diary):\n'
+        '        def __init__(self, name, **kwargs):\n'
+        '            super().__init__(name, **kwargs)\n'
+        '    class Voiced(ADVCharacter):\n'
+        '        pass\n'
+        'define d = Diary("Dee", color="#00aa00")\n'
+        'define j = Journal("Jo")\n'
+        'define v = Voiced("Vic", kind=nvl)\n'
+        + 'label start:\n    scene bg\n' +
+        '    d "The first page."\n'
+        '    j "A second hand."\n'
+        '    nvl clear\n'
+        '    d.th "A new page."\n'
+        '    v "Out loud."\n'
+        '    return\n')
+    _out, manifest, ledger, _summary = convert(tmp_path, script)
+    assert lines(manifest) == [
+        ("Dee", "The first page.", "nvl", None),
+        ("Jo", "A second hand.", "nvl", None),
+        ("Dee (thinking)", "A new page.", "nvl", True),
+        ("Vic", "Out loud.", None, None)]
+    assert manifest["characters"] == {
+        "Dee": {"nameColor": "#00aa00"},
+        "Dee (thinking)": {"nameColor": "#00aa00"}}
+    assert ledger["textBoxes"] == {"nvlLines": 3, "nvlClears": 1,
+                                   "showTextLines": 0}
+
+
+def test_nvl_characters_held_in_dicts_and_made_in_python(
+        tmp_path: Path) -> None:
+    """A Character the converter resolves as the story runs speaks in NVL
+    mode by its own kind: a dict literal's part (`kind=nvl`, an
+    `NVLCharacter`, a kind naming a nameless NVL define), a copy of one,
+    one the game's function makes, a dict filled by key at init; an ADV
+    one beside them stays in the band."""
+    script = (
+        'define page = Character(None, kind=nvl)\n'
+        'define cast = {"a": Character("Ann", kind=nvl),\n'
+        '               "b": NVLCharacter("Bo"),\n'
+        '               "c": Character("Cy"),\n'
+        '               "e": Character("Eve", kind=page)}\n'
+        'init python:\n'
+        '    def writer(name):\n'
+        '        return Character(name, kind=nvl)\n'
+        '    chars = {}\n'
+        '    chars["f"] = writer("Fay")\n'
+        + 'label start:\n    scene bg\n' +
+        '    cast["a"] "One."\n'
+        '    $ b = cast["b"]\n'
+        '    b "Two."\n'
+        '    cast["c"] "Three."\n'
+        '    nvl clear\n'
+        '    cast["e"] "Four."\n'
+        '    chars["f"] "Five."\n'
+        '    return\n')
+    _out, manifest, _ledger, _summary = convert(tmp_path, script)
+    assert lines(manifest) == [
+        ("Ann", "One.", "nvl", None),
+        ("Bo", "Two.", "nvl", None),
+        ("Cy", "Three.", None, None),
+        ("Eve", "Four.", "nvl", True),
+        ("Fay", "Five.", "nvl", None)]

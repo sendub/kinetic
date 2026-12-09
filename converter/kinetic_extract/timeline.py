@@ -496,6 +496,10 @@ class ItemRecord:
     scope: Any = None
     written_text: str | None = None
     written_speaker: str | None = None
+    # A speaker expression kept as written (`chars["a"]` naming no
+    # Character the converter reads, Phase 64 item 14b): its brackets
+    # are code, not fields, so the CLI fills nothing in it.
+    speaker_expression: bool = False
     # A line in the converter's words (docs/plan.md Phase 60 item 9o):
     # its conditions.Words key, said in each language file's language.
     converter_phrase: str | None = None
@@ -959,7 +963,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # The values the texts show at each statement (docs/plan.md Phase 60
     # item 9q): the lines' fields are filled by the CLI, image names here.
     result.values = Values(parses, characters, image_defs, start_label,
-                           nameless, given_values)
+                           nameless, given_values, nvl_speakers)
     # The values at the statement the walk is at: a marker (a menu's)
     # keeps the last statement's, a menu's own from its `menu-open`.
     scope_now = result.values.scope(None)
@@ -2855,6 +2859,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 record.notes.append(
                     f"speaker {speaker!r} display name from Character define")
             elif not _DOTTED_SPEAKER_RE.fullmatch(speaker):
+                record.speaker_expression = True
                 record.notes.append(
                     f"speaker expression {speaker!r}: no Character the "
                     "converter reads; its name kept as written")
@@ -2867,6 +2872,22 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             record.text_parts = [(record.text_source, text)]
         note_interpolations(record)
         last_line = record
+
+    def speaks_nvl(speaker: str | None) -> bool:
+        """Whether a line's speaker speaks in NVL mode (docs/plan.md Phase
+        64 items 11 and 14b): the Character apply_line shows, when it is
+        one the values hold (an object of a Character subclass, one made
+        in Python, a dict's part, an expression), by its own mode; else
+        a define's, as parser.nvl_characters reads it (narration by
+        `narrator`'s)."""
+        if speaker is None:
+            return "narrator" in nvl_speakers
+        var = speaker_var(speaker)
+        if var not in characters and var not in nameless:
+            held = speaker_value(speaker, var)
+            if isinstance(held, CharacterValue):
+                return held.nvl
+        return var in nvl_speakers
 
     def box_line(record: ItemRecord, event: Event,
                  speaker: str | None) -> None:
@@ -2893,8 +2914,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         if event.from_strings or event.phrase is not None \
                 or event.arm is not None or event.speaker_named:
             return
-        if (speaker_var(speaker) if speaker is not None
-                else "narrator") not in nvl_speakers:
+        if not speaks_nvl(speaker):
             return
         record.item["box"] = NVL_BOX
         if NVL_BOX in nvl_clear:

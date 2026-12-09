@@ -3285,22 +3285,27 @@ def _scan_assignments(raw_lines: list[str], relname: str
                                              source))
         # A collection changed in place, filed under its name and
         # conditions.ITEMS (item 9p2): read when it sets a part by literal
-        # keys to a literal.
+        # keys to a literal. Each holds the statement whole, over the
+        # lines its brackets run onto (Phase 64 item 14b: a dict of
+        # Characters filled at init).
         items = conditions.ITEMS
         m = _ITEM_SET_RE.match(stripped)
+        changed = [c.group(1) for c in _ITEM_CHANGE_RE.finditer(stripped)]
+        d = _ITEM_DEL_RE.match(stripped)
+        if d:
+            changed.append(d.group(1))
+        whole = _continued(raw_lines, n, stripped, 5000)[0] \
+            if m or changed else stripped
         if m:
             op = m.group(2) if m.group(2) in ("=", "+=", "-=") \
                 else "operator"
             out.append(conditions.Assignment(
-                m.group(1) + items, op, stripped.lstrip("$").strip(),
+                m.group(1) + items, op, whole.lstrip("$").strip(),
                 source))
-        changed = [m.group(1) for m in _ITEM_CHANGE_RE.finditer(stripped)]
-        m = _ITEM_DEL_RE.match(stripped)
-        if m:
-            changed.append(m.group(1))
         for var in changed:
             out.append(conditions.Assignment(var + items, "operator",
-                                             _clip(stripped, 60), source))
+                                             whole.lstrip("$").strip(),
+                                             source))
         for m in _ITEM_ACTION_RE.finditer(stripped):
             out.append(conditions.Assignment(m.group(1) + items, "screen",
                                              "", source))

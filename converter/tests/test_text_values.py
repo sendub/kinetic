@@ -1174,3 +1174,59 @@ def test_a_computed_speaker_name_stays_as_written(tmp_path: Path) -> None:
     assert any("speaker expression 'cast[k]'" in n
                and "kept as written" in n
                for n in item_notes(manifest, ledger, "Hello."))
+
+
+def test_a_dict_of_characters_filled_by_key_at_init(tmp_path: Path) -> None:
+    """A dict made empty and filled key by key at init (`chars = {}` then
+    `chars["a"] = Character(...)` in `init python`, over two lines too;
+    `chars.update(...)`; `define more = {}` then `$ more["c"] = ...` in
+    an `init:` block): its parts, and a variable copied from one, show
+    the Character's name and colours; a part the story sets again later
+    shows the new Character from there."""
+    script = (
+        'init python:\n'
+        '    chars = {}\n'
+        '    chars["a"] = Character("Ann",\n'
+        '                           color="#ff0000")\n'
+        '    chars.update({"b": Character("Bo")}, d=Character("Dee"))\n'
+        'define more = {}\n'
+        'init:\n'
+        '    $ more["c"] = Character("Cy")\n'
+        + START +
+        '    chars["a"] "Hi."\n'
+        '    $ a = chars["a"]\n'
+        '    a "Again."\n'
+        '    chars["b"] "Hello."\n'
+        '    chars["d"] "Hey."\n'
+        '    more["c"] "Yo."\n'
+        '    $ chars["a"] = Character("Zed")\n'
+        '    chars["a"] "Bye."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [("Ann", "Hi."), ("Ann", "Again."),
+                               ("Bo", "Hello."), ("Dee", "Hey."),
+                               ("Cy", "Yo."), ("Zed", "Bye.")]
+    assert manifest["characters"] == {"Ann": {"nameColor": "#ff0000"}}
+    assert any("""speaker 'chars["a"]' holds the Character 'Ann' here"""
+               in n for n in item_notes(manifest, ledger, "Hi."))
+
+
+def test_a_dict_filled_in_a_function_stays_as_written(
+        tmp_path: Path) -> None:
+    """A dict whose parts a function sets runs when the game calls it,
+    which the converter does not follow at init: the speaker stays as
+    written, its brackets code rather than fields, and noted."""
+    script = (
+        'init python:\n'
+        '    chars = {}\n'
+        '    def fill():\n'
+        '        chars["a"] = Character("Ann")\n'
+        '    fill()\n'
+        + START +
+        '    chars["a"] "Hi."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert lines(manifest) == [('chars["a"]', "Hi.")]
+    assert any("""speaker expression 'chars["a"]'""" in n
+               and "kept as written" in n
+               for n in item_notes(manifest, ledger, "Hi."))

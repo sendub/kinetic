@@ -46,7 +46,13 @@ reach it:
 - (Phase 64 item 14) an object of a subclass of `ADVCharacter` is a
   Character, and a property gives what it returns (Objects); a call of
   the game's function in an `init python` assignment runs as in a
-  `define`; `Character(kind=x)` starts from a Character x.
+  `define`; `Character(kind=x)` starts from a Character x;
+- (Phase 64 item 14b) a Character says whether it speaks in NVL mode
+  (CharacterValue.nvl), an object of a subclass of `NVLCharacter` one;
+  a dict made and filled key by key at init (`chars = {}` then
+  `chars["a"] = ...`, `chars.update(...)`) has its parts
+  (Values._filled_at_init), and `d.update(...)` changes a dict with
+  parts worked out wherever it runs.
 
 A value is a plain literal (text, a number, True, False or None, or a
 list, tuple or dict of them), a CharacterValue, a Typed (what the reader
@@ -63,7 +69,7 @@ import copy
 import heapq
 import re
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 from . import conditions, interpolation
@@ -123,10 +129,15 @@ class CharacterValue:
     color=color)`) keeps the colour arguments it was made with, worked
     out, as (keyword, text) pairs (item 9q3): its lines' speaker takes
     them, as a define's does (kinetic_extract.presentation). They play
-    no part in comparing values."""
+    no part in comparing values. ``nvl``: whether it speaks in NVL mode
+    (docs/plan.md Phase 64 item 14b), its lines in the built-in `nvl`
+    box: an `NVLCharacter`, a Character whose `kind=` is one, an object
+    of a subclass of `NVLCharacter`, a define parser.nvl_characters
+    names. It plays no part in comparing values either."""
 
     name: str
     colors: tuple[tuple[str, str], ...] = field(default=(), compare=False)
+    nvl: bool = field(default=False, compare=False)
 
 
 class Typed(str):
@@ -445,7 +456,8 @@ def _call(node: ast.Call, get: Get) -> Any:
         colors = dict(kind.colors) if kind is not None else {}
         colors.update(_colour_arguments(node, get))
         return CharacterValue(f"[{value}]" if dynamic else value,
-                              tuple(colors.items()))
+                              tuple(colors.items()),
+                              _speaks_nvl(func, node, kind, get))
     if isinstance(node.func, ast.Attribute):
         method = node.func.attr
         if func is not None and func.split(".", 1)[0] == "renpy":
@@ -521,6 +533,28 @@ def _passed_keywords(node: ast.Call, get: Get) -> dict[str, Any]:
     return out
 
 
+def _speaks_nvl(func: str, node: ast.Call, kind: CharacterValue | None,
+                get: Get) -> bool:
+    """Whether a Character call makes an NVL-mode Character (Phase 64
+    item 14b), as Ren'Py's classes do: an `NVLCharacter` is one, an
+    `ADVCharacter` is not whatever its `kind=`; `Character(...)` is of
+    its kind's class (Ren'Py's default kind `adv` when none), a kind the
+    converter knows as a value or one parser.nvl_characters names
+    (`kind=nvl`, a nameless NVL define), which Functions.nvl_kinds
+    holds."""
+    if func == "NVLCharacter":
+        return True
+    if func == "ADVCharacter":
+        return False
+    if kind is not None:
+        return kind.nvl
+    named = next((dotted(k.value) for k in node.keywords
+                  if k.arg == "kind"), None)
+    functions = getattr(get, "functions", None)
+    return named is not None \
+        and named in getattr(functions, "nvl_kinds", ())
+
+
 def _character_kind(node: ast.Call, get: Get) -> CharacterValue | None:
     """A Character call's `kind=` when it is a Character the converter
     knows (`kind=self` in a Character subclass's property, Phase 64 item
@@ -558,6 +592,37 @@ class _Reader:
 
     def __call__(self, name: str) -> Any:
         return self.get(name)
+
+
+def _updated(node: ast.AST, env: dict[str, Any], get: Get
+             ) -> tuple[str, Any] | None:
+    """What `d.update(...)` (Phase 64 item 14b) makes the dict ``d`` of
+    ``env``, its name with it: the parts of one dict argument and of the
+    keywords added, an Unknown when any is not known; None for any other
+    statement."""
+    if not isinstance(node, ast.Call) \
+            or not isinstance(node.func, ast.Attribute) \
+            or node.func.attr != "update" \
+            or not isinstance(node.func.value, (ast.Name, ast.Attribute)):
+        return None
+    name = dotted(node.func.value)
+    if name is None or name not in env or not isinstance(env[name], dict):
+        return None
+    if len(node.args) > 1 or any(isinstance(a, ast.Starred)
+                                 for a in node.args) \
+            or any(k.arg is None for k in node.keywords):
+        return name, Unknown("is changed in place by a method")
+    added: dict[Any, Any] = {}
+    for part in node.args:
+        value = evaluate(part, get)
+        if not isinstance(value, dict):
+            return name, Unknown("is changed in place by a method")
+        added.update(value)
+    added.update({k.arg: evaluate(k.value, get) for k in node.keywords})
+    out = env[name]
+    for key, value in added.items():
+        out = _set_item(out, key, value)
+    return name, out
 
 
 def _set_item(container: Any, key: Any, value: Any) -> Any:
@@ -670,6 +735,10 @@ def _run(body: list[ast.stmt], env: dict[str, Any], get: Get,
                 _value, after = functions.run(called, stmt.value, env, get,
                                               depth)
                 env.update(after)
+            elif isinstance(stmt, ast.Expr) and (
+                    got := _updated(stmt.value, env, reader)) is not None:
+                # A dict's `update`, its parts worked out (item 14b).
+                env[got[0]] = got[1]
             elif isinstance(stmt, ast.Expr):
                 # A method that changes a value in place.
                 for n in ast.walk(stmt):
@@ -910,7 +979,11 @@ class Functions:
     name defined once, by a `def` the converter can run, and never set
     as a variable. ``placed`` names those whose every mention in the
     scripts is a call the values' walk runs, so what they set is set
-    there alone (Values._placed)."""
+    there alone (Values._placed). ``nvl_kinds`` names the Characters a
+    `kind=` makes NVL-mode ones (parser.nvl_characters, given by Values;
+    Phase 64 item 14b)."""
+
+    nvl_kinds: frozenset[str] = frozenset()
 
     def __init__(self, parses: list[tuple[str, Any]],
                  variables: dict[str, Any]) -> None:
@@ -1057,15 +1130,19 @@ class _Class:
     character: bool = False
     init_calls_base: bool = False
     has_init: bool = False    # it defines an `__init__`, read or not
+    nvl: bool = False         # a subclass of NVLCharacter (item 14b)
 
 
 # Ren'Py's namespaces, whose attributes are no object's of a class.
 _NAMESPACES = frozenset({"config", "build", "gui", "style", "preferences",
                          "_preferences", "renpy", "persistent", "store",
                          "audio", "achievement", "updater", "layeredimage"})
-# Ren'Py's Character class, which a game's class may subclass (Phase 64
-# item 14): its objects are Characters.
-CHARACTER_BASES = frozenset({"ADVCharacter", "renpy.character.ADVCharacter"})
+# Ren'Py's Character classes, which a game's class may subclass (Phase 64
+# item 14): its objects are Characters, NVL-mode ones for NVLCharacter's
+# (item 14b).
+NVL_BASES = frozenset({"NVLCharacter", "renpy.character.NVLCharacter"})
+CHARACTER_BASES = frozenset({"ADVCharacter", "renpy.character.ADVCharacter"}
+                            ) | NVL_BASES
 # The attribute a Character subclass's object holds its own Character in,
 # set where its `__init__` calls ADVCharacter's.
 _OWN_CHARACTER = "__kinetic_character__"
@@ -1111,8 +1188,9 @@ class Objects:
     converter cannot name (`setattr` of a computed name, `__dict__`).
 
     Phase 64 item 14: an `@property` gives what it returns, worked out
-    from the object's attributes; and a subclass of `ADVCharacter`
-    (directly or through the game's own such classes) makes a Character,
+    from the object's attributes; and a subclass of `ADVCharacter` or
+    (item 14b) `NVLCharacter`, an NVL-mode one, (directly or through the
+    game's own such classes) makes a Character,
     named as ADVCharacter names it from the call's arguments, or from
     those its `__init__` passes on to ADVCharacter's, its `name` that
     Character's name (``character``)."""
@@ -1224,7 +1302,8 @@ class Objects:
             else:
                 other_sets |= sets
         return _Class(d.name, init, init_self, init_sets, other_sets, usable,
-                      bases, properties, character, calls_base, has_init)
+                      bases, properties, character, calls_base, has_init,
+                      character and bases[0] in NVL_BASES)
 
     def _inherit(self, name: str, seen: set[str]) -> _Class | None:
         """``name``'s class with what it inherits from the game's own
@@ -1243,6 +1322,7 @@ class Objects:
             cls.usable = False
             return cls
         cls.character = True
+        cls.nvl = parent.nvl
         cls.usable = cls.usable and parent.usable
         if not cls.has_init:
             cls.init, cls.init_self = parent.init, parent.init_self
@@ -1372,6 +1452,10 @@ class Objects:
             for a in cls.init_sets:
                 out[a] = after.get(f"{cls.init_self}.{a}", Unknown(UNSET))
         own = out.get(_OWN_CHARACTER)
+        if cls.character and isinstance(own, CharacterValue):
+            # Its class's mode, whatever kind it was made with (item 14b):
+            # an object of a subclass of NVLCharacter speaks in NVL mode.
+            own = out[_OWN_CHARACTER] = replace(own, nvl=cls.nvl)
         if cls.character and isinstance(own, CharacterValue) \
                 and "name" not in out:
             # ADVCharacter's `self.name`.
@@ -1515,17 +1599,21 @@ class Values:
     ``scope(None)`` a point the walk does not reach from label start.
     ``given`` maps names to values a reader supplies for those the
     converter does not know (`--values`), never in place of a known
-    one."""
+    one. ``nvl`` names the Characters that speak in NVL mode
+    (parser.nvl_characters), whose values say so (Phase 64 item
+    14b)."""
 
     def __init__(self, parses: list[tuple[str, Any]],
                  characters: dict[str, str],
                  image_defs: dict[str, tuple[str, Any]] | None = None,
                  start_label: str | None = None,
                  nameless: set[str] | None = None,
-                 given: dict[str, Any] | None = None) -> None:
+                 given: dict[str, Any] | None = None,
+                 nvl: set[str] | None = None) -> None:
         self.parses = parses
         self.characters = characters
         self.nameless = nameless or set()
+        self.nvl = frozenset(nvl or ())
         self.given = given or {}
         self.constants: dict[str, Any] = {}
         self.tracked: set[str] = set()
@@ -1539,11 +1627,16 @@ class Values:
         self.names: set[str] = set()
         self._assignments: dict[str, list[conditions.Assignment]] = {}
         self.functions: Functions | None = None
+        # Each file's function and class lines (_at_init), when needed;
+        # the dicts filled at init the walk tracks, as init leaves them.
+        self._code_ranges: dict[str, list[tuple[int, int]]] | None = None
+        self._filled: dict[str, dict[Any, Any]] = {}
         wanted = self._wanted(image_defs or {})
         if not wanted:
             return
         self._assignments = self._gather()
         self.functions = Functions(parses, self._assignments)
+        self.functions.nvl_kinds = self.nvl
         self._objects = Objects(parses, self)
         for name, value in RENPY_NEW_GAME.items():
             if not self._sets_of(name):
@@ -1680,7 +1773,7 @@ class Values:
             name = self.characters.get(a.var)
             return Unknown("is a Character whose name the converter "
                            "cannot read") if name is None \
-                else CharacterValue(name)
+                else CharacterValue(name, nvl=a.var in self.nvl)
         return evaluate(node, _Reader(get, self.functions))
 
     def _python_value(self, a: conditions.Assignment, get: Get) -> Any:
@@ -1750,10 +1843,17 @@ class Values:
                     and self._sets_of(root):
                 self.why[var] = Unknown(OBJECT + f" ({root})")
                 continue
+            # A dict filled at init starts the story so (item 14b): those
+            # lines are its define.
+            filled = self._filled_at_init(var, sets)
+            if filled is not None:
+                self._filled[var] = filled
             off = next((a for a in sets
                         if a.op not in ("define", "default")
                         and a.source not in placed
-                        and a.scope not in unread), None)
+                        and a.scope not in unread
+                        and not (filled is not None and self._at_init(a))),
+                       None)
             if off is not None:
                 reason = (a_unread if (a_unread := off.unread()) else
                           "is set where the story's flow does not run "
@@ -1772,6 +1872,10 @@ class Values:
             made = self._objects.character(var)
             if made is not None:
                 return made
+        if any(a.var.endswith(conditions.ITEMS) for a in sets):
+            # A dict filled key by key (Phase 64 item 14b), at init alone.
+            return self._filled_at_init(var, sets) \
+                if all(self._at_init(a) for a in sets) else None
         got: Any = None
         for k, a in enumerate(sets):
             value = self._value_of(a, self._constant_get)
@@ -1779,6 +1883,54 @@ class Values:
                 return None
             got = value
         return got
+
+    def _filled_at_init(self, var: str,
+                        sets: list[conditions.Assignment]) -> Any:
+        """The dict ``var`` as init leaves it when the game makes it and
+        fills it by key there (Phase 64 item 14b): one `define` or `init
+        python` assignment makes it (`chars = {}`), then lines after it at
+        init, outside any label, function or class, set its parts
+        (`chars["a"] = Character("Ann")`, `$ chars["b"] = ...` in an
+        `init:` block, `chars.update({...})`), run in the order they are
+        written (the files in the order read); else None. Its other
+        ``sets`` are the story's, which the values' walk follows."""
+        sets = [a for a in sets if self._at_init(a)]
+        base = [a for a in sets if not a.var.endswith(conditions.ITEMS)]
+        parts = [a for a in sets if a.var.endswith(conditions.ITEMS)]
+        if len(base) != 1 or base[0].op not in ("define", "python") \
+                or not parts:
+            return None
+        files = {rel: k for k, (rel, _p) in enumerate(self.parses)}
+
+        def place(a: conditions.Assignment) -> tuple[int, int]:
+            return files.get(_file_of(a.source), -1), _line(a.source)
+
+        if any(place(a) <= place(base[0]) for a in parts):
+            return None
+        value = self._value_of(base[0], self._constant_get)
+        for a in sorted(parts, key=place):
+            tree = parse_code(a.value)
+            if not isinstance(value, dict) or tree is None \
+                    or len(tree.body) != 1:
+                return None
+            value = run_code(tree, {var: value}, self._constant_get,
+                             self.functions)[var]
+        return value if isinstance(value, dict) else None
+
+    def _at_init(self, a: conditions.Assignment) -> bool:
+        """Whether a line runs once at init: outside any label (its
+        scope), function or class."""
+        if a.scope is not None:
+            return False
+        if self._code_ranges is None:
+            self._code_ranges = {
+                rel: [(lo, hi) for lo, hi, _names in spans]
+                for rel, spans in _function_locals(self.parses).items()}
+            for rel, spans in self._objects.ranges.items():
+                self._code_ranges.setdefault(rel, []).extend(spans)
+        line = _line(a.source)
+        return not any(lo <= line <= hi for lo, hi in
+                       self._code_ranges.get(_file_of(a.source), ()))
 
     def _constant_get(self, name: str) -> Any:
         if name in self.constants:
@@ -2104,6 +2256,9 @@ class Values:
 
         for _round in range(3):
             for var in sorted(self.tracked):
+                if var in self._filled:
+                    env[var] = self._filled[var]
+                    continue
                 inits = [a for a in self._sets_of(var)
                          if a.op in ("define", "default")]
                 if not inits:

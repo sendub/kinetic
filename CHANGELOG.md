@@ -240,10 +240,17 @@ older converter is unchanged):
   dict of Characters, said with directly (`cast["a"] "Hi."`, which
   Ren'Py evaluates) or copied out (`$ b = cast["b"]`); and an object's
   Character whose name is in `__()`, translated by the game's
-  `strings` as a define's name is. A name the converter cannot work
-  out stays as written, noted (`speaker expression 'cast[k]': ...` for
-  an expression). Re-convert to take them up (docs/extracting.md,
-  "Dotted speakers").
+  `strings` as a define's name is. A dict of Characters filled key by
+  key at init is read too (`chars = {}` then `chars["a"] =
+  Character("Ann")` in `init python`, `$ chars["b"] = ...` in an
+  `init:` block, `chars.update({...})`). Such a speaker that is an
+  NVL-mode Character puts its lines in the `nvl` box: an object of a
+  subclass of `NVLCharacter`, an `NVLCharacter` or a Character made
+  `kind=nvl` held in a dict or made by a function. A name the converter
+  cannot work out stays as written, noted (`speaker expression
+  'cast[k]': ...` for an expression), its brackets no longer filled as
+  fields. Re-convert to take them up (docs/extracting.md, "Dotted
+  speakers", "NVL mode and show text").
 
 New in the tools:
 
