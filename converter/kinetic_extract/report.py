@@ -62,8 +62,9 @@ the `--json` object:
   (`carries: false`: the lines after them show the picture before them,
   docs/content-format.md "Text items"), named in the text only when
   there are any.
-- `layers`: the image items with `layers` (docs/content-format.md,
-  "Layered pictures": the converter's sprites over a scene), the layers
+- `layers`: the image, animation and video items with `layers`
+  (docs/content-format.md, "Layered pictures": the converter's sprites
+  over a scene, a video or an animation), the layers
   they draw in all and the distinct files those name; the text report
   adds a `Layered pictures:` line under the transitions when there are
   any.
@@ -207,6 +208,7 @@ from kinetic_extract import (
     validate_content,
 )
 from kinetic_extract.folder_model import (
+    LAYERED_TYPES,
     Decision,
     audio_tracks,
     filler_items,
@@ -850,13 +852,13 @@ def transitions_section(manifest: dict[str, Any]) -> dict[str, Any]:
 
 
 def layers_section(manifest: dict[str, Any]) -> dict[str, int]:
-    """The `layers` section: image items with layers, their layers and
-    the distinct files those name."""
+    """The `layers` section: image, animation and video items with
+    layers, their layers and the distinct files those name."""
     items = layers = 0
     files: set[str] = set()
     for item in _items(manifest):
         found = item.get("layers") if isinstance(item, dict) \
-            and item.get("type") == "image" else None
+            and item.get("type") in LAYERED_TYPES else None
         if not isinstance(found, list) or not found:
             continue
         items += 1

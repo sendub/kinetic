@@ -1205,6 +1205,45 @@ describe("referencedFiles (what checkMedia's items reference)", () => {
     ]);
   });
 
+  it("lists a video's and an animation's layers after their own files, a language's replacement in place of a layer (Phase 65 item 2)", () => {
+    const sprite = { x: 10, y: 20, width: 100, height: 300 };
+    const layeredMedia = {
+      items: [
+        {
+          id: "clip",
+          type: "video",
+          file: "clip.mp4",
+          poster: "clip.poster.jpg",
+          durationSeconds: 2,
+          layers: [{ file: "ines.png", ...sprite }],
+        },
+        {
+          id: "spin",
+          type: "animation",
+          frames: ["spin.f000.jpg", "spin.f001.jpg"],
+          fps: 2,
+          loopCount: 1,
+          layers: [
+            { file: "mei.png", ...sprite },
+            { file: "ines.png", ...sprite },
+          ],
+        },
+      ],
+    };
+    expect(
+      referencedFiles(layeredMedia, ["clip", "spin"], {
+        "mei.png": "lang/de/media/mei.png",
+      }),
+    ).toEqual([
+      { path: "clip.mp4", kind: "video" },
+      { path: "clip.poster.jpg", kind: "picture" },
+      { path: "ines.png", kind: "picture" },
+      { path: "spin.f000.jpg", kind: "picture" },
+      { path: "spin.f001.jpg", kind: "picture" },
+      { path: "lang/de/media/mei.png", kind: "picture" },
+    ]);
+  });
+
   it("lists a boxed line's bubble pictures, each once, a language's replacement in place of one (Phase 64 item 10)", () => {
     const bubble = (file) => ({
       file,

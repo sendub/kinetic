@@ -5422,9 +5422,9 @@ def test_lang_picture_keys_must_be_pictures_the_manifest_uses(
         "lang/de.json: files.rain.wav: 'rain.wav' is an audio file: only "
         "pictures are replaced",
         "lang/de.json: files.nowhere.jpg: no item uses the picture "
-        "'nowhere.jpg' (an image's file or layer, an animation frame, a "
-        "video's poster or lastFrame, a route's picture or a text box's "
-        "bubble)"]
+        "'nowhere.jpg' (an image's file, an animation frame, a video's "
+        "poster or lastFrame, an item's layer, a route's picture or a text "
+        "box's bubble)"]
 
 
 def test_lang_picture_replacements_exist_under_their_language(
@@ -5567,9 +5567,9 @@ def test_lang_picture_may_replace_a_route_picture(folder: Path) -> None:
         "nowhere.jpg": "lang/de/media/c.jpg"})
     assert problems_of(folder) == [
         "lang/de.json: files.nowhere.jpg: no item uses the picture "
-        "'nowhere.jpg' (an image's file or layer, an animation frame, a "
-        "video's poster or lastFrame, a route's picture or a text box's "
-        "bubble)"]
+        "'nowhere.jpg' (an image's file, an animation frame, a video's "
+        "poster or lastFrame, an item's layer, a route's picture or a text "
+        "box's bubble)"]
 
 
 # ---------------------------------------------------------------------------
@@ -5609,14 +5609,66 @@ def test_layers_on_an_image_pass(folder: Path) -> None:
 
 
 @pytest.mark.parametrize("index", [ANIM, VIDEO])
-def test_layers_on_a_video_or_animation_are_a_problem(folder: Path,
-                                                      index: int) -> None:
+def test_layers_on_a_video_or_animation_pass(folder: Path,
+                                             index: int) -> None:
+    """Since 1.20.0 an animation or a video item takes layers too, drawn
+    over the playing media (Phase 65 item 2): valid, and no warning."""
+    add_sprites(folder, "ines.png", "mei.png")
+    manifest = read_manifest(folder)
+    manifest["items"][index]["layers"] = [
+        layer(), layer("media/sprites/mei.png", x=600, y=0, width=300,
+                       height=540)]
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+    proc = run_cli(folder)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
+
+
+def test_layers_on_a_held_video_with_a_range_pass(folder: Path) -> None:
+    """A video with a range that holds its last frame, and one with
+    segments, take layers as any video does."""
     add_sprites(folder, "ines.png")
     manifest = read_manifest(folder)
+    held = manifest["items"][RANGE_A]
+    held.update(holdLastFrame=True, lastFrame=held["poster"],
+                layers=[layer()])
+    clip = next(i for i in manifest["items"] if i["id"] == "floor-clip")
+    clip.update(segments=[{"startSeconds": 0, "endSeconds": 3},
+                          {"startSeconds": 3, "endSeconds": 6}],
+                layers=[layer()])
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+
+
+def test_layers_on_a_text_item_are_a_problem(folder: Path) -> None:
+    add_sprites(folder, "ines.png")
+    manifest = read_manifest(folder)
+    index = next(i for i, it in enumerate(manifest["items"])
+                 if it["type"] == "text")
     manifest["items"][index]["layers"] = [layer()]
     assert only_problem(folder, manifest) == (
         f"manifest.json: items[{index}]: Additional properties are not "
         "allowed ('layers' was unexpected)")
+
+
+@pytest.mark.parametrize("index", [ANIM, VIDEO])
+def test_a_bad_layer_on_a_video_or_animation_is_a_problem(
+        folder: Path, index: int) -> None:
+    """The layer rules hold on every item type that takes layers: a
+    missing file, a box with no size, a video as a layer."""
+    add_sprites(folder, "ines.png")
+    manifest = read_manifest(folder)
+    manifest["items"][index]["layers"] = [
+        layer("media/sprites/gone.png"), layer(width=0),
+        layer("video-chain.mp4")]
+    write_manifest(folder, manifest)
+    assert sorted(problems_of(folder)) == sorted([
+        f"manifest.json: items[{index}].layers[0].file: media file "
+        "'media/sprites/gone.png' does not exist in the folder",
+        f"manifest.json: items[{index}].layers[1].width: must be greater "
+        "than 0 (found 0)",
+        f"manifest.json: items[{index}].layers[2].file: must be a picture "
+        "file: png, jpg, jpeg, webp, gif or jxl (found 'video-chain.mp4')"])
 
 
 def test_a_layers_missing_file_is_a_problem(folder: Path) -> None:
@@ -5699,6 +5751,33 @@ def test_layer_files_are_media_and_picture_paths(folder: Path) -> None:
                          "layers": [None, {"x": 1}]}]}
     assert list(folder_model.iter_media_paths(broken)) == [
         ("items[0].file", "a.jpg"), ("items[1].file", "b.jpg")]
+
+
+@pytest.mark.parametrize("index", [ANIM, VIDEO])
+def test_video_and_animation_layer_files_are_media_and_picture_paths(
+        folder: Path, index: int) -> None:
+    """An animation's or a video's layers are media paths (checked, used
+    for `kinetic report`) and picture paths a language may replace, after
+    the item's own pictures."""
+    from kinetic_extract import folder_model, report
+    add_sprites(folder, "ines.png", "unused.png")
+    manifest = read_manifest(folder)
+    manifest["items"][index]["layers"] = [layer()]
+    write_manifest(folder, manifest)
+    loc = f"items[{index}].layers[0].file"
+    paths = list(folder_model.iter_media_paths(manifest))
+    mine = [p for p in paths if p[0].startswith(f"items[{index}].")]
+    assert mine[-1] == (loc, "media/sprites/ines.png")
+    pictures = [p for p in folder_model.picture_locations(manifest)
+                if p[0].startswith(f"items[{index}].")]
+    assert pictures[-1] == (loc, "media/sprites/ines.png")
+    unused = report.unused_files(folder, manifest, [])
+    assert "media/sprites/unused.png" in unused
+    assert "media/sprites/ines.png" not in unused
+    _manifest, files = add_languages(folder, "de")
+    add_pictures(folder, files["de"], {
+        "media/sprites/ines.png": "lang/de/media/ines-de.png"})
+    assert problems_of(folder) == []
 
 
 def test_lang_picture_may_replace_a_layer(folder: Path) -> None:

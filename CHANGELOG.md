@@ -19,6 +19,25 @@ something more of an author.
 
 ## 1.20.0-dev
 
+New in the format and the player (every field optional):
+
+- An `animation` or a `video` item may now set `layers`, as an image
+  item does: sprites drawn over the playing frames or video, on every
+  pass of a loop, every view of `segments`, the `poster` in skip mode
+  and a held last frame (paused at its end, and its `lastFrame` where
+  that still shows). Every rule of image layers holds: the item goes
+  in once its first frame or poster and every layer have loaded,
+  holding it back at most 2 s, its line and id with it; a `transition`
+  brings in the whole stack; the stage clips the sprites; a language's
+  `files` replace a layer by path. `b`'s capture and the bookmark cards
+  show the sprites over the video's frame or poster. `kinetic validate`
+  no longer refuses them; `kinetic check`'s media check requests their
+  files, `kinetic report` counts them in its `layers` line and no longer
+  lists their files as unreferenced, `kinetic export` names them, and
+  `kinetic apps` composites them into the icon. A player older than
+  1.20.0 shows the frames or the video alone (docs/content-format.md,
+  "Layered pictures").
+
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
 

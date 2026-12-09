@@ -95,11 +95,18 @@ def scripted_files(manifest: Any) -> Iterator[tuple[str, Any]]:
             yield f"{loc}.file", voice["file"]
 
 
+# The item types that take `layers` (docs/content-format.md, "Layered
+# pictures"): image items since 1.19.0, animation and video items since
+# 1.20.0.
+LAYERED_TYPES = frozenset({"image", "animation", "video"})
+
+
 def layer_files(item: Any, base: str) -> Iterator[tuple[str, Any]]:
-    """(location, value) for each layer's `file` of an image item, in
-    order (docs/content-format.md, "Layered pictures"); nothing for any
-    other item or a malformed `layers` (the schema reports it)."""
-    if not isinstance(item, dict) or item.get("type") != "image":
+    """(location, value) for each layer's `file` of an image, animation
+    or video item, in order (docs/content-format.md, "Layered pictures");
+    nothing for a text item or a malformed `layers` (the schema reports
+    it)."""
+    if not isinstance(item, dict) or item.get("type") not in LAYERED_TYPES:
         return
     layers = item.get("layers")
     for j, layer in enumerate(layers if isinstance(layers, list) else []):
@@ -120,11 +127,13 @@ def item_media_paths(items: list[Any]) -> Iterator[tuple[str, Any]]:
                     yield f"{base}.frames[{f}]", frame
             elif "frames" in item:
                 yield f"{base}.frames", frames
+            yield from layer_files(item, base)
             continue
         if item_type == "video":
             for field in ("file", "poster", "lastFrame"):
                 if field in item:
                     yield f"{base}.{field}", item[field]
+            yield from layer_files(item, base)
             continue
         for field in ("file", "poster"):
             if field in item:
@@ -135,10 +144,10 @@ def item_media_paths(items: list[Any]) -> Iterator[tuple[str, Any]]:
 def picture_locations(manifest: Any) -> Iterator[tuple[str, Any]]:
     """(location, value) for every picture path the manifest uses, the
     paths a language file's `files` may replace (docs/content-format.md,
-    "Per-language pictures"): an image item's `file` and each of its
-    layers' files, each animation frame, a video's `poster` and
-    `lastFrame`, then each route's `picture` and each text box's bubble
-    `file`. A video's own `file` and the audio files are not
+    "Per-language pictures"): an image item's `file`, each animation
+    frame, a video's `poster` and `lastFrame`, each of the item's layers'
+    files after them, then each route's `picture` and each text box's
+    bubble `file`. A video's own `file` and the audio files are not
     pictures."""
     items = manifest.get("items") if isinstance(manifest, dict) else None
     for i, item in enumerate(items if isinstance(items, list) else []):
@@ -150,13 +159,16 @@ def picture_locations(manifest: Any) -> Iterator[tuple[str, Any]]:
             if "file" in item:
                 yield f"{base}.file", item["file"]
             yield from layer_files(item, base)
-        elif kind == "animation" and isinstance(item.get("frames"), list):
-            for f, frame in enumerate(item["frames"]):
-                yield f"{base}.frames[{f}]", frame
+        elif kind == "animation":
+            if isinstance(item.get("frames"), list):
+                for f, frame in enumerate(item["frames"]):
+                    yield f"{base}.frames[{f}]", frame
+            yield from layer_files(item, base)
         elif kind == "video":
             for field in ("poster", "lastFrame"):
                 if field in item:
                     yield f"{base}.{field}", item[field]
+            yield from layer_files(item, base)
     yield from route_pictures(manifest)
     yield from bubble_files(manifest)
 

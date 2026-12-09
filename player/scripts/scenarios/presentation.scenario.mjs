@@ -25,6 +25,17 @@
 // room's pixels never change; a reload on a layered item draws its stack;
 // and the `b` capture's pixels show a sprite.
 //
+// Layers on videos and animations (Phase 65 item 2), on folders of
+// synthetic media (solid-colour videos made with ffmpeg, PNG frames): a
+// looping video with two sprites, the video playing in the stack filling
+// the fitted stage and showing through the sprites' transparent corners;
+// reading on to another layered video puts in its id and its stack in
+// one frame; Space steps that video's segments under its sprite; a reload
+// draws the stack again; a video that holds its last frame stays paused
+// in its stack on its line, and a reload there shows its `lastFrame`
+// under the sprite; an animation's frames change under its sprite; and
+// the `b` capture's pixels show the sprites over the video.
+//
 // Text boxes (Phase 64 item 10), on a folder of its own: a chat in a box
 // over a phone that is a layer of the room, its lines in bubbles on both
 // sides. Reading on grows the run, newest at the bottom, the band hidden;
@@ -45,6 +56,7 @@
 // show the band line alone and the page as it was before it.
 // Screenshots go to .tmp/presentation-shots/.
 
+import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
   cpSync,
@@ -65,6 +77,7 @@ import {
   manifest,
   onWebKit,
   pressKey,
+  pressNavKey,
   pressSpace,
   repoRoot,
   resizeTo,
@@ -80,7 +93,7 @@ import {
 } from "./languages.scenario.mjs";
 
 export const title =
-  "presentation: text tags drawn as emphasis, speaker colours, translated names keep them, layered pictures, text boxes";
+  "presentation: text tags drawn as emphasis, speaker colours, translated names keep them, layered pictures, layers over videos and animations, text boxes";
 
 /** `#rrggbb` as getComputedStyle gives a colour. */
 const rgb = (hex) => {
@@ -666,10 +679,12 @@ const sprite = (width, height, colour) =>
 
 /**
  * The layered pictures' folder: three items over one room, the layered
- * two bare pictures, so no text band lies over the pixels sampled.
+ * two bare pictures, so no text band lies over the pixels sampled. One
+ * per part (`name`): parts run side by side, and one rewriting a folder
+ * another is reading failed the other (2026-12-09).
  */
-function layeredFolder() {
-  const folder = join(scenarioRoot, "presentation-layers");
+function layeredFolder(name) {
+  const folder = join(scenarioRoot, `presentation-layers-${name}`);
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(join(folder, "media"), { recursive: true });
   for (const file of ["index.html", "app.js"]) {
@@ -831,7 +846,7 @@ const roundBox = (b) =>
 
 /** A background and two sprites, where layerRect puts them, at two window sizes. */
 async function layeredPlacement({ check, open }) {
-  const folder = layeredFolder();
+  const folder = layeredFolder("placement");
   const { page } = await open("layers", { folder, closeHelp: true });
   for (const [vw, vh, name] of [
     [1280, 720, "1280x720"],
@@ -894,7 +909,7 @@ async function layeredPlacement({ check, open }) {
 
 /** Reading on to layer-b, where blue becomes green: the whole stage dissolves, the room unchanged. */
 async function layeredDissolve({ check, open }) {
-  const folder = layeredFolder();
+  const folder = layeredFolder("dissolve");
   const { page, cdp } = await open("layers-dissolve", {
     folder,
     closeHelp: true,
@@ -981,7 +996,7 @@ async function layeredDissolve({ check, open }) {
 
 /** A reload on layer-b draws its stack again; Space on cuts to the plain room. */
 async function layeredReload({ check, open }) {
-  const folder = layeredFolder();
+  const folder = layeredFolder("reload");
   const { page, cdp } = await open("layers-reload", {
     folder,
     closeHelp: true,
@@ -1084,7 +1099,7 @@ const PICTURE_PIXELS = async (url, points) => {
  * no capture there for any picture (the http scenario's progress part).
  */
 async function layeredCapture({ check }) {
-  const folder = layeredFolder();
+  const folder = layeredFolder("capture");
   const game = await openGame(folder, { engine, log: null, http: true });
   try {
     const { page } = game;
@@ -1127,6 +1142,666 @@ async function layeredCapture({ check }) {
         near(colours.at[2], WALL, 30) &&
         near(colours.at[3], BLUE, 30) &&
         near(colours.at[4], WALL, 30),
+      { url: game.url, colours },
+    );
+  } finally {
+    await game.close();
+  }
+}
+
+// --- layers on videos and animations (Phase 65 item 2) --------------------
+
+// Solid colours the synthetic media show, apart from the sprites' and the
+// room's, so a pixel says which picture it is.
+const LOOP = [30, 150, 150];
+const VIEWS = [
+  [200, 120, 40],
+  [120, 60, 170],
+  [230, 200, 60],
+];
+const HELD = [150, 150, 150];
+const HELD_LAST = [250, 170, 200];
+const FRAMES = [
+  [20, 20, 120],
+  [120, 20, 20],
+  [100, 100, 30],
+];
+const hex = ([r, g, b]) =>
+  `0x${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+
+/**
+ * A folder of synthetic videos and frames with sprites over them, under
+ * the scenario root, one per part (`name`) so no two parts write the same
+ * folder at once:
+ * - `vid-loop`: a 2 s video looping freely (`holdSeconds`), red and blue
+ *   over it;
+ * - `vid-views`: a 6 s video of three views, one colour each, as
+ *   `segments`, red over it;
+ * - `held`: a 1 s video that holds its last frame under `held-line`, its
+ *   `lastFrame` a still of another colour (so a pixel tells the still
+ *   from the video), blue over it;
+ * - `anim`: three frames looping, green over them;
+ * - `end`: the room alone.
+ * Bare items but `held-line` and `end`, so no text band lies over the
+ * pixels sampled.
+ */
+function mediaLayersFolder(name) {
+  const folder = join(scenarioRoot, `presentation-media-layers-${name}`);
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(join(folder, "media"), { recursive: true });
+  for (const file of ["index.html", "app.js"]) {
+    copyFileSync(join(demoDir, file), join(folder, file));
+  }
+  const write = (file, bytes) => writeFileSync(join(folder, file), bytes);
+  const solid = (colour) =>
+    png(STAGE.width, STAGE.height, () => [...colour, 255]);
+  const ff = (...args) =>
+    execFileSync("ffmpeg", ["-loglevel", "error", "-y", ...args], {
+      stdio: "pipe",
+    });
+  const size = `${STAGE.width}x${STAGE.height}`;
+  const h264 = [
+    "-c:v",
+    "libx264",
+    "-pix_fmt",
+    "yuv420p",
+    "-movflags",
+    "+faststart",
+  ];
+  const colour = (c, seconds) => [
+    "-f",
+    "lavfi",
+    "-i",
+    `color=c=${hex(c)}:s=${size}:r=25:d=${seconds}`,
+  ];
+  ff(...colour(LOOP, 2), ...h264, join(folder, "media/loop.mp4"));
+  ff(
+    ...VIEWS.flatMap((c) => colour(c, 2)),
+    "-filter_complex",
+    "[0][1][2]concat=n=3:v=1:a=0",
+    ...h264,
+    join(folder, "media/views.mp4"),
+  );
+  ff(...colour(HELD, 1), ...h264, join(folder, "media/held.mp4"));
+  write("media/loop.poster.png", solid(LOOP));
+  write("media/views.poster.png", solid(VIEWS[0]));
+  write("media/held.poster.png", solid(HELD));
+  write("media/held.last.png", solid(HELD_LAST));
+  for (const [i, c] of FRAMES.entries()) {
+    write(`media/anim.f00${i}.png`, solid(c));
+  }
+  write("media/room.png", solid(WALL));
+  write("media/red.png", sprite(100, 240, RED));
+  write("media/blue.png", sprite(110, 210, BLUE));
+  write("media/green.png", sprite(110, 210, GREEN));
+  const story = {
+    schemaVersion: 1,
+    storyId: `presentation-media-layers-${name}`,
+    title: "Layers over videos",
+    ...STAGE,
+    items: [
+      {
+        id: "vid-loop",
+        type: "video",
+        file: "media/loop.mp4",
+        poster: "media/loop.poster.png",
+        durationSeconds: 2,
+        holdSeconds: 60,
+        layers: [RED_BOX, BLUE_BOX],
+      },
+      {
+        id: "vid-views",
+        type: "video",
+        file: "media/views.mp4",
+        poster: "media/views.poster.png",
+        durationSeconds: 6,
+        holdSeconds: 60,
+        segments: [
+          { startSeconds: 0, endSeconds: 2 },
+          { startSeconds: 2, endSeconds: 4 },
+          { startSeconds: 4, endSeconds: 6 },
+        ],
+        layers: [RED_BOX],
+      },
+      {
+        id: "held",
+        type: "video",
+        file: "media/held.mp4",
+        poster: "media/held.poster.png",
+        durationSeconds: 1,
+        holdLastFrame: true,
+        lastFrame: "media/held.last.png",
+        layers: [BLUE_BOX],
+      },
+      { id: "held-line", type: "text", text: "The held frame." },
+      {
+        id: "anim",
+        type: "animation",
+        frames: FRAMES.map((_c, i) => `media/anim.f00${i}.png`),
+        fps: 4,
+        loopCount: 100,
+        layers: [GREEN_BOX],
+      },
+      {
+        id: "end",
+        type: "image",
+        file: "media/room.png",
+        text: "The end.",
+      },
+    ],
+  };
+  const json = JSON.stringify(story, null, 2);
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  return folder;
+}
+
+/** The stage as drawn over a video or an animation: the stack and its media. */
+const READ_MEDIA_STACK = () => {
+  const stage = document.getElementById("stage");
+  const wrap = document.getElementById("visual-layers");
+  const video = document.getElementById("visual-video");
+  const image = document.getElementById("visual-image");
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  };
+  return {
+    item: stage?.getAttribute("data-item") ?? null,
+    busy: stage?.getAttribute("aria-busy") === "true",
+    stacked: wrap !== null,
+    videoInStack: video !== null && wrap?.contains(video) === true,
+    imageInStack: image !== null && wrap?.contains(image) === true,
+    video:
+      video === null
+        ? null
+        : {
+            src: video.getAttribute("src"),
+            paused: video.paused,
+            t: video.currentTime,
+            box: box(video),
+          },
+    image: image?.getAttribute("src") ?? null,
+    layers:
+      wrap === null
+        ? []
+        : [...wrap.querySelectorAll("img.visual-layer")].map((img) => ({
+            src: img.getAttribute("src"),
+            box: box(img),
+            decoded: img.complete && img.naturalWidth > 0,
+          })),
+  };
+};
+
+/** Whether the stack shows `layers` where layerRect puts them, within 1 px. */
+const placed = (stack, layers, vw, vh) =>
+  stack.layers.length === layers.length &&
+  stack.layers.every((part, i) => {
+    const want = layerRect(layers[i], STAGE.width, STAGE.height, vw, vh);
+    return (
+      part.decoded &&
+      part.src === layers[i].file &&
+      ["x", "y", "width", "height"].every(
+        (k) => Math.abs(part.box[k] - want[k]) <= 1,
+      )
+    );
+  });
+
+/** Whether `box` fills the fitted stage at `vw` x `vh`, within 1 px. */
+const fillsStage = (box, vw, vh) => {
+  const fit = containFit(STAGE.width, STAGE.height, vw, vh);
+  return ["x", "y", "width", "height"].every(
+    (k) => Math.abs(box[k] - fit[k]) <= 1,
+  );
+};
+
+/** Whether the stage's video is playing: its time moving on, not paused. */
+async function videoPlays(page) {
+  const a = await page.evaluate(READ_MEDIA_STACK);
+  await sleep(400);
+  const b = await page.evaluate(READ_MEDIA_STACK);
+  return (
+    a.video !== null &&
+    b.video !== null &&
+    !b.video.paused &&
+    b.video.t !== a.video.t
+  );
+}
+
+// Over a video the colour checks read the video's own pixels, on both
+// engines: the WebKit driver's snapshot draws the playing video's frames
+// (seen 2026-12-09, a view's colour after a step and not its poster's).
+
+/**
+ * A sprite over a looping video: the stack goes in with the item's id,
+ * the video filling the fitted stage and playing, both sprites where
+ * layerRect puts them at two window sizes, the video showing through a
+ * sprite's transparent corner.
+ */
+async function videoLayers({ check, open }) {
+  const folder = mediaLayersFolder("loop");
+  const { page } = await open("media-layers", { folder, closeHelp: true });
+  for (const [vw, vh, label] of [
+    [1280, 720, "1280x720"],
+    [1000, 900, "1000x900"],
+  ]) {
+    await resizeTo(page, { width: vw, height: vh });
+    await until(
+      page,
+      () =>
+        document.querySelectorAll("#visual-layers img.visual-layer").length ===
+        2,
+      6000,
+    );
+    await settle(page);
+    const stack = await page.evaluate(READ_MEDIA_STACK);
+    check(
+      `at ${label} a looping video with layers draws its stack: the video in it filling the fitted stage, both sprites where layerRect puts them`,
+      stack.item === "vid-loop" &&
+        !stack.busy &&
+        stack.videoInStack &&
+        stack.video.src === "media/loop.mp4" &&
+        fillsStage(stack.video.box, vw, vh) &&
+        placed(stack, [RED_BOX, BLUE_BOX], vw, vh),
+      stack,
+    );
+    const colours = await sample(
+      page,
+      await shot(page, `video-layers-${label}`),
+      vw,
+      vh,
+      {
+        wall: { at: [480, 60], colour: LOOP },
+        redCorner: { at: [0, 240], colour: LOOP },
+        blueCorner: { at: [640, 140], colour: LOOP },
+      },
+    );
+    check(
+      `at ${label} the screenshot shows both sprites over the video, the video through their transparent corners`,
+      near(colours.red, RED) &&
+        near(colours.blue, BLUE) &&
+        near(colours.wall, LOOP, 30) &&
+        near(colours.redCorner, LOOP, 30) &&
+        near(colours.blueCorner, LOOP, 30),
+      colours,
+    );
+  }
+  check(
+    "the video under the layers plays, looping",
+    await videoPlays(page),
+    await page.evaluate(READ_MEDIA_STACK),
+  );
+}
+
+/** Every animation frame's stage: its id, the video it plays, the layers drawn. */
+const WATCH_FRAMES = () => {
+  window.__mediaFrames = [];
+  const tick = () => {
+    const wrap = document.getElementById("visual-layers");
+    window.__mediaFrames.push({
+      item: document.getElementById("stage")?.getAttribute("data-item"),
+      video: document.getElementById("visual-video")?.getAttribute("src"),
+      layers: wrap
+        ? [...wrap.querySelectorAll("img.visual-layer")].map((img) =>
+            img.getAttribute("src"),
+          )
+        : [],
+    });
+    if (window.__mediaFrames.length < 120) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+};
+
+/**
+ * Reading on to the video of views: no frame pairs its id with the loop's
+ * stack; Space steps its segments, the sprite staying over each view; a
+ * reload on it draws its stack again, the video playing its own range.
+ */
+async function videoSegmentLayers({ check, open }) {
+  const folder = mediaLayersFolder("views");
+  const { page, cdp } = await open("media-layers-views", {
+    folder,
+    closeHelp: true,
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 6000, "vid-loop");
+  await until(
+    page,
+    () => document.getElementById("visual-layers") !== null,
+    6000,
+  );
+  await settle(page);
+  await page.evaluate(WATCH_FRAMES);
+  await pressSpace(cdp);
+  await until(page, () => (window.__mediaFrames?.length ?? 0) >= 120, 6000);
+  const frames = await page.evaluate(() => window.__mediaFrames);
+  const wrong = frames.filter(
+    (f) =>
+      (f.item === "vid-loop" &&
+        (f.video !== "media/loop.mp4" || f.layers.length !== 2)) ||
+      (f.item === "vid-views" &&
+        (f.video !== "media/views.mp4" || f.layers.join() !== RED_BOX.file)),
+  );
+  check(
+    "reading on to a layered video puts in its id, its video and its layers in one frame: no frame pairs one item's id with the other's stack",
+    wrong.length === 0 && frames.some((f) => f.item === "vid-views"),
+    { wrong: wrong.slice(0, 5), frames: frames.length },
+  );
+  await sleep(300);
+  // Space steps to the first view starting after where the video is, and
+  // Left back to the view before it (docs/content-format.md, "Video
+  // segments"): each time the video plays that view under the sprite.
+  const steps = [];
+  const viewOf = (t) => Math.min(2, Math.floor(t / 2));
+  // Space then has a later view to step to (the video loops 0 to 6 s).
+  await until(
+    page,
+    () => {
+      const v = document.getElementById("visual-video");
+      return v !== null && !v.paused && v.currentTime < 3;
+    },
+    7000,
+  );
+  const before = await page.evaluate(READ_MEDIA_STACK);
+  for (const [key, label] of [
+    ["space", "Space steps the layered video to a later view"],
+    ["left", "Left steps it back to the view before"],
+  ]) {
+    const was = steps.at(-1)?.view ?? viewOf(before.video?.t ?? 0);
+    if (key === "space") await pressSpace(cdp);
+    else await pressNavKey(cdp, "ArrowLeft", 37);
+    const want = key === "space" ? null : was - 1;
+    await until(
+      page,
+      (from, target) => {
+        const v = document.getElementById("visual-video");
+        if (v === null || v.seeking) return false;
+        const view = Math.min(2, Math.floor(v.currentTime / 2));
+        return target === null ? view > from : view === target;
+      },
+      4000,
+      was,
+      want,
+    );
+    await sleep(400);
+    const stack = await page.evaluate(READ_MEDIA_STACK);
+    const view = viewOf(stack.video?.t ?? 0);
+    const colours = await sample(
+      page,
+      await shot(page, `video-layers-${key}`),
+      1280,
+      720,
+      // Clear of the sprite and of the "View n of m" pill at the top.
+      { wall: { at: [900, 300], colour: VIEWS[view] } },
+    );
+    steps.push({ key, view, t: stack.video?.t, colours });
+    check(
+      `${label}, the stack and the sprite staying, the view's colour beside the sprite`,
+      stack.item === "vid-views" &&
+        stack.videoInStack &&
+        (want === null ? view > was : view === want) &&
+        placed(stack, [RED_BOX], 1280, 720) &&
+        near(colours.red, RED) &&
+        near(colours.wall, VIEWS[view], 30),
+      { stack, steps },
+    );
+  }
+  await page.reload();
+  await until(page, ON_ITEM, 6000, "vid-views");
+  const helpOpen = await page.evaluate(
+    () => document.getElementById("help")?.hidden === false,
+  );
+  if (helpOpen) await pressKey(cdp, "Escape", "Escape", 27, "");
+  await until(
+    page,
+    () =>
+      document.querySelectorAll("#visual-layers img.visual-layer").length === 1,
+    6000,
+  );
+  await settle(page);
+  const back = await page.evaluate(READ_MEDIA_STACK);
+  const colours = await sample(
+    page,
+    await shot(page, "video-layers-reloaded"),
+    1280,
+    720,
+  );
+  check(
+    "a reload on the layered video draws its stack again, the video playing in it and the sprite over it",
+    back.item === "vid-views" &&
+      back.videoInStack &&
+      back.video.src === "media/views.mp4" &&
+      placed(back, [RED_BOX], 1280, 720) &&
+      near(colours.red, RED) &&
+      (await videoPlays(page)),
+    { back, colours },
+  );
+}
+
+/**
+ * A layered video that holds its last frame: read on to its line, it
+ * holds paused at its end under the sprite; a reload on the line shows its
+ * `lastFrame` under the sprite (a still stack); Space on leaves the stack.
+ */
+async function heldFrameLayers({ check, open }) {
+  const folder = mediaLayersFolder("held");
+  const { page, cdp } = await open("media-layers-held", {
+    folder,
+    closeHelp: true,
+    hash: "#start=held",
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 6000, "held");
+  await until(
+    page,
+    () => document.getElementById("visual-layers") !== null,
+    6000,
+  );
+  await sleep(300);
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "held-line");
+  await until(
+    page,
+    () => document.getElementById("visual-video")?.paused === true,
+    4000,
+  );
+  await settle(page);
+  const live = await page.evaluate(READ_MEDIA_STACK);
+  const liveColours = await sample(
+    page,
+    await shot(page, "held-video-layers"),
+    1280,
+    720,
+    { wall: { at: [400, 300], colour: HELD } },
+  );
+  check(
+    "on its line the held video stays in its stack, paused at its end under the sprite",
+    live.item === "held-line" &&
+      live.videoInStack &&
+      live.video.paused &&
+      live.video.t > 0.8 &&
+      placed(live, [BLUE_BOX], 1280, 720) &&
+      near(liveColours.blue, BLUE) &&
+      near(liveColours.wall, HELD, 30),
+    { live, liveColours },
+  );
+  await sleep(600); // the place is saved
+  await page.reload();
+  await until(page, ON_ITEM, 6000, "held-line");
+  const helpOpen = await page.evaluate(
+    () => document.getElementById("help")?.hidden === false,
+  );
+  if (helpOpen) await pressKey(cdp, "Escape", "Escape", 27, "");
+  await until(
+    page,
+    () =>
+      document.querySelectorAll("#visual-layers img.visual-layer").length === 1,
+    6000,
+  );
+  await settle(page);
+  const still = await page.evaluate(READ_MEDIA_STACK);
+  const colours = await sample(
+    page,
+    await shot(page, "held-last-frame-layers"),
+    1280,
+    720,
+    {
+      wall: { at: [400, 300], colour: HELD_LAST },
+      blueCorner: { at: [640, 140], colour: HELD_LAST },
+    },
+  );
+  check(
+    "a reload on the line shows the held last frame under the sprite, no video: the lastFrame's colour beside it and through its transparent corner",
+    still.item === "held-line" &&
+      still.video === null &&
+      still.imageInStack &&
+      still.image === "media/held.last.png" &&
+      placed(still, [BLUE_BOX], 1280, 720) &&
+      near(colours.blue, BLUE) &&
+      near(colours.wall, HELD_LAST) &&
+      near(colours.blueCorner, HELD_LAST),
+    { still, colours },
+  );
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "anim");
+  await until(
+    page,
+    () =>
+      document.querySelector(
+        "#visual-layers img.visual-layer[src='media/green.png']",
+      ) !== null,
+    6000,
+  );
+  const next = await page.evaluate(READ_MEDIA_STACK);
+  check(
+    "Space on goes to the next layered item: the held frame's stack gone",
+    next.item === "anim" &&
+      next.layers.map((l) => l.src).join() === GREEN_BOX.file,
+    next,
+  );
+}
+
+/**
+ * A sprite over an animation: its frames change on the stack's background
+ * under the sprite, which stays where layerRect puts it.
+ */
+async function animationLayers({ check, open }) {
+  const folder = mediaLayersFolder("anim");
+  const { page } = await open("media-layers-anim", {
+    folder,
+    closeHelp: true,
+    hash: "#start=anim",
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 6000, "anim");
+  await until(
+    page,
+    () => document.getElementById("visual-layers") !== null,
+    6000,
+  );
+  await settle(page);
+  const seen = new Set();
+  const seenShots = [];
+  for (let n = 0; n < 6 && seen.size < 2; n += 1) {
+    const stack = await page.evaluate(READ_MEDIA_STACK);
+    const frame = FRAMES.findIndex(
+      (_c, i) => stack.image === `media/anim.f00${i}.png`,
+    );
+    const colours = await sample(
+      page,
+      await shot(page, `animation-layers-${n}`),
+      1280,
+      720,
+      {
+        wall: { at: [480, 60], colour: FRAMES[Math.max(0, frame)] },
+        green: { at: [760, 400], colour: GREEN },
+      },
+    );
+    seenShots.push({ frame, image: stack.image, colours });
+    // The frame may change between the read and the snapshot: the wall is
+    // one of the frames' colours, the sprite green over it.
+    const anyFrame = FRAMES.some((c) => near(colours.wall, c));
+    if (
+      stack.item === "anim" &&
+      stack.imageInStack &&
+      placed(stack, [GREEN_BOX], 1280, 720) &&
+      near(colours.green, GREEN) &&
+      anyFrame
+    ) {
+      for (const [i, c] of FRAMES.entries()) {
+        if (near(colours.wall, c)) seen.add(i);
+      }
+    }
+    await sleep(170);
+  }
+  check(
+    "the animation's frames change on the stack's background, the sprite staying over each",
+    seen.size >= 2,
+    seenShots,
+  );
+}
+
+/**
+ * The `b` capture of the layered video: its pixels show the sprites over
+ * the video's frame (or its poster, the same colour). Over HTTP, as the
+ * layered pictures' capture.
+ */
+async function videoLayersCapture({ check }) {
+  const folder = mediaLayersFolder("capture");
+  const game = await openGame(folder, { engine, log: null, http: true });
+  try {
+    const { page } = game;
+    await until(
+      page,
+      () =>
+        document.querySelectorAll("#visual-layers img.visual-layer").length ===
+        2,
+      6000,
+    );
+    await settle(page);
+    await sleep(300);
+    await game.press("b");
+    let thumb = null;
+    for (let n = 0; n < 30 && thumb === null; n += 1) {
+      await sleep(150);
+      thumb = await page.evaluate(READ_THUMB, "vid-loop");
+    }
+    if (thumb !== null) {
+      mkdirSync(shots, { recursive: true });
+      writeFileSync(
+        join(shots, `${engine}-video-layers-capture.jpg`),
+        Buffer.from(thumb.slice(thumb.indexOf(",") + 1), "base64"),
+      );
+    }
+    const points = {
+      wall: [480, 60],
+      red: [100, 400],
+      redCorner: [0, 240],
+      blue: [760, 400],
+      blueCorner: [640, 140],
+    };
+    const colours =
+      thumb === null
+        ? null
+        : await page.evaluate(
+            PICTURE_PIXELS,
+            thumb,
+            Object.values(points).map((p) =>
+              p.map((v) => Math.max(0, Math.round(v / 2))),
+            ),
+          );
+    check(
+      "the b capture of a layered video paints the stack: the video's frame, both sprites, the video through their transparent corners",
+      colours !== null &&
+        colours.size.join() === "480,270" &&
+        near(colours.at[0], LOOP, 30) &&
+        near(colours.at[1], RED, 30) &&
+        near(colours.at[2], LOOP, 30) &&
+        near(colours.at[3], BLUE, 30) &&
+        near(colours.at[4], LOOP, 30),
       { url: game.url, colours },
     );
   } finally {
@@ -1207,10 +1882,11 @@ const CHAT_GERMAN = {
  * The chat folder: the room with the phone as a layer and a band line,
  * five chat lines in the phone's box (bubbles both sides), a line
  * starting a new run, then the room again; a German language file
- * translating four of the chat lines and the names.
+ * translating four of the chat lines and the names. One per part
+ * (`name`), as `layeredFolder`.
  */
-function chatFolder() {
-  const folder = join(scenarioRoot, "presentation-chat");
+function chatFolder(name) {
+  const folder = join(scenarioRoot, `presentation-chat-${name}`);
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(join(folder, "media"), { recursive: true });
   mkdirSync(join(folder, "lang"), { recursive: true });
@@ -1477,7 +2153,7 @@ async function checkRun(page, check, chat, b64, ids, label) {
 
 /** Reading the chat on: the run grows in the box over the phone; a new run; the wheel back through it. */
 async function chatRun({ check, open }) {
-  const folder = chatFolder();
+  const folder = chatFolder("run");
   const { page, cdp } = await open("chat", { folder, closeHelp: true });
   await resizeTo(page, { width: 1280, height: 720 });
   await until(page, ON_ITEM, 4000, "chat-0");
@@ -1582,7 +2258,7 @@ async function chatRun({ check, open }) {
 
 /** A reload mid-run draws the run the reading left. */
 async function chatReload({ check, open }) {
-  const folder = chatFolder();
+  const folder = chatFolder("reload");
   const { page, cdp } = await open("chat-reload", { folder, closeHelp: true });
   await resizeTo(page, { width: 1280, height: 720 });
   await until(page, ON_ITEM, 4000, "chat-0");
@@ -1622,7 +2298,7 @@ async function chatReload({ check, open }) {
 
 /** In German the run's lines and names are the language file's, an untranslated line the base's. */
 async function chatTranslated({ check, open }) {
-  const folder = chatFolder();
+  const folder = chatFolder("de");
   const { page } = await open("chat-de", {
     folder,
     closeHelp: true,
@@ -1901,6 +2577,11 @@ export const parts = [
   layeredDissolve,
   layeredReload,
   layeredCapture,
+  videoLayers,
+  videoSegmentLayers,
+  heldFrameLayers,
+  animationLayers,
+  videoLayersCapture,
   chatRun,
   chatReload,
   chatTranslated,

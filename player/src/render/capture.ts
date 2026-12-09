@@ -3,7 +3,8 @@
 // current element to `captureVisualThumbnail`, which paints its CURRENT
 // pixels — a decoded video frame, the on-screen animation frame, an
 // image, or a layered picture's whole stack (render/layers.ts, its
-// background and every layer at their places) — into an offscreen canvas
+// background, which may be a playing video's frame or an animation's, and
+// every layer at their places) — into an offscreen canvas
 // scaled per `thumbSize` (no wider than 480 pixels, Phase 26) and returns
 // a JPEG blob.
 //
@@ -11,7 +12,12 @@
 // video with no poster, failed poster load, tainted or unsupported canvas)
 // it resolves null so the caller can skip or fall back to `<id>.thumb.jpg`.
 
-import { drawStack, type LayeredPicture } from "./layers";
+import {
+  drawStack,
+  isVideoElement,
+  type LayeredPicture,
+  paintable,
+} from "./layers";
 
 /**
  * Bookmark captures are no wider than this. Wider than the converter's
@@ -94,11 +100,7 @@ function isStack(
   return (source as Partial<LayeredPicture>).kind === "layers";
 }
 
-function isVideo(
-  source: HTMLImageElement | HTMLVideoElement,
-): source is HTMLVideoElement {
-  return "videoWidth" in source && "readyState" in source;
-}
+const isVideo = isVideoElement;
 
 function defaultCreateCanvas(): (
   width: number,
@@ -146,7 +148,8 @@ async function resolveDrawable(
   if (source === null || source === undefined) return null;
   if (isStack(source)) {
     // The stage's size, the manifest's: the stack scales from it.
-    return { element: source, width: source.width, height: source.height };
+    const stack = await stackWithPosters(source, createImage);
+    return { element: stack, width: stack.width, height: stack.height };
   }
   if (!isVideo(source)) {
     return {
@@ -168,6 +171,32 @@ async function resolveDrawable(
   const img = await loadImage(poster, createImage);
   if (img === null) return null;
   return { element: img, width: img.naturalWidth, height: img.naturalHeight };
+}
+
+/**
+ * `stack` with each video in it that has no decoded frame yet replaced by
+ * its poster, as a plain video falls back to it; a poster that does not
+ * load leaves the video, which then paints nothing.
+ */
+async function stackWithPosters(
+  stack: LayeredPicture,
+  createImage: () => HTMLImageElement,
+): Promise<LayeredPicture> {
+  const waiting = stack.parts.some(
+    (part) => isVideo(part.element) && !paintable(part.element),
+  );
+  if (!waiting) return stack;
+  const parts = await Promise.all(
+    stack.parts.map(async (part) => {
+      const { element } = part;
+      if (!isVideo(element) || paintable(element)) return part;
+      const poster = element.getAttribute("poster");
+      if (poster === null || poster === "") return part;
+      const img = await loadImage(poster, createImage);
+      return img === null ? part : { ...part, element: img };
+    }),
+  );
+  return { ...stack, parts };
 }
 
 function canvasToBlob(

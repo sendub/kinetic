@@ -626,7 +626,7 @@
       "type": "object",
       "required": ["file", "x", "y", "width", "height"],
       "additionalProperties": false,
-      "description": "one picture of a layered image item: its file and its box in the manifest's width x height stage coordinates, which it is scaled to fill; the box may lie partly past the stage's edge, which clips it (docs/content-format.md, Layered pictures)",
+      "description": "one picture of a layered image, animation or video item: its file and its box in the manifest's width x height stage coordinates, which it is scaled to fill; the box may lie partly past the stage's edge, which clips it (docs/content-format.md, Layered pictures)",
       "properties": {
         "file": { "$ref": "#/$defs/imagePath" },
         "x": { "type": "number", "description": "the box's left edge; may be negative" },
@@ -692,6 +692,12 @@
         "carries": {
           "type": "boolean",
           "description": "false: the picture does not carry on: a text item after it never shows it and shows the picture before it on the reader's path instead (with none there, this one after all), and it starts no text chain; default true; an older player ignores it (docs/content-format.md, Text items)"
+        },
+        "layers": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/layer" },
+          "description": "pictures drawn in order over the playing frames, which fill the stage; each placed in the manifest's width x height coordinates; a player older than 1.20.0 shows the frames alone (docs/content-format.md, Layered pictures)"
         },
         "transition": { "$ref": "#/$defs/transition" },
         "audio": { "$ref": "#/$defs/itemAudio" }
@@ -766,6 +772,12 @@
         "carries": {
           "type": "boolean",
           "description": "false: the picture does not carry on: a text item after it never shows it and shows the picture before it on the reader's path instead (with none there, this one after all), and it starts no text chain; default true; an older player ignores it (docs/content-format.md, Text items)"
+        },
+        "layers": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/layer" },
+          "description": "pictures drawn in order over the playing video, which fills the stage, and over its poster and lastFrame; each placed in the manifest's width x height coordinates; a player older than 1.20.0 shows the video alone (docs/content-format.md, Layered pictures)"
         },
         "transition": { "$ref": "#/$defs/transition" },
         "audio": { "$ref": "#/$defs/videoItemAudio" }

@@ -82,7 +82,6 @@ import type {
   AnimationItem,
   Arrival,
   Branch,
-  ImageItem,
   Item,
   Layer,
   MachineState,
@@ -94,10 +93,13 @@ import type {
 } from "../machine/types";
 import { rowPicture } from "./choice";
 import {
+  isLayered,
   type LayeredPicture,
   layerBox,
   layeredFiles,
   layeredKey,
+  layerFiles,
+  layerParts,
   type StackPart,
   usableLayers,
 } from "./layers";
@@ -418,9 +420,9 @@ export function frameDissolveMs(
  * poster through the same img decode path (docs/verify-player.md step 9);
  * the file itself is the element's `preload=auto` business, never a gate.
  * Each picture is the one the shown language draws (`picture`,
- * render/pictures.ts). A layered image contributes its picture and every
- * layer (render/layers.ts), still counting as one media item: it is drawn
- * only once all of them have decoded.
+ * render/pictures.ts). A layered item contributes every layer after its
+ * own pictures (render/layers.ts), still counting as one media item: it
+ * is drawn only once all of them have decoded.
  */
 export function upcomingVisualFiles(
   items: readonly Item[],
@@ -442,7 +444,7 @@ export function upcomingVisualFiles(
       }
       case "animation":
         media += 1;
-        files.push(...item.frames.map(picture));
+        files.push(...item.frames.map(picture), ...layerFiles(item, picture));
         break;
       case "video":
         media += 1;
@@ -451,6 +453,7 @@ export function upcomingVisualFiles(
         if (item.holdLastFrame === true && item.lastFrame !== undefined) {
           files.push(picture(item.lastFrame));
         }
+        files.push(...layerFiles(item, picture));
         break;
       case "text":
         break; // no new visual of its own
@@ -916,45 +919,67 @@ export function createVisualLayer(
 
   // --- layered pictures (docs/content-format.md, "Layered pictures") ------
   //
-  // An image item with `layers` draws a stage (render/layers.ts): a wrapper
-  // the size of the `<img>` box (`.visual.visual-layered`, a size
-  // container) holding a box of the manifest's aspect, contain-fitted in it
-  // by CSS (`.visual-layers` in index.html; render/fit.ts `layerRect` is
-  // the same rule as arithmetic), with the item's picture filling the box
-  // and each layer an `<img>` placed by percentages of it (`layerBox`), so
-  // the stack stays registered at any window size, fullscreen and
-  // letterboxed. Its pictures are built off the page and the stack goes in
-  // only once every one of them has decoded (`decode()`), so no half-built
-  // scene ever shows: the picture before it stays on screen meanwhile, and
-  // pictures the memory cache holds whole go in at once. The shell holds
-  // the item's line and `data-item` back with it (`stackPending`,
-  // `onStackDrawn`), so the item goes in as a plain picture does: id, line
-  // and picture in one frame. A picture that fails to load is left out and
-  // the rest drawn, as a failed `<img>` draws nothing; one still loading
-  // after `STACK_WAIT_MS` no longer holds the stack back. The background
-  // carries `#visual-image`, so what reads the stage's picture reads the
-  // scene's. A transition takes the whole stack as one picture, old stack
-  // to new (`takeOutgoing`, `startTransition`): the layers both share are
-  // the same pixels, so only what changed appears to change.
+  // An item with `layers` draws a stage (render/layers.ts): a wrapper the
+  // size of the `<img>` box (`.visual.visual-layered`, a size container)
+  // holding a box of the manifest's aspect, contain-fitted in it by CSS
+  // (`.visual-layers` in index.html; render/fit.ts `layerRect` is the same
+  // rule as arithmetic), with the item's picture filling the box and each
+  // layer an `<img>` placed by percentages of it (`layerBox`), so the stack
+  // stays registered at any window size, fullscreen and letterboxed. The
+  // picture under the layers is an image's `file` (a still stack), an
+  // animation's frames on the shared `<img>`, which the stack hosts while
+  // it is on screen, or a video's `<video>`, made with the stack and the
+  // stage's video from the moment it goes in (docs/plan.md Phase 65 item
+  // 2); a still of either (a skip, the wheel, a held last frame reached
+  // with no run under way) is a still stack of that frame. Its pictures
+  // are built off the page and the stack goes in only once every one of
+  // them has decoded (`decode()`; a video's poster stands for the video),
+  // so no half-built scene ever shows: the picture before it stays on
+  // screen meanwhile, and pictures the memory cache holds whole go in at
+  // once. The shell holds the item's line and `data-item` back with it
+  // (`stackPending`, `onStackDrawn`), so the item goes in as a plain
+  // picture does: id, line and picture in one frame. A picture that fails
+  // to load is left out and the rest drawn, as a failed `<img>` draws
+  // nothing; one still loading after `STACK_WAIT_MS` no longer holds the
+  // stack back. The background carries `#visual-image` (or a video's
+  // `#visual-video`), so what reads the stage's picture reads the scene's.
+  // A transition takes the whole stack as one picture, old stack to new
+  // (`takeOutgoing`, `startTransition`): the layers both share are the
+  // same pixels, so only what changed appears to change.
+
+  /** What a stack draws under its layers. */
+  type StackMedia = "still" | "animation" | "video";
 
   interface LayeredStage {
-    /** `layeredKey`: what it draws. */
+    /** What it draws (`layeredKey` for a still; the item for media). */
     key: string;
     itemId: string;
+    media: StackMedia;
     /** The wrapper: the `.visual` box. */
     element: HTMLElement;
-    background: HTMLImageElement;
+    /** The picture under the layers: an `<img>`, or a video's `<video>`. */
+    background: HTMLImageElement | HTMLVideoElement;
+    /** The file the background was built with (a frame, a poster). */
+    backgroundFile: string;
     /** Its pictures in drawing order, the background first. */
     parts: StackPart[];
+    /** Each layer's `<img>` and the manifest path it draws. */
+    layers: { element: HTMLImageElement; file: string }[];
+    /** The pictures it waits for before it goes in. */
+    waitFor: HTMLImageElement[];
+    /** A media stack's key under the pictures drawn now (`setPictures`). */
+    rekey: (() => string) | null;
   }
 
   // The stack on screen, and one decoding before it goes in, with the
-  // transition it brings in once it does (null: a cut) and the
+  // transition it brings in once it does (null: a cut), what to do once it
+  // is in (`then`: start a media stack's frames or video) and the
   // `STACK_WAIT_MS` timer that brings it in if its pictures are slow.
   let layered: LayeredStage | null = null;
   let pending: {
     stage: LayeredStage;
     transition: Transition | null;
+    then: (() => void) | null;
     timer: ReturnType<typeof setTimeout>;
   } | null = null;
 
@@ -976,10 +1001,29 @@ export function createVisualLayer(
     return img;
   }
 
-  function buildLayered(
-    item: ImageItem,
-    layers: readonly Layer[],
+  /** A muted, inline `<video>` that loads ahead, as the stage plays it. */
+  function makeVideo(): HTMLVideoElement {
+    const element = doc.createElement("video");
+    element.muted = true;
+    element.playsInline = true;
+    // The classic attribute too: iOS Safari honours only this spelling.
+    element.setAttribute("playsinline", "");
+    element.preload = "auto";
+    return element;
+  }
+
+  /**
+   * A stack off the page: `background` (a resolved picture: an image's
+   * file, an animation's frame, a video's poster) under `layers`. A video
+   * stack's background is a fresh `<video>` showing that poster, which it
+   * waits for in its place; the video's file is set only once it goes in.
+   */
+  function buildStack(
+    itemId: string,
     key: string,
+    media: StackMedia,
+    background: string,
+    layers: readonly Layer[],
   ): LayeredStage {
     const { width, height } = stageSize();
     const element = doc.createElement("div");
@@ -988,13 +1032,22 @@ export function createVisualLayer(
     box.className = "visual-layers";
     box.style.setProperty("--k-stage-w", String(width));
     box.style.setProperty("--k-stage-h", String(height));
-    const background = stagePicture(
-      picture(item.file),
-      "visual-layer-background",
-    );
-    const parts: StackPart[] = [
-      { element: background, x: 0, y: 0, width, height },
-    ];
+    const waitFor: HTMLImageElement[] = [];
+    let under: HTMLImageElement | HTMLVideoElement;
+    if (media === "video") {
+      const v = makeVideo();
+      v.className = "visual-layer-background";
+      paintPoster(v, background);
+      fillPoster(v);
+      under = v;
+      waitFor.push(stagePicture(background, "visual-layer-poster"));
+    } else {
+      const img = stagePicture(background, "visual-layer-background");
+      under = img;
+      waitFor.push(img);
+    }
+    const parts: StackPart[] = [{ element: under, x: 0, y: 0, width, height }];
+    const drawn: LayeredStage["layers"] = [];
     for (const layer of layers) {
       const img = stagePicture(picture(layer.file), "visual-layer");
       const at = layerBox(layer, width, height);
@@ -1009,10 +1062,23 @@ export function createVisualLayer(
         width: layer.width,
         height: layer.height,
       });
+      drawn.push({ element: img, file: layer.file });
+      waitFor.push(img);
     }
     box.append(...parts.map((part) => part.element));
     element.append(box);
-    return { key, itemId: item.id, element, background, parts };
+    return {
+      key,
+      itemId,
+      media,
+      element,
+      background: under,
+      backgroundFile: background,
+      parts,
+      layers: drawn,
+      waitFor,
+      rekey: null,
+    };
   }
 
   /**
@@ -1022,7 +1088,7 @@ export function createVisualLayer(
    * one hidden.
    */
   function stageDecoded(built: LayeredStage): Promise<void> | null {
-    const images = built.parts.map((part) => part.element);
+    const images = built.waitFor;
     if (images.every((img) => img.complete && img.naturalWidth > 0)) {
       return null;
     }
@@ -1044,12 +1110,31 @@ export function createVisualLayer(
     pending = null;
   }
 
+  /**
+   * Takes the stack on screen off the stage, with the frames or the video
+   * it hosts: an animation it shows stops and the shared `<img>` goes with
+   * it, a video it plays is released as `retireVideo` does.
+   */
+  function removeLayered(): void {
+    if (layered === null) return;
+    const gone = layered;
+    layered = null;
+    if (image !== null && image === gone.background) {
+      stopAnimation();
+      image = null;
+      drawnFile = null;
+    }
+    if (video !== null && video === gone.background) {
+      hideVideo();
+      retireVideo();
+    }
+    gone.element.remove();
+  }
+
   /** Takes the stack off the stage, and forgets one still decoding. */
   function dropLayered(): void {
     cancelPending();
-    if (layered === null) return;
-    layered.element.remove();
-    layered = null;
+    removeLayered();
   }
 
   /** Puts `built` on screen, through `transition` when there is one. */
@@ -1060,51 +1145,189 @@ export function createVisualLayer(
     const outgoing = transition === null ? null : takeOutgoing();
     stopAnimation();
     hideVideo();
+    // A video stack brings its own element: the one before it goes now.
+    if (built.media === "video") retireVideo();
     dropImage();
     dropNotice();
-    if (layered !== null) layered.element.remove();
+    removeLayered();
     built.element.id = "visual-layers";
-    built.background.id = "visual-image";
+    built.background.id =
+      built.media === "video" ? "visual-video" : "visual-image";
     stage.append(built.element);
     layered = built;
+    if (built.media === "animation") {
+      // The frames are drawn on the stack's background from now on.
+      image = built.background as HTMLImageElement;
+      drawnFile = built.backgroundFile;
+    }
     if (transition !== null)
       startTransition(built.itemId, transition, outgoing);
   }
 
-  function showLayered(
-    item: ImageItem,
-    layers: readonly Layer[],
+  /**
+   * Draws the stack `key` (`build` makes it), through `transition` when
+   * there is one; `then` runs once it is on screen (at once when it is
+   * already), in the task that draws it: a media stack starts its frames
+   * or its video there.
+   */
+  function showStack(
+    key: string,
+    build: () => LayeredStage,
     transition: Transition | null,
+    then: (() => void) | null,
   ): void {
-    const key = layeredKey(item, picture);
-    const files = layeredFiles(item, picture);
-    for (const file of files) warmFile(file); // LRU-fresh while shown
     if (transition === null) {
-      if (pending?.stage.key === key) return; // still decoding
+      if (pending?.stage.key === key) {
+        pending.then = then; // still decoding: it goes in as now asked
+        return;
+      }
       cancelPending();
-      if (layered?.key === key) return; // on screen already
+      if (layered?.key === key) {
+        then?.(); // on screen already
+        return;
+      }
     } else {
       cancelPending();
     }
-    const next = buildLayered(item, layers, key);
+    const next = build();
     const decoded = stageDecoded(next);
     if (decoded === null) {
       commitLayered(next, transition);
+      then?.();
       return;
     }
     const goIn = (): void => {
       if (pending !== entry) return; // something else was drawn meanwhile
       cancelPending();
       commitLayered(next, entry.transition);
+      entry.then?.();
       options.onStackDrawn?.();
     };
     const entry = {
       stage: next,
       transition,
+      then,
       timer: setTimeout(goIn, STACK_WAIT_MS),
     };
     pending = entry;
     decoded.then(goIn);
+  }
+
+  /**
+   * A still stack: `background` (a manifest path: an image's file, a
+   * frame, a poster, a held `lastFrame`) under `item`'s layers.
+   */
+  function showStillStack(
+    item: Item,
+    layers: readonly Layer[],
+    background: string,
+    transition: Transition | null,
+  ): void {
+    const key = layeredKey(item, picture, background);
+    for (const file of layeredFiles(item, picture, background)) {
+      warmFile(file); // LRU-fresh while shown
+    }
+    showStack(
+      key,
+      () => buildStack(item.id, key, "still", picture(background), layers),
+      transition,
+      null,
+    );
+  }
+
+  /** A media stack's key: its item and its layers under the pictures shown. */
+  function mediaStackKey(
+    media: "animation" | "video",
+    item: Item,
+    layers: readonly Layer[],
+  ): string {
+    return JSON.stringify([media, item.id, ...layerParts(layers, picture)]);
+  }
+
+  /** An animation playing under its layers (`showAnimation`, `stacked`). */
+  function showStackedAnimation(
+    item: AnimationItem,
+    layers: readonly Layer[],
+    mode: PlaybackMode,
+    onText: boolean,
+    transition: Transition | null,
+  ): void {
+    const held = item.holdLastFrame === true;
+    const still = mode === "still" || (held && onText);
+    // Its first paint, as `showAnimation` would draw it.
+    const first = picture(
+      still ? animationStillFrame(item, onText) : item.frames[0],
+    );
+    for (const file of [first, ...layerFiles(item, picture)]) warmFile(file);
+    const key = mediaStackKey("animation", item, layers);
+    showStack(
+      key,
+      () => {
+        const built = buildStack(item.id, key, "animation", first, layers);
+        built.rekey = () => mediaStackKey("animation", item, layers);
+        return built;
+      },
+      transition,
+      () => showAnimation(item, mode, onText, true),
+    );
+  }
+
+  /** A video playing under its layers (`showVideo`). */
+  function showStackedVideo(
+    item: VideoItem,
+    layers: readonly Layer[],
+    mode: PlaybackMode,
+    segment: number | null,
+    transition: Transition | null,
+  ): void {
+    const poster = picture(item.poster);
+    for (const file of [poster, ...layerFiles(item, picture)]) warmFile(file);
+    const key = mediaStackKey("video", item, layers);
+    showStack(
+      key,
+      () => {
+        const built = buildStack(item.id, key, "video", poster, layers);
+        built.rekey = () => mediaStackKey("video", item, layers);
+        return built;
+      },
+      transition,
+      () => playStackedVideo(item, mode, segment),
+    );
+  }
+
+  /**
+   * The stack on screen plays `item`'s video: on its first call its
+   * `<video>` becomes the stage's video, entered as a fresh item (its
+   * file, its poster, the seek to its start); after that only a change of
+   * mode or segment reaches the element, as on a plain video.
+   */
+  function playStackedVideo(
+    item: VideoItem,
+    mode: PlaybackMode,
+    segment: number | null,
+  ): void {
+    const stack = layered;
+    if (stack === null || stack.media !== "video") return;
+    const element = stack.background as HTMLVideoElement;
+    if (video !== element) {
+      hideVideo();
+      retireVideo();
+      video = element;
+      element.addEventListener("ended", onVideoEnded);
+      element.addEventListener("timeupdate", onTimeUpdate);
+      videoGeneration += 1;
+      element.src = item.file;
+      drawnVideoSrc = item.file;
+      drawnVideoItem = item.id;
+      drawnVideoPoster = item.poster;
+      paintPoster(element, picture(item.poster));
+      fillPoster(element);
+      applyVideoMode(element, item, mode, true, segment);
+      return;
+    }
+    if (videoMode !== mode || videoSegment !== segment) {
+      applyVideoMode(element, item, mode, false, segment);
+    }
   }
 
   // --- animation ---------------------------------------------------------
@@ -1167,14 +1390,20 @@ export function createVisualLayer(
     const element = doc.createElement("img");
     if (typeof element.animate !== "function") return; // no ramps: a cut
     element.id = "visual-frame-out";
-    element.className = "visual";
     element.alt = "";
     element.draggable = false;
     element.src = from;
-    element.style.position = "absolute";
-    element.style.top = "0";
-    element.style.left = "0";
-    stage.append(element);
+    if (image !== null && layered?.background === image) {
+      // Over the frame of a stack's animation, under its layers.
+      element.className = "visual-layer-background";
+      image.after(element);
+    } else {
+      element.className = "visual";
+      element.style.position = "absolute";
+      element.style.top = "0";
+      element.style.left = "0";
+      stage.append(element);
+    }
     frameFade = {
       element,
       animation: element.animate([{ opacity: 1 }, { opacity: 0 }], {
@@ -1238,15 +1467,20 @@ export function createVisualLayer(
    * there, and a line reached with no run of it under way (a still before,
    * a reload, a route entry) shows that last frame and plays nothing, as
    * the loops have long played out (docs/content-format.md, "Text items").
+   * `stacked`: the stack on screen hosts the frames under its layers
+   * (`showStackedAnimation`), so it stays.
    */
   function showAnimation(
     item: AnimationItem,
     mode: PlaybackMode,
     onText: boolean,
+    stacked = false,
   ): void {
-    hideVideo();
-    dropNotice();
-    dropLayered();
+    if (!stacked) {
+      hideVideo();
+      dropNotice();
+      dropLayered();
+    }
     const held = item.holdLastFrame === true;
     // A held animation's run goes on from its own item onto its lines.
     const runMode = held && mode === "loop-forever" ? "loop-once" : mode;
@@ -1341,14 +1575,9 @@ export function createVisualLayer(
 
   function ensureVideo(): HTMLVideoElement {
     if (video === null) {
-      video = doc.createElement("video");
+      video = makeVideo();
       video.id = "visual-video";
       video.className = "visual";
-      video.muted = true;
-      video.playsInline = true;
-      // The classic attribute too: iOS Safari honours only this spelling.
-      video.setAttribute("playsinline", "");
-      video.preload = "auto";
       video.addEventListener("ended", onVideoEnded);
       video.addEventListener("timeupdate", onTimeUpdate);
     }
@@ -1785,7 +2014,11 @@ export function createVisualLayer(
     mode: PlaybackMode,
     activeSegment: number | null,
     onText: boolean,
+    transition: Transition | null = null,
   ): void {
+    // Layers draw over the video, its poster and its held last frame
+    // (docs/plan.md Phase 65 item 2).
+    const layers = usableLayers(item);
     if (onText && holdsLastFrame(item)) {
       const live =
         mode !== "still" &&
@@ -1794,11 +2027,27 @@ export function createVisualLayer(
         videoMode !== null &&
         videoMode !== "still";
       if (!live && item.lastFrame !== undefined) {
-        showImage(picture(videoStillFrame(item, true)));
+        const still = videoStillFrame(item, true);
+        if (layers.length > 0) {
+          showStillStack(item, layers, still, transition);
+        } else {
+          showImage(picture(still));
+        }
         return;
       }
       // No `lastFrame` (a folder the validator refuses): its poster.
       if (!live) mode = "still";
+    }
+    // A still holds the item's own start whatever segment is active.
+    const segment =
+      mode !== "still" &&
+      activeSegment !== null &&
+      item.segments?.[activeSegment] !== undefined
+        ? activeSegment
+        : null;
+    if (layers.length > 0) {
+      showStackedVideo(item, layers, mode, segment, transition);
+      return;
     }
     stopAnimation();
     dropNotice();
@@ -1810,13 +2059,6 @@ export function createVisualLayer(
     if (newSource) retireVideo();
     const element = ensureVideo();
     const freshEntry = newSource || drawnVideoItem !== item.id;
-    // A still holds the item's own start whatever segment is active.
-    const segment =
-      mode !== "still" &&
-      activeSegment !== null &&
-      item.segments?.[activeSegment] !== undefined
-        ? activeSegment
-        : null;
     if (newSource) {
       videoGeneration += 1;
       element.src = item.file;
@@ -1850,6 +2092,15 @@ export function createVisualLayer(
     element.poster = poster;
     warmFile(poster); // first paint is the poster: same img decode path
     element.style.backgroundImage = `url("${poster}")`;
+  }
+
+  /**
+   * A stack's video fills the stage box (`object-fit: fill`, index.html),
+   * and so does the poster painted beneath its frames.
+   */
+  function fillPoster(element: HTMLVideoElement): void {
+    element.style.backgroundSize = "100% 100%";
+    element.style.backgroundRepeat = "no-repeat";
   }
 
   function hideVideo(): void {
@@ -1896,7 +2147,8 @@ export function createVisualLayer(
     /** The visual item the transition brings in. */
     itemId: string;
     incoming: HTMLElement;
-    outgoing: { element: HTMLElement; video: boolean } | null;
+    /** The picture going out, and the `<video>` it plays, if any. */
+    outgoing: { element: HTMLElement; video: HTMLVideoElement | null } | null;
     animations: Animation[];
     timer: ReturnType<typeof setTimeout>;
     /** `performance.now()` at its start, to tell its own key from a later one. */
@@ -1924,35 +2176,53 @@ export function createVisualLayer(
    * draw makes fresh elements. A hidden `<img>` behind a video goes too,
    * so the incoming element is always the newest in the stage.
    */
+  /**
+   * The stage's video, paused on its frame, handed out of the layer: the
+   * next video draw makes a fresh element.
+   */
+  function detachVideo(element: HTMLVideoElement): void {
+    tellVideo(null);
+    stopRangeWatch();
+    startToken += 1;
+    element.pause();
+    element.removeEventListener("ended", onVideoEnded);
+    element.removeEventListener("timeupdate", onTimeUpdate);
+    video = null;
+    drawnVideoSrc = null;
+    drawnVideoItem = null;
+    drawnVideoPoster = null;
+    videoMode = null;
+    videoSegment = null;
+    videoPlan = null;
+    videoEndedCount = 0;
+    videoGeneration += 1; // retire any pending autoplay fallback
+  }
+
   function takeOutgoing(): TransitionRun["outgoing"] {
     stopAnimation();
+    if (layered !== null) {
+      // The whole stack goes out as one picture, the video it plays paused
+      // on its frame; its background gives up `#visual-image` (or
+      // `#visual-video`) to the incoming one.
+      const gone = layered;
+      layered = null;
+      let hosted: HTMLVideoElement | null = null;
+      if (video !== null && video === gone.background) {
+        hosted = video;
+        detachVideo(hosted);
+      }
+      if (image !== null && image === gone.background) {
+        image = null;
+        drawnFile = null;
+      }
+      gone.background.id = "";
+      return { element: gone.element, video: hosted };
+    }
     if (video !== null && drawnVideoSrc !== null) {
       const element = video;
-      tellVideo(null);
-      stopRangeWatch();
-      startToken += 1;
-      element.pause();
-      element.removeEventListener("ended", onVideoEnded);
-      element.removeEventListener("timeupdate", onTimeUpdate);
-      video = null;
-      drawnVideoSrc = null;
-      drawnVideoItem = null;
-      drawnVideoPoster = null;
-      videoMode = null;
-      videoSegment = null;
-      videoPlan = null;
-      videoEndedCount = 0;
-      videoGeneration += 1; // retire any pending autoplay fallback
+      detachVideo(element);
       dropImage();
-      return { element, video: true };
-    }
-    if (layered !== null) {
-      // The whole stack goes out as one picture; its background gives up
-      // `#visual-image` to the incoming one.
-      const { element, background } = layered;
-      layered = null;
-      background.id = "";
-      return { element, video: false };
+      return { element, video: element };
     }
     if (
       image !== null &&
@@ -1962,7 +2232,7 @@ export function createVisualLayer(
       const element = image;
       image = null;
       drawnFile = null;
-      return { element, video: false };
+      return { element, video: null };
     }
     return null;
   }
@@ -1970,8 +2240,8 @@ export function createVisualLayer(
   function releaseOutgoing(outgoing: TransitionRun["outgoing"]): void {
     if (outgoing === null) return;
     const { element } = outgoing;
-    if (outgoing.video) {
-      const v = element as HTMLVideoElement;
+    if (outgoing.video !== null) {
+      const v = outgoing.video;
       v.pause();
       v.removeAttribute("src");
       v.load();
@@ -2064,7 +2334,15 @@ export function createVisualLayer(
     releaseOutgoing(ending.outgoing);
   }
 
-  function draw(item: Item, state: MachineState): void {
+  /**
+   * Draws `item`; a layered item brings its stack in through `transition`
+   * (null: a cut) once it has decoded, taking the outgoing picture then.
+   */
+  function draw(
+    item: Item,
+    state: MachineState,
+    transition: Transition | null,
+  ): void {
     const mode = playbackModeFor(
       manifest.items[state.cursor],
       manifest.items[state.cursor + 1],
@@ -2074,27 +2352,28 @@ export function createVisualLayer(
       state.frontier,
       state.skipVideo === true,
     );
+    const onText = manifest.items[state.cursor]?.type === "text";
     switch (item.type) {
       case "image": {
         const layers = usableLayers(item);
-        if (layers.length > 0) showLayered(item, layers, null);
-        else showImage(picture(item.file));
+        if (layers.length > 0) {
+          showStillStack(item, layers, item.file, transition);
+        } else {
+          showImage(picture(item.file));
+        }
         return;
       }
-      case "animation":
-        showAnimation(
-          item,
-          mode,
-          manifest.items[state.cursor]?.type === "text",
-        );
+      case "animation": {
+        const layers = usableLayers(item);
+        if (layers.length > 0) {
+          showStackedAnimation(item, layers, mode, onText, transition);
+        } else {
+          showAnimation(item, mode, onText);
+        }
         return;
+      }
       case "video":
-        showVideo(
-          item,
-          mode,
-          state.segment?.index ?? null,
-          manifest.items[state.cursor]?.type === "text",
-        );
+        showVideo(item, mode, state.segment?.index ?? null, onText, transition);
         return;
       case "text":
         // Unreachable for a valid manifest: visualIndex() resolves a `text`
@@ -2144,19 +2423,18 @@ export function createVisualLayer(
         return;
       }
       if (transition === null) {
-        draw(item, state);
+        draw(item, state, null);
         shownVisualId = item.type === "text" ? null : item.id;
         return;
       }
-      const layers = usableLayers(item);
-      if (item.type === "image" && layers.length > 0) {
+      if (isLayered(item)) {
         // Its outgoing picture is taken once the stack has decoded.
-        showLayered(item, layers, transition);
+        draw(item, state, transition);
         shownVisualId = item.id;
         return;
       }
       const outgoing = takeOutgoing();
-      draw(item, state);
+      draw(item, state, null);
       shownVisualId = item.id;
       startTransition(item.id, transition, outgoing);
     },
@@ -2182,7 +2460,8 @@ export function createVisualLayer(
     currentVisual() {
       // Exactly one surface is visible at a time: showVideo hides the <img>
       // and showImage/showAnimation/showNotice hide the <video>; a stack
-      // (`showLayered`) drops both, and every other draw drops it.
+      // (`showStack`) drops both, or hosts the frames or the video it
+      // draws, and every other draw drops it.
       if (layered !== null) {
         return { kind: "layers", ...stageSize(), parts: layered.parts };
       }
@@ -2251,6 +2530,19 @@ export function createVisualLayer(
         drawnVideoPoster !== null
       ) {
         paintPoster(video, picture(drawnVideoPoster));
+      }
+      // A stack over a playing animation or video keeps playing: its
+      // layers are redrawn in the new language in place (a still stack is
+      // redrawn whole by the `update` that follows).
+      const stack = layered;
+      if (stack !== null && stack.rekey !== null) {
+        for (const layer of stack.layers) {
+          const src = picture(layer.file);
+          if (layer.element.getAttribute("src") !== src) {
+            layer.element.src = src;
+          }
+        }
+        stack.key = stack.rekey();
       }
     },
 

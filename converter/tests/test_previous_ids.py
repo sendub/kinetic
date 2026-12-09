@@ -770,3 +770,18 @@ def test_a_layered_picture_is_its_picture_and_its_layers() -> None:
     assert picture_of(calm) == ("room.jpg", ("mei.png",))
     assert item_key(calm) != item_key(smiling)
     assert picture_of({"type": "image", "file": "room.jpg"}) == "room.jpg"
+
+
+def test_a_layered_video_or_animation_is_its_media_and_its_layers() -> None:
+    """Phase 65 item 2: a video's or an animation's layers are part of
+    what it shows, as an image's are."""
+    from kinetic_extract.previous_ids import item_key, picture_of
+    sprite = {"x": 0, "y": 0, "width": 9, "height": 9}
+    clip = {"type": "video", "file": "c.mp4", "startSeconds": 1}
+    assert picture_of(clip) == ("c.mp4", 1, None)
+    layered = {**clip, "layers": [{"file": "mei.png", **sprite}]}
+    assert picture_of(layered) == (("c.mp4", 1, None), ("mei.png",))
+    assert item_key(layered) != item_key(clip)
+    spin = {"type": "animation", "frames": ["a.jpg", "b.jpg"],
+            "layers": [{"file": "mei.png", **sprite}]}
+    assert picture_of(spin) == (("a.jpg", "b.jpg"), ("mei.png",))

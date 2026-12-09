@@ -534,10 +534,16 @@ def test_a_layered_first_picture_is_composited(tmp_path) -> None:
     assert square.getpixel((60, 50))[:3] == (0, 200, 0)
     assert square.getpixel((10, 10))[:3] == (0, 200, 0)
     assert square.getpixel((40, 20))[:3] == (0, 200, 0)
-    # A video's layers do not exist: only an image item's count.
+    # A first video's layers are drawn over its poster, and a first
+    # animation's over its first frame (Phase 65 item 2).
+    video_layers = [{"file": "eve.png", "x": 0, "y": 0, "width": 9,
+                     "height": 9}]
     assert build_apps.first_layers({"items": [
         {"id": "v", "type": "video", "file": "v.mp4", "poster": "p.jpg",
-         "durationSeconds": 1, "layers": [{"file": "eve.png"}]}]}) == []
+         "durationSeconds": 1, "layers": video_layers}]}) == video_layers
+    assert build_apps.first_layers({"items": [
+        {"id": "f", "type": "animation", "frames": ["a.png", "b.png"],
+         "fps": 2, "loopCount": 1, "layers": video_layers}]}) == video_layers
 
 
 def test_no_graphic_asks_for_an_icon() -> None:

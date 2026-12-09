@@ -11368,7 +11368,35 @@ truthful: an unchecked box means nothing was accepted.
       Orchestrator's run: test_picture_transforms, test_sprites,
       test_picture_forms, test_route_items 152 passed; renpy_demo
       extract gives no new report.)
-- [ ] Layers on video and animation items (item 2).
+- [x] Layers on video and animation items (item 2).
+      (2026-12-09: schema and docs/content-format.md "Layered pictures"
+      take animation and video: the stack waits for the poster or first
+      frame plus every layer (2 s cap), layers over every loop pass,
+      each segment view, a held last frame (paused in its stack, its
+      `lastFrame` still after a reload or in a card); an older player
+      shows the media alone. `folder_model.LAYERED_TYPES` feeds the
+      validator, language `files`, assemble, upgrade and `report`;
+      `export`, `apps`' icon and `previous_ids` cover the new types.
+      Player: `visual.ts` puts a fresh `<video>` (src set at commit, so
+      id, line and picture go in together) or the animation's frames
+      inside the stack box; `capture.ts` paints the decoded frame or
+      poster under the layers; card stills too; check's media check
+      requests these layers. Subagent's answers kept: the media element
+      sits inside the stack wrapper so a transition moves one picture;
+      video and animation stacks keyed by id plus layers; video
+      stretched to the stage as an image is; the `presentation` image
+      and chat parts each get their own folder (parallel parts had
+      rewritten a shared one). New medialayers.test.ts (25; 21 fail with
+      the old image-only rule), five `presentation` parts, Python tests
+      in test_validate_content, test_report, test_export,
+      test_previous_ids, test_build_apps. Thumbnail compositing is item
+      3's. Orchestrator's run: npm test 2616/2616, check clean,
+      `--smoke` 6/6, `npm run verify -- --engine all presentation`
+      196/196 at load average 8 to 19; the four pytest files 838
+      passed; screenshots looked at (sprites over the looping video
+      letterboxed at 1000x900, the held last frame after a reload under
+      its sprite). Subagent's run: `--engine all presentation media
+      creator checkgame` 485/485, perf p95 32.8 ms of 41.)
 - [ ] Sprites over videos and animations as layers (item 3).
 - [ ] A `hide` of the scene's own tag (item 4). The scene's picture
       goes; what shows next stands on black.

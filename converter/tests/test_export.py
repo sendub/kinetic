@@ -224,6 +224,33 @@ def test_a_layered_picture_names_its_layers(
     assert '<a id="plain"></a>\n<!-- image: plain.jpg -->' in parts
 
 
+def test_a_layered_video_or_animation_names_its_layers(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Phase 65 item 2: a video's and an animation's comments name their
+    layers after their range or frames, before the transition."""
+    folder = tmp_path / "layered"
+    folder.mkdir()
+    sprite = {"x": 0, "y": 0, "width": 9, "height": 9}
+    (folder / "manifest.json").write_text(json.dumps({
+        "schemaVersion": 1, "width": 960, "height": 540, "items": [
+            {"id": "clip", "type": "video", "file": "clip.mp4",
+             "poster": "clip.jpg", "durationSeconds": 4,
+             "startSeconds": 1, "endSeconds": 3,
+             "layers": [{"file": "ines.png", **sprite}],
+             "transition": {"kind": "dissolve", "seconds": 1}},
+            {"id": "spin", "type": "animation",
+             "frames": ["s0.jpg", "s1.jpg"], "fps": 2, "loopCount": 1,
+             "layers": [{"file": "mei.png", **sprite}]},
+        ]}), encoding="utf-8")
+    code, out, err = run_cli(["export", str(folder)], capsys)
+    assert code == 0 and err == ""
+    parts = blocks(out)
+    assert ('<a id="clip"></a>\n<!-- video: clip.mp4, 1 to 3 s, layers '
+            'ines.png, dissolve 1 s -->') in parts
+    assert ('<a id="spin"></a>\n<!-- animation: s0.jpg .. s1.jpg, 2 '
+            'frames, layers mei.png -->') in parts
+
+
 def test_a_boxed_line_names_its_box_and_side(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Phase 64 item 10: a line drawn in a text box starts with its box

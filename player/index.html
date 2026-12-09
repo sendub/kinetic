@@ -68,9 +68,11 @@
          container; the stage inside it is the manifest's width x height
          (`--k-stage-w`, `--k-stage-h`) contain-fitted and centred, the
          rule src/render/fit.ts `layerRect` states as arithmetic, and it
-         clips what lies past its edge. The item's picture fills the
-         stage; each layer is placed by percentages of it, so the stack
-         stays registered at any window size, fullscreen and letterboxed. */
+         clips what lies past its edge. The item's picture (an image, an
+         animation's frame or a video, its poster beneath) fills the
+         stage, stretched to it; each layer is placed by percentages of
+         it, so the stack stays registered at any window size, fullscreen
+         and letterboxed. */
       .visual-layered {
         position: relative;
         container-type: size;
@@ -83,7 +85,8 @@
         height: min(100cqh, 100cqw * var(--k-stage-h) / var(--k-stage-w));
         overflow: hidden;
       }
-      .visual-layers > img {
+      .visual-layers > img,
+      .visual-layers > video {
         position: absolute;
         display: block;
         max-width: none;
@@ -93,6 +96,7 @@
         top: 0;
         width: 100%;
         height: 100%;
+        object-fit: fill;
       }
       .notice {
         margin: auto;

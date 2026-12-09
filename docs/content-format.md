@@ -219,9 +219,8 @@ Per type:
   the compatible original, else it keeps the compatible original.
   Optional `layers` (a non-empty array of `{file, x, y, width,
   height}`) draws pictures over `file`, such as characters standing in
-  a scene; Layered pictures below covers it, and no other item type
-  takes it. A player older than 1.19.0 ignores it and shows `file`
-  alone.
+  a scene; Layered pictures below covers it. A player older than
+  1.19.0 ignores it and shows `file` alone.
 - `animation` with `frames` (ordered display-resolution frames, at least
   two), `fps` (frames per second, greater than 0), and `loopCount` (how
   many times the sequence plays before auto-advance, at least 1).
@@ -252,6 +251,9 @@ Per type:
   nothing is saved for later). A last frame held after the loops (`holdLastFrame`) plays its
   sounds once, as it first shows, not again while it holds. A player
   older than 1.16.0 ignores both: its frames cut and play no sound.
+  Optional `layers` draws pictures over the frames as they play
+  (Layered pictures); a player older than 1.20.0 ignores it and shows
+  the frames alone.
 - `video` with `file` (a video file with any extension: there is no
   video extension list, and playability is the browser's call; the
   converter ships `.mp4`, `.mov`, `.m4v`, `.3gp`, `.webm` or `.mkv`),
@@ -279,6 +281,9 @@ Per type:
   frame, the frame before `endSeconds`, or the file's last frame without
   one), which comes only with it, and it takes no `segments`. An older
   player loops it on there and never shows `lastFrame`.
+  Optional `layers` draws pictures over the video as it plays, and over
+  its `poster` and held `lastFrame` (Layered pictures); a player older
+  than 1.20.0 ignores it and shows the video alone.
   Measured 2026-11-02 (Safari 26.6.2 on an
   M2, headless Chrome 156; a probe page of container x codec samples
   counting decoded frames), video track only, since the player plays
@@ -655,7 +660,9 @@ cuts.
 ### Layered pictures
 
 An `image` item may set `layers`: pictures drawn over its `file`, in
-order, each in a box of its own (since 1.19.0). A scene with characters
+order, each in a box of its own (since 1.19.0). An `animation` or a
+`video` item may set them too (since 1.20.0), drawn over the playing
+frames or video. A scene with characters
 standing in it ships the scene once and each character once, and an
 item where one character changes expression names another picture in
 that character's box:
@@ -680,8 +687,9 @@ that character's box:
 
 - The stage is the manifest's `width` x `height`, fitted to the screen
   as a picture is (the largest box of that aspect, centred, the rest
-  letterboxed). The item's `file` fills the stage, so it should have
-  the manifest's aspect ratio; one of another aspect is stretched to it.
+  letterboxed). The item's `file`, an animation's frames or a video
+  fills the stage, so it should have the manifest's aspect ratio; one
+  of another aspect is stretched to it.
 - Each layer is `file` (a picture path, as an image item's `file`:
   `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif` or `.jxl`) and its box in
   stage coordinates: `x` and `y` its top-left corner, `width` and
@@ -693,7 +701,10 @@ that character's box:
 - Layers are drawn in array order, the first just above `file`, the
   last on top.
 - The player draws a layered item only once its picture and every layer
-  have loaded, so a half-built scene never shows: the picture before it
+  have loaded (for an animation its first frame shown; for a video its
+  `poster`, which shows until the video's first frame is ready, then
+  the video plays under the layers), so a half-built scene never
+  shows: the picture before it
   stays on screen meanwhile, and the item's line waits with it, so the
   picture and the line go in together as a plain picture's do. The
   player loads the next items' layers ahead as it loads their pictures.
@@ -704,14 +715,24 @@ that character's box:
   fades the new scene in over the old one, so the layers the two share,
   being the same pixels, do not change, and only what differs
   dissolves. Without one the new stack cuts in, as a picture does.
-- `b`'s bookmark picture and a bookmark card's picture show the stack,
-  and a layered item's `<id>.thumb.jpg` preview (Naming conventions)
-  should show it too.
+- On an animation the frames change under the layers, and a frame
+  dissolve (`frameDissolveSeconds`) dissolves the frames only. On a
+  video the layers stay over every pass of a loop, every view of its
+  `segments` as Space steps them, its `poster` in skip mode, and a held
+  last frame: paused at its end under the `text` items after it, and
+  as its `lastFrame` where the player shows that still (after a reload
+  on one of those lines, and in a bookmark card). The stack stays put
+  while the item's lines and views go by; a layer changes only with
+  the item.
+- `b`'s bookmark picture and a bookmark card's picture show the stack:
+  over a video, its frame on screen, or its `poster` when no frame has
+  decoded. A layered item's `<id>.thumb.jpg` preview (Naming
+  conventions) should show it too.
 - A language may replace a layer's picture as it replaces any picture
   (Per-language pictures).
-- Layers are on image items only: an `animation` or `video` item with
-  `layers` is an error.
-- A player older than 1.19.0 ignores `layers` and shows `file` alone.
+- A player older than 1.19.0 ignores `layers` and shows `file` alone,
+  and one older than 1.20.0 ignores them on an animation or a video
+  and shows the frames or the video alone.
 
 ### Text boxes
 
@@ -2383,9 +2404,10 @@ path to the replacement:
 }
 ```
 
-- A key is a picture path the manifest uses: an image item's `file` or
-  a layer's `file` (Layered pictures), any frame of an animation's
-  `frames`, a video's `poster` or `lastFrame`, a route's `picture`
+- A key is a picture path the manifest uses: an image item's `file`, a
+  layer's `file` on any item (Layered pictures), any frame of an
+  animation's `frames`, a video's `poster` or `lastFrame`, a route's
+  `picture`
   (Branches), or a text box's bubble `file` (Text boxes). A video's or audio file's path is never a key: a
   language replaces pictures only. Every item that uses the path shows
   the replacement, so one entry replaces a picture wherever it appears.
@@ -2400,9 +2422,9 @@ path to the replacement:
   replacement of another size or aspect is letterboxed as such a picture
   would be. Make it the base picture's size to keep the frame the same.
 - In the player every place that draws one of the manifest's pictures
-  draws the chosen language's: the stage (an image and its layers, an
-  animation's frames, a video's poster and held `lastFrame`), the choice
-  screen's
+  draws the chosen language's: the stage (an image, an animation's
+  frames, a video's poster and held `lastFrame`, and their layers), the
+  choice screen's
   row pictures, the preloading ahead, and the stills of the branch map's
   cards and bookmark rows. Switching
   language on the Esc screen redraws the picture on screen, a running
@@ -2506,8 +2528,8 @@ unambiguously:
   holds it (`holdLastFrame`, Text items). (The converter ships the same
   frame, named by its hash.)
 - `<id>.thumb.jpg`: a preview no wider than 320 pixels, derived from the
-  item's first visual (image with its layers drawn over it, frame 0, or
-  poster). Bookmarks capture the
+  item's first visual (image, frame 0, or poster, with the item's layers
+  drawn over it). Bookmarks capture the
   visible surface at run time; the thumbnail is the fallback when no surface
   can be captured, such as a video with no decoded frame.
 
@@ -2795,13 +2817,13 @@ The validator checks the schema plus these invariants:
     (`is allowed only on a route with returnTo: it marks a route going
     back that holds only its choice's text`). The player reads it as
     absent on a route whose `returnTo` it reads as absent.
-38. An image item's `layers` (Layered pictures) is a non-empty array of
-    objects, each with a `file`, `x`, `y`, `width` and `height` and no
-    other keys; `file` is a picture path (`must be a picture file: png,
+38. An image, animation or video item's `layers` (Layered pictures) is
+    a non-empty array of objects, each with a `file`, `x`, `y`, `width`
+    and `height` and no other keys; `file` is a picture path (`must be a picture file: png,
     jpg, jpeg, webp, gif or jxl (found '<path>')`), `x` and `y` are
     numbers, and `width` and `height` are numbers above 0. The schema
-    enforces these and keeps `layers` to image items (on an animation or
-    a video it is an unknown key). Each layer's file exists, as 2
+    enforces these and keeps `layers` off text items (there it is an
+    unknown key). Each layer's file exists, as 2
     requires of every path. The player leaves out a layer that breaks
     these and draws the rest.
 39. `boxes` (Text boxes) is an object whose keys are ids and whose

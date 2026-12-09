@@ -246,7 +246,9 @@ def first_graphic(manifest: dict, folder: Path) -> Path:
 
 def first_layers(manifest: dict) -> list[dict]:
     """The layers drawn over the first picture (docs/content-format.md,
-    "Layered pictures"): an image item's `layers`, else none."""
+    "Layered pictures"): the first image, animation or video item's
+    `layers` (drawn over its picture, first frame or poster), else
+    none."""
     return _first_picture(manifest)[1]
 
 
@@ -265,7 +267,7 @@ def _first_picture(manifest: dict) -> tuple[str, list[dict]]:
         else:
             continue
         if isinstance(picture, str) and picture:
-            layers = item.get("layers") if kind == "image" else None
+            layers = item.get("layers")
             return picture, [layer for layer in (
                 layers if isinstance(layers, list) else [])
                 if isinstance(layer, dict)]

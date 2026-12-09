@@ -1,0 +1,878 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type {
+  AnimationItem,
+  Item,
+  Manifest,
+  VideoItem,
+} from "../machine/types";
+import { cardPictures, stackStill } from "./bookmarks";
+import { captureVisualThumbnail } from "./capture";
+import { type LayeredPicture, layerBox } from "./layers";
+import { pictureResolver } from "./pictures";
+import { createVisualLayer, upcomingVisualFiles } from "./visual";
+
+// Layers on video and animation items (docs/plan.md Phase 65 item 2;
+// docs/content-format.md, "Layered pictures"): the layers drawn over the
+// playing video or animation, its poster, a held last frame and a video
+// segment, with every rule of an image item's layers.
+
+const ines = { file: "ines.png", x: 100, y: 60, width: 200, height: 480 };
+const mei = { file: "mei.png", x: 620, y: 40, width: 240, height: 500 };
+
+const clip = (fields: Partial<VideoItem> = {}): VideoItem => ({
+  id: "clip-1",
+  type: "video",
+  file: "clip.mp4",
+  poster: "clip.poster.jpg",
+  durationSeconds: 6,
+  layers: [ines, mei],
+  ...fields,
+});
+
+const spin = (fields: Partial<AnimationItem> = {}): AnimationItem => ({
+  id: "spin-1",
+  type: "animation",
+  frames: ["spin.f000.jpg", "spin.f001.jpg", "spin.f002.jpg"],
+  fps: 10,
+  loopCount: 1,
+  layers: [ines],
+  ...fields,
+});
+
+const line = (id: string): Item => ({ id, type: "text", text: "A line." });
+
+// --- a small page standing in for the browser's -------------------------
+
+class El {
+  readonly tag: string;
+  id = "";
+  className = "";
+  alt = "";
+  draggable = true;
+  src = "";
+  children: El[] = [];
+  parent: El | null = null;
+  readonly style: Record<string, string> & {
+    setProperty(name: string, value: string): void;
+  };
+  complete = false;
+  naturalWidth = 0;
+  decode?: () => Promise<void>;
+  animations: { keyframes: unknown; cancelled: boolean }[] = [];
+  private readonly attributes = new Map<string, string>();
+  private readonly listeners = new Map<string, (() => void)[]>();
+
+  constructor(tag: string) {
+    this.tag = tag;
+    const style: Record<string, string> = {};
+    this.style = Object.assign(style, {
+      setProperty(name: string, value: string) {
+        style[name] = value;
+      },
+    }) as El["style"];
+  }
+
+  append(...els: El[]): void {
+    for (const el of els) {
+      el.remove();
+      el.parent = this;
+      this.children.push(el);
+    }
+  }
+
+  after(el: El): void {
+    const parent = this.parent;
+    if (parent === null) return;
+    el.remove();
+    el.parent = parent;
+    parent.children.splice(parent.children.indexOf(this) + 1, 0, el);
+  }
+
+  remove(): void {
+    if (this.parent === null) return;
+    this.parent.children = this.parent.children.filter((c) => c !== this);
+    this.parent = null;
+  }
+
+  get isConnected(): boolean {
+    let el: El | null = this;
+    while (el.parent !== null) el = el.parent;
+    return el.tag === "stage";
+  }
+
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, value);
+  }
+
+  getAttribute(name: string): string | null {
+    if (name === "src") return this.src;
+    return this.attributes.get(name) ?? null;
+  }
+
+  removeAttribute(name: string): void {
+    if (name === "src") this.src = "";
+    this.attributes.delete(name);
+  }
+
+  addEventListener(type: string, fn: () => void): void {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
+  }
+
+  removeEventListener(type: string, fn: () => void): void {
+    this.listeners.set(
+      type,
+      (this.listeners.get(type) ?? []).filter((f) => f !== fn),
+    );
+  }
+
+  listenerCount(): number {
+    return [...this.listeners.values()].reduce((n, fns) => n + fns.length, 0);
+  }
+
+  animate(keyframes: unknown): Animation {
+    const record = { keyframes, cancelled: false };
+    this.animations.push(record);
+    return {
+      cancel() {
+        record.cancelled = true;
+      },
+    } as unknown as Animation;
+  }
+
+  /** Every element under this one, depth first. */
+  all(): El[] {
+    return this.children.flatMap((c) => [c, ...c.all()]);
+  }
+}
+
+class VideoEl extends El {
+  muted = false;
+  playsInline = false;
+  preload = "";
+  poster = "";
+  paused = true;
+  ended = false;
+  seeking = false;
+  duration = 6;
+  readyState = 0;
+  videoWidth = 0;
+  videoHeight = 0;
+  currentTime = 0;
+  plays = 0;
+  loads = 0;
+  seeks: number[] = [];
+
+  constructor() {
+    super("video");
+    let time = 0;
+    Object.defineProperty(this, "currentTime", {
+      get: () => time,
+      set: (seconds: number) => {
+        time = seconds;
+        this.seeks.push(seconds);
+      },
+    });
+  }
+
+  play(): Promise<void> {
+    this.plays += 1;
+    this.paused = false;
+    return Promise.resolve();
+  }
+
+  pause(): void {
+    this.paused = true;
+  }
+
+  load(): void {
+    this.loads += 1;
+  }
+}
+
+interface Decoding {
+  img: El;
+  resolve(): void;
+  reject(): void;
+}
+
+/**
+ * A visual layer on the fake page. Every picture waits for its decode to
+ * be settled by the test (`settleAll`), unless `cached` names its file.
+ */
+function harness(items: Item[], cached: readonly string[] = []) {
+  const decodes: Decoding[] = [];
+  const videos: VideoEl[] = [];
+  const doc = {
+    createElement(tag: string) {
+      if (tag === "video") {
+        const v = new VideoEl();
+        videos.push(v);
+        return v;
+      }
+      const el = new El(tag);
+      if (tag === "img") {
+        const whole = () => {
+          el.complete = true;
+          el.naturalWidth = 10;
+        };
+        el.decode = () =>
+          new Promise<void>((resolve, reject) => {
+            if (cached.includes(el.src)) {
+              whole();
+              resolve();
+              return;
+            }
+            decodes.push({
+              img: el,
+              resolve: () => {
+                whole();
+                resolve();
+              },
+              reject: () => {
+                el.complete = true;
+                reject(new Error("broken"));
+              },
+            });
+          });
+        let src = "";
+        Object.defineProperty(el, "src", {
+          get: () => src,
+          set: (value: string) => {
+            src = value;
+            if (cached.includes(value)) whole();
+          },
+        });
+      }
+      return el;
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const stage = new El("stage");
+  Object.assign(stage, { ownerDocument: doc });
+  const manifest = {
+    schemaVersion: 1,
+    width: 960,
+    height: 540,
+    items,
+  } as unknown as Manifest;
+  let told = 0;
+  const layer = createVisualLayer(stage as unknown as HTMLElement, manifest, {
+    onVideoEnded() {},
+    onStackDrawn() {
+      told += 1;
+    },
+  });
+  let arrival = 0;
+  let frontier = 0;
+  const show = (
+    index: number,
+    {
+      kind = "read",
+      transition = "advance",
+      skipping = false,
+      segment,
+    }: {
+      kind?: "read" | "nav";
+      transition?: "advance" | "nav";
+      skipping?: boolean;
+      segment?: number;
+    } = {},
+  ): void => {
+    frontier =
+      transition === "nav" ? items.length : Math.max(frontier, index + 1);
+    let visual = index;
+    while (items[visual].type === "text") visual -= 1;
+    const shown = items[visual];
+    const count = shown.type === "video" ? (shown.segments?.length ?? 0) : 0;
+    arrival += 1;
+    layer.update(
+      items[visual],
+      {
+        cursor: index,
+        frontier,
+        settled: false,
+        skipping,
+        transition,
+        ...(segment === undefined
+          ? {}
+          : { segment: { index: segment, count } }),
+      } as never,
+      { number: arrival, kind } as never,
+    );
+  };
+  const byId = (id: string): El | undefined =>
+    stage.all().find((el) => el.id === id);
+  /** The pictures drawn on the stage, in order (a video by its poster). */
+  const drawn = (): string[] =>
+    stage
+      .all()
+      .filter(
+        (el) =>
+          (el.tag === "img" || el.tag === "video") &&
+          el.style.visibility !== "hidden" &&
+          el.style.display !== "none",
+      )
+      .map((el) =>
+        el instanceof VideoEl ? `video:${el.src}|${el.poster}` : el.src,
+      );
+  const settleAll = async (): Promise<void> => {
+    for (const d of decodes.splice(0)) d.resolve();
+    await flush();
+  };
+  return {
+    layer,
+    stage,
+    show,
+    byId,
+    drawn,
+    videos,
+    decodes,
+    settleAll,
+    told: () => told,
+  };
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// --- a video with layers ------------------------------------------------
+
+describe("a video with layers", () => {
+  it("draws the video filling the stage box with its poster beneath, each layer placed over it", async () => {
+    const { show, byId, settleAll, stage, videos } = harness([clip()]);
+    show(0);
+    await settleAll();
+    const wrapper = byId("visual-layers");
+    expect(stage.children).toEqual([wrapper]);
+    const box = wrapper?.children[0];
+    expect(box?.className).toBe("visual-layers");
+    const [under, first, second] = box?.children ?? [];
+    expect(under).toBe(videos[0]);
+    expect(under.id).toBe("visual-video");
+    expect(under.className).toBe("visual-layer-background");
+    const video = under as VideoEl;
+    expect(video.src).toBe("clip.mp4");
+    expect(video.poster).toBe("clip.poster.jpg");
+    expect(video.muted).toBe(true);
+    expect(video.style.backgroundImage).toBe('url("clip.poster.jpg")');
+    expect(video.style.backgroundSize).toBe("100% 100%");
+    expect(video.plays).toBe(1);
+    expect([first.src, second.src]).toEqual(["ines.png", "mei.png"]);
+    const at = layerBox(ines, 960, 540);
+    expect(first.style).toMatchObject({
+      left: `${at.left}%`,
+      top: `${at.top}%`,
+      width: `${at.width}%`,
+      height: `${at.height}%`,
+    });
+  });
+
+  it("goes in only once its poster and every layer have decoded, the picture before on screen meanwhile, and tells the shell", async () => {
+    const { layer, show, drawn, decodes, settleAll, told, videos } = harness([
+      { id: "before", type: "image", file: "before.jpg" },
+      clip(),
+    ]);
+    show(0);
+    await settleAll();
+    show(1);
+    expect(layer.stackPending()).toBe(true);
+    expect(drawn()).toEqual(["before.jpg"]);
+    const waiting = decodes
+      .filter((d) => d.img.className.startsWith("visual-layer"))
+      .map((d) => d.img.src);
+    expect(waiting).toEqual(["clip.poster.jpg", "ines.png", "mei.png"]);
+    // The video's file is not loaded before the stack goes in.
+    expect(videos.every((v) => v.src === "")).toBe(true);
+    await settleAll();
+    expect(layer.stackPending()).toBe(false);
+    expect(told()).toBe(1);
+    expect(drawn()).toEqual([
+      "video:clip.mp4|clip.poster.jpg",
+      "ines.png",
+      "mei.png",
+    ]);
+  });
+
+  it("goes in at once when the cache holds the poster and the layers", () => {
+    const { layer, show, drawn, told } = harness(
+      [clip()],
+      ["clip.poster.jpg", "ines.png", "mei.png"],
+    );
+    show(0);
+    expect(layer.stackPending()).toBe(false);
+    expect(told()).toBe(0);
+    expect(drawn()).toEqual([
+      "video:clip.mp4|clip.poster.jpg",
+      "ines.png",
+      "mei.png",
+    ]);
+  });
+
+  it("a text chain over it keeps the same stack and element, never re-seeking", async () => {
+    const { show, byId, settleAll, videos } = harness([
+      clip(),
+      line("line-2"),
+      line("line-3"),
+    ]);
+    show(0);
+    await settleAll();
+    const wrapper = byId("visual-layers");
+    const video = videos[0];
+    const seeks = video.seeks.length;
+    show(1);
+    show(2);
+    await settleAll();
+    expect(byId("visual-layers")).toBe(wrapper);
+    expect(videos).toHaveLength(1);
+    expect(video.seeks.length).toBe(seeks);
+    expect(video.paused).toBe(false);
+  });
+
+  it("a still (skip) holds the video paused at its start under the layers", async () => {
+    const { show, byId, settleAll, videos } = harness([
+      clip({ startSeconds: 2 }),
+    ]);
+    show(0, { skipping: true });
+    await settleAll();
+    expect(byId("visual-layers")?.children[0]?.children[0]).toBe(videos[0]);
+    expect(videos[0].paused).toBe(true);
+    expect(videos[0].plays).toBe(0);
+    expect(videos[0].currentTime).toBe(2);
+  });
+
+  it("a video segment stepped to seeks once to the segment, the layers staying", async () => {
+    const segmented = clip({
+      segments: [
+        { startSeconds: 0, endSeconds: 2 },
+        { startSeconds: 2, loopStartSeconds: 2.5, endSeconds: 4 },
+        { startSeconds: 4, endSeconds: 6 },
+      ],
+    });
+    const { show, byId, drawn, settleAll, videos } = harness([segmented]);
+    show(0);
+    await settleAll();
+    const wrapper = byId("visual-layers");
+    const video = videos[0];
+    const seeks = video.seeks.length;
+    show(0, { segment: 1 });
+    expect(video.seeks.slice(seeks)).toEqual([2]);
+    show(0, { segment: 2 });
+    expect(video.seeks.slice(seeks)).toEqual([2, 4]);
+    expect(byId("visual-layers")).toBe(wrapper);
+    expect(videos).toHaveLength(1);
+    expect(drawn()).toEqual([
+      "video:clip.mp4|clip.poster.jpg",
+      "ines.png",
+      "mei.png",
+    ]);
+  });
+
+  it("a plain picture after it takes its place: the stack and its video gone, the video released", async () => {
+    const { show, byId, drawn, settleAll, videos } = harness([
+      clip(),
+      { id: "plain", type: "image", file: "plain.jpg" },
+    ]);
+    show(0);
+    await settleAll();
+    const video = videos[0];
+    show(1);
+    expect(byId("visual-layers")).toBeUndefined();
+    expect(drawn()).toEqual(["plain.jpg"]);
+    expect(video.src).toBe("");
+    expect(video.loads).toBe(1);
+    expect(video.listenerCount()).toBe(0);
+    expect(video.isConnected).toBe(false);
+  });
+
+  it("the same file without layers after it plays on a fresh element in the stage", async () => {
+    const { show, byId, settleAll, stage, videos } = harness([
+      clip(),
+      clip({ id: "clip-2", layers: undefined }),
+    ]);
+    show(0);
+    await settleAll();
+    show(1);
+    expect(byId("visual-layers")).toBeUndefined();
+    expect(videos).toHaveLength(2);
+    expect(videos[0].isConnected).toBe(false);
+    expect(stage.children).toEqual([videos[1]]);
+    expect(videos[1].src).toBe("clip.mp4");
+    expect(videos[1].id).toBe("visual-video");
+  });
+
+  it("a layered video after a plain one of the same file brings its own element once its stack is in", async () => {
+    const { show, byId, settleAll, videos } = harness([
+      clip({ id: "clip-0", layers: undefined }),
+      clip(),
+    ]);
+    show(0);
+    const plain = videos[0];
+    show(1);
+    // Decoding: the plain video plays on, still the stage's.
+    expect(plain.isConnected).toBe(true);
+    await settleAll();
+    expect(plain.isConnected).toBe(false);
+    expect(byId("visual-video")).toBe(videos[1]);
+    expect(videos[1].src).toBe("clip.mp4");
+  });
+
+  it("a stack still decoding is forgotten when another picture is drawn first; its video never loads", async () => {
+    const { show, drawn, settleAll, videos } = harness([
+      clip(),
+      { id: "next", type: "image", file: "next.jpg" },
+    ]);
+    show(0);
+    show(1);
+    await settleAll();
+    expect(drawn()).toEqual(["next.jpg"]);
+    expect(videos.every((v) => v.src === "" && v.plays === 0)).toBe(true);
+  });
+
+  it("a dissolve into it takes the picture before out once the stack has decoded: old beneath, the whole new stack ramping in", async () => {
+    const { show, byId, settleAll, stage } = harness([
+      { id: "before", type: "image", file: "before.jpg" },
+      clip({ transition: { kind: "dissolve", seconds: 1 } }),
+    ]);
+    show(0);
+    await settleAll();
+    show(1);
+    expect(byId("visual-outgoing")).toBeUndefined();
+    await settleAll();
+    const out = byId("visual-outgoing");
+    const wrapper = byId("visual-layers");
+    expect(out?.src).toBe("before.jpg");
+    expect(stage.children).toEqual([out, wrapper]);
+    expect(wrapper?.animations).toHaveLength(1);
+  });
+
+  it("a dissolve out of it takes the whole stack out, its video paused on its frame and released at the end", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    try {
+      const { show, byId, videos } = harness(
+        [
+          clip(),
+          {
+            id: "after",
+            type: "image",
+            file: "after.jpg",
+            transition: { kind: "dissolve", seconds: 1 },
+          },
+        ],
+        ["clip.poster.jpg", "ines.png", "mei.png", "after.jpg"],
+      );
+      show(0);
+      const wrapper = byId("visual-layers");
+      show(1);
+      expect(byId("visual-outgoing")).toBe(wrapper);
+      expect(videos[0].paused).toBe(true);
+      expect(videos[0].id).toBe("");
+      expect(byId("visual-image")?.src).toBe("after.jpg");
+      vi.advanceTimersByTime(1100);
+      expect(byId("visual-outgoing")).toBeUndefined();
+      expect(videos[0].src).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a language switch redraws a layer in place, the video playing on", async () => {
+    const { layer, show, drawn, settleAll, videos } = harness([clip()]);
+    show(0);
+    await settleAll();
+    const video = videos[0];
+    layer.setPictures(
+      pictureResolver({
+        language: "de",
+        files: { "ines.png": "lang/de/media/ines.png" },
+      } as never),
+    );
+    show(0);
+    await settleAll();
+    expect(videos).toHaveLength(1);
+    expect(video.isConnected).toBe(true);
+    expect(drawn()).toEqual([
+      "video:clip.mp4|clip.poster.jpg",
+      "lang/de/media/ines.png",
+      "mei.png",
+    ]);
+  });
+});
+
+// --- a video that holds its last frame ----------------------------------
+
+describe("a layered video that holds its last frame", () => {
+  const held = clip({
+    holdLastFrame: true,
+    lastFrame: "clip.last.jpg",
+    endSeconds: 4,
+  });
+
+  it("its lines over a run under way keep the playing video under the layers", async () => {
+    const { show, byId, settleAll, videos } = harness([held, line("l-1")]);
+    show(0);
+    await settleAll();
+    const wrapper = byId("visual-layers");
+    show(1);
+    await settleAll();
+    expect(byId("visual-layers")).toBe(wrapper);
+    expect(byId("visual-video")).toBe(videos[0]);
+  });
+
+  it("a line reached with no run under way (a reload, the wheel) shows lastFrame under the layers", async () => {
+    const { show, byId, drawn, settleAll, videos } = harness([
+      held,
+      line("l-1"),
+    ]);
+    show(1, { kind: "nav", transition: "nav" });
+    await settleAll();
+    expect(videos).toHaveLength(0);
+    expect(byId("visual-image")?.src).toBe("clip.last.jpg");
+    expect(byId("visual-image")?.className).toBe("visual-layer-background");
+    expect(drawn()).toEqual(["clip.last.jpg", "ines.png", "mei.png"]);
+  });
+
+  it("is drawn by a bookmark card as lastFrame under the layers", () => {
+    const stack = stackStill(
+      held,
+      { width: 960, height: 540 },
+      undefined,
+      "clip.last.jpg",
+    );
+    expect(stack?.parts.map((p) => p.src)).toEqual([
+      "clip.last.jpg",
+      "ines.png",
+      "mei.png",
+    ]);
+    expect(stackStill(held, { width: 960, height: 540 })?.parts[0].src).toBe(
+      "clip.poster.jpg",
+    );
+  });
+});
+
+// --- an animation with layers -------------------------------------------
+
+describe("an animation with layers", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const cache = [
+    "spin.f000.jpg",
+    "spin.f001.jpg",
+    "spin.f002.jpg",
+    "ines.png",
+    "mei.png",
+  ];
+
+  it("cycles its frames on the stack's background, the layers over them", () => {
+    const { show, byId, drawn, stage } = harness([spin()], cache);
+    show(0);
+    const wrapper = byId("visual-layers");
+    expect(stage.children).toEqual([wrapper]);
+    const frame = byId("visual-image");
+    expect(frame?.parent).toBe(wrapper?.children[0]);
+    expect(drawn()).toEqual(["spin.f000.jpg", "ines.png"]);
+    vi.advanceTimersByTime(100);
+    expect(drawn()).toEqual(["spin.f001.jpg", "ines.png"]);
+    vi.advanceTimersByTime(100);
+    expect(drawn()).toEqual(["spin.f002.jpg", "ines.png"]);
+    expect(byId("visual-layers")).toBe(wrapper);
+    expect(byId("visual-image")).toBe(frame);
+  });
+
+  it("waits for its first frame and layers before it goes in", async () => {
+    vi.useRealTimers();
+    const { layer, show, drawn, settleAll } = harness([
+      { id: "before", type: "image", file: "before.jpg" },
+      spin(),
+    ]);
+    show(0);
+    await settleAll();
+    show(1);
+    expect(layer.stackPending()).toBe(true);
+    expect(drawn()).toEqual(["before.jpg"]);
+    await settleAll();
+    expect(drawn()).toEqual(["spin.f000.jpg", "ines.png"]);
+  });
+
+  it("a frame dissolve lays the old frame over the new one inside the stack, under the layers", () => {
+    const { show, byId } = harness(
+      [spin({ frameDissolveSeconds: [0, 0.05, 0] })],
+      cache,
+    );
+    show(0);
+    vi.advanceTimersByTime(100);
+    const box = byId("visual-layers")?.children[0];
+    expect(box?.children.map((c) => c.id || c.src)).toEqual([
+      "visual-image",
+      "visual-frame-out",
+      "ines.png",
+    ]);
+    expect(byId("visual-frame-out")?.className).toBe("visual-layer-background");
+  });
+
+  it("a held animation's line reached with no run shows its last frame under the layers", () => {
+    const { show, drawn } = harness(
+      [spin({ holdLastFrame: true }), line("l-1")],
+      cache,
+    );
+    show(1, { kind: "nav", transition: "nav" });
+    expect(drawn()).toEqual(["spin.f002.jpg", "ines.png"]);
+  });
+
+  it("a plain picture after it stops the run and takes the stack away", () => {
+    const { show, byId, drawn } = harness(
+      [spin(), { id: "plain", type: "image", file: "plain.jpg" }],
+      [...cache, "plain.jpg"],
+    );
+    show(0);
+    show(1);
+    vi.advanceTimersByTime(500);
+    expect(byId("visual-layers")).toBeUndefined();
+    expect(drawn()).toEqual(["plain.jpg"]);
+  });
+});
+
+// --- preloading, the b capture, bookmark stills --------------------------
+
+describe("preloading, capturing and stills of layered media", () => {
+  it("warms a video's poster and an animation's frames, then their layers", () => {
+    const items: Item[] = [
+      { id: "a", type: "image", file: "a.jpg" },
+      clip({ holdLastFrame: true, lastFrame: "clip.last.jpg" }),
+      spin(),
+    ];
+    expect(upcomingVisualFiles(items, 0, 2)).toEqual([
+      "clip.poster.jpg",
+      "clip.last.jpg",
+      "ines.png",
+      "mei.png",
+      "spin.f000.jpg",
+      "spin.f001.jpg",
+      "spin.f002.jpg",
+      "ines.png",
+    ]);
+  });
+
+  it("the visual layer hands capture the stack with the playing video under its layers", async () => {
+    const { layer, show, settleAll, videos } = harness([clip()]);
+    show(0);
+    await settleAll();
+    const visual = layer.currentVisual() as LayeredPicture;
+    expect(visual.kind).toBe("layers");
+    expect(visual.parts.map((p) => p.element)[0]).toBe(videos[0]);
+    expect(visual.parts).toHaveLength(3);
+  });
+
+  const fakeImage = (w: number) =>
+    ({ naturalWidth: w, naturalHeight: w }) as unknown as HTMLImageElement;
+
+  /**
+   * A capture of `stack` on a recording canvas: what it drew, and the
+   * pictures it loaded (a poster loads when `posterLoads`).
+   */
+  async function capture(stack: LayeredPicture, posterLoads = true) {
+    const calls: unknown[][] = [];
+    const loaded: unknown[] = [];
+    const ctx = { drawImage: (...args: unknown[]) => calls.push(args) };
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ctx,
+      addEventListener() {},
+      toBlob: (cb: (b: Blob) => void) => cb(new Blob(["x"])),
+    } as unknown as HTMLCanvasElement;
+    const createImage = (): HTMLImageElement => {
+      const img = { naturalWidth: 960, naturalHeight: 540 } as {
+        naturalWidth: number;
+        naturalHeight: number;
+        onload?: () => void;
+        onerror?: () => void;
+      };
+      Object.defineProperty(img, "src", {
+        set() {
+          queueMicrotask(() =>
+            posterLoads ? img.onload?.() : img.onerror?.(),
+          );
+        },
+      });
+      loaded.push(img);
+      return img as unknown as HTMLImageElement;
+    };
+    const blob = await captureVisualThumbnail(stack, {
+      createCanvas: () => canvas,
+      createImage,
+    });
+    return { blob, calls, loaded };
+  }
+
+  it("paints a decoded video frame under the layers, and the poster in its place before the video has a frame", async () => {
+    const layerImg = fakeImage(10);
+    const decoded = {
+      readyState: 4,
+      videoWidth: 960,
+      videoHeight: 540,
+      getAttribute: () => "clip.poster.jpg",
+    } as unknown as HTMLVideoElement;
+    const stack = (element: HTMLVideoElement): LayeredPicture => ({
+      kind: "layers",
+      width: 960,
+      height: 540,
+      parts: [
+        { element, x: 0, y: 0, width: 960, height: 540 },
+        { element: layerImg, x: 100, y: 60, width: 200, height: 480 },
+      ],
+    });
+    const live = await capture(stack(decoded));
+    expect(live.blob).not.toBeNull();
+    expect(live.calls.map((c) => c[0])).toEqual([decoded, layerImg]);
+    expect(live.calls[0].slice(1)).toEqual([0, 0, 480, 270]);
+    expect(live.calls[1].slice(1)).toEqual([50, 30, 100, 240]);
+
+    expect(live.loaded).toEqual([]);
+    const undecoded = {
+      ...decoded,
+      readyState: 0,
+      videoWidth: 0,
+    } as unknown as HTMLVideoElement;
+    const early = await capture(stack(undecoded));
+    expect(early.loaded).toHaveLength(1);
+    expect(early.calls.map((c) => c[0])).toEqual([early.loaded[0], layerImg]);
+    // A poster that does not load: the layers alone.
+    const bare = await capture(stack(undecoded), false);
+    expect(bare.calls.map((c) => c[0])).toEqual([layerImg]);
+  });
+
+  it("a bookmark card shows a layered video's poster under its layers, shrunk once per stack", async () => {
+    const items: Item[] = [clip(), line("l-1")];
+    const shrink = vi.fn(
+      async () => () => ({ setAttribute() {} }) as unknown as HTMLElement,
+    );
+    const picturesOf = cardPictures({
+      doc: {} as Document,
+      items,
+      itemIndex: (row) => items.findIndex((it) => it.id === row.itemId),
+      visualIndex: () => 0,
+      readCapture: async () => null,
+      stage: { width: 960, height: 540 },
+      shrink,
+    });
+    await picturesOf({ itemId: "clip-1", hasThumb: false } as never);
+    await picturesOf({ itemId: "l-1", hasThumb: false } as never);
+    expect(shrink).toHaveBeenCalledTimes(1);
+    const [src, stack] = shrink.mock.calls[0] as unknown as [
+      string,
+      { parts: { src: string }[] },
+    ];
+    expect(src).toBe("clip.poster.jpg");
+    expect(stack.parts.map((p) => p.src)).toEqual([
+      "clip.poster.jpg",
+      "ines.png",
+      "mei.png",
+    ]);
+  });
+});

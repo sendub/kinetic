@@ -189,6 +189,28 @@ def test_layered_pictures_are_counted(tmp_path: Path) -> None:
         report.format_text(data)
 
 
+def test_layers_on_videos_and_animations_are_counted(tmp_path: Path) -> None:
+    """Phase 65 item 2: a video's and an animation's layers count as an
+    image's do, and their files are used, never listed as unused."""
+    sprite = {"x": 1, "y": 2, "width": 3, "height": 4}
+    manifest = {"schemaVersion": 1, "width": 1280, "height": 720,
+                "items": [
+                    {"id": "v", "type": "video", "file": "v.mp4",
+                     "poster": "v.poster.jpg", "durationSeconds": 2,
+                     "layers": [{"file": "eve.png", **sprite}]},
+                    {"id": "f", "type": "animation",
+                     "frames": ["f.f000.jpg", "f.f001.jpg"], "fps": 2,
+                     "loopCount": 1,
+                     "layers": [{"file": "ann.png", **sprite},
+                                {"file": "eve.png", **sprite}]}]}
+    folder = _write_folder(tmp_path / "layered", manifest,
+                           ["v.mp4", "v.poster.jpg", "f.f000.jpg",
+                            "f.f001.jpg", "eve.png", "ann.png", "spare.png"])
+    data = report.build_report(folder)
+    assert data["layers"] == {"items": 2, "layers": 3, "files": 2}
+    assert data["unusedFiles"] == ["spare.png"]
+
+
 def test_bubble_files_are_referenced(tmp_path: Path) -> None:
     """A text box's bubble pictures (docs/plan.md Phase 64 item 10) are
     files the folder uses, never listed as unused."""

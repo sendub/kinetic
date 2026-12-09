@@ -125,7 +125,7 @@ invariants:
    A `oneOf` failure is reported as the problems of the item type that matched
    the item's `type`, so each broken field gets its own line.
 2. The invariants the schema cannot express: every referenced media file
-   (an image item's `layers` among them, docs/content-format.md § Layered
+   (an item's `layers` among them, docs/content-format.md § Layered
    pictures) exists, inside the folder, at a path that obeys the folder-layout rules;
    item ids are unique; the first item is not `text` and every `text` item
    has a media-bearing item (image, animation, or video) before it; an item
@@ -2817,10 +2817,10 @@ def language_picture_problems(content_dir: Path, manifest: Any,
             elif key in audio:
                 why = f"{key!r} is an audio file: only pictures are replaced"
             else:
-                why = (f"no item uses the picture {key!r} (an image's file "
-                       "or layer, an animation frame, a video's poster or "
-                       "lastFrame, a route's picture or a text box's "
-                       "bubble)")
+                why = (f"no item uses the picture {key!r} (an image's "
+                       "file, an animation frame, a video's poster or "
+                       "lastFrame, an item's layer, a route's picture or a "
+                       "text box's bubble)")
             problems.append(_line(loc, why, file))
         if loc in schema_locs or _path_rule(value):
             continue  # the schema reports a malformed path

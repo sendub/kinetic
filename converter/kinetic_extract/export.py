@@ -16,7 +16,9 @@ them, then the line the decision carries on. Each item is:
 - its media as HTML comments: `<!-- image: FILE -->` (and its
   transition; a layered picture's layers follow FILE as `, layers A, B`,
   in drawing order), `<!-- animation: FIRST .. LAST, N frames -->`,
-  `<!-- video: FILE -->` (and its range and segments), each ending
+  `<!-- video: FILE -->` (and its range and segments; an animation's or
+  a video's layers follow its frames or its range the same way), each
+  ending
   `, does not carry on` for a picture with `carries: false` (the lines
   after it show the picture before it), and its audio
   cues (music, ambience, sound effects, voice, video sound) with the
@@ -221,8 +223,9 @@ def _transition(item: dict[str, Any]) -> str:
 
 
 def _layers(item: dict[str, Any]) -> str:
-    """`, layers A, B`: a layered picture's layer files in drawing order
-    (docs/content-format.md, "Layered pictures"); "" without any."""
+    """`, layers A, B`: a layered image's, animation's or video's layer
+    files in drawing order (docs/content-format.md, "Layered pictures");
+    "" without any."""
     layers = item.get("layers")
     files = [str(layer["file"]) for layer in
              (layers if isinstance(layers, list) else [])
@@ -246,7 +249,7 @@ def media_comments(item: dict[str, Any], tracks: dict[str, Any],
         fades = ", frames dissolve" if isinstance(dissolves, list) and any(
             isinstance(d, (int, float)) and d > 0 for d in dissolves) else ""
         out.append(f"animation: {span}, {len(frames)} frames{fades}"
-                   f"{_transition(item)}")
+                   f"{_layers(item)}{_transition(item)}")
     elif kind == "video" and _str(item.get("file")):
         extra = ""
         start = _num(item, "startSeconds", None)
@@ -258,7 +261,8 @@ def media_comments(item: dict[str, Any], tracks: dict[str, Any],
         segments = item.get("segments")
         if isinstance(segments, list) and segments:
             extra += f", {len(segments)} segments"
-        out.append(f"video: {item['file']}{extra}{_transition(item)}")
+        out.append(f"video: {item['file']}{extra}{_layers(item)}"
+                   f"{_transition(item)}")
 
     def track_name(track_id: Any) -> str:
         track = tracks.get(track_id) if isinstance(track_id, str) else None

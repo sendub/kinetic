@@ -40,9 +40,20 @@ describe("usableLayers", () => {
     expect(isLayered(scene())).toBe(true);
   });
 
-  it("has none for an image without them, or for any other item", () => {
+  it("has none for an image without them, or for a text item", () => {
     expect(usableLayers(scene({ layers: undefined }))).toEqual([]);
     expect(isLayered(scene({ layers: [] }))).toBe(false);
+    const text = {
+      id: "t",
+      type: "text",
+      text: "A line.",
+      layers: [ines],
+    } as unknown as Item;
+    expect(usableLayers(text)).toEqual([]);
+    expect(usableLayers(undefined)).toEqual([]);
+  });
+
+  it("reads a video's and an animation's layers too (Phase 65 item 2)", () => {
     const video = {
       id: "v",
       type: "video",
@@ -50,9 +61,17 @@ describe("usableLayers", () => {
       poster: "v.jpg",
       durationSeconds: 1,
       layers: [ines],
-    } as unknown as Item;
-    expect(usableLayers(video)).toEqual([]);
-    expect(usableLayers(undefined)).toEqual([]);
+    } as Item;
+    const animation = {
+      id: "a",
+      type: "animation",
+      frames: ["a0.jpg", "a1.jpg"],
+      fps: 2,
+      loopCount: 1,
+      layers: [mei, ines],
+    } as Item;
+    expect(usableLayers(video)).toEqual([ines]);
+    expect(usableLayers(animation)).toEqual([mei, ines]);
   });
 
   it("leaves out a layer of the wrong shape on its own (a folder the validator refuses)", () => {

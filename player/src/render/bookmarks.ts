@@ -30,8 +30,8 @@ import { thumbSize } from "./capture";
 import {
   drawStack,
   type LayeredPicture,
-  layeredKey,
   type StackPart,
+  stackBackground,
   usableLayers,
 } from "./layers";
 import { BASE_PICTURES, type PictureResolver } from "./pictures";
@@ -211,21 +211,27 @@ export interface StackStill {
 /**
  * The stack a card's still draws when the item under it is a layered
  * picture (`visual`, in the shown language's pictures), in a stage of
- * `stage`'s size; null for any other item.
+ * `stage`'s size: `src` (the still `entryThumbSrc` names, already in the
+ * shown language: an animation's first or held last frame, a video's
+ * poster or held `lastFrame`; by default an image's file, an animation's
+ * first frame, a video's poster) under the item's layers. Null for an
+ * item without layers.
  */
 export function stackStill(
   visual: Item | undefined,
   stage: { readonly width: number; readonly height: number },
   picture: PictureResolver = BASE_PICTURES,
+  src: string | null = null,
 ): StackStill | null {
   const layers = usableLayers(visual);
-  if (visual?.type !== "image" || layers.length === 0) return null;
+  const background = stackBackground(visual);
+  if (layers.length === 0 || background === null) return null;
   const { width, height } = stage;
   return {
     width,
     height,
     parts: [
-      { src: picture(visual.file), x: 0, y: 0, width, height },
+      { src: src ?? picture(background), x: 0, y: 0, width, height },
       ...layers.map((layer) => ({
         src: picture(layer.file),
         x: layer.x,
@@ -393,8 +399,8 @@ export function cardPictures({
       return img;
     }
     const visual = index < 0 ? undefined : items[visualOf(index)];
-    const stack = stage === null ? null : stackStill(visual, stage, shown);
-    const key = stack === null ? src : layeredKey(visual, shown);
+    const stack = stage === null ? null : stackStill(visual, stage, shown, src);
+    const key = stack === null ? src : JSON.stringify(stack.parts);
     let shrunk = stills.get(key);
     if (shrunk === undefined) {
       shrunk = (stack === null ? shrink(src) : shrink(src, stack)).catch(

@@ -232,8 +232,9 @@ interface PictureFields {
 }
 
 /**
- * One picture drawn over an image item's `file` (docs/content-format.md,
- * "Layered pictures"): a picture path and its box in the manifest's
+ * One picture drawn over an image item's `file`, an animation's frames or
+ * a video (docs/content-format.md, "Layered pictures"): a picture path
+ * and its box in the manifest's
  * `width` x `height` stage coordinates, `width` and `height` above 0, `x`
  * and `y` any number (a box may lie partly past the stage's edge, which
  * clips it). The picture is scaled to fill its box.
@@ -296,6 +297,12 @@ export interface AnimationItem extends OverlayFields, PictureFields {
   /** Times the sequence plays before auto-advance, at least 1. */
   loopCount: number;
   /**
+   * Pictures drawn in order over the frames, which fill the stage
+   * (docs/content-format.md, "Layered pictures"); a player older than
+   * 1.20.0 ignores them. Read through render/layers.ts `usableLayers`.
+   */
+  layers?: readonly Layer[];
+  /**
    * After `loopCount` loops the last frame stays, under the `text` items
    * after it too, instead of looping on; their stills show it
    * (docs/content-format.md, "Text items").
@@ -322,6 +329,13 @@ export interface VideoItem extends OverlayFields, PictureFields {
    */
   holdLastFrame?: boolean;
   durationSeconds: number;
+  /**
+   * Pictures drawn in order over the playing video, which fills the
+   * stage, and over its poster and held `lastFrame` (docs/content-format
+   * .md, "Layered pictures"); a player older than 1.20.0 ignores them.
+   * Read through render/layers.ts `usableLayers`.
+   */
+  layers?: readonly Layer[];
   audio?: VideoItemAudio;
   transition?: Transition;
   /**
