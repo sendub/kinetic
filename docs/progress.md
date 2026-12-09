@@ -11340,3 +11340,25 @@ truthful: an unchecked box means nothing was accepted.
       docs/player.md, CREATE.md and the touched docs were brought up to
       date by items 10-15b. No README screenshot rerun: the reading
       screen, Esc screen, branch map and bookmarks did not change.)
+
+## Phase 65: Sprites over videos, motion, shakes and Ren'Py's transitions (2026-12-09, a converting agent and the user)
+
+- [ ] Every `at` not applied is reported (docs/plan.md Phase 65, item 1).
+- [ ] Layers on video and animation items (item 2).
+- [ ] Sprites over videos and animations as layers (item 3).
+- [ ] A `hide` of the scene's own tag (item 4). The scene's picture
+      goes; what shows next stands on black.
+- [ ] Translated pictures for layers (item 5).
+- [ ] Motion tracks (item 6). `motion` on items and layers.
+- [ ] Motion from ATL (item 7).
+- [ ] Animated and nested layers (item 8).
+- [ ] Sounds at frames (item 9).
+- [ ] Shakes (item 10). `shake` on any item.
+- [ ] Transition kinds (item 11).
+- [ ] Mask and tile transitions (item 11b).
+- [ ] Transitions and shakes in the converter (item 12).
+- [ ] Fixtures and docs (item 13).
+- [ ] Phase-closer (Phase 65): full suites through `npm run
+      verify:full`; VERSION 1.20.0, the CHANGELOG dated, tag v1.20.0,
+      `main` fast-forwarded, the wheel attached to the GitHub release,
+      the Pages demo republished.

@@ -374,7 +374,6 @@ To settle:
 
 Found by the 2026-11-27 survey; none loses a line:
 
-- Transitions that become cuts.
 - A picture named by a value that later becomes unknown while it shows
   stays unresolved for its whole showing (Phase 60 item 9q3): 67
   pictures in one corpus game, 1,698 lines kept over the last visual,
@@ -386,13 +385,6 @@ Found by the 2026-11-27 survey; none loses a line:
 - Double spaces inside one line of a say string stay, where Ren'Py
   collapses them; changing it would alter existing texts and
   translation matching.
-- ATL `alpha` beyond a shown solid colour's own block (item 9n5): an
-  `image x:` block of a solid colour with `alpha` (stays an image with
-  no file), a one-frame ATL image's `alpha`, `alpha` on a picture
-  (`show black: alpha 0.5` where `black` is a file), and `alpha` from a
-  named transform (`show black at half`); a few dozen lines in two
-  corpus games. A frame list with one translucent frame shown over a
-  picture loses the whole animation.
 - Menu edge cases with no corpus case (Phase 60 item 9o3h): two
   choices whose text differs only past 119 characters can both be
   named in an "If you chose" phrase; cues before a menu are not

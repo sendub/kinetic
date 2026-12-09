@@ -6934,3 +6934,287 @@ The orchestrator's choices, within those decisions:
 Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11 -> 11b -> 12
 -> 12b -> 12c -> 13 -> 14 -> 14b -> 15 -> 15b -> 16, serial. Items 4 and 5 need item 3; item 9
 needs item 8; items 11 and 12 need item 10; item 13 needs item 12.
+
+## Phase 65: Sprites over videos, motion, shakes and Ren'Py's transitions (2026-12-09, a converting agent and the user)
+
+A converting agent reported on Kinetic 1.19.0 (2026-12-09, kept in its
+own workspace). Its 29,472-item game confirmed the 1.19.0 fixes to
+'which path to follow first' menus and filler go-back routes, and
+found two scenes that 1.19.0's sprite layers drew worse than 1.18.0.
+It asked for:
+
+- Pictures over a video. A full-stage picture with transparent areas,
+  shown over a looping video, is reported `sprite not drawn (over a
+  video)` and left out: the reader sees the bare video, and the
+  picture's file no longer ships. 1.18.0 showed the picture in place of
+  the video. A picture must not disappear: let a video item take
+  layers, or fall back to 1.18.0.
+- A `hide` of the scene's own tag before a `show`. `hide bg` then `show
+  note` (an opaque picture smaller than the stage, at its default
+  place) is drawn as a layer over `bg`, the `hide` skipped as `visual
+  unchanged`; Ren'Py draws `note` on black. The same sprite's
+  translated picture under `tl/<language>/` no longer ships, because a
+  translation's pictures replace a scene's picture but not a sprite's,
+  so readers of the translation see the base language's picture.
+- `at` transforms on scene pictures, dropped with no report: slow
+  push-ins (`linear 25.0 zoom 1.2`), a short shake on a blow, and an
+  ATL frame list placed in a corner over the scene, which becomes a
+  full-stage animation item that replaces the scene and is gone by
+  the next line. Report what is not applied; consider a slow zoom and
+  pan on a picture, and a shake; draw an animation at a readable
+  placement as an animated layer.
+
+The user's decisions (2026-12-09):
+
+- **Scope.** The three requests, plus two cosmetic gaps from
+  docs/future.md: transitions that become cuts, and ATL `alpha`.
+- **Video and animation items take `layers`.** The converter places
+  sprites over a video or an animation as it does over a picture, and
+  the `over a video` and `over an animation` report kinds go. A player
+  older than 1.20.0 shows the bare video, as 1.19.0 does.
+- **A `hide` of the scene's own tag is honoured.** It takes the scene's
+  picture away: sprites still shown, and any shown next, stand on
+  black, and a line read after such a `hide`, with nothing shown
+  between, is said over black, as in Ren'Py. Translated pictures
+  replace sprite layers too.
+- **Motion is property tracks, as Ren'Py's ATL has them.** A corpus
+  survey (2026-12-09, 105 projects, read-only) found 3,358 timed
+  `scene` and `show` statements in 60 games, about 5,300 lines read
+  under them, almost all on the scene's picture (34 sprites). One
+  timed step alone would fully cover 12 of the 60 games; tracks with
+  steps, `parallel`, `repeat`, rotation and alpha cover 39. An optional
+  `motion` holds a track per property, each a start value and steps
+  (target, seconds, easing; a `pause` is a step that holds), with an
+  optional `repeat`; tracks run side by side, as `parallel` does.
+  Consecutive items with the same picture and the same `motion`
+  continue one clock, timed from the first; reaching an item any way
+  but reading on (going back, a bookmark, a map jump, a resume)
+  restarts it, as a Ren'Py rollback does. Reduced motion shows a
+  motion that ends at its end state (a fade-in visible, a flash gone)
+  and a loop at its start; a player older than 1.20.0 shows the
+  picture still. The converter binds transform arguments given as
+  constants at the call and reads `on show` and `on appear` as the
+  body; 1,019 timed statements take their duration from an argument.
+- **Motion covers every timed ATL in the corpus.** The 21 games left
+  after the tracks were blocked by six constructs and sound calls, all
+  readable as data: motion on animation items and animated layers
+  (105 statements, 14 games); warpers a game defines with
+  `@renpy.atl_warper` (18, 2 games), sampled into a curve at conversion
+  time (no timed show uses Ren'Py's own extra warpers); `on hide` exit
+  motion (13, 2 games, all 1 to 2 s fade-outs); `blur` and
+  `matrixcolor` over time (115, 2 games; every matrix a product of
+  Ren'Py's named matrices); `contains` (35, 4 games, pictures with
+  motion of their own) as layers holding layers; `choice` (14, 1 game,
+  a small jitter) taking its first branch, noted in the ledger; and
+  ATL `function` calls (32, 5 games), every one playing a fixed sound
+  at a frame of a frame list, as that frame's sounds.
+- **Screen shakes are a `shake` field on any item.** `with vpunch` and
+  `with hpunch` are 33,250 uses in 77 corpus games, more than half on a
+  line with no picture change; ATL shakes are 72 statements in 7.
+  `shake` (axis, amplitude in stage pixels, seconds, period) plays once
+  as the item comes in, moving the stage (the picture and its layers);
+  the text box stays still. Reduced motion, going back and an older
+  player show no shake.
+- **Every Ren'Py built-in transition is kept.** A second count
+  (644,138 `with` uses in 99 games, 85% of them dissolves and fades the
+  converter keeps) found: layer-limited dissolves
+  (`{"master": Dissolve(.3)}`, 49,323 uses, 5 games) cut; fades with a
+  colour (13,849, 57 games) going through black; `Pause(t)` (10,906, 22
+  games), whose cut is right, reported as a loss; `ImageDissolve` (645,
+  7), `pixellate`, `squares` and `blinds` (514, 9), the `move` and
+  `ease` families (435, 3), `ComposeTransition` and
+  `MultipleTransition` (286, 5, all a punch with a white flash or a
+  white strobe), and wipe, iris, zoom, push and slide (195) all cut;
+  and `renpy.transition()` and `renpy.with_statement()` (66, 4) not
+  read. All are kept; a game's own shader transitions (`Ripple`,
+  `RadialWipe` and the like, about 200 uses in 9 games) stay reported
+  cuts.
+
+The orchestrator's choices, within those decisions:
+
+- **`layers` on video and animation items are drawn over the playing
+  media** with the image item's rules: drawn once every layer has
+  decoded, a transition bringing in the whole stack, layers clipped to
+  the stage. The poster, a held video's `lastFrame`, a video segment's
+  frames and the `<id>.thumb.jpg` are composited with the layers, and
+  so is the `b` capture.
+- **`motion` lies on image, animation and video items and on layers.**
+  Its `tracks` object maps a property to `{from, steps, repeat}`; a
+  step is `{to, seconds, ease}`, `ease` one of `linear`, `ease`,
+  `easein`, `easeout` or an array of samples of a curve from 0 to 1
+  (a game's warper); `repeat` is a count or `true` for ever. The
+  properties are `zoom`, `xzoom`, `yzoom`, `xalign`, `yalign`,
+  `xoffset`, `yoffset` (stage pixels), `rotate` (degrees), `alpha` (0
+  to 1), `blur` (stage pixels) and `color` (a 4x5 colour matrix, 20
+  numbers, interpolated entry by entry); a property with no track keeps
+  the item's or layer's own placement. `xalign` and `yalign` place the
+  picture as Ren'Py's `align` does, its point at that fraction placed
+  at the same fraction of the stage. An optional `leave` holds the
+  tracks played as the picture or layer goes (`on hide`), never
+  delaying the next item. A static ATL `alpha` is a track with no
+  steps.
+- **Motion never delays text or navigation**, as transitions do; the
+  player animates transform and opacity on the compositor and the rest
+  per frame. The `b` capture paints the moment; the
+  `<id>.thumb.jpg` and a video's poster show the reduced-motion state.
+- **A layer may be an animation** (`frames` with `fps` or
+  `frameSeconds`, `loopCount`, `holdLastFrame`, `frameSounds`, as on an
+  animation item, in place of `file`) and **may hold `layers`** of its
+  own, drawn inside its box with their own motion (`contains`).
+- **`shake` is `{axis, amplitude, seconds, period}`**, `axis` `x`, `y`
+  or `both`. Ren'Py's `hpunch` is axis `x`, amplitude 15 of the game's
+  pixels scaled to the manifest's size, 0.275 s, period 0.1; `vpunch` the
+  same on `y`.
+- **New transition kinds** keep every rule of Transitions in
+  docs/content-format.md (text at once, only reading on runs one, a key
+  ends it, reduced motion cuts): `fade` gains `color`; `wipe`, `slide`,
+  `slideaway`, `push` (each with a direction), `iris` (`in` or `out`),
+  `zoom` (`in`, `out` or `inout`), `imageDissolve` (a mask picture,
+  `ramp`, `reverse`), `pixellate` (steps), `squares` and `blinds`;
+  `transition` may be an array of transitions run one after another (a
+  strobe). A sprite's `move`, `movein*`, `moveout*` and `ease*` become
+  a one-off layer `motion` from or to its old place or the stage's
+  edge. An older player cuts for a kind it does not know.
+- **Version.** New optional manifest fields: the phase closes as the
+  minor 1.20.0; `schemaVersion` stays 1.
+
+1. Every `at` not applied is reported (request 3, the report). Today a
+   scene picture's `at` transform, `scene x at`, or a `show x:` block
+   with timing is dropped with no word. Report each statement whose
+   transform the converter does not apply, by kind, in the report and
+   the summary, so the rest of the phase can be counted. Tests: extract
+   tests of a timed `at` on a `scene`, on a full-stage `show` and in a
+   block; the summary counts; the corpus count in the evidence note (no
+   real archive lookup).
+2. Layers on video and animation items (the format and player's part
+   of the first request). As decided: format, schema, validator (no
+   longer an error), `folder_model.py`, the player (layers over the
+   playing video and animation, preloading, the whole-stack
+   transition, the `b` capture, per-language `files`, video segments
+   and held last frames), `check`'s media check, `report`, `export`,
+   `upgrade`, the media ledger. docs/content-format.md and
+   docs/player.md. Tests: validator tests; render unit tests; a
+   `presentation` scenario part on Chrome and WebKit (a sprite over a
+   looping video, a video segment, a held last frame, a sprite over an
+   animation, a reload, a bookmark capture), screenshots looked at;
+   `perf` within budget.
+3. Sprites over videos and animations as layers (the converter's part
+   of the first request). A sprite over a `Movie` image, a video
+   `scene` or an animation becomes a layer of those items; the posters,
+   last frames and thumbnails are composited; the two report kinds go.
+   Tests: extract tests of a full-stage picture with alpha over a
+   looping `Movie` image and of a sprite over an ATL animation; a
+   `rebuild` round trip; `kinetic media posters` passing on them.
+4. A `hide` of the scene's own tag (the second request). As decided:
+   the scene's picture goes, sprites stand on black, a line read after
+   a bare `hide` is said over black; the `visual unchanged` skip
+   applies no longer to the scene's own tag. Tests: extract tests of
+   `hide` then an opaque picture smaller than the stage at its default
+   place (a layer on black), a `hide` with sprites left (sprites on
+   black), a `hide` then a line, and a `hide` then `scene` (no black
+   item).
+5. Translated pictures for layers (the second request). A sprite's or
+   layer's picture with a `tl/<language>/` copy ships the copy and
+   names it in that language file's `files`, as a scene's picture's
+   does; the summary's per-language picture count includes them.
+   Tests: extract tests of a translated sprite and of a translated
+   layer of a `layeredimage`; `kinetic check --lang` showing the
+   translated layer.
+6. Motion tracks (the format and player's part). `motion`, as decided:
+   format, schema, validator, `folder_model.py`, the player (the
+   tracks, easings and sampled curves, `repeat`, `leave`, the clock
+   across items with the same picture and motion, the restart on any
+   entry but reading on, reduced motion, `b`, preloading unchanged),
+   `export`, `report` (items with motion). docs/content-format.md and
+   docs/player.md. Tests: validator tests; unit tests of the track
+   maths and the clock (reading on keeps it, the wheel back restarts
+   it); a `presentation` part on Chrome and WebKit (a push-in over
+   three lines, a Ken Burns loop, a fade-in, a flash layer, reduced
+   motion), screenshots looked at; `perf` within budget.
+7. Motion from ATL (the converter's part, request 3 and the ATL
+   `alpha` gap). Timed `at` transforms, `show x:` and `scene x:`
+   blocks and motion `image x:` blocks become tracks: steps,
+   `parallel`, `repeat`, `pause`, `rotate`, `alpha` (static too: `show
+   black: alpha 0.5`, `alpha` on a picture, a named transform's, a
+   one-frame `image` block's, a solid colour `image` block's), `blur`
+   and named-matrix `matrixcolor`; transform arguments bound from
+   constants at the call; `on show` and `on appear` as the body, `on
+   hide` as `leave`; `choice` taking its first branch, noted; a game's
+   `@renpy.atl_warper` sampled when its body is arithmetic in its
+   argument (`math` only), reported otherwise. A solid colour flash
+   becomes a generated still layer with an `alpha` track. What cannot
+   be read is reported (item 1's report), the picture shown still.
+   Tests: extract tests of each form in the survey's top shapes
+   (generic), a parametric pan, a parallel loop, a flash, a fade-in on
+   `on show` with an `on hide` fade-out, a game warper, a computed
+   argument reported; the corpus count before and after.
+8. Animated and nested layers (request 3's corner animation, the
+   format, player and converter). A layer may be an animation, and may
+   hold layers, as decided. The converter makes an ATL frame list or an
+   animated GIF, WebP or PNG shown at a readable placement over a
+   picture an animated layer (the `animated sprite` kind and the
+   first-frame rule go; a frame list with translucent solid frames
+   over a picture becomes one too), and a `contains` block of pictures
+   a layer holding layers. Tests: validator tests; render unit tests;
+   extract tests of a frame list in a corner over a scene until its
+   `hide`, an animated GIF sprite, a two-picture `contains` scroll; a
+   `presentation` part on Chrome and WebKit.
+9. Sounds at frames (the survey's `function` calls). An ATL `function`
+   whose body is one `renpy.play`, `renpy.sound.play` or
+   `renpy.music.play` of a fixed file, called at a frame of a frame
+   list, becomes that frame's `frameSounds` on the animation item or
+   animated layer, its audio shipped as any one-shot's; anything else
+   in a `function` is reported. Tests: extract tests of a sound
+   function in a frame list, on an item and on a layer; a function
+   doing something else reported.
+10. Shakes (the format and player's part). `shake`, as decided: format,
+    schema, validator, `folder_model.py`, the player (the stage moving,
+    the text box still, reduced motion, no replay going back, an item
+    reached while a shake runs ending it), docs. Tests: validator tests;
+    unit tests; a `presentation` part on Chrome and WebKit (a shake
+    with no picture change, one with a dissolve, reduced motion).
+11. Transition kinds (the format and player's part). `fade`'s `color`,
+    the array of transitions, `wipe`, `slide`, `slideaway`, `push`,
+    `iris` and `zoom`, as decided: format, schema, validator, player
+    (CSS clip and transform), docs. Tests: validator tests; unit tests;
+    a `presentation` part on Chrome and WebKit per kind, screenshots
+    mid-transition looked at.
+11b. Mask and tile transitions (the format and player's part).
+    `imageDissolve` (its mask shipped as a picture, `ramp`, `reverse`),
+    `pixellate`, `squares` and `blinds`, drawn on a canvas or with SVG
+    filters, cutting where the browser cannot draw them. Tests:
+    validator tests; unit tests; a `presentation` part on Chrome and
+    WebKit, screenshots looked at; `perf` within budget.
+12. Transitions and shakes in the converter (the transitions gap).
+    `{"master": X}` read as X (other layers' entries ignored, noted);
+    `Fade(..., color=)` kept with its colour; `Pause(t)` counted as a
+    hold, not a cut; `hpunch`, `vpunch`, a `Move` shake and the
+    cookbook `Shake(...)` class with readable numbers as `shake`;
+    `CropMove` wipes, slides and irises, `PushMove`, `zoomin`,
+    `zoomout`, `zoominout`, `ImageDissolve` (its mask through the media
+    request), `Pixellate`, `squares` and `blinds` as their kinds;
+    `ComposeTransition` and `MultipleTransition` split into `shake` and
+    a chain; `MoveTransition` families as layer motion; `renpy.
+    transition()` and `renpy.with_statement()` read as `with`; a
+    game's own shader transitions reported. The summary's transitions
+    line and the ledger count by kind. Tests: extract tests of each
+    family's commonest form (generic), a punch on a line with no
+    picture change, a white flash fade, a strobe; the corpus count
+    before and after.
+13. Fixtures and docs. `fixtures/renpy_demo` gains a sprite over a
+    looping video, a `hide` of the scene then a picture, a translated
+    sprite, a push-in over several lines, a Ken Burns loop, a flash, a
+    corner animation with a frame sound, a punch and each new
+    transition kind; `fixtures/demo` gains a sprite over a video, a
+    push-in, a shake and a few new transitions. CREATE.md,
+    docs/extracting.md, docs/content-format.md, docs/player.md and the
+    CHANGELOG; package-proof.
+14. Phase-closer: full suites through `npm run verify:full`; VERSION
+    1.20.0, the CHANGELOG dated, tag v1.20.0, `main` fast-forwarded,
+    the wheel attached to the GitHub release, the Pages demo
+    republished.
+
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11 ->
+11b -> 12 -> 13 -> 14, serial. Item 3 needs item 2; item 7 needs item
+6; item 8 needs items 2 and 6; item 9 needs item 8; item 12 needs items
+6, 10, 11 and 11b.
