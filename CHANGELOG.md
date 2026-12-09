@@ -17,7 +17,7 @@ Taking a new release means replacing a game folder's player (CREATE.md,
 "Upgrading to a newer Kinetic"). Bullets marked **Upgrading:** ask
 something more of an author.
 
-## 1.19.0-dev
+## 1.19.0 (2026-12-09)
 
 New in the format and the player (every field optional):
 

@@ -44,7 +44,10 @@ from what Kinetic does instead:
 - **A conversion you can check without watching.** `kinetic extract`
   reads a Ren'Py game as Ren'Py runs it (`.rpy`, compiled `.rpyc`,
   `.rpa` archives) and keeps its speaker colours, dissolves, fades, text
-  tags, translations (their pictures too) and sound. Its menus, and
+  tags, translations (their pictures too) and sound, and its look:
+  sprites and layered images over the scene, NVL pages, and a game's own
+  statements, such as phone chats, drawn in its own text boxes through a
+  small hook. Its menus, and
   choices made on picture buttons, become decisions whose routes meet
   again where the game's do, a scene several choices lead to shows once,
   and its `if` tests on the story's variables become decisions too.
@@ -103,7 +106,7 @@ later). `kinetic setup` then fetches the pinned media tools once:
 
 ```sh
 python3 -m venv ~/kinetic-venv
-~/kinetic-venv/bin/pip install https://github.com/sendub/kinetic/releases/download/v1.18.0/kinetic-1.18.0-py3-none-any.whl
+~/kinetic-venv/bin/pip install https://github.com/sendub/kinetic/releases/download/v1.19.0/kinetic-1.19.0-py3-none-any.whl
 ~/kinetic-venv/bin/kinetic setup
 ```
 

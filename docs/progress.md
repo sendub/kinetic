@@ -11323,7 +11323,20 @@ truthful: an unchecked box means nothing was accepted.
       16 to 37, the two failures media's animation timing checks
       (dissolve start, frame-0 knock gap), then `npm run verify -- media`
       40/40 twice.)
-- [ ] Phase-closer (Phase 64): full suites through `npm run
+- [x] Phase-closer (Phase 64): full suites through `npm run
       verify:full`; VERSION 1.19.0, the CHANGELOG dated, tag v1.19.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,
       the Pages demo republished.
+      (2026-12-09: `npm run verify:full` at load average about 2 when
+      started: 19 min 46 s; build, pytest rest (2826 passed), pytest
+      browser (909 passed) and package-proof (34/34) PASS; scenarios
+      Chrome 7005/7006, WebKit 6926/6931 with 5 partial (the known
+      environmental WebKit fullscreen checks). The one Chrome failure,
+      `presentation`'s `chatReload` timing out opening its page beside
+      the pytest stage, passed on its own: `npm run verify -- --engine
+      all presentation` 160/160. The user checked the demo and asked for
+      the closer. README names 1.19.0 and the converter's new look
+      (sprites, layered images, NVL pages, statements through a hook);
+      docs/player.md, CREATE.md and the touched docs were brought up to
+      date by items 10-15b. No README screenshot rerun: the reading
+      screen, Esc screen, branch map and bookmarks did not change.)
