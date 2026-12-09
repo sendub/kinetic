@@ -3800,6 +3800,11 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             else:
                 keep.append(rep)
         parsed.reports[:] = keep
+        # The statements the statement hook converted, counted where the
+        # walk reaches them, as their reports would be (Phase 64 item 12).
+        parsed.hook_converted[:] = [
+            (source, counts) for source, counts in parsed.hook_converted
+            if not in_unreached_label(source)]
         for menu in parsed.menus:
             if in_unreached_label(menu.source):
                 menu.skip_reason = reason

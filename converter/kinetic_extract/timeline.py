@@ -901,9 +901,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # The Characters that speak in NVL mode, whose lines go into the
     # built-in `nvl` box (docs/plan.md Phase 64 item 11).
     nvl_speakers = nvl_characters(parses)
-    # An `nvl clear` met since the last nvl line: the next one starts a
-    # new run of the box.
-    nvl_clear = False
+    # The boxes cleared since their last line, whose next line starts a
+    # new run: `nvl` after an `nvl clear`, any box after the statement
+    # hook's `clear` (docs/plan.md Phase 64 item 12).
+    nvl_clear: set[str] = set()
     # Tag -> each image name with the tag and its attributes: the `image`
     # definitions and the images folder's names (item 9n), built when
     # first needed.
@@ -2857,6 +2858,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return
         if event.box is not None:
             record.item["box"] = event.box
+            # A line the statement hook made names its side and a new run
+            # (docs/plan.md Phase 64 item 12).
+            if event.side == "out":
+                record.item["side"] = "out"
+            if event.box_clear or event.box in nvl_clear:
+                record.item["boxClear"] = True
+            nvl_clear.discard(event.box)
             return
         if event.from_strings or event.phrase is not None \
                 or event.arm is not None or event.speaker_named:
@@ -2865,9 +2873,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 else "narrator") not in nvl_speakers:
             return
         record.item["box"] = NVL_BOX
-        if nvl_clear:
+        if NVL_BOX in nvl_clear:
             record.item["boxClear"] = True
-            nvl_clear = False
+            nvl_clear.discard(NVL_BOX)
 
     def is_extend(event: Event) -> bool:
         """Ren'Py's `extend` speaker, unless the game defines its own."""
@@ -2900,8 +2908,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         Phase 64 item 11), since each route is read from the menu."""
         nonlocal nvl_clear
         if ended:
-            state["nvl_ends"].append(nvl_clear)
-        nvl_clear = state["nvl_clear"]
+            state["nvl_ends"].append(frozenset(nvl_clear))
+        nvl_clear = set(state["nvl_clear"])
 
     def resolve_awaiting(follows: dict[str, Any] | None = None,
                          boundary: dict[str, Any] | None = None) -> None:
@@ -3764,7 +3772,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 if last_line is not None:
                     box_line(last_line, event, speaker)
             elif event.kind == "nvl-clear":
-                nvl_clear = True
+                # `nvl clear`, or the statement hook's `clear` of a box.
+                nvl_clear.add(event.name or NVL_BOX)
             elif event.kind == "path-end" and event.name == "crossed":
                 # The join's path went on through a `return` or past an
                 # `if` that shows nothing to a menu (item 9l): the
@@ -3843,7 +3852,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     # Whether an `nvl clear` waits at the menu, which each
                     # route starts with, and whether one waits at each
                     # route's end (nvl_route_end).
-                    "nvl_clear": nvl_clear,
+                    "nvl_clear": frozenset(nvl_clear),
                     "nvl_ends": [],
                 }
                 resolve_awaiting(state)
@@ -3960,8 +3969,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     ends = menu_stack[-1]["nvl_ends"]
                     # After the menu one waits only if every way out of it
                     # left one waiting.
-                    nvl_clear = all(ends) if ends \
-                        else menu_stack[-1]["nvl_clear"]
+                    nvl_clear = set(frozenset.intersection(*ends)) \
+                        if ends else set(menu_stack[-1]["nvl_clear"])
                     close_menu(parsed, menu_stack[-1], event.outcome)
                     join_screen(menu_stack[-1], event.outcome)
                     release_held(menu_stack[-1], event.outcome)

@@ -173,6 +173,29 @@ older converter is unchanged):
   lines, `nvl clear` was reported, and `show text` was a picture that
   resolved nowhere, its words lost (docs/extracting.md, "NVL mode and
   show text").
+- `kinetic extract --statement-hook MODULE:FUNC` converts a game's own
+  statements (`renpy.register_statement`, often a phone chat). The
+  function, loaded as a `--decoder` hook is, gets each such statement's
+  name, the rest of its line, its block, where it stands and, for a
+  copy in a `tl/` dialogue block, the language; it returns lines (a
+  Character or a name as written, a text box, the bubble's side, a new
+  run), pictures shown or hidden through the converter's sprite
+  reading, sounds and box clears, or `None` to leave the statement
+  reported. A bad return or an exception is reported with the
+  statement and the run goes on. The module's `BOXES` describes the
+  game's chat screen as text boxes, its bubble pictures shipped as
+  media, untrimmed; a box named `nvl` replaces the built-in one. A
+  translated copy's lines translate the lines the hook made of the
+  script's statement. A statement registered `translatable=True` now
+  joins the identifier of the say statement after it, as Ren'Py's
+  does, and no longer reads as a line in that line's dialogue block, so
+  that line's translation matches with or without a hook. The summary
+  and the ledger's new `statementHook` count the statements converted
+  and those left reported, and the ledger records the hook and its
+  file's sha256. Before, every such statement was reported and
+  dropped (docs/extracting.md, "Creator-defined statements: the
+  statement hook"; CREATE.md, "A game's own statements: the statement
+  hook").
 
 New in the tools:
 

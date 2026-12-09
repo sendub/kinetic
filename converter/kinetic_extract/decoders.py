@@ -73,9 +73,12 @@ def _load_module(module: str) -> Any:
     return loaded
 
 
-def load_decoder(spec: str) -> Decoder:
-    """Import the hook ``MODULE:FUNC``; MODULE is an importable module
-    name or a path to a ``.py`` file (the last ``:`` separates FUNC)."""
+def load_function(spec: str) -> tuple[Any, Callable[..., Any], str]:
+    """Import ``MODULE:FUNC``: (the module, the function, the sha256 of
+    the module's source file). MODULE is an importable module name or a
+    path to a ``.py`` file (the last ``:`` separates FUNC). Raises
+    DecoderError, saying why, when it cannot. The statement hook
+    (kinetic_extract.statement_hooks) is loaded the same way."""
     module, sep, func_name = spec.rpartition(":")
     if not sep or not module or not func_name:
         raise DecoderError(f"{spec!r} is not MODULE:FUNC")
@@ -96,7 +99,13 @@ def load_decoder(spec: str) -> Decoder:
     except (TypeError, OSError, AttributeError) as exc:
         raise DecoderError(
             f"cannot read the source file of {module!r} to hash it") from exc
-    return Decoder(spec, func, hashlib.sha256(code).hexdigest())
+    return loaded, func, hashlib.sha256(code).hexdigest()
+
+
+def load_decoder(spec: str) -> Decoder:
+    """Import the hook ``MODULE:FUNC`` (load_function)."""
+    _module, func, sha256 = load_function(spec)
+    return Decoder(spec, func, sha256)
 
 
 def describe(source: dict[str, Any]) -> str:

@@ -1040,6 +1040,128 @@ lines (3 after nvl clear, at most 6 shown); show text 2 lines`, the
 the game sets it, `nvlListLength` (`maxLines`, `null` for `None` or an
 unread value, and the `source` line).
 
+### Creator-defined statements: the statement hook
+
+A game may define statements of its own with
+`renpy.register_statement` (often a phone chat: `chat anna "See you at
+eight"`). The converter matches their names before dialogue, as Ren'Py
+does, but cannot know what one shows, so it reports each
+(`creator-defined statement: not converted`). The converting agent
+says what they show once, in a Python module passed with
+`--statement-hook MODULE:FUNC` (docs/plan.md Phase 64 item 12;
+`kinetic_extract/statement_hooks.py`). CREATE.md, "A game's own
+statements: the statement hook", walks through one for a phone chat.
+
+```sh
+.venv/bin/kinetic extract <game> <out> --statement-hook ./chat_hook.py:chat
+```
+
+- **Loading.** MODULE is an importable module name (found through
+  `PYTHONPATH`) or a path to a `.py` file, FUNC follows the last `:`, as
+  for `--decoder` (Decoder hooks, below). A module that cannot be
+  imported, no such function, or a `BOXES` that is not boxes is a usage
+  error (exit 2) before any work. The hook runs in-process with the
+  converter's trust: use only code you have read.
+- **The call.** `FUNC(statement: dict) -> list | None` is called once
+  for each creator-defined statement in label flow (a choice's block
+  and an `if` arm included; not in `init` or `python` blocks), in file
+  order, not story order, so keep no state between calls; and once for
+  each one in a `tl/<language>/` dialogue block (Translations, below).
+  `statement` holds:
+  - `name`: the registered name the line starts with (the longest, when
+    one registered name starts another: `chat clear` before `chat`);
+  - `text`: the rest of the line after the name, as written (quotes
+    and a block's opening `:` included; comments left out);
+  - `block`: the lines of its block, their common indent removed and
+    comments left out; `[]` without one;
+  - `file` and `line`: where it stands (`"game/script.rpy"`, `12`; a
+    translation's `"game/tl/german/script.rpy"`);
+  - `language`: `None` for the game's script, the language's tag
+    (`"de"`) for a translation.
+- **The return.** `None` leaves the statement reported as without a
+  hook. A list of events turns it into what they describe, where it
+  stands; `[]` shows nothing and is not reported. Each event is a dict
+  with `kind`:
+  - `{"kind": "line", "text": "See you at eight", "speaker": "a",
+    "box": "phone", "side": "out", "boxClear": true}`: a line, as a say
+    statement makes one. `text` is required, as Ren'Py shows it (text
+    tags and `[name]` fields as in any line). `speaker` is a Character
+    variable as a say statement names it (`a`, `c.ann`): the Character's
+    name and colours, and an NVL Character's lines in the `nvl` box; a
+    name the converter knows no Character for is shown as written.
+    `name` instead is a name as written (`"Ann Lee"`, as `"Ann Lee"
+    "..."`); neither is narration. `box` names a text box: one of the
+    module's `BOXES`, or the converter's own `nvl` and `text` (NVL mode
+    and show text, above); `side` (`"in"` or `"out"`) its bubble;
+    `boxClear: true` starts a new run of the box. `side` and `boxClear`
+    need `box`. The n-th line of a statement is its say statement's
+    n-th part (`game/script.rpy:12#1` in the ledger's text sources).
+  - `{"kind": "show", "image": "phone", "at": "right", "with":
+    "dissolve"}`: a picture, as `show phone at right with dissolve`
+    shows it, so a phone or a face goes through the converter's own
+    sprite and scene reading (Sprites and layered images, below); `file`
+    instead of `image` shows a file as `show expression "file"` does;
+    `"scene": true` makes it a `scene`.
+  - `{"kind": "hide", "image": "phone", "with": "dissolve"}`: as `hide
+    phone with dissolve`, which takes the sprite off.
+  - `{"kind": "sound", "file": "audio/ping.ogg", "channel": "sound"}`:
+    `play sound "audio/ping.ogg"` (`channel` defaults to `sound`).
+  - `{"kind": "clear", "box": "phone"}`: the box's next line starts a new
+    run, as `nvl clear` does for `nvl`, before a menu and across one as
+    it does; for a statement that empties the phone's screen.
+
+  Any other shape (an unknown `kind` or key, a box the module does not
+  define, a `side` without a `box`, a speaker that is no variable's
+  name), or a hook that raises, is reported with the statement and the
+  run goes on: `creator-defined statement: statement hook MODULE:FUNC
+  raised ValueError: <the first line of its message>: not converted`,
+  or `... returned event 2: side must be 'in' or 'out': not converted`.
+- **`BOXES`.** The module may define `BOXES`, text boxes by name in the
+  manifest's `boxes` shape (docs/content-format.md, "Text boxes"): the
+  area and sizes in the manifest's `width` x `height` (the game's
+  screen, unless `--width`/`--height` say otherwise), each bubble's
+  `file` a path under the game's `game/` folder, loose or in its
+  archives. Each box is checked against the format when the hook loads.
+  A box is in the manifest only when a kept line names it, and its
+  bubble pictures ship then as any picture, under `media/`, but
+  untrimmed (a nine-slice `border` counts the picture's own pixels), and
+  are made again by `kinetic media rebuild`. A bubble file not found
+  stops the run (exit 1) before anything ships; one that does not ship
+  is reported and its side drawn bare. A box named `nvl` replaces the
+  converter's own, for a game whose phone is an NVL screen: its NVL
+  Characters' lines are drawn there.
+- **Translations.** Ren'Py puts a statement registered
+  `translatable=True` in a dialogue block, with the say statement after
+  it (several in a row join one block), and hashes its line into the
+  block's identifier; the converter computes the same identifiers, so
+  that say statement's translation matches whether or not a hook is
+  given. With a hook, each creator-defined statement in a matched
+  block goes to the hook with the language, and the lines it returns
+  translate the lines it made of the block's statement in the script,
+  in order: the k-th statement of the block translates the k-th of the
+  group, its n-th line the n-th line made of that one. A statement the
+  hook declines or fails on, or whose lines are not one for one with
+  the script's, translates nothing and is counted. Pictures and sounds
+  a translation returns are passed over. A statement registered without
+  `translatable=True` has no dialogue block, so its lines get no
+  translation (text the game's own code translates through `translate
+  <language> strings` is not read for them).
+- **The lines are ordinary items.** To everything else they are lines:
+  `--previous` keeps their ids as any line's, and `kinetic check`,
+  `export` and `report` read them as any.
+
+The summary says what the hook did (`statement hook: 40 statements
+converted (38 lines, 2 pictures, 1 sound); 3 left reported (2 declined,
+1 failed)`, and a line per language, `statement hook de: 40 statements
+translated (38 lines), 0 declined, 0 failed, 0 not matching their
+base`), counting the statements in labels the walk reaches. The
+ledger's `statementHook` holds `hook` (as given) and `hookSha256` (the
+sha256 of its file, as a decoder hook's), `converted`, `lines`,
+`pictures` (shows and hides) and `sounds`, `reported` with `declined` and `failed`,
+`boxes` (the module's boxes in the manifest) and, with translations,
+`translations`: per tag `statements`, `lines`, `declined`, `failed`,
+`mismatched` and up to five `failures`.
+
 ### Conditions
 
 An `if`/`elif`/`else` chain becomes a decision (docs/plan.md Phase 60
@@ -2289,7 +2411,8 @@ above,
 the sound's `audioTracks` and video items' `sound`: Shipping the sound,
 below, `transitions`: Colours and transitions, below,
 `interpolations`: Variables in text, above, `textBoxes`: NVL mode and
-show text, above, `previousIds`:
+show text, above, `statementHook`: Creator-defined statements: the
+statement hook, above, `previousIds`:
 Re-converting: stable ids, above, `autoVoice`: Auto-voice files, below,
 and `translations`: Translations, below), it holds
 enough to make every shipped media file again from the original game
@@ -3314,7 +3437,9 @@ and the summary:
 - a file named by an expression, a variable, an undefined name or a
   name defined by an expression;
 - creator-defined statements (`renpy.register_statement`): their names
-  are matched before dialogue, as Ren'Py matches them;
+  are matched before dialogue, as Ren'Py matches them, unless the
+  statement hook turns one into a sound (Creator-defined statements:
+  the statement hook, above);
 - audio inside a skipped block (a screen, a transform, Python, an `if`;
   not an `init python` function a frame plays as its sound) or a menu with no choice the converter reads, and `$` audio Python
   other than the literal

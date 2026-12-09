@@ -11119,7 +11119,35 @@ truthful: an unchecked box means nothing was accepted.
       test_nvl_text and test_validate_content 749 passed; the WebKit
       page-back screenshot looked at (whole stage dimmed, three page
       lines inset from the left and top, the ADV line not among them).)
-- [ ] Creator-defined statements through a hook (item 12).
+- [x] Creator-defined statements through a hook (item 12).
+      (2026-12-09: new converter/kinetic_extract/statement_hooks.py;
+      `decoders.py`'s loader shared as `load_function`. `kinetic extract
+      --statement-hook MODULE:FUNC` calls FUNC(statement) with `name`,
+      `text` (the rest of the line), `block`, `file`, `line` and
+      `language` (None, or a `tl/` copy's tag); it returns None (stays
+      reported), `[]`, or events: `line` (`text`, `speaker` variable or
+      literal `name`, `box`, `side`, `boxClear`), `show`/`hide` (through
+      the normal visual path, so sprites and layers apply), `sound`,
+      `clear` (a box's new run, by the nvl-clear rules). A bad return or
+      a raise is reported with the statement and counted. The module's
+      `BOXES` (checked against the schema; a hook `nvl` box replaces the
+      built-in) ship their bubble pictures untrimmed through the asset
+      pass (ledger, rebuild); only used boxes enter the manifest. `tl/`
+      blocks split creator statements out; statements registered
+      `translatable=True` join the next say line's group and hash into
+      its identifier, as Ren'Py does (subagent's reading of Ren'Py,
+      checked in item 12b), so translations reach the hook and its k-th
+      statement's n-th line translates the base `file:line#n`. Summary
+      line and `ledger.statementHook` (hook, sha256, counts, per
+      language). Subagent's answers kept: one dict argument; `hide` and
+      `clear` kinds; `[]` counts as converted; translations' pictures
+      and sounds ignored. New tests: test_statement_hook.py (35) and
+      browser test_statement_hook_check.py. docs/extracting.md,
+      CREATE.md (a worked phone chat), the CHANGELOG. Leads: item 12b;
+      not taken: a repeated `show` counted as a picture. Orchestrator's
+      run: the hook, translation, decoder, auto-voice and parser tests
+      207 passed; `run_pytest.py --half rest` 2780 passed.)
+- [ ] Translatable statements' identifiers checked against Ren'Py (item 12b).
 - [ ] Custom text tags (item 13).
 - [ ] Speakers built by the game's Python (item 14).
 - [ ] Fixtures and docs (item 15).

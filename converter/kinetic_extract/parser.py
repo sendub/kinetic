@@ -89,7 +89,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import conditions, cutscenes, sprites, text_tags
+from . import conditions, cutscenes, sprites, statement_hooks, text_tags
 from . import screen_choices as screen_mod
 from .audio_statements import (AudioChannel, AudioStatement, mentions_audio,
                                read_audio_define, read_channel, read_python,
@@ -283,6 +283,8 @@ _PY_FLOW_RE = re.compile(
 # `renpy.register_statement("name", ...)`: a creator-defined statement.
 _REGISTER_STATEMENT_RE = re.compile(
     r"register_statement\(\s*(?:name\s*=\s*)?[\"']([^\"']+)[\"']")
+# Its `translatable=True` argument.
+_TRANSLATABLE_RE = re.compile(r"\btranslatable\s*=\s*True\b")
 _AUDIO_KEYWORDS = frozenset({"play", "queue", "stop", "voice"})
 # The built-in text boxes the converter draws Ren'Py's NVL window and
 # `show text` lines in (docs/plan.md Phase 64 item 11; kinetic_extract.
@@ -720,8 +722,13 @@ class Event:
     onlayer: str | None = None
     zorder: str | None = None
     # A dialogue event of a `show text "..."` statement: the built-in box
-    # its line is drawn in (TEXT_BOX, docs/plan.md Phase 64 item 11).
+    # its line is drawn in (TEXT_BOX, docs/plan.md Phase 64 item 11); of a
+    # line the statement hook made (docs/plan.md Phase 64 item 12), the
+    # box it names, its bubble's side (`out`, else None) and whether it
+    # starts a new run.
     box: str | None = None
+    side: str | None = None
+    box_clear: bool = False
 
 
 @dataclass
@@ -961,6 +968,15 @@ class FileParse:
     # known while parsing: this file's own and those parse_project found
     # in the project's other files.
     creator_statements: set[str] = field(default_factory=set)
+    # The statement hook (`--statement-hook`, kinetic_extract.
+    # statement_hooks), asked what each creator-defined statement shows;
+    # None without one. And the statements it turned into events, each
+    # ``(source, counts)``, the counts of its lines, pictures and sounds
+    # (kinetic_extract.flow drops those in labels the walk does not
+    # reach, as it drops their reports).
+    statement_hook: Any = field(default=None, repr=False, compare=False)
+    hook_converted: list[tuple[str, dict[str, int]]] = field(
+        default_factory=list)
     # The label-like string literals written anywhere in the file's code
     # (name_literals), candidates for a computed jump or call.
     literals: set[str] = field(default_factory=set)
@@ -2969,16 +2985,98 @@ def _audio_event(result: FileParse, events: list[Event], source: str,
         result.reports.append(Report(source, line, read))
 
 
-def creator_statement_names(text: str) -> set[str]:
-    """The names a script registers with `renpy.register_statement`."""
+def statement_block(raw_lines: list[str], start: int,
+                    indent: int) -> list[str]:
+    """The lines of the block a statement at depth ``indent`` opens, from
+    index ``start``: comments left out, their common indent removed."""
+    lines = [(depth, strip_comment(raw_lines[n - 1]).rstrip())
+             for n, _text, depth in _gather_block(raw_lines, start,
+                                                  indent)[0]]
+    least = min((depth for depth, _l in lines), default=0)
+    return [text[least:] for _depth, text in lines]
+
+
+def _hook_statement(raw_lines: list[str], i: int, line: str, indent: int,
+                    relname: str, lineno: int, result: FileParse,
+                    events: list[Event]) -> None:
+    """Ask the statement hook what the creator-defined statement ``line``
+    (at ``lineno``, its block from index ``i``) shows (docs/plan.md Phase
+    64 item 12): its lines, pictures, sounds and clears become the events
+    a say, `show` or `scene`, `hide`, `play` and `nvl clear` statement
+    make, where it stands (``counts``: its lines, its picture shows and
+    hides, its sounds). One the hook declines is reported as without a
+    hook; one it fails on, with why."""
+    source = f"{relname}:{lineno}"
+    hook = result.statement_hook
+    name, rest = statement_hooks.split_statement(line,
+                                                 result.creator_statements)
+    block = statement_block(raw_lines, i, indent) if line.endswith(":") \
+        else []
+    got = statement_hooks.call(hook, name, rest, block, relname, lineno)
+    if got is None:
+        result.reports.append(Report(source, line, CREATOR_STATEMENT))
+        return
+    if isinstance(got, str):
+        result.reports.append(Report(
+            source, line, statement_hooks.failed_reason(hook, got)))
+        return
+    counts = {"lines": 0, "pictures": 0, "sounds": 0}
+    for event in got:
+        if isinstance(event, statement_hooks.Line):
+            events.append(Event(
+                "dialogue", source, text=event.text, speaker=event.speaker,
+                speaker_named=event.named, paragraph=counts["lines"],
+                box=event.box, side=event.side if event.side == "out"
+                else None, box_clear=event.clear))
+            counts["lines"] += 1
+        elif isinstance(event, statement_hooks.Hide):
+            # As a `hide` statement: `hide x with t` is `with None`,
+            # `hide x`, `with t`.
+            hide = Event("hide", source, name=_name_tokens(event.image),
+                         text=line)
+            if event.with_ is not None:
+                events.extend([Event("interact", source), hide,
+                               Event("with", source, name=event.with_)])
+            else:
+                events.append(hide)
+            counts["pictures"] += 1
+        elif isinstance(event, statement_hooks.Clear):
+            events.append(Event("nvl-clear", source, name=event.box,
+                                text=line))
+        elif isinstance(event, statement_hooks.Show):
+            rest = event.statement.split(" ", 1)[1]
+            visual = _visual_event(source, rest, None)
+            if event.scene:
+                visual.scene = True
+            events.append(visual)
+            counts["pictures"] += 1
+        else:
+            _audio_event(result, events, source, event.statement,
+                         read_statement(event.statement))
+            counts["sounds"] += 1
+    result.hook_converted.append((source, counts))
+
+
+def statement_registrations(text: str) -> dict[str, bool]:
+    """The names a script registers with `renpy.register_statement`, each
+    with whether the call gives `translatable=True` (Ren'Py then puts the
+    statement in a translation block, with the say statement after it,
+    docs/plan.md Phase 64 item 12)."""
     raw_lines = parser_lines(text)
-    names: set[str] = set()
+    names: dict[str, bool] = {}
     for n, raw in enumerate(raw_lines):
         if "register_statement(" in raw:
-            m = _REGISTER_STATEMENT_RE.search(_call_text(raw_lines, n))
+            call = _call_text(raw_lines, n)
+            m = _REGISTER_STATEMENT_RE.search(call)
             if m:
-                names.add(m.group(1))
+                names[m.group(1)] = names.get(m.group(1), False) or bool(
+                    _TRANSLATABLE_RE.search(call[m.end():]))
     return names
+
+
+def creator_statement_names(text: str) -> set[str]:
+    """The names a script registers with `renpy.register_statement`."""
+    return set(statement_registrations(text))
 
 
 def label_parameters(text: str) -> list[conditions.Param]:
@@ -3408,16 +3506,20 @@ def parse_file(text: str, relname: str,
                | None = None,
                function_refs: dict[str, int] | None = None,
                screen_choices: dict[str, screen_mod.Screen | str]
-               | None = None) -> FileParse:
+               | None = None,
+               statement_hook: Any = None) -> FileParse:
     """Parse one .rpy source; never raises on unknown statements.
     ``creator_statements`` are statement names other files register;
     ``variables`` every assignment of the project by variable (default:
     this file's own), which an `if` chain is read by; ``function_refs``
     how often the project names each store function (FileParse.
     function_refs; default: this file's own count); ``screen_choices``
-    the project's screens read as choices (default: this file's own)."""
+    the project's screens read as choices (default: this file's own);
+    ``statement_hook`` the `--statement-hook` (statement_hooks.
+    StatementHook) asked what each creator-defined statement shows."""
     result = FileParse(relname=relname,
-                       creator_statements=set(creator_statements))
+                       creator_statements=set(creator_statements),
+                       statement_hook=statement_hook)
     raw_lines = parser_lines(text)
     result.assignment_scan = _scan_assignments(raw_lines, relname)
     result.attribute_sets = _scan_attribute_sets(raw_lines, relname)
@@ -3522,7 +3624,12 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                 init_top = None
 
         if _is_creator_statement(line, result.creator_statements):
-            result.reports.append(Report(source, line, CREATOR_STATEMENT))
+            if result.statement_hook is not None:
+                _hook_statement(raw_lines, i, line, indent, relname, lineno,
+                                result, events)
+            else:
+                result.reports.append(Report(source, line,
+                                             CREATOR_STATEMENT))
             open_block()
             continue
 
@@ -4014,6 +4121,7 @@ def walked_scripts(game_dir: Path,
 
 def parse_project(game_dir: Path, files_glob: str | None = None,
                   cache_dir: Path | None = None,
+                  statement_hook: Any = None,
                   ) -> tuple[list[tuple[str, FileParse]],
                              dict[str, str], dict[str, str], dict]:
     """Parse the project's script sources in filename order.
@@ -4029,6 +4137,8 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
     ``files_glob`` restricts which files feed the walk (relative to
     ``game/``, filename order; default every loose ``.rpy``, every
     archived one, and each ``.rpyc`` without a ``.rpy``).
+    ``statement_hook`` (parse_file) is asked what each creator-defined
+    statement shows.
 
     Returns ``(parses, image_defs, characters, sources)`` where ``parses``
     is the per-file parse list (the decompiled entries carry a
@@ -4107,7 +4217,7 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
     kinds: dict[str, str] = {}
     for rel, text in texts:
         parsed = parse_file(text, rel, creator, variables, function_refs,
-                            screens)
+                            screens, statement_hook)
         parses.append((rel, parsed))
         image_defs.update(parsed.image_defs)
         for var in parsed.character_defs:

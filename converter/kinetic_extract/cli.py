@@ -8,6 +8,7 @@ Usage:
                     [--also-label NAME ...] [--include-unreached]
                     [--title TEXT] [--game-version TEXT] [--story-id ID]
                     [--decoder MODULE:FUNC ...]
+                    [--statement-hook MODULE:FUNC]
                     [--no-translations] [--language-map NAME=TAG ...]
                     [--base-language TAG] [--condition-names FILE]
                     [--values FILE] [--previous FOLDER]
@@ -45,6 +46,15 @@ hooks") runs a game's own unwrapping hook over the complete bytes of every
 media source, loose file or archive member, before format detection;
 hooks chain in the order given. A hook that raises stops the run with a
 non-zero exit naming the hook, the source and the error.
+
+``--statement-hook MODULE:FUNC`` (docs/extracting.md, "Creator-defined
+statements: the statement hook"; kinetic_extract.statement_hooks) asks a
+game's own function what each of its creator-defined statements shows:
+lines (in the text boxes its module's ``BOXES`` describes, their bubble
+pictures shipped as media), pictures shown or hidden, sounds and box
+clears, or nothing to leave the statement reported; a hook that raises
+or returns another shape is reported with the statement. The ledger's
+``statementHook`` records the hook, its file's sha256 and what it did.
 
 The story is read as Ren'Py runs it (docs/plan.md Phase 57 item 4e,
 kinetic_extract.flow): from ``label start`` through ``jump``, ``call``
@@ -125,7 +135,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__, assets, conditions, previous_ids, screen_choices
-from . import sprites, text_boxes
+from . import sprites, statement_hooks, text_boxes
 from . import auto_voice as auto_voice_mod
 from . import follow_first as follow_first_mod
 from .assets import run_asset_pass, ship_generated
@@ -135,6 +145,8 @@ from .audio_cues import (AudioFiles, carry_dropped_audio, collapse_copies,
                          rename_tracks)
 from .audio_ship import SoundShipment, ship_sound
 from .decoders import Decoder, DecoderError, load_decoder
+from .statement_hooks import (StatementHook, StatementHookError,
+                              load_statement_hook)
 from .fill import fill_story
 from .images import ImplicitImages
 from .language_file import (DEFAULT_LANGUAGE, canonical_tag,
@@ -143,14 +155,15 @@ from .media import (DEFAULT_SIZE, ExistingFileError,
                     most_common_image_size)
 from .media_cache import open_cache
 from .media_tools import MediaToolsError, run_tools
-from .parser import (ID_MAX, FileParse, Report, nvl_list_length,
-                     parse_project, slug)
+from .parser import (CREATOR_STATEMENT, ID_MAX, FileParse, Report,
+                     nvl_list_length, parse_project, slug)
 from .presentation import characters_table, transition_summary
 from .rpa import AssetArchives
 from .schema_copy import LANG_SCHEMA_REF, SCHEMA_REF, write_schema_copy
 from .selftest import ensure_ready
 from .timeline import ItemRecord, TimelineResult, build_timeline
-from .translations import (ProjectTranslations, language_files,
+from .translations import (EXAMPLES_MAX, ProjectTranslations,
+                           language_files,
                            language_map_option, read_project, summary_lines)
 from .version import add_version_option
 
@@ -430,6 +443,142 @@ def decoder_option(text: str) -> Decoder:
         return load_decoder(text)
     except DecoderError as exc:
         raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def statement_hook_option(text: str) -> StatementHook:
+    """argparse type for `--statement-hook`: the loaded hook with its
+    checked BOXES, or a usage error."""
+    try:
+        return load_statement_hook(text)
+    except StatementHookError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def bubble_pictures(hook: StatementHook, game_dirs: list[Path]
+                    ) -> list[tuple[str, str, ItemRecord]] | str:
+    """An image record for each bubble picture of the statement hook's
+    BOXES (docs/plan.md Phase 64 item 12), ``(box, side, record)``,
+    found under the first project's game/ folder that has it, loose or
+    in its archives; or what is missing. With several projects, the
+    record's source names its project."""
+    out = []
+    archives = [AssetArchives(game_dir) for game_dir in game_dirs]
+    for box, side, rel in statement_hooks.bubble_files(hook.boxes):
+        found = None
+        for n, game_dir in enumerate(game_dirs, start=1):
+            path = game_dir / rel
+            if path.is_file():
+                found = (f"game/{rel}", path, {"path": f"game/{rel}"})
+            else:
+                found = archives[n - 1].lookup(rel, "image")
+            if found is not None:
+                if len(game_dirs) > 1:
+                    found = (found[0], found[1], {**found[2], "project": n})
+                break
+        if found is None:
+            return (f"statement hook {hook.spec}: BOXES[{box!r}] bubble "
+                    f"{side!r} file {rel!r} is not under the game's game/ "
+                    "folder")
+        ledger_rel, abs_path, src_ref = found
+        out.append((box, side, ItemRecord(
+            item={"id": f"box-{box}-{side}", "type": "image"},
+            source=f"{hook.spec} BOXES[{box!r}].bubbles.{side}",
+            asset=ledger_rel, asset_abs=abs_path, source_ref=src_ref)))
+    return out
+
+
+def ship_bubble_pictures(bubbles: list[tuple[str, str, ItemRecord]],
+                         result: TimelineResult, out_dir: Path,
+                         tools: dict[str, Any], decoders: list[Decoder],
+                         media: dict[str, dict[str, Any]], cache: Any,
+                         reports: list[Report]
+                         ) -> tuple[dict[tuple[str, str], str],
+                                    dict[str, dict[str, Any]]]:
+    """Ship the bubble pictures of the statement hook's boxes that a kept
+    line names, as any picture but untrimmed (their nine-slice border
+    counts the picture's own pixels), on top of ``media``: ``(box,
+    side) -> shipped path`` and the media section. A bubble that does
+    not ship is reported, its side then drawn bare."""
+    used = {record.item.get("box") for record in result.items
+            if not record.skipped}
+    wanted = [(box, side, record) for box, side, record in bubbles
+              if box in used]
+    if not wanted:
+        return {}, media
+    _skipped, media = run_asset_pass([r for _b, _s, r in wanted], out_dir,
+                                     tools, decoders, [], media=media,
+                                     cache=cache)
+    shipped: dict[tuple[str, str], str] = {}
+    for box, side, record in wanted:
+        if record.skipped or not record.item.get("file"):
+            reports.append(Report(
+                record.source, str(record.asset),
+                "statement hook bubble picture not shipped ("
+                + "; ".join(record.notes or ["no file"])
+                + "): its side is drawn bare"))
+        else:
+            shipped[(box, side)] = record.item["file"]
+    return shipped, media
+
+
+def statement_hook_record(hook: StatementHook,
+                          parses: list[tuple[str, FileParse]],
+                          reports: list[Report],
+                          translations: list[ProjectTranslations],
+                          boxes: list[str]) -> dict[str, Any]:
+    """The ledger's ``statementHook`` (docs/extracting.md, "Creator-defined
+    statements: the statement hook"): the hook as given and the sha256
+    of its file; the statements it turned into items, where the walk
+    reaches them, with their lines, pictures and sounds; those left
+    reported, declined or failed; the boxes of its BOXES in the
+    manifest; and per language what it made of the statements in the
+    dialogue blocks."""
+    record: dict[str, Any] = dict(hook.record())
+    converted = [counts for _rel, parsed in parses
+                 for _source, counts in parsed.hook_converted]
+    record["converted"] = len(converted)
+    for key in ("lines", "pictures", "sounds"):
+        record[key] = sum(c[key] for c in converted)
+    declined = sum(r.reason == CREATOR_STATEMENT for r in reports)
+    failed = sum(r.reason.startswith(statement_hooks.HOOK_FAILED.split(
+        "{spec}")[0]) for r in reports)
+    record |= {"reported": declined + failed, "declined": declined,
+               "failed": failed, "boxes": sorted(boxes)}
+    languages: dict[str, dict[str, Any]] = {}
+    for project in translations:
+        for tag, counts in project.statement_hook.items():
+            into = languages.setdefault(tag, {
+                "statements": 0, "lines": 0, "declined": 0, "failed": 0,
+                "mismatched": 0, "failures": []})
+            for key, value in counts.items():
+                if key == "failures":
+                    into[key] = (into[key] + value)[:EXAMPLES_MAX]
+                else:
+                    into[key] += value
+    if languages:
+        record["translations"] = {tag: languages[tag]
+                                  for tag in sorted(languages)}
+    return record
+
+
+def statement_hook_summary(record: dict[str, Any]) -> list[str]:
+    """The summary's lines on the statement hook."""
+    def n(count: int, word: str) -> str:
+        return f"{count} {word}{'' if count == 1 else 's'}"
+
+    lines = [f"statement hook: {n(record['converted'], 'statement')} "
+             f"converted ({n(record['lines'], 'line')}, "
+             f"{n(record['pictures'], 'picture')}, "
+             f"{n(record['sounds'], 'sound')}); {record['reported']} left "
+             f"reported ({record['declined']} declined, {record['failed']} "
+             "failed)"]
+    for tag, counts in record.get("translations", {}).items():
+        lines.append(
+            f"statement hook {tag}: {n(counts['statements'], 'statement')} "
+            f"translated ({n(counts['lines'], 'line')}), "
+            f"{counts['declined']} declined, {counts['failed']} failed, "
+            f"{counts['mismatched']} not matching their base")
+    return lines
 
 
 # Why a decision has a line before it (MenuRecord.lead_kind; Phase 60
@@ -1704,6 +1853,16 @@ def main(argv: list[str] | None = None) -> int:
                            "bytes of every media source before format "
                            "detection; returns bytes, or None for "
                            "unchanged; repeatable, chained in order")
+    argp.add_argument("--statement-hook", type=statement_hook_option,
+                      default=None, metavar="MODULE:FUNC",
+                      help="ask this function (an importable module or a "
+                           ".py path, then the function) what each "
+                           "creator-defined statement shows: it returns a "
+                           "list of lines, pictures and sounds, or None to "
+                           "leave the statement reported; the module's "
+                           "BOXES names text boxes (docs/extracting.md, "
+                           "\"Creator-defined statements: the statement "
+                           "hook\")")
     argp.add_argument("--no-translations", dest="translations",
                       action="store_false",
                       help="leave out the Ren'Py translations under "
@@ -1780,6 +1939,14 @@ def main(argv: list[str] | None = None) -> int:
         if several:
             _mark_episode(n, episode)
         episodes.append(episode)
+    bubbles: list[tuple[str, str, ItemRecord]] = []
+    if args.statement_hook is not None:
+        found = bubble_pictures(args.statement_hook,
+                                [e.game_dir for e in episodes])
+        if isinstance(found, str):
+            print(f"kinetic-extract: {found}", file=sys.stderr)
+            return 1
+        bubbles = found
     result = _join_results([e.result for e in episodes])
     parses = [entry for e in episodes for entry in e.parses]
     read_vars = {v for c in conditions.chains(parses)
@@ -1831,6 +1998,10 @@ def main(argv: list[str] | None = None) -> int:
         # (docs/plan.md Phase 61 item 8).
         media = ship_route_pictures(result, args.out_dir, tools,
                                     args.decoder, media, cache, reports)
+        # The bubbles of the statement hook's boxes (Phase 64 item 12).
+        bubbles_shipped, media = ship_bubble_pictures(
+            bubbles, result, args.out_dir, tools, args.decoder, media,
+            cache, reports)
         carry_dropped_audio(result.items)
         sound = ship_sound(result, args.out_dir, tools, args.decoder,
                            media, cache, reports)
@@ -1927,6 +2098,16 @@ def main(argv: list[str] | None = None) -> int:
     list_length = nvl_list_length(parses)
     boxes = text_boxes.boxes(kept_items, width, height,
                              list_length[0] if list_length else None)
+    hook_boxes: list[str] = []
+    if args.statement_hook is not None:
+        # The statement hook's boxes a kept line names, its `nvl` one in
+        # place of the converter's own (docs/plan.md Phase 64 item 12).
+        named = {item.get("box") for item in kept_items}
+        hook_boxes = [name for name in args.statement_hook.boxes
+                      if name in named]
+        boxes.update(statement_hooks.manifest_boxes(
+            {name: args.statement_hook.boxes[name] for name in hook_boxes},
+            bubbles_shipped))
     manifest = build_manifest(result, width, height, branches=branches,
                               story_id=story_id, title=title,
                               version=version,
@@ -2021,6 +2202,14 @@ def main(argv: list[str] | None = None) -> int:
         # The sprites drawn as layers and those left out (docs/extracting.md,
         # "Sprites and layered images").
         ledger["sprites"] = sprite_record
+    hook_lines: list[str] = []
+    if args.statement_hook is not None:
+        # What the statement hook made of the creator-defined statements
+        # (docs/extracting.md, "Creator-defined statements: the statement
+        # hook").
+        ledger["statementHook"] = statement_hook_record(
+            args.statement_hook, parses, reports, projects_tl, hook_boxes)
+        hook_lines = statement_hook_summary(ledger["statementHook"])
     box_record = text_boxes.ledger(kept_items, list_length)
     if box_record:
         # The lines put in the built-in boxes (docs/extracting.md, "NVL
@@ -2106,6 +2295,7 @@ def main(argv: list[str] | None = None) -> int:
                                   skipped_tl),
                   presentation_lines + sprite_lines
                   + text_boxes.summary(kept_items, list_length)
+                  + hook_lines
                   + condition_summary(condition_record)
                   + route_picture_summary(result),
                   [(f"ep{n}: " if several else "") + line
@@ -2148,8 +2338,8 @@ def _walk_project(project: Path, args: argparse.Namespace
     script sources."""
     game_dir = resolve_game_dir(project)
     asset_archives = AssetArchives(game_dir)
-    parses, image_defs, characters, sources = parse_project(game_dir,
-                                                            args.files)
+    parses, image_defs, characters, sources = parse_project(
+        game_dir, args.files, statement_hook=args.statement_hook)
     if not parses:
         print(f"kinetic-extract: {game_dir}: no .rpy or .rpyc source files"
               + (f" matching {args.files!r}" if args.files else ""),
@@ -2190,7 +2380,8 @@ def _walk_project(project: Path, args: argparse.Namespace
                                  args.base_language or DEFAULT_LANGUAGE,
                                  args.files,
                                  [record for _rel, parsed in parses
-                                  for record in parsed.menus])
+                                  for record in parsed.menus],
+                                 args.statement_hook)
                     if args.translations else None)
     return _Episode(project, game_dir, parses, sources, result,
                     translations, auto, auto_setting)

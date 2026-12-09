@@ -216,6 +216,7 @@ def _scene_key(event: Any) -> tuple[Any, ...]:
         None if cue is None else " ".join(cue.statement.split()),
         event.attributes, event.temporary, event.scene, event.bare,
         event.from_strings, event.phrase, event.paragraph, event.box,
+        event.side, event.box_clear,
         None if event.atl is None else tuple(
             " ".join(text.split()) for _n, text, _d in event.atl),
         None if cutscene is None else (

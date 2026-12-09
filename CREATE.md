@@ -993,6 +993,147 @@ Packaging rules:
 
 Reference: docs/extracting.md, "Decoder hooks".
 
+### A game's own statements: the statement hook
+
+Some games define statements of their own with
+`renpy.register_statement`, most often for a phone chat. The converter
+cannot know what such a statement shows, so the summary reports each
+one (`creator-defined statement: not converted`). You say what they
+show once, in a Python function, the statement hook, passed with
+`--statement-hook MODULE:FUNC`. The same module can describe the
+game's chat screen as a text box, so the lines are drawn in the game's
+own bubbles over its own phone.
+
+Say the game registers a `chat` statement and shows its phone with
+statements of its own:
+
+```renpy
+init python:
+    renpy.register_statement("chat", parse=parse_chat,
+                             execute=run_chat, translatable=True)
+    renpy.register_statement("phone_open", parse=parse_none,
+                             execute=open_phone)
+    renpy.register_statement("phone_close", parse=parse_none,
+                             execute=close_phone)
+
+define mia = Character("Mia")
+define mc = Character("Sam")
+
+label harbour:
+    scene bg pier night
+    "The ferry is late again."
+    phone_open
+    chat mia "Are you still at the pier?"
+    chat mc "Yes. Twenty minutes, they say."
+    chat mia "I'll keep the soup warm."
+    phone_close
+    "I put the phone away."
+```
+
+The game draws its phone (`images/phone.png`, a 1920x1080 game) with
+messages from others in grey bubbles on the left and the player's own in
+blue bubbles on the right. Save the hook as
+`~/games/harbour-kinetic/harbour_chat.py`, beside your conversion notes:
+
+```python
+"""Statement hook for Harbour Lights' phone chat."""
+
+import shlex
+
+# The phone's screen as a text box, in the game's 1920x1080 pixels: the
+# area inside the phone picture's frame, and the game's own bubbles.
+EDGE = {"left": 22, "top": 22, "right": 22, "bottom": 22}
+BOXES = {
+    "phone": {
+        "x": 1342, "y": 214, "width": 396, "height": 640,
+        "size": 26, "color": "#1c1c1e", "nameColor": "#6e6e73",
+        "history": True, "gap": 12,
+        "bubbles": {
+            "in": {"file": "gui/phone/bubble_in.png", "border": EDGE,
+                   "padding": {"left": 20, "top": 12, "right": 20,
+                               "bottom": 12}},
+            "out": {"file": "gui/phone/bubble_out.png", "border": EDGE,
+                    "padding": {"left": 20, "top": 12, "right": 20,
+                                "bottom": 12},
+                    "color": "#ffffff"},
+        },
+    },
+}
+
+# Each chat name: the Character who speaks, and the side of the phone.
+PEOPLE = {"mia": ("mia", "in"), "mc": ("mc", "out")}
+
+
+def chat(statement):
+    name = statement["name"]
+    if name == "phone_open":
+        # The phone picture is a sprite like any other; a new chat
+        # starts on an empty screen.
+        return [{"kind": "show", "image": "phone", "at": "right"},
+                {"kind": "sound", "file": "audio/phone_open.ogg"},
+                {"kind": "clear", "box": "phone"}]
+    if name == "phone_close":
+        return [{"kind": "hide", "image": "phone", "with": "dissolve"}]
+    if name == "chat":
+        who, text = shlex.split(statement["text"])
+        if who not in PEOPLE:
+            return None                   # not ours: leave it reported
+        speaker, side = PEOPLE[who]
+        return [{"kind": "line", "speaker": speaker, "text": text,
+                 "box": "phone", "side": side}]
+    return None
+```
+
+Pass it as a decoder hook is passed, by module name with its folder on
+`PYTHONPATH` (the ledger then records the same name on every machine):
+
+```sh
+PYTHONPATH=~/games/harbour-kinetic kinetic extract \
+    ~/games/HarbourLights ~/games/HarbourLights-Kinetic \
+    --statement-hook harbour_chat:chat
+```
+
+The three chat lines become ordinary lines drawn in the `phone` box,
+Mia's on the left in the grey bubble and the player's on the right in
+the blue one, the run growing upwards as on a phone, over the scene
+with the phone picture as a layer. The summary counts what the hook
+did:
+
+```text
+statement hook: 5 statements converted (3 lines, 2 pictures, 1 sound); 0 left reported (0 declined, 0 failed)
+```
+
+What to know:
+
+- The function gets one dict per statement: `name`, `text` (the rest of
+  the line after the name, as written), `block` (its block's lines, if
+  it has one), `file`, `line` and `language` (None for the game's
+  script). It is called in file order, not story order, so keep no
+  state between calls.
+- It returns a list of events (`line`, `show`, `hide`, `sound`,
+  `clear`), `[]` for a statement that shows nothing, or `None` to leave
+  the statement reported. A bad return or an exception is reported with
+  the statement, and the conversion goes on: read the summary's report
+  lines after a run.
+- `BOXES` takes the manifest's text box fields (docs/content-format.md,
+  "Text boxes"); bubble files are paths under the game's `game/`
+  folder, and ship untrimmed. A box called `nvl` replaces the
+  converter's own NVL box, for a game whose phone is an NVL screen.
+- A statement registered `translatable=True` is in the game's `tl/`
+  translations; the hook is called for each translated copy with
+  `language` set, and its lines become that language's text of the
+  lines it made from the script. Return the same number of lines for a
+  translation as for the script.
+- The lines are plain lines to the player and every tool, and
+  `--previous` keeps their ids.
+- The hook runs inside the converter with its full trust: use only code
+  you have read. Keep it in one self-contained file: the ledger's
+  `statementHook` records the hook as given and the sha256 of that
+  file.
+
+Reference: docs/extracting.md, "Creator-defined statements: the
+statement hook".
+
 ### Writing your own converter: kinetic media ship
 
 A game the extractor cannot read well (its own story format, screens

@@ -60,8 +60,11 @@ from typing import Any
 from . import conditions, text_tags
 from .fill import fill_text
 from .language_file import base_hash, canonical_tag
-from .parser import (LABEL_MAX, PROMPT_MAX, creator_statement_names,
-                     say_key, script_lines, walked_scripts)
+from .parser import (LABEL_MAX, PROMPT_MAX, say_key, script_lines,
+                     statement_registrations, walked_scripts)
+from .statement_hooks import Line as HookLine
+from .statement_hooks import call as call_hook
+from .statement_hooks import split_statement
 from .renpy_lexer import (STATEMENT_WORDS, Say, _Cursor, item_text,
                           logical_lines, parse_say)
 from .rpa import RpaArchive, RpaError, archives_in
@@ -254,6 +257,10 @@ class Group:
     # Which paragraph of a triple-quoted (monologue) say string the say
     # statement is, from 0: each is a say statement of its own.
     paragraph: int = 0
+    # The lines of the creator-defined statements in the group, those
+    # registered `translatable=True` (Ren'Py groups one with the say
+    # statement after it; docs/plan.md Phase 64 item 12), in order.
+    statement_lines: list[int] = field(default_factory=list)
 
     def say_source(self) -> str | None:
         """The say statement's source as item records name it
@@ -275,16 +282,27 @@ def _is_creator(text: str, creator: set[str]) -> bool:
                for name in creator)
 
 
+def _creator_name(text: str, creator: set[str]) -> str:
+    """The registered name a creator-defined statement's line starts
+    with, the longest when several match."""
+    return split_statement(text, creator)[0]
+
+
 class _FileIds:
     """Ren'Py's ``Restructurer`` over one file: label state, this file's
     identifiers and those of the files loaded before (``taken``)."""
 
     def __init__(self, file: str, taken: set[str], creator: set[str],
-                 explicit: set[str]) -> None:
+                 explicit: set[str],
+                 translatable: set[str] = frozenset()) -> None:
         self.file = file
         self.taken = taken
         self.creator = creator
         self.explicit = explicit
+        # The creator-defined statements registered `translatable=True`,
+        # and the lines of those met.
+        self.translatable = translatable
+        self.statement_lines: set[int] = set()
         self.label: str | None = None
         self.alternate: str | None = None
         self.global_label: str | None = None
@@ -330,7 +348,11 @@ class _FileIds:
         self.groups.append(Group(identifier, alternate, self.file,
                                  group[0][0], [c for _l, c, _s in group],
                                  says[-1] if says else None,
-                                 paragraph=paragraph))
+                                 paragraph=paragraph,
+                                 statement_lines=[
+                                     line for line, _c, say in group
+                                     if say is None
+                                     and line in self.statement_lines]))
 
     def set_label(self, name: str, hidden: bool) -> None:
         if name.startswith(".") and self.global_label:
@@ -385,6 +407,15 @@ class _FileIds:
                                      and text.split()[:2] == ["nvl",
                                                               "clear"]):
                 kind = "translatable"
+            elif (word not in STATEMENT_WORDS and self.translatable
+                  and _is_creator(text, self.translatable)
+                  and _creator_name(text, self.creator)
+                  in self.translatable):
+                # A creator-defined statement registered translatable:
+                # Ren'Py hashes its line (UserStatement.get_code) into
+                # the say statement's group after it.
+                kind = "translatable"
+                self.statement_lines.add(line.number)
             elif (word not in STATEMENT_WORDS
                   and not _is_creator(text, self.creator)):
                 say = parse_say(text)
@@ -455,26 +486,41 @@ def source_files(game_dir: Path,
     return [found[k] for k in sorted(found, key=lambda k: k[:-len(".rpy")])]
 
 
+def statement_names(texts: list[tuple[str, str]]
+                    ) -> tuple[set[str], set[str]]:
+    """The creator-defined statements the sources `texts` register, and
+    those of them registered `translatable=True`."""
+    creator: set[str] = set()
+    translatable: set[str] = set()
+    for _name, text in texts:
+        for name, flag in statement_registrations(text).items():
+            creator.add(name)
+            if flag:
+                translatable.add(name)
+    return creator, translatable
+
+
 def source_groups(texts: list[tuple[str, str]]) -> list[Group]:
     """The translation groups of the sources `texts` (``(ledger name,
     text)`` in load order), with Ren'Py's identifiers."""
-    creator = set().union(*(creator_statement_names(t) for _n, t in texts))
+    creator, translatable = statement_names(texts)
     taken: set[str] = set()
     groups: list[Group] = []
     for name, text in texts:
         lines = grouped_lines(text)
-        ids = _FileIds(name, taken, creator, _explicit_ids(lines))
+        ids = _FileIds(name, taken, creator, _explicit_ids(lines),
+                       translatable)
         ids.callback(lines)
         groups += ids.groups
         taken |= ids.primary
     return groups
 
 
-def project_groups(game_dir: Path,
-                   files_glob: str | None = None) -> list[Group]:
-    """The translation groups of the scripts the walk reads (source_files,
-    with the run's ``--files``), each naming its say statement as the
-    walk's item records do (``item_file`` for an archived script)."""
+def project_sources(game_dir: Path, files_glob: str | None = None
+                    ) -> tuple[list[tuple[str, str]], dict[str, str]]:
+    """The scripts the walk reads (source_files, with the run's
+    ``--files``), ``(name under game/, text)``, and each one's name in
+    the walk's item records (an archived script's inside its archive)."""
     texts, item_files = [], {}
     for source in source_files(game_dir, files_glob):
         text = source.text()
@@ -483,6 +529,18 @@ def project_groups(game_dir: Path,
             # as a loose one; the walk names it inside its archive.
             texts.append((f"game/{source.key}", text))
             item_files[f"game/{source.key}"] = source.rel
+    return texts, item_files
+
+
+def project_groups(game_dir: Path,
+                   files_glob: str | None = None,
+                   sources: tuple[list[tuple[str, str]], dict[str, str]]
+                   | None = None) -> list[Group]:
+    """The translation groups of the scripts the walk reads (source_files,
+    with the run's ``--files``; ``sources`` when project_sources read
+    them already), each naming its say statement as the walk's item
+    records do (``item_file`` for an archived script)."""
+    texts, item_files = sources or project_sources(game_dir, files_glob)
     groups = source_groups(texts)
     for group in groups:
         if item_files[group.file] != group.file:
@@ -511,6 +569,14 @@ class Block:
     # The source statements' code as Ren'Py commented it inside the
     # block when it wrote the file (`    # e "Hello"`).
     original: list[str] = field(default_factory=list)
+    # Its lines, which split_statements reads again once the game's
+    # creator-defined statements are known.
+    body: list[Line] = field(default_factory=list, repr=False)
+    # Its creator-defined statements (docs/plan.md Phase 64 item 12),
+    # ``(name, text after the name, block lines, line)``, which
+    # split_statements takes out of its texts.
+    statements: list[tuple[str, str, list[str], int]] = field(
+        default_factory=list)
 
 
 @dataclass
@@ -542,10 +608,12 @@ def norm_key(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def _block_text(block: list[Line]) -> tuple[list[str], list[str | None]]:
+def _block_text(block: list[Line], creator: set[str] = frozenset()
+                ) -> tuple[list[str], list[str | None]]:
     texts, whos = [], []
     for line in block:
-        if _first_word(line.text) in STATEMENT_WORDS:
+        if _first_word(line.text) in STATEMENT_WORDS \
+                or _is_creator(line.text, creator):
             continue
         say = parse_say(line.text)
         if say is None:
@@ -605,7 +673,8 @@ def _read_tl_file(text: str, rel: str, languages: dict[str, LanguageRead],
                 if raw.strip().startswith("#"):
                     original.append(re.sub(r"^#\s?", "", raw.strip()))
             lang.blocks.append(Block(what, f"{rel}:{line.number}", comment,
-                                     texts, whos, original))
+                                     texts, whos, original,
+                                     body=line.block))
 
 
 def _tl_files(game_dir: Path) -> list[_GameFile]:
@@ -675,6 +744,37 @@ def read_tl(game_dir: Path) -> dict[str, LanguageRead]:
             lang.replacements.setdefault(key, f)
         lang.compiled_only += others.compiled_only
     return languages
+
+
+def _block_lines(line: Line) -> list[str]:
+    """A statement's block's lines, their common indent removed."""
+    out: list[tuple[int, str]] = []
+
+    def walk(lines: list[Line]) -> None:
+        for child in lines:
+            out.append((child.indent, child.text))
+            walk(child.block)
+
+    walk(line.block)
+    least = min((indent for indent, _t in out), default=0)
+    return [" " * (indent - least) + text for indent, text in out]
+
+
+def split_statements(block: Block, creator: set[str]) -> None:
+    """Read ``block`` again knowing the game's creator-defined statements
+    (docs/plan.md Phase 64 item 12): each one is one of its
+    ``statements``, not a say statement of its texts (`chat anna "..."`
+    reads as a line spoken by `chat` otherwise)."""
+    if not creator:
+        return
+    block.texts, block.whos = _block_text(block.body, creator)
+    block.statements = []
+    for line in block.body:
+        if _first_word(line.text) not in STATEMENT_WORDS \
+                and _is_creator(line.text, creator):
+            name, rest = split_statement(line.text, creator)
+            block.statements.append((name, rest, _block_lines(line),
+                                     line.number))
 
 
 # --------------------------------------------------------------------------
@@ -752,6 +852,13 @@ class ProjectTranslations:
     # (LanguageRead.replacements).
     replacements: dict[str, dict[str, _GameFile]] = field(
         default_factory=dict)
+    # Per tag what the statement hook made of the creator-defined
+    # statements in its dialogue blocks (docs/plan.md Phase 64 item 12):
+    # ``statements`` translated, ``lines`` they gave, and those
+    # ``declined``, ``failed`` (each failure's ``failures``, at most
+    # EXAMPLES_MAX) and ``mismatched`` (lines not one for one with the
+    # base statement's, or a base statement made no line).
+    statement_hook: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 def join_texts(texts: list[str], whos: list[str | None]) -> str:
@@ -854,7 +961,8 @@ def read_project(game_dir: Path, records: list[Any],
                  overrides: dict[str, str] | None = None,
                  base: str = "en",
                  files_glob: str | None = None,
-                 menus: list[Any] = ()) -> ProjectTranslations:
+                 menus: list[Any] = (),
+                 statement_hook: Any = None) -> ProjectTranslations:
     """Read `game_dir`'s tl/ and give each walked item record
     (`records`, kinetic_extract.timeline.ItemRecord, matched by the
     sources of its ``text_parts``) its translations,
@@ -865,7 +973,10 @@ def read_project(game_dir: Path, records: list[Any],
     dialogue block, not in `strings`) its prompt's,
     ``record.prompt_translations[tag]`` (docs/plan.md Phase 60 item 9o3).
     The identifiers come from the scripts the walk read with
-    ``files_glob`` (its ``--files``)."""
+    ``files_glob`` (its ``--files``). A creator-defined statement in a
+    dialogue block is no line of it; with ``statement_hook`` (statement_
+    hooks.StatementHook) the lines the hook makes of it translate those
+    it made of the statement the block translates (_take_statements)."""
     project = ProjectTranslations()
     read = read_tl(game_dir)
     if not read:
@@ -874,7 +985,12 @@ def read_project(game_dir: Path, records: list[Any],
                                   project.warnings, project.skipped)
     if not languages:
         return project
-    groups = project_groups(game_dir, files_glob)
+    sources = project_sources(game_dir, files_glob)
+    groups = project_groups(game_dir, files_glob, sources)
+    creator, _translatable = statement_names(sources[0])
+    for lang in languages.values():
+        for block in lang.blocks:
+            split_statements(block, creator)
     by_id: dict[str, Group] = {}
     for group in groups:
         by_id.setdefault(group.identifier, group)
@@ -935,8 +1051,18 @@ def read_project(game_dir: Path, records: list[Any],
                     continue
                 by_comment = None
             group = by_identifier or by_comment
+            took = (_take_statements(block, group, statement_hook,
+                                     parts_at, found, stats, tag,
+                                     project.statement_hook)
+                    if block.statements and group is not None
+                    and statement_hook is not None else False)
             if not block.texts:
-                stats.no_line += 1
+                if took:
+                    stats.matched += 1
+                    if by_identifier is None:
+                        stats.by_comment += 1
+                else:
+                    stats.no_line += 1
                 continue
             if group is None:
                 stats.unmatched += 1
@@ -1014,6 +1140,61 @@ def _take(block: Block, group: Group, old_english: str | None,
         stats.same_as_base += 1
     parts[k] = _Part(text, english if old_english is None else old_english)
     return True
+
+
+def _take_statements(block: Block, group: Group, hook: Any,
+                     parts_at: dict[str, tuple[Any, int]],
+                     found: dict[int, dict[int, _Part]],
+                     stats: LanguageStats, tag: str,
+                     counts: dict[str, dict[str, Any]]) -> bool:
+    """Give the item parts the statement hook made of `group`'s
+    creator-defined statements the lines it makes of `block`'s, in
+    language `tag` (docs/plan.md Phase 64 item 12): the block's k-th
+    statement translates the group's k-th, its n-th line the n-th line
+    made of that one (say_key's `#n`). A statement the hook declines or
+    fails on, or whose lines are not one for one with the base
+    statement's, translates nothing; `counts[tag]` counts each. True
+    when a line was taken."""
+    count = counts.setdefault(tag, {"statements": 0, "lines": 0,
+                                    "declined": 0, "failed": 0,
+                                    "mismatched": 0, "failures": []})
+    file = group.item_file or group.file
+    tl_file, _sep, _line = block.source.rpartition(":")
+    took = False
+    for k, (name, text, lines, number) in enumerate(block.statements):
+        if k >= len(group.statement_lines):
+            count["mismatched"] += 1
+            continue
+        got = call_hook(hook, name, text, lines, tl_file, number, tag)
+        if got is None:
+            count["declined"] += 1
+            continue
+        if isinstance(got, str):
+            count["failed"] += 1
+            if len(count["failures"]) < EXAMPLES_MAX:
+                count["failures"].append(f"{tl_file}:{number}: {got}")
+            continue
+        said = [e.text for e in got if isinstance(e, HookLine)]
+        base_at = f"{file}:{group.statement_lines[k]}"
+        made = []
+        while say_key(base_at, len(made)) in parts_at:
+            made.append(parts_at[say_key(base_at, len(made))])
+        if not said or len(said) != len(made):
+            count["mismatched"] += 1
+            continue
+        count["statements"] += 1
+        for text_now, (record, part) in zip(said, made):
+            parts = found.setdefault(id(record), {})
+            if part in parts:
+                stats.duplicates += 1
+                continue
+            english = record.text_parts[part][1]
+            if text_now == english:
+                stats.same_as_base += 1
+            parts[part] = _Part(text_now, english)
+            count["lines"] += 1
+            took = True
+    return took
 
 
 def _take_strings(records: list[Any], strings: dict[str, str],
