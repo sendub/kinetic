@@ -860,6 +860,27 @@ function pressNamed(cdp, name) {
     ? pressNavKey(cdp, k.key, k.keyCode)
     : pressKey(cdp, k.key, k.code, k.keyCode, k.text);
 }
+/**
+ * The Input.dispatchKeyEvent parameters of the "keyDown" or "keyUp" half
+ * of pressNamed(cdp, name), so a press can send one half again
+ * (retry.mjs pressRetried).
+ */
+function keyEvent(name, type) {
+  const k = keyFor(name);
+  if (k.nav) {
+    return { type, key: k.key, code: k.key, windowsVirtualKeyCode: k.keyCode };
+  }
+  const ids = {
+    type,
+    key: k.key,
+    code: k.code,
+    windowsVirtualKeyCode: k.keyCode,
+    ...nativeCode(k.key, k.keyCode),
+  };
+  return type === "keyDown"
+    ? { ...ids, text: k.text, unmodifiedText: k.text }
+    : ids;
+}
 /** A key's identity fields for CDP's Input.dispatchKeyEvent (nativeCode). */
 function keyIds(k) {
   return k.nav
@@ -988,6 +1009,7 @@ export {
   HELP_OPEN,
   helpOpen,
   holdKey,
+  keyEvent,
   MAP_OPEN,
   mapOpen,
   openSettings,

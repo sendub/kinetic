@@ -29,6 +29,7 @@ import {
   overflowSummaryLine,
   overflowWarning,
   readArgs,
+  resumeCommand,
   STUCK_MS,
   STUCK_PRESSES,
   segmentCount,
@@ -383,6 +384,33 @@ describe("the summary and the exit code", () => {
       "stopped after 1 step: the walk failed: Target closed",
     );
     expect(exitCode(walk, 0)).toBe(1);
+  });
+
+  it("gives 1 for a WebKit driver that timed out twice, naming the latest item on screen and the --start-at that resumes there; no visits follow", () => {
+    const walk = walkThrough([screen("a"), screen("b"), screen("c")]);
+    walk.driverTimedOut(
+      "WebKit driver timed out twice (key timed out, then eval timed out)",
+    );
+    expect(walk.stopLines()).toEqual([
+      "the walk stopped: WebKit driver timed out twice at item c (step 2); resume with --start-at c",
+    ]);
+    expect(walk.stop).toMatchObject({ reason: "driver", step: 2, id: "c" });
+    expect(walk.toVisit()).toEqual([]);
+    expect(exitCode(walk, 0)).toBe(1);
+    // A screen naming no item keeps the latest item that was named.
+    const unnamed = walkThrough([
+      screen("a"),
+      screen(null, { index: -1, foundBy: "none" }),
+    ]);
+    unnamed.driverTimedOut("timed out");
+    expect(unnamed.stop.id).toBe("a");
+    // Before any item was read there is none to resume from.
+    const none = startWalk({ ids: IDS, steps: "all" });
+    none.driverTimedOut("timed out");
+    expect(none.stopLines()).toEqual([
+      "the walk stopped: WebKit driver timed out twice at step 0, with no item id on screen to resume from",
+    ]);
+    expect(exitCode(none, 0)).toBe(1);
   });
 
   it("does not judge coverage for a walk from --start-at or one stopped before the end", () => {
@@ -987,6 +1015,93 @@ describe("traceSummaryLine", () => {
     expect(
       traceSummaryLine({ written: 1, dropped: 2001, file: "/t/a.jsonl" }),
     ).toBe("trace: 1 record written to /t/a.jsonl, 2,001 dropped");
+  });
+});
+
+describe("traceSummaryLine for a partial trace", () => {
+  it("says the file holds the records up to the last drain, and why the rest were not read", () => {
+    expect(
+      traceSummaryLine({
+        written: 26700,
+        dropped: 0,
+        file: "/t/a.jsonl",
+        partial: { after: "step 26701", why: "WebKit driver: eval timed out" },
+      }),
+    ).toBe(
+      "trace: 26,700 records written to /t/a.jsonl, 0 dropped; partial: the records after step 26701 were not read (WebKit driver: eval timed out)",
+    );
+  });
+});
+
+describe("resumeCommand (the command a driver timeout prints)", () => {
+  const args = (argv) => readArgs(argv);
+
+  it("repeats the walk's options with --start-at the item and a --trace file of its own", () => {
+    expect(
+      resumeCommand(
+        args([
+          "game",
+          "--steps",
+          "all",
+          "--lang",
+          "en",
+          "--trace",
+          "out/trace.jsonl",
+        ]),
+        "s12-04",
+        26735,
+      ),
+    ).toBe(
+      "kinetic check game --steps all --start-at s12-04 --trace out/trace-from-s12-04.jsonl --lang en",
+    );
+  });
+
+  it("gives the steps left, the engine, --until, --no-media-check and the HTTP options as given", () => {
+    expect(
+      resumeCommand(
+        args([
+          "game",
+          "--engine",
+          "webkit",
+          "--steps",
+          "500",
+          "--start-at",
+          "a",
+          "--until",
+          "z",
+          "--no-media-check",
+          "--http",
+        ]),
+        "m",
+        120,
+      ),
+    ).toBe(
+      "kinetic check game --engine webkit --steps 380 --start-at m --until z --no-media-check --http",
+    );
+    expect(resumeCommand(args(["game", "--steps", "5"]), "m", 9)).toBe(
+      "kinetic check game --steps 1 --start-at m",
+    );
+    expect(
+      resumeCommand(
+        args(["game", "--url", "https://example.test/g/", "--trace", "t"]),
+        "m",
+        3,
+      ),
+    ).toBe(
+      "kinetic check game --steps 7 --start-at m --trace t-from-m --url https://example.test/g/",
+    );
+  });
+
+  it("quotes words the shell would split, and keeps an id's odd characters out of the trace file's name", () => {
+    expect(
+      resumeCommand(
+        args(["my game", "--trace", "a.b/trace", "--steps", "all"]),
+        "it's/1",
+        4,
+      ),
+    ).toBe(
+      "kinetic check 'my game' --steps all --start-at 'it'\\''s/1' --trace a.b/trace-from-it_s_1",
+    );
   });
 });
 

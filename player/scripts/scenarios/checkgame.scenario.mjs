@@ -109,6 +109,17 @@
 //   exits within 0.5 s of printing `closed`, and check-game.mjs within
 //   0.5 s of its last line (the WebKit close once held the process 3 s on a
 //   timer it never cleared).
+// - A WebKit driver key that times out (docs/plan.md Phase 64 item 6;
+//   WebKit only, through the test-only KINETIC_TEST_DRIVER_TIMEOUT): a key
+//   request given up on at once but still sent, which the driver then
+//   delivers late, is not sent again, the note on stderr says so, and the
+//   walk's lines and end are those of a walk with no timeout, exit 0. A
+//   driver that stops answering from a key on ends the walk, exit 1, with
+//   `the walk stopped: WebKit driver timed out twice at item <id> (step
+//   N); resume with --start-at <id>`, <id> the last item line's, and the
+//   `kinetic check` command that resumes there below it; the --trace file
+//   keeps the records drained before, `n` from 0 with no gap, and the
+//   summary says it is partial and after which step.
 
 import { execFile, spawn } from "node:child_process";
 import {
@@ -124,6 +135,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { goingBackIndexes } from "../testing/walk.mjs";
 import { buildDoorsFolder } from "./branches.scenario.mjs";
+import { runsOn } from "./engines.mjs";
 import {
   audioDemoDir,
   demoDir,
@@ -177,6 +189,8 @@ export const parts = [
   languageWalks,
   overflowingLines,
   exitAfterClose,
+  runsOn(["webkit"], driverTimeoutRetried),
+  runsOn(["webkit"], driverTimeoutTwice),
 ];
 
 const CHECK_GAME = join(playerDir, "scripts", "testing", "check-game.mjs");
@@ -1585,5 +1599,87 @@ console.log("closed");`;
     `check-game.mjs exits within ${EXIT_AFTER_CLOSE_MS} ms of its last line`,
     run.code === 0 && run.after !== null && run.after < EXIT_AFTER_CLOSE_MS,
     { after: run.after, ...evidence({ ...run, ms: null }) },
+  );
+}
+
+// A key request the adapter gives up on at once, though the driver gets
+// it and delivers it: the retry must find the key already received.
+async function driverTimeoutRetried({ check }) {
+  const args = ["--steps", "all", "--no-media-check"];
+  const [plain, late] = await Promise.all([
+    checkGame(demoDir, args),
+    checkGame(demoDir, args, { KINETIC_TEST_DRIVER_TIMEOUT: "key:15" }),
+  ]);
+  const notes = lines(late.stderr).filter((line) =>
+    line.startsWith("WebKit driver: key timed out; "),
+  );
+  const steps = (run) => itemLines(run.stdout).map((s) => s.line);
+  check(
+    "a key the driver delivers after its request timed out is not sent again (the note on stderr says so), and the walk is step for step a walk with no timeout, exit 0",
+    plain.code === 0 &&
+      late.code === 0 &&
+      notes.length === 1 &&
+      /the page received its key(down|up) late, so it was not sent again$/.test(
+        notes[0],
+      ) &&
+      JSON.stringify(steps(late)) === JSON.stringify(steps(plain)) &&
+      endStep(late.stdout) === endStep(plain.stdout) &&
+      endStep(late.stdout) !== null,
+    { notes, plain: evidence(plain), late: evidence(late) },
+  );
+}
+
+// A driver that stops answering from a key on: the press, its retry and
+// every later request time out.
+async function driverTimeoutTwice({ check }) {
+  const file = join(scenarioRoot, "checkgame-driver-timeout", "walk.jsonl");
+  rmSync(dirname(file), { recursive: true, force: true });
+  mkdirSync(dirname(file), { recursive: true });
+  const run = await checkGame(demoDir, ["--steps", "all", "--trace", file], {
+    KINETIC_TEST_DRIVER_TIMEOUT: "key:15+",
+    KINETIC_CHECK_GAME_TRACE_DRAIN_STEPS: "3",
+  });
+  const shown = itemLines(run.stdout);
+  const last = shown.at(-1);
+  const stop =
+    /^the walk stopped: WebKit driver timed out twice at item (\S+) \(step (\d+)\); resume with --start-at (\S+)\n {2}(.*)$/m.exec(
+      run.stdout,
+    );
+  const fileFrom = file.replace(/\.jsonl$/, `-from-${last?.id}.jsonl`);
+  check(
+    "a driver that stops answering ends the walk, exit 1: `the walk stopped: WebKit driver timed out twice at item <id> (step N); resume with --start-at <id>`, <id> the last item shown, then the command that resumes there",
+    run.code === 1 &&
+      stop !== null &&
+      stop[1] === last?.id &&
+      stop[3] === last.id &&
+      Number(stop[2]) >= last.step &&
+      stop[4] ===
+        `kinetic check ${demoDir} --engine webkit --steps all --start-at ${last.id} --trace ${fileFrom}` &&
+      run.stderr.includes(
+        "WebKit driver timed out twice (key timed out, then eval timed out)",
+      ) &&
+      !run.stdout.includes("visit 1 of"),
+    { stop: stop?.slice(1) ?? null, last, ...evidence(run) },
+  );
+  const written = existsSync(file)
+    ? lines(readFileSync(file, "utf8")).map((line) => JSON.parse(line))
+    : [];
+  const partial =
+    /^trace: (\d+) records? written to (.+), 0 dropped; partial: the records after step (\d+) were not read \(WebKit driver: eval timed out\)$/m.exec(
+      run.stdout,
+    );
+  check(
+    "the --trace file keeps the records drained before the driver stopped, `n` from 0 with no gap, and the summary says it is partial and after which step",
+    written.length > 0 &&
+      written.every((record, n) => record.n === n) &&
+      partial !== null &&
+      Number(partial[1]) === written.length &&
+      partial[2] === resolve(file) &&
+      Number(partial[3]) >= 3,
+    {
+      records: written.length,
+      partial: partial?.[0] ?? null,
+      ...evidence(run),
+    },
   );
 }

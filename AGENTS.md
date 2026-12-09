@@ -212,6 +212,11 @@ are implementing and docs/stack.md for settled decisions.
   `launchBrowser`, a scenario's `open`; `testing/testtime.mjs`) runs
   the player's auto-forward holds, Play all countdown and spoken-line
   wait at that fraction; media keep their real lengths.
+  `KINETIC_TEST_DRIVER_TIMEOUT=key:N` (test-only,
+  `player/scripts/webkit/puppet.mjs`) gives up at once on the WebKit
+  driver's Nth key request, still sent (`key:N+`: that one and every
+  request after it), to test the retry in `testing/retry.mjs`; never
+  set it for a real check.
   `KINETIC_SCRATCH_DIR` moves the testing library's scratch folder
   (fresh Chrome profiles, crash dumps; default a checkout's `.tmp/`,
   else the per-user cache's `check/`; `testing/scratch.mjs`).

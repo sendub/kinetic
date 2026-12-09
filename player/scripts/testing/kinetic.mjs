@@ -35,6 +35,7 @@ import {
   collectErrors,
   dismissHelp,
   indexItems,
+  keyEvent,
   keyFor,
   launchBrowser,
   lookupItems,
@@ -46,6 +47,7 @@ import {
   setPlayAll,
   sleep,
 } from "./core.mjs";
+import { pressRetried, readRetried } from "./retry.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { serveFolder } from "./serve.mjs";
 import { isTimeScale } from "./testtime.mjs";
@@ -282,6 +284,14 @@ const READ_NOW = `({
   audio: (${readAudio})(document),
   playAll: document.querySelector(".config-play-all")?.getAttribute("aria-pressed") ?? null,
 })`;
+
+// The keydown and keyup events the page has received, which the WebKit
+// driver's page shim counts (apps/macos/driver/main.swift); null without
+// it. retry.mjs pressRetried reads them around a key that timed out.
+const KEY_COUNTS = () =>
+  window.__kdrv
+    ? { keydown: window.__kdrv.keydown, keyup: window.__kdrv.keyup }
+    : null;
 
 // A manifest `storyId` the player keys progress by (src/storage/idb.ts).
 const STORY_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -1410,6 +1420,7 @@ export async function openGame(folder, options = {}) {
         indexUrl: url,
         mediaChecks: mediaChecks !== false,
         traced: trace,
+        log,
       },
       {
         engine: chosen,
@@ -1458,6 +1469,7 @@ function gameHandle(
     indexUrl,
     mediaChecks,
     traced,
+    log = null,
   },
   fields,
 ) {
@@ -1474,7 +1486,25 @@ function gameHandle(
   // checkMedia() neither checks nor counts them again.
   const carried = new Set();
 
-  const read = () => page.evaluate(READ_NOW);
+  // On WebKit a driver request that times out is tried once more
+  // (retry.mjs): reading the screen changes nothing, so it is simply read
+  // again; a key is sent again only when the page never received it.
+  const webkit = fields.engine === "webkit";
+  // Each retry is one of openGame's notes (`log`).
+  const note = (line) => log?.(line);
+  const read = () =>
+    webkit
+      ? readRetried(() => page.evaluate(READ_NOW), note)
+      : page.evaluate(READ_NOW);
+  const pressOnce = (name) =>
+    webkit
+      ? pressRetried({
+          send: (type) =>
+            cdp.send("Input.dispatchKeyEvent", keyEvent(name, type)),
+          keys: () => page.evaluate(KEY_COUNTS),
+          note,
+        })
+      : pressNamed(cdp, name);
 
   // The saved place, when it is one of `hits`: waited for briefly, since
   // the player issues its write as the screen changes.
@@ -1585,13 +1615,19 @@ function gameHandle(
     ...fields,
     manifest,
     page,
-    /** Presses the key `name` (Space, Tab, Escape, Enter, a letter, a digit, an arrow...) `times` times. */
+    /**
+     * Presses the key `name` (Space, Tab, Escape, Enter, a letter, a digit,
+     * an arrow...) `times` times. On WebKit a press whose driver request
+     * times out is sent again only if the page never received it, and a
+     * second timeout in one press throws an error whose `driverTimeout` is
+     * true (retry.mjs); current() reads the screen once more the same way.
+     */
     async press(name, { times = 1 } = {}) {
       const { key } = keyFor(name);
       for (let n = 0; n < times; n += 1) {
         if (n > 0) await sleep(PRESS_GAP_MS);
         if (key === "Escape") await escapeToGame();
-        else await pressNamed(cdp, name);
+        else await pressOnce(name);
       }
     },
     /**
@@ -1669,7 +1705,7 @@ function gameHandle(
             `spaceUntil: ${named(target)} not reached: ${why}; on screen: ${summary(now)}`,
           );
         }
-        await pressNamed(cdp, "Space");
+        await pressOnce("Space");
         await sleep(PRESS_GAP_MS);
       }
     },
@@ -1692,7 +1728,7 @@ function gameHandle(
           `pickRoute(${number}): the choice "${prompt}" has no row ${number} to pick by digit (its rows: ${rows.map((row) => row.number).join(", ")}; reach rows past 9 with press("ArrowDown") and press("Enter"))`,
         );
       }
-      await pressNamed(cdp, String(number));
+      await pressOnce(String(number));
       try {
         await page.waitForFunction(CHOICE_CLOSED, { timeout });
       } catch {

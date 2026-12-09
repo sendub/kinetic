@@ -30,10 +30,28 @@ export const MUTE_HOOK = "_setPageMuted:";
 const PROTOCOL_TIMEOUT_MS = 30000;
 const START_TIMEOUT_MS = 15000;
 
+/**
+ * Test only: KINETIC_TEST_DRIVER_TIMEOUT=key:N gives up at once on the
+ * driver's Nth key request (counted from 1 since it started), which is
+ * still sent, so the driver acts on it after its request timed out, as a
+ * stalled page does; `key:N+` gives up at once on that request and every
+ * request after it, as on a driver that stopped answering. Returns `{ at,
+ * onward }`, or null when unset or malformed. Never set it for a real
+ * check (docs/plan.md Phase 64 item 6; checkgame.scenario.mjs).
+ */
+export function testDriverTimeout(
+  value = process.env.KINETIC_TEST_DRIVER_TIMEOUT,
+) {
+  const m = /^key:([1-9]\d*)(\+?)$/.exec(value ?? "");
+  return m === null ? null : { at: Number(m[1]), onward: m[2] === "+" };
+}
+
 /** The JSON-lines connection to one driver process. */
 function connect(proc) {
   let next = 1;
   const pending = new Map();
+  const giveUp = testDriverTimeout();
+  let keys = 0;
   const listeners = new Map();
   let buffer = "";
   let stderr = "";
@@ -102,12 +120,29 @@ function connect(proc) {
         return;
       }
       const id = next++;
-      const timer = setTimeout(() => {
+      if (cmd === "key") keys += 1;
+      const given =
+        giveUp !== null &&
+        (giveUp.onward
+          ? keys >= giveUp.at
+          : cmd === "key" && keys === giveUp.at);
+      const expire = () => {
         pending.delete(id);
-        reject(new Error(`WebKit driver: ${cmd} timed out`));
-      }, timeoutMs);
+        // Tagged so the testing library can retry a timed-out key once
+        // (../testing/retry.mjs): the driver may still act on it later.
+        const error = new Error(`WebKit driver: ${cmd} timed out`);
+        error.timedOut = true;
+        error.command = cmd;
+        reject(error);
+      };
+      const timer = setTimeout(expire, timeoutMs);
       pending.set(id, { resolve, reject, timer });
       proc.stdin.write(`${JSON.stringify({ id, cmd, ...params })}\n`);
+      // Given up on at once (testDriverTimeout): its answer is ignored.
+      if (given) {
+        clearTimeout(timer);
+        expire();
+      }
     });
   const on = (event, fn) => {
     if (!listeners.has(event)) listeners.set(event, []);

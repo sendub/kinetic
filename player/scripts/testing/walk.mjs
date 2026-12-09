@@ -249,8 +249,46 @@ export const overflowSummaryLine = (size, ids) =>
  * The summary's trace line (`--trace`): how many records were written to
  * `file` and how many the player dropped (past its cap, between drains).
  */
-export const traceSummaryLine = ({ written, dropped, file }) =>
-  `trace: ${grouped(written)} ${written === 1 ? "record" : "records"} written to ${file}, ${grouped(dropped)} dropped`;
+export const traceSummaryLine = ({ written, dropped, file, partial = null }) =>
+  `trace: ${grouped(written)} ${written === 1 ? "record" : "records"} written to ${file}, ${grouped(dropped)} dropped${partial === null ? "" : `; partial: the records after ${partial.after} were not read (${partial.why})`}`;
+
+// A word the shell reads as itself, else the word in single quotes.
+const shellWord = (word) =>
+  /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+
+/**
+ * The `kinetic check` command that resumes a walk (readArgs's `args`)
+ * stopped at item `id` after `step` steps: the same options with
+ * `--start-at <id>`, a number of `--steps` less those already taken (at
+ * least 1), and a `--trace` file of its own beside the first
+ * (`<name>-from-<id><ext>`), since --trace empties its file.
+ */
+export function resumeCommand(args, id, step) {
+  const words = ["kinetic", "check", args.folder];
+  if (args.engine !== "auto") words.push("--engine", args.engine);
+  words.push(
+    "--steps",
+    args.steps === "all" ? "all" : String(Math.max(args.steps - step, 1)),
+  );
+  words.push("--start-at", id);
+  if (args.until !== null) words.push("--until", args.until);
+  if (!args.mediaCheck) words.push("--no-media-check");
+  if (args.trace !== null) {
+    const safe = id.replace(/[^\w.-]/g, "_");
+    const dot = args.trace.lastIndexOf(".");
+    const slash = args.trace.lastIndexOf("/");
+    words.push(
+      "--trace",
+      dot > slash + 1
+        ? `${args.trace.slice(0, dot)}-from-${safe}${args.trace.slice(dot)}`
+        : `${args.trace}-from-${safe}`,
+    );
+  }
+  if (args.language !== null) words.push("--lang", args.language);
+  if (args.http === true) words.push("--http");
+  else if (args.http !== false) words.push("--url", args.http.url);
+  return words.map(shellWord).join(" ");
+}
 
 /**
  * The languages a game offers (docs/content-format.md "Translations"): its
@@ -597,6 +635,7 @@ export function startWalk({
   let step = -1;
   let key = null;
   let last = null; // the latest reading
+  let lastId = null; // the latest item id read on screen
   let shownStep = 0; // the step that first showed the screen on now ...
   let shownMs = 0; // ... and when
   let still = 0; // presses in a row that changed nothing
@@ -645,6 +684,10 @@ export function startWalk({
         return `${after}: gave up without reaching the story's end (--steps all presses at most twice the ${count} items${segments > 0 ? ` and ${plural(segments, "segment")}` : ""} plus 1000)`;
       case "failed":
         return `${after}: the walk failed: ${stop.message}`;
+      case "driver":
+        return stop.id === null
+          ? `the walk stopped: WebKit driver timed out twice at step ${stop.step}, with no item id on screen to resume from`
+          : `the walk stopped: WebKit driver timed out twice at item ${stop.id} (step ${stop.step}); resume with --start-at ${stop.id}`;
       default:
         return after;
     }
@@ -675,6 +718,7 @@ export function startWalk({
       if (stop !== null) throw new Error("walk: see() after the walk stopped");
       step += 1;
       last = now;
+      if (now.id !== null && now.id !== undefined) lastId = now.id;
       const nowKey = screenKey(now);
       if (step > 0 && nowKey === key) still += 1;
       else {
@@ -697,6 +741,15 @@ export function startWalk({
     /** Ends the walk on an error (the page went away), with its message. */
     fail(message) {
       stop = { reason: "failed", step: Math.max(step, 0), message };
+    },
+    /**
+     * Ends the walk on a WebKit driver that timed out twice in one press
+     * or read (retry.mjs): its stop line names the step and the latest
+     * item read on screen, `stop.id` (null if none), where --start-at
+     * resumes.
+     */
+    driverTimedOut(message) {
+      stop = { reason: "driver", step: Math.max(step, 0), message, id: lastId };
     },
     /** Whether the walk stopped without reaching its `--until` item. */
     get untilMissed() {
@@ -841,7 +894,7 @@ export function startWalk({
 export function exitCode(walk, errors) {
   const { stop } = walk;
   if (errors > 0 || stop === null) return 1;
-  if (["failed", "stuck", "cap"].includes(stop.reason)) return 1;
+  if (["failed", "driver", "stuck", "cap"].includes(stop.reason)) return 1;
   if (walk.untilMissed) return 1;
   const visits = walk.visits ?? [];
   if (visits.some((visit) => visit.error)) return 1;

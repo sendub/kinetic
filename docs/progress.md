@@ -10861,8 +10861,34 @@ truthful: an unchecked box means nothing was accepted.
       2481/2481, check clean; `npm run verify -- --engine all checkgame
       trace http` Chrome 85/85, WebKit 85/85; test_return_to_check and
       test_check 22 passed.)
-- [ ] A WebKit key timeout in a long walk (item 6). One retry, then
+- [x] A WebKit key timeout in a long walk (item 6). One retry, then
       the `--start-at` that resumes.
+      (2026-12-09: new player/scripts/testing/retry.mjs. On WebKit the
+      testing library's `press`, `spaceUntil`, `pickRoute` and
+      `current()` retry once: before each key half `pressRetried` reads
+      the driver shim's keydown/keyup counts (`window.__kdrv`); after a
+      timeout it reads them twice more 200 ms apart and resends only if
+      the half never landed, so a late key is never a second step. A
+      second timeout in one press throws `DriverTimeoutError`; check
+      stops (new stop reason `driver`, exit 1, no go-back visits) with
+      `the walk stopped: WebKit driver timed out twice at item <id>
+      (step N); resume with --start-at <id>` and the full command (the
+      steps left, `--trace` renamed `-from-<id>`). Trace records were
+      already written at each drain; a failed last drain now prints the
+      trace line marked partial, naming the last step read. Test-only
+      `KINETIC_TEST_DRIVER_TIMEOUT=key:N[+]` (puppet.mjs; AGENTS.md)
+      makes the real driver time out. Subagent's answers kept: trace
+      drains and Escape are not retried; the resume point is the last
+      item read; the media check still runs after a driver stop. New
+      tests: retry.test.mjs (11), walk.test.mjs stop line, partial line
+      and `resumeCommand`, WebKit-only `checkgame` parts
+      `driverTimeoutRetried` and `driverTimeoutTwice`. CREATE.md "When
+      the WebKit driver stops answering", the CHANGELOG. Leads: item 6b.
+      Orchestrator's run: npm test 2497/2497, check clean; `npm run
+      verify -- --engine all checkgame trace` WebKit 77/77, Chrome 73 of
+      74 at load average 63 from another session's app build; Chrome
+      `checkgame trace` rerun alone passed with no failure.)
+- [ ] Driver timeouts outside key presses (item 6b).
 - [ ] `ids match` across renamed ids (item 7).
 - [ ] Layered pictures (item 8). `layers` on image items.
 - [ ] Sprites and `layeredimage` as layers (item 9).

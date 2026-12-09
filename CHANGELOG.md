@@ -102,6 +102,22 @@ New in the tools:
   opening or `--start-at`, for the routes whose choice the walk reached.
   The testing library's game gains `openAt(id)`, which reopens the game
   at an item (CREATE.md, "Routes that go back").
+- `kinetic check` on WebKit tries a key press or a read of the screen
+  once more when the hidden driver times out on it (30 s, a page stalled
+  on a busy Mac), and says so on stderr. A key is sent again only if the
+  page never received it, so a press that lands late is not a second
+  step. A second timeout ends the walk, exit 1, with `the walk stopped:
+  WebKit driver timed out twice at item <id> (step N); resume with
+  --start-at <id>` and below it the `kinetic check` command that resumes
+  there (your options, the steps left, a `--trace` file of its own).
+  Before, the walk failed with `WebKit driver: key timed out` and no
+  way on. With `--trace`, the file keeps the records read before, and
+  when the last read fails the summary's trace line ends `; partial:
+  the records after step S were not read (...)` in place of printing no
+  trace line. The testing library's `press`, `spaceUntil`, `pickRoute`
+  and `current()` retry the same way on WebKit; a second timeout throws
+  an error whose `driverTimeout` is true (CREATE.md, "When the WebKit
+  driver stops answering").
 
 ## 1.18.0 (2026-12-08)
 

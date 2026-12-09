@@ -4052,7 +4052,7 @@ The orchestrator's choices, within those decisions:
 11. Phase-closer: full suites; VERSION 1.11.0, the CHANGELOG dated, tag,
     `main` fast-forwarded.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11,
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10 -> 11,
 serial. Items 8 and 9 need only item 1 and may run before 3 if the
 player items stall.
 
@@ -4412,7 +4412,7 @@ The orchestrator's choices, within those decisions:
     tag, `main` fast-forwarded, and the wheel attached to the GitHub
     release v1.12.0.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11 ->
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10 -> 11 ->
 12, serial. Items 5 to 7 need only item 1, and item 8 needs nothing
 before it, so either may move earlier if the player items stall.
 
@@ -6150,7 +6150,7 @@ The orchestrator's choices, within those decisions:
     the wheel attached to the GitHub release, the Pages demo
     republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 9b -> 8b ->
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 9b -> 8b ->
 9c -> 9c2 -> 9d -> 9e -> 9f -> 10 -> 11, serial. Item 1 first because it shortens every later run; item 8 needs
 items 2, 3 and 6; item 9 needs every item before it.
 
@@ -6751,6 +6751,15 @@ The orchestrator's choices, within those decisions:
    `--start-at` command that resumes. Tests: the driver's key path with
    a stubbed timeout, retried once and then reported; docs (CREATE.md,
    "Testing your game").
+6b. Driver timeouts outside key presses (leads from item 6). A trace
+    drain empties the page's record array, so a drain that times out
+    but runs late loses those records and leaves a gap in `n` that the
+    docs say only the player's drops cause: make a drain safe to retry
+    (read, then clear what was read) and retry it once as keys are. And
+    a media check that fails after a driver stop prints a bare `WebKit
+    driver: eval timed out` with no `media check:` prefix: say what
+    failed. Tests: unit tests with a stubbed driver; the `checkgame`
+    timeout parts on WebKit.
 7. `ids match` across renamed ids (the second agent's suggestion).
    docs/extracting.md, "Re-converting: stable ids", says what `kinetic
    ids match` does when NEW renames every id: what it matches by, what
@@ -6848,6 +6857,6 @@ The orchestrator's choices, within those decisions:
     1.19.0, the CHANGELOG dated, tag v1.19.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
 -> 13 -> 14 -> 15 -> 16, serial. Items 4 and 5 need item 3; item 9
 needs item 8; items 11 and 12 need item 10; item 13 needs item 12.

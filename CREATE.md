@@ -3388,7 +3388,9 @@ steps`, followed by the reason when there is one (`reached ID
   the span not shown (Checking part of a game, below).
 - `line overflow at W x H: none`, or how many lines overflowed and up to
   ten of their ids (Lines that overflow, below).
-- With `--trace FILE`, `trace: N records written to FILE, D dropped`.
+- With `--trace FILE`, `trace: N records written to FILE, D dropped`,
+  ending `; partial: ...` when the last records could not be read (When
+  the WebKit driver stops answering, below).
 - With `--lang`, the fallback and stale lines met (Checking a
   translation, below).
 - `media: N files: L loaded during the walk, C checked after it (R never
@@ -3440,11 +3442,53 @@ The exit status says how it went:
 | Status | Meaning |
 | --- | --- |
 | 0 | Passed. |
-| 1 | Console or page errors (a file that failed to load or decode, a symbolic link out of the folder), a game that would not open (a player too old for `--start-at` among them, or a game that opened in another language than `--lang` asked for), a stuck player, the `--steps all` limit, an `--until` item not reached, a media check that stalled or failed, or a `--trace` the folder's player cannot keep (an older player). |
+| 1 | Console or page errors (a file that failed to load or decode, a symbolic link out of the folder), a game that would not open (a player too old for `--start-at` among them, or a game that opened in another language than `--lang` asked for), a WebKit driver that timed out twice, a stuck player, the `--steps all` limit, an `--until` item not reached, a media check that stalled or failed, or a `--trace` the folder's player cannot keep (an older player). |
 | 2 | Bad arguments: an unknown option, an `--engine` other than `webkit`, `chrome` or `auto`, a `--steps` that is neither a number nor `all`, an id the manifest does not have, a `--trace` with no FILE or one that cannot be written, or a `--lang` the game does not offer (checked before anything opens). |
 | 3 | A walk from the opening reached the story's end with items never shown, a walk reached its `--until` item with items of its span not shown, or a route going back could not be shown on its visit. |
 
 1 wins over 3: a walk with errors and items never shown exits 1.
+
+#### When the WebKit driver stops answering
+
+On WebKit every key press and every read of the screen is a request to
+the hidden driver, which gives up on a request after 30 s. A long walk
+on a busy Mac can stall the page for that long and then go on. When a
+press or read times out, check-game tries it once more and says so on
+stderr. A key is sent again only if the page never received it, so a
+press that lands late is not counted as a second step:
+
+```text
+WebKit driver: key timed out; the page received its keydown late, so it was not sent again
+```
+
+The walk then goes on as if nothing happened. If the second try times
+out too, the walk stops and exits 1. The line names the last item it
+read on screen and the step, and the line below it is the command that
+resumes from there:
+
+```text
+check-game: WebKit driver timed out twice (key timed out, then eval timed out)
+the walk stopped: WebKit driver timed out twice at item s12-intro (step 26735); resume with --start-at s12-intro
+  kinetic check novel-play --steps all --start-at s12-intro --trace walk-from-s12-intro.jsonl --lang en
+```
+
+The command repeats your options with `--start-at` that item. With a
+number for `--steps`, it gives the steps left. A `--trace` FILE gets a
+name of its own (`-from-<id>` before its extension), since `--trace`
+empties its file. The resumed walk shows that item again as its step 0,
+so nothing between the two runs goes unchecked. After a stop like this
+no route going back is visited, and the media check and the last trace
+read may time out as well. Run the resume command when the Mac is less
+busy. If the stops come back at the same item, report it with both
+runs' output.
+
+With `--trace`, the file keeps every record read before the stop: the
+trace is read every 100 steps, so at most the last 100 steps' records
+are missing. The summary says the trace is partial and from which step:
+
+```text
+trace: 26,700 records written to /Users/you/walk.jsonl, 0 dropped; partial: the records after step 26701 were not read (WebKit driver: eval timed out)
+```
 
 #### Lines that overflow
 
@@ -4188,7 +4232,9 @@ trace: 42 records written to /Users/you/walk.jsonl, 0 dropped
 
 A folder whose player keeps no trace exits 1 before the walk, with the
 message above. `--trace` with no FILE, or a FILE it cannot write such
-as a folder, exits 2 before any browser starts.
+as a folder, exits 2 before any browser starts. When the last read of
+the trace fails, the file keeps what was read before and the summary
+line says it is partial (When the WebKit driver stops answering).
 
 ### What the library offers
 

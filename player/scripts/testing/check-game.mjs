@@ -65,7 +65,11 @@
 //              "returnTo", "filler", "from": <after item>}`; the visit's
 //              load then traces afresh, `n` from 0 again. The summary
 //              says `trace: N records written to FILE, D dropped`, N
-//              every line, visit records included. A folder whose player keeps no trace (an older
+//              every line, visit records included. When the last drain
+//              fails (a WebKit driver that stopped answering), the file
+//              keeps what earlier drains wrote and the line ends `;
+//              partial: the records after step S were not read (<why>)`
+//              (exit 1). A folder whose player keeps no trace (an older
 //              one) fails the run before the walk, exit 1, naming its
 //              version and that rebuilding with a current player fixes it.
 // --lang TAG   walks with that game language shown (docs/content-format.md
@@ -138,6 +142,17 @@
 // <why>` and exits 3; one that fails on an error (the page went away, a
 // player too old to open at an item) exits 1.
 //
+// On WebKit, a key press or screen read whose driver request times out
+// (30 s, a page stalled under load) is tried once more (retry.mjs): a key
+// is sent again only if the page never received it, so a press that lands
+// late is not a second step. A second timeout in the same press or read
+// ends the walk (exit 1) with `the walk stopped: WebKit driver timed out
+// twice at item <id> (step N); resume with --start-at <id>`, <id> the
+// latest item read on screen, and below it the `kinetic check` command
+// that resumes there (walk.mjs resumeCommand: the same options, the
+// --steps left, a --trace file of its own). No route going back is
+// visited after it.
+//
 // Then the summary: the items visited (by the walk and the visits) out of
 // the manifest's count; for an older player (no item id on the page), how
 // many steps were named from the screen and how many of those were
@@ -155,7 +170,8 @@
 // both (for tests).
 //
 // Exit codes: 0 passed; 1 console or page errors, a game that would not
-// open (or opened in another language than --lang), a stuck player, the
+// open (or opened in another language than --lang), a WebKit driver that
+// timed out twice, a stuck player, the
 // --steps all cap, an --until not reached, a media check that stalled, or
 // a --trace the folder's player cannot keep or that could not be read or
 // written; 2 bad arguments (a bad --engine or --steps, an id the manifest
@@ -186,6 +202,7 @@ import {
   overflowSummaryLine,
   overflowWarning,
   readArgs,
+  resumeCommand,
   segmentCount,
   startVisit,
   startWalk,
@@ -333,10 +350,15 @@ try {
   process.exit(1);
 }
 
-// The records written to the --trace file and those the player dropped.
-const traced = { written: 0, dropped: 0, file: traceFile };
-/** Appends the trace's records since the last drain to the --trace file. */
-async function writeTrace() {
+// The records written to the --trace file and those the player dropped;
+// `read` names the point of the walk the last drain reached (the trace
+// file holds every record up to there, whatever fails later).
+const traced = { written: 0, dropped: 0, file: traceFile, read: null };
+/**
+ * Appends the trace's records since the last drain to the --trace file;
+ * `point` names where the walk is (`step N`, `visit N`).
+ */
+async function writeTrace(point) {
   const { records, dropped } = await game.trace();
   if (records.length > 0) {
     writeSync(
@@ -346,11 +368,12 @@ async function writeTrace() {
   }
   traced.written += records.length;
   traced.dropped += dropped;
+  traced.read = point;
 }
 if (traceFd !== null) {
   // An older player fails here, before the walk.
   try {
-    await writeTrace();
+    await writeTrace("the game opened");
   } catch (error) {
     console.error(error.message);
     await game.close();
@@ -456,7 +479,7 @@ async function visitRoute(route, number, total) {
     `go-back route ${number} of ${total} (${route.route}), step ${step}; on screen: ${last ?? "nothing yet"}`;
   try {
     if (traceFd !== null) {
-      await writeTrace();
+      await writeTrace(`visit ${number} began`);
       writeSync(
         traceFd,
         `${JSON.stringify({
@@ -496,7 +519,7 @@ async function visitRoute(route, number, total) {
       now = await game.current();
     }
     beat = null;
-    if (traceFd !== null) await writeTrace();
+    if (traceFd !== null) await writeTrace(`visit ${number}`);
     walk.recordVisit(route, visit.result);
   } catch (error) {
     beat = null;
@@ -532,7 +555,7 @@ try {
       }
       const now = await game.current();
       if (traceFd !== null && walk.step % TRACE_DRAIN_STEPS === 0) {
-        await writeTrace();
+        await writeTrace(`step ${walk.step + 1}`);
       }
       const stop = walk.see(now, performance.now());
       const line = summary(now);
@@ -542,10 +565,18 @@ try {
       if (stop !== null) break;
     }
   } catch (error) {
-    walk.fail(error.message);
+    // A WebKit driver that timed out twice in one press or read
+    // (retry.mjs): the stop line names where --start-at resumes.
+    if (error.driverTimeout === true) {
+      say(error.message);
+      walk.driverTimedOut(error.message);
+    } else walk.fail(error.message);
   }
   beat = null;
   for (const line of walk.stopLines()) console.log(line);
+  if (walk.stop.reason === "driver" && walk.stop.id !== null) {
+    console.log(`  ${resumeCommand(args, walk.stop.id, walk.stop.step)}`);
+  }
   // The walk's media are checked before any visit reloads the page.
   if (args.mediaCheck) await checkMedia(walk.shown());
   const visits = walk.toVisit();
@@ -557,10 +588,18 @@ try {
   console.log(overflowSummaryLine(gameWindow, overflowing));
   if (traceFd !== null) {
     try {
-      await writeTrace();
+      await writeTrace("the end");
       console.log(traceSummaryLine(traced));
     } catch (error) {
+      // What earlier drains wrote stays in the file: the line says it is
+      // partial and up to where.
       console.error(`check-game: --trace: ${error.message}`);
+      console.log(
+        traceSummaryLine({
+          ...traced,
+          partial: { after: traced.read, why: error.message },
+        }),
+      );
       traceFailed = true;
     }
   }
