@@ -1454,6 +1454,9 @@ export function createVisualLayer(
         ...partBox(built, i),
         reduced,
         ...(clock === undefined ? {} : { clock }),
+        // Drawn under a menu (the first load's help screen hides the
+        // stage): its clock waits for `setPaused(false)`, as a video does.
+        paused: held,
       });
     });
     built.parts = built.parts.map((part, i) => {

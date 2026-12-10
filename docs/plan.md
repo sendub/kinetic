@@ -7292,14 +7292,19 @@ The orchestrator's choices, within those decisions:
     ever. Treat a loop for ever as the motion's end, noting in the
     ledger the statements that never run. Tests: extract tests of the
     case, inside `parallel` too.
-7f. The branch map's fit test under load (lead from item 7c).
+7f. Two checks under load (leads from items 7c and 7d).
     `player/src/render/mapmodel.test.ts`'s "chooses the band width and
     the scale together: no other width shows the whole map larger"
     failed in 2 of 7 full `npm test` runs at load average 10 to 16 and
     passes alone. Find the cause (a timeout on a heavy search, a timing
     dependence) and make it pass under load without weakening what it
     checks. Tests: the file under `npm test` several times while another
-    heavy job runs.
+    heavy job runs. Also `media`'s "frame 0's sound plays each time it
+    shows, every loop, under the line too", which missed the first knock
+    once on Chrome at load average 16 to 24 (lead from item 7d): find
+    whether a sound can really be missed under load or the check reads
+    too early, and fix whichever it is. Tests: `npm run verify -- media`
+    several times beside another heavy job, all passing.
 8. Animated and nested layers (request 3's corner animation, the
    format, player and converter). A layer may be an animation, and may
    hold layers, as decided. The converter makes an ATL frame list or an

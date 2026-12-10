@@ -338,6 +338,22 @@ describe("a picture with motion", () => {
     );
   });
 
+  it("drawn under a menu's hold (the first load's help), waits for the hold's end to start", () => {
+    const { layer, show, background } = harness([room()]);
+    layer.setPaused(true);
+    show(0);
+    clock += 10_000;
+    const bg = background();
+    // Nothing plays behind the menu: the pose at its start, still.
+    expect(bg?.running()).toHaveLength(0);
+    expect(bg?.style.transform).toBe(
+      "translate(0%, 0%) rotate(0deg) scale(1, 1)",
+    );
+    layer.setPaused(false);
+    expect(bg?.running()).toHaveLength(1);
+    expect(startZoom(bg?.running()[0])).toBe(1);
+  });
+
   it("paints the moment in the b capture", async () => {
     const { layer, show } = harness([room()]);
     show(0);

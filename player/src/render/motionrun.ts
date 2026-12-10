@@ -31,6 +31,7 @@ import {
   motionKeyframes,
   motionSeconds,
   movesPlace,
+  type Placement,
   type Pose,
   placement,
   poseAt,
@@ -92,6 +93,113 @@ export interface MotionRunOptions {
   readonly reduced: boolean;
   /** Values for properties with no track (a leave's frozen pose). */
   readonly base?: Pose;
+  /**
+   * Made under a menu's hold: the clock stands where it is, the pose drawn
+   * still, until `resume()`.
+   */
+  readonly paused?: boolean;
+}
+
+// --- holding an animation applied (Phase 65 item 7d) ------------------------
+//
+// WebKit can leave a compositor animation unapplied: its time runs on
+// while the picture stays as it was drawn when it was made or last sought
+// (getComputedStyle reads that frozen value too, and the screen stands
+// still). Seeking it again applies it. It happened to an animation made
+// before the page's first frame, and to one made while the stage was
+// hidden and sought before the stage showed (the WebKit driver, macOS
+// 27.2, 2026-12-10: 8 loads in 30 under load, the drawn zoom frozen at
+// its value of the seek before the stage showed). So the animation is
+// sought at the next frame, then watched while its picture is laid out:
+// a frame where the pose should have moved since the frame before but
+// the drawn value has not is sought again; two frames that moved end the
+// watch. It ends too after `APPLIED_FRAMES` frames, or once the
+// animation is gone.
+
+/** At most this many frames watch a new animation. */
+export const APPLIED_FRAMES = 120;
+/** This many frames that moved in a row show the animation applied. */
+export const APPLIED_CONFIRMATIONS = 2;
+
+/** One frame's look at an animation, for `holdApplied`. */
+export interface AppliedSample {
+  /** Whether its element is laid out (has a box). */
+  readonly rendered: boolean;
+  /** The drawn value as getComputedStyle gives it. */
+  readonly drawn: string;
+  /** The pose the animation's time asks for, rounded; null with no time. */
+  readonly expected: string | null;
+}
+
+export interface AppliedWatch {
+  /** Calls `step` at the next frame. */
+  readonly frame: (step: () => void) => void;
+  /** Seeks the animation to the clock's time. */
+  readonly seek: () => void;
+  /** The animation and its element now. */
+  readonly read: () => AppliedSample;
+  /** Whether the animation still plays (not cancelled, paused or stopped). */
+  readonly alive: () => boolean;
+}
+
+/**
+ * Seeks a new animation at the next frame and again at any later frame
+ * where it shows unapplied, as above. Returns how many seeks it made, so
+ * far, through `seeks()` (for tests).
+ */
+export function holdApplied(watch: AppliedWatch): { seeks(): number } {
+  let frames = 0;
+  let confirmed = 0;
+  let seeks = 0;
+  let last: AppliedSample | null = null;
+  const seek = (): AppliedSample => {
+    seeks += 1;
+    watch.seek();
+    return watch.read();
+  };
+  const step = (): void => {
+    if (!watch.alive()) return;
+    frames += 1;
+    if (frames === 1) {
+      last = seek();
+    } else {
+      const now = watch.read();
+      if (
+        now.rendered &&
+        last?.rendered === true &&
+        now.expected !== null &&
+        last.expected !== null &&
+        now.expected !== last.expected
+      ) {
+        if (now.drawn === last.drawn) {
+          confirmed = 0;
+          last = seek();
+        } else {
+          confirmed += 1;
+          last = now;
+        }
+      } else {
+        last = now;
+      }
+    }
+    if (confirmed >= APPLIED_CONFIRMATIONS || frames >= APPLIED_FRAMES) return;
+    watch.frame(step);
+  };
+  watch.frame(step);
+  return { seeks: () => seeks };
+}
+
+/** `at` rounded finer than a frame's move shows, coarser than noise. */
+function placementKey(at: Placement): string {
+  const r = (n: number, digits: number): string => n.toFixed(digits);
+  return [
+    r(at.tx, 3),
+    r(at.ty, 3),
+    r(at.rotate, 1),
+    r(at.sx, 3),
+    r(at.sy, 3),
+    r(at.alpha, 3),
+  ].join(" ");
 }
 
 // --- per-frame filters -----------------------------------------------------
@@ -131,6 +239,9 @@ export function createMotionRun(
   const { width, height, reduced } = options;
   const base = options.base ?? STILL_POSE;
   const clock = options.clock ?? startClock();
+  if (options.paused === true && clock.pausedAt === null) {
+    clock.pausedAt = now();
+  }
   const end = motionSeconds(tracks);
   const place = movesPlace(tracks) || base !== STILL_POSE;
   const filtered = filters(tracks) || base.blur > 0 || base.color !== null;
@@ -224,18 +335,33 @@ export function createMotionRun(
       animation.currentTime = (clockSeconds(clock) - from) * 1000;
     };
     seek();
-    // WebKit leaves an animation made before the page's first frame (a
-    // load or reload onto a moving picture) unapplied, its time running
-    // on with the picture still: seeking it again at the next frame
-    // applies it (seen in the WebKit driver, 2026-12-09).
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(() => {
-        if (
-          !stopped &&
-          clock.pausedAt === null &&
-          animations.includes(animation)
-        )
-          seek();
+    // WebKit can leave it unapplied: sought again until it shows applied
+    // (holdApplied, above).
+    const raf = globalThis.requestAnimationFrame;
+    if (typeof raf === "function") {
+      const view = doc.defaultView;
+      holdApplied({
+        frame: (step) => raf(step),
+        seek,
+        read: () => {
+          const style = view?.getComputedStyle(element);
+          const time = animation.currentTime;
+          const seconds = typeof time === "number" ? from + time / 1000 : null;
+          return {
+            rendered:
+              style !== undefined && element.getClientRects().length > 0,
+            drawn:
+              style === undefined ? "" : `${style.transform} ${style.opacity}`,
+            expected:
+              seconds === null
+                ? null
+                : placementKey(
+                    placement(poseAt(tracks, seconds, base), width, height),
+                  ),
+          };
+        },
+        alive: () =>
+          !stopped && clock.pausedAt === null && animations.includes(animation),
       });
     }
     // The window before goes once this one has taken over.

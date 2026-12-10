@@ -63,7 +63,10 @@
 // show the band line alone and the page as it was before it.
 // Motion (item 6), on a folder of its own over a checkered room: a
 // push-in over three lines whose zoom only grows, across a text item and a
-// new item with a sprite, and starts again on a wheel step back; a Ken
+// new item with a sprite, and starts again on a wheel step back; the
+// push-in waiting behind the first load's help screen and starting once
+// it closes (item 7d: WebKit could leave an animation made while the
+// stage was hidden frozen once it showed); a Ken
 // Burns loop zooming and panning back and forth, opened at its item (a
 // load onto a moving picture, which WebKit once left still); a fade-in;
 // a white flash layer pulsing then gone; reduced motion showing a
@@ -95,9 +98,11 @@ import {
   CHOICE_OPEN,
   demoDir,
   engine,
+  HELP_CLOSED,
   item,
   manifest,
   onWebKit,
+  pressEscape,
   pressKey,
   pressNavKey,
   pressSpace,
@@ -3544,6 +3549,38 @@ async function motionPushIn({ check, open }) {
   );
 }
 
+/**
+ * The first load's help screen over a push-in (Phase 65 item 7d): the
+ * motion waits behind it, then plays from its start once it closes.
+ */
+async function motionHeldByHelp({ check, open }) {
+  const folder = motionFolder("help");
+  const { page, cdp } = await open("motion-help", { folder });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 4000, "push-a");
+  await sleep(1500);
+  const behind = await page.evaluate(READ_MOTION);
+  await pressEscape(cdp);
+  await page.waitForFunction(HELP_CLOSED, { timeout: 5000 });
+  const closed = await page.evaluate(READ_MOTION);
+  await sleep(1000);
+  const later = await page.evaluate(READ_MOTION);
+  check(
+    "a push-in drawn under the first load's help screen waits there: closed after 1.5 s, it starts from its start and plays",
+    behind.picture !== null &&
+      behind.picture.scale < 1.003 &&
+      behind.picture.animations === 0 &&
+      closed.picture !== null &&
+      closed.picture.scale < 1.01 &&
+      later.picture?.animations === 1 &&
+      later.picture.scale > closed.picture.scale + 0.03,
+    [behind, closed, later].map((s) => [
+      round3(s.picture?.scale),
+      s.picture?.animations,
+    ]),
+  );
+}
+
 /** A Ken Burns loop: zoom and pan together, back and forth, repeating. */
 async function motionKenBurns({ check, open }) {
   const folder = motionFolder("burns");
@@ -3820,6 +3857,7 @@ export const parts = [
   joinEachRoute,
   joinHallSteps,
   motionPushIn,
+  motionHeldByHelp,
   motionKenBurns,
   motionFadeAndFlash,
   motionReduced,

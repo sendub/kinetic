@@ -1034,7 +1034,8 @@ and forth, a fade-in and a flash:
   step, a bookmark, a map jump, `e`, `u`, `#start`, a resume or a
   reload) starts its motion again, as a Ren'Py rollback does, even where
   the picture stays on screen. The Esc screen and the branch map pause
-  the clock.
+  the clock, and a motion first drawn under one (the help screen of a
+  story's first load) waits there and starts as it closes.
 - **The clock across a new picture.** An item with `motion` may set
   `motionContinues: true`, and so may a layer with `motion` (since
   1.20.0): reached by reading on, its motion goes on from the clock of

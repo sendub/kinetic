@@ -11813,7 +11813,7 @@ truthful: an unchecked box means nothing was accepted.
       leads. Orchestrator's run: test_motion_from_atl,
       test_picture_transforms, test_sprites 164 passed. Subagent's run:
       3 more files 158 passed; renpy_demo identical to HEAD's.)
-- [ ] The branch map's fit test under load (item 7f).
+- [ ] Two unit and scenario checks under load (item 7f).
 - [x] A re-shown picture keeps its transform (item 7b).
       (2026-12-10: the same picture shown again and `show x at other`
       already worked after item 7. New optional `motionContinues` on
@@ -11847,7 +11847,34 @@ truthful: an unchecked box means nothing was accepted.
       test_motion_reshow_check, test_sprites, test_validate_content 939
       passed. Subagent's run: `--smoke` 6/6, 7 more Python files 258
       passed; renpy_demo identical to HEAD's but for the schema copy.)
-- [ ] Motion on a page loaded onto a moving picture, under load (item 7d).
+- [x] Motion on a page loaded onto a moving picture, under load (item 7d).
+      (2026-12-10: a real player bug. A probe opening the push-in in a
+      fresh WebKit session went stale in 8 of 30 loads: the animation
+      `running` with its time advancing but the drawn zoom frozen near
+      1.003 (two screenshots 400 ms apart identical); a seek unfroze it.
+      Cause: on a first visit the help screen hides the stage and
+      `startRuns` ignored the menu hold, so the motion was made and
+      re-sought while the picture had no box, and WebKit sometimes never
+      applied it once shown. Ruled out: pending animations, an unstarted
+      timeline, an unloaded image, reloads (0 of 45), style recalc. Fix:
+      `startRuns` passes `paused: held`, so motion waits behind the help
+      screen as a video does; and `motionrun.ts`'s new `holdApplied`
+      watches each window while the picture has a box, seeking again when
+      the pose should move but the drawn value has not (ends after 2
+      moving frames, 120 at most, or on cancel). After: 30 of 30 good.
+      Subagent's answers kept: both fixes; comparing the drawn value with
+      the frame before rather than computing the matrix. content-format,
+      player.md, verify-player.md's WebKit notes, CHANGELOG. New
+      motionrun.test.ts (7), a motionlayers test (fails with the fix
+      reverted), the `presentation` part `motionHeldByHelp`. Lead folded
+      into item 7f: `media`'s "frame 0's sound plays each time it shows"
+      missed the first knock once on Chrome at load average 16 to 24 (a
+      known media timing check under load, Phase 64 item 15b's note).
+      Orchestrator's run: npm test 2768/2768, check clean, `npm run
+      verify -- --engine all presentation media` 364/364 at load average
+      8 to 17. Subagent's run: `--smoke` 6/6, WebKit `presentation` three
+      times at load 25 to 43 and side by side with `media` twice, every
+      motion part passing; perf p95 33.1 ms of 41.)
 - [ ] Animated and nested layers (item 8).
 - [ ] Sounds at frames (item 9).
 - [ ] Shakes (item 10). `shake` on any item.

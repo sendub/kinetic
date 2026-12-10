@@ -560,6 +560,19 @@ allowing; units start longest first by
   video's sound ignores so near a seek (audio.ts `videoSought`). The
   `presentation` part `playOnAcrossSprites` checks on both engines that
   the video's time goes on after the sprite change.
+- A frozen compositor animation: WebKit can leave a Web Animations
+  animation of `transform` unapplied, its `currentTime` running on while
+  the screen, and getComputedStyle, stand at the value of its last seek
+  (the WebKit driver, macOS 27.2: a load onto a moving picture, and an
+  animation made under the hidden stage of the first load's help screen
+  and sought before it showed, 8 loads in 30 under load). Seeking it
+  again applies it. `player/src/render/motionrun.ts` (`holdApplied`)
+  seeks each new motion window at the next frame, then watches it for a
+  few frames once its picture has a box, seeking again whenever the
+  pose should have moved and the drawn value has not; a motion drawn
+  under a menu waits for the menu to close. The `presentation` parts
+  `motionPushIn` and `motionHeldByHelp` read the zoom after such loads
+  on both engines.
 
 ## Listening checklist
 

@@ -95,7 +95,8 @@ New in the format and the player (every field optional):
   player plays place and opacity on the compositor, blur and colour per
   frame, and draws a moving picture clipped to the stage. Reduced motion
   shows a motion that ends at its end and a loop at its start, and the
-  Esc screen and the branch map pause it. `b`'s capture paints the
+  Esc screen and the branch map pause it; behind a first visit's help
+  screen it waits to start until that closes. `b`'s capture paints the
   moment; a bookmark card without one shows the reduced-motion pose, as
   a converter's `<id>.thumb.jpg` and a video's poster should. `kinetic
   validate` checks the tracks (properties, ranges, easings, samples from

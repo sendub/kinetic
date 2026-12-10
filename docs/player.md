@@ -103,7 +103,9 @@ on keeps a motion going from line to line, and on into a changed
 picture or expression where the game keeps the same movement running;
 the wheel, going back, a
 jump, a bookmark and a reload start it again from its beginning, as the
-game would. The Esc screen and the branch map pause it. With the
+game would. The Esc screen and the branch map pause it, and behind
+the help screen of a first visit it waits to start until that closes.
+With the
 system's reduced-motion setting (macOS: System Settings, Accessibility,
 Display, Reduce motion) nothing moves: a motion that ends shows how it
 ends (a fade-in shows the picture whole) and one that goes on for ever
