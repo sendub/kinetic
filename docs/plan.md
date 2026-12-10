@@ -7362,7 +7362,8 @@ The orchestrator's choices, within those decisions:
     a chain; `MoveTransition` families as layer motion; `renpy.
     transition()` and `renpy.with_statement()` read as `with`; a
     game's own shader transitions reported. The summary's transitions
-    line and the ledger count by kind. Tests: extract tests of each
+    line and the ledger count by kind; `kinetic report` counts shakes
+    and `kinetic export` names them (from item 10). Tests: extract tests of each
     family's commonest form (generic), a punch on a line with no
     picture change, a white flash fade, a strobe; the corpus count
     before and after.

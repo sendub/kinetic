@@ -154,6 +154,28 @@ New in the format and the player (every field optional):
   into the icon. A player older than 1.20.0 leaves out a layer without
   `file` and draws a holding layer's own `file` alone
   (docs/content-format.md, "Layered pictures").
+- Any item, a `text` item's line among them, may set `shake`: the stage
+  (the picture, its layers and a video, a transition under way too)
+  shakes for `seconds` as the item comes in, while the band and the
+  text boxes stay still, then stands in place. A wave of `amplitude`
+  stage pixels on `axis` `x`, `y` or `both`, with a `period`: the
+  `triangle` wave (the default) is Ren'Py's `hpunch` and `vpunch` shape
+  exactly (`hpunch` is axis `x`, amplitude 15 of the game's pixels,
+  0.275 seconds, period 0.1; `vpunch` the same on `y` with amplitude
+  10), and the `random` wave draws an offset each period from a
+  generator seeded by `seed`, as the Ren'Py cookbook's `Shake` does each
+  frame. A `path` of offsets in place of the wave draws any Ren'Py
+  `Move` shake, and `decay: "linear"` scales it down to nothing over
+  its seconds. It plays reading on and on a jump (the branch map, a
+  bookmark, `e`, `u`); the load (a reload, a resume), the wheel either
+  way and a skip play none, as Ren'Py runs no transition after a
+  rollback or a load, and the next item, a skip starting or the Esc
+  screen or the branch map opening ends one under way. Reduced motion
+  shows no shake.
+  `b`'s capture and the bookmark cards are unshaken. `kinetic validate`
+  checks it (one of `amplitude` and `path`; `axis`, `wave` and `seed`
+  only with `amplitude`, `seed` only on a `random` wave). A player
+  older than 1.20.0 shows no shake (docs/content-format.md, "Shakes").
 
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):

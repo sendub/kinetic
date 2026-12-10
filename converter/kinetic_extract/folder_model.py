@@ -137,6 +137,17 @@ def item_layers(item: Any, base: str
     yield from walk_layers(item.get("layers"), base)
 
 
+def item_shakes(manifest: Any) -> Iterator[tuple[str, dict[str, Any]]]:
+    """(location, shake) for every item's `shake`, on any item type
+    (docs/content-format.md, "Shakes", since 1.20.0); a `shake` that is
+    not an object is the schema's problem and is left out."""
+    items = manifest.get("items") if isinstance(manifest, dict) else None
+    for i, item in enumerate(items if isinstance(items, list) else []):
+        shake = item.get("shake") if isinstance(item, dict) else None
+        if isinstance(shake, dict):
+            yield f"items[{i}].shake", shake
+
+
 def layer_pictures(layer: Any, loc: str) -> Iterator[tuple[str, Any]]:
     """(location, value) for a layer's own pictures: its `file`, or each
     of its `frames` (an animated layer, since 1.20.0); not the layers it

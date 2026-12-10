@@ -167,7 +167,9 @@ invariants:
    `repeat` is true or a count over steps taking time, a `loopFrom`
    comes with a `repeat` and names a step, and no leave track
    repeats for ever, and `motionContinues` comes only with `motion`
-   (docs/content-format.md § Motion); the optional
+   (docs/content-format.md § Motion); each item's `shake` is a wave
+   (`amplitude`, with `axis`, `wave` and a `random` wave's `seed`) or a
+   `path`, never both (docs/content-format.md § Shakes); the optional
    `branches` table obeys its reference, span, continuingRoute/
    continueAt, `"continue"` result, `follows`/`when`, and `shared`/`then`
    rules, and a route's `picture` is a picture file of the folder
@@ -2725,6 +2727,38 @@ def motion_problems(manifest: Any) -> list[str]:
     return problems
 
 
+# Shakes (docs/content-format.md, "Shakes"): the schema checks each
+# field's type and range; these are the rules it leaves to the validator.
+_WAVE_FIELDS = ("axis", "wave", "seed")
+
+
+def shake_problems(manifest: Any) -> list[str]:
+    """Each `shake` is a wave or a path: exactly one of `amplitude` and
+    `path`, `axis`, `wave` and `seed` only with `amplitude`, and `seed`
+    only on a `random` wave."""
+    problems: list[str] = []
+    for loc, shake in folder_model.item_shakes(manifest):
+        has_amplitude = "amplitude" in shake
+        has_path = "path" in shake
+        if has_amplitude and has_path:
+            problems.append(_line(
+                loc, 'takes "amplitude" or "path", not both'))
+        elif not has_amplitude and not has_path:
+            problems.append(_line(
+                loc, 'needs "amplitude" (a wave) or "path" (offsets)'))
+        if has_path:
+            for field in _WAVE_FIELDS:
+                if field in shake:
+                    problems.append(_line(
+                        f"{loc}.{field}",
+                        'must not be set with "path": it shapes a wave '
+                        'of "amplitude"'))
+        elif "seed" in shake and shake.get("wave") != "random":
+            problems.append(_line(
+                f"{loc}.seed", 'is allowed only with "wave": "random"'))
+    return problems
+
+
 # The text band's background where a line is drawn, for the contrast
 # warning: the band's 84% black (player/index.html, `.overlay`) over a
 # white picture, the lightest it gets behind text.
@@ -3597,6 +3631,7 @@ def _validate(content_dir: Path, schema_path: Path,
         problems += video_segment_problems(manifest, schema_locs)
         problems += transition_problems(manifest)
         problems += motion_problems(manifest)
+        problems += shake_problems(manifest)
         problems += branches_problems(manifest)
         problems += following_problems(manifest)
         problems += shared_problems(manifest)

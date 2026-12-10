@@ -7323,3 +7323,93 @@ def test_motion_problems_survive_malformed_manifests() -> None:
         {"type": "image", "motion": {"tracks": {"zoom": {
             "steps": ["x", {"to": 1, "seconds": "y", "ease": 3}]}}}},
         {"type": "image", "layers": ["x", {"motion": 1}]}]}) == []
+
+
+# Shakes (docs/content-format.md, "Shakes"; Phase 65 item 10): Ren'Py's
+# hpunch, a path (any Move) and the cookbook Shake, a seeded random wave.
+HPUNCH = {"axis": "x", "amplitude": 15, "seconds": 0.275, "period": 0.1}
+SAW = {"path": [[15, 0], [-15, 0]], "seconds": 0.5, "period": 0.1,
+       "decay": "linear"}
+COOKBOOK = {"amplitude": 15, "axis": "both", "wave": "random", "seed": 7,
+            "decay": "linear", "seconds": 1, "period": 0.0167}
+
+
+@pytest.mark.parametrize("index", [IMAGE, ANIM, VIDEO, TEXT])
+@pytest.mark.parametrize("shake", [HPUNCH, SAW, COOKBOOK])
+def test_a_shake_on_any_item_passes(folder: Path, index: int,
+                                    shake: dict[str, Any]) -> None:
+    """Since 1.20.0 every item type takes `shake`, a text item's line with
+    no picture change among them: valid, and no warning."""
+    manifest = read_manifest(folder)
+    manifest["items"][index]["shake"] = shake
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+    proc = run_cli(folder)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
+
+
+@pytest.mark.parametrize(("shake", "loc", "reason"), [
+    ({"amplitude": 15, "period": 0.1}, "shake",
+     "'seconds' is a required property"),
+    ({"amplitude": 15, "seconds": 1}, "shake",
+     "'period' is a required property"),
+    ({**HPUNCH, "seconds": 0}, "shake.seconds",
+     "must be greater than 0 (found 0)"),
+    ({**HPUNCH, "seconds": 12}, "shake.seconds",
+     "must be at most 10 (found 12)"),
+    ({**HPUNCH, "period": 0.001}, "shake.period",
+     "must be at least 0.01 (found 0.001)"),
+    ({**HPUNCH, "amplitude": 0}, "shake.amplitude",
+     "must be greater than 0 (found 0)"),
+    ({**HPUNCH, "axis": "z"}, "shake.axis",
+     "must be one of ['x', 'y', 'both'] (found 'z')"),
+    ({**HPUNCH, "wave": "sine"}, "shake.wave",
+     "must be one of ['triangle', 'random'] (found 'sine')"),
+    ({**HPUNCH, "decay": "fast"}, "shake.decay",
+     "must be one of ['none', 'linear'] (found 'fast')"),
+    ({**COOKBOOK, "seed": -1}, "shake.seed", "must be at least 0 (found -1)"),
+    ({**COOKBOOK, "seed": 1.5}, "shake.seed", "must be of type integer"),
+    ({**HPUNCH, "strength": 2}, "shake",
+     "Additional properties are not allowed ('strength' was unexpected)"),
+    ({**SAW, "path": [[1, 0]]}, "shake.path",
+     "must have at least 2 entries (found 1)"),
+    ({**SAW, "path": [[1, 0], [1, 0, 0]]}, "shake.path[1]",
+     "[1, 0, 0] is too long"),
+    ({**SAW, "path": [[1, 0], ["a", 0]]}, "shake.path[1][0]",
+     "must be of type number"),
+    ({"seconds": 1, "period": 0.1}, "shake",
+     'needs "amplitude" (a wave) or "path" (offsets)'),
+    ({**SAW, "amplitude": 4}, "shake",
+     'takes "amplitude" or "path", not both'),
+    ({**SAW, "axis": "x"}, "shake.axis",
+     'must not be set with "path": it shapes a wave of "amplitude"'),
+    ({**SAW, "wave": "random"}, "shake.wave",
+     'must not be set with "path": it shapes a wave of "amplitude"'),
+    ({**HPUNCH, "seed": 3}, "shake.seed",
+     'is allowed only with "wave": "random"'),
+    ({**HPUNCH, "wave": "triangle", "seed": 3}, "shake.seed",
+     'is allowed only with "wave": "random"'),
+])
+def test_a_bad_shake_is_a_problem(folder: Path, shake: dict[str, Any],
+                                  loc: str, reason: str) -> None:
+    manifest = read_manifest(folder)
+    manifest["items"][TEXT]["shake"] = shake
+    assert only_problem(folder, manifest) == \
+        f"manifest.json: items[{TEXT}].{loc}: {reason}"
+
+
+def test_a_shake_on_a_layer_is_a_problem(folder: Path) -> None:
+    """The stage shakes, not a layer: a layer moves by its `motion`."""
+    add_sprites(folder, "ines.png")
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["layers"] = [{**layer(), "shake": HPUNCH}]
+    assert only_problem(folder, manifest) == (
+        f"manifest.json: items[{IMAGE}].layers[0]: Additional properties "
+        "are not allowed ('shake' was unexpected)")
+
+
+def test_shake_problems_survive_malformed_manifests() -> None:
+    assert validate_content.shake_problems(None) == []
+    assert validate_content.shake_problems({"items": "x"}) == []
+    assert validate_content.shake_problems({"items": [
+        "x", {"shake": "x"}, {"shake": None}, {"shake": [1]}]}) == []

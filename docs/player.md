@@ -118,6 +118,14 @@ animation's do), going on as reading moves on and starting again on
 the wheel, a jump, a bookmark or a reload; a group of pictures over
 the scene, such as clouds scrolling, moves together, each with its own
 motion inside the group's.
+The scene can shake for a moment (since 1.20.0), as a game shakes the
+screen at a blow: the picture and everything on it move, a dissolve
+under way included, while the line and its box stay still. It shakes
+when you read on to the line or jump to it (the branch map, a
+bookmark, `e`, `u`), not when the wheel brings you back to it, a skip
+passes it or a reload opens it, and with the reduced-motion setting it
+never shakes; moving on, skipping or opening the Esc screen or the
+branch map ends a shake at once. A bookmark's picture is never shaken.
 
 ## Moving through the story
 

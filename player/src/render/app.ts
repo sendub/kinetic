@@ -12,6 +12,7 @@ import { createGameWords, type GameWords } from "./gamewords";
 import { type LayeredPicture, stackItem } from "./layers";
 import { createTextOverlayLayer } from "./overlay";
 import type { PictureResolver } from "./pictures";
+import { createShakeStage } from "./shake";
 import { createVisualLayer, type FrameSounds, type StageVideo } from "./visual";
 
 /** A route announcement pill's visible hold (docs/plan.md Phase 18). */
@@ -403,6 +404,21 @@ export function mountShell({
   // plan.md Phase 49): its time while the stage plays the video of the
   // item on screen (a menu's hold counts), null for a still or no video.
   machine.setVideoClock(() => visuals.videoTime(visualItem()));
+  // An item's shake moves the stage, the text boxes and the band still
+  // (docs/content-format.md, "Shakes"; render/shake.ts).
+  let reducedMotionQuery: MediaQueryList | null | undefined;
+  const shakes = createShakeStage(stage, {
+    width: manifest.width,
+    height: manifest.height,
+    reducedMotion: () => {
+      if (reducedMotionQuery === undefined) {
+        reducedMotionQuery =
+          doc.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)") ??
+          null;
+      }
+      return reducedMotionQuery?.matches === true;
+    },
+  });
   const captions = createTextOverlayLayer(overlay, manifest.characters);
   const boxes = usableBoxes(manifest);
   const boxLayer = createBoxLayer(boxRoot, manifest, boxes, pictures);
@@ -473,7 +489,11 @@ export function mountShell({
     // (still / loop-once / loop-forever) derives from the same state, and
     // the arrival says whether the picture comes in through its transition
     // (reading on) or cuts (render/transition.ts).
-    visuals.update(visualItem(), state, machine.arrival());
+    const arrival = machine.arrival();
+    // A fresh arrival ends a shake under way; the cursor item's own starts
+    // as the screen goes in (`paintScreen`), with its picture.
+    shakes.update(manifest.items[state.cursor], arrival, state.skipping);
+    visuals.update(visualItem(), state, arrival);
     // A layered picture still decoding off the page keeps the previous
     // picture on screen (render/layers.ts), and with it the previous line
     // and id: the rest of the screen goes in with the stack, in the task
@@ -488,6 +508,7 @@ export function mountShell({
   /** The screen but its picture: the line, the stage's ids, the end card. */
   function paintScreen(state: MachineState): void {
     stage.removeAttribute("aria-busy");
+    shakes.paint();
     const shown = manifest.items[state.cursor];
     // A line in a text box is drawn there with its run (the box's lines
     // read back along the reader's path), and the band draws nothing.
@@ -673,6 +694,7 @@ export function mountShell({
     },
     setMediaPaused(paused: boolean) {
       visuals.setPaused(paused);
+      shakes.setHeld(paused);
     },
     watchVideo(listener) {
       visuals.watchVideo(listener);
@@ -712,6 +734,7 @@ export function mountShell({
       machine.setVideoClock(null);
       machine.destroy();
       visuals.destroy();
+      shakes.destroy();
       clearFlash();
       pills.dropAll();
       view?.removeEventListener("resize", placeFlash);

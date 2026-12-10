@@ -986,3 +986,74 @@ describe("mountShell: a line in a text box", () => {
     shell.unmount();
   });
 });
+
+describe("mountShell: an item's shake moves the stage, the text still (docs/content-format.md, Shakes)", () => {
+  const SHAKEN: readonly Item[] = [
+    picture("open", "The opening line."),
+    {
+      id: "ouch",
+      type: "text",
+      text: "Ouch!",
+      shake: { axis: "x", amplitude: 15, seconds: 0.275, period: 0.1 },
+    },
+    picture("last", "The last line."),
+  ];
+
+  function mountShaken() {
+    const mounted = mountOver(SHAKEN);
+    const played: { keyframes: Keyframe[]; cancelled: boolean }[] = [];
+    Object.assign(mounted.stage, {
+      clientWidth: 2560,
+      clientHeight: 1440,
+      animate(keyframes: Keyframe[]) {
+        const run = { keyframes, cancelled: false };
+        played.push(run);
+        return {
+          cancel() {
+            run.cancelled = true;
+          },
+        };
+      },
+    });
+    return { played, ...mounted };
+  }
+
+  it("reading on to a line with a shake moves the stage, its line shown at once; the band and boxes are not in the stage", () => {
+    const { machine, played, root, stage, seen, shell } = mountShaken();
+    machine.advance();
+    expect(seen().text).toBe("Ouch!");
+    expect(played).toHaveLength(1);
+    // 2560 wide over a 1280-wide stage: 2 screen pixels a stage pixel.
+    expect(played[0].keyframes[0]).toMatchObject({ translate: "30px 0px" });
+    expect(byId(stage, "overlay")).toBeNull();
+    expect(byId(stage, "boxes")).toBeNull();
+    expect(byId(root, "overlay")).not.toBeNull();
+    machine.advance(); // reached while it runs: it ends
+    expect(played[0].cancelled).toBe(true);
+    expect(played).toHaveLength(1);
+    shell.unmount();
+  });
+
+  it("the wheel back onto it plays none; a jump to it plays it again", () => {
+    const { machine, played, shell } = mountShaken();
+    machine.advance();
+    machine.advance();
+    machine.wheelBack();
+    expect(machine.getState().cursor).toBe(1);
+    expect(played).toHaveLength(1);
+    machine.goTo(2);
+    machine.goTo(1);
+    expect(machine.arrival().kind).toBe("jump");
+    expect(played).toHaveLength(2);
+    shell.unmount();
+  });
+
+  it("a menu's hold ends it", () => {
+    const { machine, played, shell } = mountShaken();
+    machine.advance();
+    shell.setMediaPaused(true);
+    expect(played[0].cancelled).toBe(true);
+    shell.setMediaPaused(false);
+    shell.unmount();
+  });
+});

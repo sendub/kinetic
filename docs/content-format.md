@@ -210,6 +210,11 @@ Every item carries `id`, `type`, and optional overlay fields:
   box at this line. Text boxes below covers them; a `box` needs a
   non-empty `text`, and `side` and `boxClear` need a `box`. A player
   older than 1.19.0 ignores all three and shows the line in the band.
+- `shake`: optional, on every item type above (since 1.20.0): the stage
+  shakes as the item comes in, Ren'Py's `with hpunch` and `with vpunch`
+  among them, on a line with no picture change too, while the text box
+  stays still. Shakes below covers it; a player older than 1.20.0
+  ignores it.
 
 Per type:
 
@@ -327,7 +332,8 @@ Per type:
   scenes, which the `text` items after it never show (Text items). A
   player older than 1.16.0 ignores it.
 - `text` takes no media fields. `id` and `type` are required, `speaker`,
-  `text`, `thought`, `box`, `side`, `boxClear` and `audio` are optional,
+  `text`, `thought`, `box`, `side`, `boxClear`, `shake` and `audio` are
+  optional,
   and so are `layers`, `keepLayers` and a `transition` with them (since
   1.20.0): sprites drawn over the picture on the reader's path (Sprites
   over the reader's picture, below). No other fields are accepted: a
@@ -1171,6 +1177,94 @@ and forth, a fade-in and a flash:
 - A player older than 1.20.0 ignores `motion` and `motionContinues`
   and shows the picture and its layers still, where they are placed, as
   without them.
+
+### Shakes
+
+Any item may set `shake` (since 1.20.0): the stage, its picture with
+its layers or its video, moves about for `seconds` as the item comes
+in, then stands in place again, while the band and the text boxes
+(Text boxes) stay still. A line with no picture change shakes the
+picture on screen. Ren'Py's `hpunch` and `vpunch`, a `Move` shake that
+bounces, one that jumps back, and the cookbook `Shake(...)` class:
+
+```jsonc
+// hpunch: Move((15, 0), (-15, 0), .10, bounce=True, repeat=True, delay=.275)
+{ "id": "ouch-080", "type": "text", "text": "Ouch!",
+  "shake": { "axis": "x", "amplitude": 15, "seconds": 0.275, "period": 0.1 } }
+// vpunch: Move((0, 10), (0, -10), .10, bounce=True, repeat=True, delay=.275)
+{ "id": "thud-081", "type": "text", "text": "Thud.",
+  "shake": { "axis": "y", "amplitude": 10, "seconds": 0.275, "period": 0.1 } }
+// Move((4, -6), (-4, 6), .06, bounce=True, repeat=True, delay=.5)
+{ "id": "rumble-082", "type": "image", "file": "media/hall.jpg",
+  "shake": { "path": [[4, -6], [-4, 6], [4, -6]], "seconds": 0.5, "period": 0.06 } }
+// Move((0, 8), (0, -8), .05, repeat=True, delay=.4): no bounce
+{ "id": "judder-083", "type": "text", "text": "The floor judders.",
+  "shake": { "path": [[0, 8], [0, -8]], "seconds": 0.4, "period": 0.05 } }
+// Shake((0, 0, 0, 0), 1.0, dist=15), at 60 frames a second
+{ "id": "quake-084", "type": "image", "file": "media/street.jpg",
+  "transition": { "kind": "dissolve", "seconds": 0.5 },
+  "shake": { "amplitude": 15, "axis": "both", "wave": "random", "seed": 1,
+             "decay": "linear", "seconds": 1, "period": 0.0167 } }
+```
+
+- **The fields.** `seconds` (above 0, at most 10) is how long the stage
+  shakes, and `period` (at least 0.01) the seconds of one pass of its
+  wave or path. The stage's offset, in stage pixels (the manifest's
+  `width` x `height`, scaled with the stage as drawn), is either a wave
+  of `amplitude` (above 0) on `axis` (`x`, `y` or `both`, the default
+  `both`, one offset on both), or a `path`; never both, and `axis`,
+  `wave` and `seed` come only with `amplitude`. `decay` is `none` (the
+  default) or `linear`, which scales the offset by `1 - t / seconds`,
+  `t` the seconds since the shake began, down to nothing at its end.
+  Any other key is an error.
+- **The triangle wave** (`wave` `triangle`, the default) is Ren'Py's
+  punch: at each period's start the offset is `+amplitude`, at its
+  middle `-amplitude`, at its end `+amplitude` again, in straight lines
+  between. It is Ren'Py's `Move(a, b, period, bounce=True,
+  repeat=True, delay=seconds)` from `a` to `b` and back, `a` the offset
+  `+amplitude` and `b` `-amplitude`, so `hpunch` and `vpunch`, timed
+  with their own `delay` as `seconds`, are exactly the first two
+  examples; both end at offset 0 at 0.275 seconds. A converter scales
+  the game's pixels to the manifest's size.
+- **The random wave** (`wave` `random`) draws an offset at the start of
+  each period and holds it for the period: on each moving axis, x before
+  y, `(2 r - 1) * amplitude`, `r` the next number from mulberry32 seeded
+  with `seed` (an integer from 0 to 4294967295, default 0), times the
+  decay at the period's start. The cookbook's `Shake(start, time,
+  dist=d)` draws a new offset each frame, up to `d` on both axes times
+  `1 - t / time`: the last example, its period a frame at 60 frames a
+  second. The same seed draws the same shake every time, so a reader
+  sees the same shake on every reading.
+- **A path** is two to 64 offsets `[x, y]` in stage pixels, spread
+  evenly over one period from its start to its end, straight lines
+  between; each period starts again from the first offset. It is any
+  Ren'Py `Move(a, b, period, repeat=True, delay=seconds)` shake: `[a, b,
+  a]` with `bounce=True`, `[a, b]` without, jumping back to `a` each
+  period. An ATL shake with equal steps (`linear 0.05 xoffset 10`,
+  `linear 0.05 xoffset -10`, `repeat`) is a path too.
+- **When it plays.** As the item comes in by reading on (Space,
+  auto-forward, a pick on a choice screen) or by a jump (the branch map,
+  a route entered from the map, a bookmark, `e`, `u`). The load (a
+  reload, a resume, `#start`), the wheel either way, going back and a
+  skip play none, as Ren'Py runs no transition (its punches are
+  transitions) after a rollback, a roll forward or a load, nor while it
+  skips. An item that waits for its layered picture to load (Layered
+  pictures) shakes as its picture goes in.
+- **What ends it.** Reaching another item (or the same one again), a
+  skip starting, and the Esc screen or the branch map opening end a
+  shake under way: the stage stands in place at once. A key that moves
+  the reader nowhere, such as `h`, leaves it running.
+- **With the rest.** A shake never delays text, navigation or
+  auto-forward, and moves the whole stage on the compositor: a
+  `transition` under way (Transitions) shakes with it, the picture
+  going out and the one coming in together, and a picture's `motion`
+  (Motion) plays on inside the moving stage. The stage's edge moves
+  with it, so the page's black shows past it.
+- **Reduced motion.** With the reader's reduced-motion setting
+  (`prefers-reduced-motion`) no shake plays.
+- **Pictures.** `b`'s bookmark picture and every bookmark card show
+  the stage unshaken.
+- A player older than 1.20.0 ignores `shake` and shows no shake.
 
 ### Text boxes
 
@@ -3350,6 +3444,19 @@ The validator checks the schema plus these invariants:
     a boolean on the same items and layers (the schema enforces it; on
     a text item it is an unknown key), and needs `motion` (`must not be
     set without "motion"`), which the validator reports.
+43. `shake` (Shakes) is on any item, never on a layer (there it is an
+    unknown key): an object with a required `seconds` (above 0, at
+    most 10) and `period` (at least 0.01), and optional `amplitude`
+    (above 0), `axis` (`x`, `y` or `both`), `wave` (`triangle` or
+    `random`), `seed` (an integer from 0 to 4294967295), `path` (2 to
+    64 pairs of numbers) and `decay` (`none` or `linear`), and no other
+    keys, which the schema enforces. The validator reports a shake with
+    both `amplitude` and `path` (`takes "amplitude" or "path", not
+    both`) or neither (`needs "amplitude" (a wave) or "path"
+    (offsets)`), an `axis`, `wave` or `seed` with a `path` (`must not
+    be set with "path": it shapes a wave of "amplitude"`), and a `seed`
+    on a wave that is not `random` (`is allowed only with "wave":
+    "random"`). The player shows no shake for one that breaks these.
 
 The validator also warns about things that are not problems. There are
 ten kinds, printed in this order, each kind's lines followed by a count

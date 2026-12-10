@@ -76,6 +76,13 @@
 // wheel step back. Values are read
 // from getComputedStyle, which gives the compositor's running ones on both
 // engines (the WebKit driver's snapshot shows no running animation).
+// Shakes (item 10), on a folder of its own: reading on to a line with a
+// shake and no picture change moves the stage sideways and back, the
+// band still, the stack moved by the stage's translate (a mid-shake
+// screenshot held still shows the sprite there), then in place; reading
+// on mid-shake ends it; the wheel back plays none; a shake with a
+// dissolve moves the incoming and outgoing stacks up and down together;
+// reduced motion plays none; and the `b` capture mid-shake is unshaken.
 // Sprites at a join (item 4b): each route's reader sees the join's
 // sprite over the picture their own route left, a video under it playing
 // on; a dissolve, a reload and wheel steps keep to the reader's path.
@@ -120,7 +127,7 @@ import {
 } from "./languages.scenario.mjs";
 
 export const title =
-  "presentation: text tags drawn as emphasis, speaker colours, translated names keep them, layered pictures, layers over videos and animations, sprites over the reader's picture at a join, text boxes";
+  "presentation: text tags drawn as emphasis, speaker colours, translated names keep them, layered pictures, layers over videos and animations, sprites over the reader's picture at a join, shakes, text boxes";
 
 /** `#rrggbb` as getComputedStyle gives a colour. */
 const rgb = (hex) => {
@@ -4100,6 +4107,436 @@ async function motionCarryOn({ check, open }) {
   );
 }
 
+// --- shakes (Phase 65 item 10) --------------------------------------------
+
+// Slow shakes, so samples catch them: a line with no picture change
+// shaking sideways, then a picture dissolving in while it shakes up and
+// down. 40 stage pixels at 1280x720 are about 53 screen pixels.
+const SHAKE_X = { axis: "x", amplitude: 40, seconds: 3, period: 1 };
+const SHAKE_Y = { axis: "y", amplitude: 30, seconds: 3, period: 1 };
+
+/** The shakes' folder: one per part, as layeredFolder. */
+function shakeFolder(name) {
+  const folder = join(scenarioRoot, `presentation-shake-${name}`);
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(join(folder, "media"), { recursive: true });
+  for (const file of ["index.html", "app.js"]) {
+    copyFileSync(join(demoDir, file), join(folder, file));
+  }
+  const write = (file, bytes) => writeFileSync(join(folder, file), bytes);
+  write(
+    "media/room.png",
+    png(STAGE.width, STAGE.height, (_x, y) => [
+      ...(y < FLOOR_Y ? WALL : FLOOR),
+      255,
+    ]),
+  );
+  write("media/red.png", sprite(100, 240, RED));
+  write("media/blue.png", sprite(110, 210, BLUE));
+  write("media/green.png", sprite(110, 210, GREEN));
+  const items = [
+    {
+      id: "shake-a",
+      type: "image",
+      file: "media/room.png",
+      layers: [RED_BOX, BLUE_BOX],
+      text: "Before.",
+    },
+    { id: "shake-b", type: "text", text: "Ouch!", shake: SHAKE_X },
+    {
+      id: "shake-c",
+      type: "image",
+      file: "media/room.png",
+      layers: [RED_BOX, GREEN_BOX],
+      transition: { kind: "dissolve", seconds: 2 },
+      shake: SHAKE_Y,
+      text: "A blow.",
+    },
+    {
+      id: "shake-d",
+      type: "image",
+      file: "media/room.png",
+      text: "After.",
+    },
+  ];
+  const json = JSON.stringify(
+    {
+      schemaVersion: 1,
+      storyId: `presentation-shake-${name}`,
+      title: "Shakes",
+      ...STAGE,
+      items,
+    },
+    null,
+    2,
+  );
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  return folder;
+}
+
+/**
+ * The stage's shake as drawn now: its computed `translate` (x, y in px),
+ * whether its shake animation runs, the band's box, the item and line,
+ * the stack's picture boxes and opacity, and what a transition keeps
+ * beneath.
+ */
+const READ_SHAKE = () => {
+  const stage = document.getElementById("stage");
+  const style = getComputedStyle(stage);
+  const parts =
+    style.translate === "none" || style.translate === ""
+      ? []
+      : style.translate.split(" ").map((v) => Number.parseFloat(v));
+  const box = (el) => {
+    if (el === null) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  };
+  const wrap = document.getElementById("visual-layers");
+  const out = document.getElementById("visual-outgoing");
+  return {
+    t: performance.now(),
+    item: stage.getAttribute("data-item"),
+    line: document.getElementById("overlay-text")?.textContent ?? null,
+    x: parts[0] ?? 0,
+    y: parts[1] ?? 0,
+    shaking: stage.getAnimations().some((a) => a.id === "shake"),
+    band: box(document.getElementById("overlay")),
+    lineBox: box(document.getElementById("overlay-text")),
+    stack: wrap === null ? null : box(wrap),
+    opacity: wrap === null ? null : Number(getComputedStyle(wrap).opacity),
+    out: out === null ? null : { box: box(out), inStage: stage.contains(out) },
+  };
+};
+
+/** READ_SHAKE every `gapMs` for `ms`. */
+async function sampleShake(page, ms, gapMs = 60) {
+  const samples = [];
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    samples.push(await page.evaluate(READ_SHAKE));
+    await sleep(gapMs);
+  }
+  return samples;
+}
+
+const briefShake = (samples) =>
+  samples.map((s) => [
+    s.item,
+    Math.round(s.x),
+    Math.round(s.y),
+    s.shaking,
+    s.opacity === null ? null : round3(s.opacity),
+  ]);
+
+/** Whether two boxes are the same, within half a pixel. */
+const sameBox = (a, b) =>
+  a !== null &&
+  b !== null &&
+  ["x", "y", "width", "height"].every((k) => Math.abs(a[k] - b[k]) <= 0.5);
+
+/**
+ * A line with a shake and no picture change: the stage moves sideways and
+ * back, the band and its line still, then stands in place; reading on
+ * mid-shake ends it; the wheel back onto it plays none.
+ */
+async function shakeLine({ check, open }) {
+  const folder = shakeFolder("line");
+  const { page, cdp } = await open("shake-line", {
+    folder,
+    closeHelp: true,
+    hash: "#start=shake-a",
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 4000, "shake-a");
+  await settle(page);
+  const before = await page.evaluate(READ_SHAKE);
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "shake-b");
+  const samples = [await page.evaluate(READ_SHAKE)];
+  samples.push(...(await sampleShake(page, 1300)));
+  const on = samples.filter((s) => s.item === "shake-b");
+  const xs = on.map((s) => s.x);
+  // 40 stage pixels at the 1280-wide fitted stage's 4/3 a pixel.
+  const reach = (40 * 1280) / STAGE.width;
+  check(
+    "the load at shake-a shakes nothing: the stage in place",
+    before.item === "shake-a" && before.x === 0 && !before.shaking,
+    before,
+  );
+  check(
+    "reading on to a line with a shake and no picture change: its line at once, the stage moving sideways over about 53 px each way, never up or down",
+    on.length > 10 &&
+      on[0].line === "Ouch!" &&
+      on.every((s) => s.shaking && s.y === 0) &&
+      Math.max(...xs) > reach * 0.6 &&
+      Math.min(...xs) < -reach * 0.6 &&
+      xs.every((x) => Math.abs(x) <= reach + 1),
+    briefShake(on),
+  );
+  check(
+    "the band and its line stay still while the stage shakes",
+    on.every(
+      (s) => sameBox(s.band, before.band) && sameBox(s.lineBox, on[0].lineBox),
+    ),
+    { before: before.band, boxes: on.map((s) => s.lineBox) },
+  );
+  check(
+    "the picture and its sprites move with the stage: the stack's box is moved by the stage's translate",
+    on.every(
+      (s) =>
+        s.stack !== null &&
+        Math.abs(s.stack.x - before.stack.x - s.x) <= 1 &&
+        Math.abs(s.stack.y - before.stack.y) <= 1,
+    ),
+    on.map((s) => [Math.round(s.x), Math.round(s.stack?.x - before.stack.x)]),
+  );
+  // A mid-shake screenshot: the shake held where it stands meanwhile.
+  await until(
+    page,
+    () => {
+      const t = getComputedStyle(document.getElementById("stage")).translate;
+      return t !== "none" && Math.abs(Number.parseFloat(t)) > 25;
+    },
+    2000,
+  );
+  const held = await page.evaluate(() => {
+    for (const a of document.getElementById("stage").getAnimations()) {
+      if (a.id === "shake") a.pause();
+    }
+    return Number.parseFloat(
+      getComputedStyle(document.getElementById("stage")).translate,
+    );
+  });
+  const b64 = await shot(page, "shake-line-mid");
+  const vw = 1280;
+  const vh = 720;
+  // Stage points inside and just left of blue's left edge, on the floor.
+  const [inside, beside] = [
+    [606, 400],
+    [594, 400],
+  ].map((p) => onScreen(p, vw, vh));
+  const colours = await page.evaluate(PIXELS, b64, [
+    [inside[0] + held, inside[1]],
+    [beside[0] + held, beside[1]],
+    [inside[0], inside[1]],
+  ]);
+  await page.evaluate(() => {
+    for (const a of document.getElementById("stage").getAnimations()) {
+      if (a.id === "shake") a.play();
+    }
+  });
+  check(
+    "the mid-shake screenshot shows the room and its sprite moved by the stage's translate: blue's left edge where the translate puts it, not where it stands still",
+    Math.abs(held) > 25 &&
+      near(colours[0], BLUE) &&
+      near(colours[1], FLOOR) &&
+      near(colours[2], held > 0 ? FLOOR : BLUE),
+    { held: Math.round(held), colours },
+  );
+  await sleep(2200);
+  const after = await page.evaluate(READ_SHAKE);
+  check(
+    "after its 3 seconds the stage stands in place again, nothing running",
+    after.item === "shake-b" &&
+      after.x === 0 &&
+      after.y === 0 &&
+      !after.shaking,
+    after,
+  );
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "shake-c");
+  await sleep(400);
+  const mid = await page.evaluate(READ_SHAKE);
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "shake-d");
+  const ended = await page.evaluate(READ_SHAKE);
+  check(
+    "an item reached while a shake runs ends it: the stage in place at once",
+    mid.item === "shake-c" &&
+      mid.shaking &&
+      ended.item === "shake-d" &&
+      !ended.shaking &&
+      ended.x === 0 &&
+      ended.y === 0,
+    { mid, ended },
+  );
+  const back = await wheelUntil(page, cdp, true, ON_ITEM, "shake-c", 3);
+  const onC = await sampleShake(page, 500);
+  const backB = await wheelUntil(page, cdp, true, ON_ITEM, "shake-b", 3);
+  const onB = await sampleShake(page, 500);
+  check(
+    "stepping back with the wheel onto a shaking item plays no shake",
+    back &&
+      backB &&
+      [...onC, ...onB].every((s) => !s.shaking && s.x === 0 && s.y === 0),
+    briefShake([...onC, ...onB]),
+  );
+}
+
+/** A shake with a dissolve: the new picture comes in while the stage shakes up and down. */
+async function shakeDissolve({ check, open }) {
+  const folder = shakeFolder("dissolve");
+  const { page, cdp } = await open("shake-dissolve", {
+    folder,
+    closeHelp: true,
+    hash: "#start=shake-b",
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 4000, "shake-b");
+  await until(
+    page,
+    () => document.querySelectorAll("#visual-layers img").length === 3,
+  );
+  await settle(page);
+  const before = await page.evaluate(READ_SHAKE);
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "shake-c");
+  const samples = [await page.evaluate(READ_SHAKE)];
+  let pictured = null;
+  const end = Date.now() + 1500;
+  while (Date.now() < end) {
+    const s = await page.evaluate(READ_SHAKE);
+    samples.push(s);
+    if (
+      pictured === null &&
+      s.out !== null &&
+      s.opacity !== null &&
+      s.opacity > 0.2 &&
+      s.opacity < 0.8 &&
+      Math.abs(s.y) > 15
+    ) {
+      pictured = s;
+      await shot(page, "shake-dissolve-mid");
+    }
+    await sleep(50);
+  }
+  const both = samples.filter(
+    (s) =>
+      s.item === "shake-c" &&
+      s.out !== null &&
+      s.opacity !== null &&
+      s.opacity < 1 &&
+      s.shaking &&
+      Math.abs(s.y) > 1,
+  );
+  check(
+    "a shake with a dissolve: the new stack fades in over the old while the stage moves up and down, never sideways",
+    before.x === 0 &&
+      !before.shaking &&
+      both.length >= 3 &&
+      samples.every((s) => s.x === 0) &&
+      Math.max(...both.map((s) => s.y)) > 10 &&
+      Math.min(...both.map((s) => s.y)) < -10 &&
+      pictured !== null,
+    briefShake(samples),
+  );
+  check(
+    "the picture going out shakes with the stage too: it lies in the stage, moved as the incoming stack is",
+    both.every(
+      (s) =>
+        s.out.inStage &&
+        Math.abs(s.out.box.y - s.stack.y) <= 1 &&
+        Math.abs(s.stack.y - before.stack.y - s.y) <= 1,
+    ),
+    both.map((s) => [Math.round(s.y), s.out.box.y, s.stack.y]),
+  );
+  check(
+    "the band and its line stay still under the shake and the dissolve",
+    samples.every((s) => sameBox(s.band, before.band)),
+    samples.map((s) => s.band),
+  );
+}
+
+/** With reduced motion a shake plays nothing. */
+async function shakeReduced({ check, open }) {
+  const folder = shakeFolder("reduced");
+  const { page, cdp } = await open("shake-reduced", {
+    folder,
+    closeHelp: true,
+    hash: "#start=shake-a",
+    reducedMotion: true,
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 4000, "shake-a");
+  await settle(page);
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "shake-b");
+  const line = await sampleShake(page, 800);
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "shake-c");
+  const picture = await sampleShake(page, 800);
+  check(
+    "with prefers-reduced-motion: reduce no shake plays, on a line or on a picture: the stage in place, the lines shown",
+    line.length > 3 &&
+      picture.length > 3 &&
+      line[0].line === "Ouch!" &&
+      picture[0].line === "A blow." &&
+      [...line, ...picture].every((s) => !s.shaking && s.x === 0 && s.y === 0),
+    briefShake([...line, ...picture]),
+  );
+}
+
+/**
+ * The `b` capture mid-shake paints the stage unshaken: blue's left edge
+ * where it stands still. Over HTTP, as layeredCapture.
+ */
+async function shakeCapture({ check }) {
+  const folder = shakeFolder("capture");
+  const game = await openGame(folder, { engine, log: null, http: true });
+  try {
+    const { page } = game;
+    await until(
+      page,
+      () => document.querySelectorAll("#visual-layers img").length === 3,
+      6000,
+    );
+    await settle(page);
+    await game.press("Space");
+    await until(page, ON_ITEM, 4000, "shake-b");
+    const pressed = await page.evaluate(READ_SHAKE);
+    await game.press("b");
+    let thumb = null;
+    for (let n = 0; n < 30 && thumb === null; n += 1) {
+      await sleep(150);
+      thumb = await page.evaluate(READ_THUMB, "shake-b");
+    }
+    if (thumb !== null) {
+      mkdirSync(shots, { recursive: true });
+      writeFileSync(
+        join(shots, `${engine}-shake-capture.jpg`),
+        Buffer.from(thumb.slice(thumb.indexOf(",") + 1), "base64"),
+      );
+    }
+    // The capture is the stage at 480x270: stage point p lies at p / 2.
+    const colours =
+      thumb === null
+        ? null
+        : await page.evaluate(PICTURE_PIXELS, thumb, [
+            [303, 200],
+            [297, 200],
+            [3, 30],
+          ]);
+    check(
+      "the b capture taken while the stage shakes is unshaken: blue's left edge and the room's corner where they stand still",
+      pressed.shaking &&
+        Math.abs(pressed.x) > 10 &&
+        colours !== null &&
+        colours.size.join() === "480,270" &&
+        near(colours.at[0], BLUE, 30) &&
+        near(colours.at[1], FLOOR, 30) &&
+        near(colours.at[2], WALL, 30),
+      { pressed: Math.round(pressed.x), colours },
+    );
+  } finally {
+    await game.close();
+  }
+}
+
 export const parts = [
   tagsAndColours,
   colouredThought,
@@ -4131,6 +4568,10 @@ export const parts = [
   motionReduced,
   motionLeave,
   motionCarryOn,
+  shakeLine,
+  shakeDissolve,
+  shakeReduced,
+  shakeCapture,
   chatRun,
   chatReload,
   chatTranslated,

@@ -11985,7 +11985,36 @@ truthful: an unchecked box means nothing was accepted.
       test_atl_animation, test_frame_dissolves_sounds, test_parser 107
       passed. Subagent's run: eight files 376 passed; renpy_demo
       identical.)
-- [ ] Shakes (item 10). `shake` on any item.
+- [x] Shakes (item 10). `shake` on any item.
+      (2026-12-10: `shake` on every item kind (not layers): `seconds` (at
+      most 10) and `period`, then a wave (`amplitude` in stage pixels,
+      `axis`, `wave` `triangle` (Ren'Py's punch exactly) or `random`
+      (mulberry32 from `seed`, held per period)) or a `path` of 2 to 64
+      offsets over a period; `decay` `none` or `linear`. Schema `$defs/
+      shake`, content-format.md "Shakes", invariant 43, validator
+      `shake_problems`, `folder_model.item_shakes`, player.md. Player:
+      new `shake.ts` animates `#stage`'s CSS `translate` (apart from its
+      `transform`), so the band and text boxes stay still; `app.ts` starts
+      it as the item's screen goes in and ends it at any fresh arrival, a
+      skip, or the Esc screen or branch map. For item 12: `hpunch` is
+      amplitude 15 on x, `vpunch` amplitude 10 on y (Ren'Py's own
+      numbers; the plan said 15), seconds 0.275, period 0.1; a bouncing
+      `Move(a, b)` is `path [a, b, a]`; the cookbook `Shake` a random
+      wave with linear decay. Subagent's answers kept: plays on reading
+      on and on jumps (map, bookmarks, `e`, `u`); none on a load, the
+      wheel either way or a skip, as Ren'Py runs no transitions after a
+      rollback or load or while skipping; re-arriving replays it; reduced
+      motion shows none; captures unshaken. `kinetic report` and `export`
+      do not name shakes yet: added to item 12. New shake.test.ts (48,
+      offsets checked per millisecond against a re-implementation of
+      Ren'Py's `Move`), 3 app.test.ts wiring tests, 35 validator tests,
+      `presentation` parts `shakeLine`, `shakeDissolve`, `shakeReduced`,
+      `shakeCapture` (mid-shake screenshots looked at). Orchestrator's
+      run: npm test 2846/2846, check clean, test_validate_content 875
+      passed, `npm run verify -- --engine all presentation` 337/338 once
+      at load average 7 to 10 (the failing check's name not captured),
+      then 338/338 three times in a row at load 10 to 21. Subagent's run:
+      `--smoke` 6/6, `presentation` both engines 338/338.)
 - [ ] Transition kinds (item 11).
 - [ ] Mask and tile transitions (item 11b).
 - [ ] Transitions and shakes in the converter (item 12).

@@ -32,6 +32,36 @@ interface OverlayFields {
   side?: "in" | "out";
   /** `true`: the line starts a new run of its box (Ren'Py's `nvl clear`). */
   boxClear?: boolean;
+  /**
+   * The stage shakes as the item comes in (docs/content-format.md,
+   * "Shakes"), its text box still; since 1.20.0, an older player ignores
+   * it. Read through render/shake.ts `usableShake`.
+   */
+  shake?: Shake;
+}
+
+/**
+ * A screen shake (docs/content-format.md, "Shakes"): the stage moves for
+ * `seconds` from where it stands, then stands still again. Either
+ * `amplitude` (stage pixels) on `axis` (default `both`) in a `wave`
+ * (`triangle`, the default: Ren'Py's `hpunch` shape, +amplitude at each
+ * period's start and middle -amplitude; `random`: an offset drawn each
+ * period from a generator seeded by `seed`, held for the period), or a
+ * `path` of offsets `[x, y]` in stage pixels spread evenly over each
+ * period from its start to its end, straight lines between, each period
+ * starting again from the first. `decay` `linear` scales the offset
+ * down to 0 over `seconds`. The content validator enforces the shapes
+ * and ranges, which the player trusts.
+ */
+export interface Shake {
+  seconds: number;
+  period: number;
+  amplitude?: number;
+  axis?: "x" | "y" | "both";
+  wave?: "triangle" | "random";
+  seed?: number;
+  path?: readonly (readonly [number, number])[];
+  decay?: "none" | "linear";
 }
 
 /** Four distances, one per edge (a text box's bubble border or padding). */
