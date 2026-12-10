@@ -1825,6 +1825,16 @@ const INSTALL_DISSOLVE_SAMPLER = () => {
   requestAnimationFrame(step);
 };
 
+// Records the page's time as each key comes, before the player hears it.
+const INSTALL_KEY_TIMES = () => {
+  window.__keyTimes = [];
+  window.addEventListener(
+    "keydown",
+    () => window.__keyTimes.push(performance.now()),
+    true,
+  );
+};
+
 async function frameDissolves({ check, open, folders }) {
   if (!folders.audioDemo) {
     check("fixtures/audio-demo is built", false, FD_BUILD_HINT);
@@ -1837,18 +1847,23 @@ async function frameDissolves({ check, open, folders }) {
   });
   await page.evaluate(INSTALL_SFX_LOG);
   await page.evaluate(INSTALL_DISSOLVE_SAMPLER);
+  await page.evaluate(INSTALL_KEY_TIMES);
   await sleep(300);
   // Onto the animation (the key unlocks sound in a browser), then its
-  // line, mid-run: the chain loops on beneath it.
+  // line, mid-run: the chain loops on beneath it. The run starts as the
+  // page takes the key: times count from then, as the page read it, not
+  // from a read after the press returns, which at load average 16 to 24
+  // came over 100 ms after the first knock (docs/plan.md Phase 65 item 7f).
   await pressSpace(cdp);
-  const t0 = await page.evaluate(() => performance.now());
   await sleep(400);
   await pressSpace(cdp);
   // Two loops and most of a third: knocks at 0, 2.4 and 4.8 s.
   await sleep(2.3 * FD_LOOP_MS);
+  const keys = await page.evaluate(() => window.__keyTimes);
+  const t0 = keys[0];
   const samples = await page.evaluate(() => window.__kineticFade);
   const knocks = (
-    await page.evaluate((t) => window.__sfx.filter((e) => e.at >= t), t0 - 100)
+    await page.evaluate((t) => window.__sfx.filter((e) => e.at >= t), t0)
   ).filter((e) => e.track === "knock");
   const after = samples.filter((x) => x.at >= t0);
   // A crossfade: the old frame laid over the new one, partway through
@@ -1896,6 +1911,7 @@ async function frameDissolves({ check, open, folders }) {
     {
       knocks: knocks.map((k) => Math.round(k.at - t0)),
       gaps,
+      keys: keys.length,
     },
   );
   // Read on to a picture: the animation and its sounds stop.

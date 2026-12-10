@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type {
   Arrival,
@@ -832,8 +832,15 @@ describe("a run's clock", () => {
         loopFrom: 1,
       },
     };
-    // Six seconds on: the fade-in done, the sway at its far end.
-    const clock = startClock(globalThis.performance.now() - 6000);
+    // Six seconds on: the fade-in done, the sway at its far end. The page's
+    // time stands still meanwhile: the sway turns there at 16 px a second,
+    // and at load average 30 the wall clock moved on 88 ms between the
+    // clock's start and the pose (docs/plan.md Phase 65 item 7f).
+    const at = globalThis.performance.now();
+    const stopped = vi.spyOn(globalThis.performance, "now");
+    stopped.mockReturnValue(at);
+    onTestFinished(() => stopped.mockRestore());
+    const clock = startClock(at - 6000);
     const run = createMotionRun(el, tracks, {
       width: 1280,
       height: 720,

@@ -11813,7 +11813,28 @@ truthful: an unchecked box means nothing was accepted.
       leads. Orchestrator's run: test_motion_from_atl,
       test_picture_transforms, test_sprites 164 passed. Subagent's run:
       3 more files 158 passed; renpy_demo identical to HEAD's.)
-- [ ] Two unit and scenario checks under load (item 7f).
+- [x] Two unit and scenario checks under load (item 7f).
+      (2026-12-10: no player bug in either. The map fit test hit
+      vitest's 5 s timeout under load (about 490 ms alone, 415 ms of it
+      390 `cutBands` calls repeating work across 3 view sizes); the 25
+      comparison cuts are now made once per strip, same widths and 2%
+      check (518 ms to 281 ms alone). The `media` frame sound check read
+      its start time by a `page.evaluate` after the key, 52 to 89 ms late
+      under load, so the first knock (9 to 17 ms after the key) fell
+      outside its -100 ms window; a capture-phase keydown listener now
+      records the page's own key time as `t0`. Found under load and fixed
+      in the same item: the map's two speed budgets now read the thread's
+      CPU time (`cpuTimed`, same 400 and 200 ms limits); the band layout
+      tests lay out their four big layouts once per describe; the motion
+      lead-in window test holds `performance.now` still. Subagent's
+      answers kept: cheaper work over a raised timeout; load made with
+      CPU busy loops, not a second memory-heavy job. Untested worry noted
+      for item 9: `animationTick` would skip a frame and its sound if a
+      timer were delayed past a whole frame. Subagent's run: full vitest
+      3 times beside 8 CPU hogs at load 44 to 50, 2768/2768 each; Chrome
+      `media` 3 times at load 49 to 52, 40/40 each; WebKit `media` 40/40;
+      `--smoke` 6/6. Orchestrator's run: npm test 2768/2768 at load 14 to
+      34, check clean, `npm run verify -- --engine all media` 80/80.)
 - [x] A re-shown picture keeps its transform (item 7b).
       (2026-12-10: the same picture shown again and `show x at other`
       already worked after item 7. New optional `motionContinues` on

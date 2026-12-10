@@ -108,6 +108,20 @@ function fitCut(strip: MapStrip, vw: number, vh: number): MapModel {
   return cutBands(strip, fitWidth(strip, vw, vh));
 }
 
+/**
+ * `run`'s result and the milliseconds of CPU this thread spent on it. A
+ * speed budget reads that, not the wall clock: on a loaded machine the
+ * wall clock counts the time other processes held the CPU (`npm test`
+ * at load average 10 to 28 took 2 to 20 times as long; docs/plan.md
+ * Phase 65 item 7f).
+ */
+function cpuTimed<T>(run: () => T): { result: T; ms: number } {
+  const start = process.threadCpuUsage();
+  const result = run();
+  const used = process.threadCpuUsage(start);
+  return { result, ms: (used.user + used.system) / 1000 };
+}
+
 /** Full size's layout of `strip` for a map view `vw` wide. */
 function fullCut(strip: MapStrip, vw: number): MapModel {
   return cutBands(strip, fullSizeWidth(vw));
@@ -440,11 +454,11 @@ describe("buildMapModel: the tree from the decisions", () => {
     const { items, branches } = synthetic(30, 6, 26);
     expect(branches.length).toBeGreaterThan(500);
     expect(items.length).toBeGreaterThan(80000);
-    const started = performance.now();
-    const model = buildMapModel(items, branches);
-    const took = performance.now() - started;
+    const { result: model, ms } = cpuTimed(() =>
+      buildMapModel(items, branches),
+    );
     expect(model.decisions).toHaveLength(branches.length);
-    expect(took).toBeLessThan(400); // typically a few ms
+    expect(ms).toBeLessThan(400); // typically tens of ms
     // No two route pills share a spot: same row means far enough apart.
     const pills = [...model.routes].sort((a, b) => a.y - b.y || a.x - b.x);
     for (let i = 1; i < pills.length; i += 1) {
@@ -1196,7 +1210,17 @@ describe("Fit (docs/plan.md Phase 41, 'Two views')", () => {
         layOutStrip(DEMO_ITEMS, DEMO_BRANCHES, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1]),
       ],
     ];
-    for (const [name, strip] of cases)
+    for (const [name, strip] of cases) {
+      // Every other band width from 200 px to the whole strip on one band
+      // (24 of them, evenly spread in ratio), cut once for all three views:
+      // the cut does not depend on the view, and cutting the 570 decisions
+      // 25 times per view timed out under load (docs/plan.md Phase 65
+      // item 7f).
+      const widest = strip.length + 2 * MAP_GEOMETRY.pad;
+      const others = Array.from({ length: 25 }, (_, i) => {
+        const width = 200 * (widest / 200) ** (i / 24);
+        return { width, model: cutBands(strip, width) };
+      });
       for (const [vw, vh] of [
         [1920, 1000],
         [1280, 650],
@@ -1206,19 +1230,16 @@ describe("Fit (docs/plan.md Phase 41, 'Two views')", () => {
         const chosen = fitCut(strip, vw, vh);
         const scale = fitView(chosen, vw, vh).scale;
         expect(scale, at).toBeLessThanOrEqual(MAX_SCALE);
-        // Every other band width from 200 px to the whole strip on one
-        // band (24 of them, evenly spread in ratio) shows it no larger,
-        // within 2%: the chooser scores the laid-out size, Fit fills the
-        // drawn box.
-        const widest = strip.length + 2 * MAP_GEOMETRY.pad;
-        for (let i = 0; i <= 24; i += 1) {
-          const width = 200 * (widest / 200) ** (i / 24);
-          const other = fitView(cutBands(strip, width), vw, vh).scale;
+        // Each of them shows it no larger, within 2%: the chooser scores
+        // the laid-out size, Fit fills the drawn box.
+        for (const { width, model } of others) {
+          const other = fitView(model, vw, vh).scale;
           expect(scale, `${at} against ${width.toFixed(0)} px`).toBeGreaterThan(
             other * 0.98,
           );
         }
       }
+    }
   });
 
   it("enlarges a small map up to 3x, on one band while that reaches 3x, and cuts it narrower than 1,280 px where that shows it larger", () => {
@@ -2603,7 +2624,15 @@ describe("band layout (docs/plan.md Phase 41)", () => {
       Math.floor(((i + 1) * (items.length - 1)) / n),
     );
   const big = synthetic(30, 6, 26);
+  // Laid out once for the tests that read them (none changes a model):
+  // four layouts of 570 decisions per test timed out under load
+  // (docs/plan.md Phase 65 item 7f).
+  let laidOut: [string, MapModel][] | null = null;
   const models = (): [string, MapModel][] => {
+    laidOut ??= layOutModels();
+    return laidOut;
+  };
+  const layOutModels = (): [string, MapModel][] => {
     const marked = spread(big.items, 180);
     return [
       ["570 decisions at 1440", layOut(big.items, big.branches, 1440)],
@@ -2766,8 +2795,18 @@ describe("band layout (docs/plan.md Phase 41)", () => {
       const visited = Array.from({ length: half }, (_, i) => i);
       const marks = markMap(model, { visited, playedRoutes: [], cursor: half });
       const markup = linesMarkup(model, marks);
-      const pathOf = (cls: string) =>
-        new RegExp(`<path class="${cls}" d="([^"]*)"`).exec(markup)?.[1] ?? "";
+      // Each look's path read from the markup once.
+      const paths = new Map<string, string>();
+      const pathOf = (cls: string) => {
+        let d = paths.get(cls);
+        if (d === undefined) {
+          d =
+            new RegExp(`<path class="${cls}" d="([^"]*)"`).exec(markup)?.[1] ??
+            "";
+          paths.set(cls, d);
+        }
+        return d;
+      };
       const classes = new Set<string>();
       for (let b = 0; b + 1 < model.bands.length; b += 1) {
         const edge = model.bands[b].x1;
@@ -6372,18 +6411,21 @@ describe("hover over lines (docs/plan.md Phase 63 item 12i)", () => {
   it("finds the lines of a large, deeply nested game fast, once per layout", () => {
     const { items, branches } = synthetic(30, 6, 26);
     const model = buildMapModel(items, branches);
-    const started = performance.now();
-    const by = lineRoutes(model);
     const p = model.runs[model.runs.length - 1].pieces[0];
-    lineAt(model, (p.x0 + p.x1) / 2, p.y, 1);
-    const took = performance.now() - started;
+    const first = cpuTimed(() => {
+      const routes = lineRoutes(model);
+      lineAt(model, (p.x0 + p.x1) / 2, p.y, 1);
+      return routes;
+    });
+    const by = first.result;
     expect(by.runs).toHaveLength(model.runs.length);
-    expect(took).toBeLessThan(400);
+    expect(first.ms).toBeLessThan(400);
     // Made once: the same lists again.
     expect(lineRoutes(model)).toBe(by);
-    const again = performance.now();
-    for (let i = 0; i < 1000; i += 1) lineAt(model, p.x0 + i, p.y + 3, 1);
-    expect(performance.now() - again).toBeLessThan(200);
+    const again = cpuTimed(() => {
+      for (let i = 0; i < 1000; i += 1) lineAt(model, p.x0 + i, p.y + 3, 1);
+    });
+    expect(again.ms).toBeLessThan(200);
   });
 
   it("reads the map's path data as straight segments", () => {
