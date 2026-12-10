@@ -83,6 +83,16 @@
 // on mid-shake ends it; the wheel back plays none; a shake with a
 // dissolve moves the incoming and outgoing stacks up and down together;
 // reduced motion plays none; and the `b` capture mid-shake is unshaken.
+// Transition kinds (item 11), on a folder of its own: bare full-stage
+// pictures (a room and a green field) in a window wider than the stage,
+// each item bringing its picture in through one kind. Each transition is
+// held part way (its animations paused at a time, read from
+// getComputedStyle and from a screenshot's pixels): a wipe right, a
+// slide left kept out of the bars, a slideaway down over the new
+// picture, a push right of a layered room, an iris out and in, a zoom
+// in (the old picture gone), out and inout, a fade through white and an
+// array of two white fades; each then ends whole. A kind the player
+// does not know cuts, and so does a wipe under reduced motion.
 // Sprites at a join (item 4b): each route's reader sees the join's
 // sprite over the picture their own route left, a video under it playing
 // on; a dissolve, a reload and wheel steps keep to the reader's path.
@@ -127,7 +137,7 @@ import {
 } from "./languages.scenario.mjs";
 
 export const title =
-  "presentation: text tags drawn as emphasis, speaker colours, translated names keep them, layered pictures, layers over videos and animations, sprites over the reader's picture at a join, shakes, text boxes";
+  "presentation: text tags drawn as emphasis, speaker colours, translated names keep them, layered pictures, layers over videos and animations, sprites over the reader's picture at a join, shakes, transition kinds, text boxes";
 
 /** `#rrggbb` as getComputedStyle gives a colour. */
 const rgb = (hex) => {
@@ -4537,6 +4547,646 @@ async function shakeCapture({ check }) {
   }
 }
 
+// --- transition kinds (Phase 65 item 11) ----------------------------------
+
+// Bare full-stage pictures, so no band lies over the pixels read: the
+// room (A) and a green field (B) take turns, each item bringing its
+// picture in through one kind over the one before. The window is wider
+// than the stage, so the black bars beside it show whether a moving
+// picture is kept inside the stage.
+const KIND_SECONDS = 4;
+const KIND_VIEW = { width: 1200, height: 540 };
+const KIND_ITEMS = [
+  { id: "kind-start", file: "media/room.png" },
+  {
+    id: "kind-wipe",
+    file: "media/field.png",
+    transition: { kind: "wipe", direction: "right", seconds: KIND_SECONDS },
+  },
+  {
+    id: "kind-slide",
+    file: "media/room.png",
+    transition: { kind: "slide", direction: "left", seconds: KIND_SECONDS },
+  },
+  {
+    id: "kind-slideaway",
+    file: "media/field.png",
+    transition: {
+      kind: "slideaway",
+      direction: "down",
+      seconds: KIND_SECONDS,
+    },
+  },
+  {
+    id: "kind-push",
+    file: "media/room.png",
+    layers: [BLUE_BOX],
+    transition: { kind: "push", direction: "right", seconds: KIND_SECONDS },
+  },
+  {
+    id: "kind-iris-out",
+    file: "media/field.png",
+    transition: { kind: "iris", direction: "out", seconds: KIND_SECONDS },
+  },
+  {
+    id: "kind-iris-in",
+    file: "media/room.png",
+    transition: { kind: "iris", direction: "in", seconds: KIND_SECONDS },
+  },
+  {
+    id: "kind-zoom-in",
+    file: "media/field.png",
+    transition: { kind: "zoom", direction: "in", seconds: KIND_SECONDS },
+  },
+  {
+    id: "kind-zoom-out",
+    file: "media/room.png",
+    transition: {
+      kind: "zoom",
+      direction: "out",
+      seconds: KIND_SECONDS,
+      origin: [0.5, 0.5],
+    },
+  },
+  {
+    id: "kind-zoom-inout",
+    file: "media/field.png",
+    transition: { kind: "zoom", direction: "inout", seconds: KIND_SECONDS },
+  },
+  {
+    id: "kind-white",
+    file: "media/room.png",
+    transition: {
+      kind: "fade",
+      out: 1.5,
+      hold: 0.5,
+      in: 1.5,
+      color: "#ffffff",
+    },
+  },
+  {
+    id: "kind-strobe",
+    file: "media/field.png",
+    transition: [
+      { kind: "fade", out: 1, hold: 0, in: 1, color: "#ffffff" },
+      { kind: "fade", out: 1, hold: 0, in: 1, color: "#ffffff" },
+    ],
+  },
+  {
+    id: "kind-unknown",
+    file: "media/room.png",
+    transition: { kind: "ripple", seconds: KIND_SECONDS },
+    text: "A kind this player does not know.",
+  },
+];
+
+/** The kinds' folder: one per part, as layeredFolder. */
+function kindsFolder(name) {
+  const folder = join(scenarioRoot, `presentation-kinds-${name}`);
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(join(folder, "media"), { recursive: true });
+  for (const file of ["index.html", "app.js"]) {
+    copyFileSync(join(demoDir, file), join(folder, file));
+  }
+  const write = (file, bytes) => writeFileSync(join(folder, file), bytes);
+  write(
+    "media/room.png",
+    png(STAGE.width, STAGE.height, (_x, y) => [
+      ...(y < FLOOR_Y ? WALL : FLOOR),
+      255,
+    ]),
+  );
+  write(
+    "media/field.png",
+    png(STAGE.width, STAGE.height, () => [...GREEN, 255]),
+  );
+  write("media/blue.png", sprite(110, 210, BLUE));
+  const json = JSON.stringify(
+    {
+      schemaVersion: 1,
+      storyId: `presentation-kinds-${name}`,
+      title: "Transition kinds",
+      ...STAGE,
+      items: KIND_ITEMS.map((entry) => ({ type: "image", ...entry })),
+    },
+    null,
+    2,
+  );
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  return folder;
+}
+
+/**
+ * Holds every animation of the transition under way at `ms` from its
+ * start (paused there, so a screenshot shows that moment on both engines)
+ * and reads what is drawn: each picture's computed transform, clip,
+ * opacity and stacking, and each veil's colour and opacity.
+ */
+const HOLD_KIND = (ms) => {
+  const incoming =
+    document.getElementById("visual-layers") ??
+    document.getElementById("visual-image");
+  const outgoing = document.getElementById("visual-outgoing");
+  const veils = [...document.querySelectorAll("#stage > .visual-veil")];
+  const held = [incoming, outgoing, ...veils]
+    .filter((el) => el !== null)
+    .flatMap((el) => el.getAnimations());
+  for (const a of held) {
+    a.pause();
+    a.currentTime = ms;
+  }
+  const look = (el) => {
+    if (el === null) return null;
+    const cs = getComputedStyle(el);
+    return {
+      transform: cs.transform,
+      clip: cs.clipPath,
+      opacity: Number(cs.opacity),
+      z: cs.zIndex,
+    };
+  };
+  return {
+    item: document.getElementById("stage")?.getAttribute("data-item"),
+    held: held.length,
+    in: look(incoming),
+    out: look(outgoing),
+    veils: veils.map((el) => ({
+      colour: getComputedStyle(el).backgroundColor,
+      opacity: Number(getComputedStyle(el).opacity),
+      box: (({ x, y, width, height }) => ({ x, y, width, height }))(
+        el.getBoundingClientRect(),
+      ),
+    })),
+  };
+};
+
+/** Lets the held animations run on from where they are. */
+const RELEASE_KIND = () => {
+  const ids = ["visual-layers", "visual-image", "visual-outgoing"];
+  const els = [
+    ...ids.map((id) => document.getElementById(id)),
+    ...document.querySelectorAll("#stage > .visual-veil"),
+  ].filter((el) => el !== null);
+  for (const el of els) for (const a of el.getAnimations()) a.play();
+};
+
+/** Whether the transition is over: nothing beneath, no veil, nothing animating. */
+const KIND_DONE = () => {
+  const incoming =
+    document.getElementById("visual-layers") ??
+    document.getElementById("visual-image");
+  return (
+    document.getElementById("visual-outgoing") === null &&
+    document.querySelector("#stage > .visual-veil") === null &&
+    incoming !== null &&
+    incoming.getAnimations().length === 0 &&
+    getComputedStyle(incoming).transform === "none" &&
+    getComputedStyle(incoming).clipPath === "none" &&
+    Number(getComputedStyle(incoming).opacity) === 1
+  );
+};
+
+/** A computed `matrix(a, b, c, d, e, f)` as numbers; null for `none`. */
+const matrixOf = (transform) => {
+  const m = /^matrix\(([^)]*)\)$/.exec(transform ?? "");
+  return m === null ? null : m[1].split(",").map(Number);
+};
+
+/**
+ * Opens the kinds' folder at `from`, reads on to `to` and holds its
+ * transition at each of `moments` (ms from its start) in turn: the
+ * reading, the colours at `points` (each `[name, stage point]`, a stage
+ * point past the stage's edge lying in a bar) in a screenshot, then on to
+ * the next moment. Then lets it run out. Returns the holds and whether it
+ * ended whole.
+ */
+async function holdKind(open, name, from, to, moments, points, options = {}) {
+  const folder = kindsFolder(name);
+  const { page, cdp } = await open(`kind-${name}`, {
+    folder,
+    closeHelp: true,
+    hash: `#start=${from}`,
+    ...options,
+  });
+  await resizeTo(page, KIND_VIEW);
+  await until(page, ON_ITEM, 4000, from);
+  await settle(page);
+  await pressSpace(cdp);
+  const arrived = await until(page, ON_ITEM, 4000, to);
+  // The pictures decoded, so a screenshot has them to paint.
+  await page.evaluate(async () => {
+    const pictures = document.querySelectorAll(
+      "#stage img, #visual-outgoing img",
+    );
+    await Promise.all([...pictures].map((img) => img.decode().catch(() => {})));
+  });
+  const holds = [];
+  for (const ms of moments) {
+    const reading = await page.evaluate(HOLD_KIND, ms);
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+    const b64 = await shot(page, `kind-${name}-${ms}`);
+    const at = points.map(([, p]) =>
+      onScreen(p, KIND_VIEW.width, KIND_VIEW.height),
+    );
+    const colours = await page.evaluate(PIXELS, b64, at);
+    holds.push({
+      ms,
+      ...reading,
+      colours: Object.fromEntries(points.map(([n], i) => [n, colours[i]])),
+    });
+  }
+  await page.evaluate(RELEASE_KIND);
+  const ended = await until(page, KIND_DONE, KIND_SECONDS * 1000 + 3000);
+  return { page, cdp, arrived, holds, ended };
+}
+
+/** What a hold shows, short, for evidence. */
+const briefHold = (h) => ({
+  ms: h.ms,
+  held: h.held,
+  in: h.in,
+  out: h.out,
+  veils: h.veils,
+  colours: h.colours,
+});
+
+/** A wipe uncovers the field from the stage's left edge over the room. */
+async function kindWipe({ check, open }) {
+  const run = await holdKind(
+    open,
+    "wipe",
+    "kind-start",
+    "kind-wipe",
+    [2000],
+    [
+      ["left", [240, 450]],
+      ["right", [720, 450]],
+      ["bar", [-60, 270]],
+    ],
+  );
+  const [h] = run.holds;
+  check(
+    "a wipe right halfway: the field on the stage's left half, the room still on its right, the bars black; the field's clip at its middle, nothing moved",
+    run.arrived &&
+      h.held > 0 &&
+      near(h.colours.left, GREEN) &&
+      near(h.colours.right, FLOOR) &&
+      near(h.colours.bar, BLACK) &&
+      /inset\(0px 600px 0px 120px\)/.test(h.in?.clip ?? "") &&
+      h.in.transform === "none" &&
+      h.out?.transform === "none",
+    briefHold(h),
+  );
+  check(
+    "after the wipe the field is whole, nothing beneath",
+    run.ended,
+    run.ended,
+  );
+}
+
+/** A slide brings the room in from the right over the field, kept inside the stage. */
+async function kindSlide({ check, open }) {
+  const run = await holdKind(
+    open,
+    "slide",
+    "kind-wipe",
+    "kind-slide",
+    [2000],
+    [
+      ["inLeft", [240, 450]],
+      ["inWall", [720, 100]],
+      ["inFloor", [720, 450]],
+      ["bar", [1020, 100]],
+    ],
+  );
+  const [h] = run.holds;
+  const m = matrixOf(h.in?.transform);
+  check(
+    "a slide left halfway: the room moved half a stage width right of its place, its left half on the stage's right half, over the field still on the left",
+    run.arrived &&
+      m !== null &&
+      Math.abs(m[4] - 480) < 2 &&
+      m[5] === 0 &&
+      near(h.colours.inLeft, GREEN) &&
+      near(h.colours.inWall, WALL) &&
+      near(h.colours.inFloor, FLOOR),
+    briefHold(h),
+  );
+  check(
+    "the sliding room is kept inside the stage: the bar beside it stays black",
+    near(h.colours.bar, BLACK),
+    h.colours,
+  );
+  check("after the slide the room is whole and in place", run.ended, run.ended);
+}
+
+/** A slideaway moves the room down off the field, over it. */
+async function kindSlideaway({ check, open }) {
+  const run = await holdKind(
+    open,
+    "slideaway",
+    "kind-slide",
+    "kind-slideaway",
+    [2000],
+    [
+      ["top", [480, 100]],
+      ["bottom", [480, 400]],
+      ["below", [480, 560]],
+    ],
+  );
+  const [h] = run.holds;
+  const m = matrixOf(h.out?.transform);
+  check(
+    "a slideaway down halfway: the room going out lies over the field and has moved half a stage height down, its wall on the stage's lower half, the field above it; the field itself never moves",
+    run.arrived &&
+      m !== null &&
+      Math.abs(m[5] - 270) < 2 &&
+      h.out.z === "1" &&
+      h.in?.transform === "none" &&
+      near(h.colours.top, GREEN) &&
+      near(h.colours.bottom, WALL),
+    briefHold(h),
+  );
+  check("after the slideaway the field is whole", run.ended, run.ended);
+}
+
+/** A push moves the field out to the right and a layered room in after it. */
+async function kindPush({ check, open }) {
+  const run = await holdKind(
+    open,
+    "push",
+    "kind-slideaway",
+    "kind-push",
+    [2000],
+    [
+      ["inWall", [240, 50]],
+      // Blue's box (600..820 wide) moved left half a stage width.
+      ["sprite", [230, 400]],
+      ["outField", [720, 300]],
+      ["bar", [-60, 50]],
+    ],
+  );
+  const [h] = run.holds;
+  const mi = matrixOf(h.in?.transform);
+  const mo = matrixOf(h.out?.transform);
+  check(
+    "a push right halfway: the room with its sprite has come in half a stage width from the left and the field gone half a width right, both the same way",
+    run.arrived &&
+      mi !== null &&
+      mo !== null &&
+      Math.abs(mi[4] + 480) < 2 &&
+      Math.abs(mo[4] - 480) < 2 &&
+      near(h.colours.inWall, WALL) &&
+      near(h.colours.sprite, BLUE) &&
+      near(h.colours.outField, GREEN),
+    briefHold(h),
+  );
+  check(
+    "the room's half still off the stage is not drawn in the bar beside it",
+    near(h.colours.bar, BLACK),
+    h.colours,
+  );
+  check("after the push the layered room is whole", run.ended, run.ended);
+}
+
+/** An iris opens the field from the centre; then the field closes to the centre over the room. */
+async function kindIris({ check, open }) {
+  const points = [
+    ["centre", [480, 200]],
+    ["corner", [100, 100]],
+  ];
+  const out = await holdKind(
+    open,
+    "iris-out",
+    "kind-push",
+    "kind-iris-out",
+    [2000],
+    points,
+  );
+  const [o] = out.holds;
+  check(
+    "an iris out halfway: the field shows in a rectangle half the stage's size at its centre, the room around it",
+    out.arrived &&
+      near(o.colours.centre, GREEN) &&
+      near(o.colours.corner, WALL) &&
+      /inset\(135px 360px( 135px 360px)?\)/.test(o.in?.clip ?? ""),
+    briefHold(o),
+  );
+  check("after the iris out the field is whole", out.ended, out.ended);
+  const into = await holdKind(
+    open,
+    "iris-in",
+    "kind-iris-out",
+    "kind-iris-in",
+    [2000],
+    points,
+  );
+  const [i] = into.holds;
+  check(
+    "an iris in halfway: the field going out, over the room, has closed to a rectangle half the stage's size at its centre, the room around it",
+    into.arrived &&
+      i.out?.z === "1" &&
+      near(i.colours.centre, GREEN) &&
+      near(i.colours.corner, WALL) &&
+      /inset\(135px 360px( 135px 360px)?\)/.test(i.out?.clip ?? ""),
+    briefHold(i),
+  );
+  check("after the iris in the room is whole", into.ended, into.ended);
+}
+
+/** Zooms: the field grows from the bottom centre, the room shrinks to the centre, and both. */
+async function kindZoom({ check, open }) {
+  const zin = await holdKind(
+    open,
+    "zoom-in",
+    "kind-iris-in",
+    "kind-zoom-in",
+    [2000],
+    [
+      ["grown", [480, 450]],
+      ["corner", [100, 100]],
+      ["top", [480, 100]],
+    ],
+  );
+  const [a] = zin.holds;
+  const ma = matrixOf(a.in?.transform);
+  check(
+    "a zoom in halfway: the field at about half its size, grown from the stage's bottom centre, over black: the room went at once",
+    zin.arrived &&
+      ma !== null &&
+      Math.abs(ma[0] - 0.505) < 0.01 &&
+      a.out?.opacity === 0 &&
+      near(a.colours.grown, GREEN) &&
+      near(a.colours.corner, BLACK) &&
+      near(a.colours.top, BLACK),
+    briefHold(a),
+  );
+  check("after the zoom in the field is whole", zin.ended, zin.ended);
+  const zout = await holdKind(
+    open,
+    "zoom-out",
+    "kind-zoom-in",
+    "kind-zoom-out",
+    [2000],
+    [
+      ["wall", [480, 150]],
+      ["floor", [480, 380]],
+      ["corner", [100, 100]],
+    ],
+  );
+  const [b] = zout.holds;
+  const mb = matrixOf(b.out?.transform);
+  check(
+    "a zoom out halfway: the field going out, over the room, at about half its size about the centre (its origin), the room whole beneath",
+    zout.arrived &&
+      mb !== null &&
+      Math.abs(mb[0] - 0.505) < 0.01 &&
+      b.out.z === "1" &&
+      b.in?.transform === "none" &&
+      near(b.colours.wall, GREEN) &&
+      near(b.colours.floor, GREEN) &&
+      near(b.colours.corner, WALL),
+    briefHold(b),
+  );
+  check("after the zoom out the room is whole", zout.ended, zout.ended);
+  const both = await holdKind(
+    open,
+    "zoom-inout",
+    "kind-zoom-out",
+    "kind-zoom-inout",
+    [1000],
+    [
+      ["shrinking", [480, 300]],
+      ["growing", [480, 500]],
+      ["corner", [100, 100]],
+    ],
+  );
+  const [c] = both.holds;
+  check(
+    "a zoom inout a quarter through: the field growing from the bottom centre lies over the room shrinking to it, black past the room",
+    both.arrived &&
+      near(c.colours.shrinking, WALL) &&
+      near(c.colours.growing, GREEN) &&
+      near(c.colours.corner, BLACK),
+    briefHold(c),
+  );
+  check("after the zoom inout the field is whole", both.ended, both.ended);
+}
+
+/** A fade through white: the field to white, white held, white off the room. */
+async function kindWhiteFade({ check, open }) {
+  const run = await holdKind(
+    open,
+    "white",
+    "kind-zoom-inout",
+    "kind-white",
+    [750, 1750, 2750],
+    [
+      ["stage", [480, 100]],
+      ["bar", [-60, 100]],
+    ],
+  );
+  const [out, hold, back] = run.holds;
+  const mixed = (a, b) => a.map((v, i) => Math.round((v + b[i]) / 2));
+  check(
+    "a fade through white: halfway out the field shows half white, the room hidden; held, the stage is white; halfway in the room shows half white; the bars stay black",
+    run.arrived &&
+      out.veils.length === 1 &&
+      out.veils[0].colour === "rgb(255, 255, 255)" &&
+      Math.abs(out.veils[0].opacity - 0.5) < 0.02 &&
+      out.in?.opacity === 0 &&
+      near(out.colours.stage, mixed(GREEN, WHITE), 20) &&
+      near(hold.colours.stage, WHITE) &&
+      Math.abs(back.veils[0]?.opacity - 0.5) < 0.02 &&
+      back.in?.opacity === 1 &&
+      near(back.colours.stage, mixed(WALL, WHITE), 20) &&
+      [out, hold, back].every((h) => near(h.colours.bar, BLACK)),
+    run.holds.map(briefHold),
+  );
+  check(
+    "after the fade the room is whole, the veil gone",
+    run.ended,
+    run.ended,
+  );
+}
+
+/** An array: two white flashes in turn, the room gone after the first. */
+async function kindStrobe({ check, open }) {
+  const run = await holdKind(
+    open,
+    "strobe",
+    "kind-white",
+    "kind-strobe",
+    [1000, 2000, 3000],
+    [["stage", [480, 100]]],
+  );
+  const [first, between, second] = run.holds;
+  check(
+    "an array of two white fades: white at the first's middle, the field alone between them (the room gone), white again at the second's middle",
+    run.arrived &&
+      first.veils.length === 2 &&
+      near(first.colours.stage, WHITE) &&
+      near(between.colours.stage, GREEN) &&
+      between.out?.opacity === 0 &&
+      near(second.colours.stage, WHITE),
+    run.holds.map(briefHold),
+  );
+  check("after both the field is whole", run.ended, run.ended);
+}
+
+/** A kind the player does not know cuts; reduced motion cuts a wipe. */
+async function kindCuts({ check, open }) {
+  const folder = kindsFolder("cuts");
+  const { page, cdp } = await open("kind-cuts", {
+    folder,
+    closeHelp: true,
+    hash: "#start=kind-strobe",
+  });
+  await until(page, ON_ITEM, 4000, "kind-strobe");
+  await settle(page);
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "kind-unknown");
+  const unknown = await page.evaluate(() => ({
+    line: document.getElementById("overlay-text")?.textContent ?? null,
+    out: document.getElementById("visual-outgoing") !== null,
+    src: document.getElementById("visual-image")?.getAttribute("src"),
+    animations: document.getElementById("visual-image")?.getAnimations().length,
+  }));
+  check(
+    "a kind this player does not know is a cut: the room whole at once, its line shown, nothing beneath",
+    unknown.line === "A kind this player does not know." &&
+      !unknown.out &&
+      unknown.src === "media/room.png" &&
+      unknown.animations === 0,
+    unknown,
+  );
+  const reduced = await open("kind-cuts-reduced", {
+    folder,
+    closeHelp: true,
+    hash: "#start=kind-start",
+    reducedMotion: true,
+  });
+  await until(reduced.page, ON_ITEM, 4000, "kind-start");
+  await settle(reduced.page);
+  await pressSpace(reduced.cdp);
+  await until(reduced.page, ON_ITEM, 4000, "kind-wipe");
+  const wiped = await reduced.page.evaluate(KIND_DONE);
+  check(
+    "with reduced motion a wipe is a cut: the field whole at once, nothing beneath",
+    wiped,
+    wiped,
+  );
+}
+
 export const parts = [
   tagsAndColours,
   colouredThought,
@@ -4572,6 +5222,15 @@ export const parts = [
   shakeDissolve,
   shakeReduced,
   shakeCapture,
+  kindWipe,
+  kindSlide,
+  kindSlideaway,
+  kindPush,
+  kindIris,
+  kindZoom,
+  kindWhiteFade,
+  kindStrobe,
+  kindCuts,
   chatRun,
   chatReload,
   chatTranslated,

@@ -177,6 +177,45 @@ def test_frame_dissolves_and_frame_sounds_say_so(
     assert "<!-- animation: b0.jpg .. b1.jpg, 2 frames -->" in out
 
 
+def test_every_transition_kind_is_named(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Phase 65 item 11: a fade's colour, the kinds since 1.20.0 with
+    their direction, and an array's steps joined by `then`."""
+    folder = tmp_path / "kinds"
+    folder.mkdir()
+    flash = {"kind": "fade", "out": 0.1, "hold": 0, "in": 0.5,
+             "color": "#ffffff"}
+    (folder / "manifest.json").write_text(json.dumps({
+        "schemaVersion": 1, "width": 10, "height": 10, "items": [
+            {"id": "a", "type": "image", "file": "a.jpg",
+             "transition": flash},
+            {"id": "b", "type": "image", "file": "b.jpg",
+             "transition": {"kind": "wipe", "direction": "right",
+                            "seconds": 1}},
+            {"id": "c", "type": "image", "file": "c.jpg",
+             "transition": {"kind": "zoom", "direction": "inout",
+                            "seconds": 0.5, "origin": [0.5, 0.5]}},
+            {"id": "d", "type": "image", "file": "d.jpg",
+             "transition": [flash, {"kind": "push", "direction": "up",
+                                    "seconds": 1}]},
+            {"id": "e", "type": "image", "file": "e.jpg",
+             "transition": {"kind": "fade", "out": 1, "hold": 0, "in": 1,
+                            "color": "#000000"}},
+        ]}), encoding="utf-8")
+    code, out, err = run_cli(["export", str(folder)], capsys)
+    assert code == 0 and err == ""
+    parts = blocks(out)
+    assert ('<a id="a"></a>\n<!-- image: a.jpg, fade out 0.1 s, hold 0 s, '
+            'in 0.5 s through #ffffff -->') in parts
+    assert '<a id="b"></a>\n<!-- image: b.jpg, wipe right 1 s -->' in parts
+    assert ('<a id="c"></a>\n<!-- image: c.jpg, zoom inout 0.5 s -->'
+            in parts)
+    assert ('<a id="d"></a>\n<!-- image: d.jpg, fade out 0.1 s, hold 0 s, '
+            'in 0.5 s through #ffffff then push up 1 s -->') in parts
+    assert ('<a id="e"></a>\n<!-- image: e.jpg, fade out 1 s, hold 0 s, '
+            'in 1 s -->') in parts
+
+
 def test_a_picture_that_does_not_carry_on_says_so(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Phase 61 item 2: `carries: false` ends the picture's comment."""

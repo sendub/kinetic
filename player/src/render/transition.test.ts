@@ -16,9 +16,11 @@ import type {
 import { DEFAULT_SETTINGS } from "../machine/types";
 import { mountShell } from "./app";
 import {
+  type TransitionBox,
   type TransitionCue,
   transitionFor,
   transitionPlan,
+  usableSteps,
 } from "./transition";
 
 const DISSOLVE: Transition = { kind: "dissolve", seconds: 1 };
@@ -87,26 +89,420 @@ describe("transitionFor", () => {
   });
 });
 
+// A 1000 x 600 box with a 4:3 stage pillarboxed in it: the stage's edges
+// lie 100 px from the box's left and right.
+const BOX: TransitionBox = {
+  width: 1000,
+  height: 600,
+  stage: { x: 100, y: 0, width: 800, height: 600 },
+};
+const FRAME = "inset(0px 100px 0px 100px)";
+const linear = (delay: number, duration: number, fill: string) => ({
+  delay,
+  duration,
+  fill,
+  easing: "linear",
+});
+
+describe("usableSteps", () => {
+  it("reads every kind with its fields", () => {
+    expect(usableSteps({ kind: "dissolve", seconds: 0.5 })).toEqual([
+      { kind: "dissolve", ms: 500 },
+    ]);
+    expect(
+      usableSteps({
+        kind: "fade",
+        out: 0.1,
+        hold: 0,
+        in: 0.5,
+        color: "#FFFFFF",
+      }),
+    ).toEqual([
+      { kind: "fade", outMs: 100, holdMs: 0, inMs: 500, color: "#ffffff" },
+    ]);
+    for (const kind of ["wipe", "slide", "slideaway", "push"] as const) {
+      for (const side of ["left", "right", "up", "down"] as const) {
+        expect(usableSteps({ kind, direction: side, seconds: 1 })).toEqual([
+          { kind, side, ms: 1000 },
+        ]);
+      }
+    }
+    expect(usableSteps({ kind: "iris", direction: "in", seconds: 1 })).toEqual([
+      { kind: "iris", way: "in", ms: 1000 },
+    ]);
+    expect(
+      usableSteps({ kind: "zoom", direction: "inout", seconds: 0.5 }),
+    ).toEqual([{ kind: "zoom", way: "inout", ms: 500, origin: [0.5, 1] }]);
+    expect(
+      usableSteps({
+        kind: "zoom",
+        direction: "in",
+        seconds: 0.5,
+        origin: [0.5, 0.5],
+      }),
+    ).toEqual([{ kind: "zoom", way: "in", ms: 500, origin: [0.5, 0.5] }]);
+  });
+
+  it("a black colour is the plain fade to black", () => {
+    expect(
+      usableSteps({
+        kind: "fade",
+        out: 0.5,
+        hold: 0,
+        in: 0.5,
+        color: "#000000",
+      }),
+    ).toEqual([
+      { kind: "fade", outMs: 500, holdMs: 0, inMs: 500, color: null },
+    ]);
+  });
+
+  it("an array is its steps in turn", () => {
+    expect(
+      usableSteps([
+        { kind: "fade", out: 0.1, hold: 0, in: 0.1, color: "#ffffff" },
+        { kind: "dissolve", seconds: 0.2 },
+      ]),
+    ).toEqual([
+      { kind: "fade", outMs: 100, holdMs: 0, inMs: 100, color: "#ffffff" },
+      { kind: "dissolve", ms: 200 },
+    ]);
+  });
+
+  it("reads a kind it does not know, or one it cannot play, as a cut", () => {
+    const cut = [{ kind: "cut" }];
+    expect(usableSteps({ kind: "ripple", seconds: 1 })).toEqual(cut);
+    expect(usableSteps({ kind: "wipe", direction: "in", seconds: 1 })).toEqual(
+      cut,
+    );
+    expect(
+      usableSteps({ kind: "iris", direction: "left", seconds: 1 }),
+    ).toEqual(cut);
+    expect(usableSteps({ kind: "slide", direction: "up", seconds: 0 })).toEqual(
+      cut,
+    );
+    expect(usableSteps({ kind: "push", direction: "up", seconds: 6 })).toEqual(
+      cut,
+    );
+    expect(usableSteps({ kind: "fade", out: 0, hold: 1, in: 0 })).toEqual(cut);
+    expect(usableSteps({ kind: "dissolve" })).toEqual(cut);
+    expect(usableSteps([])).toEqual(cut);
+    expect(usableSteps("dissolve")).toEqual(cut);
+    expect(
+      usableSteps([{ kind: "ripple" }, { kind: "dissolve", seconds: 1 }]),
+    ).toEqual([{ kind: "cut" }, { kind: "dissolve", ms: 1000 }]);
+  });
+});
+
 describe("transitionPlan", () => {
   it("dissolves the incoming in over the outgoing, which stays", () => {
-    expect(transitionPlan({ kind: "dissolve", seconds: 2.5 })).toEqual({
-      incoming: { delayMs: 0, durationMs: 2500 },
-      outgoing: null,
+    expect(transitionPlan({ kind: "dissolve", seconds: 2.5 }, BOX)).toEqual({
+      incoming: [
+        {
+          keyframes: [{ opacity: 0 }, { opacity: 1 }],
+          options: linear(0, 2500, "both"),
+        },
+      ],
+      outgoing: [],
+      veils: [],
+      outgoingOnTop: false,
       totalMs: 2500,
     });
   });
 
   it("fades the outgoing out, holds black, then brings the incoming in", () => {
-    expect(transitionPlan(FADE)).toEqual({
-      incoming: { delayMs: 750, durationMs: 750 },
-      outgoing: { delayMs: 0, durationMs: 500 },
-      totalMs: 1500,
+    const plan = transitionPlan(FADE, BOX);
+    expect(plan.outgoing).toEqual([
+      {
+        keyframes: [{ opacity: 1 }, { opacity: 0 }],
+        options: linear(0, 500, "forwards"),
+      },
+    ]);
+    expect(plan.incoming).toEqual([
+      {
+        keyframes: [{ opacity: 0 }, { opacity: 1 }],
+        options: linear(750, 750, "both"),
+      },
+    ]);
+    expect(plan.veils).toEqual([]);
+    expect(plan.totalMs).toBe(1500);
+    const quick = transitionPlan({ kind: "fade", out: 0, hold: 0, in: 1 }, BOX);
+    expect(quick.incoming[0].options).toEqual(linear(0, 1000, "both"));
+    expect(quick.outgoing[0].options).toEqual(linear(0, 0, "forwards"));
+  });
+
+  it("fades through a colour under a veil over the stage: up over out, held, lifted off the new picture over in", () => {
+    const plan = transitionPlan(
+      { kind: "fade", out: 0.5, hold: 0.25, in: 0.25, color: "#ffffff" },
+      BOX,
+    );
+    expect(plan.veils).toEqual([
+      {
+        color: "#ffffff",
+        animation: {
+          keyframes: [
+            { opacity: 0, offset: 0 },
+            { opacity: 1, offset: 0.5 },
+            { opacity: 1, offset: 0.75 },
+            { opacity: 0, offset: 1 },
+          ],
+          options: linear(0, 1000, "none"),
+        },
+      },
+    ]);
+    // The old picture stays whole under the veil; the new one is hidden
+    // until the veil holds, then shows whole under it.
+    expect(plan.outgoing).toEqual([]);
+    expect(plan.incoming).toEqual([
+      {
+        keyframes: [{ opacity: 0 }, { opacity: 0 }],
+        options: linear(0, 750, "none"),
+      },
+    ]);
+    expect(plan.totalMs).toBe(1000);
+  });
+
+  it("wipes the new picture in from the edge opposite its direction, inside the stage", () => {
+    const start = (direction: "left" | "right" | "up" | "down") =>
+      transitionPlan({ kind: "wipe", direction, seconds: 1 }, BOX).incoming[0];
+    expect(start("right")).toEqual({
+      keyframes: [
+        { clipPath: "inset(0px 900px 0px 100px)" },
+        { clipPath: FRAME },
+      ],
+      options: linear(0, 1000, "both"),
     });
-    expect(transitionPlan({ kind: "fade", out: 0, hold: 0, in: 1 })).toEqual({
-      incoming: { delayMs: 0, durationMs: 1000 },
-      outgoing: { delayMs: 0, durationMs: 0 },
-      totalMs: 1000,
+    expect(start("left").keyframes[0]).toEqual({
+      clipPath: "inset(0px 100px 0px 900px)",
     });
+    expect(start("down").keyframes[0]).toEqual({
+      clipPath: "inset(0px 100px 600px 100px)",
+    });
+    expect(start("up").keyframes[0]).toEqual({
+      clipPath: "inset(600px 100px 0px 100px)",
+    });
+    const plan = transitionPlan(
+      { kind: "wipe", direction: "up", seconds: 1 },
+      BOX,
+    );
+    expect(plan.outgoing).toEqual([]);
+    expect(plan.outgoingOnTop).toBe(false);
+  });
+
+  it("slides the new picture in over the old, one stage width or height, clipped to the stage as it moves", () => {
+    const right = transitionPlan(
+      { kind: "slide", direction: "right", seconds: 1 },
+      BOX,
+    );
+    // From the left: its right edge at the stage's left edge.
+    expect(right.incoming).toEqual([
+      {
+        keyframes: [
+          {
+            transform: "translate(-800px, 0px)",
+            clipPath: "inset(0px 100px 0px 900px)",
+          },
+          { transform: "translate(0px, 0px)", clipPath: FRAME },
+        ],
+        options: linear(0, 1000, "both"),
+      },
+    ]);
+    expect(right.outgoing).toEqual([]);
+    const up = transitionPlan(
+      { kind: "slide", direction: "up", seconds: 1 },
+      BOX,
+    );
+    expect(up.incoming[0].keyframes[0]).toEqual({
+      transform: "translate(0px, 600px)",
+      clipPath: "inset(0px 100px 600px 100px)",
+    });
+    const left = transitionPlan(
+      { kind: "slide", direction: "left", seconds: 1 },
+      BOX,
+    );
+    expect(left.incoming[0].keyframes[0]).toEqual({
+      transform: "translate(800px, 0px)",
+      clipPath: "inset(0px 900px 0px 100px)",
+    });
+    const down = transitionPlan(
+      { kind: "slide", direction: "down", seconds: 1 },
+      BOX,
+    );
+    expect(down.incoming[0].keyframes[0]).toEqual({
+      transform: "translate(0px, -600px)",
+      clipPath: "inset(600px 100px 0px 100px)",
+    });
+  });
+
+  it("slides the old picture away off the new, over it", () => {
+    const plan = transitionPlan(
+      { kind: "slideaway", direction: "left", seconds: 1 },
+      BOX,
+    );
+    expect(plan.incoming).toEqual([]);
+    expect(plan.outgoingOnTop).toBe(true);
+    expect(plan.outgoing).toEqual([
+      {
+        keyframes: [
+          { transform: "translate(0px, 0px)", clipPath: FRAME },
+          {
+            transform: "translate(-800px, 0px)",
+            clipPath: "inset(0px 100px 0px 900px)",
+          },
+        ],
+        options: linear(0, 1000, "forwards"),
+      },
+    ]);
+  });
+
+  it("pushes the old picture off with the new one, both the same way", () => {
+    const plan = transitionPlan(
+      { kind: "push", direction: "down", seconds: 1 },
+      BOX,
+    );
+    expect(plan.incoming[0].keyframes).toEqual([
+      {
+        transform: "translate(0px, -600px)",
+        clipPath: "inset(600px 100px 0px 100px)",
+      },
+      { transform: "translate(0px, 0px)", clipPath: FRAME },
+    ]);
+    expect(plan.outgoing[0].keyframes).toEqual([
+      { transform: "translate(0px, 0px)", clipPath: FRAME },
+      {
+        transform: "translate(0px, 600px)",
+        clipPath: "inset(0px 100px 600px 100px)",
+      },
+    ]);
+    expect(plan.outgoingOnTop).toBe(false);
+  });
+
+  it("opens the new picture from the stage's centre, or closes the old one to it", () => {
+    const point = "inset(300px 500px 300px 500px)";
+    const out = transitionPlan(
+      { kind: "iris", direction: "out", seconds: 1 },
+      BOX,
+    );
+    expect(out.incoming[0].keyframes).toEqual([
+      { clipPath: point },
+      { clipPath: FRAME },
+    ]);
+    expect(out.outgoing).toEqual([]);
+    const into = transitionPlan(
+      { kind: "iris", direction: "in", seconds: 1 },
+      BOX,
+    );
+    expect(into.incoming).toEqual([]);
+    expect(into.outgoingOnTop).toBe(true);
+    expect(into.outgoing[0].keyframes).toEqual([
+      { clipPath: FRAME },
+      { clipPath: point },
+    ]);
+  });
+
+  it("zooms about the origin, Ren'Py's bottom centre by default", () => {
+    const transformOrigin = "500px 600px";
+    const grow = [
+      { transform: "scale(0.01)", transformOrigin },
+      { transform: "scale(1)", transformOrigin },
+    ];
+    const zin = transitionPlan(
+      { kind: "zoom", direction: "in", seconds: 0.5 },
+      BOX,
+    );
+    expect(zin.incoming).toEqual([
+      { keyframes: grow, options: linear(0, 500, "both") },
+    ]);
+    // The old picture is gone at once, as Ren'Py drops a picture that
+    // leaves with no leave motion.
+    expect(zin.outgoing).toEqual([
+      {
+        keyframes: [{ opacity: 0 }, { opacity: 0 }],
+        options: linear(0, 500, "forwards"),
+      },
+    ]);
+    const zout = transitionPlan(
+      { kind: "zoom", direction: "out", seconds: 0.5 },
+      BOX,
+    );
+    expect(zout.incoming).toEqual([]);
+    expect(zout.outgoingOnTop).toBe(true);
+    expect(zout.outgoing[0].keyframes).toEqual([grow[1], grow[0]]);
+    const both = transitionPlan(
+      { kind: "zoom", direction: "inout", seconds: 0.5, origin: [0, 0.5] },
+      BOX,
+    );
+    expect(both.outgoingOnTop).toBe(false);
+    expect(both.incoming[0].keyframes[0]).toEqual({
+      transform: "scale(0.01)",
+      transformOrigin: "100px 300px",
+    });
+    expect(both.outgoing[0].keyframes[0]).toEqual({
+      transform: "scale(1)",
+      transformOrigin: "100px 300px",
+    });
+  });
+
+  it("plays an array's steps in turn: later fades under veils, the old picture hidden after the first", () => {
+    const flash = {
+      kind: "fade",
+      out: 0.1,
+      hold: 0,
+      in: 0.1,
+      color: "#ffffff",
+    } as const;
+    const plan = transitionPlan(
+      [
+        flash,
+        { kind: "fade", out: 0.1, hold: 0.1, in: 0.2 },
+        { kind: "wipe", direction: "left", seconds: 1 },
+      ],
+      BOX,
+    );
+    expect(plan.totalMs).toBe(1600);
+    expect(plan.veils.map((v) => [v.color, v.animation.options])).toEqual([
+      ["#ffffff", linear(0, 200, "none")],
+      ["#000000", linear(200, 400, "none")],
+    ]);
+    // The wipe from the picture to itself draws nothing.
+    expect(plan.incoming).toEqual([
+      {
+        keyframes: [{ opacity: 0 }, { opacity: 0 }],
+        options: linear(0, 100, "none"),
+      },
+    ]);
+    expect(plan.outgoing).toEqual([
+      {
+        keyframes: [{ opacity: 0 }, { opacity: 0 }],
+        options: linear(200, 1400, "forwards"),
+      },
+    ]);
+  });
+
+  it("a step this player does not know takes no time and draws nothing: alone, a cut", () => {
+    expect(
+      transitionPlan({ kind: "ripple", seconds: 1 } as never, BOX),
+    ).toEqual({
+      incoming: [],
+      outgoing: [],
+      veils: [],
+      outgoingOnTop: false,
+      totalMs: 0,
+    });
+    const after = transitionPlan(
+      [
+        { kind: "ripple" } as never,
+        { kind: "fade", out: 0.2, hold: 0, in: 0.2 },
+      ],
+      BOX,
+    );
+    expect(after.totalMs).toBe(400);
+    expect(after.outgoing).toEqual([
+      {
+        keyframes: [{ opacity: 0 }, { opacity: 0 }],
+        options: linear(0, 400, "forwards"),
+      },
+    ]);
   });
 });
 
@@ -115,7 +511,7 @@ describe("transitionPlan", () => {
 // --------------------------------------------------------------------------
 
 interface FakeAnimation {
-  keyframes: { opacity: number }[];
+  keyframes: Record<string, unknown>[];
   options: KeyframeAnimationOptions;
   cancelled: boolean;
   cancel(): void;
@@ -195,7 +591,7 @@ class FakeElement {
     return { bottom: 0 };
   }
   animate(
-    keyframes: { opacity: number }[],
+    keyframes: Record<string, unknown>[],
     options: KeyframeAnimationOptions,
   ): FakeAnimation {
     const animation: FakeAnimation = {
@@ -317,6 +713,9 @@ function mount(
     machine,
   });
   const stage = byId(root, "stage") as FakeElement;
+  // A window wider than the 16:9 stage: it lies 160 px from each side.
+  stage.clientWidth = 1600;
+  stage.clientHeight = 720;
   const pictures = () =>
     stage.children.filter(
       (el) =>
@@ -481,6 +880,149 @@ describe("the shell draws a transition when reading on", () => {
     expect(first.src).toBe("");
     expect(first.loads).toBe(1);
     view.shell.unmount();
+  });
+});
+
+describe("the kinds since 1.20.0, drawn by the shell", () => {
+  const FRAME_1600 = "inset(0px 160px 0px 160px)";
+  const veils = (view: ReturnType<typeof mount>) =>
+    view.stage.children.filter((el) => el.className === "visual-veil");
+
+  it("a wipe: the new picture's clip opens from the stage's left edge, the old stays beneath", () => {
+    vi.useFakeTimers();
+    const view = mount([
+      pic("a"),
+      pic("b", {
+        transition: { kind: "wipe", direction: "right", seconds: 1 },
+      }),
+    ]);
+    view.machine.advance();
+    const [under, over] = view.pictures();
+    expect(under.id).toBe("visual-outgoing");
+    expect(under.animations).toEqual([]);
+    expect(under.style.zIndex).toBeUndefined();
+    expect(over.animations[0].keyframes).toEqual([
+      { clipPath: "inset(0px 1440px 0px 160px)" },
+      { clipPath: FRAME_1600 },
+    ]);
+    expect(over.animations[0].options).toMatchObject({
+      duration: 1000,
+      fill: "both",
+    });
+    expect(view.line()).toBe("b line");
+    vi.advanceTimersByTime(1050);
+    expect(under.isConnected).toBe(false);
+    expect(over.animations[0].cancelled).toBe(true);
+    view.shell.unmount();
+  });
+
+  it("a slideaway: the old picture lies over the new one and moves off it", () => {
+    vi.useFakeTimers();
+    const view = mount([
+      pic("a"),
+      pic("b", {
+        transition: { kind: "slideaway", direction: "up", seconds: 1 },
+      }),
+    ]);
+    view.machine.advance();
+    const [under, over] = view.pictures();
+    expect(under.style.zIndex).toBe("1");
+    expect(over.animations).toEqual([]);
+    expect(under.animations[0].keyframes[1]).toEqual({
+      transform: "translate(0px, -720px)",
+      // Moved up a stage height, only its bottom edge is left in the stage.
+      clipPath: "inset(720px 160px 0px 160px)",
+    });
+    vi.advanceTimersByTime(1050);
+    expect(under.isConnected).toBe(false);
+    view.shell.unmount();
+  });
+
+  it("a fade through white: a veil over the stage comes and goes, and goes when a key ends it", () => {
+    vi.useFakeTimers();
+    const white: Transition = {
+      kind: "fade",
+      out: 0.25,
+      hold: 0,
+      in: 0.5,
+      color: "#ffffff",
+    };
+    const view = mount([
+      pic("a"),
+      pic("b", { transition: white }),
+      pic("c", { transition: white }),
+    ]);
+    view.machine.advance();
+    const [veil] = veils(view);
+    expect(veils(view)).toHaveLength(1);
+    expect(veil.style).toMatchObject({
+      position: "absolute",
+      left: "160px",
+      top: "0px",
+      width: "1280px",
+      height: "720px",
+      background: "#ffffff",
+      opacity: "0",
+      zIndex: "2",
+    });
+    expect(veil.animations[0].keyframes).toEqual([
+      { opacity: 0, offset: 0 },
+      { opacity: 1, offset: 1 / 3 },
+      { opacity: 1, offset: 1 / 3 },
+      { opacity: 0, offset: 1 },
+    ]);
+    // The old picture stays whole beneath until the veil holds.
+    expect(view.outgoing()?.animations).toEqual([]);
+    vi.advanceTimersByTime(800);
+    expect(veils(view)).toEqual([]);
+    expect(view.outgoing()).toBeNull();
+    view.machine.advance(); // b -> c, through white again
+    expect(veils(view)).toHaveLength(1);
+    view.doc.input("keydown");
+    expect(veils(view)).toEqual([]);
+    expect(view.outgoing()).toBeNull();
+    view.shell.unmount();
+  });
+
+  it("an array plays its steps in turn: the transition lasts their sum", () => {
+    vi.useFakeTimers();
+    const flash: Transition = {
+      kind: "fade",
+      out: 0.1,
+      hold: 0,
+      in: 0.1,
+      color: "#ffffff",
+    };
+    const strobe = [flash, flash, flash] as Transition;
+    const view = mount([pic("a"), pic("b", { transition: strobe })]);
+    view.machine.advance();
+    expect(veils(view)).toHaveLength(3);
+    expect(veils(view).map((v) => v.animations[0].options.delay)).toEqual([
+      0, 200, 400,
+    ]);
+    vi.advanceTimersByTime(600 + 49);
+    expect(view.outgoing()).not.toBeNull();
+    vi.advanceTimersByTime(2);
+    expect(view.outgoing()).toBeNull();
+    expect(veils(view)).toEqual([]);
+    view.shell.unmount();
+  });
+
+  it("a kind this player does not know is a cut, alone or in an array", () => {
+    for (const transition of [
+      { kind: "ripple", seconds: 1 },
+      [{ kind: "ripple", seconds: 1 }],
+    ]) {
+      const view = mount([
+        pic("a"),
+        pic("b", { transition: transition as unknown as Transition }),
+      ]);
+      view.machine.advance();
+      expect(view.line()).toBe("b line");
+      expect(cut(view)).toBe(true);
+      expect(view.incoming().src).toBe("b.jpg");
+      view.shell.unmount();
+    }
   });
 });
 

@@ -49,6 +49,10 @@
         position: absolute;
         inset: 0;
         display: flex;
+        /* A stacking context: a transition's picture going out may lie over
+           the one coming in, and a fade's veil over both (src/render/
+           visual.ts `startTransition`), never over the band or a screen. */
+        isolation: isolate;
       }
       /* The Esc screen hides the stage itself, media and all (docs/plan.md
          Phase 13b), so the story is not merely covered by its opaque grey;

@@ -91,6 +91,13 @@ A picture can dissolve in over the one before, or fade through black,
 and an animation's frames can dissolve one into the next (under a
 reduced-motion setting they cut) and play a sound as a frame shows
 (since 1.16.0).
+Since 1.20.0 a picture can come in as the game's other built-in
+transitions draw it: a fade through another colour (a white flash), a
+wipe from one edge, the new scene sliding in over the old, the old
+sliding away off the new, the new pushing the old off, a rectangle
+opening from the centre or closing to it, and a zoom from or to a
+point; and several in a row, such as two white flashes. Each stays
+inside the scene, the black bars beside it untouched.
 A transition never holds up the text: the line shows at once, any key
 ends the transition and does its own job, and skip, the wheel, jumps, a
 reload and a reduced-motion setting cut.

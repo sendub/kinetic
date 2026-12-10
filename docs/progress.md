@@ -12015,7 +12015,41 @@ truthful: an unchecked box means nothing was accepted.
       at load average 7 to 10 (the failing check's name not captured),
       then 338/338 three times in a row at load 10 to 21. Subagent's run:
       `--smoke` 6/6, `presentation` both engines 338/338.)
-- [ ] Transition kinds (item 11).
+- [x] Transition kinds (item 11).
+      (2026-12-10: `transition` is one step or an array of 1 to 16 played
+      in turn; kinds `dissolve`, `fade` (optional `color`), `wipe`,
+      `slide`, `slideaway`, `push` (a `direction`), `iris` (in or out, a
+      rectangle as Ren'Py's `CropMove`) and `zoom` (in, out, inout, an
+      `origin`, default `[0.5, 1]`). Player: `transition.ts`'s
+      `usableSteps` (unknown kinds or values become a cut) and
+      `transitionPlan` (keyframes per element, colour veils, z-order);
+      moving kinds use `translate` with a matching `inset()` clip so
+      nothing shows in the bars; `.stage` isolates its z-indexes.
+      content-format.md maps every Ren'Py built-in to its kind and times
+      (checked against Ren'Py's own definitions) for item 12; schema,
+      invariant 24, validator (fades in arrays, a `maxItems` message),
+      report counts the new kinds as `other`, export names them,
+      player.md, CHANGELOG. Subagent's answers kept: reduced motion cuts
+      every kind; `seconds` above 0 and at most 5; moving kinds move the
+      whole stack; later non-fade steps in an array draw nothing; a
+      `#000000` fade is the plain fade. Orchestrator's answer to a lead:
+      a 1.19.0 player throws on the new kinds (an `animate` TypeError,
+      the line stuck), but every folder assembled or upgraded with 1.20
+      tools carries a 1.20 player and the new player cuts on unknown
+      kinds, so no fallback field; content-format.md and the CHANGELOG
+      say such a folder needs 1.20.0. Lead taken as item 10b: item 10's
+      `shakeCapture` failed on Chrome under load (the stage 4 px off when
+      `b` was read, the check needing more than 10). New tests: 14 more
+      transition.test.ts, 14 kinds and 16 bad cases in the validator,
+      report and export, nine `presentation` parts (`kindWipe`,
+      `kindSlide`, `kindSlideaway`, `kindPush`, `kindIris`, `kindZoom`,
+      `kindWhiteFade`, `kindStrobe`, `kindCuts`) checking paused styles
+      and pixels, mid-transition screenshots looked at. Orchestrator's
+      run: npm test 2864/2864, check clean, `npm run verify -- --engine
+      all presentation` 416/416 at load average 10 to 12;
+      test_validate_content, test_report, test_export 1015 passed.
+      Subagent's run: `--smoke` 6/6, three more Python files 172 passed.)
+- [ ] The shake capture check under load (item 10b).
 - [ ] Mask and tile transitions (item 11b).
 - [ ] Transitions and shakes in the converter (item 12).
 - [ ] Fixtures and docs (item 13).

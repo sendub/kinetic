@@ -6931,7 +6931,7 @@ The orchestrator's choices, within those decisions:
     1.19.0, the CHANGELOG dated, tag v1.19.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 7c -> 7d -> 7e -> 7f -> 8 -> 9 -> 9b -> 10 -> 11 -> 11b -> 12
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 7c -> 7d -> 7e -> 7f -> 8 -> 9 -> 9b -> 10 -> 10b -> 11 -> 11b -> 12
 -> 12b -> 12c -> 13 -> 14 -> 14b -> 15 -> 15b -> 16, serial. Items 4 and 5 need item 3; item 9
 needs item 8; items 11 and 12 need item 10; item 13 needs item 12.
 
@@ -7344,6 +7344,16 @@ The orchestrator's choices, within those decisions:
     (CSS clip and transform), docs. Tests: validator tests; unit tests;
     a `presentation` part on Chrome and WebKit per kind, screenshots
     mid-transition looked at.
+10b. The shake capture check under load (lead from item 11). The
+    `presentation` part `shakeCapture` presses `b` mid-shake and needs
+    the stage more than 10 px off when the press is read; on Chrome at
+    load average 12 to 37 it read 4 px (a triangle wave passes through
+    0 every half period). Make the check hold whatever the phase (a
+    shake that holds one offset, such as a two-point path or a long
+    period, or reading the offset in the same task as the press) without
+    weakening what it proves: the capture is unshaken while the stage is
+    shaken. Tests: the part on both engines several times beside another
+    heavy job.
 11b. Mask and tile transitions (the format and player's part).
     `imageDissolve` (its mask shipped as a picture, `ramp`, `reverse`),
     `pixellate`, `squares` and `blinds`, drawn on a canvas or with SVG

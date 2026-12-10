@@ -176,6 +176,35 @@ New in the format and the player (every field optional):
   checks it (one of `amplitude` and `path`; `axis`, `wave` and `seed`
   only with `amplitude`, `seed` only on a `random` wave). A player
   older than 1.20.0 shows no shake (docs/content-format.md, "Shakes").
+- A `fade` may set `color` (`#rrggbb`), the colour it goes through in
+  place of black, Ren'Py's `Fade(..., color=)`: a white flash is
+  `{"kind": "fade", "out": 0.1, "hold": 0, "in": 0.5, "color":
+  "#ffffff"}`. The colour covers the stage, not the bars beside it.
+- New `transition` kinds, Ren'Py's other built-ins, each with `seconds`:
+  `wipe` (uncovers the new picture from an edge), `slide` (moves it in
+  over the old), `slideaway` (moves the old off it) and `push` (both
+  move), each with a `direction` `left`, `right`, `up` or `down`; `iris`
+  `in` or `out` (a rectangle closing to or opening from the stage's
+  centre); and `zoom` `in`, `out` or `inout`, about an optional `origin`
+  (default the bottom centre, Ren'Py's default placement). A moving
+  picture is drawn only inside the stage. docs/content-format.md,
+  "Transitions", maps each of Ren'Py's built-ins (`wiperight`,
+  `slideawayup`, `pushleft`, `irisin`, `zoominout` and the rest) to its
+  kind and times.
+- `transition` may be an array of 1 to 16 transitions played one after
+  another, the first from the picture before and each later one from
+  the new picture to itself: two white fades in a row are a strobe.
+- Every rule of transitions holds for the new kinds: the line shows at
+  once, only reading on runs one, a key ends it, and skip, the wheel,
+  jumps, a reload and reduced motion cut; a shake under way moves it
+  with the stage. A player from 1.20.0 on cuts for a kind it does not
+  know. `kinetic validate` checks each kind's fields and an array's
+  fades; `kinetic report` counts the new kinds and arrays as `other`
+  transitions, and `kinetic export` names them (`wipe right 1 s`, steps
+  joined by `then`). A player older than 1.20.0 fades through black for
+  a `fade` with a `color`, but stops drawing an item with a newer kind
+  or an array (its line stays on the item before), so such a folder
+  needs a 1.20.0 player (docs/content-format.md, "Transitions").
 
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):

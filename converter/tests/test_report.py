@@ -158,11 +158,30 @@ def test_characters_transitions_and_tags(tmp_path: Path) -> None:
         "entries": 2, "nameColor": 1, "textColor": 1, "unused": ["Nobody"],
         "uncoloured": ["Guard 1", "Guard 2", "Mai"]}
     assert data["transitions"] == {"pictures": 3, "dissolve": 1, "fade": 0,
-                                   "cut": 2, "noCarry": 0}
+                                   "other": 0, "cut": 2, "noCarry": 0}
     (problem,) = data["textTags"]
     assert problem["file"] == "manifest.json"
     assert problem["where"] == "item right-1"
     assert problem["kind"] == "unknown" and problem["tag"] == "{foo}"
+
+
+def test_other_transition_kinds_are_counted(tmp_path: Path) -> None:
+    """Phase 65 item 11: a kind since 1.20.0 or an array of transitions
+    counts as `other`, named in the text only when there are any."""
+    folder = synthetic(tmp_path)
+    manifest = json.loads((folder / "manifest.json").read_text())
+    manifest["items"][0]["transition"] = {
+        "kind": "wipe", "direction": "left", "seconds": 1}
+    manifest["items"][5]["transition"] = [
+        {"kind": "dissolve", "seconds": 1}]
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    data = report.build_report(folder)
+    assert data["transitions"] == {"pictures": 3, "dissolve": 1, "fade": 0,
+                                   "other": 2, "cut": 0, "noCarry": 0}
+    assert ("Transitions: 3 picture items: 1 dissolve, 0 fade, 2 other, "
+            "0 cut") in report.format_text(data)
+    plain = report.format_text(report.build_report(synthetic(tmp_path)))
+    assert "other" not in plain.split("Transitions:")[1].split("\n")[0]
 
 
 def test_layered_pictures_are_counted(tmp_path: Path) -> None:
@@ -534,7 +553,7 @@ def test_pictures_that_do_not_carry_on_are_counted(tmp_path: Path) -> None:
                            ["p.jpg", "card.jpg", "q.jpg"])
     data = report.build_report(folder)
     assert data["transitions"] == {"pictures": 3, "dissolve": 0, "fade": 0,
-                                   "cut": 3, "noCarry": 1}
+                                   "other": 0, "cut": 3, "noCarry": 1}
     assert ("Transitions: 3 picture items: 0 dissolve, 0 fade, 3 cut; 1 "
             "does not carry on") in report.format_text(data)
 

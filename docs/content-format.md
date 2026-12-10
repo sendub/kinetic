@@ -181,7 +181,11 @@ reads the fields it was built for and plays the rest of the folder
 without the new feature (an older player given a manifest with
 `audio`, for example, plays it silently). It still refuses any
 `schemaVersion` but 1. An older validator rejects those fields, because
-the schema it carries allows no key it does not list.
+the schema it carries allows no key it does not list. The one new value
+of a known field that an older player cannot pass over is a
+`transition` kind after `dissolve` and `fade`, or an array of
+transitions (since 1.20.0): a player from 1.12.0 to 1.19.x stops
+drawing the item that has one (Transitions).
 
 ## Items
 
@@ -630,13 +634,20 @@ the video is already in its last view).
 
 An `image`, `animation` or `video` item may set `transition`: how its
 picture replaces the picture on screen before it. Without one the
-picture cuts, as it always has. There are two kinds:
+picture cuts, as it always has. A transition is one of these kinds:
 
 ```jsonc
 { "id": "harbour-012", "type": "image", "file": "harbour-012.jpg",
   "transition": { "kind": "dissolve", "seconds": 1 } }
 { "id": "night-013", "type": "image", "file": "night-013.jpg",
   "transition": { "kind": "fade", "out": 0.5, "hold": 0.25, "in": 0.5 } }
+{ "id": "flash-014", "type": "image", "file": "night-013.jpg",
+  "transition": { "kind": "fade", "out": 0.1, "hold": 0, "in": 0.5,
+                  "color": "#ffffff" } }
+{ "id": "dock-015", "type": "image", "file": "dock-015.jpg",
+  "transition": { "kind": "wipe", "direction": "right", "seconds": 1 } }
+{ "id": "dream-016", "type": "image", "file": "dream-016.jpg",
+  "transition": { "kind": "zoom", "direction": "in", "seconds": 0.5 } }
 ```
 
 - `dissolve`: the new picture fades in over the old one over `seconds`,
@@ -644,9 +655,87 @@ picture cuts, as it always has. There are two kinds:
 - `fade`: the old picture goes to black over `out`, the black holds for
   `hold`, and the new picture comes in from black over `in`. All three
   are required, each a number of seconds from 0 to 5, and `out` or `in`
-  is above 0.
+  is above 0. An optional `color` (since 1.20.0, `#rrggbb`, default
+  black) is the colour it goes through in place of black, such as
+  Ren'Py's white camera flash, `Fade(0.1, 0.0, 0.5, color="#fff")`.
+  The colour covers the stage only, not the bars beside it.
 
-Any other `kind`, a missing time, a time out of range or any other key
+Since 1.20.0 there are the kinds of Ren'Py's other built-in transitions
+too, each with `seconds` (above 0, at most 5) and a `direction`. They work on the
+stage, as Ren'Py's work on its screen: a picture that moves is drawn
+only inside the stage, never in the bars beside it, and everything runs
+at an even pace.
+
+- `wipe`, `direction` `left`, `right`, `up` or `down`: the new picture
+  is uncovered over the old one by an edge moving that way across the
+  stage (`right` starts at the stage's left edge). Neither picture moves.
+- `slide`, the same directions: the new picture moves in that way over
+  the old one, from one stage width or height off (`right` comes in from
+  the left), the old one staying still.
+- `slideaway`, the same directions: the old picture moves off the new
+  one that way, over it, the new one staying still.
+- `push`, the same directions: the new picture moves in and pushes the
+  old one off, both moving that way together.
+- `iris`, `direction` `out` or `in`: `out` opens the new picture over
+  the old one as a rectangle of the stage's shape growing from the
+  stage's centre; `in` closes the old picture to the centre over the new
+  one.
+- `zoom`, `direction` `in`, `out` or `inout`: `in` grows the new
+  picture from a hundredth of its size to whole, the old one gone at
+  once (black around the growing picture); `out` shrinks the old picture
+  to a hundredth of its size over the new one, which shows whole at
+  once; `inout` does both, the new picture growing over the old one
+  shrinking. Each grows from or shrinks to `origin`, optional, a point
+  of the stage as fractions of its width and height (`[x, y]`, each 0 to
+  1), default `[0.5, 1]`, the bottom centre, where Ren'Py places a
+  picture by default.
+
+`transition` may also be an array of 1 to 16 transitions (since 1.20.0),
+played one after another, the item's transition lasting their sum: the
+first from the picture before to the new one, each later one from the
+new picture to itself. A later `fade` dips the picture to its colour and
+back; any other later kind draws nothing for its time (the same picture
+on both sides), so an array is for Ren'Py's strobes, a run of fades:
+
+```jsonc
+// Two white flashes: MultipleTransition([False, Dissolve(.1), Solid("#fff"),
+//   Dissolve(.1), False, Dissolve(.1), Solid("#fff"), Dissolve(.1), True])
+{ "id": "hit-017", "type": "image", "file": "hit-017.jpg",
+  "transition": [
+    { "kind": "fade", "out": 0.1, "hold": 0, "in": 0.1, "color": "#ffffff" },
+    { "kind": "fade", "out": 0.1, "hold": 0, "in": 0.1, "color": "#ffffff" }
+  ] }
+```
+
+Ren'Py's own transitions as Kinetic writes them (from `renpy/common/
+00definitions.rpy`, `renpy/display/transition.py` and
+`renpy/display/movetransition.py`, for a converter and a hand
+conversion):
+
+| Ren'Py | `transition` |
+| --- | --- |
+| `dissolve`, `Dissolve(t)` | `dissolve`, `seconds` 0.5 or `t` |
+| `fade`, `Fade(out, hold, in)` | `fade`, 0.5, 0, 0.5 or as given |
+| `Fade(out, hold, in, color=c)` | `fade` with `color` (`#fff` written `#ffffff`) |
+| `wiperight`, `wipeleft`, `wipeup`, `wipedown` | `wipe`, `direction` `right`, `left`, `up`, `down`, 1 s |
+| `slideright`, `slideleft`, `slideup`, `slidedown` | `slide`, the same directions, 1 s |
+| `slideawayright`, `slideawayleft`, `slideawayup`, `slideawaydown` | `slideaway`, the same directions, 1 s |
+| `pushright`, `pushleft`, `pushup`, `pushdown` | `push`, the same directions, 1 s |
+| `irisout`, `irisin` | `iris`, `out`, `in`, 1 s |
+| `CropMove(t, mode)`, `PushMove(t, mode)` | the kind its `mode` names, `seconds` `t` |
+| `zoomin`, `zoomout`, `zoominout` | `zoom`, `in`, `out`, `inout`, 0.5 s |
+| `MultipleTransition`, `ComposeTransition` | an array (and a `shake` for a punch) |
+
+`CropMove`'s `"custom"` mode has no kind. The zooms are Ren'Py's
+`OldMoveTransition` with `ZoomInOut`, which zooms each picture that
+enters (a tag not shown before) or leaves, about its own `xpos`/`ypos`
+point: a whole new scene of a new tag is `zoom` with that point as
+`origin`; a scene whose tag stays (`scene bg night` over `bg day`)
+moves rather than zooms, so it cuts in Ren'Py; and a sprite zooming in
+or out over a scene that stays is a layer's `motion` (a `zoom` track),
+not this kind.
+
+Any other `kind`, a missing field, a value out of range or any other key
 is an error, and so is a `transition` on a `text` item without
 `layers`. A `text` item with `layers` may take one (since 1.20.0): it
 brings in the picture on screen with the item's sprites over it as one
@@ -670,18 +759,30 @@ Transitions never delay navigation or text:
 - Reading on to a `text` item over the same picture leaves a transition
   under way running.
 - An item whose picture is the same file as the one before still runs
-  its transition: a dissolve between them shows nothing, and a fade dips
-  to black and back.
+  its transition: a dissolve or a wipe between them shows nothing, a
+  fade dips to its colour and back, and a slide or a push moves the
+  picture in over or after itself.
 - Auto-forward's hold starts when the item shows, as without a
   transition, so a transition never lengthens an item's time (Timing).
 - A video starts playing at once, under its transition. A video going
   out stops on its frame.
 
-The player draws a transition with opacity alone, on the compositor:
-during a dissolve the old picture stays whole under the new one, so
-where the two differ in shape the old one's edges show beside the new
-one until the dissolve ends. An older player ignores `transition` and
-cuts.
+The player draws a dissolve and a fade with opacity alone, on the
+compositor: during a dissolve the old picture stays whole under the new
+one, so where the two differ in shape the old one's edges show beside
+the new one until the dissolve ends. A fade through a colour lays the
+colour over the stage. The moving kinds move and clip the whole
+picture, its layers with it, so the layers both pictures share move
+too, as Ren'Py's whole screen does.
+
+A player older than 1.12.0 ignores `transition` and cuts. A player
+from 1.20.0 on cuts for a kind it does not know, alone or as a step of
+an array (that step taking no time). A player from 1.12.0 to 1.19.x
+knows only `dissolve` and `fade`: it fades through black for a `fade`
+with a `color`, but a newer kind or an array stops it drawing the item
+(the picture changes while the line and the item before stay), so a
+folder that uses them needs a 1.20.0 player (`kinetic upgrade`), as
+every folder the 1.20.0 tools assemble has.
 
 ### Layered pictures
 
@@ -3229,10 +3330,17 @@ The validator checks the schema plus these invariants:
     each `#` and six hex digits in either case, and no other keys. The
     schema enforces all of these.
 24. `transition` (Transitions) is only on image, animation and video
-    items, and on a text item with `layers` (41); its `kind` is `"dissolve"` or `"fade"`; a dissolve has
-    `seconds` above 0 and at most 5 and no other keys; a fade has `out`,
-    `hold` and `in`, each from 0 to 5, and no other keys. The schema
-    enforces these. A fade's `out` or `in` is above 0, which the
+    items, and on a text item with `layers` (41). It is one transition
+    or an array of 1 to 16. Each has a `kind`: `"dissolve"`, `"fade"`,
+    `"wipe"`, `"slide"`, `"slideaway"`, `"push"`, `"iris"` or `"zoom"`;
+    a dissolve has `seconds` above 0 and at most 5 and no other keys; a
+    fade has `out`, `hold` and `in`, each from 0 to 5, an optional
+    `color` (`#rrggbb`) and no other keys; a wipe, slide, slideaway or
+    push has `direction` `left`, `right`, `up` or `down` and `seconds`,
+    an iris `direction` `in` or `out` and `seconds`, and a zoom
+    `direction` `in`, `out` or `inout`, `seconds` and an optional
+    `origin` of two numbers from 0 to 1, none with other keys. The
+    schema enforces these. A fade's `out` or `in` is above 0, which the
     validator reports.
 25. An animation's `frameSeconds`, `frameDissolveSeconds` and
     `frameSounds` each have exactly one entry per entry of `frames`. The

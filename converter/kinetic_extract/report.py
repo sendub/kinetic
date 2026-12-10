@@ -58,7 +58,8 @@ the `--json` object:
 - `characters`: the `characters` entries, how many set each colour, the
   entries no speaker uses and the speakers with lines but no entry.
 - `transitions`: picture items (image, animation, video) with a dissolve,
-  a fade, or none (a cut), and `noCarry`, those that do not carry on
+  a fade, another kind or an array of transitions (`other`, named in the
+  text only when there are any), or none (a cut), and `noCarry`, those that do not carry on
   (`carries: false`: the lines after them show the picture before them,
   docs/content-format.md "Text items"), named in the text only when
   there are any.
@@ -845,8 +846,10 @@ def characters_section(manifest: dict[str, Any]) -> dict[str, Any]:
 
 
 def transitions_section(manifest: dict[str, Any]) -> dict[str, Any]:
-    counts = {"pictures": 0, "dissolve": 0, "fade": 0, "cut": 0,
-              "noCarry": 0}
+    """Picture items by transition: a dissolve, a fade, another kind or
+    an array of transitions (`other`, since 1.20.0), or none (`cut`)."""
+    counts = {"pictures": 0, "dissolve": 0, "fade": 0, "other": 0,
+              "cut": 0, "noCarry": 0}
     for item in _items(manifest):
         if not isinstance(item, dict) or item.get("type") not in PICTURE_TYPES:
             continue
@@ -855,8 +858,10 @@ def transitions_section(manifest: dict[str, Any]) -> dict[str, Any]:
             counts["noCarry"] += 1
         transition = item.get("transition")
         kind = transition.get("kind") if isinstance(transition, dict) \
+            else "other" if isinstance(transition, list) and transition \
             else None
-        counts[kind if kind in ("dissolve", "fade") else "cut"] += 1
+        counts[kind if kind in ("dissolve", "fade") else "other"
+               if isinstance(kind, str) else "cut"] += 1
     return counts
 
 
@@ -1437,8 +1442,10 @@ def format_text(report: dict[str, Any]) -> str:
     add("")
     no_carry = tr.get("noCarry", 0)
     verb = "does" if no_carry == 1 else "do"
+    other = tr.get("other", 0)
     add(f"Transitions: {tr['pictures']} picture items: {tr['dissolve']} "
-        f"dissolve, {tr['fade']} fade, {tr['cut']} cut"
+        f"dissolve, {tr['fade']} fade"
+        + (f", {other} other" if other else "") + f", {tr['cut']} cut"
         + (f"; {no_carry} {verb} not carry on" if no_carry else ""))
     layered = report.get("layers") or {}
     if layered.get("items") or layered.get("lines"):

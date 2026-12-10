@@ -255,11 +255,21 @@
       "description": "a colour as #rrggbb, six hex digits in either case"
     },
     "transition": {
+      "description": "optional way this item's picture replaces the one before: one transition, or (since 1.20.0) an array of 1 to 16 played one after another, the first from the picture before to the new one and each later one from the new picture to itself; the item's text shows at once, and skip, the wheel, back, jumps and reduced motion cut; see docs/content-format.md, Transitions",
+      "if": { "type": "array" },
+      "then": {
+        "minItems": 1,
+        "maxItems": 16,
+        "items": { "$ref": "#/$defs/transitionStep" }
+      },
+      "else": { "$ref": "#/$defs/transitionStep" }
+    },
+    "transitionStep": {
       "type": "object",
       "required": ["kind"],
-      "description": "optional way this item's picture replaces the one before; the item's text shows at once, and skip, the wheel, back, jumps and reduced motion cut; see docs/content-format.md, Transitions",
+      "description": "one transition: dissolve, fade, or since 1.20.0 one of Ren'Py's wipe, slide, slideaway, push, iris and zoom; a player older than 1.20.0 knows only dissolve and fade (docs/content-format.md, Transitions)",
       "properties": {
-        "kind": { "enum": ["dissolve", "fade"] }
+        "kind": { "enum": ["dissolve", "fade", "wipe", "slide", "slideaway", "push", "iris", "zoom"] }
       },
       "allOf": [
         {
@@ -269,8 +279,66 @@
         {
           "if": { "type": "object", "required": ["kind"], "properties": { "kind": { "const": "fade" } } },
           "then": { "$ref": "#/$defs/fade" }
+        },
+        {
+          "if": { "type": "object", "required": ["kind"], "properties": { "kind": { "enum": ["wipe", "slide", "slideaway", "push"] } } },
+          "then": { "$ref": "#/$defs/edgeTransition" }
+        },
+        {
+          "if": { "type": "object", "required": ["kind"], "properties": { "kind": { "const": "iris" } } },
+          "then": { "$ref": "#/$defs/iris" }
+        },
+        {
+          "if": { "type": "object", "required": ["kind"], "properties": { "kind": { "const": "zoom" } } },
+          "then": { "$ref": "#/$defs/zoomTransition" }
         }
       ]
+    },
+    "transitionSeconds": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 5,
+      "description": "how long the transition takes"
+    },
+    "edgeTransition": {
+      "type": "object",
+      "required": ["kind", "direction", "seconds"],
+      "additionalProperties": false,
+      "description": "since 1.20.0, Ren'Py's CropMove and PushMove over the stage: wipe uncovers the new picture from the edge opposite direction, slide moves the new picture in over the old towards direction, slideaway moves the old picture off the new towards direction, push moves both towards direction",
+      "properties": {
+        "kind": { "enum": ["wipe", "slide", "slideaway", "push"] },
+        "direction": { "enum": ["left", "right", "up", "down"], "description": "the way the edge or the pictures move (Ren'Py's wiperight's edge moves right)" },
+        "seconds": { "$ref": "#/$defs/transitionSeconds" }
+      }
+    },
+    "iris": {
+      "type": "object",
+      "required": ["kind", "direction", "seconds"],
+      "additionalProperties": false,
+      "description": "since 1.20.0, Ren'Py's irisout and irisin: out opens the new picture as a rectangle from the stage's centre over the old; in closes the old picture to the centre over the new",
+      "properties": {
+        "kind": { "const": "iris" },
+        "direction": { "enum": ["in", "out"] },
+        "seconds": { "$ref": "#/$defs/transitionSeconds" }
+      }
+    },
+    "zoomTransition": {
+      "type": "object",
+      "required": ["kind", "direction", "seconds"],
+      "additionalProperties": false,
+      "description": "since 1.20.0, Ren'Py's zoomin, zoomout and zoominout: in grows the new picture from a hundredth of its size at origin, the old gone at once; out shrinks the old picture to origin over the new; inout does both, the new over the old",
+      "properties": {
+        "kind": { "const": "zoom" },
+        "direction": { "enum": ["in", "out", "inout"] },
+        "seconds": { "$ref": "#/$defs/transitionSeconds" },
+        "origin": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "number", "minimum": 0, "maximum": 1 },
+          "description": "the point of the stage the picture grows from or shrinks to, as fractions of its width and height; default [0.5, 1], the bottom centre, where Ren'Py places a picture by default"
+        }
+      }
     },
     "dissolve": {
       "type": "object",
@@ -291,26 +359,27 @@
       "type": "object",
       "required": ["kind", "out", "hold", "in"],
       "additionalProperties": false,
-      "description": "the old picture goes to black, black holds, then the new picture comes in; out or in is above 0, which the validator enforces",
+      "description": "the old picture goes to black (or color), it holds, then the new picture comes in; out or in is above 0, which the validator enforces",
       "properties": {
         "kind": { "const": "fade" },
+        "color": { "$ref": "#/$defs/color", "description": "since 1.20.0: the colour the fade goes through, as #rrggbb; default black; a player older than 1.20.0 fades through black" },
         "out": {
           "type": "number",
           "minimum": 0,
           "maximum": 5,
-          "description": "seconds the old picture takes to go to black"
+          "description": "seconds the old picture takes to go to black (or color)"
         },
         "hold": {
           "type": "number",
           "minimum": 0,
           "maximum": 5,
-          "description": "seconds of black"
+          "description": "seconds of black (or color)"
         },
         "in": {
           "type": "number",
           "minimum": 0,
           "maximum": 5,
-          "description": "seconds the new picture takes to come in from black"
+          "description": "seconds the new picture takes to come in from black (or color)"
         }
       }
     },

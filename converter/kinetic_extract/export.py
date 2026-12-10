@@ -14,7 +14,7 @@ them, then the line the decision carries on. Each item is:
 - an anchor, `<a id="ITEM"></a>`, on its own line, so a search for an
   item id lands on it;
 - its media as HTML comments: `<!-- image: FILE -->` (and its
-  transition; a layered picture's layers follow FILE as `, layers A, B`,
+  transition, an array's steps joined by ` then `; a layered picture's layers follow FILE as `, layers A, B`,
   in drawing order, an animated layer as `FIRST..LAST (N frames)` and a
   layer holding layers with them in brackets after it),
   `<!-- animation: FIRST .. LAST, N frames -->`,
@@ -218,17 +218,35 @@ def _seconds(value: float) -> str:
     return f"{value:g} s"
 
 
-def _transition(item: dict[str, Any]) -> str:
-    tr = item.get("transition")
+def _transition_step(tr: Any) -> str:
+    """One transition as words: `dissolve 0.5 s`, `fade out 0.5 s, hold 0
+    s, in 1 s` (`through #ffffff` with a colour), `wipe right 1 s`, `zoom
+    in 0.5 s`; "" for one it does not know."""
     if not isinstance(tr, dict):
         return ""
-    if tr.get("kind") == "dissolve":
-        return f", dissolve {_seconds(_num(tr, 'seconds', 0) or 0)}"
-    if tr.get("kind") == "fade":
+    kind = tr.get("kind")
+    if kind == "dissolve":
+        return f"dissolve {_seconds(_num(tr, 'seconds', 0) or 0)}"
+    if kind == "fade":
         out, hold, into = (_num(tr, key, 0) or 0
                            for key in ("out", "hold", "in"))
-        return f", fade out {out:g} s, hold {hold:g} s, in {into:g} s"
+        color = tr.get("color")
+        through = (f" through {color}" if isinstance(color, str)
+                   and color.lower() != "#000000" else "")
+        return f"fade out {out:g} s, hold {hold:g} s, in {into:g} s{through}"
+    if kind in ("wipe", "slide", "slideaway", "push", "iris", "zoom"):
+        return (f"{kind} {tr.get('direction')} "
+                f"{_seconds(_num(tr, 'seconds', 0) or 0)}")
     return ""
+
+
+def _transition(item: dict[str, Any]) -> str:
+    """`, ` and the item's transition, an array's steps joined by `
+    then ` (docs/content-format.md, "Transitions"); "" without one."""
+    tr = item.get("transition")
+    steps = tr if isinstance(tr, list) else [tr]
+    words = [w for w in (_transition_step(step) for step in steps) if w]
+    return f", {' then '.join(words)}" if words else ""
 
 
 def _layers(item: dict[str, Any]) -> str:

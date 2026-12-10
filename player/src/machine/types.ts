@@ -226,18 +226,44 @@ export interface VideoItemAudio extends ItemAudio {
 }
 
 /**
- * How a visual item's picture replaces the one before it
+ * One way a visual item's picture replaces the one before it
  * (docs/content-format.md, "Transitions"): `dissolve` fades the new
  * picture in over the old over `seconds` (above 0, at most 5); `fade`
- * takes the old to black over `out`, holds black for `hold`, and brings the
- * new in over `in` (each 0 to 5, `out` or `in` above 0). Only the picture
- * changes over time: the item's text and speaker show at once, and skip,
- * the wheel, back, jumps and reduced motion cut. The content validator
- * enforces the ranges, which the player trusts.
+ * takes the old to `color` (black by default, since 1.20.0) over `out`,
+ * holds it for `hold`, and brings the new in over `in` (each 0 to 5, `out`
+ * or `in` above 0). Since 1.20.0, Ren'Py's `CropMove`, `PushMove` and zoom
+ * transitions over `seconds`: `wipe` uncovers the new picture from an
+ * edge, `slide` moves it in over the old, `slideaway` moves the old away
+ * off it, `push` moves both, `iris` opens the new from the centre or
+ * closes the old to it, and `zoom` grows the new from or shrinks the old
+ * to `origin`. Only the picture changes over time: the item's text and
+ * speaker show at once, and skip, the wheel, back, jumps and reduced
+ * motion cut. The content validator enforces the ranges; the player
+ * reads a step it does not know as a cut (render/transition.ts
+ * `usableSteps`).
  */
-export type Transition =
+export type TransitionStep =
   | { kind: "dissolve"; seconds: number }
-  | { kind: "fade"; out: number; hold: number; in: number };
+  | { kind: "fade"; out: number; hold: number; in: number; color?: string }
+  | {
+      kind: "wipe" | "slide" | "slideaway" | "push";
+      direction: "left" | "right" | "up" | "down";
+      seconds: number;
+    }
+  | { kind: "iris"; direction: "in" | "out"; seconds: number }
+  | {
+      kind: "zoom";
+      direction: "in" | "out" | "inout";
+      seconds: number;
+      origin?: readonly [number, number];
+    };
+
+/**
+ * An item's `transition`: one step, or (since 1.20.0) an array of steps
+ * played one after another, the first from the picture before to the new
+ * one and each later one from the new picture to itself.
+ */
+export type Transition = TransitionStep | readonly TransitionStep[];
 
 /**
  * The colours one speaker is drawn in (docs/content-format.md,

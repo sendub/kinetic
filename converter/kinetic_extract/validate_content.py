@@ -162,7 +162,8 @@ invariants:
    `segments` are sound (each inside the file, with length and a loop
    point before its end, none starting before the one before ends,
    compared exactly; docs/content-format.md § Video segments); a fade
-   `transition` has `out` or `in` above 0; each `motion`'s easings are
+   `transition`, alone or in an array of transitions, has `out` or `in`
+   above 0; each `motion`'s easings are
    Ren'Py's names or samples from 0 to 1, a pause takes no ease, a
    `repeat` is true or a count over steps taking time, a `loopFrom`
    comes with a `repeat` and names a step, and no leave track
@@ -352,6 +353,8 @@ def _decorate(error: jsonschema.ValidationError,
         return f"must be at most {error.validator_value} (found {value!r})"
     if kind == "minItems" and isinstance(value, list):
         return f"must have at least {error.validator_value} entries (found {len(value)})"
+    if kind == "maxItems" and isinstance(value, list):
+        return f"must have at most {error.validator_value} entries (found {len(value)})"
     if kind == "pattern" and error.validator_value == IMAGE_EXT_PATTERN \
             and isinstance(value, str) \
             and _picture_field(list(error.absolute_path)):
@@ -2563,9 +2566,11 @@ def voice_warnings(manifest: Any) -> list[str]:
 # ---------------------------------------------------------------------------
 
 def transition_problems(manifest: Any) -> list[str]:
-    """A fade's `out` or `in` is above 0: with both 0 nothing would
-    change over time. The schema keeps its kind to dissolve or fade and
-    each time in its range (``over_layers_problems`` keeps it off a text
+    """Each fade's `out` or `in` is above 0: with both 0 nothing would
+    change over time; a fade in an array of transitions is checked as
+    one alone (`items[i].transition[k]`). The schema keeps each kind's
+    fields and each time in its range, and an array to 1 to 16
+    transitions (``over_layers_problems`` keeps `transition` off a text
     item without `layers`); a non-numeric time is the schema's problem,
     not this one."""
     items = manifest.get("items") if isinstance(manifest, dict) else None
@@ -2573,14 +2578,18 @@ def transition_problems(manifest: Any) -> list[str]:
     for i, item in enumerate(items if isinstance(items, list) else []):
         transition = item.get("transition") if isinstance(item, dict) \
             else None
-        if not isinstance(transition, dict) \
-                or transition.get("kind") != "fade":
-            continue
-        out = _numeric_field(transition, "out")
-        fade_in = _numeric_field(transition, "in")
-        if out == 0 and fade_in == 0:
-            problems.append(_line(f"items[{i}].transition",
-                                  'a fade needs "out" or "in" above 0'))
+        steps = (list(enumerate(transition)) if isinstance(transition, list)
+                 else [(None, transition)])
+        for k, step in steps:
+            if not isinstance(step, dict) or step.get("kind") != "fade":
+                continue
+            out = _numeric_field(step, "out")
+            fade_in = _numeric_field(step, "in")
+            if out == 0 and fade_in == 0:
+                where = f"items[{i}].transition" + (
+                    "" if k is None else f"[{k}]")
+                problems.append(_line(where,
+                                      'a fade needs "out" or "in" above 0'))
     return problems
 
 

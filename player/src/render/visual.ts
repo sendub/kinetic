@@ -96,6 +96,7 @@ import type {
 import { frameSoundTracks } from "./audiorules";
 import { playsOn, readOn, sameMedia } from "./carryon";
 import { rowPicture } from "./choice";
+import { containFit } from "./fit";
 import {
   childLayers,
   isLayered,
@@ -126,7 +127,12 @@ import {
 } from "./motion";
 import { createMotionRun, type MotionClock, type MotionRun } from "./motionrun";
 import { BASE_PICTURES, type PictureResolver } from "./pictures";
-import { transitionFor, transitionPlan } from "./transition";
+import {
+  type StepAnimation,
+  type TransitionBox,
+  transitionFor,
+  transitionPlan,
+} from "./transition";
 
 /**
  * What a frame's sounds are read from (`watchFrames`): an animation item,
@@ -3108,17 +3114,23 @@ export function createVisualLayer(
   // new item on fresh elements as always, so the new item's first paint
   // costs what a cut's does. The outgoing element is taken out of the
   // stage's flex flow (absolute, in the same box) under the incoming one
-  // (positioned, later in the stage), and both ramp their opacity with the
-  // Web Animations API, which the compositor runs: a dissolve ramps the
-  // incoming from 0 to 1 over the outgoing, which stays at 1; a fade ramps
-  // the outgoing to 0 over the black stage, holds, then ramps the incoming
-  // in. The outgoing video pauses on its frame, a video's poster as
-  // background included; an incoming video plays at once under its ramp.
-  // At the end, or when a key, a pointer press, a wheel notch, an arrival
-  // that is not reading on, skip or a menu's hold ends it early, the
-  // ramps are cancelled (the incoming is at full opacity) and the outgoing
-  // element goes: a video released as `retireVideo` does, an image dropped
-  // so its decoded bitmap is no longer held by it.
+  // (positioned, later in the stage), or over it (`z-index`, the stage a
+  // stacking context) where the old picture moves off the new, and both
+  // play the plan's animations (render/transition.ts `transitionPlan`) with
+  // the Web Animations API: opacity and transform on the compositor, and a
+  // clip that keeps a moving picture inside the stage. A dissolve ramps the
+  // incoming from 0 to 1 over the outgoing, which stays at 1; a fade to
+  // black ramps the outgoing to 0 over the black stage, holds, then ramps
+  // the incoming in; a fade through a colour, and every fade after an
+  // array's first step, lays a veil of the colour (`.visual-veil`, over
+  // both, the stage's size) that comes and goes. The outgoing video pauses
+  // on its frame, a video's poster as background included; an incoming
+  // video plays at once under its animation. At the end, or when a key, a
+  // pointer press, a wheel notch, an arrival that is not reading on, skip
+  // or a menu's hold ends it early, the animations are cancelled (the
+  // incoming is whole and in place), the veils go and the outgoing element
+  // goes: a video released as `retireVideo` does, an image dropped so its
+  // decoded bitmap is no longer held by it.
 
   // The ramps end within a frame or two of their timer; this much later
   // the outgoing element goes, so the timer never cuts a ramp short.
@@ -3131,6 +3143,8 @@ export function createVisualLayer(
     /** The picture going out, and the `<video>` it plays, if any. */
     outgoing: { element: HTMLElement; video: HTMLVideoElement | null } | null;
     animations: Animation[];
+    /** A fade's colour laid over both pictures (`TransitionPlan.veils`). */
+    veils: HTMLElement[];
     timer: ReturnType<typeof setTimeout>;
     /** `performance.now()` at its start, to tell its own key from a later one. */
     startedAt: number;
@@ -3275,38 +3289,54 @@ export function createVisualLayer(
       releaseOutgoing(outgoing); // a notice, or no animation: a cut
       return;
     }
-    const plan = transitionPlan(transition);
+    const box = transitionBox(incoming);
+    const plan = transitionPlan(transition, box);
+    if (plan.totalMs <= 0) {
+      releaseOutgoing(outgoing); // no step this player can draw: a cut
+      return;
+    }
     if (outgoing !== null) {
       const { element } = outgoing;
       element.id = "visual-outgoing";
       element.style.position = "absolute";
       element.style.top = "0";
       element.style.left = "0";
+      // Above the incoming picture for a slideaway, an iris closing and a
+      // zoom out; the stage is a stacking context, so this stays in it.
+      if (plan.outgoingOnTop) element.style.zIndex = "1";
     }
     incoming.style.position = "relative";
-    const animations = [
-      incoming.animate([{ opacity: 0 }, { opacity: 1 }], {
-        delay: plan.incoming.delayMs,
-        duration: plan.incoming.durationMs,
-        fill: "both",
-        easing: "linear",
-      }),
-    ];
-    if (outgoing !== null && plan.outgoing !== null) {
-      animations.push(
-        outgoing.element.animate([{ opacity: 1 }, { opacity: 0 }], {
-          delay: plan.outgoing.delayMs,
-          duration: plan.outgoing.durationMs,
-          fill: "forwards",
-          easing: "linear",
-        }),
-      );
+    const play = (element: HTMLElement, step: StepAnimation): Animation =>
+      element.animate(step.keyframes as Keyframe[], { ...step.options });
+    const animations = plan.incoming.map((step) => play(incoming, step));
+    if (outgoing !== null) {
+      for (const step of plan.outgoing) {
+        animations.push(play(outgoing.element, step));
+      }
+    }
+    const veils: HTMLElement[] = [];
+    for (const veil of plan.veils) {
+      const element = doc.createElement("div");
+      element.className = "visual-veil";
+      element.style.position = "absolute";
+      element.style.left = `${box.stage.x}px`;
+      element.style.top = `${box.stage.y}px`;
+      element.style.width = `${box.stage.width}px`;
+      element.style.height = `${box.stage.height}px`;
+      element.style.background = veil.color;
+      element.style.opacity = "0";
+      element.style.zIndex = "2";
+      element.style.pointerEvents = "none";
+      stage.append(element);
+      veils.push(element);
+      animations.push(play(element, veil.animation));
     }
     run = {
       itemId,
       incoming,
       outgoing,
       animations,
+      veils,
       timer: setTimeout(endTransition, plan.totalMs + TRANSITION_END_SLACK_MS),
       startedAt: now(),
     };
@@ -3316,6 +3346,32 @@ export function createVisualLayer(
         passive: true,
       });
     }
+  }
+
+  /**
+   * Where a transition draws (render/transition.ts `TransitionBox`): the
+   * stage element's box, which every picture's element fills, and the
+   * incoming picture contain-fitted in it: a layered stack's stage (the
+   * manifest's size), else the picture's own size where it is known
+   * (render/fit.ts: a picture's aspect is its own), else the manifest's.
+   */
+  function transitionBox(incoming: HTMLElement): TransitionBox {
+    const width = stage.clientWidth || 0;
+    const height = stage.clientHeight || 0;
+    let size = stageSize();
+    if (layered === null || incoming !== layered.element) {
+      const media = incoming as Partial<HTMLImageElement & HTMLVideoElement>;
+      const own = {
+        width: media.naturalWidth ?? media.videoWidth ?? 0,
+        height: media.naturalHeight ?? media.videoHeight ?? 0,
+      };
+      if (own.width > 0 && own.height > 0) size = own;
+    }
+    return {
+      width,
+      height,
+      stage: containFit(size.width, size.height, width, height),
+    };
   }
 
   /** Ends the transition under way, if any: the new picture shows whole. */
@@ -3328,6 +3384,7 @@ export function createVisualLayer(
       doc.removeEventListener(type, onTransitionInput, { capture: true });
     }
     for (const animation of ending.animations) animation.cancel();
+    for (const veil of ending.veils) veil.remove();
     ending.incoming.style.position = "";
     releaseOutgoing(ending.outgoing);
   }
