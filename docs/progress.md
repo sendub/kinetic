@@ -11964,7 +11964,27 @@ truthful: an unchecked box means nothing was accepted.
       passed. Subagent's run: `--smoke` 6/6, eight Python files 305
       passed; renpy_demo identical but for the ledger's one
       SIMPLIFICATIONS sentence.)
-- [ ] A frame list inside a `block:` (item 9b).
+- [x] A frame list inside a `block:` (item 9b).
+      (2026-12-10: `parser.py`'s `read_atl_image` first writes a frame
+      list's `block:` statements out (`_frames_unblocked`), then reads the
+      result as before; `contains:` bodies get the same. An image that is
+      one `block:` is read as its body (`repeat N` as `loopCount`); a
+      block among other frames is written out once, N times (at most
+      2,000 lines) or as the loop. Subagent's answers kept: a loop for
+      ever ends the list, what follows reported as never running (as item
+      7e); frames shown once before such a loop are dropped and reported
+      (no `loopFrom` for frames), so the animation loops all its frames;
+      a nested block with a `repeat` before its end, `repeat 0` or too
+      long is rejected as before; a written-out block's unreadable
+      statement is named in the report. One test_atl_animation case
+      replaced (its block is now rightly a third frame). New
+      test_atl_frame_blocks.py (9: the case as an animation item, with a
+      `def` sound, as an animated layer with a curried sound, `repeat 2`,
+      a dropped lead-in, an unreadable block, three parser cases). No
+      leads. Orchestrator's run: test_atl_frame_blocks,
+      test_atl_animation, test_frame_dissolves_sounds, test_parser 107
+      passed. Subagent's run: eight files 376 passed; renpy_demo
+      identical.)
 - [ ] Shakes (item 10). `shake` on any item.
 - [ ] Transition kinds (item 11).
 - [ ] Mask and tile transitions (item 11b).

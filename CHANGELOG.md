@@ -183,6 +183,14 @@ older converter is unchanged):
   with a fade-in, another volume or off the sound and audio channels
   stays dropped, now reported with the statement or argument that
   stops it (docs/extracting.md, "ATL frame lists").
+- An `image x:` frame list whose frames sit in a `block:` (closed by
+  `repeat`, `repeat N` or nothing) is an animation, or an animated
+  layer over a picture, with its frame sounds, where 1.19.0 showed its
+  first picture still, reported as not a frame list. A `block:` among
+  other frames runs once, N times or for ever as its `repeat` says;
+  what follows a loop for ever never runs, and frames shown once
+  before one are left out (the animation loops all its frames), each
+  reported (docs/extracting.md, "ATL frame lists").
 - An `image x:` block made of `contains:` blocks, each a picture with
   motion or a frame list, is a layer the screen's size holding a layer
   for each, each placed from the box's corner and moving as its block

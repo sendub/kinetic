@@ -1481,8 +1481,131 @@ def _is_motion(word: str) -> bool:
     return word in _ATL_OTHER or word.startswith("ease")
 
 
+AtlLine = tuple[int, str, int]
+_ATL_REPEAT_RE = re.compile(r"repeat(?:\s+(\d+))?")
+# The most lines a `repeat N` inside a frame list's `block:` is written
+# out to (docs/plan.md Phase 65 item 9b); a longer one is not read.
+_BLOCK_REPEAT_LINES = 2000
+
+
+def _atl_statements(lines: list[AtlLine]
+                    ) -> list[tuple[AtlLine, list[AtlLine]]] | None:
+    """An ATL block's statements: each line at its first line's depth
+    with the deeper lines after it; None when a line is shallower."""
+    out: list[tuple[AtlLine, list[AtlLine]]] = []
+    for line in lines:
+        if out and line[2] > out[0][0][2]:
+            out[-1][1].append(line)
+        elif not out or line[2] == out[0][0][2]:
+            out.append((line, []))
+        else:
+            return None
+    return out
+
+
+def _repeats(text: str) -> bool:
+    """Whether an ATL line holds a `repeat` clause."""
+    return any(clause.strip().split()[:1] == ["repeat"]
+               for clause in _call_arguments(text + ")", 0) or [text])
+
+
+def _block_level(stmts: list[tuple[AtlLine, list[AtlLine]]], top: bool
+                 ) -> tuple[list[AtlLine], list[AtlLine] | None,
+                            list[AtlLine]] | None:
+    """A frame list's statements with each `block:` written out in place
+    (docs/plan.md Phase 65 item 9b): ``(once, loop, never)``, the lines
+    shown once, then those looping for ever after them (None when the
+    block ends; the closing `repeat` its last line) and the statements
+    that never run after a loop for ever. A nested block's closing
+    `repeat N` writes its lines out N times and a bare `repeat` makes
+    them the loop; the top level's `repeat` stays for read_atl_image.
+    None for a nested block the converter cannot write out (a `repeat`
+    before its end, `repeat 0`, too many lines): its `block:` line then
+    stays, which the frame list reading reports."""
+    closing = None
+    if not top and stmts and _ATL_REPEAT_RE.fullmatch(stmts[-1][0][1]):
+        stmts, closing = stmts[:-1], stmts[-1][0]
+    once: list[AtlLine] = []
+    never: list[AtlLine] = []
+    for k, (head, children) in enumerate(stmts):
+        if not top and _repeats(head[1]):
+            return None
+        sub = _atl_statements(children) \
+            if head[1] == "block:" and children else None
+        got = _block_level(sub, False) if sub else None
+        if got is None:
+            once += [head, *children]
+            continue
+        sub_once, sub_loop, sub_never = got
+        once += sub_once
+        never += sub_never
+        if sub_loop is not None:
+            never += [h for h, _c in stmts[k + 1:]]
+            never += [closing] if closing is not None else []
+            return once, sub_loop, never
+    if closing is None:
+        return once, None, never
+    count = _ATL_REPEAT_RE.fullmatch(closing[1]).group(1)
+    if count is None:
+        return [], [*once, closing], never
+    if int(count) == 0 or int(count) * len(once) > _BLOCK_REPEAT_LINES:
+        return None
+    return once * int(count), None, never
+
+
+def _frames_unblocked(block: list[AtlLine], relname: str
+                      ) -> tuple[list[AtlLine], list[Report]]:
+    """An `image x:` block with its `block:` statements written out, for
+    the frame list reading (docs/plan.md Phase 65 item 9b), and the
+    reports of what that drops; ``block`` itself when it has none. One
+    `block:` and nothing else is its body (its `repeat` the list's); a
+    nested block runs once, N times or for ever as its `repeat` says. A
+    loop for ever ends the list, the statements after it never running,
+    reported; the frame list format loops all its frames, so frames shown
+    once before such a loop are left out, reported."""
+    stmts = _atl_statements(block)
+    while stmts and len(stmts) == 1 and stmts[0][0][1] == "block:" \
+            and stmts[0][1]:
+        block = stmts[0][1]
+        stmts = _atl_statements(block)
+    if not stmts or not any(h[1] == "block:" for h, _c in stmts):
+        return block, []
+    got = _block_level(stmts, True)
+    if got is None:
+        return block, []
+    once, loop, never = got
+    notes: list[Report] = []
+    lead = [line for line in once if _atl_refs([line])]
+    if loop is not None and lead:
+        notes.append(Report(f"{relname}:{lead[0][0]}", lead[0][1], (
+            f"ATL frames before a `block:` that repeats for ever not "
+            f"converted: left out ({len(lead)} shown once before the "
+            "loop; the animation loops from the block's first frame)")))
+        once = []
+    for lineno, text, _depth in never:
+        if not _ATL_REPEAT_RE.fullmatch(text):
+            notes.append(Report(f"{relname}:{lineno}", text, (
+                f"ATL `{text}` not converted: it never runs (a `block:` "
+                "before it repeats for ever, as in Ren'Py)")))
+    depth = block[0][2]
+    return [(n, t, depth) for n, t, _d in [*once, *(loop or [])]], notes
+
+
 def read_atl_image(block: list[tuple[int, str, int]], relname: str,
                    source: str) -> tuple[AtlImage | None, list[Report]]:
+    """Read an `image name:` ATL block as a frame list, with its `block:`
+    statements written out (_frames_unblocked, docs/plan.md Phase 65 item
+    9b): the frame list and the reports of what it drops, or None with
+    the report naming the first statement that is not a frame list's."""
+    flat, notes = _frames_unblocked(block, relname)
+    image, reports = _read_frame_list(flat, relname, source)
+    if image is None:
+        return image, reports
+    return image, notes + reports
+
+
+def _read_frame_list(block: list[tuple[int, str, int]], relname: str,
+                     source: str) -> tuple[AtlImage | None, list[Report]]:
     """Read an `image name:` ATL block (``(lineno, text, indent)`` lines)
     as a frame list, or None with the report naming the first statement
     that is not one (docs/plan.md Phase 60 item 8). Frames are quoted

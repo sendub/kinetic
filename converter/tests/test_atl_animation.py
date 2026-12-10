@@ -182,7 +182,10 @@ def test_other_atl_stays_an_image_without_a_file_naming_it() -> None:
         '    linear 1.0 xalign 1.0\n': "linear 1.0 xalign 1.0",
         '    ease 0.5 zoom 1.2\n': "ease 0.5 zoom 1.2",
         '    parallel:\n        "c.png"\n': "parallel:",
-        '    block:\n        "c.png"\n        pause 1\n': "block:",
+        # A `block:` of frames is written out (Phase 65 item 9b), but not
+        # one with a `repeat` before its end.
+        '    block:\n        "c.png"\n        pause 1\n        repeat\n'
+        '        "d.png"\n': "block:",
         '    choice:\n        "c.png"\n': "choice:",
         '    on show:\n        alpha 0.0\n': "on show:",
         '    contains:\n        "c.png"\n': "contains:",

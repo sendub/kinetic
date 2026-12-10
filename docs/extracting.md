@@ -3024,7 +3024,27 @@ joined by commas as Ren'Py allows:
   (several in a row add up), the number in any parentheses (`pause
   (0.5)`, `pause(0.5)`, `(0.5)`: item 9n2);
 - `pass`, `animation`, and `function <expression>`;
-- a last `repeat` or `repeat N`.
+- a last `repeat` or `repeat N`;
+- `block:` holding any of these (docs/plan.md Phase 65 item 9b),
+  written out where it stands as Ren'Py runs it.
+
+A block that is one `block:` and nothing else is that block's body, so
+`image door:` whose frames sit in a `block:` closed by `repeat` loops
+as the same frames written at the top level do, and its `repeat N`
+gives `loopCount: N`. A `block:` among other statements runs once
+when it has no `repeat`, its frames written out N times for a closing
+`repeat N` (at most 2,000 lines), and for ever for a bare `repeat`. A
+loop for ever ends the list: what follows it never runs in Ren'Py and
+is left out, each statement reported (``ATL `"p3.png"` not converted:
+it never runs``), and since an animation loops all its frames, frames
+shown once before such a loop are left out too, reported at the first
+of them (``ATL frames before a `block:` that repeats for ever not
+converted: left out``): the animation loops from the block's first
+frame. A `block:` with a `repeat` before its end, or `repeat 0`, is
+not written out, and the image is reported at that `block:` as below.
+Inside a written-out block the statements are read as at the top
+level, `function` frame sounds included, so a statement a frame list
+does not hold is the one reported.
 
 Such a block becomes an `animation` item wherever `scene` or `show`
 names it (a name with attributes, `image door 2:`, included), and the
@@ -3128,7 +3148,8 @@ Any other ATL keeps the block `image without a file`, reported at its
 `image` line with the statement and its line named: ``image without a
 file: ATL statement `linear 1.0 xalign 1.0` (game/script.rpy:4) not
 converted``. That is motion (`linear`, `ease`, a
-warper), `block`, `parallel`, `choice`, `on`, `contains`, `time`,
+warper), a `block` not written out (above), `parallel`, `choice`,
+`on`, `contains`, `time`,
 `event`, a pause before the first frame or not a number, a statement
 after `repeat`, an expression frame (`Image("x.png")`), and a transform
 property in a block of several frames. A `scene` or `show` of such an
