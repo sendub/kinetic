@@ -15,7 +15,9 @@ arguments bound from constants at the call, in two steps:
   moves run on the same clock as its siblings'; a `repeat` at the end of
   a block with nothing after it is a loop, the statements before the
   block its lead-in (a track's `loopFrom`), any other `repeat` with a
-  count is unrolled; `choice` takes its first branch (noted); `on show`
+  count is unrolled; a loop for ever ends its block, the statements
+  after it never running (noted); `choice` takes its first branch
+  (noted); `on show`
   (or `on replace`), `on appear` or `on start`, then `on default`, is
   the body, and `on hide` the leave tracks.
 - **The tracks** (``derive``): each move in the format's properties,
@@ -33,8 +35,8 @@ arguments bound from constants at the call, in two steps:
 
 What the converter cannot read raises ``NotMotion`` with the kind item
 1's report counts it by (docs/extracting.md, "Transforms on the scene's
-picture"): `timed ATL` (a loop inside a block that goes on after it,
-two parallel blocks moving one property), `property` (a property the
+picture"): `timed ATL` (two parallel blocks moving one property, a
+counted loop too long to write out), `property` (a property the
 format does not draw), `unread` (a computed value, a transform the
 converter cannot read), `warper` (a game's warper that is not
 arithmetic in its argument), and `contains` and `function`, which later
@@ -978,10 +980,14 @@ class _Compiler:
             ctx: _Ctx) -> tuple[float, dict[str, Any]]:
         if ctx.depth > 12:
             raise NotMotion(UNREAD, "transforms nested too deep")
+        stmts = self.until_endless(stmts, note=True)
         on = next((k for k, s in enumerate(stmts) if s.kind == "on"), None)
         if on is not None:
             # Statements after an `on` never run: it never ends.
             stmts = self.handlers(stmts[:on], stmts[on], ctx)
+            # Nor does `default` after an event's handler that loops for
+            # ever.
+            stmts = self.until_endless(stmts, note=False)
         if stmts and stmts[-1].kind == "repeat":
             body, rep = stmts[:-1], stmts[-1]
             if any(s.kind == "repeat" for s in body):
@@ -1004,6 +1010,61 @@ class _Compiler:
             if math.isinf(t):
                 break
         return t, state
+
+    def until_endless(self, stmts: list[Stmt], note: bool) -> list[Stmt]:
+        """``stmts`` up to the first that never ends (docs/plan.md Phase
+        65 item 7e): in Ren'Py what follows a loop for ever never runs,
+        a `repeat` closing the block included, so the loop is the
+        block's end; ``note`` names what is dropped in the ledger."""
+        end = next((k for k, s in enumerate(stmts) if self.endless(s)),
+                   None)
+        if end is None or end == len(stmts) - 1:
+            return stmts
+        if note:
+            loop, dropped = stmts[end], stmts[end + 1:]
+            named = [f"`{s.text}` ({s.source})" for s in dropped[:4]]
+            if len(dropped) > 4:
+                named.append(f"and {len(dropped) - 4} more")
+            words = (f"ATL `{loop.text}` at {loop.source} loops for ever, "
+                     "so what follows it never runs, as in Ren'Py: "
+                     + ", ".join(named))
+            if words not in self.notes:
+                self.notes.append(words)
+        return stmts[:end + 1]
+
+    def endless(self, stmt: Stmt, depth: int = 0) -> bool:
+        """Whether ``stmt`` never ends in Ren'Py: a bare `repeat`, a
+        block holding a statement that never ends, a `parallel` with
+        such a block (it ends with its last block), `choice`'s first
+        branch (the one the converter takes), an `on`, or a transform
+        the game defines whose block never ends."""
+        if depth > 12:
+            return False
+        kind = stmt.kind
+        if kind == "repeat":
+            return stmt.count is None
+        if kind == "on":
+            return True
+        if kind == "block":
+            return any(self.endless(s, depth + 1) for s in stmt.body)
+        if kind == "parallel":
+            return any(self.endless(s, depth + 1)
+                       for branch in stmt.branches for s in branch)
+        if kind == "choice":
+            return bool(stmt.branches) and any(
+                self.endless(s, depth + 1) for s in stmt.branches[0])
+        if kind == "interp" and len(stmt.exprs) == 1 and not stmt.props \
+                and stmt.warper is None and stmt.unread is None:
+            expr = stmt.exprs[0]
+            call = sprites._CALL_RE.match(expr)
+            name = call.group(1) if call is not None \
+                and expr.endswith(")") else expr
+            tdef = self.transforms.defs.get(name)
+            if tdef is not None:
+                body = parse_atl(tdef.block, tdef.source.rsplit(":", 1)[0],
+                                 self.is_warper)
+                return any(self.endless(s, depth + 1) for s in body)
+        return False
 
     def handlers(self, before: list[Stmt], on: Stmt,
                  ctx: _Ctx) -> list[Stmt]:

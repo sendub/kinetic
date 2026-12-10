@@ -308,18 +308,19 @@ label start:
     scene bg room
     "Before."
     show eve happy:
-        block:
+        parallel:
             linear 1.0 xalign 0.0
-            repeat
-        linear 1.0 xalign 1.0
+        parallel:
+            linear 2.0 xalign 1.0
     "After."
 ''')
     shown = by_text(manifest)
     assert "layers" not in shown["After."]
     assert shown["After."].get("file", shown["Before."]["file"]) == \
         shown["Before."]["file"]
-    assert "sprite not drawn (timed ATL): a loop inside a block that goes " \
-        "on after it; left out" in reasons(ledger)
+    assert any(r.startswith("sprite not drawn (timed ATL): two `parallel` "
+                            "blocks at game/script.rpy:") and
+               r.endswith("; left out") for r in reasons(ledger))
     assert ledger["sprites"]["leftOut"] == {"timed ATL": 1}
     assert "1 left out (timed ATL 1;" in printed
 

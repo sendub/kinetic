@@ -184,10 +184,10 @@ older converter is unchanged):
   picture, video, animation or solid colour. Each such statement gets a
   `transform not applied (KIND)` report line, and the summary's new
   `transforms:` line and the ledger's new `transforms` count them by
-  kind: `timed ATL` (a loop inside a block that goes on after it, a
-  parallel block whose tracks clash), `property` (`crop`), `unread` (a Python function,
-  a computed value or argument), `warper` (a game's warper that is not
-  arithmetic), `contains` and `function`. Since motion from ATL (next)
+  kind: `timed ATL` (a parallel block whose tracks clash), `property`
+  (`crop`), `unread` (a Python function, a computed value or argument),
+  `warper` (a game's warper that is not arithmetic), `contains` and
+  `function`. Since motion from ATL (next)
   most transforms are drawn, so these are what remains. A transform
   that draws the picture where it stands (`at truecenter` on a picture
   the screen's size) needs no motion and is not reported. A sprite's
@@ -201,7 +201,11 @@ older converter is unchanged):
   It reads steps with Ren'Py's warpers (its extra ones sampled), `pause`,
   `parallel` blocks as tracks side by side, `repeat` (a count or for
   ever, after a lead-in too: statements, then a `block:` ending `repeat`,
-  become `loopFrom`, each `parallel` block's loop after its own lead-in),
+  become `loopFrom`, each `parallel` block's loop after its own lead-in;
+  a loop for ever ends the motion, as in Ren'Py, the statements after
+  it never running and named in the item's ledger notes, where such a
+  transform used to be reported `timed ATL` and shown still; in a
+  `parallel` block only that block ends),
   `choice` (its first branch, noted), `on show` and `on appear`
   as the motion and `on hide` as its `leave`, transform arguments given
   as constants, a game's `@renpy.atl_warper` whose body is arithmetic

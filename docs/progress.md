@@ -11795,7 +11795,24 @@ truthful: an unchecked box means nothing was accepted.
       test_picture_transforms, test_export, test_validate_content 896
       passed. Subagent's run: `--smoke` 6/6, `presentation` both engines
       280/280, 11 Python files 1192 passed; renpy_demo identical.)
-- [ ] A loop for ever with statements after it (item 7e).
+- [x] A loop for ever with statements after it (item 7e).
+      (2026-12-10: `motion.py`'s new `_Compiler.endless` (a bare
+      `repeat`, a block or `parallel` holding one, `choice`'s first
+      branch, an `on`, a game transform that never ends) and
+      `until_endless` cut a block at the first statement that never
+      ends, with one ledger note per loop naming what never runs (at
+      most four, then "and N more"); an outer block's own `repeat` after
+      such a loop is dropped and noted too; inside `parallel` only that
+      block is cut. Subagent's answers kept: a bare `repeat` before its
+      block's end ends the motion (it was `unread`); a zero-length loop
+      is cut too (a fault in the game either way); a `default` dropped
+      after an endless `on` gets no note; a `parallel` with any endless
+      block never ends. extracting.md and the CHANGELOG; three tests
+      that used the old case as their `timed ATL` example now use two
+      `parallel` blocks setting one property. Five new extract tests. No
+      leads. Orchestrator's run: test_motion_from_atl,
+      test_picture_transforms, test_sprites 164 passed. Subagent's run:
+      3 more files 158 passed; renpy_demo identical to HEAD's.)
 - [ ] The branch map's fit test under load (item 7f).
 - [x] A re-shown picture keeps its transform (item 7b).
       (2026-12-10: the same picture shown again and `show x at other`

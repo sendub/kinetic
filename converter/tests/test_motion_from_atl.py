@@ -313,9 +313,9 @@ label start:
      "`contains:` at game/script.rpy:"),
     ("    function bump\n    linear 1.0 zoom 1.2\n", "function",
      "`function bump` at game/script.rpy:"),
-    ("    block:\n        linear 1.0 zoom 1.1\n        repeat\n"
-     "    linear 2.0 xalign 1.0\n", "timed ATL",
-     "a loop inside a block that goes on after it"),
+    ("    parallel:\n        linear 1.0 xalign 1.0\n"
+     "    parallel:\n        linear 2.0 xalign 0.0\n", "timed ATL",
+     "two `parallel` blocks at game/script.rpy:"),
     ("    linear 1.0 crop (0, 0, 10, 10)\n", "property",
      "property `crop` is not drawn"),
 ])
@@ -890,3 +890,147 @@ label start:
     assert layer["motion"] == {"tracks": {"xoffset": {
         "from": -80, "steps": [step(0, 2.0), step(10, 1.0), step(-10, 1.0)],
         "repeat": True, "loopFrom": 1}}}
+
+
+# --------------------------------------------------------------------------
+# A loop for ever with statements after it (Phase 65 item 7e)
+# --------------------------------------------------------------------------
+
+def never_run(ledger: dict, item: dict) -> list[str]:
+    return [n for n in ledger["items"][item["id"]]["notes"]
+            if "so what follows it never runs" in n]
+
+
+def test_a_loop_for_ever_ends_the_motion(tmp_path: Path) -> None:
+    """A pulse that repeats for ever, then a pan: in Ren'Py the block
+    never ends, so the pan never runs and the pulse goes on."""
+    manifest, ledger, printed = run(tmp_path, '''\
+label start:
+    scene bg room:
+        block:
+            linear 1.0 zoom 1.1
+            linear 1.0 zoom 1.0
+            repeat
+        linear 2.0 xalign 1.0
+    "Pulse."
+''')
+    item = by_text(manifest)["Pulse."]
+    # A zoom stays about Ren'Py's anchor, the bottom centre.
+    assert tracks(item) == {
+        "zoom": {"from": 1, "steps": [step(1.1, 1.0), step(1, 1.0)],
+                 "repeat": True},
+        "yalign": {"from": 1}}
+    assert not_applied(ledger) == []
+    assert "transforms:" not in printed
+    assert never_run(ledger, item) == [
+        "ATL `block:` at game/script.rpy:5 loops for ever, so what follows "
+        "it never runs, as in Ren'Py: `linear 2.0 xalign 1.0` "
+        "(game/script.rpy:9)"]
+
+
+def test_a_loop_for_ever_in_a_parallel_block_ends_only_that_block(
+        tmp_path: Path) -> None:
+    """The pulse's block ends there; the other `parallel` block's pan
+    runs as usual, as Ren'Py runs it."""
+    manifest, ledger, _ = run(tmp_path, '''\
+label start:
+    scene bg wide:
+        parallel:
+            block:
+                linear 1.0 zoom 1.1
+                linear 1.0 zoom 1.0
+                repeat
+            linear 2.0 alpha 0.5
+        parallel:
+            xalign 0.0
+            linear 4.0 xalign 1.0
+    "Both."
+''')
+    item = by_text(manifest)["Both."]
+    got = tracks(item)
+    assert got["zoom"] == {"from": 1, "steps": [step(1.1, 1.0),
+                                                step(1, 1.0)],
+                           "repeat": True}
+    assert got["xalign"] == {"from": 0, "steps": [step(1, 4.0)]}
+    assert "alpha" not in got
+    assert not_applied(ledger) == []
+    assert never_run(ledger, item) == [
+        "ATL `block:` at game/script.rpy:6 loops for ever, so what follows "
+        "it never runs, as in Ren'Py: `linear 2.0 alpha 0.5` "
+        "(game/script.rpy:10)"]
+
+
+def test_a_loop_for_ever_inside_a_repeating_block(tmp_path: Path) -> None:
+    """The inner loop never ends, so neither the pan after it nor the
+    outer block's `repeat` is ever reached."""
+    manifest, ledger, _ = run(tmp_path, '''\
+label start:
+    scene bg room:
+        block:
+            alpha 0.0
+            linear 1.0 alpha 1.0
+            block:
+                linear 1.0 zoom 1.1
+                linear 1.0 zoom 1.0
+                repeat
+            linear 2.0 xalign 1.0
+            repeat
+    "Nested."
+''')
+    item = by_text(manifest)["Nested."]
+    assert tracks(item) == {
+        "zoom": {"from": 1, "steps": [{"seconds": 1.0}, step(1.1, 1.0),
+                                      step(1, 1.0)],
+                 "repeat": True, "loopFrom": 1},
+        "yalign": {"from": 1},
+        "alpha": {"from": 0, "steps": [step(1, 1.0)]}}
+    assert not_applied(ledger) == []
+    assert never_run(ledger, item) == [
+        "ATL `block:` at game/script.rpy:8 loops for ever, so what follows "
+        "it never runs, as in Ren'Py: `linear 2.0 xalign 1.0` "
+        "(game/script.rpy:12), `repeat` (game/script.rpy:13)"]
+
+
+def test_a_counted_repeat_with_statements_after_it_still_ends(
+        tmp_path: Path) -> None:
+    """`repeat 2` ends: it is written out and the pan after it runs."""
+    manifest, ledger, _ = run(tmp_path, '''\
+label start:
+    scene bg room:
+        block:
+            linear 1.0 zoom 1.1
+            linear 1.0 zoom 1.0
+            repeat 2
+        linear 2.0 xalign 1.0
+    "Twice."
+''')
+    item = by_text(manifest)["Twice."]
+    got = tracks(item)
+    assert got["zoom"] == {"from": 1, "steps": [
+        step(1.1, 1.0), step(1, 1.0), step(1.1, 1.0), step(1, 1.0)]}
+    assert "repeat" not in got["xalign"]
+    assert got["xalign"]["steps"][0] == {"seconds": 4.0}
+    assert not_applied(ledger) == []
+    assert never_run(ledger, item) == []
+
+
+def test_a_repeat_before_the_blocks_end_ends_it(tmp_path: Path) -> None:
+    """A bare `repeat` loops its block for ever whatever follows it, so
+    the statements after it never run."""
+    manifest, ledger, _ = run(tmp_path, '''\
+label start:
+    scene bg room:
+        linear 1.0 xoffset 10
+        linear 1.0 xoffset 0
+        repeat
+        linear 2.0 alpha 0.5
+    "Sway."
+''')
+    item = by_text(manifest)["Sway."]
+    assert tracks(item) == {"xoffset": {
+        "from": 0, "steps": [step(10, 1.0), step(0, 1.0)], "repeat": True}}
+    assert not_applied(ledger) == []
+    assert never_run(ledger, item) == [
+        "ATL `repeat` at game/script.rpy:7 loops for ever, so what follows "
+        "it never runs, as in Ren'Py: `linear 2.0 alpha 0.5` "
+        "(game/script.rpy:8)"]

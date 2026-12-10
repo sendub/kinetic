@@ -3424,8 +3424,8 @@ ledger's report says why)`, the part after the file count only when
 there are such lines; the ledger's `sprites` holds the same counts):
 
 - `timed ATL`: an `at` transform or `show x:` block that runs over time
-  in a way motion cannot show (Motion from ATL, below: a loop inside a
-  block that goes on after it); since
+  in a way motion cannot show (Motion from ATL, below: two `parallel`
+  blocks moving one property); since
   docs/plan.md Phase 65 item 7 the rest is the layer's motion, and the
   other kinds Motion from ATL names (`warper`, `contains`, `function`,
   `unread`, `property`) count here too;
@@ -3480,10 +3480,9 @@ picture (KIND n, ...; the ledger's report says why)`; the ledger's
 `transforms` holds `notApplied`, the same counts, and neither is
 written when there are none):
 
-- `timed ATL`: timing motion cannot show: a loop inside a block that
-  goes on after it (`a loop inside a block that goes on after it`), a
-  parallel block whose tracks clash, a picture an `image x:` block
-  shows partway through;
+- `timed ATL`: timing motion cannot show: a parallel block whose
+  tracks clash, a counted loop with statements after it too long to
+  write out, a picture an `image x:` block shows partway through;
 - `property`: a property the converter does not draw (`crop`, `xsize`,
   `matrixcolor` whose alpha depends on the colour);
 - `unread`: a transform the converter cannot read (a Python function,
@@ -3531,12 +3530,13 @@ and on sprites (a layer's `motion`). It reads, as Ren'Py would run it:
   blocks as tracks side by side (a property two blocks both move is
   reported), `repeat` and `repeat N` at the end of a block (a loop for
   ever or N passes; one before more statements is unrolled when it has
-  a count), `choice` taking its first branch (noted in the item's
-  ledger notes: `ATL `choice` at SRC: its first branch of N, as the
-  converter takes it`), and `on show` (`on replace` for a tag already
-  shown, `on appear` read as `on show`) as the motion with `on hide`
-  as its `leave`; the statements after an `on` never run in Ren'Py, so
-  neither here. `contains`, `function`, `time` and `event` are
+  a count, and one for ever ends the motion: A loop for ever with
+  statements after it, below), `choice` taking its first branch (noted
+  in the item's ledger notes: `ATL `choice` at SRC: its first branch of
+  N, as the converter takes it`), and `on show` (`on replace` for a
+  tag already shown, `on appear` read as `on show`) as the motion with
+  `on hide` as its `leave`; the statements after an `on` never run in
+  Ren'Py, so neither here. `contains`, `function`, `time` and `event` are
   reported.
 - **A loop after a lead-in.** docs/plan.md Phase 65 item 7c. A block
   ending in `repeat` with nothing after it loops even when statements
@@ -3555,6 +3555,24 @@ and on sprites (a layer's `motion`). It reads, as Ren'Py would run it:
   later passes (`repeat 3` becomes one written pass and `repeat: 2`); a
   property only the first pass moves (later passes find it there
   already) is a plain step, no loop.
+- **A loop for ever with statements after it.** docs/plan.md Phase 65
+  item 7e. In Ren'Py a block that loops for ever never ends, so what
+  follows it never runs: after `block:` (`linear 1 zoom 1.1`, `linear 1
+  zoom 1.0`, `repeat`), a `linear 2 xalign 1.0` is never reached and the
+  reader sees the pulse for ever. The converter takes the loop as the
+  motion's end: the statements after it are dropped and the item's
+  ledger notes name them (`ATL `block:` at SRC loops for ever, so what
+  follows it never runs, as in Ren'Py: `linear 2.0 xalign 1.0` (SRC)`).
+  A statement never ends when it is a bare `repeat` (one before the
+  block's end too), a block holding one that never ends, a `parallel`
+  with such a block (it ends with its last block), `choice`'s first
+  branch when that one never ends, an `on`, or a transform the game
+  defines whose block never ends. A loop for ever inside a block with a
+  `repeat` of its own means that `repeat` is never reached either, so
+  it is dropped with the rest; inside a `parallel` block only that
+  block ends there, and the other blocks run as usual; an event's
+  handler of an `on` that loops for ever never goes on to `default`. A
+  counted `repeat N` ends, so the statements after it run as before.
 - **A game's warper.** A function decorated `@renpy.atl_warper` used as
   a warper is read without running game code: a small evaluator walks
   its body, which may hold arithmetic, comparisons, `if`, local
