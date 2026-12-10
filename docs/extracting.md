@@ -3579,10 +3579,26 @@ and on sprites (a layer's `motion`). It reads, as Ren'Py would run it:
   layer, its motion an `alpha` track with the colour's own alpha
   multiplied in; the still is shipped and rebuilt as any generated
   still (Finding a script's files, "Solid colours").
-- **Kept transforms.** A tag shown again with no transform (`show eve
-  sad` after `show eve happy at sway`, a say statement's attributes, a
-  `show` of the scene's own tag) keeps its motion, as Ren'Py keeps the
-  tag's transform; a `scene` starts without it.
+- **Kept transforms.** docs/plan.md Phase 65 item 7b. A tag shown again
+  with no `at` or block (`show bg` or `show bg night` after `scene bg
+  day at push`, `show eve sad` after `show eve happy at sway`) keeps
+  its motion, as Ren'Py's `config.keep_running_transform` keeps the
+  tag's transform running with the new picture inside it; so do a say
+  statement's image attributes (`e sad "..."`, and the way back after
+  `e @ sad "..."`), on a sprite and on the scene's picture. The same
+  picture keeps the same `motion`, which the player's clock goes on
+  with as it is. Another picture gets the same motion, drawn at its own
+  size (a wide picture pans as wide), and `motionContinues: true` on
+  its item or layer (docs/content-format.md, "Motion"), so the push-in
+  or sway goes on from where it stood instead of starting again. The
+  flag is set only where the picture before was shown by an item (or
+  took over from one that was): a picture replaced before its line
+  passes on no clock, as no reader saw it move. The same transform
+  given again (`show bg night at push` while `push` runs, the same
+  arguments) goes on too, as Ren'Py's new transform takes the running
+  one's state when it is the same transform; another one (`show bg at
+  other`) replaces the motion, its clock starting, and a `scene` starts
+  every transform again.
 
 The item's ledger notes describe each motion (`motion from ATL at
 SRC: parallel, repeat, steps; for ever`), a sprite's in its

@@ -235,6 +235,14 @@ interface PictureFields {
    * render/motion.ts `usableMotion`.
    */
   motion?: Motion;
+  /**
+   * `true`: reached by reading on, the motion goes on from the clock of
+   * the picture before, even where that showed another picture or another
+   * motion (docs/content-format.md, "Motion"; Ren'Py's transform kept
+   * across a `show` that changes the picture). Since 1.20.0; an older
+   * player ignores it.
+   */
+  motionContinues?: boolean;
 }
 
 /**
@@ -311,6 +319,13 @@ export interface Layer {
    * "Motion"); a player older than 1.20.0 draws it still.
    */
   motion?: Motion;
+  /**
+   * `true`: reached by reading on, the layer's motion goes on from the
+   * clock of the layer before it replaces (render/motion.ts
+   * `layerClocks`), even where that showed another picture or another
+   * motion. Since 1.20.0; an older player ignores it.
+   */
+  motionContinues?: boolean;
 }
 
 export interface ImageItem extends OverlayFields, PictureFields {

@@ -103,21 +103,20 @@ import {
   layeredKey,
   layerFiles,
   layerParts,
-  motionPart,
   overLayers,
   type StackPart,
   usableLayers,
 } from "./layers";
 import {
   itemMotion,
-  layerClockFrom,
+  layerClocks,
   layerLeaves,
   layerMotion,
   motionRestarts,
   motionSeconds,
   type Pose,
+  pictureClockGoesOn,
   STILL_POSE,
-  sameMotion,
 } from "./motion";
 import { createMotionRun, type MotionRun } from "./motionrun";
 import { BASE_PICTURES, type PictureResolver } from "./pictures";
@@ -1433,19 +1432,17 @@ export function createVisualLayer(
   ): void {
     const reduced = reducedMotion();
     const before = goesOn ? from : null;
-    const taken = new Set<number>();
+    const layerFrom =
+      before === null ? [] : layerClocks(built.layerDefs, before.layerDefs);
     const clockOf = (i: number): MotionRun["clock"] | undefined => {
       if (before === null) return undefined;
       if (i === 0) {
-        const same =
-          sameMedia(before.item, built.item) &&
-          sameMotion(motionPart(before.item), motionPart(built.item));
-        return same ? (clocks[0] ?? undefined) : undefined;
+        return pictureClockGoesOn(before.item, built.item)
+          ? (clocks[0] ?? undefined)
+          : undefined;
       }
-      const j = layerClockFrom(built.layerDefs[i - 1], before.layerDefs, taken);
-      if (j < 0) return undefined;
-      taken.add(j);
-      return clocks[j + 1] ?? undefined;
+      const j = layerFrom[i - 1];
+      return j < 0 ? undefined : (clocks[j + 1] ?? undefined);
     };
     built.runs = built.parts.map((_part, i) => {
       const motion = partMotion(built, i);
@@ -1475,10 +1472,21 @@ export function createVisualLayer(
   ): boolean[] | null {
     if (reducedMotion() || held) return null;
     const nextLayers = usableLayers(next);
+    // A layer whose clock a layer next takes (`motionContinues`) stays, as
+    // a picture the next item's motion goes on from does.
+    const continued = new Set(layerClocks(nextLayers, gone.layerDefs));
     const parts = gone.parts.map((_part, i) => {
       if (partMotion(gone, i)?.leave == null) return false;
-      if (i === 0) return next === undefined || !sameMedia(gone.item, next);
-      return layerLeaves(gone.layerDefs[i - 1], nextLayers);
+      if (i === 0) {
+        return (
+          next === undefined ||
+          (!sameMedia(gone.item, next) &&
+            !(next.type !== "text" && next.motionContinues === true))
+        );
+      }
+      return (
+        layerLeaves(gone.layerDefs[i - 1], nextLayers) && !continued.has(i - 1)
+      );
     });
     return parts.some(Boolean) ? parts : null;
   }

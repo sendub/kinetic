@@ -7063,6 +7063,45 @@ def test_motion_on_a_text_item_is_a_problem(folder: Path) -> None:
         "allowed ('motion' was unexpected)")
 
 
+def test_motion_continues_passes_with_motion(folder: Path) -> None:
+    """`motionContinues` (since 1.20.0) on a picture item and on a layer,
+    each with its `motion`."""
+    add_sprites(folder, "ines.png")
+    manifest = read_manifest(folder)
+    for index in (IMAGE, ANIM, VIDEO):
+        manifest["items"][index].update(motion=PUSH_IN, motionContinues=True)
+    manifest["items"][IMAGE]["layers"] = [
+        {**layer(), "motion": KEN_BURNS, "motionContinues": True}]
+    manifest["items"][TEXT]["layers"] = [
+        {**layer(), "motion": KEN_BURNS, "motionContinues": True}]
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+    proc = run_cli(folder)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
+
+
+def test_motion_continues_without_motion_is_a_problem(folder: Path) -> None:
+    add_sprites(folder, "ines.png")
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["motionContinues"] = True
+    assert only_problem(folder, manifest) == (
+        f"manifest.json: items[{IMAGE}].motionContinues: must not be set "
+        'without "motion"')
+    del manifest["items"][IMAGE]["motionContinues"]
+    manifest["items"][TEXT]["layers"] = [{**layer(), "motionContinues": True}]
+    assert only_problem(folder, manifest) == (
+        f"manifest.json: items[{TEXT}].layers[0].motionContinues: must not "
+        'be set without "motion"')
+
+
+def test_motion_continues_on_a_text_item_is_a_problem(folder: Path) -> None:
+    manifest = read_manifest(folder)
+    manifest["items"][TEXT]["motionContinues"] = True
+    assert only_problem(folder, manifest) == (
+        f"manifest.json: items[{TEXT}]: Additional properties are not "
+        "allowed ('motionContinues' was unexpected)")
+
+
 def test_motion_problems_survive_malformed_manifests() -> None:
     assert validate_content.motion_problems(None) == []
     assert validate_content.motion_problems({"items": [

@@ -1241,6 +1241,10 @@ def place_layers(records: list[Any], stage: tuple[int, int],
                     got = None
                 if got is not None:
                     one["motion"] = motion.scaled(got, sx, sy)
+                    if layer.motion_continues:
+                        # Its picture changed under the running transform
+                        # (docs/plan.md Phase 65 item 7b).
+                        one["motionContinues"] = True
             layers.append(one)
             entry = {"tag": sprite.tag, "image": sprite.name,
                      "source": sprite.source, "asset": shipped.asset,

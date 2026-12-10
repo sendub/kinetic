@@ -168,8 +168,8 @@ A new optional field, at the top level or on an item, never changes
 is how `audio`, video `segments`, the game's `version`, `$schema`,
 `voices`, `narrator`, `language`, `languages`, `characters`,
 `chapters`, `boxes` and an item's `transition`, `carries`, `layers`,
-`keepLayers`, `continues`, `motion`, `box`, `side` and `boxClear`
-arrived after
+`keepLayers`, `continues`, `motion`, `motionContinues`, `box`, `side`
+and `boxClear` arrived after
 Kinetic 1.0.0 with `schemaVersion` still 1. Text tags (Text tags)
 needed no field at all: an older player shows them as written.
 `schemaVersion` changes only when a folder that was valid stops being
@@ -1023,6 +1023,48 @@ and forth, a fade-in and a flash:
   reload) starts its motion again, as a Ren'Py rollback does, even where
   the picture stays on screen. The Esc screen and the branch map pause
   the clock.
+- **The clock across a new picture.** An item with `motion` may set
+  `motionContinues: true`, and so may a layer with `motion` (since
+  1.20.0): reached by reading on, its motion goes on from the clock of
+  the picture before instead of starting again, even where that showed
+  another picture or another motion. It is Ren'Py's transform kept
+  running when a `show` changes only the picture inside it (`show bg
+  night` after `scene bg day at push`, `show eve sad` after `show eve
+  happy at sway`): the converter writes the same tracks for the new
+  picture (a layer's worked out against its own box, so they may
+  differ in their numbers) and sets the flag. An item's picture takes
+  the clock of the picture before when that one moves. A layer takes,
+  in turn: the clock of the layer before with its picture and motion,
+  as without the flag; else of a moving layer before not yet taken that
+  stands in its box; else of the first moving layer before not yet
+  taken. A picture or layer whose clock goes on this way does not
+  leave (Leave above): its `leave` tracks do not play. Reaching the
+  item any other way starts its motion as without the flag; where
+  nothing before moves it starts too.
+
+```jsonc
+// `scene bg day at push`, a line, then `show bg night` and `show eve sad`
+// under the running transforms: the zoom and Eve's sway go on.
+{ "id": "day-060", "type": "image", "file": "media/day.jpg",
+  "motion": { "tracks": { "zoom": { "from": 1, "steps": [{ "to": 1.2, "seconds": 25 }] } } },
+  "layers": [
+    { "file": "media/eve-happy.png", "x": 600, "y": 100, "width": 220, "height": 420,
+      "motion": { "tracks": { "xoffset": { "from": 0, "steps": [
+        { "to": 20, "seconds": 2, "ease": "ease" }, { "to": 0, "seconds": 2, "ease": "ease" }],
+        "repeat": true } } } }
+  ] }
+{ "id": "night-061", "type": "image", "file": "media/night.jpg",
+  "motion": { "tracks": { "zoom": { "from": 1, "steps": [{ "to": 1.2, "seconds": 25 }] } } },
+  "motionContinues": true,
+  "layers": [
+    { "file": "media/eve-sad.png", "x": 604, "y": 104, "width": 212, "height": 416,
+      "motion": { "tracks": { "xoffset": { "from": 0, "steps": [
+        { "to": 20, "seconds": 2, "ease": "ease" }, { "to": 0, "seconds": 2, "ease": "ease" }],
+        "repeat": true } } },
+      "motionContinues": true }
+  ] }
+```
+
 - **Never in the way.** Motion never delays text, navigation or
   auto-forward, as transitions do not (Transitions): the item's line
   shows at once and its timing (Timing) ignores the motion. A key that
@@ -1040,8 +1082,9 @@ and forth, a fade-in and a flash:
   bookmark card without one, a converter's `<id>.thumb.jpg` (Naming
   conventions) and a video's `poster` should show the reduced-motion
   pose: each track's end, or its start for one that repeats for ever.
-- A player older than 1.20.0 ignores `motion` and shows the picture and
-  its layers still, where they are placed, as without it.
+- A player older than 1.20.0 ignores `motion` and `motionContinues`
+  and shows the picture and its layers still, where they are placed, as
+  without them.
 
 ### Text boxes
 
@@ -3195,7 +3238,10 @@ The validator checks the schema plus these invariants:
     least 1, one over steps taking no time (`needs steps taking more
     than 0 seconds`), and a leave track repeating for ever (`a leave
     track must end: it never repeats for ever`). The player leaves out
-    a track that breaks these and plays the rest.
+    a track that breaks these and plays the rest. `motionContinues` is
+    a boolean on the same items and layers (the schema enforces it; on
+    a text item it is an unknown key), and needs `motion` (`must not be
+    set without "motion"`), which the validator reports.
 
 The validator also warns about things that are not problems. There are
 ten kinds, printed in this order, each kind's lines followed by a count

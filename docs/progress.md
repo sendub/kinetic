@@ -11767,7 +11767,40 @@ truthful: an unchecked box means nothing was accepted.
       Subagent's run: the listed set 1,091 passed, 8 more files 213
       passed; renpy_demo identical to HEAD's (no timed ATL).)
 - [ ] A loop after a lead-in (item 7c).
-- [ ] A re-shown picture keeps its transform (item 7b).
+- [x] A re-shown picture keeps its transform (item 7b).
+      (2026-12-10: the same picture shown again and `show x at other`
+      already worked after item 7. New optional `motionContinues` on
+      picture items and layers with `motion`: reached by reading on, the
+      motion takes the clock of the picture or layer before it, though
+      that showed another picture or motion (Ren'Py's
+      `config.keep_running_transform`); reached otherwise it restarts;
+      such a picture or layer plays no `leave`. Player: `motion.ts`'s
+      `pictureClockGoesOn` and `layerClocks` (same file and motion, else
+      a moving layer in the same box, else the first moving layer not
+      taken); `visual.ts` uses them. Converter: `timeline.py`'s
+      `keep_motion`/`motion_from` on pictures and sprites, the flag set at
+      emission where the picture before was shown and differs, cleared
+      once shown; say attributes on the scene picture now keep its motion
+      (`in_place` had dropped it); a kept motion is remade at a new
+      picture's size. Validator refuses `motionContinues` without
+      `motion`; schema, content-format.md, extracting.md, player.md,
+      CHANGELOG. Subagent's answers kept: `continues` not reused (it
+      means media playing on); the same transform given again goes on,
+      detected by equal compiled motion; a picture replaced before any
+      item showed it passes on no clock; a way back after temporary
+      attributes goes on from the changed picture's clock. Lead taken as
+      item 7d: under load, WebKit loading straight onto a moving picture
+      read a stale zoom once (item 6's re-seek may not hold). Seven
+      extract tests, a browser-marked test_motion_reshow_check.py
+      (`openGame`: zoom past the line before at an attribute change),
+      motion.test.ts and motionlayers.test.ts cases, 3 validator tests,
+      the `presentation` part `motionCarryOn`. Orchestrator's run: npm
+      test 2752/2752, check clean, `npm run verify -- --engine all
+      presentation` 280/280 at load average 10 to 11; test_motion_from_atl,
+      test_motion_reshow_check, test_sprites, test_validate_content 939
+      passed. Subagent's run: `--smoke` 6/6, 7 more Python files 258
+      passed; renpy_demo identical to HEAD's but for the schema copy.)
+- [ ] Motion on a page loaded onto a moving picture, under load (item 7d).
 - [ ] Animated and nested layers (item 8).
 - [ ] Sounds at frames (item 9).
 - [ ] Shakes (item 10). `shake` on any item.

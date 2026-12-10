@@ -433,6 +433,12 @@ class Sprite:
     # Its motion (docs/plan.md Phase 65 item 7; motion.Spec), its
     # ``state`` the pose it rests at, which its layer's box shows.
     motion: Any = None
+    # The sprite of its tag whose running transform it took over, the
+    # same motion on another picture (docs/plan.md Phase 65 item 7b): its
+    # layer's motion goes on from that one's clock (`motionContinues`)
+    # when an item showed it or one it took over from.
+    motion_from: "Sprite | None" = field(default=None, compare=False,
+                                         hash=False, repr=False)
 
 
 @dataclass
@@ -444,6 +450,9 @@ class LayerPart:
     sprite: Sprite
     part: SpritePart
     record: "ItemRecord"
+    # Its motion goes on from the clock of the sprite's picture before
+    # (`motionContinues`, docs/plan.md Phase 65 item 7b).
+    motion_continues: bool = False
 
 
 @dataclass
@@ -567,8 +576,10 @@ class ItemRecord:
     layer_parts: list["LayerPart"] = field(default_factory=list)
     # The picture's motion (docs/plan.md Phase 65 item 7; motion.Spec),
     # which motion.item_motion writes as the item's `motion` once the
-    # game's size is known.
+    # game's size is known, with `motionContinues` when
+    # ``motion_continues`` (Phase 65 item 7b).
     motion: Any = None
+    motion_continues: bool = False
 
 
 def set_video_duration(record: ItemRecord,
@@ -696,6 +707,26 @@ def same_media(a: "_Pending", b: "_Pending") -> bool:
     return False
 
 
+def same_picture(a: "_Pending", b: "_Pending") -> bool:
+    """Whether two pictures are the same: two stills of the same file or
+    colour, else same_media's videos and animations."""
+    if a.kind == b.kind == "image":
+        return a.asset_rel == b.asset_rel and a.generated == b.generated
+    return same_media(a, b)
+
+
+def motion_source(existing: "Sprite | None", spec: Any) -> "Sprite | None":
+    """The sprite whose clock a new sprite of the tag with motion ``spec``
+    goes on from (docs/plan.md Phase 65 item 7b): ``existing``, the tag's
+    sprite, when its transform is kept (or given again, the same motion)
+    as a `show` or a say statement's attributes change its picture, as
+    Ren'Py keeps the transform running; else None."""
+    if existing is not None and spec is not None \
+            and existing.motion is not None and spec == existing.motion:
+        return existing
+    return None
+
+
 class _Pending:
     """The current visual, before lines attach to it."""
 
@@ -812,6 +843,12 @@ class _Pending:
         self.paths: list[_Pending] | None = None
         # The picture's motion (docs/plan.md Phase 65 item 7; motion.Spec).
         self.motion: Any = None
+        # The picture of its tag whose running transform it took over,
+        # the same motion (docs/plan.md Phase 65 item 7b): its item's
+        # motion goes on from that one's clock (`motionContinues`) when an
+        # item showed it or one it took over from, another picture.
+        # Cleared once an item shows it.
+        self.motion_from: _Pending | None = None
 
     @property
     def drops_bare(self) -> bool:
@@ -1145,6 +1182,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # The visual of the last media item emitted: the one a `text` item
     # emitted now would show in array order (an older player's rule).
     on_screen: _Pending | None = None
+    # The sprites an item has shown, by id (docs/plan.md Phase 65 item 7b;
+    # kept so no id is reused).
+    shown_sprites: dict[int, Sprite] = {}
     # At a decision's join whose routes left different pictures on screen
     # (docs/plan.md Phase 60 item 9r), the pending and emitted visuals
     # there and the pictures the routes left: while both visuals are
@@ -2536,19 +2576,36 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         pend.notes.extend(spec.program.notes)
         count_motion(spec.program)
 
+    def keep_motion(pend: _Pending, current: _Pending | None,
+                    spec: Any = None) -> None:
+        """``pend`` shown in place of ``current``, a picture of its tag,
+        under the tag's running transform (docs/plan.md Phase 65 item 7b):
+        ``spec`` (by default ``current``'s motion) drawn at ``pend``'s own
+        size, its clock going on (`motionContinues`) when the picture
+        changes and ``current``'s motion was under way, shown by then."""
+        kept = spec if spec is not None else (
+            current.motion if current is not None else None)
+        if kept is None:
+            return
+        if spec is None:
+            pend.motion = motion.Spec.of(kept.program, kept.outer,
+                                         picture_canvas(pend))
+        if current is not None and kept == current.motion:
+            pend.motion_from = current
+
     def picture_motion(parsed: FileParse, event: Event, name: str,
                        pend: _Pending, image: list[Any] | None,
                        replacing: bool = False,
-                       current_motion: Any = None) -> None:
+                       current: _Pending | None = None) -> None:
         """Give the scene's picture ``pend`` the motion its `scene`/`show`
         and its image's block give it (docs/plan.md Phase 65 item 7), or
         report what the converter cannot read (item 1), the picture shown
-        still."""
+        still. A `show` of the tag on screen (``replacing``, ``current``
+        its picture) with no transform keeps the tag's motion, as Ren'Py
+        keeps its transform running (item 7b)."""
         if not event.at and not event.atl and not image:
-            if replacing and current_motion is not None:
-                # The scene's tag shown again with no transform keeps its
-                # motion, as Ren'Py keeps its transform.
-                pend.motion = current_motion
+            if replacing:
+                keep_motion(pend, current)
             return
         try:
             spec = item_spec(event, pend, image,
@@ -2558,6 +2615,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return
         if spec is not None:
             attach_motion(pend, spec, event)
+            if replacing:
+                # The same transform given again goes on, as Ren'Py's
+                # takes the running one's state (item 7b).
+                keep_motion(pend, current, spec)
 
     def sprite_placement(event: Event, existing: Sprite | None,
                          image: Any, size: tuple[float, float],
@@ -2711,6 +2772,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         new.tag = base.tag
         new.layers = layers
         new.motion = base.motion
+        new.motion_from = base.motion_from
         new.stage = base.stage
         # A video or an animation a line has shown plays on under the
         # sprite change; so does one replacing such a split before any
@@ -3079,7 +3141,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             sprites_made.append((here, Sprite(
                 tag, " ".join([image.name, *sorted(attrs)]), zorder,
                 tuple(sorted(state.items())), tuple(parts), size,
-                event.source, frozenset(attrs), image.name, spec),
+                event.source, frozenset(attrs), image.name, spec,
+                motion_source(existing, spec)),
                 existing))
         _here, _existing, attrs, _refs, _zorder = made[-1]
         spec = sprites_made[-1][1].motion
@@ -3177,13 +3240,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             put_joined(parsed, event, [
                 (c, Sprite(tag, chosen, z, tuple(sorted(st.items())), parts,
                            (info.width, info.height), event.source,
-                           motion=sp),
+                           motion=sp, motion_from=motion_source(
+                               layer_of(c, tag), sp)),
                  layer_of(c, tag)) for c, st, sp, z in placed],
                 was_fresh, clause, note, pend.notes)
             return True
         sprite = Sprite(tag, chosen, zorder, tuple(sorted(state.items())),
                         parts, (info.width, info.height), event.source,
-                        motion=spec)
+                        motion=spec, motion_from=motion_source(
+                            existing, spec))
         put_sprite(parsed, event, current, sprite, existing, was_fresh,
                    clause, note, pend.notes)
         return True
@@ -3290,7 +3355,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 return Sprite(layer.tag, " ".join([image.name, *sorted(got)]),
                               layer.zorder, layer.state, tuple(parts),
                               layer.size, event.source, frozenset(got),
-                              image.name, layer.motion)
+                              image.name, layer.motion, motion_source(
+                                  layer, layer.motion))
             kept = layer.name.split()[1:]
             name = say_name(tag, kept, attrs)[0]
             if name in (layer.name, " ".join([tag, *kept])):
@@ -3301,12 +3367,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 and got_pend.generated is None else None
             if info is None:
                 return f"no picture answers {name!r}"
-            return Sprite(layer.tag, name, layer.zorder, layer.state,
-                          (SpritePart(got_pend.asset_rel, got_pend.asset_abs,
-                                      got_pend.source_ref, 0, 0, info.width,
-                                      info.height),),
+            parts = (SpritePart(got_pend.asset_rel, got_pend.asset_abs,
+                                got_pend.source_ref, 0, 0, info.width,
+                                info.height),)
+            return Sprite(layer.tag, name, layer.zorder, layer.state, parts,
                           (info.width, info.height), event.source,
-                          motion=layer.motion)
+                          motion=layer.motion, motion_from=motion_source(
+                              layer, layer.motion))
 
         new_sprite = changed(event.attributes + event.temporary)
         if isinstance(new_sprite, str):
@@ -3318,6 +3385,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     back_sprite is None and new_sprite is not None):
                 use = back_sprite if isinstance(back_sprite, Sprite) \
                     else layer
+                if use is layer and new_sprite is not None \
+                        and layer.motion is not None:
+                    # Back to its picture under the transform running
+                    # through the line (docs/plan.md Phase 65 item 7b).
+                    use = replace(layer, motion_from=new_sprite)
+                elif isinstance(use, Sprite) and new_sprite is not None \
+                        and use.motion_from is not None:
+                    use = replace(use, motion_from=new_sprite)
                 back = layered_copy(base, tuple(
                     use if s is layer else s for s in current.layers),
                     event.source, f"sprite {tag!r} back after the temporary "
@@ -3560,6 +3635,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             on (`continues`)."""
             pend.tag = current.tag if current.tag is not None else tag
             pend.layers = current.layers
+            # The tag's transform keeps running (docs/plan.md Phase 65
+            # item 7b).
+            keep_motion(pend, current)
             if pend.kind in ("video", "animation") and before and all(
                     same_media(b, pend) for b in before):
                 pend.continues = (
@@ -3587,8 +3665,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                           f"answers {name!r}")
         in_place(new, shown if len(shown) == len(candidates) else [])
         if back is not None:
-            # After the line, which shows the changed picture.
+            # After the line, which shows the changed picture: the
+            # motion goes on from its clock (item 7b).
             in_place(back, [new])
+            if back.motion is not None and new.motion is not None:
+                back.motion_from = new
         if passed is not None:
             new.notes.append(
                 f"picture {name!r} is the image named as the attributes are "
@@ -3863,6 +3944,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         record.notes.extend(pend.notes)
         if pend.kind != "text":
             record.motion = pend.motion
+            record.motion_continues = picture_goes_on(pend)
         if pend.kind == "animation":
             item.update(pend.timing)
             for k, (rel, path, ref, generated) in enumerate(pend.frames):
@@ -3910,13 +3992,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             # its own, shipped trimmed to its visible pixels.
             parts = [(sprite, part) for sprite in pend.layers
                      for part in sprite.parts]
+            goes_on = {id(sprite): sprite_goes_on(sprite)
+                       for sprite in pend.layers}
             for k, (sprite, part) in enumerate(parts):
                 record.layer_parts.append(LayerPart(sprite, part, ItemRecord(
                     item={"id": f"{item_id}.l{k:03d}", "type": "image"},
                     source=sprite.source, asset=part.rel,
                     asset_abs=part.path, source_ref=part.ref,
                     generated=part.generated,
-                    trim=part.generated is None)))
+                    trim=part.generated is None), goes_on[id(sprite)]))
         apply_line(item, record, speaker, text, named)
         if pend.transition is not None:
             item["transition"] = dict(pend.transition)
@@ -3928,7 +4012,37 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 item["keepLayers"] = True
             if not pend.layers:
                 item["layers"] = []
+        # Shown now (docs/plan.md Phase 65 item 7b): a picture or a
+        # sprite replacing these under the same transform goes on from
+        # their clock; copies of the picture shown after it take none.
+        pend.motion_from = None
+        for sprite in pend.layers:
+            shown_sprites[id(sprite)] = sprite
         return record
+
+    def picture_goes_on(pend: _Pending) -> bool:
+        """Whether ``pend``'s item's motion goes on from the clock of the
+        picture shown before it (`motionContinues`, docs/plan.md Phase 65
+        item 7b): it took over the running transform of a picture of its
+        tag that an item showed (through pictures replaced before any
+        item showed them), and its picture is another."""
+        src, hops = pend.motion_from, 0
+        while src is not None and src.emitted is None and hops < 64:
+            src, hops = src.motion_from, hops + 1
+        return src is not None and src.emitted is not None \
+            and src.motion is not None and not same_picture(src, pend)
+
+    def sprite_goes_on(sprite: Sprite) -> bool:
+        """picture_goes_on for a sprite's layers: not shown by an item
+        yet, it took over the transform of a sprite an item showed, whose
+        pictures were others."""
+        if id(sprite) in shown_sprites:
+            return False
+        src, hops = sprite.motion_from, 0
+        while src is not None and id(src) not in shown_sprites and hops < 64:
+            src, hops = src.motion_from, hops + 1
+        return src is not None and id(src) in shown_sprites \
+            and src.parts != sprite.parts
 
     def speaker_var(speaker: str) -> str:
         """The Character variable a say statement's speaker names: itself,
@@ -4731,8 +4845,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                         f"channel's video ({playing})"]
                     keep_layers(event, chosen, pend, current)
                     picture_motion(parsed, event, chosen, pend, None,
-                                   replacing,
-                                   current.motion if current else None)
+                                   replacing, current)
                     flush_bare()
                     stale = None
                     pending = pend
@@ -4872,8 +4985,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                                           solid_why)
                 else:
                     picture_motion(parsed, event, chosen, pend, image,
-                                   replacing,
-                                   current.motion if current else None)
+                                   replacing, current)
                 if pend.kind != "image":
                     keep_layers(event, chosen, pend, current)
                 if pend.tag is None and not event.bare:

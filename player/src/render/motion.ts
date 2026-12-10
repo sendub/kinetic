@@ -617,17 +617,36 @@ export interface MotionCue {
  * Whether the picture's motion goes on from the item before rather than
  * starting again (docs/content-format.md, "Motion"): the reader read on
  * (render/carryon.ts `readOn`), and the item before shows the same media
- * (`sameMedia`) with the same motion (`sameMotion`).
+ * (`sameMedia`) with the same motion (`sameMotion`), or the item sets
+ * `motionContinues` and both pictures move (`pictureClockGoesOn`).
  */
 export function motionGoesOn(cue: MotionCue): boolean {
   const { visual, shown } = cue;
   if (visual === undefined || shown === undefined) return false;
   if (!readOn(cue.arrival, cue.lastArrival, cue.skipping)) return false;
+  return pictureClockGoesOn(shown, visual);
+}
+
+/**
+ * Whether `visual`'s picture takes the clock of `shown`'s, the picture
+ * drawn before it, once reading on brought it: the same media with the
+ * same motion, or, with `motionContinues` on `visual`, any picture whose
+ * motion is under way (Ren'Py keeps a tag's transform running when a
+ * `show` changes only its picture).
+ */
+export function pictureClockGoesOn(
+  shown: Item | undefined,
+  visual: Item | undefined,
+): boolean {
+  if (visual === undefined || shown === undefined) return false;
+  if (visual.type === "text" || shown.type === "text") return false;
+  if (sameMedia(shown, visual) && sameMotion(shown.motion, visual.motion)) {
+    return true;
+  }
   return (
-    visual.type !== "text" &&
-    shown.type !== "text" &&
-    sameMedia(shown, visual) &&
-    sameMotion(shown.motion, visual.motion)
+    visual.motionContinues === true &&
+    itemMotion(visual) !== null &&
+    itemMotion(shown) !== null
   );
 }
 
@@ -645,22 +664,60 @@ export function motionRestarts(
   return !readOn(arrival, lastArrival, skipping);
 }
 
+type ClockLayer = Pick<
+  Layer,
+  "file" | "x" | "y" | "width" | "height" | "motion" | "motionContinues"
+>;
+
+const sameBox = (
+  a: Pick<Layer, "x" | "y" | "width" | "height">,
+  b: Pick<Layer, "x" | "y" | "width" | "height">,
+): boolean =>
+  a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
 /**
- * Which layer of `before` (the layers drawn before, in order) a layer
- * takes its clock from when the motion goes on: the first not yet `taken`
- * with the same picture and the same motion; -1 for none (it starts).
+ * Which layer of `before` (the layers drawn before, in order) each layer
+ * of `after` takes its clock from when the motion goes on; -1 for none (it
+ * starts, or it does not move). First each moving layer takes the first
+ * layer before not yet taken with the same picture and the same motion;
+ * then each moving layer with `motionContinues` still unmatched takes the
+ * first moving layer before not yet taken in its box, else the first
+ * moving one not yet taken: the sprite whose picture changed under its
+ * running transform.
  */
-export function layerClockFrom(
-  layer: Pick<Layer, "file" | "motion">,
-  before: readonly Pick<Layer, "file" | "motion">[],
-  taken: ReadonlySet<number>,
-): number {
-  return before.findIndex(
-    (other, i) =>
-      !taken.has(i) &&
-      other.file === layer.file &&
-      sameMotion(other.motion, layer.motion),
-  );
+export function layerClocks(
+  after: readonly ClockLayer[],
+  before: readonly ClockLayer[],
+): number[] {
+  const taken = new Set<number>();
+  const moving = (layer: ClockLayer) => usableMotion(layer.motion) !== null;
+  const out = after.map((layer) => {
+    if (!moving(layer)) return -1;
+    const j = before.findIndex(
+      (other, i) =>
+        !taken.has(i) &&
+        other.file === layer.file &&
+        sameMotion(other.motion, layer.motion),
+    );
+    if (j >= 0) taken.add(j);
+    return j;
+  });
+  after.forEach((layer, k) => {
+    if (out[k] >= 0 || layer.motionContinues !== true || !moving(layer)) {
+      return;
+    }
+    const free = (other: ClockLayer, i: number) =>
+      !taken.has(i) && moving(other);
+    let j = before.findIndex(
+      (other, i) => free(other, i) && sameBox(other, layer),
+    );
+    if (j < 0) j = before.findIndex(free);
+    if (j >= 0) {
+      taken.add(j);
+      out[k] = j;
+    }
+  });
+  return out;
 }
 
 /**
@@ -674,11 +731,6 @@ export function layerLeaves(
   next: readonly Pick<Layer, "file" | "x" | "y" | "width" | "height">[],
 ): boolean {
   return !next.some(
-    (other) =>
-      other.file === layer.file ||
-      (other.x === layer.x &&
-        other.y === layer.y &&
-        other.width === layer.width &&
-        other.height === layer.height),
+    (other) => other.file === layer.file || sameBox(other, layer),
   );
 }

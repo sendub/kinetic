@@ -103,6 +103,20 @@ New in the format and the player (every field optional):
   counts the items and layers with motion in a new `motion` section,
   and `kinetic export` comments each motion. A player older than 1.20.0
   shows the pictures still (docs/content-format.md, "Motion").
+- An `image`, `animation` or `video` item with `motion`, and a layer
+  with `motion`, may set `motionContinues: true`: reached by reading on,
+  its motion goes on from the clock of the picture before rather than
+  starting again, even where that showed another picture or another
+  motion, as Ren'Py keeps a tag's transform running when a `show`
+  changes only its picture (`show bg night` after `scene bg day at
+  push`, an expression change of a swaying sprite). A layer takes the
+  clock of the layer before with its picture and motion first, else of
+  a moving layer before in its box, else of the first moving layer
+  before not taken; a picture or layer whose clock goes on this way
+  plays no `leave`. Reached any other way it starts as without it, and
+  so does it on a player older than 1.20.0. `kinetic validate` refuses
+  it without `motion` and on a `text` item (docs/content-format.md,
+  "Motion").
 
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
@@ -201,6 +215,19 @@ older converter is unchanged):
   items and layers with motion; each item's ledger notes describe its
   motion. What the converter cannot read is reported as before, the
   picture shown still, and the kind `position or zoom` is gone
+  (docs/extracting.md, "Motion from ATL").
+- A `show` of a tag on screen with no `at` or block keeps the tag's
+  motion on the picture it shows, as Ren'Py keeps the transform
+  running, and so do a say statement's image attributes, on the scene's
+  picture as on a sprite: the same picture keeps the same `motion` and
+  its clock; another picture (`show bg night`, `show eve sad`, `e sad
+  "..."` and the way back from `e @ sad "..."`) gets the same motion,
+  drawn at its own size, with `motionContinues` (above), so the push-in
+  or sway goes on from where it was. The same transform given again
+  (`show bg night at push` under `push`) goes on too, as Ren'Py's new
+  transform takes the running one's state; another one (`show bg at
+  other`) replaces the motion, and a `scene` starts it again. A picture
+  no item showed (replaced before its line) passes on no clock
   (docs/extracting.md, "Motion from ATL").
 - A sprite over a video or an animation is now a layer of that item,
   as over a still picture, where 1.19.0 left it out (`sprite not drawn

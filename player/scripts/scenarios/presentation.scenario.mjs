@@ -3274,12 +3274,23 @@ const LEAVE = {
     tracks: { alpha: { from: 1, steps: [{ to: 0, seconds: 1.5 }] } },
   },
 };
+const SLIDE_SECONDS = 6;
+const SLIDE = {
+  tracks: {
+    xoffset: {
+      from: 0,
+      steps: [{ to: 240, seconds: SLIDE_SECONDS, ease: "linear" }],
+    },
+  },
+};
 
 /**
  * A folder of moving pictures over the checkered room (`name`: one per
  * part, as parts run side by side): a push-in over three lines, a Ken
  * Burns loop, a fade-in, a white flash layer, a sprite that fades out as
- * it goes, and a plain room after it.
+ * it goes, a plain room after it, and a push-in with a sliding sprite
+ * going on across an attribute change (`motionContinues`, Phase 65 item
+ * 7b): another room and the sprite's other picture.
  */
 function motionFolder(name) {
   const folder = join(scenarioRoot, `presentation-motion-${name}`);
@@ -3302,7 +3313,17 @@ function motionFolder(name) {
     "media/white.png",
     png(STAGE.width, STAGE.height, () => [...WHITE, 255]),
   );
+  write(
+    "media/checks-night.png",
+    png(STAGE.width, STAGE.height, (x, y) => [
+      ...((Math.floor(x / 80) + Math.floor(y / 80)) % 2 === 0
+        ? CHECK_B
+        : BLACK),
+      255,
+    ]),
+  );
   write("media/red.png", sprite(100, 240, RED));
+  write("media/blue.png", sprite(100, 240, BLUE));
   const items = [
     {
       id: "push-a",
@@ -3362,6 +3383,32 @@ function motionFolder(name) {
       type: "image",
       file: "media/checks.png",
       text: "She has gone.",
+    },
+    {
+      id: "carry-a",
+      type: "image",
+      file: "media/checks.png",
+      motion: PUSH,
+      layers: [{ ...BLUE_BOX, file: "media/red.png", motion: SLIDE }],
+      text: "Day.",
+    },
+    {
+      // `show bg night` and `show eve sad` under the running transforms:
+      // other pictures, in another box, the clocks going on.
+      id: "carry-b",
+      type: "image",
+      file: "media/checks-night.png",
+      motion: PUSH,
+      motionContinues: true,
+      layers: [
+        {
+          ...BLUE_BOX,
+          x: BLUE_BOX.x + 10,
+          motion: SLIDE,
+          motionContinues: true,
+        },
+      ],
+      text: "Night.",
     },
   ];
   const json = JSON.stringify(
@@ -3669,6 +3716,87 @@ async function motionLeave({ check, open }) {
   );
 }
 
+/**
+ * A push-in and a sliding sprite going on across an attribute change: a
+ * new picture under each running motion (`motionContinues`).
+ */
+async function motionCarryOn({ check, open }) {
+  const folder = motionFolder("carry");
+  const { page, cdp } = await open("motion-carry", {
+    folder,
+    closeHelp: true,
+    // Read on to carry-a from the still room before it, its clock
+    // starting fresh, rather than loading onto a moving picture.
+    hash: "#start=leave-b",
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 4000, "leave-b");
+  await sleep(300);
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "carry-a");
+  const samples = await sampleMotion(page, 1800);
+  const day = samples[samples.length - 1];
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "carry-b");
+  samples.push(...(await sampleMotion(page, 1200)));
+  const night = samples[samples.length - 1];
+  await shot(page, "motion-carry-night");
+  const first = samples.find((s) => s.item === "carry-b");
+  const scales = samples
+    .filter((s) => s.picture !== null)
+    .map((s) => s.picture.scale);
+  const drops = scales.filter((v, i) => i > 0 && v < scales[i - 1] - 0.002);
+  check(
+    "reading on to another picture with motionContinues, the push-in goes on: the night's zoom is past the day's, never going back",
+    day.item === "carry-a" &&
+      day.picture?.src === "media/checks.png" &&
+      day.picture.scale > 1.05 &&
+      night.item === "carry-b" &&
+      night.picture?.src === "media/checks-night.png" &&
+      night.picture.animations === 1 &&
+      first.picture.scale > day.picture.scale - 0.01 &&
+      night.picture.scale > day.picture.scale + 0.02 &&
+      drops.length === 0,
+    {
+      day: round3(day.picture?.scale),
+      first: round3(first?.picture?.scale),
+      night: round3(night.picture?.scale),
+      drops,
+    },
+  );
+  const dayX = day.layers[0]?.x ?? 0;
+  check(
+    "the sprite's new picture, in another box, slides on from where the old one was",
+    day.layers.length === 1 &&
+      day.layers[0].src === "media/red.png" &&
+      dayX > 30 &&
+      night.layers.length === 1 &&
+      night.layers[0].src === "media/blue.png" &&
+      night.layers[0].x > dayX + 20,
+    { day: day.layers, night: night.layers },
+  );
+  const wheeled = await wheelUntil(page, cdp, true, ON_ITEM, "carry-a", 3);
+  await sleep(200);
+  const back = await page.evaluate(READ_MOTION);
+  await wheelUntil(page, cdp, false, ON_ITEM, "carry-b", 3);
+  await sleep(200);
+  const again = await page.evaluate(READ_MOTION);
+  check(
+    "reached by the wheel, each motion starts again: the zoom near 1 and the sprite near its place",
+    wheeled &&
+      back.item === "carry-a" &&
+      back.picture.scale < 1.03 &&
+      again.item === "carry-b" &&
+      again.picture.scale < 1.03 &&
+      Math.abs(again.layers[0]?.x ?? 99) < 25,
+    [back, again].map((s) => [
+      s.item,
+      round3(s.picture?.scale),
+      Math.round(s.layers[0]?.x ?? NaN),
+    ]),
+  );
+}
+
 export const parts = [
   tagsAndColours,
   colouredThought,
@@ -3696,6 +3824,7 @@ export const parts = [
   motionFadeAndFlash,
   motionReduced,
   motionLeave,
+  motionCarryOn,
   chatRun,
   chatReload,
   chatTranslated,

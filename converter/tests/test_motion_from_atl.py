@@ -541,3 +541,192 @@ label start:
     assert shown["Still bobbing."]["layers"][0]["motion"] == bob
     assert shown["The room too."]["motion"] == bob
     assert "motion" not in shown["A scene resets it."]
+
+
+# --------------------------------------------------------------------------
+# A re-shown picture keeps its transform (docs/plan.md Phase 65 item 7b)
+# --------------------------------------------------------------------------
+
+PUSH_IN = '''\
+transform push:
+    zoom 1.0
+    linear 20.0 zoom 1.2
+transform fade:
+    alpha 0.2
+    linear 5.0 alpha 1.0
+transform bob:
+    yoffset 0
+    ease 1.0 yoffset -4
+    ease 1.0 yoffset 0
+    repeat
+define e = Character("Eve", image="eve")
+define g = Character("Guide", image="bg")
+'''
+PUSH_TRACKS = {"zoom": {"from": 1, "steps": [step(1.2, 20.0)]},
+               "yalign": {"from": 1}}
+
+
+def files(manifest: dict, text: str) -> tuple[str, list[str]]:
+    item = by_text(manifest)[text]
+    return item["file"], [layer["file"] for layer in item.get("layers", [])]
+
+
+def test_a_reshown_scene_picture_keeps_its_motion_and_its_clock(
+        tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, PUSH_IN + '''\
+label start:
+    scene bg room at push
+    "One."
+    show bg room
+    "Two."
+    show bg hall
+    "Three."
+    show bg hall at fade
+    "Four."
+''')
+    shown = by_text(manifest)
+    assert tracks(shown["One."]) == PUSH_TRACKS
+    # The same picture again: the same motion, which the player's clock
+    # goes on with as it is (no flag needed).
+    assert shown["Two."]["motion"] == shown["One."]["motion"]
+    assert shown["Two."]["file"] == shown["One."]["file"]
+    assert "motionContinues" not in shown["One."]
+    assert "motionContinues" not in shown["Two."]
+    # An attribute change: the same motion on the new picture, its clock
+    # going on from the picture before, as Ren'Py keeps the transform.
+    assert shown["Three."]["file"] != shown["Two."]["file"]
+    assert shown["Three."]["motion"] == shown["One."]["motion"]
+    assert shown["Three."]["motionContinues"] is True
+    # A new `at` replaces the motion, its clock starting.
+    assert tracks(shown["Four."]) == {
+        "alpha": {"from": 0.2, "steps": [step(1, 5.0)]}}
+    assert "motionContinues" not in shown["Four."]
+
+
+def test_the_same_transform_given_again_goes_on(tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, PUSH_IN + '''\
+label start:
+    scene bg room at push
+    "One."
+    show bg hall at push
+    "Two."
+    scene bg room at push
+    "A scene starts it again."
+''')
+    shown = by_text(manifest)
+    # Ren'Py's new transform takes the running one's state when it is the
+    # same transform with the same arguments.
+    assert shown["Two."]["motion"] == shown["One."]["motion"]
+    assert shown["Two."]["motionContinues"] is True
+    assert shown["A scene starts it again."]["motion"] == \
+        shown["One."]["motion"]
+    assert "motionContinues" not in shown["A scene starts it again."]
+
+
+def test_a_kept_motion_is_drawn_at_the_new_pictures_size(
+        tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, '''\
+transform pan:
+    xalign 0.0 zoom 1.5
+    linear 10.0 xalign 1.0
+label start:
+    scene bg room at pan
+    "Room."
+    show bg wide
+    "Wide."
+''')
+    shown = by_text(manifest)
+    pan = {"from": 0, "steps": [step(1, 10.0)]}
+    assert tracks(shown["Room."]) == {
+        "zoom": {"from": 1.5}, "xalign": pan, "yalign": {"from": 1}}
+    # Ren'Py draws the wide picture at its own size under the same
+    # transform: twice the screen's width.
+    assert tracks(shown["Wide."]) == {
+        "zoom": {"from": 1.5}, "xzoom": {"from": 2}, "xalign": pan,
+        "yalign": {"from": 1}}
+    assert shown["Wide."]["motionContinues"] is True
+
+
+def test_a_picture_no_item_showed_passes_on_no_clock(tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, PUSH_IN + '''\
+label start:
+    scene bg room
+    show eve happy at bob
+    show eve sad
+    "Eve."
+''')
+    item = by_text(manifest)["Eve."]
+    # Eve happy was never on screen: Eve sad's motion starts with her line.
+    assert item["layers"][0]["motion"]["tracks"]["yoffset"]["repeat"] is True
+    assert "motionContinues" not in item["layers"][0]
+
+
+def test_a_reshown_sprite_keeps_its_motion_and_its_clock(
+        tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, PUSH_IN + '''\
+label start:
+    scene bg room
+    show eve happy at bob
+    "One."
+    show eve
+    "Two."
+    show eve sad
+    "Three."
+    show eve sad at push
+    "Four."
+''')
+    shown = by_text(manifest)
+    one = shown["One."]["layers"][0]
+    assert one["motion"]["tracks"]["yoffset"]["repeat"] is True
+    # `show eve` changes nothing on screen: the line stays on One.'s item.
+    assert manifest["items"][1] == {"id": manifest["items"][1]["id"],
+                                    "type": "text", "text": "Two."}
+    three = shown["Three."]["layers"][0]
+    assert files(manifest, "Three.")[1] != files(manifest, "One.")[1]
+    assert three["motion"] == one["motion"]
+    assert three["motionContinues"] is True
+    four = shown["Four."]["layers"][0]
+    assert set(four["motion"]["tracks"]) == {"zoom", "yalign"}
+    assert "motionContinues" not in four
+
+
+def test_say_attributes_keep_a_sprites_motion(tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, PUSH_IN + '''\
+label start:
+    scene bg room
+    show eve happy at bob
+    "One."
+    e sad "Two."
+    e @ happy "Three."
+    "Four."
+''')
+    shown = by_text(manifest)
+    bob = shown["One."]["layers"][0]["motion"]
+    assert "motionContinues" not in shown["One."]["layers"][0]
+    for text, picture in (("Two.", "sad"), ("Three.", "happy"),
+                          ("Four.", "sad")):
+        layer = shown[text]["layers"][0]
+        assert layer["motion"] == bob, text
+        # Each picture change goes on with the clock, the temporary
+        # attributes' way back too.
+        assert layer["motionContinues"] is True, text
+        assert layer["file"] == files(
+            manifest, "One." if picture == "happy" else "Two.")[1][0]
+
+
+def test_say_attributes_keep_the_scene_pictures_motion(
+        tmp_path: Path) -> None:
+    manifest, _, _ = run(tmp_path, PUSH_IN + '''\
+label start:
+    scene bg room at push
+    "One."
+    g hall "Two."
+    g @ room "Three."
+    "Four."
+''')
+    shown = by_text(manifest)
+    for text in ("Two.", "Three.", "Four."):
+        assert shown[text]["motion"] == shown["One."]["motion"], text
+        assert shown[text]["motionContinues"] is True, text
+    assert shown["Three."]["file"] == shown["One."]["file"]
+    assert shown["Four."]["file"] == shown["Two."]["file"]

@@ -298,6 +298,36 @@ describe("a picture with motion", () => {
     expect(startZoom(background()?.running()[0])).toBe(1.2);
   });
 
+  it("goes on reading on to another picture with motionContinues (an attribute change)", () => {
+    const night = room({
+      id: "night-2",
+      file: "night.jpg",
+      motionContinues: true,
+      transition: { kind: "dissolve", seconds: 0.5 },
+    });
+    const { show, background } = harness([room(), night]);
+    show(0);
+    clock += 15_000;
+    show(1);
+    expect(background()?.src).toBe("night.jpg");
+    // 15 s into the 30 s push-in: the zoom goes on from 1.1.
+    expect(startZoom(background()?.running()[0])).toBeCloseTo(1.1, 5);
+  });
+
+  it("starts another picture again without motionContinues, or arrived at otherwise", () => {
+    const night = room({ id: "night-2", file: "night.jpg" });
+    const plain = harness([room(), night]);
+    plain.show(0);
+    clock += 15_000;
+    plain.show(1);
+    expect(startZoom(plain.background()?.running()[0])).toBe(1);
+    const jumped = harness([room(), { ...night, motionContinues: true }]);
+    jumped.show(0);
+    clock += 15_000;
+    jumped.show(1, "jump");
+    expect(startZoom(jumped.background()?.running()[0])).toBe(1);
+  });
+
   it("is still under reduced motion: a motion that ends at its end", () => {
     const { show, background } = harness([room()], { reduced: true });
     show(0);
@@ -401,6 +431,33 @@ describe("a layer's motion", () => {
     expect(sprite.running()[0].keyframes.slice(-1)[0]?.opacity).toBe(0);
     vi.advanceTimersByTime(1100);
     expect(stage.children).not.toContain(leaving);
+  });
+
+  it("goes on in a new picture with motionContinues (an expression change), playing no leave", () => {
+    const eveLeaving = {
+      ...eve,
+      motion: { ...eve.motion, ...FADE_OUT },
+    };
+    const sad = {
+      ...eveLeaving,
+      file: "eve-sad.png",
+      x: 104,
+      width: 190,
+      motionContinues: true,
+    };
+    const { show, stage, layerImg } = harness([
+      { id: "room-1", type: "image", file: "room.jpg", layers: [eveLeaving] },
+      { id: "room-2", type: "image", file: "room.jpg", layers: [sad] },
+    ]);
+    show(0);
+    clock += 3250;
+    show(1);
+    const img = layerImg("eve-sad.png");
+    // Eve's clock goes on: 3.25 s in, halfway down to 0.2.
+    expect(img?.running()[0].keyframes[0].opacity).toBeCloseTo(0.6, 5);
+    expect(
+      stage.children.some((el) => el.className.includes("visual-leaving")),
+    ).toBe(false);
   });
 
   it("plays no leave under a wheel step", () => {

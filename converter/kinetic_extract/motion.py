@@ -1718,7 +1718,8 @@ def still_alpha(spec: Spec | None) -> float | None:
 def place(records: list[Any], stage: tuple[int, int],
           game: tuple[int, int] | None) -> None:
     """Give each item whose picture moves its `motion` (docs/plan.md
-    Phase 65 item 7), on a screen of ``game`` pixels (the stage's when
+    Phase 65 item 7), and `motionContinues` where the walk set it (item
+    7b), on a screen of ``game`` pixels (the stage's when
     None), its offsets and blur in the stage's pixels; a motion that
     cannot be drawn there is left out, noted."""
     screen = game or stage
@@ -1735,3 +1736,7 @@ def place(records: list[Any], stage: tuple[int, int],
             continue
         if got is not None:
             record.item["motion"] = scaled(got, sx, sy)
+            if getattr(record, "motion_continues", False):
+                # Its clock goes on from the picture before (docs/plan.md
+                # Phase 65 item 7b).
+                record.item["motionContinues"] = True

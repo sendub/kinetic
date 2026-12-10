@@ -99,7 +99,9 @@ the game moves it: a slow zoom into a scene that keeps growing over
 several lines, a pan back and forth, a fade-in, a white flash, a
 character fading out as the scene changes. Motion never holds up the
 text either, and a key that ends a transition leaves it moving. Reading
-on keeps a motion going from line to line; the wheel, going back, a
+on keeps a motion going from line to line, and on into a changed
+picture or expression where the game keeps the same movement running;
+the wheel, going back, a
 jump, a bookmark and a reload start it again from its beginning, as the
 game would. The Esc screen and the branch map pause it. With the
 system's reduced-motion setting (macOS: System Settings, Accessibility,

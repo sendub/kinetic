@@ -159,7 +159,8 @@ invariants:
    `transition` has `out` or `in` above 0; each `motion`'s easings are
    Ren'Py's names or samples from 0 to 1, a pause takes no ease, a
    `repeat` is true or a count over steps taking time, and no leave track
-   repeats for ever (docs/content-format.md § Motion); the optional
+   repeats for ever, and `motionContinues` comes only with `motion`
+   (docs/content-format.md § Motion); the optional
    `branches` table obeys its reference, span, continuingRoute/
    continueAt, `"continue"` result, `follows`/`when`, and `shared`/`then`
    rules, and a route's `picture` is a picture file of the folder
@@ -2595,11 +2596,35 @@ def _track_problems(track: Any, loc: str, leave: bool) -> list[str]:
     return problems
 
 
+def _motion_continues_problems(manifest: Any) -> list[str]:
+    """A `motionContinues` on an item or a layer with no `motion`
+    (docs/content-format.md, "Motion")."""
+    problems: list[str] = []
+    items = manifest.get("items") if isinstance(manifest, dict) else None
+    for i, item in enumerate(items if isinstance(items, list) else []):
+        if not isinstance(item, dict):
+            continue
+        layers = item.get("layers")
+        own = [(f"items[{i}]", item)] \
+            if item.get("type") in _MOTION_TYPES else []
+        places = own + [
+            (f"items[{i}].layers[{j}]", layer)
+            for j, layer in enumerate(layers if isinstance(layers, list)
+                                      else [])]
+        for loc, place in places:
+            if isinstance(place, dict) and "motionContinues" in place \
+                    and "motion" not in place:
+                problems.append(_line(f"{loc}.motionContinues",
+                                      'must not be set without "motion"'))
+    return problems
+
+
 def motion_problems(manifest: Any) -> list[str]:
     """Each `motion`'s rules the schema cannot state (docs/content-format.md,
     "Motion"): every track's easings, pauses and repeat, on an item and on
-    its layers, and its leave tracks ending."""
-    problems: list[str] = []
+    its layers, its leave tracks ending, and `motionContinues` only with a
+    `motion`."""
+    problems: list[str] = _motion_continues_problems(manifest)
     for loc, motion in _motion_places(manifest):
         if not isinstance(motion, dict):
             continue

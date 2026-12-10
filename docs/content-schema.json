@@ -769,6 +769,7 @@
         },
         "transition": { "$ref": "#/$defs/transition" },
         "motion": { "$ref": "#/$defs/motion" },
+        "motionContinues": { "type": "boolean", "description": "since 1.20.0: true: reached by reading on, the picture's motion goes on from the clock of the picture before, even where that showed another picture or another motion (Ren'Py keeps a tag's transform running when a show changes only its picture); requires motion, which the validator enforces; an older player ignores it (docs/content-format.md, Motion)" },
         "audio": { "$ref": "#/$defs/itemAudio" }
       }
     },
@@ -783,7 +784,8 @@
         "y": { "type": "number", "description": "the box's top edge; may be negative" },
         "width": { "type": "number", "exclusiveMinimum": 0 },
         "height": { "type": "number", "exclusiveMinimum": 0 },
-        "motion": { "$ref": "#/$defs/motion", "description": "since 1.20.0: how the layer moves in its box while it shows (docs/content-format.md, Motion)" }
+        "motion": { "$ref": "#/$defs/motion", "description": "since 1.20.0: how the layer moves in its box while it shows (docs/content-format.md, Motion)" },
+        "motionContinues": { "type": "boolean", "description": "since 1.20.0: true: reached by reading on, the layer's motion goes on from the clock of the moving layer before it replaces, even where that showed another picture or another motion (a sprite whose picture changes under its running transform); requires motion, which the validator enforces; an older player ignores it (docs/content-format.md, Motion)" }
       }
     },
     "animationItem": {
@@ -856,6 +858,7 @@
         },
         "transition": { "$ref": "#/$defs/transition" },
         "motion": { "$ref": "#/$defs/motion" },
+        "motionContinues": { "type": "boolean", "description": "since 1.20.0: true: reached by reading on, the picture's motion goes on from the clock of the picture before, even where that showed another picture or another motion (Ren'Py keeps a tag's transform running when a show changes only its picture); requires motion, which the validator enforces; an older player ignores it (docs/content-format.md, Motion)" },
         "audio": { "$ref": "#/$defs/itemAudio" }
       }
     },
@@ -941,6 +944,7 @@
         },
         "transition": { "$ref": "#/$defs/transition" },
         "motion": { "$ref": "#/$defs/motion" },
+        "motionContinues": { "type": "boolean", "description": "since 1.20.0: true: reached by reading on, the picture's motion goes on from the clock of the picture before, even where that showed another picture or another motion (Ren'Py keeps a tag's transform running when a show changes only its picture); requires motion, which the validator enforces; an older player ignores it (docs/content-format.md, Motion)" },
         "audio": { "$ref": "#/$defs/videoItemAudio" }
       }
     },

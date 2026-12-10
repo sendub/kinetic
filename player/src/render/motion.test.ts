@@ -12,12 +12,13 @@ import {
   cssTransform,
   IDENTITY_COLOR,
   isStill,
-  layerClockFrom,
+  layerClocks,
   layerLeaves,
   motionGoesOn,
   motionKeyframes,
   motionRestarts,
   motionSeconds,
+  pictureClockGoesOn,
   placement,
   poseAt,
   reducedPose,
@@ -435,6 +436,40 @@ describe("motionGoesOn", () => {
     ).toBe(false);
     expect(motionGoesOn(cue(undefined, image(), arrival("read")))).toBe(false);
   });
+
+  it("goes on to another picture or motion with motionContinues, reading on only", () => {
+    const night = image({
+      id: "i-2",
+      file: "night.jpg",
+      motion: {
+        tracks: { zoom: { from: 1, steps: [{ to: 1.2, seconds: 20 }] } },
+      },
+      motionContinues: true,
+    });
+    expect(motionGoesOn(cue(image(), night, arrival("read")))).toBe(true);
+    expect(motionGoesOn(cue(image(), night, arrival("walk")))).toBe(false);
+    expect(motionGoesOn(cue(image(), night, arrival("read"), true))).toBe(
+      false,
+    );
+  });
+
+  it("starts with motionContinues when either picture does not move", () => {
+    const night = image({
+      id: "i-2",
+      file: "night.jpg",
+      motionContinues: true,
+    });
+    expect(
+      motionGoesOn(cue(image({ motion: undefined }), night, arrival("read"))),
+    ).toBe(false);
+    expect(pictureClockGoesOn(image(), { ...night, motion: undefined })).toBe(
+      false,
+    );
+    expect(pictureClockGoesOn(image(), night)).toBe(true);
+    expect(
+      pictureClockGoesOn(image(), { id: "t", type: "text", text: "Hi." }),
+    ).toBe(false);
+  });
 });
 
 describe("motionRestarts", () => {
@@ -487,18 +522,63 @@ describe("a layer's clock and its leaving", () => {
       layer({ file: "ben.png", motion: flash }),
       layer({ motion: flash }),
     ];
-    expect(layerClockFrom(layer({ motion: flash }), before, new Set())).toBe(1);
-    expect(layerClockFrom(layer({ motion: flash }), before, new Set([1]))).toBe(
-      -1,
-    );
+    expect(layerClocks([layer({ motion: flash })], before)).toEqual([1]);
     expect(
-      layerClockFrom(
-        layer({ file: "eve-happy.png", motion: flash }),
-        before,
-        new Set(),
+      layerClocks([layer({ motion: flash }), layer({ motion: flash })], before),
+    ).toEqual([1, -1]);
+    expect(
+      layerClocks([layer({ file: "eve-happy.png", motion: flash })], before),
+    ).toEqual([-1]);
+    expect(layerClocks([layer({})], before)).toEqual([-1]);
+  });
+
+  it("with motionContinues takes a moving layer's clock whatever its picture", () => {
+    const bob = {
+      tracks: { yoffset: { from: 0, steps: [{ to: -4, seconds: 1 }] } },
+    };
+    const sad = layer({
+      file: "eve-sad.png",
+      width: 210,
+      motion: bob,
+      motionContinues: true,
+    });
+    // Ben keeps his own clock first; Eve's new picture takes her old one.
+    expect(
+      layerClocks(
+        [layer({ file: "ben.png", x: 600, motion: flash }), sad],
+        [
+          layer({ file: "ben.png", x: 600, motion: flash }),
+          layer({ motion: flash }),
+        ],
       ),
-    ).toBe(-1);
-    expect(layerClockFrom(layer({}), before, new Set())).toBe(-1);
+    ).toEqual([0, 1]);
+    // In its own box before another moving layer, else the first free one.
+    expect(
+      layerClocks(
+        [{ ...sad, width: 200 }],
+        [
+          layer({ file: "ann.png", x: 600, motion: bob }),
+          layer({ motion: bob }),
+        ],
+      ),
+    ).toEqual([1]);
+    expect(
+      layerClocks(
+        [sad],
+        [
+          layer({ file: "still.png" }),
+          layer({ file: "ann.png", x: 600, motion: bob }),
+        ],
+      ),
+    ).toEqual([1]);
+    // Never a still layer's, nor one already taken, nor without the flag.
+    expect(layerClocks([sad], [layer({})])).toEqual([-1]);
+    expect(
+      layerClocks(
+        [{ ...sad, motionContinues: undefined }],
+        [layer({ motion: bob })],
+      ),
+    ).toEqual([-1]);
   });
 
   it("leaves when no layer next shows its picture or stands in its box", () => {
