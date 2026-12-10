@@ -122,7 +122,6 @@ _NAME_ARG_RE = re.compile(
     r"""\s*(\))?""", re.DOTALL)
 _KEYWORD_ARG_RE = re.compile(r"([A-Za-z_]\w*)\s*=(?!=)\s*(.*)", re.DOTALL)
 _DOTTED_NAME_RE = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*")
-_PLAIN_NAME_RE = re.compile(r"[A-Za-z_]\w*")
 # The project settings that name the story (docs/plan.md Phase 21, Story
 # ID): `define config.save_directory = "..."` (or the older
 # `config.save_directory = "..."` inside an `init python` block), and
@@ -1387,8 +1386,9 @@ class AtlFrame:
     image name resolved as `show` resolves one) and how long it shows;
     the expression of its `with`, as written (``transition``, None for
     none), and the `function` statements run as it shows (``functions``:
-    each name and its ``file:line``), which kinetic_extract.timeline
-    reads (docs/plan.md Phase 61 item 5)."""
+    each expression, a name or a call binding arguments, and its
+    ``file:line``), which kinetic_extract.timeline reads (docs/plan.md
+    Phase 61 item 5, Phase 65 item 9)."""
 
     ref: str
     seconds: float
@@ -1463,6 +1463,16 @@ def _atl_pause(clause: str) -> float | None:
     while text.startswith("(") and text.endswith(")"):
         text = text[1:-1].strip()
     return float(text) if _ATL_NUMBER_RE.fullmatch(text) else None
+
+
+def _is_expression(text: str) -> bool:
+    """Whether ``text`` is one Python expression (an ATL `function`'s:
+    a name, or a call binding arguments, which the timeline reads)."""
+    try:
+        ast.parse(text, mode="eval")
+    except (SyntaxError, ValueError):
+        return False
+    return True
 
 
 def _is_motion(word: str) -> bool:
@@ -1556,8 +1566,8 @@ def read_atl_image(block: list[tuple[int, str, int]], relname: str,
                 name = value.strip()
                 if not frames:
                     drop_function(at, clause, "before any frame")
-                elif not _PLAIN_NAME_RE.fullmatch(name):
-                    drop_function(at, clause, "not a plain function name")
+                elif not _is_expression(name):
+                    drop_function(at, clause, "not a Python expression")
                 elif frames[-1].seconds <= 0:
                     frames[-1].functions.append((name, at))
                 else:

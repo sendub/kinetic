@@ -245,6 +245,33 @@ def test_animated_and_nested_layers_are_named(
             '(3 frames), [sky.png, sky.png] -->') in blocks(out)
 
 
+def test_an_animated_layer_s_frame_sounds_say_so(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Phase 65 item 9: an animated layer's frame sounds, named with the
+    layer, a nested one's too."""
+    folder = tmp_path / "sounding"
+    folder.mkdir()
+    box = {"x": 0, "y": 0, "width": 9, "height": 9}
+    (folder / "manifest.json").write_text(json.dumps({
+        "schemaVersion": 1, "width": 960, "height": 540,
+        "audio": {"tracks": {
+            "buzz": {"file": "buzz.m4a", "durationSeconds": 1}}},
+        "items": [
+            {"id": "room", "type": "image", "file": "room.jpg",
+             "layers": [
+                 {"frames": ["a.png", "b.png"], "fps": 2, **box,
+                  "frameSounds": [None, ["buzz"]]},
+                 {**box, "layers": [{"frames": ["c.png", "d.png"],
+                                     "fps": 2, **box,
+                                     "frameSounds": [["buzz"], None]}]}]},
+        ]}), encoding="utf-8")
+    code, out, err = run_cli(["export", str(folder)], capsys)
+    assert code == 0 and err == ""
+    assert ("<!-- frame sounds of a.png..b.png (2 frames): frame 2 buzz.m4a "
+            "-->\n<!-- frame sounds of c.png..d.png (2 frames): frame 1 "
+            "buzz.m4a -->") in out
+
+
 def test_a_layered_video_or_animation_names_its_layers(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Phase 65 item 2: a video's and an animation's comments name their

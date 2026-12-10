@@ -292,6 +292,18 @@ describe("an animated layer", () => {
     expect(new Set(heard)).toEqual(new Set(["tick@0"]));
   });
 
+  it("sounds a frame a late timer passed over, when the frame shown has none (Phase 65 item 9)", () => {
+    const { show, pictures, heard } = harness([room()]);
+    show(0);
+    pass(250); // frame 1, on time
+    // The tick due at 500 ms (frame 0 again, a tick) runs 250 ms late, on
+    // frame 1: the tick still sounds.
+    clock += 250;
+    pass(250);
+    expect(pictures()[0].src).toBe("eye-shut.png");
+    expect(heard).toEqual(["tick@0", "tick@0"]);
+  });
+
   it("with a loopCount plays that many loops and holds its last frame", () => {
     const counted = { ...BLINK, loopCount: 2, frameSounds: undefined };
     const { show, pictures } = harness([room({ layers: [counted] })]);

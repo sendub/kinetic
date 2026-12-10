@@ -165,7 +165,8 @@ from .presentation import characters_table, transition_summary
 from .rpa import AssetArchives
 from .schema_copy import LANG_SCHEMA_REF, SCHEMA_REF, write_schema_copy
 from .selftest import ensure_ready
-from .timeline import ItemRecord, TimelineResult, build_timeline
+from .timeline import (ItemRecord, TimelineResult, build_timeline,
+                       sounding_records)
 from .translations import (EXAMPLES_MAX, ProjectTranslations,
                            language_files,
                            language_map_option, read_project, summary_lines)
@@ -228,9 +229,11 @@ SIMPLIFICATIONS = [
     "Character colours",
     "an ATL frame list's frame `with` becomes its `frameDissolveSeconds` "
     "only for a dissolve (as above), any other is a cut; a frame's "
-    "`function` becomes its `frameSounds` only when the function's body "
-    "is one renpy.sound.play, renpy.play or renpy.music.play of a "
-    "literal file on the sound or audio channel",
+    "`function` (a store function, or one given constant arguments by "
+    "renpy.partial or renpy.curry) becomes its `frameSounds`, on an "
+    "animation or an animated layer, only when the function plays one "
+    "renpy.sound.play, renpy.play or renpy.music.play of a literal file "
+    "on the sound or audio channel and returns None",
     "a renpy.movie_cutscene call of a literal file in a `$` line or at "
     "the top of a `python:` block is a video item that does not carry "
     "on (`carries: false`), the picture before it repeated for the next "
@@ -2470,12 +2473,14 @@ def _mark_episode(n: int, episode: _Episode) -> None:
         record.item["id"] = prefix_id(f"{tag}-", record.item["id"])
         if record.audio:
             record.audio = rename_tracks(record.audio, new_id)
-        sounds = record.item.get("frameSounds")
-        if isinstance(sounds, list):
-            # An animation's frame sounds (Phase 61 item 5).
-            record.item["frameSounds"] = [
-                None if entry is None else [new_id[t] for t in entry]
-                for entry in sounds]
+        # An animation's frame sounds (Phase 61 item 5), and its animated
+        # layers' (Phase 65 item 9).
+        for one in sounding_records(record):
+            sounds = one.item.get("frameSounds")
+            if isinstance(sounds, list):
+                one.item["frameSounds"] = [
+                    None if entry is None else [new_id[t] for t in entry]
+                    for entry in sounds]
         record.source = f"{tag}:{record.source}"
         for media in [record, *record.frames,
                       *(one for layer in record.layer_parts

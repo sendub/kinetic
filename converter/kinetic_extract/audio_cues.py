@@ -80,6 +80,7 @@ if TYPE_CHECKING:
 __all__ = ["AudioFiles", "AudioSource", "AudioTrack", "CueWalker",
            "carry_dropped_audio", "drop_tracks", "fresh_track_id",
            "frame_sound_ids", "merge_audio", "rename_tracks",
+           "FrameSound", "NoFrameSound", "frame_sound",
            "sound_function", "track_ids"]
 
 # renpy/common/00audio.rpy `_scan_audio_directory`: the files under
@@ -1111,51 +1112,356 @@ def _dotted(node: ast.expr) -> str | None:
 
 def sound_function(text: str) -> tuple[str, str] | None:
     """``(file, channel)`` when ``text``, a function's source (the `def`
-    line first, as parser.PyDef keeps it), only plays one literal file
-    once on a sound channel: its body, after any docstring, is one call
-    of `renpy.sound.play("f")`, `renpy.play("f")` or
-    `renpy.music.play("f", channel="sound")`, a `channel` of "sound" or
-    "audio" and `loop=False` the only keywords allowed, optionally
-    followed by a bare `return` or `return None` (so ATL's `function`
-    goes on to the next statement at once). None for anything else."""
+    line first, as parser.PyDef keeps it), called by ATL with no bound
+    arguments, plays one literal file once on a sound channel and goes
+    on (frame_sound's rules); None for anything else."""
     try:
         tree = ast.parse(text)
     except (SyntaxError, ValueError):
         return None
     if len(tree.body) != 1 or not isinstance(tree.body[0], ast.FunctionDef):
         return None
-    body = list(tree.body[0].body)
+    try:
+        return _function_play(tree.body[0], (), {})
+    except NoFrameSound:
+        return None
+
+
+@dataclass(frozen=True)
+class FrameSound:
+    """What an ATL `function` statement plays as its frame shows
+    (frame_sound): ``file`` once on ``channel``; ``function`` is the
+    store `def` whose body plays it."""
+
+    file: str
+    channel: str
+    function: str
+
+
+class NoFrameSound(Exception):
+    """Why an ATL `function` is no frame sound (its ``args[0]``)."""
+
+
+# How Ren'Py binds arguments ahead of ATL's `(trans, st, at)`:
+# `renpy.partial(f, *a, **k)` and `functools.partial` call `f(*a, trans,
+# st, at, **k)`; `renpy.curry(f)` takes the arguments in a first call
+# (renpy/curry.py).
+_PARTIALS = frozenset({"renpy.partial", "functools.partial", "partial"})
+_CURRY = "renpy.curry"
+# Store names nested this deep are not followed.
+_MAX_NAME_DEPTH = 4
+# A value the converter cannot know: ATL's `trans`, `st` and `at`, a
+# default that is not a constant, an expression it does not evaluate.
+_UNKNOWN = object()
+
+
+@dataclass(frozen=True)
+class _Bound:
+    """A store function and the arguments bound ahead of ATL's, with
+    ``curried`` True for `renpy.curry(f)` not yet given them."""
+
+    name: str
+    args: tuple[Any, ...] = ()
+    kwargs: tuple[tuple[str, Any], ...] = ()
+    curried: bool = False
+
+
+def frame_sound(expression: str, defs: dict[str, str],
+                assigned: dict[str, list[str]]) -> FrameSound:
+    """What ATL's `function EXPRESSION` at a frame plays (docs/plan.md
+    Phase 61 item 5, Phase 65 item 9), or NoFrameSound naming why it
+    plays no one sound. ``defs``: each store `def`'s source by name;
+    ``assigned``: each store name's assigned expressions.
+
+    The expression is a store function's name, or binds constant
+    arguments to one: `renpy.partial(f, ...)`, `functools.partial(f,
+    ...)`, `renpy.curry(f)(...)`, or `g(...)` where the store sets `g =
+    renpy.curry(f)`, a name set once in the store standing for any of
+    these. Ren'Py calls it with the bound positional arguments, then
+    `(trans, st, at)`, then the bound keywords (renpy/atl.py `Function`):
+    returning None it is called once and the frame list goes on; a number
+    makes Ren'Py call it again every frame, the frame list waiting on it,
+    so it is no frame sound. Its body, after a docstring, may test its
+    arguments with `if` (the branch the constants pick is read) and must
+    run exactly one `renpy.sound.play`, `renpy.play` or
+    `renpy.music.play` of a constant file on the sound or audio channel,
+    `loop` false, no fade-in and its own volume, then return None."""
+    try:
+        node = ast.parse(expression.strip(), mode="eval").body
+    except (SyntaxError, ValueError):
+        raise NoFrameSound("it is not a Python expression") from None
+    bound = _bound(node, defs, assigned, 0)
+    if bound.curried:
+        raise NoFrameSound(
+            f"`renpy.curry({bound.name})` is not given its arguments, so "
+            "ATL's call only binds them")
+    tree = ast.parse(defs[bound.name])
+    fn = tree.body[0]
+    assert isinstance(fn, ast.FunctionDef)
+    if fn.decorator_list:
+        raise NoFrameSound(f"`{bound.name}` is decorated")
+    file, channel = _function_play(fn, bound.args, dict(bound.kwargs))
+    return FrameSound(file, channel, bound.name)
+
+
+def _bound(node: ast.expr, defs: dict[str, str],
+           assigned: dict[str, list[str]], depth: int) -> _Bound:
+    """The store function ``node`` calls and its bound arguments
+    (frame_sound), else NoFrameSound."""
+    if depth > _MAX_NAME_DEPTH:
+        raise NoFrameSound("its store names nest too deep to follow")
+    name = _dotted(node)
+    if name is not None:
+        name = name.removeprefix("store.")
+        if name in defs:
+            return _Bound(name)
+        values = sorted(set(assigned.get(name, [])))
+        if len(values) > 1:
+            raise NoFrameSound(f"`{name}` is set more than once")
+        if not values:
+            raise NoFrameSound("no `init python` function of that name")
+        try:
+            value = ast.parse(values[0].strip(), mode="eval").body
+        except (SyntaxError, ValueError):
+            raise NoFrameSound(f"`{name}` is set to no expression the "
+                               "converter reads") from None
+        return _bound(value, defs, assigned, depth + 1)
+    if not isinstance(node, ast.Call):
+        raise NoFrameSound(f"the converter does not follow "
+                           f"`{ast.unparse(node)}`")
+    head = _dotted(node.func)
+    if head == "Function":
+        raise NoFrameSound("Ren'Py's `Function` action takes no arguments, "
+                           "so ATL cannot call it")
+    if head in _PARTIALS or head == _CURRY:
+        if not node.args:
+            raise NoFrameSound(f"`{head}` is given no function")
+        inner = _bound(node.args[0], defs, assigned, depth + 1)
+        if inner.curried:
+            raise NoFrameSound("the converter does not follow a partial "
+                               "of a curried function")
+        return _bind(inner, node.args[1:], node.keywords,
+                     curried=head == _CURRY)
+    target = _bound(node.func, defs, assigned, depth + 1)
+    if not target.curried:
+        raise NoFrameSound(
+            f"it calls `{target.name}` as the image is made and runs "
+            "what that returns, which the converter does not follow")
+    return _bind(target, node.args, node.keywords, curried=False)
+
+
+def _bind(bound: _Bound, args: list[ast.expr],
+          keywords: list[ast.keyword], curried: bool) -> _Bound:
+    """``bound`` with constant ``args`` and ``keywords`` added."""
+    values = [_constant(a) for a in args]
+    kwargs = dict(bound.kwargs)
+    for keyword in keywords:
+        if keyword.arg is None:
+            raise NoFrameSound("it passes `**` arguments, which the "
+                               "converter does not follow")
+        kwargs[keyword.arg] = _constant(keyword.value)
+    return _Bound(bound.name, bound.args + tuple(values),
+                  tuple(kwargs.items()), curried)
+
+
+def _constant(node: ast.expr) -> Any:
+    """A bound argument's value, else NoFrameSound."""
+    if isinstance(node, ast.Starred):
+        raise NoFrameSound("it passes `*` arguments, which the converter "
+                           "does not follow")
+    try:
+        return ast.literal_eval(node)
+    except (ValueError, TypeError, SyntaxError, MemoryError,
+            RecursionError):
+        raise NoFrameSound(f"its argument `{ast.unparse(node)}` is not a "
+                           "constant") from None
+
+
+def _function_play(fn: ast.FunctionDef, args: tuple[Any, ...],
+                   kwargs: dict[str, Any]) -> tuple[str, str]:
+    """``(file, channel)`` of the one sound ``fn`` plays called with
+    ``args``, ATL's `(trans, st, at)`, then ``kwargs`` (frame_sound),
+    else NoFrameSound."""
+    env = _arguments(fn, (*args, _UNKNOWN, _UNKNOWN, _UNKNOWN), kwargs)
+    body = list(fn.body)
     if body and isinstance(body[0], ast.Expr) \
             and isinstance(body[0].value, ast.Constant) \
             and isinstance(body[0].value.value, str):
         body = body[1:]
-    if len(body) == 2 and isinstance(body[1], ast.Return) and (
-            body[1].value is None or (isinstance(body[1].value, ast.Constant)
-                                      and body[1].value.value is None)):
-        body = body[:1]
-    if len(body) != 1 or not isinstance(body[0], ast.Expr) \
-            or not isinstance(body[0].value, ast.Call):
-        return None
-    call = body[0].value
-    name = _dotted(call.func)
-    if name not in _SOUND_CALLS or len(call.args) != 1:
-        return None
-    file = call.args[0]
-    if not isinstance(file, ast.Constant) or not isinstance(file.value, str) \
-            or not file.value:
-        return None
-    channel = _SOUND_CALLS[name]
-    for keyword in call.keywords:
-        value = keyword.value
-        if keyword.arg == "channel" and isinstance(value, ast.Constant) \
-                and value.value in _SOUND_CHANNELS:
-            channel = value.value
-        elif keyword.arg == "loop" and isinstance(value, ast.Constant) \
-                and value.value is False:
+    plays: list[ast.Call] = []
+    _run(body, env, plays)
+    if not plays:
+        raise NoFrameSound("it plays no sound")
+    if len(plays) > 1:
+        raise NoFrameSound("it plays more than one sound")
+    return _play(plays[0], env)
+
+
+def _arguments(fn: ast.FunctionDef, args: tuple[Any, ...],
+               kwargs: dict[str, Any]) -> dict[str, Any]:
+    """``fn``'s parameters bound as Python binds the call, a default that
+    is no constant unknown; NoFrameSound when the call does not fit."""
+    spec = fn.args
+    params = [a.arg for a in spec.posonlyargs + spec.args]
+    if len(args) > len(params) and spec.vararg is None:
+        raise NoFrameSound("it takes fewer arguments than it is given")
+    env: dict[str, Any] = dict(zip(params, args, strict=False))
+    if spec.vararg is not None:
+        env[spec.vararg.arg] = _UNKNOWN
+    keyword_params = {a.arg for a in spec.args + spec.kwonlyargs}
+    for key, value in kwargs.items():
+        if key in env:
+            raise NoFrameSound(f"its argument `{key}` is given twice")
+        if key not in keyword_params and spec.kwarg is None:
+            raise NoFrameSound(f"it has no parameter `{key}`")
+        env[key] = value
+    if spec.kwarg is not None:
+        env[spec.kwarg.arg] = _UNKNOWN
+    defaults = dict(zip(params[len(params) - len(spec.defaults):],
+                        spec.defaults, strict=True))
+    defaults.update((a.arg, d) for a, d in zip(spec.kwonlyargs,
+                                               spec.kw_defaults, strict=True)
+                    if d is not None)
+    for param in params + [a.arg for a in spec.kwonlyargs]:
+        if param in env:
             continue
+        if param not in defaults:
+            raise NoFrameSound(f"its parameter `{param}` is not given")
+        try:
+            env[param] = ast.literal_eval(defaults[param])
+        except (ValueError, TypeError, SyntaxError, MemoryError,
+                RecursionError):
+            env[param] = _UNKNOWN
+    return env
+
+
+def _run(body: list[ast.stmt], env: dict[str, Any],
+         plays: list[ast.Call]) -> bool:
+    """Run ``body`` as far as the converter can (frame_sound): the sound
+    calls go to ``plays``, an `if` takes the branch its constants pick;
+    True once it returned. NoFrameSound for anything else."""
+    for stmt in body:
+        if isinstance(stmt, ast.Pass):
+            continue
+        if isinstance(stmt, ast.Return):
+            value = None if stmt.value is None else _value(stmt.value, env)
+            if value is _UNKNOWN:
+                raise NoFrameSound("what it returns is not known, and a "
+                                   "number makes Ren'Py call it again")
+            if value is not None:
+                raise NoFrameSound(
+                    f"it returns {value!r}, so Ren'Py calls it again every "
+                    "frame and the frame list waits on it")
+            return True
+        if isinstance(stmt, ast.If):
+            test = _value(stmt.test, env)
+            if test is _UNKNOWN:
+                raise NoFrameSound(f"its `if {ast.unparse(stmt.test)}` "
+                                   "tests what the converter cannot know")
+            if _run(stmt.body if test else stmt.orelse, env, plays):
+                return True
+            continue
+        if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call) \
+                and _dotted(stmt.value.func) in _SOUND_CALLS:
+            plays.append(stmt.value)
+            continue
+        line = ast.unparse(stmt).splitlines()[0]
+        raise NoFrameSound(f"it runs `{line}`, which is no sound play")
+    return False
+
+
+def _value(node: ast.expr, env: dict[str, Any]) -> Any:
+    """``node``'s value from constants and ``env``, else _UNKNOWN."""
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, ast.Name):
+        return env.get(node.id, _UNKNOWN)
+    if isinstance(node, (ast.List, ast.Tuple)):
+        items = [_value(e, env) for e in node.elts]
+        if any(i is _UNKNOWN for i in items):
+            return _UNKNOWN
+        return items if isinstance(node, ast.List) else tuple(items)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        inner = _value(node.operand, env)
+        return _UNKNOWN if inner is _UNKNOWN else not inner
+    if isinstance(node, ast.BoolOp):
+        values = [_value(v, env) for v in node.values]
+        if any(v is _UNKNOWN for v in values):
+            return _UNKNOWN
+        return all(values) if isinstance(node.op, ast.And) else any(values)
+    if isinstance(node, ast.Compare) and len(node.ops) == 1:
+        left = _value(node.left, env)
+        right = _value(node.comparators[0], env)
+        if left is _UNKNOWN or right is _UNKNOWN:
+            return _UNKNOWN
+        compare = _COMPARE.get(type(node.ops[0]))
+        if compare is None:
+            return _UNKNOWN
+        try:
+            return compare(left, right)
+        except TypeError:
+            return _UNKNOWN
+    return _UNKNOWN
+
+
+_COMPARE: dict[type, Callable[[Any, Any], bool]] = {
+    ast.Eq: lambda a, b: a == b, ast.NotEq: lambda a, b: a != b,
+    ast.Is: lambda a, b: a is b, ast.IsNot: lambda a, b: a is not b,
+    ast.In: lambda a, b: a in b, ast.NotIn: lambda a, b: a not in b,
+}
+# A sound call's keywords that change nothing at these values (Ren'Py 8
+# renpy/audio/music.py `play`): no fade-in, its own volume, no loop
+# (None: the sound channel's own, which does not loop).
+_NEUTRAL: dict[str, Callable[[Any], bool]] = {
+    "fadein": lambda v: v == 0,
+    "relative_volume": lambda v: v == 1,
+    "loop": lambda v: v is False or v is None,
+}
+# One that only ends the sound before (any known value), and the names
+# of the file argument.
+_IGNORED = frozenset({"fadeout"})
+_FILE_KEYWORDS = frozenset({"filenames", "filename"})
+
+
+def _play(call: ast.Call, env: dict[str, Any]) -> tuple[str, str]:
+    """``(file, channel)`` of one sound call (`play(file, channel, ...)`
+    for all three), else NoFrameSound."""
+    name = _dotted(call.func)
+    assert name is not None
+    if len(call.args) > 2:
+        raise NoFrameSound(f"its `{name}` has arguments the converter "
+                           "does not read")
+    channel: Any = _SOUND_CALLS[name]
+    file: Any = _value(call.args[0], env) if call.args else _UNKNOWN
+    if len(call.args) == 2:
+        channel = _value(call.args[1], env)
+    for keyword in call.keywords:
+        key = keyword.arg
+        value = _UNKNOWN if key is None else _value(keyword.value, env)
+        if key in _FILE_KEYWORDS and not call.args:
+            file = value
+        elif key == "channel" and len(call.args) < 2:
+            channel = value
+        elif key in _IGNORED and value is not _UNKNOWN:
+            continue
+        elif key in _NEUTRAL and value is not _UNKNOWN:
+            if not _NEUTRAL[key](value):
+                raise NoFrameSound(f"it plays with `{key}={value!r}`, "
+                                   "which a frame sound does not")
         else:
-            return None
-    return None if channel is None else (file.value, channel)
+            raise NoFrameSound(f"its `{ast.unparse(keyword)}` is not "
+                               "converted")
+    if file is _UNKNOWN or not isinstance(file, str) or not file:
+        raise NoFrameSound("the file it plays is not one constant name")
+    if name == "renpy.play" and channel is None:
+        channel = "audio"
+    if channel not in _SOUND_CHANNELS:
+        raise NoFrameSound(
+            f"it plays on the {channel!r} channel, not the sound or audio "
+            "channel" if isinstance(channel, str) else
+            "it plays on the music channel or one the converter cannot "
+            "tell, not the sound or audio channel")
+    return file, channel
 
 
 def frame_sound_ids(item: dict[str, Any]) -> list[str]:

@@ -250,7 +250,10 @@ Per type:
   overlap, and sound off, a skip, the Esc screen, the branch map or a
   hidden window plays none (a frame that shows meanwhile stays silent;
   nothing is saved for later). A last frame held after the loops (`holdLastFrame`) plays its
-  sounds once, as it first shows, not again while it holds. A player
+  sounds once, as it first shows, not again while it holds. A frame
+  passed over because the page was busy for longer than a frame sounds
+  just before the frame shown, when that frame has no sounds of its own
+  and the one passed over began within the last second (since 1.20.0). A player
   older than 1.16.0 ignores both: its frames cut and play no sound.
   Optional `layers` draws pictures over the frames as they play
   (Layered pictures); a player older than 1.20.0 ignores it and shows

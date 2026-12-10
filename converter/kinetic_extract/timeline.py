@@ -97,7 +97,7 @@ from typing import Any
 
 from . import conditions, motion, parser, sprites
 from .audio_cues import (AudioFiles, AudioLog, AudioTrack, CueWalker,
-                         collapse_copies, sound_function)
+                         NoFrameSound, collapse_copies, frame_sound)
 from .flow import follow_labels
 from .media import probe_duration_seconds
 from .parser import (_KEYWORD_ARG_RE, ID_MAX, NVL_BOX, SKIPPED_AUDIO,
@@ -616,6 +616,19 @@ class ItemRecord:
     # ``motion_continues`` (Phase 65 item 7b).
     motion: Any = None
     motion_continues: bool = False
+
+
+def sounding_records(record: ItemRecord) -> list[ItemRecord]:
+    """``record`` and the records of its layers at any depth, in drawing
+    order, whose items may hold `frameSounds` (an animation's, an
+    animated layer's: docs/plan.md Phase 65 item 9)."""
+    found = [record]
+    layers = list(record.layer_parts)
+    while layers:
+        layer = layers.pop(0)
+        found.append(layer.record)
+        layers[:0] = layer.children
+    return found
 
 
 def set_video_duration(record: ItemRecord,
@@ -1164,6 +1177,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # (skipped with its `init` block) a converted frame sound withdraws.
     py_parses = {d.name: p for _rel, p in parses for d in p.py_defs
                  if d.kind == "def"}
+    # Their sources, and every expression each store name is set to, which
+    # a frame's `function` with bound arguments is read through (Phase 65
+    # item 9).
+    py_texts = {name: d.text for name, d in py_functions.items()}
+    store_values: dict[str, list[str]] = {}
+    for _rel, p in parses:
+        for variable, _scope, expression in p.assignments:
+            store_values.setdefault(variable, []).append(expression)
     # A game's own warpers, sampled where a motion uses one (docs/plan.md
     # Phase 65 item 7).
     game_warpers = motion.GameWarpers(py_functions)
@@ -1676,29 +1697,27 @@ def build_timeline(parses: list[tuple[str, FileParse]],
 
     def frame_sounds(parsed: FileParse, frame: Any) -> list[str]:
         """The tracks a frame's `function`s play (`frameSounds`,
-        docs/plan.md Phase 61 item 5): each a store function whose body
-        only plays one literal file once on a sound channel
-        (audio_cues.sound_function); any other is dropped, reported."""
+        docs/plan.md Phase 61 item 5, Phase 65 item 9): each a store
+        function, or one with constant arguments bound to it, that plays
+        one literal file once on a sound channel (audio_cues.frame_sound);
+        any other is dropped, reported."""
         ids: list[str] = []
-        for fn_name, at in frame.functions:
-            statement = f"function {fn_name}"
-            pydef = py_functions.get(fn_name)
-            play = sound_function(pydef.text) if pydef is not None else None
-            if play is None:
-                why = ("no `init python` function of that name"
-                       if pydef is None else
-                       "its body is not one renpy.sound.play, renpy.play "
-                       "or renpy.music.play of a file on a sound channel")
+        for expression, at in frame.functions:
+            statement = f"function {expression}"
+            try:
+                play = frame_sound(expression, py_texts, store_values)
+            except NoFrameSound as why:
                 parsed.reports.append(Report(at, statement, (
                     f"ATL `{statement}` not converted: dropped ({why})")))
                 continue
-            track, why = cues.one_shot(*play)
+            track, reason = cues.one_shot(play.file, play.channel)
             if track is None:
                 parsed.reports.append(Report(at, statement,
-                                             f"ATL `{statement}`: {why}"))
+                                             f"ATL `{statement}`: {reason}"))
                 continue
             ids.append(track)
-            withdraw_body_audio(py_parses[fn_name], pydef)
+            withdraw_body_audio(py_parses[play.function],
+                                py_functions[play.function])
         return ids
 
     def withdraw_body_audio(parsed: FileParse, pydef: Any) -> None:
@@ -3132,12 +3151,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     def layer_timing(timing: dict[str, Any]) -> str:
         """An animated layer's pace fields (docs/content-format.md,
         "Layered pictures") from a frame list's animation fields, as
-        JSON: `fps` or `frameSeconds`, `frameDissolveSeconds`, and
-        `loopCount` when it plays a count of times and holds its last
-        frame (with a bare `repeat`, none: it loops as long as it
-        shows)."""
+        JSON: `fps` or `frameSeconds`, `frameDissolveSeconds`,
+        `frameSounds` (docs/plan.md Phase 65 item 9), and `loopCount`
+        when it plays a count of times and holds its last frame (with a
+        bare `repeat`, none: it loops as long as it shows)."""
         out = {k: timing[k] for k in ("fps", "frameSeconds",
-                                      "frameDissolveSeconds")
+                                      "frameDissolveSeconds", "frameSounds")
                if k in timing}
         if timing.get("holdLastFrame"):
             out["loopCount"] = int(timing.get("loopCount", 1))
@@ -3172,13 +3191,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
 
     def frames_note(pend: _Pending) -> str:
         """A sprite note's words on an animation drawn as an animated
-        layer: its frames, and its frame sounds, which a layer does not
-        play yet."""
-        note = f", an animated layer of {len(pend.frames)} frames"
-        if pend.timing.get("frameSounds"):
-            note += ("; its ATL frame sounds are not played on a layer: "
-                     "left out")
-        return note
+        layer: its frames."""
+        return f", an animated layer of {len(pend.frames)} frames"
 
     def put_sprite(parsed: FileParse, event: Event, current: _Pending | None,
                    sprite: Sprite, existing: Sprite | None,
@@ -4300,6 +4314,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         if part.frames:
             record = ItemRecord(item={"id": layer_id, "type": "animation"},
                                 source=sprite.source, asset=None)
+            sounds = json.loads(part.timing or "{}").get("frameSounds")
+            if sounds:
+                # Its frame sounds (docs/plan.md Phase 65 item 9), on its
+                # record as on an animation item's, which the sound pass
+                # ships and keeps to the tracks that shipped.
+                record.item["frameSounds"] = sounds
             for j, ((rel, path, generated), ref) in enumerate(
                     zip(part.frames, part.frame_refs)):
                 record.frames.append(ItemRecord(

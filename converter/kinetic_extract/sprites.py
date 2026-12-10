@@ -1267,6 +1267,11 @@ def _place_layer(layer: Any, record: Any, screen: tuple[float, float],
         files = [frame.item["file"] for frame in shipped.frames]
         one["frames"] = files
         one.update(json.loads(part.timing or "{}"))
+        # Its frame sounds as the sound pass kept them (docs/plan.md
+        # Phase 65 item 9).
+        one.pop("frameSounds", None)
+        if shipped.item.get("frameSounds"):
+            one["frameSounds"] = shipped.item["frameSounds"]
         entry["frames"] = files
         entry["assets"] = [frame.asset for frame in shipped.frames]
     elif "file" in shipped.item:

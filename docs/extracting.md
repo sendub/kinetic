@@ -3023,7 +3023,7 @@ joined by commas as Ren'Py allows:
 - `pause N` or a bare number `N`, the time the frame before it shows
   (several in a row add up), the number in any parentheses (`pause
   (0.5)`, `pause(0.5)`, `(0.5)`: item 9n2);
-- `pass`, `animation`, and `function name`;
+- `pass`, `animation`, and `function <expression>`;
 - a last `repeat` or `repeat N`.
 
 Such a block becomes an `animation` item wherever `scene` or `show`
@@ -3050,25 +3050,48 @@ below):
   shortened to the frame's time, reported, except on the held last frame
   of a block with no `repeat`, whose time grows to the dissolve's; a
   bare `with` is a cut, reported;
-- a `function name` is a frame sound (`frameSounds`, the same item) when
-  `name` is a top-level `def` of an `init python` block whose body,
-  after any docstring, is one call of `renpy.sound.play("file")`,
-  `renpy.play("file")` or `renpy.music.play("file", channel="sound")`,
-  with a literal file, only `channel="sound"` or `"audio"` and
-  `loop=False` as keywords, and at most a bare `return` after it. The
+- a `function` is a frame sound (`frameSounds`, the same item, or the
+  animated layer's when the frame list is drawn as one: docs/plan.md
+  Phase 65 item 9) when Ren'Py calls it once there and it plays one
+  fixed file on a sound channel. Its expression is a store function's
+  name (a top-level `def` of an `init python` block, or `store.name`),
+  or binds constant arguments to one: `renpy.partial(f, ...)`,
+  `functools.partial(f, ...)`, `renpy.curry(f)(...)`, or `g(...)` where
+  the store sets `g = renpy.curry(f)`; a name set once in the store to
+  any of these stands for it. Ren'Py calls it with the bound positional
+  arguments, then `(trans, st, at)`, then the bound keywords, and
+  calls it once when it returns None; a number makes Ren'Py call it
+  again every frame while the frame list waits on it, so a function
+  that returns one (`return 0` included) is no frame sound. The body,
+  after any docstring, may test its arguments with `if` (the branch the
+  bound constants pick is read) and must run exactly one
+  `renpy.sound.play`, `renpy.play` or `renpy.music.play` of a file
+  that is a literal or a bound argument, on the `sound` or `audio`
+  channel (the call's own default, or `channel=`), with `loop` false or
+  unset, no `fadein`, `relative_volume` 1 and any `fadeout`, and then
+  return None (or end, or `return`). The
   file is found as a `play sound` file is ("Reading Ren'Py audio") and
   plays as a one-shot without a channel, so a frame's sound overlaps the
-  one before it where Ren'Py's sound channel would cut it. It shares the
+  one before it where Ren'Py's sound channel would cut it. Its audio
+  ships as any one-shot's does, through the sound pass ("Shipping the
+  sound"), and it shares the
   track a one-shot cue on the same file and start ships, so one file
   played both ways is one track, and the function's body is not
   reported as audio in a skipped `init` block. The
   function belongs to the frame showing as it runs: after a frame and
   before its pause, that frame; after a pause, the next frame. Any other
   function is dropped, reported with why: no `init python` function of
-  that name, a body that does more, a missing file, not a plain name,
+  that name, a name set more than once, a body that does something else
+  (the statement named), a return value that is not None, a sound on
+  another channel or with a fade-in or volume, an argument that is not a
+  constant, a `renpy.curry` not given its arguments, a call of a plain
+  function (made as the image is defined: its result is not followed),
+  Ren'Py's `Function` action (it takes no arguments, so ATL cannot call
+  it), a missing file, not a Python expression,
   before the first frame, between two pauses of one frame (it runs
   partway through it), after the last frame's pause, its frame left out,
-  or the frame list shown as a still.
+  or the frame list shown as a still. A `function` in a transform
+  (motion, "Motion") stays reported as the `function` kind.
 
 fixtures/renpy_demo's `image lantern` has both: it dissolves into its
 second and third frames (`Dissolve(0.2)`, `Dissolve(0.3)`) and plays
@@ -3435,9 +3458,10 @@ frame among pictures, leave the sprite out (`placement`); a frame list
 of solid colours is a layer filling the stage (Its frames, above). An
 animated GIF, WebP or PNG sprite is a layer of the file as it is, not
 trimmed, which the browser plays (Ren'Py shows a GIF's first frame;
-the converter ships animated scene pictures as they are too). ATL
-frame sounds on an animated layer's frames are not played yet: the
-layer's ledger notes say so.
+the converter ships animated scene pictures as they are too). A frame
+list's frame sounds (ATL frame lists, above) are the layer's
+`frameSounds`, shipped as an animation item's are (docs/plan.md Phase
+65 item 9); until then they were left out with a ledger note.
 
 **`contains` groups** (docs/plan.md Phase 65 item 8). An `image x:`
 block made only of `contains:` blocks, each a picture with motion or a
@@ -4071,7 +4095,9 @@ docs/plan.md Phase 47, item 9. After the items ship, kinetic-extract runs
 the asset pass again over `audio` records, the same records
 `kinetic-media ship` makes for `audio` requests (Audio policy, above):
 
-- one per source file that a kept item's cue names, loose or an `.rpa`
+- one per source file that a kept item's cue or frame sounds name (an
+  animation item's `frameSounds`, or an animated layer's at any depth:
+  docs/plan.md Phase 65 item 9), loose or an `.rpa`
   member, through the `--decoder` hooks. A track named only by a dropped
   item (a voice line that went with its line, a cue after the last item
   kept) is not shipped;

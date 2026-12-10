@@ -27,8 +27,9 @@ loop-safe format. Then:
 - The items' cues move into their manifest ``audio``. When no track
   ships at all, what is left can only stop sound that never played, so
   no item keeps ``audio``.
-- An animation's ``frameSounds`` (docs/plan.md Phase 61 item 5) ship as
-  one-shots do and keep the tracks that shipped.
+- An animation's ``frameSounds`` (docs/plan.md Phase 61 item 5), and an
+  animated layer's (Phase 65 item 9), ship as one-shots do and keep the
+  tracks that shipped.
 
 A shipped file no track uses (a too-short soundtrack, a track dropped
 for its start) stays in ``media/`` and the ledger, like any output: the
@@ -48,7 +49,7 @@ from .audio_cues import (AudioTrack, drop_tracks, frame_sound_ids,
 from .decoders import Decoder
 from .media_cache import MediaCache
 from .parser import Report
-from .timeline import ItemRecord, TimelineResult
+from .timeline import ItemRecord, TimelineResult, sounding_records
 
 __all__ = ["SoundShipment", "VIDEO_SOUND_SLACK_SECONDS", "ship_sound"]
 
@@ -115,7 +116,8 @@ def ship_sound(result: TimelineResult, out_dir: Path,
     changed track."""
     kept = [r for r in result.items if not r.skipped]
     used = {t for r in kept if r.audio for t in track_ids(r.audio)}
-    used |= {t for r in kept for t in frame_sound_ids(r.item)}
+    used |= {t for r in kept for one in sounding_records(r)
+             for t in frame_sound_ids(one.item)}
     tracks = {t: track for t, track in result.audio_tracks.items()
               if t in used}
     looping = _looping_tracks(kept, tracks)
@@ -151,7 +153,8 @@ def ship_sound(result: TimelineResult, out_dir: Path,
     for video, rec in of_video:
         _place_video_sound(video, rec, shipment, taken, sound_ids)
     for record in kept:
-        _place_frame_sounds(record, gone if shipment.tracks else None)
+        for one in sounding_records(record):
+            _place_frame_sounds(one, gone if shipment.tracks else None)
         if record.audio and gone.intersection(track_ids(record.audio)):
             record.audio = drop_tracks(record.audio, gone)
         if not shipment.tracks:
@@ -166,8 +169,8 @@ def ship_sound(result: TimelineResult, out_dir: Path,
 
 
 def _place_frame_sounds(record: ItemRecord, gone: set[str] | None) -> None:
-    """An animation's `frameSounds` (docs/plan.md Phase 61 item 5) keep
-    the tracks that shipped: a frame left with none plays none, and with
+    """An animation's or animated layer's `frameSounds` (docs/plan.md
+    Phase 61 item 5, Phase 65 item 9) keep the tracks that shipped: a frame left with none plays none, and with
     none left anywhere, or no track shipped at all (``gone`` None), the
     field goes."""
     sounds = record.item.get("frameSounds")

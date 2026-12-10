@@ -7324,6 +7324,14 @@ The orchestrator's choices, within those decisions:
    in a `function` is reported. Tests: extract tests of a sound
    function in a frame list, on an item and on a layer; a function
    doing something else reported.
+9b. A frame list inside a `block:` (lead from item 9). `image door:
+    block: "p1.png" / pause 0.5 / "p2.png" / pause 0.5 / repeat` is
+    shipped as a still of its first picture with "not a frame list"
+    reported, where Ren'Py animates it, and frame sound functions in
+    such blocks stay unconverted. Read a frame list wrapped in one
+    top-level `block:` (and its `repeat`) as a frame list, for scene
+    pictures and sprites alike. Tests: extract tests of the case as an
+    animation item and as an animated layer, with a sound function.
 10. Shakes (the format and player's part). `shake`, as decided: format,
     schema, validator, `folder_model.py`, the player (the stage moving,
     the text box still, reduced motion, no replay going back, an item
@@ -7372,7 +7380,7 @@ The orchestrator's choices, within those decisions:
     the wheel attached to the GitHub release, the Pages demo
     republished.
 
-Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 3e -> 3f -> 4 -> 4b -> 4c -> 4d -> 4e -> 5 -> 6 -> 7 -> 7b -> 7c -> 7d -> 7e -> 7f -> 8 -> 9 -> 10 -> 11 ->
+Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 3e -> 3f -> 4 -> 4b -> 4c -> 4d -> 4e -> 5 -> 6 -> 7 -> 7b -> 7c -> 7d -> 7e -> 7f -> 8 -> 9 -> 9b -> 10 -> 11 ->
 11b -> 12 -> 13 -> 14, serial. Item 3 needs item 2; item 7 needs item
 6; item 8 needs items 2 and 6; item 9 needs item 8; item 12 needs items
 6, 10, 11 and 11b.

@@ -11935,7 +11935,36 @@ truthful: an unchecked box means nothing was accepted.
       1217 passed. Subagent's run: `--smoke` 6/6, `checkgame` 59/59, ten
       Python files 1376 passed; renpy_demo identical to HEAD's but for
       the schema copy.)
-- [ ] Sounds at frames (item 9).
+- [x] Sounds at frames (item 9).
+      (2026-12-10: plain `def` sound functions on animation items were
+      already read (Phase 61 item 5). New `audio_cues.frame_sound` reads a
+      store function by name or `store.` name, `renpy.partial`,
+      `functools.partial`, `renpy.curry(f)(...)` and a store name set once
+      to one of these, binding arguments as Ren'Py does and choosing `if`
+      branches on constants; the body must make one sound or audio
+      channel play of a constant file (neutral `fadein`, `loop`,
+      `relative_volume`; any `fadeout`). `parser.py` keeps any expression
+      on an ATL `function` line. Animated layers now get `frameSounds`,
+      shipped and prefixed per episode; export lists them. Player: item
+      7f's worry was real (a timer late past a whole frame skipped its
+      sound); `passedSoundFrame` now sounds the latest skipped frame with
+      sounds, begun within 1 s and the last loop, when the frame shown has
+      none, on animation items and animated layers. Subagent's answers
+      kept: `return 0` reported (Ren'Py calls it every frame and the list
+      waits); `Function(...)` and plain calls reported; a name set twice
+      reported; only the latest skipped sound plays, not a burst; a
+      converted call withdraws the helper's skipped-audio reports. Lead
+      taken as item 9b: a frame list inside one top-level `block:` is a
+      still of its first picture where Ren'Py animates it. Tests: 7 read
+      and 11 dropped cases, 4 extract tests (curried and `def` on a scene
+      animation, on an animated layer, reported others, per-episode
+      prefixes), export, visual.test.ts and animlayers.test.ts late-timer
+      cases. Orchestrator's run: npm test 2795/2795, check clean, `npm
+      run verify -- --engine all media` 80/80; six Python files 153
+      passed. Subagent's run: `--smoke` 6/6, eight Python files 305
+      passed; renpy_demo identical but for the ledger's one
+      SIMPLIFICATIONS sentence.)
+- [ ] A frame list inside a `block:` (item 9b).
 - [ ] Shakes (item 10). `shake` on any item.
 - [ ] Transition kinds (item 11).
 - [ ] Mask and tile transitions (item 11b).

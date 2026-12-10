@@ -14,6 +14,8 @@ import {
   createVisualLayer,
   emptyStateNoticeText,
   frameDissolveMs,
+  PASSED_FRAME_SOUND_MS,
+  passedSoundFrame,
   playbackModeFor,
   routePictureStops,
   type StageVideo,
@@ -965,6 +967,59 @@ describe("frame dissolves and frame sounds (Phase 61 item 5)", () => {
     go(0, "nav");
     vi.advanceTimersByTime(3000);
     expect(heard).toEqual([]);
+  });
+
+  it("a frame a late timer passed over still sounds, when the frame shown has none (Phase 65 item 9)", () => {
+    let late = 0;
+    const real = globalThis.performance.now.bind(globalThis.performance);
+    const clock = vi
+      .spyOn(globalThis.performance, "now")
+      .mockImplementation(() => real() + late);
+    try {
+      const { go, heard } = frameHarness([anim(), ...lines]);
+      go(0);
+      go(1);
+      vi.advanceTimersByTime(600); // frames 1 and 2 on time
+      // The tick due at 1000 ms (the second loop's frame 0, a chime) runs
+      // 500 ms late, on frame 1, which has no sound: the chime still plays.
+      late = 500;
+      vi.advanceTimersByTime(400);
+      expect(heard.map(([, f]) => f)).toEqual([0, 1, 2, 0, 1]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("works out which passed-over frame sounds", () => {
+    const sounds = {
+      frames: ["a", "b", "c"],
+      fps: 4,
+      frameSeconds: [0.4, 0.2, 0.4],
+      frameSounds: [["chime"], null, ["tick"]],
+    };
+    // Step 3 (the second loop's frame 0) passed over, step 4 shown.
+    expect(passedSoundFrame(sounds, 2, 4, 1500)).toBe(0);
+    // The frame shown has its own sound: it alone plays.
+    expect(passedSoundFrame(sounds, 0, 2, 700)).toBeNull();
+    // Nothing passed over.
+    expect(passedSoundFrame(sounds, 3, 4, 1450)).toBeNull();
+    // Passed over too long ago: a page away, not a busy one.
+    expect(
+      passedSoundFrame(sounds, 2, 4, 1000 + PASSED_FRAME_SOUND_MS + 1),
+    ).toBeNull();
+    // Even frames; never further back than the step shown last, nor a loop.
+    const even = {
+      frames: ["a", "b", "c"],
+      fps: 10,
+      frameSounds: [["chime"], null, null],
+    };
+    expect(passedSoundFrame(even, 2, 4, 450)).toBe(0);
+    expect(passedSoundFrame(even, 0, 2, 250)).toBeNull();
+    expect(passedSoundFrame(even, -1, 2, 250)).toBe(0);
+    expect(passedSoundFrame(even, -1, 5, 550)).toBe(0);
+    expect(
+      passedSoundFrame({ ...even, frameSounds: undefined }, -1, 2, 250),
+    ).toBeNull();
   });
 
   it("tells nothing while a menu holds the stage, and frames after it again", () => {

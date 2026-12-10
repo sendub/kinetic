@@ -370,12 +370,23 @@ def media_comments(item: dict[str, Any], tracks: dict[str, Any],
         if moving:
             out.append(f"motion of {_layer_name(layer)}: {moving}")
 
-    sounds = item.get("frameSounds") if kind == "animation" else None
-    if isinstance(sounds, list) and any(sounds):
-        out.append("frame sounds: " + "; ".join(
+    def frame_sounds(sounds: Any) -> str | None:
+        if not isinstance(sounds, list) or not any(sounds):
+            return None
+        return "; ".join(
             f"frame {k + 1} " + ", ".join(track_name(t) for t in entry)
             for k, entry in enumerate(sounds)
-            if isinstance(entry, list) and entry))
+            if isinstance(entry, list) and entry)
+
+    sounds = frame_sounds(item.get("frameSounds")) \
+        if kind == "animation" else None
+    if sounds:
+        out.append(f"frame sounds: {sounds}")
+    for _loc, layer, _depth in walk_layers(item.get("layers"), ""):
+        # An animated layer's (docs/plan.md Phase 65 item 9).
+        sounds = frame_sounds(layer.get("frameSounds"))
+        if sounds:
+            out.append(f"frame sounds of {_layer_name(layer)}: {sounds}")
 
     audio = item.get("audio")
     if isinstance(audio, dict):

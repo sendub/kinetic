@@ -27,7 +27,8 @@ import pytest
 from PIL import Image
 
 from kinetic_extract import media_tools
-from kinetic_extract.audio_cues import AudioFiles, sound_function
+from kinetic_extract.audio_cues import (AudioFiles, NoFrameSound, frame_sound,
+                                       sound_function)
 from kinetic_extract.cli import main as cli_main
 from kinetic_extract.parser import parse_project
 from kinetic_extract.timeline import build_timeline
@@ -236,9 +237,8 @@ def test_a_frame_function_that_plays_a_file_is_its_sound(
     dropped = [(s, st, r) for s, st, r in reports if "function" in st]
     assert dropped == [
         ("game/script.rpy:18", "function shake",
-         "ATL `function shake` not converted: dropped (its body is not one "
-         "renpy.sound.play, renpy.play or renpy.music.play of a file on a "
-         "sound channel)"),
+         "ATL `function shake` not converted: dropped (it runs "
+         "`trans.xoffset = 4`, which is no sound play)"),
         ("game/script.rpy:19", "function nowhere",
          "ATL `function nowhere` not converted: dropped (no `init python` "
          "function of that name)")]
@@ -400,3 +400,240 @@ def test_cli_prefixes_frame_sound_ids_per_episode(tmp_path: Path) -> None:
               if i["type"] == "animation"]
     assert sounds == [[["ep1-click"], None], [["ep2-click"], None]]
     assert sorted(manifest["audio"]["tracks"]) == ["ep1-click", "ep2-click"]
+
+
+# --- functions given arguments, and animated layers (Phase 65 item 9) ---------
+
+SFX = '''
+init python:
+    def sfx(trans, st, at, action, channel, file=None, fadein=0.0,
+            volume=1.0):
+        """Plays or stops a channel from ATL."""
+        if action == "stop":
+            renpy.music.stop(channel=channel)
+        elif action == "play":
+            renpy.music.play(filenames=file, channel=channel,
+                             fadein=fadein, relative_volume=volume)
+        return None
+    atl_sfx = renpy.curry(sfx)
+    def knock(trans, st, at):
+        renpy.sound.play("knock.ogg")
+    def nudge(trans, st, at):
+        trans.xoffset = 2
+'''
+SFX_DEFS = {
+    "sfx": textwrap.dedent('''\
+        def sfx(trans, st, at, action, channel, file=None, fadein=0.0,
+                volume=1.0):
+            """Plays or stops a channel from ATL."""
+            if action == "stop":
+                renpy.music.stop(channel=channel)
+            elif action == "play":
+                renpy.music.play(filenames=file, channel=channel,
+                                 fadein=fadein, relative_volume=volume)
+            return None
+        '''),
+    "knock": 'def knock(trans, st, at):\n    renpy.sound.play("knock.ogg")\n',
+    "beep": ('def beep(file, trans, st, at):\n'
+             '    renpy.play(file)\n'),
+    "again": ('def again(trans, st, at):\n'
+              '    renpy.sound.play("knock.ogg")\n    return 0\n'),
+}
+SFX_NAMES = {"atl_sfx": ["renpy.curry(sfx)"],
+             "knock_soft": ['renpy.partial(sfx, action="play", '
+                            'channel="sound", file="soft.ogg")'],
+             "twice": ["renpy.curry(sfx)", "renpy.curry(knock)"]}
+
+
+@pytest.mark.parametrize("expression, expected", [
+    ("knock", ("knock.ogg", "sound", "knock")),
+    ("store.knock", ("knock.ogg", "sound", "knock")),
+    ('atl_sfx(action="play", channel="sound", file="a.ogg")',
+     ("a.ogg", "sound", "sfx")),
+    ('renpy.curry(sfx)(action="play", channel="audio", file="b.ogg", '
+     'fadein=0, volume=1.0)', ("b.ogg", "audio", "sfx")),
+    ('renpy.partial(sfx, action="play", channel="sound", file="c.ogg")',
+     ("c.ogg", "sound", "sfx")),
+    ('functools.partial(beep, "d.ogg")', ("d.ogg", "audio", "beep")),
+    ("knock_soft", ("soft.ogg", "sound", "sfx")),
+])
+def test_a_function_given_constant_arguments_is_read(
+        expression: str, expected: tuple[str, str, str]) -> None:
+    got = frame_sound(expression, SFX_DEFS, SFX_NAMES)
+    assert (got.file, got.channel, got.function) == expected
+
+
+@pytest.mark.parametrize("expression, why", [
+    ("again", "it returns 0, so Ren'Py calls it again every frame and the "
+              "frame list waits on it"),
+    ('atl_sfx(action="stop", channel="sound")',
+     "it runs `renpy.music.stop(channel=channel)`, which is no sound play"),
+    ('atl_sfx(action="play", channel="music", file="m.ogg")',
+     "it plays on the 'music' channel, not the sound or audio channel"),
+    ('atl_sfx(action="play", channel="sound", file="a.ogg", fadein=2)',
+     "it plays with `fadein=2`, which a frame sound does not"),
+    ('atl_sfx(action="play", channel="sound", file=choice)',
+     "its argument `choice` is not a constant"),
+    ("atl_sfx", "`renpy.curry(sfx)` is not given its arguments, so ATL's "
+                "call only binds them"),
+    ('knock("x")', "it calls `knock` as the image is made and runs what "
+                   "that returns, which the converter does not follow"),
+    ('Function(renpy.play, "a.ogg")',
+     "Ren'Py's `Function` action takes no arguments, so ATL cannot call "
+     "it"),
+    ("twice", "`twice` is set more than once"),
+    ("nowhere", "no `init python` function of that name"),
+    ('renpy.partial(sfx, action="play")',
+     "its parameter `channel` is not given"),
+])
+def test_other_function_forms_say_why_they_play_no_sound(
+        expression: str, why: str) -> None:
+    with pytest.raises(NoFrameSound) as caught:
+        frame_sound(expression, SFX_DEFS, SFX_NAMES)
+    assert str(caught.value) == why
+
+
+def convert(tmp_path: Path, script: str,
+            sounds: tuple[str, ...] = ()) -> tuple[dict[str, Any],
+                                                   dict[str, Any], Path]:
+    """Extract a game of ``script`` with a 64x36 `bg` picture and a short
+    tone at each of ``sounds``; the manifest, the ledger and the
+    folder, which validates with --strict."""
+    game = make_game(tmp_path, script)
+    Image.new("RGB", (64, 36), (20, 20, 20)).save(game / "images" / "bg.png")
+    for k, rel in enumerate(sounds):
+        (game / rel).parent.mkdir(parents=True, exist_ok=True)
+        ogg(game / rel, 440 + 110 * k)
+    out = tmp_path / "out"
+    with redirect_stdout(StringIO()):
+        assert cli_main([str(game.parent), str(out)]) == 0
+    proc = subprocess.run(
+        [sys.executable, "-m", "kinetic_extract.kinetic_cli", "validate",
+         str(out), "--strict"],
+        capture_output=True, text=True, cwd=REPO_ROOT, check=False)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
+    return (json.loads((out / "manifest.json").read_text("utf-8")),
+            json.loads((out / "build-ledger.json").read_text("utf-8")), out)
+
+
+def shipped(manifest: dict[str, Any], out: Path, track: str) -> str:
+    """The game file ``track`` plays, checked shipped under media/."""
+    file = manifest["audio"]["tracks"][track]["file"]
+    assert file.startswith("media/") and (out / file).is_file()
+    return file
+
+
+def test_cli_a_curried_sound_function_is_a_scene_animation_s_frame_sound(
+        tmp_path: Path) -> None:
+    manifest, ledger, out = convert(tmp_path, SFX + '''
+image door:
+    "p1.png"
+    pause 0.5
+    function atl_sfx(action="play", channel="sound", file="sfx/creak.ogg")
+    "p2.png"
+    pause 0.5
+    "p3.png"
+    function knock
+    pause 0.5
+    repeat
+label start:
+    scene door
+    "The door creaks."
+''', sounds=("sfx/creak.ogg", "knock.ogg"))
+    (door,) = [i for i in manifest["items"] if i["type"] == "animation"]
+    assert door["frameSounds"] == [None, ["creak"], ["knock"]]
+    assert ledger["audioTracks"]["creak"]["asset"] == "game/sfx/creak.ogg"
+    assert shipped(manifest, out, "creak") != shipped(manifest, out, "knock")
+    reasons = [r["reason"] for r in ledger["report"]]
+    assert not any("function" in r for r in reasons)
+
+
+def test_cli_a_sound_function_plays_on_an_animated_layer(
+        tmp_path: Path) -> None:
+    manifest, ledger, out = convert(tmp_path, SFX + '''
+image lamp flicker:
+    "p1.png"
+    function atl_sfx(action="play", channel="sound", file="buzz.ogg")
+    pause 0.25
+    "p2.png"
+    pause 0.25
+    repeat
+label start:
+    scene bg
+    "A dark room."
+    show lamp flicker at topleft
+    "The lamp buzzes."
+    "Still buzzing."
+''', sounds=("buzz.ogg",))
+    shown = {i.get("text"): i for i in manifest["items"]}
+    (layer,) = shown["The lamp buzzes."]["layers"]
+    assert len(layer["frames"]) == 2
+    assert layer["frameSounds"] == [["buzz"], None]
+    # The line after it reads on over the same stack.
+    assert shown["Still buzzing."]["type"] == "text"
+    shipped(manifest, out, "buzz")
+    assert ledger["audioTracks"]["buzz"]["asset"] == "game/buzz.ogg"
+    notes = " ".join(n for entry in ledger["items"].values()
+                     for n in entry.get("notes", []))
+    assert "not played on a layer" not in notes
+
+
+def test_cli_a_function_doing_something_else_is_reported(
+        tmp_path: Path) -> None:
+    manifest, ledger, _out = convert(tmp_path, SFX + '''
+image lamp flicker:
+    "p1.png"
+    function nudge
+    pause 0.25
+    "p2.png"
+    function atl_sfx(action="stop", channel="sound")
+    pause 0.25
+    repeat
+label start:
+    scene bg
+    show lamp flicker at topleft
+    "The lamp flickers."
+''')
+    (layer,) = [i for i in manifest["items"]
+                if i.get("text") == "The lamp flickers."][0]["layers"]
+    assert "frameSounds" not in layer
+    dropped = sorted((r["source"], r["reason"]) for r in ledger["report"]
+                     if "function" in r["reason"])
+    assert dropped == [
+        ("game/script.rpy:20", "ATL `function nudge` not converted: "
+         "dropped (it runs `trans.xoffset = 2`, which is no sound play)"),
+        ("game/script.rpy:23", "ATL `function atl_sfx(action=\"stop\", "
+         "channel=\"sound\")` not converted: dropped (it runs "
+         "`renpy.music.stop(channel=channel)`, which is no sound play)")]
+
+
+def test_cli_prefixes_an_animated_layer_s_frame_sound_ids_per_episode(
+        tmp_path: Path) -> None:
+    script = '''
+        init python:
+            def buzz(trans, st, at):
+                renpy.sound.play("buzz.ogg")
+        image lamp:
+            "p1.png"
+            function buzz
+            pause 0.25
+            "p2.png"
+            pause 0.25
+            repeat
+        label start:
+            scene bg
+            show lamp at topleft
+            "Buzz."
+        '''
+    games = [make_game(tmp_path / name, script) for name in ("one", "two")]
+    for k, game in enumerate(games):
+        Image.new("RGB", (64, 36), (20, 20, 20)).save(
+            game / "images" / "bg.png")
+        ogg(game / "buzz.ogg", 550 + 220 * k)
+    out = tmp_path / "out"
+    with redirect_stdout(StringIO()):
+        assert cli_main([*(str(g.parent) for g in games), str(out)]) == 0
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    sounds = [layer["frameSounds"] for i in manifest["items"]
+              for layer in i.get("layers", [])]
+    assert sounds == [[["ep1-buzz"], None], [["ep2-buzz"], None]]

@@ -93,6 +93,7 @@ import type {
   VideoItem,
   VideoSegment,
 } from "../machine/types";
+import { frameSoundTracks } from "./audiorules";
 import { playsOn, readOn, sameMedia } from "./carryon";
 import { rowPicture } from "./choice";
 import {
@@ -384,6 +385,54 @@ export function animationStepAt(
 }
 
 /**
+ * How long after it began a frame a late tick passed over may still sound
+ * (`passedSoundFrame`), in ms: a timer late by this much is a busy page,
+ * not a page that was away.
+ */
+export const PASSED_FRAME_SOUND_MS = 1000;
+
+/**
+ * The frame whose sounds play for the frames a late tick passed over
+ * (docs/plan.md Phase 65 item 9). A timer delayed past a whole frame (a
+ * busy page) moves a run on by more than one step, so the steps between
+ * never show. When the frame shown now has no sounds, the latest step
+ * passed over whose frame has some, begun within `PASSED_FRAME_SOUND_MS`
+ * and within the last loop, sounds late, as Ren'Py runs every `function`
+ * it passes and a sound channel keeps the last one played; else null.
+ * `shown` and `index` count steps (loop × frames + frame): the step shown
+ * last (-1 for none) and the one shown now.
+ */
+export function passedSoundFrame(
+  item: Pick<AnimationItem, "frames" | "fps" | "frameSeconds" | "frameSounds">,
+  shown: number,
+  index: number,
+  elapsedMs: number,
+): number | null {
+  const count = item.frames.length;
+  if (count <= 0 || frameSoundTracks(item, index % count).length > 0) {
+    return null;
+  }
+  const seconds = animationFrameSeconds(item);
+  const loopMs =
+    seconds === null
+      ? (count * 1000) / item.fps
+      : seconds.reduce((sum, s) => sum + s * 1000, 0);
+  const startMs = (step: number): number => {
+    const frame = step % count;
+    const into =
+      seconds === null
+        ? (frame * 1000) / item.fps
+        : seconds.slice(0, frame).reduce((sum, s) => sum + s * 1000, 0);
+    return Math.floor(step / count) * loopMs + into;
+  };
+  for (let step = index - 1; step > Math.max(shown, index - count); step -= 1) {
+    if (!(elapsedMs - startMs(step) <= PASSED_FRAME_SOUND_MS)) return null;
+    if (frameSoundTracks(item, step % count).length > 0) return step % count;
+  }
+  return null;
+}
+
+/**
  * An animation's `frameDissolveSeconds` when they fit its frames
  * (docs/content-format.md, "Items"): one finite number per frame, at least
  * 0 and at most that frame's own time (its `frameSeconds` entry when they
@@ -665,8 +714,9 @@ export interface VisualLayer {
    * every frame of every loop after, under the lines of its chain too;
    * never a still (skip, rewind, a held last frame reached with no run),
    * never a frame shown while a menu holds the stage (`setPaused`), and
-   * nothing once fixed loops have stopped. One listener; a new one
-   * replaces it.
+   * nothing once fixed loops have stopped. A frame a late timer passed
+   * over is heard just before the frame shown, when `passedSoundFrame`
+   * names it. One listener; a new one replaces it.
    */
   watchFrames(listener: (item: FrameSounds, frame: number) => void): void;
   /**
@@ -1629,6 +1679,12 @@ export function createVisualLayer(
     warmFile(picture(frame));
     if (index !== play.shown) {
       const first = play.shown < 0;
+      const passed = passedSoundFrame(
+        { ...pace, frameSounds: play.sounds.frameSounds },
+        play.shown,
+        index,
+        elapsed,
+      );
       play.shown = index;
       const fadeMs = frameDissolveMs(pace, step.frame, first);
       if (
@@ -1642,7 +1698,10 @@ export function createVisualLayer(
       } else {
         endLayerFade(play);
       }
-      if (!held) frameListener?.(play.sounds, step.frame);
+      if (!held) {
+        if (passed !== null) frameListener?.(play.sounds, passed);
+        frameListener?.(play.sounds, step.frame);
+      }
     }
     if (step.nextMs === null) return;
     const due = play.origin + step.nextMs;
@@ -2298,6 +2357,7 @@ export function createVisualLayer(
     const index = step.loop * anim.item.frames.length + step.frame;
     if (index !== anim.shown) {
       const first = anim.shown < 0;
+      const passed = passedSoundFrame(anim.item, anim.shown, index, elapsed);
       anim.shown = index;
       const from = drawnFile;
       const file = picture(anim.item.frames[step.frame]);
@@ -2314,7 +2374,11 @@ export function createVisualLayer(
       } else {
         endFrameDissolve();
       }
-      if (!held) frameListener?.(anim.item, step.frame);
+      if (!held) {
+        // A frame a late timer passed over still sounds (passedSoundFrame).
+        if (passed !== null) frameListener?.(anim.item, passed);
+        frameListener?.(anim.item, step.frame);
+      }
     }
     if (step.nextMs === null) return; // stopped on the final frame
     const due = anim.startedAt + step.nextMs;

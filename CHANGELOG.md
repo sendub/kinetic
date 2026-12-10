@@ -135,6 +135,12 @@ New in the format and the player (every field optional):
   read on to an item showing the same layer, and start again on any
   other arrival. A bookmark card shows the frame the layer rests on,
   `b`'s picture the frame on screen.
+- A frame of an animation or an animated layer that a late timer passed
+  over (a page busy for longer than a frame) still sounds its
+  `frameSounds`, just before the frame shown, when that frame has none
+  of its own and the one passed over began within the last second.
+  1.19.0 dropped it, so a knock on a short frame could go missing on a
+  loaded machine.
 - A layer may hold `layers` of its own, each box from its top-left
   corner, with or without a picture of its own, at most 4 deep: the
   holding layer's motion moves and fades the layers inside it, each
@@ -161,8 +167,22 @@ older converter is unchanged):
   a picture is an animated layer filling the stage, each frame a still
   of its colour with its alpha, where 1.19.0 kept the picture without
   it. An animated GIF, WebP or PNG sprite is a layer of the file as it
-  is, which the browser plays. ATL frame sounds on a sprite's frames
-  are not played yet: noted and left out.
+  is, which the browser plays. Its frames' sounds are the layer's
+  `frameSounds` (below).
+- An ATL `function` at a frame of a frame list that plays one fixed
+  sound is that frame's `frameSounds` on an animated layer too, where
+  1.19.0 played it only on an animation item, its audio shipped as any
+  one-shot's. Besides a store function's name, the converter now reads
+  a function given constant arguments: `renpy.partial(f, ...)`,
+  `functools.partial(f, ...)`, `renpy.curry(f)(...)`, or `g(...)` after
+  `g = renpy.curry(f)`, with an `if` on those arguments picking the
+  branch, and a file, channel, `fadein` or `relative_volume` passed in
+  as one (a shared play-or-stop helper called with `action="play"`, for
+  instance). A function that returns a number (Ren'Py then calls it
+  every frame and the frame list waits), does anything else, or plays
+  with a fade-in, another volume or off the sound and audio channels
+  stays dropped, now reported with the statement or argument that
+  stops it (docs/extracting.md, "ATL frame lists").
 - An `image x:` block made of `contains:` blocks, each a picture with
   motion or a frame list, is a layer the screen's size holding a layer
   for each, each placed from the box's corner and moving as its block
