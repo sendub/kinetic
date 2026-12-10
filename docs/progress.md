@@ -11766,7 +11766,37 @@ truthful: an unchecked box means nothing was accepted.
       the new behaviour. Orchestrator's run: those five files 247 passed.
       Subagent's run: the listed set 1,091 passed, 8 more files 213
       passed; renpy_demo identical to HEAD's (no timed ATL).)
-- [ ] A loop after a lead-in (item 7c).
+- [x] A loop after a lead-in (item 7c).
+      (2026-12-10: optional `loopFrom` on a track (schema
+      `motionLoopFrom`): steps before it play once, the rest repeat by
+      `repeat`; the validator refuses it without `repeat` or naming no
+      step, and times only the looped steps; content-format.md "A loop
+      after a lead-in", rule 42. Player: `motion.ts`'s plan gains a
+      lead-in part (`trackSeconds`, `trackValue`, `trackBreaks`,
+      `reducedValue`); `motionrun.ts` and the `b` pose needed nothing.
+      Converter: `motion.py` treats a `block:` ending in `repeat` with
+      nothing after it as a loop after its lead-in, per property choosing
+      `loopFrom` when the format's repeat matches Ren'Py's first pass,
+      else writing the first pass out; each `parallel` track gets its own
+      `loopFrom`; the "a loop that starts N s in" report is gone; export
+      reads "then ... for ever". Subagent's answers kept: reduced motion
+      shows a loop for ever where its loop starts (after the lead-in), a
+      counted loop its end; `loopFrom: 0` valid, never written. It also
+      fixes a silent loss in loops from 0 s whose first pass moves a
+      property later passes find in place (no existing output changed).
+      Leads taken: item 7e (a block repeating for ever followed by more
+      statements, shown still, where Ren'Py pulses for ever) and item 7f
+      (mapmodel.test.ts's "chooses the band width and the scale
+      together" failed in 2 of 7 full `npm test` runs at load average 10
+      to 16, passing alone and in the other 5; that file is untouched by
+      this phase). New tests: validator cases, a `motion.test.ts` block,
+      six extract tests, export. Orchestrator's run: npm test 2760/2760
+      (and the flake above), check clean; test_motion_from_atl,
+      test_picture_transforms, test_export, test_validate_content 896
+      passed. Subagent's run: `--smoke` 6/6, `presentation` both engines
+      280/280, 11 Python files 1192 passed; renpy_demo identical.)
+- [ ] A loop for ever with statements after it (item 7e).
+- [ ] The branch map's fit test under load (item 7f).
 - [x] A re-shown picture keeps its transform (item 7b).
       (2026-12-10: the same picture shown again and `show x at other`
       already worked after item 7. New optional `motionContinues` on

@@ -193,6 +193,145 @@ describe("trackValue", () => {
   });
 });
 
+describe("a loop after a lead-in (`loopFrom`, Phase 65 item 7c)", () => {
+  // Ren'Py's `alpha 0`, `linear 2 alpha 1`, then a block swaying
+  // `linear 4 xalign 0.4`, `linear 4 xalign 0.6` and repeating.
+  const sway: MotionTrack = {
+    from: 0.5,
+    steps: [{ seconds: 2 }, { to: 0.4, seconds: 4 }, { to: 0.6, seconds: 4 }],
+    repeat: true,
+    loopFrom: 1,
+  };
+  const lead: MotionTrack = {
+    from: 0,
+    steps: [
+      { to: 1, seconds: 2 },
+      { to: 0.5, seconds: 1 },
+      { to: 1, seconds: 1 },
+    ],
+    repeat: 2,
+    loopFrom: 1,
+  };
+
+  it("plays the steps before loopFrom once, then repeats the rest", () => {
+    expect(trackValue(sway, 1)).toBe(0.5); // the lead-in's pause
+    expect(trackValue(sway, 2)).toBe(0.5); // the loop's start
+    close(trackValue(sway, 4) as number, 0.45);
+    close(trackValue(sway, 6) as number, 0.4);
+    close(trackValue(sway, 8) as number, 0.5);
+    // Later passes start where the one before ended: 0.6 -> 0.4 -> 0.6.
+    close(trackValue(sway, 10) as number, 0.6);
+    close(trackValue(sway, 12) as number, 0.5);
+    close(trackValue(sway, 2 + 8 * 100 + 4) as number, 0.4);
+    expect(trackSeconds(sway)).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it("counts the passes after the lead-in, then ends where the last ended", () => {
+    expect(trackSeconds(lead)).toBe(2 + 2 * 2);
+    close(trackValue(lead, 1) as number, 0.5); // 0 -> 1 over the lead-in
+    expect(trackValue(lead, 2)).toBe(1);
+    close(trackValue(lead, 2.5) as number, 0.75); // 1 -> 0.5
+    close(trackValue(lead, 3.5) as number, 0.75); // 0.5 -> 1
+    close(trackValue(lead, 4.5) as number, 0.75); // the second pass
+    expect(trackValue(lead, 6)).toBe(1);
+    expect(trackValue(lead, 60)).toBe(1);
+  });
+
+  it("lists the lead-in's corners and each pass's after it", () => {
+    expect(trackBreaks(lead, 0, 10)).toEqual([2, 3, 4, 5, 6]);
+    expect(trackBreaks(sway, 0, 19)).toEqual([2, 6, 10, 14, 18]);
+    expect(trackBreaks(sway, 7, 15)).toEqual([10, 14]);
+  });
+
+  it("shows under reduced motion a loop for ever at its start, after the lead-in", () => {
+    const fadeThenSway: MotionTrack = {
+      from: 0,
+      steps: [
+        { to: 1, seconds: 2 },
+        { to: 0.4, seconds: 4 },
+        { to: 0.6, seconds: 4 },
+      ],
+      repeat: true,
+      loopFrom: 1,
+    };
+    expect(reducedValue(fadeThenSway)).toBe(1);
+    expect(reducedValue(sway)).toBe(0.5);
+    // A counted loop ends: its end.
+    expect(reducedValue(lead)).toBe(1);
+    expect(reducedPose({ alpha: fadeThenSway }).alpha).toBe(1);
+  });
+
+  it("is a plain repeat at loopFrom 0", () => {
+    const plain: MotionTrack = {
+      from: 0,
+      steps: [
+        { to: 1, seconds: 1 },
+        { to: 0, seconds: 1 },
+      ],
+      repeat: 2,
+    };
+    const zero = { ...plain, loopFrom: 0 };
+    for (const at of [0, 0.5, 1.5, 2.5, 3.5, 4]) {
+      expect(trackValue(zero, at)).toBe(trackValue(plain, at));
+    }
+    expect(trackSeconds(zero)).toBe(4);
+  });
+
+  it("keyframes a window across the loop's start", () => {
+    const tracks = {
+      xoffset: {
+        ...sway,
+        from: 0,
+        steps: [
+          { to: 20, seconds: 2 },
+          { to: 0, seconds: 1 },
+          { to: 20, seconds: 1 },
+        ],
+      },
+    };
+    const frames = motionKeyframes(tracks, 1, 5, 100, 100);
+    const at = (offset: number) =>
+      frames.filter((f) => Math.abs(f.offset - offset) < 1e-9);
+    const lastOf = <T>(list: T[]): T => list[list.length - 1];
+    // xoffset 10 at 1 s, 20 at the loop's start (2 s), 0 at 3 s, 20 at 4 s
+    // (the second pass from where the first ended) and 0 at 5 s: a
+    // percentage of the 100-pixel box.
+    expect(at(0)[0].transform).toContain("translate(10%");
+    expect(lastOf(at(0.25)).transform).toContain("translate(20%");
+    expect(lastOf(at(0.5)).transform).toContain("translate(0%");
+    expect(lastOf(at(0.75)).transform).toContain("translate(20%");
+    expect(lastOf(at(1)).transform).toContain("translate(0%");
+  });
+
+  it("is left out without a repeat, or with an index no step has", () => {
+    const steps = [
+      { to: 1, seconds: 1 },
+      { to: 0, seconds: 1 },
+    ];
+    const kept = (track: unknown) =>
+      Object.keys(usableMotion({ tracks: { alpha: track } })?.tracks ?? {});
+    expect(kept({ from: 0, steps, repeat: true, loopFrom: 1 })).toEqual([
+      "alpha",
+    ]);
+    expect(kept({ from: 0, steps, loopFrom: 1 })).toEqual([]);
+    expect(kept({ from: 0, steps, repeat: true, loopFrom: 2 })).toEqual([]);
+    expect(kept({ from: 0, steps, repeat: true, loopFrom: -1 })).toEqual([]);
+    expect(kept({ from: 0, steps, repeat: true, loopFrom: 0.5 })).toEqual([]);
+    // The repeated steps must take time.
+    expect(
+      kept({
+        from: 0,
+        steps: [
+          { to: 1, seconds: 1 },
+          { to: 0, seconds: 0 },
+        ],
+        repeat: true,
+        loopFrom: 1,
+      }),
+    ).toEqual([]);
+  });
+});
+
 describe("reduced motion", () => {
   it("shows a motion that ends at its end, a loop at its start", () => {
     const fadeIn: MotionTrack = {
@@ -667,6 +806,66 @@ describe("a run's clock", () => {
       },
     );
     expect(el.style.opacity).toBe("0.5");
+  });
+
+  it("plays a loop after a lead-in in windows, and poses it for `b`", () => {
+    const made: { frames: Keyframe[]; currentTime: number | null }[] = [];
+    const el = {
+      ...element(),
+      animate(frames: Keyframe[]) {
+        const animation = {
+          frames,
+          currentTime: null as number | null,
+          cancel() {},
+          pause() {},
+        };
+        made.push(animation);
+        return animation;
+      },
+    } as unknown as HTMLElement;
+    const tracks = {
+      alpha: { from: 0, steps: [{ to: 1, seconds: 2 }] },
+      xoffset: {
+        from: 0,
+        steps: [{ seconds: 2 }, { to: 64, seconds: 4 }, { to: 0, seconds: 4 }],
+        repeat: true as const,
+        loopFrom: 1,
+      },
+    };
+    // Six seconds on: the fade-in done, the sway at its far end.
+    const clock = startClock(globalThis.performance.now() - 6000);
+    const run = createMotionRun(el, tracks, {
+      width: 1280,
+      height: 720,
+      reduced: false,
+      clock,
+    });
+    expect(run.pose().alpha).toBe(1);
+    close(run.pose().xoffset, 64, 0);
+    // One window from the clock's time, seeked to it, its first frame the
+    // pose then and its last the pose WINDOW_SECONDS on.
+    expect(made).toHaveLength(1);
+    const frames = made[0].frames;
+    expect(made[0].currentTime).toBeLessThan(100);
+    expect(frames[0].opacity).toBe(1);
+    const tx = (frame: Keyframe | undefined) =>
+      Number(/^translate\(([-\d.]+)%/.exec(String(frame?.transform))?.[1]);
+    close(tx(frames[0]), 5, 2); // 64 of 1280 stage pixels
+    // 26 s on is 24 s into the loop, three passes: back at 0.
+    close(tx(frames[frames.length - 1]), 0, 2);
+    run.stop();
+    // Reduced motion: the loop's start after the lead-in, the picture
+    // whole.
+    const still = element();
+    const reduced = createMotionRun(still, tracks, {
+      width: 1280,
+      height: 720,
+      reduced: true,
+    });
+    expect(reduced.pose().alpha).toBe(1);
+    expect(reduced.pose().xoffset).toBe(0);
+    expect(still.style.opacity).toBe("");
+    reduced.stop();
   });
 
   it("poses with poseAt for a leave from a frozen base", () => {

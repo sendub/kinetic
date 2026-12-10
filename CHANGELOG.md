@@ -117,6 +117,15 @@ New in the format and the player (every field optional):
   so does it on a player older than 1.20.0. `kinetic validate` refuses
   it without `motion` and on a `text` item (docs/content-format.md,
   "Motion").
+- A motion track may set `loopFrom`, the index of the first step its
+  `repeat` covers: the steps before it play once, a lead-in, then the
+  rest repeat (a count or for ever), as Ren'Py's ATL runs a fade-in and
+  then a block that sways and repeats. Reduced motion shows a track that
+  repeats for ever at its loop's start, where the lead-in ends.
+  `kinetic validate` refuses `loopFrom` without `repeat`, one naming no
+  step, and a loop whose steps from it take no time; a player older
+  than 1.20.0 shows the picture still, as for any motion
+  (docs/content-format.md, "Motion").
 
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
@@ -175,8 +184,8 @@ older converter is unchanged):
   picture, video, animation or solid colour. Each such statement gets a
   `transform not applied (KIND)` report line, and the summary's new
   `transforms:` line and the ledger's new `transforms` count them by
-  kind: `timed ATL` (a loop with a lead-in, a loop inside a block that
-  goes on after it), `property` (`crop`), `unread` (a Python function,
+  kind: `timed ATL` (a loop inside a block that goes on after it, a
+  parallel block whose tracks clash), `property` (`crop`), `unread` (a Python function,
   a computed value or argument), `warper` (a game's warper that is not
   arithmetic), `contains` and `function`. Since motion from ATL (next)
   most transforms are drawn, so these are what remains. A transform
@@ -191,7 +200,9 @@ older converter is unchanged):
   and an `image x:` block showing one picture with motion around it.
   It reads steps with Ren'Py's warpers (its extra ones sampled), `pause`,
   `parallel` blocks as tracks side by side, `repeat` (a count or for
-  ever), `choice` (its first branch, noted), `on show` and `on appear`
+  ever, after a lead-in too: statements, then a `block:` ending `repeat`,
+  become `loopFrom`, each `parallel` block's loop after its own lead-in),
+  `choice` (its first branch, noted), `on show` and `on appear`
   as the motion and `on hide` as its `leave`, transform arguments given
   as constants, a game's `@renpy.atl_warper` whose body is arithmetic
   (sampled), the properties `zoom`, `xzoom`, `yzoom`, `xalign`,
@@ -210,7 +221,7 @@ older converter is unchanged):
   in over black. A tag shown again with no transform keeps its motion,
   as Ren'Py keeps its transform. A sprite with motion has its layer's
   box where the motion rests (where it ends, or where a loop for ever
-  starts). The summary's new `motion:` line and the ledger's new
+  starts, after its lead-in). The summary's new `motion:` line and the ledger's new
   `motion` count the statements read as motion by construct and the
   items and layers with motion; each item's ledger notes describe its
   motion. What the converter cannot read is reported as before, the

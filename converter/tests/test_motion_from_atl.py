@@ -313,8 +313,9 @@ label start:
      "`contains:` at game/script.rpy:"),
     ("    function bump\n    linear 1.0 zoom 1.2\n", "function",
      "`function bump` at game/script.rpy:"),
-    ("    linear 2.0 xalign 1.0\n    block:\n        linear 1.0 zoom 1.1\n"
-     "        repeat\n", "timed ATL", "a loop that starts 2 s in"),
+    ("    block:\n        linear 1.0 zoom 1.1\n        repeat\n"
+     "    linear 2.0 xalign 1.0\n", "timed ATL",
+     "a loop inside a block that goes on after it"),
     ("    linear 1.0 crop (0, 0, 10, 10)\n", "property",
      "property `crop` is not drawn"),
 ])
@@ -730,3 +731,162 @@ label start:
         assert shown[text]["motionContinues"] is True, text
     assert shown["Three."]["file"] == shown["One."]["file"]
     assert shown["Four."]["file"] == shown["Two."]["file"]
+
+
+# --------------------------------------------------------------------------
+# A loop after a lead-in (docs/plan.md Phase 65 item 7c)
+# --------------------------------------------------------------------------
+
+def test_a_fade_in_then_a_sway_for_ever(tmp_path: Path) -> None:
+    """Statements, then a `block:` ending `repeat`: the lead-in plays once,
+    the block loops after it (`loopFrom`); a property the lead-in does not
+    move pauses to the loop's start."""
+    manifest, ledger, printed = run(tmp_path, '''\
+transform fade_sway:
+    alpha 0.0
+    linear 2.0 alpha 1.0
+    block:
+        linear 4.0 xalign 0.4
+        linear 4.0 xalign 0.6
+        repeat
+label start:
+    scene bg wide at fade_sway
+    "Swaying."
+''')
+    assert tracks(by_text(manifest)["Swaying."]) == {
+        "xzoom": {"from": 2},
+        "xalign": {"from": 0.5, "steps": [{"seconds": 2.0}, step(0.4, 4.0),
+                                          step(0.6, 4.0)],
+                   "repeat": True, "loopFrom": 1},
+        "alpha": {"from": 0, "steps": [step(1, 2.0)]}}
+    assert not_applied(ledger) == []
+    assert ledger["motion"]["constructs"] == {"repeat": 1, "steps": 1}
+    assert "transforms:" not in printed
+
+
+def test_parallel_blocks_with_different_lead_ins(tmp_path: Path) -> None:
+    """Each `parallel` block's loop starts after its own lead-in: each
+    track's `loopFrom` follows its own steps."""
+    manifest, ledger, _ = run(tmp_path, '''\
+label start:
+    scene bg room:
+        parallel:
+            alpha 0.0
+            linear 1.0 alpha 1.0
+            block:
+                linear 0.5 alpha 0.8
+                linear 0.5 alpha 1.0
+                repeat
+        parallel:
+            pause 2.0
+            block:
+                linear 3.0 xoffset 10
+                linear 3.0 xoffset -10
+                repeat
+    "Both."
+''')
+    assert tracks(by_text(manifest)["Both."]) == {
+        "xoffset": {"from": 0, "steps": [{"seconds": 2.0}, step(10, 3.0),
+                                         step(-10, 3.0)],
+                    "repeat": True, "loopFrom": 1},
+        "alpha": {"from": 0, "steps": [step(1, 1.0), step(0.8, 0.5),
+                                       step(1, 0.5)],
+                  "repeat": True, "loopFrom": 1}}
+    assert not_applied(ledger) == []
+
+
+def test_a_lead_in_before_a_counted_repeat(tmp_path: Path) -> None:
+    """A flash that rises to 0.6 once, then pulses three times."""
+    manifest, _, _ = run(tmp_path, '''\
+image flash:
+    Solid("#fff")
+    alpha 0.0
+    linear 0.5 alpha 0.6
+    block:
+        linear .25 alpha 1.0
+        linear .25 alpha 0.0
+        repeat 3
+label start:
+    scene bg room
+    "Before."
+    show flash
+    "Flash."
+''')
+    (layer,) = by_text(manifest)["Flash."]["layers"]
+    assert layer["motion"] == {"tracks": {"alpha": {
+        "from": 0, "steps": [step(0.6, 0.5), step(1, 0.25), step(0, 0.25)],
+        "repeat": 3, "loopFrom": 1}}}
+
+
+@pytest.mark.parametrize("repeat, want", [
+    ("repeat", {"repeat": True, "loopFrom": 4}),
+    ("repeat 3", {"repeat": 2, "loopFrom": 4}),
+    ("repeat 2", {}),
+])
+def test_a_first_pass_unlike_the_later_ones_is_written_out(
+        tmp_path: Path, repeat: str, want: dict) -> None:
+    """The block resets `xoffset` to 0 as it starts: the first pass jumps
+    there from where the lead-in left it, later passes are already there.
+    The first pass is written out, the later ones loop after it."""
+    manifest, _, _ = run(tmp_path, f'''\
+label start:
+    scene bg room:
+        linear 1.0 xoffset 30
+        block:
+            xoffset 0
+            linear 2.0 xoffset 10
+            linear 2.0 xoffset 0
+            {repeat}
+    "Back and forth."
+''')
+    assert tracks(by_text(manifest)["Back and forth."]) == {"xoffset": {
+        "from": 0, "steps": [step(30, 1.0), step(0, 0.0), step(10, 2.0),
+                             step(0, 2.0), step(10, 2.0), step(0, 2.0)],
+        **want}}
+
+
+def test_a_property_set_once_by_the_loop_does_not_loop(
+        tmp_path: Path) -> None:
+    """The block's `alpha` moves on its first pass only (later passes are
+    already there): it is a step after the lead-in, and the sway loops
+    from the block's start."""
+    manifest, _, _ = run(tmp_path, '''\
+label start:
+    scene bg room:
+        linear 1.0 alpha 0.5
+        block:
+            linear 1.0 alpha 1.0
+            linear 2.0 xoffset 10
+            linear 2.0 xoffset 0
+            repeat
+    "Settling."
+''')
+    assert tracks(by_text(manifest)["Settling."]) == {
+        "xoffset": {"from": 0, "steps": [{"seconds": 1.0}, {"seconds": 1.0},
+                                         step(10, 2.0), step(0, 2.0)],
+                    "repeat": True, "loopFrom": 1},
+        "alpha": {"from": 1, "steps": [step(0.5, 1.0), step(1, 1.0)]}}
+
+
+def test_a_sprite_rests_where_its_loop_starts(tmp_path: Path) -> None:
+    """A sprite sliding in, then swaying for ever: its box is the
+    reduced-motion pose, where the slide ends and the sway starts."""
+    manifest, _, _ = run(tmp_path, '''\
+label start:
+    scene bg room
+    show eve happy:
+        xalign 0.0
+        linear 2.0 xalign 0.5
+        block:
+            linear 1.0 xoffset 10
+            linear 1.0 xoffset -10
+            repeat
+    "Sway."
+''')
+    (layer,) = by_text(manifest)["Sway."]["layers"]
+    # The canvas centred (80), its figure 10 in.
+    assert (layer["x"], layer["y"], layer["width"], layer["height"]) == (
+        90, 60, 20, 40)
+    assert layer["motion"] == {"tracks": {"xoffset": {
+        "from": -80, "steps": [step(0, 2.0), step(10, 1.0), step(-10, 1.0)],
+        "repeat": True, "loopFrom": 1}}}

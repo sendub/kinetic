@@ -8,7 +8,10 @@
 // busy main thread never stutters a push-in. A motion of a few seconds is
 // one animation; a long or endless one is played in windows of
 // `WINDOW_SECONDS`, each made a second before the one before ends and
-// waiting at a negative time until then, so the seam shows nothing. Blur
+// waiting at a negative time until then, so the seam shows nothing. A
+// window samples the tracks wherever it falls, so a loop after a lead-in
+// (`loopFrom`, Phase 65 item 7c) needs nothing of its own: the lead-in,
+// the loop's start and its passes are corners like any other. Blur
 // and a colour matrix cannot be composited: they are set each frame (a
 // CSS `blur()` in screen pixels, scaled from stage pixels, and an SVG
 // `feColorMatrix` filter beside the picture), or once when they are still.

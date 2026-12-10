@@ -942,7 +942,7 @@ and forth, a fade-in and a flash:
 ```
 
 - **Tracks.** `tracks` maps a property to a track, `{from, steps,
-  repeat}`; tracks run side by side, as Ren'Py's `parallel` does, each
+  repeat, loopFrom}`; tracks run side by side, as Ren'Py's `parallel` does, each
   on the same clock. `from` is the value as the clock starts. Each step
   `{to, seconds, ease}` goes from the value before it (the step before's
   `to`, or `from`) to `to` over `seconds` (at least 0; 0 jumps); a step
@@ -965,6 +965,18 @@ and forth, a fade-in and a flash:
   Ren'Py runs the block again from the values it left; a pass that should
   jump back starts with a 0-second step to its start. It needs steps
   taking more than 0 seconds.
+- **A loop after a lead-in.** `loopFrom` (since 1.20.0) is the index of
+  the first step `repeat` covers: the steps before it play once, from
+  `from`, then the steps from `loopFrom` on play `repeat` times (a count
+  or `true`), the first pass from where the lead-in ended. It is
+  Ren'Py's ATL that runs some statements and then a block that repeats
+  (`linear 2 alpha 1` then a sway in a `block:` ending `repeat`); tracks
+  whose loops start at different times (a `parallel` whose blocks have
+  different lead-ins) each pause to their own loop's start. `loopFrom` 0
+  is the same as none. It needs `repeat`, names one of the steps, and
+  the steps from it on must take more than 0 seconds. The track runs
+  the lead-in's seconds and then the repeated steps' seconds times
+  `repeat`.
 - **Properties.** `zoom` (at least 0), `xzoom` and `yzoom` (multiplying
   `zoom`; a negative one mirrors), `xalign` and `yalign`, `xoffset` and
   `yoffset` (stage pixels, the manifest's `width` x `height`), `rotate`
@@ -1065,6 +1077,19 @@ and forth, a fade-in and a flash:
   ] }
 ```
 
+```jsonc
+// `alpha 0`, `linear 2 alpha 1`, then `block:` swaying and repeating:
+// the fade-in once, the sway for ever after it.
+{ "id": "dock-070", "type": "image", "file": "media/dock.jpg",
+  "motion": { "tracks": {
+    "alpha":  { "from": 0, "steps": [{ "to": 1, "seconds": 2 }] },
+    "xalign": { "from": 0.5, "steps": [{ "seconds": 2 },
+                                       { "to": 0.4, "seconds": 4 },
+                                       { "to": 0.6, "seconds": 4 }],
+                "repeat": true, "loopFrom": 1 },
+    "xzoom":  { "from": 1.25 } } } }
+```
+
 - **Never in the way.** Motion never delays text, navigation or
   auto-forward, as transitions do not (Transitions): the item's line
   shows at once and its timing (Timing) ignores the motion. A key that
@@ -1076,12 +1101,15 @@ and forth, a fade-in and a flash:
 - **Reduced motion.** With the reader's reduced-motion setting
   (`prefers-reduced-motion`) nothing moves: a track that ends shows its
   end (a fade-in shows the picture whole, a flash that ends is gone), and
-  one that repeats for ever its start, `from`.
+  one that repeats for ever the start of its loop: `from`, or with a
+  `loopFrom` the value its lead-in ends at, so a fade-in before a sway
+  shows the picture whole at the sway's start.
 - **Pictures of the moment.** `b`'s bookmark picture paints the stage
   as it is at that moment, every part where its motion has it. A
   bookmark card without one, a converter's `<id>.thumb.jpg` (Naming
   conventions) and a video's `poster` should show the reduced-motion
-  pose: each track's end, or its start for one that repeats for ever.
+  pose: each track's end, or its loop's start for one that repeats for
+  ever.
 - A player older than 1.20.0 ignores `motion` and `motionContinues`
   and shows the picture and its layers still, where they are placed, as
   without them.
@@ -3225,7 +3253,8 @@ The validator checks the schema plus these invariants:
     `leave`'s, which is required there) maps only `zoom`, `xzoom`,
     `yzoom`, `xalign`, `yalign`, `xoffset`, `yoffset`, `rotate`,
     `alpha`, `blur` and `color` to tracks, at least one. A track has a
-    `from`, optional `steps` (at least one) and an optional `repeat`; a
+    `from`, optional `steps` (at least one), an optional `repeat` and an
+    optional `loopFrom` (an integer at least 0); a
     step has `seconds` (at least 0) and optional `to` and `ease`; no
     other keys. Each value is a number, `alpha` from 0 to 1, `zoom` and
     `blur` at least 0, and `color` an array of 20 numbers. The schema
@@ -3236,8 +3265,11 @@ The validator checks the schema plus these invariants:
     the last 1`), an `ease` on a pause (`a pause (a step with no "to")
     takes no ease`), a `repeat` that is not `true` or a count of at
     least 1, one over steps taking no time (`needs steps taking more
-    than 0 seconds`), and a leave track repeating for ever (`a leave
-    track must end: it never repeats for ever`). The player leaves out
+    than 0 seconds`, with `from loopFrom on` when the steps from
+    `loopFrom` take none), a `loopFrom` with no `repeat` (`must not be
+    set without "repeat"`) or naming no step (`must name a step: an index
+    below N`), and a leave track repeating for ever (`a leave track must
+    end: it never repeats for ever`). The player leaves out
     a track that breaks these and plays the rest. `motionContinues` is
     a boolean on the same items and layers (the schema enforces it; on
     a text item it is an unknown key), and needs `motion` (`must not be

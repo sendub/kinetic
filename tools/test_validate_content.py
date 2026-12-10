@@ -6926,6 +6926,16 @@ KEN_BURNS = {"tracks": {
         {"to": 1, "seconds": 8, "ease": "easein"}], "repeat": True}},
     "leave": {"tracks": {"alpha": {"from": 1, "steps": [
         {"to": 0, "seconds": 1}]}}}}
+# A fade-in, then a sway repeating for ever (Phase 65 item 7c).
+LEAD_IN = {"tracks": {
+    "alpha": {"from": 0, "steps": [{"to": 1, "seconds": 2}]},
+    "xalign": {"from": 0.5, "steps": [
+        {"seconds": 2}, {"to": 0.4, "seconds": 4, "ease": "ease"},
+        {"to": 0.6, "seconds": 4, "ease": "ease"}],
+        "repeat": True, "loopFrom": 1},
+    "zoom": {"from": 1, "steps": [
+        {"to": 1.1, "seconds": 1}, {"to": 1.2, "seconds": 1},
+        {"to": 1.1, "seconds": 1}], "repeat": 3, "loopFrom": 1}}}
 GREY = [0.3, 0.59, 0.11, 0, 0, 0.3, 0.59, 0.11, 0, 0,
         0.3, 0.59, 0.11, 0, 0, 0, 0, 0, 1, 0]
 EVERY_PROPERTY = {"tracks": {
@@ -6943,7 +6953,8 @@ EVERY_PROPERTY = {"tracks": {
 
 
 @pytest.mark.parametrize("index", [IMAGE, ANIM, VIDEO])
-@pytest.mark.parametrize("motion", [PUSH_IN, KEN_BURNS, EVERY_PROPERTY])
+@pytest.mark.parametrize("motion", [PUSH_IN, KEN_BURNS, EVERY_PROPERTY,
+                                    LEAD_IN])
 def test_motion_on_a_picture_item_passes(folder: Path, index: int,
                                          motion: dict[str, Any]) -> None:
     """Since 1.20.0 an image, animation or video item takes `motion`:
@@ -7034,6 +7045,30 @@ def test_motion_on_layers_passes(folder: Path) -> None:
      "motion.leave.tracks.alpha.repeat",
      "a leave track must end: it never repeats for ever"),
     ({"leave": {}}, "motion.leave", "'tracks' is a required property"),
+    ({"tracks": {"zoom": {"from": 1, "steps": [{"to": 2, "seconds": 1}],
+                          "loopFrom": 0}}},
+     "motion.tracks.zoom.loopFrom", 'must not be set without "repeat"'),
+    ({"tracks": {"zoom": {"from": 1, "steps": [{"to": 2, "seconds": 1},
+                                                {"to": 1, "seconds": 1}],
+                          "repeat": True, "loopFrom": 2}}},
+     "motion.tracks.zoom.loopFrom",
+     "must name a step: an index below 2 (found 2)"),
+    ({"tracks": {"zoom": {"from": 1, "steps": [{"to": 2, "seconds": 1}],
+                          "repeat": True, "loopFrom": -1}}},
+     "motion.tracks.zoom.loopFrom", "must be at least 0 (found -1)"),
+    ({"tracks": {"zoom": {"from": 1, "steps": [{"to": 2, "seconds": 1}],
+                          "repeat": True, "loopFrom": 0.5}}},
+     "motion.tracks.zoom.loopFrom", "must be of type integer"),
+    ({"tracks": {"zoom": {"from": 1, "steps": [{"to": 2, "seconds": 1},
+                                                {"to": 1, "seconds": 0}],
+                          "repeat": True, "loopFrom": 1}}},
+     "motion.tracks.zoom.repeat",
+     "needs steps taking more than 0 seconds from loopFrom on"),
+    ({"leave": {"tracks": {"alpha": {"from": 1, "steps": [
+        {"to": 0.5, "seconds": 1}, {"to": 0, "seconds": 1}],
+        "repeat": True, "loopFrom": 1}}}},
+     "motion.leave.tracks.alpha.repeat",
+     "a leave track must end: it never repeats for ever"),
 ])
 def test_a_bad_motion_is_a_problem(folder: Path, motion: dict[str, Any],
                                    loc: str, reason: str) -> None:

@@ -3424,8 +3424,8 @@ ledger's report says why)`, the part after the file count only when
 there are such lines; the ledger's `sprites` holds the same counts):
 
 - `timed ATL`: an `at` transform or `show x:` block that runs over time
-  in a way motion cannot show (Motion from ATL, below: a loop with a
-  lead-in, a loop inside a block that goes on after it); since
+  in a way motion cannot show (Motion from ATL, below: a loop inside a
+  block that goes on after it); since
   docs/plan.md Phase 65 item 7 the rest is the layer's motion, and the
   other kinds Motion from ATL names (`warper`, `contains`, `function`,
   `unread`, `property`) count here too;
@@ -3480,10 +3480,10 @@ picture (KIND n, ...; the ledger's report says why)`; the ledger's
 `transforms` holds `notApplied`, the same counts, and neither is
 written when there are none):
 
-- `timed ATL`: timing motion cannot show: a loop with a lead-in (`a
-  loop that starts 2 s in`), a loop inside a block that goes on after
-  it, a parallel block whose tracks clash, a picture an `image x:`
-  block shows partway through;
+- `timed ATL`: timing motion cannot show: a loop inside a block that
+  goes on after it (`a loop inside a block that goes on after it`), a
+  parallel block whose tracks clash, a picture an `image x:` block
+  shows partway through;
 - `property`: a property the converter does not draw (`crop`, `xsize`,
   `matrixcolor` whose alpha depends on the colour);
 - `unread`: a transform the converter cannot read (a Python function,
@@ -3538,6 +3538,23 @@ and on sprites (a layer's `motion`). It reads, as Ren'Py would run it:
   as its `leave`; the statements after an `on` never run in Ren'Py, so
   neither here. `contains`, `function`, `time` and `event` are
   reported.
+- **A loop after a lead-in.** docs/plan.md Phase 65 item 7c. A block
+  ending in `repeat` with nothing after it loops even when statements
+  ran before it (`alpha 0.0`, `linear 2.0 alpha 1.0`, then a `block:`
+  swaying and repeating): those statements are the lead-in, played once,
+  and each track the loop moves gets `loopFrom`, the index of its first
+  looped step (docs/content-format.md, "Motion"), after a pause to the
+  loop's start where the lead-in does not move it. `repeat` repeats only
+  its own block, as in Ren'Py. In a `parallel`, each block's loop starts
+  after its own lead-in, so each track has its own `loopFrom`. Ren'Py
+  runs a loop's first pass from the values the lead-in left and every
+  later pass from where the pass before ended; the format's passes all
+  repeat the same steps, so where the first pass moves otherwise (a
+  block that starts `xoffset 0`, a jump on the first pass only), the
+  first pass is written out after the lead-in and the loop covers the
+  later passes (`repeat 3` becomes one written pass and `repeat: 2`); a
+  property only the first pass moves (later passes find it there
+  already) is a plain step, no loop.
 - **A game's warper.** A function decorated `@renpy.atl_warper` used as
   a warper is read without running game code: a small evaluator walks
   its body, which may hold arithmetic, comparisons, `if`, local
@@ -3570,7 +3587,7 @@ and on sprites (a layer's `motion`). It reads, as Ren'Py would run it:
 - **Sprites.** A sprite whose transform moves has its layer's box where
   the motion rests, the reduced-motion pose the player shows when the
   reader asks for less motion (where the motion ends, or where a loop
-  for ever starts), and the motion is worked out for each part of a
+  for ever starts, after its lead-in), and the motion is worked out for each part of a
   layered image against its own trimmed box, so the parts move as one.
 - **Solid colours.** A solid colour shown over the picture with alpha
   or motion (`show black: alpha 0.5`, a translucent colour, a white

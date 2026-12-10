@@ -158,7 +158,8 @@ invariants:
    compared exactly; docs/content-format.md § Video segments); a fade
    `transition` has `out` or `in` above 0; each `motion`'s easings are
    Ren'Py's names or samples from 0 to 1, a pause takes no ease, a
-   `repeat` is true or a count over steps taking time, and no leave track
+   `repeat` is true or a count over steps taking time, a `loopFrom`
+   comes with a `repeat` and names a step, and no leave track
    repeats for ever, and `motionContinues` comes only with `motion`
    (docs/content-format.md § Motion); the optional
    `branches` table obeys its reference, span, continuingRoute/
@@ -2555,18 +2556,35 @@ def _ease_problem(ease: Any) -> str | None:
 def _track_problems(track: Any, loc: str, leave: bool) -> list[str]:
     """A track's rules beyond the schema: its easings, a pause with no
     ease, its repeat (true or a count of at least 1, over steps taking
-    some time), and no leave track repeating for ever."""
+    some time: from `loopFrom` on when set), `loopFrom` only with a
+    repeat and naming one of its steps, and no leave track repeating for
+    ever."""
     if not isinstance(track, dict):
         return []
     problems: list[str] = []
     steps = track.get("steps")
     steps = steps if isinstance(steps, list) else []
+    loop_from = track.get("loopFrom")
+    first = loop_from if isinstance(loop_from, int) \
+        and not isinstance(loop_from, bool) and 0 <= loop_from < len(steps) \
+        else 0
+    if "loopFrom" in track and isinstance(loop_from, int) \
+            and not isinstance(loop_from, bool) and loop_from >= 0:
+        if "repeat" not in track:
+            problems.append(_line(
+                f"{loc}.loopFrom", 'must not be set without "repeat"'))
+        elif loop_from >= len(steps):
+            problems.append(_line(
+                f"{loc}.loopFrom",
+                f"must name a step: an index below {len(steps)} "
+                f"(found {loop_from})"))
     total = 0.0
     for k, step in enumerate(steps):
         if not isinstance(step, dict):
             continue
         seconds = step.get("seconds")
-        if isinstance(seconds, (int, float)) and not isinstance(seconds, bool):
+        if k >= first and isinstance(seconds, (int, float)) \
+                and not isinstance(seconds, bool):
             total += max(0.0, float(seconds))
         if "ease" not in step:
             continue
@@ -2588,7 +2606,8 @@ def _track_problems(track: Any, loc: str, leave: bool) -> list[str]:
                 f"must be true or a count of at least 1 (found {repeat!r})"))
         elif not total > 0:
             problems.append(_line(
-                f"{loc}.repeat", "needs steps taking more than 0 seconds"))
+                f"{loc}.repeat", "needs steps taking more than 0 seconds"
+                + (" from loopFrom on" if first else "")))
         elif leave and repeat is True:
             problems.append(_line(
                 f"{loc}.repeat",

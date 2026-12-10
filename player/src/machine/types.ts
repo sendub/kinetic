@@ -248,15 +248,19 @@ interface PictureFields {
 /**
  * One property's track of a `motion` (docs/content-format.md, "Motion"):
  * its value at the start, then steps run one after another, the whole
- * repeated `repeat` times (`true`: for ever). No steps: a still value.
- * `color` takes a 4x5 colour matrix (20 numbers) where the rest take a
- * number. The content validator enforces the shapes and ranges; the
- * player reads a track through render/motion.ts `usableMotion`.
+ * repeated `repeat` times (`true`: for ever); with `loopFrom`, the steps
+ * before that index play once (a lead-in) and the repeat covers the rest.
+ * No steps: a still value. `color` takes a 4x5 colour matrix (20 numbers)
+ * where the rest take a number. The content validator enforces the shapes
+ * and ranges; the player reads a track through render/motion.ts
+ * `usableMotion`.
  */
 export interface MotionTrack {
   from: number | readonly number[];
   steps?: readonly MotionStep[];
   repeat?: number | true;
+  /** Since 1.20.0: the index of the first step `repeat` covers. */
+  loopFrom?: number;
 }
 
 /**

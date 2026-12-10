@@ -248,7 +248,8 @@ def _value(value: Any) -> str:
 
 def _track(name: str, track: Any) -> str:
     """`zoom 1 to 1.2 over 25 s`, `, 3 times` or `, for ever` for its
-    repeat; a still value as `alpha 0.5`."""
+    repeat, a lead-in before its loop (`loopFrom`) as `..., then to 0.4
+    to 0.6 over 8 s, for ever`; a still value as `alpha 0.5`."""
     if not isinstance(track, dict):
         return name
     steps = track.get("steps")
@@ -257,10 +258,18 @@ def _track(name: str, track: Any) -> str:
     text = f"{name} {_value(track.get('from'))}"
     if not steps:
         return text
-    seconds = sum(st["seconds"] for st in steps
-                  if isinstance(st.get("seconds"), (int, float)))
-    text += "".join(f" to {_value(st['to'])}" for st in steps if "to" in st)
-    text += f" over {seconds:g} s"
+
+    def run(part: list[dict[str, Any]]) -> str:
+        seconds = sum(st["seconds"] for st in part
+                      if isinstance(st.get("seconds"), (int, float)))
+        return "".join(f" to {_value(st['to'])}" for st in part
+                       if "to" in st) + f" over {seconds:g} s"
+    split = track.get("loopFrom")
+    if isinstance(split, int) and not isinstance(split, bool) \
+            and 0 < split < len(steps) and "repeat" in track:
+        text += run(steps[:split]) + ", then" + run(steps[split:])
+    else:
+        text += run(steps)
     repeat = track.get("repeat")
     if repeat is True:
         text += ", for ever"

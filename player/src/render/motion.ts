@@ -110,7 +110,7 @@ function isEase(value: unknown): value is Ease | undefined {
 /** Whether `track` is a track of `property` the player can play. */
 function isTrack(property: MotionProperty, track: unknown): boolean {
   if (typeof track !== "object" || track === null) return false;
-  const { from, steps, repeat } = track as Partial<MotionTrack>;
+  const { from, steps, repeat, loopFrom } = track as Partial<MotionTrack>;
   if (!isValue(property, from)) return false;
   if (steps !== undefined) {
     if (!Array.isArray(steps)) return false;
@@ -122,8 +122,17 @@ function isTrack(property: MotionProperty, track: unknown): boolean {
       if (!isEase(ease)) return false;
     }
   }
-  if (repeat === undefined) return true;
-  const total = (steps ?? []).reduce((sum, step) => sum + step.seconds, 0);
+  if (repeat === undefined) return loopFrom === undefined;
+  const all = steps ?? [];
+  if (
+    loopFrom !== undefined &&
+    !(Number.isInteger(loopFrom) && loopFrom >= 0 && loopFrom < all.length)
+  ) {
+    return false;
+  }
+  const total = all
+    .slice(loopFrom ?? 0)
+    .reduce((sum, step) => sum + step.seconds, 0);
   if (!(total > 0)) return false;
   return repeat === true || (Number.isInteger(repeat) && repeat >= 1);
 }
@@ -200,14 +209,19 @@ interface Segment {
 
 interface Plan {
   readonly from: Value;
-  /** The first pass, from `from`. */
+  /** The steps before `loopFrom`, played once from `from`. */
+  readonly lead: readonly Segment[];
+  readonly leadSeconds: number;
+  /** The value the repeated steps start from: the lead-in's end. */
+  readonly loopStart: Value;
+  /** The first pass of the repeated steps, from `loopStart`. */
   readonly first: readonly Segment[];
   /** Every later pass, from where the pass before ended. */
   readonly later: readonly Segment[];
   readonly passSeconds: number;
   /** How many passes: Infinity for ever. */
   readonly passes: number;
-  /** The value a pass ends at. */
+  /** The value a pass ends at, and so the track's end. */
   readonly end: Value;
 }
 
@@ -238,18 +252,28 @@ function segmentsFrom(
 function planOf(track: MotionTrack): Plan {
   const known = plans.get(track);
   if (known !== undefined) return known;
-  const steps = track.steps ?? [];
-  const first = segmentsFrom(track.from, steps);
+  const all = track.steps ?? [];
+  // A lead-in only under a repeat (`usableMotion` refuses one without).
+  const split = track.repeat === undefined ? 0 : (track.loopFrom ?? 0);
+  const lead = segmentsFrom(track.from, all.slice(0, split));
+  const steps = all.slice(split);
+  const first = segmentsFrom(lead.end, steps);
   const later = segmentsFrom(first.end, steps);
   const passSeconds = steps.reduce((sum, step) => sum + step.seconds, 0);
   const passes =
-    steps.length === 0
+    all.length === 0
       ? 0
       : track.repeat === true
         ? Number.POSITIVE_INFINITY
         : (track.repeat ?? 1);
   const plan: Plan = {
     from: track.from,
+    lead: lead.segments,
+    leadSeconds: lead.segments.reduce(
+      (sum, segment) => sum + (segment.end - segment.start),
+      0,
+    ),
+    loopStart: lead.end,
     first: first.segments,
     later: later.segments,
     passSeconds,
@@ -268,12 +292,15 @@ function lerp(a: Value, b: Value, f: number): Value {
 }
 
 /**
- * How long `track` runs, in seconds: its steps' seconds times its passes;
+ * How long `track` runs, in seconds: its lead-in's seconds (the steps
+ * before `loopFrom`) and its repeated steps' seconds times its passes;
  * Infinity for one that repeats for ever; 0 for a still value.
  */
 export function trackSeconds(track: MotionTrack): number {
   const plan = planOf(track);
-  return plan.passes === 0 ? 0 : plan.passSeconds * plan.passes;
+  return plan.passes === 0
+    ? 0
+    : plan.leadSeconds + plan.passSeconds * plan.passes;
 }
 
 /** How long `tracks` run: the longest track's seconds. */
@@ -286,22 +313,12 @@ export function motionSeconds(tracks: MotionTracks): number {
   return longest;
 }
 
-/**
- * `track`'s value `seconds` after its clock started: `from` before its
- * first step and for a still value; within a step, its eased way from the
- * value before it to its `to` (a pause holds the value); each later pass
- * from where the pass before ended (Ren'Py's `repeat` runs the block again
- * from the values it left); after its last pass, where that pass ended. A
- * 0-second step jumps: the value at its time is the one after it.
- */
-export function trackValue(track: MotionTrack, seconds: number): Value {
-  const plan = planOf(track);
-  if (plan.passes === 0 || seconds <= 0) return plan.from;
-  if (seconds >= plan.passSeconds * plan.passes) return plan.end;
-  const pass =
-    plan.passSeconds > 0 ? Math.floor(seconds / plan.passSeconds) : 0;
-  const into = seconds - pass * plan.passSeconds;
-  const segments = pass === 0 ? plan.first : plan.later;
+/** The value `into` seconds into `segments`; `after` past their end. */
+function segmentsValue(
+  segments: readonly Segment[],
+  into: number,
+  after: Value,
+): Value {
   for (const segment of segments) {
     if (into < segment.end) {
       const length = segment.end - segment.start;
@@ -309,17 +326,42 @@ export function trackValue(track: MotionTrack, seconds: number): Value {
       return lerp(segment.from, segment.to, warp(segment.ease, done));
     }
   }
-  return plan.end;
+  return after;
+}
+
+/**
+ * `track`'s value `seconds` after its clock started: `from` before its
+ * first step and for a still value; within a step, its eased way from the
+ * value before it to its `to` (a pause holds the value); the lead-in (the
+ * steps before `loopFrom`) once, then the repeated steps, each later pass
+ * from where the pass before ended (Ren'Py's `repeat` runs the block again
+ * from the values it left); after its last pass, where that pass ended. A
+ * 0-second step jumps: the value at its time is the one after it.
+ */
+export function trackValue(track: MotionTrack, seconds: number): Value {
+  const plan = planOf(track);
+  if (plan.passes === 0 || seconds <= 0) return plan.from;
+  if (seconds >= plan.leadSeconds + plan.passSeconds * plan.passes) {
+    return plan.end;
+  }
+  if (seconds < plan.leadSeconds) {
+    return segmentsValue(plan.lead, seconds, plan.loopStart);
+  }
+  const looped = seconds - plan.leadSeconds;
+  const pass = plan.passSeconds > 0 ? Math.floor(looped / plan.passSeconds) : 0;
+  const into = looped - pass * plan.passSeconds;
+  return segmentsValue(pass === 0 ? plan.first : plan.later, into, plan.end);
 }
 
 /**
  * The value `track` shows under the reader's reduced-motion setting: a
- * track that ends shows its end, one that repeats for ever its start
- * (`from`), and a still value itself.
+ * track that ends shows its end, one that repeats for ever the value its
+ * loop starts from (after its lead-in, the steps before `loopFrom`; `from`
+ * without one), and a still value itself.
  */
 export function reducedValue(track: MotionTrack): Value {
   const plan = planOf(track);
-  return plan.passes === Number.POSITIVE_INFINITY ? plan.from : plan.end;
+  return plan.passes === Number.POSITIVE_INFINITY ? plan.loopStart : plan.end;
 }
 
 /**
@@ -333,16 +375,21 @@ export function trackBreaks(
 ): number[] {
   const plan = planOf(track);
   const breaks = new Set<number>();
-  if (plan.passes === 0 || plan.passSeconds <= 0) return [];
-  const last = Math.min(to, plan.passSeconds * plan.passes);
-  let pass = Math.max(0, Math.floor(from / plan.passSeconds));
-  for (; pass * plan.passSeconds <= last; pass += 1) {
-    const base = pass * plan.passSeconds;
-    const segments = pass === 0 ? plan.first : plan.later;
-    for (const at of [base, ...segments.map((s) => base + s.end)]) {
-      if (at > from && at < to && at <= last) breaks.add(at);
+  if (plan.passes === 0) return [];
+  const lead = plan.leadSeconds;
+  const last = Math.min(to, lead + plan.passSeconds * plan.passes);
+  const keep = (at: number): void => {
+    if (at > from && at < to && at <= last) breaks.add(at);
+  };
+  if (from < lead) for (const s of plan.lead) keep(s.end);
+  if (plan.passSeconds > 0) {
+    let pass = Math.max(0, Math.floor((from - lead) / plan.passSeconds));
+    for (; lead + pass * plan.passSeconds <= last; pass += 1) {
+      const base = lead + pass * plan.passSeconds;
+      const segments = pass === 0 ? plan.first : plan.later;
+      for (const at of [base, ...segments.map((s) => base + s.end)]) keep(at);
+      if (breaks.size > 20000) break; // a guard; windows are short
     }
-    if (breaks.size > 20000) break; // a guard; windows are short
   }
   return [...breaks].sort((a, b) => a - b);
 }

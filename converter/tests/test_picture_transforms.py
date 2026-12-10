@@ -40,10 +40,10 @@ def not_applied(ledger: dict) -> list[str]:
 
 
 @pytest.mark.parametrize("statement, kind, words", [
-    ("scene bg hall:\n        linear 1.0 xalign 1.0\n        block:\n"
-     "            linear 1.0 zoom 1.1\n            repeat",
-     "timed ATL", "a loop that starts 1 s in; the picture 'bg hall' shows "
-     "without it"),
+    ("scene bg hall:\n        block:\n            linear 1.0 zoom 1.1\n"
+     "            repeat\n        linear 1.0 xalign 1.0",
+     "timed ATL", "a loop inside a block that goes on after it; the "
+     "picture 'bg hall' shows without it"),
     ("show bg hall:\n        linear 1.0 crop (0, 0, 10, 10)", "property",
      "property `crop` is not drawn"),
     ("show bg hall at some_function", "unread",

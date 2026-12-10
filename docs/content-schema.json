@@ -369,7 +369,8 @@
           },
           "description": "steps run one after another; absent: a still value"
         },
-        "repeat": { "$ref": "#/$defs/motionRepeat" }
+        "repeat": { "$ref": "#/$defs/motionRepeat" },
+        "loopFrom": { "$ref": "#/$defs/motionLoopFrom" }
       }
     },
     "motionTrackNonNegative": {
@@ -390,7 +391,8 @@
           },
           "description": "steps run one after another; absent: a still value"
         },
-        "repeat": { "$ref": "#/$defs/motionRepeat" }
+        "repeat": { "$ref": "#/$defs/motionRepeat" },
+        "loopFrom": { "$ref": "#/$defs/motionLoopFrom" }
       }
     },
     "motionTrackAlpha": {
@@ -411,7 +413,8 @@
           },
           "description": "steps run one after another; absent: a still value"
         },
-        "repeat": { "$ref": "#/$defs/motionRepeat" }
+        "repeat": { "$ref": "#/$defs/motionRepeat" },
+        "loopFrom": { "$ref": "#/$defs/motionLoopFrom" }
       }
     },
     "motionTrackColor": {
@@ -432,7 +435,8 @@
           },
           "description": "steps run one after another; absent: a still value"
         },
-        "repeat": { "$ref": "#/$defs/motionRepeat" }
+        "repeat": { "$ref": "#/$defs/motionRepeat" },
+        "loopFrom": { "$ref": "#/$defs/motionLoopFrom" }
       }
     },
     "motionNumber": { "type": "number" },
@@ -461,7 +465,12 @@
     },
     "motionRepeat": {
       "type": ["boolean", "integer"],
-      "description": "how many times the steps play in all, at least 1, or true for ever; needs steps taking more than 0 seconds, which the validator enforces"
+      "description": "how many times the steps play in all (from loopFrom on, when set), at least 1, or true for ever; needs steps taking more than 0 seconds, which the validator enforces"
+    },
+    "motionLoopFrom": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "since 1.20.0: the index of the first step repeat covers; the steps before it play once, a lead-in, before the loop; needs repeat and an index steps has, which the validator enforces"
     },
     "itemAudioFields": {
       "type": "object",

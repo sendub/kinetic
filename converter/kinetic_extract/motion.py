@@ -13,7 +13,8 @@ arguments bound from constants at the call, in two steps:
   of moves, each the properties' values before and after one statement
   over its time, with the clock it starts at. A `parallel` block's
   moves run on the same clock as its siblings'; a `repeat` at the end of
-  a block that starts the motion is a loop, any other `repeat` with a
+  a block with nothing after it is a loop, the statements before the
+  block its lead-in (a track's `loopFrom`), any other `repeat` with a
   count is unrolled; `choice` takes its first branch (noted); `on show`
   (or `on replace`), `on appear` or `on start`, then `on default`, is
   the body, and `on hide` the leave tracks.
@@ -32,8 +33,8 @@ arguments bound from constants at the call, in two steps:
 
 What the converter cannot read raises ``NotMotion`` with the kind item
 1's report counts it by (docs/extracting.md, "Transforms on the scene's
-picture"): `timed ATL` (a loop that does not start the motion, two
-parallel blocks moving one property), `property` (a property the
+picture"): `timed ATL` (a loop inside a block that goes on after it,
+two parallel blocks moving one property), `property` (a property the
 format does not draw), `unread` (a computed value, a transform the
 converter cannot read), `warper` (a game's warper that is not
 arithmetic in its argument), and `contains` and `function`, which later
@@ -879,8 +880,11 @@ class Move:
     """One statement's change: Ren'Py's state before and after, from
     ``t`` over ``dur`` seconds with ``ease`` (None: linear). ``fold``: a
     change at the clock's start, before any time passes, which sets the
-    tracks' `from`; ``loop``: (repeat, period) for the loop it plays in;
-    ``jumps``: whether the colour matrix jumps rather than moves."""
+    tracks' `from`; ``loop``: (repeat, period, start) for the loop it
+    plays in, ``loop_pass`` 1 for its first pass (from the state the
+    loop starts in) and 2 for the pass every later one plays as (from
+    where a pass ends); ``jumps``: whether the colour matrix jumps
+    rather than moves."""
 
     t: float
     dur: float
@@ -888,8 +892,9 @@ class Move:
     before: dict[str, Any]
     after: dict[str, Any]
     fold: bool = False
-    loop: tuple[Any, float] | None = None
+    loop: tuple[Any, float, float] | None = None
     jumps: bool = False
+    loop_pass: int = 0
 
 
 @dataclass
@@ -913,20 +918,21 @@ class Program:
             return (sorted(p.start.items(), key=lambda kv: kv[0]),
                     [(m.t, m.dur, m.ease, sorted(m.after.items(),
                                                  key=lambda kv: kv[0]),
-                      m.fold, m.loop, m.jumps) for m in p.moves])
+                      m.fold, m.loop, m.jumps, m.loop_pass)
+                     for m in p.moves])
         return repr((one(self), one(self.leave) if self.leave else None))
 
 
 @dataclass
 class _Ctx:
-    """How a block runs: whether it starts the motion with nothing after
-    it (a `repeat` at its end is then a loop), whether a change before
-    any time passes sets `from`, the loop it plays in, and the
-    transform's parameters."""
+    """How a block runs: whether nothing comes after it (a `repeat` at
+    its end is then a loop, what ran before it the loop's lead-in),
+    whether a change before any time passes sets `from`, the loop it
+    plays in, and the transform's parameters."""
 
     terminal: bool
     fold: bool
-    loop: tuple[Any, float] | None
+    loop: tuple[Any, float, float] | None
     params: dict[str, Any]
     depth: int = 0
 
@@ -944,6 +950,10 @@ class _Compiler:
         self.notes: list[str] = []
         self.leave: list[Stmt] | None = None
         self.leave_params: dict[str, Any] = {}
+        # Each loop for ever: the state its first pass starts from (with
+        # the changes at the clock's start that set `from`) and the
+        # properties its later passes move, the reduced-motion pose's.
+        self.loop_starts: list[tuple[dict[str, Any], set[str]]] = []
 
     def is_warper(self, word: str) -> bool:
         return warper_test(self.warpers)(word)
@@ -988,7 +998,7 @@ class _Compiler:
             if stmt.kind == "repeat":
                 raise NotMotion(UNREAD, "`repeat` before the block's end")
             last = k == len(stmts) - 1
-            inner = _Ctx(ctx.terminal and last and t <= EPS,
+            inner = _Ctx(ctx.terminal and last,
                          ctx.fold, ctx.loop, ctx.params, ctx.depth)
             t, state = self.statement(stmt, t, state, inner)
             if math.isinf(t):
@@ -1026,8 +1036,9 @@ class _Compiler:
     def loop(self, body: list[Stmt], count: int | None, t: float,
              state: dict[str, Any], ctx: _Ctx
              ) -> tuple[float, dict[str, Any]]:
-        """A block ending in `repeat`: a loop when it starts the motion
-        with nothing after it, else unrolled (a count) or unread."""
+        """A block ending in `repeat`: a loop when nothing comes after it
+        (what ran before it, from ``t`` seconds, its lead-in), else
+        unrolled (a count) or unread."""
         self.constructs.add("repeat")
         if count == 1:
             return self.run(body, t, state, ctx)
@@ -1040,17 +1051,31 @@ class _Compiler:
             # pass.
             return t1, s1
         if ctx.terminal and ctx.loop is None:
-            # Its first pass's changes at the start set `from`; the moves
-            # of a pass from where the first ended repeat.
-            self.moves[mark:] = [m for m in self.moves[mark:] if m.fold]
-            again = _Ctx(False, False, (count or True, period), ctx.params,
-                         ctx.depth + 1)
+            # Its first pass's changes at the clock's start set `from`; the
+            # rest of the first pass, from the state the loop starts in,
+            # and the moves of a pass from where the first ended, the one
+            # every later pass plays as, become the track's loop
+            # (`_tracks`).
+            info = (count or True, period, t)
+            begins = dict(state)
+            for move in self.moves[mark:]:
+                if move.fold:
+                    begins.update(move.after)
+                else:
+                    move.loop, move.loop_pass = info, 1
+            again = _Ctx(False, False, info, ctx.params, ctx.depth + 1)
+            mark = len(self.moves)
             t2, s2 = self.run(body, t, s1, again)
+            for move in self.moves[mark:]:
+                move.loop_pass = 2
+            if count is None:
+                self.loop_starts.append((begins, {
+                    k for m in self.moves[mark:] for k in m.after
+                    if not _same(m.after.get(k), m.before.get(k))}))
             return (math.inf if count is None else t + count * period), s2
         if count is None:
-            raise NotMotion(TIMED_ATL, (
-                f"a loop that starts {t:g} s in" if t > EPS else
-                "a loop inside a block that goes on after it"))
+            raise NotMotion(TIMED_ATL,
+                            "a loop inside a block that goes on after it")
         steps = (len(self.moves) - mark) * count
         if steps > MAX_UNROLLED:
             raise NotMotion(TIMED_ATL, f"`repeat {count}` inside a block "
@@ -1318,12 +1343,11 @@ def compile_chain(elements: list[Element], start: dict[str, Any],
         return program, outer
     end, after = compiler.run(timed.stmts or [], 0.0, dict(state),
                               _Ctx(True, True, None, timed.params))
-    rest = dict(state)
-    for move in compiler.moves:
-        if move.fold:
-            rest.update(move.after)
-    if not math.isinf(end):
-        rest = after
+    # The reduced-motion pose: where the motion ends; a property a loop
+    # moves for ever at that loop's start, after its lead-in.
+    rest = dict(after)
+    for begins, keys in compiler.loop_starts:
+        rest.update({k: begins[k] for k in keys if k in begins})
     leave = None
     if compiler.leave:
         hide = _Compiler(transforms, warpers, relname)
@@ -1486,56 +1510,143 @@ def _fmt(key: str, val: Any) -> Any:
                else 5)
 
 
+_Seg = tuple[float, float, Any, Any]
+
+
+def _steps(key: str, segs: list[_Seg], start: float,
+           end: float | None = None) -> tuple[list[dict[str, Any]], float]:
+    """``segs`` (time, seconds, value, ease) of ``key`` as a track's steps
+    from ``start`` seconds, a pause before each that starts later, and
+    one to ``end`` when given; with the time they reach."""
+    steps: list[dict[str, Any]] = []
+    cursor = start
+    for t, dur, to, ease in sorted(segs, key=lambda s: s[0]):
+        if t < cursor - 1e-6:
+            raise NotMotion(TIMED_ATL, f"two moves of `{key}` overlap "
+                            "in time")
+        if t > cursor + 1e-6:
+            steps.append({"seconds": round(t - cursor, 4)})
+            cursor = t
+        step: dict[str, Any] = {"to": _fmt(key, to),
+                                "seconds": round(dur, 4)}
+        if ease is not None:
+            step["ease"] = ease
+        steps.append(step)
+        cursor += dur
+    if end is not None and end > cursor + 1e-6:
+        steps.append({"seconds": round(end - cursor, 4)})
+        cursor = end
+    return steps, cursor
+
+
+def _played(steps: list[dict[str, Any]], value_: Any) -> list[Any]:
+    """``steps`` as played from ``value_``: each move to a new value, and
+    the time between them holding (a step to the value it is at holds),
+    so two lists that play alike compare equal."""
+    out: list[Any] = []
+    for step in steps:
+        if "to" in step and not _close(step["to"], value_):
+            out.append(("to", step["to"], step["seconds"],
+                        repr(step.get("ease"))))
+            value_ = step["to"]
+        elif step["seconds"] > 1e-6:
+            if out and out[-1][0] == "hold":
+                out[-1] = ("hold", round(out[-1][1] + step["seconds"], 4))
+            else:
+                out.append(("hold", step["seconds"]))
+    return out
+
+
+def _plays_alike(a: list[dict[str, Any]], b: list[dict[str, Any]],
+                 value_: Any) -> bool:
+    """Whether steps ``a`` and ``b`` played from ``value_`` move alike."""
+    pa, pb = _played(a, value_), _played(b, value_)
+    if len(pa) != len(pb):
+        return False
+    for x, y in zip(pa, pb):
+        if x[0] != y[0] or not _close(x[1], y[1]) \
+                or (x[0] == "to" and (abs(x[2] - y[2]) > 1e-6
+                                      or x[3] != y[3])):
+            return False
+    return True
+
+
+def _looped(key: str, lead: list[dict[str, Any]], cursor: float,
+            initial: Any, loop: tuple[Any, float, float],
+            first: list[_Seg], again: list[_Seg]
+            ) -> tuple[list[dict[str, Any]], Any, int]:
+    """A track's steps around its loop (docs/plan.md Phase 65 item 7c):
+    the lead-in ``lead`` (reaching ``cursor`` seconds), a pause to the
+    loop's start, then the loop. Ren'Py's first pass starts from the
+    state the loop starts in, every later one from where a pass ends:
+    when the format's pass, which repeats the later passes' steps from
+    the lead-in's end, plays the first pass alike, the loop is those
+    steps; else the first pass is written out before them; and a
+    property the later passes hold is the first pass alone, no loop.
+    With the repeat and `loopFrom` (None, 0: none)."""
+    count, period, start = loop
+    if cursor > start + 1e-6:
+        raise NotMotion(TIMED_ATL, f"`{key}` moves while its loop runs")
+    once, _ = _steps(key, first, start, start + period)
+    passes, _ = _steps(key, again, start, start + period)
+    if start > cursor + 1e-6:
+        lead = lead + [{"seconds": round(start - cursor, 4)}]
+    if not again:
+        return lead + once, None, 0
+    begins = next((s["to"] for s in reversed(lead) if "to" in s), initial)
+    if _plays_alike(once, passes, begins):
+        return lead + passes, count, len(lead)
+    rest = True if count is True else count - 1
+    if rest is True or rest > 1:
+        return lead + once + passes, rest, len(lead) + len(once)
+    return lead + once + passes, None, 0
+
+
 def _tracks(program: Program, geo: Geometry, outer: dict[str, Any],
             leave_of: dict[str, Any] | None = None) -> dict[str, Any]:
     def d(state: dict[str, Any]) -> dict[str, Any]:
         return derived(_effective(state, outer), geo)
     initial = d(program.start)
-    segs: dict[str, list[tuple[float, float, Any, Any]]] = {}
-    loops: dict[str, tuple[Any, float]] = {}
+    # A property's moves before its loop (all of them without one), its
+    # loop's first pass and the pass every later one plays as.
+    segs: dict[str, list[_Seg]] = {}
+    firsts: dict[str, list[_Seg]] = {}
+    agains: dict[str, list[_Seg]] = {}
+    loops: dict[str, tuple[Any, float, float]] = {}
     for move in program.moves:
         before, after = d(move.before), d(move.after)
         for key in ORDER:
             if _close(before[key], after[key]):
                 continue
-            if move.fold and key not in segs:
+            if move.fold and key not in segs and key not in firsts \
+                    and key not in agains:
                 initial[key] = after[key]
                 continue
             if move.loop is not None:
-                if key in segs and key not in loops:
-                    raise NotMotion(TIMED_ATL, f"`{key}` moves before the "
-                                    "loop that moves it")
+                if loops.get(key, move.loop) != move.loop:
+                    raise NotMotion(TIMED_ATL, f"two loops move `{key}`")
                 loops[key] = move.loop
+                into = firsts if move.loop_pass == 1 else agains
             elif key in loops:
                 raise NotMotion(TIMED_ATL, f"`{key}` moves after its loop")
+            else:
+                into = segs
             jump = key == "color" and move.jumps
-            segs.setdefault(key, []).append(
+            into.setdefault(key, []).append(
                 (move.t, 0.0 if jump else move.dur, after[key],
                  None if jump else move.ease))
             if jump and move.dur > EPS:
-                segs[key].append((move.t + move.dur, 0.0, after[key], None))
+                into[key].append((move.t + move.dur, 0.0, after[key], None))
     out: dict[str, Any] = {}
     for key in ORDER:
-        steps: list[dict[str, Any]] = []
-        cursor = 0.0
-        for t, dur, to, ease in sorted(segs.get(key, []),
-                                       key=lambda s: s[0]):
-            if t < cursor - 1e-6:
-                raise NotMotion(TIMED_ATL, f"two moves of `{key}` overlap "
-                                "in time")
-            if t > cursor + 1e-6:
-                steps.append({"seconds": round(t - cursor, 4)})
-                cursor = t
-            step: dict[str, Any] = {"to": _fmt(key, to),
-                                    "seconds": round(dur, 4)}
-            if ease is not None:
-                step["ease"] = ease
-            steps.append(step)
-            cursor += dur
+        steps, cursor = _steps(key, segs.get(key, []), 0.0)
         loop = loops.get(key)
-        if loop is not None and loop[1] > cursor + 1e-6:
-            steps.append({"seconds": round(loop[1] - cursor, 4)})
-        elif loop is None:
+        repeat, loop_from = None, 0
+        if loop is not None:
+            steps, repeat, loop_from = _looped(
+                key, steps, cursor, initial[key], loop,
+                firsts.get(key, []), agains.get(key, []))
+        if repeat is None:
             while steps and "to" not in steps[-1]:
                 steps.pop()
         if leave_of is not None:
@@ -1547,8 +1658,10 @@ def _tracks(program: Program, geo: Geometry, outer: dict[str, Any],
         track: dict[str, Any] = {"from": _fmt(key, initial[key])}
         if steps:
             track["steps"] = steps
-            if loop is not None:
-                track["repeat"] = loop[0]
+            if repeat is not None:
+                track["repeat"] = repeat
+                if loop_from:
+                    track["loopFrom"] = loop_from
         out[key] = track
     if leave_of is None:
         for axis in "xy":
@@ -1620,8 +1733,9 @@ def scaled(motion: dict[str, Any], sx: float, sy: float) -> dict[str, Any]:
                 new["steps"] = [
                     {**s, "to": one(key, s["to"])} if "to" in s else dict(s)
                     for s in track["steps"]]
-            if "repeat" in track:
-                new["repeat"] = track["repeat"]
+            for kept in ("repeat", "loopFrom"):
+                if kept in track:
+                    new[kept] = track[kept]
             out[key] = new
         return out
     out: dict[str, Any] = {}

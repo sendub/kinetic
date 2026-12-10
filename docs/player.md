@@ -107,7 +107,8 @@ game would. The Esc screen and the branch map pause it. With the
 system's reduced-motion setting (macOS: System Settings, Accessibility,
 Display, Reduce motion) nothing moves: a motion that ends shows how it
 ends (a fade-in shows the picture whole) and one that goes on for ever
-shows its start. A player older than 1.20.0 shows the pictures still.
+shows its start, after any lead-in (a fade-in before a sway shows the
+picture whole). A player older than 1.20.0 shows the pictures still.
 
 ## Moving through the story
 
