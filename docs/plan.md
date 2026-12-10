@@ -4052,7 +4052,7 @@ The orchestrator's choices, within those decisions:
 11. Phase-closer: full suites; VERSION 1.11.0, the CHANGELOG dated, tag,
     `main` fast-forwarded.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 7c -> 7d -> 7e -> 7f -> 8 -> 9 -> 9b -> 10 -> 11,
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11,
 serial. Items 8 and 9 need only item 1 and may run before 3 if the
 player items stall.
 
@@ -4412,7 +4412,7 @@ The orchestrator's choices, within those decisions:
     tag, `main` fast-forwarded, and the wheel attached to the GitHub
     release v1.12.0.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 7c -> 7d -> 7e -> 7f -> 8 -> 9 -> 9b -> 10 -> 11 ->
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11 ->
 12, serial. Items 5 to 7 need only item 1, and item 8 needs nothing
 before it, so either may move earlier if the player items stall.
 
@@ -5524,13 +5524,13 @@ The orchestrator's choices, within those decisions:
     v1.15.0, `main` fast-forwarded, the wheel attached to the GitHub
     release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 2b -> 3 -> 4 -> 4b -> 4c -> 4d -> 4e -> 5 -> 6 -> 6c -> 6b -> 7 -> 8 -> 8b -> 8c -> 9 -> 9b -> 9c -> 9d -> 9e -> 9f -> 9g -> 9h -> 9i -> 9i2 -> 9k -> 9l -> 9m -> 9m2 -> 9n -> 9n2 -> 9n3 -> 9n4 -> 9n4b -> 9n5 -> 9n6 -> 9o -> 9o2 -> 9o2b -> 9o2c -> 9o2d -> 9o2e -> 9o2f -> 9o2g -> 9o2h -> 9o2i -> 9o2j -> 9o2k -> 9o2l -> 9o2m -> 9o3 -> 9o3b -> 9o3c -> 9o3d -> 9o3e -> 9o3f -> 9o3g -> 9o3h -> 9o3i -> 9o4 -> 9o4b -> 9o4c -> 9o4d -> 9p -> 9p2 -> 9p3 -> 9q -> 9q2 -> 9q3 -> 9r -> 9r2 -> 9j -> 9s -> 10, serial.
+Sequencing: 1 -> 2 -> 2b -> 3 -> 4 -> 4b -> 5 -> 6 -> 6c -> 6b -> 7 -> 8 -> 8b -> 8c -> 9 -> 9b -> 9c -> 9d -> 9e -> 9f -> 9g -> 9h -> 9i -> 9i2 -> 9k -> 9l -> 9m -> 9m2 -> 9n -> 9n2 -> 9n3 -> 9n4 -> 9n4b -> 9n5 -> 9n6 -> 9o -> 9o2 -> 9o2b -> 9o2c -> 9o2d -> 9o2e -> 9o2f -> 9o2g -> 9o2h -> 9o2i -> 9o2j -> 9o2k -> 9o2l -> 9o2m -> 9o3 -> 9o3b -> 9o3c -> 9o3d -> 9o3e -> 9o3f -> 9o3g -> 9o3h -> 9o3i -> 9o4 -> 9o4b -> 9o4c -> 9o4d -> 9p -> 9p2 -> 9p3 -> 9q -> 9q2 -> 9q3 -> 9r -> 9r2 -> 9j -> 9s -> 10, serial.
 Item 6 needs items 4 (the fork layout) and 5 (`follows`); item 8 needs
 item 7. Items 1, 2 and 3 stand alone.
 
 ## Sequencing
 
-1 -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 7c -> 7d -> 7e -> 7f -> 8 -> 9 -> 9b -> 9c -> 9d ->
+1 -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 8 -> 9 -> 9b -> 9c -> 9d ->
 10 -> 11 -> 13 -> 12 -> 15, serial. The default is serial per the
 single-slot model serving rule. Phase 12 (perf, packaging, final doc
 pass) had run when Phase 15 (external tester) arrived; a final README
@@ -5905,7 +5905,7 @@ The orchestrator's choices, within those decisions:
     v1.16.0, `main` fast-forwarded, the wheel attached to the GitHub
     release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 7c -> 7d -> 7e -> 7f -> 8 -> 9 -> 9b -> 10 -> 11
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11
 -> 12 -> 13 -> 13b -> 13c -> 13d -> 14 -> 15 -> 15b -> 16 -> 16b -> 17, serial. Item 8 needs item 7; item 9 needs
 item 8; item 13 needs item 12; item 15 comes after the converter items
 so it matches their output.
@@ -6150,7 +6150,7 @@ The orchestrator's choices, within those decisions:
     the wheel attached to the GitHub release, the Pages demo
     republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 7c -> 7d -> 7e -> 7f -> 8 -> 9 -> 9b -> 8b ->
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 8b ->
 9c -> 9c2 -> 9d -> 9e -> 9f -> 10 -> 11, serial. Item 1 first because it shortens every later run; item 8 needs
 items 2, 3 and 6; item 9 needs every item before it.
 
@@ -6594,7 +6594,7 @@ The orchestrator's choices, within those decisions:
     1.18.0, the CHANGELOG dated, tag v1.18.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 7c -> 7d -> 7e -> 7f -> 8 -> 8b -> 8c
+Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 3b -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 8b -> 8c
 -> 9 -> 10 -> 10b -> 11 -> 12 -> 12b -> 12c -> 12d -> 12e -> 12f -> 12g -> 12h -> 12i -> 13, serial. Item 5 needs items 3 and 4; item 9 needs item 8.
 
 ## Phase 64: Joins past cues, go-back routes checked, layered pictures, text boxes (2026-12-08, converting agents and the user)
@@ -6931,7 +6931,7 @@ The orchestrator's choices, within those decisions:
     1.19.0, the CHANGELOG dated, tag v1.19.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 7c -> 7d -> 7e -> 7f -> 8 -> 9 -> 9b -> 10 -> 11 -> 11b -> 12
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 6b -> 7 -> 7b -> 8 -> 9 -> 9b -> 10 -> 11 -> 11b -> 12
 -> 12b -> 12c -> 13 -> 14 -> 14b -> 15 -> 15b -> 16, serial. Items 4 and 5 need item 3; item 9
 needs item 8; items 11 and 12 need item 10; item 13 needs item 12.
 
