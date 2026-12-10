@@ -145,9 +145,15 @@ invariants:
    `boxes` lies inside the stage, an item's `box` names one of them and
    comes with a non-empty `text`, and `side` and `boxClear` come only
    with `box`, while each bubble's picture is a media file as above
-   (docs/content-format.md § Text boxes); an animation's
+   (docs/content-format.md § Text boxes); an animation's, or an
+   animated layer's,
    `frameSeconds`, `frameDissolveSeconds` and `frameSounds` have one
    entry per frame and each dissolve is at most its frame's time; a
+   layer has `file`, `frames` or `layers` (never `file` and `frames`
+   both), its frame fields only with `frames` and `fps` or
+   `frameSeconds` with them, and layers nest at most
+   `folder_model.MAX_LAYER_DEPTH` deep (docs/content-format.md §
+   Layered pictures); a
    video that holds its last
    frame has its `lastFrame` and no `segments`, and `lastFrame` comes
    only with `holdLastFrame`; a video item's playback
@@ -315,8 +321,9 @@ def _picture_field(path: list[Any]) -> bool:
     `file` or a text box's bubble `file`."""
     return path[:1] == ["files"] or (path[:1] == ["branches"]
                                      and path[-1:] == ["picture"]) \
-        or (path[:1] == ["items"] and len(path) == 5
-            and path[2] == "layers" and path[-1] == "file") \
+        or (path[:1] == ["items"] and len(path) >= 5
+            and path[2] == "layers"
+            and (path[-1] == "file" or path[-2:-1] == ["frames"])) \
         or (path[:1] == ["boxes"] and len(path) == 5
             and path[2] == "bubbles" and path[-1] == "file")
 
@@ -1889,9 +1896,10 @@ def animation_timing_problems(manifest: Any) -> list[str]:
     """An animation's `frameSeconds`, `frameDissolveSeconds` and
     `frameSounds` each have one entry per entry of `frames`, and each
     dissolve is at most its frame's own time, its `frameSeconds` entry or
-    else `1 / fps` (docs/content-format.md § Items). Each entry's own
-    range, the list shapes and `holdLastFrame` a boolean are the schema's;
-    a non-list field, a frame time that is no number above 0 and a
+    else `1 / fps` (docs/content-format.md § Items); the same of an
+    animated layer's (§ Layered pictures). Each entry's own range, the
+    list shapes and `holdLastFrame` a boolean are the schema's; a
+    non-list field, a frame time that is no number above 0 and a
     `frameSeconds` of the wrong length (reported here) are passed over in
     the dissolve check. `frameSounds` ids resolve in `audio_problems`.
     """
@@ -1900,18 +1908,73 @@ def animation_timing_problems(manifest: Any) -> list[str]:
         return []
     problems: list[str] = []
     for i, item in enumerate(items):
-        if not isinstance(item, dict) or item.get("type") != "animation":
+        if not isinstance(item, dict):
             continue
-        frames = item.get("frames")
-        if not isinstance(frames, list):
-            continue
-        for field in ("frameSeconds", "frameDissolveSeconds", "frameSounds"):
-            value = item.get(field)
-            if isinstance(value, list) and len(value) != len(frames):
-                problems.append(_line(f"items[{i}].{field}",
-                                      f"must have one entry per frame, "
-                                      f"{len(frames)} (found {len(value)})"))
-        problems += _dissolve_problems(item, i, len(frames))
+        places = [(f"items[{i}]", item)] \
+            if item.get("type") == "animation" else []
+        places += [(loc, layer) for loc, layer, _depth
+                   in folder_model.item_layers(item, f"items[{i}]")]
+        for loc, place in places:
+            frames = place.get("frames")
+            if not isinstance(frames, list):
+                continue
+            for field in ("frameSeconds", "frameDissolveSeconds",
+                          "frameSounds"):
+                value = place.get(field)
+                if isinstance(value, list) and len(value) != len(frames):
+                    problems.append(_line(f"{loc}.{field}",
+                                          f"must have one entry per frame, "
+                                          f"{len(frames)} (found "
+                                          f"{len(value)})"))
+            problems += _dissolve_problems(place, loc, len(frames))
+    return problems
+
+
+# An animated layer's own fields (docs/content-format.md, "Layered
+# pictures"), which come only with its `frames`.
+_LAYER_FRAME_FIELDS = ("fps", "frameSeconds", "frameDissolveSeconds",
+                       "frameSounds", "loopCount")
+
+
+def layer_problems(manifest: Any) -> list[str]:
+    """Each layer's rules the schema leaves to the validator
+    (docs/content-format.md, "Layered pictures"): a picture, `file` or an
+    animation's `frames` but never both, or else layers of its own; the
+    frame fields only with `frames`, and `fps` or `frameSeconds` with
+    them; and nesting at most `folder_model.MAX_LAYER_DEPTH` deep, the
+    item's own layers depth 1."""
+    items = manifest.get("items") if isinstance(manifest, dict) else None
+    problems: list[str] = []
+    deepest = folder_model.MAX_LAYER_DEPTH
+    for i, item in enumerate(items if isinstance(items, list) else []):
+        for loc, layer, depth in folder_model.item_layers(item,
+                                                          f"items[{i}]"):
+            if depth > deepest:
+                problems.append(_line(loc, (
+                    f"layers nest at most {deepest} deep: this one is "
+                    f"{depth} deep")))
+                continue
+            has_frames = "frames" in layer
+            if "file" in layer and has_frames:
+                problems.append(_line(loc, (
+                    'must not set both "file" and "frames": a layer is a '
+                    "picture or an animation")))
+            elif "file" not in layer and not has_frames \
+                    and "layers" not in layer:
+                problems.append(_line(loc, (
+                    'needs "file", "frames" or "layers": a layer draws a '
+                    "picture, an animation or layers of its own")))
+            if has_frames:
+                if "fps" not in layer and "frameSeconds" not in layer:
+                    problems.append(_line(f"{loc}.frames", (
+                        'needs "fps" or "frameSeconds": the frames\' '
+                        "pace")))
+                continue
+            for field in _LAYER_FRAME_FIELDS:
+                if field in layer:
+                    problems.append(_line(f"{loc}.{field}", (
+                        'must not be set without "frames": only an '
+                        "animated layer has it")))
     return problems
 
 
@@ -1929,7 +1992,7 @@ def _frame_times(item: dict[str, Any], count: int) -> list[float] | None:
     return [1 / fps] * count if fps is not None and fps > 0 else None
 
 
-def _dissolve_problems(item: dict[str, Any], i: int,
+def _dissolve_problems(item: dict[str, Any], loc: str,
                        count: int) -> list[str]:
     """Each `frameDissolveSeconds` entry is at most its frame's time."""
     dissolves = item.get("frameDissolveSeconds")
@@ -1945,7 +2008,7 @@ def _dissolve_problems(item: dict[str, Any], i: int,
             continue  # the schema reports it
         if dissolve > time:
             problems.append(_line(
-                f"items[{i}].frameDissolveSeconds[{k}]",
+                f"{loc}.frameDissolveSeconds[{k}]",
                 f"must be at most the frame's time {time!r} s "
                 f"(found {dissolve!r})"))
     return problems
@@ -2117,13 +2180,19 @@ OGG_WARNING = ("Safari plays Ogg only from 18.4 (macOS 15.4) and WebKit's "
 
 def _frame_sound_refs(item: dict[str, Any]) -> Iterator[tuple[str, Any]]:
     """(location, value) for every track id an animation's `frameSounds`
-    names, the location from the item on (`.frameSounds[k][j]`)."""
-    sounds = item.get("frameSounds") if item.get("type") == "animation" \
-        else None
-    for k, entry in enumerate(sounds if isinstance(sounds, list) else []):
-        for j, track_id in enumerate(entry if isinstance(entry, list)
-                                     else []):
-            yield f".frameSounds[{k}][{j}]", track_id
+    names, and an animated layer's (docs/content-format.md, "Layered
+    pictures"), the location from the item on (`.frameSounds[k][j]`,
+    `.layers[0].frameSounds[k][j]`)."""
+    places = [("", item)] if item.get("type") == "animation" else []
+    places += [(loc, layer) for loc, layer, _depth
+               in folder_model.item_layers(item, "")]
+    for base, place in places:
+        sounds = place.get("frameSounds")
+        for k, entry in enumerate(sounds if isinstance(sounds, list)
+                                  else []):
+            for j, track_id in enumerate(entry if isinstance(entry, list)
+                                         else []):
+                yield f"{base}.frameSounds[{k}][{j}]", track_id
 
 
 def _item_track_refs(audio: dict[str, Any]) -> Iterator[tuple[str, Any]]:
@@ -2253,7 +2322,8 @@ def audio_problems(manifest: Any) -> list[str]:
             continue
         frame_refs = list(_frame_sound_refs(item))
         if frame_refs and not tracks:
-            problems.append(_line(f"items[{i}].frameSounds",
+            where = frame_refs[0][0].rsplit("[", 2)[0]
+            problems.append(_line(f"items[{i}]{where}",
                                   "needs top-level audio.tracks to name "
                                   "its tracks"))
         for suffix, track_id in frame_refs if tracks else []:
@@ -2529,11 +2599,10 @@ def _motion_places(manifest: Any) -> Iterator[tuple[str, Any]]:
             continue
         if item.get("type") in _MOTION_TYPES and "motion" in item:
             yield f"items[{i}].motion", item["motion"]
-        layers = item.get("layers")
-        for j, layer in enumerate(layers if isinstance(layers, list)
-                                  else []):
-            if isinstance(layer, dict) and "motion" in layer:
-                yield f"items[{i}].layers[{j}].motion", layer["motion"]
+        for loc, layer, _depth in folder_model.item_layers(item,
+                                                           f"items[{i}]"):
+            if "motion" in layer:
+                yield f"{loc}.motion", layer["motion"]
 
 
 def _ease_problem(ease: Any) -> str | None:
@@ -2623,13 +2692,10 @@ def _motion_continues_problems(manifest: Any) -> list[str]:
     for i, item in enumerate(items if isinstance(items, list) else []):
         if not isinstance(item, dict):
             continue
-        layers = item.get("layers")
         own = [(f"items[{i}]", item)] \
             if item.get("type") in _MOTION_TYPES else []
-        places = own + [
-            (f"items[{i}].layers[{j}]", layer)
-            for j, layer in enumerate(layers if isinstance(layers, list)
-                                      else [])]
+        places = own + [(loc, layer) for loc, layer, _depth
+                        in folder_model.item_layers(item, f"items[{i}]")]
         for loc, place in places:
             if isinstance(place, dict) and "motionContinues" in place \
                     and "motion" not in place:
@@ -3525,6 +3591,7 @@ def _validate(content_dir: Path, schema_path: Path,
         problems += over_layers_problems(manifest)
         problems += box_problems(manifest)
         problems += animation_timing_problems(manifest)
+        problems += layer_problems(manifest)
         problems += video_hold_problems(manifest)
         problems += video_range_problems(manifest, schema_locs)
         problems += video_segment_problems(manifest, schema_locs)

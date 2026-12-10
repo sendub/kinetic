@@ -170,7 +170,7 @@ def test_layered_pictures_are_counted(tmp_path: Path) -> None:
     with layers, their layers and the files those name."""
     data = report.build_report(synthetic(tmp_path))
     assert data["layers"] == {"items": 0, "lines": 0, "layers": 0,
-                              "files": 0}
+                              "animated": 0, "holding": 0, "files": 0}
     assert "Layered pictures" not in report.format_text(data)
     sprite = {"x": 1, "y": 2, "width": 3, "height": 4}
     manifest = {"schemaVersion": 1, "width": 1280, "height": 720,
@@ -185,7 +185,7 @@ def test_layered_pictures_are_counted(tmp_path: Path) -> None:
                            ["a.jpg", "b.jpg", "c.jpg", "eve.png", "ann.png"])
     data = report.build_report(folder)
     assert data["layers"] == {"items": 2, "lines": 0, "layers": 3,
-                              "files": 2}
+                              "animated": 0, "holding": 0, "files": 2}
     assert data["unusedFiles"] == []
     assert "Layered pictures: 2 items with 3 layers (2 files)" in \
         report.format_text(data)
@@ -210,8 +210,32 @@ def test_layers_on_videos_and_animations_are_counted(tmp_path: Path) -> None:
                             "f.f001.jpg", "eve.png", "ann.png", "spare.png"])
     data = report.build_report(folder)
     assert data["layers"] == {"items": 2, "lines": 0, "layers": 3,
-                              "files": 2}
+                              "animated": 0, "holding": 0, "files": 2}
     assert data["unusedFiles"] == ["spare.png"]
+
+
+def test_animated_and_nested_layers_are_counted(tmp_path: Path) -> None:
+    """Phase 65 item 8: every layer at any depth counts, the animated and
+    holding ones on their own too, and every frame and inner layer's
+    file is used."""
+    box = {"x": 1, "y": 2, "width": 3, "height": 4}
+    manifest = {"schemaVersion": 1, "width": 1280, "height": 720,
+                "items": [
+                    _image("a", "One.", layers=[
+                        {"frames": ["f0.png", "f1.png"], "fps": 2, **box},
+                        {**box, "layers": [
+                            {"file": "eve.png", **box},
+                            {"frames": ["f1.png", "f2.png"], "fps": 1,
+                             **box}]}])]}
+    folder = _write_folder(tmp_path / "nested", manifest,
+                           ["a.jpg", "f0.png", "f1.png", "f2.png", "eve.png",
+                            "spare.png"])
+    data = report.build_report(folder)
+    assert data["layers"] == {"items": 1, "lines": 0, "layers": 4,
+                              "animated": 2, "holding": 1, "files": 4}
+    assert data["unusedFiles"] == ["spare.png"]
+    assert ("Layered pictures: 1 items with 4 layers (4 files, 2 animated, "
+            "1 holding layers)") in report.format_text(data)
 
 
 def test_sprites_over_the_readers_picture_are_counted(tmp_path: Path
@@ -231,7 +255,7 @@ def test_sprites_over_the_readers_picture_are_counted(tmp_path: Path
                            ["a.jpg", "eve.png", "spare.png"])
     data = report.build_report(folder)
     assert data["layers"] == {"items": 0, "lines": 1, "layers": 1,
-                              "files": 1}
+                              "animated": 0, "holding": 0, "files": 1}
     assert data["unusedFiles"] == ["spare.png"]
     assert "; 1 line with sprites over the reader's picture" in \
         report.format_text(data)

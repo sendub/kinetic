@@ -1019,7 +1019,9 @@ describe("an animation that plays on (continues)", () => {
   it("read on to, keeps its frame and clock under the new layers, the frame on screen sounding no frame sound again", () => {
     const { layer, show, drawn } = harness(items(), cache);
     const heard: string[] = [];
-    layer.watchFrames((item, frame) => heard.push(`${item.id}:${frame}`));
+    layer.watchFrames((item, frame) =>
+      heard.push(`${(item as AnimationItem).id}:${frame}`),
+    );
     show(0);
     show(1);
     vi.advanceTimersByTime(150);

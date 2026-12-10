@@ -101,19 +101,97 @@ def scripted_files(manifest: Any) -> Iterator[tuple[str, Any]]:
 LAYERED_TYPES = frozenset({"image", "animation", "video"})
 
 
-def layer_files(item: Any, base: str) -> Iterator[tuple[str, Any]]:
-    """(location, value) for each layer's `file` of an image, animation
-    or video item (docs/content-format.md, "Layered pictures") or a text
-    item (its sprites over the reader's picture, "Sprites over the
-    reader's picture", since 1.20.0), in order; nothing for a malformed
-    `layers` (the schema reports it)."""
+# How deep layers may nest (docs/content-format.md, "Layered pictures"):
+# an item's own layers are depth 1, a layer inside one depth 2, and so on.
+MAX_LAYER_DEPTH = 4
+# Deeper than this the walks stop (the validator has reported the depth).
+_WALK_DEPTH = 32
+
+
+def walk_layers(layers: Any, base: str, depth: int = 1
+                ) -> Iterator[tuple[str, dict[str, Any], int]]:
+    """(location, layer, depth) for each layer of ``layers`` (the `layers`
+    of ``base``, an item's or a layer's location) and each layer inside
+    one (since 1.20.0), in drawing order: a layer, then the layers it
+    holds; the item's own layers are depth 1. Entries that are no object
+    are passed over (the schema reports them)."""
+    if not isinstance(layers, list) or depth > _WALK_DEPTH:
+        return
+    for j, layer in enumerate(layers):
+        if not isinstance(layer, dict):
+            continue
+        loc = f"{base}.layers[{j}]"
+        yield loc, layer, depth
+        yield from walk_layers(layer.get("layers"), loc, depth + 1)
+
+
+def item_layers(item: Any, base: str
+                ) -> Iterator[tuple[str, dict[str, Any], int]]:
+    """``walk_layers`` of an image, animation or video item's `layers`
+    (docs/content-format.md, "Layered pictures") or a text item's (its
+    sprites over the reader's picture, "Sprites over the reader's
+    picture", since 1.20.0); nothing for any other item."""
     if not isinstance(item, dict) or (item.get("type") not in LAYERED_TYPES
                                       and item.get("type") != "text"):
         return
-    layers = item.get("layers")
-    for j, layer in enumerate(layers if isinstance(layers, list) else []):
-        if isinstance(layer, dict) and "file" in layer:
-            yield f"{base}.layers[{j}].file", layer["file"]
+    yield from walk_layers(item.get("layers"), base)
+
+
+def layer_pictures(layer: Any, loc: str) -> Iterator[tuple[str, Any]]:
+    """(location, value) for a layer's own pictures: its `file`, or each
+    of its `frames` (an animated layer, since 1.20.0); not the layers it
+    holds."""
+    if not isinstance(layer, dict):
+        return
+    if "file" in layer:
+        yield f"{loc}.file", layer["file"]
+    frames = layer.get("frames")
+    if isinstance(frames, list):
+        for k, frame in enumerate(frames):
+            yield f"{loc}.frames[{k}]", frame
+    elif "frames" in layer:
+        yield f"{loc}.frames", frames
+
+
+def still_layers(layers: Any, x: float = 0, y: float = 0, depth: int = 1
+                 ) -> list[dict[str, Any]]:
+    """``layers`` as one still draws them, flat, in drawing order: each
+    layer that has a picture as ``{file, x, y, width, height}`` with its
+    box in stage coordinates (a layer inside another moved by that one's
+    corner), an animated layer's picture the frame it rests on (its last
+    with a `loopCount`, else its first); motion is not applied. Malformed
+    entries are passed over."""
+    out: list[dict[str, Any]] = []
+    if not isinstance(layers, list) or depth > MAX_LAYER_DEPTH:
+        return out
+    for layer in layers:
+        if not isinstance(layer, dict):
+            continue
+        try:
+            lx, ly = x + float(layer["x"]), y + float(layer["y"])
+            box = {"x": lx, "y": ly, "width": float(layer["width"]),
+                   "height": float(layer["height"])}
+        except (KeyError, TypeError, ValueError):
+            continue
+        frames = layer.get("frames")
+        file = layer.get("file")
+        if isinstance(frames, list) and frames and file is None:
+            file = frames[-1] if "loopCount" in layer else frames[0]
+        if isinstance(file, str):
+            out.append({"file": file, **box})
+        out += still_layers(layer.get("layers"), lx, ly, depth + 1)
+    return out
+
+
+def layer_files(item: Any, base: str) -> Iterator[tuple[str, Any]]:
+    """(location, value) for each layer picture of an image, animation or
+    video item (docs/content-format.md, "Layered pictures") or a text
+    item (its sprites over the reader's picture, "Sprites over the
+    reader's picture", since 1.20.0), in drawing order: each layer's
+    `file` or `frames`, then those of the layers inside it; nothing for a
+    malformed `layers` (the schema reports it)."""
+    for loc, layer, _depth in item_layers(item, base):
+        yield from layer_pictures(layer, loc)
 
 
 def item_media_paths(items: list[Any]) -> Iterator[tuple[str, Any]]:

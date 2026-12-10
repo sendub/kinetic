@@ -1285,6 +1285,33 @@ def picture_with_motion(block: list[tuple[int, str, int]]) -> bool:
     return shown == 1
 
 
+def group_block(block: list[tuple[int, str, int]], relname: str = "",
+                source: str = "") -> list[list[tuple[int, str, int]]] | None:
+    """The bodies of an `image x:` block made only of `contains:` blocks
+    (docs/plan.md Phase 65 item 8), each a frame list (read_atl_image) or
+    one picture with motion (picture_with_motion), which Ren'Py draws
+    together in a box the size of the screen; None for any other
+    block."""
+    if not block:
+        return None
+    top = block[0][2]
+    bodies: list[list[tuple[int, str, int]]] = []
+    for line in block:
+        if line[2] == top:
+            if line[1] != "contains:":
+                return None
+            bodies.append([])
+        else:
+            bodies[-1].append(line)
+    for body in bodies:
+        if not body:
+            return None
+        if read_atl_image(body, relname, source)[0] is None \
+                and not picture_with_motion(body):
+            return None
+    return bodies
+
+
 def _image_statement(raw_lines: list[str], i: int, line: str, rest: str,
                      indent: int, relname: str, source: str,
                      result: FileParse) -> tuple[int, bool]:
@@ -1301,10 +1328,11 @@ def _image_statement(raw_lines: list[str], i: int, line: str, rest: str,
         head = _name_tokens(rest[:-1])
         block, i = _gather_block(raw_lines, i, indent)
         image, notes = read_atl_image(block, relname, source)
-        if image is None and picture_with_motion(block):
-            # One picture with motion: the timeline reads it where it
-            # shows, and reports there what it cannot (docs/plan.md
-            # Phase 65 item 7).
+        if image is None and (picture_with_motion(block)
+                              or group_block(block, relname, source)):
+            # One picture with motion, or `contains` blocks of them: the
+            # timeline reads it where it shows, and reports there what it
+            # cannot (docs/plan.md Phase 65 items 7 and 8).
             notes = [n for n in notes
                      if not n.reason.startswith("image without a file")]
         for note in notes:

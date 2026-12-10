@@ -313,7 +313,37 @@ export interface Motion {
  * clips it). The picture is scaled to fill its box.
  */
 export interface Layer {
-  file: string;
+  /**
+   * The layer's picture. Since 1.20.0 a layer may instead be an animation
+   * (`frames`) or hold only layers of its own (`layers`); read through
+   * render/layers.ts.
+   */
+  file?: string;
+  /**
+   * Since 1.20.0, in place of `file`: the layer is an animation, its
+   * frames drawn in its box in order at `fps` or `frameSeconds`, as an
+   * animation item's (docs/content-format.md, "Layered pictures").
+   */
+  frames?: readonly string[];
+  /** Frames per second, the even pace without `frameSeconds`. */
+  fps?: number;
+  /** Each frame's display time in seconds, one per frame. */
+  frameSeconds?: readonly number[];
+  /** Each frame's dissolve from the frame before it, in seconds. */
+  frameDissolveSeconds?: readonly number[];
+  /** Each frame's sounds: null, or track ids played as one-shots. */
+  frameSounds?: readonly (readonly string[] | null)[];
+  /**
+   * How many times the frames play, after which the last frame stays;
+   * absent, they loop for as long as the layer shows.
+   */
+  loopCount?: number;
+  /**
+   * Since 1.20.0: layers drawn over this one's picture, inside its box,
+   * each child's box relative to this box's top-left corner in stage
+   * pixels; this layer's motion moves them with it.
+   */
+  layers?: readonly Layer[];
   x: number;
   y: number;
   width: number;

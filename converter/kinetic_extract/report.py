@@ -220,12 +220,14 @@ from kinetic_extract.folder_model import (
     audio_tracks,
     filler_items,
     iter_media_paths,
+    layer_pictures,
     resolve_chapters,
     resolve_decisions,
     scripted_files,
     shown_by_play_all,
     span_chain,
     span_problems,
+    walk_layers,
 )
 from kinetic_extract.schema_copy import COPY_NAMES
 from kinetic_extract.version import kinetic_version
@@ -861,10 +863,13 @@ def transitions_section(manifest: dict[str, Any]) -> dict[str, Any]:
 def layers_section(manifest: dict[str, Any]) -> dict[str, int]:
     """The `layers` section: image, animation and video items with
     layers, the text items with sprites over the reader's picture
-    (`lines`), their layers and the distinct files those name."""
-    items = lines = layers = 0
+    (`lines`), their layers at every depth (`layers`), of those the
+    animated layers (`animated`) and the layers holding layers
+    (`holding`, docs/content-format.md, "Layered pictures"), and the
+    distinct pictures they name, frames included (`files`)."""
+    items = lines = layers = animated = holding = 0
     files: set[str] = set()
-    for item in _items(manifest):
+    for i, item in enumerate(_items(manifest)):
         kind = item.get("type") if isinstance(item, dict) else None
         found = item.get("layers") if kind in LAYERED_TYPES \
             or kind == "text" else None
@@ -874,12 +879,15 @@ def layers_section(manifest: dict[str, Any]) -> dict[str, int]:
             lines += 1
         else:
             items += 1
-        layers += len(found)
-        files.update(layer["file"] for layer in found
-                     if isinstance(layer, dict)
-                     and isinstance(layer.get("file"), str))
+        for loc, layer, _depth in walk_layers(found, f"items[{i}]"):
+            layers += 1
+            animated += isinstance(layer.get("frames"), list)
+            holding += isinstance(layer.get("layers"), list) \
+                and bool(layer["layers"])
+            files.update(value for _loc, value in layer_pictures(layer, loc)
+                         if isinstance(value, str))
     return {"items": items, "lines": lines, "layers": layers,
-            "files": len(files)}
+            "animated": animated, "holding": holding, "files": len(files)}
 
 
 def motion_section(manifest: dict[str, Any]) -> dict[str, int]:
@@ -904,10 +912,8 @@ def motion_section(manifest: dict[str, Any]) -> dict[str, int]:
             continue
         if item.get("type") in PICTURE_TYPES:
             count(item.get("motion"), "items")
-        layers = item.get("layers")
-        for layer in layers if isinstance(layers, list) else []:
-            if isinstance(layer, dict):
-                count(layer.get("motion"), "layers")
+        for _loc, layer, _depth in walk_layers(item.get("layers"), ""):
+            count(layer.get("motion"), "layers")
     return counts
 
 
@@ -1436,8 +1442,12 @@ def format_text(report: dict[str, Any]) -> str:
         + (f"; {no_carry} {verb} not carry on" if no_carry else ""))
     layered = report.get("layers") or {}
     if layered.get("items") or layered.get("lines"):
+        kinds = [f"{layered[k]} {what}" for k, what in
+                 (("animated", "animated"), ("holding", "holding layers"))
+                 if layered.get(k)]
         add(f"Layered pictures: {layered['items']} items with "
-            f"{layered['layers']} layers ({layered['files']} files)"
+            f"{layered['layers']} layers ({layered['files']} files"
+            + "".join(f", {k}" for k in kinds) + ")"
             + (f"; {layered['lines']} "
                f"line{'' if layered['lines'] == 1 else 's'} with sprites "
                "over the reader's picture" if layered.get("lines") else ""))

@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Item, MachineState, Manifest, VideoItem } from "../machine/types";
+import type {
+  AnimationItem,
+  Item,
+  MachineState,
+  Manifest,
+  VideoItem,
+} from "../machine/types";
 import {
   animationFrameAt,
   animationFrameDissolves,
@@ -752,7 +758,9 @@ function frameHarness(items: Item[], reduced = false) {
   const manifest = { schemaVersion: 1, items } as unknown as Manifest;
   const layer = createVisualLayer(stage, manifest, { onVideoEnded() {} });
   const heard: [string, number][] = [];
-  layer.watchFrames((it, frame) => heard.push([it.id, frame]));
+  layer.watchFrames((it, frame) =>
+    heard.push([(it as AnimationItem).id, frame]),
+  );
   let frontier = 0;
   const go = (
     cursor: number,

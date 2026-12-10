@@ -527,8 +527,10 @@ def test_frames_all_one_colour_are_a_still(tmp_path: Path) -> None:
 def test_a_translucent_colour_frame(tmp_path: Path) -> None:
     """Item 9n3's rule: on a `scene`, or with no picture before it, a
     translucent frame is laid over black; a `show` of the animation over
-    a picture keeps its lines over the picture, reported."""
-    _proj, out, manifest, ledger = extract_script(tmp_path, (
+    a picture is an animated layer filling the stage, each frame a still
+    of its colour with its alpha (docs/plan.md Phase 65 item 8), which
+    rebuilds from the ledger."""
+    proj, out, manifest, ledger = extract_script(tmp_path, (
         'image pulse:\n'
         '    "#ff000080"\n    pause 0.5\n'
         '    "#fff"\n    pause 0.5\n'
@@ -541,14 +543,50 @@ def test_a_translucent_colour_frame(tmp_path: Path) -> None:
     items = manifest["items"]
     assert [(i["type"], i.get("text")) for i in items] == [
         ("animation", "Pulsing."), ("image", "Room."),
-        ("text", "Over the room.")]
+        ("image", "Over the room.")]
     assert [one_colour(out / f) for f in items[0]["frames"]] == [
         "#800000", "#ffffff"]
-    notes = ledger["items"][items[2]["id"]]["notes"]
+    assert items[2]["file"] == items[1]["file"]
+    (layer,) = items[2]["layers"]
+    assert (layer["x"], layer["y"], layer["width"], layer["height"]) == (
+        0, 0, 32, 18)
+    assert layer["fps"] == 2 and "loopCount" not in layer
+    pixels = []
+    for ref in layer["frames"]:
+        with Image.open(out / ref) as img:
+            assert img.size == (32, 18)
+            pixels.append(img.convert("RGBA").getpixel((3, 3)))
+    assert pixels == [(255, 0, 0, 128), (255, 255, 255, 255)]
+    assert not any(r["statement"] == "pulse" and "translucent" in r["reason"]
+                   for r in ledger["report"])
+    rebuilt = tmp_path / "rebuilt"
+    with redirect_stdout(StringIO()) as said:
+        assert media_main(["rebuild", str(proj), str(out),
+                           "--out", str(rebuilt)]) == 0
+    assert f"{len(ledger['media'])} matched, 0 failed" in said.getvalue()
+    for ref in layer["frames"]:
+        assert (rebuilt / ref).read_bytes() == (out / ref).read_bytes()
+
+
+def test_a_frame_list_of_colours_and_pictures_over_a_picture_stays(
+        tmp_path: Path) -> None:
+    """A translucent colour among picture frames, shown over a picture,
+    keeps its lines over the picture, reported (item 9n5)."""
+    _proj, _out, manifest, ledger = extract_script(tmp_path, (
+        'image pulse:\n'
+        '    "#ff000080"\n    pause 0.5\n'
+        '    "bg.png"\n    pause 0.5\n'
+        '    repeat\n'
+        'label start:\n'
+        '    scene bg\n    "Room."\n'
+        '    show pulse\n    "Over the room."\n'
+        '    return\n'))
+    items = manifest["items"]
+    assert [(i["type"], i.get("text")) for i in items] == [
+        ("image", "Room."), ("text", "Over the room.")]
+    notes = ledger["items"][items[1]["id"]]["notes"]
     assert any("kept over the last visual" in n and "translucent" in n
                for n in notes)
-    assert any(r["statement"] == "pulse" and "translucent" in r["reason"]
-               for r in ledger["report"])
 
 
 def test_colour_frames_rebuild_from_the_ledger(tmp_path: Path) -> None:

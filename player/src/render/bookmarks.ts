@@ -24,13 +24,15 @@ import {
   videoStillFrame,
   visualIndexFor,
 } from "../machine/machine";
-import type { Item, MachineContext } from "../machine/types";
+import type { Item, Layer, MachineContext } from "../machine/types";
 import type { Bookmark, BookmarkSummary, SavedContext } from "../storage/types";
 import { thumbSize } from "./capture";
 import {
+  childLayers,
   drawStack,
   isLayered,
   type LayeredPicture,
+  layerStill,
   type StackPart,
   stackBackground,
   stackItem,
@@ -208,15 +210,24 @@ export type StillPicture = () => HTMLElement;
 export interface StackStill {
   readonly width: number;
   readonly height: number;
-  readonly parts: readonly {
-    readonly src: string;
-    readonly x: number;
-    readonly y: number;
-    readonly width: number;
-    readonly height: number;
-    /** A moving part's pose: its reduced-motion pose (render/motion.ts). */
-    readonly pose?: Pose;
-  }[];
+  readonly parts: readonly StillPart[];
+}
+
+/**
+ * One picture of a `StackStill`, its box in stage coordinates (a layer
+ * inside another, relative to that one's box).
+ */
+export interface StillPart {
+  /** Its picture; null for a layer only holding layers. */
+  readonly src: string | null;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  /** A moving part's pose: its reduced-motion pose (render/motion.ts). */
+  readonly pose?: Pose;
+  /** The layers it holds (since 1.20.0), over it and moved with it. */
+  readonly children?: readonly StillPart[];
 }
 
 /**
@@ -256,16 +267,37 @@ export function stackStill(
         height,
         ...posed(itemMotion(visual)),
       },
-      ...layers.map((layer) => ({
-        src: picture(layer.file),
-        x: layer.x,
-        y: layer.y,
-        width: layer.width,
-        height: layer.height,
-        ...posed(layerMotion(layer)),
-      })),
+      ...stillLayers(layers, picture, posed, 1),
     ],
   };
+}
+
+/**
+ * `layers` as a still draws them: each its still picture (an animated
+ * layer's resting frame, render/layers.ts `layerStill`), its pose, and
+ * the layers it holds.
+ */
+function stillLayers(
+  layers: readonly Layer[],
+  picture: PictureResolver,
+  posed: (motion: UsableMotion | null) => { pose?: Pose },
+  depth: number,
+): StillPart[] {
+  return layers.map((layer) => {
+    const still = layerStill(layer);
+    const children = childLayers(layer, depth);
+    return {
+      src: still === null ? null : picture(still),
+      x: layer.x,
+      y: layer.y,
+      width: layer.width,
+      height: layer.height,
+      ...posed(layerMotion(layer)),
+      ...(children.length === 0
+        ? {}
+        : { children: stillLayers(children, picture, posed, depth + 1) }),
+    };
+  });
 }
 
 /** Decodes each part's picture off the page; a failed one stays undrawn. */
@@ -273,19 +305,33 @@ async function decodedStack(
   doc: Document,
   stack: StackStill,
 ): Promise<LayeredPicture> {
-  const parts: StackPart[] = await Promise.all(
-    stack.parts.map(async (part) => {
-      const element = doc.createElement("img");
-      element.decoding = "async";
-      element.src = part.src;
-      await element.decode().catch(() => undefined);
-      const { pose, ...rest } = part;
+  const parts = await decodedParts(doc, stack.parts);
+  return { kind: "layers", width: stack.width, height: stack.height, parts };
+}
+
+async function decodedParts(
+  doc: Document,
+  parts: readonly StillPart[],
+): Promise<StackPart[]> {
+  return Promise.all(
+    parts.map(async (part) => {
+      let element: HTMLImageElement | null = null;
+      if (part.src !== null) {
+        element = doc.createElement("img");
+        element.decoding = "async";
+        element.src = part.src;
+        await element.decode().catch(() => undefined);
+      }
+      const { pose, children, src: _src, ...rest } = part;
+      const inner =
+        children === undefined
+          ? {}
+          : { children: await decodedParts(doc, children) };
       return pose === undefined
-        ? { ...rest, element }
-        : { ...rest, element, pose: () => pose };
+        ? { ...rest, element, ...inner }
+        : { ...rest, element, pose: () => pose, ...inner };
     }),
   );
-  return { kind: "layers", width: stack.width, height: stack.height, parts };
 }
 
 /**

@@ -546,6 +546,24 @@ def test_a_layered_first_picture_is_composited(tmp_path) -> None:
          "fps": 2, "loopCount": 1, "layers": video_layers}]}) == video_layers
 
 
+def test_animated_and_nested_first_layers_are_their_stills() -> None:
+    """An animated layer is drawn into the icon by the frame it rests on,
+    and the layers inside a layer from its corner (docs/plan.md Phase 65
+    item 8)."""
+    box = {"x": 10, "y": 20, "width": 5, "height": 6}
+    manifest = {"items": [{"id": "a", "type": "image", "file": "bg.png",
+                           "layers": [
+        {"frames": ["open.png", "shut.png"], "fps": 2, **box},
+        {"frames": ["open.png", "shut.png"], "fps": 2, "loopCount": 1,
+         **box},
+        {"x": 100, "y": 50, "width": 50, "height": 50, "layers": [
+            {"file": "cloud.png", **box}]}]}]}
+    assert build_apps.first_layers(manifest) == [
+        {"file": "open.png", **box},
+        {"file": "shut.png", **box},
+        {"file": "cloud.png", "x": 110, "y": 70, "width": 5, "height": 6}]
+
+
 def test_no_graphic_asks_for_an_icon() -> None:
     with pytest.raises(build_apps.BuildError, match="pass --icon IMAGE"):
         build_apps.first_graphic({"items": []}, Path("g"))

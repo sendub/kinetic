@@ -87,6 +87,7 @@ kinetic_extract.text_boxes describes both).
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections.abc import Callable, Iterable
@@ -123,6 +124,12 @@ KEPT = "kept over the last visual"
 # animation, a colour): any size serves to tell a transform that moves
 # or zooms the picture from one that draws it where it stands.
 NOMINAL_SCREEN = (1920, 1080)
+# Where a `contains` block's picture stands before its own statements move
+# it (docs/plan.md Phase 65 item 8): its box's top left corner, as Ren'Py
+# places a child with no position of its own.
+CONTAINED_STATE: dict[str, Any] = {
+    **sprites.DEFAULT_STATE, "xpos": (0.0, True), "xanchor": (0.0, True),
+    "ypos": (0.0, True), "yanchor": (0.0, True)}
 _INTERPOLATION_NOTE = " interpolation(s) literal in text"
 # `image X = Movie(play="f.webm", ...)` (parser stores the value verbatim
 # as an expression): the play file is the item's video (BUG 2), either
@@ -266,11 +273,16 @@ def _named_file(ledger_rel: str, name: str) -> bool:
     return len(path.parts) == 1 or path.parts[0].lower() == IMAGES_PREFIX
 
 
-def solid_key(rgb: tuple[int, int, int]) -> str:
+def solid_key(rgb: tuple[int, ...]) -> str:
     """The name a generated still of ``rgb`` goes by (ItemRecord.generated
     and its ledger source): ``"black"`` for black, as item 9n2 named it,
-    else ``"#rrggbb"``."""
-    return "black" if tuple(rgb) == (0, 0, 0) else \
+    else ``"#rrggbb"``; a translucent colour (``rgb`` with an alpha under
+    255, an animated layer's frame, docs/plan.md Phase 65 item 8)
+    ``"#rrggbbaa"``."""
+    if len(rgb) == 4 and rgb[3] < 255:
+        return "#" + "".join(f"{c:02x}" for c in rgb)
+    rgb = tuple(rgb[:3])
+    return "black" if rgb == (0, 0, 0) else \
         "#" + "".join(f"{c:02x}" for c in rgb)
 
 
@@ -410,6 +422,17 @@ class SpritePart:
     # a solid colour shown over the picture with alpha or motion
     # (docs/plan.md Phase 65 item 7).
     generated: str | None = None
+    # An animated layer's frames (docs/plan.md Phase 65 item 8): (ledger
+    # rel, path, generated) each, the first also the part's own file, the
+    # frames' source refs beside them, and its pace fields as JSON.
+    frames: tuple[tuple[str | None, Path | None, str | None], ...] = ()
+    frame_refs: tuple[Any, ...] = field(default=(), compare=False,
+                                        hash=False)
+    timing: str = ""
+    # A `contains` group's pictures (docs/plan.md Phase 65 item 8): each a
+    # sprite placed in the group's box, the screen's size, with its own
+    # motion; the part itself draws no picture.
+    children: tuple["Sprite", ...] = ()
 
 
 @dataclass(frozen=True)
@@ -453,6 +476,19 @@ class LayerPart:
     # Its motion goes on from the clock of the sprite's picture before
     # (`motionContinues`, docs/plan.md Phase 65 item 7b).
     motion_continues: bool = False
+    # A `contains` group's layers (docs/plan.md Phase 65 item 8), one per
+    # picture of ``part.children``.
+    children: list["LayerPart"] = field(default_factory=list)
+
+    def pictures(self) -> list["ItemRecord"]:
+        """The records of the pictures this layer draws, in drawing
+        order: its own picture or its frames (``record.frames``), then
+        its layers'."""
+        own = self.record.frames or (
+            [self.record] if self.record.asset is not None
+            or self.record.generated is not None else [])
+        return [*own, *(r for child in self.children
+                        for r in child.pictures())]
 
 
 @dataclass
@@ -767,6 +803,10 @@ class _Pending:
         # The translucent solid-colour frames of a frame list (item 9n5),
         # laid over black: a `show` over a picture cannot show them.
         self.translucent: list[str] = []
+        # Each frame's colour with its alpha (solid_key), None for a
+        # picture frame: an animated layer's frames (docs/plan.md Phase 65
+        # item 8), which keep their alpha.
+        self.frame_colours: list[str | None] = []
         self.timing: dict[str, Any] = {}
         # The emitted visual this one repeats at a route's start (Phase
         # 60 item 8b), else None. A repeat no line takes is dropped.
@@ -1718,6 +1758,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         hits = []
         frames = []
         translucent = []
+        colours: list[str | None] = []
         for frame in atl.frames:
             hit = resolve_frame(frame.ref)
             if hit is None:
@@ -1733,9 +1774,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     translucent.append(frame.ref)
                 frames.append((None, None, None,
                                solid_key(over_black(colour))))
+                colours.append(solid_key(colour))
             else:
                 hits.append(hit)
                 frames.append((hit[1], hit[2], hit[3], None))
+                colours.append(None)
         if atl.still or len({(f[0], f[3]) for f in frames}) == 1:
             ledger_rel, abs_path, src_ref, generated = frames[0]
             pend = _Pending("image", name, ledger_rel, abs_path, source,
@@ -1749,14 +1792,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         else:
             pend = _Pending("animation", name, None, None, source)
             pend.frames = frames
+            pend.frame_colours = colours
             pend.timing = atl_item_fields(parsed, atl)
             pend.notes.append(
                 f"ATL frame list ({atl.source}): {len(frames)} frames")
-        colours = sorted({f[3] for f in frames if f[3] is not None})
-        if colours:
+        made = sorted({f[3] for f in frames if f[3] is not None})
+        if made:
             pend.notes.append(
                 "ATL solid-colour frames: a still of each colour at the "
-                f"game's size ({', '.join(colours)})")
+                f"game's size ({', '.join(made)})")
         if translucent:
             pend.translucent = translucent
             pend.notes.append(
@@ -1858,6 +1902,170 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                        notes=got.notes, extra=got.extra + [
             f"ATL at {event.source} gives alpha {alpha:g}: the colour shown "
             "with that alpha"]), alpha
+
+    def frames_solid_layer(parsed: FileParse, event: Event, name: str,
+                           pend: _Pending, image: list[Any] | None,
+                           was_fresh: bool, clause: Resolved | None) -> bool:
+        """A `show` over the picture of a frame list whose every frame is
+        a solid colour, a translucent one among them, as an animated
+        layer filling the stage, each frame a still of its colour with
+        its alpha, with the transforms' motion (docs/plan.md Phase 65
+        item 8). False, changing nothing, when a frame is a picture, no
+        picture is on screen or the motion cannot be read."""
+        current = picture_now()
+        if event.scene or current is None or not pend.frame_colours \
+                or any(c is None for c in pend.frame_colours):
+            return False
+        tag = event.tag or (name.split() or [name])[0]
+        existing = layer_of(current, tag)
+        area = result.screen_size or NOMINAL_SCREEN
+        spec = None
+        if event.at or event.atl or image:
+            try:
+                program, outer = motion.compile_chain(
+                    chain_of(event, image), {}, transforms, game_warpers,
+                    event.source.rsplit(":", 1)[0],
+                    "replace" if existing is not None else "show")
+                if motion.derive(program, outer,
+                                 motion.item_geometry(area)) is not None:
+                    spec = motion.Spec.of(program, outer)
+                zorder = zorder_of(event, existing)
+            except (motion.NotMotion, sprites.Unplaced):
+                return False
+        else:
+            zorder = zorder_of(event, existing)
+        part = SpritePart(None, None, None, 0, 0, int(area[0]), int(area[1]),
+                          generated=pend.frame_colours[0],
+                          frames=tuple((None, None, c)
+                                       for c in pend.frame_colours),
+                          frame_refs=tuple(None for _c in pend.frames),
+                          timing=layer_timing(pend.timing))
+        sprite = Sprite(tag, name, zorder,
+                        tuple(sorted(sprites.DEFAULT_STATE.items())),
+                        (part,), area, event.source, motion=spec)
+        note = (f"frame list {name!r} of solid colours at {event.source}: "
+                "an animated layer over the picture, a still of each "
+                "colour with its alpha ("
+                + ", ".join(dict.fromkeys(pend.frame_colours)) + ")"
+                + frames_note(pend) + sprite_motion_note(spec))
+        put_sprite(parsed, event, current, sprite, existing, was_fresh,
+                   clause, note)
+        return True
+
+    def group_of(name: str) -> tuple[list[Any], str] | None:
+        """The `contains` blocks of the `image x:` block ``name`` names
+        and the block's place (parser.group_block), else None."""
+        defined = image_defs.get(name)
+        if defined is None or defined[0] != "atl-other":
+            return None
+        value = defined[1]
+        bodies = parser.group_block(value.block)
+        return (bodies, value.source) if bodies else None
+
+    def contained(parsed: FileParse, body: list[Any], source: str,
+                  name: str, area: tuple[float, float]
+                  ) -> tuple[Sprite | None, str]:
+        """One `contains` block's picture (docs/plan.md Phase 65 item 8):
+        a sprite placed in its group's box (``area``, the screen's size)
+        from the box's top left corner, as Ren'Py places a child with no
+        position of its own, moved by the block's other statements; an
+        animated layer for a frame list. Else None and why."""
+        rel = source.rsplit(":", 1)[0]
+        atl, _reports = parser.read_atl_image(body, rel, source)
+        stmts: list[Any] | None = None
+        if atl is not None and not atl.still:
+            got = _Target("atl", atl)
+        else:
+            got = image_block_target(parser.AtlOther(
+                source, parser._atl_refs(body), body), 0)
+            if got is None or isinstance(got.image_motion,
+                                         motion.NotMotion):
+                return None, ("shows no picture with motion the converter "
+                              "reads")
+            stmts = got.image_motion or None
+        pend = target_pending(parsed, source, name, got) \
+            if got.kind in ("picture", "atl") else None
+        if pend is None or pend.unresolved or pend.generated is not None:
+            return None, "shows no picture the converter draws"
+        if pend.kind == "animation":
+            part, _kind, why = frames_part(pend)
+            if part is None:
+                return None, why
+        else:
+            info = probe(pend.asset_abs, pend.source_ref)
+            if info is None:
+                return None, (f"shows {pend.asset_rel!r}, no picture the "
+                              "converter reads")
+            part = SpritePart(pend.asset_rel, pend.asset_abs,
+                              pend.source_ref, 0, 0, info.width, info.height)
+        size = (part.width, part.height)
+        state, spec = dict(CONTAINED_STATE), None
+        if stmts:
+            try:
+                program, outer = motion.compile_chain(
+                    [motion.Element(stmts, label="the contains block")],
+                    dict(CONTAINED_STATE), transforms, game_warpers, rel,
+                    "show")
+                state, spec = rest_and_spec(program, outer, area, size)
+            except motion.NotMotion as why:
+                return None, f"has motion the converter cannot read: {why.why}"
+        if spec is not None:
+            count_motion(spec.program)
+        return Sprite(name, name, 0, tuple(sorted(state.items())), (part,),
+                      size, source, motion=spec), ""
+
+    def group_sprite(parsed: FileParse, event: Event, name: str,
+                     group: tuple[list[Any], str], was_fresh: bool,
+                     clause: Resolved | None) -> bool:
+        """A `scene`/`show` of an `image x:` block of `contains` blocks
+        (docs/plan.md Phase 65 item 8): a layer the screen's size holding
+        a layer for each block's picture, each with its own motion, the
+        group placed and moved as a sprite. False, reported, when a block
+        is not one the converter draws: its first picture shows, as
+        before."""
+        nonlocal fresh
+        bodies, where = group
+        tag = event.tag or (name.split() or [name])[0]
+        current = None if event.scene else picture_now()
+        if current is None and not event.scene and joined_pictures(tag):
+            return False
+        area = result.screen_size or NOMINAL_SCREEN
+        rel = where.rsplit(":", 1)[0]
+        children = []
+        for k, body in enumerate(bodies):
+            child, why = contained(parsed, body, f"{rel}:{body[0][0]}",
+                                   f"{name} ({k + 1})", area)
+            if child is None:
+                parsed.reports.append(Report(
+                    event.source, event.text or name, (
+                        f"`contains` image {name!r} ({where}) not drawn as "
+                        f"layers: its block {k + 1} {why}; its first "
+                        "picture shows")))
+                return False
+            children.append(child)
+        existing = layer_of(current, tag)
+        try:
+            state, spec = sprite_placement(event, existing, None, area)
+            zorder = zorder_of(event, existing)
+        except (sprites.Unplaced, motion.NotMotion) as why:
+            kind = why.kind if isinstance(why, motion.NotMotion) \
+                else kind_of(str(why))
+            sprite_left_out(parsed, event, kind, str(why))
+            fresh = was_fresh
+            return True
+        part = SpritePart(None, None, None, 0, 0, int(area[0]), int(area[1]),
+                          children=tuple(children))
+        sprite = Sprite(tag, name, zorder, tuple(sorted(state.items())),
+                        (part,), area, event.source, motion=spec,
+                        motion_from=motion_source(existing, spec))
+        moving = sum(1 for c in children if c.motion is not None)
+        note = (f"sprite {tag!r}: `contains` image {name!r} ({where}) at "
+                f"{event.source}, a layer the screen's size holding "
+                f"{len(children)} layers ({moving} moving), "
+                f"{sprites.describe(state)}" + sprite_motion_note(spec))
+        put_sprite(parsed, event, current, sprite, existing, was_fresh,
+                   clause, note)
+        return True
 
     def solid_layer(parsed: FileParse, event: Event, name: str,
                     got: _Target, image: list[Any] | None, was_fresh: bool,
@@ -2670,7 +2878,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             elements, start, transforms, game_warpers,
             event.source.rsplit(":", 1)[0],
             "replace" if existing is not None else "show")
-        area = result.screen_size or NOMINAL_SCREEN
+        return rest_and_spec(program, outer,
+                             result.screen_size or NOMINAL_SCREEN, size)
+
+    def rest_and_spec(program: Any, outer: Any, area: tuple[float, float],
+                      size: tuple[float, float]
+                      ) -> tuple[dict[str, Any], Any]:
+        """A picture of ``size`` in a box of ``area`` moved by ``program``:
+        the pose it rests at and the motion.Spec (None when nothing
+        moves); raises motion.NotMotion."""
         rest = None
         for pose in (program.rest, program.start):
             state = {k: pose[k] for k in sprites.DEFAULT_STATE}
@@ -2769,6 +2985,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         # 65 item 3).
         new.frames, new.timing = base.frames, base.timing
         new.translucent = base.translucent
+        new.frame_colours = base.frame_colours
         new.tag = base.tag
         new.layers = layers
         new.motion = base.motion
@@ -2878,22 +3095,22 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             str, float, float]], what: str) -> list[SpritePart] | None:
         """The pictures of a layered image's chosen layers (``refs``:
         displayable, x, y), each read as a displayable, an animated one
-        its first frame; None (reported) when one resolves nowhere or is
-        no picture the probe reads."""
+        an animated layer (docs/plan.md Phase 65 item 8); None (reported)
+        when one resolves nowhere or is no picture the probe reads."""
         parts = []
         for ref, x, y in refs:
             got = displayable(ref, 0)
             pend = (target_pending(parsed, event.source, ref, got)
                     if got.kind in ("picture", "atl") else None)
             if pend is not None and pend.kind == "animation" \
-                    and pend.frames and pend.frames[0][3] is None:
-                # An animated layer (a blink) shows its first frame.
-                rel, path, src, _gen = pend.frames[0]
-                parsed.reports.append(Report(
-                    event.source, event.text or f"show {event.name}",
-                    f"sprite layer shows its first frame: {what}'s layer "
-                    f"{ref!r} is an animation"))
-                pend = _Pending("image", ref, rel, path, event.source, src)
+                    and not pend.unresolved:
+                part, kind, why = frames_part(pend)
+                if part is None:
+                    sprite_left_out(parsed, event, kind, (
+                        f"{what}: layer {ref!r} is an animation: {why}"))
+                    return None
+                parts.append(replace(part, x=x, y=y))
+                continue
             if pend is None or pend.unresolved or pend.kind != "image" \
                     or pend.generated is not None:
                 sprite_left_out(parsed, event, "layered image", (
@@ -2905,15 +3122,63 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     f"{what}: layer {ref!r} ({pend.asset_rel}) is no "
                     "picture the converter reads"))
                 return None
-            if info.animated:
-                sprite_left_out(parsed, event, "animated sprite", (
-                    f"{what}: layer {ref!r} ({pend.asset_rel}) is an "
-                    "animated picture, which a layer does not play"))
-                return None
+            # An animated GIF, WebP or PNG ships as it is, which the
+            # browser plays (docs/plan.md Phase 65 item 8).
             parts.append(SpritePart(pend.asset_rel, pend.asset_abs,
                                     pend.source_ref, x, y, info.width,
                                     info.height))
         return parts
+
+    def layer_timing(timing: dict[str, Any]) -> str:
+        """An animated layer's pace fields (docs/content-format.md,
+        "Layered pictures") from a frame list's animation fields, as
+        JSON: `fps` or `frameSeconds`, `frameDissolveSeconds`, and
+        `loopCount` when it plays a count of times and holds its last
+        frame (with a bare `repeat`, none: it loops as long as it
+        shows)."""
+        out = {k: timing[k] for k in ("fps", "frameSeconds",
+                                      "frameDissolveSeconds")
+               if k in timing}
+        if timing.get("holdLastFrame"):
+            out["loopCount"] = int(timing.get("loopCount", 1))
+        return json.dumps(out, sort_keys=True)
+
+    def frames_part(pend: _Pending) -> tuple[SpritePart | None, str, str]:
+        """An animation's frames as one animated layer's picture
+        (docs/plan.md Phase 65 item 8): every frame a picture of one
+        size, shipped whole in one box; else None, the kind it is left
+        out by and why."""
+        if not pend.frames or any(f[3] is not None for f in pend.frames):
+            return None, "placement", ("its frames are not all pictures, "
+                                       "which a sprite's layer cannot "
+                                       "place")
+        sizes = set()
+        for rel, path, ref, _gen in pend.frames:
+            info = probe(path, ref)
+            if info is None:
+                return None, "unreadable", (f"its frame {rel!r} is no "
+                                            "picture the converter reads")
+            sizes.add((info.width, info.height))
+        if len(sizes) != 1:
+            return None, "placement", ("its frames are not all one size, "
+                                       "which one layer's box cannot show")
+        (width, height), = sizes
+        rel, path, ref, _gen = pend.frames[0]
+        return SpritePart(rel, path, ref, 0, 0, width, height,
+                          frames=tuple((f[0], f[1], None)
+                                       for f in pend.frames),
+                          frame_refs=tuple(f[2] for f in pend.frames),
+                          timing=layer_timing(pend.timing)), "", ""
+
+    def frames_note(pend: _Pending) -> str:
+        """A sprite note's words on an animation drawn as an animated
+        layer: its frames, and its frame sounds, which a layer does not
+        play yet."""
+        note = f", an animated layer of {len(pend.frames)} frames"
+        if pend.timing.get("frameSounds"):
+            note += ("; its ATL frame sounds are not played on a layer: "
+                     "left out")
+        return note
 
     def put_sprite(parsed: FileParse, event: Event, current: _Pending | None,
                    sprite: Sprite, existing: Sprite | None,
@@ -3190,7 +3455,16 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 and tag == current.tag:
             pend.tag, pend.layers = tag, current.layers
             return False
-        info = probe(pend.asset_abs, pend.source_ref)
+        part: SpritePart | None = None
+        if pend.kind == "animation":
+            # An animated layer (docs/plan.md Phase 65 item 8), placed by
+            # its first frame.
+            part, left_kind, left_why = frames_part(pend)
+            first = pend.frames[0] if pend.frames \
+                else (None, None, None, None)
+            info = probe(first[1], first[2]) if first[3] is None else None
+        else:
+            info = probe(pend.asset_abs, pend.source_ref)
         if info is None:
             pend.tag = tag
             return False
@@ -3226,16 +3500,21 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             # A picture covering the scene, as a `scene` would.
             pend.tag = tag
             return False
-        if info.animated:
-            sprite_left_out(parsed, event, "animated sprite", (
-                f"sprite {chosen!r} ({pend.asset_rel}) is an animated "
-                "picture, which a layer does not play"))
+        if pend.kind == "animation" and part is None:
+            sprite_left_out(parsed, event, left_kind, (
+                f"sprite {chosen!r} is an animation ({len(pend.frames)} "
+                f"frames): {left_why}"))
             fresh = was_fresh
             return True
-        parts = (SpritePart(pend.asset_rel, pend.asset_abs, pend.source_ref,
-                            0, 0, info.width, info.height),)
+        # An animated GIF, WebP or PNG ships as it is, which the browser
+        # plays (docs/plan.md Phase 65 item 8).
+        parts = (part,) if part is not None else (
+            SpritePart(pend.asset_rel, pend.asset_abs, pend.source_ref,
+                       0, 0, info.width, info.height),)
         note = (f"sprite {tag!r}: {chosen!r} at {event.source}, "
-                f"{sprites.describe(state)}" + sprite_motion_note(spec))
+                f"{sprites.describe(state)}"
+                + (frames_note(pend) if part is not None else "")
+                + sprite_motion_note(spec))
         if joined:
             put_joined(parsed, event, [
                 (c, Sprite(tag, chosen, z, tuple(sorted(st.items())), parts,
@@ -3253,25 +3532,20 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                    clause, note, pend.notes)
         return True
 
-    def animated_sprite(parsed: FileParse, event: Event, chosen: str,
-                        pend: _Pending) -> bool:
-        """Whether a `show` of an animation is an animated sprite, left out
-        and reported: a tag not the scene's, shown over a picture, its
-        first frame not opaque."""
+    def animated_layer(parsed: FileParse, event: Event, chosen: str,
+                       pend: _Pending, was_fresh: bool,
+                       clause: Resolved | None) -> bool:
+        """A `show` of an animation over a picture, a tag not the
+        scene's (docs/plan.md Phase 65 item 8): True when it is an
+        animated layer, drawn or left out and reported (sprite_picture);
+        False when it is the scene's picture, as before."""
         tag = event.tag or (chosen.split() or [chosen])[0]
         current = picture_now()
         if current is None or (tag == current.tag
                                and layer_of(current, tag) is None):
             return False
-        rel, path, ref, generated = pend.frames[0] if pend.frames \
-            else (None, None, None, None)
-        info = probe(path, ref) if generated is None else None
-        if info is None or info.opaque:
-            return False
-        sprite_left_out(parsed, event, "animated sprite", (
-            f"sprite {chosen!r} is an animation ({len(pend.frames)} "
-            "frames), which a layer cannot play"))
-        return True
+        return sprite_picture(parsed, event, chosen, pend, was_fresh,
+                              clause)
 
     def covers(info: sprites.PictureInfo, current: _Pending | None,
                state: dict[str, Any] | None) -> bool:
@@ -3995,12 +4269,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             goes_on = {id(sprite): sprite_goes_on(sprite)
                        for sprite in pend.layers}
             for k, (sprite, part) in enumerate(parts):
-                record.layer_parts.append(LayerPart(sprite, part, ItemRecord(
-                    item={"id": f"{item_id}.l{k:03d}", "type": "image"},
-                    source=sprite.source, asset=part.rel,
-                    asset_abs=part.path, source_ref=part.ref,
-                    generated=part.generated,
-                    trim=part.generated is None), goes_on[id(sprite)]))
+                record.layer_parts.append(layer_part(
+                    sprite, part, f"{item_id}.l{k:03d}",
+                    goes_on[id(sprite)]))
         apply_line(item, record, speaker, text, named)
         if pend.transition is not None:
             item["transition"] = dict(pend.transition)
@@ -4019,6 +4290,36 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         for sprite in pend.layers:
             shown_sprites[id(sprite)] = sprite
         return record
+
+    def layer_part(sprite: Sprite, part: SpritePart, layer_id: str,
+                   goes_on: bool = False) -> LayerPart:
+        """A sprite picture's layer and its records: a picture shipped
+        trimmed to its visible pixels; an animated layer's frames, each
+        shipped whole (docs/plan.md Phase 65 item 8); a `contains`
+        group's layers, one per picture."""
+        if part.frames:
+            record = ItemRecord(item={"id": layer_id, "type": "animation"},
+                                source=sprite.source, asset=None)
+            for j, ((rel, path, generated), ref) in enumerate(
+                    zip(part.frames, part.frame_refs)):
+                record.frames.append(ItemRecord(
+                    item={"id": f"{layer_id}.f{j:03d}", "type": "image"},
+                    source=sprite.source, asset=rel, asset_abs=path,
+                    source_ref=ref, generated=generated))
+        else:
+            record = ItemRecord(
+                item={"id": layer_id, "type": "image"},
+                source=sprite.source, asset=part.rel, asset_abs=part.path,
+                source_ref=part.ref, generated=part.generated,
+                trim=part.generated is None and part.rel is not None)
+        layer = LayerPart(sprite, part, record, goes_on)
+        n = 0
+        for child in part.children:
+            for child_part in child.parts:
+                layer.children.append(layer_part(
+                    child, child_part, f"{layer_id}.c{n:03d}"))
+                n += 1
+        return layer
 
     def picture_goes_on(pend: _Pending) -> bool:
         """Whether ``pend``'s item's motion goes on from the clock of the
@@ -4818,6 +5119,16 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     # stays.
                     fresh = False
                     continue
+                group = group_of(chosen) if event.asset is None \
+                    and not event.bare else None
+                if group is not None and group_sprite(
+                        parsed, event, chosen, group, was_fresh, clause):
+                    # `contains` blocks of pictures: a layer holding
+                    # layers (docs/plan.md Phase 65 item 8), over a Movie
+                    # image that stays.
+                    if event.scene:
+                        movie_shown = None
+                    continue
                 # The image's own motion (docs/plan.md Phase 65 item 7).
                 got = solid_still(got)
                 image = image_block(got)
@@ -4932,9 +5243,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 if pend is not None and pend.translucent \
                         and not event.scene \
                         and (pending is not None or on_screen is not None):
-                    # A frame list with a translucent colour frame shown
-                    # over a picture (item 9n5), as a translucent colour
-                    # is (item 9n3): the picture stays.
+                    # A frame list of solid colours, a translucent one
+                    # among them, shown over a picture: an animated layer
+                    # filling the stage (docs/plan.md Phase 65 item 8).
+                    if frames_solid_layer(parsed, event, name, pend, image,
+                                          was_fresh, clause):
+                        movie_shown = movie_under
+                        continue
+                    # With a picture frame among them (item 9n5), as a
+                    # translucent colour is (item 9n3): the picture stays.
                     fresh = False
                     why = ("is a frame list whose solid-colour frames "
                            + ", ".join(repr(r) for r in pend.translucent)
@@ -4971,8 +5288,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                         movie_shown = movie_under
                         continue
                 elif not event.scene and pend.kind == "animation" \
-                        and animated_sprite(parsed, event, chosen, pend):
-                    fresh = was_fresh
+                        and animated_layer(parsed, event, chosen, pend,
+                                           was_fresh, clause):
                     movie_shown = movie_under
                     continue
                 # The scene's picture's motion (docs/plan.md Phase 65 item

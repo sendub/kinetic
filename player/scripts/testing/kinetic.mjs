@@ -1215,10 +1215,26 @@ export function referencedFiles(manifest, ids, pictures = {}) {
       add(picture(frame), "picture");
     }
     // An item's layers (docs/content-format.md, "Layered pictures"; a text
-    // item's, "Sprites over the reader's picture").
-    for (const layer of Array.isArray(it.layers) ? it.layers : []) {
-      add(picture(layer?.file), "picture");
-    }
+    // item's, "Sprites over the reader's picture"): each one's file or
+    // frames, and the layers inside it (since 1.20.0), with their frames'
+    // sounds.
+    const layerSounds = [];
+    const walk = (layers, depth) => {
+      if (!Array.isArray(layers) || depth > 32) return;
+      for (const layer of layers) {
+        add(picture(layer?.file), "picture");
+        for (const frame of Array.isArray(layer?.frames) ? layer.frames : []) {
+          add(picture(frame), "picture");
+        }
+        for (const sounds of Array.isArray(layer?.frameSounds)
+          ? layer.frameSounds
+          : []) {
+          if (Array.isArray(sounds)) layerSounds.push(...sounds);
+        }
+        walk(layer?.layers, depth + 1);
+      }
+    };
+    walk(it.layers, 0);
     // A boxed line's bubble pictures (docs/content-format.md, "Text boxes").
     const box =
       typeof it.box === "string" && Object.hasOwn(manifest?.boxes ?? {}, it.box)
@@ -1239,6 +1255,7 @@ export function referencedFiles(manifest, ids, pictures = {}) {
             Array.isArray(sounds) ? sounds : [],
           )
         : []),
+      ...layerSounds,
     ];
     for (const track of named) {
       const file = Object.hasOwn(tracks, track) ? tracks[track]?.file : null;

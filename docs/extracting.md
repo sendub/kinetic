@@ -3086,9 +3086,12 @@ still of that colour at the game's size, made from nothing as a shown
 solid colour's still is (its frame entry `decision: "generated"`, its
 `media` entry the `{"generated": ...}` source and `solid` step), one
 file per colour; a translucent one (`"#ff000080"`) is laid over black,
-noted, and a `show` of the animation over a picture keeps its lines over
-that picture, reported, as a translucent colour's does (Finding a
-script's files, item 9n3). Frames that are all one colour are that
+noted. A `show` of the animation over a picture, every frame a solid
+colour, is an animated layer filling the stage over that picture
+(docs/plan.md Phase 65 item 8), each frame a still of its colour with
+its alpha (`"#rrggbbaa"`, the `solid` step's `alpha`); with a picture
+frame among them it keeps its lines over that picture, reported, as a
+translucent colour's does (Finding a script's files, item 9n3). Frames that are all one colour are that
 colour's still. An animated GIF or WebP
 frame ships as it is (the image rule never re-encodes an animated
 image), so the browser plays it inside its frame time. A block of one
@@ -3115,7 +3118,10 @@ picture, a quoted string or a `Solid(...)` at its top level and no
 other, with no `contains`, is not reported here: it is that picture
 with the rest of the block as its motion where it shows, a `Solid`
 flash a layer over the picture (Motion from ATL, below), and what the
-converter cannot read there is reported at the `scene` or `show`.
+converter cannot read there is reported at the `scene` or `show`. Since
+item 8 a block made only of `contains:` blocks of such pictures or
+frame lists is not reported here either: it is a group of layers where
+it shows (Sprites and layered images, "`contains` groups").
 
 ### Sprites and layered images
 
@@ -3132,8 +3138,9 @@ coordinates (fixtures/renpy_demo's `label supper_bell` shows two sprites
 at `left` and `right` and a `layeredimage`, the cat, whose eyes shut by
 attribute):
 
-- **What is a sprite.** A `show` of a still picture whose tag is not
-  the scene's own (a `scene` or `show` of the tag that drew the
+- **What is a sprite.** A `show` of a still picture, an animated GIF,
+  WebP or PNG, or an ATL frame list (Animated sprites, below) whose tag
+  is not the scene's own (a `scene` or `show` of the tag that drew the
   picture replaces the picture, keeping the sprites over it), over a
   picture on screen. An opaque picture (every pixel's alpha 255) as
   large as the picture on screen and placed over all of it replaces
@@ -3412,8 +3419,39 @@ and shipped once:
 - `show kit coat` adds attributes to the ones the tag shows (an
   attribute replaces the other attributes of its group); `-coat`
   removes one; say attributes change them as for any sprite.
-- An animated layer (an ATL frame list, a blink) shows its first frame,
-  reported (`sprite layer shows its first frame`).
+- An animated layer (an ATL frame list, a blink) is an animated layer
+  (Animated sprites, below). Until Kinetic 1.20.0 it showed its first
+  frame, reported `sprite layer shows its first frame`.
+
+**Animated sprites** (docs/plan.md Phase 65 item 8). A sprite that is
+an ATL frame list is an animated layer at its place
+(docs/content-format.md, "Layered pictures"): its frames, shipped whole
+(not trimmed) in one box the first frame's size, timed as the frame
+list's animation item would be, looping for as long as it shows after a
+bare `repeat`, and with `loopCount` and its last frame held after
+`repeat N` or none. The ledger's layer entry lists the frames' `assets`
+and shipped `frames`. Frames of different sizes, or a solid-colour
+frame among pictures, leave the sprite out (`placement`); a frame list
+of solid colours is a layer filling the stage (Its frames, above). An
+animated GIF, WebP or PNG sprite is a layer of the file as it is, not
+trimmed, which the browser plays (Ren'Py shows a GIF's first frame;
+the converter ships animated scene pictures as they are too). ATL
+frame sounds on an animated layer's frames are not played yet: the
+layer's ledger notes say so.
+
+**`contains` groups** (docs/plan.md Phase 65 item 8). An `image x:`
+block made only of `contains:` blocks, each a picture with motion or a
+frame list, is a layer the screen's size with no picture of its own,
+holding a layer for each block: placed from the box's top-left corner,
+as Ren'Py places a child with no position of its own, then moved by the
+block's statements (Motion from ATL, below), a frame list animated.
+`show sky` of such a block draws it over the picture, `scene sky` on
+black; the group is placed and moved as a sprite of the screen's size,
+its tag the `show`'s. Two copies of a sky picture side by side, each
+`linear 40 xoffset -1920` and `repeat`, scroll for ever. A block the
+converter cannot read (a `function`, a solid colour) keeps the image's
+first picture as a still, reported ``` `contains` image 'NAME' (SRC)
+not drawn as layers: its block N ... ```.
 
 **Reported, the sprite left out.** The picture stays as it was, a
 `sprite not drawn (KIND): WHY; left out` report line names the
@@ -3429,7 +3467,8 @@ there are such lines; the ledger's `sprites` holds the same counts):
   docs/plan.md Phase 65 item 7 the rest is the layer's motion, and the
   other kinds Motion from ATL names (`warper`, `contains`, `function`,
   `unread`, `property`) count here too;
-- `placement`: a static position the converter cannot work out, a
+- `placement`: frames of different sizes (Animated sprites, above), a
+  static position the converter cannot work out, a
   computed value or argument, a transform it does not read (a Python
   function, one with a picture of its own), a property it does not
   draw (a zoom of 0 or less, `crop`); `rotate`, `alpha` and the other
@@ -3437,8 +3476,6 @@ there are such lines; the ledger's `sprites` holds the same counts):
 - `layered image`: an attribute the image does not have, a condition on
   a value the converter does not know, a layer resolving to no picture,
   or an `attribute_function`, `format_function` or `image_format`;
-- `animated sprite`: a sprite that is an ATL animation or an animated
-  GIF, WebP or PNG;
 - `other layer`: `show ... onlayer x` for a layer other than `master`;
 - `hidden`: under the scene's picture (Order, above);
 - `unreadable`: a sprite picture the converter cannot read.
@@ -3446,7 +3483,8 @@ there are such lines; the ledger's `sprites` holds the same counts):
 Choice pictures are as before; a sprite's
 `show` inside a menu's way is a layer of that way's items. Until
 Kinetic 1.20.0 a sprite over a video or an animation was left out,
-reported `over a video` or `over an animation`. A
+reported `over a video` or `over an animation`, and a sprite that was
+an animation or an animated picture as `animated sprite`. A
 translation's own pictures (`game/tl/<lang>/`) replace a sprite's as
 they replace a scene's picture (Translations, "Replaced pictures";
 docs/plan.md Phase 65 item 5): each layer picture's copy ships into
@@ -3490,7 +3528,10 @@ written when there are none):
   that shows another picture);
 - `warper`: a game's warper whose body is not arithmetic, naming what
   it calls;
-- `contains`: a `contains:` block (pictures with motion of their own);
+- `contains`: a `contains:` block (pictures with motion of their own)
+  in a transform or an image block that also shows other pictures; an
+  image block made only of `contains:` blocks is a group of layers
+  (`contains` groups, above);
 - `function`: a `function` statement.
 
 `position or zoom`, item 1's kind for a static move or zoom, is gone:

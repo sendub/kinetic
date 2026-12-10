@@ -15,28 +15,124 @@ import { mediaPathError } from "./manifest";
 import {
   applyColor,
   itemMotion,
+  layerMotion,
   type Pose,
   placement,
   STILL_POSE,
+  sameMotion,
 } from "./motion";
 import { BASE_PICTURES, type PictureResolver } from "./pictures";
 
 const finite = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
+/**
+ * How deep layers nest (docs/content-format.md, "Layered pictures"): an
+ * item's own layers are depth 1; layers deeper than this are not drawn.
+ */
+export const MAX_LAYER_DEPTH = 4;
+
+const isPath = (value: unknown): value is string =>
+  typeof value === "string" && mediaPathError(value) === null;
+
+/**
+ * The frames an animated layer plays (docs/content-format.md, "Layered
+ * pictures"; since 1.20.0): its `frames` when they are at least two good
+ * paths with a pace (`frameSeconds` fitting them, or `fps` above 0); null
+ * for a layer that is no animation the player can play.
+ */
+export function layerFrames(layer: Layer): readonly string[] | null {
+  const frames: unknown = layer.frames;
+  if (!Array.isArray(frames) || frames.length < 2 || !frames.every(isPath)) {
+    return null;
+  }
+  const seconds: unknown = layer.frameSeconds;
+  const paced =
+    (Array.isArray(seconds) &&
+      seconds.length === frames.length &&
+      seconds.every((s) => finite(s) && s > 0)) ||
+    (finite(layer.fps) && layer.fps > 0);
+  return paced ? frames : null;
+}
+
 /** Whether `value` is a layer the player can draw. */
 function isUsableLayer(value: unknown): value is Layer {
   if (typeof value !== "object" || value === null) return false;
   const layer = value as Partial<Layer>;
+  if (
+    !(
+      finite(layer.x) &&
+      finite(layer.y) &&
+      finite(layer.width) &&
+      finite(layer.height) &&
+      layer.width > 0 &&
+      layer.height > 0
+    )
+  ) {
+    return false;
+  }
+  if (layer.file !== undefined) return isPath(layer.file);
+  if (layer.frames !== undefined) return layerFrames(layer as Layer) !== null;
+  return Array.isArray(layer.layers) && layer.layers.length > 0;
+}
+
+/**
+ * The layers `layer` holds (since 1.20.0), each box relative to its own:
+ * its well-formed `layers` entries, none past `MAX_LAYER_DEPTH` (`depth`
+ * is `layer`'s own, 1 for an item's layer).
+ */
+export function childLayers(layer: Layer, depth: number): readonly Layer[] {
+  const layers: unknown = layer.layers;
+  if (!Array.isArray(layers) || depth >= MAX_LAYER_DEPTH) return [];
+  return layers.every(isUsableLayer) ? layers : layers.filter(isUsableLayer);
+}
+
+/**
+ * The picture `layer` draws as a still (a card, a thumbnail, a pose):
+ * its `file`; for an animated layer the frame it rests on, its last for
+ * one that plays a counted `loopCount` and stops there, else its first;
+ * null for a layer only holding layers.
+ */
+export function layerStill(layer: Layer): string | null {
+  if (layer.file !== undefined) return layer.file;
+  const frames = layerFrames(layer);
+  if (frames === null) return null;
+  return layer.loopCount !== undefined ? frames[frames.length - 1] : frames[0];
+}
+
+/** The picture `layer` draws first: its `file`, or its first frame. */
+export function layerFirst(layer: Layer): string | null {
+  return layer.file ?? layerFrames(layer)?.[0] ?? null;
+}
+
+/**
+ * Whether `a` and `b` draw the same layer: the same picture or frames at
+ * the same pace, the same motion and the same layers inside it, wherever
+ * their boxes lie. A layer read on to from the same layer goes on from its
+ * clocks (render/visual.ts).
+ */
+export function sameLayer(a: Layer, b: Layer): boolean {
+  if (a.file !== b.file || !sameMotion(a.motion, b.motion)) return false;
+  const pace = (layer: Layer) => [
+    layer.frames ?? null,
+    layer.fps ?? null,
+    layer.frameSeconds ?? null,
+    layer.frameDissolveSeconds ?? null,
+    layer.loopCount ?? null,
+    layer.layers ?? null,
+  ];
+  return sameMotion(pace(a), pace(b));
+}
+
+/**
+ * Whether anything in `layer` plays over time: its own frames or motion,
+ * or those of a layer inside it.
+ */
+export function layerPlays(layer: Layer, depth = 1): boolean {
   return (
-    typeof layer.file === "string" &&
-    mediaPathError(layer.file) === null &&
-    finite(layer.x) &&
-    finite(layer.y) &&
-    finite(layer.width) &&
-    finite(layer.height) &&
-    layer.width > 0 &&
-    layer.height > 0
+    layerFrames(layer) !== null ||
+    layerMotion(layer) !== null ||
+    childLayers(layer, depth).some((child) => layerPlays(child, depth + 1))
   );
 }
 
@@ -146,7 +242,25 @@ export function layerFiles(
   item: Item | undefined,
   picture: PictureResolver = BASE_PICTURES,
 ): string[] {
-  return usableLayers(item).map((layer) => picture(layer.file));
+  return treeFiles(usableLayers(item), picture, 1);
+}
+
+/**
+ * Every picture of `layers` and the layers inside them, in drawing order
+ * (a layer's file or each of its frames, then its own layers), each the
+ * one the shown language draws: what the player loads for them.
+ */
+export function treeFiles(
+  layers: readonly Layer[],
+  picture: PictureResolver = BASE_PICTURES,
+  depth = 1,
+): string[] {
+  return layers.flatMap((layer) => [
+    ...(layer.file !== undefined
+      ? [picture(layer.file)]
+      : (layerFrames(layer) ?? []).map(picture)),
+    ...treeFiles(childLayers(layer, depth), picture, depth + 1),
+  ]);
 }
 
 /**
@@ -222,23 +336,49 @@ export function motionPart(item: Item | undefined): unknown {
 export function layerParts(
   layers: readonly Layer[],
   picture: PictureResolver = BASE_PICTURES,
+  depth = 1,
 ): unknown[][] {
-  return layers.map((layer) => [
-    picture(layer.file),
-    layer.x,
-    layer.y,
-    layer.width,
-    layer.height,
-    layer.motion ?? null,
-  ]);
+  return layers.map((layer) => {
+    const part: unknown[] = [
+      layer.file === undefined ? null : picture(layer.file),
+      layer.x,
+      layer.y,
+      layer.width,
+      layer.height,
+      layer.motion ?? null,
+    ];
+    // An animated layer's frames and pace, and the layers it holds
+    // (since 1.20.0): only when present, so a plain layer's key is as
+    // before.
+    const frames = layerFrames(layer);
+    if (frames !== null) {
+      part.push(frames.map(picture), [
+        layer.fps ?? null,
+        layer.frameSeconds ?? null,
+        layer.frameDissolveSeconds ?? null,
+        layer.loopCount ?? null,
+      ]);
+    }
+    const children = childLayers(layer, depth);
+    if (children.length > 0) {
+      part.push(layerParts(children, picture, depth + 1));
+    }
+    return part;
+  });
 }
 
 /**
  * One picture of a drawn stack, in stage coordinates: a picture, or the
- * playing `<video>` under a layered video's layers.
+ * playing `<video>` under a layered video's layers; for a layer inside
+ * another (`children`), its box is relative to that layer's top-left
+ * corner, in stage pixels.
  */
 export interface StackPart {
-  readonly element: HTMLImageElement | HTMLVideoElement;
+  /**
+   * What it paints: an `<img>` (an animated layer's shows the frame on
+   * screen), a `<video>`, or null for a layer only holding layers.
+   */
+  readonly element: HTMLImageElement | HTMLVideoElement | null;
   readonly x: number;
   readonly y: number;
   readonly width: number;
@@ -249,6 +389,11 @@ export interface StackPart {
    * it at that moment. Absent: as placed.
    */
   readonly pose?: () => Pose;
+  /**
+   * The layers it holds (since 1.20.0), drawn over its picture in order,
+   * moved with it.
+   */
+  readonly children?: readonly StackPart[];
 }
 
 /**
@@ -286,11 +431,13 @@ export interface StackContext {
 
 /**
  * Whether `element` has pixels to paint: a picture that loaded (a natural
- * size), or a video with its current frame decoded.
+ * size), or a video with its current frame decoded; never null (a layer
+ * only holding layers).
  */
 export function paintable(
-  element: HTMLImageElement | HTMLVideoElement,
+  element: HTMLImageElement | HTMLVideoElement | null,
 ): boolean {
+  if (element === null || element === undefined) return false;
   if (isVideoElement(element)) {
     return element.readyState >= 2 && element.videoWidth > 0;
   }
@@ -299,17 +446,22 @@ export function paintable(
 
 /** Whether `element` is a `<video>` (it has a decoder state). */
 export function isVideoElement(
-  element: HTMLImageElement | HTMLVideoElement,
+  element: HTMLImageElement | HTMLVideoElement | null,
 ): element is HTMLVideoElement {
-  return "videoWidth" in element && "readyState" in element;
+  return (
+    element !== null &&
+    typeof element === "object" &&
+    "videoWidth" in element &&
+    "readyState" in element
+  );
 }
 
 /**
  * Paints `stack` into a `width` x `height` canvas context, every part
- * scaled from stage coordinates to it, in order; a part with nothing to
- * paint (a picture that did not load, a video with no decoded frame) is
- * left out, as the stage leaves it out. False when nothing at all could
- * be painted.
+ * scaled from stage coordinates to it, in order, the layers a layer holds
+ * over it and moved with it; a part with nothing to paint (a picture
+ * that did not load, a video with no decoded frame) is left out, as the
+ * stage leaves it out. False when nothing at all could be painted.
  */
 export function drawStack(
   ctx: StackContext,
@@ -317,25 +469,48 @@ export function drawStack(
   width: number,
   height: number,
 ): boolean {
-  const sx = width / stack.width;
-  const sy = height / stack.height;
+  return drawParts(
+    ctx,
+    stack.parts,
+    width / stack.width,
+    height / stack.height,
+    0,
+    0,
+  );
+}
+
+/**
+ * Paints `parts` with their boxes scaled by `sx`, `sy` from stage pixels
+ * and placed from `ox`, `oy` (canvas pixels: the parent box's top-left
+ * corner, or the canvas's).
+ */
+function drawParts(
+  ctx: StackContext,
+  parts: readonly StackPart[],
+  sx: number,
+  sy: number,
+  ox: number,
+  oy: number,
+): boolean {
   let painted = false;
-  for (const part of stack.parts) {
-    if (!paintable(part.element)) continue;
+  for (const part of parts) {
+    const children = part.children ?? [];
+    if (!paintable(part.element) && children.length === 0) continue;
     try {
       const pose = part.pose?.();
       if (pose !== undefined && pose !== STILL_POSE && canMove(ctx)) {
-        drawPosed(ctx, part, pose, sx, sy);
-      } else {
-        ctx.drawImage(
-          part.element,
-          part.x * sx,
-          part.y * sy,
-          part.width * sx,
-          part.height * sy,
-        );
+        painted = drawPosed(ctx, part, pose, sx, sy, ox, oy) || painted;
+        continue;
       }
-      painted = true;
+      const x = ox + part.x * sx;
+      const y = oy + part.y * sy;
+      if (part.element !== null && paintable(part.element)) {
+        ctx.drawImage(part.element, x, y, part.width * sx, part.height * sy);
+        painted = true;
+      }
+      if (children.length > 0) {
+        painted = drawParts(ctx, children, sx, sy, x, y) || painted;
+      }
     } catch {
       // A picture the canvas cannot take: the rest still paints.
     }
@@ -359,11 +534,12 @@ function canMove(ctx: StackContext): ctx is MovingContext {
 }
 
 /**
- * Paints `part` in its box (scaled by `sx`, `sy` from stage pixels) as
- * `pose` places it (render/motion.ts `placement`): moved, turned and
- * zoomed about the box's centre, at its alpha, blurred, and through its
- * colour matrix, which is applied to a copy's pixels where the canvas
- * lets them be read (else left out).
+ * Paints `part` in its box (scaled by `sx`, `sy` from stage pixels, from
+ * `ox`, `oy`) as `pose` places it (render/motion.ts `placement`): moved,
+ * turned and zoomed about the box's centre, at its alpha, blurred, and
+ * through its colour matrix, which is applied to a copy's pixels where
+ * the canvas lets them be read (else left out); the layers it holds go
+ * with it (its colour matrix aside). Whether anything painted.
  */
 function drawPosed(
   ctx: MovingContext,
@@ -371,11 +547,19 @@ function drawPosed(
   pose: Pose,
   sx: number,
   sy: number,
-): void {
+  ox: number,
+  oy: number,
+): boolean {
   const w = part.width * sx;
   const h = part.height * sy;
   const at = placement(pose, part.width, part.height);
-  const source = pose.color === null ? part.element : colored(part, pose, w, h);
+  const element =
+    part.element !== null && paintable(part.element) ? part.element : null;
+  const source =
+    element === null || pose.color === null
+      ? element
+      : colored(element, pose, w, h);
+  let painted = false;
   ctx.save();
   try {
     if (typeof ctx.globalAlpha === "number") ctx.globalAlpha *= at.alpha;
@@ -383,34 +567,42 @@ function drawPosed(
       ctx.filter = `blur(${pose.blur * sx}px)`;
     }
     ctx.translate(
-      part.x * sx + w / 2 + at.tx * w,
-      part.y * sy + h / 2 + at.ty * h,
+      ox + part.x * sx + w / 2 + at.tx * w,
+      oy + part.y * sy + h / 2 + at.ty * h,
     );
     ctx.rotate((at.rotate * Math.PI) / 180);
     ctx.scale(at.sx, at.sy);
-    ctx.drawImage(source, -w / 2, -h / 2, w, h);
+    if (source !== null) {
+      ctx.drawImage(source, -w / 2, -h / 2, w, h);
+      painted = true;
+    }
+    const children = part.children ?? [];
+    if (children.length > 0) {
+      painted = drawParts(ctx, children, sx, sy, -w / 2, -h / 2) || painted;
+    }
   } finally {
     ctx.restore();
   }
+  return painted;
 }
 
-/** `part`'s picture at `w` x `h` through `pose`'s colour matrix. */
+/** `element` at `w` x `h` through `pose`'s colour matrix. */
 function colored(
-  part: StackPart,
+  element: HTMLImageElement | HTMLVideoElement,
   pose: Pose,
   w: number,
   h: number,
 ): HTMLImageElement | HTMLVideoElement | HTMLCanvasElement {
-  const doc = part.element.ownerDocument;
+  const doc = element.ownerDocument;
   const matrix = pose.color;
-  if (matrix === null || doc === undefined || doc === null) return part.element;
+  if (matrix === null || doc === undefined || doc === null) return element;
   try {
     const canvas = doc.createElement("canvas");
     canvas.width = Math.max(1, Math.round(w));
     canvas.height = Math.max(1, Math.round(h));
     const ctx = canvas.getContext("2d");
-    if (ctx === null) return part.element;
-    ctx.drawImage(part.element, 0, 0, canvas.width, canvas.height);
+    if (ctx === null) return element;
+    ctx.drawImage(element, 0, 0, canvas.width, canvas.height);
     const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const data = image.data;
     for (let i = 0; i < data.length; i += 4) {
@@ -428,6 +620,6 @@ function colored(
     ctx.putImageData(image, 0, 0);
     return canvas;
   } catch {
-    return part.element; // pixels the canvas may not read: no matrix
+    return element; // pixels the canvas may not read: no matrix
   }
 }

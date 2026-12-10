@@ -94,6 +94,22 @@
         display: block;
         max-width: none;
       }
+      /* An animated layer, or one holding layers (since 1.20.0): a box
+         placed as a layer is, its picture filling it and the layers it
+         holds placed by percentages of it, so its motion moves them all. */
+      .visual-layers .visual-layer-box,
+      .visual-layer-box > img {
+        position: absolute;
+        display: block;
+        max-width: none;
+      }
+      .visual-layer-box > .visual-layer-picture {
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: fill;
+      }
       .visual-layers > .visual-layer-background {
         left: 0;
         top: 0;

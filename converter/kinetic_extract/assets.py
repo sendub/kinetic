@@ -1567,20 +1567,26 @@ def run_image_step(step: dict[str, Any], data: bytes) -> bytes:
 
 
 def solid_step(width: int, height: int,
-               rgb: tuple[int, int, int] = (0, 0, 0)) -> dict[str, Any]:
+               rgb: tuple[int, ...] = (0, 0, 0)) -> dict[str, Any]:
     """The ledger step that makes a still of one colour (docs/plan.md
     Phase 60 items 9n2 and 9n3): an RGB picture of ``rgb`` at ``width`` x
-    ``height``, saved as PNG with the image rule's PNG parameters."""
-    return {"step": "solid", "rgb": list(rgb), "width": width,
-            "height": height, "format": "png", "params": _PNG_PARAMS}
+    ``height``, saved as PNG with the image rule's PNG parameters; with a
+    fourth, alpha value under 255 an RGBA one, its ``alpha`` in the step
+    (an animated layer's translucent frame, Phase 65 item 8)."""
+    step: dict[str, Any] = {"step": "solid", "rgb": list(rgb[:3])}
+    if len(rgb) == 4 and rgb[3] < 255:
+        step["alpha"] = rgb[3]
+    return {**step, "width": width, "height": height, "format": "png",
+            "params": _PNG_PARAMS}
 
 
-def generated_rgb(key: str) -> tuple[int, int, int]:
+def generated_rgb(key: str) -> tuple[int, ...]:
     """The colour a generated still's name (``ItemRecord.generated``:
-    ``"black"`` or ``"#rrggbb"``) stands for."""
+    ``"black"``, ``"#rrggbb"`` or a translucent ``"#rrggbbaa"``) stands
+    for, the last with its alpha."""
     if key == "black":
         return 0, 0, 0
-    return int(key[1:3], 16), int(key[3:5], 16), int(key[5:7], 16)
+    return tuple(int(key[k:k + 2], 16) for k in range(1, len(key), 2))
 
 
 def run_generated_step(step: dict[str, Any]) -> bytes:
@@ -1593,7 +1599,11 @@ def run_generated_step(step: dict[str, Any]) -> bytes:
         rgb = tuple(int(v) for v in step["rgb"])
         size = (int(step["width"]), int(step["height"]))
         buf = BytesIO()
-        Image.new("RGB", size, rgb).save(buf, "PNG", **step["params"])
+        if "alpha" in step:
+            Image.new("RGBA", size, (*rgb, int(step["alpha"]))).save(
+                buf, "PNG", **step["params"])
+        else:
+            Image.new("RGB", size, rgb).save(buf, "PNG", **step["params"])
     except (KeyError, TypeError, ValueError) as exc:
         raise StepError(f"step solid failed: {type(exc).__name__}: "
                         f"{exc}") from exc
@@ -2139,31 +2149,57 @@ def _ship_layers(record: ItemRecord, run: _Pass) -> None:
     an animation, Phase 65 item 3): each
     sprite picture as an image item's file, trimmed to its visible
     pixels (``ItemRecord.trim``), so a picture several items show ships
-    once. A layer that does not ship is left out, noted; the rest are
-    drawn."""
+    once; an animated layer's frames whole, and a `contains` group's
+    layers each in turn (item 8). A layer that does not ship is left
+    out, noted; the rest are drawn."""
+    record.layer_parts = _ship_layer_list(record, record.layer_parts, run,
+                                          "layer ")
+
+
+def _ship_layer_list(record: ItemRecord, layers: list[Any], run: _Pass,
+                     prefix: str) -> list[Any]:
+    """_ship_layers for ``layers`` (``prefix`` naming them in notes): the
+    ones kept."""
     kept = []
-    for k, layer in enumerate(record.layer_parts):
-        part = layer.record
-        if part.generated is not None:
-            # A solid colour's still (docs/plan.md Phase 65 item 7), which
-            # ship_generated makes.
+    for k, layer in enumerate(layers):
+        name = f"{prefix}{k}"
+        if layer.children:
+            layer.children = _ship_layer_list(record, layer.children, run,
+                                              f"{name}.")
+            if not layer.children:
+                record.notes.append(f"{name}: none of its layers shipped: "
+                                    "layer left out")
+                continue
+        own = layer.record.frames or (
+            [layer.record] if layer.record.asset is not None
+            or layer.record.generated is not None else [])
+        if all(_ship_layer_picture(record, part, run, name)
+               for part in own):
             kept.append(layer)
-            continue
-        found = run.input(part)
-        if found is None:
-            part.skipped = True
-            record.notes.append(f"layer {k} ({part.asset}): source asset "
-                                "missing: layer left out")
-            continue
-        if _ship_image(part, found, run):
-            record.notes.append(f"layer {k} ({part.asset}) did not ship: "
-                                "layer left out")
-            continue
-        record.notes.extend(
-            f"layer {k}: {note}" for note in part.notes
-            if not note.startswith("shares shipped file"))
-        kept.append(layer)
-    record.layer_parts = kept
+    return kept
+
+
+def _ship_layer_picture(record: ItemRecord, part: ItemRecord, run: _Pass,
+                        name: str) -> bool:
+    """Ship one picture of layer ``name``: False, noted, when it does not
+    ship. A solid colour's still (docs/plan.md Phase 65 item 7) ships
+    later, in ship_generated."""
+    if part.generated is not None:
+        return True
+    found = run.input(part)
+    if found is None:
+        part.skipped = True
+        record.notes.append(f"{name} ({part.asset}): source asset "
+                            "missing: layer left out")
+        return False
+    if _ship_image(part, found, run):
+        record.notes.append(f"{name} ({part.asset}) did not ship: "
+                            "layer left out")
+        return False
+    record.notes.extend(
+        f"{name}: {note}" for note in part.notes
+        if not note.startswith("shares shipped file"))
+    return True
 
 
 def _ship_own(record: ItemRecord, run: _Pass,
@@ -2262,9 +2298,11 @@ def ship_generated(records: list[ItemRecord], out_dir: Path,
                 animations.append(record)
         else:
             made = [record] if record.generated is not None else []
-        # Solid-colour layers (docs/plan.md Phase 65 item 7).
-        made = made + [layer.record for layer in record.layer_parts
-                       if layer.record.generated is not None]
+        # Solid-colour layers (docs/plan.md Phase 65 item 7), an animated
+        # layer's frames among them (item 8).
+        made = made + [one for layer in record.layer_parts
+                       for one in layer.pictures()
+                       if one.generated is not None]
         for one in made:
             by_colour.setdefault(one.generated, []).append(one)
     if not by_colour:

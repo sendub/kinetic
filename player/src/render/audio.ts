@@ -143,6 +143,7 @@ import type {
   AnimationItem,
   AudioTrack,
   Item,
+  Layer,
   MachineSettings,
   Manifest,
   SfxCue,
@@ -193,6 +194,7 @@ import {
   videoSoundStart,
 } from "./audiorules";
 import { readHost } from "./host";
+import { MAX_LAYER_DEPTH } from "./layers";
 import type { LineVoices } from "./linevoice";
 import {
   createSpokenLines,
@@ -269,17 +271,40 @@ export function hasSound(manifest: Manifest): boolean {
     tracks !== undefined &&
     Object.keys(tracks).length > 0 &&
     manifest.items.some(
-      (item) =>
-        item.audio !== undefined ||
-        (item.type === "animation" && item.frameSounds !== undefined),
+      (item) => item.audio !== undefined || frameSoundIds(item).length > 0,
     )
   );
 }
 
-/** Every track id an animation's `frameSounds` names. */
+/**
+ * Every track id an animation's `frameSounds` names, and its animated
+ * layers' (docs/content-format.md, "Layered pictures"), nested ones too.
+ */
 export function frameSoundIds(item: Item): string[] {
-  if (item.type !== "animation") return [];
-  return item.frames.flatMap((_frame, k) => frameSoundTracks(item, k));
+  const own =
+    item.type === "animation"
+      ? item.frames.flatMap((_frame, k) => frameSoundTracks(item, k))
+      : [];
+  return [...own, ...layerSoundIds(item.layers, 0)];
+}
+
+function layerSoundIds(
+  layers: readonly Layer[] | undefined,
+  depth: number,
+): string[] {
+  if (!Array.isArray(layers) || depth >= MAX_LAYER_DEPTH) return [];
+  return layers.flatMap((layer) => {
+    const frames: readonly string[] = Array.isArray(layer?.frames)
+      ? layer.frames
+      : [];
+    const own =
+      layer?.frameSounds === undefined
+        ? []
+        : frames.flatMap((_frame, k) =>
+            frameSoundTracks({ frames, frameSounds: layer.frameSounds }, k),
+          );
+    return [...own, ...layerSoundIds(layer?.layers, depth + 1)];
+  });
 }
 
 /**
@@ -378,7 +403,10 @@ export interface AudioPlayer {
    * may sound now (sound on, no skip, the page shown, no Esc screen);
    * otherwise their moment passes and nothing waits for later.
    */
-  frameShown(item: AnimationItem, frame: number): void;
+  frameShown(
+    item: Pick<AnimationItem, "frames" | "frameSounds">,
+    frame: number,
+  ): void;
   destroy(): void;
 }
 

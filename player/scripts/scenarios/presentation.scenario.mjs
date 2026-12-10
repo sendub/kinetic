@@ -1176,6 +1176,272 @@ async function layeredCapture({ check }) {
   }
 }
 
+// --- animated and nested layers (Phase 65 item 8) ------------------------
+
+// An animated layer, red and blue frames at 2 a second, and a layer
+// holding a green layer, the holder at half opacity and the green one
+// drifting right, its box relative to its holder's corner.
+const BLINK_BOX = { x: 60, y: 100, width: 200, height: 400 };
+const HOLDER_BOX = { x: 500, y: 50, width: 400, height: 450 };
+const HELD_BOX = { x: 100, y: 40, width: 220, height: 420 };
+const DRIFT = 20;
+const HELD_ON_STAGE = {
+  ...HELD_BOX,
+  x: HOLDER_BOX.x + HELD_BOX.x,
+  y: HOLDER_BOX.y + HELD_BOX.y,
+};
+// Stage points: inside the blink's opaque part, and the green layer's over
+// the wall.
+const BLINK_AT = [160, 400];
+const HELD_AT = [HELD_ON_STAGE.x + 160, 300];
+const HALF_GREEN = WALL.map((c, i) => Math.round((c + GREEN[i]) / 2));
+
+function animatedFolder(name) {
+  const folder = join(scenarioRoot, `presentation-animlayers-${name}`);
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(join(folder, "media"), { recursive: true });
+  for (const file of ["index.html", "app.js"]) {
+    copyFileSync(join(demoDir, file), join(folder, file));
+  }
+  const write = (name, bytes) => writeFileSync(join(folder, name), bytes);
+  write(
+    "media/room.png",
+    png(STAGE.width, STAGE.height, (_x, y) => [
+      ...(y < FLOOR_Y ? WALL : FLOOR),
+      255,
+    ]),
+  );
+  write("media/red.png", sprite(100, 240, RED));
+  write("media/blue.png", sprite(100, 240, BLUE));
+  write("media/green.png", sprite(110, 210, GREEN));
+  const layers = [
+    { frames: ["media/red.png", "media/blue.png"], fps: 2, ...BLINK_BOX },
+    {
+      ...HOLDER_BOX,
+      motion: { tracks: { alpha: { from: 0.5 } } },
+      layers: [
+        {
+          file: "media/green.png",
+          ...HELD_BOX,
+          motion: {
+            tracks: {
+              xoffset: {
+                from: 0,
+                steps: [{ to: DRIFT, seconds: 30 }],
+                repeat: true,
+              },
+            },
+          },
+        },
+      ],
+    },
+  ];
+  const story = {
+    schemaVersion: 1,
+    storyId: `presentation-animlayers-${name}`,
+    title: "Animated layers",
+    ...STAGE,
+    items: [
+      { id: "anim-a", type: "image", file: "media/room.png", layers },
+      {
+        id: "anim-end",
+        type: "image",
+        file: "media/room.png",
+        text: "The room alone.",
+      },
+    ],
+  };
+  const json = JSON.stringify(story, null, 2);
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  return folder;
+}
+
+/** The animated and nested layers as drawn. */
+const READ_ANIMATED = () => {
+  const rect = (el) => {
+    if (el === null) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  };
+  const boxes = [
+    ...document.querySelectorAll("#visual-layers .visual-layer-box"),
+  ];
+  const [blink, holder] = boxes;
+  const picture = blink?.querySelector(".visual-layer-picture") ?? null;
+  const held = holder?.querySelector("img.visual-layer") ?? null;
+  return {
+    item: document.getElementById("stage")?.getAttribute("data-item") ?? null,
+    boxes: boxes.length,
+    frame: picture?.getAttribute("src") ?? null,
+    blink: rect(picture),
+    held: rect(held),
+    heldSrc: held?.getAttribute("src") ?? null,
+    holderOpacity:
+      holder === undefined ? null : Number(getComputedStyle(holder).opacity),
+    heldMoving:
+      held === null
+        ? false
+        : held.getAnimations().some((a) => a.playState === "running"),
+  };
+};
+
+/** The frames shown over `ms`: each distinct src the blink's picture showed. */
+async function framesSeen(page, ms) {
+  const seen = new Set();
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const frame = await page.evaluate(
+      () =>
+        document
+          .querySelector("#visual-layers .visual-layer-picture")
+          ?.getAttribute("src") ?? null,
+    );
+    if (frame !== null) seen.add(frame);
+    await sleep(60);
+  }
+  return [...seen].sort();
+}
+
+/** Checks of the animated and nested layers on screen, `when` naming the moment. */
+async function checkAnimated(page, check, when) {
+  const vw = 1280;
+  const vh = 720;
+  const got = await page.evaluate(READ_ANIMATED);
+  const blinkWant = layerRect(BLINK_BOX, STAGE.width, STAGE.height, vw, vh);
+  const heldWant = layerRect(HELD_ON_STAGE, STAGE.width, STAGE.height, vw, vh);
+  const scale = heldWant.width / HELD_BOX.width;
+  const close = (a, b) =>
+    a !== null &&
+    ["y", "width", "height", "x"].every((k) => Math.abs(a[k] - b[k]) <= 1);
+  check(
+    `${when}: the animated layer is a box at its place, its frame filling it, and the held layer sits in its holder's box from the holder's corner (layerRect, within 1 px; x up to its ${DRIFT} px drift)`,
+    got.item === "anim-a" &&
+      got.boxes === 2 &&
+      close(got.blink, blinkWant) &&
+      got.heldSrc === "media/green.png" &&
+      got.held !== null &&
+      ["y", "width", "height"].every(
+        (k) => Math.abs(got.held[k] - heldWant[k]) <= 1,
+      ) &&
+      got.held.x >= heldWant.x - 1 &&
+      got.held.x <= heldWant.x + DRIFT * scale + 1,
+    { got, blinkWant, heldWant },
+  );
+  const seen = await framesSeen(page, 1400);
+  check(
+    `${when}: the animated layer plays its frames at 2 a second: red and blue both show within 1.4 s`,
+    seen.join() === "media/blue.png,media/red.png",
+    { seen },
+  );
+  check(
+    `${when}: the holder's motion and the held layer's compose: the holder at half opacity, the held layer's own drift running`,
+    Math.abs(got.holderOpacity - 0.5) < 0.02 && got.heldMoving,
+    got,
+  );
+  const colours = await page.evaluate(
+    PIXELS,
+    await shot(page, `animlayers-${when.replace(/\W+/g, "-")}`),
+    [onScreen(BLINK_AT, vw, vh), onScreen(HELD_AT, vw, vh)],
+  );
+  check(
+    `${when}: the screenshot shows a frame of the blink (red or blue) and the green layer at half opacity over the wall`,
+    (near(colours[0], RED) || near(colours[0], BLUE)) &&
+      near(colours[1], HALF_GREEN, 24),
+    { colours, want: [RED, BLUE, HALF_GREEN] },
+  );
+}
+
+/** An animated layer and a layer holding a moving layer: drawn, played, and again after a reload. */
+async function animatedLayers({ check, open }) {
+  const folder = animatedFolder("play");
+  const { page, cdp } = await open("animlayers", {
+    folder,
+    closeHelp: true,
+  });
+  await resizeTo(page, { width: 1280, height: 720 });
+  await until(page, ON_ITEM, 4000, "anim-a");
+  await until(
+    page,
+    () =>
+      document.querySelectorAll("#visual-layers .visual-layer-box").length ===
+      2,
+  );
+  await settle(page);
+  await checkAnimated(page, check, "on the item");
+  await sleep(400); // the place is saved
+  await page.reload();
+  await until(page, ON_ITEM, 6000, "anim-a");
+  await until(
+    page,
+    () =>
+      document.querySelectorAll("#visual-layers .visual-layer-box").length ===
+      2,
+  );
+  const helpOpen = await page.evaluate(
+    () => document.getElementById("help")?.hidden === false,
+  );
+  if (helpOpen) await pressKey(cdp, "Escape", "Escape", 27, "");
+  await settle(page);
+  await checkAnimated(page, check, "after a reload");
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "anim-end");
+  const plain = await page.evaluate(READ_ANIMATED);
+  check(
+    "reading on to a picture without layers takes the animated and nested layers away",
+    plain.item === "anim-end" && plain.boxes === 0,
+    plain,
+  );
+}
+
+/** The `b` capture of the animated and nested layers, over HTTP (layeredCapture says why). */
+async function animatedLayersCapture({ check }) {
+  const folder = animatedFolder("capture");
+  const game = await openGame(folder, { engine, log: null, http: true });
+  try {
+    const { page } = game;
+    await until(
+      page,
+      () =>
+        document.querySelectorAll("#visual-layers .visual-layer-box").length ===
+        2,
+      6000,
+    );
+    await settle(page);
+    await game.press("b");
+    let thumb = null;
+    for (let n = 0; n < 30 && thumb === null; n += 1) {
+      await sleep(150);
+      thumb = await page.evaluate(READ_THUMB, "anim-a");
+    }
+    // The capture is the stage at 480x270: stage point p lies at p / 2.
+    const colours =
+      thumb === null
+        ? null
+        : await page.evaluate(
+            PICTURE_PIXELS,
+            thumb,
+            [BLINK_AT, HELD_AT, [480, 60]].map((p) =>
+              p.map((v) => Math.round(v / 2)),
+            ),
+          );
+    check(
+      "the b capture paints the animated layer's frame and the held layer inside its holder at the holder's half opacity",
+      colours !== null &&
+        colours.size.join() === "480,270" &&
+        (near(colours.at[0], RED, 30) || near(colours.at[0], BLUE, 30)) &&
+        near(colours.at[1], HALF_GREEN, 34) &&
+        near(colours.at[2], WALL, 30),
+      { url: game.url, colours, want: HALF_GREEN },
+    );
+  } finally {
+    await game.close();
+  }
+}
+
 // --- layers on videos and animations (Phase 65 item 2) --------------------
 
 // Solid colours the synthetic media show, apart from the sprites' and the
@@ -3848,6 +4114,8 @@ export const parts = [
   layeredDissolve,
   layeredReload,
   layeredCapture,
+  animatedLayers,
+  animatedLayersCapture,
   videoLayers,
   videoSegmentLayers,
   heldFrameLayers,

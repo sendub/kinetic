@@ -127,9 +127,49 @@ New in the format and the player (every field optional):
   step, and a loop whose steps from it take no time; a player older
   than 1.20.0 shows the picture still, as for any motion
   (docs/content-format.md, "Motion").
+- A layer may be animated: `frames` in place of `file`, timed as an
+  animation item's (`fps` or `frameSeconds`, `frameDissolveSeconds`,
+  `frameSounds`), looping for as long as it shows, or with `loopCount`
+  playing that many times and holding its last frame. The frames play
+  under reduced motion (their dissolves cut), go on where they are when
+  read on to an item showing the same layer, and start again on any
+  other arrival. A bookmark card shows the frame the layer rests on,
+  `b`'s picture the frame on screen.
+- A layer may hold `layers` of its own, each box from its top-left
+  corner, with or without a picture of its own, at most 4 deep: the
+  holding layer's motion moves and fades the layers inside it, each
+  with its own motion within that, and `b`'s capture and the bookmark
+  cards draw them. `kinetic validate` checks both (a layer needs
+  `file`, `frames` or `layers`, never `file` with `frames`; frames need
+  a pace; the frame fields only with `frames`), `kinetic check`'s media
+  check requests every frame and inner layer, `kinetic report` counts
+  the animated and holding layers in its `layers` line, `kinetic
+  export` names them, and `kinetic apps` draws their resting frames
+  into the icon. A player older than 1.20.0 leaves out a layer without
+  `file` and draws a holding layer's own `file` alone
+  (docs/content-format.md, "Layered pictures").
 
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
+
+- A sprite that is an ATL frame list (a blink, a flickering sign) is an
+  animated layer at its place, where 1.19.0 left it out as `animated
+  sprite`; a `layeredimage` layer that is one plays too, where it
+  showed its first frame. Its frames ship whole in one box; frames of
+  different sizes leave the sprite out, reported as `placement`. A
+  frame list of solid colours, a translucent one among them, shown over
+  a picture is an animated layer filling the stage, each frame a still
+  of its colour with its alpha, where 1.19.0 kept the picture without
+  it. An animated GIF, WebP or PNG sprite is a layer of the file as it
+  is, which the browser plays. ATL frame sounds on a sprite's frames
+  are not played yet: noted and left out.
+- An `image x:` block made of `contains:` blocks, each a picture with
+  motion or a frame list, is a layer the screen's size holding a layer
+  for each, each placed from the box's corner and moving as its block
+  says (two copies of a sky scrolling side by side), the group placed
+  and moved as a sprite. 1.19.0 showed the block's first picture still.
+  A block the converter cannot read keeps that, reported
+  (docs/extracting.md, "Sprites and layered images").
 
 - A `show` of a sprite, a change of one or a `hide` of one at a join
   whose routes left different pictures is drawn over each reader's own

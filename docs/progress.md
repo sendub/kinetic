@@ -11896,7 +11896,45 @@ truthful: an unchecked box means nothing was accepted.
       8 to 17. Subagent's run: `--smoke` 6/6, WebKit `presentation` three
       times at load 25 to 43 and side by side with `media` twice, every
       motion part passing; perf p95 33.1 ms of 41.)
-- [ ] Animated and nested layers (item 8).
+- [x] Animated and nested layers (item 8).
+      (2026-12-10: a layer may name `frames` in place of `file` (with
+      `fps` or `frameSeconds`, `frameDissolveSeconds`, `frameSounds`,
+      `loopCount`) and may hold `layers`, boxes in stage pixels from the
+      parent's corner, depth at most 4; schema, rules 15 and 38;
+      validator `layer_problems` and animation timing, frame sounds and
+      motion checks at any depth (`folder_model.walk_layers`). Player:
+      `div.visual-layer-box` holding its own picture and children, frames
+      timed by `animationStepAt` with dissolves and frame sounds, nested
+      motion composing; read on to the same layer the frame clock carries
+      on, any other arrival restarts; bookmark cards, `b` capture and the
+      app icon show the resting frame (last with `loopCount`, else
+      first); the first tick always sets the frame (a restarted stack
+      could keep the wrong one). Converter: a frame list or an animated
+      GIF, WebP or PNG over a picture is an animated layer (`animated
+      sprite` kind and first-frame rule gone); all-solid frames with one
+      translucent become a stage-filling layer of RGBA stills; a
+      `contains`-only image block a screen-sized group of layers, each
+      child from the box's corner then moved by its block; report counts
+      `animated` and `holding`, export and previous_ids know them.
+      Subagent's answers kept: frames play under reduced motion (dissolves
+      cut) and behind menus with frame sounds muted while held; a nested
+      layer's `leave` goes with its top-level layer; an animated GIF
+      sprite ships whole and plays (as scene pictures already do, though
+      Ren'Py shows a GIF's first frame); frames of different sizes or a
+      colour among pictures stay out as `placement`; an unreadable
+      `contains` block keeps its first-picture still, reported; sprite
+      frame sounds left for item 9. No leads. New tests: 30 validator, 23
+      in animlayers.test.ts, extract tests (corner frame list until its
+      `hide`, played once, animated GIF sprite, translucent solid frames,
+      a two-picture `contains` scroll, an unreadable one), report, export,
+      apps, kinetic.mjs, `presentation` parts `animatedLayers` and
+      `animatedLayersCapture`. Orchestrator's run: npm test 2792/2792,
+      check clean, `npm run verify -- --engine all presentation media`
+      386/386 at load average 13 to 16; test_sprites, test_atl_animation,
+      test_report, test_export, test_validate_content, test_build_apps
+      1217 passed. Subagent's run: `--smoke` 6/6, `checkgame` 59/59, ten
+      Python files 1376 passed; renpy_demo identical to HEAD's but for
+      the schema copy.)
 - [ ] Sounds at frames (item 9).
 - [ ] Shakes (item 10). `shake` on any item.
 - [ ] Transition kinds (item 11).

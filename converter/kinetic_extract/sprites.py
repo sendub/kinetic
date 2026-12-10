@@ -45,6 +45,7 @@ item's `file` and makes each sprite a layer (docs/content-format.md,
 from __future__ import annotations
 
 import ast
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1195,10 +1196,7 @@ def place_layers(records: list[Any], stage: tuple[int, int],
     against that box, and a solid colour's still filling the stage.
     Records are timeline.ItemRecord; their ``layer_parts`` are the
     sprites the asset pass shipped."""
-    from . import motion
-
     screen = game or stage
-    sx, sy = stage[0] / screen[0], stage[1] / screen[1]
     for record in records:
         anchor = next((key for key in ("lastFrame", "poster", "file",
                                        "frames") if record.item.get(key)),
@@ -1210,54 +1208,8 @@ def place_layers(records: list[Any], stage: tuple[int, int],
         layers = []
         ledger = []
         for layer in record.layer_parts:
-            part, sprite, shipped = layer.part, layer.sprite, layer.record
-            trim = shipped.asset_meta.get("trimBox")
-            if part.generated is not None:
-                # A solid colour filling the stage (docs/plan.md Phase 65
-                # item 7).
-                box = {"x": 0, "y": 0, "width": stage[0],
-                       "height": stage[1]}
-            else:
-                box = layer_box(dict(sprite.state), sprite.size,
-                                (part.x, part.y, part.width, part.height),
-                                tuple(trim) if trim else None, screen, stage)
-            one = {"file": shipped.item["file"], **box}
-            if sprite.motion is not None:
-                # Its motion against this part's box (docs/plan.md Phase
-                # 65 item 7), the part trimmed as shipped.
-                left, top, right, bottom = trim if trim else (
-                    0, 0, part.width, part.height)
-                rect = (part.x + left, part.y + top, right - left,
-                        bottom - top)
-                try:
-                    geo = (motion.item_geometry(screen)
-                           if part.generated is not None else
-                           motion.layer_geometry(dict(sprite.state), screen,
-                                                 sprite.size, rect))
-                    got = motion.derive(sprite.motion.program,
-                                        sprite.motion.outer, geo)
-                except motion.NotMotion as why:
-                    record.notes.append(f"layer motion left out: {why.why}")
-                    got = None
-                if got is not None:
-                    one["motion"] = motion.scaled(got, sx, sy)
-                    if layer.motion_continues:
-                        # Its picture changed under the running transform
-                        # (docs/plan.md Phase 65 item 7b).
-                        one["motionContinues"] = True
+            one, entry = _place_layer(layer, record, screen, stage)
             layers.append(one)
-            entry = {"tag": sprite.tag, "image": sprite.name,
-                     "source": sprite.source, "asset": shipped.asset,
-                     "file": shipped.item["file"],
-                     "placement": describe(dict(sprite.state))}
-            if part.generated is not None:
-                entry["generated"] = part.generated
-            if "motion" in one:
-                entry["motion"] = motion.describe(sprite.motion.program)
-            if sprite.zorder:
-                entry["zorder"] = sprite.zorder
-            if trim:
-                entry["trimBox"] = list(trim)
             ledger.append(entry)
         item = record.item
         rest = {k: v for k, v in item.items() if k != "layers"}
@@ -1273,14 +1225,113 @@ def place_layers(records: list[Any], stage: tuple[int, int],
         record.asset_meta["layers"] = ledger
 
 
+def _place_layer(layer: Any, record: Any, screen: tuple[float, float],
+                 stage: tuple[float, float],
+                 scale: tuple[float, float] = (1, 1)
+                 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    """One layer of ``record`` (a timeline.LayerPart) for place_layers:
+    its manifest entry and its ledger entry. A `contains` group's layers
+    (docs/plan.md Phase 65 item 8) are placed in its box, which is the
+    screen's size: their boxes in its coordinates, scaled by its zoom
+    (``scale``, for theirs), relative to its corner."""
+    from . import motion
+
+    part, sprite, shipped = layer.part, layer.sprite, layer.record
+    sx, sy = stage[0] / screen[0], stage[1] / screen[1]
+    trim = shipped.asset_meta.get("trimBox")
+    group = bool(part.children) and part.rel is None
+    if part.generated is not None:
+        # A solid colour filling the stage (docs/plan.md Phase 65 item
+        # 7).
+        box: dict[str, Any] = {"x": 0, "y": 0, "width": stage[0],
+                               "height": stage[1]}
+    elif group:
+        # A `contains` group: a box the screen's size, placed as a
+        # sprite of that size (docs/plan.md Phase 65 item 8).
+        box = layer_box(dict(sprite.state), screen, (0, 0, *screen), None,
+                        screen, stage)
+    else:
+        box = layer_box(dict(sprite.state), sprite.size,
+                        (part.x, part.y, part.width, part.height),
+                        tuple(trim) if trim else None, screen, stage)
+    if scale != (1, 1):
+        box = {"x": _num(box["x"] * scale[0]), "y": _num(box["y"] * scale[1]),
+               "width": _num(box["width"] * scale[0]),
+               "height": _num(box["height"] * scale[1])}
+    one: dict[str, Any] = {}
+    entry: dict[str, Any] = {"tag": sprite.tag, "image": sprite.name,
+                             "source": sprite.source}
+    if shipped.frames:
+        # An animated layer (docs/plan.md Phase 65 item 8): its frames,
+        # shipped whole, and its pace.
+        files = [frame.item["file"] for frame in shipped.frames]
+        one["frames"] = files
+        one.update(json.loads(part.timing or "{}"))
+        entry["frames"] = files
+        entry["assets"] = [frame.asset for frame in shipped.frames]
+    elif "file" in shipped.item:
+        one["file"] = shipped.item["file"]
+        entry["asset"] = shipped.asset
+        entry["file"] = shipped.item["file"]
+    one.update(box)
+    entry["placement"] = describe(dict(sprite.state))
+    if part.generated is not None:
+        entry["generated"] = part.generated
+    if sprite.motion is not None:
+        # Its motion against this part's box (docs/plan.md Phase 65 item
+        # 7), the part trimmed as shipped.
+        left, top, right, bottom = trim if trim else (
+            0, 0, part.width, part.height)
+        rect = (part.x + left, part.y + top, right - left, bottom - top)
+        try:
+            geo = (motion.item_geometry(screen)
+                   if part.generated is not None else
+                   motion.layer_geometry(dict(sprite.state), screen,
+                                         screen, (0, 0, *screen))
+                   if group else
+                   motion.layer_geometry(dict(sprite.state), screen,
+                                         sprite.size, rect))
+            got = motion.derive(sprite.motion.program, sprite.motion.outer,
+                                geo)
+        except motion.NotMotion as why:
+            record.notes.append(f"layer motion left out: {why.why}")
+            got = None
+        if got is not None:
+            one["motion"] = motion.scaled(got, sx * scale[0],
+                                          sy * scale[1])
+            if layer.motion_continues:
+                # Its picture changed under the running transform
+                # (docs/plan.md Phase 65 item 7b).
+                one["motionContinues"] = True
+            entry["motion"] = motion.describe(sprite.motion.program)
+    if layer.children:
+        # Its layers, placed in its box (the screen's size) as Ren'Py
+        # places a `contains` block's children, moved with it.
+        _x, _y, zx, zy = sprite_box(dict(sprite.state), screen, screen)
+        inner = [_place_layer(child, record, screen, stage,
+                              (scale[0] * zx, scale[1] * zy))
+                 for child in layer.children]
+        one["layers"] = [i for i, _e in inner]
+        entry["layers"] = [e for _i, e in inner]
+    if sprite.zorder:
+        entry["zorder"] = sprite.zorder
+    if trim:
+        entry["trimBox"] = list(trim)
+    return one, entry
+
+
 def summary(records: list[Any], placed: int,
             left_out: dict[str, int]) -> tuple[list[str], dict[str, Any]]:
     """The summary line and the ledger's ``sprites`` record: the sprite
     changes drawn as layers, the items drawn with layers and their
     sprite files, and the sprites left out by kind. No line when the
     walk met no sprite."""
+    from .folder_model import layer_pictures, walk_layers
+
     layered = [r for r in records if not r.skipped and r.item.get("layers")]
-    files = {layer["file"] for r in layered for layer in r.item["layers"]}
+    files = {value for r in layered
+             for loc, layer, _d in walk_layers(r.item["layers"], "")
+             for _l, value in layer_pictures(layer, loc)}
     # Lines drawing sprites over each reader's own picture after a join of
     # different pictures (docs/plan.md Phase 65 item 4b).
     lines = sum(1 for r in records if not r.skipped

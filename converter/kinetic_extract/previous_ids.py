@@ -203,10 +203,25 @@ def picture_of(item: dict[str, Any]) -> Hashable:
     if shown is None:
         return None
     layers = item.get("layers")
-    files = tuple(layer.get("file") for layer in
+    files = tuple(_layer_shown(layer) for layer in
                   (layers if isinstance(layers, list) else [])
                   if isinstance(layer, dict))
     return (shown, files) if files else shown
+
+
+def _layer_shown(layer: dict[str, Any], depth: int = 0) -> Hashable:
+    """What a layer shows: its file, as before; an animated layer's
+    frames, and a layer holding layers what each of them shows
+    (docs/content-format.md, "Layered pictures", since 1.20.0)."""
+    frames = layer.get("frames")
+    inner = layer.get("layers")
+    if not isinstance(frames, list) and not isinstance(inner, list):
+        return layer.get("file")
+    held = tuple(_layer_shown(child, depth + 1) for child in
+                 (inner if isinstance(inner, list) and depth < 32 else [])
+                 if isinstance(child, dict))
+    return (layer.get("file"),
+            tuple(frames) if isinstance(frames, list) else None, held)
 
 
 def item_key(item: dict[str, Any]) -> Hashable:

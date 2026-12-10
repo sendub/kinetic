@@ -96,15 +96,20 @@ import type {
 import { playsOn, readOn, sameMedia } from "./carryon";
 import { rowPicture } from "./choice";
 import {
+  childLayers,
   isLayered,
   type LayeredPicture,
   layerBox,
   layeredFiles,
   layeredKey,
   layerFiles,
+  layerFrames,
   layerParts,
+  layerPlays,
   overLayers,
   type StackPart,
+  sameLayer,
+  treeFiles,
   usableLayers,
 } from "./layers";
 import {
@@ -118,9 +123,16 @@ import {
   pictureClockGoesOn,
   STILL_POSE,
 } from "./motion";
-import { createMotionRun, type MotionRun } from "./motionrun";
+import { createMotionRun, type MotionClock, type MotionRun } from "./motionrun";
 import { BASE_PICTURES, type PictureResolver } from "./pictures";
 import { transitionFor, transitionPlan } from "./transition";
+
+/**
+ * What a frame's sounds are read from (`watchFrames`): an animation item,
+ * or an animated layer's frames and `frameSounds` (docs/content-format.md,
+ * "Layered pictures").
+ */
+export type FrameSounds = Pick<AnimationItem, "frames" | "frameSounds">;
 
 /** How the current visual plays, per docs/content-format.md "Timing". */
 export type PlaybackMode = "still" | "loop-once" | "loop-forever";
@@ -479,7 +491,7 @@ export function upcomingVisualFiles(
         const over = overLayers(item);
         if (over !== null) {
           media += 1;
-          files.push(...over.map((layer) => picture(layer.file)));
+          files.push(...treeFiles(over, picture));
         }
         break;
       }
@@ -656,7 +668,7 @@ export interface VisualLayer {
    * nothing once fixed loops have stopped. One listener; a new one
    * replaces it.
    */
-  watchFrames(listener: (item: AnimationItem, frame: number) => void): void;
+  watchFrames(listener: (item: FrameSounds, frame: number) => void): void;
   /**
    * The pictures of a language switched to (render/pictures.ts): every
    * picture drawn from now on resolves through `pictures`, and the one on
@@ -787,8 +799,7 @@ export function createVisualLayer(
   let animation: AnimationRun | null = null;
   let animationTimer: ReturnType<typeof setTimeout> | null = null;
   // `watchFrames`: told each frame an animation run shows.
-  let frameListener: ((item: AnimationItem, frame: number) => void) | null =
-    null;
+  let frameListener: ((item: FrameSounds, frame: number) => void) | null = null;
   // A frame dissolve under way (`startFrameDissolve`).
   let frameFade: {
     element: HTMLImageElement;
@@ -1123,6 +1134,64 @@ export function createVisualLayer(
   /** What a stack draws under its layers. */
   type StackMedia = "still" | "animation" | "video";
 
+  /**
+   * One layer of a stack as drawn, at any depth (docs/content-format.md,
+   * "Layered pictures"). A plain picture is its `<img>`, placed by
+   * percentages of the stage; an animated layer, or one holding layers
+   * (since 1.20.0), is a box (`.visual-layer-box`) placed so, holding its
+   * picture (`.visual-layer-picture`, filling the box) and its own layers
+   * placed by percentages of the box, so its motion moves them with it.
+   */
+  interface DrawnLayer {
+    def: Layer;
+    /** 1 for an item's own layer, 2 for one inside it, and so on. */
+    depth: number;
+    /** What moves: the `<img>` of a plain picture, else the box. */
+    element: HTMLElement;
+    /** The `<img>` drawing its file or frame; null for layers only. */
+    picture: HTMLImageElement | null;
+    /** The manifest path a still picture draws; null for frames or none. */
+    file: string | null;
+    children: DrawnLayer[];
+    /** A nested layer's motion (an item's layer's is the stack's `runs`). */
+    run: MotionRun | null;
+    /** Its frames playing, once the stack is on screen. */
+    play: LayerPlay | null;
+  }
+
+  /**
+   * An animated layer's frames playing (docs/content-format.md, "Layered
+   * pictures"), timed from `origin` as an animation item's run is, so a
+   * late timer never drifts it.
+   */
+  interface LayerPlay {
+    node: DrawnLayer;
+    frames: readonly string[];
+    /** What its frame sounds are read from (`watchFrames`). */
+    sounds: FrameSounds;
+    loops: number;
+    origin: number;
+    /** The step on screen (loop x frames + frame); -1 before the first. */
+    shown: number;
+    /** The manifest frame its picture shows. */
+    drawn: string | null;
+    timer: ReturnType<typeof setTimeout> | null;
+    fade: {
+      element: HTMLImageElement;
+      timer: ReturnType<typeof setTimeout>;
+    } | null;
+  }
+
+  /**
+   * The clocks of a layer and the layers inside it, as a stack that goes
+   * leaves them, for the layer that goes on from it.
+   */
+  interface LayerClocks {
+    motion: MotionClock | null;
+    frames: { origin: number; shown: number } | null;
+    children: LayerClocks[];
+  }
+
   interface LayeredStage {
     /** What it draws (`layeredKey` for a still; the item for media). */
     key: string;
@@ -1150,8 +1219,8 @@ export function createVisualLayer(
     backgroundFile: string;
     /** Its pictures in drawing order, the background first. */
     parts: StackPart[];
-    /** Each layer's `<img>` and the manifest path it draws. */
-    layers: { element: HTMLImageElement; file: string }[];
+    /** Each of its layers as drawn, the layers inside them within. */
+    layers: DrawnLayer[];
     /** The pictures it waits for before it goes in. */
     waitFor: HTMLImageElement[];
     /** A media stack's key under the pictures drawn now (`setPictures`). */
@@ -1244,25 +1313,13 @@ export function createVisualLayer(
       waitFor.push(img);
     }
     const parts: StackPart[] = [{ element: under, x: 0, y: 0, width, height }];
-    const drawn: LayeredStage["layers"] = [];
+    const drawn: DrawnLayer[] = [];
     for (const layer of layers) {
-      const img = stagePicture(picture(layer.file), "visual-layer");
-      const at = layerBox(layer, width, height);
-      img.style.left = `${at.left}%`;
-      img.style.top = `${at.top}%`;
-      img.style.width = `${at.width}%`;
-      img.style.height = `${at.height}%`;
-      parts.push({
-        element: img,
-        x: layer.x,
-        y: layer.y,
-        width: layer.width,
-        height: layer.height,
-      });
-      drawn.push({ element: img, file: layer.file });
-      waitFor.push(img);
+      const node = buildLayer(layer, 1, { width, height }, waitFor);
+      parts.push(layerPart(node));
+      drawn.push(node);
     }
-    box.append(...parts.map((part) => part.element));
+    box.append(under, ...drawn.map((node) => node.element));
     element.append(box);
     return {
       key,
@@ -1278,6 +1335,77 @@ export function createVisualLayer(
       layers: drawn,
       waitFor,
       rekey: null,
+    };
+  }
+
+  /**
+   * `layer` drawn in a box of `outer` stage pixels (the stage, or the
+   * layer holding it), at `depth`; the pictures it shows first go in
+   * `waitFor`.
+   */
+  function buildLayer(
+    layer: Layer,
+    depth: number,
+    outer: { width: number; height: number },
+    waitFor: HTMLImageElement[],
+  ): DrawnLayer {
+    const frames = layerFrames(layer);
+    const inner = childLayers(layer, depth);
+    const first = layer.file ?? frames?.[0] ?? null;
+    let element: HTMLElement;
+    let img: HTMLImageElement | null = null;
+    if (frames === null && inner.length === 0 && first !== null) {
+      img = stagePicture(picture(first), "visual-layer");
+      element = img;
+    } else {
+      element = doc.createElement("div");
+      element.className = "visual-layer-box";
+      if (first !== null) {
+        img = stagePicture(picture(first), "visual-layer-picture");
+        element.append(img);
+      }
+    }
+    const at = layerBox(layer, outer.width, outer.height);
+    element.style.left = `${at.left}%`;
+    element.style.top = `${at.top}%`;
+    element.style.width = `${at.width}%`;
+    element.style.height = `${at.height}%`;
+    if (img !== null) waitFor.push(img);
+    const children = inner.map((child) =>
+      buildLayer(child, depth + 1, layer, waitFor),
+    );
+    if (children.length > 0) {
+      element.append(...children.map((child) => child.element));
+    }
+    return {
+      def: layer,
+      depth,
+      element,
+      picture: img,
+      file: frames === null ? (layer.file ?? null) : null,
+      children,
+      run: null,
+      play: null,
+    };
+  }
+
+  /**
+   * What capture draws of `node`: its picture in its box, and the layers
+   * inside it; a nested layer's pose is its run's (read when drawn).
+   */
+  function layerPart(node: DrawnLayer): StackPart {
+    const { x, y, width, height } = node.def;
+    const children = node.children.map((child) => ({
+      ...layerPart(child),
+      pose: () => child.run?.pose() ?? STILL_POSE,
+    }));
+    return {
+      element: node.picture,
+      x,
+      y,
+      width,
+      height,
+      ...(children.length === 0 ? {} : { children }),
     };
   }
 
@@ -1389,6 +1517,204 @@ export function createVisualLayer(
     if (stack === undefined) return;
     for (const run of stack.runs) run?.stop();
     stack.runs = stack.runs.map(() => null);
+    for (const node of nodesOf(stack.layers)) {
+      node.run?.stop();
+      node.run = null;
+      stopPlay(node);
+    }
+  }
+
+  /** Every layer of `layers` and inside them, in drawing order. */
+  function nodesOf(layers: readonly DrawnLayer[]): DrawnLayer[] {
+    return layers.flatMap((node) => [node, ...nodesOf(node.children)]);
+  }
+
+  /** The motion runs of the layers inside `stack`'s layers. */
+  function innerRuns(stack: LayeredStage): MotionRun[] {
+    return nodesOf(stack.layers).flatMap((node) =>
+      node.run === null ? [] : [node.run],
+    );
+  }
+
+  // --- animated layers (docs/content-format.md, "Layered pictures") -------
+  //
+  // An animated layer's frames play on its picture from the moment its
+  // stack goes in, timed from an origin as an animation item's run is
+  // (`animationStepAt`), looping for as long as the layer shows or, with
+  // a `loopCount`, that many times and then holding the last frame. Each
+  // frame as it shows plays its `frameSounds` (`watchFrames`, as an
+  // animation's frame does) unless a menu holds the stage, and dissolves
+  // in from the frame before (`frameDissolveSeconds`) through a copy of
+  // that frame fading out over it, in the box, except under reduced
+  // motion or while a transition runs. Reading on to a stack whose layer
+  // shows the same layer (render/layers.ts `sameLayer`) plays it on from
+  // where it was, its clock and frame kept, the frame on screen sounding
+  // no frame sound again; any other arrival starts it from its first
+  // frame, as motion starts again.
+
+  /** Starts `node`'s frames, on `from`'s clock when it goes on from one. */
+  function startPlay(
+    node: DrawnLayer,
+    from: LayerClocks["frames"] | null,
+  ): void {
+    const frames = layerFrames(node.def);
+    if (frames === null || node.picture === null) return;
+    const def = node.def;
+    node.play = {
+      node,
+      frames,
+      sounds: { frames, frameSounds: def.frameSounds },
+      loops: def.loopCount ?? Infinity,
+      origin: from?.origin ?? now(),
+      shown: from?.shown ?? -1,
+      // Set by the first tick: the picture may show another frame (a
+      // stack that stayed, started again).
+      drawn: null,
+      timer: null,
+      fade: null,
+    };
+    playTick(node.play);
+  }
+
+  function stopPlay(node: DrawnLayer): void {
+    const play = node.play;
+    if (play === null) return;
+    node.play = null;
+    if (play.timer !== null) clearTimeout(play.timer);
+    play.timer = null;
+    endLayerFade(play);
+  }
+
+  function endLayerFade(play: LayerPlay): void {
+    if (play.fade === null) return;
+    clearTimeout(play.fade.timer);
+    play.fade.element.remove();
+    play.fade = null;
+  }
+
+  /** The pace `animationStepAt` reads of an animated layer. */
+  function layerPace(play: LayerPlay): {
+    frames: readonly string[];
+    fps: number;
+    frameSeconds?: readonly number[];
+    frameDissolveSeconds?: readonly number[];
+  } {
+    const { fps, frameSeconds, frameDissolveSeconds } = play.node.def;
+    return {
+      frames: play.frames,
+      fps: fps ?? 0,
+      ...(frameSeconds === undefined ? {} : { frameSeconds }),
+      ...(frameDissolveSeconds === undefined ? {} : { frameDissolveSeconds }),
+    };
+  }
+
+  /**
+   * Shows the frame `play` is at (with its dissolve and sounds when it is
+   * a step not shown before) and times the next.
+   */
+  function playTick(play: LayerPlay): void {
+    play.timer = null;
+    const img = play.node.picture;
+    if (img === null || play.node.play !== play) return;
+    const pace = layerPace(play);
+    const elapsed = now() - play.origin;
+    const step = animationStepAt(pace, play.loops, elapsed);
+    const index = step.loop * play.frames.length + step.frame;
+    const frame = play.frames[step.frame];
+    const from = play.drawn;
+    if (frame !== from) {
+      img.src = picture(frame);
+      play.drawn = frame;
+    }
+    warmFile(picture(frame));
+    if (index !== play.shown) {
+      const first = play.shown < 0;
+      play.shown = index;
+      const fadeMs = frameDissolveMs(pace, step.frame, first);
+      if (
+        fadeMs > 0 &&
+        from !== null &&
+        from !== frame &&
+        run === null &&
+        !reducedMotion()
+      ) {
+        startLayerFade(play, picture(from), fadeMs, elapsed - step.startMs);
+      } else {
+        endLayerFade(play);
+      }
+      if (!held) frameListener?.(play.sounds, step.frame);
+    }
+    if (step.nextMs === null) return;
+    const due = play.origin + step.nextMs;
+    play.timer = setTimeout(() => playTick(play), Math.max(0, due - now()));
+  }
+
+  /** A copy of the frame going out laid over `play`'s picture, fading out. */
+  function startLayerFade(
+    play: LayerPlay,
+    from: string,
+    durationMs: number,
+    lateMs: number,
+  ): void {
+    endLayerFade(play);
+    const img = play.node.picture;
+    const late = Math.max(0, lateMs);
+    if (img === null || late >= durationMs) return;
+    const element = stagePicture(from, "visual-layer-picture");
+    if (typeof element.animate !== "function") return; // no ramps: a cut
+    img.after(element);
+    element.animate([{ opacity: 1 }, { opacity: 0 }], {
+      delay: -late,
+      duration: durationMs,
+      fill: "both",
+      easing: "linear",
+    });
+    play.fade = {
+      element,
+      timer: setTimeout(
+        () => endLayerFade(play),
+        durationMs - late + TRANSITION_END_SLACK_MS,
+      ),
+    };
+  }
+
+  /** The clocks of `node` and the layers inside it, copied. */
+  function clocksOf(node: DrawnLayer, run: MotionRun | null): LayerClocks {
+    return {
+      motion: run === null ? null : { ...run.clock },
+      frames:
+        node.play === null
+          ? null
+          : { origin: node.play.origin, shown: node.play.shown },
+      children: node.children.map((child) => clocksOf(child, child.run)),
+    };
+  }
+
+  /**
+   * Starts the frames of `node` and the motion and frames of the layers
+   * inside it, each on the clock `from` holds for it (the layer it goes on
+   * from, the same layer before) or else a fresh one.
+   */
+  function startInside(
+    node: DrawnLayer,
+    from: LayerClocks | null,
+    reduced: boolean,
+  ): void {
+    startPlay(node, from?.frames ?? null);
+    node.children.forEach((child, k) => {
+      const clocks = from?.children[k] ?? null;
+      const motion = layerMotion(child.def);
+      if (motion !== null && Object.keys(motion.tracks).length > 0) {
+        child.run = createMotionRun(child.element, motion.tracks, {
+          width: child.def.width,
+          height: child.def.height,
+          reduced,
+          ...(clocks?.motion == null ? {} : { clock: clocks.motion }),
+          paused: held,
+        });
+      }
+      startInside(child, clocks, reduced);
+    });
   }
 
   /** The element of part `i` of `stack` (0 the background). */
@@ -1429,11 +1755,14 @@ export function createVisualLayer(
     from: LayeredStage | null,
     goesOn: boolean,
     clocks: readonly (MotionRun["clock"] | null)[],
+    inner: readonly LayerClocks[] = [],
   ): void {
     const reduced = reducedMotion();
     const before = goesOn ? from : null;
     const layerFrom =
-      before === null ? [] : layerClocks(built.layerDefs, before.layerDefs);
+      before === null
+        ? []
+        : layerClocks(built.layerDefs, before.layerDefs, layerPlays, sameLayer);
     const clockOf = (i: number): MotionRun["clock"] | undefined => {
       if (before === null) return undefined;
       if (i === 0) {
@@ -1463,6 +1792,14 @@ export function createVisualLayer(
       const run = built.runs[i];
       return run === null ? part : { ...part, pose: () => run.pose() };
     });
+    // The frames and the layers inside each layer: on the clocks of the
+    // same layer before, read on from (`sameLayer`), else fresh.
+    built.layers.forEach((node, k) => {
+      const j = layerFrom[k] ?? -1;
+      const same =
+        before !== null && j >= 0 && sameLayer(node.def, before.layerDefs[j]);
+      startInside(node, same ? (inner[j] ?? null) : null, reduced);
+    });
   }
 
   /**
@@ -1477,7 +1814,9 @@ export function createVisualLayer(
     const nextLayers = usableLayers(next);
     // A layer whose clock a layer next takes (`motionContinues`) stays, as
     // a picture the next item's motion goes on from does.
-    const continued = new Set(layerClocks(nextLayers, gone.layerDefs));
+    const continued = new Set(
+      layerClocks(nextLayers, gone.layerDefs, layerPlays, sameLayer),
+    );
     const parts = gone.parts.map((_part, i) => {
       if (partMotion(gone, i)?.leave == null) return false;
       if (i === 0) {
@@ -1520,6 +1859,12 @@ export function createVisualLayer(
       }
       const base: Pose = run?.freeze() ?? STILL_POSE;
       run?.stop();
+      // The layers inside it stand where they are and go with it.
+      if (i > 0) {
+        for (const node of nodesOf(gone.layers[i - 1].children)) {
+          node.run?.freeze();
+        }
+      }
       longest = Math.max(longest, motionSeconds(motion.leave));
       return createMotionRun(element, motion.leave, {
         ...partBox(gone, i),
@@ -1587,6 +1932,9 @@ export function createVisualLayer(
     const clocks = (before?.runs ?? []).map((run) =>
       run === null ? null : { ...run.clock },
     );
+    const inner = (before?.layers ?? []).map((node, k) =>
+      clocksOf(node, before?.runs[k + 1] ?? null),
+    );
     const kept =
       carry !== null && built.media === "video"
         ? videoPlayingFrom(carry)
@@ -1623,7 +1971,7 @@ export function createVisualLayer(
     stackOf.set(built.element, built);
     layered = built;
     commits += 1;
-    startRuns(built, before, goesOn, clocks);
+    startRuns(built, before, goesOn, clocks, inner);
     raiseLeaving();
     if (built.media === "animation") {
       // The frames are drawn on the stack's background from now on.
@@ -3050,6 +3398,12 @@ export function createVisualLayer(
         // arrival but reading on.
         if (restart && commits === committed && layered !== null) {
           for (const run of layered.runs) run?.restart();
+          for (const run of innerRuns(layered)) run.restart();
+          for (const node of nodesOf(layered.layers)) {
+            if (node.play === null) continue;
+            stopPlay(node);
+            startPlay(node, null);
+          }
         }
         raiseLeaving();
         motionOn = false;
@@ -3140,7 +3494,8 @@ export function createVisualLayer(
         }
       }
       // A menu's hold stops the motion's clock; its end plays on.
-      for (const run of layered?.runs ?? []) {
+      const moving = layered === null ? [] : innerRuns(layered);
+      for (const run of [...(layered?.runs ?? []), ...moving]) {
         if (paused) run?.pause();
         else run?.resume();
       }
@@ -3197,10 +3552,12 @@ export function createVisualLayer(
       // redrawn whole by the `update` that follows).
       const stack = layered;
       if (stack !== null && stack.rekey !== null) {
-        for (const layer of stack.layers) {
-          const src = picture(layer.file);
-          if (layer.element.getAttribute("src") !== src) {
-            layer.element.src = src;
+        for (const node of nodesOf(stack.layers)) {
+          const shown = node.play?.drawn ?? node.file;
+          if (node.picture === null || shown === null) continue;
+          const src = picture(shown);
+          if (node.picture.getAttribute("src") !== src) {
+            node.picture.src = src;
           }
         }
         stack.key = stack.rekey();

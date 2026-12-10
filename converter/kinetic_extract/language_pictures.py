@@ -146,8 +146,10 @@ def _source_path(ref: dict[str, Any] | None) -> str | None:
 
 
 def layer_records(record: ItemRecord) -> list[ItemRecord]:
-    """The records of an item's layer pictures, in drawing order."""
-    return [layer.record for layer in record.layer_parts]
+    """The records of an item's layer pictures, in drawing order: an
+    animated layer's frames and the layers a layer holds included
+    (docs/plan.md Phase 65 item 8)."""
+    return [one for layer in record.layer_parts for one in layer.pictures()]
 
 
 def _picture_records(records: list[ItemRecord]):

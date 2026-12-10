@@ -730,21 +730,24 @@ const sameBox = (
  * then each moving layer with `motionContinues` still unmatched takes the
  * first moving layer before not yet taken in its box, else the first
  * moving one not yet taken: the sprite whose picture changed under its
- * running transform.
+ * running transform. `plays` and `same` widen the first pass (render/
+ * layers.ts `layerPlays` and `sameLayer`: an animated layer, or one
+ * holding layers that play, matched by everything it draws).
  */
 export function layerClocks(
   after: readonly ClockLayer[],
   before: readonly ClockLayer[],
+  plays: (layer: ClockLayer) => boolean = (layer) =>
+    usableMotion(layer.motion) !== null,
+  same: (a: ClockLayer, b: ClockLayer) => boolean = (a, b) =>
+    a.file === b.file && sameMotion(a.motion, b.motion),
 ): number[] {
   const taken = new Set<number>();
   const moving = (layer: ClockLayer) => usableMotion(layer.motion) !== null;
   const out = after.map((layer) => {
-    if (!moving(layer)) return -1;
+    if (!plays(layer)) return -1;
     const j = before.findIndex(
-      (other, i) =>
-        !taken.has(i) &&
-        other.file === layer.file &&
-        sameMotion(other.motion, layer.motion),
+      (other, i) => !taken.has(i) && same(other, layer),
     );
     if (j >= 0) taken.add(j);
     return j;

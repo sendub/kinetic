@@ -1136,27 +1136,66 @@ label start:
         0]["asset"]).stem == "eve sad"
 
 
-def test_an_animated_sprite_is_reported(tmp_path: Path) -> None:
+# Animated and nested layers (docs/plan.md Phase 65 item 8).
+
+def test_a_frame_list_in_a_corner_is_an_animated_layer_until_its_hide(
+        tmp_path: Path) -> None:
     manifest, ledger, _ = convert(tmp_path, '''\
 image eve blink:
     "eve happy"
     pause 0.2
     "eve sad"
-    pause 0.2
+    pause 0.4
     repeat
 label start:
     scene bg room
     "Before."
-    show eve blink
-    "After."
+    show eve blink at topleft
+    "It blinks."
+    "Still blinking."
+    hide eve
+    "Gone."
 ''')
     shown = by_text(manifest)
-    assert "layers" not in shown["After."]
-    assert any(r.startswith("sprite not drawn (animated sprite)")
-               for r in reasons(ledger))
+    assert "layers" not in shown["Before."]
+    (layer,) = shown["It blinks."]["layers"]
+    assert "file" not in layer
+    assert len(layer["frames"]) == 2
+    assert layer["frameSeconds"] == [0.2, 0.4]
+    # A bare `repeat`: it loops for as long as it shows.
+    assert "loopCount" not in layer
+    # Shipped whole, both frames in one box at the top left corner.
+    assert boxes(shown["It blinks."]) == [(0, 0, *CANVAS)]
+    assert shown["Still blinking."]["layers"] == [layer]
+    assert "layers" not in shown["Gone."]
+    entry = ledger["items"][shown["It blinks."]["id"]]["layers"][0]
+    assert [Path(a).stem for a in entry["assets"]] == ["eve happy",
+                                                       "eve sad"]
+    assert not any("animated sprite" in r for r in reasons(ledger))
+    validates(tmp_path / "out")
 
 
-def test_an_animated_picture_sprite_is_reported(tmp_path: Path) -> None:
+def test_a_frame_list_played_once_holds_its_last_frame(
+        tmp_path: Path) -> None:
+    manifest, _ledger, _ = convert(tmp_path, '''\
+image eve wink:
+    "eve happy"
+    pause 0.3
+    "eve sad"
+    pause 0.3
+label start:
+    scene bg room
+    show eve wink at right
+    "A wink."
+''')
+    (layer,) = by_text(manifest)["A wink."]["layers"]
+    assert layer["fps"] == pytest.approx(1 / 0.3)
+    assert layer["loopCount"] == 1
+    validates(tmp_path / "out")
+
+
+def test_an_animated_picture_sprite_is_a_layer_shipped_as_it_is(
+        tmp_path: Path) -> None:
     proj = project(tmp_path, '''\
 label start:
     scene bg room
@@ -1170,10 +1209,109 @@ label start:
                    append_images=frames[1:], transparency=0, duration=100)
     manifest, ledger, _ = extract(proj, tmp_path / "out")
     shown = by_text(manifest)
-    assert "layers" not in shown["A lamp flickers."]
+    (layer,) = shown["A lamp flickers."]["layers"]
     assert shown["A lamp flickers."]["file"] == shown["Before."]["file"]
-    assert any(r.startswith("sprite not drawn (animated sprite): sprite "
-                            "'lamp'") for r in reasons(ledger))
+    # Not trimmed: the whole canvas, as the default placement puts it.
+    assert boxes(shown["A lamp flickers."]) == [
+        (80, 40, *CANVAS)]
+    with Image.open(tmp_path / "out" / layer["file"]) as shipped:
+        assert getattr(shipped, "n_frames", 1) == 2
+    assert not any("animated sprite" in r for r in reasons(ledger))
+    validates(tmp_path / "out")
+
+
+def test_translucent_solid_frames_over_a_picture_are_an_animated_layer(
+        tmp_path: Path) -> None:
+    manifest, ledger, _ = convert(tmp_path, '''\
+image glow:
+    "#ff000080"
+    pause 0.5
+    "#ff000020"
+    pause 0.5
+    repeat
+label start:
+    scene bg room
+    "Before."
+    show glow
+    "It glows."
+''')
+    shown = by_text(manifest)
+    (layer,) = shown["It glows."]["layers"]
+    assert shown["It glows."]["file"] == shown["Before."]["file"]
+    assert boxes(shown["It glows."]) == [(0, 0, *STAGE)]
+    alphas = []
+    for file in layer["frames"]:
+        with Image.open(tmp_path / "out" / file) as frame:
+            assert frame.size == STAGE
+            alphas.append(frame.convert("RGBA").getpixel((5, 5))[3])
+    assert alphas == [0x80, 0x20]
+    sources = {m["source"].get("generated") for m in ledger["media"].values()}
+    assert {"#ff000080", "#ff000020"} <= sources
+    assert not any("solid colour: 'glow'" in r for r in reasons(ledger))
+    validates(tmp_path / "out")
+
+
+def test_a_contains_scroll_is_a_layer_holding_moving_layers(
+        tmp_path: Path) -> None:
+    manifest, ledger, _ = convert(tmp_path, '''\
+image clouds:
+    contains:
+        "eve happy"
+        xoffset 0
+        linear 10.0 xoffset -40
+        repeat
+    contains:
+        "ann"
+        xpos 40
+        linear 10.0 xpos 0
+        repeat
+label start:
+    scene bg room
+    "Before."
+    show clouds
+    "The clouds drift."
+    hide clouds
+    "Clear."
+''')
+    shown = by_text(manifest)
+    (group,) = shown["The clouds drift."]["layers"]
+    assert "file" not in group and "frames" not in group
+    # The group is the screen's size, covering it.
+    assert boxes(shown["The clouds drift."]) == [(0, 0, *STAGE)]
+    first, second = group["layers"]
+    # Each child from the group's top left corner, trimmed as shipped.
+    assert (first["x"], first["y"]) == (FIGURE[0], FIGURE[1])
+    assert (second["x"], second["y"]) == (40 + FIGURE[0], FIGURE[1])
+    for child in (first, second):
+        track = child["motion"]["tracks"]["xoffset"]
+        assert track["repeat"] is True
+        assert track["steps"][-1]["seconds"] == pytest.approx(10.0)
+    assert "layers" not in shown["Clear."]
+    entry = ledger["items"][shown["The clouds drift."]["id"]]["layers"][0]
+    assert len(entry["layers"]) == 2
+    assert not any("contains" in r for r in reasons(ledger))
+    validates(tmp_path / "out")
+
+
+def test_a_contains_block_it_cannot_draw_shows_its_first_picture(
+        tmp_path: Path) -> None:
+    manifest, ledger, _ = convert(tmp_path, '''\
+image odd:
+    contains:
+        "eve happy"
+        function eve_glow
+        linear 1.0 alpha 0.5
+    contains:
+        "ann"
+label start:
+    scene bg room
+    show odd
+    "Odd."
+''')
+    layers = by_text(manifest)["Odd."].get("layers", [])
+    assert all("layers" not in layer for layer in layers)
+    assert any(r.startswith("`contains` image 'odd'") and "block 1" in r
+               for r in reasons(ledger))
 
 
 def test_a_sprite_on_another_layer_is_reported(tmp_path: Path) -> None:
@@ -2114,7 +2252,7 @@ label start:
         layer_assets(ledger, shown["Frowning."])
 
 
-def test_an_animated_layer_shows_its_first_frame(tmp_path: Path) -> None:
+def test_a_layered_images_animated_layer_plays(tmp_path: Path) -> None:
     pictures = {"pip_base.png": figure((1, 1, 1)),
                 "pip_open.png": figure((2, 2, 2), (10, 10, 20, 12)),
                 "pip_shut.png": figure((3, 3, 3), (10, 11, 20, 12))}
@@ -2134,9 +2272,15 @@ label start:
     "Pip blinks."
 ''', pictures)
     item = by_text(manifest)["Pip blinks."]
-    assert layer_assets(ledger, item) == ["pip_base", "pip_open"]
-    assert any(r.startswith("sprite layer shows its first frame")
-               for r in reasons(ledger))
+    base, blink = ledger["items"][item["id"]]["layers"]
+    assert Path(base["asset"]).stem == "pip_base"
+    # An animated layer (docs/plan.md Phase 65 item 8): both frames,
+    # shipped whole, at its pace.
+    assert [Path(a).stem for a in blink["assets"]] == ["pip_open",
+                                                       "pip_shut"]
+    assert item["layers"][1]["frameSeconds"] == [2.0, 0.1]
+    assert not any("first frame" in r for r in reasons(ledger))
+    validates(tmp_path / "out")
 
 
 def test_sprites_carry_into_a_menus_ways(tmp_path: Path) -> None:

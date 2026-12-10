@@ -5832,6 +5832,183 @@ def test_layer_files_are_media_and_picture_paths(folder: Path) -> None:
         ("items[0].file", "a.jpg"), ("items[1].file", "b.jpg")]
 
 
+# Animated and nested layers (docs/content-format.md, Layered pictures;
+# docs/plan.md Phase 65 item 8).
+
+def animated(**fields: Any) -> dict[str, Any]:
+    """An animated layer of two frames at 4 frames a second."""
+    return {"frames": ["media/sprites/ines.png", "media/sprites/mei.png"],
+            "fps": 4, "x": 700, "y": 20, "width": 200, "height": 120,
+            **fields}
+
+
+def group(*layers: dict[str, Any], **fields: Any) -> dict[str, Any]:
+    """A layer holding ``layers`` and drawing no picture of its own."""
+    return {"x": 0, "y": 0, "width": 960, "height": 540,
+            "layers": list(layers), **fields}
+
+
+@pytest.mark.parametrize("layers", [
+    [animated()],
+    [animated(fps=2, frameSeconds=[0.25, 1.5], loopCount=1,
+              frameDissolveSeconds=[0, 0.2])],
+    [animated(frameSeconds=[0.5, 0.5])],
+    [group(layer(x=0, y=0), layer("media/sprites/mei.png", x=960, y=0))],
+    [layer(layers=[animated(x=10, y=10, width=40, height=40)])],
+    [group(group(group(layer(x=0, y=0))))],
+    [group(layer(x=0, y=0, motion={"tracks": {"xoffset": {
+        "from": 0, "steps": [{"to": -960, "seconds": 10}],
+        "repeat": True}}}),
+           motion={"tracks": {"alpha": {"from": 0, "steps": [
+               {"to": 1, "seconds": 1}]}}})],
+])
+def test_animated_and_nested_layers_pass(folder: Path,
+                                         layers: list[Any]) -> None:
+    """Since 1.20.0 a layer may be an animation (`frames` in place of
+    `file`, with the animation item's timing fields), may hold layers
+    (with or without a picture of its own), and those may move: valid,
+    and no warning, at any item type that takes layers."""
+    add_sprites(folder, "ines.png", "mei.png")
+    manifest = read_manifest(folder)
+    for index in (IMAGE, ANIM, VIDEO, TEXT):
+        manifest["items"][index]["layers"] = layers
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+    proc = run_cli(folder)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
+
+
+@pytest.mark.parametrize(("layers", "loc", "reason"), [
+    ([{"x": 0, "y": 0, "width": 9, "height": 9}], "layers[0]",
+     'needs "file", "frames" or "layers": a layer draws a picture, an '
+     "animation or layers of its own"),
+    ([animated(file="media/sprites/ines.png")], "layers[0]",
+     'must not set both "file" and "frames": a layer is a picture or an '
+     "animation"),
+    ([animated(fps=None)], "layers[0].fps", "must be of type number"),
+    ([{k: v for k, v in animated().items() if k != "fps"}],
+     "layers[0].frames", 'needs "fps" or "frameSeconds": the frames\' pace'),
+    ([layer(fps=4)], "layers[0].fps",
+     'must not be set without "frames": only an animated layer has it'),
+    ([layer(loopCount=2)], "layers[0].loopCount",
+     'must not be set without "frames": only an animated layer has it'),
+    ([group(layer(x=0, y=0), frameSeconds=[1])], "layers[0].frameSeconds",
+     'must not be set without "frames": only an animated layer has it'),
+    ([animated(frameSeconds=[1])], "layers[0].frameSeconds",
+     "must have one entry per frame, 2 (found 1)"),
+    ([animated(frameDissolveSeconds=[0, 0.5])],
+     "layers[0].frameDissolveSeconds[1]",
+     "must be at most the frame's time 0.25 s (found 0.5)"),
+    ([animated(frames=["media/sprites/ines.png"])], "layers[0].frames",
+     "must have at least 2 entries (found 1)"),
+    ([animated(loopCount=0)], "layers[0].loopCount",
+     "must be at least 1 (found 0)"),
+    ([group()], "layers[0].layers", "must have at least 1 entries (found 0)"),
+    ([group(animated(frames=["media/sprites/ines.png",
+                             "media/sprites/gone.png"]))],
+     "layers[0].layers[0].frames[1]",
+     "media file 'media/sprites/gone.png' does not exist in the folder"),
+    ([group(layer(x=0, y=0, width=0))], "layers[0].layers[0].width",
+     "must be greater than 0 (found 0)"),
+    ([group(layer("video-chain.mp4"))], "layers[0].layers[0].file",
+     "must be a picture file: png, jpg, jpeg, webp, gif or jxl (found "
+     "'video-chain.mp4')"),
+    ([group(animated(frames=["media/sprites/ines.png",
+                             "video-chain.mp4"]))],
+     "layers[0].layers[0].frames[1]",
+     "must be a picture file: png, jpg, jpeg, webp, gif or jxl (found "
+     "'video-chain.mp4')"),
+    ([group(group(group(group(layer(x=0, y=0)))))],
+     "layers[0].layers[0].layers[0].layers[0].layers[0]",
+     "layers nest at most 4 deep: this one is 5 deep"),
+    ([group(layer(motionContinues=True))], "layers[0].layers[0]"
+     ".motionContinues", 'must not be set without "motion"'),
+    ([group(layer(motion={"tracks": {"alpha": {"from": 1, "steps": [
+        {"to": 0, "seconds": 0}], "repeat": True}}}))],
+     "layers[0].layers[0].motion.tracks.alpha.repeat",
+     None),
+])
+def test_a_bad_animated_or_nested_layer_is_a_problem(
+        folder: Path, layers: list[Any], loc: str,
+        reason: str | None) -> None:
+    add_sprites(folder, "ines.png", "mei.png")
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["layers"] = layers
+    problem = only_problem(folder, manifest)
+    want = f"manifest.json: items[{IMAGE}].{loc}: "
+    if reason is None:
+        assert problem.startswith(want)
+    else:
+        assert problem == want + reason
+
+
+def test_animated_layer_frame_sounds_resolve(folder: Path) -> None:
+    """An animated layer's `frameSounds`, nested too, name tracks as an
+    animation's do: a known one passes and counts as used, an unknown one
+    is a problem, and without tracks they are refused."""
+    add_sprites(folder, "ines.png", "mei.png")
+    bare = read_manifest(folder)
+    bare["items"][IMAGE]["layers"] = [animated(frameSounds=[["door"],
+                                                            None])]
+    problem = only_problem(folder, bare)
+    assert problem.startswith(
+        f"manifest.json: items[{IMAGE}].layers[0].frameSounds:")
+    assert "audio.tracks" in problem
+    manifest = with_audio(folder)
+    manifest["audio"]["tracks"]["spare"] = {"file": AUDIO_FILES["door"],
+                                            "durationSeconds": 1.5}
+    manifest["items"][IMAGE]["layers"] = [
+        group(animated(frameSounds=[["spare"], None]))]
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+    proc = run_cli(folder)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
+    manifest["items"][IMAGE]["layers"][0]["layers"][0]["frameSounds"] = [
+        ["spare", "nope"], None]
+    assert only_problem(folder, manifest) == (
+        f"manifest.json: items[{IMAGE}].layers[0].layers[0]"
+        ".frameSounds[0][1]: no track has id 'nope'")
+
+
+def test_nested_and_animated_layer_files_are_media_and_picture_paths(
+        folder: Path) -> None:
+    """Each frame of an animated layer and each layer inside another are
+    media paths and picture paths, in drawing order (a layer, then the
+    layers it holds), and a language may replace any of them."""
+    from kinetic_extract import folder_model, report
+    add_sprites(folder, "ines.png", "mei.png", "unused.png")
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["layers"] = [
+        layer(layers=[animated()]), group(layer("media/sprites/mei.png"))]
+    write_manifest(folder, manifest)
+    base = f"items[{IMAGE}].layers"
+    want = [(f"{base}[0].file", "media/sprites/ines.png"),
+            (f"{base}[0].layers[0].frames[0]", "media/sprites/ines.png"),
+            (f"{base}[0].layers[0].frames[1]", "media/sprites/mei.png"),
+            (f"{base}[1].layers[0].file", "media/sprites/mei.png")]
+    paths = [p for p in folder_model.iter_media_paths(manifest)
+             if p[0].startswith(base)]
+    assert paths == want
+    pictures = [p for p in folder_model.picture_locations(manifest)
+                if p[0].startswith(base)]
+    assert pictures == want
+    unused = report.unused_files(folder, manifest, [])
+    assert "media/sprites/unused.png" in unused
+    assert "media/sprites/mei.png" not in unused
+    _manifest, files = add_languages(folder, "de")
+    add_pictures(folder, files["de"], {
+        "media/sprites/mei.png": "lang/de/media/mei-de.png"})
+    assert problems_of(folder) == []
+
+
+def test_layer_problems_survive_malformed_manifests() -> None:
+    assert validate_content.layer_problems(None) == []
+    assert validate_content.layer_problems({"items": [
+        "x", {"type": "image", "layers": "x"},
+        {"type": "image", "layers": [None, {"layers": 3}]},
+        {"type": "audio", "layers": [{"x": 1}]}]}) == []
+
+
 @pytest.mark.parametrize("index", [ANIM, VIDEO])
 def test_video_and_animation_layer_files_are_media_and_picture_paths(
         folder: Path, index: int) -> None:

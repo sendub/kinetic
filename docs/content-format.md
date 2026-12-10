@@ -720,6 +720,60 @@ that character's box:
 - A layer may set `motion` (since 1.20.0): how it moves in its box while
   it shows, such as a white flash pulsing (Motion below). A player older
   than 1.20.0 draws it still in its box.
+- **Animated layers** (since 1.20.0). A layer may set `frames` in place
+  of `file`: two or more picture paths it shows in turn in its box, a
+  blink or a flickering lamp. They are timed as an animation item's
+  frames are (Items): `fps` (above 0) or `frameSeconds` (one number
+  above 0 per frame, which wins over `fps`), `frameDissolveSeconds` and
+  `frameSounds` as there. With no `loopCount` the frames loop for as
+  long as the layer shows; with `loopCount` (an integer at least 1) they
+  play that many times and the last frame stays. A layer has nothing to
+  advance to, so it has no `holdLastFrame`.
+
+  ```jsonc
+  { "frames": ["media/eve-open.png", "media/eve-shut.png"],
+    "frameSeconds": [2.6, 0.12], "x": 610, "y": 40, "width": 330,
+    "height": 520 }
+  ```
+
+  The frames play in every mode and under reduced motion, as an
+  animation item's do; reduced motion cuts their dissolves. Read on to
+  an item whose layer shows the same frames at the same pace (its box
+  may differ), the frames go on where they are, the frame on screen not
+  sounding its sounds again; on any other arrival (a jump, a step back,
+  a reload) they start from the first frame. A bookmark card shows the
+  frame the layer rests on (the last with a `loopCount`, else the
+  first); `b`'s picture shows the frame on screen.
+- **Layers holding layers** (since 1.20.0). A layer may set `layers`:
+  an array of layers drawn over its own picture or frames, in order,
+  each box in stage pixels from the holding layer's top-left corner
+  (`"x": 0, "y": 0` is that corner). A holding layer may have no
+  picture of its own (neither `file` nor `frames`): a group, such as two
+  copies of a sky picture scrolling side by side. A layer inside may be
+  animated, may set `motion`, and may hold layers of its own, at most 4
+  layers deep (an item's own layers are the first). The holding
+  layer's motion moves, turns, scales and fades everything inside it,
+  each inner layer's own motion within that; its box does not clip
+  them, the stage does.
+
+  ```jsonc
+  { "x": 0, "y": 0, "width": 960, "height": 540,
+    "layers": [
+      { "file": "media/clouds.png", "x": 0, "y": 0, "width": 960,
+        "height": 540, "motion": { "tracks": { "xoffset": { "from": 0,
+          "steps": [{ "to": -960, "seconds": 40 }], "repeat": true } } } },
+      { "file": "media/clouds.png", "x": 960, "y": 0, "width": 960,
+        "height": 540, "motion": { "tracks": { "xoffset": { "from": 0,
+          "steps": [{ "to": -960, "seconds": 40 }], "repeat": true } } } }
+    ] }
+  ```
+
+  Read on to an item showing the same holding layer (the same layers
+  inside, each the same), the inner layers' motion and frames go on;
+  any other arrival starts them again.
+- A player older than 1.20.0 leaves out a layer without `file` (an
+  animated layer, a group) and draws a holding layer's own `file`
+  without the layers inside it.
 - The player draws a layered item only once its picture and every layer
   have loaded (for an animation its first frame shown; for a video its
   `poster`, which shows until the video's first frame is ready, then
@@ -3022,7 +3076,8 @@ The validator checks the schema plus these invariants:
     `durationSeconds`.
 15. Audio references resolve: every track id an item's `audio` names
     (`music`, each `ambience` entry, each `sfx` `track`, `voice`, the
-    `videoSound` `track`, each track of an animation's `frameSounds`) is
+    `videoSound` `track`, each track of an animation's or an animated
+    layer's `frameSounds`) is
     a key of `audio.tracks`, and one item's
     `ambience` ids are distinct. An item `audio` with no top-level
     tracks is one problem for that item. A one-shot gives `channel` or
@@ -3205,14 +3260,31 @@ The validator checks the schema plus these invariants:
     back that holds only its choice's text`). The player reads it as
     absent on a route whose `returnTo` it reads as absent.
 38. An image, animation or video item's `layers` (Layered pictures) is
-    a non-empty array of objects, each with a `file`, `x`, `y`, `width`
-    and `height` and no other keys; `file` is a picture path (`must be a picture file: png,
-    jpg, jpeg, webp, gif or jxl (found '<path>')`), `x` and `y` are
-    numbers, and `width` and `height` are numbers above 0. A text
-    item's `layers` (Sprites over the reader's picture) is such an
-    array too, and may be empty. The schema enforces these. Each
-    layer's file exists, as 2 requires of every path. The player
-    leaves out a layer that breaks these and draws the rest.
+    a non-empty array of objects, each with `x`, `y`, `width` and
+    `height`, the optional `file`, `motion` and `motionContinues`, and
+    since 1.20.0 the optional `frames`, `fps`, `frameSeconds`,
+    `frameDissolveSeconds`, `frameSounds`, `loopCount` and `layers`, and
+    no other keys; `file` and each of `frames` is a picture path (`must
+    be a picture file: png, jpg, jpeg, webp, gif or jxl (found
+    '<path>')`), `x` and `y` are numbers, and `width` and `height` are
+    numbers above 0; `frames` has at least 2 paths, `loopCount` is an
+    integer at least 1, and a layer's `layers` is a non-empty array of
+    such layers. A text item's `layers` (Sprites over the reader's
+    picture) is such an array too, and may be empty. The schema
+    enforces these. The validator adds: a layer sets `file`, `frames`
+    or `layers` (`needs "file", "frames" or "layers": a layer draws a
+    picture, an animation or layers of its own`), not both `file` and
+    `frames` (`must not set both "file" and "frames": a layer is a
+    picture or an animation`); `frames` comes with `fps` or
+    `frameSeconds` (`needs "fps" or "frameSeconds": the frames' pace`),
+    and `fps`, `frameSeconds`, `frameDissolveSeconds`, `frameSounds`
+    and `loopCount` only with `frames` (`must not be set without
+    "frames": only an animated layer has it`); the frame fields follow
+    an animation item's rules (25's lengths and dissolves, and each
+    `frameSounds` id a track, as 15 requires); layers nest at most 4
+    deep (`layers nest at most 4 deep: this one is N deep`). Each
+    layer's file and frame exists, as 2 requires of every path. The
+    player leaves out a layer that breaks these and draws the rest.
 39. `boxes` (Text boxes) is an object whose keys are ids and whose
     values are boxes: `x` and `y` numbers at least 0, `width` and
     `height` above 0, an optional `size` above 0, `color` and

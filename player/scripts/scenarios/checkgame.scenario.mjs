@@ -1007,7 +1007,15 @@ function referencedCount(copy) {
       if (file) files.add(file);
     }
     for (const frame of it.frames?.slice(1) ?? []) later.add(frame);
-    for (const layer of it.layers ?? []) files.add(layer.file);
+    const walk = (layers) => {
+      for (const layer of layers ?? []) {
+        for (const file of [layer.file, ...(layer.frames ?? [])]) {
+          if (file) files.add(file);
+        }
+        walk(layer.layers);
+      }
+    };
+    walk(it.layers);
     const audio = it.audio ?? {};
     for (const id of [
       audio.music,

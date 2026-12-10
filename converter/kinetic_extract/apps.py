@@ -90,7 +90,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from . import app_hosts, paths, windows_resources
+from . import app_hosts, folder_model, paths, windows_resources
 from .app_hosts import BuildError, kinetic_license
 from .version import add_version_option, kinetic_version
 
@@ -267,10 +267,9 @@ def _first_picture(manifest: dict) -> tuple[str, list[dict]]:
         else:
             continue
         if isinstance(picture, str) and picture:
-            layers = item.get("layers")
-            return picture, [layer for layer in (
-                layers if isinstance(layers, list) else [])
-                if isinstance(layer, dict)]
+            # Each layer's still picture, those inside a layer placed by
+            # its corner (docs/content-format.md, "Layered pictures").
+            return picture, folder_model.still_layers(item.get("layers"))
     raise BuildError(
         "the manifest has no picture to make the app's icon from (no "
         "image, animation or video item); pass --icon IMAGE")

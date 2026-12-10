@@ -784,11 +784,49 @@
     },
     "layer": {
       "type": "object",
-      "required": ["file", "x", "y", "width", "height"],
+      "required": ["x", "y", "width", "height"],
       "additionalProperties": false,
-      "description": "one picture of a layered image, animation or video item, or one sprite of a text item over the reader's picture: its file and its box in the manifest's width x height stage coordinates, which it is scaled to fill; the box may lie partly past the stage's edge, which clips it (docs/content-format.md, Layered pictures)",
+      "description": "one picture of a layered image, animation or video item, or one sprite of a text item over the reader's picture: its picture (file, or since 1.20.0 an animation's frames, or neither for a layer holding layers) and its box in the manifest's width x height stage coordinates, which it is scaled to fill, or for a layer inside another relative to that layer's box; the box may lie partly past the stage's edge, which clips it. Cross-field rules the validator enforces: exactly one of file and frames, or neither with layers; fps or frameSeconds with frames, and the frame fields only with frames; nesting at most 4 deep (docs/content-format.md, Layered pictures)",
       "properties": {
         "file": { "$ref": "#/$defs/imagePath" },
+        "frames": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/imagePath" },
+          "description": "since 1.20.0, in place of file: the layer is an animation, its frames drawn in its box in order, as an animation item's; needs fps or frameSeconds; a player older than 1.20.0 leaves the layer out (docs/content-format.md, Layered pictures)"
+        },
+        "fps": { "type": "number", "exclusiveMinimum": 0, "description": "since 1.20.0, with frames: frames per second, the even pace without frameSeconds" },
+        "frameSeconds": {
+          "type": "array",
+          "items": { "type": "number", "exclusiveMinimum": 0 },
+          "description": "since 1.20.0, with frames: each frame's display time in seconds, one per frame (which the validator enforces), in place of even timing at fps"
+        },
+        "frameDissolveSeconds": {
+          "type": "array",
+          "items": { "type": "number", "minimum": 0 },
+          "description": "since 1.20.0, with frames: each frame's dissolve from the frame before it, as an animation item's, one per frame, each at most that frame's own time (which the validator enforces); 0 is a cut"
+        },
+        "frameSounds": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "null" },
+              { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } }
+            ]
+          },
+          "description": "since 1.20.0, with frames: each frame's sounds, one entry per frame (which the validator enforces): null, or track ids played as one-shots without a channel each time the frame shows, as an animation item's; the validator resolves the ids"
+        },
+        "loopCount": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "since 1.20.0, with frames: how many times the frames play, after which the last frame stays; absent, they loop for as long as the layer shows"
+        },
+        "layers": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/layer" },
+          "description": "since 1.20.0: layers drawn in order over this layer's picture, inside its box: each child's box is relative to this layer's top-left corner, in stage pixels, and this layer's motion moves them with it; a player older than 1.20.0 leaves a layer without file out, and draws one with file without its layers (docs/content-format.md, Layered pictures)"
+        },
         "x": { "type": "number", "description": "the box's left edge; may be negative" },
         "y": { "type": "number", "description": "the box's top edge; may be negative" },
         "width": { "type": "number", "exclusiveMinimum": 0 },

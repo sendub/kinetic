@@ -224,6 +224,27 @@ def test_a_layered_picture_names_its_layers(
     assert '<a id="plain"></a>\n<!-- image: plain.jpg -->' in parts
 
 
+def test_animated_and_nested_layers_are_named(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Phase 65 item 8: an animated layer is named by its frames, a layer
+    holding layers with them in brackets."""
+    folder = tmp_path / "nested"
+    folder.mkdir()
+    box = {"x": 0, "y": 0, "width": 9, "height": 9}
+    (folder / "manifest.json").write_text(json.dumps({
+        "schemaVersion": 1, "width": 960, "height": 540, "items": [
+            {"id": "room", "type": "image", "file": "room.jpg",
+             "layers": [
+                 {"frames": ["a.png", "b.png", "c.png"], "fps": 2, **box},
+                 {**box, "layers": [{"file": "sky.png", **box},
+                                    {"file": "sky.png", **box}]}]},
+        ]}), encoding="utf-8")
+    code, out, err = run_cli(["export", str(folder)], capsys)
+    assert code == 0 and err == ""
+    assert ('<a id="room"></a>\n<!-- image: room.jpg, layers a.png..c.png '
+            '(3 frames), [sky.png, sky.png] -->') in blocks(out)
+
+
 def test_a_layered_video_or_animation_names_its_layers(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Phase 65 item 2: a video's and an animation's comments name their

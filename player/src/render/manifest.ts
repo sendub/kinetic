@@ -111,13 +111,26 @@ function declaredPaths(item: unknown): string[] {
     for (const frame of frames)
       if (typeof frame === "string") paths.push(frame);
   }
-  // A layered picture's layers (docs/content-format.md, "Layered pictures").
-  const layers = record.layers;
-  if (Array.isArray(layers)) {
-    for (const layer of layers) {
-      const file = (layer as { file?: unknown } | null)?.file;
-      if (typeof file === "string") paths.push(file);
+  // A layered picture's layers (docs/content-format.md, "Layered pictures"):
+  // each one's file or frames, then the layers inside it.
+  paths.push(...layerPaths(record.layers, 0));
+  return paths;
+}
+
+/** The media paths of `layers` and of the layers inside them, in order. */
+function layerPaths(layers: unknown, depth: number): string[] {
+  if (!Array.isArray(layers) || depth > 32) return [];
+  const paths: string[] = [];
+  for (const layer of layers) {
+    if (typeof layer !== "object" || layer === null) continue;
+    const record = layer as Record<string, unknown>;
+    if (typeof record.file === "string") paths.push(record.file);
+    if (Array.isArray(record.frames)) {
+      for (const frame of record.frames) {
+        if (typeof frame === "string") paths.push(frame);
+      }
     }
+    paths.push(...layerPaths(record.layers, depth + 1));
   }
   return paths;
 }

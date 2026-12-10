@@ -2478,7 +2478,8 @@ def _mark_episode(n: int, episode: _Episode) -> None:
                 for entry in sounds]
         record.source = f"{tag}:{record.source}"
         for media in [record, *record.frames,
-                      *(layer.record for layer in record.layer_parts)]:
+                      *(one for layer in record.layer_parts
+                        for one in layer.pictures())]:
             if media.source_ref is not None:
                 media.source_ref = {**media.source_ref, "project": n}
     for cand in episode.result.branch_candidates:

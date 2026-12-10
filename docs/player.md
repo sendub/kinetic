@@ -111,6 +111,13 @@ Display, Reduce motion) nothing moves: a motion that ends shows how it
 ends (a fade-in shows the picture whole) and one that goes on for ever
 shows its start, after any lead-in (a fade-in before a sway shows the
 picture whole). A player older than 1.20.0 shows the pictures still.
+A character or a sign over the picture may be animated too (since
+1.20.0): a blink or a flicker plays its frames while it shows, under
+reduced motion as well (frames cut rather than dissolve there, as an
+animation's do), going on as reading moves on and starting again on
+the wheel, a jump, a bookmark or a reload; a group of pictures over
+the scene, such as clouds scrolling, moves together, each with its own
+motion inside the group's.
 
 ## Moving through the story
 

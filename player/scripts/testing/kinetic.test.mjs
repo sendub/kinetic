@@ -1265,6 +1265,45 @@ describe("referencedFiles (what checkMedia's items reference)", () => {
     ).toEqual([{ path: "lang/de/media/eve.png", kind: "picture" }]);
   });
 
+  it("lists an animated layer's frames and the layers inside a layer, with their frames' sounds (Phase 65 item 8)", () => {
+    const box = { x: 0, y: 0, width: 10, height: 10 };
+    const nested = {
+      audio: { tracks: { tick: { file: "media/tick.m4a" } } },
+      items: [
+        {
+          id: "room",
+          type: "image",
+          file: "room.jpg",
+          layers: [
+            {
+              frames: ["a.png", "b.png"],
+              fps: 2,
+              frameSounds: [["tick"], null],
+              ...box,
+            },
+            {
+              ...box,
+              layers: [
+                { file: "c.png", ...box },
+                { frames: ["d.png", "a.png"], fps: 1, ...box },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    expect(
+      referencedFiles(nested, ["room"], { "d.png": "lang/de/media/d.png" }),
+    ).toEqual([
+      { path: "room.jpg", kind: "picture" },
+      { path: "a.png", kind: "picture" },
+      { path: "b.png", kind: "picture" },
+      { path: "c.png", kind: "picture" },
+      { path: "lang/de/media/d.png", kind: "picture" },
+      { path: "media/tick.m4a.js", kind: "audio" },
+    ]);
+  });
+
   it("lists a boxed line's bubble pictures, each once, a language's replacement in place of one (Phase 64 item 10)", () => {
     const bubble = (file) => ({
       file,

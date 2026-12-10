@@ -747,7 +747,7 @@ describe("capturing a layered picture (the b thumbnail)", () => {
     const visual = layer.currentVisual() as LayeredPicture;
     expect(visual.kind).toBe("layers");
     expect([visual.width, visual.height]).toEqual([960, 540]);
-    expect(visual.parts.map((p) => [p.element.src, p.x, p.y])).toEqual([
+    expect(visual.parts.map((p) => [p.element?.src, p.x, p.y])).toEqual([
       ["room.jpg", 0, 0],
       ["ines.png", 100, 60],
       ["mei.png", 620, 40],

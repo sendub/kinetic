@@ -5,19 +5,14 @@
 
 import { onUiLanguageChange } from "../i18n/catalogue.ts";
 import type { Machine } from "../machine/machine";
-import type {
-  AnimationItem,
-  Item,
-  MachineState,
-  Manifest,
-} from "../machine/types";
+import type { Item, MachineState, Manifest } from "../machine/types";
 import { boxRun, createBoxLayer, usableBoxes } from "./boxes";
 import { endCardText } from "./endcard";
 import { createGameWords, type GameWords } from "./gamewords";
 import { type LayeredPicture, stackItem } from "./layers";
 import { createTextOverlayLayer } from "./overlay";
 import type { PictureResolver } from "./pictures";
-import { createVisualLayer, type StageVideo } from "./visual";
+import { createVisualLayer, type FrameSounds, type StageVideo } from "./visual";
 
 /** A route announcement pill's visible hold (docs/plan.md Phase 18). */
 export const ROUTE_PILL_MS = 1600;
@@ -226,7 +221,7 @@ export interface Shell {
   /** The stage's video for its sound (render/visual.ts `watchVideo`). */
   watchVideo(listener: (video: StageVideo | null) => void): void;
   /** Each animation frame shown, for its sounds (visual.ts `watchFrames`). */
-  watchFrames(listener: (item: AnimationItem, frame: number) => void): void;
+  watchFrames(listener: (item: FrameSounds, frame: number) => void): void;
   /** How long a video's start waits for its sound (visual.ts `setStartDelay`). */
   setVideoStartDelay(
     delay: ((element: HTMLVideoElement) => number) | null,

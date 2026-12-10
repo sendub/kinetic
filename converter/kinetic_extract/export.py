@@ -15,7 +15,9 @@ them, then the line the decision carries on. Each item is:
   item id lands on it;
 - its media as HTML comments: `<!-- image: FILE -->` (and its
   transition; a layered picture's layers follow FILE as `, layers A, B`,
-  in drawing order), `<!-- animation: FIRST .. LAST, N frames -->`,
+  in drawing order, an animated layer as `FIRST..LAST (N frames)` and a
+  layer holding layers with them in brackets after it),
+  `<!-- animation: FIRST .. LAST, N frames -->`,
   `<!-- video: FILE -->` (and its range and segments; an animation's or
   a video's layers follow its frames or its range the same way),
   `<!-- sprites over the picture: A, B -->` for a line with sprites over
@@ -87,7 +89,7 @@ from pathlib import Path
 from typing import Any
 
 from kinetic_extract import language_file, text_tags
-from kinetic_extract.folder_model import audio_tracks
+from kinetic_extract.folder_model import audio_tracks, walk_layers
 from kinetic_extract.report import (
     ReportError,
     _item_id,
@@ -233,11 +235,27 @@ def _layers(item: dict[str, Any]) -> str:
     """`, layers A, B`: a layered image's, animation's or video's layer
     files in drawing order (docs/content-format.md, "Layered pictures");
     "" without any."""
-    layers = item.get("layers")
-    files = [str(layer["file"]) for layer in
-             (layers if isinstance(layers, list) else [])
-             if isinstance(layer, dict) and _str(layer.get("file"))]
+    files = [_layer_name(layer) for _loc, layer, depth
+             in walk_layers(item.get("layers"), "") if depth == 1]
+    files = [f for f in files if f]
     return f", layers {', '.join(files)}" if files else ""
+
+
+def _layer_name(layer: dict[str, Any], depth: int = 1) -> str:
+    """A layer as `_layers` lists it: its file; an animated layer's
+    frames, `A..B (N frames)`; and the layers it holds in brackets
+    (docs/content-format.md, "Layered pictures")."""
+    name = str(layer["file"]) if _str(layer.get("file")) else ""
+    frames = layer.get("frames")
+    if isinstance(frames, list) and frames:
+        name = f"{frames[0]}..{frames[-1]} ({len(frames)} frames)"
+    inner = [_layer_name(child, depth + 1) for child in
+             (layer.get("layers") if isinstance(layer.get("layers"), list)
+              else []) if isinstance(child, dict) and depth < 32]
+    inner = [n for n in inner if n]
+    if inner:
+        name = (name + " " if name else "") + f"[{', '.join(inner)}]"
+    return name
 
 
 def _value(value: Any) -> str:
@@ -347,12 +365,10 @@ def media_comments(item: dict[str, Any], tracks: dict[str, Any],
         moving = _motion(item.get("motion"))
         if moving:
             out.append(f"motion: {moving}")
-    layers = item.get("layers")
-    for layer in layers if isinstance(layers, list) else []:
-        moving = _motion(layer.get("motion")) if isinstance(layer, dict) \
-            else None
+    for _loc, layer, _depth in walk_layers(item.get("layers"), ""):
+        moving = _motion(layer.get("motion"))
         if moving:
-            out.append(f"motion of {layer.get('file')}: {moving}")
+            out.append(f"motion of {_layer_name(layer)}: {moving}")
 
     sounds = item.get("frameSounds") if kind == "animation" else None
     if isinstance(sounds, list) and any(sounds):
