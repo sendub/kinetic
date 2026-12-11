@@ -484,15 +484,19 @@ older converter is unchanged):
   it is counted and reported.
 - `{"master": X}` is read as X, run at the next line as Ren'Py runs it,
   the other layers' entries reported; `$ renpy.transition(X)` too, and
-  `$ renpy.with_statement(X)` is `with X`; a say statement's own `with`
-  (`e "Hi." with dissolve`) is read. `Pause(t)` is a hold, as a `pause`
-  is, no longer a cut. A game's own transitions (shaders, `Ripple`) stay
-  cuts, counted by name. The summary's `transitions:` line and the
-  ledger's `transitions` count the kept kinds (an array as `chain`), the
-  shakes, the `Pause` holds and the move transitions; `kinetic report`
-  has a `shakes` section and a `Shakes:` line, and `kinetic export`
-  names each shake (`<!-- shake: y 10 px over 0.275 s, period 0.1 s
-  -->`) (docs/extracting.md, "Colours and transitions").
+  `$ renpy.with_statement(X)` is `with X`, and so are the same calls
+  standing alone at a `python:` block's top level, in the block's order
+  (one inside the block's control flow or an expression, or in a
+  `python hide:` block, is reported); a say statement's own
+  `with` (`e "Hi." with dissolve`) is read. `Pause(t)` is a hold, as a
+  `pause` is, no longer a cut. A game's own transitions (shaders,
+  `Ripple`) stay cuts, counted by name. The summary's `transitions:`
+  line and the ledger's `transitions` count the kept kinds (an array as
+  `chain`), the shakes, the `Pause` holds and the move transitions;
+  `kinetic report` has a `shakes` section and a `Shakes:` line, and
+  `kinetic export` names each shake (`<!-- shake: y 10 px over 0.275
+  s, period 0.1 s -->`) (docs/extracting.md, "Colours and
+  transitions").
 
 ## 1.19.0 (2026-12-09)
 

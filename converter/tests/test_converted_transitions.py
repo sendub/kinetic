@@ -9,7 +9,9 @@ picture), Ren'Py's zooms; fades keep their colour; `hpunch`, `vpunch`, a
 `ComposeTransition` and `MultipleTransition` split into a shake and a
 chain; the move transitions become sprites' layer motion; `Pause` is a
 hold; `{"master": X}` is X, run at the next interaction as
-`renpy.transition(X)` is; `renpy.with_statement(X)` is `with X`. A game's
+`renpy.transition(X)` is; `renpy.with_statement(X)` is `with X`, on a
+`$` line or alone at a `python:` block's top level (item 12b; in the
+block's control flow or a `python hide:` block it is reported). A game's
 own (shader) transition stays a cut, counted by name.
 """
 
@@ -344,6 +346,114 @@ def test_renpy_transition_and_with_statement(tmp_path: Path) -> None:
     assert "transition" not in lines["Five."]
     assert any("renpy.transition for the layer \"screens\" left out" in r
                for r in reasons(ledger))
+
+
+def test_transition_calls_in_python_blocks(tmp_path: Path) -> None:
+    script = ('label start:\n'
+              '    scene bg one\n'
+              '    "One."\n'
+              '    python:\n'
+              '        renpy.transition(dissolve)\n'
+              '    scene bg two\n'
+              '    "Two."\n'
+              '    python:\n'
+              '        mood = "calm"\n'
+              '        renpy.transition(Dissolve(0.3,\n'
+              '                                  alpha=True))  # soft\n'
+              '        visits = 1\n'
+              '    scene street\n'
+              '    "Three."\n'
+              '    scene bg one\n'
+              '    python:\n'
+              '        visits += 1\n'
+              '        renpy.with_statement(fade)\n'
+              '        visits += 1\n'
+              '    "Four."\n'
+              '    python:\n'
+              '        renpy.with_statement(hpunch)\n'
+              '    "Five."\n'
+              '    "Six."\n')
+    manifest, ledger, _out = convert(tmp_path, script)
+    lines = by_text(manifest)
+    # renpy.transition waits for the next interaction, as on a `$` line.
+    assert lines["Two."]["transition"] == DISSOLVE
+    assert lines["Three."]["transition"] == {"kind": "dissolve",
+                                             "seconds": 0.3}
+    # renpy.with_statement is `with` where the block stands: bg one
+    # changed since the last line, so it fades in.
+    assert lines["Four."]["transition"] == {
+        "kind": "fade", "out": 0.5, "hold": 0.0, "in": 0.5}
+    assert "transition" not in lines["One."]
+    assert lines["Five."]["shake"] == HPUNCH
+    assert "shake" not in lines["Six."]
+    assert not any("renpy.transition" in r or "renpy.with_statement" in r
+                   for r in reasons(ledger))
+
+
+def test_transition_call_in_python_control_flow_is_reported(
+        tmp_path: Path) -> None:
+    script = ('label start:\n'
+              '    scene bg one\n'
+              '    "One."\n'
+              '    python:\n'
+              '        mood = "calm"\n'
+              '        if mood == "calm":\n'
+              '            renpy.transition(dissolve)\n'
+              '    scene bg two\n'
+              '    "Two."\n'
+              '    python:\n'
+              '        for k in range(2):\n'
+              '            renpy.with_statement(vpunch)\n'
+              '    "Three."\n')
+    manifest, ledger, _out = convert(tmp_path, script)
+    lines = by_text(manifest)
+    assert "transition" not in lines["Two."]
+    assert "shake" not in lines["Three."]
+    reported = {(r["source"], r["reason"]) for r in ledger["report"]}
+    assert ("game/script.rpy:12", "renpy.transition inside Python control "
+            "flow or an expression: not read") in reported
+    assert ("game/script.rpy:17", "renpy.with_statement inside Python "
+            "control flow or an expression: not read") in reported
+
+
+def test_transition_call_in_a_skipped_block_is_reported(
+        tmp_path: Path) -> None:
+    script = ('init python:\n'
+              '    def flash():\n'
+              '        renpy.transition(dissolve)\n'
+              'label start:\n'
+              '    scene bg one\n'
+              '    "One."\n'
+              '    python hide:\n'
+              '        renpy.transition(dissolve)\n'
+              '    scene bg two\n'
+              '    "Two."\n')
+    manifest, ledger, _out = convert(tmp_path, script)
+    assert "transition" not in by_text(manifest)["Two."]
+    reported = [(r["source"], r["reason"]) for r in ledger["report"]
+                if "renpy.transition" in r["reason"]]
+    # The init block's call is in a function run from elsewhere: no line.
+    assert reported == [("game/script.rpy:13", "renpy.transition inside a "
+                         "skipped `python hide` block: not read")]
+
+
+def test_transition_call_in_a_python_2_block(tmp_path: Path) -> None:
+    script = ('label start:\n'
+              '    scene bg one\n'
+              '    "One."\n'
+              '    python:\n'
+              '        print "moving on"\n'
+              '        renpy.transition(dissolve)\n'
+              '        if True:\n'
+              '            renpy.with_statement(vpunch)\n'
+              '    scene bg two\n'
+              '    "Two."\n')
+    manifest, ledger, _out = convert(tmp_path, script)
+    two = by_text(manifest)["Two."]
+    assert two["transition"] == DISSOLVE and "shake" not in two
+    assert any(r["reason"].startswith("renpy.with_statement inside Python "
+                                      "control flow")
+               for r in ledger["report"])
 
 
 def test_shader_transition_stays_a_reported_cut(

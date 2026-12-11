@@ -12116,7 +12116,25 @@ truthful: an unchecked box means nothing was accepted.
       --half rest` 3268 passed; six browser files (test_say_forms,
       test_join_pictures, test_shared_tails, test_withdrawn_leads,
       test_route_opens_with_menu, test_atl_animation) 127 passed.)
-- [ ] Transitions called inside `python:` blocks (item 12b).
+- [x] Transitions called inside `python:` blocks (item 12b).
+      (2026-12-11: parser.py's `_block_transitions` (with `ast`; a
+      line-by-line fallback for Python 2 blocks) reads `renpy.transition`
+      and `renpy.with_statement` standing alone at a story `python:`
+      block's top level through item 12's path, in line order with the
+      block's cutscene events. A call inside control flow or used as a
+      value is reported (`TRANSITION_NESTED`), one not understood
+      `TRANSITION_UNREAD`, one in a `python hide:` or `python in` block
+      `TRANSITION_SKIPPED`; `init python` and `python early` calls get no
+      line (about 6,900, in functions). Corpus, loose scripts: 1 of about
+      460 block calls now read; 460 reported in control flow (306 directly
+      in an `if`, 176 in a `while`), 142 in `python hide:`. Orchestrator's
+      answer to the subagent's lead (reading a call under a block's `if`
+      as a conditional fork): not taken, since it gains only a transition
+      in place of a reported cut, and needs Python `if` chains read as
+      forks. New tests: 4 in test_converted_transitions.py. Orchestrator's
+      run: `run_pytest.py --half rest` 3272 passed. Subagent's run:
+      test_converted_transitions and test_presentation 75 passed,
+      test_cutscenes and test_text_values 93 passed.)
 - [ ] Fixtures and docs (item 13).
 - [ ] Phase-closer (Phase 65): full suites through `npm run
       verify:full`; VERSION 1.20.0, the CHANGELOG dated, tag v1.20.0,

@@ -5208,8 +5208,18 @@ lines it applies to), a say statement's own clause (`e "Hi." with
 dissolve`, which Ren'Py runs at that line), `$ renpy.with_statement(x)`,
 read as `with x`, and `$ renpy.transition(x)`, which Ren'Py runs at the
 next interaction (the next line, `pause` or menu), so it lands on what
-changed by then (docs/plan.md Phase 65 item 12). Ren'Py applies a `with`
-to what changed on screen since the last interaction, and the converter
+changed by then (docs/plan.md Phase 65 item 12). The same two calls in a
+`python:` block of the story's flow are read the same way where they
+stand alone as statements of the block's top level, in the block's order
+with its other statements, which the walk passes over (item 12b). One
+inside the block's control flow (an `if`, `for`, `while`, `try`, `with`
+or a `def`) or an expression is reported, not read: `renpy.transition
+inside Python control flow or an expression: not read`; so is one in a
+`python hide:` or `python in x:` block, which the converter skips,
+``renpy.transition inside a skipped `python hide` block: not read``. One
+in an `init python` or `python early` block, in a function the game
+calls from elsewhere, gives no line. Ren'Py applies a `with` to what
+changed on screen since the last interaction, and the converter
 does the same with the pictures it emits: a clause gives its own
 statement's item the transition, and a bare `with` gives it to the
 picture waiting for its item when that picture changed since the last

@@ -84,6 +84,7 @@ import ast
 import fnmatch
 import os
 import re
+import textwrap
 import warnings
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -1084,6 +1085,92 @@ def _transition_call(line: str) -> tuple[str | None, bool, str | None] | None:
                                 "left out: only the scene's layer, master, "
                                 "is drawn")
     return expr, deferred, None
+
+
+_TRANSITION_FUNCTIONS = ("renpy.transition", "renpy.with_statement")
+TRANSITION_NESTED = ("{name} inside Python control flow or an expression: "
+                     "not read")
+TRANSITION_UNREAD = "{name} call not understood: not read"
+TRANSITION_SKIPPED = "{name} inside a skipped `{opener}` block: not read"
+_PYTHON_EARLY_RE = re.compile(r"python\s+early\b")
+_TRANSITION_MENTION_RE = re.compile(
+    r"\brenpy\.(transition|with_statement)\s*\(")
+
+
+def _transition_function(node: ast.AST) -> str | None:
+    """`renpy.transition` or `renpy.with_statement` when ``node`` calls
+    it, else None."""
+    if not isinstance(node, ast.Call):
+        return None
+    func = node.func
+    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) \
+            and f"{func.value.id}.{func.attr}" in _TRANSITION_FUNCTIONS:
+        return f"{func.value.id}.{func.attr}"
+    return None
+
+
+def _block_transitions(code: str
+                       ) -> list[tuple[int, str, tuple[str | None, bool,
+                                                        str | None]]]:
+    """The `renpy.transition(x)` and `renpy.with_statement(x)` calls of a
+    `python:` block's ``code`` (its lines, indented or not), in order:
+    (the code's line, from 1; the statement as written; what
+    `_transition_call` makes of it, or (None, False, why) for one not
+    read). A call is read where it stands alone as a statement of the
+    block's top level, as a `$` line's is (docs/plan.md Phase 65 item
+    12b); one inside control flow (`if`, `for`, `while`, `try`, `with`, a
+    `def`) or an expression is reported, `TRANSITION_NESTED`."""
+    if _TRANSITION_MENTION_RE.search(code) is None:
+        return []
+    code = textwrap.dedent(code)
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return _block_transitions_by_line(code)
+    lines = code.splitlines()
+    found: list[tuple[int, str, tuple[str | None, bool, str | None]]] = []
+    for stmt in tree.body:
+        name = _transition_function(stmt.value) \
+            if isinstance(stmt, ast.Expr) else None
+        nested = [n for n in ast.walk(stmt) if _transition_function(n)]
+        if name is not None:
+            segment = ast.get_source_segment(code, stmt) or ""
+            written = " ".join(strip_comment(part).strip()
+                               for part in segment.splitlines())
+            got = _transition_call("$ " + written)
+            found.append((stmt.lineno, written, got if got is not None
+                          else (None, False,
+                                TRANSITION_UNREAD.format(name=name))))
+            nested = nested[1:]
+        for call in nested:
+            found.append((call.lineno, lines[call.lineno - 1].strip(), (
+                None, False, TRANSITION_NESTED.format(
+                    name=_transition_function(call)))))
+    return found
+
+
+def _block_transitions_by_line(code: str
+                               ) -> list[tuple[int, str,
+                                               tuple[str | None, bool,
+                                                     str | None]]]:
+    """``_block_transitions`` for code Python 3 cannot parse whole (a
+    Python 2 block): each top-level statement that calls one, on its
+    own; one on an indented line is inside control flow."""
+    found: list[tuple[int, str, tuple[str | None, bool, str | None]]] = []
+    raw = code.splitlines()
+    n = 0
+    while n < len(raw):
+        line = strip_comment(raw[n]).rstrip()
+        written, after = _continued(raw, n, line.strip())
+        m = _TRANSITION_MENTION_RE.search(written)
+        if m is not None:
+            name = f"renpy.{m.group(1)}"
+            got = None if line[:1].isspace() \
+                else _transition_call("$ " + written)
+            found.append((n + 1, written, got if got is not None else (
+                None, False, TRANSITION_NESTED.format(name=name))))
+        n = max(after, n + 1)
+    return found
 
 
 def with_clause(rest: str) -> str | None:
@@ -3834,6 +3921,10 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
     # The skipped block is a `python:` block of the story's flow, whose
     # `renpy.movie_cutscene` calls were read.
     skip_read = False
+    # The skipped block is a `python hide:` or `python in x:` block, which
+    # runs where the story stands, unlike an `init python` or `python
+    # early` block's code: its opening line, else None.
+    skip_flow_python: str | None = None
     i = start
     while i < stop:
         raw = raw_lines[i]
@@ -3879,6 +3970,15 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                     result.reports.append(Report(
                         source, line,
                         cutscenes.SKIPPED.format(opener=skip_opener)))
+                if skip_flow_python is not None and not skip_read and (
+                        called := _TRANSITION_MENTION_RE.search(line)):
+                    # A `python:` block of the story's flow read its own
+                    # (docs/plan.md Phase 65 item 12b); an init block's
+                    # calls are in functions run from elsewhere.
+                    result.reports.append(Report(
+                        source, line, TRANSITION_SKIPPED.format(
+                            name=f"renpy.{called.group(1)}",
+                            opener=skip_flow_python)))
                 continue
             skip_indent = None
             skip_read = False
@@ -3889,11 +3989,15 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
 
         def open_block() -> None:
             nonlocal skip_indent, skip_opener, skip_init, init_top
+            nonlocal skip_flow_python
             if line.endswith(":"):
                 skip_indent = indent
                 skip_opener = keyword
                 skip_init = bool(_INIT_BLOCK_RE.fullmatch(line))
                 init_top = None
+                skip_flow_python = " ".join(line[:-1].split()) if (
+                    keyword == "python"
+                    and not _PYTHON_EARLY_RE.match(line)) else None
 
         if _is_creator_statement(line, result.creator_statements):
             if result.statement_hook is not None:
@@ -4167,10 +4271,23 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                                 text="\n".join(raw_lines[i:end]),
                                 code_line=lineno + 1))
             # Its `renpy.movie_cutscene` calls play where they stand
-            # (docs/plan.md Phase 61 item 14).
-            _cutscene_events(result, events, "\n".join(
-                strip_comment(raw) for raw in raw_lines[i:end]), lineno,
-                relname, None)
+            # (docs/plan.md Phase 61 item 14), and its `renpy.transition`
+            # and `renpy.with_statement` calls are `with` events as on a
+            # `$` line (Phase 65 item 12b), in the block's order.
+            code = "\n".join(strip_comment(raw) for raw in raw_lines[i:end])
+            block_events: list[Event] = []
+            _cutscene_events(result, block_events, code, lineno, relname,
+                             None)
+            for at, written, (expr, deferred, why) in \
+                    _block_transitions(code):
+                call_source = f"{relname}:{lineno + at}"
+                if why is not None:
+                    result.reports.append(Report(call_source, written, why))
+                elif expr is not None:
+                    block_events.append(Event("with", call_source,
+                                              name=expr, deferred=deferred))
+            block_events.sort(key=lambda e: int(e.source.rsplit(":", 1)[1]))
+            events.extend(block_events)
             skip_read = True
         if keyword in _QUIET_BLOCK_KEYWORDS:
             open_block()
