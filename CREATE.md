@@ -236,21 +236,22 @@ a game can run them all and read what they print.
    statement hook, below):
 
    ```text
-   items: 129 (animation 3, image 32, text 91, video 3); media shipped: 44; items skipped: 0
-   walk: from label start; labels reached 33, unreached 0; lines unreached 1
+   items: 152 (animation 3, image 49, text 95, video 5); media shipped: 63; items skipped: 0
+   walk: from label start; labels reached 34, unreached 0; lines unreached 1
    branches: 26 detected, 8 menus skipped (ends a storyline of the menu at game/script.rpy:241, a 'which path to follow first' menu: ...)
    speaker colours: 0 of 5 speakers
-   transitions: kept dissolve 1; with no picture change 2; cut: none
-   sprites: 5 shown as layers (5 items with layers, 6 sprite files)
+   transitions: kept blinds 1, dissolve 1, fade 1, imageDissolve 1, iris 1, pixellate 1, push 1, slide 1, slideaway 1, squares 1, wipe 1, zoom 1; with no picture change 2; shakes 1; cut: none
+   sprites: 9 shown as layers (9 items with layers, 9 sprite files)
+   motion: 2 statements read as motion (2 items and 0 layers with motion; repeat 1, steps 2)
    text boxes: nvl 3 lines (2 after nvl clear); show text 1 line
    statement hook: 3 statements converted (3 lines, 0 pictures, 0 sounds); 0 left reported (0 declined, 0 failed)
    statement hook de: 3 statements translated (3 lines), 0 declined, 0 failed, 0 not matching their base
    custom text tags (TEXT_TAGS): {whisper} {i}: 3 texts
    conditions: 3 decisions from if chains (follows 2, ranges 1, words 0)
    route pictures: 2 trimmed to their visible pixels (of 4)
-   audio: 11 items carry sound; 10 tracks shipped (4 copy, 1 extract, 3 remux, 2 transcode), 0 dropped
-   video soundtracks: 1 audible, 0 silent, 2 absent
-   auto-voice: "voice/{id}.ogg" (game/script.rpy:361): 3 of 109 lines matched, 106 missing; lines with a voice statement of their own 1, lines with no identifier 18
+   audio: 11 items carry sound; 11 tracks shipped (5 copy, 1 extract, 3 remux, 2 transcode), 0 dropped
+   video soundtracks: 1 audible, 0 silent, 4 absent
+   auto-voice: "voice/{id}.ogg" (game/script.rpy:361): 3 of 131 lines matched, 128 missing; lines with a voice statement of their own 1, lines with no identifier 18
    ```
 
    The eight `menus skipped` are the `if` chains that end the
@@ -272,6 +273,15 @@ a game can run them all and read what they print.
    night walk whose menus jump into each other's scenes (shared spans,
    one holding the orchard's menu as `sharedHolding`). `kinetic routes`
    and `kinetic report` list them all.
+
+   Its film night, at the end, shows what 1.20.0 adds: two sprites over
+   a looping `Movie` (the second shown after a line, so the film plays
+   on), a `hide` of the scene's tag leaving a note on black (German in
+   the German translation, from `game/tl/de/data/`), a push-in over
+   three lines and a Ken Burns loop (the `motion:` line), a white
+   `Fade`, a `vpunch` on a line, a firefly ticking in a corner (an
+   animated sprite with a frame sound) and one line for each other
+   built-in transition kind.
 
    The next day shows the shapes added in 1.18.0: auto-voice files
    (`config.auto_voice`) for three lines, with German's own recording
@@ -486,12 +496,39 @@ Ren'Py runs the story in and what Ren'Py draws:
   becomes its speaker's `nameColor`, and `what_color` its `textColor`,
   in the manifest's `characters` (Speaker colours, below); a colour
   given by an expression is left out, with a report line.
-- **Transitions.** `with dissolve`, `with fade`, `Dissolve(t)`,
-  `Fade(out, hold, in)` and names `define`d as those give the picture
-  they apply to its `transition` (Transitions, below). `with None` and
-  every other transition (wipes, moves, punches) cut, and the summary
-  counts them by name, as in `transitions: kept dissolve 40, fade 6;
-  with no picture change 9; cut: None x31, hpunch x4`.
+- **Transitions.** Ren'Py's built-in transitions give the picture they
+  apply to its `transition` (Transitions, below) with Ren'Py's times:
+  `dissolve` and `Dissolve(t)`, `fade` and `Fade(out, hold, in)` (a
+  `color=` kept, so a white flash stays white), the wipes, slides,
+  slideaways and irises (`wiperight`, `slideleft`, `irisout`,
+  `CropMove`), the pushes (`pushup`, `PushMove`), `zoomin` and the
+  other zooms on a new scene, `pixellate`, `squares`, `blinds` and
+  `ImageDissolve`, its mask picture shipped with the media, and names
+  `define`d as any of those (since 1.20.0; before, all but dissolves
+  and fades cut). The clause on a `scene`, `show` or `hide`, a bare
+  `with`, a say statement's own `with`, `renpy.transition` and
+  `renpy.with_statement` are read. `with None` and a game's own
+  transitions (a shader, `Ripple`) cut, and the summary counts each
+  kind kept and each cut by name, as in `transitions: kept dissolve 40,
+  fade 6, wipe 2; with no picture change 9; shakes 3; cut: None x31,
+  Ripple x4`.
+- **Motion and shakes.** A transform that moves a picture over time is
+  its `motion` (since 1.20.0): an `at` transform, a `scene x:` or
+  `show x:` block or an `image x:` block around one picture, on the
+  scene's picture (an image, a video or an animation) and on each
+  sprite, so a push-in growing over several lines, a Ken Burns pan, a
+  sway, a fade-in and a sprite's `on hide` fade play as Ren'Py plays
+  them, and the move transitions (`move`, `moveinright`, `ease` and the
+  rest) slide the sprites. `hpunch`, `vpunch`, a `Move` shake and the
+  cookbook's `Shake(...)` shake the stage at the item they land on, a
+  line with no picture change included (`"Ouch!" with vpunch`), while
+  the line stays still. What the converter cannot read stays still,
+  reported: the summary's `motion:`, `transforms:` and `transitions:`
+  lines count each kind (docs/extracting.md, "Motion from ATL",
+  "Transforms on the scene's picture" and "Colours and transitions").
+  fixtures/renpy_demo's `label film_night` has a push-in over several
+  lines, a Ken Burns loop, a white flash, a `vpunch` and each kept
+  transition kind in turn.
 - **Text tags.** `{i}`, `{b}` and the rest stay in the text as written,
   and the player reads them (Text tags, below).
 - **Variables in text.** A `[name]` in a line, a speaker's name
@@ -527,10 +564,11 @@ Ren'Py runs the story in and what Ren'Py draws:
   sound each time its frame shows; other transitions cut and other
   functions are dropped, both reported (docs/extracting.md, "ATL frame
   lists"). A block of one frame is that picture, its transform
-  properties reported as not applied; a block with other ATL (motion
-  such as `linear`, `parallel`, `block`, properties over several
-  frames) stays `image without a file`, the report naming the
-  statement.
+  properties its motion; a block showing one picture with motion
+  around it (`linear`, `parallel`, a `block` that repeats) is that
+  picture with its motion (Motion and shakes, above); any other ATL
+  (motion over several frames, an expression frame) stays `image
+  without a file`, the report naming the statement.
 - **Cutscenes.** `renpy.movie_cutscene("intro.webm")`, in a `$` line or
   a `python:` block, is a video item where the call stands, with
   `carries: false`: the line after it shows the picture from before
@@ -545,9 +583,20 @@ Ren'Py runs the story in and what Ren'Py draws:
   timing, `behind` and `zorder`. A `layeredimage` draws the layers its
   attributes choose. Each sprite ships once, trimmed to its visible
   pixels. `show` of the tag again replaces its layer, `hide` removes
-  it and `scene` clears them. A sprite the converter cannot place
-  (timed ATL, a computed position, an animated sprite, one over a
-  video) is left out, the picture staying as it was: the summary's
+  it and `scene` clears them; a `hide` of the scene's own tag leaves
+  the sprites, and any picture shown next, on black, as Ren'Py does.
+  Since 1.20.0 a sprite over a video or an animation is a layer of it
+  too, one shown after the video's first line playing the video on
+  from where it is (`continues`); a sprite that is an ATL frame list
+  (a blink) is an animated layer, its frame sounds kept; a sprite with
+  timed ATL moves (Motion and shakes, above); and a translation's own
+  picture of a sprite (`game/tl/<language>/`) ships for that language.
+  fixtures/renpy_demo's film night opens with Ana and Dmitri over its
+  looping film, pins a note (German in the German translation) on
+  black after `hide bg-room`, and has a firefly ticking in a corner. A
+  sprite the converter cannot place (timing motion cannot show, a
+  computed position, frames of different sizes) is left out, the
+  picture staying as it was: the summary's
   `sprites:` line counts the layers drawn and those left out by kind,
   and the ledger's report says why for each (docs/extracting.md,
   "Sprites and layered images").
@@ -658,7 +707,8 @@ docs/extracting.md, "The walk follows labels", "Conditions", "Choices
 made on a screen", "Which path to follow first", "Cutscenes", "ATL
 frame lists", "Colours and transitions", "Sprites and layered images",
 "NVL mode and show text", "Creator-defined statements: the statement
-hook" and "Custom text tags", has every rule. A folder
+hook", "Custom text tags", "Transforms on the scene's picture" and
+"Motion from ATL", has every rule. A folder
 converted before Kinetic 1.12.0 gains colours and transitions, one
 converted before 1.15.0 its jump menus, conditions, one-choice lines and
 frame-by-frame animations, and one converted before 1.16.0 its
@@ -671,8 +721,11 @@ files, and one converted before 1.19.0 its sprites and layered images
 as layers, NVL pages and `show text` lines in text boxes, `filler`
 marks on routes going back, "which path to follow first" menus whose
 join opens with a sound or a decision, speakers built by the game's
-Python and translation identifiers after a game's own statements, only
-by converting it again (Upgrading to a newer Kinetic).
+Python and translation identifiers after a game's own statements, and
+one converted before 1.20.0 its sprites over videos and animations,
+animated sprites, a `hide` of the scene's tag, translated sprite
+pictures, motion, shakes and the other built-in transitions, only by
+converting it again (Upgrading to a newer Kinetic).
 
 ### Checking a conversion: kinetic report
 
@@ -703,13 +756,16 @@ kinetic report novel-play --json
   are flagged: often a typo or a mis-extracted speaker. A digit for a
   digit (`Guard 1`, `Guard 2`) is not flagged.
 - The `characters` entries, the ones no speaker uses and the speakers
-  without one; how many picture items have a dissolve, a fade or a cut,
-  and how many do not carry on (`carries: false`); and how many image
-  items have layers (sprites), with the layers and their files in all
-  (`Layered pictures: 12 items with 20 layers (5 files)`); and how many
+  without one; how many picture items have a dissolve, a fade, another
+  transition (a wipe, an iris, a chain and the rest) or a cut, and how
+  many do not carry on (`carries: false`); and how many items have
+  layers (sprites), with the layers and their files in all (`Layered
+  pictures: 12 items with 20 layers (5 files)`); and how many
   picture items and layers have a `motion`, with those going on for
   ever and those with a leave (`Motion: 8 items, 3 layers (2 for ever,
-  1 with a leave)`).
+  1 with a leave)`); and how many items shake, with those on lines
+  with no picture change and those along a path (`Shakes: 3 items (1
+  on lines with no picture change)`).
 - Text tag problems (an unknown or unclosed tag and the like) in lines,
   prompts, route labels and language files, with where each is, then
   the unknown tags by name with the texts holding each (`{shake}: 12
@@ -1703,9 +1759,11 @@ means a bare visual with nothing drawn. A line may be marked with
 `thought: true` to show it as the `speaker`'s unspoken thoughts rather
 than spoken dialogue; the player draws the two differently. `thought`
 defaults to `false` and needs a non-empty `text`. Beyond these, an item
-takes only `transition` and `carries` on a picture item and `audio`
-(Sound, below). `transition` is how the picture comes in (Transitions,
-below). `carries: false` marks a picture that does not carry on, such
+takes the fields the sections below describe: `transition`, `carries`,
+`layers` and `motion` on a picture item (and `continues` on a video or
+animation, docs/content-format.md "Playing on"), `shake` on any item, `box` and `layers` on a line, and
+`audio` (Sound, below). `transition` is how the picture comes in
+(Transitions, below). `carries: false` marks a picture that does not carry on, such
 as a title card between scenes: no line after it shows it, so a route
 ending on the card that joins in a line shows, on that line, the
 picture before the card on the reader's path, not the card. With no
@@ -2319,7 +2377,7 @@ chapters, so list them in story order. docs/content-format.md,
 
 A picture item (`image`, `animation` or `video`) may set `transition`,
 how its picture replaces the one on screen before it. Without one the
-picture cuts, as it always has. There are two kinds:
+picture cuts, as it always has. The first two kinds:
 
 ```jsonc
 { "id": "rain-001", "type": "image", "file": "rain-001.jpg",
@@ -2332,7 +2390,26 @@ picture cuts, as it always has. There are two kinds:
   `seconds`, above 0 and at most 5.
 - `fade`: the old picture goes to black over `out`, the black holds for
   `hold`, and the new picture comes in over `in`; each is 0 to 5
-  seconds, and `out` or `in` is above 0.
+  seconds, and `out` or `in` is above 0. A `color` (`#rrggbb`) fades
+  through that colour instead (since 1.20.0): a white flash is
+  `{"kind": "fade", "out": 0.1, "hold": 0, "in": 0.5, "color":
+  "#ffffff"}`.
+
+Since 1.20.0 the rest of Ren'Py's built-ins are kinds too, each with
+`seconds`: `wipe`, `slide`, `slideaway` and `push` with a `direction`
+(`left`, `right`, `up`, `down`), `iris` `in` or `out`, `zoom` `in`,
+`out` or `inout`, `imageDissolve` through a `mask` picture in the
+folder (white first, an optional `ramp` and `reverse`), `squares`,
+`blinds` and `pixellate` (an optional `steps`). An array of up to 16
+plays them one after another (two white fades are a strobe):
+
+```jsonc
+{ "id": "dusk", "type": "image", "file": "dusk.jpg",
+  "transition": { "kind": "wipe", "direction": "right", "seconds": 1 } }
+{ "id": "sweep", "type": "image", "file": "dusk.jpg",
+  "transition": { "kind": "imageDissolve", "mask": "sweep-mask.png",
+                  "seconds": 1.5, "ramp": 64 } }
+```
 
 A transition never holds up the reader. The item's text shows at once
 and only the picture changes over time; a key pressed during it ends it
@@ -2340,8 +2417,43 @@ and does its job; auto-forward's hold starts when the item shows. Only
 reading on runs one (Space, auto-forward, a pick on a choice): skip,
 the wheel, jumps (the branch map, bookmarks, `e`, `u`, `#start`), a
 reload and a reader's reduced-motion setting cut. A `text` item takes
-no transition, and an older player cuts. docs/content-format.md,
-"Transitions", has the rules.
+no transition (but for one with `layers`), and an older player cuts a
+dissolve or a fade; a player older than 1.20.0 stops at an item with
+one of the newer kinds or an array, so such a folder needs 1.20.0.
+docs/content-format.md, "Transitions", has the rules and maps each of
+Ren'Py's built-ins to its kind; fixtures/demo's `look-wipe`,
+`look-iris`, `look-sweep` and `look-pixellate` are four.
+
+### Motion and shakes
+
+An `image`, `animation` or `video` item, and any layer, may set
+`motion` (since 1.20.0): how the picture moves while it shows, a track
+per property (`zoom`, `xalign`, `yalign`, `alpha`, `rotate` and the
+rest), each a `from` value and steps run side by side, as Ren'Py's ATL
+moves a picture. A slow push-in over 12 seconds:
+
+```jsonc
+{ "id": "street", "type": "image", "file": "street.jpg",
+  "motion": { "tracks": {
+    "zoom": { "from": 1, "steps": [{ "to": 1.2, "seconds": 12, "ease": "linear" }] } } },
+  "text": "The street seems to lean in." }
+```
+
+The next items with the same picture and motion, read on, go on with
+one clock, so the push-in grows over several lines. Any item, a line
+among them, may set `shake`: the stage shakes for `seconds` as it
+comes in, the band and its text still. Ren'Py's `vpunch` is:
+
+```jsonc
+{ "id": "thud", "type": "text", "text": "Then the thunder.",
+  "shake": { "axis": "y", "amplitude": 10, "seconds": 0.275, "period": 0.1 } }
+```
+
+Neither holds up the reader. A reader's reduced-motion setting shows
+no shake, a motion that ends at its end and one that loops at its
+start. A player older than 1.20.0 shows the pictures still and no
+shake. docs/content-format.md, "Motion" and "Shakes", has the rules;
+fixtures/demo's `look-push` and `look-shake` are one of each.
 
 ### Layered pictures
 
@@ -2362,9 +2474,14 @@ and each person once, as transparent PNGs:
 A box may reach past the stage's edge; what lies outside is not drawn.
 The item, its line with it, shows once every layer has loaded (at most
 2 seconds), a transition brings in the whole stack, and a player older
-than 1.19.0 shows `file` alone. A `video` or `animation` item takes no
-`layers`. docs/content-format.md, "Layered pictures", has the rules;
-fixtures/demo's `look-layers` is one.
+than 1.19.0 shows `file` alone. A `video` or `animation` item may set
+`layers` too (since 1.20.0), drawn over every frame, its poster and a
+held last frame; a layer may be animated (`frames` in place of
+`file`, timed as an animation) or hold `layers` of its own, and a
+`text` item's `layers` draw sprites over whatever picture the reader's
+path shows. docs/content-format.md, "Layered pictures" and "Sprites
+over the reader's picture", has the rules; fixtures/demo's
+`look-layers` is one, and `look-video-sprite` a sprite over a video.
 
 ### Text boxes
 

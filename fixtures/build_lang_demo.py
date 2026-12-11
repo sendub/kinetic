@@ -172,6 +172,35 @@ ITEMS = {
         "look-layers":
             "Ein Bild aus Ebenen: Mei und Theo sind eigene Bilder, über "
             "das Zimmer gelegt, wo das Manifest sie platziert.",
+        "look-video-sprite":
+            "Ein Bild über einem Video: Ich bin eine Ebene über dem "
+            "laufenden Video, wie über einem Standbild.",
+        "look-push":
+            "Bewegung: eine langsame Heranfahrt. Das Bild zoomt weiter, "
+            "während diese und die nächsten zwei Zeilen gelesen werden, "
+            "und hält den Text nie auf.",
+        "look-push-2":
+            "Jede bewegte Eigenschaft ist eine Spur, wie in Ren'Pys ATL: "
+            "hier der Zoom, von 1 auf 1,2 in 12 Sekunden.",
+        "look-push-3":
+            "Beim Weiterlesen läuft eine Uhr über diese Zeilen; zurück mit "
+            "dem Mausrad beginnt sie neu. Reduzierte Bewegung zeigt ihr "
+            "Ende.",
+        "look-shake":
+            "Ein Wackeln, Ren'Pys hpunch: Das Bild springt, wenn diese "
+            "Zeile erscheint, und das Textband steht still.",
+        "look-wipe":
+            "Ein Wischen: Eine nach rechts wandernde Kante deckt das neue "
+            "Bild auf, Ren'Pys wiperight.",
+        "look-iris":
+            "Eine Iris: Das neue Bild öffnet sich aus der Mitte, Ren'Pys "
+            "irisout.",
+        "look-sweep":
+            "Eine Bildüberblendung: Ein graues Maskenbild bestimmt, wo das "
+            "neue Bild zuerst erscheint, Weiß vor Schwarz.",
+        "look-pixellate":
+            "Eine Verpixelung: Das alte Bild zerfällt in Blöcke, und das "
+            "neue kommt aus ihnen wieder hervor.",
         "look-chat":
             "Ein Chat in einem Textfeld: jede Zeile in ihrer eigenen "
             "Blase, auf dem Bildschirm des Telefons.",
@@ -284,6 +313,32 @@ ITEMS = {
         "look-layers":
             "重ねた画像：メイとテオはそれぞれ独立した画像で、マニフェストが"
             "指定した位置に部屋の上から描かれます。",
+        "look-video-sprite":
+            "動画の上の絵：ぼくは再生中の動画の上に描かれたレイヤーです。"
+            "静止画の上と同じように。",
+        "look-push":
+            "モーション：ゆっくりとしたズームイン。この行と次の 2 行を読む"
+            "あいだ絵は拡大し続け、文章を待たせることはありません。",
+        "look-push-2":
+            "動く性質はそれぞれトラックです。Ren'Py の ATL と同じく、ここ"
+            "ではズームが 12 秒かけて 1 から 1.2 へ。",
+        "look-push-3":
+            "読み進めるあいだ、これらの行は一つの時計を共有します。ホイール"
+            "で戻るとやり直し。「動きを減らす」では終わりの姿を表示します。",
+        "look-shake":
+            "揺れ、Ren'Py の hpunch：この行が出るときに絵が跳ね、文字の帯は"
+            "動きません。",
+        "look-wipe":
+            "ワイプ：右へ動く境目が新しい絵を現します。Ren'Py の wiperight "
+            "です。",
+        "look-iris":
+            "アイリス：新しい絵が中央から開きます。Ren'Py の irisout です。",
+        "look-sweep":
+            "イメージディゾルブ：灰色のマスク画像が、新しい絵がどこから先に"
+            "現れるかを決めます。白が先、黒が後。",
+        "look-pixellate":
+            "ピクセル化：古い絵がブロックに崩れ、新しい絵がそこから戻って"
+            "きます。",
         "look-chat":
             "テキストボックスのチャット：各行がそれぞれの吹き出しに入り、"
             "電話の画面に表示されます。",
@@ -385,6 +440,31 @@ ITEMS = {
         "look-layers":
             "صورة بطبقات: مي وثيو صورتان مستقلتان، مرسومتان فوق الغرفة "
             "حيث يضعهما البيان.",
+        "look-video-sprite":
+            "صورة فوق فيديو: أنا طبقة مرسومة فوق الفيديو أثناء تشغيله، "
+            "كما فوق صورة ثابتة.",
+        "look-push":
+            "الحركة: اقتراب بطيء. تواصل الصورة التكبير بينما يُقرأ هذا "
+            "السطر والسطران التاليان، ولا تؤخر النص أبدًا.",
+        "look-push-2":
+            "كل خاصية متحركة مسار، كما في ATL في Ren'Py: هنا التكبير، من "
+            "1 إلى 1.2 خلال 12 ثانية.",
+        "look-push-3":
+            "القراءة إلى الأمام تُبقي ساعة واحدة عبر هذه السطور؛ والرجوع "
+            "بالعجلة يبدؤها من جديد. ويُظهر تقليل الحركة نهايتها.",
+        "look-shake":
+            "اهتزاز، hpunch في Ren'Py: تقفز الصورة عند ظهور هذا السطر، "
+            "بينما يبقى شريط النص ثابتًا.",
+        "look-wipe":
+            "مسح: حافة تتحرك نحو اليمين تكشف الصورة الجديدة، wiperight في "
+            "Ren'Py.",
+        "look-iris":
+            "قزحية: تنفتح الصورة الجديدة من الوسط، irisout في Ren'Py.",
+        "look-sweep":
+            "تلاشٍ بصورة: صورة قناع رمادية تحدد أين تظهر الصورة الجديدة "
+            "أولًا، الأبيض قبل الأسود.",
+        "look-pixellate":
+            "تبكسل: تتفتت الصورة القديمة إلى مربعات، وتعود الجديدة منها.",
         "look-chat":
             "محادثة في مربع نص: كل سطر في فقاعته الخاصة، على شاشة الهاتف.",
         "look-chat-2": "رسائلي على الجانب الآخر، باللون الأزرق.",

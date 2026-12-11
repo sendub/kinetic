@@ -223,7 +223,7 @@ def test_export_default_path_and_overwrite(
     target = work / f"{STORY}.ja.po"
     assert target.is_file()
     assert capsys.readouterr().out == (
-        f"wrote {target}: 71 strings, 71 translated, 0 fuzzy, 0 obsolete\n")
+        f"wrote {target}: 80 strings, 80 translated, 0 fuzzy, 0 obsolete\n")
     target.write_text("translator's unimported work")
     assert run("export", game, "ja") == 1
     assert target.read_text() == "translator's unimported work"
@@ -235,7 +235,7 @@ def test_export_default_path_and_overwrite(
     assert run("export", game, "ja", "--out", "-") == 0
     out = capsys.readouterr()
     assert po.parse(out.out).header["Language"] == "ja"
-    assert "71 strings" in out.err
+    assert "80 strings" in out.err
 
 
 def test_export_without_story_id_names_the_folder(
@@ -291,11 +291,11 @@ def test_a_translated_file_imports_and_validates(
     capsys.readouterr()
     assert run("import", game, write_po(catalog, tmp_path / "fr.po")) == 0
     out = capsys.readouterr().out.splitlines()
-    assert out[0] == ("wrote lang/fr.json and lang/fr.js: 71 translations "
+    assert out[0] == ("wrote lang/fr.json and lang/fr.js: 80 translations "
                       "from fr.po")
     assert out[1] == ("added fr to manifest.json languages and rewrote "
                       "manifest.js")
-    assert out[-1] == (f"{game}: fr: 71 of 71 strings (100%), 0 stale, "
+    assert out[-1] == (f"{game}: fr: 80 of 80 strings (100%), 0 stale, "
                        "0 unchecked")
     assert validate_content.validate_folder(game) == []
     manifest = manifest_of(game)
@@ -632,10 +632,10 @@ def test_status_prints_each_language(
         game: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert run("status", game) == 0
     assert capsys.readouterr().out.splitlines() == [
-        f"{game}: base language en, 71 strings to translate",
-        "de: 70 of 71 strings (98.5%), 1 stale, 0 unchecked, 1 missing",
-        "ja: 71 of 71 strings (100%), 0 stale, 0 unchecked, 0 missing",
-        "ar: 71 of 71 strings (100%), 0 stale, 0 unchecked, 0 missing",
+        f"{game}: base language en, 80 strings to translate",
+        "de: 79 of 80 strings (98.7%), 1 stale, 0 unchecked, 1 missing",
+        "ja: 80 of 80 strings (100%), 0 stale, 0 unchecked, 0 missing",
+        "ar: 80 of 80 strings (100%), 0 stale, 0 unchecked, 0 missing",
     ]
 
 
@@ -647,7 +647,7 @@ def test_status_counts_unchecked_and_reports_problems(
     language_file.write_language_file(game, arabic)
     assert run("status", game) == 1
     out = capsys.readouterr()
-    assert "ar: 71 of 71 strings (100%), 0 stale, 1 unchecked, 0 missing" \
+    assert "ar: 80 of 80 strings (100%), 0 stale, 1 unchecked, 0 missing" \
         in out.out.splitlines()
     assert "1 translation problem" in out.err
 

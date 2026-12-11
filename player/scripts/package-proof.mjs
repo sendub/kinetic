@@ -640,7 +640,13 @@ function proveWheel() {
     // image as `layers`, an NVL page and a `show text` caption in the
     // built-in boxes, and the hook's phone chat in its `phone` box with
     // bubbles, on both sides, translated into German, `{whisper}` mapped
-    // to `{i}`.
+    // to `{i}`. And Phase 65's film night: sprites over a looping video,
+    // the second item playing it on (`continues`), a note on black with a
+    // German copy (a third `files` entry), a push-in and a Ken Burns loop
+    // (`motion`), a white fade, a `vpunch` on a line (`shake`), a firefly
+    // sprite whose second frame ticks (an animated layer's
+    // `frameSounds`) and one item per other transition kind, the
+    // imageDissolve's mask shipped.
     const shapes = JSON.parse(
       readFileSync(join(converted, "manifest.json"), "utf8"),
     );
@@ -698,6 +704,45 @@ function proveWheel() {
       (i) => typeof i.audio?.voice === "string",
     );
     const layered = shapes.items.filter((i) => Array.isArray(i.layers));
+    const layerFiles = (layers) =>
+      layers.flatMap((l) => [
+        ...(l.file ? [l.file] : []),
+        ...(l.frames ?? []),
+        ...layerFiles(l.layers ?? []),
+      ]);
+    const videoLayers = shapes.items.filter(
+      (i) => i.type === "video" && Array.isArray(i.layers),
+    );
+    const moving = shapes.items.filter((i) => i.motion !== undefined);
+    const shaken = shapes.items.filter((i) => i.shake !== undefined);
+    const ticking = layered.filter((i) =>
+      i.layers.some((l) => l.frameSounds?.some((s) => Array.isArray(s))),
+    );
+    const kinds = new Set(
+      shapes.items.flatMap((i) =>
+        [i.transition ?? []].flat().map((t) => t.kind),
+      ),
+    );
+    const masks = shapes.items.flatMap((i) =>
+      [i.transition ?? []]
+        .flat()
+        .filter((t) => typeof t.mask === "string")
+        .map((t) => t.mask),
+    );
+    const KINDS = [
+      "dissolve",
+      "fade",
+      "wipe",
+      "slide",
+      "slideaway",
+      "push",
+      "iris",
+      "zoom",
+      "imageDissolve",
+      "squares",
+      "blinds",
+      "pixellate",
+    ];
     const boxed = (box) => shapes.items.filter((i) => i.box === box);
     const chat = boxed("phone");
     const bubbles = shapes.boxes?.phone?.bubbles ?? {};
@@ -729,7 +774,7 @@ function proveWheel() {
         dissolving.length >= 1 &&
         queued.length === 1 &&
         cutscenes.length === 1 &&
-        deFiles.length === 2 &&
+        deFiles.length === 3 &&
         deVoices.length === 1 &&
         voiced.length === 4 &&
         spans.length === 4 &&
@@ -747,10 +792,19 @@ function proveWheel() {
           (t) => t.then === spilled.id && t.decision !== spilled.decision,
         ) &&
         thens.some((t) => t.result === "ending") &&
-        layered.length === 5 &&
+        layered.length === 9 &&
         layered.every((i) =>
-          i.layers.every((l) => existsSync(join(converted, l.file))),
+          layerFiles(i.layers).every((f) => existsSync(join(converted, f))),
         ) &&
+        videoLayers.length === 2 &&
+        videoLayers.filter((i) => i.continues === true).length === 1 &&
+        moving.length === 2 &&
+        shaken.length === 1 &&
+        shaken[0].type === "text" &&
+        ticking.length === 1 &&
+        KINDS.every((kind) => kinds.has(kind)) &&
+        masks.length === 1 &&
+        existsSync(join(converted, masks[0])) &&
         boxed("nvl").length === 3 &&
         boxed("text").length === 1 &&
         chat.length === 3 &&
@@ -775,7 +829,10 @@ function proveWheel() {
         )}; dissolving=${dissolving.length}; queued=${queued.length}; ` +
         `cutscenes=${cutscenes.length}; de files=${deFiles.length}; ` +
         `voiced=${voiced.length}; de voices=${deVoices.length}; ` +
-        `layered=${layered.length}; nvl=${boxed("nvl").length}; ` +
+        `layered=${layered.length}; video layers=${videoLayers.length}; ` +
+        `motion=${moving.length}; shakes=${shaken.length}; ` +
+        `ticking=${ticking.length}; kinds=${JSON.stringify([...kinds].sort())}; ` +
+        `masks=${masks.length}; nvl=${boxed("nvl").length}; ` +
         `text=${boxed("text").length}; chat=${chat.length}; ` +
         `de chat=${deChat.length}`,
     );

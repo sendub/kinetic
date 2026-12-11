@@ -170,6 +170,13 @@ def test_demo_items_carry_their_cues(demo) -> None:
     assert audio["bg-room-104"] == {"sfx": [{"track": "chime",
                                              "channel": "sound"}]}
     assert sum(1 for a in audio.values() if a) == 11
+    # The film night (Phase 65 item 13): the firefly in the yard's corner
+    # is an animated layer whose second frame ticks, a frame sound on the
+    # layer, not a cue on the item.
+    firefly = next(i for i in manifest["items"] if i["id"] == "bg-yard-142")
+    (layer,) = firefly["layers"]
+    assert layer["frameSounds"] == [None, ["tick"]]
+    assert audio["bg-yard-142"] is None
 
 
 def test_demo_tracks_ship_with_measured_durations(demo) -> None:
@@ -177,7 +184,7 @@ def test_demo_tracks_ship_with_measured_durations(demo) -> None:
     tracks = manifest["audio"]["tracks"]
     voices = ["next_day_472e542f", "baker_8b869daa", "market_dc90a39d"]
     assert list(tracks) == ["theme", "rain", "viktor-01", "door", "theme-2",
-                            "chime", *voices, "talk"]
+                            "chime", *voices, "tick", "talk"]
     for track_id, track in tracks.items():
         assert is_content_addressed(out, track["file"]), track_id
         # The duration is the shipped file's own, decoded.
@@ -197,6 +204,9 @@ def test_demo_tracks_ship_with_measured_durations(demo) -> None:
     with wave.open(str(FIXTURE / "game/audio/chime.wav")) as chime:
         assert lengths["chime"] == round(chime.getnframes()
                                          / chime.getframerate(), 6)
+    with wave.open(str(FIXTURE / "game/audio/tick.wav")) as tick:
+        assert lengths["tick"] == round(tick.getnframes()
+                                        / tick.getframerate(), 6)
     # The 1 s movie's soundtrack, re-encoded from its MP3: as long as the
     # picture within the format's videoSound slack, whatever ffmpeg
     # trims of the MP3's and AAC's padding.
@@ -218,7 +228,7 @@ def test_demo_tracks_ship_with_measured_durations(demo) -> None:
     # The auto-voice files' Opus is copied out of Ogg into WebM.
     assert {t: tracks[t]["file"].rsplit(".", 1)[1] for t in tracks} == {
         "theme": "m4a", "rain": "webm", "viktor-01": "mp3", "door": "wav",
-        "theme-2": "m4a", "chime": "wav", "talk": "m4a",
+        "theme-2": "m4a", "chime": "wav", "tick": "wav", "talk": "m4a",
         **{voice: "webm" for voice in voices}}
 
 
@@ -264,9 +274,11 @@ def test_demo_ledger_records_the_sound(demo) -> None:
 
 def test_demo_summary_counts_the_sound(demo) -> None:
     *_, printed = demo
-    assert ("audio: 11 items carry sound; 10 tracks shipped (4 copy, "
+    assert ("audio: 11 items carry sound; 11 tracks shipped (5 copy, "
             "1 extract, 3 remux, 2 transcode), 0 dropped") in printed
-    assert "video soundtracks: 1 audible, 0 silent, 2 absent" in printed
+    # The film night's looping film (Phase 65 item 13) is the silent clip
+    # again, on two items.
+    assert "video soundtracks: 1 audible, 0 silent, 4 absent" in printed
     assert "ledger only" not in printed and "not shipped yet" not in printed
     # The creak's `init python` body plays as a frame sound: not skipped
     # audio (Phase 61 item 16b).

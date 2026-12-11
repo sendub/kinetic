@@ -300,7 +300,7 @@ async function wholeDemo({ check }) {
   const media = mediaSummary(run.stdout);
   const referenced = referencedCount(manifest);
   check(
-    "the summary counts every file the demo's items reference once: those loaded during the walk and those checked after it, the frames after an animation's first and bubbles among them never requested",
+    "the summary counts every file the demo's items reference once: those loaded during the walk and those checked after it, the frames after an animation's first, bubbles and transition masks among them never requested",
     media !== null &&
       media.total === referenced.files &&
       media.loaded + media.checked === media.total &&
@@ -1016,6 +1016,17 @@ function referencedCount(copy) {
       }
     };
     walk(it.layers);
+    // An imageDissolve's mask is a file the media check loads too; the
+    // walk may cut its transition, so the player may never request it.
+    const steps = Array.isArray(it.transition)
+      ? it.transition
+      : [it.transition];
+    for (const step of steps) {
+      if (step?.mask) {
+        files.add(step.mask);
+        later.add(step.mask);
+      }
+    }
     const audio = it.audio ?? {};
     for (const id of [
       audio.music,

@@ -38,10 +38,23 @@ def is_content_addressed(out: Path, ref: str) -> bool:
     return path.is_file() and ref == content_ref(path.read_bytes(), ext)
 
 
+def _layer_media(layers: list[dict[str, Any]]) -> list[str]:
+    """A layer's `file` or `frames`, then the layers it holds, in order
+    (docs/content-format.md, "Layered pictures": animated and nested
+    layers since 1.20.0)."""
+    paths: list[str] = []
+    for layer in layers:
+        if "file" in layer:
+            paths.append(layer["file"])
+        paths.extend(layer.get("frames", []))
+        paths.extend(_layer_media(layer.get("layers", [])))
+    return paths
+
+
 def declared_media(manifest: dict[str, Any]) -> list[str]:
     """Every media path the manifest declares: file, poster, frames,
-    `lastFrame` and layers, then the routes' pictures, then the audio
-    track files."""
+    `lastFrame`, layers and an `imageDissolve` transition's `mask`, then
+    the routes' pictures, then the audio track files."""
     paths: list[str] = []
     for item in manifest["items"]:
         for key in ("file", "poster", "frames", "lastFrame"):
@@ -50,7 +63,11 @@ def declared_media(manifest: dict[str, Any]) -> list[str]:
                 paths.append(value)
             elif isinstance(value, list):
                 paths.extend(value)
-        paths.extend(layer["file"] for layer in item.get("layers", []))
+        paths.extend(_layer_media(item.get("layers", [])))
+        steps = item.get("transition", [])
+        for step in steps if isinstance(steps, list) else [steps]:
+            if "mask" in step:
+                paths.append(step["mask"])
     paths.extend(route["picture"] for branch in manifest.get("branches", [])
                  for route in branch["routes"] if "picture" in route)
     tracks = manifest.get("audio", {}).get("tracks", {})

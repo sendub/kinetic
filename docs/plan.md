@@ -7395,12 +7395,35 @@ The orchestrator's choices, within those decisions:
     docs/extracting.md, docs/content-format.md, docs/player.md and the
     CHANGELOG; package-proof. CREATE.md's "Layered pictures" says video
     and animation items take no layers (stale since item 2).
+13b. A `hide` before a `scene` makes a stop (lead from item 13). A
+    `hide <sprite>` straight before `scene X with <transition>` gives an
+    extra item with no text showing the hidden state, a stop Ren'Py does
+    not have: `scene bg yard`, `show eve at right`, a line, `hide eve`,
+    `scene bg room with dissolve`, a line gives three items, the middle
+    one bare. The `scene` replaces the whole stage, so the `hide` makes
+    no picture of its own; leave out the bare item (and any like it, a
+    picture change with no line that the next `scene` covers before
+    anything waits). Tests: extract tests of that case, the same with a
+    pause or a `with` on the `hide` (Ren'Py does stop there: kept), and
+    with no transition on the `scene`; renpy_demo unchanged or its
+    golden updated; the corpus count of such bare items before and
+    after.
+13c. The testing library reads every layer (lead from item 13).
+    `current().layers` in `player/scripts/testing/core.mjs`
+    (`layerSrcs`) reads only `#visual-layers img.visual-layer`, so an
+    animated layer or one holding layers (drawn as `.visual-layer-box`
+    with `.visual-layer-picture`) is missed: renpy_demo's
+    `bg-yard-142` returns `[]` while its firefly shows. Read those too,
+    in the documented order, with what a caller needs to tell them
+    apart; CREATE.md "Testing your game" says what `layers` holds.
+    Tests: kinetic.test.mjs and a scenario check on both engines of an
+    animated layer and a nested one.
 14. Phase-closer: full suites through `npm run verify:full`; VERSION
     1.20.0, the CHANGELOG dated, tag v1.20.0, `main` fast-forwarded,
     the wheel attached to the GitHub release, the Pages demo
     republished.
 
 Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 3e -> 3f -> 4 -> 4b -> 4c -> 4d -> 4e -> 5 -> 6 -> 7 -> 7b -> 7c -> 7d -> 7e -> 7f -> 8 -> 9 -> 9b -> 10 -> 10b -> 11 ->
-11b -> 12 -> 12b -> 13 -> 14, serial. Item 3 needs item 2; item 7 needs item
+11b -> 12 -> 12b -> 13 -> 13b -> 13c -> 14, serial. Item 3 needs item 2; item 7 needs item
 6; item 8 needs items 2 and 6; item 9 needs item 8; item 12 needs items
 6, 10, 11 and 11b.

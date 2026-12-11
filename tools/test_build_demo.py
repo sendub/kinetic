@@ -101,6 +101,39 @@ def test_the_demo_shows_phase_64s_layers_and_chat(built: Path) -> None:
         picture["y"] + picture["height"]
 
 
+def test_the_demo_shows_phase_65s_motion_shakes_and_transitions(
+        built: Path) -> None:
+    """A sprite over a playing video, a push-in over three lines, a
+    shake on a line with no picture change, and a wipe, an iris, an
+    image dissolve through a mask picture and a pixellation, between the
+    layered picture and the chat (docs/plan.md Phase 65 item 13)."""
+    from PIL import Image
+
+    manifest = json.loads((built / "manifest.json").read_text(
+        encoding="utf-8"))
+    items = {item["id"]: item for item in manifest["items"]}
+    ids = [item["id"] for item in manifest["items"]]
+    section = ids[ids.index("look-layers") + 1:ids.index("look-chat")]
+    assert section == ["look-video-sprite", "look-push", "look-push-2",
+                       "look-push-3", "look-shake", "look-wipe", "look-iris",
+                       "look-sweep", "look-pixellate"]
+    video = items["look-video-sprite"]
+    assert video["type"] == "video" and "holdLastFrame" not in video
+    assert [layer["file"] for layer in video["layers"]] == ["layer-theo.png"]
+    assert set(items["look-push"]["motion"]["tracks"]) == {"zoom"}
+    assert [items[i]["type"] for i in ("look-push-2", "look-push-3")] == \
+        ["text", "text"]
+    shake = items["look-shake"]
+    assert (shake["type"], shake["shake"]["axis"]) == ("text", "x")
+    kinds = [items[i]["transition"]["kind"]
+             for i in ("look-wipe", "look-iris", "look-sweep",
+                       "look-pixellate")]
+    assert kinds == ["wipe", "iris", "imageDissolve", "pixellate"]
+    mask = items["look-sweep"]["transition"]["mask"]
+    with Image.open(built / mask) as im:
+        assert im.mode == "L"
+
+
 def test_the_demo_shows_phase_61s_chapters_card_and_pictures(
         built: Path) -> None:
     """Four chapters on the main line, a card closing a route that does

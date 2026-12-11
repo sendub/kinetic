@@ -12135,7 +12135,48 @@ truthful: an unchecked box means nothing was accepted.
       run: `run_pytest.py --half rest` 3272 passed. Subagent's run:
       test_converted_transitions and test_presentation 75 passed,
       test_cutscenes and test_text_values 93 passed.)
-- [ ] Fixtures and docs (item 13).
+- [x] Fixtures and docs (item 13).
+      (2026-12-11: fixtures/renpy_demo gains `label film_night`: two
+      sprites over a looping `Movie` (`continues`), `hide` of the scene's
+      tag then a note picture (German picture and line in `tl/de`), a
+      push-in over three lines, a Ken Burns loop, a white `Fade`, `vpunch`
+      on a line, a ticking two-frame firefly at `topright`, and one line
+      for each of wiperight, slideleft, slideawayright, pushup, irisout,
+      zoomin, ImageDissolve with a mask, squares, blinds, pixellate;
+      media made by generate_assets.py (`--film-night`), the fixture
+      232,724 bytes, under its 256 KB budget; 152 items, golden manifest
+      additions only. fixtures/demo gains a "look" section (Theo over a
+      new snow video, a 12 s push-in, an x shake, wipe, iris, an
+      imageDissolve sweep, pixellate), its 9 lines translated in the lang
+      demo. CREATE.md: transitions, motion and shakes in conversion and
+      hand-authoring, sprites over video and animated sprites, the stale
+      "Layered pictures" line, the summary example, `Shakes:` in the
+      report section; extracting.md fixture pointers (and a stale clip
+      id); player.md demo tour; CHANGELOG. Tests updated for the new
+      counts (golden manifest, parser, audio ship, translations, report,
+      validator, lang demo, build demo, test_translations); helpers'
+      `declared_media` walks animated and nested layers and masks;
+      checkgame's media count counts masks; package-proof checks the film
+      night. Subagent's answers kept: `clip.mp4` reused as the loop; a
+      detailed street picture so the push-in shows; no `hide firefly`
+      before the wipe (avoids item 13b's bug); the demo section inside
+      the Presentation chapter. Screenshots looked at by the subagent:
+      every new moment of both fixtures, a contact sheet of the ten
+      transitions mid-way. Leads taken: item 13b (a `hide` before a
+      `scene` makes a bare item) and item 13c (the testing library's
+      `layers` misses animated and nested layers). Orchestrator's run:
+      npm test 2888/2888, check clean; `run_pytest.py` browser half 921
+      passed, rest half 3270 and 4 count failures in test_translations
+      (fixed by the subagent; that file then 46 passed); `--engine all
+      checkgame presentation` 578/579, the one a WebKit "process exits
+      within 500 ms of closing" check at load average 10 to 27, then
+      `checkgame` on WebKit 64/64; package-proof PASS. Subagent's run:
+      `--smoke` 6/6, every scenario file on both engines 14,230/14,238
+      (fixed media count; a Chrome push-in check in `presentation` at
+      load 7, passing in reruns; the WebKit fullscreen partials), the
+      demo test files 1,287 passed, test_build_wheel 10 passed.)
+- [ ] A `hide` before a `scene` makes a stop (item 13b).
+- [ ] The testing library reads every layer (item 13c).
 - [ ] Phase-closer (Phase 65): full suites through `npm run
       verify:full`; VERSION 1.20.0, the CHANGELOG dated, tag v1.20.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

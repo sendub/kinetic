@@ -17,8 +17,11 @@ still; loopCount (MP4) and holdSeconds (WebM); two ranges of one file with
 a loop restart point; presentation (a dissolve, a speaker with her own
 colours in `characters`, a line with the `{i}` and `{b}` text tags, a
 fade, a layered picture whose figures are `layers` over its background,
-and a chat run in a text box, a phone's `boxes` entry with bubbles on
-both sides, ended by a line back in the usual band); a
+Phase 65's motion (a sprite over a playing video, a push-in over three
+lines, a shake on a line, a wipe, an iris, an image dissolve through a
+mask picture and a pixellation), and a chat run in a text box, a
+phone's `boxes` entry with bubbles on both sides, ended by a line back
+in the usual band); a
 minimum-play-time clip; branches (an outer
 decision with a continuing route that holds a nested continuing/return
 pair, an ending route, shared aftermath). The outer decision's rows show
@@ -568,6 +571,126 @@ def section_layers_and_boxes(out: Path) -> list[dict]:
     ]
 
 
+# The motion section's mask (docs/content-format.md, "Transitions"): grey,
+# stretched over the stage, so a small one does.
+MASK_SIZE = (240, 135)
+
+
+def street_picture(out: Path) -> None:
+    """Save `look-street.jpg`: a street at night, houses with lit windows
+    under a moon, so a push-in or a pixellation shows."""
+    img = new_canvas((14, 18, 44), (40, 36, 70))
+    circle(img, 780, 100, 46, (236, 232, 200))
+    for n, x in enumerate(range(0, WIDTH, 160)):
+        top = 210 + 40 * (n % 3)
+        rect(img, x + 10, top, x + 150, 450, (52, 44, 60))
+        for wx in (x + 34, x + 96):
+            for wy in range(top + 30, 420, 70):
+                if (wx + wy + n) % 3:
+                    rect(img, wx, wy, wx + 28, wy + 34, (248, 200, 90))
+    rect(img, 0, 450, WIDTH, HEIGHT, (40, 40, 44))
+    save_jpeg(img, out / "look-street.jpg")
+
+
+def dusk_picture(out: Path) -> None:
+    """Save `look-dusk.jpg`: hills under a low sun, warm where the street
+    is cold, so each transition between them is plain to see."""
+    img = new_canvas((236, 150, 90), (120, 60, 90))
+    circle(img, 300, 330, 90, (252, 226, 150))
+    circle(img, 140, 760, 420, (70, 90, 60))
+    circle(img, 760, 820, 460, (50, 70, 50))
+    save_jpeg(img, out / "look-dusk.jpg")
+
+
+def mask_picture(out: Path) -> None:
+    """Save `look-mask.png`: a grey ImageDissolve mask, white at the
+    centre and black at the corners, so the new picture opens out from
+    the middle with a soft edge."""
+    from PIL import Image
+
+    width, height = MASK_SIZE
+    img = Image.new("L", MASK_SIZE)
+    far = (width // 2) ** 2 + (height // 2) ** 2
+    for y in range(height):
+        for x in range(width):
+            near = (x - width // 2) ** 2 + (y - height // 2) ** 2
+            img.putpixel((x, y), 255 - 255 * near // far)
+    save_png(img, out / "look-mask.png")
+
+
+def section_motion(out: Path) -> list[dict]:
+    """Phase 65's presentation (docs/plan.md Phase 65 item 13): a sprite
+    over a playing video (`layers` on a video item), a push-in over three
+    lines (`motion`), a shake on a line with no picture change (`shake`),
+    and four of Ren'Py's other transitions: a wipe, an iris, an image
+    dissolve with a mask picture and a pixellation. It sits between the
+    layered picture and the chat, so the items the scenarios read beside
+    look-fade, look-layers, look-band and floor-title keep their
+    neighbours."""
+    def snow(n: int):
+        """A frame of the video under the sprite: snow falling past a
+        window at night, one second that loops without a jump."""
+        img = new_canvas((16, 22, 40), (44, 52, 78))
+        rect(img, 120, 90, 420, 400, (70, 84, 118))
+        for flake in range(24):
+            x = (flake * 151) % WIDTH
+            y = (flake * 97 + n * HEIGHT // VIDEO_FPS) % HEIGHT
+            circle(img, x, y, 4 + flake % 3, (226, 232, 244))
+        return img
+
+    mp4 = out / "look-video.mp4"
+    duration = encode(mp4, (snow(n) for n in range(VIDEO_FPS)))
+    save_jpeg(snow(0), out / "look-video.poster.jpg")
+    street_picture(out)
+    dusk_picture(out)
+    mask_picture(out)
+    return [
+        {"id": "look-video-sprite", "type": "video",
+         "file": "look-video.mp4", "poster": "look-video.poster.jpg",
+         "durationSeconds": duration,
+         "layers": [{"file": "layer-theo.png", "x": 630, "y": 150,
+                     "width": 180, "height": 390}],
+         "speaker": "Theo",
+         "text": "A picture over a video: I am a layer drawn over the "
+                 "playing video, as over a still."},
+        {"id": "look-push", "type": "image", "file": "look-street.jpg",
+         "motion": {"tracks": {"zoom": {"from": 1, "steps": [
+             {"to": 1.2, "seconds": 12, "ease": "linear"}]}}},
+         "text": "Motion: a slow push-in. The picture zooms on while this "
+                 "line and the next two are read, and never holds up the "
+                 "text."},
+        {"id": "look-push-2", "type": "text",
+         "text": "Each moving property is a track, as in Ren'Py's ATL: "
+                 "here the zoom, from 1 to 1.2 over 12 seconds."},
+        {"id": "look-push-3", "type": "text",
+         "text": "Reading on keeps one clock across these lines; the wheel "
+                 "back starts it again. Reduced motion shows its end."},
+        {"id": "look-shake", "type": "text",
+         "shake": {"axis": "x", "amplitude": 12, "seconds": 0.275,
+                   "period": 0.1},
+         "text": "A shake, Ren'Py's hpunch: the picture jumps as this line "
+                 "comes in, while the text band stays still."},
+        {"id": "look-wipe", "type": "image", "file": "look-dusk.jpg",
+         "transition": {"kind": "wipe", "direction": "right",
+                        "seconds": 1},
+         "text": "A wipe: an edge moving right uncovers the new picture, "
+                 "Ren'Py's wiperight."},
+        {"id": "look-iris", "type": "image", "file": "look-street.jpg",
+         "transition": {"kind": "iris", "direction": "out", "seconds": 1},
+         "text": "An iris: the new picture opens out from the middle, "
+                 "Ren'Py's irisout."},
+        {"id": "look-sweep", "type": "image", "file": "look-dusk.jpg",
+         "transition": {"kind": "imageDissolve", "mask": "look-mask.png",
+                        "seconds": 1.5, "ramp": 64},
+         "text": "An image dissolve: a grey mask picture says where the new "
+                 "picture comes in first, white before black."},
+        {"id": "look-pixellate", "type": "image", "file": "look-street.jpg",
+         "transition": {"kind": "pixellate", "seconds": 1, "steps": 5},
+         "text": "A pixellation: the old picture breaks into blocks, and "
+                 "the new one comes back out of them."},
+    ]
+
+
 FLOOR_SECONDS_COLORS = [
     ((14, 38, 30), (66, 106, 78)),
     ((38, 20, 48), (88, 52, 102)),
@@ -900,7 +1023,10 @@ def demo_manifest(out: Path) -> dict:
     items += section_loops(out)
     items += section_ranges(out)
     items += section_presentation(out)
-    items += section_layers_and_boxes(out)
+    layers_and_boxes = section_layers_and_boxes(out)
+    items += layers_and_boxes[:1]
+    items += section_motion(out)
+    items += layers_and_boxes[1:]
     items += section_floor(out)
     branch_items, branches = section_branches(out)
     items += branch_items

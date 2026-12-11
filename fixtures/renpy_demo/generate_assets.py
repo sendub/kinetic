@@ -63,6 +63,22 @@ nine-slice). `--evening` makes them alone, leaving the other files as
 they are:
 
     .venv/bin/python fixtures/renpy_demo/generate_assets.py --evening
+
+The film night (docs/plan.md Phase 65 item 13) adds pictures and one
+sound, each a few hundred bytes: a street at night for the push-in
+and the Ken Burns pan (`data/street.png`, the stage's size, houses
+and lit windows, so the motion shows); the note pinned to the door
+(`data/note.png`, 120x80, opaque, smaller than the stage) and German
+readers' own note (`tl/de/data/note.png`, a translated sprite); a
+firefly's two frames (`data/firefly-1.png` and `-2.png`, 24x24 on a
+transparent canvas) for the frame list shown in the yard's corner; the
+grey mask of the `ImageDissolve` (`data/mask-sweep.png`, 160x90, a
+diagonal sweep from white to black); and the firefly's tick
+(`audio/tick.wav`, 1760 Hz, 0.06 s, 8-bit PCM), the sound at one of its
+frames. The film behind the sprites is `data/clip.mp4` again, as a
+looping `Movie` image. `--film-night` makes them alone:
+
+    .venv/bin/python fixtures/renpy_demo/generate_assets.py --film-night
 """
 
 from __future__ import annotations
@@ -384,6 +400,76 @@ def evening() -> None:
     bubble("gui/phone/bubble-out.png", (40, 120, 230))
 
 
+def note(rel: str, paper: tuple[int, int, int],
+         ink: tuple[int, int, int], lines: int) -> None:
+    """A note pinned to a door: opaque paper, a pin and a few ruled
+    strokes of writing (no fonts), on a 120x80 canvas."""
+    img = Image.new("RGB", (120, 80), paper)
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([0, 0, 119, 79], outline=(150, 130, 100))
+    draw.ellipse([55, 4, 64, 13], fill=(190, 40, 40))
+    for n in range(lines):
+        y = 24 + 12 * n
+        draw.line([(14, y), (104 - 14 * (n % 2), y)], fill=ink, width=2)
+    save(img, rel)
+
+
+def firefly(rel: str, glow: int) -> None:
+    """One frame of a firefly: a yellow glow of radius `glow` round a
+    dark body, on a 24x24 transparent canvas."""
+    img, draw = rgba((24, 24))
+    draw.ellipse([12 - glow, 12 - glow, 12 + glow, 12 + glow],
+                 fill=(250, 230, 90, 160))
+    draw.ellipse([9, 9, 15, 15], fill=(255, 250, 200, 255))
+    save(img, rel)
+
+
+def mask_sweep() -> None:
+    """An ImageDissolve mask: grey, white at the top left, black at the
+    bottom right, so the new picture sweeps in diagonally."""
+    width, height = 160, 90
+    img = Image.new("L", (width, height))
+    for y in range(height):
+        for x in range(width):
+            img.putpixel((x, y), 255 - (x * height + y * width) * 255
+                         // (2 * width * height))
+    save(img, "data/mask-sweep.png")
+
+
+def street() -> None:
+    """A street at night, the stage's size: a sky, a moon, a row of
+    houses with lit windows and a road, six palette colours."""
+    img = Image.new("P", (WIDTH, HEIGHT))
+    img.putpalette([18, 22, 48, 236, 232, 200, 52, 44, 60, 248, 200, 90,
+                    40, 40, 44, 90, 84, 96])
+    draw = ImageDraw.Draw(img)
+    draw.ellipse([250, 18, 280, 48], fill=1)
+    for n, x in enumerate(range(0, WIDTH, 64)):
+        top = 70 + 14 * (n % 3)
+        draw.rectangle([x + 4, top, x + 58, 150], fill=2)
+        draw.polygon([(x, top), (x + 31, top - 24), (x + 62, top)], fill=5)
+        for wx in (x + 12, x + 36):
+            for wy in range(top + 12, 140, 26):
+                if (wx + wy + n) % 3:
+                    draw.rectangle([wx, wy, wx + 10, wy + 12], fill=3)
+    draw.rectangle([0, 150, WIDTH, HEIGHT], fill=4)
+    save(img, "data/street.png")
+
+
+def film_night() -> None:
+    """The film night's files (Phase 65 item 13): the note and its German
+    copy, the firefly's frames, the mask and the firefly's tick."""
+    street()
+    note("data/note.png", (240, 232, 200), (60, 60, 90), 4)
+    note("tl/de/data/note.png", (210, 232, 240), (90, 40, 40), 3)
+    firefly("data/firefly-1.png", 6)
+    firefly("data/firefly-2.png", 11)
+    mask_sweep()
+    tone("audio/tick.wav",
+         "sine=frequency=1760:sample_rate=11025:duration=0.06",
+         ["-c:a", "pcm_u8"])
+
+
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     gradient("bg-room.png", (40, 60, 90), (10, 14, 24))
@@ -402,6 +488,7 @@ def main() -> None:
     day()
     next_day()
     evening()
+    film_night()
     for path in sorted(p for p in GAME_DIR.rglob("*")
                        if p.is_file() and p.suffix != ".rpy"):
         print(f"{path.relative_to(GAME_DIR.parent)}: "
@@ -411,5 +498,7 @@ def main() -> None:
 if __name__ == "__main__":
     if sys.argv[1:] == ["--evening"]:
         evening()
+    elif sys.argv[1:] == ["--film-night"]:
+        film_night()
     else:
         main()

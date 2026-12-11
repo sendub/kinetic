@@ -840,7 +840,11 @@ screen. Its sections:
 - A picture that dissolves in, a speaker with colours of her own, italic
   and bold from text tags, and a fade through black.
 - Two people standing in a room, each a picture of their own drawn over
-  it, then a chat on a phone: the phone drawn over the picture, the
+  it; Theo over falling snow, a video (since 1.20.0); a slow push into
+  a street over three lines, a line that shakes the scene, and four of
+  the newer transitions: a wipe, a rectangle opening from the centre, a
+  sweep through a pattern and the picture breaking into blocks (since
+  1.20.0); then a chat on a phone: the phone drawn over the picture, the
   lines on its screen in grey bubbles at the left and a blue one at the
   right, the earlier ones staying above (try the wheel), and a line
   back in the band that ends the chat (since 1.19.0).

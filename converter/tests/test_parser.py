@@ -44,8 +44,11 @@ def test_movie_item_gets_duration_via_ffprobe(tmp_path: Path) -> None:
     manifest = extract(tmp_path)
     videos = {i["id"]: i for i in manifest["items"] if i["type"] == "video"}
     # The day's renpy.movie_cutscene (Phase 61 item 14) plays the first
-    # clip again, as a video that does not carry on.
-    assert list(videos) == ["clip-004", "talk-023", "clip-049"]
+    # clip again, as a video that does not carry on; the film night's
+    # looping `Movie` image (Phase 65 item 13) plays it under the sprites,
+    # split for Dmitri's arrival and playing on (`continues`).
+    assert list(videos) == ["clip-004", "talk-023", "clip-049", "film-131",
+                            "film-132"]
     video = videos["clip-004"]
     # The fixture clip is 1 s; allow a little slack for ffprobe rounding.
     assert 0.9 < video["durationSeconds"] <= 1.1
@@ -322,9 +325,75 @@ def test_the_chat_without_the_hook_is_reported(tmp_path: Path) -> None:
                for r in chats)
 
 
+def test_the_film_night_motion_shakes_and_transitions(
+        tmp_path: Path) -> None:
+    """The film night (Phase 65 item 13): sprites over a looping video
+    that plays on across Dmitri's arrival (items 2, 3 and 3b); the
+    scene's own tag hidden, the note standing on black (item 4); timed
+    ATL as motion (items 6 and 7); a white flash and a punch (items 10
+    to 12); a frame list in a corner as an animated layer whose frame
+    ticks (items 8 and 9); and each of Ren'Py's other built-in
+    transitions as its kind (items 11, 11b and 12), with nothing
+    reported."""
+    manifest = extract(tmp_path)
+    ledger = load_ledger(tmp_path)
+    by_id = {i["id"]: i for i in manifest["items"]}
+
+    def boxes(item_id: str) -> list[tuple]:
+        return [(layer["x"], layer["y"], layer["width"], layer["height"])
+                for layer in by_id[item_id].get("layers", [])]
+
+    film, again = by_id["film-131"], by_id["film-132"]
+    assert (film["type"], again["type"]) == ("video", "video")
+    assert again["file"] == film["file"] == by_id["clip-004"]["file"]
+    assert "holdLastFrame" not in film and again["continues"] is True
+    ana, dmitri = (14, 66, 33, 114), (274, 66, 33, 114)
+    assert (boxes("film-131"), boxes("film-132")) == ([ana], [ana, dmitri])
+    # `hide bg-room` then `show note`: the note, smaller than the screen,
+    # at its default place (centred, on the bottom) over black.
+    note = by_id["black-134"]
+    assert note["file"] != by_id["bg-room-133"]["file"]
+    assert boxes("black-134") == [(100, 100, 120, 80)]
+    # The push-in plays on under the next two lines; the Ken Burns pan
+    # loops for ever on a picture zoomed to 1.2.
+    push = by_id["street-135"]["motion"]["tracks"]
+    assert push["zoom"] == {"from": 1, "steps": [{"to": 1.25,
+                                                  "seconds": 6.0}]}
+    assert [by_id[i]["type"] for i in ("line-136", "line-137")] == \
+        ["text", "text"]
+    pan = by_id["street-138"]["motion"]["tracks"]
+    assert pan["zoom"] == {"from": 1.2}
+    assert pan["xalign"]["repeat"] is True
+    assert [s["to"] for s in pan["xalign"]["steps"]] == [1, 0]
+    assert by_id["bg-yard-140"]["transition"] == {
+        "kind": "fade", "out": 0.1, "hold": 0.0, "in": 0.5,
+        "color": "#ffffff"}
+    assert by_id["line-141"]["shake"] == {
+        "amplitude": 10, "axis": "y", "seconds": 0.275, "period": 0.1}
+    (firefly,) = by_id["bg-yard-142"]["layers"]
+    assert len(firefly["frames"]) == 2 and "file" not in firefly
+    assert firefly["frameSounds"] == [None, ["tick"]]
+    assert boxes("bg-yard-142") == [(296, 0, 24, 24)]    # top right
+    ids = [i["id"] for i in manifest["items"]]
+    kinds = [(by_id[i]["transition"]["kind"],
+              by_id[i]["transition"].get("direction"))
+             for i in ids[ids.index("bg-room-143"):]]
+    assert kinds == [("wipe", "right"), ("slide", "left"),
+                     ("slideaway", "right"), ("push", "up"), ("iris", "out"),
+                     ("zoom", "in"), ("imageDissolve", None),
+                     ("squares", None), ("blinds", None),
+                     ("pixellate", None)]
+    assert is_content_addressed(
+        tmp_path, by_id["bg-room-149"]["transition"]["mask"])
+    film_night = [r for r in ledger["report"]
+                  if int(r["source"].rsplit(":", 1)[1]) > 600]
+    assert film_night == []
+
+
 def test_fixture_size_budget() -> None:
     # 200 KB until Phase 63's next day (auto-voice files, stall buttons)
     # took the fixture past it; the photo-like texture is half of it.
-    # The evening's pictures (Phase 64 item 15) add about 3 KB.
+    # The evening's pictures (Phase 64 item 15) add about 3 KB, the film
+    # night's (Phase 65 item 13) about 3 KB more.
     total = sum(f.stat().st_size for f in FIXTURE.rglob("*") if f.is_file())
     assert total < 256 * 1024, f"fixture is {total} bytes"

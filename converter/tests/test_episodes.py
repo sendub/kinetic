@@ -113,11 +113,21 @@ def _prefixed(manifest: dict, prefix: str) -> tuple[list, list, dict]:
         return {key: [{**span, "start": pid(span["start"]),
                        "end": pid(span["end"])} for span in b[key]]}
 
+    def sounds(entry: dict) -> dict:
+        # An item's or an animated layer's frame sounds name tracks, and
+        # a layer's own layers may hold more (Phase 65 item 8).
+        out: dict = {}
+        if "frameSounds" in entry:
+            out["frameSounds"] = [None if f is None else [pid(t) for t in f]
+                                  for f in entry["frameSounds"]]
+        if "layers" in entry:
+            out["layers"] = [layer | sounds(layer)
+                             for layer in entry["layers"]]
+        return out
+
     items = [{**item, "id": pid(item["id"])}
              | ({"audio": audio(item["audio"])} if "audio" in item else {})
-             | ({"frameSounds": [None if f is None else [pid(t) for t in f]
-                                 for f in item["frameSounds"]]}
-                if "frameSounds" in item else {})
+             | sounds(item)
              for item in manifest["items"]]
     branches = [{
         **b, "id": pid(b["id"]), "after": pid(b["after"]),

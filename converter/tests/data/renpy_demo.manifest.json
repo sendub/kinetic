@@ -49,6 +49,10 @@
         "file": "media/f3/f3afce0edb1bce3755b85e1dff793ec86b918c6bb3f4e31cf165ce3e00bcc766.webm",
         "durationSeconds": 0.8
       },
+      "tick": {
+        "file": "media/4c/4c5aaf81c7ee48d709a441fab368fa19e0a304be1477a19f102e8dd4508d431b.wav",
+        "durationSeconds": 0.060045
+      },
       "talk": {
         "file": "media/39/398eea67039e3385ffbfb3ef902c4b0fb031b0c26b602174d62262883223a155.m4a",
         "durationSeconds": 1.021678
@@ -1134,6 +1138,311 @@
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Ana",
       "text": "I put the phone face down and turn out the lamp."
+    },
+    {
+      "id": "film-131",
+      "type": "video",
+      "file": "media/f3/f3f95674ec5ca4acac14de72647a1e926e99f11f852633d46e1b9073a8fd4e3f.mp4",
+      "poster": "media/78/78417a2f84fc75e63ee5c5652fe4fd4769e6a5b7e052b1ee04e00b9fed105b96.jxl",
+      "layers": [
+        {
+          "file": "media/5a/5a3b2a340a9b3390a9e8968455a53884623c4212ba75f5c0e402620a17184430.jxl",
+          "x": 14,
+          "y": 66,
+          "width": 33,
+          "height": 114
+        }
+      ],
+      "durationSeconds": 1.0,
+      "speaker": "Ana",
+      "text": "Dmitri found the old film again. It runs on a loop."
+    },
+    {
+      "id": "film-132",
+      "type": "video",
+      "file": "media/f3/f3f95674ec5ca4acac14de72647a1e926e99f11f852633d46e1b9073a8fd4e3f.mp4",
+      "poster": "media/78/78417a2f84fc75e63ee5c5652fe4fd4769e6a5b7e052b1ee04e00b9fed105b96.jxl",
+      "layers": [
+        {
+          "file": "media/5a/5a3b2a340a9b3390a9e8968455a53884623c4212ba75f5c0e402620a17184430.jxl",
+          "x": 14,
+          "y": 66,
+          "width": 33,
+          "height": 114
+        },
+        {
+          "file": "media/a0/a02795e543468097627d66d69937bc847af248b74c9306128c56eb641aac8f39.jxl",
+          "x": 274,
+          "y": 66,
+          "width": 33,
+          "height": 114
+        }
+      ],
+      "durationSeconds": 1.0,
+      "continues": true,
+      "speaker": "Dmitri",
+      "text": "Nobody remembers how it ends."
+    },
+    {
+      "id": "bg-room-133",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Ana",
+      "text": "Someone has pinned a note to the door."
+    },
+    {
+      "id": "black-134",
+      "type": "image",
+      "file": "media/0d/0d44768b5ce4cb77344317fa02bc7e572518c42a65531691d69b420ad3b9daa3.png",
+      "layers": [
+        {
+          "file": "media/38/38d9be66d7d75d0c7e311d6a7e0fb2d129e3212908fe1bfcd940dcdaf06c4db7.jxl",
+          "x": 100,
+          "y": 100,
+          "width": 120,
+          "height": 80
+        }
+      ],
+      "text": "The note says only: back at nine."
+    },
+    {
+      "id": "street-135",
+      "type": "image",
+      "file": "media/29/29c597517ee85db0499f066dd8cca0f6b2adafb40befe7117abd4a50e781b2c2.jxl",
+      "speaker": "Гостья",
+      "text": "Out in the street, the night leans closer.",
+      "motion": {
+        "tracks": {
+          "zoom": {
+            "from": 1,
+            "steps": [
+              {
+                "to": 1.25,
+                "seconds": 6.0
+              }
+            ]
+          },
+          "yalign": {
+            "from": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "line-136",
+      "type": "text",
+      "speaker": "Гостья",
+      "text": "The roofs, the moon, the lit windows."
+    },
+    {
+      "id": "line-137",
+      "type": "text",
+      "text": "Nobody moves."
+    },
+    {
+      "id": "street-138",
+      "type": "image",
+      "file": "media/29/29c597517ee85db0499f066dd8cca0f6b2adafb40befe7117abd4a50e781b2c2.jxl",
+      "speaker": "Ana",
+      "text": "From the doorstep, the windows drift past one by one.",
+      "motion": {
+        "tracks": {
+          "zoom": {
+            "from": 1.2
+          },
+          "xalign": {
+            "from": 0,
+            "steps": [
+              {
+                "to": 1,
+                "seconds": 4.0
+              },
+              {
+                "to": 0,
+                "seconds": 4.0
+              }
+            ],
+            "repeat": true
+          },
+          "yalign": {
+            "from": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "line-139",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "Streets wander when you are tired."
+    },
+    {
+      "id": "bg-yard-140",
+      "type": "image",
+      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "text": "Lightning, white and silent.",
+      "transition": {
+        "kind": "fade",
+        "out": 0.1,
+        "hold": 0.0,
+        "in": 0.5,
+        "color": "#ffffff"
+      }
+    },
+    {
+      "id": "line-141",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "Then the thunder.",
+      "shake": {
+        "amplitude": 10,
+        "axis": "y",
+        "seconds": 0.275,
+        "period": 0.1
+      }
+    },
+    {
+      "id": "bg-yard-142",
+      "type": "image",
+      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "layers": [
+        {
+          "frames": [
+            "media/db/dba44827a1315709625604b36d6494bad1092527c7fde8e75772115d705d0103.jxl",
+            "media/b3/b3d6e2c4283767c608124b2c00728ee3c2a9f23dacfacc737322b6d3dbfbcd25.jxl"
+          ],
+          "fps": 3.3333333333333335,
+          "frameSounds": [
+            null,
+            [
+              "tick"
+            ]
+          ],
+          "x": 296,
+          "y": 0,
+          "width": 24,
+          "height": 24
+        }
+      ],
+      "speaker": "Гостья",
+      "text": "A firefly ticks in the corner of the yard."
+    },
+    {
+      "id": "bg-room-143",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Ana",
+      "text": "The rain wipes the window clean.",
+      "transition": {
+        "kind": "wipe",
+        "direction": "right",
+        "seconds": 1.0
+      }
+    },
+    {
+      "id": "bg-yard-144",
+      "type": "image",
+      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "speaker": "Dmitri",
+      "text": "The yard slides back into view.",
+      "transition": {
+        "kind": "slide",
+        "direction": "left",
+        "seconds": 1.0
+      }
+    },
+    {
+      "id": "bg-room-145",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Ana",
+      "text": "And slides away again.",
+      "transition": {
+        "kind": "slideaway",
+        "direction": "right",
+        "seconds": 1.0
+      }
+    },
+    {
+      "id": "bg-yard-146",
+      "type": "image",
+      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "speaker": "Гостья",
+      "text": "The storm pushes the clouds up and over.",
+      "transition": {
+        "kind": "push",
+        "direction": "up",
+        "seconds": 1.0
+      }
+    },
+    {
+      "id": "bg-room-147",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Ana",
+      "text": "The lamp opens the room around us.",
+      "transition": {
+        "kind": "iris",
+        "direction": "out",
+        "seconds": 1.0
+      }
+    },
+    {
+      "id": "bg-yard-148",
+      "type": "image",
+      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "speaker": "Dmitri",
+      "text": "The yard rushes up to meet the door.",
+      "transition": {
+        "kind": "zoom",
+        "direction": "in",
+        "seconds": 0.5
+      }
+    },
+    {
+      "id": "bg-room-149",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Ana",
+      "text": "Shadow sweeps across the floor.",
+      "transition": {
+        "kind": "imageDissolve",
+        "mask": "media/2b/2b029b22d8542b4d3e8ee3ac8a8086a2d7f4c101b617bc1d77fd6f818acfdf80.jxl",
+        "seconds": 1.0
+      }
+    },
+    {
+      "id": "bg-yard-150",
+      "type": "image",
+      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "speaker": "Гостья",
+      "text": "The yard comes back square by square.",
+      "transition": {
+        "kind": "squares",
+        "seconds": 1.0
+      }
+    },
+    {
+      "id": "bg-room-151",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Ana",
+      "text": "Light through the blinds.",
+      "transition": {
+        "kind": "blinds",
+        "seconds": 1.0
+      }
+    },
+    {
+      "id": "bg-yard-152",
+      "type": "image",
+      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "text": "The film night ends in a blur.",
+      "transition": {
+        "kind": "pixellate",
+        "seconds": 1.0,
+        "steps": 5
+      }
     }
   ],
   "branches": [

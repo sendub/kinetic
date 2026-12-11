@@ -598,4 +598,96 @@ label phone_chat:
     chat mira "{whisper}Tell Dmitri I said hello.{/whisper}"
     hide phone
     a "I put the phone face down and turn out the lamp."
+    jump film_night
+
+# The film night (Phase 65). Everything below sits after the evening's
+# scenes, so the ids and line numbers above stay as they were.
+# - Sprites over a looping video: the old film as a `Movie` image, Ana
+#   and then Dmitri standing in front of it while it plays on.
+# - A `hide` of the scene's own tag: the room goes, and the note, an
+#   opaque picture smaller than the screen, stands on black. German
+#   readers see their own note (`tl/de/data/note.png`), a translated
+#   sprite.
+# - Timed ATL on a street at night: a slow push-in over three lines,
+#   and a Ken Burns loop (a pan back and forth on a zoomed picture, for
+#   ever).
+# - A white camera flash (a `Fade` through white) and a punch on a line
+#   with no picture change (`vpunch`).
+# - A firefly in the yard's corner: a frame list shown at `topright`,
+#   one frame ticking through a function whose body is one
+#   `renpy.sound.play`.
+# - Each of Ren'Py's other built-in transitions in turn: a wipe, a
+#   slide, a slide away, a push, an iris, a zoom, an `ImageDissolve`
+#   with a mask picture, squares, blinds and a pixellation.
+
+image film = Movie(play="data/clip.mp4")
+image note = "data/note.png"
+image street = "data/street.png"
+
+transform push_in:
+    zoom 1.0
+    linear 6.0 zoom 1.25
+
+transform ken_burns:
+    zoom 1.2 xalign 0.0
+    block:
+        linear 4.0 xalign 1.0
+        linear 4.0 xalign 0.0
+        repeat
+
+init python:
+    def tick(trans, st, at):
+        renpy.sound.play("audio/tick.wav")
+
+image firefly:
+    "data/firefly-1.png"
+    pause 0.3
+    "data/firefly-2.png"
+    function tick
+    pause 0.3
+    repeat
+
+label film_night:
+    scene film
+    show ana standing at left
+    a "Dmitri found the old film again. It runs on a loop."
+    show dmitri standing at right
+    d "Nobody remembers how it ends."
+    scene bg-room
+    a "Someone has pinned a note to the door."
+    hide bg-room
+    show note
+    "The note says only: back at nine."
+    scene street at push_in
+    g "Out in the street, the night leans closer."
+    g "The roofs, the moon, the lit windows."
+    "Nobody moves."
+    scene street at ken_burns
+    a "From the doorstep, the windows drift past one by one."
+    d "Streets wander when you are tired."
+    scene bg-yard with Fade(0.1, 0.0, 0.5, color="#fff")
+    "Lightning, white and silent."
+    d "Then the thunder." with vpunch
+    show firefly at topright
+    g "A firefly ticks in the corner of the yard."
+    scene bg-room with wiperight
+    a "The rain wipes the window clean."
+    scene bg-yard with slideleft
+    d "The yard slides back into view."
+    scene bg-room with slideawayright
+    a "And slides away again."
+    scene bg-yard with pushup
+    g "The storm pushes the clouds up and over."
+    scene bg-room with irisout
+    a "The lamp opens the room around us."
+    scene bg-yard with zoomin
+    d "The yard rushes up to meet the door."
+    scene bg-room with ImageDissolve("data/mask-sweep.png", 1.0, 8)
+    a "Shadow sweeps across the floor."
+    scene bg-yard with squares
+    g "The yard comes back square by square."
+    scene bg-room with blinds
+    a "Light through the blinds."
+    scene bg-yard with pixellate
+    "The film night ends in a blur."
     return

@@ -220,6 +220,10 @@ New in the format and the player (every field optional):
   a `fade` with a `color`, but stops drawing an item with a newer kind
   or an array (its line stays on the item before), so such a folder
   needs a 1.20.0 player (docs/content-format.md, "Transitions").
+- The demo (https://sendub.github.io/kinetic/) shows them after Mei and
+  Theo in the room: Theo over falling snow, a video; a slow push into a
+  street over three lines; a line that shakes the scene; and a wipe, an
+  iris, a sweep through a mask and a pixellate.
 
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
@@ -497,6 +501,13 @@ older converter is unchanged):
   `kinetic export` names each shake (`<!-- shake: y 10 px over 0.275
   s, period 0.1 s -->`) (docs/extracting.md, "Colours and
   transitions").
+- The extract demo, fixtures/renpy_demo, ends with a film night showing
+  these: sprites over a looping `Movie`, the second playing it on, a
+  `hide` of the scene's tag leaving a note on black (a German note in
+  the German translation), a push-in over three lines, a Ken Burns
+  loop, a white `Fade`, a `vpunch` on a line, a firefly sprite ticking
+  in a corner, and a line for each other built-in transition kind
+  (CREATE.md, "Converting, checking and playing one game").
 
 ## 1.19.0 (2026-12-09)
 

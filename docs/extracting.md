@@ -2967,7 +2967,7 @@ docs/plan.md Phase 61 item 14. Ren'Py's `renpy.movie_cutscene(filename,
 delay=None, loops=0, stop_music=True)` plays a movie full screen, then
 shows the scene again as it was. A call with a literal file name plays
 that movie as a `video` item where the call stands (fixtures/renpy_demo
-plays its old film again so, `clip-048` in `label day_begins`):
+plays its old film again so, `clip-049` in `label day_begins`):
 
 - **The forms read.** `$ renpy.movie_cutscene("intro.webm")`, a call on
   a line of its own in a `python:` block of the story, a call whose
@@ -3202,7 +3202,8 @@ attribute):
   picture that replaces the scene's picture, before any line, pause,
   menu or `with` shows the black leaves no item for it, as a solid
   colour nobody sees is none (item 9n3's solid colours, above); `hide bg with
-  dissolve` dissolves to it. A hidden video or animation stops:
+  dissolve` dissolves to it. fixtures/renpy_demo's film night has `hide
+  bg-room` then `show note` (`black-134`). A hidden video or animation stops:
   nothing plays on from it (`continues`), and a `play movie` after a
   hidden `Movie` image shows nothing. The black item's ledger notes
   say `the scene's picture 'bg' hidden at ...`. In a route the black
@@ -3222,7 +3223,9 @@ attribute):
   picture on screen may be a video (a `Movie` image, the file `play
   movie` gives one) or an animation (an ATL frame list): its sprites
   are its item's `layers` as over a still, a full-stage picture with
-  transparent areas over a looping video included. A sprite shown with
+  transparent areas over a looping video included (fixtures/renpy_demo's
+  film night: Ana over its looping film at `film-131`, then Dmitri as
+  well at `film-132`, which `continues`). A sprite shown with
   the video or animation, before its first line, plays with it from
   its start. One shown after its lines makes a new item: a looping
   video or animation again, with `continues: true` (docs/plan.md Phase
@@ -3483,6 +3486,9 @@ the converter ships animated scene pictures as they are too). A frame
 list's frame sounds (ATL frame lists, above) are the layer's
 `frameSounds`, shipped as an animation item's are (docs/plan.md Phase
 65 item 9); until then they were left out with a ledger note.
+fixtures/renpy_demo's film night has one: `image firefly`, two frames
+whose second ticks (`function tick`), shown `at topright`
+(`bg-yard-142`).
 
 **`contains` groups** (docs/plan.md Phase 65 item 8). An `image x:`
 block made only of `contains:` blocks, each a picture with motion or a
@@ -3597,7 +3603,11 @@ not a picture.
 docs/plan.md Phase 65 item 7. The converter turns Ren'Py's transforms
 into the format's `motion` (docs/content-format.md, "Motion"): on the
 scene's picture (an `image`, `video` or `animation` item's `motion`)
-and on sprites (a layer's `motion`). It reads, as Ren'Py would run it:
+and on sprites (a layer's `motion`). fixtures/renpy_demo's `label
+film_night` has two on the scene's picture: `push_in`, a zoom from 1
+to 1.25 over 6 s that goes on over three lines (`street-135` to
+`line-137`), and `ken_burns`, a zoom of 1.2 with a pan back and forth
+for ever (`street-138`). It reads, as Ren'Py would run it:
 
 - **Where the transforms come from.** A `scene`/`show`'s `at` list
   (inner to outer), its ATL block (outermost), and the image's own
@@ -4172,8 +4182,8 @@ The build ledger records:
 The summary counts both:
 
 ```text
-audio: 10 items carry sound; 10 tracks shipped (4 copy, 1 extract, 3 remux, 2 transcode), 0 dropped
-video soundtracks: 1 audible, 0 silent, 2 absent
+audio: 11 items carry sound; 11 tracks shipped (5 copy, 1 extract, 3 remux, 2 transcode), 0 dropped
+video soundtracks: 1 audible, 0 silent, 4 absent
 ```
 
 `too short` and `failed` join the second line when there are any.
@@ -4184,9 +4194,11 @@ a movie with an audible MP3 soundtrack and one with no audio stream
 queued after a knock on the sound channel (`queue sound`, an `after:
 "sound"` one-shot whose file nothing else plays) and an ATL frame list
 whose second frame plays the knock through a `function` (`frameSounds`,
-on the knock's own `door` track), and its next day three auto-voice
+on the knock's own `door` track), its next day three auto-voice
 files (Auto-voice files, below), whose Opus is copied out of Ogg into
-WebM. The ambience, the one-shots and the voice line ship
+WebM, and its film night a firefly sprite whose second frame ticks
+(a layer's `frameSounds`, the `tick` track, a WAV copied as it is).
+The ambience, the one-shots and the voice line ship
 byte-identical. The
 music loops and the soundtrack is a video's sound, so both MP3s are
 re-encoded to AAC; those bytes, and the length ffmpeg decodes from
@@ -5237,7 +5249,12 @@ tag, which leaves black (Sprites and layered images, above).
 
 Every Ren'Py built-in transition is read as docs/content-format.md's
 table writes it ("Transitions"), with Ren'Py's own times
-(`renpy/common/00definitions.rpy`):
+(`renpy/common/00definitions.rpy`). fixtures/renpy_demo's `label
+film_night` has a white `Fade` (`bg-yard-140`), a `vpunch` on a line
+(`line-141`) and then `wiperight`, `slideleft`, `slideawayright`,
+`pushup`, `irisout`, `zoomin`, an `ImageDissolve` with a mask,
+`squares`, `blinds` and `pixellate`, one per line (`bg-room-143` to
+`bg-yard-152`):
 
 | Ren'Py | the item |
 | --- | --- |
@@ -5540,10 +5557,11 @@ What is read, per language:
   replacements are trimmed to one box (Sprites and layered images,
   above), and the summary's `pictures shipped` counts them with the
   rest. fixtures/renpy_demo's German
-  folder replaces two: `tl/de/data/bg-room.png` for the room the script
-  names `data/bg-room.png`, and `tl/de/walk_lake.png` for the lake
+  folder replaces three: `tl/de/data/bg-room.png` for the room the script
+  names `data/bg-room.png`, `tl/de/walk_lake.png` for the lake
   button's picture, which the screen names `walk_lake.png` and which
-  plays `images/walk_lake.png`.
+  plays `images/walk_lake.png`, and `tl/de/data/note.png` for the note
+  the film night shows as a layer on black (`black-134`).
   The replacement is the one Ren'Py's loader opens (docs/plan.md Phase
   61 item 6b), found by the name the script or `image` definition wrote
   (an ATL frame's included): for each of `config.search_prefixes`

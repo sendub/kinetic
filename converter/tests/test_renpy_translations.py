@@ -685,6 +685,8 @@ def test_demo_german_language_file(demo: dict) -> None:
         "line-127": "Brief bekommen! Also im Frühling.",
         "line-128": "Der Birnbaum wartet auf dich.",
         "line-129": "{i}Grüß Dmitri von mir.{/i}",
+        # The film night (Phase 65 item 13): the line under the note.
+        "black-134": "Auf dem Zettel steht nur: um neun zurück.",
     }
     assert "line-003" not in items                          # `pass`
     for item_id, entry in de["items"].items():
@@ -737,9 +739,15 @@ def test_demo_german_language_file(demo: dict) -> None:
     (walk,) = [b for b in manifest["branches"]
                if b["id"] == "screen-pick_walk-274"]
     lake = walk["routes"][0]["picture"]
-    assert set(de["files"]) == {*room, lake}
+    # The film night's note (Phase 65 item 13), a sprite standing on
+    # black, has its German copy too (tl/de/data/note.png): a layer's
+    # picture replaced, as a scene's is (Phase 65 item 5).
+    (note,) = next(i for i in manifest["items"]
+                   if i["id"] == "black-134")["layers"]
+    assert set(de["files"]) == {*room, lake, note["file"]}
     for shown, source in ((room.pop(), "game/tl/de/data/bg-room.png"),
-                          (lake, "game/tl/de/walk_lake.png")):
+                          (lake, "game/tl/de/walk_lake.png"),
+                          (note["file"], "game/tl/de/data/note.png")):
         replaced = de["files"][shown]
         assert replaced.startswith("lang/de/media/")
         assert (demo["out"] / replaced).is_file()
@@ -780,7 +788,7 @@ def test_demo_output_validates_with_coverage(demo: dict) -> None:
     # plan.md Phase 60 item 9o3), and the nested chain's prompt and
     # labels.
     assert validator_coverage(demo["out"]) == {
-        "de": (73, 216, 0, 0), "zh-Hans": (24, 216, 0, 0)}
+        "de": (74, 238, 0, 0), "zh-Hans": (24, 238, 0, 0)}
 
 
 def test_demo_report(demo: dict) -> None:
@@ -790,15 +798,15 @@ def test_demo_report(demo: dict) -> None:
         in printed
     assert ("translations: 2 language file(s) written (de, zh-Hans); "
             "skipped: klingon (unknown name)") in printed
-    assert ("  de (tl/de): dialogue blocks 37: matched to items 34 (by "
+    assert ("  de (tl/de): dialogue blocks 38: matched to items 35 (by "
             "comment only 1), kept as stale 0, lines not in the story 1, "
             "pass or empty 1, unmatched 1; identifier and comment: agree "
-            "35, disagree 0, no comment 0") in printed
+            "36, disagree 0, no comment 0") in printed
     assert ("    strings used 13 of 13; several lines joined 1, duplicates "
-            "0, same as the base text 0; coverage de: 73 of 216 strings "
-            "(33.7%), 0 stale, 0 unchecked; ignored: style blocks 1, "
+            "0, same as the base text 0; coverage de: 74 of 238 strings "
+            "(31.0%), 0 stale, 0 unchecked; ignored: style blocks 1, "
             "python blocks 1") in printed
-    assert ("    replacement files 3: pictures shipped 2, same as the base "
+    assert ("    replacement files 4: pictures shipped 3, same as the base "
             "picture 0, voice lines shipped 1; not shipped: videos 0, "
             "sounds 0, pictures the story does not show 0, other files 0"
             ) in printed
@@ -808,7 +816,7 @@ def test_demo_report(demo: dict) -> None:
     assert ledger["skipped"] == ["klingon (unknown name)"]
     de = ledger["languages"]["de"]
     assert (de["name"], de["blocks"], de["matched"], de["done"],
-            de["total"]) == ("de", 37, 34, 73, 216)
+            de["total"]) == ("de", 38, 35, 74, 238)
 
 
 def test_demo_without_translations_is_the_english_golden(

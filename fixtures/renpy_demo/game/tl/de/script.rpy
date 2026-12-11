@@ -296,3 +296,12 @@ translate de phone_chat_97beaf82:
     chat mira "Brief bekommen! Also im Frühling."
     chat ana "Der Birnbaum wartet auf dich."
     chat mira "{whisper}Grüß Dmitri von mir.{/whisper}"
+
+# The film night (Phase 65): German readers see their own note over the
+# black (tl/de/data/note.png, a translated sprite) under this line.
+
+# game/script.rpy:660
+translate de film_night_d2dd8f4b:
+
+    # "The note says only: back at nine."
+    "Auf dem Zettel steht nur: um neun zurück."
