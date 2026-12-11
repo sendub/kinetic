@@ -321,9 +321,11 @@ def _path_rule(value: str) -> str | None:
 
 def _picture_field(path: list[Any]) -> bool:
     """A language file's `files` value, a route's `picture`, a layer's
-    `file` or a text box's bubble `file`."""
+    `file`, a text box's bubble `file` or a transition's `mask`."""
     return path[:1] == ["files"] or (path[:1] == ["branches"]
                                      and path[-1:] == ["picture"]) \
+        or (path[:1] == ["items"] and len(path) in (4, 5)
+            and path[2] == "transition" and path[-1] == "mask") \
         or (path[:1] == ["items"] and len(path) >= 5
             and path[2] == "layers"
             and (path[-1] == "file" or path[-2:-1] == ["frames"])) \

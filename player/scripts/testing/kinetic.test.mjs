@@ -1205,6 +1205,37 @@ describe("referencedFiles (what checkMedia's items reference)", () => {
     ]);
   });
 
+  it("lists an imageDissolve's mask after the item's pictures, in an array too, never a language's replacement (Phase 65 item 11b)", () => {
+    const step = { kind: "imageDissolve", mask: "m/iris.png", seconds: 1 };
+    const masked = {
+      items: [
+        { id: "a", type: "image", file: "a.jpg", transition: step },
+        {
+          id: "b",
+          type: "image",
+          file: "b.jpg",
+          transition: [{ kind: "dissolve", seconds: 1 }, step],
+        },
+        {
+          id: "c",
+          type: "image",
+          file: "c.jpg",
+          transition: { kind: "squares", seconds: 1 },
+        },
+      ],
+    };
+    expect(
+      referencedFiles(masked, ["a", "b", "c"], {
+        "m/iris.png": "lang/de/m/iris.png",
+      }),
+    ).toEqual([
+      { path: "a.jpg", kind: "picture" },
+      { path: "m/iris.png", kind: "picture" },
+      { path: "b.jpg", kind: "picture" },
+      { path: "c.jpg", kind: "picture" },
+    ]);
+  });
+
   it("lists a video's and an animation's layers after their own files, a language's replacement in place of a layer (Phase 65 item 2)", () => {
     const sprite = { x: 10, y: 20, width: 100, height: 300 };
     const layeredMedia = {

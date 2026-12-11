@@ -267,9 +267,9 @@
     "transitionStep": {
       "type": "object",
       "required": ["kind"],
-      "description": "one transition: dissolve, fade, or since 1.20.0 one of Ren'Py's wipe, slide, slideaway, push, iris and zoom; a player older than 1.20.0 knows only dissolve and fade (docs/content-format.md, Transitions)",
+      "description": "one transition: dissolve, fade, or since 1.20.0 one of Ren'Py's wipe, slide, slideaway, push, iris, zoom, imageDissolve, squares, blinds and pixellate; a player older than 1.20.0 knows only dissolve and fade (docs/content-format.md, Transitions)",
       "properties": {
-        "kind": { "enum": ["dissolve", "fade", "wipe", "slide", "slideaway", "push", "iris", "zoom"] }
+        "kind": { "enum": ["dissolve", "fade", "wipe", "slide", "slideaway", "push", "iris", "zoom", "imageDissolve", "squares", "blinds", "pixellate"] }
       },
       "allOf": [
         {
@@ -291,6 +291,18 @@
         {
           "if": { "type": "object", "required": ["kind"], "properties": { "kind": { "const": "zoom" } } },
           "then": { "$ref": "#/$defs/zoomTransition" }
+        },
+        {
+          "if": { "type": "object", "required": ["kind"], "properties": { "kind": { "const": "imageDissolve" } } },
+          "then": { "$ref": "#/$defs/imageDissolve" }
+        },
+        {
+          "if": { "type": "object", "required": ["kind"], "properties": { "kind": { "enum": ["squares", "blinds"] } } },
+          "then": { "$ref": "#/$defs/tileTransition" }
+        },
+        {
+          "if": { "type": "object", "required": ["kind"], "properties": { "kind": { "const": "pixellate" } } },
+          "then": { "$ref": "#/$defs/pixellate" }
         }
       ]
     },
@@ -338,6 +350,41 @@
           "items": { "type": "number", "minimum": 0, "maximum": 1 },
           "description": "the point of the stage the picture grows from or shrinks to, as fractions of its width and height; default [0.5, 1], the bottom centre, where Ren'Py places a picture by default"
         }
+      }
+    },
+    "imageDissolve": {
+      "type": "object",
+      "required": ["kind", "mask", "seconds"],
+      "additionalProperties": false,
+      "description": "since 1.20.0, Ren'Py's ImageDissolve: the new picture comes in over the old through mask's shades, white first (black first with reverse), stretched over the stage",
+      "properties": {
+        "kind": { "const": "imageDissolve" },
+        "mask": { "$ref": "#/$defs/imagePath", "description": "the mask picture, a file in the folder: greys from black to white (Ren'Py reads its red channel; the player reads red, green and blue each apart, so they agree on a grey picture)" },
+        "seconds": { "$ref": "#/$defs/transitionSeconds" },
+        "ramp": { "type": "integer", "minimum": 1, "maximum": 256, "description": "how many shades of the mask come in at once, Ren'Py's ramplen: 8 (the default) a sharp edge, 256 a soft one" },
+        "reverse": { "type": "boolean", "description": "true: black comes in first; default false" }
+      }
+    },
+    "tileTransition": {
+      "type": "object",
+      "required": ["kind", "seconds"],
+      "additionalProperties": false,
+      "description": "since 1.20.0, Ren'Py's squares and blinds, an ImageDissolve through the player's own tiles: squares fills each tile from its bottom-right corner (a ramp of 256), blinds opens each tile-wide strip rightwards (a ramp of 8)",
+      "properties": {
+        "kind": { "enum": ["squares", "blinds"] },
+        "seconds": { "$ref": "#/$defs/transitionSeconds" },
+        "tile": { "type": "number", "minimum": 2, "maximum": 4096, "description": "the tiles' size in stage pixels; default 50, Ren'Py's tile in the game's pixels, so a stage of another size scales it" }
+      }
+    },
+    "pixellate": {
+      "type": "object",
+      "required": ["kind", "seconds", "steps"],
+      "additionalProperties": false,
+      "description": "since 1.20.0, Ren'Py's Pixellate: the old picture coarsens into blocks of 2, 4, ... 2^steps stage pixels over the first half, then the new one sharpens back over the second",
+      "properties": {
+        "kind": { "const": "pixellate" },
+        "seconds": { "$ref": "#/$defs/transitionSeconds" },
+        "steps": { "type": "integer", "minimum": 1, "maximum": 16, "description": "steps each way, each doubling the block" }
       }
     },
     "dissolve": {

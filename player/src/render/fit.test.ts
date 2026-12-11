@@ -122,8 +122,9 @@ describe("fill-the-screen CSS rule", () => {
     // Only a layered picture's stage reads it (Phase 64 item 8): its
     // layers are placed in the manifest's coordinates, and a moving
     // picture's motion in its box (Phase 65 item 6), and a transition's
-    // stage where the picture's own size is not known (item 11), through
-    // the one `stageSize` helper.
+    // stage where the picture's own size is not known (item 11), and a
+    // canvas transition's tiles, stacks and pictures not yet decoded (item
+    // 11b), through the one `stageSize` helper.
     expect(visualSrc.match(/manifest\.width|manifest\.height/g)).toEqual([
       "manifest.width",
       "manifest.height",
@@ -131,7 +132,7 @@ describe("fill-the-screen CSS rule", () => {
     expect(visualSrc).toContain(
       "return { width: manifest.width, height: manifest.height };",
     );
-    expect(visualSrc.match(/stageSize\(\)/g)?.length).toBe(6);
+    expect(visualSrc.match(/stageSize\(\)/g)?.length).toBe(9);
   });
 
   it("fits a layered picture's stage by the same contain rule, layers by percentages of it", () => {

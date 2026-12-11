@@ -82,7 +82,9 @@
 // screenshot held still shows the sprite there), then in place; reading
 // on mid-shake ends it; the wheel back plays none; a shake with a
 // dissolve moves the incoming and outgoing stacks up and down together;
-// reduced motion plays none; and the `b` capture mid-shake is unshaken.
+// reduced motion plays none; and the `b` capture mid-shake is unshaken
+// (item 10b: a shake that holds one offset, read before and after the
+// press, so the stage is off when the press is read whatever the load).
 // Transition kinds (item 11), on a folder of its own: bare full-stage
 // pictures (a room and a green field) in a window wider than the stage,
 // each item bringing its picture in through one kind. Each transition is
@@ -92,7 +94,12 @@
 // picture, a push right of a layered room, an iris out and in, a zoom
 // in (the old picture gone), out and inout, a fade through white and an
 // array of two white fades; each then ends whole. A kind the player
-// does not know cuts, and so does a wipe under reduced motion.
+// does not know cuts, and so does a wipe under reduced motion. The mask
+// and tile kinds (item 11b), held the same way (the canvases' clock is a
+// Web Animation): an imageDissolve through a sweep mask from a file://
+// folder (sharp, then soft and reversed, each pixel's colour the shader's
+// mix), squares and blinds over 50-pixel tiles, and a pixellation of a
+// checker coarsening and the room coming back; reduced motion cuts them.
 // Sprites at a join (item 4b): each route's reader sees the join's
 // sprite over the picture their own route left, a video under it playing
 // on; a dissolve, a reload and wheel steps keep to the reader's path.
@@ -4124,9 +4131,23 @@ async function motionCarryOn({ check, open }) {
 // down. 40 stage pixels at 1280x720 are about 53 screen pixels.
 const SHAKE_X = { axis: "x", amplitude: 40, seconds: 3, period: 1 };
 const SHAKE_Y = { axis: "y", amplitude: 30, seconds: 3, period: 1 };
+// A shake that holds one offset for its whole 10 seconds (a two-point
+// path at the same place), so a check reads the stage off whatever the
+// moment: a triangle wave passes through 0 every half period.
+const SHAKE_HOLD = {
+  path: [
+    [40, 0],
+    [40, 0],
+  ],
+  seconds: 10,
+  period: 1,
+};
 
-/** The shakes' folder: one per part, as layeredFolder. */
-function shakeFolder(name) {
+/**
+ * The shakes' folder: one per part, as layeredFolder; `lineShake` is
+ * shake-b's.
+ */
+function shakeFolder(name, lineShake = SHAKE_X) {
   const folder = join(scenarioRoot, `presentation-shake-${name}`);
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(join(folder, "media"), { recursive: true });
@@ -4152,7 +4173,7 @@ function shakeFolder(name) {
       layers: [RED_BOX, BLUE_BOX],
       text: "Before.",
     },
-    { id: "shake-b", type: "text", text: "Ouch!", shake: SHAKE_X },
+    { id: "shake-b", type: "text", text: "Ouch!", shake: lineShake },
     {
       id: "shake-c",
       type: "image",
@@ -4496,7 +4517,7 @@ async function shakeReduced({ check, open }) {
  * where it stands still. Over HTTP, as layeredCapture.
  */
 async function shakeCapture({ check }) {
-  const folder = shakeFolder("capture");
+  const folder = shakeFolder("capture", SHAKE_HOLD);
   const game = await openGame(folder, { engine, log: null, http: true });
   try {
     const { page } = game;
@@ -4508,8 +4529,11 @@ async function shakeCapture({ check }) {
     await settle(page);
     await game.press("Space");
     await until(page, ON_ITEM, 4000, "shake-b");
+    // The shake holds one offset, so the stage off before the press and
+    // still off after it was off when the press was read.
     const pressed = await page.evaluate(READ_SHAKE);
     await game.press("b");
+    const afterPress = await page.evaluate(READ_SHAKE);
     let thumb = null;
     for (let n = 0; n < 30 && thumb === null; n += 1) {
       await sleep(150);
@@ -4535,12 +4559,19 @@ async function shakeCapture({ check }) {
       "the b capture taken while the stage shakes is unshaken: blue's left edge and the room's corner where they stand still",
       pressed.shaking &&
         Math.abs(pressed.x) > 10 &&
+        afterPress.item === "shake-b" &&
+        afterPress.shaking &&
+        Math.abs(afterPress.x - pressed.x) <= 1 &&
         colours !== null &&
         colours.size.join() === "480,270" &&
         near(colours.at[0], BLUE, 30) &&
         near(colours.at[1], FLOOR, 30) &&
         near(colours.at[2], WALL, 30),
-      { pressed: Math.round(pressed.x), colours },
+      {
+        pressed: Math.round(pressed.x),
+        afterPress: [afterPress.item, Math.round(afterPress.x)],
+        colours,
+      },
     );
   } finally {
     await game.close();
@@ -4638,7 +4669,52 @@ const KIND_ITEMS = [
     transition: { kind: "ripple", seconds: KIND_SECONDS },
     text: "A kind this player does not know.",
   },
+  // Mask and tile kinds (item 11b): the sweep mask is white at the
+  // stage's left edge and black at its right.
+  {
+    id: "kind-sweep",
+    file: "media/field.png",
+    transition: {
+      kind: "imageDissolve",
+      mask: "media/sweep.png",
+      seconds: KIND_SECONDS,
+    },
+  },
+  {
+    id: "kind-sweep-soft",
+    file: "media/room.png",
+    transition: {
+      kind: "imageDissolve",
+      mask: "media/sweep.png",
+      ramp: 256,
+      reverse: true,
+      seconds: KIND_SECONDS,
+    },
+  },
+  {
+    id: "kind-squares",
+    file: "media/field.png",
+    transition: { kind: "squares", seconds: KIND_SECONDS },
+  },
+  {
+    id: "kind-blinds",
+    file: "media/room.png",
+    transition: { kind: "blinds", seconds: KIND_SECONDS },
+  },
+  { id: "kind-checker", file: "media/checker.png" },
+  {
+    id: "kind-pixellate",
+    file: "media/room.png",
+    transition: { kind: "pixellate", steps: 4, seconds: KIND_SECONDS },
+  },
 ];
+
+/** The sweep mask's shade (0 to 1) at stage column `x`. */
+const sweepShade = (x) =>
+  (255 - Math.round((255 * x) / (STAGE.width - 1))) / 255;
+/** The checker's colour at stage point (`x`, `y`): 8-pixel squares. */
+const checkerAt = (x, y) =>
+  (Math.floor(x / 8) + Math.floor(y / 8)) % 2 === 1 ? CHECK_B : CHECK_A;
 
 /** The kinds' folder: one per part, as layeredFolder. */
 function kindsFolder(name) {
@@ -4661,6 +4737,17 @@ function kindsFolder(name) {
     png(STAGE.width, STAGE.height, () => [...GREEN, 255]),
   );
   write("media/blue.png", sprite(110, 210, BLUE));
+  write(
+    "media/sweep.png",
+    png(STAGE.width, STAGE.height, (x) => {
+      const v = Math.round(sweepShade(x) * 255);
+      return [v, v, v, 255];
+    }),
+  );
+  write(
+    "media/checker.png",
+    png(STAGE.width, STAGE.height, (x, y) => [...checkerAt(x, y), 255]),
+  );
   const json = JSON.stringify(
     {
       schemaVersion: 1,
@@ -4692,7 +4779,8 @@ const HOLD_KIND = (ms) => {
     document.getElementById("visual-image");
   const outgoing = document.getElementById("visual-outgoing");
   const veils = [...document.querySelectorAll("#stage > .visual-veil")];
-  const held = [incoming, outgoing, ...veils]
+  const masks = [...document.querySelectorAll("#stage > canvas.visual-mask")];
+  const held = [incoming, outgoing, ...veils, ...masks]
     .filter((el) => el !== null)
     .flatMap((el) => el.getAnimations());
   for (const a of held) {
@@ -4721,6 +4809,13 @@ const HOLD_KIND = (ms) => {
         el.getBoundingClientRect(),
       ),
     })),
+    masks: masks.map((el) => ({
+      blend: getComputedStyle(el).mixBlendMode,
+      display: getComputedStyle(el).display,
+      box: (({ x, y, width, height }) => ({ x, y, width, height }))(
+        el.getBoundingClientRect(),
+      ),
+    })),
   };
 };
 
@@ -4730,6 +4825,7 @@ const RELEASE_KIND = () => {
   const els = [
     ...ids.map((id) => document.getElementById(id)),
     ...document.querySelectorAll("#stage > .visual-veil"),
+    ...document.querySelectorAll("#stage > canvas.visual-mask"),
   ].filter((el) => el !== null);
   for (const el of els) for (const a of el.getAnimations()) a.play();
 };
@@ -4742,6 +4838,7 @@ const KIND_DONE = () => {
   return (
     document.getElementById("visual-outgoing") === null &&
     document.querySelector("#stage > .visual-veil") === null &&
+    document.querySelector("#stage > canvas.visual-mask") === null &&
     incoming !== null &&
     incoming.getAnimations().length === 0 &&
     getComputedStyle(incoming).transform === "none" &&
@@ -4787,6 +4884,7 @@ async function holdKind(open, name, from, to, moments, points, options = {}) {
   const holds = [];
   for (const ms of moments) {
     const reading = await page.evaluate(HOLD_KIND, ms);
+    // Two frames: a canvas kind draws the held moment on the next one.
     await page.evaluate(
       () =>
         new Promise((done) =>
@@ -4816,6 +4914,7 @@ const briefHold = (h) => ({
   in: h.in,
   out: h.out,
   veils: h.veils,
+  masks: h.masks,
   colours: h.colours,
 });
 
@@ -5187,6 +5286,247 @@ async function kindCuts({ check, open }) {
   );
 }
 
+// --- mask and tile transitions (Phase 65 item 11b) ------------------------
+
+/** `a` of the way from colour `from` to colour `to`. */
+const mixColour = (from, to, a) =>
+  from.map((v, i) => Math.round(v + (to[i] - v) * a));
+
+/** Whether a hold drew a mask kind: two canvases, multiply and plus-lighter, the old picture hidden. */
+const maskDrawn = (h) =>
+  h.held > 0 &&
+  h.masks.length === 2 &&
+  h.masks[0].blend === "multiply" &&
+  h.masks[1].blend === "plus-lighter" &&
+  h.masks.every(
+    (m) =>
+      m.display !== "none" &&
+      Math.abs(m.box.width - KIND_VIEW.width) <= 1 &&
+      Math.abs(m.box.height - KIND_VIEW.height) <= 1,
+  ) &&
+  h.out?.opacity === 0;
+
+/**
+ * An imageDissolve through the sweep mask (white at the left): the field
+ * comes in from the left over the room, read from a file:// folder on
+ * Chrome (a mask picture another origin to the canvas).
+ */
+async function kindImageDissolve({ check, open }) {
+  const run = await holdKind(
+    open,
+    "sweep",
+    "kind-unknown",
+    "kind-sweep",
+    [1000, 2000],
+    [
+      ["far-left", [100, 450]],
+      ["left", [240, 450]],
+      ["middle", [400, 450]],
+      ["right", [720, 450]],
+      ["bar", [-60, 450]],
+    ],
+  );
+  const [quarter, half] = run.holds;
+  check(
+    "an imageDissolve a quarter through: the field only where the mask is lightest, the stage's left fifth; the room elsewhere; the bars black; drawn on two canvases, the old picture hidden beneath",
+    run.arrived &&
+      maskDrawn(quarter) &&
+      near(quarter.colours["far-left"], GREEN) &&
+      near(quarter.colours.middle, FLOOR) &&
+      near(quarter.colours.right, FLOOR) &&
+      near(quarter.colours.bar, BLACK),
+    briefHold(quarter),
+  );
+  check(
+    "halfway the field covers the stage's left half (the lighter half of the mask), the room its right; the ramp of 8 shades leaves a sharp edge",
+    maskDrawn(half) &&
+      near(half.colours.left, GREEN) &&
+      near(half.colours.middle, GREEN) &&
+      near(half.colours.right, FLOOR),
+    briefHold(half),
+  );
+  check(
+    "after the imageDissolve the field is whole, the canvases gone",
+    run.ended,
+    run.ended,
+  );
+}
+
+/**
+ * A reversed imageDissolve with a ramp of 256: black comes in first and
+ * halfway every pixel is part old, part new, by its shade.
+ */
+async function kindImageDissolveSoft({ check, open }) {
+  const points = [
+    ["left", [240, 450]],
+    ["right", [720, 450]],
+  ];
+  const run = await holdKind(
+    open,
+    "sweep-soft",
+    "kind-sweep",
+    "kind-sweep-soft",
+    [2000],
+    points,
+  );
+  const [h] = run.holds;
+  // Halfway the offset is 0, so the room's share is the reversed shade.
+  const want = Object.fromEntries(
+    points.map(([n, [x]]) => [n, mixColour(GREEN, FLOOR, 1 - sweepShade(x))]),
+  );
+  check(
+    "a reversed imageDissolve with ramp 256 halfway: the room a quarter in on the left (lighter mask) and three quarters on the right, the field the rest",
+    run.arrived &&
+      maskDrawn(h) &&
+      near(h.colours.left, want.left, 10) &&
+      near(h.colours.right, want.right, 10),
+    { ...briefHold(h), want },
+  );
+  check("after it the room is whole", run.ended, run.ended);
+}
+
+/** Squares: each 50-pixel square of the field fills in from its bottom-right corner over the room. */
+async function kindSquares({ check, open }) {
+  const points = [
+    ["corner", [55, 405]],
+    ["middle", [75, 425]],
+    ["far", [95, 445]],
+    ["next", [145, 445]],
+  ];
+  const run = await holdKind(
+    open,
+    "squares",
+    "kind-sweep-soft",
+    "kind-squares",
+    [2000],
+    points,
+  );
+  const [h] = run.holds;
+  // Ren'Py's squares is a ramp of 256 over a tile shaded (x + y) / 98:
+  // halfway the field's share is the shade itself.
+  const want = Object.fromEntries(
+    points.map(([n, [x, y]]) => [
+      n,
+      mixColour(FLOOR, GREEN, ((x % 50) + (y % 50)) / 98),
+    ]),
+  );
+  check(
+    "squares halfway: in each 50-pixel square the field shows most at its bottom-right, least at its top-left, the same in the square beside it",
+    run.arrived &&
+      maskDrawn(h) &&
+      points.every(([n]) => near(h.colours[n], want[n], 12)),
+    { ...briefHold(h), want },
+  );
+  check("after the squares the field is whole", run.ended, run.ended);
+}
+
+/** Blinds: 50-pixel strips of the room open rightwards over the field. */
+async function kindBlinds({ check, open }) {
+  const run = await holdKind(
+    open,
+    "blinds",
+    "kind-squares",
+    "kind-blinds",
+    [2000],
+    [
+      ["open", [210, 450]],
+      ["shut", [240, 450]],
+      ["openNext", [260, 450]],
+      ["shutNext", [290, 450]],
+    ],
+  );
+  const [h] = run.holds;
+  check(
+    "blinds halfway: the left half of each 50-pixel strip shows the room, its right half still the field",
+    run.arrived &&
+      maskDrawn(h) &&
+      near(h.colours.open, FLOOR) &&
+      near(h.colours.shut, GREEN) &&
+      near(h.colours.openNext, FLOOR) &&
+      near(h.colours.shutNext, GREEN),
+    briefHold(h),
+  );
+  check("after the blinds the room is whole", run.ended, run.ended);
+}
+
+/**
+ * A pixellation in 4 steps: the checker (8-pixel squares) in blocks of 2
+ * then 16, then the room in blocks of 16 then 2.
+ */
+async function kindPixellate({ check, open }) {
+  const run = await holdKind(
+    open,
+    "pixellate",
+    "kind-checker",
+    "kind-pixellate",
+    [250, 1750, 2250, 3750],
+    [
+      ["a", [4, 4]],
+      ["b", [12, 4]],
+      ["edge", [480, 355]],
+      ["bottom", [4, 535]],
+      ["bar", [-60, 100]],
+    ],
+  );
+  const [fine, coarse, coarseNew, fineNew] = run.holds;
+  const mid = mixColour(CHECK_A, CHECK_B, 0.5);
+  const one = (h) =>
+    h.held > 0 &&
+    h.masks.length === 1 &&
+    h.masks[0].blend === "normal" &&
+    h.out?.opacity === 0 &&
+    near(h.colours.bar, BLACK);
+  check(
+    "a pixellation's first step: the checker in blocks of 2, its 8-pixel squares still sharp",
+    run.arrived &&
+      one(fine) &&
+      near(fine.colours.a, checkerAt(4, 4), 20) &&
+      near(fine.colours.b, checkerAt(12, 4), 20),
+    briefHold(fine),
+  );
+  check(
+    "its fourth step: the checker in blocks of 16, each block one colour halfway between the squares', the last row of blocks too (the picture's edge not darkened)",
+    one(coarse) &&
+      near(coarse.colours.a, mid, 30) &&
+      near(coarse.colours.b, mid, 30) &&
+      near(coarse.colours.bottom, mid, 30),
+    briefHold(coarse),
+  );
+  check(
+    "then the room in blocks of 16 (the block across the wall's edge one colour between wall and floor), and last in blocks of 2 (the wall sharp again)",
+    one(coarseNew) &&
+      near(coarseNew.colours.edge, mixColour(WALL, FLOOR, 0.5), 30) &&
+      one(fineNew) &&
+      near(fineNew.colours.edge, WALL, 14),
+    [briefHold(coarseNew), briefHold(fineNew)],
+  );
+  check("after the pixellation the room is whole", run.ended, run.ended);
+}
+
+/** With reduced motion a mask kind and a pixellation cut. */
+async function kindMaskCuts({ check, open }) {
+  const folder = kindsFolder("mask-cuts");
+  const reduced = await open("kind-mask-cuts-reduced", {
+    folder,
+    closeHelp: true,
+    hash: "#start=kind-unknown",
+    reducedMotion: true,
+  });
+  await until(reduced.page, ON_ITEM, 4000, "kind-unknown");
+  await settle(reduced.page);
+  await pressSpace(reduced.cdp);
+  await until(reduced.page, ON_ITEM, 4000, "kind-sweep");
+  const swept = await reduced.page.evaluate(KIND_DONE);
+  await pressSpace(reduced.cdp);
+  await until(reduced.page, ON_ITEM, 4000, "kind-sweep-soft");
+  const soft = await reduced.page.evaluate(KIND_DONE);
+  check(
+    "with reduced motion an imageDissolve is a cut: the new picture whole at once, no canvas over it",
+    swept && soft,
+    { swept, soft },
+  );
+}
+
 export const parts = [
   tagsAndColours,
   colouredThought,
@@ -5231,6 +5571,12 @@ export const parts = [
   kindWhiteFade,
   kindStrobe,
   kindCuts,
+  kindImageDissolve,
+  kindImageDissolveSoft,
+  kindSquares,
+  kindBlinds,
+  kindPixellate,
+  kindMaskCuts,
   chatRun,
   chatReload,
   chatTranslated,

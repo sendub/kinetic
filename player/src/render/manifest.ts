@@ -114,6 +114,18 @@ function declaredPaths(item: unknown): string[] {
   // A layered picture's layers (docs/content-format.md, "Layered pictures"):
   // each one's file or frames, then the layers inside it.
   paths.push(...layerPaths(record.layers, 0));
+  // An `imageDissolve`'s mask picture (docs/content-format.md,
+  // "Transitions"), in each step of an array too.
+  const transition = record.transition;
+  for (const step of Array.isArray(transition) ? transition : [transition]) {
+    const mask = (step as { kind?: unknown; mask?: unknown } | null)?.mask;
+    if (
+      (step as { kind?: unknown } | null)?.kind === "imageDissolve" &&
+      typeof mask === "string"
+    ) {
+      paths.push(mask);
+    }
+  }
   return paths;
 }
 

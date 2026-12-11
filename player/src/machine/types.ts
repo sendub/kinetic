@@ -236,7 +236,11 @@ export interface VideoItemAudio extends ItemAudio {
  * edge, `slide` moves it in over the old, `slideaway` moves the old away
  * off it, `push` moves both, `iris` opens the new from the centre or
  * closes the old to it, and `zoom` grows the new from or shrinks the old
- * to `origin`. Only the picture changes over time: the item's text and
+ * to `origin`; `imageDissolve` brings the new picture in through a mask
+ * picture's shades (white first, or black first with `reverse`, `ramp`
+ * shades soft), `squares` and `blinds` through the player's own tiled
+ * masks, and `pixellate` coarsens the old picture in `steps` and the new
+ * one back. Only the picture changes over time: the item's text and
  * speaker show at once, and skip, the wheel, back, jumps and reduced
  * motion cut. The content validator enforces the ranges; the player
  * reads a step it does not know as a cut (render/transition.ts
@@ -256,7 +260,16 @@ export type TransitionStep =
       direction: "in" | "out" | "inout";
       seconds: number;
       origin?: readonly [number, number];
-    };
+    }
+  | {
+      kind: "imageDissolve";
+      mask: string;
+      seconds: number;
+      ramp?: number;
+      reverse?: boolean;
+    }
+  | { kind: "squares" | "blinds"; seconds: number; tile?: number }
+  | { kind: "pixellate"; seconds: number; steps: number };
 
 /**
  * An item's `transition`: one step, or (since 1.20.0) an array of steps

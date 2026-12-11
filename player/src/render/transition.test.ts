@@ -19,6 +19,7 @@ import {
   type TransitionBox,
   type TransitionCue,
   transitionFor,
+  transitionMask,
   transitionPlan,
   usableSteps,
 } from "./transition";
@@ -143,6 +144,93 @@ describe("usableSteps", () => {
     ).toEqual([{ kind: "zoom", way: "in", ms: 500, origin: [0.5, 0.5] }]);
   });
 
+  it("reads the mask and tile kinds and a pixellation (since 1.20.0)", () => {
+    expect(
+      usableSteps({ kind: "imageDissolve", mask: "m/iris.png", seconds: 1 }),
+    ).toEqual([
+      {
+        kind: "mask",
+        ms: 1000,
+        mask: { file: "m/iris.png" },
+        ramp: 8,
+        reverse: false,
+      },
+    ]);
+    expect(
+      usableSteps({
+        kind: "imageDissolve",
+        mask: "m/iris.png",
+        seconds: 2,
+        ramp: 256,
+        reverse: true,
+      }),
+    ).toEqual([
+      {
+        kind: "mask",
+        ms: 2000,
+        mask: { file: "m/iris.png" },
+        ramp: 256,
+        reverse: true,
+      },
+    ]);
+    // Ren'Py's squares and blinds: ImageDissolve of its tiles, ramps 256
+    // and 8, the tiles 50 pixels unless given.
+    expect(usableSteps({ kind: "squares", seconds: 1 })).toEqual([
+      {
+        kind: "mask",
+        ms: 1000,
+        mask: { pattern: "squares", tile: 50 },
+        ramp: 256,
+        reverse: false,
+      },
+    ]);
+    expect(usableSteps({ kind: "blinds", seconds: 1, tile: 75 })).toEqual([
+      {
+        kind: "mask",
+        ms: 1000,
+        mask: { pattern: "blinds", tile: 75 },
+        ramp: 8,
+        reverse: false,
+      },
+    ]);
+    expect(usableSteps({ kind: "pixellate", seconds: 1, steps: 5 })).toEqual([
+      { kind: "pixellate", ms: 1000, steps: 5 },
+    ]);
+  });
+
+  it("cuts a mask, tile or pixellation it cannot play", () => {
+    const cut = [{ kind: "cut" }];
+    for (const bad of [
+      { kind: "imageDissolve", seconds: 1 },
+      { kind: "imageDissolve", mask: "", seconds: 1 },
+      { kind: "imageDissolve", mask: "m.png", seconds: 6 },
+      { kind: "imageDissolve", mask: "m.png", seconds: 1, ramp: 0 },
+      { kind: "imageDissolve", mask: "m.png", seconds: 1, ramp: 257 },
+      { kind: "imageDissolve", mask: "m.png", seconds: 1, ramp: 8.5 },
+      { kind: "imageDissolve", mask: "m.png", seconds: 1, reverse: "yes" },
+      { kind: "squares", seconds: 0 },
+      { kind: "blinds", seconds: 1, tile: 1 },
+      { kind: "blinds", seconds: 1, tile: 5000 },
+      { kind: "pixellate", seconds: 1 },
+      { kind: "pixellate", seconds: 1, steps: 0 },
+      { kind: "pixellate", seconds: 1, steps: 17 },
+      { kind: "pixellate", seconds: 1, steps: 2.5 },
+    ]) {
+      expect(usableSteps(bad)).toEqual(cut);
+    }
+  });
+
+  it("names the mask picture of a first imageDissolve, for decoding ahead", () => {
+    const mask = { kind: "imageDissolve", mask: "m.png", seconds: 1 };
+    expect(transitionMask(mask)).toBe("m.png");
+    expect(transitionMask([mask, DISSOLVE])).toBe("m.png");
+    // A later step draws nothing of its own; squares has no picture.
+    expect(transitionMask([DISSOLVE, mask])).toBeNull();
+    expect(transitionMask({ kind: "squares", seconds: 1 })).toBeNull();
+    expect(transitionMask({ ...mask, ramp: 0 })).toBeNull();
+    expect(transitionMask(undefined)).toBeNull();
+  });
+
   it("a black colour is the plain fade to black", () => {
     expect(
       usableSteps({
@@ -206,6 +294,7 @@ describe("transitionPlan", () => {
       outgoing: [],
       veils: [],
       outgoingOnTop: false,
+      canvas: null,
       totalMs: 2500,
     });
   });
@@ -479,6 +568,41 @@ describe("transitionPlan", () => {
     ]);
   });
 
+  it("hands a mask, tile or pixellation to the canvases, the old picture hidden under them", () => {
+    const plan = transitionPlan(
+      { kind: "imageDissolve", mask: "m.png", seconds: 1.5 },
+      BOX,
+    );
+    expect(plan.canvas).toEqual({
+      kind: "mask",
+      ms: 1500,
+      mask: { file: "m.png" },
+      ramp: 8,
+      reverse: false,
+    });
+    expect(plan.incoming).toEqual([]);
+    expect(plan.outgoing).toEqual([
+      {
+        keyframes: [{ opacity: 0 }, { opacity: 0 }],
+        options: linear(0, 1500, "forwards"),
+      },
+    ]);
+    expect(plan.totalMs).toBe(1500);
+    const pixels = transitionPlan(
+      { kind: "pixellate", seconds: 1, steps: 5 },
+      BOX,
+    );
+    expect(pixels.canvas).toEqual({ kind: "pixellate", ms: 1000, steps: 5 });
+    expect(pixels.totalMs).toBe(1000);
+    // As a later step of an array it draws nothing for its time.
+    const later = transitionPlan(
+      [DISSOLVE, { kind: "squares", seconds: 1 }],
+      BOX,
+    );
+    expect(later.canvas).toBeNull();
+    expect(later.totalMs).toBe(2000);
+  });
+
   it("a step this player does not know takes no time and draws nothing: alone, a cut", () => {
     expect(
       transitionPlan({ kind: "ripple", seconds: 1 } as never, BOX),
@@ -487,6 +611,7 @@ describe("transitionPlan", () => {
       outgoing: [],
       veils: [],
       outgoingOnTop: false,
+      canvas: null,
       totalMs: 0,
     });
     const after = transitionPlan(
@@ -1012,6 +1137,27 @@ describe("the kinds since 1.20.0, drawn by the shell", () => {
     for (const transition of [
       { kind: "ripple", seconds: 1 },
       [{ kind: "ripple", seconds: 1 }],
+    ]) {
+      const view = mount([
+        pic("a"),
+        pic("b", { transition: transition as unknown as Transition }),
+      ]);
+      view.machine.advance();
+      expect(view.line()).toBe("b line");
+      expect(cut(view)).toBe(true);
+      expect(view.incoming().src).toBe("b.jpg");
+      view.shell.unmount();
+    }
+  });
+});
+
+describe("the mask and tile kinds, drawn by the shell (since 1.20.0)", () => {
+  it("where this browser cannot draw them on a canvas they cut, the line shown at once", () => {
+    for (const transition of [
+      { kind: "imageDissolve", mask: "m.png", seconds: 1 },
+      { kind: "squares", seconds: 1 },
+      { kind: "pixellate", seconds: 1, steps: 4 },
+      [{ kind: "blinds", seconds: 1 }, DISSOLVE],
     ]) {
       const view = mount([
         pic("a"),

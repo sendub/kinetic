@@ -19,6 +19,7 @@ import {
   playbackModeFor,
   routePictureStops,
   type StageVideo,
+  upcomingMasks,
   upcomingRoutePictures,
   upcomingVisualFiles,
   videoPlanFor,
@@ -1289,6 +1290,45 @@ describe("route pictures warm as their choice approaches (Phase 61 item 7)", () 
     expect(upcomingRoutePictures(stops, 0, 8, de)).toEqual([
       "lang/de/media/a.png",
     ]);
+  });
+});
+
+describe("upcomingMasks (Phase 65 item 11b)", () => {
+  const masked = (id: string, mask: string, ramp = 8): Item =>
+    item({
+      id,
+      type: "image",
+      file: `${id}.jpg`,
+      transition: { kind: "imageDissolve", mask, seconds: 1, ramp },
+    });
+  const line = (id: string): Item => item({ id, type: "text", text: "x" });
+
+  it("names the masks of the next items' transitions, each once, as written", () => {
+    const items = [
+      item({ id: "a", type: "image", file: "a.jpg" }),
+      masked("b", "m/iris.png"),
+      line("l1"),
+      masked("c", "m/iris.png"),
+      masked("d", "m/wipe.png"),
+    ];
+    expect(upcomingMasks(items, 0, 3)).toEqual(["m/iris.png"]);
+    expect(upcomingMasks(items, 0, 4)).toEqual(["m/iris.png", "m/wipe.png"]);
+    expect(upcomingMasks(items, 3, 3)).toEqual(["m/wipe.png"]);
+    expect(upcomingMasks(items, 4, 3)).toEqual([]);
+  });
+
+  it("names none for a transition with no mask picture or one the player cannot draw", () => {
+    const items = [
+      item({ id: "a", type: "image", file: "a.jpg" }),
+      item({
+        id: "b",
+        type: "image",
+        file: "b.jpg",
+        transition: { kind: "squares", seconds: 1 },
+      }),
+      masked("c", "m/iris.png", 0),
+    ];
+    expect(upcomingMasks(items, 0, 3)).toEqual([]);
   });
 });
 

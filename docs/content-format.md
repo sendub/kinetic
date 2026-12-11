@@ -690,6 +690,36 @@ at an even pace.
   1), default `[0.5, 1]`, the bottom centre, where Ren'Py places a
   picture by default.
 
+The mask and tile kinds (since 1.20.0) bring the new picture in pixel by
+pixel, as Ren'Py's `ImageDissolve` does, each pixel by the shade of a
+mask under it: white comes in first, black last.
+
+- `imageDissolve`: `mask`, a picture in the folder (a path as an item's
+  `file`, checked as one), greys from black to white, stretched over the
+  stage; `seconds`; an optional `ramp`, an integer from 1 to 256,
+  default 8, Ren'Py's `ramplen`: how many of the mask's 256 shades are
+  coming in at any moment, 8 a sharp edge sweeping across, 256 every
+  pixel coming in at once at a pace set by its shade; and an optional
+  `reverse`, default `false`, `true` bringing black in first. Ren'Py
+  reads the mask's red channel; the player reads red, green and blue
+  each apart, so a mask should be grey (a coloured one tints the
+  dissolve).
+- `squares`: `seconds` and an optional `tile`: the stage in tiles of
+  `tile` stage pixels (default 50, from the top-left corner), each
+  coming in from its bottom-right corner to its top-left, Ren'Py's
+  `squares` (`ImageDissolve(Tile("squarestile.png"), 1.0, 256)`).
+- `blinds`: the same fields: strips `tile` stage pixels wide, each
+  opening from its left edge to its right, Ren'Py's `blinds`
+  (`ImageDissolve(Tile("blindstile.png"), 1.0, 8)`).
+- `pixellate`: `seconds` and `steps`, an integer from 1 to 16: over the
+  first half the old picture breaks into blocks of 2, 4, ... `2^steps`
+  stage pixels, a step each, and over the second the new picture comes
+  back from blocks of `2^steps` to 2, Ren'Py's `Pixellate(time, steps)`.
+
+Ren'Py's tiles are 50 of the game's pixels, so a converter whose stage
+is another size than the game's scales `tile`. The player makes its own
+tiles for `squares` and `blinds`; nothing ships with the folder.
+
 `transition` may also be an array of 1 to 16 transitions (since 1.20.0),
 played one after another, the item's transition lasting their sum: the
 first from the picture before to the new one, each later one from the
@@ -724,9 +754,16 @@ conversion):
 | `irisout`, `irisin` | `iris`, `out`, `in`, 1 s |
 | `CropMove(t, mode)`, `PushMove(t, mode)` | the kind its `mode` names, `seconds` `t` |
 | `zoomin`, `zoomout`, `zoominout` | `zoom`, `in`, `out`, `inout`, 0.5 s |
+| `ImageDissolve(image, t, ramplen=8, reverse=False)` | `imageDissolve`, `mask` the image shipped as a picture, `seconds` `t`, `ramp` and `reverse` as given |
+| `squares` | `squares`, 1 s |
+| `blinds` | `blinds`, 1 s |
+| `pixellate`, `Pixellate(t, steps)` | `pixellate`, 1 s and 5 steps, or as given |
 | `MultipleTransition`, `ComposeTransition` | an array (and a `shake` for a punch) |
 
-`CropMove`'s `"custom"` mode has no kind. The zooms are Ren'Py's
+`CropMove`'s `"custom"` mode has no kind, nor has an `ImageDissolve`'s
+`time_warp`, so its time runs evenly. An `ImageDissolve` of a `Tile` of
+Ren'Py's own tile pictures with their own ramps is `squares` or
+`blinds`; any other mask ships as a picture the stage's size. The zooms are Ren'Py's
 `OldMoveTransition` with `ZoomInOut`, which zooms each picture that
 enters (a tag not shown before) or leaves, about its own `xpos`/`ypos`
 point: a whole new scene of a new tag is `zoom` with that point as
@@ -774,6 +811,18 @@ the new one until the dissolve ends. A fade through a colour lays the
 colour over the stage. The moving kinds move and clip the whole
 picture, its layers with it, so the layers both pictures share move
 too, as Ren'Py's whole screen does.
+
+The mask and tile kinds and a pixellation are drawn on canvases laid
+over the stage for the transition's time, the picture going out painted
+on them as it stood (a video on its frame) while the new picture plays
+beneath. A mask kind needs the `plus-lighter` blend mode
+(`mix-blend-mode`), which current Chrome and Safari have; a browser
+without it, or without a canvas, cuts. An
+`imageDissolve` also cuts when its mask has not loaded by the time the
+transition starts: the player loads the masks of the next few items as
+each item is reached, so this happens only when an item is reached
+another way than reading on through the items before it (a route
+entered from its choice, say).
 
 A player older than 1.12.0 ignores `transition` and cuts. A player
 from 1.20.0 on cuts for a kind it does not know, alone or as a step of
@@ -3332,14 +3381,20 @@ The validator checks the schema plus these invariants:
 24. `transition` (Transitions) is only on image, animation and video
     items, and on a text item with `layers` (41). It is one transition
     or an array of 1 to 16. Each has a `kind`: `"dissolve"`, `"fade"`,
-    `"wipe"`, `"slide"`, `"slideaway"`, `"push"`, `"iris"` or `"zoom"`;
+    `"wipe"`, `"slide"`, `"slideaway"`, `"push"`, `"iris"`, `"zoom"`,
+    `"imageDissolve"`, `"squares"`, `"blinds"` or `"pixellate"`;
     a dissolve has `seconds` above 0 and at most 5 and no other keys; a
     fade has `out`, `hold` and `in`, each from 0 to 5, an optional
     `color` (`#rrggbb`) and no other keys; a wipe, slide, slideaway or
     push has `direction` `left`, `right`, `up` or `down` and `seconds`,
     an iris `direction` `in` or `out` and `seconds`, and a zoom
     `direction` `in`, `out` or `inout`, `seconds` and an optional
-    `origin` of two numbers from 0 to 1, none with other keys. The
+    `origin` of two numbers from 0 to 1; an imageDissolve has a `mask`
+    (a picture path, which invariant 2 checks is a file in the folder),
+    `seconds`, an optional `ramp` (an integer from 1 to 256) and an
+    optional `reverse` (a boolean); squares and blinds have `seconds`
+    and an optional `tile` (2 to 4096); a pixellate has `seconds` and
+    `steps` (an integer from 1 to 16); none has other keys. The
     schema enforces these. A fade's `out` or `in` is above 0, which the
     validator reports.
 25. An animation's `frameSeconds`, `frameDissolveSeconds` and

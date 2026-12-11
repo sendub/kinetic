@@ -194,14 +194,29 @@ New in the format and the player (every field optional):
 - `transition` may be an array of 1 to 16 transitions played one after
   another, the first from the picture before and each later one from
   the new picture to itself: two white fades in a row are a strobe.
+- Mask and tile kinds, Ren'Py's `ImageDissolve`, `squares`, `blinds`
+  and `Pixellate`: `imageDissolve` brings the new picture in through a
+  `mask` picture's shades, white first (black first with `reverse`), an
+  optional `ramp` (1 to 256, default 8) setting how soft the edge is;
+  `squares` and `blinds` do the same through the player's own tiles, an
+  optional `tile` (stage pixels, default 50) scaling them; and
+  `pixellate` breaks the old picture into blocks doubling over `steps`
+  and brings the new one back out of them. They are drawn on canvases
+  over the stage, and cut in a browser without a canvas or the
+  `plus-lighter` blend mode, or when an `imageDissolve`'s mask has not
+  loaded when it starts. The mask is a file in the folder:
+  `kinetic validate` checks it is there and a picture, `kinetic report`
+  counts it as referenced, and `kinetic check`'s media check loads it.
+  docs/content-format.md, "Transitions", maps the Ren'Py built-ins.
 - Every rule of transitions holds for the new kinds: the line shows at
   once, only reading on runs one, a key ends it, and skip, the wheel,
   jumps, a reload and reduced motion cut; a shake under way moves it
   with the stage. A player from 1.20.0 on cuts for a kind it does not
   know. `kinetic validate` checks each kind's fields and an array's
   fades; `kinetic report` counts the new kinds and arrays as `other`
-  transitions, and `kinetic export` names them (`wipe right 1 s`, steps
-  joined by `then`). A player older than 1.20.0 fades through black for
+  transitions, and `kinetic export` names them (`wipe right 1 s`,
+  `imageDissolve through media/m.png 1 s`, `pixellate 5 steps 1 s`,
+  steps joined by `then`). A player older than 1.20.0 fades through black for
   a `fade` with a `color`, but stops drawing an item with a newer kind
   or an array (its line stays on the item before), so such a folder
   needs a 1.20.0 player (docs/content-format.md, "Transitions").

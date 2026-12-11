@@ -12049,8 +12049,36 @@ truthful: an unchecked box means nothing was accepted.
       all presentation` 416/416 at load average 10 to 12;
       test_validate_content, test_report, test_export 1015 passed.
       Subagent's run: `--smoke` 6/6, three more Python files 172 passed.)
-- [ ] The shake capture check under load (item 10b).
-- [ ] Mask and tile transitions (item 11b).
+- [x] The shake capture check under load (item 10b).
+      (2026-12-11: `shakeCapture` now shakes with `SHAKE_HOLD`, a
+      two-point path that holds the stage 40 px off for the whole shake,
+      so the press reads the stage well off whatever the moment; the
+      check still proves the capture is unshaken while the stage is
+      shaken. Orchestrator's run: `presentation` on both engines 456/456
+      three times, at load average 6, then 16 to 40.)
+- [x] Mask and tile transitions (item 11b).
+      (2026-12-11: new player/src/render/masks.ts. `imageDissolve` (a
+      `mask` picture in the folder, `ramp` 1 to 256, default 8,
+      `reverse`), `squares` and `blinds` (the player's own 50 px tiles,
+      `tile` scaling them) and `pixellate` (`steps`, blocks doubling) are
+      drawn on canvases over the stage: the mask's share is made with
+      compositing operations alone, never `getImageData`, so a mask in a
+      `file://` folder still draws; a Web Animation is the clock, so a
+      paused stage holds them. They cut without a canvas or the
+      `plus-lighter` blend, and when an `imageDissolve`'s mask has not
+      loaded: masks load ahead for the next 3 items (`upcomingMasks`),
+      so a route entered from its choice cuts if its mask is not ready
+      (taken as the answer). The validator checks the mask is a picture
+      in the folder, `kinetic report` counts it referenced, `kinetic
+      check`'s media check loads it, export names the kinds. Schema,
+      content-format.md, player.md, CHANGELOG. New tests: masks.test.ts,
+      transition, visual and manifest unit tests, validator and export
+      cases, `presentation` parts (`kind-sweep`, `kind-sweep-soft`,
+      `kind-squares`, `kind-blinds`, `kind-pixellate`), screenshots
+      looked at. Orchestrator's run: npm test 2888/2888, check clean,
+      `presentation` both engines 456/456 three times; test_validate_content,
+      test_export, test_assemble_folder 1017 passed. Subagent's run:
+      `--smoke` 6/6, `perf` p95 36.4 ms of a 41 ms budget.)
 - [ ] Transitions and shakes in the converter (item 12).
 - [ ] Fixtures and docs (item 13).
 - [ ] Phase-closer (Phase 65): full suites through `npm run

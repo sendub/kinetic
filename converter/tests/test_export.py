@@ -216,6 +216,39 @@ def test_every_transition_kind_is_named(
             'in 1 s -->') in parts
 
 
+def test_mask_and_tile_kinds_are_named(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Phase 65 item 11b: an imageDissolve names its mask (and a ramp or
+    reverse when not the default), squares and blinds their time, a
+    pixellation its steps."""
+    folder = tmp_path / "masks"
+    folder.mkdir()
+    (folder / "manifest.json").write_text(json.dumps({
+        "schemaVersion": 1, "width": 10, "height": 10, "items": [
+            {"id": "a", "type": "image", "file": "a.jpg",
+             "transition": {"kind": "imageDissolve", "mask": "m/iris.png",
+                            "seconds": 1}},
+            {"id": "b", "type": "image", "file": "b.jpg",
+             "transition": {"kind": "imageDissolve", "mask": "m/iris.png",
+                            "seconds": 2, "ramp": 256, "reverse": True}},
+            {"id": "c", "type": "image", "file": "c.jpg",
+             "transition": {"kind": "squares", "seconds": 1}},
+            {"id": "d", "type": "image", "file": "d.jpg",
+             "transition": {"kind": "pixellate", "steps": 5,
+                            "seconds": 1}},
+        ]}), encoding="utf-8")
+    code, out, err = run_cli(["export", str(folder)], capsys)
+    assert code == 0 and err == ""
+    parts = blocks(out)
+    assert ('<a id="a"></a>\n<!-- image: a.jpg, imageDissolve through '
+            'm/iris.png 1 s -->') in parts
+    assert ('<a id="b"></a>\n<!-- image: b.jpg, imageDissolve through '
+            'm/iris.png 2 s, ramp 256, reversed -->') in parts
+    assert '<a id="c"></a>\n<!-- image: c.jpg, squares 1 s -->' in parts
+    assert ('<a id="d"></a>\n<!-- image: d.jpg, pixellate 5 steps 1 s -->'
+            in parts)
+
+
 def test_a_picture_that_does_not_carry_on_says_so(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Phase 61 item 2: `carries: false` ends the picture's comment."""

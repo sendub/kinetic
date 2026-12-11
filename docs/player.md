@@ -95,9 +95,13 @@ Since 1.20.0 a picture can come in as the game's other built-in
 transitions draw it: a fade through another colour (a white flash), a
 wipe from one edge, the new scene sliding in over the old, the old
 sliding away off the new, the new pushing the old off, a rectangle
-opening from the centre or closing to it, and a zoom from or to a
-point; and several in a row, such as two white flashes. Each stays
-inside the scene, the black bars beside it untouched.
+opening from the centre or closing to it, a zoom from or to a
+point, the new scene coming in through a pattern's shades (a sweep, a
+circle, the game's own pattern), in squares or through blinds, and the
+old scene breaking into ever larger blocks and the new one coming back
+out of them; and several in a row, such as two white flashes. Each
+stays inside the scene, the black bars beside it untouched. A browser
+that cannot draw the pattern, square, blind or block kinds cuts.
 A transition never holds up the text: the line shows at once, any key
 ends the transition and does its own job, and skip, the wheel, jumps, a
 reload and a reduced-motion setting cut.

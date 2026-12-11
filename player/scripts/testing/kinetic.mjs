@@ -1176,7 +1176,7 @@ export function summary(now) {
  * a video's `poster` and `lastFrame`, every animation frame, an item's
  * layers (an image's, an animation's, a video's or a text item's), a
  * boxed line's box's
- * bubbles (kind
+ * bubbles, the mask of an `imageDissolve` in its transition (kind
  * "picture" or "video"),
  * then each audio track the item names (music, ambience, one-shots,
  * voice, video sound, an animation's frame sounds) as the script the
@@ -1242,6 +1242,13 @@ export function referencedFiles(manifest, ids, pictures = {}) {
         : null;
     for (const side of ["in", "out"]) {
       add(picture(box?.bubbles?.[side]?.file), "picture");
+    }
+    // An imageDissolve's mask (docs/content-format.md, "Transitions"), in
+    // any step of an array; no language replaces it.
+    for (const step of Array.isArray(it.transition)
+      ? it.transition
+      : [it.transition]) {
+      if (step?.kind === "imageDissolve") add(step.mask, "picture");
     }
     const audio = it.audio ?? {};
     const named = [

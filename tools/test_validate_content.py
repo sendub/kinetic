@@ -36,7 +36,7 @@ if str(REPO_ROOT / "converter") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "converter"))
 
 import validate_content  # noqa: E402
-from kinetic_extract import audio_format  # noqa: E402
+from kinetic_extract import audio_format, folder_model  # noqa: E402
 from kinetic_extract import language_file  # noqa: E402
 
 
@@ -6585,7 +6585,8 @@ def test_a_transition_on_a_visual_item_passes(folder: Path, index: int,
      'a fade needs "out" or "in" above 0'),
     ({"kind": "ripple", "seconds": 1}, "transition.kind",
      "must be one of ['dissolve', 'fade', 'wipe', 'slide', 'slideaway', "
-     "'push', 'iris', 'zoom'] (found 'ripple')"),
+     "'push', 'iris', 'zoom', 'imageDissolve', 'squares', 'blinds', "
+     "'pixellate'] (found 'ripple')"),
     ({"seconds": 1}, "transition", "'kind' is a required property"),
     ("dissolve", "transition", "must be of type object"),
     # Since 1.20.0 (Phase 65 item 11).
@@ -6651,6 +6652,125 @@ def test_transition_problems_survive_malformed_manifests() -> None:
         "x", {"transition": "x"}, {"transition": {"kind": "fade"}},
         {"transition": {"kind": "fade", "out": "0", "in": 0}},
         {"transition": ["x", None, [], {"kind": "fade"}]}]}) == []
+
+
+# Mask and tile kinds (Phase 65 item 11b). `media/masks/sweep.png` is
+# written into the folder by `add_mask`.
+MASK = "media/masks/sweep.png"
+MASK_TRANSITIONS = {
+    "imageDissolve": {"kind": "imageDissolve", "mask": MASK, "seconds": 1},
+    "imageDissolve soft, reversed": {
+        "kind": "imageDissolve", "mask": MASK, "seconds": 5, "ramp": 256,
+        "reverse": True},
+    "imageDissolve, the sharpest ramp": {
+        "kind": "imageDissolve", "mask": MASK, "seconds": 1, "ramp": 1,
+        "reverse": False},
+    "squares": {"kind": "squares", "seconds": 1},
+    "blinds on larger tiles": {"kind": "blinds", "seconds": 1, "tile": 75},
+    "pixellate": {"kind": "pixellate", "seconds": 1, "steps": 5},
+    "pixellate, most steps": {"kind": "pixellate", "seconds": 1,
+                              "steps": 16},
+    "a mask in an array": [
+        {"kind": "fade", "out": 0.1, "hold": 0, "in": 0.1,
+         "color": "#ffffff"},
+        {"kind": "imageDissolve", "mask": MASK, "seconds": 1}],
+}
+
+
+def add_mask(folder: Path) -> None:
+    """A mask picture in the folder, and a video beside it for the case of
+    a mask that is no picture (any bytes: the validator checks a file is
+    there, not what it shows)."""
+    target = folder / MASK
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"\x89PNG\r\n\x1a\n")
+    target.with_suffix(".mp4").write_bytes(b"\x00")
+
+
+@pytest.mark.parametrize("index", [IMAGE, ANIM, VIDEO])
+@pytest.mark.parametrize("name", list(MASK_TRANSITIONS))
+def test_a_mask_or_tile_transition_passes(folder: Path, index: int,
+                                          name: str) -> None:
+    add_mask(folder)
+    manifest = read_manifest(folder)
+    manifest["items"][index]["transition"] = MASK_TRANSITIONS[name]
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+
+
+@pytest.mark.parametrize(("transition", "loc", "reason"), [
+    ({"kind": "imageDissolve", "mask": "media/masks/gone.png",
+      "seconds": 1}, "transition.mask",
+     "media file 'media/masks/gone.png' does not exist in the folder"),
+    ([{"kind": "dissolve", "seconds": 1},
+      {"kind": "imageDissolve", "mask": "media/masks/gone.png",
+       "seconds": 1}], "transition[1].mask",
+     "media file 'media/masks/gone.png' does not exist in the folder"),
+    ({"kind": "imageDissolve", "mask": "media/masks/sweep.mp4",
+      "seconds": 1}, "transition.mask",
+     "must be a picture file: png, jpg, jpeg, webp, gif or jxl "
+     "(found 'media/masks/sweep.mp4')"),
+    ({"kind": "imageDissolve", "seconds": 1}, "transition",
+     "'mask' is a required property"),
+    ({"kind": "imageDissolve", "mask": MASK}, "transition",
+     "'seconds' is a required property"),
+    ({"kind": "imageDissolve", "mask": MASK, "seconds": 1, "ramp": 0},
+     "transition.ramp", "must be at least 1 (found 0)"),
+    ({"kind": "imageDissolve", "mask": MASK, "seconds": 1, "ramp": 512},
+     "transition.ramp", "must be at most 256 (found 512)"),
+    ({"kind": "imageDissolve", "mask": MASK, "seconds": 1, "ramp": 8.5},
+     "transition.ramp", "must be of type integer"),
+    ({"kind": "imageDissolve", "mask": MASK, "seconds": 1,
+      "reverse": "yes"}, "transition.reverse", "must be of type boolean"),
+    ({"kind": "imageDissolve", "mask": MASK, "seconds": 1,
+      "direction": "in"}, "transition",
+     "Additional properties are not allowed ('direction' was unexpected)"),
+    ({"kind": "squares", "seconds": 6}, "transition.seconds",
+     "must be at most 5 (found 6)"),
+    ({"kind": "squares", "seconds": 1, "ramp": 8}, "transition",
+     "Additional properties are not allowed ('ramp' was unexpected)"),
+    ({"kind": "blinds", "seconds": 1, "tile": 1}, "transition.tile",
+     "must be at least 2 (found 1)"),
+    ({"kind": "blinds", "seconds": 1, "mask": MASK}, "transition",
+     "Additional properties are not allowed ('mask' was unexpected)"),
+    ({"kind": "pixellate", "seconds": 1}, "transition",
+     "'steps' is a required property"),
+    ({"kind": "pixellate", "seconds": 1, "steps": 0}, "transition.steps",
+     "must be at least 1 (found 0)"),
+    ({"kind": "pixellate", "seconds": 1, "steps": 17}, "transition.steps",
+     "must be at most 16 (found 17)"),
+    ({"kind": "pixellate", "seconds": 1, "steps": 2.5}, "transition.steps",
+     "must be of type integer"),
+])
+def test_a_bad_mask_or_tile_transition_is_a_problem(
+        folder: Path, transition: Any, loc: str, reason: str) -> None:
+    add_mask(folder)
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["transition"] = transition
+    assert only_problem(folder, manifest) == \
+        f"manifest.json: items[{IMAGE}].{loc}: {reason}"
+
+
+def test_a_mask_counts_as_a_file_the_folder_uses() -> None:
+    """folder_model names each imageDissolve mask, in an array too, so
+    the validator checks it is there and `kinetic report` counts it as
+    referenced; a language's `files` never replaces it."""
+    step = {"kind": "imageDissolve", "mask": MASK, "seconds": 1}
+    manifest = {"items": [
+        {"id": "a", "type": "image", "file": "a.jpg", "transition": step},
+        {"id": "b", "type": "image", "file": "b.jpg",
+         "transition": [{"kind": "dissolve", "seconds": 1}, step]},
+        {"id": "c", "type": "image", "file": "c.jpg",
+         "transition": {"kind": "squares", "seconds": 1}},
+    ]}
+    paths = list(folder_model.iter_media_paths(manifest))
+    assert ("items[0].transition.mask", MASK) in paths
+    assert ("items[1].transition[1].mask", MASK) in paths
+    assert [loc for loc, _ in paths if "transition" in loc] == [
+        "items[0].transition.mask", "items[1].transition[1].mask"]
+    assert MASK not in folder_model.picture_paths(manifest)
+    assert list(folder_model.transition_masks(
+        {"transition": ["x", None, {"kind": "imageDissolve"}]}, "i")) == []
 
 
 def tag_warnings(folder: Path) -> list[str]:

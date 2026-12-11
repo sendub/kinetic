@@ -41,7 +41,8 @@ def voice_entries(manifest: Any) -> Iterator[tuple[str, Any]]:
 
 def iter_media_paths(manifest: Any) -> Iterator[tuple[str, Any]]:
     """(location, value) for every media path the manifest references:
-    the items' files, frames, posters and layers, the routes' pictures,
+    the items' files, frames, posters and layers and their transitions'
+    masks, the routes' pictures,
     the text boxes' bubble pictures, then the audio track files and the
     voices' reference clips."""
     items = manifest.get("items") if isinstance(manifest, dict) else None
@@ -205,31 +206,53 @@ def layer_files(item: Any, base: str) -> Iterator[tuple[str, Any]]:
         yield from layer_pictures(layer, loc)
 
 
+def transition_masks(item: Any, base: str) -> Iterator[tuple[str, Any]]:
+    """(location, value) for each `imageDissolve` step's `mask` in an
+    item's `transition`, one step or each of an array's
+    (docs/content-format.md, "Transitions", since 1.20.0): the mask is a
+    picture in the folder, but not one a language file replaces."""
+    transition = item.get("transition") if isinstance(item, dict) else None
+    steps = list(enumerate(transition)) if isinstance(transition, list) \
+        else [(None, transition)]
+    for k, step in steps:
+        if isinstance(step, dict) and step.get("kind") == "imageDissolve" \
+                and "mask" in step:
+            where = f"{base}.transition" + ("" if k is None else f"[{k}]")
+            yield f"{where}.mask", step["mask"]
+
+
 def item_media_paths(items: list[Any]) -> Iterator[tuple[str, Any]]:
     for i, item in enumerate(items):
         if not isinstance(item, dict):
             continue
         base = f"items[{i}]"
-        item_type = item.get("type")
-        if item_type == "animation":
-            frames = item.get("frames")
-            if isinstance(frames, list):
-                for f, frame in enumerate(frames):
-                    yield f"{base}.frames[{f}]", frame
-            elif "frames" in item:
-                yield f"{base}.frames", frames
-            yield from layer_files(item, base)
-            continue
-        if item_type == "video":
-            for field in ("file", "poster", "lastFrame"):
-                if field in item:
-                    yield f"{base}.{field}", item[field]
-            yield from layer_files(item, base)
-            continue
-        for field in ("file", "poster"):
+        yield from _item_own_paths(item, base)
+        yield from transition_masks(item, base)
+
+
+def _item_own_paths(item: dict[str, Any], base: str
+                    ) -> Iterator[tuple[str, Any]]:
+    """An item's own files, frames, poster, last frame and layers'."""
+    item_type = item.get("type")
+    if item_type == "animation":
+        frames = item.get("frames")
+        if isinstance(frames, list):
+            for f, frame in enumerate(frames):
+                yield f"{base}.frames[{f}]", frame
+        elif "frames" in item:
+            yield f"{base}.frames", frames
+        yield from layer_files(item, base)
+        return
+    if item_type == "video":
+        for field in ("file", "poster", "lastFrame"):
             if field in item:
                 yield f"{base}.{field}", item[field]
         yield from layer_files(item, base)
+        return
+    for field in ("file", "poster"):
+        if field in item:
+            yield f"{base}.{field}", item[field]
+    yield from layer_files(item, base)
 
 
 def picture_locations(manifest: Any) -> Iterator[tuple[str, Any]]:

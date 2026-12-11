@@ -221,7 +221,8 @@ def _seconds(value: float) -> str:
 def _transition_step(tr: Any) -> str:
     """One transition as words: `dissolve 0.5 s`, `fade out 0.5 s, hold 0
     s, in 1 s` (`through #ffffff` with a colour), `wipe right 1 s`, `zoom
-    in 0.5 s`; "" for one it does not know."""
+    in 0.5 s`, `imageDissolve through media/m.png 1 s`, `squares 1 s`,
+    `pixellate 5 steps 1 s`; "" for one it does not know."""
     if not isinstance(tr, dict):
         return ""
     kind = tr.get("kind")
@@ -237,6 +238,16 @@ def _transition_step(tr: Any) -> str:
     if kind in ("wipe", "slide", "slideaway", "push", "iris", "zoom"):
         return (f"{kind} {tr.get('direction')} "
                 f"{_seconds(_num(tr, 'seconds', 0) or 0)}")
+    seconds = _seconds(_num(tr, 'seconds', 0) or 0)
+    if kind == "imageDissolve":
+        ramp = tr.get("ramp", 8)
+        extra = (f", ramp {ramp}" if ramp != 8 else "") \
+            + (", reversed" if tr.get("reverse") is True else "")
+        return f"imageDissolve through {tr.get('mask')} {seconds}{extra}"
+    if kind in ("squares", "blinds"):
+        return f"{kind} {seconds}"
+    if kind == "pixellate":
+        return f"pixellate {tr.get('steps')} steps {seconds}"
     return ""
 
 

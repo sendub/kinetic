@@ -99,6 +99,7 @@ import { rowPicture } from "./choice";
 import { containFit } from "./fit";
 import {
   childLayers,
+  drawStack,
   isLayered,
   type LayeredPicture,
   layerBox,
@@ -109,11 +110,13 @@ import {
   layerParts,
   layerPlays,
   overLayers,
+  paintable,
   type StackPart,
   sameLayer,
   treeFiles,
   usableLayers,
 } from "./layers";
+import { type CanvasRun, type Painter, startCanvasStep } from "./masks";
 import {
   itemMotion,
   layerClocks,
@@ -131,6 +134,7 @@ import {
   type StepAnimation,
   type TransitionBox,
   transitionFor,
+  transitionMask,
   transitionPlan,
 } from "./transition";
 
@@ -553,6 +557,29 @@ export function upcomingVisualFiles(
     }
   }
   return files;
+}
+
+/**
+ * The mask pictures the transitions of the next `ahead` items draw
+ * through (`imageDissolve`, render/masks.ts), as the manifest names them
+ * (a mask is no picture a language replaces), each once: the visual layer
+ * decodes them as soon as the item before is reached, so a transition
+ * read on to at once still has its mask.
+ */
+export function upcomingMasks(
+  items: readonly Item[],
+  cursor: number,
+  ahead: number,
+): string[] {
+  const masks: string[] = [];
+  const end = Math.min(items.length, cursor + 1 + ahead);
+  for (let i = Math.max(0, cursor + 1); i < end; i += 1) {
+    const mask = transitionMask(
+      (items[i] as { transition?: unknown }).transition,
+    );
+    if (mask !== null && !masks.includes(mask)) masks.push(mask);
+  }
+  return masks;
 }
 
 /**
@@ -3145,6 +3172,8 @@ export function createVisualLayer(
     animations: Animation[];
     /** A fade's colour laid over both pictures (`TransitionPlan.veils`). */
     veils: HTMLElement[];
+    /** A mask, tile or pixellation drawn on canvases (render/masks.ts). */
+    canvas: CanvasRun | null;
     timer: ReturnType<typeof setTimeout>;
     /** `performance.now()` at its start, to tell its own key from a later one. */
     startedAt: number;
@@ -3295,6 +3324,30 @@ export function createVisualLayer(
       releaseOutgoing(outgoing); // no step this player can draw: a cut
       return;
     }
+    let canvas: CanvasRun | null = null;
+    if (plan.canvas !== null) {
+      // A mask, tile or pixellation (render/masks.ts): drawn on canvases
+      // over both pictures, or a cut where this browser cannot draw it or
+      // its mask picture has not decoded.
+      const step = plan.canvas;
+      canvas = startCanvasStep({
+        doc,
+        stage,
+        box,
+        step,
+        stageSize: stageSize(),
+        old: outgoing === null ? null : painterOf(outgoing.element),
+        incoming: painterOf(incoming),
+        maskImage:
+          step.kind === "mask" && "file" in step.mask
+            ? decodedMask(step.mask.file)
+            : null,
+      });
+      if (canvas === null) {
+        releaseOutgoing(outgoing);
+        return;
+      }
+    }
     if (outgoing !== null) {
       const { element } = outgoing;
       element.id = "visual-outgoing";
@@ -3337,6 +3390,7 @@ export function createVisualLayer(
       outgoing,
       animations,
       veils,
+      canvas,
       timer: setTimeout(endTransition, plan.totalMs + TRANSITION_END_SLACK_MS),
       startedAt: now(),
     };
@@ -3345,6 +3399,98 @@ export function createVisualLayer(
         capture: true,
         passive: true,
       });
+    }
+  }
+
+  /**
+   * What a canvas transition (render/masks.ts) draws of `element`, a
+   * picture on the stage or going out: a layered stack at the manifest's
+   * size, its parts as they stand (render/layers.ts `drawStack`); an
+   * `<img>`, a `<video>`'s frame or a still `<canvas>` at its own size;
+   * each painting nothing while it has nothing decoded.
+   */
+  function painterOf(element: HTMLElement): Painter | null {
+    const built = stackOf.get(element);
+    if (built !== undefined) {
+      const size = stageSize();
+      const stack: LayeredPicture = {
+        kind: "layers",
+        ...size,
+        parts: built.parts,
+      };
+      return {
+        ...size,
+        paint(ctx, x, y, w, h) {
+          ctx.save();
+          ctx.translate(x, y);
+          drawStack(ctx, stack, w, h);
+          ctx.restore();
+        },
+      };
+    }
+    const tag = element.tagName;
+    if (tag === "CANVAS") {
+      const still = element as HTMLCanvasElement;
+      if (still.width <= 0 || still.height <= 0) return null;
+      return {
+        width: still.width,
+        height: still.height,
+        paint: (ctx, x, y, w, h) => ctx.drawImage(still, x, y, w, h),
+      };
+    }
+    if (tag !== "IMG" && tag !== "VIDEO") return null;
+    const media = element as HTMLImageElement | HTMLVideoElement;
+    const own =
+      tag === "VIDEO"
+        ? {
+            width: (media as HTMLVideoElement).videoWidth,
+            height: (media as HTMLVideoElement).videoHeight,
+          }
+        : {
+            width: (media as HTMLImageElement).naturalWidth,
+            height: (media as HTMLImageElement).naturalHeight,
+          };
+    const size = own.width > 0 && own.height > 0 ? own : stageSize();
+    return {
+      ...size,
+      paint(ctx, x, y, w, h) {
+        if (paintable(media)) ctx.drawImage(media, x, y, w, h);
+      },
+    };
+  }
+
+  /**
+   * The mask picture `file` decoded ahead (`upcomingVisualFiles`), or
+   * null when it has not decoded: it is fetched for next time, and this
+   * transition cuts.
+   */
+  function decodedMask(file: string): HTMLImageElement | null {
+    const held = masks.get(file);
+    if (held?.complete && held.naturalWidth > 0) return held;
+    warmMask(file);
+    return null;
+  }
+
+  // The mask pictures decoded ahead (`upcomingMasks`), oldest first, apart
+  // from the pictures' warm list so a run of pictures never evicts one.
+  const masks = new Map<string, HTMLImageElement>();
+  const MASKS_HELD = 4;
+
+  function warmMask(file: string): void {
+    const held = masks.get(file);
+    masks.delete(file);
+    if (held !== undefined) {
+      masks.set(file, held);
+      return;
+    }
+    const img = doc.createElement("img");
+    img.src = file;
+    if (typeof img.decode === "function") img.decode().catch(() => undefined);
+    masks.set(file, img);
+    while (masks.size > MASKS_HELD) {
+      const oldest = masks.keys().next().value;
+      if (oldest === undefined) break;
+      masks.delete(oldest);
     }
   }
 
@@ -3385,6 +3531,7 @@ export function createVisualLayer(
     }
     for (const animation of ending.animations) animation.cancel();
     for (const veil of ending.veils) veil.remove();
+    ending.canvas?.stop();
     ending.incoming.style.position = "";
     releaseOutgoing(ending.outgoing);
   }
@@ -3449,6 +3596,13 @@ export function createVisualLayer(
 
   return {
     update(item, state, arrival) {
+      for (const file of upcomingMasks(
+        manifest.items,
+        state.cursor,
+        PRELOAD_AHEAD,
+      )) {
+        warmMask(file);
+      }
       const fresh = arrival !== undefined && arrival.number !== lastArrival;
       // Motion (docs/content-format.md, "Motion"): reading on lets the
       // picture's motion go on and the stack before leave; any other fresh

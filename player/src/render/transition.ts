@@ -2,8 +2,9 @@
 // (docs/content-format.md, "Transitions"; docs/plan.md Phase 57 item 3,
 // Phase 65 item 11): the steps as the player plays them (`usableSteps`,
 // a kind it does not know a cut) and the keyframes each picture plays
-// (`transitionPlan`: opacity, transform and a clip to the stage, and a
-// veil of a fade's colour). Pure, so the rules are unit-tested without a
+// (`transitionPlan`: opacity, transform and a clip to the stage, a veil
+// of a fade's colour, and for the mask and tile kinds a step drawn on
+// canvases, render/masks.ts). Pure, so the rules are unit-tested without a
 // DOM; the visual layer (render/visual.ts) draws them.
 //
 // Only reading on brings a transition in: Space, auto-forward, a pick on a
@@ -17,6 +18,13 @@
 // same arrival (a settle, a settings flip) starts nothing.
 
 import type { Arrival, Item, Transition } from "../machine/types";
+import {
+  type CanvasStep,
+  DEFAULT_RAMP,
+  MASK_TILE,
+  MAX_PIXELLATE_STEPS,
+  MAX_RAMP,
+} from "./masks";
 
 /** What `transitionFor` decides from. */
 export interface TransitionCue {
@@ -97,7 +105,11 @@ export type UsableStep =
       readonly ms: number;
       readonly origin: readonly [number, number];
     }
+  | CanvasStep
   | { readonly kind: "cut" };
+
+/** The largest tile (stage pixels) a `squares` or `blinds` takes. */
+export const MAX_TILE = 4096;
 
 /** Ren'Py's default placement, `xpos 0.5 ypos 1.0`: the bottom centre. */
 export const ZOOM_ORIGIN: readonly [number, number] = [0.5, 1];
@@ -180,6 +192,59 @@ function readStep(step: unknown): UsableStep {
           : ZOOM_ORIGIN;
       return { kind: "zoom", way, ms, origin };
     }
+    case "imageDissolve": {
+      const ms = stepMs(s.seconds);
+      const ramp = s.ramp ?? DEFAULT_RAMP;
+      const reverse = s.reverse ?? false;
+      if (
+        ms === null ||
+        typeof s.mask !== "string" ||
+        s.mask === "" ||
+        !Number.isInteger(ramp) ||
+        (ramp as number) < 1 ||
+        (ramp as number) > MAX_RAMP ||
+        typeof reverse !== "boolean"
+      ) {
+        return CUT;
+      }
+      return {
+        kind: "mask",
+        ms,
+        mask: { file: s.mask },
+        ramp: ramp as number,
+        reverse,
+      };
+    }
+    case "squares":
+    case "blinds": {
+      const ms = stepMs(s.seconds);
+      const tile = s.tile ?? MASK_TILE;
+      if (ms === null || !finite(tile) || tile < 2 || tile > MAX_TILE) {
+        return CUT;
+      }
+      // Ren'Py's own: ImageDissolve(Tile("squarestile.png"), 1.0, 256)
+      // and ImageDissolve(Tile("blindstile.png"), 1.0, 8).
+      return {
+        kind: "mask",
+        ms,
+        mask: { pattern: s.kind, tile },
+        ramp: s.kind === "squares" ? 256 : 8,
+        reverse: false,
+      };
+    }
+    case "pixellate": {
+      const ms = stepMs(s.seconds);
+      const steps = s.steps;
+      if (
+        ms === null ||
+        !Number.isInteger(steps) ||
+        (steps as number) < 1 ||
+        (steps as number) > MAX_PIXELLATE_STEPS
+      ) {
+        return CUT;
+      }
+      return { kind: "pixellate", ms, steps: steps as number };
+    }
     default:
       return CUT; // a kind this player does not know
   }
@@ -209,6 +274,17 @@ export function usableSteps(transition: unknown): UsableStep[] {
     return steps.length === 0 ? [CUT] : steps;
   }
   return [readStep(transition)];
+}
+
+/**
+ * The mask picture `transition`'s first step draws through (an
+ * `imageDissolve`'s), as the manifest names it, or null: the visual layer
+ * decodes it ahead, as it does the item's own pictures. Later steps draw
+ * nothing of their own.
+ */
+export function transitionMask(transition: unknown): string | null {
+  const [first] = usableSteps(transition);
+  return first.kind === "mask" && "file" in first.mask ? first.mask.file : null;
 }
 
 // --- the plan the visual layer draws --------------------------------------
@@ -261,6 +337,13 @@ export interface TransitionPlan {
     readonly animation: StepAnimation;
   }[];
   readonly outgoingOnTop: boolean;
+  /**
+   * The first step drawn on canvases over both pictures (render/masks.ts
+   * `startCanvasStep`): a mask or tile kind, or a pixellation; null for
+   * every other kind. The picture going out is hidden meanwhile: the
+   * canvases draw it.
+   */
+  readonly canvas: CanvasStep | null;
   readonly totalMs: number;
 }
 
@@ -400,7 +483,9 @@ const HIDDEN: readonly Frame[] = [{ opacity: 0 }, { opacity: 0 }];
  * (`out`) or closes the old to it (`in`), as a rectangle, as Ren'Py's
  * `CropMove` does; a zoom grows the new from `origin` at a hundredth of its
  * size with the old gone at once (`in`), shrinks the old to it over the
- * new (`out`), or both, the new over the old (`inout`). Each later step
+ * new (`out`), or both, the new over the old (`inout`); a mask or tile
+ * kind and a pixellation are drawn on canvases (`canvas`), the old
+ * picture hidden under them. Each later step
  * goes from the new picture to itself: a fade dips to its colour and back
  * under a veil, and any other step takes its time and draws nothing (the
  * same picture on both sides), the picture before hidden from the end of
@@ -416,11 +501,20 @@ export function transitionPlan(
   const outgoing: StepAnimation[] = [];
   const veils: { color: string; animation: StepAnimation }[] = [];
   let outgoingOnTop = false;
+  let canvas: CanvasStep | null = null;
   const first = steps[0];
   const firstMs = stepTotalMs(first);
   const e = edges(box);
   switch (first.kind) {
     case "cut":
+      break;
+    case "mask":
+    case "pixellate":
+      canvas = first;
+      outgoing.push({
+        keyframes: HIDDEN,
+        options: timing(0, first.ms, "forwards"),
+      });
       break;
     case "dissolve":
       incoming.push({
@@ -561,5 +655,5 @@ export function transitionPlan(
       options: timing(firstMs, at - firstMs, "forwards"),
     });
   }
-  return { incoming, outgoing, veils, outgoingOnTop, totalMs: at };
+  return { incoming, outgoing, veils, outgoingOnTop, canvas, totalMs: at };
 }

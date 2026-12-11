@@ -290,6 +290,34 @@ describe("media path resolution", () => {
     );
   });
 
+  it("checks an imageDissolve's mask as it checks an item's file, in an array too (Phase 65 item 11b)", () => {
+    const masked = (mask: string, array = false) => {
+      const step = { kind: "imageDissolve", mask, seconds: 1 };
+      return {
+        schemaVersion: 1,
+        width: 960,
+        height: 540,
+        items: [
+          { id: "meadow-001", type: "image", file: "meadow-001.jpg" },
+          {
+            id: "dusk-002",
+            type: "image",
+            file: "dusk-002.jpg",
+            transition: array ? [{ kind: "dissolve", seconds: 1 }, step] : step,
+          },
+        ],
+      };
+    };
+    const good = masked("media/ab/iris.png");
+    expect(parseManifest(good, ROOT)).toBe(good);
+    expect(() => parseManifest(masked("../iris.png"), ROOT)).toThrow(
+      /^items\[1\]: media path /,
+    );
+    expect(() => parseManifest(masked("../iris.png", true), ROOT)).toThrow(
+      /^items\[1\]: media path /,
+    );
+  });
+
   it("resolves against the folder root when the page URL is the directory", () => {
     expect(resolveMediaPath("media/ab/window-004.jpg", FOLDER)).toBe(
       `${FOLDER}media/ab/window-004.jpg`,
