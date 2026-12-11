@@ -460,6 +460,39 @@ older converter is unchanged):
   The summary's and the ledger's per-language picture counts include
   them, `kinetic check --lang` checks them, and `kinetic media rebuild`
   makes them again (docs/extracting.md, "Translations").
+- Ren'Py's built-in transitions are kept, where 1.19.0 cut all but
+  dissolves and fades: the wipes, slides, slideaways and irises
+  (`CropMove`), the pushes (`PushMove`), `pixellate`, `squares`,
+  `blinds` and `ImageDissolve` (its mask picture shipped under `media/`
+  like any other) become their `transition` kinds with Ren'Py's times;
+  `Fade(..., color=)` keeps its colour; `zoomin`, `zoomout` and
+  `zoominout` are a `zoom` on a new scene of another tag and a sprite's
+  zoom as it enters or leaves; and `ComposeTransition` and
+  `MultipleTransition` split into a shake and a chain of fades (a white
+  flash with a punch, a strobe). A fade or a chain after no picture
+  change still dips the screen, as in Ren'Py: the picture on screen is
+  shown again with it for the next line.
+- `hpunch`, `vpunch`, a `Move` shake and the cookbook `Shake(...)` with
+  literal numbers become a `shake` on the item they land on, a line
+  with no picture change included (`"Ouch!" with vpunch`, or `with
+  hpunch` before a line), in the stage's pixels.
+- The move transitions (`move`, `moveinright`, `moveoutleft`, `ease`,
+  `easeinbottom` and the rest, `MoveTransition(...)`) move the sprites
+  as layer `motion`: a sprite shown somewhere else slides from its old
+  place, one that enters comes in from the stage's edge, and one that
+  leaves goes out to it as its layer's `leave`; with no sprite to move
+  it is counted and reported.
+- `{"master": X}` is read as X, run at the next line as Ren'Py runs it,
+  the other layers' entries reported; `$ renpy.transition(X)` too, and
+  `$ renpy.with_statement(X)` is `with X`; a say statement's own `with`
+  (`e "Hi." with dissolve`) is read. `Pause(t)` is a hold, as a `pause`
+  is, no longer a cut. A game's own transitions (shaders, `Ripple`) stay
+  cuts, counted by name. The summary's `transitions:` line and the
+  ledger's `transitions` count the kept kinds (an array as `chain`), the
+  shakes, the `Pause` holds and the move transitions; `kinetic report`
+  has a `shakes` section and a `Shakes:` line, and `kinetic export`
+  names each shake (`<!-- shake: y 10 px over 0.275 s, period 0.1 s
+  -->`) (docs/extracting.md, "Colours and transitions").
 
 ## 1.19.0 (2026-12-09)
 

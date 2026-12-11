@@ -5203,65 +5203,150 @@ Character with no name says narration, never coloured (Say statements,
   first define is kept`. Several projects: the first project's wins.
 
 Transitions come from `with`: a clause ending `scene`, `show` or `hide`
-(`scene bg with dissolve`), and the bare statement (`with fade` after
-the lines it applies to). Ren'Py applies a `with` to what changed on
-screen since the last interaction, and the converter does the same with
-the pictures it emits: a clause gives its own statement's item the
-transition, and a bare `with` gives it to the picture waiting for its
-item when that picture changed since the last line, `pause`, menu or
-earlier `with`. When several `scene` and `show` lines come before one
-`with`, each still becomes its own item as before, and only the last,
-the one the `with` lands on, takes the transition. A `with` after no
-picture change (only a sound, a `hide` of nothing shown, or a
-translucent solid colour shown over a picture) gives nothing; a `show`
-or `hide` of a sprite changes the picture, and so does a `hide` of the
-scene's own tag, which leaves black (Sprites and layered images,
-above).
+(`scene bg with dissolve`), the bare statement (`with fade` after the
+lines it applies to), a say statement's own clause (`e "Hi." with
+dissolve`, which Ren'Py runs at that line), `$ renpy.with_statement(x)`,
+read as `with x`, and `$ renpy.transition(x)`, which Ren'Py runs at the
+next interaction (the next line, `pause` or menu), so it lands on what
+changed by then (docs/plan.md Phase 65 item 12). Ren'Py applies a `with`
+to what changed on screen since the last interaction, and the converter
+does the same with the pictures it emits: a clause gives its own
+statement's item the transition, and a bare `with` gives it to the
+picture waiting for its item when that picture changed since the last
+line, `pause`, menu or earlier `with`. When several `scene` and `show`
+lines come before one `with`, each still becomes its own item as before,
+and only the last, the one the `with` lands on, takes the transition. A
+`with` after no picture change (only a sound, a `hide` of nothing shown,
+or a translucent solid colour shown over a picture) gives nothing,
+except a fade or a chain (below), which Ren'Py still runs over the
+unchanged screen: the picture on screen is shown again with it, as the
+next line's item (an item whose picture is the same file runs its
+transition: docs/content-format.md, "Transitions"). A `show` or `hide`
+of a sprite changes the picture, and so does a `hide` of the scene's own
+tag, which leaves black (Sprites and layered images, above).
 
-| Ren'Py | `transition` |
+Every Ren'Py built-in transition is read as docs/content-format.md's
+table writes it ("Transitions"), with Ren'Py's own times
+(`renpy/common/00definitions.rpy`):
+
+| Ren'Py | the item |
 | --- | --- |
-| `dissolve` | `{"kind": "dissolve", "seconds": 0.5}` |
-| `Dissolve(t)`, `Dissolve(time=t)` | `{"kind": "dissolve", "seconds": t}` |
-| `fade` | `{"kind": "fade", "out": 0.5, "hold": 0.0, "in": 0.5}` |
-| `Fade(out, hold, in)` | `{"kind": "fade", "out": out, "hold": hold, "in": in}` |
+| `dissolve`, `Dissolve(t)`, `Dissolve(time=t)` | `{"kind": "dissolve", "seconds": 0.5 or t}` |
+| `fade`, `Fade(out, hold, in)` | `{"kind": "fade", "out": out, "hold": hold, "in": in}` |
+| `Fade(out, hold, in, color="#fff")` | the fade with `"color": "#ffffff"` |
+| `wiperight`, `slideleft`, `slideawayup`, `irisin`, ..., `CropMove(t, mode)` | `wipe`, `slide`, `slideaway` (a `direction`), `iris` (`in`, `out`); 1 s or `t` |
+| `pushright`, ..., `PushMove(t, mode)` | `push` with the `direction`, 1 s or `t` |
+| `pixellate`, `Pixellate(t, steps)` | `pixellate`, 1 s and 5 steps, or as given (steps up to 16) |
+| `squares`, `blinds` | `squares`, `blinds`, 1 s |
+| `ImageDissolve(image, t, ramplen, reverse=)` | `imageDissolve`, its mask shipped as a picture |
+| `zoomin`, `zoomout`, `zoominout` | `zoom` on a new scene, else sprites' motion (below) |
+| `hpunch`, `vpunch`, `Move(...)`, `Shake(...)` | the item's `shake` (below) |
+| `ComposeTransition`, `MultipleTransition` | a `shake` and a transition or a chain (below) |
+| `move`, `moveinright`, `easeoutleft`, ..., `MoveTransition(...)` | sprites' layer `motion` (below) |
+| `{"master": x}` | as `x`, at the next interaction |
+| `Pause(t)` | a hold: the picture shown, as after a `pause` |
 | a name `define`d as one of these | as that |
-| `None` and anything else | none: a cut |
+| `None`, a game's own transition | none: a cut |
 
-- `dissolve` and `fade` are Ren'Py's own definitions
-  (`renpy/common/00definitions.rpy`: `Dissolve(0.5)` and
-  `Fade(0.5, 0.0, 0.5)`). A game's own `define` of the same name wins,
-  as in Ren'Py, and a define may name another define. A `define` is
-  read with or without an init priority (`define -2 quick =
-  Dissolve(0.2)`), for transitions and Character defines alike.
+- Ren'Py's own definitions are read as Ren'Py writes them; a game's own
+  `define` of the same name wins, as in Ren'Py, and a define may name
+  another define. A `define` is read with or without an init priority
+  (`define -2 quick = Dissolve(0.2)`), for transitions and Character
+  defines alike.
 - A time must be a number literal; `Dissolve(t)` with a variable is a
-  cut. Other arguments (`alpha=`, `time_warp=`) are ignored.
-- A time above 5 seconds is clamped to 5, and a `Fade` time below 0 to
-  0, each with a report line. `Dissolve(0)`, or a `Fade` whose `out`
-  and `in` are both 0, is a cut.
-- `Fade`'s `color` is not carried: the fade goes through black. A colour
-  other than black gets a report line and the fade is kept.
-- Every other transition is a cut: `with None`, Ren'Py's `pixellate`,
-  the `move`, `wipe`, `slide`, `push`, `iris` and `zoom` families, `hpunch` and `vpunch`, `ImageDissolve`, `Pixellate(...)`,
-  `MoveTransition(...)`, a dict of layer transitions, and a name
-  `define`d as any of those.
+  cut. Arguments with no Kinetic field (`alpha=`, a `time_warp=`, noted
+  where it changes the pace) are ignored. `CropMove`'s `"custom"` mode,
+  an `ImageDissolve` with a custom `ramp` or `ramptype` and a
+  `MoveTransition` of another layer than the scene's are cuts or noted.
+- A time above 5 seconds is clamped to 5 (a shake's to 10), and a `Fade`
+  time below 0 to 0, each with a report line. `Dissolve(0)`, or a `Fade`
+  whose `out` and `in` are both 0, is a cut.
+- **Colours.** `Fade`'s `color`, a literal (`"#fff"`, `Color("#fff")`,
+  `(255, 255, 255)`), is the fade's `color` (`#rrggbb`, left out for
+  black); a colour the converter cannot read goes through black, with a
+  report line.
+- **Masks.** An `ImageDissolve`'s picture is found as any displayable
+  string is (a file name with a dot, else an image name) and ships under
+  `media/` through the asset pass like any other picture, its folder
+  path the step's `mask` and its source in the ledger's `media`
+  (`kinetic media rebuild` makes it again); `ramplen` becomes `ramp`
+  (8, the default, left out) and `reverse=True` `reverse`. A mask found
+  nowhere, or one that does not ship, leaves the item without that
+  transition (a cut), reported. Ren'Py's own `Tile("squarestile.png")`
+  with ramp 256 and `Tile("blindstile.png")` with ramp 8 are `squares`
+  and `blinds`, their 50-pixel tiles scaled to the stage (`tile`, left
+  out at 50).
+- **Shakes.** `hpunch` is `{"axis": "x", "amplitude": 15, "seconds":
+  0.275, "period": 0.1}` and `vpunch` the same on `y` with amplitude 10
+  (docs/content-format.md, "Shakes"). Any `Move(a, b, period,
+  repeat=True, bounce=, delay=t)` with number offsets is a shake of `t`
+  seconds (its `time_warp` noted and not carried): a triangle wave when `a` and `b` mirror each other on one
+  axis with `bounce`, else a `path` (`[a, b, a]` with `bounce`, `[a, b]`
+  without); a `Move` with no `delay` that repeats, or one that would
+  hold at its end, is a cut. The cookbook's `Shake((0, 0, 0, 0), t,
+  dist=d)` is a random wave of amplitude `d`, fading out over `t`, a new
+  offset each frame at 60 frames a second. Offsets are the game's pixels
+  scaled to the stage. A shake goes on the next item emitted, whatever
+  it is: the line a say statement's `with` belongs to, the line after a
+  bare `with vpunch` (a text item when the picture did not change), or
+  the picture a clause's statement shows. A shake left with no item
+  before a menu's choices or a route's end reaches no item, counted.
+- **Chains.** `ComposeTransition(trans, before=, after=)` gives its
+  shake (a punch in any part) and its transition (`trans`'s, else
+  another part's); a part that is neither is noted.
+  `MultipleTransition([...])` reads its scenes (`False`, `True`, a
+  `Solid` colour, a colour string, `"black"`, `"white"`) and transitions
+  in turn: a dissolve to a colour, any `Pause` on it and a dissolve away
+  are one `fade` through that colour, a transition between two pictures
+  is kept, and a punch between them is the shake; two steps or more are
+  an array (Ren'Py's strobe is two white fades). Any other shape is a
+  cut.
+- **Moves.** A move transition moves the sprites (docs/content-format.md,
+  "Motion"): each sprite that a `show` put somewhere else since the last
+  interaction slides there from its old place, over 0.5 s (eased for
+  the `ease` family), as a one-off `motion` on that item's layer only;
+  one that enters with `movein*` or `easein*` comes in from past the
+  stage's edge (Ren'Py's `_moveright` and the rest: its anchor's far
+  side on the edge); one that leaves with `moveout*` or `easeout*` goes
+  out to it as the `leave` of its layer on the item on screen. Ren'Py's
+  zooms grow a sprite that enters from a hundredth of its size, shrink
+  one that leaves to that, and are a `zoom` transition only on a new
+  scene whose tag differs from the one before (`scene bg night` over `bg
+  day` cuts, as in Ren'Py). A sprite with its own moving transform
+  keeps that. A move transition with nothing to move is counted and
+  reported (`move: no sprite moves, enters or leaves here: a cut`, or
+  `nothing moves, enters or leaves here (no picture change)`).
+- **Layer dicts.** `{"master": x}` is read as `x`; the other layers'
+  entries are reported (`transition for the layer 'screens' left out`),
+  and so is a `renpy.transition` for another layer. Ren'Py runs the
+  dict at the next interaction, so a picture shown after it and before
+  the line takes it.
 
-A note about how a transition was read (a clamped time, a fade's
-colour) is one report line, at its first use, counting the uses:
-`transition: Dissolve time 8 s clamped to 5 s (2 uses; this is the
-first)`. The run summary prints two lines after the branches:
+A note about how a transition was read (a clamped time, an unread
+colour, a layer left out, a mask not found) is one report line, at its
+first use, counting the uses: `transition: Dissolve time 8 s clamped to
+5 s (2 uses; this is the first)`. The run summary prints two lines
+after the branches:
 
 ```text
 speaker colours: 5 of 7 speakers
-transitions: kept dissolve 40, fade 6; with no picture change 9; cut: None x31, hpunch x4, pixellate x1
+transitions: kept chain 1, dissolve 40, fade 6, wipe 2; with no picture change 9; shakes 12 (1 on no item); Pause holds 3; move transitions 2 as layer motion, 1 with no sprite to move; cut: None x31, Ripple x4
 ```
 
-`kept` counts the transitions on the folder's items by kind; `with no
-picture change` the `with` statements read as a dissolve or fade that
-landed on no item the folder shows (including an item the asset pass
-dropped); `cut` every cut met in the walk, by the name written (a call
-by its function's name, a define by its own name). The ledger's
-`transitions` holds the same counts: `kept` (kind to count),
-`noPictureChange` and `cut` (name to count).
+`kept` counts the transitions on the folder's items by kind, an array as
+`chain`; `with no picture change` the transitions read that landed on no
+item the folder shows (including an item the asset pass dropped);
+`shakes` the items with a shake, and the shakes read that reached none;
+`Pause holds` the `Pause` transitions; `move transitions` those read as
+sprites' motion and those with nothing to move; `cut` every cut met in
+the walk, by the name written (a call by its function's name, a define
+by its own name). The shakes, holds and moves parts are printed only
+when there are any. The ledger's `transitions` holds the same counts:
+`kept` (kind to count), `noPictureChange`, `cut` (name to count), and
+when there are any `shakes` (`kept`, `onNoItem`), `holds` and `moves`
+(`layerMotion`, and `noSprite`: name to count). Before 1.20.0 every kind
+but a dissolve or a fade was a cut, a `Fade` colour went through black,
+and a say statement's `with` and `renpy.transition` were not read.
 
 ## Translations
 

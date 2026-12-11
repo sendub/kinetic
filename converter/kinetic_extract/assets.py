@@ -2141,7 +2141,36 @@ def _ship_record(record: ItemRecord, run: _Pass,
     skipped = _ship_own(record, run, decoded_sizes)
     if not skipped and record.layer_parts:
         _ship_layers(record, run)
+    if not skipped and record.masks:
+        _ship_masks(record, run)
     return skipped
+
+
+def _ship_masks(record: ItemRecord, run: _Pass) -> None:
+    """Ship an item's `imageDissolve` masks (docs/plan.md Phase 65 item
+    12) as pictures, each named in its step's `mask`; a step whose mask
+    does not ship is left out of the item's transition, noted (the
+    picture cuts there)."""
+    dropped: list[dict[str, Any]] = []
+    for step, part in record.masks:
+        found = run.input(part)
+        if found is None or _ship_image(part, found, run):
+            dropped.append(step)
+            record.notes.append(f"transition mask ({part.asset}) did not "
+                                "ship: that transition is a cut")
+            continue
+        step["mask"] = part.item["file"]
+    record.masks = [(step, part) for step, part in record.masks
+                    if not any(step is d for d in dropped)]
+    if not dropped:
+        return
+    tr = record.item.get("transition")
+    steps = tr if isinstance(tr, list) else [tr]
+    kept = [step for step in steps if not any(step is d for d in dropped)]
+    if not kept:
+        record.item.pop("transition", None)
+    elif isinstance(tr, list):
+        record.item["transition"] = kept if len(kept) > 1 else kept[0]
 
 
 def _ship_layers(record: ItemRecord, run: _Pass) -> None:

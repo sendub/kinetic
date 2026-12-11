@@ -161,7 +161,8 @@ from .media_cache import open_cache
 from .media_tools import MediaToolsError, run_tools
 from .parser import (CREATOR_STATEMENT, ID_MAX, FileParse, Report,
                      nvl_list_length, parse_project, slug)
-from .presentation import characters_table, transition_summary
+from .presentation import (characters_table, place_presentation,
+                           transition_summary)
 from .rpa import AssetArchives
 from .schema_copy import LANG_SCHEMA_REF, SCHEMA_REF, write_schema_copy
 from .selftest import ensure_ready
@@ -223,10 +224,11 @@ SIMPLIFICATIONS = [
     "gets its own sound as `videoSound` only when that is audible and "
     "lasts to the item's range end (ledger item `sound`)",
     "a `with` gives the visual item it lands on a transition only for "
-    "dissolve, fade, Dissolve(t), Fade(out, hold, in) and names defined "
-    "as those; every other transition, and `with None`, is a cut "
-    "(ledger `transitions`); speaker colours come only from literal "
-    "Character colours",
+    "Ren'Py's built-in transitions with literal times (docs/content-"
+    "format.md's table), a punch or Move/Shake shake as `shake`, a move "
+    "transition as sprites' layer motion; a game's own transition, and "
+    "`with None`, is a cut (ledger `transitions`); speaker colours come "
+    "only from literal Character colours",
     "an ATL frame list's frame `with` becomes its `frameDissolveSeconds` "
     "only for a dissolve (as above), any other is a cut; a frame's "
     "`function` (a store function, or one given constant arguments by "
@@ -2082,6 +2084,10 @@ def main(argv: list[str] | None = None) -> int:
     # Phase 65 item 7).
     motion.place(result.items, (width, height),
                  result.screen_size or size_found)
+    # Shakes and tiles in the stage's pixels (docs/plan.md Phase 65 item
+    # 12).
+    place_presentation(result.items, (width, height),
+                       result.screen_size or size_found)
     motion_lines, motion_record = motion.summary(result.motion_statements,
                                                  result.items)
     sprite_lines, sprite_record = sprites.summary(

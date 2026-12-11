@@ -107,8 +107,9 @@ from .parser import (_KEYWORD_ARG_RE, ID_MAX, NVL_BOX, SKIPPED_AUDIO,
                      string_literal)
 from .interpolation import Unknown
 from .values import CharacterValue, Values
-from .presentation import (CharacterColors, Resolved, TransitionCounts,
-                           character_colors, made_colors,
+from .presentation import (EDGE_STATE, MASK, MASK_FILE, ZOOM_FROM,
+                           CharacterColors, Resolved, TransitionCounts,
+                           _cut_name, character_colors, made_colors,
                            resolve_transition, transition_defines)
 
 _INTERPOLATION_RE = re.compile(r"\[[^][]*\]")
@@ -616,6 +617,11 @@ class ItemRecord:
     # ``motion_continues`` (Phase 65 item 7b).
     motion: Any = None
     motion_continues: bool = False
+    # An `imageDissolve` transition's masks (docs/plan.md Phase 65 item
+    # 12): each (the item's step, an image record of the mask's picture),
+    # which the asset pass ships as a picture and names in the step.
+    masks: list[tuple[dict[str, Any], "ItemRecord"]] = field(
+        default_factory=list)
 
 
 def sounding_records(record: ItemRecord) -> list[ItemRecord]:
@@ -902,6 +908,10 @@ class _Pending:
         # item showed it or one it took over from, another picture.
         # Cleared once an item shows it.
         self.motion_from: _Pending | None = None
+        # A move transition's motion for some of its sprites (docs/plan.md
+        # Phase 65 item 12), by the sprite's id: its item's layers only,
+        # never copied to a picture made from this one.
+        self.one_off: dict[int, Any] = {}
 
     @property
     def drops_bare(self) -> bool:
@@ -1194,6 +1204,21 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # Whether the pending visual changed since the last interaction, so
     # a bare `with` applies to it.
     fresh = False
+    # A shake read and not yet on an item: the next item emitted takes it
+    # (docs/plan.md Phase 65 item 12); a `scene`/`show` clause's waits
+    # until the pictures its statement replaces are emitted.
+    pending_shake: dict[str, Any] | None = None
+    clause_shake: dict[str, Any] | None = None
+    # A transition Ren'Py runs at the next interaction (`renpy.
+    # transition`, a layer dict): applied at the next line, pause, menu.
+    deferred: Resolved | None = None
+    # The picture on screen at the last interaction, which a move
+    # transition moves sprites from; ``snap_next``: take it again at the
+    # next event (after a clause's own interaction).
+    shown_before: _Pending | None = None
+    snap_next = False
+    # Where the clause being applied was read: (parse, source).
+    clause_at: tuple[Any, str] = (None, "")
     # Note -> (parse, first source, statement, uses) for how transitions
     # were read (a clamped time, a fade colour), reported once each.
     transition_notes: dict[str, list[Any]] = {}
@@ -1308,19 +1333,208 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         if max_items is not None and len(result.items) >= max_items:
             raise _SliceDone()
 
+    def note_transition(parsed: FileParse, source: str, expr: str,
+                        note: str) -> None:
+        """A note on how a transition was read, reported once with its
+        uses."""
+        seen = transition_notes.setdefault(
+            note, [parsed, source, f"with {expr}", 0])
+        seen[3] += 1
+
     def read_transition(parsed: FileParse, source: str,
                         expr: str) -> Resolved:
-        """Read a `with` expression, counting it and noting how."""
+        """Read a `with` expression, counting it and noting how
+        (docs/plan.md Phase 65 item 12): an `imageDissolve`'s mask is
+        found as Ren'Py finds a displayable's picture, its step dropped
+        (noted) when it is found nowhere."""
         got = resolve_transition(expr, defines)
+        notes = list(got.notes)
+        steps = got.transition if isinstance(got.transition, list) \
+            else [got.transition] if got.transition is not None else []
+        kept_steps = []
+        for step in steps:
+            if step.get("kind") == "imageDissolve":
+                found = displayable(str(step[MASK]), 0)
+                if found.kind != "picture":
+                    notes.append(
+                        f"ImageDissolve mask {step[MASK]!r} not found "
+                        f"({found.reason or found.kind}): a cut")
+                    continue
+                _k, rel, path, ref, _n = found.found
+                step[MASK_FILE] = (rel, path, ref)
+            kept_steps.append(step)
+        if len(kept_steps) != len(steps):
+            got = replace(got, transition=(
+                None if not kept_steps else kept_steps[0]
+                if not isinstance(got.transition, list) or len(kept_steps)
+                == 1 else kept_steps))
+        got = replace(got, expr=expr)
+        counts = result.transitions
         if got.transition is not None:
-            result.transitions.read += 1
-        else:
-            result.transitions.cut[got.cut or expr] += 1
-        for note in got.notes:
-            seen = transition_notes.setdefault(
-                note, [parsed, source, f"with {expr}", 0])
-            seen[3] += 1
+            counts.read += 1
+        if got.shake is not None:
+            counts.shakes += 1
+        if got.hold is not None:
+            counts.holds += 1
+        if not got.read:
+            counts.cut[got.cut or _cut_name(expr)] += 1
+        for note in notes:
+            note_transition(parsed, source, expr, note)
         return got
+
+    def apply_move(got: Resolved, before: _Pending | None,
+                   pend: _Pending | None, changed: bool,
+                   parsed: FileParse, source: str) -> None:
+        """A move transition (docs/plan.md Phase 65 item 12) on the
+        picture ``pend`` that the changes since the last interaction made
+        of ``before`` (``changed``: there are such changes): Ren'Py's
+        zooms on a new scene of another tag are a `zoom` transition; else
+        each sprite that moved goes from its old place to its new one,
+        each that entered comes in from the stage's edge (or zooms in),
+        and each that left goes out to it (or zooms out) as a layer's
+        motion: a one-off for the sprites of ``pend``'s item, the `leave`
+        of those of the item on screen. Nothing to move is counted and
+        reported."""
+        spec = got.move
+        counts = result.transitions
+        name = got.expr or "move"
+        if spec is None:
+            return
+        if not changed or pend is None or pend.consumed:
+            counts.moves += 1
+            counts.unmoved[name] += 1
+            note_transition(parsed, source, name, (
+                f"{name}: nothing moves, enters or leaves here (no picture "
+                "change): a cut"))
+            return
+        if spec.zoom is not None and pend.kind in ("image", "animation",
+                                                   "video") and (
+                before is None or (before.name, before.asset_rel)
+                != (pend.name, pend.asset_rel)) and (
+                before is None or before.tag is None
+                or before.tag != pend.tag):
+            # A new scene of another tag grows or shrinks whole.
+            counts.read += 1
+            pend.transition = {"kind": "zoom", "direction": spec.zoom,
+                               "seconds": spec.seconds}
+            return
+        moved = False
+        old_layers = {s.tag: s for s in (before.layers if before else ())}
+        new_tags = {s.tag for s in pend.layers}
+        one_off: dict[int, motion.Spec] = {}
+        for sprite in pend.layers:
+            if sprite.motion is not None:
+                continue
+            end = {**motion.START, **dict(sprite.state)}
+            old = old_layers.get(sprite.tag)
+            start: dict[str, Any] | None = None
+            ease = None
+            if old is not None:
+                if spec.zoom is None and dict(old.state) != dict(
+                        sprite.state):
+                    start, ease = {**motion.START, **dict(old.state)}, \
+                        spec.ease
+            elif spec.zoom in ("in", "inout"):
+                start = {**end, "zoom": end["zoom"] * ZOOM_FROM}
+            elif spec.enter is not None:
+                start, ease = {**end, **EDGE_STATE[spec.enter]}, \
+                    spec.enter_ease
+            if start is None:
+                continue
+            program = motion.Program(
+                start, [motion.Move(0.0, spec.seconds, ease, start, end)],
+                end, spec.seconds, constructs={"move transition"})
+            one_off[id(sprite)] = motion.Spec.of(program, {})
+            moved = True
+        if one_off:
+            pend.one_off = {**pend.one_off, **one_off}
+        record = before.emitted if before is not None else None
+        if record is not None and on_screen is before:
+            for layer in record.layer_parts:
+                sprite = layer.sprite
+                own = sprite.motion
+                if sprite.tag in new_tags or (
+                        own is not None and own.program.leave is not None
+                        or own is not None and "move transition"
+                        not in own.program.constructs):
+                    # Kept, or moving by its own transform.
+                    continue
+                rest = {**motion.START, **dict(sprite.state)}
+                if spec.zoom in ("out", "inout"):
+                    end = {**rest, "zoom": rest["zoom"] * ZOOM_FROM}
+                    ease = None
+                elif spec.leave is not None:
+                    end = {**rest, **EDGE_STATE[spec.leave]}
+                    ease = spec.leave_ease
+                else:
+                    continue
+                leave = motion.Program(
+                    rest, [motion.Move(0.0, spec.seconds, ease, rest, end)],
+                    end, spec.seconds)
+                base = own.program if own is not None else motion.Program(
+                    rest, [], rest, 0.0)
+                layer.sprite = replace(sprite, motion=motion.Spec.of(
+                    motion.Program(base.start, base.moves, base.rest,
+                                   base.duration, leave,
+                                   constructs={"move transition"}), {}))
+                moved = True
+        counts.moves += 1
+        if moved:
+            counts.moved += 1
+        else:
+            counts.unmoved[name] += 1
+            note_transition(parsed, source, name, (
+                f"{name}: no sprite moves, enters or leaves here: a cut"))
+
+    def give_transition(got: Resolved | None, pend: _Pending | None,
+                        changed: bool, parsed: FileParse,
+                        source: str) -> None:
+        """What a `with` read gives the picture ``pend`` the changes since
+        the last interaction made (``changed``): its transition, or a
+        move transition's motion; a shake goes to the next item."""
+        nonlocal pending_shake
+        if got is None:
+            return
+        if got.shake is not None:
+            pending_shake = dict(got.shake)
+        if got.move is not None:
+            apply_move(got, shown_before, pend, changed, parsed, source)
+        elif changed and pend is not None and not pend.consumed and (
+                got.transition is not None or not got.read):
+            pend.transition = got.transition
+        elif not changed and dips(got.transition) and (
+                pend is None or pend.consumed):
+            flash_repeat(got, source)
+
+    def dips(transition: Any) -> bool:
+        """Whether a transition shows with no picture change: a fade
+        through its colour, or a chain of steps (Ren'Py's flashes and
+        strobes)."""
+        return isinstance(transition, list) or (
+            isinstance(transition, dict) and transition.get("kind") == "fade")
+
+    def flash_repeat(got: Resolved, source: str) -> None:
+        """A fade or a chain after no picture change (docs/plan.md Phase
+        65 item 12): Ren'Py still dips the screen to the colour and back,
+        so the picture on screen is shown again, with the transition, as
+        the next line's item (an item whose picture is the same file runs
+        its transition: docs/content-format.md, "Transitions")."""
+        nonlocal pending
+        current = picture_now()
+        if current is None or current.kind == "text":
+            return
+        again = current.repeat(source, (
+            f"repeats the picture on screen for the transition at {source}, "
+            "which Ren'Py runs with no picture change (a fade through its "
+            "colour)"))
+        # Shown at the `with` (an interaction): emitted bare if replaced
+        # before a line, as any picture shown so.
+        again.origin = None
+        if again.kind in ("video", "animation"):
+            again.continues = (f"the {again.kind} on screen again for the "
+                               f"transition at {source}")
+        again.transition = got.transition
+        pending = again
 
     def real_name(rel: str) -> str | None:
         """The loose file under game/ that ``rel`` names, as spelled on
@@ -1678,7 +1892,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return 0.0
         statement = f'"{frame.ref}" with {expr}'
         got = resolve_transition(expr, defines).transition
-        if got is None or got.get("kind") != "dissolve":
+        if not isinstance(got, dict) or got.get("kind") != "dissolve":
             if expr != "None":
                 parsed.reports.append(Report(frame.source, statement, (
                     f"ATL frame transition `with {expr}` not converted: a "
@@ -3107,8 +3321,17 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             flush_bare()
         stale = None
         pending = new
-        if clause is not None:
-            pending.transition = clause.transition
+        give_clause(clause)
+
+    def give_clause(clause: Resolved | None) -> None:
+        """A `scene`/`show` clause's transition on the picture its
+        statement made pending, or its move transition's motion
+        (docs/plan.md Phase 65 item 12)."""
+        if clause is None or pending is None:
+            return
+        pending.transition = clause.transition
+        if clause.move is not None:
+            apply_move(clause, shown_before, pending, True, *clause_at)
 
     def sprite_parts(parsed: FileParse, event: Event, refs: list[tuple[
             str, float, float]], what: str) -> list[SpritePart] | None:
@@ -4194,6 +4417,36 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             held.string_sources.add(source)
         return held, probe, back if back is not None else picture
 
+    def item_transition(transition: Any, record: ItemRecord) -> Any:
+        """An item's `transition` from a picture's (one step or a list),
+        each step its own copy; an `imageDissolve` step's mask becomes a
+        picture record of ``record``'s (``masks``), which the asset pass
+        ships and names in the step (docs/plan.md Phase 65 item 12)."""
+        steps = transition if isinstance(transition, list) \
+            else [transition]
+        out = []
+        for k, step in enumerate(steps):
+            step = dict(step)
+            found = step.pop(MASK_FILE, None)
+            if found is not None:
+                rel, path, ref = found
+                mask = ItemRecord(
+                    item={"id": f"{record.item['id']}.mask{k}",
+                          "type": "image"},
+                    source=record.source, asset=rel, asset_abs=path,
+                    source_ref=ref)
+                record.masks.append((step, mask))
+            out.append(step)
+        return out if isinstance(transition, list) else out[0]
+
+    def take_shake(record: ItemRecord) -> None:
+        """The shake waiting for the next item (docs/plan.md Phase 65 item
+        12), in the game's pixels until place_presentation scales it."""
+        nonlocal pending_shake
+        if pending_shake is not None:
+            record.item["shake"] = pending_shake
+            pending_shake = None
+
     def emit_media(pend: _Pending, speaker: str | None,
                    text: str | None,
                    line_source: str | None = None,
@@ -4210,6 +4463,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                                             else "movie", lead=True))
         record = media_record(pend, item_id, speaker, text, line_source,
                               named, result.source_images)
+        take_shake(record)
         cues.attach(record)
         result.items.append(record)
         check_limit()
@@ -4283,12 +4537,18 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             goes_on = {id(sprite): sprite_goes_on(sprite)
                        for sprite in pend.layers}
             for k, (sprite, part) in enumerate(parts):
-                record.layer_parts.append(layer_part(
-                    sprite, part, f"{item_id}.l{k:03d}",
-                    goes_on[id(sprite)]))
+                layer = layer_part(sprite, part, f"{item_id}.l{k:03d}",
+                                   goes_on[id(sprite)])
+                if id(sprite) in pend.one_off:
+                    # A move transition's motion, for this item only
+                    # (docs/plan.md Phase 65 item 12).
+                    layer.sprite = replace(sprite,
+                                           motion=pend.one_off[id(sprite)])
+                    layer.motion_continues = False
+                record.layer_parts.append(layer)
         apply_line(item, record, speaker, text, named)
         if pend.transition is not None:
-            item["transition"] = dict(pend.transition)
+            item["transition"] = item_transition(pend.transition, record)
         if pend.kind == "text":
             # Sprites over each route's own picture (docs/plan.md Phase 65
             # item 4b): in place of its own, or over them; with none, an
@@ -5037,6 +5297,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 flush_bare()
                 continue
             check_limit()
+            if clause_shake is not None:
+                # A clause's shake, once its statement's replaced pictures
+                # are emitted (docs/plan.md Phase 65 item 12).
+                pending_shake, clause_shake = clause_shake, None
+            if snap_next:
+                shown_before, snap_next = picture_now(), False
             if menu_stack and menu_stack[-1].get("suppress") \
                     and event.kind not in ("choice-open", "menu-close"):
                 # The absent `else` a following decision leaves out
@@ -5060,31 +5326,61 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 event = Event("dialogue", event.source, text=event.text,
                               from_strings=event.from_strings,
                               arm=event.arm)
+            if event.kind == "dialogue" and event.transition is not None:
+                # A say statement's `with`: Ren'Py runs it at the line's own
+                # interaction (its say_menu_with), as `renpy.transition`
+                # (docs/plan.md Phase 65 item 12).
+                deferred = read_transition(parsed, event.source,
+                                           event.transition)
             if event.kind in ("dialogue", "interact", "menu-open",
                               "choice-open", "menu-close",
                               "stop-movie", "path-end", "shared-open"):
+                if deferred is not None and event.kind in (
+                        "dialogue", "interact", "menu-open"):
+                    # A transition waiting for this interaction.
+                    give_transition(deferred, pending, fresh, parsed,
+                                    event.source)
+                deferred = None
+                if event.kind != "dialogue" and event.kind != "interact":
+                    # A shake before a decision's marker reaches no item
+                    # (a route's first item is no place for it).
+                    pending_shake = None
                 fresh = False
                 if pending is not None:
                     # A solid colour this shows is an item (item 9n3).
                     pending.unseen = False
+                shown_before = picture_now()
             if event.kind == "with":
-                if pending is not None and (event.name or "None") != "None":
-                    pending.unseen = False
                 got = read_transition(parsed, event.source,
                                       event.name or "None")
-                if (fresh and pending is not None
-                        and not pending.consumed):
-                    pending.transition = got.transition
+                if event.deferred or got.deferred:
+                    # `renpy.transition` or a layer dict: at the next
+                    # interaction, which this is not.
+                    deferred = got
+                    continue
+                if pending is not None and (event.name or "None") != "None":
+                    pending.unseen = False
+                give_transition(got, pending, fresh, parsed, event.source)
+                deferred = None
                 fresh = False
+                shown_before = picture_now()
                 continue
             if event.kind == "visual":
                 # A `with` clause: `with None`, the statement, then
                 # the clause's `with`, so the visual takes it and the
                 # changes before it are settled.
                 was_fresh = fresh
+                if event.transition is not None:
+                    # The clause's `with None` is an interaction.
+                    shown_before = picture_now()
                 clause = (read_transition(parsed, event.source,
                                           event.transition)
                           if event.transition is not None else None)
+                if clause is not None:
+                    clause_at = (parsed, event.source)
+                    snap_next = True
+                    if clause.shake is not None:
+                        clause_shake = dict(clause.shake)
                 fresh = clause is None
                 if event.onlayer not in (None, "master"):
                     # Another layer than the scene's (docs/plan.md Phase
@@ -5181,8 +5477,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     stale = None
                     pending = pend
                     movie_shown = (got.found, chosen, shown_as)
-                    if clause is not None:
-                        pending.transition = clause.transition
+                    give_clause(clause)
                     continue
                 # A sprite leaves a Movie image on screen (Phase 65 item
                 # 3): what its channel plays next still shows under it.
@@ -5335,8 +5630,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 # A solid colour replaced before anything shows it is no
                 # item (item 9n3).
                 pending.unseen = pend.generated is not None and clause is None
-                if clause is not None:
-                    pending.transition = clause.transition
+                give_clause(clause)
             elif event.kind == "hide":
                 # A sprite's layer goes (docs/plan.md Phase 64 item 9);
                 # the scene's own tag takes its picture away, the sprites
@@ -5514,6 +5808,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                             "dialogue with no preceding visual in flow")
                     apply_line(item, record, speaker, event.text,
                                event.speaker_named)
+                    take_shake(record)
                     cues.attach(record)
                     result.items.append(record)
                     check_limit()

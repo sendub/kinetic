@@ -12079,7 +12079,44 @@ truthful: an unchecked box means nothing was accepted.
       `presentation` both engines 456/456 three times; test_validate_content,
       test_export, test_assemble_folder 1017 passed. Subagent's run:
       `--smoke` 6/6, `perf` p95 36.4 ms of a 41 ms budget.)
-- [ ] Transitions and shakes in the converter (item 12).
+- [x] Transitions and shakes in the converter (item 12).
+      (2026-12-11: new presentation.py reading of every Ren'Py built-in
+      from its definition: CropMove wipes, slides, slideaways and irises,
+      PushMove, zooms, Pixellate (at most 16 steps), squares and blinds,
+      ImageDissolve with a string mask (shipped by assets.py as a picture,
+      a cut with a note when missing), Fade's colour, hpunch, vpunch, Move
+      shakes and the cookbook `Shake` (a random wave of amplitude `dist`,
+      period 1/60, fading), ComposeTransition and MultipleTransition as a
+      shake and a chain, move and ease transitions as one-off layer motion
+      (leaving sprites a `leave` on the previous item), `Pause(t)` a hold,
+      `{"master": x}` read as x (other layers reported). parser.py reads a
+      say statement's `with` and `$ renpy.transition(x)` /
+      `renpy.with_statement(x)` lines. Shake offsets and `tile` scale from
+      game to stage pixels. Summary line and ledger count shakes, holds,
+      moves; `kinetic report` gains a `shakes` section and `Shakes:` line;
+      export marks each shake. docs/extracting.md, CHANGELOG. Subagent's
+      answers kept: a say's `with` applies at its line; `renpy.transition`
+      and dicts wait for the next interaction; a shake lands on the next
+      item, one before a menu's choices counts `onNoItem`; a fade or chain
+      with no picture change repeats the picture with it; a zoom is the
+      `zoom` kind only on a new scene of another tag, a sprite entering
+      or leaving gets zoom motion from 0.01, else a cut; an array counts
+      as kind "chain"; `"white"`/`"black"` in MultipleTransition read as
+      colours; a repeating Move with no delay is a cut, `time_warp` noted.
+      Corpus, loose scripts of 341 folders (no archives): punches and
+      shakes 385,727 cut to 389,094 shakes (14 cut); Pause 11,086 cuts to
+      holds; ImageDissolve 237, CropMove 83, PushMove 2, pixellate,
+      squares and blinds 2 kept; Compose/Multiple 111 cut to 4; zooms 66
+      and moves 31 read; coloured fades 1,330 kept with colour (about
+      3,374 counting defines the walk script misread); game or shader
+      transitions about 52,000 stay cuts, counted by name. Lead taken as
+      item 12b: the two calls inside `python:` blocks (about 700). New
+      test_converted_transitions.py (24 tests, each output validated);
+      test_presentation updated. Orchestrator's run: `run_pytest.py
+      --half rest` 3268 passed; six browser files (test_say_forms,
+      test_join_pictures, test_shared_tails, test_withdrawn_leads,
+      test_route_opens_with_menu, test_atl_animation) 127 passed.)
+- [ ] Transitions called inside `python:` blocks (item 12b).
 - [ ] Fixtures and docs (item 13).
 - [ ] Phase-closer (Phase 65): full suites through `npm run
       verify:full`; VERSION 1.20.0, the CHANGELOG dated, tag v1.20.0,

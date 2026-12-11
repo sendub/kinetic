@@ -740,6 +740,9 @@ class Event:
     box: str | None = None
     side: str | None = None
     box_clear: bool = False
+    # A `with` event Ren'Py runs at the next interaction, not at once: a
+    # `$ renpy.transition(x)` (docs/plan.md Phase 65 item 12).
+    deferred: bool = False
 
 
 @dataclass
@@ -1050,6 +1053,37 @@ class FileParse:
     # reaches them (kinetic_extract.flow drops the walk's reports from
     # labels it does not reach).
     story_reports_from: int = 0
+
+
+_TRANSITION_CALL_RE = re.compile(
+    r"\$\s*renpy\.(transition|with_statement)\s*\(")
+
+
+def _transition_call(line: str) -> tuple[str | None, bool, str | None] | None:
+    """A `$ renpy.transition(x)` or `$ renpy.with_statement(x)` line: (x,
+    whether it waits for the next interaction, why it is left out or
+    None); None for any other line. A `layer=` other than the scene's
+    (master) is left out, reported."""
+    m = _TRANSITION_CALL_RE.match(line)
+    if m is None:
+        return None
+    args = _call_arguments(line, m.end())
+    if args is None or line[:m.end()].count("(") != 1:
+        return None
+    end = line.rfind(")")
+    if line[end + 1:].strip():
+        return None
+    positional = [a for a in args if not _KEYWORD_ARG_RE.fullmatch(a)]
+    keyword = {k.group(1): k.group(2).strip() for a in args
+               if (k := _KEYWORD_ARG_RE.fullmatch(a))}
+    expr = positional[0] if positional else keyword.get("trans")
+    layer = keyword.get("layer", "None").strip()
+    deferred = m.group(1) == "transition"
+    if layer not in ("None", "'master'", '"master"'):
+        return None, deferred, (f"renpy.{m.group(1)} for the layer {layer} "
+                                "left out: only the scene's layer, master, "
+                                "is drawn")
+    return expr, deferred, None
 
 
 def with_clause(rest: str) -> str | None:
@@ -3894,6 +3928,18 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                 events.append(Event(step.kind, source, text=line,
                                            flow=step))
                 continue
+            transition_call = _transition_call(line)
+            if transition_call is not None:
+                # `renpy.with_statement(x)` is `with x`; `renpy.
+                # transition(x)` runs x at the next interaction
+                # (docs/plan.md Phase 65 item 12).
+                expr, deferred, why = transition_call
+                if why is not None:
+                    result.reports.append(Report(source, line, why))
+                elif expr is not None:
+                    events.append(Event("with", source, name=expr,
+                                        deferred=deferred))
+                continue
             _cutscene_events(result, events, line[1:], lineno - 1, relname,
                              line)
             assigned = _DOLLAR_SET_RE.fullmatch(line)
@@ -4154,7 +4200,7 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                     "dialogue", source, text=said, speaker=speaker,
                     attributes=tuple(say.attributes),
                     temporary=tuple(say.temporary), speaker_named=named,
-                    paragraph=k))
+                    paragraph=k, transition=say.with_))
             continue
         # Lines the say grammar does not take, read as before.
         quoted_start = line.find("\"")

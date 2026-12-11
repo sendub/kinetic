@@ -76,6 +76,11 @@ the `--json` object:
   for ever (a track with `repeat: true`) and those with `leave` tracks;
   the text report adds a `Motion:` line under the layered pictures when
   there are any.
+- `shakes`: the items with a `shake` (docs/content-format.md, "Shakes":
+  a converter's `hpunch`, `vpunch` and other screen shakes), of those
+  the text items (`lines`: a line with no picture change), and how many
+  move along a wave (`wave`) or a path (`path`); the text report adds a
+  `Shakes:` line under the motion when there are any.
 - `textTags`: each text tag problem (text_tags: an unknown tag, an
   unclosed or crossed one, a closer with nothing open, a `{` that never
   ends) in item texts, prompts, route labels and the listed language
@@ -922,6 +927,21 @@ def motion_section(manifest: dict[str, Any]) -> dict[str, int]:
     return counts
 
 
+def shakes_section(manifest: dict[str, Any]) -> dict[str, int]:
+    """The `shakes` section: items with a `shake`, the text items among
+    them, and those shaking along a wave or a path."""
+    counts = {"items": 0, "lines": 0, "wave": 0, "path": 0}
+    for item in _items(manifest):
+        shake = item.get("shake") if isinstance(item, dict) else None
+        if not isinstance(shake, dict):
+            continue
+        counts["items"] += 1
+        if item.get("type") == "text":
+            counts["lines"] += 1
+        counts["path" if "path" in shake else "wave"] += 1
+    return counts
+
+
 # ---------------------------------------------------------------------------
 # Text tags and the longest lines
 # ---------------------------------------------------------------------------
@@ -1289,6 +1309,7 @@ def build_report(folder: Path) -> dict[str, Any]:
         "transitions": transitions_section(manifest),
         "layers": layers_section(manifest),
         "motion": motion_section(manifest),
+        "shakes": shakes_section(manifest),
         "textTags": text_tags_section(manifest, languages),
         "unknownTextTags": unknown_text_tags_section(manifest, languages),
         "unusedFiles": unused_files(folder, manifest, languages),
@@ -1467,6 +1488,14 @@ def format_text(report: dict[str, Any]) -> str:
             f"item{'' if moving['items'] == 1 else 's'}, "
             f"{moving['layers']} layer{'' if moving['layers'] == 1 else 's'}"
             + (f" ({', '.join(extra)})" if extra else ""))
+    shakes = report.get("shakes") or {}
+    if shakes.get("items"):
+        add(f"Shakes: {shakes['items']} "
+            f"item{'' if shakes['items'] == 1 else 's'}"
+            + (f" ({shakes['lines']} on lines with no picture change)"
+               if shakes.get("lines") else "")
+            + (f"; {shakes['path']} along a path" if shakes.get("path")
+               else ""))
 
     problems = report["textTags"]
     add("")

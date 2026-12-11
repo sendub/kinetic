@@ -7377,6 +7377,15 @@ The orchestrator's choices, within those decisions:
     family's commonest form (generic), a punch on a line with no
     picture change, a white flash fade, a strobe; the corpus count
     before and after.
+12b. Transitions called inside `python:` blocks (lead from item 12).
+    Item 12 reads `$ renpy.transition(x)` and `$ renpy.with_statement(x)`
+    lines; the same calls inside a `python:` block (about 700 corpus
+    uses) are still unread. Read them where the block's other lines are
+    ones the converter already passes over (a plain call statement, no
+    control flow around it), deferred as item 12 defers them; report the
+    rest. Tests: extract tests of a call alone in a block, beside other
+    statements, and inside an `if` (reported); the corpus count before
+    and after.
 13. Fixtures and docs. `fixtures/renpy_demo` gains a sprite over a
     looping video, a `hide` of the scene then a picture, a translated
     sprite, a push-in over several lines, a Ken Burns loop, a flash, a
@@ -7392,6 +7401,6 @@ The orchestrator's choices, within those decisions:
     republished.
 
 Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 3e -> 3f -> 4 -> 4b -> 4c -> 4d -> 4e -> 5 -> 6 -> 7 -> 7b -> 7c -> 7d -> 7e -> 7f -> 8 -> 9 -> 9b -> 10 -> 10b -> 11 ->
-11b -> 12 -> 13 -> 14, serial. Item 3 needs item 2; item 7 needs item
+11b -> 12 -> 12b -> 13 -> 14, serial. Item 3 needs item 2; item 7 needs item
 6; item 8 needs items 2 and 6; item 9 needs item 8; item 12 needs items
 6, 10, 11 and 11b.

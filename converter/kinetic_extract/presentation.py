@@ -19,6 +19,7 @@ module reads them, and the timeline applies them.
 
 from __future__ import annotations
 
+import ast
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -26,6 +27,7 @@ from typing import Any
 
 from .parser import (_DEFINE_CHAR_RE, _KEYWORD_ARG_RE, FileParse, Report,
                      _call_arguments, _literal_value, define_var)
+from .sprites import split_top
 
 # The colour forms Ren'Py's Color reads from a string, `#` optional:
 # rgb, rgba, rrggbb, rrggbbaa.
@@ -35,15 +37,6 @@ _NUMBER_RE = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
 _NAME_RE = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*")
 _CALL_RE = re.compile(r"([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*\(")
 
-# Ren'Py's own transitions with fixed values, from
-# renpy/common/00definitions.rpy: `define dissolve = Dissolve(0.5)` and
-# `define fade = Fade(0.5, 0.0, 0.5)`.
-DISSOLVE_SECONDS = 0.5
-BUILTIN = {
-    "dissolve": {"kind": "dissolve", "seconds": DISSOLVE_SECONDS},
-    "fade": {"kind": "fade", "out": 0.5, "hold": 0.0, "in": 0.5},
-}
-MAX_SECONDS = 5.0      # docs/content-schema.json, $defs/dissolve and fade
 _COLOR_KEYS = ("color", "who_color", "what_color")
 _BLACK = "#000000"
 
@@ -224,21 +217,168 @@ def characters_table(candidates: list[dict[str, list[CharacterColors]]],
 
 
 # --- transitions ----------------------------------------------------------
+#
+# docs/content-format.md, "Transitions" and "Shakes", holds the table of
+# Ren'Py's own transitions as Kinetic writes them, which this reads (from
+# renpy/common/00definitions.rpy, renpy/display/transition.py,
+# movetransition.py and motion.py).
+
+# Ren'Py's own transitions as its definitions write them; a game's own
+# `define` of the same name wins, as in Ren'Py.
+_DIRECTIONS = ("right", "left", "up", "down")
+_CROP_MODES: dict[str, tuple[str, str]] = {
+    **{f"{kind}{d}": (kind, d) for kind in ("wipe", "slide", "slideaway")
+       for d in _DIRECTIONS},
+    "irisout": ("iris", "out"), "irisin": ("iris", "in")}
+_PUSH_MODES = {f"push{d}": ("push", d) for d in _DIRECTIONS}
+_EDGE_NAMES = ("right", "left", "top", "bottom")
+# The transforms Ren'Py's move transitions enter from and leave to.
+_EDGES = {"_moveright": "right", "offscreenright": "right",
+          "_moveleft": "left", "offscreenleft": "left",
+          "_movetop": "top", "_movebottom": "bottom"}
+# Ren'Py's warpers as motion's easings (None: linear).
+_WARPS = {"None": None, "_warper.linear": None, "_warper.ease": "ease",
+          "_warper.easein": "easein", "_warper.easeout": "easeout",
+          "_ease_time_warp": "ease", "_ease_in_time_warp": "easein",
+          "_ease_out_time_warp": "easeout"}
+_ZOOM_CALL = "_kinetic_zoom"   # Ren'Py's zoomin, zoomout and zoominout
+
+
+def _builtin_defines() -> dict[str, str]:
+    out = {
+        "dissolve": "Dissolve(0.5)",
+        "fade": "Fade(0.5, 0.0, 0.5)",
+        "pixellate": "Pixellate(1.0, 5)",
+        **{name: f'CropMove(1.0, "{name}")' for name in _CROP_MODES},
+        **{name: f'PushMove(1.0, "{name}")' for name in _PUSH_MODES},
+        "zoomin": f'{_ZOOM_CALL}("in")',
+        "zoomout": f'{_ZOOM_CALL}("out")',
+        "zoominout": f'{_ZOOM_CALL}("inout")',
+        "vpunch": ("Move((0, 10), (0, -10), .10, bounce=True, repeat=True, "
+                   "delay=.275)"),
+        "hpunch": ("Move((15, 0), (-15, 0), .10, bounce=True, repeat=True, "
+                   "delay=.275)"),
+        "blinds": 'ImageDissolve(Tile("blindstile.png"), 1.0, 8)',
+        "squares": 'ImageDissolve(Tile("squarestile.png"), 1.0, 256)',
+    }
+    for prefix, (warp, warp_in, warp_out) in (
+            ("move", ("None", "None", "None")),
+            ("ease", ("_warper.ease", "_warper.easein", "_warper.easeout"))):
+        out[prefix] = f"MoveTransition(0.5, time_warp={warp})"
+        for edge in _EDGE_NAMES:
+            out[f"{prefix}in{edge}"] = (
+                f"MoveTransition(0.5, enter=_move{edge}, time_warp={warp}, "
+                f"enter_time_warp={warp_in})")
+            out[f"{prefix}out{edge}"] = (
+                f"MoveTransition(0.5, leave=_move{edge}, time_warp={warp}, "
+                f"leave_time_warp={warp_out})")
+    return out
+
+
+BUILTIN_DEFINES = _builtin_defines()
+DISSOLVE_SECONDS = 0.5
+MAX_SECONDS = 5.0       # docs/content-schema.json, $defs/transitionSeconds
+SHAKE_MAX_SECONDS = 10.0   # $defs/shake
+SHAKE_MIN_PERIOD = 0.01
+# Ren'Py's tiles are 50 of the game's pixels (squarestile.png,
+# blindstile.png); place_presentation scales them to the stage.
+GAME_TILE = 50
+_TILES = {"squarestile.png": ("squares", 256), "blindstile.png": ("blinds", 8)}
+# A key the timeline replaces: an imageDissolve step's mask as written
+# (a file or an image name), until the picture is found and shipped.
+MASK = "mask"
+# The key the timeline puts the mask's file under in such a step, until
+# the item is emitted: (ledger rel, path, source ref).
+MASK_FILE = "\0maskFile"
+# Ren'Py's ZoomInOut zooms an entering picture from 0.01 and a leaving one
+# to it.
+ZOOM_FROM = 0.01
+# Where Ren'Py's move transitions bring a sprite in from and take it out
+# to (renpy/common/00definitions.rpy's _moveright and the rest): its
+# position and anchor past that edge of the screen.
+EDGE_STATE: dict[str, dict[str, Any]] = {
+    "right": {"xpos": (1.0, True), "xanchor": (0.0, True)},
+    "left": {"xpos": (0.0, True), "xanchor": (1.0, True)},
+    "top": {"ypos": (0.0, True), "yanchor": (1.0, True)},
+    "bottom": {"ypos": (1.0, True), "yanchor": (0.0, True)},
+}
+_FRAME_SECONDS = round(1 / 60, 4)
+
+
+@dataclass(frozen=True)
+class MoveSpec:
+    """A move transition read (docs/plan.md Phase 65 item 12): the
+    sprites a `show` puts somewhere else move there from their old place,
+    those that enter come in from ``enter``'s stage edge (`right`, `left`,
+    `top`, `bottom`) and those that leave go out to ``leave``'s, over
+    ``seconds``, each with its easing (motion's names, None linear); for
+    Ren'Py's zooms, ``zoom`` (`in`, `out`, `inout`): a new scene grows or
+    shrinks (a `zoom` transition), a sprite that enters zooms in and one
+    that leaves zooms out."""
+
+    seconds: float
+    ease: str | None = None
+    enter: str | None = None
+    enter_ease: str | None = None
+    leave: str | None = None
+    leave_ease: str | None = None
+    zoom: str | None = None
+
 
 @dataclass(frozen=True)
 class Resolved:
-    """A `with` expression read: the item `transition`, or the name it
-    is cut under, and any notes about how it was read."""
+    """A `with` expression read: the item `transition` (one step, or a
+    list of steps), the `shake` (offsets in the game's pixels), the hold
+    a `Pause` makes, the move a MoveTransition makes, or the name it is
+    cut under, and any notes about how it was read. ``deferred``: the
+    layer dict form, which Ren'Py applies at the next interaction, as
+    `renpy.transition` does."""
 
-    transition: dict[str, Any] | None
+    transition: Any = None
     cut: str | None = None
     notes: tuple[str, ...] = ()
+    shake: dict[str, Any] | None = None
+    hold: float | None = None
+    move: MoveSpec | None = None
+    deferred: bool = False
+    # The expression as written (the timeline's counts and notes).
+    expr: str = ""
+
+    @property
+    def read(self) -> bool:
+        """Whether anything was read (not a cut)."""
+        return (self.transition is not None or self.shake is not None
+                or self.hold is not None or self.move is not None)
 
 
 def _number(value: str | None) -> float | None:
     if value is None or _NUMBER_RE.fullmatch(value.strip()) is None:
         return None
     return float(value)
+
+
+def _bool(value: str | None, default: bool) -> bool | None:
+    """A `True`/`False` literal (or 1/0), ``default`` when absent; None
+    for anything else."""
+    if value is None:
+        return default
+    text = value.strip()
+    if text in ("True", "1"):
+        return True
+    if text in ("False", "0", "None"):
+        return False
+    return None
+
+
+def _literal(value: str | None) -> Any:
+    """A Python literal (a number, a tuple of numbers), else None."""
+    if value is None:
+        return None
+    try:
+        return ast.literal_eval(value.strip())
+    except (ValueError, SyntaxError, TypeError, MemoryError,
+            RecursionError):
+        return None
 
 
 def _call_args(expr: str) -> tuple[str, list[str], dict[str, str]] | None:
@@ -261,7 +401,10 @@ def _call_args(expr: str) -> tuple[str, list[str], dict[str, str]] | None:
             positional.append(arg)
         else:
             keyword[kw.group(1)] = kw.group(2).strip()
-    return m.group(1), positional, keyword
+    callee = m.group(1)
+    if callee.startswith("renpy.") or callee.startswith("store."):
+        callee = callee.split(".", 1)[1]
+    return callee, positional, keyword
 
 
 def _call_end(text: str, start: int) -> int | None:
@@ -297,11 +440,21 @@ def _arg(positional: list[str], keyword: dict[str, str], index: int,
 
 
 def _clamp(value: float, low: float, what: str,
-           notes: list[str]) -> float:
-    clamped = min(max(value, low), MAX_SECONDS)
+           notes: list[str], high: float = MAX_SECONDS) -> float:
+    clamped = min(max(value, low), high)
     if clamped != value:
         notes.append(f"{what} {value:g} s clamped to {clamped:g} s")
     return clamped
+
+
+def _seconds(text: str | None, name: str, notes: list[str],
+             default: float | None = None) -> float | None:
+    """A transition's time above 0, clamped to 5 s; None for a time that
+    is not a number literal or not above 0."""
+    seconds = _number(text) if text is not None else default
+    if seconds is None or seconds <= 0:
+        return None
+    return _clamp(seconds, 0, f"{name} time", notes)
 
 
 def _dissolve(positional: list[str], keyword: dict[str, str],
@@ -329,17 +482,387 @@ def _fade(positional: list[str], keyword: dict[str, str],
                           for t, part in zip(times, ("out", "hold", "in")))
     if out == 0 and fade_in == 0:
         return Resolved(None, f"{name}(0, {hold:g}, 0)")
+    step: dict[str, Any] = {"kind": "fade", "out": out, "hold": hold,
+                            "in": fade_in}
     color_arg = keyword.get("color")
     if color_arg is None and len(positional) > 3:
         color_arg = positional[3]
     if color_arg is not None:
-        text = _string_literal(color_arg)
-        color = normalize_color(text) if text is not None else None
-        if color != _BLACK:
-            notes.append(f"{name} colour {color or color_arg} drawn as "
-                         "black (the fade goes through black)")
-    return Resolved({"kind": "fade", "out": out, "hold": hold,
-                     "in": fade_in}, None, tuple(notes))
+        color = _colour(color_arg)
+        if color is None:
+            notes.append(f"{name} colour {color_arg} drawn as black (not a "
+                         "colour the converter reads)")
+        elif color != _BLACK:
+            step["color"] = color
+    return Resolved(step, None, tuple(notes))
+
+
+def _colour(text: str) -> str | None:
+    """A literal colour (`"#fff"`, `Color("#fff")`, `(255, 255, 255)`) as
+    `#rrggbb`, else None."""
+    text = text.strip()
+    call = _call_args(text)
+    if call is not None and call[0] == "Color" and len(call[1]) == 1:
+        text = call[1][0]
+    literal = _string_literal(text)
+    if literal is not None:
+        return normalize_color(literal)
+    got = _literal(text)
+    if isinstance(got, tuple) and len(got) in (3, 4) and all(
+            isinstance(v, int) and 0 <= v <= 255 for v in got):
+        return "#" + "".join(f"{v:02x}" for v in got[:3])
+    return None
+
+
+def _crop(positional: list[str], keyword: dict[str, str], name: str,
+          modes: dict[str, tuple[str, str]]) -> Resolved:
+    """CropMove's and PushMove's modes as their kinds."""
+    notes: list[str] = []
+    seconds = _seconds(_arg(positional, keyword, 0, "time"), name, notes)
+    mode_arg = _arg(positional, keyword, 1, "mode")
+    mode = _string_literal(mode_arg) if mode_arg is not None else (
+        "slideright" if name == "CropMove" else "pushright")
+    if seconds is None or mode not in modes:
+        return Resolved(None, name)
+    kind, direction = modes[mode]
+    return Resolved({"kind": kind, "direction": direction,
+                     "seconds": seconds}, None, tuple(notes))
+
+
+def _pixellate(positional: list[str], keyword: dict[str, str],
+               name: str) -> Resolved:
+    notes: list[str] = []
+    seconds = _seconds(_arg(positional, keyword, 0, "time"), name, notes)
+    steps = _number(_arg(positional, keyword, 1, "steps"))
+    if seconds is None or steps is None or steps != int(steps) or steps < 1:
+        return Resolved(None, name)
+    if steps > 16:
+        notes.append(f"{name} steps {steps:g} drawn as 16")
+    return Resolved({"kind": "pixellate", "seconds": seconds,
+                     "steps": min(int(steps), 16)}, None, tuple(notes))
+
+
+def _image_dissolve(positional: list[str], keyword: dict[str, str],
+                    name: str) -> Resolved:
+    """ImageDissolve: Ren'Py's own tiles as `squares` and `blinds`, any
+    other picture as `imageDissolve` with its mask as written (``MASK``,
+    which the timeline finds and the asset pass ships)."""
+    notes: list[str] = []
+    image = _arg(positional, keyword, 0, "image")
+    seconds = _seconds(_arg(positional, keyword, 1, "time"), name, notes)
+    ramp = _number(_arg(positional, keyword, 2, "ramplen"))
+    reverse = _bool(keyword.get("reverse"), False)
+    if image is None or seconds is None or reverse is None or (
+            ramp is not None and (ramp != int(ramp) or ramp < 1)):
+        return Resolved(None, name)
+    ramp_len = 8 if ramp is None else int(ramp)
+    if "ramp" in keyword or keyword.get("ramptype", "'linear'").strip(
+            "\"'") != "linear":
+        return Resolved(None, name)
+    if "time_warp" in keyword and keyword["time_warp"] != "None":
+        notes.append(f"{name} time_warp not carried: its time runs evenly")
+    tile = _call_args(image.strip())
+    if tile is not None and tile[0] in ("Tile", "im.Tile"):
+        inner = _string_literal(tile[1][0]) if len(tile[1]) == 1 else None
+        kind_ramp = _TILES.get(inner or "")
+        if kind_ramp is None or kind_ramp[1] != ramp_len or reverse:
+            return Resolved(None, name)
+        return Resolved({"kind": kind_ramp[0], "seconds": seconds,
+                         "tile": GAME_TILE}, None, tuple(notes))
+    mask = _string_literal(image)
+    if not mask:
+        return Resolved(None, name)
+    if ramp_len > 256:
+        notes.append(f"{name} ramplen {ramp_len} drawn as 256")
+    step: dict[str, Any] = {"kind": "imageDissolve", MASK: mask,
+                            "seconds": seconds}
+    if ramp_len != 8:
+        step["ramp"] = min(ramp_len, 256)
+    if reverse:
+        step["reverse"] = True
+    return Resolved(step, None, tuple(notes))
+
+
+def _offset(value: Any) -> tuple[float, float] | None:
+    """A Move position as a stage offset in the game's pixels: `(x, y)`
+    or `(x, y, 0, 0)` of ints (a float is a fraction of the screen, not
+    read; 0.0 is 0)."""
+    if not isinstance(value, tuple) or len(value) not in (2, 4):
+        return None
+    if len(value) == 4 and any(v != 0 for v in value[2:]):
+        return None
+    out = []
+    for v in value[:2]:
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            return None
+        if isinstance(v, float) and v != 0:
+            return None
+        out.append(float(v))
+    return out[0], out[1]
+
+
+def _num_out(v: float) -> int | float:
+    return int(v) if float(v).is_integer() else round(v, 4)
+
+
+def _move_shake(positional: list[str], keyword: dict[str, str],
+                name: str) -> Resolved:
+    """`Move(a, b, period, repeat=, bounce=, delay=)` as a transition: the
+    screen moved between offsets ``a`` and ``b`` for ``delay`` seconds, a
+    `shake` (docs/content-format.md, "Shakes"): a triangle wave when the
+    offsets mirror each other on one axis (or both alike), else a path."""
+    notes: list[str] = []
+    a = _offset(_literal(_arg(positional, keyword, 0, "startpos")))
+    b = _offset(_literal(_arg(positional, keyword, 1, "endpos")))
+    period = _number(_arg(positional, keyword, 2, "time"))
+    repeat = _bool(keyword.get("repeat"), False)
+    bounce = _bool(keyword.get("bounce"), False)
+    delay = _number(keyword.get("delay"))
+    if a is None or b is None or period is None or period <= 0 \
+            or repeat is None or bounce is None:
+        return Resolved(None, name)
+    if delay is None:
+        if repeat:
+            return Resolved(None, name)
+        delay = period
+    if delay <= 0 or (not repeat and delay > period + 1e-9):
+        # It would hold at its end, which a shake does not draw.
+        return Resolved(None, name)
+    if keyword.get("time_warp", "None") != "None":
+        notes.append(f"{name} time_warp not carried: the shake runs evenly")
+    seconds = _clamp(delay, 0, f"{name} delay", notes, SHAKE_MAX_SECONDS)
+    shake: dict[str, Any] = {}
+    (ax, ay), (bx, by) = a, b
+    if bounce and ax == -bx and ay == -by and ax != 0 and (ay == 0 or ay == ax):
+        shake.update(amplitude=_num_out(abs(ax)),
+                     axis="x" if ay == 0 else "both")
+        if ax < 0:
+            shake = {"path": [[_num_out(ax), _num_out(ay)],
+                              [_num_out(bx), _num_out(by)],
+                              [_num_out(ax), _num_out(ay)]]}
+    elif bounce and ax == 0 and bx == 0 and ay == -by and ay > 0:
+        shake.update(amplitude=_num_out(ay), axis="y")
+    elif a == b:
+        return Resolved(None, name)
+    else:
+        points = [a, b, a] if bounce else [a, b]
+        shake["path"] = [[_num_out(x), _num_out(y)] for x, y in points]
+    shake["seconds"] = seconds
+    shake["period"] = max(period, SHAKE_MIN_PERIOD)
+    return Resolved(None, None, tuple(notes), shake=shake)
+
+
+def _cookbook_shake(positional: list[str], keyword: dict[str, str],
+                    name: str) -> Resolved:
+    """The Ren'Py cookbook's `Shake(start, time, dist=d)`: a new random
+    offset of up to ``d`` pixels on both axes each frame, fading out over
+    ``time``, from a start of `(0, 0, 0, 0)`."""
+    notes: list[str] = []
+    start = _literal(_arg(positional, keyword, 0, "start"))
+    seconds = _number(_arg(positional, keyword, 1, "time"))
+    dist = _number(keyword.get("dist", "100.0"))
+    if start is None or not isinstance(start, tuple) or any(
+            v != 0 for v in start) or seconds is None or seconds <= 0 \
+            or dist is None or dist <= 0:
+        return Resolved(None, name)
+    seconds = _clamp(seconds, 0, f"{name} time", notes, SHAKE_MAX_SECONDS)
+    return Resolved(None, None, tuple(notes), shake={
+        "amplitude": _num_out(dist), "axis": "both", "wave": "random",
+        "decay": "linear", "seconds": seconds, "period": _FRAME_SECONDS})
+
+
+def _move_transition(positional: list[str], keyword: dict[str, str],
+                     name: str) -> Resolved:
+    """`MoveTransition(delay, enter=, leave=, time_warp=, enter_time_warp=,
+    leave_time_warp=)`: sprites' layer motion (MoveSpec)."""
+    notes: list[str] = []
+    seconds = _seconds(_arg(positional, keyword, 0, "delay"), name, notes)
+    if seconds is None:
+        return Resolved(None, name)
+    warps = {}
+    for key in ("time_warp", "enter_time_warp", "leave_time_warp"):
+        text = keyword.get(key, "None")
+        if text not in _WARPS:
+            notes.append(f"{name} {key}={text} drawn as linear")
+        warps[key] = _WARPS.get(text)
+    edges = {}
+    for key in ("enter", "leave"):
+        text = keyword.get(key, "None")
+        if text != "None" and text not in _EDGES:
+            notes.append(f"{name} {key}={text} not carried: no edge the "
+                         "converter reads")
+        edges[key] = _EDGES.get(text)
+    if keyword.get("layers", "['master']").replace('"', "'") not in (
+            "['master']", "('master',)"):
+        notes.append(f"{name} layers={keyword['layers']} read as the "
+                     "scene's layer only")
+    return Resolved(None, None, tuple(notes), move=MoveSpec(
+        seconds, warps["time_warp"], edges["enter"],
+        warps["enter_time_warp"], edges["leave"], warps["leave_time_warp"]))
+
+
+def _steps_of(got: Resolved) -> list[dict[str, Any]]:
+    tr = got.transition
+    if tr is None:
+        return []
+    return list(tr) if isinstance(tr, list) else [tr]
+
+
+def _joined(steps: list[dict[str, Any]]) -> Any:
+    if not steps:
+        return None
+    return steps[0] if len(steps) == 1 else steps
+
+
+def _compose(positional: list[str], keyword: dict[str, str], name: str,
+             defines: dict[str, str], depth: int) -> Resolved:
+    """`ComposeTransition(trans, before=, after=)`: its shake (a punch
+    before or after) and its transition (``trans``'s, else another
+    part's), the parts that are neither noted."""
+    parts = [("trans", _arg(positional, keyword, 0, "trans")),
+             ("before", _arg(positional, keyword, 1, "before")),
+             ("after", _arg(positional, keyword, 2, "after"))]
+    if parts[0][1] is None:
+        return Resolved(None, name)
+    notes: list[str] = []
+    shake = None
+    steps: list[dict[str, Any]] = []
+    for role, text in parts:
+        if text is None or text.strip() == "None":
+            continue
+        got = resolve_transition(text, defines, depth + 1)
+        notes.extend(got.notes)
+        if got.shake is not None and shake is None:
+            shake = got.shake
+        if got.transition is not None and not steps:
+            steps = _steps_of(got)
+        elif got.transition is not None or got.move is not None \
+                or (got.shake is None and got.hold is None):
+            notes.append(f"{name} part {role}={text} not carried")
+    if shake is None and not steps:
+        return Resolved(None, name, tuple(notes))
+    return Resolved(_joined(steps), None, tuple(notes), shake=shake)
+
+
+def _scene(text: str) -> str | None:
+    """A MultipleTransition scene: `old`, `new`, or a solid colour as
+    `#rrggbb`; None for anything else."""
+    text = text.strip()
+    if text == "False":
+        return "old"
+    if text == "True":
+        return "new"
+    call = _call_args(text)
+    if call is not None and call[0] == "Solid" and call[1]:
+        return _colour(call[1][0])
+    literal = _string_literal(text)
+    if literal is not None:
+        if literal == "black":
+            return _BLACK
+        if literal == "white":
+            return "#ffffff"
+        return normalize_color(literal) if literal.startswith("#") else None
+    return None
+
+
+def _multiple(positional: list[str], keyword: dict[str, str], name: str,
+              defines: dict[str, str], depth: int) -> Resolved:
+    """`MultipleTransition([scene, transition, scene, ...])`: a dissolve
+    to a solid colour, any `Pause` on it, and a dissolve away become a
+    fade through that colour; a transition between two pictures is kept
+    as it is; a punch between them is the shake. A strobe becomes a chain
+    of fades (docs/content-format.md, "Transitions")."""
+    if len(positional) != 1 or keyword:
+        return Resolved(None, name)
+    text = positional[0].strip()
+    if not (text.startswith(("[", "(")) and text.endswith(("]", ")"))):
+        return Resolved(None, name)
+    elements = [e for e in split_top(text[1:-1]) if e]
+    if len(elements) < 3 or len(elements) % 2 == 0:
+        return Resolved(None, name)
+    scenes = [_scene(e) for e in elements[0::2]]
+    trans = [resolve_transition(e, defines, depth + 1)
+             for e in elements[1::2]]
+    if any(s is None for s in scenes):
+        return Resolved(None, name)
+    notes: list[str] = [n for t in trans for n in t.notes]
+
+    def picture(s: str | None) -> bool:
+        return s in ("old", "new")
+
+    def dissolve_seconds(got: Resolved) -> float | None:
+        tr = got.transition
+        if isinstance(tr, dict) and tr.get("kind") == "dissolve":
+            return float(tr["seconds"])
+        return None
+
+    steps: list[dict[str, Any]] = []
+    shake = None
+    k = 0
+    while k < len(trans):
+        got, before, after = trans[k], scenes[k], scenes[k + 1]
+        out = dissolve_seconds(got)
+        if out is not None and picture(before) and not picture(after):
+            colour, hold, j = after, 0.0, k + 1
+            while j < len(trans) and trans[j].hold is not None \
+                    and scenes[j + 1] == colour:
+                hold += trans[j].hold
+                j += 1
+            fade_in = dissolve_seconds(trans[j]) if j < len(trans) else None
+            if fade_in is None or not picture(scenes[j + 1]):
+                return Resolved(None, name, tuple(notes))
+            step: dict[str, Any] = {"kind": "fade", "out": out,
+                                    "hold": min(hold, MAX_SECONDS),
+                                    "in": fade_in}
+            if colour != _BLACK:
+                step["color"] = colour
+            steps.append(step)
+            k = j + 1
+            continue
+        if not (picture(before) and picture(after)):
+            return Resolved(None, name, tuple(notes))
+        if got.shake is not None:
+            shake = shake or got.shake
+        elif got.transition is not None:
+            steps.extend(_steps_of(got))
+        elif got.hold is None:
+            return Resolved(None, name, tuple(notes))
+        k += 1
+    if len(steps) > 16:
+        return Resolved(None, name, tuple(notes))
+    if not steps and shake is None:
+        return Resolved(None, name, tuple(notes))
+    return Resolved(_joined(steps), None, tuple(notes), shake=shake)
+
+
+def _layer_dict(expr: str, defines: dict[str, str],
+                depth: int) -> Resolved | None:
+    """`{"master": X, ...}`: X, which Ren'Py runs at the next interaction
+    (``deferred``), the other layers' entries noted as left out; None
+    when ``expr`` is no dict literal."""
+    if not (expr.startswith("{") and expr.endswith("}")):
+        return None
+    entries = [e for e in split_top(expr[1:-1]) if e]
+    chosen: str | None = None
+    others: list[str] = []
+    for entry in entries:
+        pair = split_top(entry, ":")
+        if len(pair) != 2:
+            return Resolved(None, _cut_name(expr))
+        key, value = pair
+        layer = _string_literal(key)
+        if layer == "master" or (key.strip() == "None" and chosen is None):
+            chosen = value
+        else:
+            others.append(layer or key.strip())
+    if chosen is None:
+        return Resolved(None, _cut_name(expr))
+    got = resolve_transition(chosen, defines, depth + 1)
+    notes = list(got.notes) + [
+        f"transition for the layer {layer!r} left out (only the scene's "
+        "layer, master, is drawn)" for layer in others]
+    return Resolved(got.transition, got.cut, tuple(notes), got.shake,
+                    got.hold, got.move, deferred=True)
 
 
 def _cut_name(expr: str) -> str:
@@ -353,30 +876,60 @@ def _cut_name(expr: str) -> str:
 
 def resolve_transition(expr: str, defines: dict[str, str],
                        depth: int = 0) -> Resolved:
-    """The transition a `with` expression gives. ``defines`` are the
-    walked files' `define NAME = value` texts; a name defined there wins
-    over Ren'Py's built-in of the same name, as in Ren'Py. `None` and
-    every other transition are cuts; a define aliasing an unsupported
-    transition is cut under its own name."""
+    """What a `with` expression gives (docs/content-format.md,
+    "Transitions" and "Shakes"; docs/extracting.md, "Colours and
+    transitions"). ``defines`` are the walked files' `define NAME =
+    value` texts; a name defined there wins over Ren'Py's built-in of the
+    same name, as in Ren'Py. `None`, a game's own (shader) transition and
+    anything not read are cuts; a define aliasing one is cut under its own
+    name."""
     expr = expr.strip()
-    if expr == "None":
-        return Resolved(None, "None")
+    while expr.startswith("(") and _call_end(expr, 1) == len(expr):
+        expr = expr[1:-1].strip()
+    if expr == "None" or depth > 10:
+        return Resolved(None, "None" if expr == "None" else _cut_name(expr))
     if _NAME_RE.fullmatch(expr):
-        if expr in defines and depth < 10:
-            got = resolve_transition(defines[expr], defines, depth + 1)
-            if got.transition is None:
-                return Resolved(None, expr)
-            return got
-        if expr in BUILTIN:
-            return Resolved(dict(BUILTIN[expr]))
-        return Resolved(None, expr)
+        bare = expr.split(".", 1)[1] if expr.startswith("store.") else expr
+        source = defines.get(bare)
+        if source is None and bare not in defines:
+            source = BUILTIN_DEFINES.get(bare)
+        if source is None:
+            return Resolved(None, expr)
+        got = resolve_transition(source, defines, depth + 1)
+        if not got.read:
+            return Resolved(None, expr, got.notes)
+        return got
+    dict_form = _layer_dict(expr, defines, depth)
+    if dict_form is not None:
+        return dict_form
     call = _call_args(expr)
     if call is not None:
         callee, positional, keyword = call
-        if callee == "Dissolve":
-            return _dissolve(positional, keyword, callee)
-        if callee == "Fade":
-            return _fade(positional, keyword, callee)
+        readers = {
+            "Dissolve": _dissolve, "Fade": _fade, "Pixellate": _pixellate,
+            "ImageDissolve": _image_dissolve, "Move": _move_shake,
+            "Shake": _cookbook_shake, "MoveTransition": _move_transition}
+        if callee in readers:
+            return readers[callee](positional, keyword, callee)
+        if callee == "CropMove":
+            return _crop(positional, keyword, callee, _CROP_MODES)
+        if callee == "PushMove":
+            return _crop(positional, keyword, callee, _PUSH_MODES)
+        if callee == "Pause":
+            seconds = _number(_arg(positional, keyword, 0, "delay"))
+            if seconds is not None and seconds >= 0:
+                return Resolved(None, None, hold=seconds)
+            return Resolved(None, callee)
+        if callee == "ComposeTransition":
+            return _compose(positional, keyword, callee, defines, depth)
+        if callee == "MultipleTransition":
+            return _multiple(positional, keyword, callee, defines, depth)
+        if callee == _ZOOM_CALL and len(positional) == 1:
+            direction = _string_literal(positional[0]) or "in"
+            # A `zoom` transition on a new scene, else sprites' motion
+            # (the timeline's apply_move).
+            return Resolved(None, None,
+                            move=MoveSpec(DISSOLVE_SECONDS, zoom=direction))
     return Resolved(None, _cut_name(expr))
 
 
@@ -394,31 +947,112 @@ def transition_defines(parses: list[tuple[str, FileParse]]
 class TransitionCounts:
     """What the walk made of the `with` expressions it met."""
 
-    # Expressions read as a dissolve or a fade, applied or not.
+    # Expressions read as a transition, applied or not.
     read: int = 0
     # Name -> times cut (`None`, an unsupported transition).
     cut: Counter[str] = field(default_factory=Counter)
+    # Shakes read (a punch, a Move or Shake), applied to an item or not.
+    shakes: int = 0
+    # `Pause(t)` transitions: a hold, as a `pause` is.
+    holds: int = 0
+    # Move transitions (and zooms of sprites) read; those that moved a
+    # sprite (layer motion) and those that found none to move.
+    moves: int = 0
+    moved: int = 0
+    unmoved: Counter[str] = field(default_factory=Counter)
 
     def add(self, other: TransitionCounts) -> None:
         self.read += other.read
         self.cut.update(other.cut)
+        self.shakes += other.shakes
+        self.holds += other.holds
+        self.moves += other.moves
+        self.moved += other.moved
+        self.unmoved.update(other.unmoved)
+
+
+def kept_kind(transition: Any) -> str | None:
+    """The kind a transition is counted under: its `kind`, or `chain` for
+    an array of steps; None for none."""
+    if isinstance(transition, dict):
+        return transition.get("kind")
+    if isinstance(transition, list) and transition:
+        return "chain"
+    return None
 
 
 def transition_summary(items: list[dict[str, Any]],
                        counts: TransitionCounts) -> tuple[str, dict]:
-    """The run summary's line and the ledger's `transitions` record:
-    the transitions kept on the manifest's items by kind, those read
-    that changed no picture the folder shows, and the cuts by name."""
-    kept = Counter(item["transition"]["kind"] for item in items
-                   if isinstance(item.get("transition"), dict))
+    """The run summary's line and the ledger's `transitions` record: the
+    transitions kept on the manifest's items by kind (an array as
+    `chain`), those read that changed no picture the folder shows, the
+    shakes on items and those that landed on none, the `Pause` holds,
+    the move transitions read as layer motion and those with nothing to
+    move, and the cuts by name."""
+    kept = Counter(k for item in items
+                   if (k := kept_kind(item.get("transition"))) is not None)
     unused = max(counts.read - sum(kept.values()), 0)
+    shaken = sum(1 for item in items if isinstance(item.get("shake"), dict))
     kept_text = ", ".join(f"{kind} {kept[kind]}" for kind in sorted(kept))
     cut_text = ", ".join(f"{name} x{n}" for name, n in
                          sorted(counts.cut.items(),
                                 key=lambda kv: (-kv[1], kv[0])))
+    extra = ""
+    if counts.shakes or shaken:
+        lost = max(counts.shakes - shaken, 0)
+        extra += f"; shakes {shaken}" + (f" ({lost} on no item)"
+                                         if lost else "")
+    if counts.holds:
+        extra += f"; Pause holds {counts.holds}"
+    if counts.moves:
+        extra += (f"; move transitions {counts.moved} as layer motion, "
+                  f"{counts.moves - counts.moved} with no sprite to move")
     line = (f"transitions: kept {kept_text or 'none'}; "
-            f"with no picture change {unused}; "
+            f"with no picture change {unused}{extra}; "
             f"cut: {cut_text or 'none'}")
-    record = {"kept": dict(sorted(kept.items())), "noPictureChange": unused,
-              "cut": dict(sorted(counts.cut.items()))}
+    record: dict[str, Any] = {
+        "kept": dict(sorted(kept.items())), "noPictureChange": unused,
+        "cut": dict(sorted(counts.cut.items()))}
+    if counts.shakes or shaken:
+        record["shakes"] = {"kept": shaken,
+                            "onNoItem": max(counts.shakes - shaken, 0)}
+    if counts.holds:
+        record["holds"] = counts.holds
+    if counts.moves:
+        record["moves"] = {"layerMotion": counts.moved,
+                           "noSprite": dict(sorted(counts.unmoved.items()))}
     return line, record
+
+
+def _scaled(value: float, factor: float) -> int | float:
+    return _num_out(round(value * factor, 3))
+
+
+def place_presentation(records: list[Any], stage: tuple[int, int],
+                       game: tuple[int, int] | None) -> None:
+    """Each item's `shake` offsets and `squares`/`blinds` tiles, written
+    in the game's pixels, in the stage's (docs/content-format.md,
+    "Shakes" and "Transitions"), on a screen of ``game`` pixels (the
+    stage's when None)."""
+    screen = game or stage
+    sx, sy = stage[0] / screen[0], stage[1] / screen[1]
+    for record in records:
+        item = record.item
+        shake = item.get("shake")
+        if isinstance(shake, dict) and (sx, sy) != (1, 1):
+            if "amplitude" in shake:
+                axis = shake.get("axis", "both")
+                factor = sx if axis == "x" else sy if axis == "y" \
+                    else (sx + sy) / 2
+                shake["amplitude"] = _scaled(shake["amplitude"], factor)
+            if "path" in shake:
+                shake["path"] = [[_scaled(x, sx), _scaled(y, sy)]
+                                 for x, y in shake["path"]]
+        tr = item.get("transition")
+        for step in (tr if isinstance(tr, list) else [tr] if tr else []):
+            if step.get("kind") in ("squares", "blinds") and "tile" in step:
+                tile = max(1, round(step["tile"] * (sx + sy) / 2))
+                if tile == 50:
+                    del step["tile"]
+                else:
+                    step["tile"] = tile

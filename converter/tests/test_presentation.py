@@ -5,9 +5,10 @@ Speaker colours come from a Character define's literal `color`,
 `who_color` and `what_color` (inherited through a literal `kind=`) into
 the manifest's `characters`; `with` clauses and statements give the
 visual item they land on a `transition` for Ren'Py's `dissolve`, `fade`,
-`Dissolve(t)`, `Fade(out, hold, in)` and names defined as those, and
-every other transition is a cut, counted by name in the run summary and
-the ledger. Text tags stay in the text as written.
+`Dissolve(t)`, `Fade(out, hold, in)` and names defined as those (the
+other kinds and shakes: test_converted_transitions.py), and a game's own
+transition is a cut, counted by name in the run summary and the ledger.
+Text tags stay in the text as written.
 """
 
 from __future__ import annotations
@@ -271,40 +272,44 @@ def test_out_of_range_times_are_clamped_and_reported(tmp_path: Path) -> None:
     ]
 
 
-def test_non_black_fade_kept_and_reported(tmp_path: Path) -> None:
+def test_coloured_fade_keeps_its_colour(tmp_path: Path) -> None:
+    # docs/plan.md Phase 65 item 12: a fade through a colour keeps it.
     script = ('define flash = Fade(0.1, 0.0, 0.5, color="#fff")\n'
               'label start:\n'
               '    scene bg one with flash\n'
               '    "One."\n')
     manifest, ledger, _out = convert(tmp_path, script)
     assert transitions(manifest) == [
-        {"kind": "fade", "out": 0.1, "hold": 0.0, "in": 0.5}]
-    assert any("colour #ffffff drawn as black" in r for r in reasons(ledger))
+        {"kind": "fade", "out": 0.1, "hold": 0.0, "in": 0.5,
+         "color": "#ffffff"}]
+    assert not any("colour" in r for r in reasons(ledger))
 
 
-def test_none_and_unsupported_are_cuts_counted_by_name(
+def test_none_and_unreadable_are_cuts_counted_by_name(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    script = ('define shake = ImageDissolve("wipe.png", 1.0)\n'
+    # A game's own (shader) transitions and forms the converter cannot
+    # read stay cuts, counted by the name written.
+    script = ('define swirl = RadialWipe(1.0)\n'
               'label start:\n'
-              '    scene bg one with pixellate\n'
+              '    scene bg one with Ripple(1.0)\n'
               '    "One."\n'
-              '    with hpunch\n'
+              '    with GlitchFx\n'
               '    scene bg two\n'
               '    with None\n'
               '    "Two."\n'
-              '    scene bg three with shake\n'
+              '    scene bg three with swirl\n'
               '    "Three."\n'
-              '    with hpunch\n'
-              '    scene bg one with Pixellate(1.0, 5)\n'
+              '    with GlitchFx\n'
+              '    scene bg one with CropMove(1.0, "custom")\n'
               '    "Four."\n')
     manifest, ledger, printed = convert(tmp_path, script, capsys)
     assert transitions(manifest) == [None, None, None, None]
     assert ledger["transitions"] == {
         "kept": {}, "noPictureChange": 0,
-        "cut": {"None": 1, "Pixellate": 1, "hpunch": 2, "pixellate": 1,
-                "shake": 1}}
+        "cut": {"CropMove": 1, "GlitchFx": 2, "None": 1, "Ripple": 1,
+                "swirl": 1}}
     assert ("transitions: kept none; with no picture change 0; cut: "
-            "hpunch x2, None x1, Pixellate x1, pixellate x1, shake x1"
+            "GlitchFx x2, CropMove x1, None x1, Ripple x1, swirl x1"
             in printed)
 
 
@@ -318,10 +323,10 @@ def test_with_after_no_picture_change_gives_nothing(
               '    play sound "nothing.ogg"\n'
               '    with dissolve\n'
               '    "Two."\n'
-              '    hide eve with fade\n'
+              '    hide eve with dissolve\n'
               '    "Three."\n'
               '    scene bg two with dissolve\n'
-              '    with fade\n'
+              '    with dissolve\n'
               '    "Four."\n'
               '    scene bg three\n'
               '    pause\n'
@@ -377,7 +382,9 @@ def test_with_inside_a_menu_choice(tmp_path: Path) -> None:
     ("Fade(0, 1, 0)", None, "Fade(0, 1, 0)"),
     ("Fade(0.5, 0.5)", None, "Fade"),
     ("Dissolve(0.5) + x", None, "Dissolve"),
-    ("{'master': dissolve}", None, "{'master': dissolve}"),
+    ("{'master': dissolve}", "dissolve", None),
+    ("{'screens': dissolve}", None, "{'screens': dissolve}"),
+    ("Ripple(1.0)", None, "Ripple"),
     ("None", None, "None"),
 ])
 def test_resolve_transition_forms(expr: str, kind: str | None,

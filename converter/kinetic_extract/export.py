@@ -28,7 +28,10 @@ them, then the line the decision carries on. Each item is:
   after it show the picture before it); a picture's motion as
   `<!-- motion: zoom 1 to 1.2 over 25 s; xalign 0.5 to 0 to 1 over 16 s,
   for ever; leave: alpha 1 to 0 over 1 s -->` and a layer's as `<!--
-  motion of FILE: ... -->` (docs/content-format.md, "Motion"); and its
+  motion of FILE: ... -->` (docs/content-format.md, "Motion"); its
+  shake, on any item, as `<!-- shake: y 10 px over 0.275 s, period 0.1 s
+  -->` (a path as `path (4, -6) (-4, 6)`, `, random` and `, fading` for
+  the cookbook's shake; "Shakes"); and its
   audio
   cues (music, ambience, sound effects, voice, video sound) with the
   tracks' files;
@@ -251,6 +254,31 @@ def _transition_step(tr: Any) -> str:
     return ""
 
 
+def _shake(shake: Any) -> str | None:
+    """A shake as words: `y 10 px over 0.275 s, period 0.1 s`, `both 15 px,
+    random, fading over 1 s, period 0.0167 s`, `path (4, -6) (-4, 6) over
+    0.5 s, period 0.06 s` (docs/content-format.md, "Shakes"); None
+    without one."""
+    if not isinstance(shake, dict):
+        return None
+    path = shake.get("path")
+    if isinstance(path, list):
+        how = "path " + " ".join(
+            f"({p[0]:g}, {p[1]:g})" for p in path
+            if isinstance(p, list) and len(p) == 2
+            and all(isinstance(v, (int, float)) for v in p))
+    else:
+        amplitude = _num(shake, "amplitude", 0) or 0
+        how = f"{shake.get('axis', 'both')} {amplitude:g} px"
+        if shake.get("wave") == "random":
+            how += ", random"
+    if shake.get("decay") == "linear":
+        how += ", fading"
+    seconds = _num(shake, "seconds", 0) or 0
+    period = _num(shake, "period", 0) or 0
+    return f"{how} over {seconds:g} s, period {period:g} s"
+
+
 def _transition(item: dict[str, Any]) -> str:
     """`, ` and the item's transition, an array's steps joined by `
     then ` (docs/content-format.md, "Transitions"); "" without one."""
@@ -390,6 +418,9 @@ def media_comments(item: dict[str, Any], tracks: dict[str, Any],
     if out and item.get("carries") is False:
         out[-1] += ", does not carry on"
 
+    shaking = _shake(item.get("shake"))
+    if shaking:
+        out.append(f"shake: {shaking}")
     if kind in ("image", "animation", "video"):
         moving = _motion(item.get("motion"))
         if moving:
