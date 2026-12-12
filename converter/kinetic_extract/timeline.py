@@ -5202,6 +5202,58 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             if copy is not None:
                 copy.through = through
 
+    def drop_covered_end(ms: dict[str, Any], was_fresh: bool) -> None:
+        """At the end of a route or shared span of menu region ``ms``: a
+        sprite change since its last interaction over the picture the
+        reader saw then (``over_seen``) is no item when what it goes on to
+        (the join, or a shared span) opens on a `scene` before anything
+        waits (opens_on_scene), as flush_covered drops one in a route
+        (docs/plan.md Phase 65 item 13d): Ren'Py draws it with the scene
+        at once, on every way in alike. The route ends on its last item.
+        Kept: a route or span with no other item (a route needs one), a
+        change with a transition of its own (the scene is every way in's,
+        so it cannot take one way's), and one ending anywhere else (back
+        to a menu, at an enclosing decision's join, a scene between
+        storylines, the story's end, or a menu kept linear, whose routes
+        are read in a row)."""
+        nonlocal pending
+        if not was_fresh or pending is None or pending.consumed \
+                or not pending.over_seen or pending.quiet \
+                or pending.transition is not None:
+            return
+        outcome = ms.get("outcome") or {}
+        if (ms.get("reject") or ms["record"].parse_reason
+                or outcome.get("linear") or outcome.get("link")
+                or outcome.get("join_span") is not None):
+            return
+        if ms.get("spans"):
+            key, start = ms["spans"][-1]
+            span = next((s for s in outcome.get("shared") or ()
+                         if s["key"] == key), None)
+            if span is None or span.get("between"):
+                return
+            onward = span.get("then")
+            reaches = span.get("result") == "continue"
+        elif ms["starts"]:
+            k, start = len(ms["starts"]) - 1, ms["starts"][-1]
+            if (outcome.get("return_to") or {}).get(k) is not None:
+                return
+            onward = (outcome.get("then") or {}).get(k)
+            results = outcome.get("results") or []
+            reaches = k < len(results) and results[k] == "continue"
+        else:
+            return
+        if len(result.items) <= start:
+            return
+        if onward is not None:
+            covered = span_opens_scene.get(onward, False) and not any(
+                s["key"] == onward and s.get("between")
+                for s in outcome.get("shared") or ())
+        else:
+            covered = reaches and ms["join_opens_scene"]
+        if covered:
+            pending = None
+
     # Each `menu-lead` marker whose menu lays out a line of its own
     # between its `menu-open` and `menu-close` (a linear menu's lines read
     # in a row), by the marker's id: a decision a linear menu there holds
@@ -5218,6 +5270,34 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             open_leads.pop()
         elif event.kind == "dialogue":
             shows_line.update(k for k in open_leads if k is not None)
+
+    def opens_on_scene(at: int) -> bool:
+        """Whether the story after walk event ``at`` (a `menu-close` or
+        `shared-open`) opens on a `scene` of the scene's layer before
+        anything waits or changes the picture: only labels, audio, `nvl
+        clear` and code before it (drop_covered_end; docs/plan.md Phase
+        65 item 13d)."""
+        for k in range(at + 1, len(walk.events)):
+            ev = walk.events[k][1]
+            if ev.kind in ("label", "audio", "set", "assign", "nvl-clear"):
+                continue
+            return (ev.kind == "visual" and ev.scene
+                    and ev.onlayer in (None, "master"))
+        return False
+
+    # Whether each menu's join opens on a `scene` (opens_on_scene), by
+    # its `menu-open` event's index in the walk, and each shared span, by
+    # its key.
+    join_opens_scene: dict[int, bool] = {}
+    span_opens_scene: dict[str, bool] = {}
+    opened: list[int] = []
+    for index, (_parsed, event) in enumerate(walk.events):
+        if event.kind == "menu-open":
+            opened.append(index)
+        elif event.kind == "menu-close" and opened:
+            join_opens_scene[opened.pop()] = opens_on_scene(index)
+        elif event.kind == "shared-open":
+            span_opens_scene[event.name or ""] = opens_on_scene(index)
 
     def follows(text: str, shown: str) -> str:
         """How ``text`` fills, shown as ``shown`` at the visual at
@@ -5365,6 +5445,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 # (docs/plan.md Phase 65 item 12).
                 deferred = read_transition(parsed, event.source,
                                            event.transition)
+            # Whether nothing waited since the last change, as a route
+            # ends here (drop_covered_end).
+            ended_fresh = fresh
             if event.kind in ("dialogue", "interact", "menu-open",
                               "choice-open", "menu-close",
                               "stop-movie", "path-end", "shared-open"):
@@ -5956,6 +6039,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     # route's end (nvl_route_end).
                     "nvl_clear": frozenset(nvl_clear),
                     "nvl_ends": [],
+                    # Whether its join opens on a `scene` before anything
+                    # waits (drop_covered_end).
+                    "join_opens_scene": join_opens_scene.get(at_index,
+                                                             False),
                 }
                 resolve_awaiting(state)
                 chain = state["record"].condition
@@ -5997,6 +6084,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 menu_stack.append(state)
             elif event.kind == "choice-open":
                 if menu_stack:
+                    drop_covered_end(menu_stack[-1], ended_fresh)
                     screen_ended(menu_stack[-1])
                     flush_bare()
                     last_line = None
@@ -6024,6 +6112,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     "ambience": cues.snapshot()}
             elif event.kind == "shared-open":
                 if menu_stack:
+                    drop_covered_end(menu_stack[-1], ended_fresh)
                     screen_ended(menu_stack[-1])
                     flush_bare()
                     last_line = None
@@ -6077,6 +6166,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                                 f"span at {event.source} left on screen")
             elif event.kind == "menu-close":
                 if menu_stack:
+                    drop_covered_end(menu_stack[-1], ended_fresh)
                     screen_ended(menu_stack[-1])
                     flush_keeping_restore()
                     last_line = None

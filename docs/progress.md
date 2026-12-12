@@ -12219,7 +12219,27 @@ truthful: an unchecked box means nothing was accepted.
       `--engine all creator` 92/92 at load average 16 to 19,
       test_language_layers_check 1 passed. Subagent's run: `--smoke`
       6/6.)
-- [ ] A route's last sprite change before the join's `scene` (item 13d).
+- [x] A route's last sprite change before the join's `scene` (item 13d).
+      (2026-12-12: timeline.py's `drop_covered_end`, at `choice-open`,
+      `shared-open` and `menu-close`, drops a route's (or a shared span's)
+      last sprite change when nothing waited after it and the join or next
+      span opens on a master-layer `scene` with only labels, sounds,
+      `set`/`assign` and `nvl-clear` before it (`opens_on_scene`, looked
+      up once per menu and span); the route ends on its last line's item.
+      Subagent's answers kept: decided per route (the join's scene is the
+      same for all); the item stays when the change has its own
+      transition, the route has no other item, it goes back (`returnTo`),
+      links to an enclosing join, uses `join_span` or does not continue,
+      the menu is linear or rejected, or the span has `between`; a route
+      made only of the change keeps its choice-text item; the next route
+      then starts as a text item over the menu's picture (the existing
+      repeat rule). Corpus: a text scan of 341 folders gave 10 candidates,
+      walked at HEAD and after: 3,260 bare items to 3,259, routes
+      unchanged (one case in the corpus). renpy_demo golden unchanged.
+      New tests: 8 more in test_covered_sprite_changes.py (27 in all),
+      with a `path_texts` helper checking every route's ids are real
+      items. Orchestrator's run: `run_pytest.py` 3301 and 921 passed.
+      Subagent's run: 35 route and join files 659 passed.)
 - [ ] Phase-closer (Phase 65): full suites through `npm run
       verify:full`; VERSION 1.20.0, the CHANGELOG dated, tag v1.20.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

@@ -515,7 +515,10 @@ older converter is unchanged):
   as Ren'Py draws both changes at once, a route's first change
   included. Where something waits between them the item
   stays, as before; so does a new picture of the scene replaced before
-  a line, and a route's last change before its join. `$
+  a line. A route's last change goes too when its join (or the shared
+  span it goes on to) opens on a `scene`: the route ends on its last
+  line's item; a route with no line of its own keeps its choice's text
+  as its item. `$
   renpy.pause(...)` now counts as a `pause` everywhere: a picture shown
   just before it is an item, as before a `pause` (docs/extracting.md,
   "Sprites and layered images").

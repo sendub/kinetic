@@ -3297,8 +3297,19 @@ attribute):
   ui.interact()`). A `call` to a label and a `show screen` wait for
   nothing, so a called label's first `scene` covers the change too. A
   new picture of the scene replaced before a line (`scene bg room`,
-  `show bob`, `scene bg yard`) is still a bare item, and so is a route's
-  last sprite change before its join's `scene`: the route ends on it.
+  `show bob`, `scene bg yard`) is still a bare item. A route's last
+  sprite change goes the same way when what the route goes on to, its
+  decision's join or a shared span, opens on a `scene` before anything
+  waits (labels, audio and code before it are no wait; item 13d): a
+  route ending `hide eve` before a join at `scene bg room with
+  dissolve` ends on its last line's item, every route alike, and a
+  shared span's last change before the join's `scene` too. A route whose
+  only statement is the change still has an item, its choice's text as
+  any choice with no line of its own. The bare item stays where
+  something waits after the change, where the change has a transition
+  of its own (the join's picture is every route's, so it cannot take
+  one route's), and where the route ends anywhere else: back at a menu,
+  at an enclosing decision's join, or in a menu kept linear.
 - **Say attributes.** `e happy "..."`, with `e` defined with
   `image="eve"`, shows `eve happy` in the sprite's place when Eve's tag
   is a sprite, as it changes the scene's picture when the tag is the
