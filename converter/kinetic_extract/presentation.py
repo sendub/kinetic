@@ -960,9 +960,23 @@ class TransitionCounts:
     moves: int = 0
     moved: int = 0
     unmoved: Counter[str] = field(default_factory=Counter)
+    # Pictures only a `with` showed before the next picture change
+    # (docs/plan.md Phase 66 item 2): a dissolve or fade to black made
+    # part of the next item's fade (``folded``), any other an item that
+    # moves on after its transition (``timed``), one a `with None`
+    # showed for no time no item (``unshown``). ``joined``: the folds
+    # whose next item had a transition of its own, two read and one kept.
+    folded: int = 0
+    joined: int = 0
+    timed: int = 0
+    unshown: int = 0
 
     def add(self, other: TransitionCounts) -> None:
         self.read += other.read
+        self.folded += other.folded
+        self.joined += other.joined
+        self.timed += other.timed
+        self.unshown += other.unshown
         self.cut.update(other.cut)
         self.shakes += other.shakes
         self.holds += other.holds
@@ -981,6 +995,63 @@ def kept_kind(transition: Any) -> str | None:
     return None
 
 
+def transition_seconds(transition: Any) -> float:
+    """How long an item `transition` (one step or a list) runs: a fade's
+    `out`, `hold` and `in`, any other kind's `seconds`, a list's sum; 0
+    for none."""
+    steps = transition if isinstance(transition, list) \
+        else [transition] if transition else []
+    total = 0.0
+    for step in steps:
+        if step.get("kind") == "fade":
+            total += step["out"] + step["hold"] + step["in"]
+        else:
+            total += step.get("seconds", 0)
+    return round(total, 6)
+
+
+def to_black(transition: Any) -> tuple[float, float] | None:
+    """A transition to black as the ``(out, hold)`` of a fade going on
+    from that black (docs/plan.md Phase 66 item 2): a dissolve's seconds
+    with no hold; a black fade's `out`, its black lasting its `hold` and
+    `in`. None for any other (a coloured fade, a wipe, a chain), which
+    draws more than black coming in."""
+    if not isinstance(transition, dict):
+        return None
+    if transition.get("kind") == "dissolve":
+        return float(transition["seconds"]), 0.0
+    if transition.get("kind") == "fade" and "color" not in transition:
+        return (float(transition["out"]),
+                float(transition["hold"]) + float(transition["in"]))
+    return None
+
+
+def from_black(through: tuple[float, float], transition: Any
+               ) -> dict[str, Any] | None:
+    """The fade an item shown after a dropped black takes: out over the
+    black's `out`, the black held its `hold` (with a black fade's own
+    `out` and `hold`, which go from black to black), in over the item's
+    own dissolve or fade in, 0 with none (docs/plan.md Phase 66 item 2).
+    None when the item's own transition is another kind, or a time
+    would pass the schema's limit, or nothing would move."""
+    out, hold = through
+    if transition is None:
+        fade_in = 0.0
+    elif isinstance(transition, dict) and transition.get(
+            "kind") == "dissolve":
+        fade_in = float(transition["seconds"])
+    elif isinstance(transition, dict) and transition.get("kind") == "fade" \
+            and "color" not in transition:
+        hold += float(transition["out"]) + float(transition["hold"])
+        fade_in = float(transition["in"])
+    else:
+        return None
+    if max(out, hold, fade_in) > MAX_SECONDS or (out <= 0 and fade_in <= 0):
+        return None
+    return {"kind": "fade", "out": round(out, 6), "hold": round(hold, 6),
+            "in": round(fade_in, 6)}
+
+
 def transition_summary(items: list[dict[str, Any]],
                        counts: TransitionCounts) -> tuple[str, dict]:
     """The run summary's line and the ledger's `transitions` record: the
@@ -988,10 +1059,12 @@ def transition_summary(items: list[dict[str, Any]],
     `chain`), those read that changed no picture the folder shows, the
     shakes on items and those that landed on none, the `Pause` holds,
     the move transitions read as layer motion and those with nothing to
-    move, and the cuts by name."""
+    move, the pictures only a `with` showed (folded to black into the
+    next item's fade, moving on after their transition, or shown for no
+    time; docs/plan.md Phase 66 item 2), and the cuts by name."""
     kept = Counter(k for item in items
                    if (k := kept_kind(item.get("transition"))) is not None)
-    unused = max(counts.read - sum(kept.values()), 0)
+    unused = max(counts.read - sum(kept.values()) - counts.joined, 0)
     shaken = sum(1 for item in items if isinstance(item.get("shake"), dict))
     kept_text = ", ".join(f"{kind} {kept[kind]}" for kind in sorted(kept))
     cut_text = ", ".join(f"{name} x{n}" for name, n in
@@ -1007,6 +1080,12 @@ def transition_summary(items: list[dict[str, Any]],
     if counts.moves:
         extra += (f"; move transitions {counts.moved} as layer motion, "
                   f"{counts.moves - counts.moved} with no sprite to move")
+    if counts.folded:
+        extra += f"; to black and into the next item's fade {counts.folded}"
+    if counts.timed:
+        extra += f"; moving on after their transition {counts.timed}"
+    if counts.unshown:
+        extra += f"; shown by `with None` for no time {counts.unshown}"
     line = (f"transitions: kept {kept_text or 'none'}; "
             f"with no picture change {unused}{extra}; "
             f"cut: {cut_text or 'none'}")
@@ -1021,6 +1100,12 @@ def transition_summary(items: list[dict[str, Any]],
     if counts.moves:
         record["moves"] = {"layerMotion": counts.moved,
                            "noSprite": dict(sorted(counts.unmoved.items()))}
+    if counts.folded:
+        record["foldedToBlack"] = counts.folded
+    if counts.timed:
+        record["timedItems"] = counts.timed
+    if counts.unshown:
+        record["unshown"] = counts.unshown
     return line, record
 
 

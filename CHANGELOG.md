@@ -47,6 +47,26 @@ New in the format and the player (every field optional):
   itself`. A player older than 1.21.0 stops on each one
   (docs/content-format.md, "Timing").
 
+New in the converter (re-convert to take them up; a folder made by an
+older converter is unchanged):
+
+- A picture only a `with` shows, replaced by another picture change
+  before a line, a menu or a pause, is no stop, as Ren'Py's `with` waits
+  for its transition, not for the reader. A dissolve or fade to black (a
+  `hide` of the scene's picture, a bare `scene`, `black`, a black colour
+  or an all-black picture) becomes the start of the next item's
+  transition, one `fade` out over the black's time and in over that
+  item's own dissolve or fade in, so `hide bg with dissolve`, `show
+  black`, a line no longer stops twice on black (a 1.20.0 regression).
+  Any other such picture moves on by itself (`moveOn`) after its
+  transition; one a `with None` showed is no item. A route's bare `hide`
+  before a `jump` to a label whose next statement that waits is a
+  `scene` (past a `with None`, a `hide` or a `show` with no `with`)
+  leaves no bare item, and a route's last picture only its `with` showed
+  before such a `scene` moves on by itself. The run summary's
+  `transitions:` line and the ledger count them (docs/extracting.md,
+  "Colours and transitions").
+
 ## 1.20.0 (2026-12-12)
 
 New in the format and the player (every field optional):

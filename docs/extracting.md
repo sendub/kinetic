@@ -3290,17 +3290,23 @@ attribute):
   once: `show eve`, a line, `hide eve`, `scene bg room with dissolve`, a
   line is two items, with no bare item of the scene without Eve. What
   waits keeps the bare item, as Ren'Py shows the change there: a
-  `pause` or `$ renpy.pause(...)` (read as a `pause`), a `with` on the
-  change (`hide eve with dissolve`) or after it, a `with Pause(t)`
+  `pause` or `$ renpy.pause(...)` (read as a `pause`), a `with Pause(t)`
   hold, a menu, and a screen Ren'Py waits on that the converter does
   not convert (`call screen`, `$ renpy.call_screen(...)`, `$
-  ui.interact()`). A `call` to a label and a `show screen` wait for
+  ui.interact()`). A `with` on the change (`hide eve with dissolve`) or
+  after it waits for its transition only: the item stays, moving on by
+  itself when the transition ends (Colours and transitions, "No stop
+  for a transition"). A `call` to a label and a `show screen` wait for
   nothing, so a called label's first `scene` covers the change too. A
   new picture of the scene replaced before a line (`scene bg room`,
   `show bob`, `scene bg yard`) is still a bare item. A route's last
   sprite change goes the same way when what the route goes on to, its
   decision's join or a shared span, opens on a `scene` before anything
-  waits (labels, audio and code before it are no wait; item 13d): a
+  waits (labels, audio and code before it are no wait; item 13d; since
+  Phase 66 item 2 also a `with None`, a `hide` and a `show` with no
+  `with` of its own, which the `scene` covers, so a route's `hide eve`
+  and `jump` to a label whose next statement that waits is a `scene`
+  leave no bare item): a
   route ending `hide eve` before a join at `scene bg room with
   dissolve` ends on its last line's item, every route alike, and a
   shared span's last change before the join's `scene` too. A route whose
@@ -3308,8 +3314,11 @@ attribute):
   any choice with no line of its own. The bare item stays where
   something waits after the change, where the change has a transition
   of its own (the join's picture is every route's, so it cannot take
-  one route's), and where the route ends anywhere else: back at a menu,
-  at an enclosing decision's join, or in a menu kept linear.
+  one route's; the item moves on by itself after that transition,
+  Phase 66 item 2), and where the route ends anywhere else: back at a
+  menu, at an enclosing decision's join, in a menu kept linear, or at a
+  join opening on a `show` of the scene's tag, which keeps each route's
+  sprites.
 - **Say attributes.** `e happy "..."`, with `e` defined with
   `image="eve"`, shows `eve happy` in the sprite's place when Eve's tag
   is a sprite, as it changes the scene's picture when the tag is the
@@ -5274,6 +5283,43 @@ next line's item (an item whose picture is the same file runs its
 transition: docs/content-format.md, "Transitions"). A `show` or `hide`
 of a sprite changes the picture, and so does a `hide` of the scene's own
 tag, which leaves black (Sprites and layered images, above).
+
+**No stop for a transition** (docs/plan.md Phase 66 item 2). Ren'Py's
+`with` waits for its transition, not for the reader, so a picture that
+only a `with` shows, replaced by another picture change before anything
+waits (a line, a menu, a `pause`, a `with Pause(t)`), is on screen only
+while its transition runs. The converter makes no stop of it:
+
+- A dissolve or fade to black, the black a `hide` of the scene's picture
+  leaves, a bare `scene`, Ren'Py's `black`, a black solid colour or a
+  picture every pixel of which is opaque black, with no sprites over it,
+  becomes the start of the next item's transition: one `fade` with `out`
+  the dissolve's seconds (a black fade's `out`, its `hold` and `in`
+  added to the hold) and `in` the next item's own dissolve's seconds,
+  or a black fade's `in` (its `out` and `hold`, black to black, added to
+  the hold), or 0 with none. `hide bg with dissolve`, `show black`,
+  `scene bg room with dissolve`, a line is one item with `{"kind":
+  "fade", "out": 0.5, "hold": 0, "in": 0.5}`. Where the next item's own
+  transition is another kind (a wipe, a coloured fade, a chain) or a time
+  would pass 5 s, the black stays an item that moves on by itself, as
+  below. The item's ledger notes say so; sounds played between go to the
+  next item.
+- Any other such picture is an item with `moveOn` the transition's
+  length in seconds (a fade's `out`, `hold` and `in`, a chain's sum):
+  `show eve with dissolve`, `show bob with dissolve`, a line gives an
+  item of Eve alone that moves on after 0.5 s, then the line over both.
+  A route's last item shown so before a join that opens on a `scene`
+  moves on too (Sprites and layered images, item 13d's rule).
+- One a `with None` showed, for no time, is no item.
+
+A `with` followed by a line, a menu or a `pause` keeps its stop, and so
+does a picture whose `with` the converter cannot read (a cut), a `with`
+that only shakes or moves sprites, and one replaced at a route's end
+where the route does not go on to a `scene`. The run summary's
+`transitions:` line counts each kind when there is one (`to black and
+into the next item's fade N`, `moving on after their transition N`, and
+the pictures a `with None` showed for no time), as the build ledger's
+`transitions` record does (`foldedToBlack`, `timedItems`, `unshown`).
 
 Every Ren'Py built-in transition is read as docs/content-format.md's
 table writes it ("Transitions"), with Ren'Py's own times

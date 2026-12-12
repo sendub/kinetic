@@ -12290,7 +12290,40 @@ truthful: an unchecked box means nothing was accepted.
       run: `npm test` 2929 passed, `npm run check` clean, `--smoke`
       6/6, `--engine all timed navigation` 78/78, pytest validator,
       report and export 1070 passed.)
-- [ ] Transitions make no stops (item 2).
+- [x] Transitions make no stops (item 2). A picture only a `with`
+  showed, replaced by another picture change before anything waits, is
+  no stop (timeline.py `by_with`, `shown_by_with`, `go_on_from_black`):
+  a dissolve or fade to black folds into the next item's `fade`, any
+  other picture is an item with `moveOn` its transition's seconds, one
+  a `with None` showed is no item. `opens_on_scene` now passes over
+  `with None`, `hide` and a `show` with no `with`, so a route's bare
+  `hide` before a `jump` to a `scene` leaves no item, and a route's last
+  picture its `with` showed before such a join moves on by itself.
+  Decisions kept (2026-12-12): Ren'Py's exact fade times rather than
+  hold 0 (a dissolve gives `out`; a black fade's `hold` and `in` join
+  the hold; a next item's own black fade's `out` and `hold` join the
+  hold too); black is a bare `scene`, `black`, a black solid or an
+  all-black opaque picture file (`PictureProbe.black()`, once per file,
+  through the decoder hooks), no sprites or motion; where the next
+  transition is a wipe, coloured fade or chain, or a time would pass
+  5 s, the black stays a timed item; sounds between a dropped black and
+  the next item go to the next item; `with Pause(t)` left to item 3;
+  shake-only, move and unreadable transitions still stop. The run
+  summary's `transitions:` line and the ledger count `foldedToBlack`,
+  `timedItems` and `unshown` when non-zero. renpy_demo golden
+  unchanged. Corpus sample (55 folders of loose scripts, read-only, no
+  archives): items 1,253,255 to 1,252,427, bare stops 20,226 to 16,614,
+  bare stops with a transition 10,352 to 6,784, 2,785 timed items, 798
+  blacks folded; 27 folders changed, none gained a bare item. Subagent:
+  `test_transition_stops.py` 11 new; 30 nearby files 672 passed;
+  `run_pytest.py --half rest` 3323 passed. Orchestrator: the four
+  touched test files with `test_parser.py`, 164 passed. Lead: item 2b.
+- [ ] A route's last bare picture before a join that opens on a `show`
+  (item 2b, a lead of item 2). A route ending `hide eve` (or a `hide` of
+  the scene's tag) that joins at `show bg room with dissolve`, or at a
+  `show` of a full-screen opaque picture of another tag, still stops on
+  a bare item. Drop it where the join's `show` covers the whole screen,
+  without the join's picture keeping a sprite the route hid.
 - [ ] Timed pauses (item 3).
 - [ ] Flip-books as animation items (item 4).
 - [ ] A finished motion on a re-shown picture (item 5).

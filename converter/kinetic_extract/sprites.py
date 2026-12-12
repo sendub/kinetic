@@ -1106,6 +1106,7 @@ class PictureProbe:
     def __init__(self, decoders: list[Any] | None = None) -> None:
         self.decoders = list(decoders or ())
         self._memo: dict[Path, PictureInfo | None] = {}
+        self._black: dict[Path, bool] = {}
 
     def __call__(self, path: Path | None,
                  source_ref: dict[str, Any] | None) -> PictureInfo | None:
@@ -1115,11 +1116,38 @@ class PictureProbe:
             self._memo[path] = self._read(path, source_ref)
         return self._memo[path]
 
-    def _read(self, path: Path, source_ref: dict[str, Any] | None
-              ) -> PictureInfo | None:
-        from io import BytesIO
+    def black(self, path: Path | None,
+              source_ref: dict[str, Any] | None) -> bool:
+        """Whether every pixel of the picture is opaque black (a black
+        picture a dissolve to black shows, docs/plan.md Phase 66 item 2),
+        once per file; False when it is no picture Pillow opens."""
+        if path is None:
+            return False
+        if path not in self._black:
+            self._black[path] = self._all_black(path, source_ref)
+        return self._black[path]
 
+    def _all_black(self, path: Path, source_ref: dict[str, Any] | None
+                   ) -> bool:
         from PIL import Image
+
+        opened = self._open(path, source_ref)
+        if opened is None:
+            return False
+        try:
+            with Image.open(opened) as img:
+                if int(getattr(img, "n_frames", 1)) > 1:
+                    return False
+                low_high = img.convert("RGBA").getextrema()
+        except (OSError, ValueError, Image.DecompressionBombError):
+            return False
+        return low_high == ((0, 0), (0, 0), (0, 0), (255, 255))
+
+    def _open(self, path: Path, source_ref: dict[str, Any] | None
+              ) -> Any:
+        """The picture's bytes as a file Pillow opens (through the
+        `--decoder` hooks), or None for no picture."""
+        from io import BytesIO
 
         from . import decoders as decoder_hooks
         from .assets import sniff_image
@@ -1135,8 +1163,17 @@ class PictureProbe:
         fmt, offset = sniff_image(data)
         if fmt is None or fmt == "jxl":
             return None
+        return BytesIO(data[offset:])
+
+    def _read(self, path: Path, source_ref: dict[str, Any] | None
+              ) -> PictureInfo | None:
+        from PIL import Image
+
+        opened = self._open(path, source_ref)
+        if opened is None:
+            return None
         try:
-            with Image.open(BytesIO(data[offset:])) as img:
+            with Image.open(opened) as img:
                 width, height = img.size
                 animated = int(getattr(img, "n_frames", 1)) > 1
                 if img.mode in ("RGBA", "LA", "PA", "RGBa", "La") \

@@ -1443,15 +1443,16 @@ label start:
     show ann
     "Ann alone."
 ''')
-    room, dark, empty, ann = manifest["items"]
+    room, dark, ann = manifest["items"]
     assert generated(ledger, dark)
     assert dark["transition"]["kind"] == "dissolve"
     assert boxes(dark) == [figure_box((80, 40))]
-    # The dissolve to the empty black shows (a bare item), then Ann.
-    assert generated(ledger, empty) and "text" not in empty
-    assert "layers" not in empty
-    assert empty["transition"]["kind"] == "dissolve"
-    assert generated(ledger, ann) and "transition" not in ann
+    # The dissolve to the empty black, which only its `with` shows, is the
+    # start of Ann's item's fade (docs/plan.md Phase 66 item 2): no black
+    # item, Ann cut in.
+    assert generated(ledger, ann)
+    assert ann["transition"] == {"kind": "fade", "out": 0.5, "hold": 0.0,
+                                 "in": 0.0}
 
 
 def test_a_hide_of_black_or_of_nothing_shown_changes_nothing(
