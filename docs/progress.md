@@ -12240,7 +12240,20 @@ truthful: an unchecked box means nothing was accepted.
       with a `path_texts` helper checking every route's ids are real
       items. Orchestrator's run: `run_pytest.py` 3301 and 921 passed.
       Subagent's run: 35 route and join files 659 passed.)
-- [ ] Phase-closer (Phase 65): full suites through `npm run
+- [x] Phase-closer (Phase 65): full suites through `npm run
       verify:full`; VERSION 1.20.0, the CHANGELOG dated, tag v1.20.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,
       the Pages demo republished.
+      (2026-12-12: `npm run verify:full` at load average about 4 when
+      started, another project's tests beside it: 21 min 51 s; build,
+      pytest rest (3301 passed), pytest browser (921 passed) and
+      package-proof (34/34) PASS; scenarios Chrome 7162/7162, WebKit
+      7077/7082 with 5 partial (the known environmental WebKit
+      fullscreen checks), 0 fail. The user was shown the mid-phase
+      decisions and the demo and asked for the closer with no changes.
+      README names 1.20.0 and the converter's new look (sprites over
+      videos and animations, ATL motion, shakes, every built-in
+      transition); docs/player.md, CREATE.md and the touched docs were
+      brought up to date by items 13 and 13c. No README screenshot
+      rerun: the reading screen, Esc screen, branch map and bookmarks
+      did not change.)
