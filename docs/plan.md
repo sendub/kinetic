@@ -7438,3 +7438,209 @@ Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 3e -> 3f -> 4 -> 4b -> 4c -> 4d -> 
 11b -> 12 -> 12b -> 13 -> 13b -> 13c -> 13d -> 14, serial. Item 3 needs item 2; item 7 needs item
 6; item 8 needs items 2 and 6; item 9 needs item 8; item 12 needs items
 6, 10, 11 and 11b.
+
+## Phase 66: Ren'Py's pace: no stop where Ren'Py moves on by itself (2026-12-12, a converting agent and the user)
+
+A converting agent reported on Kinetic 1.20.0 (2026-12-12, kept in its
+own workspace). Its 29,978-item game confirmed the 1.20.0 fixes:
+pictures over a video, a sprite over a hidden picture, and transforms
+as `motion`. What is left is pace: places where Ren'Py moves on by
+itself and the Kinetic reader must press a key. It asked for:
+
+- No empty black stop after `hide x with dissolve` (a regression in
+  1.20.0). Phase 65 item 4 takes the picture away at a `hide`, and item
+  13b keeps the black it leaves as an item because a `with` follows.
+  So a scene ending in `hide x with dissolve`, `show black_picture`,
+  `" "` stops twice on black. Ren'Py's `with` waits for the transition,
+  not for the reader. The same goes for a bare `hide` just before a
+  `jump`, where the next thing that waits shows another picture.
+- Timed pauses as time. Flip-books drawn in label flow (`show` of each
+  frame, `pause 0.04`, `hide`) are one bare item per frame, so the
+  reader presses Space for each frame: runs of up to 25 in that game,
+  1,064 frames in all. Some ways to do it: turn such a run into an
+  animation item, or give a bare item a hold.
+- A shake that plays twice when the game shows the same picture again
+  with no `at` (`show x at shake`, a sound, `pause 0.2`, `show x`, a
+  line): both items carry the shake as `motion`. Low priority.
+
+A corpus count (2026-12-12, loose scripts of 79 games, no archives,
+read-only) sized the shapes: 21,990 `pause N` in 31 games and 6,875
+`renpy.pause(N)` in 23 (2,844 of them `hard=True`), and 11,086 `with
+Pause(N)`. Flip-books: 951 runs with 7,887 pictures in 22 games, 770 of
+the runs ending on a line, 39 playing a sound. 4,963 pictures shown only
+by a transition before the next picture change, in 35 games: 442 of
+them a `hide`. Text tags that pace a line, which the player drops
+today: 9,949 `{w}`, 918 `{w=N}`, 102 `{p}`, 597 `{p=N}` and 1,566 `{nw}`.
+Ren'Py's own engine sets no rollback checkpoint for a `pause` with a
+delay or for a `with` (`renpy.pause`), so its rollback passes over
+them, and a click ends any pause early.
+
+The user's decisions (2026-12-12):
+
+- **Scope.** The three requests; the text tags that pace a line; and,
+  from docs/future.md's cosmetic gaps, runs of whitespace in a string
+  collapsed as Ren'Py collapses them.
+- **Both ways of not stopping.** Where it fits exactly, the converter
+  uses existing fields: a flip-book run becomes one animation item, and
+  a dissolve to black becomes part of the next item's `fade`. Everywhere
+  else a new optional item field makes an item move on by itself after
+  a time.
+- **A timed item is never a place to stop**, as in Ren'Py's rollback.
+  Reading on plays it for its time and moves on. Space ends it at once
+  and goes to the next item, a `hard` pause too. Auto-forward uses its
+  own time, with no minimum text hold. Skip passes it in no time. The
+  wheel, `e`, bookmarks, map jumps and a resume land on the stop before
+  it. The Esc screen and the branch map pause its clock. It is marked
+  seen and counts in routes as any item.
+- **A flip-book has no line.** Its animation item moves on by itself
+  when its frames end. The line after it is the next item, over the
+  held last frame, so the frames finish before the line shows, as in
+  Ren'Py.
+- **All the pacing text tags.** `{w}` and `{p}` show a line in parts,
+  one Space each, as Ren'Py does; `{w=N}` and `{p=N}` show the rest
+  after N seconds; a line with `{nw}` moves on by itself once shown.
+- **Whitespace collapsed.** Runs of whitespace inside one string become
+  one space, as Ren'Py's lexer makes them (`renpy/parser.py`, `string`:
+  every non-raw string, before escapes are read, so `\n` and an escaped
+  space stay).
+
+The orchestrator's choices, within those decisions:
+
+- **`moveOn`** is the field: a number of seconds (at least 0) counted
+  from when the item shows, its transition included, or `"media"` on an
+  animation or video item, which moves on when its counted loops or
+  passes end. It lies on items with no non-empty `text`. Reaching the
+  end of its time is a forward step (an `advance`), so the next item's
+  transition runs. A player older than 1.21.0 ignores it and stops
+  there, as 1.20.0 does.
+- **The stop before** is the nearest item before it on the reader's
+  path with no `moveOn`. A landing with no such item before it (a
+  story or route that opens on timed items) lands on the first stop
+  after them. A bookmark taken while a timed item shows names that
+  stop.
+- **Sound on a timed item** plays when reading on shows it, as any
+  item's; a skip, a landing or Space ending it early plays what the
+  item's audio rules already play there (Audio, "What plays at an
+  item").
+- **The pacing tags are read by the player**, which already receives
+  them in the text and drops them today: no item is split, ids and
+  language files stay as they are, and each language's text carries its
+  own tags. Only reading on shows a line in parts; every other arrival
+  (the wheel, a bookmark, a skip, a jump, a reload) shows it whole, so
+  the wheel lands on the whole line, as Ren'Py's rollback treats a say
+  statement as one place. A `{nw}` line is a place to stop for the
+  wheel (it is a line); reading on moves it on after its text hold, as
+  auto-forward would. A player older than 1.21.0 shows the whole line
+  and waits, as 1.20.0 does.
+- **Version.** A new optional manifest field and new player behaviour:
+  the phase closes as the minor 1.21.0; `schemaVersion` stays 1.
+
+1. Timed items (the format and player's part of requests 1 and 2).
+   `moveOn`, as decided: format, schema, validator (only on an item
+   with no non-empty `text`; `"media"` only on an animation or video
+   item), `folder_model.py`, the player (the clock on reading on, Space
+   ending it, auto-forward, skip, every landing on the stop before: the
+   wheel both ways, `e`, `u`, bookmarks and `b`, a map jump, `#start`, a
+   resume and a reload; the Esc screen and the map pausing the clock;
+   seen marks; preloading the items after a timed item early enough for
+   a 0.04 s frame), the testing library (`kinetic check`'s walk and
+   trace show timed items as shown, and a step's Space ends one, as a
+   reader's does), `report` (timed items and their time per route),
+   `export` (marks them), `upgrade`. docs/content-format.md (Items,
+   Timing) and docs/player.md. Tests: validator tests; machine unit
+   tests of each landing and of Space ending a timed item; render tests;
+   a scenario part on Chrome and WebKit (a timed black, three timed
+   pictures in a row, Space ending one, the wheel back passing over
+   them, a bookmark taken during one, a reload onto one, auto-forward,
+   skip); `perf` within budget.
+2. Transitions make no stops (request 1, the regression). A picture
+   change that only a `with` shows, followed by another picture change
+   before anything waits, is no stop. A dissolve or fade to black (a
+   `hide` of the scene's picture, a bare `scene`, a black picture)
+   becomes part of the next item's transition: a `fade` with `out` the
+   transition's seconds, `hold` 0, and `in` the next item's own
+   transition's seconds or 0. Any other such picture is an item with
+   `moveOn` the transition's length. A bare `hide` before a `jump` or
+   `return` leaves no item when the next statement that waits, at the
+   jump's target or after the call's return, shows a new scene (item
+   13b's rule across the jump). Tests: extract tests of `hide x with
+   dissolve`, then a black picture and a line (one item, no black stop);
+   the same then a new picture with its own dissolve (a fade through
+   black); `show a with dissolve` then `show b with dissolve` then a line
+   (a timed `a`); a bare `hide` then `jump`; renpy_demo's golden; the
+   corpus count of bare items shown only by a transition, before and
+   after.
+3. Timed pauses (request 2, the single pause). `pause N`, `$
+   renpy.pause(N)` (with `hard=True`, noted in the ledger), the same
+   call in a `python:` block whose other lines the converter passes over
+   (Phase 65 item 12b's rule), and `with Pause(N)` (counted as a hold
+   since Phase 65 item 12) give the bare item they show `moveOn: N`. A
+   timed pause with no picture change since the last stop shows the
+   picture on screen for N seconds with no line, as an item with no text
+   and `moveOn`. A bare `pause` and `renpy.pause()` stay stops. Tests:
+   extract tests of each form, a pause after a line, a pause after a
+   picture change, a hard pause; the corpus count of bare items before
+   and after.
+4. Flip-books as animation items (request 2, the runs). Two or more
+   pictures in a row, each held only by a timed pause (item 3), with
+   only `hide`, sounds, `with` and passed-over statements between,
+   become one animation item: `frames`, `frameSeconds` from the pauses,
+   `frameDissolveSeconds` from dissolves between frames, `frameSounds`
+   from the sounds played at a frame, `loopCount` 1, `moveOn: "media"`,
+   and `holdLastFrame` when lines follow. A line after the run is the
+   next item, over the held last frame. A run whose frames change
+   sprites, layers or motion stays timed picture items (item 3). Tests:
+   extract tests of a run ending on a line, ending on a `jump`, with a
+   sound at one frame, with dissolves, and a run with a sprite change
+   (timed items); a `kinetic media rebuild` round trip; an `openGame`
+   trace of a run playing through with no key; the corpus run lengths
+   before and after.
+5. A finished motion on a re-shown picture (request 3). Build the case:
+   `show x at shake`, a sound, `pause 0.2`, `show x`, a line. With item
+   3 the first item is timed and moves on by reading on, where the
+   format keeps one clock for the same picture and motion (Motion, "One
+   clock across items"); check with an `openGame` trace and a scenario
+   check that the shake plays once, both on reading on and when Space
+   ends the pause early. Fix the converter or the player for whatever
+   the case shows wrong. A landing on the line starts its motion again,
+   as the format says a Ren'Py rollback does. Tests: the case as an
+   extract test and a scenario check on Chrome and WebKit.
+6. Text that pauses (the text tags). In the player and in
+   `text_tags.py`, with docs/text-tags.json's shared cases: `{w}` and
+   `{p}` show the text up to the tag, and Space shows the rest (after
+   `{p}` on a new line); `{w=N}` and `{p=N}` show the rest after N
+   seconds; a line with `{nw}` moves on by itself after its text hold;
+   `{fast}` shows the text before it at once, as now. Only reading on
+   shows a line in parts. Auto-forward holds each part for its own text
+   hold. Skip and every landing show the whole line. A spoken line
+   (`voice`) starts with the first part. The `b` capture paints the part
+   shown. The testing library reads the part shown and counts a Space
+   that shows a part as a step. `report` counts the parts in its reading
+   time; `export` prints the line whole. docs/content-format.md (Text
+   tags, Timing) and docs/player.md. Tests: text tag cases in both
+   parsers; machine and render unit tests; a scenario part on Chrome and
+   WebKit (a line in three parts, a timed part, a `{nw}` line, the
+   wheel back onto a line shown in parts, auto-forward, a translated
+   line with its own tags).
+7. Whitespace in strings (the cosmetic gap). The converter collapses
+   runs of whitespace in a non-raw string to one space before reading
+   escapes, as Ren'Py's lexer does, and a triple-quoted string by
+   Ren'Py's rule for it (`triple_string`), for lines, prompts, choice
+   texts, speaker names and translations alike. `--previous` and PO
+   imports still match texts converted before the change (matching on
+   collapsed whitespace). Tests: extract tests of a double space, a tab,
+   an escaped space and `\n`, a translation; `ids match` against a
+   folder converted with double spaces; the corpus count of lines
+   changed.
+8. Fixtures and docs. `fixtures/renpy_demo` gains a `hide` with a
+   dissolve to black, a timed pause, a flip-book with a sound, a line
+   with `{w}`, `{w=N}` and `{nw}`, and a double space; `fixtures/demo`
+   gains a timed item, a flip-book and a line in parts. CREATE.md,
+   docs/extracting.md, docs/content-format.md, docs/player.md and the
+   CHANGELOG; package-proof.
+9. Phase-closer: full suites through `npm run verify:full`; VERSION
+   1.21.0, the CHANGELOG dated, tag v1.21.0, `main` fast-forwarded, the
+   wheel attached to the GitHub release, the Pages demo republished.
+
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9, serial. Items 2
+and 3 need item 1; item 4 needs items 1 and 3; item 5 needs item 3.

@@ -382,9 +382,6 @@ Found by the 2026-11-27 survey; none loses a line:
 - `show screen x` over a scene draws nothing (item 9n3): one corpus
   game shows about 13,500 lines over black for it. Showing a screen
   needs its displayables read and composed.
-- Double spaces inside one line of a say string stay, where Ren'Py
-  collapses them; changing it would alter existing texts and
-  translation matching.
 - Menu edge cases with no corpus case (Phase 60 item 9o3h): two
   choices whose text differs only past 119 characters can both be
   named in an "If you chose" phrase; cues before a menu are not

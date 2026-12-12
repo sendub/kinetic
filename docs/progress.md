@@ -12257,3 +12257,19 @@ truthful: an unchecked box means nothing was accepted.
       brought up to date by items 13 and 13c. No README screenshot
       rerun: the reading screen, Esc screen, branch map and bookmarks
       did not change.)
+
+## Phase 66: Ren'Py's pace: no stop where Ren'Py moves on by itself (2026-12-12, a converting agent and the user)
+
+- [ ] Timed items (docs/plan.md Phase 66, item 1). `moveOn` in the
+      format and player.
+- [ ] Transitions make no stops (item 2).
+- [ ] Timed pauses (item 3).
+- [ ] Flip-books as animation items (item 4).
+- [ ] A finished motion on a re-shown picture (item 5).
+- [ ] Text that pauses (item 6).
+- [ ] Whitespace in strings (item 7).
+- [ ] Fixtures and docs (item 8).
+- [ ] Phase-closer (Phase 66): full suites through `npm run
+      verify:full`; VERSION 1.21.0, the CHANGELOG dated, tag v1.21.0,
+      `main` fast-forwarded, the wheel attached to the GitHub release,
+      the Pages demo republished.
