@@ -347,9 +347,18 @@ export interface Machine {
    * `exportContext()` without `visited` (docs/plan.md Phase 46): what a
    * save on every screen change writes, and what a bookmark keeps. Its
    * cost is bounded by the manifest's decisions, not by how much has been
-   * read; the seen set reaches storage as it grows (`seenSince`).
+   * read; the seen set reaches storage as it grows (`seenSince`). On a
+   * timed item (`moveOn`, docs/content-format.md "Timing") it is the
+   * place of the stop before it, so a reload or a bookmark lands there;
+   * `openFrames()` keeps the frames open now.
    */
   exportPlace(): MachinePlace;
+  /**
+   * The route frames open now, outermost first (the route pill, the
+   * trace): `exportPlace().stack` but on a timed item past a join, where
+   * the place is the stop before it, in the route the reading came from.
+   */
+  openFrames(): readonly ContextFrame[];
   /**
    * The seen set's growth (docs/plan.md Phase 46): the item indices that
    * joined it from position `from` of its join log on, each once, in the
@@ -952,6 +961,36 @@ export function itemHoldMs(
   }
   if (item.type === "video") return Math.max(hold, videoGateMs(item));
   return hold;
+}
+
+/**
+ * How long a timed item shows before it moves on by itself, in ms
+ * (`moveOn`, docs/content-format.md "Timing"), or null for an item that
+ * waits like any other: its `moveOn` seconds, or with `"media"` an
+ * animation's loops (`animationLoopMs` times `loopCount`) or a video's
+ * gate (`videoGateMs`: `holdSeconds`, else its counted passes). An item
+ * with a non-empty `text`, a `"media"` on an image or a line, and a value
+ * that is not a finite number at least 0 are not timed: the validator
+ * refuses them, and the player waits there as an older one does.
+ */
+export function moveOnMs(item: Item | undefined): number | null {
+  const moveOn = item?.moveOn;
+  if (item === undefined || moveOn === undefined) return null;
+  if (typeof item.text === "string" && item.text.trim() !== "") return null;
+  if (moveOn === "media") {
+    if (item.type === "animation")
+      return animationLoopMs(item) * item.loopCount;
+    if (item.type === "video") return videoGateMs(item);
+    return null;
+  }
+  return typeof moveOn === "number" && Number.isFinite(moveOn) && moveOn >= 0
+    ? moveOn * 1000
+    : null;
+}
+
+/** Whether `item` moves on by itself (`moveOnMs` is not null). */
+export function isTimed(item: Item | undefined): boolean {
+  return moveOnMs(item) !== null;
 }
 
 /**
@@ -1833,6 +1872,9 @@ export function createMachine(options: MachineOptions): Machine {
   /** The spoken line's hold (`setSpokenHold`), null for none. */
   let spokenHold: { index: number; until: number } | null = null;
   const count = items.length;
+  // The items that move on by themselves (`moveOn`, docs/content-format.md
+  // "Timing"): never a place to stop (`stopFor`, the wheel).
+  const timedAt = items.map(isTimed);
   const decisions = resolveDecisions(items, options.branches ?? []);
   /** Decisions keyed by the item index they fire on, in table order. */
   const byAfter = new Map<number, number[]>();
@@ -2235,6 +2277,10 @@ export function createMachine(options: MachineOptions): Machine {
   }
   // The help screen's freeze (Phase 13b): while paused nothing arms.
   let paused = false;
+  // How long the timed item under the cursor had shown when a menu paused
+  // its clock (`moveOn`): closing the menu runs the rest. Null when no
+  // timed clock was running then; a new item drops it (`beginItem`).
+  let timedShownMs: number | null = null;
   // Skip's zero-time text steps (docs/plan.md Phase 18) run as a loop inside
   // `runSkip()` rather than as 0 ms timers: `skipStepping` marks that loop,
   // and `zeroStepDue` is set by `armTimer()` when the item just shown wants
@@ -2267,6 +2313,12 @@ export function createMachine(options: MachineOptions): Machine {
   let autoPickTimer: unknown = null;
   let autoPickArms = 0;
   let destroyed = false;
+  // The walk's static tables, built on first use (`joinsTo`, `passesInto`,
+  // `spanStarting`): declared before the start landing, which may walk
+  // back from a timed item (`stopFor`).
+  let joinsInto: Map<number, Join[]> | null = null;
+  let passesTo: Map<number, ResolvedDecision[]> | null = null;
+  let spanStarts: Map<number, SpanRef> | null = null;
   // Start position. A stored context is authoritative: its `lastShown`
   // (under its open choice, if any) is where the reader left off. Otherwise a persisted frontier marks a seen
   // prefix, and the load starts on its last shown item. With neither, this is
@@ -2293,19 +2345,20 @@ export function createMachine(options: MachineOptions): Machine {
       const frontier = clamp(options.resumeFrontier, 1, count);
       for (let index = 0; index < frontier; index += 1) visited.add(index);
       highestSeen = frontier - 1;
-      cursor = frontier - 1;
+      cursor = stopFor(frontier - 1).index; // a timed item's stop
       settled = true;
     } else if (urlStart < 0) {
       markShown(0);
     }
     if (urlStart >= 0) {
       // `showItem` without its emit: nothing listens yet, and the state
-      // snapshot below is the first.
-      enterRoutesAround(urlStart);
-      cursor = urlStart;
+      // snapshot below is the first. A timed item's stop.
+      const target = landingAt(urlStart);
+      enterRoutesAround(target);
+      cursor = target;
       transition = "advance";
       settled = false;
-      markShown(urlStart);
+      markShown(target);
     }
   }
   // The start position is an arrival like any other (Phase 15): a chain
@@ -2555,13 +2608,18 @@ export function createMachine(options: MachineOptions): Machine {
       // line, so the burst moves on as soon as the plan has played (the
       // lines' captions were hidden under it anyway).
       const item = items[cursor];
-      if (item.type === "text") return 0;
+      // A timed item takes no time in a skip (`moveOn`).
+      if (item.type === "text" || timedAt[cursor]) return 0;
       if (item.type === "video") {
         if (settings.skipPlaysVideos) return videoGateMs(item);
         return Math.min(settings.skipDwellMs, videoGateMs(item));
       }
       return settings.skipDwellMs;
     }
+    // A timed item's own time, in auto-forward as in manual reading: no
+    // text hold, no chain, no voice (docs/content-format.md, "Timing").
+    const timed = moveOnMs(items[cursor]);
+    if (timed !== null) return timed;
     // An active segment meets the media gate (docs/plan.md Phase 49): its
     // loop reports no passes, so the item holds on its text hold alone, as
     // a video under a chain does.
@@ -2648,8 +2706,9 @@ export function createMachine(options: MachineOptions): Machine {
     if (destroyed || count === 0) return;
     // Manual mode arms no hold — the reader advances by pressing; skip's
     // dwell is the reader's own command and runs in both modes, and the
-    // help screen's pause arms nothing until resume() (Phase 13b).
-    if (paused || (!skipping && !autoAdvance)) return;
+    // help screen's pause arms nothing until resume() (Phase 13b). A timed
+    // item's clock runs in manual mode too (`clockRuns`).
+    if (paused || (!skipping && !autoAdvance && !clockRuns())) return;
     timerArmedAt = anchor;
     const delay = Math.max(0, currentDelayMs() - (Date.now() - anchor));
     if (skipping && delay === 0 && skipStepping) {
@@ -2657,6 +2716,15 @@ export function createMachine(options: MachineOptions): Machine {
       return;
     }
     timer = scheduler.schedule(onTimerElapsed, delay);
+  }
+
+  /**
+   * Whether the item under the cursor is a timed one playing its time
+   * (`moveOn`): unsettled, with no choice open. Its clock runs whatever
+   * the mode, and it moves on by itself as Space would.
+   */
+  function clockRuns(): boolean {
+    return timedAt[cursor] === true && !settled && pendingChoice === null;
   }
 
   /**
@@ -2770,6 +2838,7 @@ export function createMachine(options: MachineOptions): Machine {
     endedCount = 0; // every cursor change starts the video's loops afresh
     segment = null; // and plays the item's own range, no segment active
     itemShownAt = Date.now();
+    timedShownMs = null; // a menu's pause of another item's clock
     armTimer();
   }
 
@@ -3365,7 +3434,6 @@ export function createMachine(options: MachineOptions): Machine {
    * with the decision and route it comes by. The walk back from that item
    * takes one of them (`backwardOf`). Static; built on first use.
    */
-  let joinsInto: Map<number, Join[]> | null = null;
   function joinsTo(index: number): readonly Join[] {
     if (joinsInto === null) joinsInto = positionally(buildJoins);
     return joinsInto.get(index) ?? [];
@@ -3551,7 +3619,6 @@ export function createMachine(options: MachineOptions): Machine {
    * the walk's step forward (`forwardOf`), so its step back too. Static,
    * like `joinsTo`; whether a decision passes now is `passesFollowing`.
    */
-  let passesTo: Map<number, ResolvedDecision[]> | null = null;
   function passesInto(index: number): readonly ResolvedDecision[] {
     if (passesTo === null) passesTo = positionally(buildPasses);
     return passesTo.get(index) ?? [];
@@ -3683,7 +3750,6 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /** The span whose first item is item `index`, or null. Static. */
-  let spanStarts: Map<number, SpanRef> | null = null;
   function spanStarting(index: number): SpanRef | null {
     if (spanStarts === null) {
       const map = new Map<number, SpanRef>();
@@ -3964,9 +4030,94 @@ export function createMachine(options: MachineOptions): Machine {
     while (screen !== null && !passed.has(screenKey(screen))) {
       passed.add(screenKey(screen));
       screen = stepBack(screen);
-      if (screen !== null && screenSeen(screen)) return screen;
+      // A timed item is no place to stop: the walk passes over it.
+      if (screen !== null && screenSeen(screen) && !timedScreen(screen))
+        return screen;
     }
     return null;
+  }
+
+  /**
+   * Where a forward notch lands: the next screen in story order, past the
+   * timed items (`moveOn`) the reader has seen, or null when that is
+   * unseen or there is none.
+   */
+  function seenAhead(here: Screen): Screen | null {
+    const passed = new Set<string>([screenKey(here)]);
+    let screen = forwardOf(here);
+    while (screen !== null && screenSeen(screen) && timedScreen(screen)) {
+      if (passed.has(screenKey(screen))) return null;
+      passed.add(screenKey(screen));
+      screen = forwardOf(screen);
+    }
+    return screen !== null && screenSeen(screen) ? screen : null;
+  }
+
+  /** Whether `screen` is a timed item's (`moveOn`). */
+  function timedScreen(screen: Screen): boolean {
+    return screen.kind === "item" && timedAt[screen.index] === true;
+  }
+
+  /**
+   * The stop a landing at item `index` goes to (docs/content-format.md,
+   * "Timing"): `index` itself, unless it moves on by itself (`moveOn`);
+   * then "the stop before", the nearest item before it on the wheel's
+   * path back (`stepBack`) that does not, short of a choice screen; with
+   * none (a story or route opening on timed items), the first item after
+   * them in story order that does not, the timed items on the way
+   * `passed`. With neither, `index`. `crossed` says the stop lies in
+   * another route or span than `index` (the way back went through a
+   * join), so a landing there opens the stop's own frames.
+   */
+  function stopFor(index: number): {
+    index: number;
+    crossed: boolean;
+    passed: readonly number[];
+  } {
+    const here = { index, crossed: false, passed: [] };
+    if (timedAt[index] !== true) return here;
+    const passed = new Set<string>();
+    let screen: Screen | null = itemScreen(index);
+    while (screen !== null && screen.kind === "item") {
+      if (passed.has(screenKey(screen))) break;
+      passed.add(screenKey(screen));
+      screen = stepBack(screen);
+      if (screen?.kind === "item" && timedAt[screen.index] !== true) {
+        const stop = screen.index;
+        return {
+          index: stop,
+          crossed: holderKey(stop) !== holderKey(index),
+          passed: [],
+        };
+      }
+    }
+    const over: number[] = [index];
+    let ahead: Screen | null = forwardOf(itemScreen(index));
+    while (ahead?.kind === "item" && timedAt[ahead.index] === true) {
+      if (over.includes(ahead.index)) return here;
+      over.push(ahead.index);
+      ahead = forwardOf(ahead);
+    }
+    if (ahead?.kind !== "item" || holderKey(ahead.index) !== holderKey(index))
+      return here;
+    return { index: ahead.index, crossed: false, passed: over };
+  }
+
+  /** The route or span holding item `index`, as a key ("" on the main line). */
+  function holderKey(index: number): string {
+    const holder = holderAt[index] ?? null;
+    return holder === null ? "" : strayKey(holder);
+  }
+
+  /**
+   * A landing's stop (`stopFor`), the timed items it passes on the way
+   * marked seen as a skip passes them, so `u` and the end card do not
+   * send the reader back to them.
+   */
+  function landingAt(index: number): number {
+    const stop = stopFor(index);
+    for (const timed of stop.passed) markShown(timed);
+    return stop.index;
   }
 
   /** The screen on show now, as the walk sees it. */
@@ -4111,11 +4262,22 @@ export function createMachine(options: MachineOptions): Machine {
     if (settled || segment !== null) return true;
     const item = items[cursor];
     if (item.type !== "video") return true;
-    if (item.holdSeconds !== undefined || nextIsText(cursor)) return true;
+    if (item.holdSeconds !== undefined || !countsPasses(cursor)) return true;
     // Below the edge the bound paces the item alone: a nav arrival never
     // plays, and an advance's replay lasts exactly this long anyway.
     if (cursor < Math.min(highestSeen + 1, count) - 1) return true;
     return endedCount >= videoLoops(item);
+  }
+
+  /**
+   * Whether the video item `index`'s pass ends gate it: not under a text
+   * chain, unless it moves on when its passes end (`moveOn: "media"`,
+   * which a chain does not change); never when it is timed in seconds.
+   */
+  function countsPasses(index: number): boolean {
+    const moveOn = timedAt[index] ? items[index].moveOn : undefined;
+    if (moveOn !== undefined) return moveOn === "media";
+    return !nextIsText(index);
   }
 
   function onHoldElapsed(): void {
@@ -4227,7 +4389,7 @@ export function createMachine(options: MachineOptions): Machine {
   ): void {
     if (destroyed || count === 0) return;
     if (autoPick !== null || pendingChoice !== null) return;
-    if (skipping || autoAdvance) return;
+    if (skipping || autoAdvance || timedAt[cursor]) return;
     const stage = segmentStage();
     const index = stage === null ? -1 : target(stage);
     if (index < 0) return;
@@ -5833,7 +5995,7 @@ export function createMachine(options: MachineOptions): Machine {
    */
   function stepWalk(direction: -1 | 1): void {
     const here = currentScreen();
-    const target = direction < 0 ? seenBehind(here) : forwardOf(here);
+    const target = direction < 0 ? seenBehind(here) : seenAhead(here);
     if (target === null || !screenSeen(target)) {
       if (skipping) {
         exitSkip();
@@ -5950,6 +6112,18 @@ export function createMachine(options: MachineOptions): Machine {
     }
     pendingChoice = null;
     cursor = clamp(asIndex(context.lastShown, 0), 0, count - 1);
+    // A timed item is no place to land (a save from an older player, or a
+    // folder that has timed it since): its stop, with the stop's frames
+    // when the way back went through a join. A choice stays where it is.
+    if (context.choice === undefined && timedAt[cursor]) {
+      const stop = stopFor(cursor);
+      if (stop.crossed) {
+        stack.length = 0;
+        for (const frame of framesAround(stop.index, true)) stack.push(frame);
+      }
+      for (const timed of stop.passed) markShown(timed);
+      cursor = stop.index;
+    }
     // The restored frames lead into their spans (`noteLeads`, items 13b
     // and 13c): the save keeps them, so a span's end walks out through the
     // route that led in after a reload too, and a jump into a span from a
@@ -6134,13 +6308,22 @@ export function createMachine(options: MachineOptions): Machine {
    * has been read.
    */
   function exportPlace(): MachinePlace {
+    // A timed item is no place to stop: the place is the stop before it,
+    // with that stop's frames when it lies past a join (`stopFor`).
+    const stop =
+      pendingChoice === null && timedAt[cursor] ? stopFor(cursor) : null;
+    const frames =
+      stop?.crossed === true ? framesAround(stop.index) : openFrames();
     return Object.freeze({
       // A choice drawn elsewhere than it stands (`drawnOf`) saves the end
       // it stands at, so a reload offers it from there again
       // (`reopenChoice`), as a save before 1.18.0 did.
-      lastShown: pendingChoice === null ? cursor : anchorOf(currentScreen()),
+      lastShown:
+        pendingChoice === null
+          ? (stop?.index ?? cursor)
+          : anchorOf(currentScreen()),
       stack: Object.freeze(
-        stack.map((frame) =>
+        frames.map((frame) =>
           Object.freeze({ decision: frame.decision, route: frame.route }),
         ),
       ),
@@ -6160,6 +6343,14 @@ export function createMachine(options: MachineOptions): Machine {
       // reload shows it again as a live choice (`reopenChoice`).
       ...(pendingChoice === null ? {} : { choice: pendingChoice.decision }),
     });
+  }
+
+  /** The open route frames, outermost first (`Machine.openFrames`). */
+  function openFrames(): ContextFrame[] {
+    return stack.map((frame) => ({
+      decision: frame.decision,
+      route: frame.route,
+    }));
   }
 
   /** The last picks as JSON-safe frames, by decision. */
@@ -6206,6 +6397,10 @@ export function createMachine(options: MachineOptions): Machine {
     },
 
     exportPlace,
+
+    openFrames() {
+      return Object.freeze(openFrames().map((frame) => Object.freeze(frame)));
+    },
 
     walkedChoice() {
       return pendingChoice?.walk !== undefined;
@@ -6271,8 +6466,19 @@ export function createMachine(options: MachineOptions): Machine {
         exitSkip();
         settled = true;
         cancelTimer();
-        if (!fireDecision("read")) emit();
+        // A timed item is no place to stop: the press goes on from it.
+        if (timedAt[cursor]) moveForward();
+        else if (!fireDecision("read")) emit();
         if (wasAuto) reportAuto(false);
+        return;
+      }
+      if (autoAdvance && timedAt[cursor]) {
+        // Space on a timed item ends it at once (docs/content-format.md,
+        // "Timing"): in auto-forward too, which the press turns off.
+        setAutoFlag(false);
+        settled = true;
+        cancelTimer();
+        moveForward();
         return;
       }
       if (autoAdvance) {
@@ -6294,8 +6500,9 @@ export function createMachine(options: MachineOptions): Machine {
       // Video segments (docs/plan.md Phase 49): on the last item of a
       // video's chain, while the stage plays it, the press steps to the
       // next segment instead; with none left it moves on as ever. Only
-      // this manual branch steps: every branch above returned first.
-      const stage = segmentStage();
+      // this manual branch steps: every branch above returned first. A
+      // timed item steps no segment: the press ends it.
+      const stage = timedAt[cursor] ? null : segmentStage();
       const next = stage === null ? -1 : nextSegment(stage);
       if (next >= 0) {
         showSegment(next);
@@ -6346,9 +6553,14 @@ export function createMachine(options: MachineOptions): Machine {
 
     jumpToEnd() {
       if (destroyed || count === 0) return;
-      // The furthest point read; already there, nothing to do.
+      // The furthest point read; already there, nothing to do. A timed item
+      // there is no place to stop: the stop before it is the end.
       if (highestSeen < 0 || cursor === highestSeen) return;
-      showScreen(itemScreen(highestSeen), "jump");
+      let end: Screen = itemScreen(highestSeen);
+      if (timedAt[highestSeen]) end = seenBehind(end) ?? end;
+      if (pendingChoice === null && end.kind === "item" && end.index === cursor)
+        return;
+      showScreen(end, "jump");
     },
 
     showChoice(decisionIndex) {
@@ -6374,22 +6586,26 @@ export function createMachine(options: MachineOptions): Machine {
         ? decision.shared[spanIdx]
         : undefined;
       if (span === undefined) return;
-      enterRoutesAround(span.startIndex);
-      showItem(span.startIndex, "advance", "jump");
+      const stop = landingAt(span.startIndex); // a timed opening's stop
+      enterRoutesAround(stop);
+      showItem(stop, "advance", "jump");
     },
 
     enterAt(index) {
       if (destroyed || count === 0) return;
       if (!Number.isInteger(index) || index < 0 || index >= count) return;
-      const fresh = !visited.has(index);
-      enterRoutesAround(index);
-      showItem(index, fresh ? "advance" : "nav", "jump");
+      const stop = landingAt(index); // a timed item's stop
+      const fresh = !visited.has(stop);
+      enterRoutesAround(stop);
+      showItem(stop, fresh ? "advance" : "nav", "jump");
     },
 
     jumpToUnseen() {
       if (destroyed || count === 0) return;
-      const target = unseenTarget();
-      if (target < 0) return;
+      const found = unseenTarget();
+      if (found < 0) return;
+      // A timed item's stop, from which reading on shows it.
+      const target = landingAt(found);
       enterRoutesAround(target);
       // A read of new content, so its media plays wherever the edge is.
       showItem(target, "advance", "jump");
@@ -6415,7 +6631,8 @@ export function createMachine(options: MachineOptions): Machine {
       // may move either way — backward, or forward back to the edge of what
       // has been shown.)
       skipping = false; // manual navigation ends skip mode
-      showItem(clamp(index, 0, Math.max(0, highestSeen)), "nav", "jump");
+      const target = clamp(index, 0, Math.max(0, highestSeen));
+      showItem(landingAt(target), "nav", "jump"); // a timed item's stop
     },
 
     choose(routeIdx, source) {
@@ -6458,8 +6675,8 @@ export function createMachine(options: MachineOptions): Machine {
       if (item.type !== "video") return;
       // A background (`holdSeconds`) video and a video under a text chain
       // loop freely: their `ended` events gate nothing, so they are dropped
-      // rather than counted.
-      if (item.holdSeconds !== undefined || nextIsText(cursor)) return;
+      // rather than counted; so does a video timed in seconds.
+      if (item.holdSeconds !== undefined || !countsPasses(cursor)) return;
       endedCount += 1;
       // A pass completed while the help screen is up is counted but does
       // not move: the machine is frozen, and resume() re-arms the wait
@@ -6529,8 +6746,10 @@ export function createMachine(options: MachineOptions): Machine {
         // past its hold moves on at the next tick, a settled one included
         // (Phase 43). Skip's dwell is already running.
         if (!skipping) armHold(itemShownAt);
-      } else if (!skipping) {
-        cancelTimer(); // manual: no pending hold; skip's dwell keeps running
+      } else if (!skipping && !clockRuns()) {
+        // Manual: no pending hold; skip's dwell keeps running, and so does
+        // a timed item's clock.
+        cancelTimer();
       }
     },
 
@@ -6554,6 +6773,9 @@ export function createMachine(options: MachineOptions): Machine {
 
     pause() {
       if (destroyed) return;
+      // A timed item's clock stops with the menu, and runs on from there.
+      if (!paused && timer !== null && !skipping && clockRuns())
+        timedShownMs = Date.now() - timerArmedAt;
       paused = true;
       cancelTimer();
       if (autoPickTimer !== null) scheduler.cancel(autoPickTimer);
@@ -6567,7 +6789,11 @@ export function createMachine(options: MachineOptions): Machine {
         armAutoPick(); // the phase restarts fresh
         emit();
       }
-      armHold(); // the wait restarts fresh, settled or not (interface docs)
+      // The wait restarts fresh, settled or not (interface docs); a timed
+      // item's clock runs what it had left.
+      const shown = timedShownMs;
+      timedShownMs = null;
+      armHold(shown === null ? undefined : Date.now() - shown);
     },
 
     destroy() {

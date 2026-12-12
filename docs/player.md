@@ -138,6 +138,19 @@ passes it or a reload opens it, and with the reduced-motion setting it
 never shakes; moving on, skipping or opening the Esc screen or the
 branch map ends a shake at once. A bookmark's picture is never shaken.
 
+Some screens move on by themselves (since 1.21.0), where the game
+moved on with no click: a moment of black between scenes, a picture held
+for a second, a flip-book of pictures drawn one after another. Reading
+on to one shows it for its time, then goes on to the next screen as
+Space would, the next picture's transition included, in manual reading
+as in auto-forward. Space ends it at once. Such a screen is never a
+place to stop: the wheel passes over it, and `e`, `u`, a bookmark, a
+jump on the branch map, a reload and a resume land on the screen before
+it (with none before it in its route, the first one after), from which
+reading on plays it again. The Esc screen and the branch map pause its
+time, and closing them runs the rest. A player older than 1.21.0 stops
+on each one until you press Space.
+
 ## Moving through the story
 
 - **Mouse wheel**: move back and forward through the story in story
@@ -151,8 +164,10 @@ branch map ends a shake at once. A bookmark's picture is never shaken.
   joins the story far on, past the end of the route or scene around its
   choice. Reading on from before a choice plays it again as the first time
   (routes already seen stay marked), so with Play all routes on every
-  route plays again.
-- **e**: jump to the furthest point you have read in the story.
+  route plays again. It passes over the screens that move on by
+  themselves (Reading).
+- **e**: jump to the furthest point you have read in the story (on a
+  screen that moves on by itself, the screen before it).
 - **u**: go to the next unseen content wherever it is: an unplayed route
   (entered as if picked) or content earlier in the story, such as a
   prequel added by an update. Reading on from there plays the choices
@@ -182,7 +197,10 @@ mode you set. Items advance at the auto-forward speed set on the Esc
 screen; animations play a few times, and videos play out (or follow
 their loop count or display duration). A video with a minimum play time
 holds the dialogue over it until the clip has played that long. A voice
-line you can hear holds auto-forward until it ends.
+line you can hear holds auto-forward until it ends. A screen that moves
+on by itself (Reading) keeps its own time in auto-forward, with no
+minimum; Space on it turns auto-forward off and goes on to the next
+screen.
 
 ## Skip
 
@@ -196,7 +214,8 @@ the story, does nothing and shows nothing. A skip stops at a choice; Tab
 on a choice screen turns skip on (or off) without answering it, and once
 you pick, it skips through the route if you have read it before (or says
 "Skip off" if there is nothing seen to skip). Skip changes no sound
-until it stops.
+until it stops. It passes a screen that moves on by itself (Reading) in
+no time.
 
 Two settings under "When Tab skips" on the Esc screen change how it
 skips: "Skip unseen content too" lets it run through unseen content, and
@@ -392,6 +411,8 @@ is converted again.
 
 - **b**: bookmark the current moment. A brief pill says "Bookmarked".
   Its thumbnail is the picture on screen, a scene's characters included.
+  On a screen that moves on by itself (Reading) it bookmarks the screen
+  before it, with that screen's picture.
 
 Your bookmarks are on the branch map (**m**), each a thumbnail sitting
 on the story line at the very place you took it, in story order; one
@@ -767,7 +788,8 @@ map's scrolling keys keep scrolling.
 Position, seen content, routes (including the route last picked at each
 choice), bookmarks and settings are saved as you read, under the story's
 ID (the manifest's `storyId`), so moving or renaming the folder keeps
-them, and the next visit resumes on the screen you left. A choice you
+them, and the next visit resumes on the screen you left (on a screen
+that moves on by itself, the screen before it). A choice you
 left open comes back open, waiting for your answer (with Play all routes
 on, its countdown starts again). An open Esc screen or branch map is not
 kept (the screen beneath comes back), nor is auto-forward (reading starts

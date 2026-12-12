@@ -219,6 +219,14 @@ Every item carries `id`, `type`, and optional overlay fields:
   among them, on a line with no picture change too, while the text box
   stays still. Shakes below covers it; a player older than 1.20.0
   ignores it.
+- `moveOn`: optional, on every item type above (since 1.21.0), only on
+  an item with no non-empty `text`: the item moves on by itself, as
+  Ren'Py moves on after a timed `pause` or a `with`. A number of
+  seconds, at least 0, counted from when the item shows, its transition
+  included; or `"media"`, on an animation or a video only, which moves
+  on when its counted loops or passes end. A timed item is never a place
+  to stop: Timing, "Timed items", covers it. A player older than 1.21.0
+  ignores it and waits there for the reader.
 
 Per type:
 
@@ -336,8 +344,8 @@ Per type:
   scenes, which the `text` items after it never show (Text items). A
   player older than 1.16.0 ignores it.
 - `text` takes no media fields. `id` and `type` are required, `speaker`,
-  `text`, `thought`, `box`, `side`, `boxClear`, `shake` and `audio` are
-  optional,
+  `text`, `thought`, `box`, `side`, `boxClear`, `shake`, `moveOn` (in
+  seconds) and `audio` are optional,
   and so are `layers`, `keepLayers` and a `transition` with them (since
   1.20.0): sprites drawn over the picture on the reader's path (Sprites
   over the reader's picture, below). No other fields are accepted: a
@@ -2542,6 +2550,43 @@ content:
   `min(skipDwell, gate)`, the media gate above standing in for the
   file's duration. With "skip plays videos" on, a video plays its
   whole gate instead and its chain's lines still take zero time.
+- Timed items (`moveOn`, since 1.21.0) move on by themselves:
+  - Reading on to one (an `advance` arrival) starts its clock. When its
+    time is up (`moveOn` seconds; with `"media"` an animation's loop time
+    or a video's media gate, as above, its pass ends counted whether or
+    not a `text` item follows) the player steps forward exactly as Space
+    or auto-forward does: an `advance`, so the next item's transition
+    runs, and a decision, a route's end or a join settles there as on any
+    forward step. The clock runs in manual reading and in auto-forward
+    alike, and auto-forward adds nothing to it: no text hold, no
+    minimum, no voice. A `"media"` picture plays its counted loops or
+    passes even with `text` items after it; a timed picture with `text`
+    items after it is their chain's head as any picture is, and in
+    seconds its loops or passes gate nothing.
+  - Space on a timed item ends it at once and goes to the next item (in
+    auto-forward the press also turns auto-forward off, as any Space
+    there does), one made from a Ren'Py `hard` pause too. Skip passes it in no time,
+    as a line, and marks it seen; a burst that ends on one hands it its
+    clock. The Esc screen and the branch map pause the clock, and
+    closing them runs the rest of it.
+  - A timed item is never a place to stop. A landing goes to "the stop
+    before": the nearest item before it on the reader's path back (the
+    wheel's path, through the route last picked at each decision) that
+    has no `moveOn`. With none before it short of a choice screen (a
+    story or a route that opens on timed items), it goes to the first
+    item after them that has none, marking the timed items between seen
+    as a skip would. The landings are the wheel, back and forward, which
+    passes over timed items as over unseen ones; `e`; `u`; a bookmark
+    click and its restore; a branch-map jump to a chapter or a shared
+    span; `#start=`; a resume and a reload. A bookmark taken, or a save
+    written, while a timed item shows names that stop. A route picked on
+    its choice screen, the map's route rows included, is reading on: its
+    timed opening plays.
+  - A timed item is marked seen when shown and counts in routes, the
+    end card and `u` as any item. Its sound follows the rules of every
+    item (Audio, "What plays at an item"): it plays when reading on shows
+    the item; a skip and a landing play what they play anywhere, and
+    Space ending it early leaves the item as any step leaves an item.
 - Rewind and skip show `frames[0]` and the poster too (on the lines
   after an animation with `holdLastFrame`, its last frame, and after a
   video with it, its `lastFrame`: Text items),
@@ -3282,9 +3327,11 @@ The validator checks the schema plus these invariants:
    all of these.
 5. When `manifest.js` is present, the embedded JSON parses equal to
    `manifest.json`.
-6. An item sets `thought` true only when its `text` is non-empty. The
-   schema cannot express this cross-field rule, so the validator reports
-   it.
+6. An item sets `thought` true only when its `text` is non-empty, and
+   an item with `moveOn` has no non-empty `text` (Timing, "Timed
+   items"). The schema cannot express these cross-field rules, so the
+   validator reports them. The schema keeps `moveOn` to a number at
+   least 0, or `"media"` on an animation or a video.
 7. A video's playback range is sound: `startSeconds` is not negative,
    `endSeconds` is greater than `startSeconds`, `endSeconds` does
    not exceed `durationSeconds`, and `loopStartSeconds` is less than

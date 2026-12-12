@@ -19,6 +19,34 @@ something more of an author.
 
 ## 1.21.0-dev
 
+New in the format and the player (every field optional):
+
+- Any item with no non-empty `text` may set `moveOn`: it moves on by
+  itself, where Ren'Py moved on with no click (a timed `pause`, a
+  `with`). A number of seconds (at least 0) counted from when the item
+  shows, its transition included, or `"media"` on an `animation` or a
+  `video`, which moves on when its counted loops or passes end, a line
+  after it or not. Reading on plays it for its time in manual reading and
+  in auto-forward alike (no text hold, no minimum), then steps on as
+  Space would, the next item's transition included; Space ends it at
+  once (in auto-forward also turning it off); skip passes it in no time;
+  the Esc screen and the branch map pause its clock. A timed item is
+  never a place to stop: the wheel passes over it, and `e`, `u`, a
+  bookmark and `b`, a map jump, `#start=`, a resume and a reload land on
+  the stop before it (with none before it in its story or route, the
+  first stop after), and a save or a bookmark taken on one names that
+  stop. It is marked seen and counts in routes as any item, and the
+  player decodes a whole run of timed pictures ahead from the item
+  before it. `kinetic validate` refuses `moveOn` with a non-empty
+  `text`, and `"media"` on an image or a line; `kinetic check` counts
+  the timed items that moved on between two steps as shown by the later
+  step, whose line ends `(after N timed items: ...)`, and `openGame`'s
+  `current()` lists them in `passed` (`waitForItem` and `spaceUntil`
+  reach an item id there too); `kinetic report` counts each figure's
+  timed items and their time; `kinetic export` marks them `moves on by
+  itself`. A player older than 1.21.0 stops on each one
+  (docs/content-format.md, "Timing").
+
 ## 1.20.0 (2026-12-12)
 
 New in the format and the player (every field optional):

@@ -33,7 +33,13 @@
 //              format.md "Video segments") changes the screen: its line
 //              ends `view n of m`, so a segment item steps all its views
 //              before the walk moves on or, last in the story, ends at the
-//              step of its last view.
+//              step of its last view. A timed item (docs/content-format.md
+//              "Timing", `moveOn`) moves on by itself: a step is still one
+//              Space (which ends a timed item on screen, as a reader's
+//              does), and the timed items the stage showed between two
+//              readings count as shown by the later step, whose line ends
+//              `(after N timed items: <ids>)`; --until, the media check and
+//              the items never shown count them so too.
 // --start-at   opens the game at that item (index.html#start=<id>), as step 0.
 // --until      stops when that item first shows; exit 1 if the walk ends
 //              (the story's end, the steps, the cap) without it. It walks
@@ -205,11 +211,13 @@ import {
   mediaSummaryLine,
   overflowSummaryLine,
   overflowWarning,
+  passedTimed,
   readArgs,
   resumeCommand,
   segmentCount,
   startVisit,
   startWalk,
+  timedNote,
   traceSummaryLine,
   USAGE,
   untilSpan,
@@ -498,6 +506,7 @@ async function visitRoute(route, number, total) {
   const ids = items.map((it) => it.id);
   const visit = startVisit(route, {
     segments: segmentCount(items.slice(route.after, route.last + 1)),
+    indexOf: new Map(ids.map((id, index) => [id, index])),
   });
   let step = 0;
   let last = null;
@@ -523,7 +532,7 @@ async function visitRoute(route, number, total) {
     let now = await game.openAt(route.afterId);
     for (;;) {
       const next = visit.see(now, performance.now());
-      const line = summary(now);
+      const line = `${summary(now)}${timedNote(passedTimed(now, items))}`;
       if (line !== last) console.log(`  visit ${number}.${step}: ${line}`);
       last = line;
       await checkOverflow(now, `visit ${number}.${step}`);
@@ -584,7 +593,7 @@ try {
         await writeTrace(`step ${walk.step + 1}`);
       }
       const stop = walk.see(now, performance.now());
-      const line = summary(now);
+      const line = `${summary(now)}${timedNote(passedTimed(now, items))}`;
       if (line !== last) console.log(`  ${walk.step}: ${line}`);
       last = line;
       await checkOverflow(now, `step ${walk.step}`);

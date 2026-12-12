@@ -4,7 +4,7 @@
 // other and of the machine's commands.
 
 import { onUiLanguageChange } from "../i18n/catalogue.ts";
-import type { Machine } from "../machine/machine";
+import { isTimed, type Machine } from "../machine/machine";
 import type { Item, MachineState, Manifest } from "../machine/types";
 import { boxRun, createBoxLayer, usableBoxes } from "./boxes";
 import { endCardText } from "./endcard";
@@ -571,7 +571,12 @@ export function mountShell({
         };
 
   function schedulePreload(state: MachineState): void {
-    if (!(state.settled || state.skipping) || preloadQueued) return;
+    // A timed item, and the item before one, does not wait for the reader:
+    // the items after it are warmed as it shows (`moveOn`).
+    const timed =
+      isTimed(manifest.items[state.cursor]) ||
+      isTimed(manifest.items[state.cursor + 1]);
+    if (!(state.settled || state.skipping || timed) || preloadQueued) return;
     preloadQueued = true;
     requestIdle(() => {
       preloadQueued = false;

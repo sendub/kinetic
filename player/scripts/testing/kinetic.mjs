@@ -222,6 +222,41 @@ const STAGE_SETTLED = (ms) =>
     const timer = setTimeout(done, ms);
   });
 
+// The ids of the items whose screens the stage showed (its `data-item`),
+// in order, kept from the page's start (given to evaluateOnNewDocument) so
+// a read can tell what passed between two reads: a timed item
+// (docs/content-format.md "Timing", `moveOn`) moves on by itself, as fast
+// as a frame. A read takes the list and leaves it empty (READ_NOW); at
+// most PASSED_CAP ids wait, the oldest dropped first.
+const PASSED_CAP = 10000;
+const TRACK_PASSED = (cap) => {
+  window.__kineticPassed = [];
+  const watch = new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.target.id !== "stage") continue;
+      const id = record.target.getAttribute("data-item");
+      const list = window.__kineticPassed;
+      if (id === null || list[list.length - 1] === id) continue;
+      list.push(id);
+      if (list.length > cap) list.shift();
+    }
+  });
+  watch.observe(document, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["data-item"],
+  });
+};
+
+// TRACK_PASSED's list since the last read, which it empties; null when the
+// page has none.
+const TAKE_PASSED = () => {
+  const list = window.__kineticPassed;
+  if (!Array.isArray(list)) return null;
+  window.__kineticPassed = [];
+  return list;
+};
+
 // The stage's `data-segment` (docs/plan.md Phase 49, item 4): `n/m` while
 // segment n (from 1) of the video item's m is active; null when none is,
 // and always from a player older than segments.
@@ -302,6 +337,7 @@ export const readAudio = (doc) => {
 const READ_NOW = `(async () => (await (${STAGE_SETTLED})(${STAGE_BUSY_MS}), {
   state: (${PAGE_STATE})(),
   dataItem: (${STAGE_ITEM})(),
+  passed: (${TAKE_PASSED})(),
   segment: (${STAGE_SEGMENT})(),
   endCard: (${END_CARD})(),
   choice: (${READ_CHOICE})(),
@@ -1482,6 +1518,7 @@ export async function openGame(folder, options = {}) {
     await page.evaluateOnNewDocument(TRACK_MEDIA, {
       offPage: mediaChecks !== false,
     });
+    await page.evaluateOnNewDocument(TRACK_PASSED, PASSED_CAP);
     if (trace) await page.evaluateOnNewDocument(TRACE_FLAG);
     if (savedState !== null) {
       await page.evaluateOnNewDocument(SEED_STATE, storyKey, savedState);
@@ -1686,6 +1723,9 @@ function gameHandle(
       endCard: now.endCard,
       segment: readSegment(now.segment),
       audio: now.audio,
+      passed: Array.isArray(now.passed)
+        ? now.passed.filter((id) => ids.has(id))
+        : [],
     };
   };
 
@@ -1699,7 +1739,9 @@ function gameHandle(
           `${who}: this game has no item ${JSON.stringify(target)}`,
         );
       }
-      return (now) => now.id === target;
+      // Shown since the last read counts: a timed item may have moved
+      // on by itself before a read could see it on screen.
+      return (now) => now.id === target || now.passed?.includes(target);
     }
     throw new Error(`${who}: give an item id or a function of current()`);
   };
@@ -1752,7 +1794,13 @@ function gameHandle(
     /**
      * What the screen shows: `{ id, index, text, speaker, file, layers,
      * layerTree, choice, screen, foundBy, ambiguous, endCard, segment,
-     * audio }`. `id` and `index` name the item on screen (null and -1 for
+     * audio, passed }`. `passed` lists the ids of the items whose screens
+     * the stage showed since the previous read (of this handle, or since
+     * the page loaded), in order, the one on screen last: a timed item
+     * (docs/content-format.md "Timing", `moveOn`) moves on by itself and
+     * may come and go between two reads; [] from a player older than the
+     * stage's `data-item`. An item id given to waitForItem or spaceUntil
+     * is reached when it is on screen or in `passed`. `id` and `index` name the item on screen (null and -1 for
      * none); `file` is the picture or video on screen and `layers` the
      * pictures a layered stack draws over it, in drawing order
      * (docs/content-format.md, "Layered pictures"), a layer's own picture

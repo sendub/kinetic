@@ -31,7 +31,10 @@ them, then the line the decision carries on. Each item is:
   motion of FILE: ... -->` (docs/content-format.md, "Motion"); its
   shake, on any item, as `<!-- shake: y 10 px over 0.275 s, period 0.1 s
   -->` (a path as `path (4, -6) (-4, 6)`, `, random` and `, fading` for
-  the cookbook's shake; "Shakes"); and its
+  the cookbook's shake; "Shakes"); a timed item, which moves on by
+  itself (`moveOn`, "Timing"), as `<!-- moves on by itself: after 0.04 s
+  -->` or `when its frames end` (an animation's) or `when its passes
+  end` (a video's) for `"media"`; and its
   audio
   cues (music, ambience, sound effects, voice, video sound) with the
   tracks' files;
@@ -92,7 +95,7 @@ from pathlib import Path
 from typing import Any
 
 from kinetic_extract import language_file, text_tags
-from kinetic_extract.folder_model import audio_tracks, walk_layers
+from kinetic_extract.folder_model import audio_tracks, move_on, walk_layers
 from kinetic_extract.report import (
     ReportError,
     _item_id,
@@ -421,6 +424,12 @@ def media_comments(item: dict[str, Any], tracks: dict[str, Any],
     shaking = _shake(item.get("shake"))
     if shaking:
         out.append(f"shake: {shaking}")
+    timed = move_on(item)
+    if timed == "media":
+        out.append("moves on by itself: when its "
+                   f"{'frames' if kind == 'animation' else 'passes'} end")
+    elif timed is not None:
+        out.append(f"moves on by itself: after {timed:g} s")
     if kind in ("image", "animation", "video"):
         moving = _motion(item.get("motion"))
         if moving:

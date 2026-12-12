@@ -28,6 +28,7 @@ import {
   mediaSummaryLine,
   overflowSummaryLine,
   overflowWarning,
+  passedTimed,
   readArgs,
   resumeCommand,
   STUCK_MS,
@@ -35,6 +36,7 @@ import {
   segmentCount,
   startVisit,
   startWalk,
+  timedNote,
   traceSummaryLine,
   USAGE,
   untilSpan,
@@ -1659,5 +1661,75 @@ describe("a walk's --until span", () => {
     walk.see({ ...screen("decide"), index: 1 }, 1000);
     expect(walk.lines().some((l) => l.startsWith("span:"))).toBe(false);
     expect(exitCode(walk, 0)).toBe(1);
+  });
+});
+
+describe("timed items (moveOn, docs/plan.md Phase 66 item 1)", () => {
+  // b, c and d move on by themselves; a and e wait for the reader.
+  const ITEMS = [
+    { id: "a", type: "image", file: "a.jpg", text: "Wait here." },
+    { id: "b", type: "image", file: "b.jpg", moveOn: 0.04 },
+    { id: "c", type: "image", file: "c.jpg", moveOn: 0.04 },
+    { id: "d", type: "image", file: "d.jpg", moveOn: 0.04 },
+    { id: "e", type: "image", file: "e.jpg", text: "And here." },
+  ];
+
+  it("counts the items a step's reading passed as shown by that step", () => {
+    const walk = walkThrough([
+      screen("a", { passed: ["a"] }),
+      screen("e", { passed: ["b", "c", "d", "e"] }),
+      screen("e", { endCard: CARD, passed: [] }),
+    ]);
+    expect(walk.stop).toMatchObject({ reason: "end", step: 1 });
+    expect(walk.visited).toBe(5);
+    expect(walk.neverShown()).toEqual([]);
+    expect(walk.shown()).toEqual(IDS);
+  });
+
+  it("reaches --until on an item that passed between two readings", () => {
+    const walk = walkThrough(
+      [screen("a"), screen("e", { passed: ["b", "c", "d", "e"] })],
+      { until: "c" },
+    );
+    expect(walk.stop).toMatchObject({ reason: "until", step: 1 });
+  });
+
+  it("names the timed items a step passed in its line, not its own", () => {
+    const now = screen("e", { passed: ["a", "b", "c", "d", "e", "c"] });
+    expect(passedTimed(now, ITEMS)).toEqual(["b", "c", "d"]);
+    expect(timedNote(passedTimed(now, ITEMS))).toBe(
+      " (after 3 timed items: b, c, d)",
+    );
+    expect(timedNote([])).toBe("");
+    // A line with text is no timed item, whatever its moveOn says.
+    expect(
+      passedTimed(screen("e", { passed: ["a"] }), [{ ...ITEMS[0], moveOn: 1 }]),
+    ).toEqual([]);
+  });
+
+  it("a visit counts the route's timed items that passed", () => {
+    const route = {
+      decision: "d1",
+      route: "r",
+      routeIdx: 0,
+      label: "Go",
+      after: 0,
+      afterId: "a",
+      first: 1,
+      last: 3,
+      returnTo: "d0",
+      filler: false,
+    };
+    const indexOf = new Map(IDS.map((id, n) => [id, n]));
+    const visit = startVisit(route, { indexOf });
+    const rows = [{ number: 1, label: "Go", seen: false, next: null }];
+    expect(
+      visit.see(screen("a", { choice: { prompt: "?", rows } }), 0),
+    ).toEqual({ pick: 0 });
+    expect(visit.see(screen("b"), 10)).toEqual({ press: "Space" });
+    expect(visit.see(screen("e", { passed: ["c", "d", "e"] }), 20)).toEqual({
+      done: true,
+    });
+    expect(visit.result).toMatchObject({ reached: true, shown: [1, 2, 3] });
   });
 });

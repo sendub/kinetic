@@ -66,6 +66,50 @@ const namedIds = (ids) => {
   return `${ids.slice(0, NEVER_SHOWN_NAMED).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 };
 
+/** A reading's `passed` ids (current()), [] for a reading without them. */
+const passedIds = (now) => (Array.isArray(now?.passed) ? now.passed : []);
+
+/**
+ * The timed items (docs/content-format.md "Timing", `moveOn`) a step's
+ * reading `now` passed on the way to its screen, by id in order: the ids
+ * in its `passed` other than its own whose manifest item (`items`) is
+ * timed, each once.
+ */
+export function passedTimed(now, items) {
+  const timed = new Set(
+    (Array.isArray(items) ? items : [])
+      .filter((it) => isTimedItem(it))
+      .map((it) => it.id),
+  );
+  return [
+    ...new Set(passedIds(now).filter((id) => id !== now.id && timed.has(id))),
+  ];
+}
+
+/** Whether a manifest item moves on by itself (the player's `isTimed`). */
+function isTimedItem(it) {
+  if (it === null || typeof it !== "object" || it.moveOn === undefined)
+    return false;
+  if (typeof it.text === "string" && it.text.trim() !== "") return false;
+  if (it.moveOn === "media")
+    return it.type === "animation" || it.type === "video";
+  return (
+    typeof it.moveOn === "number" &&
+    Number.isFinite(it.moveOn) &&
+    it.moveOn >= 0
+  );
+}
+
+/**
+ * What a step's line says after its summary when the step passed timed
+ * items (passedTimed's ids): ` (after 3 timed items: a, b, c)`, up to ten
+ * named; "" for none.
+ */
+export function timedNote(passed) {
+  if (passed.length === 0) return "";
+  return ` (after ${plural(passed.length, "timed item")}: ${namedIds(passed)})`;
+}
+
 // What "Space changed nothing" compares: the item, its line, its picture,
 // an open choice, a screen over it and the active video segment (as
 // spaceUntil does): a segment step changes only the segment. A reading
@@ -538,7 +582,7 @@ const VISIT_SLACK = 20;
  * failed (why says how), and the manifest indexes of the route's items
  * it showed either way, in order.
  */
-export function startVisit(route, { segments = 0 } = {}) {
+export function startVisit(route, { segments = 0, indexOf = null } = {}) {
   const limit = 2 * (route.last - route.after + 1 + segments) + VISIT_SLACK;
   const shown = new Set();
   let phase = "open";
@@ -611,6 +655,10 @@ export function startVisit(route, { segments = 0 } = {}) {
         );
       }
       phase = "inside";
+      // The route's timed items shown since the last reading count too.
+      for (const index of passedIds(now).map((id) => indexOf?.get(id))) {
+        if (index >= route.first && index <= route.last) shown.add(index);
+      }
       if (!inside) return finish(null);
       shown.add(now.index);
       return press(now, ms);
@@ -640,6 +688,7 @@ export function startWalk({
   const count = ids.length;
   const limit = steps === "all" ? capFor(count, segments) : steps;
   const seen = new Set();
+  const indexOf = new Map(ids.map((id, index) => [id, index]));
   const naming = { steps: 0, screen: 0, guess: 0, none: 0 };
   let step = -1;
   let key = null;
@@ -655,7 +704,8 @@ export function startWalk({
 
   /** How the walk ended, or null while it goes on. */
   function decide(now, ms) {
-    if (until !== null && now.id === until) return { reason: "until", step };
+    if (until !== null && (now.id === until || passedIds(now).includes(until)))
+      return { reason: "until", step };
     const carded = now.endCard !== null && now.endCard !== undefined;
     const atEnd = carded || (count > 0 && now.index === count - 1);
     if (still > 0 && atEnd) return { reason: "end", step: shownStep };
@@ -737,6 +787,12 @@ export function startWalk({
       }
       key = nowKey;
       if (now.index >= 0) seen.add(now.index);
+      // What the stage showed since the last step's reading: a timed item
+      // that moved on by itself was shown by this step.
+      for (const id of passedIds(now)) {
+        const index = indexOf.get(id);
+        if (index !== undefined) seen.add(index);
+      }
       naming.steps += 1;
       if (now.foundBy === "screen" || now.foundBy === "saved place") {
         naming.screen += 1;

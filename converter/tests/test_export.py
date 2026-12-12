@@ -271,6 +271,37 @@ def test_a_picture_that_does_not_carry_on_says_so(
     assert '<a id="q"></a>\n<!-- image: q.jpg -->' in parts
 
 
+def test_a_timed_item_says_it_moves_on_by_itself(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Phase 66 item 1: `moveOn` in seconds, or `"media"` as frames or
+    passes ending."""
+    folder = tmp_path / "timed"
+    folder.mkdir()
+    (folder / "manifest.json").write_text(json.dumps({
+        "schemaVersion": 1, "width": 10, "height": 10, "items": [
+            {"id": "p", "type": "image", "file": "p.jpg", "text": "Look."},
+            {"id": "black", "type": "image", "file": "black.jpg",
+             "moveOn": 0.5},
+            {"id": "flip", "type": "animation", "fps": 25, "loopCount": 1,
+             "frames": ["f0.jpg", "f1.jpg"], "moveOn": "media"},
+            {"id": "clip", "type": "video", "file": "c.mp4",
+             "poster": "c.jpg", "durationSeconds": 2, "moveOn": "media"},
+            {"id": "pause", "type": "text", "moveOn": 1.25},
+            {"id": "t", "type": "text", "text": "Line t."},
+        ]}), encoding="utf-8")
+    code, out, err = run_cli(["export", str(folder)], capsys)
+    assert code == 0 and err == ""
+    parts = blocks(out)
+    assert ('<a id="black"></a>\n<!-- image: black.jpg -->\n'
+            '<!-- moves on by itself: after 0.5 s -->') in parts
+    assert any(part.startswith('<a id="flip"></a>') and part.endswith(
+        "<!-- moves on by itself: when its frames end -->") for part in parts)
+    assert any(part.startswith('<a id="clip"></a>') and part.endswith(
+        "<!-- moves on by itself: when its passes end -->") for part in parts)
+    assert ('<a id="pause"></a>\n<!-- moves on by itself: after 1.25 s -->'
+            in parts)
+
+
 def test_a_layered_picture_names_its_layers(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Phase 64 item 8: a layered picture's comment names its layers after

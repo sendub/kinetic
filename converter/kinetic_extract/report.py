@@ -21,7 +21,12 @@ the `--json` object:
   `text` item follows it (a chain, which advances on text holds alone; a
   picture with `carries: false` starts none);
   the last line of a video's chain waits out its `minPlaySeconds`; an
-  item's recorded voice line (`audio.voice`) holds it while it plays.
+  item's recorded voice line (`audio.voice`) holds it while it plays; a
+  timed item (`moveOn`, docs/content-format.md "Timing", since 1.21.0)
+  holds its own time alone: its seconds, or with `"media"` its loops or
+  passes. A figure (`items`, `ms`) holding timed items also counts them
+  and their time (`timedItems`, `timedMs`, absent with none), which the
+  text adds in brackets, `(12 timed, 0.5 s)`.
   Choice screens, transitions, generated voices and translations are
   not counted. The figures: every item a reading from the opening shows
   once (what Play all routes reads), the shortest reading from the
@@ -227,6 +232,7 @@ from kinetic_extract.folder_model import (
     filler_items,
     iter_media_paths,
     layer_pictures,
+    move_on,
     resolve_chapters,
     resolve_decisions,
     scripted_files,
@@ -437,9 +443,23 @@ def _voice_ms(item: dict[str, Any], tracks: dict[str, Any]) -> float:
                * 1000)
 
 
+def timed_ms(item: Any) -> float | None:
+    """A timed item's own time in ms (`moveOn`, docs/content-format.md
+    "Timing"): its seconds, or with `"media"` an animation's loops or a
+    video's gate; None for an item that waits for the reader."""
+    value = move_on(item)
+    if value is None:
+        return None
+    if value != "media":
+        return float(value) * 1000
+    return animation_loop_ms(item) if item.get("type") == "animation" \
+        else video_gate_ms(item)
+
+
 def item_holds(manifest: dict[str, Any]) -> list[float]:
     """Each item's auto-forward hold in ms at the default settings,
-    the next item taken in array order as the player takes it."""
+    the next item taken in array order as the player takes it; a timed
+    item's is its own time (`timed_ms`), with no text hold."""
     items = _items(manifest)
     language = _str(manifest.get("language")) \
         or language_file.DEFAULT_LANGUAGE
@@ -458,6 +478,12 @@ def item_holds(manifest: dict[str, Any]) -> list[float]:
         next_is_text = isinstance(following, dict) \
             and following.get("type") == "text" \
             and item.get("carries") is not False
+        timed = timed_ms(item)
+        if timed is not None:
+            if kind != "text":
+                head = i if item.get("carries") is not False else -1
+            holds.append(timed)
+            continue
         hold = text_hold_ms(item.get("text"), factor)
         if not next_is_text:
             if kind == "animation":
@@ -641,9 +667,16 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
     # index, place in its `shared`), as DECISION/ROUTE.
     reached_from: dict[tuple[int, int], list[str]] = {}
 
+    timed = {k for k, item in enumerate(items) if move_on(item) is not None}
+
     def figure(indices: list[int]) -> dict[str, Any]:
-        return {"items": len(indices),
-                "ms": round(sum(holds[k] for k in indices))}
+        moving = [k for k in indices if k in timed]
+        fig = {"items": len(indices),
+               "ms": round(sum(holds[k] for k in indices))}
+        if moving:
+            fig |= {"timedItems": len(moving),
+                    "timedMs": round(sum(holds[k] for k in moving))}
+        return fig
 
     branch_list = branches if isinstance(branches, list) else []
     by_id: dict[str, dict[str, Any]] = {}
@@ -1342,7 +1375,15 @@ def _plural(n: int, one: str, many: str | None = None) -> str:
 
 
 def _figure(fig: dict[str, Any]) -> str:
-    return f"{duration(fig['ms'])}, {_plural(fig['items'], 'item')}"
+    timed = fig.get("timedItems", 0)
+    moving = (f" ({timed} timed, {_seconds(fig.get('timedMs', 0))})"
+              if timed else "")
+    return f"{duration(fig['ms'])}, {_plural(fig['items'], 'item')}{moving}"
+
+
+def _seconds(ms: float) -> str:
+    """`3.2 s`: a timed run's time, to a tenth of a second."""
+    return f"{ms / 1000:.1f} s"
 
 
 def format_text(report: dict[str, Any]) -> str:
@@ -1367,6 +1408,8 @@ def format_text(report: dict[str, Any]) -> str:
         f"{rule['msPerChar']} ms x {rule['factor']:g} per shown code point, "
         f"tags not counted; language {rule['language']}); an animation or "
         "video not followed by a text item holds for its loops or passes; "
+        "a timed item (moveOn) holds its own time, counted apart in "
+        "brackets; "
         "recorded voice lines hold while they play; choice screens and "
         "transitions are not counted)",
         width=78, initial_indent="  ", subsequent_indent="   "))

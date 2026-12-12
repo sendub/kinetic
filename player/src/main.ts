@@ -84,6 +84,7 @@ import { type AudioPlayer, mountAudio } from "./render/audio";
 import { mountAutoForwardAnnouncements } from "./render/autoforward";
 import {
   bookmarkRestoreTarget,
+  bookmarkSubject,
   cardPictures,
   mergeProgress,
 } from "./render/bookmarks";
@@ -600,18 +601,24 @@ function start(): void {
       // `b` lands — so the pill means a reload this very second resumes on
       // this item AND finds its card on the map.
       const takeBookmark = async (): Promise<void> => {
-        const blob = await captureVisualThumbnail(shell.currentVisual());
-        const thumbDataUrl = blob === null ? null : await blobToDataUrl(blob);
         const ctx = codec.toSaved(machine.exportPlace());
         // The item on screen, whose picture the thumbnail is: a choice
         // offered again at a `"return"` route's or shared span's end is
         // drawn over its decision's `after` item while the place it saves
-        // is that end (docs/plan.md Phase 63 items 12b and 12c).
-        const onScreen = manifest.items[machine.getState().cursor];
+        // is that end (docs/plan.md Phase 63 items 12b and 12c). A timed
+        // item names the stop before it, with that stop's still.
+        const subject = bookmarkSubject(
+          manifest.items[machine.getState().cursor],
+          ctx,
+        );
+        const blob = subject.thumb
+          ? await captureVisualThumbnail(shell.currentVisual())
+          : null;
+        const thumbDataUrl = blob === null ? null : await blobToDataUrl(blob);
         const bookmark: Bookmark = {
           id: newBookmarkId(),
           timestampMs: Date.now(),
-          itemId: onScreen?.id ?? ctx.lastShown,
+          itemId: subject.itemId,
           ctx,
           thumbDataUrl,
         };

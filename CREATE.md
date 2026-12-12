@@ -4265,6 +4265,29 @@ await game.press("Space");
 assert.equal((await game.current()).id, "branch-title");
 ```
 
+#### Timed items
+
+An item with `moveOn` (docs/content-format.md, "Timing") moves on by
+itself, so a walk can meet it or not. Each step is one Space, and a
+Space on a timed item ends it, as a reader's does: a walk that reads a
+timed item prints it as a step of its own, and the timed items that came
+and went between two steps (a run of 0-second frames, say) count as
+shown by the later step, whose line ends `(after N timed items: IDS)`.
+Which of the two a walk sees depends on how fast the engine reads the
+screen, but `visited`, `never shown`, `--until` (an id among those
+passed counts as reached), the span, the trace and the exit code count
+every one shown. On a folder whose three pictures after a 2 s black have
+`moveOn: 0`:
+
+```text
+webkit: /Users/you/timed (Kinetic 1.21.0)
+  0: t-room "A quiet room."
+  1: t-line "The lamp goes out."
+  2: t-black
+  3: t-hall "A long hall." (after 3 timed items: t-f1, t-f2, t-f3)
+stopped after 3 steps: reached t-hall (--until)
+```
+
 #### Checking a translation
 
 `--lang TAG` walks a translated game (Translating a game) in one of its
@@ -4810,9 +4833,15 @@ The game:
 
 - `current()` resolves with what the screen shows: `{ id, index, text,
   speaker, file, layers, layerTree, choice, screen, foundBy, ambiguous,
-  endCard, segment, audio }`.
+  endCard, segment, audio, passed }`.
   - `id` and `index` name the manifest item, or are `null` and -1 on a
     screen no item makes.
+  - `passed` lists the ids of the items whose screens showed since the
+    previous `current()` (or the page's load), in order, the one on
+    screen last: an item with `moveOn` moves on by itself
+    (docs/content-format.md, "Timing") and may come and go between two
+    reads. `waitForItem(id)` and `spaceUntil(id)` count an id there as
+    reached.
   - `text` and `speaker` are the line on screen (`null` when none).
   - `file` is the picture or video on screen.
   - `layers` lists the pictures drawn over it, in drawing order, as the

@@ -146,7 +146,9 @@ export function mountTrace({
     const item = items[state.cursor];
     // Read once per change that records, never on a plain re-emit; the
     // place is bounded by the manifest's decisions, not by what was read.
-    const place = machine.exportPlace();
+    // The frames open now (on a timed item past a join the saved place is
+    // the stop before it, `Machine.openFrames`).
+    const place = { ...machine.exportPlace(), stack: machine.openFrames() };
     // After each kind's own fields: a record reads n, kind, itemId, its
     // own fields, then these.
     const common = {

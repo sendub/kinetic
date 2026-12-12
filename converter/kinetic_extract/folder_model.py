@@ -13,6 +13,7 @@ parsed JSON and tolerates a malformed one: the schema reports that.
 from __future__ import annotations
 
 import heapq
+import math
 from bisect import bisect_left, bisect_right, insort
 from typing import Any, Iterator, NamedTuple, Union
 
@@ -147,6 +148,35 @@ def item_shakes(manifest: Any) -> Iterator[tuple[str, dict[str, Any]]]:
         shake = item.get("shake") if isinstance(item, dict) else None
         if isinstance(shake, dict):
             yield f"items[{i}].shake", shake
+
+
+def move_on(item: Any) -> float | str | None:
+    """An item's `moveOn` as the player reads it (docs/content-format.md,
+    "Timing", since 1.21.0): its seconds (a number at least 0), `"media"`
+    on an animation or a video (it moves on when its counted loops or
+    passes end), or None for an item that waits for the reader: no
+    `moveOn`, a non-empty `text` (the validator refuses the pair, and the
+    player waits there), `"media"` on another type or any other value."""
+    if not isinstance(item, dict) or "moveOn" not in item:
+        return None
+    text = item.get("text")
+    if isinstance(text, str) and text.strip():
+        return None
+    value = item["moveOn"]
+    if value == "media":
+        return value if item.get("type") in ("animation", "video") else None
+    if isinstance(value, (int, float)) and not isinstance(value, bool) \
+            and math.isfinite(value) and value >= 0:
+        return float(value)
+    return None
+
+
+def timed_items(manifest: Any) -> list[int]:
+    """The indexes of the items that move on by themselves (`move_on`)."""
+    items = manifest.get("items") if isinstance(manifest, dict) else None
+    return [i for i, item in enumerate(items if isinstance(items, list)
+                                       else [])
+            if move_on(item) is not None]
 
 
 def layer_pictures(layer: Any, loc: str) -> Iterator[tuple[str, Any]]:

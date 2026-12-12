@@ -1017,3 +1017,60 @@ def test_chapters_with_malformed_branches_have_no_figures(tmp_path: Path
          "ms": None}]
     assert '    chapter c1 "The Start" (from intro)' in \
         report.format_text(data).splitlines()
+
+
+# ---------------------------------------------------------------------------
+# Timed items (moveOn, docs/plan.md Phase 66 item 1)
+# ---------------------------------------------------------------------------
+
+def test_a_timed_item_holds_its_own_time() -> None:
+    """No text hold and no chain: its seconds, or its loops or passes."""
+    flip = {"id": "f", "type": "animation", "fps": 25, "loopCount": 2,
+            "frames": ["f0.jpg", "f1.jpg"], "moveOn": "media"}
+    clip = {"id": "v", "type": "video", "file": "v.mp4", "poster": "v.jpg",
+            "durationSeconds": 3, "moveOn": "media"}
+    assert holds([_image("t", moveOn=0.04), flip, clip, _text("l", "x")]) \
+        == [40, 160, 3000, 1500]
+    assert holds([{"id": "p", "type": "text", "moveOn": 0}]) == [0]
+    # A line with text waits for the reader, whatever its moveOn says.
+    assert holds([_image("w", "Words.", moveOn=0.5)]) == [1500]
+
+
+def test_timed_items_and_their_time_per_route(tmp_path: Path) -> None:
+    manifest = {
+        "schemaVersion": 1, "width": 1280, "height": 720,
+        "items": [
+            _image("intro", "A" * 50),
+            _image("black", moveOn=0.5),
+            _text("ask", "Which way?"),
+            _image("left-1", moveOn=0.04),
+            _image("left-2", moveOn=0.04),
+            _text("left-3", "Left."),
+            _image("right-1", "Right."),
+            _image("end", "The end."),
+        ],
+        "branches": [{
+            "id": "d1", "after": "ask", "prompt": "Where?",
+            "routes": [
+                {"id": "left", "label": "Left", "start": "left-1",
+                 "end": "left-3"},
+                {"id": "right", "label": "Right", "start": "right-1",
+                 "end": "right-1"},
+            ],
+            "continuingRoute": "left", "continueAt": "end",
+        }],
+    }
+    folder = _write_folder(tmp_path / "game", manifest, [
+        "intro.jpg", "black.jpg", "left-1.jpg", "left-2.jpg", "right-1.jpg",
+        "end.jpg"])
+    built = report.build_report(folder)
+    timing = built["timing"]
+    assert timing["mainLine"] == {"items": 4, "ms": 3000 + 500 + 1500 + 1500,
+                                  "timedItems": 1, "timedMs": 500}
+    left, right = timing["decisions"][0]["routes"]
+    assert (left["timedItems"], left["timedMs"]) == (2, 80)
+    assert left["ms"] == 80 + 1500
+    assert "timedItems" not in right
+    text = report.format_text(built)
+    assert "route left \"Left\"" in text
+    assert "2 s, 3 items (2 timed, 0.1 s)" in text

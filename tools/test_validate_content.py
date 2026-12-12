@@ -1326,6 +1326,64 @@ def test_thought_with_empty_text_is_rejected(folder: Path) -> None:
     assert problems[0].startswith(f"manifest.json: items[{IMAGE}].thought:")
 
 
+def test_move_on_forms_pass(folder: Path) -> None:
+    """`moveOn` (docs/content-format.md § Timing): seconds at least 0 on
+    any item with no non-empty text, a bare line's and a blank line's
+    included, and `"media"` on an animation or a video."""
+    manifest = read_manifest(folder)
+    items = manifest["items"]
+    items[IMAGE]["moveOn"] = 0.04
+    items[ANIM].pop("text", None)
+    items[ANIM]["moveOn"] = "media"
+    items[VIDEO].pop("text", None)
+    items[VIDEO]["moveOn"] = "media"
+    items.append({"id": "timed-pause", "type": "text", "moveOn": 0})
+    items.append({"id": "timed-blank", "type": "text", "text": " ",
+                  "moveOn": 1.5})
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+    proc = run_cli(folder)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_move_on_with_text_is_rejected(folder: Path) -> None:
+    """A timed item moves on by itself: it cannot carry a line."""
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["text"] = "Wait for me."
+    manifest["items"][IMAGE]["moveOn"] = 2
+    write_manifest(folder, manifest)
+    problems = problems_of(folder)
+    assert len(problems) == 1
+    assert problems[0].startswith(f"manifest.json: items[{IMAGE}].moveOn:")
+    assert "non-empty" in problems[0] and '"text"' in problems[0]
+
+
+@pytest.mark.parametrize("role, value", [
+    ("image", "media"),     # media only on an animation or a video
+    ("text", "media"),
+    ("image", -0.5),        # seconds at least 0
+    ("anim", -1),
+    ("anim", "frames"),     # no other word
+    ("video", True),
+])
+def test_move_on_bad_forms_are_rejected(folder: Path, role: str,
+                                        value: Any) -> None:
+    manifest = read_manifest(folder)
+    items = manifest["items"]
+    if role == "text":
+        items.append({"id": "timed-line", "type": "text", "moveOn": value})
+        index = len(items) - 1
+    else:
+        index = {"image": IMAGE, "anim": ANIM, "video": VIDEO}[role]
+        items[index].pop("text", None)
+        items[index]["moveOn"] = value
+    write_manifest(folder, manifest)
+    problems = problems_of(folder)
+    assert problems, f"moveOn {value!r} on {role} passed"
+    assert all(p.startswith(f"manifest.json: items[{index}]")
+               for p in problems), problems
+
+
 def test_text_item_thought_with_text_passes(folder: Path) -> None:
     """A `text` item with `thought: true` and text is a valid thought line."""
     manifest = read_manifest(folder)

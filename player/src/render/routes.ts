@@ -147,7 +147,9 @@ export function mountRouteAnnouncements({
   function observe(): RouteObservation {
     // The place, not the whole context: this runs on every state change,
     // and the seen set is no part of it (docs/plan.md Phase 46).
-    const stack = machine.exportPlace().stack;
+    // The frames open now: on a timed item past a join the saved place is
+    // the stop before it (`Machine.openFrames`).
+    const stack = machine.openFrames();
     const top = stack[stack.length - 1];
     const state = machine.getState();
     return {

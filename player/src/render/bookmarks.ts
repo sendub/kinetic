@@ -21,6 +21,7 @@
 
 import {
   animationStillFrame,
+  isTimed,
   videoStillFrame,
   visualIndexFor,
 } from "../machine/machine";
@@ -66,6 +67,24 @@ export const DELETE_CROSS = "M8.75 8.75 15.25 15.25M15.25 8.75 8.75 15.25";
 export interface BookmarkRestore {
   readonly itemId: string;
   readonly ctx: SavedContext;
+}
+
+/**
+ * What a bookmark taken now names (`b`, docs/player.md "Bookmarks"): the
+ * item on screen (`onScreen`, the cursor's; a choice offered again is
+ * drawn over another item than its saved place), and whether the picture
+ * on screen is its thumbnail. On a timed item (`moveOn`, never a place to
+ * stop) it names the stop before it, the saved place's `lastShown`
+ * (`machine.exportPlace`), with no thumbnail: the card draws that stop's
+ * own still.
+ */
+export function bookmarkSubject(
+  onScreen: Item | undefined,
+  saved: SavedContext,
+): { readonly itemId: string; readonly thumb: boolean } {
+  if (onScreen === undefined) return { itemId: saved.lastShown, thumb: true };
+  if (isTimed(onScreen)) return { itemId: saved.lastShown, thumb: false };
+  return { itemId: onScreen.id, thumb: true };
 }
 
 export function bookmarkRestoreTarget(record: Bookmark): BookmarkRestore {

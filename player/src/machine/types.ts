@@ -38,6 +38,17 @@ interface OverlayFields {
    * it. Read through render/shake.ts `usableShake`.
    */
   shake?: Shake;
+  /**
+   * The item moves on by itself (docs/content-format.md, "Timing"; since
+   * 1.21.0, an older player stops there): reached by reading on, it shows
+   * for this many seconds, its transition included, and then the player
+   * steps on as Space would; `"media"`, on an animation or a video, once
+   * its counted loops or passes end. A timed item is never a place to
+   * stop: every landing goes to the stop before it. Only on an item with
+   * no non-empty `text`, which the validator enforces; the player ignores
+   * it on an item with text. Read through machine.ts `moveOnMs`.
+   */
+  moveOn?: number | "media";
 }
 
 /**

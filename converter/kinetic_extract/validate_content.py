@@ -138,7 +138,8 @@ invariants:
    pictures) exists, inside the folder, at a path that obeys the folder-layout rules;
    item ids are unique; the first item is not `text` and every `text` item
    has a media-bearing item (image, animation, or video) before it; an item
-   that sets `thought` true has a non-empty `text`; a text item's
+   that sets `thought` true has a non-empty `text`, and so does no item
+   with `moveOn` (docs/content-format.md § Timing); a text item's
    `keepLayers` and `transition` come only with `layers`
    (docs/content-format.md § Sprites over the reader's picture); each
    text box of
@@ -581,6 +582,31 @@ def thought_problems(manifest: Any) -> list[str]:
         if not isinstance(text, str) or not text.strip():
             problems.append(_line(f"items[{i}].thought",
                                   'must not be true without non-empty "text"'))
+    return problems
+
+
+def move_on_problems(manifest: Any) -> list[str]:
+    """Cross-field rule: an item with `moveOn` has no non-empty `text`.
+
+    A timed item (docs/content-format.md § Timing, since 1.21.0) moves on by
+    itself and is never a place to stop, so it cannot carry a line the
+    reader must read; the schema cannot tie the field to `text`. Its shape
+    (seconds at least 0, or `"media"` on an animation or a video) is the
+    schema's.
+    """
+    items = manifest.get("items") if isinstance(manifest, dict) else None
+    if not isinstance(items, list):
+        return []
+    problems: list[str] = []
+    for i, item in enumerate(items):
+        if not isinstance(item, dict) or "moveOn" not in item:
+            continue
+        text = item.get("text")
+        if isinstance(text, str) and text.strip():
+            problems.append(_line(
+                f"items[{i}].moveOn",
+                'must not be set with a non-empty "text": a timed item '
+                "moves on by itself, and a line waits for the reader"))
     return problems
 
 
@@ -3633,6 +3659,7 @@ def _validate(content_dir: Path, schema_path: Path,
         problems += media_problems(content_dir, manifest, schema_locs)
         problems += text_item_problems(manifest)
         problems += thought_problems(manifest)
+        problems += move_on_problems(manifest)
         problems += over_layers_problems(manifest)
         problems += box_problems(manifest)
         problems += animation_timing_problems(manifest)

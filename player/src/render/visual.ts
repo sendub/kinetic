@@ -77,6 +77,7 @@ import { t } from "../i18n/catalogue.ts";
 import {
   animationFrameSeconds,
   animationStillFrame,
+  isTimed,
   videoStillFrame,
 } from "../machine/machine";
 import type {
@@ -178,6 +179,10 @@ export function playbackModeFor(
   const held = skipping || (cursor < frontier - 1 && transition === "nav");
   if (held && !skipVideo) return "still";
   if (cursorItem.type === "text") return "loop-forever";
+  // A picture that moves on when its loops or passes end (`moveOn:
+  // "media"`) plays them out, a line after it or not: the machine waits
+  // for them.
+  if (cursorItem.moveOn === "media" && isTimed(cursorItem)) return "loop-once";
   // A picture that does not carry on (`carries: false`) starts no chain:
   // the line after it shows another picture.
   if (nextItem?.type === "text" && cursorItem.carries !== false) {
@@ -558,6 +563,24 @@ export function upcomingVisualFiles(
   }
   return files;
 }
+
+/**
+ * How many timed items (`moveOn`, docs/content-format.md "Timing") follow
+ * item `cursor` in array order, at most TIMED_RUN_CAP: the preload looks
+ * that much further ahead, so a run of short frames, and the stop after
+ * it, are decoded before the run starts.
+ */
+export function timedRunAfter(items: readonly Item[], cursor: number): number {
+  let run = 0;
+  for (let i = cursor + 1; i < items.length && run < TIMED_RUN_CAP; i += 1) {
+    if (!isTimed(items[i])) break;
+    run += 1;
+  }
+  return run;
+}
+
+/** The most timed items `timedRunAfter` counts. */
+export const TIMED_RUN_CAP = 64;
 
 /**
  * The mask pictures the transitions of the next `ahead` items draw
@@ -3724,10 +3747,12 @@ export function createVisualLayer(
       // Warm what the reader is most likely to enter next, in array order
       // (see `upcomingVisualFiles`). Repeat calls on the same cursor are
       // LRU touches, not refetches, so the caller can fire on every idle.
+      // Past a run of timed items too, to the stop after it: they move on
+      // by themselves, as fast as a frame each.
       const files = upcomingVisualFiles(
         manifest.items,
         cursor,
-        PRELOAD_AHEAD,
+        PRELOAD_AHEAD + timedRunAfter(manifest.items, cursor),
         picture,
       );
       warmCap = Math.max(

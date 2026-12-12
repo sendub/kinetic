@@ -12260,8 +12260,36 @@ truthful: an unchecked box means nothing was accepted.
 
 ## Phase 66: Ren'Py's pace: no stop where Ren'Py moves on by itself (2026-12-12, a converting agent and the user)
 
-- [ ] Timed items (docs/plan.md Phase 66, item 1). `moveOn` in the
+- [x] Timed items (docs/plan.md Phase 66, item 1). `moveOn` in the
       format and player.
+      (2026-12-12: schema, validator rule 6, `folder_model.py`
+      (`move_on`, `timed_items`), `report` (a timed item holds its own
+      time; `timedItems`/`timedMs` per figure only when present),
+      `export` (a "moves on by itself" note), the player (clock,
+      Space, auto, skip, pause under Esc and the map; every landing
+      through `stopFor`/`landingAt`; `exportPlace` names the stop;
+      preload over a run of timed items, capped at 64), `b` on a timed
+      item bookmarks the stop before with no capture, the testing
+      library (`current().passed`; a walk step ends `(after N timed
+      items: ids)` and every count includes them). `upgrade` needs
+      nothing. Subagent's answers kept: Space in auto-forward turns it
+      off and steps on, as any Space; a route picked on a choice screen
+      or the map's route rows is reading on, its timed opening plays;
+      with no stop before short of a choice screen the landing goes to
+      the first stop after and marks the timed items between seen; a
+      number of seconds ignores voice, `timeScale` and the minimum
+      hold; `"media"` counts its passes even with lines after it; a
+      timed last item settles at the end; an item with both `moveOn`
+      and text is not timed in the player; a check step is one Space,
+      Chrome showing a 0 s frame as its own step where WebKit folds it
+      into the next step's note (same visited count). New tests:
+      machine/timed.test.ts (28), render/timed.test.ts (6), 4 walk, 2
+      report, 1 export, validator tests; new scenario file `timed` (5
+      parts, both engines). Subagent's run: verify on 9 files 863/863
+      both engines, `perf` p95 35.4 and 28.4 ms (budget 41). Orchestrator's
+      run: `npm test` 2929 passed, `npm run check` clean, `--smoke`
+      6/6, `--engine all timed navigation` 78/78, pytest validator,
+      report and export 1070 passed.)
 - [ ] Transitions make no stops (item 2).
 - [ ] Timed pauses (item 3).
 - [ ] Flip-books as animation items (item 4).

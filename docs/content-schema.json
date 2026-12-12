@@ -448,6 +448,17 @@
         }
       }
     },
+    "moveOnSeconds": {
+      "type": "number",
+      "minimum": 0,
+      "description": "since 1.21.0: the item moves on by itself: reached by reading on, it shows for this many seconds, its transition included, then the player steps on as Space would; Space ends it at once, skip passes it in no time, and no landing stops on it (the wheel, e, u, bookmarks, map jumps, #start, a resume and a reload go to the stop before it); only on an item with no non-empty text, which the validator enforces; an older player stops there (docs/content-format.md, Timing)"
+    },
+    "moveOn": {
+      "oneOf": [
+        { "$ref": "#/$defs/moveOnSeconds" },
+        { "const": "media", "description": "since 1.21.0: the item moves on by itself once its counted loops (an animation's loopCount) or passes (a video's loopCount, or its holdSeconds) end; otherwise as moveOnSeconds" }
+      ]
+    },
     "shake": {
       "type": "object",
       "required": ["seconds", "period"],
@@ -910,6 +921,7 @@
         "side": { "enum": ["in", "out"], "description": "which bubble of its box the line is drawn in, in (default) or out; requires box" },
         "boxClear": { "type": "boolean", "description": "true: the line starts a new run of its box, the earlier lines gone (Ren'Py's nvl clear); requires box" },
         "shake": { "$ref": "#/$defs/shake" },
+        "moveOn": { "$ref": "#/$defs/moveOnSeconds" },
         "carries": {
           "type": "boolean",
           "description": "false: the picture does not carry on: a text item after it never shows it and shows the picture before it on the reader's path instead (with none there, this one after all), and it starts no text chain; default true; an older player ignores it (docs/content-format.md, Text items)"
@@ -1034,6 +1046,7 @@
         "side": { "enum": ["in", "out"], "description": "which bubble of its box the line is drawn in, in (default) or out; requires box" },
         "boxClear": { "type": "boolean", "description": "true: the line starts a new run of its box, the earlier lines gone (Ren'Py's nvl clear); requires box" },
         "shake": { "$ref": "#/$defs/shake" },
+        "moveOn": { "$ref": "#/$defs/moveOn" },
         "carries": {
           "type": "boolean",
           "description": "false: the picture does not carry on: a text item after it never shows it and shows the picture before it on the reader's path instead (with none there, this one after all), and it starts no text chain; default true; an older player ignores it (docs/content-format.md, Text items)"
@@ -1121,6 +1134,7 @@
         "side": { "enum": ["in", "out"], "description": "which bubble of its box the line is drawn in, in (default) or out; requires box" },
         "boxClear": { "type": "boolean", "description": "true: the line starts a new run of its box, the earlier lines gone (Ren'Py's nvl clear); requires box" },
         "shake": { "$ref": "#/$defs/shake" },
+        "moveOn": { "$ref": "#/$defs/moveOn" },
         "carries": {
           "type": "boolean",
           "description": "false: the picture does not carry on: a text item after it never shows it and shows the picture before it on the reader's path instead (with none there, this one after all), and it starts no text chain; default true; an older player ignores it (docs/content-format.md, Text items)"
@@ -1181,6 +1195,7 @@
         "side": { "enum": ["in", "out"], "description": "which bubble of its box the line is drawn in, in (default) or out; requires box" },
         "boxClear": { "type": "boolean", "description": "true: the line starts a new run of its box, the earlier lines gone (Ren'Py's nvl clear); requires box" },
         "shake": { "$ref": "#/$defs/shake" },
+        "moveOn": { "$ref": "#/$defs/moveOnSeconds" },
         "layers": {
           "type": "array",
           "items": { "$ref": "#/$defs/layer" },
