@@ -1665,6 +1665,7 @@ function gameHandle(
       speaker: s.speaker || null,
       file: (videoShown ? s.video.src : s.imgVisible ? s.imgSrc : null) || null,
       layers: Array.isArray(s.layerSrcs) ? s.layerSrcs : [],
+      layerTree: Array.isArray(s.layerTree) ? s.layerTree : [],
       choice:
         c.present && !c.hidden
           ? {
@@ -1750,11 +1751,15 @@ function gameHandle(
     },
     /**
      * What the screen shows: `{ id, index, text, speaker, file, layers,
-     * choice, screen, foundBy, ambiguous, endCard, segment, audio }`. `id`
-     * and `index` name the item on screen (null and -1 for none); `file`
-     * is the picture or video on screen and `layers` the pictures a
-     * layered stack draws over it, in drawing order (docs/content-format
-     * .md, "Layered pictures"), else []; `foundBy` says how it was
+     * layerTree, choice, screen, foundBy, ambiguous, endCard, segment,
+     * audio }`. `id` and `index` name the item on screen (null and -1 for
+     * none); `file` is the picture or video on screen and `layers` the
+     * pictures a layered stack draws over it, in drawing order
+     * (docs/content-format.md, "Layered pictures"), a layer's own picture
+     * (an animated layer's frame on screen) before the layers inside it,
+     * else []; `layerTree` is the same layers as drawn, each `{ src,
+     * layers }` (`src` null for a layer that only holds layers, `layers`
+     * the layers inside it), else []; `foundBy` says how it was
      * named ("player", "screen", "saved place", "guess" or "none",
      * findItem); `ambiguous` lists the look-alike items' ids behind a
      * guess, else []; `endCard` is the words of the player's end card

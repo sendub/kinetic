@@ -4809,14 +4809,20 @@ that stays inside the folder is fine.
 The game:
 
 - `current()` resolves with what the screen shows: `{ id, index, text,
-  speaker, file, layers, choice, screen, foundBy, ambiguous, endCard,
-  segment, audio }`.
+  speaker, file, layers, layerTree, choice, screen, foundBy, ambiguous,
+  endCard, segment, audio }`.
   - `id` and `index` name the manifest item, or are `null` and -1 on a
     screen no item makes.
   - `text` and `speaker` are the line on screen (`null` when none).
   - `file` is the picture or video on screen.
   - `layers` lists the pictures drawn over it, in drawing order, as the
-    page loads them (Layered pictures, above), or `[]` for none.
+    page loads them (Layered pictures, above), or `[]` for none: every
+    layer at any depth, a layer's own picture before the layers inside
+    it, and for an animated layer the frame on screen.
+  - `layerTree` is the same layers as drawn, in the same order, or `[]`
+    for none: each `{ src, layers }`, `src` the picture as in `layers`
+    (`null` for a layer with only layers inside it) and `layers` the
+    layers inside it, each the same shape (`[]` for none).
   - `choice` is `null`, or `{ prompt, rows }` while a choice is open.
     Each row is `{ number, label, seen, next, continue, picture }`:
     `next` marks the route Space takes, `continue` the "Return to main

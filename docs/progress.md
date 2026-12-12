@@ -12200,7 +12200,25 @@ truthful: an unchecked box means nothing was accepted.
       tests). Orchestrator's run: `run_pytest.py` 3293 and 921 passed.
       Subagent's run: 17 converter files 602 passed, the browser set and
       test_screen_choices 284 passed.)
-- [ ] The testing library reads every layer (item 13c).
+- [x] The testing library reads every layer (item 13c).
+      (2026-12-12: core.mjs's `PAGE_STATE` walks `#visual-layers` with
+      `readLayers`: an `img.visual-layer` is a leaf, a `.visual-layer-box`
+      gives its first `.visual-layer-picture` (the frame on screen; a
+      frame dissolving out is skipped) and walks its other children as
+      its layers. `current().layers` stays a flat list of srcs, now
+      pre-order (a layer's picture, then the layers inside it), so no
+      caller changed; new `current().layerTree` gives `{ src, layers }`
+      entries, `src` null for a group with no picture. Subagent's answers
+      kept: no "animated" flag and no player change (a caller tells an
+      animated layer by its `frames` in the manifest); a layer that
+      failed to load is still listed. renpy_demo's `bg-yard-142` now
+      gives the firefly's frame. CREATE.md "Testing your game",
+      verify-player.md, CHANGELOG. New tests: 3 in kinetic.test.mjs,
+      `creator` part `layersRead` (sampled for 2 s, both frames at both
+      depths). Orchestrator's run: npm test 2891/2891, check clean,
+      `--engine all creator` 92/92 at load average 16 to 19,
+      test_language_layers_check 1 passed. Subagent's run: `--smoke`
+      6/6.)
 - [ ] A route's last sprite change before the join's `scene` (item 13d).
 - [ ] Phase-closer (Phase 65): full suites through `npm run
       verify:full`; VERSION 1.20.0, the CHANGELOG dated, tag v1.20.0,

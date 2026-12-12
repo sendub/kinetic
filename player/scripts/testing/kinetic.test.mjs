@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { DriverBuildError } from "../webkit/build.mjs";
 import {
   collectErrors,
@@ -23,6 +23,7 @@ import {
   keyFor,
   lookupItems,
   matchItems,
+  PAGE_STATE,
   pressDigit,
   pressEscape,
   pressKey,
@@ -440,6 +441,105 @@ describe("nearestAfter", () => {
     expect(nearestAfter([1, 6], 2)).toBe(6);
     expect(nearestAfter([1, 6], 6)).toBe(6);
     expect(nearestAfter([1, 6], 9)).toBe(1);
+  });
+});
+
+describe("PAGE_STATE's layers (Phase 65 item 13c)", () => {
+  // A stand-in for the page's elements: its classes, its src and children.
+  const el = (className, { src = null, children = [] } = {}) => ({
+    classList: { contains: (name) => className.split(" ").includes(name) },
+    getAttribute: (name) => (name === "src" ? src : null),
+    children,
+  });
+  // The page with only `#visual-layers` (or none): every other element
+  // PAGE_STATE asks for is absent.
+  const stateOf = (stack) => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("document", {
+      getElementById: (id) => (id === "visual-layers" ? stack : null),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      fullscreenElement: null,
+    });
+    return PAGE_STATE();
+  };
+  // A stack as visual.ts draws it: the wrapper, its box, the picture under
+  // the layers, then the layers.
+  const stack = (...layers) =>
+    el("visual visual-layered", {
+      children: [
+        el("visual-layers", {
+          children: [
+            el("visual-layer-background", { src: "room.png" }),
+            ...layers,
+          ],
+        }),
+      ],
+    });
+  const plain = (src) => el("visual-layer", { src });
+  const box = (src, ...inner) =>
+    el("visual-layer-box", {
+      children: [
+        ...(src === null ? [] : [el("visual-layer-picture", { src })]),
+        ...inner,
+      ],
+    });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reads no layers with no stack on screen", () => {
+    const state = stateOf(null);
+    expect(state.layerSrcs).toEqual([]);
+    expect(state.layerTree).toEqual([]);
+  });
+
+  it("lists plain layers' pictures in drawing order, as before animated and nested layers", () => {
+    const state = stateOf(stack(plain("mei.png"), plain("theo.png")));
+    expect(state.layerSrcs).toEqual(["mei.png", "theo.png"]);
+    expect(state.layerTree).toEqual([
+      { src: "mei.png", layers: [] },
+      { src: "theo.png", layers: [] },
+    ]);
+  });
+
+  it("reads an animated layer's frame on screen, not the frame dissolving out, and the layers inside a layer after its own picture", () => {
+    const fading = box("blink-1.png");
+    fading.children.push(el("visual-layer-picture", { src: "blink-0.png" }));
+    const state = stateOf(
+      stack(
+        plain("phone.png"),
+        fading,
+        box(null, plain("cloud.png"), plain("cloud.png")),
+        box("lamp.png", box("flame-2.png"), box(null, plain("moth.png"))),
+      ),
+    );
+    expect(state.layerSrcs).toEqual([
+      "phone.png",
+      "blink-1.png",
+      "cloud.png",
+      "cloud.png",
+      "lamp.png",
+      "flame-2.png",
+      "moth.png",
+    ]);
+    expect(state.layerTree).toEqual([
+      { src: "phone.png", layers: [] },
+      { src: "blink-1.png", layers: [] },
+      {
+        src: null,
+        layers: [
+          { src: "cloud.png", layers: [] },
+          { src: "cloud.png", layers: [] },
+        ],
+      },
+      {
+        src: "lamp.png",
+        layers: [
+          { src: "flame-2.png", layers: [] },
+          { src: null, layers: [{ src: "moth.png", layers: [] }] },
+        ],
+      },
+    ]);
   });
 });
 

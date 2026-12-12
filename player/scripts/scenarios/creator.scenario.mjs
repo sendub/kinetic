@@ -45,6 +45,12 @@
 // The handle's kineticVersion (Phase 51, item 2) is the repo's VERSION on
 // the demo, and null on the older-player copy, whose app.js also lacks the
 // version stamp.
+//
+// current()'s `layers` and `layerTree` (Phase 65, item 13c), on a copy of
+// the demo whose story is two layered pictures: plain layers read as their
+// files, as before; an animated layer reads as the frame on screen, both
+// frames seen over 2 s, and the layers inside a layer after its own
+// picture, a group (no picture) as a null `src` with its layer inside.
 
 import {
   cpSync,
@@ -103,6 +109,7 @@ export const parts = [
   failedLoads,
   controlsLanguage,
   savedState,
+  layersRead,
 ];
 
 /** A fresh copy of the demo folder at `name` under the scenario root. */
@@ -1240,5 +1247,151 @@ async function savedState({ check }) {
     check("errors() stayed empty in every open", errors.length === 0, errors);
   } finally {
     for (const game of opened) await game.close();
+  }
+}
+
+// ---- layers: every layer on screen, nested and animated ----------------
+
+const SPRITE = { width: 180, height: 390 };
+const BLINK = ["layer-mei.png", "layer-theo.png"];
+
+/** A copy of the demo whose story is a plain layered picture, then animated and nested layers. */
+function layersCopy(name) {
+  const folder = demoCopy(name);
+  const story = {
+    schemaVersion: manifest.schemaVersion,
+    storyId: name,
+    title: "Layers read",
+    width: manifest.width,
+    height: manifest.height,
+    items: [
+      {
+        id: "layered-plain",
+        type: "image",
+        file: "look-layers.jpg",
+        layers: [
+          { file: "layer-mei.png", x: 150, y: 150, ...SPRITE },
+          { file: "layer-theo.png", x: 630, y: 150, ...SPRITE },
+        ],
+      },
+      {
+        id: "layered-deep",
+        type: "image",
+        file: "look-layers.jpg",
+        layers: [
+          { frames: BLINK, fps: 4, x: 20, y: 150, ...SPRITE },
+          {
+            x: 230,
+            y: 150,
+            width: 400,
+            height: 390,
+            layers: [{ file: "layer-theo.png", x: 0, y: 0, ...SPRITE }],
+          },
+          {
+            file: "layer-phone.png",
+            x: 640,
+            y: 15,
+            width: 300,
+            height: 510,
+            layers: [{ frames: BLINK, fps: 4, x: 60, y: 60, ...SPRITE }],
+          },
+        ],
+      },
+      {
+        id: "layered-end",
+        type: "image",
+        file: "look-layers.jpg",
+        text: "The room alone.",
+      },
+    ],
+  };
+  const json = JSON.stringify(story, null, 2);
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  return folder;
+}
+
+/** True when `now` shows layered-deep's three layers as drawn, its frames each one of BLINK. */
+function deepAsDrawn(now) {
+  const [blink, group, phone] = now.layerTree;
+  const inner = phone?.layers[0];
+  return (
+    now.id === "layered-deep" &&
+    now.layerTree.length === 3 &&
+    BLINK.includes(blink.src) &&
+    blink.layers.length === 0 &&
+    group.src === null &&
+    JSON.stringify(group.layers) ===
+      JSON.stringify([{ src: "layer-theo.png", layers: [] }]) &&
+    phone.src === "layer-phone.png" &&
+    phone.layers.length === 1 &&
+    BLINK.includes(inner.src) &&
+    inner.layers.length === 0 &&
+    JSON.stringify(now.layers) ===
+      JSON.stringify([blink.src, "layer-theo.png", phone.src, inner.src])
+  );
+}
+
+async function layersRead({ check }) {
+  const game = await openGame(layersCopy("creator-layers"), {
+    engine,
+    log: null,
+    playAll: false,
+    viewport: VIEWPORT,
+  });
+  try {
+    const plain = await game.waitForItem(
+      (now) => now.id === "layered-plain" && now.layers.length > 0,
+    );
+    check(
+      "current().layers lists plain layers' files in drawing order, and layerTree each as { src, layers: [] }",
+      JSON.stringify(plain.layers) ===
+        JSON.stringify(["layer-mei.png", "layer-theo.png"]) &&
+        JSON.stringify(plain.layerTree) ===
+          JSON.stringify([
+            { src: "layer-mei.png", layers: [] },
+            { src: "layer-theo.png", layers: [] },
+          ]),
+      { layers: plain.layers, layerTree: plain.layerTree },
+    );
+
+    await game.press("Space");
+    await game.waitForItem(
+      (now) => now.id === "layered-deep" && now.layerTree.length === 3,
+    );
+    const samples = [];
+    const until = Date.now() + 2000;
+    while (Date.now() < until) {
+      samples.push(await game.current());
+      await new Promise((done) => setTimeout(done, 60));
+    }
+    const wrong = samples.filter((now) => !deepAsDrawn(now));
+    const outer = new Set(samples.map((now) => now.layerTree[0]?.src));
+    const inner = new Set(
+      samples.map((now) => now.layerTree[2]?.layers[0]?.src),
+    );
+    check(
+      "an animated layer reads as the frame on screen (both frames over 2 s, at the top and inside a layer), and the layers inside a layer after its own picture, a group's src null",
+      samples.length > 0 &&
+        wrong.length === 0 &&
+        outer.size === 2 &&
+        inner.size === 2,
+      {
+        samples: samples.length,
+        wrong: wrong.slice(0, 3).map((now) => ({
+          id: now.id,
+          layers: now.layers,
+          layerTree: now.layerTree,
+        })),
+        outer: [...outer],
+        inner: [...inner],
+      },
+    );
+    check("errors() stayed empty", game.errors().length === 0, game.errors());
+  } finally {
+    await game.close();
   }
 }

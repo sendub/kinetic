@@ -397,18 +397,54 @@ const PAGE_STATE = () => {
     document.getElementById("overlay-speaker") ??
     boxLine?.querySelector(".box-speaker") ??
     null;
+  // The layers a layered stack draws over its picture (docs/content-format
+  // .md, "Layered pictures"), at any depth, in drawing order: each
+  // `{ src, layers }`. A plain picture is an `img.visual-layer`; an
+  // animated layer, or one holding layers, is a `.visual-layer-box` whose
+  // first child, a `.visual-layer-picture`, is its picture (`src` the frame
+  // on screen; a frame dissolving out follows it and is not read), then the
+  // layers inside it. `src` is null for a layer that only holds layers.
+  const readLayers = (parent, depth) => {
+    const found = [];
+    if (parent === null || depth > 32) return found;
+    for (const el of Array.from(parent.children)) {
+      if (el.classList.contains("visual-layer")) {
+        found.push({ src: el.getAttribute("src") ?? "", layers: [] });
+      } else if (el.classList.contains("visual-layer-box")) {
+        const first = el.children[0] ?? null;
+        const own = first?.classList.contains("visual-layer-picture")
+          ? first
+          : null;
+        found.push({
+          src: own === null ? null : (own.getAttribute("src") ?? ""),
+          layers: readLayers(el, depth + 1),
+        });
+      } else if (!el.classList.contains("visual-layer-picture")) {
+        found.push(...readLayers(el, depth + 1));
+      }
+    }
+    return found;
+  };
+  const layerTree = readLayers(document.getElementById("visual-layers"), 0);
+  const layerSrcs = [];
+  const flatten = (layers) => {
+    for (const layer of layers) {
+      if (layer.src !== null) layerSrcs.push(layer.src);
+      flatten(layer.layers);
+    }
+  };
+  flatten(layerTree);
   return {
     appChildren: app ? Array.from(app.children).map((el) => el.id) : [],
     imgSrc: img ? (img.getAttribute("src") ?? "") : null,
     imgDecoded: img ? img.complete && img.naturalWidth > 0 : false,
     imgWidth: img ? Math.round(img.getBoundingClientRect().width) : 0,
     imgVisible: img ? getComputedStyle(img).display !== "none" : false,
-    // The pictures a layered stack draws over it, in drawing order
-    // (docs/content-format.md, "Layered pictures").
-    layerSrcs: Array.from(
-      document.querySelectorAll("#visual-layers img.visual-layer"),
-      (layer) => layer.getAttribute("src") ?? "",
-    ),
+    // The pictures a layered stack draws over it, in drawing order, a
+    // layer's own picture before the layers inside it; and the layers as
+    // drawn, nested (readLayers).
+    layerSrcs,
+    layerTree,
     video: (() => {
       const v = document.getElementById("visual-video");
       if (v === null) return null;

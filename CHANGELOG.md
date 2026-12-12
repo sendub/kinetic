@@ -150,10 +150,13 @@ New in the format and the player (every field optional):
   a pace; the frame fields only with `frames`), `kinetic check`'s media
   check requests every frame and inner layer, `kinetic report` counts
   the animated and holding layers in its `layers` line, `kinetic
-  export` names them, and `kinetic apps` draws their resting frames
-  into the icon. A player older than 1.20.0 leaves out a layer without
-  `file` and draws a holding layer's own `file` alone
-  (docs/content-format.md, "Layered pictures").
+  export` names them, `kinetic apps` draws their resting frames into
+  the icon, and the testing library's `current()` lists them in
+  `layers` (an animated layer's frame on screen, the layers inside a
+  layer after its own picture) and gives them nested as `layerTree`
+  (CREATE.md, "Testing your game"). A player older than 1.20.0 leaves
+  out a layer without `file` and draws a holding layer's own `file`
+  alone (docs/content-format.md, "Layered pictures").
 - Any item, a `text` item's line among them, may set `shake`: the stage
   (the picture, its layers and a video, a transition under way too)
   shakes for `seconds` as the item comes in, while the band and the
