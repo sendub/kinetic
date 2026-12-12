@@ -852,6 +852,12 @@ class _Pending:
         # Replaced, before any line took it, by the picture again with a
         # value changed since (item 9q3): Ren'Py never shows it.
         self.superseded = False
+        # A sprite change since the last interaction (a sprite shown,
+        # moved or hidden, or the scene's own tag hidden) over the picture
+        # the reader saw then (docs/plan.md Phase 65 item 13b): a new
+        # picture shown before anything waits replaces it with no item of
+        # its own, as Ren'Py draws both changes at once.
+        self.over_seen = False
         # The picture a `renpy.movie_cutscene` went back to (docs/plan.md
         # Phase 61 item 14), waiting for a line: a menu opening before
         # one shows over it, so it is emitted for the decision to follow.
@@ -3313,15 +3319,35 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         interaction that no line showed yet replaces the pending picture
         with no item of its own (Ren'Py draws both changes at once),
         keeping its transition; else the pending picture is emitted as
-        any replaced picture is."""
+        any replaced picture is. ``new`` is a sprite change over the
+        picture the reader saw at the last interaction (``over_seen``)
+        unless it replaces a picture no interaction showed."""
         nonlocal pending, stale
         if pending is not None and not pending.consumed and was_fresh:
             new.transition = pending.transition
+            new.over_seen = pending.over_seen
         else:
             flush_bare()
+            new.over_seen = True
         stale = None
         pending = new
         give_clause(clause)
+
+    def flush_covered(new: _Pending, was_fresh: bool) -> None:
+        """flush_bare for ``new``, a picture of its own (a `scene`, or a
+        `show` of the scene's picture) replacing the pending one: a sprite
+        change since the last interaction over the picture the reader
+        saw then (``over_seen``) is no item, as Ren'Py draws it with the
+        new picture at once, never showing it (docs/plan.md Phase 65 item
+        13b); ``new`` keeps its transition, as place_pending does."""
+        nonlocal pending
+        if was_fresh and pending is not None and not pending.consumed \
+                and pending.over_seen:
+            if new.transition is None:
+                new.transition = pending.transition
+            pending = None
+            return
+        flush_bare()
 
     def give_clause(clause: Resolved | None) -> None:
         """A `scene`/`show` clause's transition on the picture its
@@ -5313,6 +5339,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     continue
                 top["suppress"] = False
                 top["drop"].discard(len(top["starts"]) - 1)
+            if event.kind == "wait":
+                # A screen Ren'Py waits on (docs/plan.md Phase 65 item
+                # 13b): it shows the change before it, which a new picture
+                # then replaces as any shown one (flush_covered keeps it).
+                if pending is not None:
+                    pending.over_seen = False
+                continue
             if event.kind == "menu-lead":
                 lead_outcomes[(id(parsed), event.name)] = event.outcome
                 event = menu_lead(parsed, event)
@@ -5473,7 +5506,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     keep_layers(event, chosen, pend, current)
                     picture_motion(parsed, event, chosen, pend, None,
                                    replacing, current)
-                    flush_bare()
+                    flush_covered(pend, was_fresh)
                     stale = None
                     pending = pend
                     movie_shown = (got.found, chosen, shown_as)
@@ -5622,7 +5655,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     keep_layers(event, chosen, pend, current)
                 if pend.tag is None and not event.bare:
                     pend.tag = event.tag or (chosen.split() or [None])[0]
-                flush_bare()
+                flush_covered(pend, was_fresh)
                 stale = None
                 pending = pend
                 if live_fields:

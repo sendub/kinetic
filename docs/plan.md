@@ -7408,6 +7408,17 @@ The orchestrator's choices, within those decisions:
     with no transition on the `scene`; renpy_demo unchanged or its
     golden updated; the corpus count of such bare items before and
     after.
+13d. A route's last sprite change before the join's `scene` (lead
+    from item 13b). Item 13b drops a sprite change that a `scene`
+    covers before anything waits, but keeps one that ends a route when
+    the join's first statement is that `scene`: a route ending `hide
+    eve` then joining at `scene bg room with dissolve` still stops on
+    a bare item Ren'Py does not have. Drop it there too where every
+    route into the join is covered the same way, keeping the route's
+    end on its last line's item (an empty route keeps its item). Tests:
+    extract tests of one and of every route ending so, a route made only
+    of the change, and one route of two covered; the corpus count before
+    and after.
 13c. The testing library reads every layer (lead from item 13).
     `current().layers` in `player/scripts/testing/core.mjs`
     (`layerSrcs`) reads only `#visual-layers img.visual-layer`, so an
@@ -7424,6 +7435,6 @@ The orchestrator's choices, within those decisions:
     republished.
 
 Sequencing: 1 -> 2 -> 3 -> 3b -> 3c -> 3d -> 3e -> 3f -> 4 -> 4b -> 4c -> 4d -> 4e -> 5 -> 6 -> 7 -> 7b -> 7c -> 7d -> 7e -> 7f -> 8 -> 9 -> 9b -> 10 -> 10b -> 11 ->
-11b -> 12 -> 12b -> 13 -> 13b -> 13c -> 14, serial. Item 3 needs item 2; item 7 needs item
+11b -> 12 -> 12b -> 13 -> 13b -> 13c -> 13d -> 14, serial. Item 3 needs item 2; item 7 needs item
 6; item 8 needs items 2 and 6; item 9 needs item 8; item 12 needs items
 6, 10, 11 and 11b.

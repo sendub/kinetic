@@ -3282,6 +3282,23 @@ attribute):
   with no line before the next change shows bare, as any picture
   replaced before a line does. A `with` after a sprite change gives
   the item its transition, as it does for a picture.
+- **A sprite change a new picture covers is no item** (docs/plan.md
+  Phase 65 item 13b). A sprite shown, moved or hidden, or the scene's
+  own tag hidden, after a line (or a menu's choice) with nothing that
+  waits before the next `scene`, or a `show` replacing the scene's
+  picture, is drawn with that picture, as Ren'Py draws both changes at
+  once: `show eve`, a line, `hide eve`, `scene bg room with dissolve`, a
+  line is two items, with no bare item of the scene without Eve. What
+  waits keeps the bare item, as Ren'Py shows the change there: a
+  `pause` or `$ renpy.pause(...)` (read as a `pause`), a `with` on the
+  change (`hide eve with dissolve`) or after it, a `with Pause(t)`
+  hold, a menu, and a screen Ren'Py waits on that the converter does
+  not convert (`call screen`, `$ renpy.call_screen(...)`, `$
+  ui.interact()`). A `call` to a label and a `show screen` wait for
+  nothing, so a called label's first `scene` covers the change too. A
+  new picture of the scene replaced before a line (`scene bg room`,
+  `show bob`, `scene bg yard`) is still a bare item, and so is a route's
+  last sprite change before its join's `scene`: the route ends on it.
 - **Say attributes.** `e happy "..."`, with `e` defined with
   `image="eve"`, shows `eve happy` in the sprite's place when Eve's tag
   is a sprite, as it changes the scene's picture when the tag is the

@@ -12175,8 +12175,33 @@ truthful: an unchecked box means nothing was accepted.
       (fixed media count; a Chrome push-in check in `presentation` at
       load 7, passing in reruns; the WebKit fullscreen partials), the
       demo test files 1,287 passed, test_build_wheel 10 passed.)
-- [ ] A `hide` before a `scene` makes a stop (item 13b).
+- [x] A `hide` before a `scene` makes a stop (item 13b).
+      (2026-12-12: timeline.py's `_Pending.over_seen` marks a sprite
+      change since the last interaction over a picture the reader saw;
+      `flush_covered` drops it with no item when a new picture of its own
+      (`scene`, a `show` of the scene's tag, a covering opaque picture, a
+      Movie picture) takes over before anything waits, passing its
+      transition on when the new picture has none. Waits keep it: a line,
+      `pause`, a `with` (on the hide or after), `Pause(t)`, a menu, and
+      new to the walk `$ renpy.pause(...)` (an `interact` event) and an
+      unconverted `call screen`, `$ renpy.call_screen(...)` or `$
+      ui.interact()` (a new `wait` event read only by this rule, so
+      flow.py is unchanged). The orchestrator sent back the `call screen`
+      case: the first version dropped it, a regression. Subagent's answers
+      kept: a new scene picture replaced before a line is still a bare
+      item (an existing rule); a change at a route's start is dropped; one
+      at a route's end before the join's `scene` is kept (taken as item
+      13d); a plain `call` waits for nothing; ids after a dropped item move
+      down by one, `--previous` matching retiring it. Corpus, loose
+      scripts of 331 folders: bare items 125,580 to 125,251 (329 fewer, 7
+      games) and 3 bare join text items gone, nothing else changed in the
+      two games diffed; the `call screen` shape occurs once in the corpus.
+      renpy_demo golden unchanged. New test_covered_sprite_changes.py (19
+      tests). Orchestrator's run: `run_pytest.py` 3293 and 921 passed.
+      Subagent's run: 17 converter files 602 passed, the browser set and
+      test_screen_choices 284 passed.)
 - [ ] The testing library reads every layer (item 13c).
+- [ ] A route's last sprite change before the join's `scene` (item 13d).
 - [ ] Phase-closer (Phase 65): full suites through `npm run
       verify:full`; VERSION 1.20.0, the CHANGELOG dated, tag v1.20.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

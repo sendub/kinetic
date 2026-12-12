@@ -501,6 +501,21 @@ older converter is unchanged):
   `kinetic export` names each shake (`<!-- shake: y 10 px over 0.275
   s, period 0.1 s -->`) (docs/extracting.md, "Colours and
   transitions").
+- A sprite change that a new picture covers before anything waits is
+  no longer an item of its own. `hide eve` then `scene bg room with
+  dissolve` gave an item with no line showing the scene without Eve, a
+  stop Ren'Py does not have: the `scene` replaces the whole stage at
+  once. A sprite shown, moved or hidden, or the scene's own tag hidden,
+  since the last line, with no `pause`, `$ renpy.pause(...)`, `with`,
+  menu or `call screen` (or `$ renpy.call_screen(...)`) after it, is
+  now drawn with the next `scene` (or `show` of the scene's picture),
+  as Ren'Py draws both changes at once, a route's first change
+  included. Where something waits between them the item
+  stays, as before; so does a new picture of the scene replaced before
+  a line, and a route's last change before its join. `$
+  renpy.pause(...)` now counts as a `pause` everywhere: a picture shown
+  just before it is an item, as before a `pause` (docs/extracting.md,
+  "Sprites and layered images").
 - The extract demo, fixtures/renpy_demo, ends with a film night showing
   these: sprites over a looping `Movie`, the second playing it on, a
   `hide` of the scene's tag leaving a note on black (a German note in

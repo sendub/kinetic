@@ -72,7 +72,8 @@ Design notes:
   ``register_statement`` are read on every line, blocks included.
 - A ``with`` clause on ``scene``/``show`` rides on its visual event; a
   bare ``with`` (and a ``hide``'s clause) is a ``with`` event and a
-  ``pause`` an ``interact`` event, so the timeline can give the item a
+  ``pause`` (or a ``$ renpy.pause(...)`` line) an ``interact`` event, so
+  the timeline can give the item a
   ``transition`` (kinetic_extract.presentation reads the expression,
   the Character defines' colours and the ``define``d aliases kept in
   ``character_defs`` and ``simple_defines``).
@@ -311,6 +312,14 @@ _NVL_CLEAR_RE = re.compile(r"nvl\s+clear\s*")
 _NVL_CLEAR_CALL_RE = re.compile(r"\$\s*(?:renpy\.)?(?:store\.)?nvl_clear"
                                 r"\(\s*\)\s*")
 _NVL_WINDOW_RE = re.compile(r"nvl\s+(?:show|hide)\b.*")
+# `$ renpy.pause(...)`: an interaction, as a `pause` statement is
+# (docs/plan.md Phase 65 item 13b).
+_PAUSE_CALL_RE = re.compile(r"\$\s*renpy\.pause\s*\(.*\)\s*")
+# `$ renpy.call_screen(...)` or `$ ui.interact(...)`, its value kept or
+# not: Ren'Py waits there, as at a `call screen` the converter does not
+# convert (docs/plan.md Phase 65 item 13b).
+_SCREEN_CALL_RE = re.compile(
+    r"\$\s*(?:[\w.]+\s*=\s*)?(?:renpy\.call_screen|ui\.interact)\s*\(.*")
 # `config.nvl_list_length` (or the older store variable
 # `nvl_list_length`): the most NVL entries Ren'Py keeps on the page.
 _NVL_LIST_LENGTH_RE = re.compile(
@@ -657,6 +666,9 @@ class Event:
                          # menu-open | choice-open | menu-close | audio |
                          # with (a bare `with`) | interact (a `pause`, or
                          # the implicit `with None` of a hide's clause) |
+                         # wait (a screen Ren'Py waits on that the walk
+                         # does not lay out: the timeline keeps the
+                         # picture change before it) |
                          # jump | call | return | fork (``flow`` set) |
                          # set (a `$ x = ...` line of label flow, ``name``
                          # the variable, ``text`` the line; only
@@ -4027,6 +4039,14 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
             if _NVL_CLEAR_CALL_RE.fullmatch(line):
                 events.append(Event("nvl-clear", source, text=line))
                 continue
+            if _PAUSE_CALL_RE.fullmatch(line):
+                events.append(Event("interact", source))
+                continue
+            if _SCREEN_CALL_RE.fullmatch(line):
+                # A wait the walk does not lay out (no `interact`, which
+                # the flow's checks read): the timeline keeps the picture
+                # change before it.
+                events.append(Event("wait", source, text=line))
             step = flow_statement(line, source, cur_global)
             if isinstance(step, FlowStep):
                 events.append(Event(step.kind, source, text=line,
@@ -4242,6 +4262,10 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                                            flow=step))
             elif step is not None:
                 result.reports.append(Report(source, line, step))
+                if step == CALL_SCREEN:
+                    # Ren'Py waits on the screen (docs/plan.md Phase 65
+                    # item 13b): a `wait`, not an `interact`.
+                    events.append(Event("wait", source, text=line))
                 _screen_event(events, source, line)
             open_block()
             continue
