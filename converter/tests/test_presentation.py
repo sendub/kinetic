@@ -347,10 +347,10 @@ def test_several_scenes_the_last_takes_the_with(tmp_path: Path) -> None:
               '    with dissolve\n'
               '    "One."\n')
     manifest, _ledger, _out = convert(tmp_path, script)
-    # bg one is emitted bare, as the walk always has; the with lands on
-    # the visual it settles, bg two.
-    assert transitions(manifest) == [
-        None, {"kind": "dissolve", "seconds": 0.5}]
+    # bg one, replaced before anything waits, is no item (docs/plan.md
+    # Phase 67 item 2: a bare stop before); the with lands on the visual
+    # it settles, bg two.
+    assert transitions(manifest) == [{"kind": "dissolve", "seconds": 0.5}]
 
 
 def test_with_inside_a_menu_choice(tmp_path: Path) -> None:

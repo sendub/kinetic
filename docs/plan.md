@@ -7669,7 +7669,8 @@ shapes:
 3. **A bare `hide` just before a `jump` at a route's end** (5 items).
    The route's last line, `hide x`, `jump join`, and the join shows its
    own picture before its first line. Phase 66 item 2's rule across the
-   jump did not catch these.
+   jump did not catch these. Item 2 found the same at a join that
+   opens on `show <sprite> ... with dissolve` with no `scene`.
 4. **Two transitions in a row** (3 items). `hide a with dissolve`,
    `show black_picture`, `show b with fade`, a line: the black item
    carries the fade but no `moveOn`. Also with `show b with dissolve`
@@ -7772,6 +7773,15 @@ The orchestrator's choices, within those decisions:
    line; of `show c`, `show d`, `with dissolve` (no item for `c`);
    renpy_demo's golden; the corpus count of bare pictures before a
    paired `with`, before and after.
+2b. The rest of item 2's rule (leads of item 2). Shapes item 2 left
+    with a bare stop: `hide x with Pause(t)` after an un-waited `show`;
+    a video, cutscene or `movie` replacing an un-waited picture; a
+    transition given as a layer dict (`with {"master": dissolve}`),
+    whose clause item 2 reads only for the master layer; a screen
+    re-shown equal to the last one before a `hide` clause. Each follows
+    item 2's rule: the first frame of a paired `with` (`moveOn: 0`), no
+    item where nothing shows it. Tests: an extract test of each; the
+    corpus count before and after.
 3. A bare `hide` before a `jump` at a route's end (shape 3). Find why
    Phase 66 item 2's rule across the jump misses a `hide` ending a route
    before its join (the route's `end`, a join reached by several
@@ -7867,7 +7877,7 @@ The orchestrator's choices, within those decisions:
     1.22.0, the CHANGELOG dated, tag v1.22.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
+Sequencing: 1 -> 1b -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
 -> 12 -> 13, serial: items 1 to 9 change the converter's timeline in the same
 files, item 10 changes the format and player and item 11 reads what the
 others produce.

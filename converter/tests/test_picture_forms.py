@@ -380,8 +380,10 @@ def test_a_show_with_an_atl_block_shows_the_image(tmp_path: Path) -> None:
         '    "Shown."\n'
         '    return\n'), {"images/eve calm.png": (200, 100, 0)})
     # The block's string is a child displayable, not a line.
-    assert texts(manifest) == [None, "Shown."]
-    assert assets(manifest, ledger) == ["bg", "eve calm"]
+    # The bg, covered by Eve's picture before anything waits, is no item
+    # (docs/plan.md Phase 67 item 2: a bare stop before).
+    assert texts(manifest) == ["Shown."]
+    assert assets(manifest, ledger) == ["eve calm"]
 
 
 def test_show_expression_of_a_file(tmp_path: Path) -> None:
@@ -664,8 +666,10 @@ def test_a_show_of_a_shown_tag_chooses_by_attributes(tmp_path: Path) -> None:
         '    return\n'), {"images/eve casual calm.png": (10, 20, 30),
                           "images/Eve Casual Happy.png": (200, 20, 30),
                           "pics/formal.png": (10, 200, 30)})
-    assert texts(manifest) == [None, "Calm.", "Happy.", "Formal.", "Same."]
-    assert assets(manifest, ledger) == ["bg", "eve casual calm",
+    # The bg, covered by Eve's picture before anything waits, is no item
+    # (docs/plan.md Phase 67 item 2: a bare stop before).
+    assert texts(manifest) == ["Calm.", "Happy.", "Formal.", "Same."]
+    assert assets(manifest, ledger) == ["eve casual calm",
                                         "Eve Casual Happy", "formal",
                                         "formal"]
     notes = notes_of(manifest, ledger, "Happy.")
@@ -685,7 +689,9 @@ def test_an_image_of_the_exact_name_wins_over_the_attribute_choice(
         '    return\n'), {"images/eve casual calm.png": (10, 20, 30),
                           "images/eve casual happy.png": (200, 20, 30),
                           "images/eve happy.png": (10, 200, 30)})
-    assert assets(manifest, ledger) == ["bg", "eve casual calm", "eve happy"]
+    # The bg, covered by Eve's picture before anything waits, is no item
+    # (docs/plan.md Phase 67 item 2: a bare stop before).
+    assert assets(manifest, ledger) == ["eve casual calm", "eve happy"]
 
 
 def test_a_scene_keeps_no_attributes(tmp_path: Path) -> None:
@@ -1173,7 +1179,9 @@ def test_say_attributes_try_the_exact_image_name_first(tmp_path: Path
                           "images/eve casual happy.png": (200, 20, 30),
                           "images/eve happy.png": (10, 200, 30),
                           "images/eve casual sad.png": (10, 20, 200)})
-    assert assets(manifest, ledger)[1:] == [
+    # The bg, covered by Eve's picture before anything waits, is no item
+    # (docs/plan.md Phase 67 item 2: a bare stop before).
+    assert assets(manifest, ledger) == [
         "eve casual calm", "eve happy", "eve casual calm", "eve casual sad"]
     assert any("exact" in n for n in notes_of(manifest, ledger, "Happy."))
 
@@ -1205,10 +1213,12 @@ def test_item_9n3_forms_together_make_a_folder_that_plays(tmp_path: Path
         '    return\n'), {"images/eve casual calm.png": (10, 20, 30),
                           "images/eve casual happy.png": (200, 20, 30),
                           "images/eve happy.png": (10, 200, 30)})
-    assert texts(manifest) == [None, "The sky.", "The ground.", None, "Eve.",
+    # The bg, covered by Eve's picture before anything waits, is no item
+    # (docs/plan.md Phase 67 item 2: a bare stop before).
+    assert texts(manifest) == [None, "The sky.", "The ground.", "Eve.",
                                "Happy.", "Dimmed.", "Flash.", "Dark."]
     assert shown(out, manifest, ledger) == [
-        "#000000", "#2288cc", "#000000", "bg", "eve casual calm",
+        "#000000", "#2288cc", "#000000", "eve casual calm",
         "eve happy", "eve happy", "#ffffff", "#000000"]
     assert len(manifest["branches"]) == 1
     check_folder(tmp_path, out, manifest)

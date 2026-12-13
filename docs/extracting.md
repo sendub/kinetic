@@ -3374,8 +3374,12 @@ attribute):
   own tag hidden, after a line (or a menu's choice) with nothing that
   waits before the next `scene`, or a `show` replacing the scene's
   picture, is drawn with that picture, as Ren'Py draws both changes at
-  once: `show eve`, a line, `hide eve`, `scene bg room with dissolve`, a
-  line is two items, with no bare item of the scene without Eve. What
+  once: `show eve`, a line, `hide eve`, `scene bg room`, a line is two
+  items, with no bare item of the scene without Eve. With a `with`
+  clause on that `scene` (`scene bg room with dissolve`), its `with
+  None` takes the scene without Eve as the transition's start, an item
+  moving on at once (Colours and transitions, "Transitions start where
+  Ren'Py starts them"; Phase 67 item 2). What
   waits keeps the bare item, as Ren'Py shows the change there: a
   `pause` or `$ renpy.pause(...)` (read as a `pause`), a `with Pause(t)`
   hold, a menu, and a screen Ren'Py waits on that the converter does
@@ -3388,7 +3392,9 @@ attribute):
   for a transition"). A `call` to a label and a `show screen` wait for
   nothing, so a called label's first `scene` covers the change too. A
   new picture of the scene replaced before a line (`scene bg room`,
-  `show bob`, `scene bg yard`) is still a bare item. A route's last
+  `show bob`, `scene bg yard`) goes the same way since Phase 67 item 2:
+  no item, or the first frame of the next `scene`'s clause. A route's
+  last
   sprite change goes the same way when what the route goes on to, its
   decision's join or a shared span, opens on a `scene` before anything
   waits (labels, audio and code before it are no wait; item 13d; since
@@ -3396,9 +3402,9 @@ attribute):
   `with` of its own, which the `scene` covers, so a route's `hide eve`
   and `jump` to a label whose next statement that waits is a `scene`
   leave no bare item): a
-  route ending `hide eve` before a join at `scene bg room with
-  dissolve` ends on its last line's item, every route alike, and a
-  shared span's last change before the join's `scene` too. A route whose
+  route ending `hide eve` before a join at `scene bg room` ends on its
+  last line's item, every route alike, and a shared span's last change
+  before the join's `scene` too. A route whose
   only statement is the change still has an item, its choice's text as
   any choice with no line of its own. The bare item stays where
   something waits after the change, where the change has a transition
@@ -5460,8 +5466,10 @@ does the same with the pictures it emits: a clause gives its own
 statement's item the transition, and a bare `with` gives it to the
 picture waiting for its item when that picture changed since the last
 line, `pause`, menu or earlier `with`. When several `scene` and `show`
-lines come before one `with`, each still becomes its own item as before,
-and only the last, the one the `with` lands on, takes the transition. A
+lines come before one `with`, only the screen the `with` lands on is an
+item, with the transition: Ren'Py's bare `with` runs from the screen at
+the last wait, so a picture shown and replaced before it is never seen
+(docs/plan.md Phase 67 item 2, below). A
 `with` after no picture change (only a sound, a `hide` of nothing shown,
 or a translucent solid colour shown over a picture) gives nothing,
 except a fade or a chain (below), which Ren'Py still runs over the
@@ -5537,6 +5545,62 @@ the build ledger's `transitions` record does (`foldedToBlack`,
 opens with one: `hide bg-yard with dissolve`, `show black`, a line is
 `black-154`, the line over black with `{"kind": "fade", "out": 0.5,
 "hold": 0, "in": 0}`.
+
+**Transitions start where Ren'Py starts them** (docs/plan.md Phase 67
+item 2). Ren'Py parses a statement's `with` clause (`show b with
+dissolve`, and a `scene` or `hide` with one) as three statements: `with
+None`, the statement, then `with dissolve` (`renpy/parser.py`, the
+paired `With`). `with None` takes the screen as it is at that moment as
+the transition's start (`with_none` in `renpy/display/core.py`),
+pictures shown since the last wait included; a bare `with dissolve`
+statement starts from the screen at the last interaction instead. So:
+
+- A picture changed since the last wait (a line, a `pause`, a menu, an
+  earlier `with`), different from the screen the reader saw there, just
+  before a statement with a `with` clause whose transition draws the
+  screen before it (a dissolve, fade, wipe or chain; not a punch or a
+  move, which draw only the new screen), is that transition's first
+  frame: an item with `moveOn: 0`, no stop, the next item's transition
+  running from it. `show c`, `show b with dissolve`, a line is `c`
+  moving on at once, then the line over `b` dissolving from it. A
+  sprite change counts too, as Ren'Py's screen does: `show eve`, a line,
+  `hide eve`, `scene bg room with dissolve` gives the yard without Eve
+  moving on at once, then the room dissolving from it; `scene bg room`,
+  `show eve with dissolve` gives the room alone first. A picture that
+  only a `with None` statement showed (`show c`, `with None`) is the
+  same screen. A dissolve or fade to black followed by a black picture
+  keeps its fold into the next item's fade, as the screen at the `with
+  None` is the black the last `with` left.
+- Only the screen at the `with None` counts: a picture shown before it
+  and replaced, a picture a bare `with` statement replaces (`show c`,
+  `show d`, `with dissolve`: no item for `c`), and a picture a picture
+  of its own covers before anything waits (a `scene`, a `show` of the
+  scene's tag, or of an opaque picture or animation covering the
+  screen, with no clause: `show c`, `hide a`, `show anim`, a line) leave
+  no item, as Ren'Py never shows them. 1.21.0 made each of these a stop
+  with no line. Sounds stay where the audio rules put them: one played
+  before the first frame plays with it. A screen Ren'Py waits on that the
+  converter does not convert (`call screen`, `$ ui.interact()`) is a
+  wait like any other: the picture before it stays its stop, and a
+  decision after it no longer takes that picture as an `after` moving on
+  at once (No stop before a decision, below).
+- A route's last change before a join that opens on a `scene` stays as
+  item 13d has it (Sprites and layered images): no item. Where the join
+  shows or hides a sprite before a `scene` with such a clause, the
+  route's change stays the picture that change builds on, never an item,
+  so a sprite the route hid does not come back in the first frame the
+  clause's `with None` takes (`hide eve` ending each route, `show bob`,
+  `scene bg room with dissolve` at the join: the yard with Bob alone
+  moves on at once).
+
+The ledger notes each such item (``on screen at the `with None` before
+the `with` clause at ...``) and each covering picture (`covers the
+picture of ... before anything waits`); the run summary's
+`transitions:` line counts them (``first frames of a `with` clause's
+transition N``, `covered before anything waited N`), as the build
+ledger's `transitions.withNoneStarts` and `coveredUnwaited` do. Item
+ids after a dropped picture move down and the first frames are new
+items: re-convert with `--previous`.
 
 **No stop before a decision** (docs/plan.md Phase 67 item 1). A picture
 shown with no line before a menu, a choice made on a screen or an `if`

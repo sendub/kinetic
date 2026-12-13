@@ -279,9 +279,11 @@ def test_voice_waits_for_the_next_line(tmp_path: Path) -> None:
         scene two
         "Spoken."
         """, files=("one.png", "two.png", "v.ogg"))
+    # `one`, replaced before anything waits, is no item (docs/plan.md
+    # Phase 67 item 2); the voice is the line's.
     assert [(r.item["type"], r.item.get("text")) for r in result.items] == [
-        ("image", None), ("image", "Spoken.")]
-    assert cues(result) == [None, {"voice": "v"}]
+        ("image", "Spoken.")]
+    assert cues(result) == [{"voice": "v"}]
 
 
 def test_voice_filename_format_and_audio_fallback(tmp_path: Path) -> None:

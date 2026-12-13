@@ -832,10 +832,10 @@ def test_a_picture_whose_value_changes_while_it_shows_shows_each_change(
                       ("image", "Third.", "game/images/pic_c.png"),
                       ("image", "Fourth.", "game/images/pic_a.png"),
                       ("image", "Fifth.", "game/images/bg.png")]
-    # No picture shows bare: only the `scene bg` each `show` follows at
-    # once, as before.
-    assert [ledger["items"][i["id"]]["asset"] for i in manifest["items"]
-            if "text" not in i] == ["game/images/bg.png"] * 2
+    # No picture shows bare: the `scene bg` each `show` covers at once is
+    # no item either, as Ren'Py never shows it (docs/plan.md Phase 67 item
+    # 2).
+    assert [i for i in manifest["items"] if "text" not in i] == []
     assert not [r for r in ledger["report"]
                 if r["reason"].startswith("unresolvedVisual")]
     second = next(i for i in manifest["items"] if i.get("text") == "Second.")

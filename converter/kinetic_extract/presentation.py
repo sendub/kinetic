@@ -1399,6 +1399,14 @@ class TransitionCounts:
     # long) waits on: each its own stop with no line, the next line said
     # over it (docs/plan.md Phase 67 item 1b).
     pause_stops: int = 0
+    # Pictures changed since the last wait that the `with None` before a
+    # statement's `with` clause found (docs/plan.md Phase 67 item 2): the
+    # clause's transition runs from each, an item moving on at once.
+    with_none_starts: int = 0
+    # Pictures changed since the last wait that a picture of its own
+    # covered before anything waited (item 2): Ren'Py never shows them,
+    # no item.
+    covered_unwaited: int = 0
 
     def add(self, other: TransitionCounts) -> None:
         self.read += other.read
@@ -1415,6 +1423,8 @@ class TransitionCounts:
         self.revealed += other.revealed
         self.into_decision += other.into_decision
         self.pause_stops += other.pause_stops
+        self.with_none_starts += other.with_none_starts
+        self.covered_unwaited += other.covered_unwaited
         self.folded += other.folded
         self.joined += other.joined
         self.timed += other.timed
@@ -1544,6 +1554,12 @@ def transition_summary(items: list[dict[str, Any]],
                   f"{counts.into_decision}")
     if counts.pause_stops:
         extra += f"; stops at a pause with no time {counts.pause_stops}"
+    if counts.with_none_starts:
+        extra += (f"; first frames of a `with` clause's transition "
+                  f"{counts.with_none_starts}")
+    if counts.covered_unwaited:
+        extra += (f"; covered before anything waited "
+                  f"{counts.covered_unwaited}")
     pauses = pause_record(counts)
     if pauses:
         extra += (f"; timed pauses {counts.paused} ({counts.paused_hard} "
@@ -1585,6 +1601,10 @@ def transition_summary(items: list[dict[str, Any]],
         record["intoDecision"] = counts.into_decision
     if counts.pause_stops:
         record["pauseStops"] = counts.pause_stops
+    if counts.with_none_starts:
+        record["withNoneStarts"] = counts.with_none_starts
+    if counts.covered_unwaited:
+        record["coveredUnwaited"] = counts.covered_unwaited
     if pauses:
         record["pauses"] = pauses
     if counts.flip_books:

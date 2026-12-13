@@ -238,8 +238,10 @@ def test_a_held_video_repeats_as_its_last_frame(tmp_path: Path) -> None:
     assert stay["type"] == "image"
     assert stay["file"] == once["lastFrame"]
     assert shown(manifest, "Still held.") is stay
+    # The bg, covered by the video before anything waits, is no item
+    # (docs/plan.md Phase 67 item 2).
     assert kinds(manifest) == [
-        ("image", None), ("video", "Once."), ("image", "Somewhere else."),
+        ("video", "Once."), ("image", "Somewhere else."),
         ("image", "Still the last frame."), ("text", "Still held."),
         ("text", "After.")]
     entry = ledger["items"][stay["id"]]

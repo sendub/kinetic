@@ -167,11 +167,29 @@ def test_a_picture_a_with_none_shows_is_no_item(tmp_path: Path) -> None:
     manifest, ledger = convert(tmp_path, OPENING + (
         '    show eve\n'
         '    with None\n'
-        '    scene bg room with dissolve\n'
+        '    scene bg room\n'
         '    "The room."\n'))
     assert outline(manifest) == [("The yard.", 0, None),
                                  ("The room.", 0, None)]
     assert ledger["transitions"]["unshown"] == 1
+
+
+def test_a_with_none_before_a_with_clause_is_its_first_frame(
+        tmp_path: Path) -> None:
+    """The `scene`'s clause's own `with None` takes the same screen as the
+    one before it: the dissolve runs from Eve over the yard, an item
+    moving on at once (docs/plan.md Phase 67 item 2)."""
+    manifest, ledger = convert(tmp_path, OPENING + (
+        '    show eve\n'
+        '    with None\n'
+        '    scene bg room with dissolve\n'
+        '    "The room."\n'))
+    assert outline(manifest) == [("The yard.", 0, None),
+                                 (None, 1, 0),
+                                 ("The room.", 0, None)]
+    assert manifest["items"][2]["transition"] == DISSOLVE
+    assert "unshown" not in ledger["transitions"]
+    assert ledger["transitions"]["withNoneStarts"] == 1
 
 
 def test_a_wait_after_the_with_keeps_its_stop(tmp_path: Path) -> None:
@@ -197,27 +215,33 @@ def test_a_wait_after_the_with_keeps_its_stop(tmp_path: Path) -> None:
 def test_a_bare_hide_before_a_jump_to_a_scene_makes_no_item(
         tmp_path: Path) -> None:
     """Item 13b's rule across a `jump`: the target's next statement that
-    waits shows a new scene."""
-    manifest, _ = convert(tmp_path, (
-        'label start:\n'
-        '    scene bg yard\n'
-        '    show eve\n'
-        '    "Eve is here."\n'
-        '    hide eve\n'
-        '    jump room\n'
-        'label room:\n'
-        '    $ seen_room = True\n'
-        '    with None\n'
-        '    scene bg room with dissolve\n'
-        '    "The room."\n'))
-    assert outline(manifest) == [("Eve is here.", 1, None),
-                                 ("The room.", 0, None)]
+    waits shows a new scene. With a `with` clause on it, the yard without
+    Eve is that dissolve's first frame, moving on at once (docs/plan.md
+    Phase 67 item 2)."""
+    for clause, middle in (("", []), (" with dissolve", [(None, 0, 0)])):
+        manifest, _ = convert(tmp_path / f"clause{bool(clause)}", (
+            'label start:\n'
+            '    scene bg yard\n'
+            '    show eve\n'
+            '    "Eve is here."\n'
+            '    hide eve\n'
+            '    jump room\n'
+            'label room:\n'
+            '    $ seen_room = True\n'
+            '    with None\n'
+            f'    scene bg room{clause}\n'
+            '    "The room."\n'))
+        assert outline(manifest) == [("Eve is here.", 1, None), *middle,
+                                     ("The room.", 0, None)]
 
 
 def test_a_routes_bare_hide_before_a_jump_to_a_scene_makes_no_item(
         tmp_path: Path) -> None:
     """Each route ends `hide`, `jump`; the target passes a `with None`, a
-    sprite and code before its `scene`: no route ends on a bare item."""
+    sprite and code before its `scene`: no route ends on a bare item. The
+    `scene`'s clause's `with None` takes the yard with Bob, the route's
+    hide kept (Eve does not come back), as the dissolve's first frame, an
+    item moving on at once (docs/plan.md Phase 67 item 2)."""
     manifest, _ = convert(tmp_path, (
         'label start:\n'
         '    scene bg yard\n'
@@ -241,7 +265,10 @@ def test_a_routes_bare_hide_before_a_jump_to_a_scene_makes_no_item(
     assert outline(manifest) == [("Eve is here.", 1, None),
                                  ("Going.", 0, None),
                                  ("Staying.", 0, None),
+                                 (None, 1, 0),
                                  ("The room.", 0, None)]
+    bob = manifest["items"][3]["layers"][0]["file"]
+    assert bob != manifest["items"][0]["layers"][0]["file"]
     routes = manifest["branches"][0]["routes"]
     assert [r["end"] for r in routes] == [manifest["items"][1]["id"],
                                           manifest["items"][2]["id"]]

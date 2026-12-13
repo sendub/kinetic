@@ -4,26 +4,31 @@ layered images").
 
 `hide eve` then `scene bg room with dissolve` gave an item with no line
 showing the yard without Eve, a stop Ren'Py does not have: the `scene`
-replaces the whole stage before any interaction, so Ren'Py never shows
-the hidden state. A sprite change (shown, moved or hidden, or the
-scene's own tag hidden) since the last interaction, over the picture the
-reader saw then, is drawn with the next picture at once. Where something
+replaces the whole stage before any interaction. A sprite change (shown,
+moved or hidden, or the scene's own tag hidden) since the last
+interaction, over the picture the reader saw then, is drawn with the
+next picture at once, no item. When that picture's statement has a
+`with` clause, the clause's `with None` takes the changed screen as its
+transition's start (docs/plan.md Phase 67 item 2): an item moving on at
+once, the transition's first frame, still no stop. Where something
 waits between them (a `pause`, `$ renpy.pause(...)`, a `with` on the
 change itself, a `with Pause(t)` hold, a `call screen` or `$
 renpy.call_screen(...)` the converter does not convert) Ren'Py shows the
 change, and the item stays (after a `with`, one moving on by itself
 when its transition ends, Phase 66 item 2, and after a timed pause when
-the pause ends, item 3); a `call` to a label waits
-for nothing. A new picture of the scene replaced before a line is still
-a bare item, as before.
+the pause ends, item 3); a `call` to a label waits for nothing. A new
+picture of the scene replaced before a line goes the same way (Phase 67
+item 2): no item before a statement with no `with` clause, the first
+frame of the transition of one with a clause.
 
 A sprite change ending a route goes the same way when what the route
 goes on to, the decision's join or a shared span, opens on a `scene`
 before anything waits (item 13d): the route ends on its last line's
-item. A route whose only statement is the change keeps an item (its
-choice's text, as any choice with no line of its own); a change followed
-by a wait, or with a transition of its own, and one before a join that
-opens on anything else stay as before.
+item, with or without a `with` clause on that `scene`. A route whose
+only statement is
+the change keeps an item (its choice's text, as any choice with no line
+of its own); a change followed by a wait, or with a transition of its
+own, and one before a join that opens on anything else stay as before.
 
 A join or a shared span opening on a `show` of a picture covering the
 whole screen (docs/plan.md Phase 66 item 2b), of the scene's tag or of a
@@ -116,15 +121,21 @@ def outline(manifest: dict) -> list[tuple[str, str | None, int]]:
             for item in manifest["items"]]
 
 
-def test_hide_before_a_scene_with_a_transition_makes_no_item(
+def test_hide_before_a_scene_with_a_transition_is_its_first_frame(
         tmp_path: Path) -> None:
+    """The clause's `with None` takes the yard without Eve as the
+    dissolve's start (docs/plan.md Phase 67 item 2): an item moving on at
+    once, not a stop."""
     manifest = convert(tmp_path, OPENING + (
         '    hide eve\n'
         '    scene bg room with dissolve\n'
         '    "The room."\n'))
     assert outline(manifest) == [("bg-yard-001", "Eve is here.", 1),
-                                 ("bg-room-002", "The room.", 0)]
-    assert manifest["items"][1]["transition"] == DISSOLVE
+                                 ("bg-yard-002", None, 0),
+                                 ("bg-room-003", "The room.", 0)]
+    assert manifest["items"][1]["moveOn"] == 0
+    assert "transition" not in manifest["items"][1]
+    assert manifest["items"][2]["transition"] == DISSOLVE
 
 
 def test_hide_before_a_scene_with_no_transition_makes_no_item(
@@ -146,7 +157,7 @@ def test_several_sprite_changes_before_a_scene_make_no_item(
         '    show eve at center\n'
         '    hide bob\n'
         '    play sound "door.ogg"\n'
-        '    scene bg room with dissolve\n'
+        '    scene bg room\n'
         '    "The room."\n'))
     assert outline(manifest) == [("bg-yard-001", "Eve is here.", 1),
                                  ("bg-room-002", "The room.", 0)]
@@ -156,7 +167,7 @@ def test_hiding_the_scenes_own_tag_before_a_scene_makes_no_item(
         tmp_path: Path) -> None:
     manifest = convert(tmp_path, OPENING + (
         '    hide bg\n'
-        '    scene bg room with dissolve\n'
+        '    scene bg room\n'
         '    "The room."\n'))
     assert outline(manifest) == [("bg-yard-001", "Eve is here.", 1),
                                  ("bg-room-002", "The room.", 0)]
@@ -164,15 +175,25 @@ def test_hiding_the_scenes_own_tag_before_a_scene_makes_no_item(
 
 def test_a_show_of_the_scenes_tag_covers_a_hide_too(tmp_path: Path) -> None:
     """`show bg room` replaces the scene's picture, keeping the sprites
-    the hide left: the hidden state is never shown on its own."""
+    the hide left: the hidden state is never shown on its own. With a
+    `with` clause, it is that transition's first frame."""
     manifest = convert(tmp_path, OPENING + (
+        '    show bob at left\n'
+        '    hide eve\n'
+        '    show bg room\n'
+        '    "The room."\n'))
+    assert outline(manifest) == [("bg-yard-001", "Eve is here.", 1),
+                                 ("bg-room-002", "The room.", 1)]
+    manifest = convert(tmp_path / "clause", OPENING + (
         '    show bob at left\n'
         '    hide eve\n'
         '    show bg room with dissolve\n'
         '    "The room."\n'))
     assert outline(manifest) == [("bg-yard-001", "Eve is here.", 1),
-                                 ("bg-room-002", "The room.", 1)]
-    assert manifest["items"][1]["transition"] == DISSOLVE
+                                 ("bg-yard-002", None, 1),
+                                 ("bg-room-003", "The room.", 1)]
+    assert manifest["items"][1]["moveOn"] == 0
+    assert manifest["items"][2]["transition"] == DISSOLVE
 
 
 @pytest.mark.parametrize("wait", [
@@ -207,7 +228,8 @@ def test_a_wait_after_the_hide_keeps_its_item(tmp_path: Path,
 
 def test_a_call_to_a_label_is_no_wait(tmp_path: Path) -> None:
     """`call` runs the label's statements with no interaction between:
-    the called label's `scene` covers the hide as one in line does."""
+    the called label's `scene` covers the hide as one in line does, and
+    its clause's `with None` takes it as the dissolve's start."""
     manifest = convert(tmp_path, OPENING + (
         '    hide eve\n'
         '    call room\n'
@@ -218,15 +240,19 @@ def test_a_call_to_a_label_is_no_wait(tmp_path: Path) -> None:
         '    "The room."\n'
         '    return\n'))
     assert outline(manifest) == [("bg-yard-001", "Eve is here.", 1),
-                                 ("bg-room-002", "The room.", 0),
-                                 ("line-003", "Back.", 0)]
+                                 ("bg-yard-002", None, 0),
+                                 ("bg-room-003", "The room.", 0),
+                                 ("line-004", "Back.", 0)]
+    assert manifest["items"][1]["moveOn"] == 0
 
 
-def test_a_picture_replaced_before_a_line_is_still_an_item(
+def test_a_picture_replaced_before_a_line_is_its_first_frame_or_none(
         tmp_path: Path) -> None:
     """A new picture of the scene, with a sprite over it, that no line
-    showed: still a bare item, as before (only a change over the picture
-    the reader saw goes)."""
+    showed: the first frame of the next `scene`'s dissolve, moving on at
+    once, and no item before a `scene` with no `with` clause, which
+    Ren'Py shows at once (docs/plan.md Phase 67 item 2; a bare stop
+    before)."""
     manifest = convert(tmp_path, OPENING + (
         '    scene bg room\n'
         '    show bob\n'
@@ -235,29 +261,47 @@ def test_a_picture_replaced_before_a_line_is_still_an_item(
     assert outline(manifest) == [("bg-yard-001", "Eve is here.", 1),
                                  ("bg-room-002", None, 1),
                                  ("bg-yard-003", "The yard.", 0)]
+    assert manifest["items"][1]["moveOn"] == 0
+    manifest = convert(tmp_path / "cut", OPENING + (
+        '    scene bg room\n'
+        '    show bob\n'
+        '    scene bg yard\n'
+        '    "The yard."\n'))
+    assert outline(manifest) == [("bg-yard-001", "Eve is here.", 1),
+                                 ("bg-yard-002", "The yard.", 0)]
 
 
 def test_a_hide_at_a_routes_start_makes_no_item(tmp_path: Path) -> None:
     """The choice is an interaction, but the hide after it is a change
     the route's `scene` covers before anything waits: the route starts
-    at the scene's line."""
-    manifest = convert(tmp_path, OPENING + (
-        '    menu:\n'
-        '        "Go in":\n'
-        '            hide eve\n'
-        '            scene bg room with dissolve\n'
-        '            "The room."\n'
-        '        "Stay":\n'
-        '            "Staying."\n'
-        '    "After."\n'))
-    assert outline(manifest) == [("bg-yard-001", "Eve is here.", 1),
-                                 ("bg-room-002", "The room.", 0),
-                                 ("bg-yard-003", "Staying.", 1),
-                                 ("line-004", "After.", 0)]
-    routes = manifest["branches"][0]["routes"]
-    assert [(r["start"], r["end"]) for r in routes] == [
-        ("bg-room-002", "bg-room-002"), ("bg-yard-003", "bg-yard-003")]
-    assert manifest["items"][1]["transition"] == DISSOLVE
+    at the scene's line. With a `with` clause on the `scene`, the route
+    starts on the change, that dissolve's first frame, moving on at once
+    (docs/plan.md Phase 67 item 2)."""
+    for clause, opening in (("", [("bg-room-002", "The room.", 0)]),
+                            (" with dissolve",
+                             [("bg-yard-002", None, 0),
+                              ("bg-room-003", "The room.", 0)])):
+        manifest = convert(tmp_path / f"clause{bool(clause)}", OPENING + (
+            '    menu:\n'
+            '        "Go in":\n'
+            '            hide eve\n'
+            f'            scene bg room{clause}\n'
+            '            "The room."\n'
+            '        "Stay":\n'
+            '            "Staying."\n'
+            '    "After."\n'))
+        k = len(opening)
+        assert outline(manifest) == [
+            ("bg-yard-001", "Eve is here.", 1), *opening,
+            (f"bg-yard-00{k + 2}", "Staying.", 1),
+            (f"line-00{k + 3}", "After.", 0)]
+        routes = manifest["branches"][0]["routes"]
+        assert [(r["start"], r["end"]) for r in routes] == [
+            (opening[0][0], opening[-1][0]),
+            (f"bg-yard-00{k + 2}", f"bg-yard-00{k + 2}")]
+        if clause:
+            assert manifest["items"][1]["moveOn"] == 0
+            assert manifest["items"][2]["transition"] == DISSOLVE
 
 
 def test_a_hide_at_a_join_of_different_pictures_makes_no_item(

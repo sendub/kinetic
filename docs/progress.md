@@ -12759,7 +12759,40 @@ truthful: an unchecked box means nothing was accepted.
       `test_bare_pause_stops.py` 15 new (14 fail with the fix patched
       out). Orchestrator: converter tests without browsers 1990 passed,
       browser half 913 passed.)
-- [ ] Transitions start where Ren'Py starts them (item 2).
+- [x] Transitions start where Ren'Py starts them (item 2).
+      (2026-12-13: root cause: 1.21.0 did not model the `with None`
+      Ren'Py runs before a statement's `with` clause, so a picture
+      changed since the last wait and then replaced fell through
+      `flush_covered` into `flush_bare` (a bare stop), and a sprite
+      change before a clause merged into the next item. `timeline.py`:
+      `_Pending.with_none`, set by `at_with_none()` for a master-layer
+      clause whose transition draws the old screen, when the picture
+      changed since the last wait and differs from that screen; it is
+      emitted with `moveOn` its shown seconds (0 for none), the next
+      item's transition running from it. `covered_unwaited()` drops a
+      change a picture of its own covers before anything waits.
+      `opens_on_scene()` and `drop_covered_end` keep a route's change
+      under a join's `scene` with a clause out of the first frame. Ledger
+      `transitions.withNoneStarts` and `coveredUnwaited`, summary
+      counts. Decisions taken: a sprite change before a clause counts
+      too (the screen at `with None` holds it), reversing Phase 65 items
+      13b and 13d's "no item" where the `scene` has a clause; a punch or
+      move clause drops the picture as before; an explicit `with None`
+      statement's picture counts as the same screen; `call screen` and
+      `ui.interact` are waits, so the picture before one keeps its stop
+      and is not a decision's moving-on `after`; the covered drop
+      applies at the story's start (a `scene` covered at once by a
+      full-screen `show` or video leaves no item). Nine test files'
+      expectations moved to the rule. renpy_demo's golden unchanged.
+      Corpus (every fifth of 340 loose-script games, 20 walked, no media,
+      no archive lookup): bare stops 4,179 before, 4,034 after; 146
+      covered pictures leave no item; 8 first-frame items; 1 new stop (a
+      `scene` before a `call screen`, where Ren'Py waits). Leads: item
+      2b, and a join opening on a sprite `show` with a clause, added to
+      item 3. Subagent: `test_with_clause_starts.py` 13 new.
+      Orchestrator: converter tests without browsers 2004 passed,
+      browser half 913 passed.)
+- [ ] The rest of item 2's rule (item 2b, leads of item 2).
 - [ ] A bare `hide` before a `jump` at a route's end (item 3).
 - [ ] Two transitions in a row (item 4).
 - [ ] A tag replaced before anything waits (item 5).

@@ -377,23 +377,35 @@ label start:
 
 
 def test_sprites_shown_together_make_one_item(tmp_path: Path) -> None:
-    manifest, _ledger, _ = convert(tmp_path, '''\
+    script = '''\
 label start:
     scene bg room
     show eve happy at left
-    show ann at right with dissolve
+    show ann at right
+    with dissolve
     "Both at once."
     show eve sad
     pause
     hide eve
     "Eve gone."
-''')
+'''
+    manifest, _ledger, _ = convert(tmp_path, script)
     images = [i for i in manifest["items"] if i["type"] == "image"]
     # The scene and both sprites show at the dissolve, as one item; the
     # sad face shows at the pause, a bare item, then Eve goes.
     assert [len(i.get("layers", [])) for i in images] == [2, 2, 1]
     assert images[0]["transition"]["kind"] == "dissolve"
     assert "text" not in images[1]
+    # With the dissolve a clause of Ann's `show`, its `with None` takes
+    # the room with Eve as its start (docs/plan.md Phase 67 item 2): an
+    # item moving on at once, then Ann dissolving in.
+    manifest, _ledger, _ = convert(tmp_path / "clause", script.replace(
+        "show ann at right\n    with dissolve", "show ann at right with "
+        "dissolve"))
+    images = [i for i in manifest["items"] if i["type"] == "image"]
+    assert [len(i.get("layers", [])) for i in images] == [1, 2, 2, 1]
+    assert images[0]["moveOn"] == 0 and "transition" not in images[0]
+    assert images[1]["transition"]["kind"] == "dissolve"
 
 
 def test_the_scenes_own_tag_keeps_the_sprites(tmp_path: Path) -> None:

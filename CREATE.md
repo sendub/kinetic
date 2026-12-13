@@ -545,7 +545,14 @@ Ren'Py runs the story in and what Ren'Py draws:
   on into the decision at once, or after its `with`: the arm's first
   line comes, or the choice shows, with no key, as Ren'Py shows them
   over the picture (since 1.22.0; docs/extracting.md, "Colours and
-  transitions", "No stop before a decision"). A flip-book drawn in label
+  transitions", "No stop before a decision"). A transition starts where
+  Ren'Py starts it (since 1.22.0): a picture shown since the last stop
+  just before a statement with a `with` clause (`show c`, `show b with
+  dissolve`) is that transition's first frame, an item that moves on at
+  once, and a picture replaced or covered before anything waits with no
+  such clause (`show c`, `show d`, `with dissolve`; `scene a`, `scene
+  b`) is no item, as Ren'Py never shows it (docs/extracting.md, "Colours
+  and transitions", "Transitions start where Ren'Py starts them"). A flip-book drawn in label
   flow (`show f1`, `pause 0.04`, `hide f1`, `show f2`, ...) is one
   animation that plays once, its sounds at their frames, and moves on by
   itself when its frames end, holding its last frame. A `show` of a picture that covers

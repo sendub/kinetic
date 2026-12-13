@@ -365,13 +365,12 @@ def test_layer_dict_is_its_master_entry_at_the_next_interaction(
               '    "Three."\n')
     manifest, ledger, _out = convert(tmp_path, script)
     items = manifest["items"]
-    # bg two, replaced before a line, is a bare item as always.
-    assert [i.get("text") for i in items] == ["One.", "Two.", None,
-                                              "Three."]
+    # bg two, replaced before anything waits, is no item (docs/plan.md
+    # Phase 67 item 2): the deferred dissolve is no wait.
+    assert [i.get("text") for i in items] == ["One.", "Two.", "Three."]
     assert items[1]["transition"] == {"kind": "dissolve", "seconds": 0.3}
     # Not an interaction: the dissolve runs at the line, into bg one.
-    assert "transition" not in items[2]
-    assert items[3]["transition"] == DISSOLVE
+    assert items[2]["transition"] == DISSOLVE
     assert any("transition for the layer 'screens' left out" in r
                for r in reasons(ledger))
 

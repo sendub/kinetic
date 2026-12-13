@@ -85,6 +85,13 @@ another picture change before anything waits, is no stop (Phase 66 item
 its transition (``timed``, `moveOn`), one a `with None` showed no item;
 a punch or move a `with` ran after it counts in that `moveOn`, or in the
 fade's hold over black (``_Pending.with_extra``, item 5c).
+A statement's `with` clause is `with None`, the statement, `with t` in
+Ren'Py: its `with None` takes the screen as the transition's start, so a
+picture changed since the last wait there is an item moving on at once,
+the transition's first frame (``_Pending.with_none``, at_with_none;
+Phase 67 item 2), and a picture of its own covering a change with no
+such clause before anything waits leaves no item (flush_covered,
+covered_unwaited), as a bare `with` runs from the last wait's screen.
 A timed pause (a `pause` event: `pause N`, `renpy.pause(N)`, `with
 Pause(N)`; item 3) makes the picture changed since the last stop an item
 that moves on after the transition run before it and the pause
@@ -1006,6 +1013,12 @@ class _Pending:
         # An item that moves on by itself after its transition (item 2),
         # `moveOn` its transition's seconds: where the `with` was.
         self.timed: str | None = None
+        # Where the `with None` Ren'Py runs before a statement's `with`
+        # clause found it, a change since the last wait (docs/plan.md
+        # Phase 67 item 2; at_with_none): the clause's transition runs
+        # from it, so replaced it is an item moving on at once, the
+        # transition's first frame, not a stop and not dropped.
+        self.with_none: str | None = None
         # The seconds the `with`s since ``by_with``'s waited beyond their
         # item transitions, its own included (a punch, a shake, a move, a
         # chain's `Pause` before its first change: Resolved.waits_beyond;
@@ -4132,11 +4145,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         interaction that no line showed yet replaces the pending picture
         with no item of its own (Ren'Py draws both changes at once),
         keeping its transition; else the pending picture is emitted as
-        any replaced picture is. ``new`` is a sprite change over the
-        picture the reader saw at the last interaction (``over_seen``)
-        unless it replaces a picture no interaction showed."""
+        any replaced picture is, one the `with None` of ``new``'s
+        statement's clause found as its transition's first frame
+        (``with_none``, docs/plan.md Phase 67 item 2) included. ``new``
+        is a sprite change over the picture the reader saw at the last
+        interaction (``over_seen``) unless it replaces a picture no
+        interaction showed."""
         nonlocal pending, stale
-        if pending is not None and not pending.consumed and was_fresh:
+        if pending is not None and not pending.consumed and was_fresh \
+                and pending.with_none is None:
             new.transition = pending.transition
             new.through = pending.through
             new.over_seen = pending.over_seen
@@ -4153,10 +4170,22 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         change since the last interaction over the picture the reader
         saw then (``over_seen``) is no item, as Ren'Py draws it with the
         new picture at once, never showing it (docs/plan.md Phase 65 item
-        13b); ``new`` keeps its transition, as place_pending does."""
+        13b); ``new`` keeps its transition, as place_pending does. So is
+        any other picture changed since the last wait (docs/plan.md Phase
+        67 item 2): Ren'Py shows only the screen at a wait, and ``new``
+        covers it before one. One the `with None` of ``new``'s clause
+        found (``with_none``) is the first frame of its transition, an
+        item moving on at once (flush_bare)."""
         nonlocal pending
         if was_fresh and pending is not None and not pending.consumed \
-                and pending.over_seen:
+                and pending.with_none is None and (
+                    pending.over_seen or covered_unwaited(pending)):
+            if not pending.over_seen:
+                result.transitions.covered_unwaited += 1
+                new.notes.append(
+                    f"covers the picture of {pending.source} before "
+                    "anything waits: Ren'Py never shows that one, so it is "
+                    "no item")
             if new.transition is None:
                 new.transition = pending.transition
             if new.through is None:
@@ -4164,6 +4193,56 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             pending = None
             return
         flush_bare(new)
+
+    def covered_unwaited(pend: _Pending) -> bool:
+        """Whether ``pend``, a change since the last wait no line took, is
+        a picture flush_covered drops when a picture of its own covers it
+        before anything waits (docs/plan.md Phase 67 item 2): not one a
+        `with` showed (shown_by_with times it), a timed pause held, a
+        bare item flush_bare drops anyway, a route's end a join's `show`
+        covers (item 2b) or sprites over each route's picture at a join
+        (kind text), which stay as before."""
+        return (pend.kind != "text" and pend.by_with is None
+                and pend.paused is None and not pend.drops_bare
+                and not pend.covered_end)
+
+    def at_with_none(source: str, was_fresh: bool, draws: bool) -> None:
+        """The `with None` Ren'Py runs before a statement with a `with`
+        clause at ``source`` (renpy/parser.py parses `show b with t` as
+        `with None`, `show b`, `with t`): it takes the screen as it is
+        then as the transition's start (``with_none`` in
+        renpy/display/core.py), so a picture changed since the last wait
+        (``was_fresh``), different from the screen the reader saw there,
+        is the transition's first frame when the clause draws one
+        (``draws``: an item transition). Marked, it is an item moving on
+        at once when the statement replaces it (flush_bare, media_record)
+        rather than a stop, or no item (docs/plan.md Phase 67 item 2). A
+        picture a `with None` statement showed for no time
+        (``by_with``) is such a change too: that `with None` takes the
+        same screen."""
+        if not draws or pending is None or pending.consumed \
+                or pending.kind == "text" or pending.origin is not None \
+                or pending.quiet or pending.superseded \
+                or pending.covered_end:
+            return
+        unshown = pending.by_with is not None and pending.through is None \
+            and shown_seconds(pending) <= 0
+        if not (was_fresh or unshown) or (pending.by_with is not None
+                                          and not unshown):
+            return
+        # The screen at the last wait: the black a dissolve or fade to
+        # black left, when it goes on into this one's transition
+        # (``through``), else the last item's.
+        seen = pending.through[2] if pending.through is not None \
+            else on_screen
+        if seen is not None and (
+                screen_key(pending) == screen_key(seen)
+                or (is_black(pending) and is_black(seen))):
+            return
+        pending.with_none = source
+        pending.by_with = None
+        # A solid colour shown at it is seen (item 9n3).
+        pending.unseen = False
 
     def give_clause(clause: Resolved | None) -> None:
         """A `scene`/`show` clause's transition on the picture its
@@ -5566,6 +5645,18 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             item["transition"] = item_transition(pend.transition, record)
         if pend.paused is not None and "text" not in item:
             timed_by_pause(record, pend.paused, pend.paused_after)
+        elif pend.with_none and "text" not in item:
+            # The first frame of the transition of the `with` clause at
+            # ``with_none`` (docs/plan.md Phase 67 item 2).
+            seconds = shown_seconds(pend)
+            item["moveOn"] = seconds
+            result.transitions.with_none_starts += 1
+            record.notes.append(
+                f"on screen at the `with None` before the `with` clause at "
+                f"{pend.with_none}, changed since the last wait: that "
+                "transition runs from it, as Ren'Py's does, so it moves on "
+                + (f"by itself after {seconds:g} s" if seconds
+                   else "at once, its first frame"))
         elif pend.timed and "text" not in item:
             # Shown only by its transition before the next picture change
             # (docs/plan.md Phase 66 item 2).
@@ -6225,7 +6316,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         opens on a `show` of a picture covering the screen
         (covering_show; item 2b), except that the change stays the
         route's end picture, which that `show` builds on (``covered_end``,
-        never an item): returned, for the join to keep it pending."""
+        never an item): returned, for the join to keep it pending. So too
+        before a `scene` with a `with` clause that a `hide` or `show`
+        comes before (docs/plan.md Phase 67 item 2), as that clause's
+        `with None` shows what they make of the change."""
         nonlocal pending
         if pending is None or pending.consumed or pending.quiet:
             return None
@@ -6259,10 +6353,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         if onward is not None:
             between = any(s["key"] == onward and s.get("between")
                           for s in outcome.get("shared") or ())
-            covered = span_opens_scene.get(onward, False) and not between
+            covered = None if between else span_opens_scene.get(onward)
             show = None if between else span_opens_show.get(onward)
         else:
-            covered = reaches and ms["join_opens_scene"]
+            covered = ms["join_opens_scene"] if reaches else None
             show = ms["join_opens_show"] if reaches else None
         if not covered and (show is None or not covering_show(ms, *show)):
             return None
@@ -6271,6 +6365,20 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 or pending.through is not None):
             pending.timed = by_with
             return None
+        if covered and covered[1] and covered[0].transition is not None \
+                and resolve_transition(covered[0].transition,
+                                       defines).transition is not None:
+            # A `hide` or `show` before the `scene`, whose clause's `with
+            # None` takes the screen they make as its transition's first
+            # frame (docs/plan.md Phase 67 item 2): they build on this
+            # change, which stays the route's end picture
+            # (``covered_end``, never an item), so a sprite it hid does
+            # not come back there.
+            if pending.through is None:
+                if by_with is not None:
+                    result.transitions.unshown += 1
+                pending.covered_end = True
+                return pending
         if covered:
             if by_with is not None:
                 result.transitions.unshown += 1
@@ -6341,26 +6449,32 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         elif event.kind == "dialogue":
             shows_line.update(k for k in open_leads if k is not None)
 
-    def opens_on_scene(at: int) -> bool:
+    def opens_on_scene(at: int) -> tuple[Event, bool] | None:
         """Whether the story after walk event ``at`` (a `menu-close` or
         `shared-open`) shows a new scene, a `scene` of the scene's layer,
         at the next statement that waits: only labels, audio, `nvl clear`,
         code, `with None`, a `hide` and a `show` with no `with` before it,
         which that `scene` covers (drop_covered_end; docs/plan.md Phase 65
-        item 13d, Phase 66 item 2)."""
+        item 13d, Phase 66 item 2). That `scene`'s event, and whether a
+        `hide` or `show` came before it (its clause's `with None` takes
+        the screen those changes make of the route's as its transition's
+        start, Phase 67 item 2); None when it opens on none."""
+        changed = False
         for k in range(at + 1, len(walk.events)):
             ev = walk.events[k][1]
             if ev.kind in ("label", "audio", "set", "assign", "nvl-clear",
                            "hide") or (ev.kind == "with" and (
                                ev.name or "None") == "None"):
+                changed = changed or ev.kind == "hide"
                 continue
             if ev.kind != "visual":
-                return False
+                return None
             if ev.scene and ev.onlayer in (None, "master"):
-                return True
+                return ev, changed
             if ev.transition is not None:
-                return False
-        return False
+                return None
+            changed = True
+        return None
 
     def opens_on_show(at: int) -> Event | None:
         """The `show` the story after walk event ``at`` (a `menu-close` or
@@ -6395,8 +6509,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # `show` it opens on (opens_on_show) and the tags its region shows, by
     # its `menu-open` event's index in the walk, and each shared span, by
     # its key.
-    join_opens_scene: dict[int, bool] = {}
-    span_opens_scene: dict[str, bool] = {}
+    join_opens_scene: dict[int, tuple[Event, bool] | None] = {}
+    span_opens_scene: dict[str, tuple[Event, bool] | None] = {}
     join_opens_show: dict[int, tuple[Event, frozenset[str]]] = {}
     span_opens_show: dict[str, tuple[Event, frozenset[str]]] = {}
     opened: list[int] = []
@@ -6561,6 +6675,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 if pending is not None:
                     pending.over_seen = False
                     pending.by_with = None
+                    pending.with_none = None
+                # Nothing changed since it (docs/plan.md Phase 67 item 2:
+                # a picture it showed is no change a covering one drops).
+                fresh = False
                 continue
             if event.kind == "menu-lead":
                 lead_outcomes[(id(parsed), event.name)] = event.outcome
@@ -6604,11 +6722,23 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 fresh = False
                 if event.kind in ("dialogue", "interact", "pause"):
                     interacted = True
+                if hide_clause(at_index, event) \
+                        and walk.events[at_index + 1][1].kind == "hide":
+                    # The `with None` of a `hide`'s clause (docs/plan.md
+                    # Phase 67 item 2).
+                    after = walk.events[at_index + 2][1] \
+                        if at_index + 2 < len(walk.events) else None
+                    at_with_none(event.source, ended_fresh, (
+                        after is not None and after.kind == "with"
+                        and resolve_transition(
+                            after.name or "None",
+                            defines).transition is not None))
                 if pending is not None:
                     # A solid colour this shows is an item (item 9n3).
                     pending.unseen = False
                     if not hide_clause(at_index, event):
                         pending.by_with = None
+                        pending.with_none = None
                 if not hide_clause(at_index, event):
                     with_extra = 0.0
                 shown_before = picture_now()
@@ -6662,6 +6792,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 clause = (read_transition(parsed, event.source,
                                           event.transition)
                           if event.transition is not None else None)
+                if clause is not None and event.onlayer in (None, "master"):
+                    # It takes the screen as the transition's start
+                    # (docs/plan.md Phase 67 item 2).
+                    at_with_none(event.source, was_fresh,
+                                 clause.transition is not None)
                 if clause is not None:
                     clause_at = (parsed, event.source)
                     snap_next = True
@@ -7267,8 +7402,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     "nvl_ends": [],
                     # Whether its join opens on a `scene` before anything
                     # waits (drop_covered_end).
-                    "join_opens_scene": join_opens_scene.get(at_index,
-                                                             False),
+                    "join_opens_scene": join_opens_scene.get(at_index),
                     # Or the `show` it opens on, and the tags its region
                     # shows (opens_on_show).
                     "join_opens_show": join_opens_show.get(at_index),
