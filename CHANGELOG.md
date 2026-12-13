@@ -91,6 +91,8 @@ older converter is unchanged):
   `show` clause `with Pause(N)`. The picture changed since the last stop
   moves on by itself (`moveOn`) after the pause, a `with` run before it
   included (`show eve with dissolve`, `pause 1.0` moves on after 1.5 s),
+  a punch or move transition too (`show bg hall with hpunch`, `pause
+  0.2` moves on after 0.475 s, so the shake ends before the line comes),
   and the line after it is said over the same picture; a pause after a
   line is an item with no text over the picture on screen for its time.
   A bare `pause`, a time the converter cannot read (a variable) and one

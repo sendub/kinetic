@@ -87,10 +87,11 @@ A timed pause (a `pause` event: `pause N`, `renpy.pause(N)`, `with
 Pause(N)`; item 3) makes the picture changed since the last stop an item
 that moves on after the transition run before it and the pause
 (``_Pending.paused``, ItemRecord.paused), or, with no change, an item
-with no text over the picture on screen (timed_pause). Once the walk
-is done, two or more such pictures in a row with nothing between are
-one animation, a flip-book that plays once and moves on when its frames
-end (fold_flip_books; item 4). A picture of another tag a `show` makes
+with no text over the picture on screen (timed_pause); a punch or move
+transition run before it counts too (``with_extra``, item 5b). Once the
+walk is done, two or more such pictures in a row with nothing between
+are one animation, a flip-book that plays once and moves on when its
+frames end (fold_flip_books; item 4). A picture of another tag a `show` makes
 the scene's picture keeps the screen it covers (``_Pending.under``, item
 4b), as Ren'Py's master layer does: a `hide` of its tag shows that
 again (hidden_picture), one of an image under it takes it from under it
@@ -985,8 +986,9 @@ class _Pending:
         # `moveOn` its transition's seconds: where the `with` was.
         self.timed: str | None = None
         # The timed pause that holds it (docs/plan.md Phase 66 item 3) and
-        # the seconds of the transition a `with` ran before that pause,
-        # which its `moveOn` counts too.
+        # the seconds of the transition a `with` ran before that pause, a
+        # punch's or move's included (item 5b), which its `moveOn` counts
+        # too.
         self.paused: TimedPause | None = None
         self.paused_after = 0.0
         # A route's last change that the join's `show` of a picture
@@ -1618,6 +1620,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # until the pictures its statement replaces are emitted.
     pending_shake: dict[str, Any] | None = None
     clause_shake: dict[str, Any] | None = None
+    # The seconds the `with`s since the last interaction waited beyond
+    # their item transitions (a punch, a shake, a move transition:
+    # Resolved.waits_beyond), which a timed pause after them counts in
+    # its `moveOn` (docs/plan.md Phase 66 item 5b); a clause's own `with
+    # None` starts it again.
+    with_extra = 0.0
     # A transition Ren'Py runs at the next interaction (`renpy.
     # transition`, a layer dict): applied at the next line, pause, menu.
     deferred: Resolved | None = None
@@ -2874,7 +2882,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         return None
 
     def hold_for(seconds: float, source: str, hard: bool,
-                 by_with: str | None) -> None:
+                 by_with: str | None, extra: float) -> None:
         """A pause whose time is read: timed_pause, except that one
         longer than PAUSE_LONGEST waits for the reader, a stop, as a bare
         pause does (docs/plan.md Phase 66 item 3)."""
@@ -2886,10 +2894,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     f"{seconds:g} s is longer than {PAUSE_LONGEST:g} s, a "
                     "wait for a click")
             return
-        timed_pause(seconds, source, hard, by_with)
+        timed_pause(seconds, source, hard, by_with, extra)
 
     def timed_pause(seconds: float, source: str, hard: bool,
-                    by_with: str | None) -> None:
+                    by_with: str | None, extra: float) -> None:
         """A timed pause of ``seconds`` at ``source`` (docs/plan.md Phase
         66 item 3), which Ren'Py ends by itself. With a picture change
         since the last stop (``pending``, which ``by_with``, where a
@@ -2898,7 +2906,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         pause; with none, an item with no text over the picture on
         screen moves on after the pause, as Ren'Py shows the screen with
         no line until it ends. Either way the next line is said over the
-        same picture, a `text` item."""
+        same picture, a `text` item. ``extra``: the seconds the `with`s
+        before it waited beyond their transitions (a punch, a move
+        transition; docs/plan.md Phase 66 item 5b), which Ren'Py runs
+        before the pause too."""
         nonlocal pending
         if pending is None and on_screen is None:
             # Nothing shown yet: Ren'Py's empty scene, black.
@@ -2907,8 +2918,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             pending.notes.append(BLACK_PAUSE_NOTE)
         if pending is not None and not pending.consumed:
             pending.paused = TimedPause(seconds, source, hard)
-            pending.paused_after = transition_seconds(pending.transition) \
-                if by_with is not None else 0.0
+            pending.paused_after = (transition_seconds(pending.transition)
+                                    if by_with is not None else 0.0) + extra
             pending.unseen = False
             emit_media(pending, speaker=None, text=None)
             pending.consumed = True
@@ -2924,14 +2935,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 f"for {seconds:g} s in Ren'Py: a line, it waits for the "
                 "reader here")
             return
-        if seconds < PAUSE_SHORTEST_STILL:
+        if seconds + extra < PAUSE_SHORTEST_STILL:
             result.transitions.paused_unseen += 1
             return
         record = ItemRecord(item={"id": result._next_id("pause"),
                                   "type": "text"},
                             source=source, asset=None)
         timed_by_pause(record, TimedPause(seconds, source, hard, still=True),
-                       0.0)
+                       extra)
         take_shake(record)
         cues.attach(record)
         result.items.append(record)
@@ -6437,6 +6448,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             ended_fresh = fresh
             ended_by_with = pending.by_with if pending is not None \
                 and not pending.consumed else None
+            ended_extra = with_extra
             if event.kind in ("dialogue", "interact", "pause", "menu-open",
                               "choice-open", "menu-close",
                               "stop-movie", "path-end", "shared-open"):
@@ -6456,6 +6468,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     pending.unseen = False
                     if not hide_clause(at_index, event):
                         pending.by_with = None
+                if not hide_clause(at_index, event):
+                    with_extra = 0.0
                 shown_before = picture_now()
             if event.kind == "with":
                 got = read_transition(parsed, event.source,
@@ -6479,11 +6493,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                         # Shown at this `with` only (item 2).
                         pending.by_with = event.source
                 give_transition(got, pending, fresh, parsed, event.source)
+                with_extra = round(with_extra + got.waits_beyond, 6)
                 deferred = None
                 fresh = False
                 shown_before = picture_now()
                 if got.hold is not None:
-                    hold_for(got.hold, event.source, False, held_by_with)
+                    hold_for(got.hold, event.source, False, held_by_with,
+                             with_extra)
+                    with_extra = 0.0
                 continue
             if event.kind == "visual":
                 # A `with` clause: `with None`, the statement, then
@@ -6501,6 +6518,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     snap_next = True
                     if clause.shake is not None:
                         clause_shake = dict(clause.shake)
+                    if not clause.deferred:
+                        with_extra = clause.waits_beyond
                 fresh = clause is None
                 if event.onlayer not in (None, "master"):
                     # Another layer than the scene's (docs/plan.md Phase
@@ -6997,7 +7016,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                             "a number the converter reads")
                 else:
                     hold_for(seconds, event.source, event.hard,
-                             ended_by_with)
+                             ended_by_with, ended_extra)
             elif event.kind == "nvl-clear":
                 # `nvl clear`, or the statement hook's `clear` of a box.
                 nvl_clear.add(event.name or NVL_BOX)

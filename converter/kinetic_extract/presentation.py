@@ -343,12 +343,40 @@ class Resolved:
     deferred: bool = False
     # The expression as written (the timeline's counts and notes).
     expr: str = ""
+    # How long Ren'Py's `with` waits for it, where a chain's rule differs
+    # from ``waits``'s sum (docs/plan.md Phase 66 item 5b): a
+    # ComposeTransition waits for its `trans` only, a MultipleTransition
+    # for each part in turn, its `Pause` holds included.
+    seconds: float | None = None
 
     @property
     def read(self) -> bool:
         """Whether anything was read (not a cut)."""
         return (self.transition is not None or self.shake is not None
                 or self.hold is not None or self.move is not None)
+
+    @property
+    def waits(self) -> float:
+        """How long Ren'Py's `with` waits for it (docs/plan.md Phase 66
+        item 5b): ``seconds`` where a chain sets it, else its
+        transition's, shake's and move's seconds; a `Pause`'s hold is a
+        timed pause of its own, not counted here."""
+        if self.seconds is not None:
+            return self.seconds
+        total = transition_seconds(self.transition)
+        if self.shake is not None:
+            total += float(self.shake.get("seconds", 0))
+        if self.move is not None:
+            total += self.move.seconds
+        return round(total, 6)
+
+    @property
+    def waits_beyond(self) -> float:
+        """The seconds Ren'Py's `with` waits beyond its item `transition`:
+        a punch's or shake's, a move transition's (docs/plan.md Phase 66
+        item 5b)."""
+        return max(round(self.waits - transition_seconds(self.transition),
+                         6), 0.0)
 
 
 def _number(value: str | None) -> float | None:
@@ -727,11 +755,15 @@ def _compose(positional: list[str], keyword: dict[str, str], name: str,
     notes: list[str] = []
     shake = None
     steps: list[dict[str, Any]] = []
+    # Ren'Py waits for `trans` alone: `before` and `after` run inside it.
+    waits: float | None = None
     for role, text in parts:
         if text is None or text.strip() == "None":
             continue
         got = resolve_transition(text, defines, depth + 1)
         notes.extend(got.notes)
+        if role == "trans" and got.read:
+            waits = got.waits
         if got.shake is not None and shake is None:
             shake = got.shake
         if got.transition is not None and not steps:
@@ -741,7 +773,8 @@ def _compose(positional: list[str], keyword: dict[str, str], name: str,
             notes.append(f"{name} part {role}={text} not carried")
     if shake is None and not steps:
         return Resolved(None, name, tuple(notes))
-    return Resolved(_joined(steps), None, tuple(notes), shake=shake)
+    return Resolved(_joined(steps), None, tuple(notes), shake=shake,
+                    seconds=waits)
 
 
 def _scene(text: str) -> str | None:
@@ -832,7 +865,10 @@ def _multiple(positional: list[str], keyword: dict[str, str], name: str,
         return Resolved(None, name, tuple(notes))
     if not steps and shake is None:
         return Resolved(None, name, tuple(notes))
-    return Resolved(_joined(steps), None, tuple(notes), shake=shake)
+    # Ren'Py runs each part in turn: it waits for all of them.
+    waits = round(sum(t.waits + (t.hold or 0.0) for t in trans), 6)
+    return Resolved(_joined(steps), None, tuple(notes), shake=shake,
+                    seconds=waits)
 
 
 def _layer_dict(expr: str, defines: dict[str, str],
@@ -862,7 +898,7 @@ def _layer_dict(expr: str, defines: dict[str, str],
         f"transition for the layer {layer!r} left out (only the scene's "
         "layer, master, is drawn)" for layer in others]
     return Resolved(got.transition, got.cut, tuple(notes), got.shake,
-                    got.hold, got.move, deferred=True)
+                    got.hold, got.move, deferred=True, seconds=got.seconds)
 
 
 def _cut_name(expr: str) -> str:

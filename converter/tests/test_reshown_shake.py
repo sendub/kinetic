@@ -126,7 +126,9 @@ def test_a_reshown_sprite_joined_by_another_keeps_the_same_layer(
 def test_a_punch_shakes_only_the_item_it_comes_in_with(
         tmp_path: Path) -> None:
     """`with hpunch` is the timed item's `shake`; the line has none, so
-    nothing shakes again on it."""
+    nothing shakes again on it. The item moves on after the punch's
+    0.275 s and the pause's 0.2 s, as Ren'Py's `with` waits for the punch
+    before the pause runs (docs/plan.md Phase 66 item 5b)."""
     _, hit, line = convert(tmp_path, '''\
     show bg hall with hpunch
     pause 0.2
@@ -135,5 +137,5 @@ def test_a_punch_shakes_only_the_item_it_comes_in_with(
 ''')
     assert hit["shake"] == {"amplitude": 15, "axis": "x",
                             "seconds": 0.275, "period": 0.1}
-    assert "moveOn" in hit
+    assert hit["moveOn"] == 0.475
     assert "shake" not in line and "motion" not in line

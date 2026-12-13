@@ -389,3 +389,119 @@ def test_a_pause_is_a_place_flow_sees(tmp_path: Path) -> None:
                                  ("text", "After.", None)]
     (decision,) = manifest["branches"]
     assert decision["routes"][0]["start"] == manifest["items"][1]["id"]
+
+
+# --- a punch or a move before the pause (docs/plan.md Phase 66 item 5b) ---
+
+HPUNCH = {"amplitude": 15, "axis": "x", "seconds": 0.275, "period": 0.1}
+VPUNCH = {"amplitude": 10, "axis": "y", "seconds": 0.275, "period": 0.1}
+
+
+@pytest.mark.parametrize("show", [
+    "    scene bg room with hpunch\n",
+    "    scene bg room\n    with hpunch\n",
+], ids=["clause", "statement"])
+def test_a_punch_before_the_pause_counts_too(tmp_path: Path,
+                                             show: str) -> None:
+    """`scene x with hpunch` then `pause 0.2`: Ren'Py's `with` waits
+    0.275 s for the punch, then the pause runs, 0.475 s in all, so the
+    shake ends before the line comes."""
+    manifest, ledger = convert(tmp_path, OPENING + show + (
+        '    pause 0.2\n'
+        '    "The room."\n'))
+    assert outline(manifest) == [("image", "The yard.", None),
+                                 ("image", None, 0.475),
+                                 ("text", "The room.", None)]
+    room = manifest["items"][1]
+    assert room["shake"] == HPUNCH and "transition" not in room
+    assert any("(0.2 s after 0.275 s of transition): moves on by itself "
+               "after 0.475 s" in n for n in notes(ledger, room))
+
+
+def test_a_punch_after_a_line_then_a_pause(tmp_path: Path) -> None:
+    """No picture change: `with vpunch` shakes the screen on show, then
+    the pause holds it. The item with no text shakes and moves on after
+    both."""
+    manifest, ledger = convert(tmp_path, OPENING + (
+        '    with vpunch\n'
+        '    pause 1.0\n'
+        '    "Later."\n'))
+    assert outline(manifest) == [("image", "The yard.", None),
+                                 ("text", None, 1.275),
+                                 ("text", "Later.", None)]
+    held = manifest["items"][1]
+    assert held["shake"] == VPUNCH
+    assert "shake" not in manifest["items"][2]
+    assert any("with no line for 1.275 s" in n for n in notes(ledger, held))
+
+
+def test_a_punch_makes_a_short_pause_long_enough_to_show(
+        tmp_path: Path) -> None:
+    """`with hpunch`, `pause 0.01` over no change: 0.285 s on screen in
+    Ren'Py, an item carrying the shake, not too short to show."""
+    manifest, ledger = convert(tmp_path, OPENING + (
+        '    with hpunch\n'
+        '    pause 0.01\n'
+        '    "Later."\n'))
+    assert outline(manifest)[1] == ("text", None, 0.285)
+    assert manifest["items"][1]["shake"] == HPUNCH
+    assert ledger["transitions"]["pauses"]["tooShort"] == 0
+
+
+def test_a_move_before_the_pause_counts_too(tmp_path: Path) -> None:
+    """`show eve at right with move` then `pause 1.0`: Ren'Py's move
+    takes 0.5 s, then the pause: `moveOn` 1.5, the slide on Eve's
+    layer."""
+    manifest, _ = convert(tmp_path, OPENING + (
+        '    show eve at left\n'
+        '    "Eve."\n'
+        '    show eve at right with move\n'
+        '    pause 1.0\n'
+        '    "Eve moved."\n'))
+    assert outline(manifest)[2:] == [("image", None, 1.5),
+                                     ("text", "Eve moved.", None)]
+    moved = manifest["items"][2]
+    assert "motion" in moved["layers"][0]
+
+
+@pytest.mark.parametrize("define, seconds", [
+    # Ren'Py runs each part in turn: 0.5 s, then the punch's 0.275 s.
+    ("MultipleTransition([False, Dissolve(0.5), True, hpunch, True])",
+     1.775),
+    # Ren'Py waits for `trans` alone; the punch runs inside it.
+    ("ComposeTransition(Dissolve(0.5), before=hpunch)", 1.5),
+], ids=["multiple", "compose"])
+def test_a_chain_with_a_punch_counts_as_ren_py_runs_it(
+        tmp_path: Path, define: str, seconds: float) -> None:
+    manifest, _ = convert(tmp_path, (
+        f'define punch_in = {define}\n' + OPENING +
+        '    scene bg room with punch_in\n'
+        '    pause 1.0\n'
+        '    "The room."\n'))
+    assert outline(manifest)[1] == ("image", None, seconds)
+    room = manifest["items"][1]
+    assert room["transition"] == DISSOLVE and room["shake"] == HPUNCH
+
+
+def test_a_punch_with_no_pause_after_it_stays_a_stop(tmp_path: Path) -> None:
+    """Item 2's rule is unchanged: a picture only a punch showed, then
+    another picture before anything waits, is still a stop."""
+    manifest, _ = convert(tmp_path, OPENING + (
+        '    scene bg room with hpunch\n'
+        '    scene bg yard with dissolve\n'
+        '    "The yard again."\n'))
+    assert outline(manifest) == [("image", "The yard.", None),
+                                 ("image", None, None),
+                                 ("image", "The yard again.", None)]
+
+
+def test_a_line_between_resets_the_punch(tmp_path: Path) -> None:
+    """A punch before a line belongs to the line's wait, not to a pause
+    after the line."""
+    manifest, _ = convert(tmp_path, OPENING + (
+        '    with hpunch\n'
+        '    "Ouch."\n'
+        '    pause 1.0\n'
+        '    "Later."\n'))
+    assert outline(manifest)[1:3] == [("text", "Ouch.", None),
+                                      ("text", None, 1.0)]

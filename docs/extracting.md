@@ -5448,16 +5448,29 @@ a pause shows moves on by itself (`moveOn`):
   shows, its transition included: `show eve with dissolve`, `pause 1.0`
   gives `moveOn` 1.5, as Ren'Py waits 0.5 s for the dissolve and then
   1 s; so does a dissolve to black folded into the item's fade (above).
-  A `renpy.transition(x)` waiting for the next interaction runs inside
-  the pause, so it adds nothing. A dissolve to black then a pause is a
-  black item that moves on, the next scene's own transition coming in
-  from it.
+  A punch or shake (`hpunch`, `vpunch`, `Move(...)`, the cookbook's
+  `Shake(...)`) and a move transition (`move`, `ease`, `MoveTransition`
+  and the rest) count their own seconds too, as Ren'Py's `with` waits
+  for them before the pause runs: `show bg hall with hpunch`, `pause
+  0.2` gives `moveOn` 0.475, so the 0.275 s shake ends before the line
+  comes; `show eve at right with move`, `pause 1.0` gives 1.5. A chain
+  counts as Ren'Py runs it: a `MultipleTransition` each part in turn (a
+  dissolve and a punch, 0.5 and 0.275 s), a `ComposeTransition` its
+  `trans` alone (the punch runs inside it). A line or a menu between
+  the `with` and the pause ends its count, and a `with` clause starts a
+  new one. A `renpy.transition(x)` waiting for the next interaction runs
+  inside the pause, so it adds nothing. A dissolve to black then a
+  pause is a black item that moves on, the next scene's own transition
+  coming in from it.
 - With no picture change since the last stop (after a line), an item
-  with no text and no media of its own, `moveOn` N, over the picture on screen, as Ren'Py
-  shows the screen with no line until the pause ends; at the story's
-  start, before any picture, a black still. Under 0.05 s it makes no
-  item (the text box would only empty for a frame or two), and right
-  after a `show text` line it leaves that line the stop it was.
+  with no text and no media of its own, `moveOn` N, over the picture on
+  screen, as Ren'Py shows the screen with no line until the pause ends;
+  at the story's start, before any picture, a black still. A `with
+  vpunch` before the pause is that item's `shake`, its time in `moveOn`
+  (`with vpunch`, `pause 1.0` moves on after 1.275 s). Under 0.05 s, a
+  punch's time included, it makes no item (the text box would only
+  empty for a frame or two), and right after a `show text` line it
+  leaves that line the stop it was.
 - `hard=True` is timed the same, with a ledger note: Ren'Py lets no
   click end it, and the player's Space ends it as any timed item.
 - A bare `pause`, `renpy.pause()` or `renpy.pause(None)`, a time that is

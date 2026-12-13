@@ -12512,12 +12512,32 @@ truthful: an unchecked box means nothing was accepted.
   250/250 per engine. Orchestrator: `npm test` 2932 passed, `npm run
   check` clean, `--engine all timed` 22/22 per engine,
   `test_reshown_shake.py` 4 passed. Lead: item 5b.
-- [ ] A punch before a timed pause counts in `moveOn` (item 5b, a lead
-  of item 5). `show bg hall with hpunch`, `pause 0.2` gives `moveOn:
-  0.2` with a 0.275 s `shake`; Ren'Py waits for the punch, then the
-  pause (0.475 s), so the line comes 0.275 s early and cuts the shake
-  off. Item 3's rule (the `with` before the pause plus the pause) should
-  count shake-only and move transitions too.
+- [x] A punch before a timed pause counts in `moveOn` (item 5b, a lead
+  of item 5). `Resolved.seconds`, `waits` (transition plus shake plus
+  move, a `Pause` hold left out) and `waits_beyond`; the walk's
+  `with_extra` sums what the `with`s since the last interaction waited
+  beyond their transitions and adds it to the timed pause's item:
+  `show bg hall with hpunch`, `pause 0.2` gives `moveOn: 0.475`.
+  Decisions kept (2026-12-13): chains as Ren'Py's
+  `renpy/display/transition.py` has them (the orchestrator checked an
+  engine copy: `MultipleTransition`'s delay is the sum of its parts,
+  `ComposeTransition`'s its `trans` part's); only the extra time is
+  added, so nothing counts twice; a move counts even when nothing
+  moves; `with` statements in a row add up, a clause starts over; a
+  punch can make a very short pause an item carrying the shake; a punch
+  or move with no pause after it is still a stop (item 2 unchanged).
+  Subagent: `test_timed_pauses.py` 9 new (6 fail before), the hpunch
+  `moveOn` pinned in `test_reshown_shake.py`; touched and neighbouring
+  files 169 passed; `--half rest` 3417 and `--half browser` 923 passed.
+  Orchestrator: six touched and neighbouring files, 122 passed. Lead:
+  item 5c.
+- [ ] Waits a `with` adds outside a timed pause (item 5c, leads of item
+  5b). Item 2's timed items leave out a punch: `show a with dissolve`,
+  `with hpunch`, `show b` gives `a` `moveOn` 0.5 where Ren'Py waits
+  0.775 s. A `Pause` inside a `MultipleTransition` between two pictures
+  (`True, Pause(1), True`) is dropped from the item's transition steps.
+  Add item 5b's `with_extra` to item 2's timed items, and keep a chain's
+  pause as a hold in its steps.
 - [ ] Text that pauses (item 6).
 - [ ] Whitespace in strings (item 7).
 - [ ] Fixtures and docs (item 8).
