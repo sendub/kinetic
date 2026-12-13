@@ -489,16 +489,21 @@ async function linearCopy({ check }) {
     return copy;
   });
   const run = await checkGame(folder, ["--steps", "all"]);
-  const shown = itemLines(run.stdout);
-  const inOrder = shown.every(
-    (s, n) => s.step === n && s.id === manifest.items[n].id,
+  const steps = itemLines(run.stdout);
+  // A line in parts (fixtures/demo's `pace-parts`) is a step per part:
+  // its later parts are the same item again, not the next.
+  const shown = steps.filter(
+    (s) => !/ part ([2-9]|\d\d+) of \d+$/.test(s.line),
   );
+  const inOrder =
+    steps.every((s, n) => s.step === n) &&
+    shown.every((s, n) => s.id === manifest.items[n].id);
   check(
-    "a linear copy stops at its last item: `story ended at step N`, each item in order, exit 0",
+    "a linear copy stops at its last item: `story ended at step N`, each item in order (a line in parts a step per part), exit 0",
     run.code === 0 &&
       inOrder &&
       shown.length === manifest.items.length &&
-      endStep(run.stdout) === manifest.items.length - 1 &&
+      endStep(run.stdout) === steps.length - 1 &&
       run.stdout.includes(
         `\nvisited ${manifest.items.length} of ${manifest.items.length} items\n`,
       ),

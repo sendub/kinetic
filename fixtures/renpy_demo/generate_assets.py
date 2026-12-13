@@ -79,6 +79,16 @@ frames. The film behind the sprites is `data/clip.mp4` again, as a
 looping `Movie` image. `--film-night` makes them alone:
 
     .venv/bin/python fixtures/renpy_demo/generate_assets.py --film-night
+
+The late night (docs/plan.md Phase 66 item 8) adds the three frames of
+a flip-book drawn in label flow (`show`, `pause`, `hide` of each):
+`data/clock-1.png` to `-3.png`, the hall clock, opaque and the stage's
+size so each covers the room it is drawn over, its hand at three
+places, four palette colours, a few hundred bytes each. Its tick at the
+second frame is `audio/tick.wav` again. `--late-night` makes them
+alone:
+
+    .venv/bin/python fixtures/renpy_demo/generate_assets.py --late-night
 """
 
 from __future__ import annotations
@@ -470,6 +480,22 @@ def film_night() -> None:
          ["-c:a", "pcm_u8"])
 
 
+def late_night() -> None:
+    """The late night's flip-book (Phase 66 item 8): the hall clock,
+    opaque and the stage's size, its hand at three places. Integer
+    arithmetic only, so the bytes are the same everywhere."""
+    hands = ((160, 40), (196, 60), (214, 96))
+    for n, (hx, hy) in enumerate(hands, start=1):
+        img = Image.new("P", (WIDTH, HEIGHT))
+        img.putpalette([34, 24, 20, 120, 80, 44, 236, 226, 196, 20, 18, 16])
+        draw = ImageDraw.Draw(img)
+        draw.rectangle([110, 10, 210, 179], fill=1)
+        draw.ellipse([116, 46, 204, 134], fill=2)
+        draw.line([(160, 90), (hx, hy)], fill=3, width=4)
+        draw.ellipse([155, 85, 165, 95], fill=3)
+        save(img, f"data/clock-{n}.png")
+
+
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     gradient("bg-room.png", (40, 60, 90), (10, 14, 24))
@@ -489,6 +515,7 @@ def main() -> None:
     next_day()
     evening()
     film_night()
+    late_night()
     for path in sorted(p for p in GAME_DIR.rglob("*")
                        if p.is_file() and p.suffix != ".rpy"):
         print(f"{path.relative_to(GAME_DIR.parent)}: "
@@ -500,5 +527,7 @@ if __name__ == "__main__":
         evening()
     elif sys.argv[1:] == ["--film-night"]:
         film_night()
+    elif sys.argv[1:] == ["--late-night"]:
+        late_night()
     else:
         main()

@@ -305,3 +305,13 @@ translate de film_night_d2dd8f4b:
 
     # "The note says only: back at nine."
     "Auf dem Zettel steht nur: um neun zurück."
+
+# The late night (Phase 66): a line in parts. The German text carries
+# its own pause tags, in its own places, so German readers see it in
+# their own parts.
+
+# game/script.rpy:736
+translate de late_night_1031fe93:
+
+    # a "Listen.{w} The clock has stopped.{w=1.0} No, there it goes.{nw}"
+    a "Hör mal.{w} Die Uhr steht still.{w=1.0} Nein, sie geht.{nw}"

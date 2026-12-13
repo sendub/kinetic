@@ -646,7 +646,11 @@ function proveWheel() {
     // (`motion`), a white fade, a `vpunch` on a line (`shake`), a firefly
     // sprite whose second frame ticks (an animated layer's
     // `frameSounds`) and one item per other transition kind, the
-    // imageDissolve's mask shipped.
+    // imageDissolve's mask shipped. And Phase 66's late night: a
+    // dissolve to black folded into the next line's fade, a picture held
+    // by a timed pause (`moveOn` seconds), a flip-book as an animation
+    // that moves on when its frames end (`moveOn: "media"`) with a sound
+    // at a frame, and a line in parts (`{w}`, `{w=N}`, `{nw}`).
     const shapes = JSON.parse(
       readFileSync(join(converted, "manifest.json"), "utf8"),
     );
@@ -743,6 +747,30 @@ function proveWheel() {
       "blinds",
       "pixellate",
     ];
+    const timedPictures = shapes.items.filter(
+      (i) => typeof i.moveOn === "number",
+    );
+    const flipBooks = shapes.items.filter(
+      (i) =>
+        i.type === "animation" &&
+        i.moveOn === "media" &&
+        i.loopCount === 1 &&
+        i.frameSounds?.some((s) => Array.isArray(s)),
+    );
+    const foldedBlacks = shapes.items.filter(
+      (i) =>
+        !Array.isArray(i.transition) &&
+        i.transition?.kind === "fade" &&
+        i.transition.in === 0 &&
+        typeof i.text === "string",
+    );
+    const paced = shapes.items.filter(
+      (i) =>
+        typeof i.text === "string" &&
+        i.text.includes("{w}") &&
+        i.text.includes("{w=") &&
+        i.text.endsWith("{nw}"),
+    );
     const boxed = (box) => shapes.items.filter((i) => i.box === box);
     const chat = boxed("phone");
     const bubbles = shapes.boxes?.phone?.bubbles ?? {};
@@ -815,7 +843,13 @@ function proveWheel() {
             existsSync(join(converted, bubbles[side].file)),
         ) &&
         deChat.length === 3 &&
-        chat.some((i) => i.text.startsWith("{i}"))
+        chat.some((i) => i.text.startsWith("{i}")) &&
+        timedPictures.length === 1 &&
+        flipBooks.length === 1 &&
+        foldedBlacks.length === 1 &&
+        paced.length === 1 &&
+        typeof deJson.items?.[paced[0].id]?.text === "string" &&
+        deJson.items[paced[0].id].text.includes("{w=")
         ? "PASS"
         : "FAIL",
       `${shapes.items.length} items, ${branches.length} decisions; ` +
@@ -834,7 +868,9 @@ function proveWheel() {
         `ticking=${ticking.length}; kinds=${JSON.stringify([...kinds].sort())}; ` +
         `masks=${masks.length}; nvl=${boxed("nvl").length}; ` +
         `text=${boxed("text").length}; chat=${chat.length}; ` +
-        `de chat=${deChat.length}`,
+        `de chat=${deChat.length}; timed pictures=${timedPictures.length}; ` +
+        `flip-books=${flipBooks.length}; folded blacks=${foldedBlacks.length}; ` +
+        `lines in parts=${paced.length}`,
     );
 
     const validated = k("validate", converted);

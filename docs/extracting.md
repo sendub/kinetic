@@ -977,6 +977,8 @@ back-quoted.
   folder converted then still matches: `--previous` and `kinetic ids
   match` match texts with whitespace runs one space (Re-converting:
   stable ids, below), and a PO file's msgids too (docs/translating.md).
+  fixtures/renpy_demo's late night ends on one: `d "Time  for bed,
+  then."` is `Time for bed, then.`
 - **A nameless speaker**, a Character with no name, is narration, as
   Ren'Py shows its lines (docs/plan.md Phase 60 item 9m2): `define n =
   Character(None, ...)` or `Character(name=None, ...)`; a Character with
@@ -5342,7 +5344,13 @@ and crossfades Ren'Py draws, into the manifest's `characters` and item
 The code is `converter/kinetic_extract/presentation.py`. Text tags
 (`{i}`, `{b}`, `{w}` and the rest) stay in the text exactly as written,
 neither stripped nor escaped; the player reads them
-(docs/content-format.md, "Text tags").
+(docs/content-format.md, "Text tags"). Since 1.21.0 that includes the
+tags that pace a line: `{w}`, `{w=N}`, `{p}` and `{nw}` show it in parts
+and move it on, as in Ren'Py, with no item split, each language's text
+carrying its own (fixtures/renpy_demo's `line-161`, `"Listen.{w} The
+clock has stopped.{w=1.0} No, there it goes.{nw}"`, and its German
+translation). The validator warns of one in a menu caption or a choice,
+which shows whole.
 
 Speaker colours come from a Character however the game makes it:
 `define x = Character(...)` (with or without an init priority),
@@ -5469,7 +5477,10 @@ run summary's `transitions:` line counts each kind when there is one
 (`to black and into the next item's fade N`, `moving on after their
 transition N`, and the pictures a `with None` showed for no time), as
 the build ledger's `transitions` record does (`foldedToBlack`,
-`timedItems`, `unshown`).
+`timedItems`, `unshown`). fixtures/renpy_demo's `label late_night`
+opens with one: `hide bg-yard with dissolve`, `show black`, a line is
+`black-154`, the line over black with `{"kind": "fade", "out": 0.5,
+"hold": 0, "in": 0}`.
 
 **Timed pauses** (docs/plan.md Phase 66 item 3). Ren'Py ends `pause N`,
 `$ renpy.pause(N)` (`renpy.pause(delay=N)`, and the same call standing
@@ -5524,7 +5535,9 @@ transition): moves on by itself after 1.5 s`). The run summary's
 picture change)`, then those too short to show and those kept as
 stops when there are any), and the build ledger's `transitions.pauses`
 record holds `timed`, `hard`, `overNoChange`, `tooShort`, `unread`,
-`tooLong` and `onShowText`.
+`tooLong` and `onShowText`. fixtures/renpy_demo's late night has one:
+`scene bg-room with dissolve`, `pause 1.0`, a line is `bg-room-155`,
+which moves on after 1.5 s, then `line-156` over the room.
 
 **Flip-books** (docs/plan.md Phase 66 item 4). Two or more pictures in
 a row, each held only by a timed pause, with nothing but `hide`, sounds,
@@ -5580,7 +5593,11 @@ one picture stays the timed item it was. The run summary's
 pictures`), and the build ledger's `transitions.flipBooks` record holds
 `animations`, `pictures` (a fade's black frames not counted) and
 `frameDissolves` (dissolves and fades between pictures, which no item's
-transition carries now).
+transition carries now). fixtures/renpy_demo's late night has one: the
+hall clock's `show`, `pause 0.1` and `hide` three times over the room,
+the tick played at the second, is `clock-1-157`, `fps` 10 and
+`frameSounds` `[null, ["tick"], null]`, then the line over the room
+again (`bg-room-160`).
 
 Every Ren'Py built-in transition is read as docs/content-format.md's
 table writes it ("Transitions"), with Ren'Py's own times

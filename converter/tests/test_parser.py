@@ -377,7 +377,8 @@ def test_the_film_night_motion_shakes_and_transitions(
     ids = [i["id"] for i in manifest["items"]]
     kinds = [(by_id[i]["transition"]["kind"],
               by_id[i]["transition"].get("direction"))
-             for i in ids[ids.index("bg-room-143"):]]
+             for i in ids[ids.index("bg-room-143"):
+                          ids.index("bg-yard-152") + 1]]
     assert kinds == [("wipe", "right"), ("slide", "left"),
                      ("slideaway", "right"), ("push", "up"), ("iris", "out"),
                      ("zoom", "in"), ("imageDissolve", None),
@@ -390,10 +391,56 @@ def test_the_film_night_motion_shakes_and_transitions(
     assert film_night == []
 
 
+def test_the_late_night_moves_on_by_itself(tmp_path: Path) -> None:
+    """The late night (Phase 66 item 8), each shape one where Ren'Py
+    moves on with no click: the yard hidden with a dissolve, then
+    `black` and a line, is one black item whose fade out is the dissolve
+    (item 2); the room's dissolve and `pause 1.0` a timed item, the line
+    after it said over it (item 3); the clock's `show`, `pause`, `hide`
+    three times over the room one animation playing once, the tick at
+    its second frame, then the room again under the line (items 4 and
+    4b); a line keeping its pause tags for the player (item 6); and a
+    double space shown as one (item 7). Nothing is reported."""
+    manifest = extract(tmp_path)
+    ledger = load_ledger(tmp_path)
+    ids = [i["id"] for i in manifest["items"]]
+    late = manifest["items"][ids.index("bg-yard-153"):]
+    assert [(i["id"], i["type"], i.get("moveOn")) for i in late] == [
+        ("bg-yard-153", "image", None),
+        ("black-154", "image", None),
+        ("bg-room-155", "image", 1.5),
+        ("line-156", "text", None),
+        ("clock-1-157", "animation", "media"),
+        ("bg-room-160", "image", None),
+        ("line-161", "text", None),
+        ("line-162", "text", None)]
+    yard, black, room, _, clock, room_again, paced, spaced = late
+    assert black["text"] == "The yard lamp goes out."
+    assert black["transition"] == {"kind": "fade", "out": 0.5, "hold": 0.0,
+                                   "in": 0.0}
+    assert "text" not in room
+    assert room["transition"] == {"kind": "dissolve", "seconds": 0.5}
+    assert room["file"] == room_again["file"] != yard["file"]
+    assert len(clock["frames"]) == 3 and clock["fps"] == 10
+    assert clock["frameSounds"] == [None, ["tick"], None]
+    assert clock["loopCount"] == 1 and clock["holdLastFrame"] is True
+    assert paced["text"] == ("Listen.{w} The clock has stopped.{w=1.0} "
+                             "No, there it goes.{nw}")
+    assert spaced["text"] == "Time for bed, then."
+    assert ledger["transitions"]["foldedToBlack"] == 1
+    assert ledger["transitions"]["flipBooks"] == {
+        "animations": 1, "pictures": 3, "frameDissolves": 0}
+    assert ledger["transitions"]["pauses"]["timed"] == 4
+    late_night = [r for r in ledger["report"]
+                  if int(r["source"].rsplit(":", 1)[1]) > 700]
+    assert late_night == []
+
+
 def test_fixture_size_budget() -> None:
     # 200 KB until Phase 63's next day (auto-voice files, stall buttons)
     # took the fixture past it; the photo-like texture is half of it.
     # The evening's pictures (Phase 64 item 15) add about 3 KB, the film
-    # night's (Phase 65 item 13) about 3 KB more.
+    # night's (Phase 65 item 13) about 3 KB more, the late night's clock
+    # (Phase 66 item 8) under 2 KB.
     total = sum(f.stat().st_size for f in FIXTURE.rglob("*") if f.is_file())
     assert total < 256 * 1024, f"fixture is {total} bytes"

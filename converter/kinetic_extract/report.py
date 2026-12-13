@@ -88,8 +88,10 @@ the `--json` object:
   `Shakes:` line under the motion when there are any.
 - `textTags`: each text tag problem (text_tags: an unknown tag, an
   unclosed or crossed one, a closer with nothing open, a `{` that never
-  ends) in item texts, prompts, route labels and the listed language
-  files' texts, where it is.
+  ends, a pause with no time in seconds, and `whole-pause`, a tag that
+  paces a line in a prompt or a route label, which shows whole) in item
+  texts, prompts, route labels and the listed language files' texts,
+  where it is.
 - `unknownTextTags`: each unknown tag's name (a game's custom tag the
   converter kept as written, or a typo) with the texts holding it, the
   most first (docs/plan.md Phase 64 item 13); the text report lists them
@@ -401,19 +403,26 @@ def _length_hold_ms(shown: int, factor: float) -> float:
     return max(MIN_HOLD_MS, shown * MS_PER_CHAR * factor / READING_SPEED)
 
 
+def part_hold_list(text: str, factor: float = 1.0) -> list[float]:
+    """The hold of each part of a line shown in parts (docs/content-
+    format.md, "Text tags" and "Timing"), in order, as the player's
+    auto-forward holds them: a part timed by `{w=N}` or `{p=N}` its N
+    seconds, any other its text hold, of the code points no hold before
+    it counted (`text_tags.held_length`). docs/part-holds.json holds this
+    and the player's machine to the same cases."""
+    line = text_tags.parts(text)
+    return [part.wait * 1000 if isinstance(part.wait, float)
+            else _length_hold_ms(text_tags.held_length(line, k), factor)
+            for k, part in enumerate(line)]
+
+
 def part_holds(text: Any, factor: float = 1.0) -> tuple[float, float]:
-    """The holds of a line shown in parts (docs/content-format.md, "Text
-    tags" and "Timing"), as the player's auto-forward holds them: the
-    parts before the last together, and the last. A part timed by `{w=N}`
-    or `{p=N}` holds its N seconds; any other its text hold, of the code
-    points no hold before it counted (`text_tags.held_length`). A line of
-    one part is (0, its text hold)."""
+    """The holds of a line shown in parts (`part_hold_list`): the parts
+    before the last together, and the last. A line of one part is (0, its
+    text hold)."""
     if not isinstance(text, str):
         return 0.0, MIN_HOLD_MS
-    line = text_tags.parts(text)
-    holds = [part.wait * 1000 if isinstance(part.wait, float)
-             else _length_hold_ms(text_tags.held_length(line, k), factor)
-             for k, part in enumerate(line)]
+    holds = part_hold_list(text, factor)
     return sum(holds[:-1]), holds[-1]
 
 
@@ -1061,6 +1070,10 @@ def _tagged_texts(manifest: dict[str, Any], languages: list[
     return out
 
 
+# A pause tag in a prompt or a route label (text_tags_section).
+WHOLE_PAUSE = "whole-pause"
+
+
 def text_tags_section(manifest: dict[str, Any], languages: list[
         tuple[str, dict[str, Any]]]) -> list[dict[str, Any]]:
     problems = []
@@ -1069,6 +1082,13 @@ def text_tags_section(manifest: dict[str, Any], languages: list[
             problems.append({"file": file, "where": where,
                              "kind": problem.kind, "tag": problem.tag,
                              "message": problem.message()})
+        if where.startswith("decision "):
+            # A prompt or a route label shows whole: its pauses are lost.
+            for tag, _offset in text_tags.pause_tags(text):
+                problems.append({"file": file, "where": where,
+                                 "kind": WHOLE_PAUSE, "tag": tag,
+                                 "message": text_tags.whole_pause_message(
+                                     tag)})
     return problems
 
 

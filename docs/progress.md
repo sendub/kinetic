@@ -12621,7 +12621,51 @@ truthful: an unchecked box means nothing was accepted.
   files 362 passed; `--half rest` 3468 and `--half browser` 923
   passed. Orchestrator: seven touched and neighbouring files, 290
   passed.
-- [ ] Fixtures and docs (item 8).
+- [x] Fixtures and docs (item 8). `fixtures/renpy_demo` gains a
+  `late_night` label (new clock frames from `generate_assets.py
+  --late-night`): `hide bg-yard with dissolve`, `show black`, a line
+  (folded into a fade); `pause 1.0` over the room (`moveOn` 1.5); a
+  three-frame `show`/`pause 0.1`/`hide` clock flip-book with a tick at
+  frame 2 and its line over the room again; a line with `{w}`,
+  `{w=1.0}` and `{nw}` (German with its own tags); a double space. The
+  golden's items 1 to 152 are unchanged, eight are added. `fixtures/
+  demo` gains `pace-timed`, `pace-flip` (8 frames, `moveOn: "media"`)
+  and `pace-parts` (four parts, one timed), 64 items. The validator
+  warns on a pause tag in a prompt or route label and on any tag in a
+  speaker name (drawn as written); `kinetic report` lists the former
+  as `whole-pause`; `docs/part-holds.json` (9 cases) pins `report`'s
+  part holds to the machine's (`partholds.test.ts`, `test_report.py`).
+  package-proof asserts the phase's shapes on the converted demo. Docs:
+  CREATE.md ("Ren'Py's pace", converting again with `--previous`,
+  "Items that move on by themselves", "Timed items" under Testing),
+  docs/extracting.md, docs/content-format.md (a later `dissolve` step
+  holds the picture), CHANGELOG. Decisions kept (2026-12-13): the demo
+  section goes after the pixellate with no new chapter; the renpy_demo
+  flip-book keeps natural 0.1 s frames, so `kinetic check` shows each
+  timed item still on screen as its own step (its Space ends it) and
+  prints `(after N timed items: ...)` only for items that passed before
+  the read, which CREATE.md says with both examples; the speaker
+  warning covers any tag. Subagent: `npm test` 2995 passed; all 38
+  scenario files on both engines 14328 checks with 4 FAILs from the
+  demo's new items (`checkgame` linear copy, `creator` data-item),
+  fixed (`checkgame.scenario.mjs`, `harness.mjs` `currentItemId` names
+  a line in parts), then 215/215, and 5 WebKit fullscreen PARTIALs
+  (this Mac's known environmental failure); `--half rest` 3482 with 3
+  intended count changes in `test_renpy_translations.py`, fixed, and
+  `--half browser` 923 passed; `verify:full --skip-scenarios
+  --skip-pytest` PASS (package-proof 34/34). Orchestrator: `npm test`
+  2995 passed, `npm run check` clean, smoke 6/6, `--engine all
+  checkgame creator textpauses timed` 299/299, eight Python files 1343
+  passed. Lead: item 8b.
+- [ ] Text tags in a Character's name (item 8b, a lead of item 8). A
+  converted Character named `"{color=#f00}Eve{/color}"` keeps the
+  braces in `speaker`, which the player draws as written and item 8's
+  validator now warns about, where Ren'Py draws the name with its tags.
+  The converter reads a name's tags: a `{color}` over the whole name
+  becomes the character's name colour in `characters`, `{b}`, `{i}`
+  and the like the same where `characters` can carry them, and other
+  tags are stripped, each noted in the ledger and counted in the run
+  summary.
 - [ ] Phase-closer (Phase 66): full suites through `npm run
       verify:full`; VERSION 1.21.0, the CHANGELOG dated, tag v1.21.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

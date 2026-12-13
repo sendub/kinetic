@@ -529,6 +529,34 @@ Ren'Py runs the story in and what Ren'Py draws:
   fixtures/renpy_demo's `label film_night` has a push-in over several
   lines, a Ken Burns loop, a white flash, a `vpunch` and each kept
   transition kind in turn.
+- **Ren'Py's pace.** Where Ren'Py moves on with no click, the converted
+  game does too, so the reader presses Space where a Ren'Py player
+  clicks and nowhere else (since 1.21.0). A timed `pause N` (`$
+  renpy.pause(N)`, `hard=True` too, and `with Pause(N)`) makes the
+  picture it holds an item that moves on by itself (`moveOn`, Items
+  that move on by themselves, below) after the pause and the `with`
+  before it, and the line after it is said over the same picture; a
+  pause after a line is an item with no text for its time. A picture
+  only a `with` shows, replaced before anything waits, is no stop: a
+  dissolve to black (`hide bg with dissolve`, `show black`, a line)
+  becomes the next item's fade out, and any other such picture moves on
+  after its transition. A flip-book drawn in label flow (`show f1`,
+  `pause 0.04`, `hide f1`, `show f2`, ...) is one animation that plays
+  once, its sounds at their frames, and moves on by itself when its
+  frames end, holding its last frame. A `show` of a picture that covers
+  the scene keeps what it covers, so its `hide` shows that again, as in
+  Ren'Py: a flip-book's line is said over the scene it was drawn on, not
+  black. The tags that pace a line (`{w}`, `{w=N}`, `{p}`, `{nw}`) stay
+  in the text, as all tags do, and the player shows the line in parts
+  (Text tags, below). Runs of spaces in a line are one space, as
+  Ren'Py's lexer reads them (`"Well,  then."` shows `Well, then.`). A
+  bare `pause`, a time the converter cannot read (a variable) and one
+  over 60 s still wait for the reader. The summary's `transitions:` line
+  counts the timed pauses, the blacks folded into a fade, the pictures
+  that move on after their transition, the flip-books and the pictures
+  shown again (docs/extracting.md, "Colours and transitions" and "Say
+  statements"). fixtures/renpy_demo's `label late_night` has one of
+  each.
 - **Text tags.** `{i}`, `{b}` and the rest stay in the text as written,
   and the player reads them (Text tags, below).
 - **Variables in text.** A `[name]` in a line, a speaker's name
@@ -724,8 +752,14 @@ join opens with a sound or a decision, speakers built by the game's
 Python and translation identifiers after a game's own statements, and
 one converted before 1.20.0 its sprites over videos and animations,
 animated sprites, a `hide` of the scene's tag, translated sprite
-pictures, motion, shakes and the other built-in transitions, only by
-converting it again (Upgrading to a newer Kinetic).
+pictures, motion, shakes and the other built-in transitions, and one
+converted before 1.21.0 its timed pauses, transitions with no stop,
+flip-books, pictures shown again from under a covering `show` and
+Ren'Py's spacing, only by converting it again (Upgrading to a newer
+Kinetic). Convert again with `--previous` (Converting again for a new
+episode: keeping the ids, below), as these change which items there
+are. The lines in parts need no new conversion: their tags were always
+kept, and a 1.21.0 player reads them.
 
 ### Checking a conversion: kinetic report
 
@@ -742,7 +776,9 @@ kinetic report novel-play --json
   the hold rule of docs/content-format.md "Timing" (text tags not
   counted; a line in parts holds each part, a `{w=N}` part its N
   seconds; an animation or video not followed by a line holds for its
-  loops or passes; a recorded voice line holds while it plays; choice
+  loops or passes; a timed item (`moveOn`) holds its own time, each
+  figure counting its timed items and their time in brackets, `(2
+  timed, 1.8 s)`; a recorded voice line holds while it plays; choice
   screens and transitions not counted): every item once, as Play all
   routes reads it, a scene several routes share (a shared span,
   docs/content-format.md "Branches") counted once; the shortest reading
@@ -767,8 +803,9 @@ kinetic report novel-play --json
   1 with a leave)`); and how many items shake, with those on lines
   with no picture change and those along a path (`Shakes: 3 items (1
   on lines with no picture change)`).
-- Text tag problems (an unknown or unclosed tag and the like) in lines,
-  prompts, route labels and language files, with where each is, then
+- Text tag problems (an unknown or unclosed tag and the like, and since
+  1.21.0 a pause tag in a prompt or a route label, which shows whole) in
+  lines, prompts, route labels and language files, with where each is, then
   the unknown tags by name with the texts holding each (`{shake}: 12
   texts`): a game's custom tags, which a statement hook's `TEXT_TAGS`
   maps (A game's own statements: the statement hook, below).
@@ -1006,6 +1043,21 @@ only read. Other hand edits (a changed label, say) are not carried over:
 make them again in the new folder, and import your PO files again
 (`tools/translations.py import`): their entries are kept by id, so they
 find their lines and chapters. Then check the new folder as above.
+
+A newer converter can change which items a script makes even when the
+script has not changed, and `--previous` is how the ids survive that
+too. Since 1.21.0 (What the converter carries, "Ren'Py's pace") a
+picture held by a timed pause is an item of its own before its line,
+so the line becomes a `text` item over it; a flip-book's pictures are
+one animation, which keeps the first picture's id while the others'
+go; a black between scenes folds into the next item's fade; and a line
+over a picture shown again from under a covering `show` gets that
+picture. Lines that match keep their ids, so readers' places, seen
+lines and translations stay with them, and the summary lists the ids
+dropped. Texts are matched with each run of spaces as one space, so a
+line converted with Ren'Py's double spaces before 1.21.0 matches the
+same line now shown with one, and so does a PO file's entry when you
+import it again.
 
 A folder the converter did not make from the shipped one, such as a
 game you build from parts with your own tools, or a conversion whose
@@ -2299,7 +2351,8 @@ the line:
   seconds, and a line with `{nw}` moves on by itself after its reading
   time. The text before a `{fast}` shows at once. The wheel, a bookmark,
   a jump, a reload and skip show the line whole. docs/content-format.md,
-  "Text tags", "Parts", has every rule.
+  "Text tags", "Parts", has every rule; fixtures/demo's `pace-parts` is
+  a line in four parts, one of them timed.
 - `{cps=N}`, which only times Ren'Py's typing, is left out.
 - Ren'Py's other tags (`{color}`, `{size}`, `{font}`, `{a}` and the
   rest) are left out with their text kept.
@@ -2318,9 +2371,12 @@ as written. Emphasis is built from the tags, never read as HTML, so a
 `<` in a line shows as written. Reading time counts what is shown, not
 the tags, and a line in parts holds each part (docs/content-format.md,
 "Timing"). The validator warns, without failing, about an unknown tag,
-an emphasis tag never closed, a closer with nothing open and a pause
+an emphasis tag never closed, a closer with nothing open, a pause
 whose time is not a number of seconds (`{w=abc}`, which waits for a
-key), and `kinetic report` lists them with where each is. An older player shows the braces as written.
+key), a pause tag in a prompt or a route label, which shows whole, and
+a tag in a speaker name, which shows as text (both since 1.21.0), and
+`kinetic report` lists those in lines, prompts and labels with where
+each is. An older player shows the braces as written.
 docs/content-format.md, "Text tags", has the full table.
 
 ### Speaker colours
@@ -2462,6 +2518,34 @@ no shake, a motion that ends at its end and one that loops at its
 start. A player older than 1.20.0 shows the pictures still and no
 shake. docs/content-format.md, "Motion" and "Shakes", has the rules;
 fixtures/demo's `look-push` and `look-shake` are one of each.
+
+### Items that move on by themselves
+
+An item with no line may set `moveOn` (since 1.21.0): it moves on by
+itself, where a Ren'Py game moves on with no click (a timed `pause`, a
+moment of black between scenes, a flip-book). A number is its time in
+seconds, counted from when it shows, its transition included; `"media"`,
+on an animation or a video only, moves it on when its counted loops or
+passes end:
+
+```jsonc
+{ "id": "lamp", "type": "image", "file": "lamp.jpg",
+  "transition": { "kind": "dissolve", "seconds": 0.5 }, "moveOn": 2.5 }
+{ "id": "ball", "type": "animation", "frames": ["ball.f000.jpg", "ball.f001.jpg",
+  "ball.f002.jpg"], "fps": 10, "loopCount": 1, "holdLastFrame": true,
+  "moveOn": "media" }
+{ "id": "ball-2", "type": "text", "text": "The line waits over the last frame." }
+```
+
+Reading on plays it for its time and goes on as Space would, the next
+item's transition included, in manual reading and in auto-forward
+alike. Space ends it at once. It is never a place to stop: the wheel
+passes over it, and a bookmark, `e`, `u`, a jump on the branch map and
+a reload land on the item before it. Skip passes it in no time. The
+validator refuses `moveOn` on an item with a non-empty `text`, and
+`"media"` on an image or a line. A player older than 1.21.0 stops on it
+until Space. docs/content-format.md, "Items" and "Timing", has the
+rules; fixtures/demo's `pace-timed` and `pace-flip` are one of each.
 
 ### Layered pictures
 
@@ -4277,15 +4361,20 @@ assert.equal((await game.current()).id, "branch-title");
 
 An item with `moveOn` (docs/content-format.md, "Timing") moves on by
 itself, so a walk can meet it or not. Each step is one Space, and a
-Space on a timed item ends it, as a reader's does: a walk that reads a
-timed item prints it as a step of its own, and the timed items that came
-and went between two steps (a run of 0-second frames, say) count as
-shown by the later step, whose line ends `(after N timed items: IDS)`.
-Which of the two a walk sees depends on how fast the engine reads the
-screen, but `visited`, `never shown`, `--until` (an id among those
+Space on a timed item ends it, as a reader's does. The walk reads the
+screen as soon as each Space has been sent, so a timed item still on
+screen then, a timed picture or a flip-book (an animation with
+`moveOn: "media"`) of any time a reader would notice, prints as a step
+of its own, and the next Space ends it early: a walk never waits for
+one to play through. The timed items that came and went before the
+read (a run of 0-second frames, say) count as shown by the later step,
+whose line ends `(after N timed items: IDS)`. Which of the two a walk
+sees depends on how fast the engine reads the screen (Chrome may still
+catch a 0-second item as a step of its own where WebKit folds it into
+the next), but `visited`, `never shown`, `--until` (an id among those
 passed counts as reached), the span, the trace and the exit code count
-every one shown. On a folder whose three pictures after a 2 s black have
-`moveOn: 0`:
+every one shown. On a folder whose three pictures after a 2 s black
+have `moveOn: 0`:
 
 ```text
 webkit: /Users/you/timed (Kinetic 1.21.0)
@@ -4295,6 +4384,26 @@ webkit: /Users/you/timed (Kinetic 1.21.0)
   3: t-hall "A long hall." (after 3 timed items: t-f1, t-f2, t-f3)
 stopped after 3 steps: reached t-hall (--until)
 ```
+
+fixtures/renpy_demo's late night, converted, has a room held by a
+timed pause (`bg-room-155`, 1.5 s) and the clock's flip-book
+(`clock-1-157`, three frames of 0.1 s), each a step of its own:
+
+```text
+  1: black-154 "The yard lamp goes out."
+  2: bg-room-155
+  3: line-156 "Inside, the lamp still burns."
+  4: clock-1-157
+  5: bg-room-160 "The hall clock ticks round to midnight."
+```
+
+To see a timed item or a flip-book play through, as a reader who
+presses nothing sees it, use a script (A test script, below) that opens
+the game with `trace: true`, presses Space once on the item before it
+and then waits for the item after it with `waitForItem`: the trace (The
+item trace, below) has the timed item's record, then the next item's,
+both with arrival `read` and no key pressed between, and the time from
+the key to the next item is the timed item's.
 
 #### Lines in parts
 

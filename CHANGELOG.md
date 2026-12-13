@@ -38,9 +38,14 @@ New in the format and the player (every field optional):
   stop. It is marked seen and counts in routes as any item, and the
   player decodes a whole run of timed pictures ahead from the item
   before it. `kinetic validate` refuses `moveOn` with a non-empty
-  `text`, and `"media"` on an image or a line; `kinetic check` counts
-  the timed items that moved on between two steps as shown by the later
-  step, whose line ends `(after N timed items: ...)`, and `openGame`'s
+  `text`, and `"media"` on an image or a line; `kinetic check` prints a
+  timed item still on screen when it reads a step (a timed picture, a
+  flip-book) as a step of its own, which the next Space ends early, as
+  a reader's does, so a walk never waits for one to play through (a
+  script with `trace: true` that presses nothing sees it play), and
+  counts the timed items that came and went before a read (0 s frames)
+  as shown by that step, whose line ends `(after N timed items: ...)`;
+  `openGame`'s
   `current()` lists them in `passed` (`waitForItem` and `spaceUntil`
   reach an item id there too); `kinetic report` counts each figure's
   timed items and their time; `kinetic export` marks them `moves on by
@@ -67,6 +72,20 @@ New in the format and the player (every field optional):
   `kinetic report` counts each part's hold and each `{w=N}` in reading
   time. No item is split and no id changes. A player older than 1.21.0
   shows the line whole and waits (docs/content-format.md, "Text tags").
+- `kinetic validate` warns, as text tag warnings, about a tag that
+  paces a line (`{w}`, `{w=N}`, `{p}`, `{p=N}`, `{nw}`) in a decision
+  prompt or a route label, which the player shows whole, so the pause
+  is lost (a `{p}` there is only a line break), and about a speaker name
+  holding any text tag (a Character named `"{color=#f00}Eve{/color}"`),
+  which the player draws as written, the tag shown as text; before,
+  both passed silently. `kinetic report` lists the first kind with the
+  text tag problems, as `whole-pause` in `--json`. Its reading time for
+  a line in parts is held to the player's own auto-forward holds by
+  shared cases (docs/part-holds.json).
+- The demo (https://sendub.github.io/kinetic/) shows them after the
+  pixellate: a lamp-lit room that moves on by itself after 2.5 s, a ball
+  bouncing as a flip-book that plays once and moves on, and a line in
+  four parts, one of them shown after 1.5 s by itself.
 
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
@@ -88,12 +107,12 @@ older converter is unchanged):
   next statement that waits is a `scene` (past a `with None`, a `hide`
   or a `show` with no `with`) leaves no bare item, and a route's last
   picture only its `with` showed before such a `scene` moves on by
-  itself. A route's last `hide eve`
-  (or `hide` of the scene's tag) before a join or shared span opening on
-  a `show` of an opaque picture covering the screen, of the scene's tag
-  (`show bg room with dissolve`) or of a tag no route shows as a sprite,
-  leaves no bare item either: the join's picture keeps the sprites each
-  route left, without the one it hid. The run summary's `transitions:`
+  itself. A route's last `hide eve` (or `hide` of the scene's tag)
+  before a join or shared span opening on a `show` of an opaque picture
+  covering the screen, of the scene's tag (`show bg room with
+  dissolve`) or of a tag no route shows as a sprite, leaves no bare item
+  either: the join's picture keeps the sprites each route left, without
+  the one it hid. The run summary's `transitions:`
   line and the ledger count them (docs/extracting.md, "Colours and
   transitions").
 - A `show` of the scene's tag at a join whose routes left different
@@ -131,10 +150,9 @@ older converter is unchanged):
   `frameDissolveSeconds` (a black `fade` goes through a black frame),
   a `play sound` at a picture its `frameSounds`. It plays once, moves
   on by itself when its frames end (`moveOn: "media"`) and holds its
-  last frame, under the line after it.
-  A run whose pictures change sprites, layers or motion, or that holds a
-  video, a 0 s pause, a wipe or a coloured fade, or music, stays timed
-  pictures there. The animation keeps its first picture's id; the
+  last frame, under the line after it. A run whose pictures change
+  sprites, layers or motion, or that holds a video, a 0 s pause, a wipe
+  or a coloured fade, or music, stays timed pictures there. The animation keeps its first picture's id; the
   others' ids go, so re-convert with `--previous`. The run summary's
   `transitions:` line and the ledger's `transitions.flipBooks` count
   them (docs/extracting.md, "Flip-books").
@@ -176,6 +194,28 @@ older converter is unchanged):
   `tools/translations.py import` takes a msgid that differs from the
   text now only in its spacing as the text now, so a PO file exported
   before imports as current (docs/extracting.md, "Say statements").
+- These change which items a conversion makes from an unchanged script:
+  a picture held by a timed pause is an item before its line, a
+  flip-book's pictures are one animation keeping the first one's id, a
+  black between scenes is gone into the next item's fade, and a line
+  over a picture shown again from under a covering `show` shows that
+  picture. Re-convert with `--previous` naming the folder you shipped,
+  so every line, decision and route that matches keeps its id and
+  readers' places, seen marks and translations stay with them; the
+  summary lists the ids dropped. The lines in parts need no new
+  conversion: the converter always kept their tags, and a 1.21.0 player
+  reads them (CREATE.md, "Converting again for a new episode: keeping
+  the ids").
+- The extract demo, fixtures/renpy_demo, ends with a late night showing
+  these: a `hide` of the yard with a dissolve, `show black` and a line
+  as one black item whose fade out is the dissolve; the room held by a
+  `pause 1.0` after its dissolve, moving on after 1.5 s, the line after
+  it said over it; the hall clock drawn as `show`, `pause 0.1`, `hide`
+  three times over the room, the tick at the second, as one animation
+  that moves on by itself, the line after it over the room again; a
+  line with `{w}`, `{w=1.0}` and `{nw}`, its German translation with its
+  own tags; and a line written with a double space, shown with one
+  (CREATE.md, "What the converter carries").
 
 ## 1.20.0 (2026-12-12)
 

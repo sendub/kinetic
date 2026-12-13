@@ -201,6 +201,17 @@ ITEMS = {
         "look-pixellate":
             "Eine Verpixelung: Das alte Bild zerfällt in Blöcke, und das "
             "neue kommt aus ihnen wieder hervor.",
+        "pace-timed-2":
+            "Das Bild ging von selbst weiter, wie die zeitliche Pause eines "
+            "Spiels. Leertaste beendet es früher; das Mausrad geht darüber "
+            "hinweg.",
+        "pace-flip-2":
+            "Ein Daumenkino: Seine Bilder liefen einmal und gingen von "
+            "selbst weiter. Diese Zeile wartet über dem letzten.",
+        "pace-parts":
+            "Eine Zeile in Teilen.{w} Die Leertaste zeigt den nächsten "
+            "Teil,{w=1.5} und dieser kam von selbst.{p}Der Rest der Zeile, "
+            "in einer eigenen Zeile.",
         "look-chat":
             "Ein Chat in einem Textfeld: jede Zeile in ihrer eigenen "
             "Blase, auf dem Bildschirm des Telefons.",
@@ -339,6 +350,15 @@ ITEMS = {
         "look-pixellate":
             "ピクセル化：古い絵がブロックに崩れ、新しい絵がそこから戻って"
             "きます。",
+        "pace-timed-2":
+            "今の絵は、ゲームの時間指定のポーズのように、ひとりでに進み"
+            "ました。スペースで早く終わり、ホイールは通り過ぎます。",
+        "pace-flip-2":
+            "パラパラ漫画：絵が一度流れ、ひとりでに進みました。この行は"
+            "最後の絵の上で待ちます。",
+        "pace-parts":
+            "分けて表示される行。{w}スペースで次の部分が出ます。{w=1.5}"
+            "この部分はひとりでに出ました。{p}行の残りは、新しい行に。",
         "look-chat":
             "テキストボックスのチャット：各行がそれぞれの吹き出しに入り、"
             "電話の画面に表示されます。",
@@ -465,6 +485,15 @@ ITEMS = {
             "أولًا، الأبيض قبل الأسود.",
         "look-pixellate":
             "تبكسل: تتفتت الصورة القديمة إلى مربعات، وتعود الجديدة منها.",
+        "pace-timed-2":
+            "انتقلت تلك الصورة وحدها، كما تفعل وقفة اللعبة المؤقتة. تنهيها "
+            "المسافة مبكرًا، وتتخطاها عجلة الفأرة.",
+        "pace-flip-2":
+            "كتاب صور متحركة: عُرضت صوره مرة واحدة وانتقلت وحدها. ينتظر هذا "
+            "السطر فوق آخرها.",
+        "pace-parts":
+            "سطر على أجزاء.{w} تُظهر المسافة الجزء التالي،{w=1.5} وهذا جاء "
+            "وحده.{p}بقية السطر، في سطر خاص به.",
         "look-chat":
             "محادثة في مربع نص: كل سطر في فقاعته الخاصة، على شاشة الهاتف.",
         "look-chat-2": "رسائلي على الجانب الآخر، باللون الأزرق.",

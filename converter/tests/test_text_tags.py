@@ -92,3 +92,15 @@ def test_offsets_and_unknown_tags() -> None:
     assert [(p.kind, p.offset) for p in parsed.problems] == [
         (text_tags.UNKNOWN, 2), (text_tags.UNCLOSED, 10)]
     assert parsed.unknown == ("{shake}",)
+
+
+def test_pause_tags_as_written_in_order() -> None:
+    """The tags that pace a line, which a prompt or a route label shows
+    whole (the validator warns of them there): `{{` and comments hold
+    none, and other timing tags are not pauses."""
+    assert text_tags.pause_tags(
+        "a{w}b{{w}c{w=1.5}{p}{nw}{#w}{fast}{i}x{/i}{p=2}") == (
+        ("{w}", 1), ("{w=1.5}", 10), ("{p}", 17), ("{nw}", 20),
+        ("{p=2}", 42))
+    assert text_tags.pause_tags("No pauses {cps=20}here{/cps}.") == ()
+    assert text_tags.pause_tags("Open {w") == ()

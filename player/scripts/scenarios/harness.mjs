@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 // A line as the player draws it, its text tags read, from the player's
 // own parser, so the screen's line matches its item.
-import { shownText } from "../../src/machine/texttags.ts";
+import { shownText, textParts } from "../../src/machine/texttags.ts";
 // The continue row's label, read from the module that draws it, so the
 // branch steps assert the same string the screen shows (as with fit.ts).
 import { continueLabel } from "../../src/render/choice.ts";
@@ -1102,13 +1102,31 @@ const shownItems = manifest.items.map((it) =>
 );
 
 /**
+ * Each earlier part of a demo line in parts (`pace-parts`) as the page
+ * reads it, the part shown (PAGE_STATE's `text`), to its item's index.
+ */
+const partTexts = new Map();
+manifest.items.forEach((it, index) => {
+  if (typeof it.text !== "string") return;
+  const parts = textParts(it.text);
+  const points = Array.from(shownText(it.text));
+  for (const part of parts.slice(0, -1)) {
+    partTexts.set(points.slice(0, part.length).join(""), index);
+  }
+});
+
+/**
  * The demo item the screen shows, identified from what it paints: the
- * overlay line as drawn, its text tags read, when there is one (every demo
- * line is unique), else the visual's file. Null when nothing matches (an
- * overlay or empty state).
+ * overlay line as drawn, its text tags read, or an earlier part of a line
+ * in parts, when there is one (every demo line is unique), else the
+ * visual's file. Null when nothing matches (an overlay or empty state).
  */
 export async function currentItemId(page) {
   const s = await page.evaluate(PAGE_STATE);
+  const part = s.text ? partTexts.get(s.text) : undefined;
+  if (part !== undefined && !shownItems.some((it) => it.text === s.text)) {
+    return manifest.items[part].id;
+  }
   const videoShown = s.video?.visible === true;
   const [first] = matchItems(shownItems, {
     text: s.text,

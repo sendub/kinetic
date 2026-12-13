@@ -4656,11 +4656,11 @@ def test_a_full_translation_passes_with_full_coverage(folder: Path) -> None:
     # title, version, 3 speakers, 54 item texts, 4 prompts, 8 labels and
     # 6 chapter labels
     assert coverage_of(folder) == [
-        "de: 80 of 80 strings (100%), 0 stale, 0 unchecked",
-        "ja: 80 of 80 strings (100%), 0 stale, 0 unchecked"]
+        "de: 83 of 83 strings (100%), 0 stale, 0 unchecked",
+        "ja: 83 of 83 strings (100%), 0 stale, 0 unchecked"]
     assert validate_content.language_coverage(read_manifest(folder),
                                               folder) == {
-        tag: {"strings": 80, "translated": 80, "missing": 0, "stale": 0,
+        tag: {"strings": 83, "translated": 83, "missing": 0, "stale": 0,
               "unchecked": 0, "long": 0, "percent": 100.0}
         for tag in ("de", "ja")}
 
@@ -4690,7 +4690,7 @@ def test_a_minimal_language_file_passes_with_warnings(folder: Path) -> None:
     write_language(folder, {"language": "de"})
     assert problems_of(folder) == []
     assert coverage_of(folder) == [
-        "de: 0 of 79 strings (0.0%), 0 stale, 0 unchecked"]
+        "de: 0 of 82 strings (0.0%), 0 stale, 0 unchecked"]
 
 
 @pytest.mark.parametrize("tag, why", [
@@ -4979,7 +4979,7 @@ def test_each_missing_string_warns(folder: Path) -> None:
         "translation (base: 'Route 2: an ending')",
     ]
     assert coverage_of(folder) == [
-        "de: 74 of 80 strings (92.5%), 0 stale, 0 unchecked"]
+        "de: 77 of 83 strings (92.7%), 0 stale, 0 unchecked"]
 
 
 def test_missing_strings_are_listed_up_to_the_cap(folder: Path) -> None:
@@ -4988,10 +4988,10 @@ def test_missing_strings_are_listed_up_to_the_cap(folder: Path) -> None:
     write_language(folder, files["de"])
     warnings = lang_warnings(folder)
     assert len(warnings) == validate_content.LIST_MAX + 1
-    assert warnings[-1] == ("warning: lang/de.json: <root>: and 36 more "
+    assert warnings[-1] == ("warning: lang/de.json: <root>: and 39 more "
                             "strings without a translation")
     assert coverage_of(folder) == [
-        "de: 23 of 79 strings (29.1%), 0 stale, 0 unchecked"]
+        "de: 23 of 82 strings (28.0%), 0 stale, 0 unchecked"]
 
 
 def test_a_stale_translation_warns(folder: Path) -> None:
@@ -5006,7 +5006,7 @@ def test_a_stale_translation_warns(folder: Path) -> None:
         f"text hashing to {old!r}, the base now hashes to {now!r} (base: "
         "'Line three waits.')"]
     assert coverage_of(folder) == [
-        "de: 79 of 79 strings (100%), 1 stale, 0 unchecked"]
+        "de: 82 of 82 strings (100%), 1 stale, 0 unchecked"]
 
 
 def test_a_stale_label_warns(folder: Path) -> None:
@@ -5039,7 +5039,7 @@ def test_a_translation_without_from_is_unchecked_not_warned(
     assert problems_of(folder) == []
     assert lang_warnings(folder) == []
     assert coverage_of(folder) == [
-        "de: 79 of 79 strings (100%), 0 stale, 2 unchecked"]
+        "de: 82 of 82 strings (100%), 0 stale, 2 unchecked"]
 
 
 def test_a_text_over_one_and_a_half_times_its_base_warns(
@@ -5199,7 +5199,7 @@ def test_json_shape(folder: Path) -> None:
     assert all(lines == [] for kind, lines in report["warnings"].items()
                if kind != "translation")
     assert report["coverage"] == {"de": {
-        "strings": 79, "translated": 78, "missing": 1, "stale": 0,
+        "strings": 82, "translated": 81, "missing": 1, "stale": 0,
         "unchecked": 0, "long": 0, "percent": 98.7}}
     assert report["exitStatus"] == 0
 
@@ -6883,6 +6883,76 @@ def test_a_pause_with_no_time_in_seconds_warns_only(folder: Path) -> None:
         "time in seconds: the player waits for a key there"]
 
 
+def test_a_pause_in_a_prompt_or_label_warns_only(folder: Path) -> None:
+    """Phase 66 item 8: only an item's line is shown in parts, so a tag
+    that paces a line in a prompt or a route label, which the player
+    shows whole, warns; in an item's text it does not."""
+    manifest = read_manifest(folder)
+    manifest["items"][TEXT]["text"] = "Wait.{w} Go.{w=1}{nw}"
+    branch = manifest["branches"][1]
+    branch["prompt"] = "Which{w} route?{nw}"
+    branch["routes"][0]["label"] = "Route 1{p=0.5}on {{w}}"
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+    assert tag_warnings(folder) == [
+        "warning: manifest.json: branches[1].prompt: '{w}' paces only an "
+        "item's line: a prompt or a route label shows whole, so the player "
+        "leaves it out",
+        "warning: manifest.json: branches[1].prompt: '{nw}' paces only an "
+        "item's line: a prompt or a route label shows whole, so the player "
+        "leaves it out",
+        "warning: manifest.json: branches[1].routes[0].label: '{p=0.5}' "
+        "paces only an item's line: a prompt or a route label shows whole, "
+        "so the player shows it as a line break"]
+
+
+def test_a_pause_in_a_translated_prompt_or_label_warns_only(
+        folder: Path) -> None:
+    _manifest, files = add_languages(folder, "de")
+    data = files["de"]
+    data["items"]["text-speech"]["text"] = "Gesprochen.{w} Weiter."
+    data["decisions"]["outer"]["prompt"]["text"] = "Welche Route?{w=2}"
+    data["decisions"]["outer"]["routes"]["route2"]["text"] = "Ende{nw}"
+    data["speakers"]["Mei"] = "{i}Mei{/i}"
+    write_language(folder, data)
+    assert problems_of(folder) == []
+    assert tag_warnings(folder) == [
+        "warning: lang/de.json: decisions.outer.prompt.text: '{w=2}' paces "
+        "only an item's line: a prompt or a route label shows whole, so the "
+        "player leaves it out",
+        "warning: lang/de.json: decisions.outer.routes.route2.text: '{nw}' "
+        "paces only an item's line: a prompt or a route label shows whole, "
+        "so the player leaves it out",
+        "warning: lang/de.json: speakers.Mei: speaker name '{i}Mei{/i}' "
+        "holds text tags: a speaker name is drawn as written, so the player "
+        "shows them as text"]
+
+
+def test_a_tag_in_a_speaker_name_warns_only(folder: Path) -> None:
+    """Phase 66 item 8: a speaker name is drawn as written, so a tag in
+    it (a pause, or a game's `{color}` in a Character's name) shows as
+    text: one warning per name, at its first item, and per translated
+    name; a plain name does not warn."""
+    manifest = read_manifest(folder)
+    speakers = [i for i, item in enumerate(manifest["items"])
+                if item.get("speaker")]
+    first, second = speakers[:2]
+    for index in speakers:
+        if manifest["items"][index]["speaker"] == \
+                manifest["items"][first]["speaker"]:
+            manifest["items"][index]["speaker"] = "{color=#f00}Mei{/color}"
+    manifest["items"][second]["speaker"] = "Wa{w}it"
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+    assert tag_warnings(folder) == [
+        f"warning: manifest.json: items[{first}].speaker: speaker name "
+        "'{color=#f00}Mei{/color}' holds text tags: a speaker name is drawn "
+        "as written, so the player shows them as text",
+        f"warning: manifest.json: items[{second}].speaker: speaker name "
+        "'Wa{w}it' holds text tags: a speaker name is drawn as written, so "
+        "the player shows them as text"]
+
+
 def test_tags_in_language_files_warn_only(folder: Path) -> None:
     _manifest, files = add_languages(folder, "de")
     data = files["de"]
@@ -7287,7 +7357,7 @@ def test_a_language_file_translates_chapter_labels(folder: Path) -> None:
     assert lang_warnings(folder) == []
     # 73 strings and the four labels
     assert coverage_of(folder) == [
-        "de: 77 of 77 strings (100%), 0 stale, 0 unchecked"]
+        "de: 80 of 80 strings (100%), 0 stale, 0 unchecked"]
 
 
 def test_a_missing_or_stale_chapter_label_warns(folder: Path) -> None:

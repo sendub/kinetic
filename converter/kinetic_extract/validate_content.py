@@ -108,10 +108,12 @@ such line per `characters` key no item's `speaker` names and per colour
 whose WCAG contrast ratio with the text band (`BAND_BACKGROUND`) is below
 4.5:1, then a count. Text tag warnings, `text_tag_warnings`, come next:
 one line per unknown tag, unclosed or crossed `{i}`, `{b}`, `{u}`, `{s}` or
-`{alt}`, closer with nothing open, and `{` that never ends, in item texts,
-prompts and labels and in those of each listed language file, at most 20
-per file, then a count (docs/content-format.md, Characters and Text
-tags).
+`{alt}`, closer with nothing open, `{` that never ends and pause with
+no time in seconds, in item texts, prompts and labels and in those of
+each listed language file, and one per tag that paces a line (`{w}`,
+`{p}`, `{nw}`) in a prompt or a label, which shows whole, and per
+speaker name holding a tag, which shows as text, at most 20 per file,
+then a count (docs/content-format.md, Characters and Text tags).
 
 Translation warnings, `language_warnings`, need no flag and follow the
 voice warnings: one such line per lang/*.json the manifest's
@@ -2912,21 +2914,68 @@ def _tagged_language_texts(data: Any) -> Iterator[tuple[str, str]]:
 
 
 def _tag_lines(texts: Iterator[tuple[str, str]], file: str) -> list[str]:
+    """One warning line per tag problem in `texts`, uncapped."""
     lines: list[str] = []
     for loc, text in texts:
         for problem in text_tags.parse(text).problems:
             lines.append(WARNING_PREFIX + _line(loc, problem.message(), file))
-    return _capped(lines, file, "text tag warnings")
+        if not loc.startswith("items"):
+            # A prompt or a route label: the player shows it whole.
+            for tag, _offset in text_tags.pause_tags(text):
+                lines.append(WARNING_PREFIX + _line(
+                    loc, text_tags.whole_pause_message(tag), file))
+    return lines
+
+
+def _tagged_speakers(manifest: Any) -> Iterator[tuple[str, str]]:
+    """(location, name) for each speaker name holding a text tag, at its
+    first item: a speaker name is drawn as written, so its tags show."""
+    if not isinstance(manifest, dict):
+        return
+    items = manifest.get("items")
+    seen: set[str] = set()
+    for i, item in enumerate(items if isinstance(items, list) else []):
+        if not isinstance(item, dict):
+            continue
+        name = item.get("speaker")
+        if isinstance(name, str) and name not in seen:
+            seen.add(name)
+            if text_tags.plain_text(name) != name:
+                yield f"items[{i}].speaker", name
+
+
+def _tagged_language_speakers(data: Any) -> Iterator[tuple[str, str]]:
+    """(location, name) for each translated speaker name holding a text
+    tag (`_tagged_speakers`)."""
+    speakers = data.get("speakers") if isinstance(data, dict) else None
+    for key, name in (speakers.items() if isinstance(speakers, dict)
+                      else ()):
+        if isinstance(name, str) and text_tags.plain_text(name) != name:
+            yield f"speakers.{key}", name
+
+
+def _speaker_lines(names: Iterator[tuple[str, str]],
+                   file: str) -> list[str]:
+    return [WARNING_PREFIX + _line(
+        loc, f"speaker name {name!r} holds text tags: a speaker name is "
+        "drawn as written, so the player shows them as text", file)
+        for loc, name in names]
 
 
 def text_tag_warnings(manifest: Any, content_dir: Path) -> list[str]:
     """One warning line per unknown tag, unclosed or crossed honoured
-    or `{alt}` tag, closer with nothing open, and `{` that starts no
-    tag, in the manifest's item texts, prompts and labels, then in those
-    of each listed language file that loads; at most LIST_MAX lines per file,
-    then one counting the rest. A tag never makes a text invalid
+    or `{alt}` tag, closer with nothing open, `{` that starts no tag and
+    pause with no time in seconds, in the manifest's item texts, prompts
+    and labels, per tag that paces a line in a prompt or a label (shown
+    whole, so the pause is lost), and per speaker name holding a tag
+    (drawn as written, so the tag shows), then in those of each listed
+    language file that loads; at most LIST_MAX lines per file, then one
+    counting the rest. A tag never makes a text invalid
     (docs/content-format.md, Text tags)."""
-    warnings = _tag_lines(_tagged_manifest_texts(manifest), MANIFEST_NAME)
+    warnings = _capped(
+        _tag_lines(_tagged_manifest_texts(manifest), MANIFEST_NAME)
+        + _speaker_lines(_tagged_speakers(manifest), MANIFEST_NAME),
+        MANIFEST_NAME, "text tag warnings")
     base_tag, listed = _languages(manifest)
     names = _lang_names(content_dir)
     for _i, tag in listed:
@@ -2937,7 +2986,10 @@ def text_tag_warnings(manifest: Any, content_dir: Path) -> list[str]:
             data = json.loads((content_dir / file).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue  # language_problems reports it
-        warnings += _tag_lines(_tagged_language_texts(data), file)
+        warnings += _capped(
+            _tag_lines(_tagged_language_texts(data), file)
+            + _speaker_lines(_tagged_language_speakers(data), file),
+            file, "text tag warnings")
     return warnings
 
 

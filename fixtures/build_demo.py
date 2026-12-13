@@ -19,7 +19,9 @@ colours in `characters`, a line with the `{i}` and `{b}` text tags, a
 fade, a layered picture whose figures are `layers` over its background,
 Phase 65's motion (a sprite over a playing video, a push-in over three
 lines, a shake on a line, a wipe, an iris, an image dissolve through a
-mask picture and a pixellation), and a chat run in a text box, a
+mask picture and a pixellation), Phase 66's pace (a picture that moves
+on by itself, a flip-book played once and a line shown in parts), and
+a chat run in a text box, a
 phone's `boxes` entry with bubbles on both sides, ended by a line back
 in the usual band); a
 minimum-play-time clip; branches (an outer
@@ -691,6 +693,67 @@ def section_motion(out: Path) -> list[dict]:
     ]
 
 
+def lamp_picture(out: Path) -> None:
+    """Save `pace-lamp.jpg`: a room lit by one lamp, the timed item's
+    picture."""
+    img = new_canvas((44, 30, 24), (92, 62, 40))
+    rect(img, 0, 420, WIDTH, HEIGHT, (60, 40, 30))
+    rect(img, 466, 250, 494, 420, (40, 30, 24))
+    circle(img, 480, 230, 90, (250, 214, 130))
+    circle(img, 480, 230, 50, (255, 242, 196))
+    save_jpeg(img, out / "pace-lamp.jpg")
+
+
+# The flip-book's ball, one height per frame: it drops and bounces once.
+FLIP_HEIGHTS = (60, 180, 330, 420, 300, 230, 300, 420)
+FLIP_FPS = 10
+
+
+def flip_frames(out: Path) -> list[str]:
+    """Save the flip-book's frames, `pace-flip.fNNN.jpg`: a ball falling,
+    bouncing and landing, as a game draws one picture per frame."""
+    names = []
+    for n, y in enumerate(FLIP_HEIGHTS):
+        img = new_canvas((180, 210, 236), (236, 240, 244))
+        rect(img, 0, 450, WIDTH, HEIGHT, (120, 110, 100))
+        circle(img, 300 + 50 * n, y, 30, (200, 70, 60))
+        name = f"pace-flip.f{n:03d}.jpg"
+        save_jpeg(img, out / name)
+        names.append(name)
+    return names
+
+
+def section_pace(out: Path) -> list[dict]:
+    """Phase 66's pace (docs/plan.md Phase 66 item 8): items that move on
+    by themselves, where a Ren'Py game moves on with no click. A picture
+    held 2 seconds with no line (`moveOn` a number, a timed `pause`), a
+    flip-book played once that moves on when its frames end (`moveOn:
+    "media"`), and a line shown in parts by its pause tags (`{w}`,
+    `{w=N}`, `{p}`). It follows the motion section's last item, so the
+    items the scenarios read beside look-fade, look-layers, look-band and
+    floor-title keep their neighbours."""
+    lamp_picture(out)
+    frames = flip_frames(out)
+    return [
+        {"id": "pace-timed", "type": "image", "file": "pace-lamp.jpg",
+         "transition": {"kind": "dissolve", "seconds": 0.5},
+         "moveOn": 2.5},
+        {"id": "pace-timed-2", "type": "text",
+         "text": "That picture moved on by itself, as a game's timed pause "
+                 "does. Space ends one early; the wheel passes over it."},
+        {"id": "pace-flip", "type": "animation", "frames": frames,
+         "fps": FLIP_FPS, "loopCount": 1, "holdLastFrame": True,
+         "moveOn": "media"},
+        {"id": "pace-flip-2", "type": "text",
+         "text": "A flip-book: its pictures played once and moved on by "
+                 "themselves. This line waits over the last one."},
+        {"id": "pace-parts", "type": "text",
+         "text": "A line in parts.{w} Space shows the next part,{w=1.5} "
+                 "and this one came by itself.{p}The rest of the line, on a "
+                 "line of its own."},
+    ]
+
+
 FLOOR_SECONDS_COLORS = [
     ((14, 38, 30), (66, 106, 78)),
     ((38, 20, 48), (88, 52, 102)),
@@ -1026,6 +1089,7 @@ def demo_manifest(out: Path) -> dict:
     layers_and_boxes = section_layers_and_boxes(out)
     items += layers_and_boxes[:1]
     items += section_motion(out)
+    items += section_pace(out)
     items += layers_and_boxes[1:]
     items += section_floor(out)
     branch_items, branches = section_branches(out)

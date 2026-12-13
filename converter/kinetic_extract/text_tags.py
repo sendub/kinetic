@@ -454,6 +454,38 @@ def unknown_names(text: str) -> frozenset[str]:
                      if name)
 
 
+def pause_tags(text: str) -> tuple[tuple[str, int], ...]:
+    """The tags in `text` that pace a line (`{w}`, `{w=N}`, `{p}`,
+    `{p=N}`, `{nw}`), each as written with the offset of its `{`, in
+    text order. Only an item's text is shown in parts; a prompt or a
+    route label shows whole (the validator warns of these there). `{{`
+    and comments hold none, and a `{` with no `}` after it ends the
+    search."""
+    found: list[tuple[str, int]] = []
+    i = 0
+    while (i := text.find("{", i)) >= 0:
+        if text.startswith("{{", i):
+            i += 2
+            continue
+        end = text.find("}", i + 1)
+        if end < 0:
+            break
+        content = text[i + 1:end]
+        if content.split("=", 1)[0] in (PAUSE, BREAK, "nw"):
+            found.append((text[i:end + 1], i))
+        i = end + 1
+    return tuple(found)
+
+
+def whole_pause_message(tag: str) -> str:
+    """The warning for a tag that paces a line (`pause_tags`) in a prompt
+    or a route label, which the player shows whole."""
+    left = ("shows it as a line break" if tag_name(tag) == BREAK
+            else "leaves it out")
+    return (f"{tag!r} paces only an item's line: a prompt or a route label "
+            f"shows whole, so the player {left}")
+
+
 def plain_text(text: str) -> str:
     """`text` as shown: tags read, styles dropped, `{p}` a newline."""
     return parse(text).plain

@@ -690,4 +690,49 @@ label film_night:
     a "Light through the blinds."
     scene bg-yard with pixellate
     "The film night ends in a blur."
+    jump late_night
+
+# The late night (Phase 66). Everything below sits after the film night's
+# scenes, so the ids and line numbers above stay as they were. Each shape
+# is one where Ren'Py moves on by itself:
+# - A `hide` of the scene's picture with a dissolve, then Ren'Py's
+#   `black` and a line: the dissolve to black is the line's fade out,
+#   with no stop on black before it.
+# - A timed pause over a picture: the room moves on by itself after its
+#   dissolve and the pause, and the line after it is said over it.
+# - A flip-book drawn in label flow over the room, `show`, `pause` and
+#   `hide` of three clock pictures, the tick at the second: one
+#   animation that plays once and moves on by itself, then the line over
+#   the room again.
+# - A line in parts: `{w}` waits for a key, `{w=1.0}` shows the rest by
+#   itself after a second, and `{nw}` moves the line on by itself.
+#   German readers get the line with their own tags.
+# - A double space in a line, which Ren'Py's lexer shows as one.
+
+image clock-1 = "data/clock-1.png"
+image clock-2 = "data/clock-2.png"
+image clock-3 = "data/clock-3.png"
+
+label late_night:
+    scene bg-yard
+    g "The storm has passed. The yard drips in the dark."
+    hide bg-yard with dissolve
+    show black
+    "The yard lamp goes out."
+    scene bg-room with dissolve
+    pause 1.0
+    a "Inside, the lamp still burns."
+    show clock-1
+    pause 0.1
+    hide clock-1
+    show clock-2
+    play sound "audio/tick.wav"
+    pause 0.1
+    hide clock-2
+    show clock-3
+    pause 0.1
+    hide clock-3
+    d "The hall clock ticks round to midnight."
+    a "Listen.{w} The clock has stopped.{w=1.0} No, there it goes.{nw}"
+    d "Time  for bed, then."
     return

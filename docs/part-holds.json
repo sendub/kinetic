@@ -1,0 +1,55 @@
+{
+  "description": "Shared cases for the auto-forward holds of a line shown in parts (docs/content-format.md, Text tags, \"Parts\", and Timing), which `kinetic report` (converter/kinetic_extract/report.py, part_hold_list) and the player's machine (player/src/machine/machine.ts) both follow. Each case gives a line's text and the hold of each part in milliseconds, in order, at the player's default settings: minHoldMs 1500, msPerChar 60, readingSpeed 1, a language factor of 1, no voice and no media. A part ended by {w=N} or {p=N} holds N seconds; any other part holds the text hold of the code points no hold before it counted. The last part of a line with no {nw} is its auto-forward hold; of a {nw} line, the hold after which reading on moves it on by itself.",
+  "settings": {
+    "minHoldMs": 1500,
+    "msPerChar": 60,
+    "readingSpeed": 1
+  },
+  "cases": [
+    {
+      "name": "three parts, each held by its own text",
+      "text": "One,{w} two,{w} three.",
+      "holds": [1500, 1500, 1500]
+    },
+    {
+      "name": "a timed part, its text counted in the next part's hold",
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx{w=0.2} y.",
+      "holds": [200, 3180]
+    },
+    {
+      "name": "a first part held past the floor",
+      "text": "A first part long enough to hold past the floor,{w} then a short one.",
+      "holds": [2880, 1500]
+    },
+    {
+      "name": "a timed part, then a {p} part",
+      "text": "Wait for it...{w=1.5} and a rest long enough to hold past the floor.{p}A new line.",
+      "holds": [1500, 3660, 1500]
+    },
+    {
+      "name": "two pauses at one place are one key wait",
+      "text": "Two pauses at one place{w}{w=1} are one key wait, then this.",
+      "holds": [1500, 1740]
+    },
+    {
+      "name": "{fast} drops the pauses before it",
+      "text": "Shown at once.{w} {fast}Then the rest arrives, its own hold alone.",
+      "holds": [3420]
+    },
+    {
+      "name": "a {nw} line holds its text hold",
+      "text": "Gone.{nw}",
+      "holds": [1500]
+    },
+    {
+      "name": "a {nw} line ending on a timed pause holds its seconds",
+      "text": "Gone after its pause.{w=0.4}{nw}",
+      "holds": [400]
+    },
+    {
+      "name": "a pause with only spaces since the last ends no part",
+      "text": "A spaced pause{w}   {w} ends one part only, held by its new text.",
+      "holds": [1500, 2700]
+    }
+  ]
+}

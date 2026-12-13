@@ -113,7 +113,7 @@ def test_the_demo_shows_phase_65s_motion_shakes_and_transitions(
         encoding="utf-8"))
     items = {item["id"]: item for item in manifest["items"]}
     ids = [item["id"] for item in manifest["items"]]
-    section = ids[ids.index("look-layers") + 1:ids.index("look-chat")]
+    section = ids[ids.index("look-layers") + 1:ids.index("pace-timed")]
     assert section == ["look-video-sprite", "look-push", "look-push-2",
                        "look-push-3", "look-shake", "look-wipe", "look-iris",
                        "look-sweep", "look-pixellate"]
@@ -132,6 +132,34 @@ def test_the_demo_shows_phase_65s_motion_shakes_and_transitions(
     mask = items["look-sweep"]["transition"]["mask"]
     with Image.open(built / mask) as im:
         assert im.mode == "L"
+
+
+def test_the_demo_shows_phase_66s_pace(built: Path) -> None:
+    """Between the motion section and the chat (docs/plan.md Phase 66
+    item 8): a picture that moves on by itself after a time, a line over
+    it, a flip-book played once that moves on when its frames end and
+    holds its last frame under the line after it, and a line shown in
+    parts by its pause tags."""
+    from kinetic_extract import text_tags
+
+    manifest = json.loads((built / "manifest.json").read_text(
+        encoding="utf-8"))
+    items = {item["id"]: item for item in manifest["items"]}
+    ids = [item["id"] for item in manifest["items"]]
+    section = ids[ids.index("look-pixellate") + 1:ids.index("look-chat")]
+    assert section == ["pace-timed", "pace-timed-2", "pace-flip",
+                       "pace-flip-2", "pace-parts"]
+    timed = items["pace-timed"]
+    assert (timed["type"], timed["moveOn"]) == ("image", 2.5)
+    assert "text" not in timed
+    flip = items["pace-flip"]
+    assert (flip["type"], flip["moveOn"], flip["loopCount"]) == (
+        "animation", "media", 1)
+    assert flip["holdLastFrame"] is True and len(flip["frames"]) >= 3
+    assert [items[i]["type"] for i in ("pace-timed-2", "pace-flip-2",
+                                       "pace-parts")] == ["text"] * 3
+    waits = [part.wait for part in text_tags.parts(items["pace-parts"]["text"])]
+    assert waits == ["key", 1.5, "key", "key"]
 
 
 def test_the_demo_shows_phase_61s_chapters_card_and_pictures(

@@ -79,7 +79,7 @@ def test_validator_reports_only_the_two_deliberate_warnings(
     assert report["warnings"]["translation"] == warnings
     assert {tag: (c["translated"], c["strings"], c["missing"], c["stale"])
             for tag, c in report["coverage"].items()} == {
-        "de": (79, 80, 1, 1), "ja": (80, 80, 0, 0), "ar": (80, 80, 0, 0)}
+        "de": (82, 83, 1, 1), "ja": (83, 83, 0, 0), "ar": (83, 83, 0, 0)}
 
 
 def test_story_id_title_version_and_languages(manifest: dict) -> None:

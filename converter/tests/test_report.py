@@ -966,11 +966,11 @@ def test_the_lang_demo_reports_its_coverage(
     assert code == 0
     assert out.splitlines()[-4:] == [
         "Translation coverage: 3 languages, base en",
-        "  de: 79 of 80 strings (98.7%); 1 missing, 1 stale, 0 unchecked, "
+        "  de: 82 of 83 strings (98.7%); 1 missing, 1 stale, 0 unchecked, "
         "0 long",
-        "  ja: 80 of 80 strings (100%); 0 missing, 0 stale, 0 unchecked, "
+        "  ja: 83 of 83 strings (100%); 0 missing, 0 stale, 0 unchecked, "
         "0 long",
-        "  ar: 80 of 80 strings (100%); 0 missing, 0 stale, 0 unchecked, "
+        "  ar: 83 of 83 strings (100%); 0 missing, 0 stale, 0 unchecked, "
         "0 long",
     ]
 
@@ -1102,3 +1102,48 @@ def test_timed_items_and_their_time_per_route(tmp_path: Path) -> None:
     text = report.format_text(built)
     assert "route left \"Left\"" in text
     assert "2 s, 3 items (2 timed, 0.1 s)" in text
+
+
+PART_HOLDS = json.loads(
+    (REPO_ROOT / "docs" / "part-holds.json")
+    .read_text(encoding="utf-8"))
+
+
+def test_part_holds_settings_are_the_reports() -> None:
+    """docs/part-holds.json's cases hold at the settings report uses."""
+    assert PART_HOLDS["settings"] == {
+        "minHoldMs": report.MIN_HOLD_MS, "msPerChar": report.MS_PER_CHAR,
+        "readingSpeed": report.READING_SPEED}
+
+
+@pytest.mark.parametrize("case", PART_HOLDS["cases"],
+                         ids=[c["name"] for c in PART_HOLDS["cases"]])
+def test_part_holds_shared_case(case: dict) -> None:
+    """Phase 66 item 8: `kinetic report` holds a line in parts as the
+    player's machine does, part by part (the machine passes the same
+    cases in player/src/machine/partholds.test.ts)."""
+    assert report.part_hold_list(case["text"]) == case["holds"]
+    before, last = report.part_holds(case["text"])
+    assert (before, last) == (sum(case["holds"][:-1]), case["holds"][-1])
+    assert report.text_hold_ms(case["text"]) == sum(case["holds"])
+
+
+def test_a_pause_tag_in_a_prompt_or_label_is_a_tag_problem(
+        tmp_path: Path) -> None:
+    """Phase 66 item 8: a prompt or a route label shows whole, so a tag
+    that paces a line there is listed with the tag problems, as the
+    validator warns of it; one in an item's text is not."""
+    folder = synthetic(tmp_path)
+    manifest = json.loads((folder / "manifest.json").read_text())
+    branch = manifest["branches"][0]
+    branch["prompt"] = "Go{w} where?"
+    branch["routes"][0]["label"] = "Left{p}now"
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    data = report.build_report(folder)
+    assert [(p["where"], p["kind"], p["tag"]) for p in data["textTags"]
+            if p["kind"] == report.WHOLE_PAUSE] == [
+        ("decision d1 prompt", "whole-pause", "{w}"),
+        ("decision d1 route left label", "whole-pause", "{p}")]
+    assert data["textTags"][-1]["message"] == (
+        "'{p}' paces only an item's line: a prompt or a route label shows "
+        "whole, so the player shows it as a line break")

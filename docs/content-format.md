@@ -733,7 +733,13 @@ played one after another, the item's transition lasting their sum: the
 first from the picture before to the new one, each later one from the
 new picture to itself. A later `fade` dips the picture to its colour and
 back; any other later kind draws nothing for its time (the same picture
-on both sides), so an array is for Ren'Py's strobes, a run of fades:
+on both sides), so an array is for Ren'Py's strobes, a run of fades,
+and a later `dissolve` holds the new picture still for its `seconds`
+within the transition: a converter writes a `Pause` held in a Ren'Py
+`MultipleTransition` after its first change as such a step
+(`[{"kind": "dissolve", "seconds": 0.5}, {"kind": "dissolve",
+"seconds": 1}]` for a dissolve then a 1 s `Pause`), so the transition,
+and a `moveOn` counted from it, lasts as long as Ren'Py's:
 
 ```jsonc
 // Two white flashes: MultipleTransition([False, Dissolve(.1), Solid("#fff"),
@@ -2452,8 +2458,11 @@ The validator warns, and never fails, about an unknown tag, an `{i}`,
 open, a closer that closes a tag while one opened after it is still
 open, a `{` that starts no tag, and a `{w=N}` or `{p=N}` whose N is not
 a number of seconds (digits with an optional fraction, such as `1`,
-`0.5` or `.25`), which waits for a key as `{w}` does. A tag never makes
-a text invalid.
+`0.5` or `.25`), which waits for a key as `{w}` does, and about a `{w}`,
+`{w=N}`, `{p}`, `{p=N}` or `{nw}` in a decision prompt or a route label,
+which shows whole (Parts), so the pause is lost there, and about a
+speaker name holding a tag, which shows as written. A tag never makes a
+text invalid.
 
 ### Parts
 
@@ -2494,7 +2503,10 @@ A player older than 1.21.0 shows the whole line and waits.
   hidden after the part shown, so the text shown never moves and the
   box keeps the line's size. Parts show at once; the player has no
   typing effect.
-- Decision prompts, route labels and speaker names show whole.
+- Decision prompts, route labels and speaker names show whole: a pause
+  tag in a prompt or a label is left out (a `{p}` a line break), with a
+  validator warning, and a speaker name is drawn as written, its tags
+  shown as text, with a validator warning too.
 
 `converter/kinetic_extract/text_tags.py` is the Python reading of these
 rules, which the validator and the converter use, and the player has

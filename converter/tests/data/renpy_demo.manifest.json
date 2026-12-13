@@ -1443,6 +1443,80 @@
         "seconds": 1.0,
         "steps": 5
       }
+    },
+    {
+      "id": "bg-yard-153",
+      "type": "image",
+      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "speaker": "Гостья",
+      "text": "The storm has passed. The yard drips in the dark."
+    },
+    {
+      "id": "black-154",
+      "type": "image",
+      "file": "media/0d/0d44768b5ce4cb77344317fa02bc7e572518c42a65531691d69b420ad3b9daa3.png",
+      "text": "The yard lamp goes out.",
+      "transition": {
+        "kind": "fade",
+        "out": 0.5,
+        "hold": 0.0,
+        "in": 0.0
+      }
+    },
+    {
+      "id": "bg-room-155",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      },
+      "moveOn": 1.5
+    },
+    {
+      "id": "line-156",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Inside, the lamp still burns."
+    },
+    {
+      "id": "clock-1-157",
+      "type": "animation",
+      "frames": [
+        "media/c4/c4aefab6449e6f3437fb74a0580a483b8c204bdfccc9b31099a4c50d62cc305a.jxl",
+        "media/60/604a5d06d55ef66fd804c2529900b1e2266a7502122ca189f362c40c880c9c8e.jxl",
+        "media/34/3466c71c63377cfa54ce19c25f53ae5fef25f8406da84bfe89f570547999e8af.jxl"
+      ],
+      "fps": 10.0,
+      "frameSounds": [
+        null,
+        [
+          "tick"
+        ],
+        null
+      ],
+      "loopCount": 1,
+      "holdLastFrame": true,
+      "moveOn": "media"
+    },
+    {
+      "id": "bg-room-160",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Dmitri",
+      "text": "The hall clock ticks round to midnight."
+    },
+    {
+      "id": "line-161",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Listen.{w} The clock has stopped.{w=1.0} No, there it goes.{nw}"
+    },
+    {
+      "id": "line-162",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "Time for bed, then."
     }
   ],
   "branches": [

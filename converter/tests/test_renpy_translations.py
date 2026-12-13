@@ -687,6 +687,9 @@ def test_demo_german_language_file(demo: dict) -> None:
         "line-129": "{i}Grüß Dmitri von mir.{/i}",
         # The film night (Phase 65 item 13): the line under the note.
         "black-134": "Auf dem Zettel steht nur: um neun zurück.",
+        # The late night's line in parts keeps its own pause tags.
+        "line-161": ("Hör mal.{w} Die Uhr steht still.{w=1.0} Nein, sie "
+                     "geht.{nw}"),
     }
     assert "line-003" not in items                          # `pass`
     for item_id, entry in de["items"].items():
@@ -788,7 +791,7 @@ def test_demo_output_validates_with_coverage(demo: dict) -> None:
     # plan.md Phase 60 item 9o3), and the nested chain's prompt and
     # labels.
     assert validator_coverage(demo["out"]) == {
-        "de": (74, 238, 0, 0), "zh-Hans": (24, 238, 0, 0)}
+        "de": (75, 244, 0, 0), "zh-Hans": (24, 244, 0, 0)}
 
 
 def test_demo_report(demo: dict) -> None:
@@ -798,13 +801,13 @@ def test_demo_report(demo: dict) -> None:
         in printed
     assert ("translations: 2 language file(s) written (de, zh-Hans); "
             "skipped: klingon (unknown name)") in printed
-    assert ("  de (tl/de): dialogue blocks 38: matched to items 35 (by "
+    assert ("  de (tl/de): dialogue blocks 39: matched to items 36 (by "
             "comment only 1), kept as stale 0, lines not in the story 1, "
             "pass or empty 1, unmatched 1; identifier and comment: agree "
-            "36, disagree 0, no comment 0") in printed
+            "37, disagree 0, no comment 0") in printed
     assert ("    strings used 13 of 13; several lines joined 1, duplicates "
-            "0, same as the base text 0; coverage de: 74 of 238 strings "
-            "(31.0%), 0 stale, 0 unchecked; ignored: style blocks 1, "
+            "0, same as the base text 0; coverage de: 75 of 244 strings "
+            "(30.7%), 0 stale, 0 unchecked; ignored: style blocks 1, "
             "python blocks 1") in printed
     assert ("    replacement files 4: pictures shipped 3, same as the base "
             "picture 0, voice lines shipped 1; not shipped: videos 0, "
@@ -816,7 +819,7 @@ def test_demo_report(demo: dict) -> None:
     assert ledger["skipped"] == ["klingon (unknown name)"]
     de = ledger["languages"]["de"]
     assert (de["name"], de["blocks"], de["matched"], de["done"],
-            de["total"]) == ("de", 38, 35, 74, 238)
+            de["total"]) == ("de", 39, 36, 75, 244)
 
 
 def test_demo_without_translations_is_the_english_golden(
