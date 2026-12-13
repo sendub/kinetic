@@ -688,10 +688,14 @@ def test_queue_with_statements_between(tmp_path: Path) -> None:
         queue sound "bell.ogg"
         "One."
         """, files=("knock.ogg", "bell.ogg"))
-    assert cues(result) == [{"sfx": [
-        {"track": "knock", "channel": "sound"},
-        {"track": "bell", "after": "sound"},
-    ]}]
+    # The timed pause is an item of its own, black for 0.5 s, where the
+    # knock plays (docs/plan.md Phase 66 item 3); the bell still waits
+    # for it.
+    assert cues(result) == [
+        {"sfx": [{"track": "knock", "channel": "sound"}]},
+        {"sfx": [{"track": "bell", "after": "sound"}]},
+    ]
+    assert result.items[0].item["moveOn"] == 0.5
     assert reasons == []
 
 

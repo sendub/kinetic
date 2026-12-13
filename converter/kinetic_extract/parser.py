@@ -72,8 +72,10 @@ Design notes:
   ``register_statement`` are read on every line, blocks included.
 - A ``with`` clause on ``scene``/``show`` rides on its visual event; a
   bare ``with`` (and a ``hide``'s clause) is a ``with`` event and a
-  ``pause`` (or a ``$ renpy.pause(...)`` line) an ``interact`` event, so
-  the timeline can give the item a
+  bare ``pause`` (or a ``renpy.pause()`` call on a ``$`` line or at a
+  story ``python:`` block's top level) an ``interact`` event and a timed
+  one a ``pause`` event, its delay as written in ``delay`` (docs/plan.md
+  Phase 66 item 3), so the timeline can give the item a
   ``transition`` (kinetic_extract.presentation reads the expression,
   the Character defines' colours and the ``define``d aliases kept in
   ``character_defs`` and ``simple_defines``).
@@ -664,8 +666,10 @@ class Event:
     kind: str            # visual | hide | video | dialogue | stop-movie |
                          # label |
                          # menu-open | choice-open | menu-close | audio |
-                         # with (a bare `with`) | interact (a `pause`, or
-                         # the implicit `with None` of a hide's clause) |
+                         # with (a bare `with`) | interact (a bare
+                         # `pause`, or the implicit `with None` of a hide's
+                         # clause) | pause (a timed `pause N`, which makes
+                         # an item: docs/plan.md Phase 66 item 3) |
                          # wait (a screen Ren'Py waits on that the walk
                          # does not lay out: the timeline keeps the
                          # picture change before it) |
@@ -756,6 +760,12 @@ class Event:
     # A `with` event Ren'Py runs at the next interaction, not at once: a
     # `$ renpy.transition(x)` (docs/plan.md Phase 65 item 12).
     deferred: bool = False
+    # A `pause` event, a `pause N` or a `renpy.pause(N)` call
+    # (docs/plan.md Phase 66 item 3): its delay as written, whose seconds
+    # the timeline reads (a bare pause, None, is an `interact` event); and
+    # whether the call is `hard=True`.
+    delay: str | None = None
+    hard: bool = False
 
 
 @dataclass
@@ -1097,6 +1107,137 @@ def _transition_call(line: str) -> tuple[str | None, bool, str | None] | None:
                                 "left out: only the scene's layer, master, "
                                 "is drawn")
     return expr, deferred, None
+
+
+_PAUSE_HEAD_RE = re.compile(r"renpy\.pause\s*\(")
+
+
+def pause_call(code: str) -> tuple[str | None, bool]:
+    """A `renpy.pause(...)` call's delay as written and whether it is
+    `hard=True` (docs/plan.md Phase 66 item 3): its first positional
+    argument or `delay=`; None for no delay (or `None`), a pause that
+    waits for the reader. A call with `music=` (or a second positional
+    argument), whose time a track's gives, or one that does not close at
+    the end of ``code``, has ``code`` itself as its delay, which reads as
+    no number: a stop, as a bare pause."""
+    code = code.strip()
+    m = _PAUSE_HEAD_RE.match(code)
+    args = _call_arguments(code, m.end()) if m is not None else None
+    if args is None or _call_end(code, m.end()) != len(code):
+        return code, False
+    positional = [a for a in args if not _KEYWORD_ARG_RE.fullmatch(a)]
+    keyword = {k.group(1): k.group(2).strip() for a in args
+               if (k := _KEYWORD_ARG_RE.fullmatch(a))}
+    hard = keyword.get("hard", "False") == "True"
+    if len(positional) > 1 or "music" in keyword:
+        return code, hard
+    delay = positional[0] if positional else keyword.get("delay")
+    if delay is None or delay.strip() == "None":
+        return None, hard
+    return delay.strip(), hard
+
+
+_PAUSE_TRANSITION_RE = re.compile(r"Pause\s*\(")
+
+
+def with_event(source: str, expr: str, deferred: bool = False) -> Event:
+    """The event of a `with expr` that runs at once: a `pause` event for a
+    literal `Pause(N)` (docs/plan.md Phase 66 item 3), which holds the
+    screen for N seconds as `pause N` does, else a `with` event (the
+    timeline reads a `define`d `Pause` as a hold too)."""
+    expr = expr.strip()
+    m = _PAUSE_TRANSITION_RE.match(expr)
+    if m is not None and not deferred \
+            and _call_end(expr, m.end()) == len(expr):
+        args = _call_arguments(expr, m.end()) or []
+        positional = [a for a in args if not _KEYWORD_ARG_RE.fullmatch(a)]
+        keyword = {k.group(1): k.group(2).strip() for a in args
+                   if (k := _KEYWORD_ARG_RE.fullmatch(a))}
+        delay = positional[0] if positional else keyword.get("delay")
+        if delay is not None and len(positional) <= 1:
+            return Event("pause", source, text=f"with {expr}", name=expr,
+                         delay=delay.strip())
+    return Event("with", source, name=expr, deferred=deferred)
+
+
+def add_visual(events: list[Event], visual: Event) -> None:
+    """Append a scene/show's visual event, and for a `with Pause(N)`
+    clause the hold after it (docs/plan.md Phase 66 item 3): the clause
+    is `with None`, the statement, `with Pause(N)`, so the picture shows
+    at once, with no transition, and the pause holds it."""
+    events.append(visual)
+    if visual.transition is None:
+        return
+    hold = with_event(visual.source, visual.transition)
+    if hold.kind == "pause":
+        visual.transition = None
+        events.append(hold)
+
+
+def _call_end(text: str, start: int) -> int:
+    """The index just past the `)` closing the call whose `(` is just
+    before ``start``, else -1."""
+    depth, quote, i = 0, "", start
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == "\\":
+                i += 1
+            elif ch == quote:
+                quote = ""
+        elif ch in "\"'":
+            quote = ch
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            if depth == 0:
+                return i + 1
+            depth -= 1
+        i += 1
+    return -1
+
+
+def _block_pauses(code: str) -> list[tuple[int, str, str | None, bool]]:
+    """The `renpy.pause(...)` calls of a `python:` block's ``code`` that
+    stand alone at its top level (as a statement, or a value assigned),
+    in order, as Phase 65 item 12b reads a transition call there
+    (docs/plan.md Phase 66 item 3): (the code's line, from 1; the call as
+    written; pause_call's delay and hard). A call inside control flow or
+    a `def` is passed over with the rest of the block."""
+    if "renpy.pause" not in code:
+        return []
+    code = textwrap.dedent(code)
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        tree = None
+    found: list[tuple[int, str, str | None, bool]] = []
+    if tree is not None:
+        for stmt in tree.body:
+            value = stmt.value if isinstance(
+                stmt, (ast.Expr, ast.Assign)) else None
+            func = value.func if isinstance(value, ast.Call) else None
+            if not (isinstance(func, ast.Attribute)
+                    and isinstance(func.value, ast.Name)
+                    and func.value.id == "renpy" and func.attr == "pause"):
+                continue
+            segment = ast.get_source_segment(code, value) or ""
+            written = " ".join(strip_comment(part).strip()
+                               for part in segment.splitlines())
+            found.append((stmt.lineno, written, *pause_call(written)))
+        return found
+    # Code Python 3 cannot parse whole (a Python 2 block): each unindented
+    # line that is such a call on its own.
+    raw = code.splitlines()
+    n = 0
+    while n < len(raw):
+        line = strip_comment(raw[n]).rstrip()
+        written, after = _continued(raw, n, line.strip())
+        call = re.sub(r"^[A-Za-z_]\w*\s*=(?!=)\s*", "", written)
+        if not line[:1].isspace() and _PAUSE_HEAD_RE.match(call):
+            found.append((n + 1, call, *pause_call(call)))
+        n = max(after, n + 1)
+    return found
 
 
 _TRANSITION_FUNCTIONS = ("renpy.transition", "renpy.with_statement")
@@ -2475,8 +2616,8 @@ def _scan_screens(raw_lines: list[str], relname: str
 
 # Events that show nothing of their own, which may stand between the
 # say line that is a screen choice's prompt and its `call screen`.
-_QUIET_EVENTS = frozenset({"visual", "audio", "with", "interact", "set",
-                           "assign"})
+_QUIET_EVENTS = frozenset({"visual", "audio", "with", "interact", "pause",
+                           "set", "assign"})
 
 
 def _prompt_line(events: list[Event]) -> Event | None:
@@ -3375,7 +3516,7 @@ def _hook_statement(raw_lines: list[str], i: int, line: str, indent: int,
                          text=line)
             if event.with_ is not None:
                 events.extend([Event("interact", source), hide,
-                               Event("with", source, name=event.with_)])
+                               with_event(source, event.with_)])
             else:
                 events.append(hide)
             counts["pictures"] += 1
@@ -3387,7 +3528,7 @@ def _hook_statement(raw_lines: list[str], i: int, line: str, indent: int,
             visual = _visual_event(source, rest, None)
             if event.scene:
                 visual.scene = True
-            events.append(visual)
+            add_visual(events, visual)
             counts["pictures"] += 1
         else:
             _audio_event(result, events, source, event.statement,
@@ -4040,7 +4181,10 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                 events.append(Event("nvl-clear", source, text=line))
                 continue
             if _PAUSE_CALL_RE.fullmatch(line):
-                events.append(Event("interact", source))
+                delay, hard = pause_call(line[1:])
+                events.append(Event("interact" if delay is None else "pause",
+                                    source, text=line, delay=delay,
+                                    hard=hard))
                 continue
             if _SCREEN_CALL_RE.fullmatch(line):
                 # A wait the walk does not lay out (no `interact`, which
@@ -4061,8 +4205,7 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                 if why is not None:
                     result.reports.append(Report(source, line, why))
                 elif expr is not None:
-                    events.append(Event("with", source, name=expr,
-                                        deferred=deferred))
+                    events.append(with_event(source, expr, deferred))
                 continue
             _cutscene_events(result, events, line[1:], lineno - 1, relname,
                              line)
@@ -4087,10 +4230,13 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
         if keyword == "default":
             continue
         if keyword == "with" and rest:
-            events.append(Event("with", source, name=rest))
+            events.append(with_event(source, rest))
             continue
         if keyword == "pause":
-            events.append(Event("interact", source))
+            # `pause N` is `renpy.pause(N)` (Ren'Py's 000statements.rpy):
+            # a timed pause (docs/plan.md Phase 66 item 3).
+            events.append(Event("pause" if rest else "interact", source,
+                                text=line, delay=rest or None))
             continue
         if keyword == "return":
             events.append(Event(
@@ -4119,7 +4265,7 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
             visual.scene = True
             if visual.name is None:
                 visual.name, visual.bare = "black", True
-            events.append(visual)
+            add_visual(events, visual)
             if line.endswith(":"):
                 # `scene x:`: an ATL block, whose lines are no statements.
                 visual.atl = _gather_block(raw_lines, i, indent)[0]
@@ -4152,7 +4298,7 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                 continue
             visual = _visual_event(source, rest, None)
             if visual.name:
-                events.append(visual)
+                add_visual(events, visual)
             else:
                 result.reports.append(Report(source, line, "show without an image"))
             if line.endswith(":"):
@@ -4176,7 +4322,7 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                     Report(source, line, "hide skipped (visual unchanged)"))
                 if clause is not None:
                     events.append(Event("interact", source))
-                    events.append(Event("with", source, name=clause))
+                    events.append(with_event(source, clause))
                 continue
             hide = Event("hide", source, name=_name_tokens(rest),
                          text=line,
@@ -4184,7 +4330,7 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
             if clause is not None:
                 events.append(Event("interact", source))
                 events.append(hide)
-                events.append(Event("with", source, name=clause))
+                events.append(with_event(source, clause))
             else:
                 events.append(hide)
             continue
@@ -4308,8 +4454,15 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                 if why is not None:
                     result.reports.append(Report(call_source, written, why))
                 elif expr is not None:
-                    block_events.append(Event("with", call_source,
-                                              name=expr, deferred=deferred))
+                    block_events.append(with_event(call_source, expr,
+                                                   deferred))
+            for at, written, delay, hard in _block_pauses(code):
+                # Its `renpy.pause` calls wait where they stand, as on a
+                # `$` line (docs/plan.md Phase 66 item 3).
+                block_events.append(Event(
+                    "interact" if delay is None else "pause",
+                    f"{relname}:{lineno + at}", text=written, delay=delay,
+                    hard=hard))
             block_events.sort(key=lambda e: int(e.source.rsplit(":", 1)[1]))
             events.extend(block_events)
             skip_read = True

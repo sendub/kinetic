@@ -339,7 +339,8 @@ game whose story order differs from its file order read out of order.
   nested in a route whose choices meet where the enclosing menu's do
   (a jump there, or falling through at the end of the enclosing
   choice's block, past statements that show nothing: a sound, a bare
-  `with` or `pause`) takes the enclosing `continueAt`, past its route's
+  `with` or `pause`; a timed pause is an item, the nested menu's join)
+  takes the enclosing `continueAt`, past its route's
   end (item 9o2i: before, such a statement was the nested menu's join,
   whose path met no item of its own, a pure choice whose routes were
   `"ending"`; the statements are laid out after the nested decision).
@@ -1090,7 +1091,9 @@ letter, `label letter`) and a `show text` caption after it.
   manifest's height / 30), with no run and no names. It is always
   centred: its `at`, `as`, `zorder` and `with` clauses and an ATL block
   under it are passed over. It is an item of its own, so a `show text`
-  then a `pause` (or `with`) then a line is two items, and a `show text`
+  then a `pause` (or `with`) then a line is two items, a timed `pause N`
+  too (a line cannot move on by itself, so it stays a stop where Ren'Py
+  holds the text N seconds), and a `show text`
   straight before a line, which Ren'Py shows with that line, is too.
   `hide text` needs nothing (the next line replaces it) and is passed
   over silently. Ren'Py translates its string in a language's `strings`
@@ -2928,7 +2931,9 @@ docs/plan.md Phase 60 item 9n3 read solid colours:
   `show bg` with no line, `pause`, menu or `with` between: Ren'Py never
   shows the black, so the folder has no item for it, where a picture
   replaced so is still a bare item. A transition (`scene black with
-  fade`, or a later `with`) or a `pause` shows it, as a bare item.
+  fade`, or a later `with`) or a `pause` shows it, as a bare item, or
+  one moving on by itself after a timed pause (Colours and transitions,
+  "Timed pauses").
   Transitions into a solid colour are read as into any picture.
 - **A menu before any picture** (at the story's start, an `if` chain's
   decision too) follows a bare black still, the same file as the black
@@ -3304,7 +3309,9 @@ attribute):
   `pause` or `$ renpy.pause(...)` (read as a `pause`), a `with Pause(t)`
   hold, a menu, and a screen Ren'Py waits on that the converter does
   not convert (`call screen`, `$ renpy.call_screen(...)`, `$
-  ui.interact()`). A `with` on the change (`hide eve with dissolve`) or
+  ui.interact()`). After a timed pause (`pause 1.0`, `with Pause(1.0)`)
+  the item moves on by itself when the pause ends (Colours and
+  transitions, "Timed pauses"). A `with` on the change (`hide eve with dissolve`) or
   after it waits for its transition only: the item stays, moving on by
   itself when the transition ends (Colours and transitions, "No stop
   for a transition"). A `call` to a label and a `show screen` wait for
@@ -5337,7 +5344,8 @@ tag, which leaves black (Sprites and layered images, above).
 **No stop for a transition** (docs/plan.md Phase 66 item 2). Ren'Py's
 `with` waits for its transition, not for the reader, so a picture that
 only a `with` shows, replaced by another picture change before anything
-waits (a line, a menu, a `pause`, a `with Pause(t)`), is on screen only
+waits (a line, a menu, a `pause`, a `with Pause(t)`: Timed pauses,
+below, for the last two), is on screen only
 while its transition runs. The converter makes no stop of it:
 
 - A dissolve or fade to black, the black a `hide` of the scene's picture
@@ -5363,7 +5371,7 @@ while its transition runs. The converter makes no stop of it:
   too (Sprites and layered images, item 13d's rule).
 - One a `with None` showed, for no time, is no item.
 
-A `with` followed by a line, a menu or a `pause` keeps its stop, and so
+A `with` followed by a line, a menu or a bare `pause` keeps its stop, and so
 does a picture whose `with` the converter cannot read (a cut), a `with`
 that only shakes or moves sprites, and one replaced at a route's end
 where the route does not go on to a `scene` or a covering `show`. The
@@ -5372,6 +5380,48 @@ run summary's `transitions:` line counts each kind when there is one
 transition N`, and the pictures a `with None` showed for no time), as
 the build ledger's `transitions` record does (`foldedToBlack`,
 `timedItems`, `unshown`).
+
+**Timed pauses** (docs/plan.md Phase 66 item 3). Ren'Py ends `pause N`,
+`$ renpy.pause(N)` (`renpy.pause(delay=N)`, and the same call standing
+alone at the top level of a story `python:` block, as above), `with
+Pause(N)` and a `scene` or `show` clause `with Pause(N)` (`with None`,
+the statement, then the hold) by itself after N seconds. The item such
+a pause shows moves on by itself (`moveOn`):
+
+- After a picture change since the last stop, that picture's item:
+  `scene bg room`, `pause 1.0`, a line is an item of the room that moves
+  on after 1 s, then the line over the room (a `text` item). A `with`
+  run before the pause counts too, as `moveOn` counts from when the item
+  shows, its transition included: `show eve with dissolve`, `pause 1.0`
+  gives `moveOn` 1.5, as Ren'Py waits 0.5 s for the dissolve and then
+  1 s; so does a dissolve to black folded into the item's fade (above).
+  A `renpy.transition(x)` waiting for the next interaction runs inside
+  the pause, so it adds nothing. A dissolve to black then a pause is a
+  black item that moves on, the next scene's own transition coming in
+  from it.
+- With no picture change since the last stop (after a line), an item
+  with no text and no media of its own, `moveOn` N, over the picture on screen, as Ren'Py
+  shows the screen with no line until the pause ends; at the story's
+  start, before any picture, a black still. Under 0.05 s it makes no
+  item (the text box would only empty for a frame or two), and right
+  after a `show text` line it leaves that line the stop it was.
+- `hard=True` is timed the same, with a ledger note: Ren'Py lets no
+  click end it, and the player's Space ends it as any timed item.
+- A bare `pause`, `renpy.pause()` or `renpy.pause(None)`, a time that is
+  no number (a variable, an expression; a name a `define` gives a
+  number is read) and one over 60 s, which stands for a wait for a
+  click (`pause 9999`), wait for the reader as before: a stop, noted on
+  the picture's item when there is one. `pause 0` after a picture
+  change is an item with `moveOn` 0, shown a frame, as Ren'Py shows it.
+
+Each item a timed pause holds keeps the pause in its ledger notes (`held
+by the timed pause at game/script.rpy:12 (1 s after 0.5 s of
+transition): moves on by itself after 1.5 s`). The run summary's
+`transitions:` line counts them (`timed pauses 12 (2 hard, 3 over no
+picture change)`, then those too short to show and those kept as
+stops when there are any), and the build ledger's `transitions.pauses`
+record holds `timed`, `hard`, `overNoChange`, `tooShort`, `unread`,
+`tooLong` and `onShowText`.
 
 Every Ren'Py built-in transition is read as docs/content-format.md's
 table writes it ("Transitions"), with Ren'Py's own times
@@ -5397,7 +5447,7 @@ film_night` has a white `Fade` (`bg-yard-140`), a `vpunch` on a line
 | `ComposeTransition`, `MultipleTransition` | a `shake` and a transition or a chain (below) |
 | `move`, `moveinright`, `easeoutleft`, ..., `MoveTransition(...)` | sprites' layer `motion` (below) |
 | `{"master": x}` | as `x`, at the next interaction |
-| `Pause(t)` | a hold: the picture shown, as after a `pause` |
+| `Pause(t)` | a timed pause of t seconds (Timed pauses, above) |
 | a name `define`d as one of these | as that |
 | `None`, a game's own transition | none: a cut |
 
@@ -5490,7 +5540,8 @@ transitions: kept chain 1, dissolve 40, fade 6, wipe 2; with no picture change 9
 `chain`; `with no picture change` the transitions read that landed on no
 item the folder shows (including an item the asset pass dropped);
 `shakes` the items with a shake, and the shakes read that reached none;
-`Pause holds` the `Pause` transitions; `move transitions` those read as
+`Pause holds` the `Pause` transitions read through a `define` (a literal
+`with Pause(t)` is a timed pause, counted there); `move transitions` those read as
 sprites' motion and those with nothing to move; `cut` every cut met in
 the walk, by the name written (a call by its function's name, a define
 by its own name). The shakes, holds and moves parts are printed only

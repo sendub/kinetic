@@ -970,9 +970,31 @@ class TransitionCounts:
     joined: int = 0
     timed: int = 0
     unshown: int = 0
+    # Timed pauses (`pause N`, `renpy.pause(N)`, `with Pause(N)`;
+    # docs/plan.md Phase 66 item 3): the items they hold (``paused``),
+    # those of them `hard=True` and those over no picture change (an item
+    # with no text over the picture on screen); those over no picture
+    # change too short to make one (``paused_unseen``); and those kept as
+    # stops, their time not read (``pause_unread``) or longer than the
+    # timeline's PAUSE_LONGEST (``pause_long``).
+    paused: int = 0
+    paused_hard: int = 0
+    paused_still: int = 0
+    paused_unseen: int = 0
+    pause_unread: int = 0
+    pause_long: int = 0
+    # Timed pauses holding a `show text` line, a stop as before.
+    pause_on_text: int = 0
 
     def add(self, other: TransitionCounts) -> None:
         self.read += other.read
+        self.paused += other.paused
+        self.paused_hard += other.paused_hard
+        self.paused_still += other.paused_still
+        self.paused_unseen += other.paused_unseen
+        self.pause_unread += other.pause_unread
+        self.pause_long += other.pause_long
+        self.pause_on_text += other.pause_on_text
         self.folded += other.folded
         self.joined += other.joined
         self.timed += other.timed
@@ -1086,6 +1108,17 @@ def transition_summary(items: list[dict[str, Any]],
         extra += f"; moving on after their transition {counts.timed}"
     if counts.unshown:
         extra += f"; shown by `with None` for no time {counts.unshown}"
+    pauses = pause_record(counts)
+    if pauses:
+        extra += (f"; timed pauses {counts.paused} ({counts.paused_hard} "
+                  f"hard, {counts.paused_still} over no picture change)")
+        if counts.paused_unseen:
+            extra += (f", {counts.paused_unseen} too short to show over no "
+                      "picture change")
+        if counts.pause_unread or counts.pause_long or counts.pause_on_text:
+            extra += (f", kept as stops: {counts.pause_unread} with a time "
+                      f"not read, {counts.pause_long} too long, "
+                      f"{counts.pause_on_text} holding a `show text` line")
     line = (f"transitions: kept {kept_text or 'none'}; "
             f"with no picture change {unused}{extra}; "
             f"cut: {cut_text or 'none'}")
@@ -1106,7 +1139,20 @@ def transition_summary(items: list[dict[str, Any]],
         record["timedItems"] = counts.timed
     if counts.unshown:
         record["unshown"] = counts.unshown
+    if pauses:
+        record["pauses"] = pauses
     return line, record
+
+
+def pause_record(counts: TransitionCounts) -> dict[str, int]:
+    """The ledger's `transitions.pauses` record (docs/plan.md Phase 66
+    item 3), empty when the walk met no timed pause."""
+    record = {"timed": counts.paused, "hard": counts.paused_hard,
+              "overNoChange": counts.paused_still,
+              "tooShort": counts.paused_unseen,
+              "unread": counts.pause_unread, "tooLong": counts.pause_long,
+              "onShowText": counts.pause_on_text}
+    return record if any(record.values()) else {}
 
 
 def _scaled(value: float, factor: float) -> int | float:

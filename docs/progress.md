@@ -12381,7 +12381,39 @@ truthful: an unchecked box means nothing was accepted.
   black item); browser half then 920 passed with that 1 failure, now
   passing; six touched and neighbouring files 200 passed. Subagent
   briefs for converter items now name the browser half too.
-- [ ] Timed pauses (item 3).
+- [x] Timed pauses (item 3). `pause N`, `$ renpy.pause(N)` (`delay=`,
+  `hard=True` noted, a top-level call in a story `python:` block), `with
+  Pause(N)` and a `scene`/`show ... with Pause(N)` clause give the
+  picture's item `moveOn`; the line after is a text item over it. With
+  no picture change (after a line) the pause is an item with no text or
+  media, `moveOn: N`, id `pause-NNN`; at the story's start a black
+  still. Parser event `pause` (`delay`, `hard`), flow `_STORY_KINDS`,
+  timeline `TimedPause` and `ItemRecord.paused` (item 4's marker); the
+  summary's `transitions:` line and ledger `transitions.pauses` count
+  them. Decisions kept (2026-12-13): `moveOn` is the `with` before the
+  pause plus the pause (Ren'Py runs one then the other; a dissolve to
+  black folded in counts, a deferred `renpy.transition` runs inside the
+  pause and adds nothing); `pause 0` or under 0.05 s after a picture
+  change stays a timed item (0 shows one frame; flip-books need
+  0.04 s), with no picture change it is no item (`tooShort`); an
+  unreadable time stays a stop (`unread`), a `define`d literal is read;
+  over 60 s stays a stop as a wait-for-click idiom (`tooLong`); a timed
+  pause after a `show text` line keeps that line a stop (renpy_demo
+  golden unchanged); a dissolve to black then a pause is a timed black
+  item, not folded; two no-change pauses in a row stay two items, as
+  Ren'Py holds the screen twice (no merge); a `define`d `Pause` alias
+  is timed in the timeline but unseen by the walk (rare risk at a
+  join). Corpus sample (44 folders with timed pauses, loose scripts,
+  read-only): items 933,170 to 946,083 (a picture, a timed pause, a
+  line is now two items, as Ren'Py shows it, so ids renumber: re-convert
+  with `--previous`), bare 13,509 to 10,131, timed 1,071 to 17,395
+  (16,324 by a pause, 6,402 over no picture change, 1,656 hard); 32
+  folders changed, none gained a bare item. Subagent:
+  `test_timed_pauses.py` 30 new; `--half rest` 3371 passed and 1
+  intended change since updated; `--half browser` 922 passed; `kinetic
+  check` printed `(after 3 timed items: ...)`. Orchestrator: nine
+  touched and neighbouring files, 298 passed. Note for item 4: `pause
+  anim_speed` (about 6,000 corpus hits, a runtime variable) stays a stop.
 - [ ] Flip-books as animation items (item 4).
 - [ ] A finished motion on a re-shown picture (item 5).
 - [ ] Text that pauses (item 6).

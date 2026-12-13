@@ -147,8 +147,10 @@ from .parser import (Event, FileParse, FlowStep, Report, call_arguments,
                      code_literals)
 
 _FLOW_KINDS = frozenset({"jump", "call", "return", "fork", "screen"})
-# Story events whose file counts as reached or not.
-_STORY_KINDS = frozenset({"dialogue", "visual", "video"})
+# Story events whose file counts as reached or not: what makes an item, a
+# line, a picture, a video or a timed pause (one over no picture change is
+# an item of its own, docs/plan.md Phase 66 item 3).
+_STORY_KINDS = frozenset({"dialogue", "visual", "video", "pause"})
 NOT_REACHED = "not reached from label {start}"
 NOT_WALKED = ("not reached: no path of the walk reaches it (what comes "
               "before it in its label jumps, calls or returns elsewhere)")

@@ -83,6 +83,11 @@ another picture change before anything waits, is no stop (Phase 66 item
 2): a dissolve or fade to black is the start of the next item's `fade`
 (``through``, go_on_from_black), any other an item that moves on after
 its transition (``timed``, `moveOn`), one a `with None` showed no item.
+A timed pause (a `pause` event: `pause N`, `renpy.pause(N)`, `with
+Pause(N)`; item 3) makes the picture changed since the last stop an item
+that moves on after the transition run before it and the pause
+(``_Pending.paused``, ItemRecord.paused), or, with no change, an item
+with no text over the picture on screen (timed_pause).
 
 Text boxes (docs/plan.md Phase 64 item 11): a line by an NVL-mode
 Character names the built-in box `nvl`, the first after an `nvl clear`
@@ -160,10 +165,20 @@ _MOVIE_ARG_NOTES = {
 BLACK = "black"
 BLACK_NOTE = ("no picture before this line: it shows over black, as "
               "Ren'Py's empty scene does (a black still at the game's size)")
+# A timed pause before any picture shows black (Phase 66 item 3).
+BLACK_PAUSE_NOTE = ("no picture before this timed pause: it shows black, "
+                    "Ren'Py's empty scene, until it ends")
 # A menu before any picture hangs off a black still (Phase 60 item 9n3).
 BLACK_MENU_NOTE = ("no picture before the menu at {}: its decision follows "
                    "a black still, as Ren'Py shows a menu over its empty "
                    "scene")
+# Timed pauses (docs/plan.md Phase 66 item 3): one over no picture change
+# shorter than this shows nothing a reader sees (the text box empties for
+# a frame or two) and makes no item; one longer than PAUSE_LONGEST stands
+# for "wait for the reader" (`pause 9999`) and stays a stop.
+PAUSE_SHORTEST_STILL = 0.05
+PAUSE_LONGEST = 60.0
+_PAUSE_NUMBER_RE = re.compile(r"[+]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
 # The ledger note of a caption laid out before the lines of a menu the
 # walk keeps linear (Phase 60 item 9o4).
 LINEAR_CAPTION_NOTE = ("the caption of the menu at {}, laid out as a line: "
@@ -628,6 +643,25 @@ class ItemRecord:
     # which the asset pass ships as a picture and names in the step.
     masks: list[tuple[dict[str, Any], "ItemRecord"]] = field(
         default_factory=list)
+    # An item a timed pause holds (docs/plan.md Phase 66 item 3): the
+    # pause's seconds as written (the item's `moveOn` adds the transition
+    # run before it), where it was, and whether it was `hard=True`; None
+    # for any other item. A run of such items is what a flip-book drawn
+    # in label flow becomes (item 4).
+    paused: TimedPause | None = None
+
+
+@dataclass(frozen=True)
+class TimedPause:
+    """A timed pause that holds an item (ItemRecord.paused): `pause N`,
+    `renpy.pause(N)` or `with Pause(N)`."""
+
+    seconds: float
+    source: str
+    hard: bool = False
+    # Over no picture change since the last stop: an item with no text
+    # over the picture on screen.
+    still: bool = False
 
 
 def sounding_records(record: ItemRecord) -> list[ItemRecord]:
@@ -938,6 +972,11 @@ class _Pending:
         # An item that moves on by itself after its transition (item 2),
         # `moveOn` its transition's seconds: where the `with` was.
         self.timed: str | None = None
+        # The timed pause that holds it (docs/plan.md Phase 66 item 3) and
+        # the seconds of the transition a `with` ran before that pause,
+        # which its `moveOn` counts too.
+        self.paused: TimedPause | None = None
+        self.paused_after = 0.0
         # A route's last change that the join's `show` of a picture
         # covering the screen replaces before anything waits (docs/plan.md
         # Phase 66 item 2b; drop_covered_end): the route's end picture,
@@ -2488,6 +2527,113 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 return
         old.timed = old.by_with
         emit_media(old, speaker=None, text=None)
+
+    def pause_seconds(delay: str, depth: int = 0) -> float | None:
+        """A timed pause's seconds (docs/plan.md Phase 66 item 3): a
+        literal number, in any parentheses, or a name a `define` gives
+        one; None for anything else (a variable, an expression)."""
+        text = delay.strip()
+        while text.startswith("(") and text.endswith(")"):
+            text = text[1:-1].strip()
+        if _PAUSE_NUMBER_RE.fullmatch(text):
+            return float(text)
+        name = text[6:] if text.startswith("store.") else text
+        if depth < 5 and re.fullmatch(r"[A-Za-z_]\w*", name) \
+                and name in defines:
+            return pause_seconds(defines[name], depth + 1)
+        return None
+
+    def hold_for(seconds: float, source: str, hard: bool,
+                 by_with: str | None) -> None:
+        """A pause whose time is read: timed_pause, except that one
+        longer than PAUSE_LONGEST waits for the reader, a stop, as a bare
+        pause does (docs/plan.md Phase 66 item 3)."""
+        if seconds > PAUSE_LONGEST:
+            result.transitions.pause_long += 1
+            if pending is not None and not pending.consumed:
+                pending.notes.append(
+                    f"the pause at {source} waits for the reader here: "
+                    f"{seconds:g} s is longer than {PAUSE_LONGEST:g} s, a "
+                    "wait for a click")
+            return
+        timed_pause(seconds, source, hard, by_with)
+
+    def timed_pause(seconds: float, source: str, hard: bool,
+                    by_with: str | None) -> None:
+        """A timed pause of ``seconds`` at ``source`` (docs/plan.md Phase
+        66 item 3), which Ren'Py ends by itself. With a picture change
+        since the last stop (``pending``, which ``by_with``, where a
+        `with` showed it, ran a transition before the pause), that
+        picture's item moves on by itself after the transition and the
+        pause; with none, an item with no text over the picture on
+        screen moves on after the pause, as Ren'Py shows the screen with
+        no line until it ends. Either way the next line is said over the
+        same picture, a `text` item."""
+        nonlocal pending
+        if pending is None and on_screen is None:
+            # Nothing shown yet: Ren'Py's empty scene, black.
+            pending = _Pending("image", BLACK, None, None, source)
+            pending.generated = BLACK
+            pending.notes.append(BLACK_PAUSE_NOTE)
+        if pending is not None and not pending.consumed:
+            pending.paused = TimedPause(seconds, source, hard)
+            pending.paused_after = transition_seconds(pending.transition) \
+                if by_with is not None else 0.0
+            pending.unseen = False
+            emit_media(pending, speaker=None, text=None)
+            pending.consumed = True
+            return
+        if result.items \
+                and result.items[-1].item.get("box") == parser.TEXT_BOX:
+            # A `show text` line is a picture in Ren'Py, which the pause
+            # holds on screen: a line, which cannot move on by itself, so
+            # it stays the stop it was.
+            result.transitions.pause_on_text += 1
+            result.items[-1].notes.append(
+                f"the timed pause at {source} holds this `show text` line "
+                f"for {seconds:g} s in Ren'Py: a line, it waits for the "
+                "reader here")
+            return
+        if seconds < PAUSE_SHORTEST_STILL:
+            result.transitions.paused_unseen += 1
+            return
+        record = ItemRecord(item={"id": result._next_id("pause"),
+                                  "type": "text"},
+                            source=source, asset=None)
+        timed_by_pause(record, TimedPause(seconds, source, hard, still=True),
+                       0.0)
+        take_shake(record)
+        cues.attach(record)
+        result.items.append(record)
+        check_limit()
+
+    def timed_by_pause(record: ItemRecord, paused: TimedPause,
+                       after: float) -> None:
+        """``record``'s `moveOn` for the timed pause holding it: the
+        pause's seconds after the ``after`` seconds of transition the
+        `with` ran before it (docs/plan.md Phase 66 item 3), with its
+        ledger note and counts."""
+        seconds = round(after + paused.seconds, 6)
+        record.item["moveOn"] = seconds
+        record.paused = paused
+        counts = result.transitions
+        counts.paused += 1
+        if paused.still:
+            counts.paused_still += 1
+            note = (f"the timed pause at {paused.source}: the picture on "
+                    f"screen with no line for {seconds:g} s, moving on by "
+                    "itself, as Ren'Py's pause ends by itself")
+        else:
+            note = (f"held by the timed pause at {paused.source} "
+                    f"({paused.seconds:g} s"
+                    + (f" after {after:g} s of transition" if after else "")
+                    + f"): moves on by itself after {seconds:g} s, as "
+                    "Ren'Py's pause ends by itself")
+        if paused.hard:
+            counts.paused_hard += 1
+            note += ("; a hard pause (hard=True), which no click ends in "
+                     "Ren'Py: Space ends it here, as it ends any timed item")
+        record.notes.append(note)
 
     def restore_waiting() -> _Pending | None:
         """The picture a line's temporary image attributes go back to
@@ -4700,8 +4846,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                    line_source: str | None = None,
                    named: bool = False) -> dict[str, Any]:
         nonlocal on_screen
+        before = transition_seconds(pend.transition)
         folded = go_on_from_black(pend) if pend.through is not None \
             else None
+        if pend.paused is not None:
+            # A fade from black dropped before it ran before the pause too.
+            pend.paused_after += transition_seconds(pend.transition) - before
         if pend.kind == "text":
             # Sprites over each route's own picture (docs/plan.md Phase 65
             # item 4b): a line, the picture on screen still each route's.
@@ -4823,7 +4973,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         apply_line(item, record, speaker, text, named)
         if pend.transition is not None:
             item["transition"] = item_transition(pend.transition, record)
-        if pend.timed and "text" not in item:
+        if pend.paused is not None and "text" not in item:
+            timed_by_pause(record, pend.paused, pend.paused_after)
+        elif pend.timed and "text" not in item:
             # Shown only by its transition before the next picture change
             # (docs/plan.md Phase 66 item 2).
             seconds = transition_seconds(pend.transition)
@@ -5825,16 +5977,16 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             ended_fresh = fresh
             ended_by_with = pending.by_with if pending is not None \
                 and not pending.consumed else None
-            if event.kind in ("dialogue", "interact", "menu-open",
+            if event.kind in ("dialogue", "interact", "pause", "menu-open",
                               "choice-open", "menu-close",
                               "stop-movie", "path-end", "shared-open"):
                 if deferred is not None and event.kind in (
-                        "dialogue", "interact", "menu-open"):
+                        "dialogue", "interact", "pause", "menu-open"):
                     # A transition waiting for this interaction.
                     give_transition(deferred, pending, fresh, parsed,
                                     event.source)
                 deferred = None
-                if event.kind != "dialogue" and event.kind != "interact":
+                if event.kind not in ("dialogue", "interact", "pause"):
                     # A shake before a decision's marker reaches no item
                     # (a route's first item is no place for it).
                     pending_shake = None
@@ -5854,10 +6006,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     continue
                 if pending is not None and (event.name or "None") != "None":
                     pending.unseen = False
+                held_by_with = pending.by_with if pending is not None \
+                    and not pending.consumed else None
                 if pending is not None and not pending.consumed:
                     if got.hold is not None:
-                        # A `Pause` holds it: a wait (docs/plan.md Phase
-                        # 66 item 3).
+                        # A `Pause` holds it: a timed pause (docs/plan.md
+                        # Phase 66 item 3).
                         pending.by_with = None
                     elif fresh and got.move is None and (
                             got.transition is not None or got.cut == "None"):
@@ -5867,6 +6021,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 deferred = None
                 fresh = False
                 shown_before = picture_now()
+                if got.hold is not None:
+                    hold_for(got.hold, event.source, False, held_by_with)
                 continue
             if event.kind == "visual":
                 # A `with` clause: `with None`, the statement, then
@@ -6349,6 +6505,20 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                         linear_captions.pop(id(event))))
                 if last_line is not None:
                     box_line(last_line, event, speaker)
+            elif event.kind == "pause" and event.delay is not None:
+                # `pause N`, `renpy.pause(N)` (docs/plan.md Phase 66 item
+                # 3): Ren'Py ends it by itself.
+                seconds = pause_seconds(event.delay)
+                if seconds is None:
+                    result.transitions.pause_unread += 1
+                    if pending is not None and not pending.consumed:
+                        pending.notes.append(
+                            f"the pause at {event.source} waits for the "
+                            f"reader here: its time {event.delay!r} is not "
+                            "a number the converter reads")
+                else:
+                    hold_for(seconds, event.source, event.hard,
+                             ended_by_with)
             elif event.kind == "nvl-clear":
                 # `nvl clear`, or the statement hook's `clear` of a box.
                 nvl_clear.add(event.name or NVL_BOX)

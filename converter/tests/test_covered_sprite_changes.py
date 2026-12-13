@@ -12,7 +12,8 @@ waits between them (a `pause`, `$ renpy.pause(...)`, a `with` on the
 change itself, a `with Pause(t)` hold, a `call screen` or `$
 renpy.call_screen(...)` the converter does not convert) Ren'Py shows the
 change, and the item stays (after a `with`, one moving on by itself
-when its transition ends, Phase 66 item 2); a `call` to a label waits
+when its transition ends, Phase 66 item 2, and after a timed pause when
+the pause ends, item 3); a `call` to a label waits
 for nothing. A new picture of the scene replaced before a line is still
 a bare item, as before.
 
@@ -190,16 +191,18 @@ def test_a_show_of_the_scenes_tag_covers_a_hide_too(tmp_path: Path) -> None:
 def test_a_wait_after_the_hide_keeps_its_item(tmp_path: Path,
                                               wait: str) -> None:
     """Ren'Py shows the hidden state where something waits: the item
-    stays, with no line. A `with` waits for its transition only: the
-    item moves on by itself after it (docs/plan.md Phase 66 item 2)."""
+    stays, with no line. A `with` waits for its transition only, a
+    timed pause for its time: the item moves on by itself after it
+    (docs/plan.md Phase 66 items 2 and 3)."""
     manifest = convert(tmp_path, OPENING + wait + (
         '    scene bg room with dissolve\n'
         '    "The room."\n'))
     assert outline(manifest) == [("bg-yard-001", "Eve is here.", 1),
                                  ("bg-yard-002", None, 0),
                                  ("bg-room-003", "The room.", 0)]
-    timed = "with dissolve" in wait
-    assert manifest["items"][1].get("moveOn") == (0.5 if timed else None)
+    timed = 0.5 if "with dissolve" in wait else 1.0 if (
+        "1.0" in wait) else None
+    assert manifest["items"][1].get("moveOn") == timed
 
 
 def test_a_call_to_a_label_is_no_wait(tmp_path: Path) -> None:
@@ -433,7 +436,8 @@ def test_a_routes_last_change_is_kept_otherwise(tmp_path: Path, end: str,
     """A wait after the change, or a join opening on anything but a
     `scene` or a `show` of a picture covering the screen (docs/plan.md
     Phase 66 item 2b): the route ends on the change's item, as before;
-    one only its `with` showed moves on by itself (Phase 66 item 2)."""
+    one only its `with` showed, or a timed pause holds, moves on by
+    itself (Phase 66 items 2 and 3)."""
     manifest = convert(tmp_path, OPENING + (
         '    menu:\n'
         '        "Go in":\n'
@@ -447,7 +451,7 @@ def test_a_routes_last_change_is_kept_otherwise(tmp_path: Path, end: str,
     routes = manifest["branches"][0]["routes"]
     assert routes[0]["end"] == "bg-yard-003"
     assert manifest["items"][2].get("moveOn") == (
-        0.5 if "with dissolve" in end else None)
+        0.5 if "with dissolve" in end else 1.0 if "pause" in end else None)
 
 
 # A route's last change before a join that opens on a `show` of a picture

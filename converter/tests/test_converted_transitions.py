@@ -315,8 +315,30 @@ def test_pause_is_a_hold_not_a_cut(
               '    "Two."\n')
     manifest, ledger, printed = convert(tmp_path, script, capsys)
     items = manifest["items"]
-    # bg two shows for the pause: a bare item, as after a `pause`.
+    # bg two shows for the pause, a timed pause (docs/plan.md Phase 66
+    # item 3): an item with no line that moves on after it.
     assert len(items) == 3 and "text" not in items[1]
+    assert items[1]["moveOn"] == 1.0
+    assert ledger["transitions"]["pauses"]["timed"] == 1
+    assert ledger["transitions"]["cut"] == {}
+    assert "timed pauses 1" in printed
+
+
+def test_a_defined_pause_is_a_hold_and_timed(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A `Pause` read through a `define` is counted as a hold, and is the
+    same timed pause."""
+    script = ('define wait_a_bit = Pause(1.0)\n'
+              'label start:\n'
+              '    scene bg one\n'
+              '    "One."\n'
+              '    scene bg two\n'
+              '    with wait_a_bit\n'
+              '    scene street\n'
+              '    "Two."\n')
+    manifest, ledger, printed = convert(tmp_path, script, capsys)
+    items = manifest["items"]
+    assert len(items) == 3 and items[1]["moveOn"] == 1.0
     assert ledger["transitions"]["holds"] == 1
     assert ledger["transitions"]["cut"] == {}
     assert "Pause holds 1" in printed

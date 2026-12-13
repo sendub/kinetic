@@ -85,6 +85,18 @@ older converter is unchanged):
   picture a `scene` showed, and covers nothing when no size is known;
   before, any opaque picture covered the screen there, so a small
   sprite replaced every route's picture.
+- A timed pause is time, not a stop: `pause N`, `$ renpy.pause(N)`
+  (`delay=N`, `hard=True` too, noted in the ledger; the same call at the
+  top level of a story `python:` block), `with Pause(N)` and a `scene` or
+  `show` clause `with Pause(N)`. The picture changed since the last stop
+  moves on by itself (`moveOn`) after the pause, a `with` run before it
+  included (`show eve with dissolve`, `pause 1.0` moves on after 1.5 s),
+  and the line after it is said over the same picture; a pause after a
+  line is an item with no text over the picture on screen for its time.
+  A bare `pause`, a time the converter cannot read (a variable) and one
+  over 60 s still wait for the reader. The run summary's `transitions:`
+  line and the ledger's `transitions.pauses` count them
+  (docs/extracting.md, "Colours and transitions", "Timed pauses").
 
 ## 1.20.0 (2026-12-12)
 

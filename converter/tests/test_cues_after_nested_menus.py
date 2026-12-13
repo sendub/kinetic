@@ -122,7 +122,7 @@ def test_stopping_music_after_a_nested_menu(tmp_path: Path) -> None:
     check_folder(tmp_path, out, manifest)
 
 
-@pytest.mark.parametrize("cue", ["with dissolve", "pause 1.0"])
+@pytest.mark.parametrize("cue", ["with dissolve", "pause"])
 def test_a_bare_with_or_pause_after_a_nested_menu(tmp_path: Path,
                                                   cue: str) -> None:
     """A statement that shows nothing new between the nested menu and the
@@ -132,6 +132,22 @@ def test_a_bare_with_or_pause_after_a_nested_menu(tmp_path: Path,
         {"after": "You visit.", "routes": NESTED, "continuing": "Wait",
          "continueAt": "After."},
         enclosing()]
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_timed_pause_after_a_nested_menu_is_its_join(tmp_path: Path
+                                                       ) -> None:
+    """A timed pause there is an item, the screen with no line for its
+    time (docs/plan.md Phase 66 item 3): the nested routes go on to it
+    and the enclosing route ends on it."""
+    out, manifest, _ledger = extract(tmp_path, in_place("pause 1.0"))
+    assert shape(manifest) == [
+        {"after": "You visit.", "routes": NESTED, "continuing": "Wait",
+         "continueAt": None},
+        enclosing(nested_end=None)]
+    (paused,) = [i for i in manifest["items"] if "moveOn" in i]
+    assert paused["moveOn"] == 1.0 and "text" not in paused
+    assert manifest["branches"][0]["continueAt"] == paused["id"]
     check_folder(tmp_path, out, manifest)
 
 
