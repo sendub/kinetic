@@ -7750,6 +7750,14 @@ The orchestrator's choices, within those decisions:
    arm, and a menu with no prompt after a bare picture; machine unit
    tests of the timed `after` item; a scenario part on Chrome and
    WebKit; the corpus count of bare `after` pictures before and after.
+1b. A bare `pause` keeps its stop (a lead of item 1). `show x`, a bare
+    `pause` (or `renpy.pause()` with no delay), then a line makes one
+    item, the picture with the line, where Ren'Py stops on the picture
+    alone at the `pause`: an untimed pause does not emit the picture
+    waiting on it. It becomes the picture's own item, a stop, with the
+    line after it over the same picture. Tests: extract tests of `show`,
+    `pause`, a line; of `scene`, `pause`, a line; of a line, `pause`, a
+    line (no new picture: no new item); the corpus count of such pauses.
 2. Transitions start where Ren'Py starts them (shape 2). As decided: a
    picture shown just before a statement's `with` clause, when it
    differs from the screen at the last wait, is an item with `moveOn:
@@ -7859,7 +7867,7 @@ The orchestrator's choices, within those decisions:
     1.22.0, the CHANGELOG dated, tag v1.22.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
--> 13, serial: items 1 to 9 change the converter's timeline in the same
+Sequencing: 1 -> 1b -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
+-> 12 -> 13, serial: items 1 to 9 change the converter's timeline in the same
 files, item 10 changes the format and player and item 11 reads what the
 others produce.

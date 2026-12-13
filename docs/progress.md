@@ -12711,7 +12711,31 @@ truthful: an unchecked box means nothing was accepted.
 
 ## Phase 67: No stop Ren'Py never makes, and the pace details left (2026-12-13, a converting agent and the user)
 
-- [ ] A decision's bare `after` picture (docs/plan.md Phase 67, item 1).
+- [x] A decision's bare `after` picture (docs/plan.md Phase 67, item 1).
+      (2026-12-13: `timeline.py` `into_decision`: a menu's, screen
+      choice's or `if` chain's `after` item that is a picture with no
+      line, emitted by the menu-open with nothing waited on since it
+      changed, gets `moveOn` its `with`'s seconds, 0 with none; the
+      story-opening black before a menu too. `cli.py`
+      `keep_linear_menu_stops` takes it back for a withdrawn or linear
+      menu (its choices read in a row, where Ren'Py waits for the
+      choice) unless the menu's caption is laid out as a line after it;
+      an `if` chain keeps it. Ledger note per picture, `transitions.
+      intoDecision`, a summary count. No player change: a timed `after`
+      item already entered a following decision's route with no key and
+      showed any other choice at once. renpy_demo's golden: the black
+      before its menu gains `moveOn` 0. Decisions taken: every decision
+      kind, not only `follows` and menus without a prompt (Ren'Py waits
+      on none); `moveOn` the picture's `with` seconds so its transition
+      finishes first. Corpus (loose scripts, no media, every fifth of
+      335 games, 19 walked): bare `after` pictures 1,060 before, 48
+      after; the rest are pictures a `pause` or line waited on. Lead:
+      item 1b. Subagent: `test_decision_after_pictures.py` 9 new,
+      `timedafter.test.ts` 15 new, two `timed` scenario parts; converter
+      tests without browsers 1975, browser half 913. Orchestrator: npm
+      test 3010/3010, check clean, the new and golden pytest files 33
+      passed, `verify -- --engine all timed` 58/58.)
+- [ ] A bare `pause` keeps its stop (item 1b, a lead of item 1).
 - [ ] Transitions start where Ren'Py starts them (item 2).
 - [ ] A bare `hide` before a `jump` at a route's end (item 3).
 - [ ] Two transitions in a row (item 4).

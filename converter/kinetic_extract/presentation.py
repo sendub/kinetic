@@ -1389,6 +1389,11 @@ class TransitionCounts:
     # Hides of a picture a `show` drew over another (docs/plan.md Phase 66
     # item 4b) that show the picture under it again, not black.
     revealed: int = 0
+    # Pictures with no line a decision hangs off, which Ren'Py shows the
+    # menu, or an `if` arm's first line, over with no wait (docs/plan.md
+    # Phase 67 item 1): items that move on into the decision after their
+    # transition, at once with none.
+    into_decision: int = 0
 
     def add(self, other: TransitionCounts) -> None:
         self.read += other.read
@@ -1403,6 +1408,7 @@ class TransitionCounts:
         self.flip_frames += other.flip_frames
         self.frame_dissolves += other.frame_dissolves
         self.revealed += other.revealed
+        self.into_decision += other.into_decision
         self.folded += other.folded
         self.joined += other.joined
         self.timed += other.timed
@@ -1499,7 +1505,9 @@ def transition_summary(items: list[dict[str, Any]],
     the move transitions read as layer motion and those with nothing to
     move, the pictures only a `with` showed (folded to black into the
     next item's fade, moving on after their transition, or shown for no
-    time; docs/plan.md Phase 66 item 2), and the cuts by name."""
+    time; docs/plan.md Phase 66 item 2), the pictures with no line a
+    decision hangs off that move on into it (Phase 67 item 1), and the
+    cuts by name."""
     kept = Counter(k for item in items
                    if (k := kept_kind(item.get("transition"))) is not None)
     unused = max(counts.read - sum(kept.values()) - counts.joined
@@ -1525,6 +1533,9 @@ def transition_summary(items: list[dict[str, Any]],
         extra += f"; moving on after their transition {counts.timed}"
     if counts.unshown:
         extra += f"; shown by `with None` for no time {counts.unshown}"
+    if counts.into_decision:
+        extra += (f"; moving on into the decision after them "
+                  f"{counts.into_decision}")
     pauses = pause_record(counts)
     if pauses:
         extra += (f"; timed pauses {counts.paused} ({counts.paused_hard} "
@@ -1562,6 +1573,8 @@ def transition_summary(items: list[dict[str, Any]],
         record["timedItems"] = counts.timed
     if counts.unshown:
         record["unshown"] = counts.unshown
+    if counts.into_decision:
+        record["intoDecision"] = counts.into_decision
     if pauses:
         record["pauses"] = pauses
     if counts.flip_books:

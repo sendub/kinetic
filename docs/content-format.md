@@ -2640,6 +2640,20 @@ content:
     passes even with `text` items after it; a timed picture with `text`
     items after it is their chain's head as any picture is, and in
     seconds its loops or passes gate nothing.
+  - A decision's `after` item may be timed: kinetic-extract makes a
+    picture with no line just before a menu or an `if` chain one with
+    `moveOn` 0, or its transition's seconds (since 1.22.0;
+    docs/extracting.md, "Colours and transitions"), as Ren'Py shows the
+    menu, or says the arm's first line, over it with no wait. When its
+    time is up the decision settles as on Space: a following decision
+    with Play all routes off enters its route, or passes on to
+    `continueAt`, with no key, and any other decision shows its choice
+    screen at once. The choice screen drawn over it waits for a pick, as
+    any does, and so do a re-offer over it, a choice the wheel walks to
+    over it, a reload with that choice open and the branch map's choice;
+    its route rows enter the route. A landing on the `after` item itself
+    goes to the stop before (below). A player of 1.21.0 plays such a
+    folder the same way.
   - Space on a timed item ends it at once and goes to the next item (in
     auto-forward the press also turns auto-forward off, as any Space
     there does), one made from a Ren'Py `hard` pause too. Skip passes it in no time,

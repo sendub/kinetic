@@ -540,10 +540,15 @@ Ren'Py runs the story in and what Ren'Py draws:
   only a `with` shows, replaced before anything waits, is no stop: a
   dissolve to black (`hide bg with dissolve`, `show black`, a line)
   becomes the next item's fade out, and any other such picture moves on
-  after its transition. A flip-book drawn in label flow (`show f1`,
-  `pause 0.04`, `hide f1`, `show f2`, ...) is one animation that plays
-  once, its sounds at their frames, and moves on by itself when its
-  frames end, holding its last frame. A `show` of a picture that covers
+  after its transition. A picture with no line just before a menu or
+  an `if` chain on an earlier pick (`show bg room`, then the `if`) moves
+  on into the decision at once, or after its `with`: the arm's first
+  line comes, or the choice shows, with no key, as Ren'Py shows them
+  over the picture (since 1.22.0; docs/extracting.md, "Colours and
+  transitions", "No stop before a decision"). A flip-book drawn in label
+  flow (`show f1`, `pause 0.04`, `hide f1`, `show f2`, ...) is one
+  animation that plays once, its sounds at their frames, and moves on by
+  itself when its frames end, holding its last frame. A `show` of a picture that covers
   the scene keeps what it covers, so its `hide` shows that again, as in
   Ren'Py: a flip-book's line is said over the scene it was drawn on, not
   black. The tags that pace a line (`{w}`, `{w=N}`, `{p}`, `{nw}`) stay

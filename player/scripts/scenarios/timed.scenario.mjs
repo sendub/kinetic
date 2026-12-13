@@ -22,26 +22,45 @@
 // taking the clock). A wheel landing on either line starts its shake
 // again, as a Ren'Py rollback does. Each motion's clock is read from the
 // page every frame (its animation's time), not timed by sleeps.
+//
+// A decision's timed `after` picture (Phase 67 item 1; docs/content-
+// format.md, Timing, "Timed items"), on a folder of its own: two doors,
+// rejoining at a line, then a hall picture with no line and `moveOn: 0`
+// that a second decision hangs off. With Play all routes off, the
+// following decision's route comes after one Space on the line before the
+// picture, with no choice screen and no second key, its first line said
+// over the hall; the wheel back from that line lands on the line before
+// the picture, and forward again on the route's line; a bookmark taken
+// there names it and a reload resumes there; with Play all routes on, the
+// same Space shows the choice screen at once. An ordinary decision off
+// the picture shows its choice screen at once, which then waits for a
+// pick.
 
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import {
+  CHOICE_OPEN,
   demoDir,
   engine,
+  INSTALL_BRANCH_LOG,
+  ON_TEXT,
   pressA,
   pressB,
+  pressDigit,
   pressSpace,
   pressTab,
   READ_BOOKMARKS,
+  readBranchLog,
   repoRoot,
   scenarioRoot,
+  setPlayAll,
   sleep,
   wheelUntil,
 } from "./harness.mjs";
 
 export const title =
-  "timed items: moveOn plays by itself, Space ends one, the wheel, bookmarks, reloads and #start land on the stop before, auto-forward and skip; a shake over a timed item plays once";
+  "timed items: moveOn plays by itself, Space ends one, the wheel, bookmarks, reloads and #start land on the stop before, auto-forward and skip; a shake over a timed item plays once; a decision off a timed picture settles at once";
 
 const TIMED = ["t-black", "t-f1", "t-f2", "t-f3"];
 const BLACK_MS = 2000;
@@ -690,6 +709,258 @@ async function shakeSpace({ check, open }) {
   );
 }
 
+// --- a decision's timed `after` picture (Phase 67 item 1) ------------------
+
+const AFTER = {
+  lead: "Two doors stand open.",
+  a1: "Door A: a quiet library.",
+  b1: "Door B: a busy kitchen.",
+  mid: "Later, the doors close.",
+  x1: "You smell of old books.",
+  y1: "Flour still dusts your sleeves.",
+  join: "Everyone meets in the hall.",
+  end: "The day goes on.",
+};
+
+/**
+ * The folder, one per part: `doors` off the lead, both rejoining at
+ * `a-mid`; `a-pic`, a hall with no line and `moveOn: 0`, then `after`,
+ * following `doors` (`follows`) or an ordinary decision, its routes
+ * rejoining at `a-join`.
+ */
+function afterFolder(name, follows) {
+  const folder = join(scenarioRoot, `timed-after-${name}`);
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(join(folder, "media"), { recursive: true });
+  for (const file of ["index.html", "app.js"]) {
+    copyFileSync(join(demoDir, file), join(folder, file));
+  }
+  const pictures = { room: [60, 80, 110], hall: [150, 130, 90] };
+  for (const [file, colour] of Object.entries(pictures)) {
+    writeFileSync(
+      join(folder, "media", `${file}.png`),
+      solidPng(320, 180, colour),
+    );
+  }
+  const line = (id, text) => ({ id, type: "text", text });
+  const route = (id, label, start, extra = {}) => ({
+    id,
+    label,
+    start,
+    end: start,
+    ...extra,
+  });
+  const items = [
+    { id: "a-lead", type: "image", file: "media/room.png", text: AFTER.lead },
+    line("a-a1", AFTER.a1),
+    line("a-b1", AFTER.b1),
+    line("a-mid", AFTER.mid),
+    { id: "a-pic", type: "image", file: "media/hall.png", moveOn: 0 },
+    line("a-x1", AFTER.x1),
+    line("a-y1", AFTER.y1),
+    { id: "a-join", type: "image", file: "media/room.png", text: AFTER.join },
+    line("a-end", AFTER.end),
+  ];
+  const branches = [
+    {
+      id: "doors",
+      after: "a-lead",
+      prompt: "Which door?",
+      routes: [
+        route("a", "Door A", "a-a1", { result: "continue" }),
+        route("b", "Door B", "a-b1"),
+      ],
+      continuingRoute: "b",
+      continueAt: "a-mid",
+    },
+    {
+      id: "after",
+      after: "a-pic",
+      prompt: follows ? "Which fits your story so far?" : "What next?",
+      ...(follows ? { follows: "doors" } : {}),
+      routes: [
+        route("x", "After door A", "a-x1", {
+          result: "continue",
+          ...(follows ? { when: ["a"] } : {}),
+        }),
+        route("y", "After door B", "a-y1", follows ? { when: ["b"] } : {}),
+      ],
+      continuingRoute: "y",
+      continueAt: "a-join",
+    },
+  ];
+  const json = JSON.stringify(
+    {
+      schemaVersion: 1,
+      storyId: `timed-after-${name}`,
+      title: "Timed after",
+      width: 320,
+      height: 180,
+      items,
+      branches,
+    },
+    null,
+    2,
+  );
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  return folder;
+}
+
+/** Opens the after folder with Play all routes off, at the lead. */
+async function openAfter(open, name, follows) {
+  const game = await open(name, {
+    folder: afterFolder(name, follows),
+    closeHelp: true,
+    manualChoices: true,
+  });
+  await until(game.page, ON_ITEM, 4000, "a-lead");
+  return game;
+}
+
+/** From the lead: the doors' choice, door `digit`, then on to `a-mid`. */
+async function toMid(page, cdp, digit, text) {
+  await pressSpace(cdp);
+  const opened = await until(page, CHOICE_OPEN, 3000);
+  await sleep(150);
+  await pressDigit(cdp, digit);
+  const onDoor = await until(page, ON_ITEM, 3000, text);
+  await pressSpace(cdp);
+  const onMid = await until(page, ON_ITEM, 3000, "a-mid");
+  return opened && onDoor && onMid;
+}
+
+/**
+ * A following decision off the timed picture: one Space on the line
+ * before it enters the route, the line over the hall; the wheel back
+ * lands on the line before the picture; a bookmark and a reload keep the
+ * route's line; with Play all routes on, the choice shows at once.
+ */
+async function afterPicture({ check, open }) {
+  const { page, cdp } = await openAfter(open, "follows", true);
+  const reachedMid = await toMid(page, cdp, "2", "a-b1");
+  await page.evaluate(START_LOG);
+  await page.evaluate(INSTALL_BRANCH_LOG);
+  const pressed = await page.evaluate(() => performance.now());
+  await pressSpace(cdp);
+  const entered = await until(page, ON_ITEM, 2000, "a-y1");
+  const log = await page.evaluate(READ_LOG);
+  const atY1 = log.find(([id]) => id === "a-y1")?.[1] ?? Infinity;
+  await sleep(400); // a choice screen would have shown by now
+  const branchLog = await readBranchLog(page);
+  const picture = await shot(page, "after-route");
+  check(
+    "play all routes off: one Space on the line before the timed picture enters the following decision's route, no choice screen and no second key, its line over the hall",
+    reachedMid &&
+      entered &&
+      atY1 - pressed < 1000 &&
+      !(await page.evaluate(CHOICE_OPEN)) &&
+      branchLog.every((entry) => entry.endsWith("|choice-shut")) &&
+      (await page.evaluate(ON_TEXT, AFTER.y1)) &&
+      picture.src === "media/hall.png" &&
+      picture.loaded,
+    {
+      reachedMid,
+      ms: Math.round(atY1 - pressed),
+      shown: stays(log),
+      branchLog,
+      picture,
+    },
+  );
+
+  const back = await wheelUntil(page, cdp, true, ON_ITEM, "a-mid", 3);
+  const backChoice = await page.evaluate(CHOICE_OPEN);
+  await sleep(1000); // a wheel landing is no reading on
+  const stayed = await page.evaluate(ON_ITEM, "a-mid");
+  const forward = await wheelUntil(page, cdp, false, ON_ITEM, "a-y1", 3);
+  const forwardChoice = await page.evaluate(CHOICE_OPEN);
+  check(
+    "the wheel back from the route's line lands on the line before the timed picture, which waits, and forward again on the route's line",
+    back && !backChoice && stayed && forward && !forwardChoice,
+    { back, backChoice, stayed, forward, forwardChoice },
+  );
+
+  await pressB(cdp);
+  await sleep(300); // the bookmark write commits
+  const rows = await page.evaluate(READ_BOOKMARKS);
+  await page.reload();
+  const resumed = await until(page, ON_ITEM, 6000, "a-y1");
+  await sleep(300);
+  const resumedChoice = await page.evaluate(CHOICE_OPEN);
+  check(
+    "a bookmark on the route's line names it, and a reload resumes there with no choice screen",
+    rows.length === 1 && rows[0].itemId === "a-y1" && resumed && !resumedChoice,
+    { rows, resumed, resumedChoice },
+  );
+
+  const { after, closed } = await setPlayAll(page, cdp, true);
+  const backAgain = await wheelUntil(page, cdp, true, ON_ITEM, "a-mid", 3);
+  const again = await page.evaluate(() => performance.now());
+  await pressSpace(cdp);
+  const opened = await until(page, CHOICE_OPEN, 2000);
+  const openedAt = await page.evaluate(() => performance.now());
+  const choiceOver = await page.evaluate(ON_ITEM, "a-pic");
+  check(
+    "play all routes on: the same Space shows the decision's choice screen at once, over the timed picture",
+    after.playPressed === "true" &&
+      closed &&
+      backAgain &&
+      opened &&
+      choiceOver &&
+      openedAt - again < 1500,
+    {
+      after,
+      closed,
+      backAgain,
+      opened,
+      choiceOver,
+      ms: Math.round(openedAt - again),
+    },
+  );
+}
+
+/**
+ * An ordinary decision off the timed picture: one Space on the line
+ * before it shows the choice screen at once, which waits for a pick; the
+ * pick enters the route.
+ */
+async function afterChoice({ check, open }) {
+  const { page, cdp } = await openAfter(open, "choice", false);
+  const reachedMid = await toMid(page, cdp, "1", "a-a1");
+  const pressed = await page.evaluate(() => performance.now());
+  await pressSpace(cdp);
+  const opened = await until(page, CHOICE_OPEN, 2000);
+  const openedAt = await page.evaluate(() => performance.now());
+  const choiceOver = await page.evaluate(ON_ITEM, "a-pic");
+  await shot(page, "after-choice");
+  await sleep(1500);
+  const waited =
+    (await page.evaluate(CHOICE_OPEN)) &&
+    (await page.evaluate(ON_ITEM, "a-pic"));
+  await pressDigit(cdp, "1");
+  const entered = await until(page, ON_ITEM, 3000, "a-x1");
+  check(
+    "an ordinary decision off the timed picture shows its choice at once over it, which waits for a pick, and the pick enters the route",
+    reachedMid &&
+      opened &&
+      openedAt - pressed < 1500 &&
+      choiceOver &&
+      waited &&
+      entered,
+    {
+      reachedMid,
+      opened,
+      ms: Math.round(openedAt - pressed),
+      choiceOver,
+      waited,
+      entered,
+    },
+  );
+}
+
 export const parts = [
   readOn,
   spaceEnds,
@@ -698,4 +969,6 @@ export const parts = [
   autoForward,
   shakeOnce,
   shakeSpace,
+  afterPicture,
+  afterChoice,
 ];

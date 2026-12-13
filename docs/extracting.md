@@ -5523,7 +5523,9 @@ while its transition runs. The converter makes no stop of it:
   with dissolve`, a line is an item of Eve that moves on after 0.5 s,
   then the line dissolving her out.
 
-A `with` followed by a line, a menu or a bare `pause` keeps its stop, and so
+A `with` followed by a line or a bare `pause` keeps its stop (one
+followed by a menu or an `if` chain moves on into the decision after its
+transition: No stop before a decision, below), and so
 does a picture whose `with` the converter cannot read (a cut), a `with`
 that only shakes or moves sprites, and one replaced at a route's end
 where the route does not go on to a `scene` or a covering `show`. The
@@ -5535,6 +5537,60 @@ the build ledger's `transitions` record does (`foldedToBlack`,
 opens with one: `hide bg-yard with dissolve`, `show black`, a line is
 `black-154`, the line over black with `{"kind": "fade", "out": 0.5,
 "hold": 0, "in": 0}`.
+
+**No stop before a decision** (docs/plan.md Phase 67 item 1). A picture
+shown with no line before a menu, a choice made on a screen or an `if`
+chain the converter makes a decision of is the item the decision hangs
+off (its `after`). Ren'Py shows the menu over it with no wait, and an
+`if` waits for nothing, saying the first line of the arm it takes (or
+the line after the chain, when it takes none) over the picture. So that
+item moves on by itself: `moveOn` 0 with no transition, or its `with`'s
+seconds with one, as Ren'Py's `with` waits only for the transition (`show
+bg room with dissolve`, then the menu, is `moveOn` 0.5). In the player,
+reading on to it enters a following decision's route, or passes on to its
+`continueAt`, with no key (Play all routes off), and shows any other
+decision's choice at once (docs/content-format.md, "Branches"):
+
+```renpy
+    menu:
+        "Red":
+            $ pick = "r"
+            "Red it is."
+        "Green":
+            $ pick = "g"
+            "Green it is."
+    "Later."
+    hide bg
+    show bg room
+    if pick == "r":
+        "The red arm."
+    else:
+        "The other arm."
+```
+
+Here `bg room` is an image item with `moveOn: 0` and the chain's
+`after`; "The red arm." and "The other arm." are `text` items over it.
+The same goes for a sprite just shown (`show eve`, then a menu), a menu
+with a caption (the caption is the choice screen's prompt, shown with
+it) and a story that opens on a menu (its black still). A picture Ren'Py
+did wait on keeps its stop: one a bare `pause` held (the reader clicks
+on), a black still after a bare `pause` at the story's start, and the
+picture before a menu that is no decision (withdrawn or kept linear, its
+choices' lines read in a row), where Ren'Py waits for the choice, unless
+the menu's caption is laid out as a line after it, which is then that
+stop (an `if` chain read in a row still moves on, as Ren'Py waits for
+nothing there). A line
+the decision hangs off is a stop as ever, and a timed pause's item keeps
+its own `moveOn`. Each such item's ledger notes say so (`no line before
+the if chain at game/script.rpy:20: Ren'Py says the next line ... over
+this picture with no wait, so it moves on by itself at once`), the run
+summary's `transitions:` line counts them (`moving on into the decision
+after them N`) and the build ledger's `transitions.intoDecision` holds
+the count. fixtures/renpy_demo's evening menu has one: `hide bg-yard`
+leaves black, and `black-008`, the menu's `after`, moves on at once.
+Before 1.22.0 the reader pressed a key on such a picture before the arm's
+first line or the choice; re-converting needs no `--previous`, as no id
+changes.
 
 **Timed pauses** (docs/plan.md Phase 66 item 3). Ren'Py ends `pause N`,
 `$ renpy.pause(N)` (`renpy.pause(delay=N)`, and the same call standing

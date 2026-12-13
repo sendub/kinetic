@@ -202,7 +202,8 @@
     {
       "id": "black-008",
       "type": "image",
-      "file": "media/0d/0d44768b5ce4cb77344317fa02bc7e572518c42a65531691d69b420ad3b9daa3.png"
+      "file": "media/0d/0d44768b5ce4cb77344317fa02bc7e572518c42a65531691d69b420ad3b9daa3.png",
+      "moveOn": 0.0
     },
     {
       "id": "bg-room-009",

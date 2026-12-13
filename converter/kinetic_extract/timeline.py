@@ -99,6 +99,10 @@ the scene's picture keeps the screen it covers (``_Pending.under``, item
 again (hidden_picture), one of an image under it takes it from under it
 with no item (without_tags, cover_changed), and the `with None` of a
 `hide`'s clause waits for nothing (hide_clause).
+A picture a menu or `if` chain emits as its decision's `after` item with
+no line, nothing having waited on it since it changed, moves on into the
+decision after its `with`, at once with none (into_decision; docs/plan.md
+Phase 67 item 1), as Ren'Py shows the menu or the arm's first line over it.
 
 Text boxes (docs/plan.md Phase 64 item 11): a line by an NVL-mode
 Character names the built-in box `nvl`, the first after an `nvl clear`
@@ -664,6 +668,12 @@ class ItemRecord:
     # for any other item. A run of such items is what a flip-book drawn
     # in label flow becomes (item 4).
     paused: TimedPause | None = None
+    # The menu (or screen choice) whose decision this picture with no
+    # line moves on into (docs/plan.md Phase 67 item 1; into_decision):
+    # the CLI takes the `moveOn` back when that menu stays linear, as
+    # Ren'Py waits there for the choice (keep_linear_menu_stops). None
+    # for an `if` chain's, which waits for nothing either way.
+    into_menu: Any = None
 
 
 @dataclass(frozen=True)
@@ -1629,6 +1639,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # Whether the pending visual changed since the last interaction, so
     # a bare `with` applies to it.
     fresh = False
+    # Whether the story has waited for the reader yet (a line, a pause,
+    # an interaction): a menu before any picture and any wait shows over
+    # Ren'Py's empty scene at once (into_decision).
+    interacted = False
     # A shake read and not yet on an item: the next item emitted takes it
     # (docs/plan.md Phase 65 item 12); a `scene`/`show` clause's waits
     # until the pictures its statement replaces are emitted.
@@ -2898,6 +2912,42 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         shake, a move; ``with_extra``, docs/plan.md Phase 66 item 5c)."""
         return round(transition_seconds(pend.transition) + pend.with_extra,
                      6)
+
+    def into_decision(pend: _Pending | None, record: Any) -> None:
+        """``pend``, the picture a menu or `if` chain (``record``) just
+        emitted as its decision's `after` item with no line, nothing
+        having waited on it since it changed: Ren'Py shows the menu, or
+        says the arm's first line, over it with no wait, so the item moves
+        on by itself after its transition (`moveOn` its `with`s' seconds,
+        shown_seconds), at once with none (docs/plan.md Phase 67 item 1).
+        A following decision then enters its route, or passes on to its
+        `continueAt`, with no key; any other shows its choice at once.
+        Nothing for None, which the walk passes for a picture Ren'Py
+        waited on since it changed (a bare `pause`, an interaction), or
+        for a picture emitted before the menu (a line's, a timed pause's:
+        not the last item)."""
+        if pend is None or pend.emitted is None or not result.items \
+                or result.items[-1] is not pend.emitted:
+            return
+        item = pend.emitted.item
+        if item.get("text") or "moveOn" in item:
+            return
+        seconds = shown_seconds(pend)
+        item["moveOn"] = seconds
+        result.transitions.into_decision += 1
+        if record.condition is None:
+            pend.emitted.into_menu = record
+        what = ("if chain" if record.condition is not None
+                else "screen choice" if record.screen is not None
+                else "menu")
+        shows = ("says the next line (the first of the arm taken, or the "
+                 "one after the chain)" if record.condition is not None
+                 else f"shows the {what}")
+        pend.emitted.notes.append(
+            f"no line before the {what} at {record.source}: Ren'Py {shows} "
+            "over this picture with no wait, so it moves on by itself "
+            + (f"after {seconds:g} s, as its `with` waits for the transition"
+               if seconds else "at once"))
 
     def pause_seconds(delay: str, depth: int = 0) -> float | None:
         """A timed pause's seconds (docs/plan.md Phase 66 item 3): a
@@ -6500,6 +6550,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             ended_by_with = pending.by_with if pending is not None \
                 and not pending.consumed else None
             ended_extra = with_extra
+            ended_interacted = interacted
             if event.kind in ("dialogue", "interact", "pause", "menu-open",
                               "choice-open", "menu-close",
                               "stop-movie", "path-end", "shared-open"):
@@ -6514,6 +6565,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     # (a route's first item is no place for it).
                     pending_shake = None
                 fresh = False
+                if event.kind in ("dialogue", "interact", "pause"):
+                    interacted = True
                 if pending is not None:
                     # A solid colour this shows is an item (item 9n3).
                     pending.unseen = False
@@ -7113,6 +7166,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 # to (say_picture) is what every route starts over (item
                 # 9o3g), as Ren'Py restores it before the menu shows.
                 restored = restore_waiting()
+                # The picture nothing has waited on since it changed (no
+                # line, pause or interaction; a `with` waits only for its
+                # transition), which the menu emits as its `after` item
+                # (into_decision).
+                waiting = pending if pending is not None \
+                    and not pending.consumed and (
+                        ended_fresh or ended_by_with is not None) else None
                 if pending is not None and pending.after_cutscene \
                         and not pending.consumed:
                     # The picture a cutscene went back to: the menu shows
@@ -7129,6 +7189,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     black.generated = BLACK
                     black.notes.append(BLACK_MENU_NOTE.format(event.source))
                     emit_media(black, speaker=None, text=None)
+                    waiting = None if ended_interacted else black
+                into_decision(waiting, parsed.menus[int(event.name)])
                 state = {
                     "record": parsed.menus[int(event.name)],
                     "parsed": parsed,

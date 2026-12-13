@@ -751,6 +751,43 @@ def collapse_withdrawn_cues(result: TimelineResult,
             id(cand) in withdrawn for cand in copy.through))
 
 
+def keep_linear_menu_stops(result: TimelineResult,
+                           withdrawn: set[int]) -> None:
+    """A picture with no line before a menu moves on into its decision
+    (the timeline's into_decision; docs/plan.md Phase 67 item 1); where
+    that menu is no decision (withdrawn, ``withdrawn`` being
+    withdrawn_candidates' ids, or kept linear by the walk) its choices'
+    lines are read in a row, and Ren'Py's wait there for the choice is
+    the picture's stop again: its `moveOn` goes, unless the menu's
+    caption is laid out as a line after it (lay_out_withdrawn_captions,
+    or the walk's for a linear menu), which is that stop. An `if`
+    chain's picture keeps its `moveOn` either way, as Ren'Py waits for
+    nothing there. Run before lay_out_withdrawn_captions."""
+    kept = {id(cand["record"]) for cand in result.branch_candidates
+            if id(cand) not in withdrawn}
+    captioned = {id(cand["record"]) for cand in result.branch_candidates
+                 if id(cand) in withdrawn
+                 and cand.get("caption_line") is not None}
+    for k, record in enumerate(result.items):
+        menu = record.into_menu
+        if menu is None or id(menu) in kept or id(menu) in captioned:
+            continue
+        after = result.items[k + 1] if k + 1 < len(result.items) else None
+        if after is not None and any(
+                note.startswith(f"the caption of the menu at {menu.source}")
+                for note in after.notes):
+            continue
+        record.item.pop("moveOn", None)
+        record.into_menu = None
+        result.transitions.into_decision -= 1
+        record.notes = [note for note in record.notes
+                        if not note.startswith("no line before the ")]
+        what = "screen choice" if menu.screen is not None else "menu"
+        record.notes.append(
+            f"no line before the {what} at {menu.source}, which stays "
+            "linear: a stop, where Ren'Py waits for its choice")
+
+
 def drop_withdrawn_leads(result: TimelineResult,
                          withdrawn: set[int]) -> None:
     """A withdrawn decision's line before it, the converter's words that
@@ -2011,6 +2048,7 @@ def main(argv: list[str] | None = None) -> int:
         # reads them (item 9o3f).
         withdrawn = withdrawn_candidates(result)
         collapse_withdrawn_cues(result, withdrawn[0])
+        keep_linear_menu_stops(result, withdrawn[0])
         drop_withdrawn_leads(result, withdrawn[0])
         captions = lay_out_withdrawn_captions(result, withdrawn[0], reports)
         mark_layer_copies(captions, tl_projects, several, lookups)
