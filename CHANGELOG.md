@@ -111,6 +111,22 @@ older converter is unchanged):
   others' ids go, so re-convert with `--previous`. The run summary's
   `transitions:` line and the ledger's `transitions.flipBooks` count
   them (docs/extracting.md, "Flip-books").
+- A picture of another tag that a `show` draws over the scene (an
+  opaque picture covering the screen, `show black`, a video) keeps what
+  it covers, as Ren'Py's layer does: a `hide` of its tag shows that
+  picture again, with the sprites shown since over it, where before it
+  left black, and `hide black` after `show black` is no longer skipped.
+  So a flip-book drawn as `show fN`, `pause`, `hide fN` puts its line
+  over the picture it was drawn on, not black. Covers stacked go one at
+  a time; a `hide` of an image under a cover changes nothing on screen
+  until the cover goes; a `scene` clears them all. The `with None`
+  before a `hide` with a `with` no longer counts as a wait, so `show
+  black with dissolve`, `hide black with dissolve` is one fade through
+  black with no stop on it. Items that showed black there now show the
+  picture, under its own id: re-convert with `--previous`. The run
+  summary's `transitions:` line and the ledger's `transitions.revealed`
+  count these `hide`s (docs/extracting.md, "Sprites and layered
+  images").
 
 ## 1.20.0 (2026-12-12)
 

@@ -257,9 +257,10 @@ def test_another_transition_between_frames_ends_the_run(
 
 def test_hides_between_pictures_and_after_the_last(tmp_path: Path) -> None:
     """`show` of each frame, `pause`, `hide`: one animation. The line
-    after the last `hide` shows what the walk leaves there, its own item:
-    the last frame is gone in Ren'Py too."""
-    manifest, _ = convert(tmp_path, OPENING + (
+    after the last `hide` shows the yard again, its own item, as Ren'Py
+    shows the picture each frame covered once it is hidden (docs/plan.md
+    Phase 66 item 4b; before, black)."""
+    manifest, ledger = convert(tmp_path, OPENING + (
         '    show f1\n    pause 0.04\n    hide f1\n'
         '    show f2\n    pause 0.04\n    hide f2\n'
         '    show f3\n    pause 0.04\n    hide f3\n'
@@ -268,6 +269,8 @@ def test_hides_between_pictures_and_after_the_last(tmp_path: Path) -> None:
                                  ("animation", None, "media"),
                                  ("image", "After.", None)]
     assert len(manifest["items"][1]["frames"]) == 3
+    assert ledger["items"][manifest["items"][2]["id"]]["asset"] \
+        == "game/yard.png"
 
 
 def test_a_timed_pause_over_no_change_holds_the_frame_longer(

@@ -993,6 +993,9 @@ class TransitionCounts:
     flip_books: int = 0
     flip_frames: int = 0
     frame_dissolves: int = 0
+    # Hides of a picture a `show` drew over another (docs/plan.md Phase 66
+    # item 4b) that show the picture under it again, not black.
+    revealed: int = 0
 
     def add(self, other: TransitionCounts) -> None:
         self.read += other.read
@@ -1006,6 +1009,7 @@ class TransitionCounts:
         self.flip_books += other.flip_books
         self.flip_frames += other.flip_frames
         self.frame_dissolves += other.frame_dissolves
+        self.revealed += other.revealed
         self.folded += other.folded
         self.joined += other.joined
         self.timed += other.timed
@@ -1134,6 +1138,9 @@ def transition_summary(items: list[dict[str, Any]],
     if counts.flip_books:
         extra += (f"; flip-books {counts.flip_books} as animations of "
                   f"{counts.flip_frames} pictures")
+    if counts.revealed:
+        extra += (f"; hides showing the picture under again "
+                  f"{counts.revealed}")
     line = (f"transitions: kept {kept_text or 'none'}; "
             f"with no picture change {unused}{extra}; "
             f"cut: {cut_text or 'none'}")
@@ -1160,6 +1167,8 @@ def transition_summary(items: list[dict[str, Any]],
         record["flipBooks"] = {"animations": counts.flip_books,
                                "pictures": counts.flip_frames,
                                "frameDissolves": counts.frame_dissolves}
+    if counts.revealed:
+        record["revealed"] = counts.revealed
     return line, record
 
 

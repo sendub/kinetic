@@ -12452,13 +12452,42 @@ truthful: an unchecked box means nothing was accepted.
   Space ends it early, as for any timed item (item 1's one Space per
   step), so a walk shows it as its own step and the trace is what shows
   it playing through (said in item 8's docs).
-- [ ] A covering `show` keeps the picture under it (item 4b, a lead of
-  item 4). After `scene bg`, a full-screen `show f1` of another tag
-  becomes the scene's picture and the walk forgets `bg`, so `hide f1`
-  leaves black where Ren'Py shows `bg` again. The common flip-book
-  shape `show fN`, `pause`, `hide fN`, a line puts its line over black.
-  Keep the picture under a covering `show` of another tag, so its
-  `hide` shows it again.
+- [x] A covering `show` keeps the picture under it (item 4b, a lead of
+  item 4). A `show` of another tag that becomes the scene's picture
+  keeps the screen it covers (`_Pending.under`, `put_under`; `scene`
+  clears it), and a `hide` of its tag shows that screen again
+  (`hidden_picture`, `merged_layers`); a `hide` of an image under a
+  cover takes it off the chain with no item, copy-on-write so no
+  route's change leaks into another. The textless `interact` before
+  `hide x with t` no longer counts as a wait (`hide_clause`). Ledger
+  note per picture shown again, summary and `transitions.revealed`.
+  Decisions kept (2026-12-13): every such `show` keeps an `under`
+  (unprobed, solids, video, animation alike), as Ren'Py keeps the lower
+  images; after the cover goes, the lower screen's sprites then the
+  ones shown over the cover, a tag in both in its lower place, stable
+  by `zorder`; a colour shown again is `unseen`; `show black with
+  dissolve`, `hide black with dissolve` gains no stop, and `show eve
+  with dissolve`, `hide eve with dissolve` becomes a 0.5 s timed item;
+  items 2c/2d left alone (a cover at a join of different pictures
+  still hides to black). Three Phase 65 item 4 tests in
+  `test_join_pictures.py` expected black after `hide` over a `show`n
+  picture, wrong for Ren'Py: they now use `scene`. Known limits,
+  documented in docs/extracting.md and not taken: a `show` of a tag
+  under a cover is drawn over it until the cover goes; sprites with
+  `zorder` above 0 under a cover drop while it shows; `screen_key`
+  ignores `under`; a change under a cover just before a menu mark is
+  not seen by the routes; `show x with dissolve`, `hide x with
+  dissolve` with no earlier `with` drops x with no item (all predate
+  the item or are rare). Corpus sample (16 folders, 12 with 820 real
+  `show`/`pause`/`hide` shapes, loose scripts, read-only): items
+  777,173 to 777,172, bare 7,952 to 7,949, timed 26,797 and flip-books
+  305 unchanged; 680 hides show the picture under again, 4,187 lines
+  no longer over generated black (4,184 now over the game's own black
+  picture, 3 over a real picture), none went from a picture to black.
+  Subagent: `test_covered_pictures.py` 15 new (13 fail before; guards
+  mutation-checked); 17 touched and neighbouring files 521 passed;
+  `--half rest` 3404 and `--half browser` 923 passed. Orchestrator:
+  eight touched and neighbouring files, 304 passed.
 - [ ] A finished motion on a re-shown picture (item 5).
 - [ ] Text that pauses (item 6).
 - [ ] Whitespace in strings (item 7).

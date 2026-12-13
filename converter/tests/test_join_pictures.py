@@ -756,8 +756,11 @@ def test_a_withdrawn_decisions_way_in_costs_only_the_repeat(
 
 
 # --- A hide of the scene's own tag in a route (Phase 65 item 4) -------------
-# The coats here are opaque pictures the size of `bg`: each shown covers
-# the scene, so it is the scene's picture, of the tag `eve`.
+# The coats here are opaque pictures the size of `bg`, each shown by a
+# `scene`, so the scene's picture, of the tag `eve`, with nothing under it:
+# a `hide` of it leaves black. A coat shown with `show` covers `bg`, which
+# its `hide` shows again (docs/plan.md Phase 66 item 4b;
+# test_covered_pictures.py).
 
 def test_a_hide_of_the_scene_in_a_route_shows_black_at_the_join_there(
         tmp_path: Path) -> None:
@@ -766,11 +769,11 @@ def test_a_hide_of_the_scene_in_a_route_shows_black_at_the_join_there(
     own route left, as Ren'Py shows it."""
     needs_player()
     out, manifest, ledger = run(tmp_path, menu(
-        '            show eve casual calm\n'
+        '            scene eve casual calm\n'
         '            e "Casual."\n'
         '            hide eve\n'
         '            "In the dark."\n',
-        '            show eve formal calm\n'
+        '            scene eve formal calm\n'
         '            e "Formal."\n',
         ''))
     dark = item_of(manifest, "In the dark.")
@@ -792,9 +795,9 @@ def test_a_hide_at_a_join_whose_routes_showed_the_tag_leaves_black(
     of it at the join leaves black on both, so the join's line is a black
     item. Before, the hide was skipped and each route kept its coat."""
     out, manifest, ledger = run(tmp_path, menu(
-        '            show eve casual calm\n'
+        '            scene eve casual calm\n'
         '            e "Casual."\n',
-        '            show eve formal calm\n'
+        '            scene eve formal calm\n'
         '            e "Formal."\n',
         '    hide eve\n'))
     end = item_of(manifest, "The end.")
@@ -812,7 +815,7 @@ def test_a_hide_at_a_join_it_would_change_differently_is_reported(
     item cannot show, so it is reported and the join's line stays a line
     over each route's picture."""
     out, manifest, ledger = run(tmp_path, menu(
-        '            show eve casual calm\n'
+        '            scene eve casual calm\n'
         '            e "Casual."\n',
         '            e "Formal."\n',
         '    hide eve\n'))

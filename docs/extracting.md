@@ -3194,7 +3194,9 @@ attribute):
   picture on screen. An opaque picture (every pixel's alpha 255) as
   large as the picture on screen and placed over all of it replaces
   the picture as before, as does one whose placement cannot be read:
-  it covers the scene, so nothing under it shows. A sprite shown with
+  it covers the scene, so nothing under it shows, but the walk keeps
+  what it covers, which a `hide` of its tag shows again (A covering
+  picture keeps what is under it, below). A sprite shown with
   no picture before it stands on black, as on Ren'Py's empty scene.
   Where the picture on screen has no size of its own (a colour, a
   video, an animation, the routes' different pictures at a join), the
@@ -3207,9 +3209,51 @@ attribute):
   Phase 66 item 2d: before, it was measured against its own size, so
   any opaque picture, a 16x30 sprite too, covered every route's picture
   at a join).
+- **A covering picture keeps what is under it** (docs/plan.md Phase 66
+  item 4b). Ren'Py's `show` of a tag other than the scene's draws its
+  image on the master layer over what is there, which stays under it.
+  So a picture of another tag that a `show` makes the scene's picture
+  (an opaque picture covering the screen, as above, a picture whose
+  size the converter cannot read, a solid colour such as `show black`,
+  a video or an animation) remembers the screen before it: that
+  picture, its sprites and what it covered in turn. A `hide` of its tag
+  shows that screen again, with the sprites shown over the covering
+  picture since standing on it after its own (a tag in both in the
+  lower one's place, as Ren'Py keeps one image of a tag, then in
+  `zorder` order), its ledger notes saying `the picture 'f1' of tag
+  'f1' hidden at ...: the picture it covered, 'bg yard', shows again`.
+  `scene bg yard`, `show f1`, `pause 0.5`, `hide f1`, a line is the
+  yard, then f1 moving on after 0.5 s, then the line over the yard
+  again; before, the `hide` left black, and a `hide black` after `show
+  black` was skipped, the next line said over black. Covers stacked
+  (`show f1`, `show f2`) go one at a time: `hide f2` shows f1, `hide f1`
+  then the yard. A `hide` of an image under a covering picture (`hide
+  f1` while f2 covers it, `hide bg` or a sprite under f1) takes it from
+  under it with no item, the screen as it was: the next line is a
+  `text` item, and the cover's `hide` later shows what is left (a hidden
+  picture's sprites stand on what it covered, or on black). A `show` of
+  the covering picture's own tag replaces it in place, over the same
+  screen; a `scene` clears it all, so a `hide` after it is skipped as
+  before. A `show` of a tag under a covering picture (`show eve happy`
+  while f1 covers Eve, `show bg night` under f1) is still drawn over
+  it, as before, where Ren'Py changes the image in its place under it;
+  once the covering picture goes, the screen is Ren'Py's again, one
+  image of the tag. A `hide` with a `with` runs it over the screen shown again
+  (`hide f1 with dissolve` dissolves back to the yard), and the `with
+  None` Ren'Py runs before such a `hide` waits for nothing, so a
+  picture only a `with` showed before it is still only on screen for
+  its transition (No stop for a transition, in Colours and transitions):
+  `show black with dissolve`, `hide black with dissolve`, a line is one
+  item of the yard fading out through black and in. The run summary's
+  `transitions:` line counts these `hide`s (`hides showing the picture
+  under again N`), as the ledger's `transitions.revealed` does. At a
+  join whose routes left different pictures, a covering `show` knows no
+  one picture under it, so its `hide` leaves black as before; where
+  they left the same one, it shows that.
 - **A `hide` of the scene's own tag** (docs/plan.md Phase 65 item 4)
-  takes the scene's picture away, as Ren'Py does: the sprites still
-  shown, and any shown next, stand on black (the black still a line
+  with nothing under it (a picture a `scene` showed, or one shown over
+  nothing) takes the scene's picture away, as Ren'Py does: the sprites
+  still shown, and any shown next, stand on black (the black still a line
   before any picture shows over), and a line read after the `hide`
   with nothing shown between is said over black. `hide bg` then `show
   note`, an opaque picture smaller than the stage at its default
@@ -5369,7 +5413,13 @@ while its transition runs. The converter makes no stop of it:
   A route's last item shown so before a join that opens on a `scene`,
   or on a `show` of a picture covering the screen (item 2b), moves on
   too (Sprites and layered images, item 13d's rule).
-- One a `with None` showed, for no time, is no item.
+- One a `with None` showed, for no time, is no item. The `with None`
+  that a `hide` with a `with` clause runs first (`hide x with dissolve`
+  is `with None`, `hide x`, `with dissolve`) waits for nothing, so a
+  picture only a `with` showed just before it goes the same way
+  (docs/plan.md Phase 66 item 4b): `show eve with dissolve`, `hide eve
+  with dissolve`, a line is an item of Eve that moves on after 0.5 s,
+  then the line dissolving her out.
 
 A `with` followed by a line, a menu or a bare `pause` keeps its stop, and so
 does a picture whose `with` the converter cannot read (a cut), a `with`
@@ -5453,7 +5503,10 @@ item rather than one timed picture each:
   the held last frame, a `jump` goes on from it to its target's first
   item, a menu's decision follows the animation. A `hide` of the last
   frame before the line leaves the line its own picture item, of what
-  the walk shows once the frame goes.
+  the frame covered: `scene bg yard`, a line, then `show fN`, `pause
+  0.04`, `hide fN` for each frame and a line, is the yard, the
+  animation, then the line over the yard again, as Ren'Py shows it once
+  the last frame goes (docs/plan.md Phase 66 item 4b; before, black).
 - A picture of another size than the others folds too: the player fits
   every frame to the screen as it fits an image item. A solid colour
   (`show white`) is a generated frame, as in an ATL frame list.
