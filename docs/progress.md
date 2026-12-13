@@ -12708,3 +12708,22 @@ truthful: an unchecked box means nothing was accepted.
       docs/player.md, CREATE.md and the touched docs were brought up to
       date by items 1-8b. `npm run screenshots` rerun: only the Esc
       screen's version label changed (1.18.0 to 1.21.0), kept.)
+
+## Phase 67: No stop Ren'Py never makes, and the pace details left (2026-12-13, a converting agent and the user)
+
+- [ ] A decision's bare `after` picture (docs/plan.md Phase 67, item 1).
+- [ ] Transitions start where Ren'Py starts them (item 2).
+- [ ] A bare `hide` before a `jump` at a route's end (item 3).
+- [ ] Two transitions in a row (item 4).
+- [ ] A tag replaced before anything waits (item 5).
+- [ ] Waits a `with` adds that `moveOn` misses (item 6).
+- [ ] More flip-books (item 7).
+- [ ] Under a covering picture (item 8).
+- [ ] Escapes and tabs as Ren'Py reads them (item 9).
+- [ ] A shake after its dissolve (item 10).
+- [ ] Stops with no line in `kinetic report` (item 11).
+- [ ] Fixtures and docs (item 12).
+- [ ] Phase-closer (Phase 67): full suites through `npm run
+      verify:full`; VERSION 1.22.0, the CHANGELOG dated, tag v1.22.0,
+      `main` fast-forwarded, the wheel attached to the GitHub release,
+      the Pages demo republished.

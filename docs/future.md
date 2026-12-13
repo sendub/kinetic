@@ -412,40 +412,6 @@ Found by the 2026-11-27 survey; none loses a line:
   outer decision says `then <span>` without naming the outer decision
   (Phase 60 item 9j); `kinetic routes` names it.
 
-## Ren'Py pace details left after Phase 66 (maybe, 2026-12-13)
-
-Timing and picture gaps found while Phase 66 was built; none adds a
-stop, each is off by a fraction of a second or rare:
-
-- A bare `with dissolve` after the picture's own `with` (`show a with
-  dissolve`, `with dissolve`) adds none of its time to `moveOn`, though
-  Ren'Py waits for it.
-- A chain of `Pause`s alone (`MultipleTransition([False, Pause(1),
-  True])`) stays a cut where Ren'Py waits its time; it could be a timed
-  pause (item 3's rule).
-- A shake on a timed item starts when the item shows, during its
-  dissolve; Ren'Py shakes after the dissolve. The format has no shake
-  delay.
-- Under a covering picture (Phase 66 item 4b): a `show` of a tag under
-  the cover is drawn over it until the cover goes; sprites with
-  `zorder` above 0 under a cover drop while it shows; `screen_key`
-  ignores what is under a cover; a change under a cover just before a
-  menu mark is not seen by the routes; a cover at a join of different
-  pictures still hides to black.
-- `show x with dissolve`, `hide x with dissolve` with no earlier `with`
-  drops x with no item, where Ren'Py dissolves it out.
-- Pictures shown only by a `with` (Phase 66 item 2's timed items) are
-  not flip-book frames, and runs whose frames share the same sprites
-  stay timed items (item 4).
-- Escapes Ren'Py reads as the bare character (`\t` as `t`, `\'`
-  inside `"..."`, other unknown ones) keep their backslash, and `\%`
-  is not read as `%%` (Phase 66 item 7). A tab beside a line break in
-  a one-quote string is collapsed where Ren'Py keeps it.
-- A Character name's bold, italic, size or font tags are stripped
-  (Phase 66 item 8b): `characters` carries colours only, so keeping
-  them needs a name style field; a name in several colours (one
-  corpus game) needs coloured runs in `speaker`.
-
 ## Not wanted
 
 - Supporting web hosts, such as itch.io (the user, 2026-11-14,
@@ -461,3 +427,9 @@ stop, each is off by a fraction of a second or rare:
   system.
 - Intel Macs (the user, 2026-11-17): the Mac app stays arm64 only, and
   the media tools have no `macos-x86_64` pin.
+- Speaker-name styles (the user, 2026-12-13): a name's bold, italic,
+  size and font are the player's UI, which a game sets for every speaker
+  alike; a speaker's colour, `nameColor`, is the one per-character
+  style kept. A name in several colours keeps one. Phase 66 item 8b's
+  sample had 2 tagged names in 16,084 Character definitions, and loose
+  scripts held no `who_bold`, `who_italic`, `who_size` or `who_font`.

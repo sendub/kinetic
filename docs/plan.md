@@ -7644,3 +7644,222 @@ The orchestrator's choices, within those decisions:
 
 Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9, serial. Items 2
 and 3 need item 1; item 4 needs items 1 and 3; item 5 needs item 3.
+
+## Phase 67: No stop Ren'Py never makes, and the pace details left (2026-12-13, a converting agent and the user)
+
+A converting agent reported on Kinetic 1.21.0 (2026-12-13, kept in its
+own workspace). Its 28,693-item game confirmed the 1.21.0 fixes: the
+fade to black now goes into the next item's transition, label-flow
+flip-books are animations, and a re-shown picture's shake plays once.
+A full `kinetic check` showed every item in one walk. What is left is
+29 items with no line and no `moveOn`, where the reader presses a key
+on a screen Ren'Py never stops on. The agent's own check: every item of
+type `image` or `animation` with no `text` and no `moveOn`. Five
+shapes:
+
+1. **A picture just before a decision taken with no choice screen**
+   (11 items). `show b`, then an `if` on an earlier pick, its arms
+   opening on lines. The chain is a `follows` decision, and its `after`
+   item is the bare picture, so the reader presses a key on it before
+   the arm's first line. Ren'Py says that line over the picture.
+2. **A picture covered before anything waits** (8 items). `show c`,
+   then `show b with Dissolve(0.05)`; or `hide a`, `show c`, sounds,
+   `show d with dissolve`, `hide c`, `pause 0.3`; or `show c`, `hide
+   a`, a full-screen `show` of an animation, then a line.
+3. **A bare `hide` just before a `jump` at a route's end** (5 items).
+   The route's last line, `hide x`, `jump join`, and the join shows its
+   own picture before its first line. Phase 66 item 2's rule across the
+   jump did not catch these.
+4. **Two transitions in a row** (3 items). `hide a with dissolve`,
+   `show black_picture`, `show b with fade`, a line: the black item
+   carries the fade but no `moveOn`. Also with `show b with dissolve`
+   as the second transition.
+5. **A tag replaced before anything waits** (2 items). `show x`, `show
+   x at zoom`, a line; and `show x`, `hide x`, `show x at zoom`, a line.
+
+Ren'Py's own source (8.0) settles what the screen is at each place:
+
+- A statement's `with` clause (`show b with dissolve`) is parsed as
+  three statements, `with None`, the statement, `with dissolve`
+  (`renpy/parser.py`, the paired `With`). `with None` takes the screen
+  as it is at that moment as the transition's start (`with_none` in
+  `renpy/display/core.py`), pictures shown since the last wait
+  included. So in shape 2's first two forms the dissolve runs from the
+  picture shown just before, which is its first frame.
+- A bare `with dissolve` statement starts from `old_scene`, the screen
+  last shown at an interaction (set at the end of each interaction), so
+  a picture shown and replaced between is never seen.
+
+The user's decisions (2026-12-13):
+
+- **Scope.** The five shapes; all of docs/future.md's "Ren'Py pace
+  details left after Phase 66", the shake delay included; and a
+  `kinetic report` list of stops with no line, the check the agent
+  wrote by hand.
+- **Transitions start where Ren'Py starts them.** A picture shown just
+  before a statement with a `with` clause, different from the screen
+  at the last wait, becomes an item with `moveOn: 0`: it shows for no
+  time and is the transition's first frame. A picture before a bare
+  `with` statement, or covered before anything waits, leaves no item.
+  This differs from the agent's request (no item, the transition
+  starting from the last stop's picture), so the closer's message to
+  converting agents explains it.
+- **Speaker-name styles are not wanted.** A name's bold, italic, size
+  and font are the player's UI, set by a game for every speaker alike
+  (`gui.name_text_size`, the `say_label` style); a speaker's colour is
+  the one per-character signal and `nameColor` carries it. Phase 66
+  item 8b's sample had 2 tagged names in 16,084 Character definitions
+  (one game, colours only); a count of loose scripts (2026-12-13) found
+  1,487 `who_color` and no `who_bold`, `who_italic`, `who_size` or
+  `who_font`. The entry moves to docs/future.md's "Not wanted"; a name
+  in several colours keeps one.
+
+The orchestrator's choices, within those decisions:
+
+- **The screen at each wait is what counts.** An item is made for what
+  Ren'Py shows at a wait (a line, a pause, a menu, a `with`), plus the
+  start of a paired `with` (above). The screen states between waits
+  leave no item. Items 1 to 5 apply this rule to each shape; each item
+  finds why 1.21.0 missed its shape and fixes the cause, not the one
+  case.
+- **A decision's bare `after` picture moves on at once.** Where Ren'Py
+  shows no wait between the picture and what the decision leads to (a
+  `follows` decision's arm's first line, or a `menu` with no prompt
+  line, shown over the picture), the picture gets `moveOn: 0`. The
+  format already shows a route's first line over its decision's
+  `after` picture, so no new field is needed.
+- **`delay`** on `shake` is the new field: seconds (at least 0) from
+  when the item shows to when the shake starts. A player older than
+  1.22.0 ignores it and shakes as the item shows, as 1.21.0 does.
+- **Version.** A new optional field and a new report section: the phase
+  closes as the minor 1.22.0; `schemaVersion` stays 1.
+
+1. A decision's bare `after` picture (shape 1). The converter gives a
+   decision's `after` item `moveOn: 0` when it is a picture with no line
+   and Ren'Py shows the next thing with no wait: a `follows` decision's
+   arms (Ren'Py says the arm's first line over the picture) and a
+   `menu` with no prompt line (Ren'Py shows the menu over it at once),
+   where 1.21.0 stops there. A
+   passed outcome, with no arm, goes on to `continueAt` over the same
+   picture. Check the player with a timed `after` item: reading on
+   enters the route with no key (Play all routes off) or shows the
+   choice screen at once (on); the wheel back from the route's first
+   line, a bookmark and a resume land on the stop before; the map's
+   route rows still enter the route. Tests: extract tests of a
+   `follows` chain after a bare picture, with and without an `else`
+   arm, and a menu with no prompt after a bare picture; machine unit
+   tests of the timed `after` item; a scenario part on Chrome and
+   WebKit; the corpus count of bare `after` pictures before and after.
+2. Transitions start where Ren'Py starts them (shape 2). As decided: a
+   picture shown just before a statement's `with` clause, when it
+   differs from the screen at the last wait, is an item with `moveOn:
+   0` that the transition runs from; only the screen at the `with None`
+   counts, so earlier pictures since the wait leave none. A picture a
+   bare `with` statement replaces, or one a covering `show` (the
+   converter's cover test) hides before anything waits, leaves no item.
+   Tests: extract tests of `show c`, `show b with Dissolve(0.05)`; of
+   `hide a`, `show c`, a sound, `show d with dissolve`, `hide c`, `pause
+   0.3`; of four pictures in a row each shown just before a `show ...
+   with dissolve`; of `show c`, `hide a`, a full-screen animation, a
+   line; of `show c`, `show d`, `with dissolve` (no item for `c`);
+   renpy_demo's golden; the corpus count of bare pictures before a
+   paired `with`, before and after.
+3. A bare `hide` before a `jump` at a route's end (shape 3). Find why
+   Phase 66 item 2's rule across the jump misses a `hide` ending a route
+   before its join (the route's `end`, a join reached by several
+   routes, a target reached by fall-through too) and fix it: no item
+   when the next statement that waits shows its own picture. When it
+   shows none, the black is that line's picture, so it stays as an item
+   with `moveOn: 0` (Ren'Py says the line over black, with no stop on
+   it). Tests: extract tests of a route ending `hide x`, `jump join`,
+   the join opening on a `show` and a line, and on a line alone; a
+   `hide` then `return` from a called label; renpy_demo's golden; the
+   corpus count before and after.
+4. Two transitions in a row (shape 4). A dissolve or fade to black
+   followed, before any line, by another `with` folds into the second
+   item's transition where the result is exact: `hide a with
+   dissolve`, a black picture, `show b with fade` gives `b` a `fade`
+   with `out` the dissolve's seconds, `hold` the fade's `out` plus its
+   `hold`, `in` its `in`. Where no fold is exact, the item between
+   gets `moveOn` its transition's length (Phase 66's rule for `with`
+   waits). Tests: extract tests of a dissolve to black then a fade, then
+   a dissolve, then a `Dissolve(2.0)`; a timed `openGame` trace of the
+   first with no key.
+5. A tag replaced before anything waits (shape 5). `show x`, `show x at
+   t`, a line makes one item, the second state; `show x`, `hide x`,
+   `show x at t`, a line makes no black item. Tests: extract tests of
+   both, with a sound between, and with a paired `with` on the last
+   `show` (item 2's rule decides); the corpus count before and after.
+6. Waits a `with` adds that `moveOn` misses (docs/future.md, pace
+   details). A bare `with dissolve` after the picture's own `with` (`show
+   a with dissolve`, `with dissolve`) adds its time to `moveOn`, as
+   Ren'Py waits for it. A chain of `Pause`s alone
+   (`MultipleTransition([False, Pause(1), True])`) is a timed pause
+   (Phase 66 item 3's rule). `show x with dissolve`, `hide x with
+   dissolve` with no earlier `with` makes `x` an item with `moveOn` its
+   dissolve, the `hide`'s dissolve the next item's transition, where
+   1.21.0 drops `x`. Tests: an extract test of each; the corpus count of
+   each shape.
+7. More flip-books (pace details). Pictures shown only by a `with`
+   (Phase 66 item 2's timed items) can be flip-book frames, and a run
+   whose frames share the same sprites (the same sprites on each frame,
+   unchanged) becomes an animation item as Phase 66 item 4's runs do; a
+   run whose sprites change stays timed items. Tests: extract tests of a
+   run of `show f with dissolve`, `pause 0.1`; of a run over one
+   unchanged sprite; of a run whose sprite changes (timed items); a
+   `kinetic media rebuild` round trip; the corpus run counts before and
+   after.
+8. Under a covering picture (pace details, Phase 66 item 4b). Each of
+   1.21.0's gaps, drawn as Ren'Py draws it: a `show` of a tag under the
+   cover stays under it until the cover goes, where 1.21.0 draws it over
+   the cover; a sprite whose `zorder` puts it above the cover shows over
+   it, where 1.21.0 drops it while the cover shows; `screen_key` counts
+   what is under a cover; a change under a cover just before a menu mark
+   is seen by the routes; a cover at a join of different pictures goes
+   back to the picture each reader's route left, not to black. Tests: an
+   extract test of each; renpy_demo's golden.
+9. Escapes and tabs as Ren'Py reads them (pace details, Phase 66 item
+   7). Escapes Ren'Py reads as the bare character (`\t` as `t`, `\'`
+   inside `"..."`, other unknown ones) lose their backslash, `\%` is
+   read as `%%` and shown as `%`, and a tab beside a line break in a
+   one-quote string is kept as Ren'Py keeps it, in lines, prompts,
+   choice texts, speaker names and translations alike. `--previous`,
+   `ids match` and PO imports still match texts converted before.
+   Tests: extract tests of each escape, a translation; `ids match`
+   against a folder converted by 1.21.0; the corpus count of lines
+   changed.
+10. A shake after its dissolve (pace details). `delay` on `shake`, as
+    decided: format, schema, validator, `folder_model.py`, the player
+    (the shake starts `delay` seconds after the item shows; a landing or
+    a skip shows no shake, as now; a timed item's `moveOn` already counts
+    the shake), `export`, `upgrade`; the converter sets it to the
+    transition's seconds where Ren'Py shakes after the dissolve (`show x
+    with dissolve`, `with hpunch`) and leaves it out where the shake is
+    part of the transition. docs/content-format.md (Shakes) and
+    docs/player.md. Tests: validator tests; render unit tests of the
+    delay; an extract test of each order; a scenario check on Chrome and
+    WebKit.
+11. Stops with no line in `kinetic report`. A section listing each item
+    the reader stops on with no non-empty `text` and no `moveOn` (by
+    type, with its route and the line before it), counted per type, in
+    the text and `--json` output; CREATE.md, "Checking a conversion:
+    kinetic report", says what such a stop is and which are the game's
+    own (a bare `pause`, a picture shown with `with` then `pause`). Tests:
+    report tests on a folder with each kind and with none.
+12. Fixtures and docs. `fixtures/renpy_demo` gains a picture before a
+    `follows` chain, a picture before a paired `with`, a route ending in
+    `hide` and `jump`, two transitions in a row, a tag replaced before a
+    line and a shake after a dissolve; `fixtures/demo` gains a delayed
+    shake. The orchestrator converts the reporting agent's game into
+    `.tmp/` (the game only read) and counts its stops with no line before
+    and after, kept out of the repo's text. CREATE.md,
+    docs/extracting.md, docs/content-format.md, docs/player.md and the
+    CHANGELOG; package-proof.
+13. Phase-closer: full suites through `npm run verify:full`; VERSION
+    1.22.0, the CHANGELOG dated, tag v1.22.0, `main` fast-forwarded, the
+    wheel attached to the GitHub release, the Pages demo republished.
+
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
+-> 13, serial: items 1 to 9 change the converter's timeline in the same
+files, item 10 changes the format and player and item 11 reads what the
+others produce.
