@@ -11,6 +11,17 @@
 // a timed picture, open on the line; and auto-forward gives the timed
 // items their own time, the 0.3 s pictures no text hold. Screenshots go
 // to .tmp/timed-shots/, named by engine.
+//
+// A shake on a timed picture (Phase 66 item 5; docs/content-format.md,
+// Motion, "One clock across items"), on a folder of its own: Ren'Py's
+// `show hall at shake`, `pause N`, `show hall`, a line keeps the
+// transform running, so the line's item, the same picture with the same
+// `motion`, plays on the timed item's clock: the shake plays once, on
+// reading on and when Space ends the pause early; so does a sprite's
+// shake when another sprite joins it on the line (a new stack, its layer
+// taking the clock). A wheel landing on either line starts its shake
+// again, as a Ren'Py rollback does. Each motion's clock is read from the
+// page every frame (its animation's time), not timed by sleeps.
 
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -30,7 +41,7 @@ import {
 } from "./harness.mjs";
 
 export const title =
-  "timed items: moveOn plays by itself, Space ends one, the wheel, bookmarks, reloads and #start land on the stop before, auto-forward and skip";
+  "timed items: moveOn plays by itself, Space ends one, the wheel, bookmarks, reloads and #start land on the stop before, auto-forward and skip; a shake over a timed item plays once";
 
 const TIMED = ["t-black", "t-f1", "t-f2", "t-f3"];
 const BLACK_MS = 2000;
@@ -352,4 +363,339 @@ async function autoForward({ check, open }) {
   );
 }
 
-export const parts = [readOn, spaceEnds, bookmark, landings, autoForward];
+// --- a shake over a timed item (Phase 66 item 5) ---------------------------
+
+const SHAKE_HOLD_MS = 2000;
+/** A side-to-side shake for 4 s, so it still runs on the line. */
+const LONG_SHAKE_MS = 4000;
+const LONG_SHAKE = {
+  tracks: {
+    xoffset: {
+      from: 0,
+      steps: [
+        { to: 8, seconds: 0.05 },
+        { to: -8, seconds: 0.05 },
+      ],
+      repeat: 40,
+    },
+  },
+};
+/** A sprite's shake for 3 s, still running as its line comes in. */
+const SPRITE_SHAKE_MS = 3000;
+const SPRITE_SHAKE = {
+  tracks: {
+    xoffset: {
+      from: 0,
+      steps: [
+        { to: 8, seconds: 0.05 },
+        { to: -8, seconds: 0.05 },
+      ],
+      repeat: 30,
+    },
+  },
+};
+
+/**
+ * The folder, one per part: what the converter makes of `show hall at
+ * shake`, `pause 2`, `show hall`, a line (the timed picture and the
+ * line's item, the same picture and motion), then of `show eve at
+ * shake`, `pause 2`, `show eve`, `show ann`, a line (the line's item
+ * drawing Eve again, the same picture and motion, with Ann beside her).
+ */
+function shakeFolder(name) {
+  const folder = join(scenarioRoot, `timed-shake-${name}`);
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(join(folder, "media"), { recursive: true });
+  for (const file of ["index.html", "app.js"]) {
+    copyFileSync(join(demoDir, file), join(folder, file));
+  }
+  const pictures = {
+    room: [60, 80, 110],
+    hall: [150, 130, 90],
+    eve: [220, 60, 160],
+    ann: [60, 200, 220],
+  };
+  for (const [file, colour] of Object.entries(pictures)) {
+    const [w, h] = file === "eve" || file === "ann" ? [40, 80] : [320, 180];
+    writeFileSync(join(folder, "media", `${file}.png`), solidPng(w, h, colour));
+  }
+  const eve = {
+    file: "media/eve.png",
+    x: 140,
+    y: 100,
+    width: 40,
+    height: 80,
+    motion: SPRITE_SHAKE,
+  };
+  const ann = { file: "media/ann.png", x: 40, y: 100, width: 40, height: 80 };
+  const hold = SHAKE_HOLD_MS / 1000;
+  const items = [
+    { id: "k-room", type: "image", file: "media/room.png", text: "A room." },
+    {
+      id: "k-hit",
+      type: "image",
+      file: "media/hall.png",
+      motion: LONG_SHAKE,
+      moveOn: hold,
+    },
+    {
+      id: "k-line",
+      type: "image",
+      file: "media/hall.png",
+      motion: LONG_SHAKE,
+      text: "The hall shakes.",
+    },
+    { id: "k-next", type: "image", file: "media/room.png", text: "Later." },
+    {
+      id: "k-hit2",
+      type: "image",
+      file: "media/room.png",
+      layers: [eve],
+      moveOn: hold,
+    },
+    {
+      id: "k-line2",
+      type: "image",
+      file: "media/room.png",
+      layers: [eve, ann],
+      text: "She flinches.",
+    },
+    { id: "k-end", type: "image", file: "media/hall.png", text: "The end." },
+  ];
+  const json = JSON.stringify(
+    {
+      schemaVersion: 1,
+      storyId: `timed-shake-${name}`,
+      title: "A shake over a timed item",
+      width: 320,
+      height: 180,
+      items,
+    },
+    null,
+    2,
+  );
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  return folder;
+}
+
+/**
+ * Starts reading, every frame, the item on screen and the clock of each
+ * moving part: the stage's picture and the first layer, each the moment
+ * its motion's clock started (performance.now() ms), or null when it
+ * runs no animation. `ends` gives each part's motion length (ms): a
+ * motion shorter than a window is one animation from the clock's time
+ * to the motion's end (render/motionrun.ts), so the clock stood at the
+ * end less the animation's duration when it began, and started that long
+ * before its own start.
+ */
+const START_CLOCKS = (ends) => {
+  const stage = document.getElementById("stage");
+  const out = [];
+  window.__clocks = out;
+  // An ended motion's animation stays, holding its last frame
+  // (`fill: "forwards"`): it runs nothing.
+  const originOf = (el, now, end) => {
+    const animation = el
+      ?.getAnimations?.()
+      .find((a) => a.playState === "running" || a.playState === "paused");
+    const time = animation?.currentTime;
+    const duration = animation?.effect?.getTiming().duration;
+    if (typeof time !== "number" || typeof duration !== "number") return null;
+    return Math.round(now - time - (end - duration));
+  };
+  const step = () => {
+    const now = performance.now();
+    out.push({
+      item: stage.getAttribute("data-item"),
+      t: Math.round(now),
+      picture: originOf(
+        document.getElementById("visual-image"),
+        now,
+        ends.picture,
+      ),
+      layer: originOf(
+        document.querySelector("#visual-layers img.visual-layer"),
+        now,
+        ends.layer,
+      ),
+    });
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+};
+
+/** The clock samples so far, emptied. */
+const READ_CLOCKS = () => (window.__clocks ?? []).splice(0);
+
+/** The origins one part's samples on `id` read (non-null). */
+const originsOn = (samples, id, part) =>
+  samples.filter((s) => s.item === id && s[part] !== null).map((s) => s[part]);
+
+/** When the log first shows `id` (performance.now() ms), or null. */
+const arrivalOf = (log, id) => log.find(([shown]) => shown === id)?.[1] ?? null;
+
+/** [min, max] of `values`, or null for none. */
+const span = (values) =>
+  values.length === 0 ? null : [Math.min(...values), Math.max(...values)];
+
+/**
+ * Whether the line's shake plays on the timed item's clock: every origin
+ * `part` reads on `line` is the one read on `hit`, well before the line
+ * came in (a clock started again would read the line's arrival or later).
+ */
+function oneClock(samples, log, hit, line, part = "picture") {
+  const hitOrigins = originsOn(samples, hit, part);
+  const lineOrigins = originsOn(samples, line, part);
+  const lineAt = arrivalOf(log, line);
+  const first = hitOrigins.length === 0 ? null : Math.min(...hitOrigins);
+  return {
+    ok:
+      lineAt !== null &&
+      first !== null &&
+      lineOrigins.length > 0 &&
+      lineOrigins.every((o) => o < lineAt - 200 && Math.abs(o - first) < 150),
+    hit: span(hitOrigins),
+    line: span(lineOrigins),
+    lineAt: lineAt === null ? null : Math.round(lineAt),
+  };
+}
+
+async function openShake(open, name) {
+  const game = await open(`shake-${name}`, {
+    folder: shakeFolder(name),
+    closeHelp: true,
+    hash: "#start=k-room",
+  });
+  await until(game.page, ON_ITEM, 4000, "k-room");
+  await game.page.evaluate(START_LOG);
+  await game.page.evaluate(START_CLOCKS, {
+    picture: LONG_SHAKE_MS,
+    layer: SPRITE_SHAKE_MS,
+  });
+  return game;
+}
+
+/**
+ * Reading on: the hall's shake plays once across the timed item and the
+ * line, and so does the sprite's when another sprite joins it; a wheel
+ * landing on each line starts its shake again.
+ */
+async function shakeOnce({ check, open }) {
+  const { page, cdp } = await openShake(open, "read");
+  await pressSpace(cdp);
+  const onLine = await until(page, ON_ITEM, 4000 + SHAKE_HOLD_MS, "k-line");
+  await sleep(400); // samples of the line
+  const log = await page.evaluate(READ_LOG);
+  const samples = await page.evaluate(READ_CLOCKS);
+  const hall = oneClock(samples, log, "k-hit", "k-line");
+  check(
+    "reading on from the room shows the timed hall by itself, then its line, the shake playing on one clock across both (not started again on the line)",
+    onLine &&
+      ids(log).join(",") === "k-room,k-hit,k-line" &&
+      arrivalOf(log, "k-line") - arrivalOf(log, "k-hit") >=
+        SHAKE_HOLD_MS - 100 &&
+      hall.ok,
+    { shown: stays(log), ...hall },
+  );
+
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "k-next");
+  await page.evaluate(READ_LOG);
+  await page.evaluate(READ_CLOCKS);
+  const back = await wheelUntil(page, cdp, true, ON_ITEM, "k-line", 3);
+  await sleep(400);
+  const backLog = await page.evaluate(READ_LOG);
+  const backSamples = await page.evaluate(READ_CLOCKS);
+  const landedAt = arrivalOf(backLog, "k-line");
+  const restarted = originsOn(backSamples, "k-line", "picture");
+  check(
+    "a wheel step back onto the line starts its shake again from the landing",
+    back &&
+      landedAt !== null &&
+      restarted.length > 0 &&
+      restarted.every((o) => o >= landedAt - 50),
+    { landedAt: Math.round(landedAt ?? 0), origins: span(restarted) },
+  );
+
+  await wheelUntil(page, cdp, false, ON_ITEM, "k-next", 3);
+  await pressSpace(cdp);
+  const onLine2 = await until(page, ON_ITEM, 4000 + SHAKE_HOLD_MS, "k-line2");
+  await sleep(400); // samples of the line
+  const log2 = await page.evaluate(READ_LOG);
+  const samples2 = await page.evaluate(READ_CLOCKS);
+  const eve = oneClock(samples2, log2, "k-hit2", "k-line2", "layer");
+  check(
+    "the sprite's shake plays on one clock from its timed item into the line where another sprite joins it (a new stack), not started again",
+    onLine2 && ids(log2).join(",").endsWith("k-next,k-hit2,k-line2") && eve.ok,
+    { shown: stays(log2), ...eve },
+  );
+
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "k-end");
+  await page.evaluate(READ_LOG);
+  await page.evaluate(READ_CLOCKS);
+  const back2 = await wheelUntil(page, cdp, true, ON_ITEM, "k-line2", 3);
+  await sleep(300);
+  const back2Log = await page.evaluate(READ_LOG);
+  const back2Samples = await page.evaluate(READ_CLOCKS);
+  const landed2At = arrivalOf(back2Log, "k-line2");
+  const replayed = originsOn(back2Samples, "k-line2", "layer");
+  check(
+    "a wheel step back onto the sprite's line starts its shake again from the landing",
+    back2 &&
+      landed2At !== null &&
+      replayed.length > 0 &&
+      replayed.every((o) => o >= landed2At - 50),
+    { landedAt: Math.round(landed2At ?? 0), origins: span(replayed) },
+  );
+}
+
+/** Space during the timed hall ends it early; the shake plays on. */
+async function shakeSpace({ check, open }) {
+  const { page, cdp } = await openShake(open, "space");
+  await pressSpace(cdp);
+  // Space once the hall's shake has run 0.6 s, its clock read in the page.
+  const running = await until(
+    page,
+    () =>
+      (window.__clocks ?? []).some(
+        (s) =>
+          s.item === "k-hit" &&
+          s.picture !== null &&
+          performance.now() - s.picture >= 600,
+      ),
+    4000,
+  );
+  const pressed = await page.evaluate(() => performance.now());
+  await pressSpace(cdp);
+  const onLine = await until(page, ON_ITEM, 1500, "k-line");
+  await sleep(400);
+  const log = await page.evaluate(READ_LOG);
+  const samples = await page.evaluate(READ_CLOCKS);
+  const hall = oneClock(samples, log, "k-hit", "k-line");
+  const lineAt = arrivalOf(log, "k-line");
+  check(
+    "Space during the timed hall ends it at once, and the line's shake plays on the same clock",
+    running &&
+      onLine &&
+      lineAt !== null &&
+      lineAt - pressed < 400 &&
+      lineAt - arrivalOf(log, "k-hit") < SHAKE_HOLD_MS - 200 &&
+      hall.ok,
+    { shown: stays(log), pressed: Math.round(pressed), ...hall },
+  );
+}
+
+export const parts = [
+  readOn,
+  spaceEnds,
+  bookmark,
+  landings,
+  autoForward,
+  shakeOnce,
+  shakeSpace,
+];

@@ -12488,7 +12488,36 @@ truthful: an unchecked box means nothing was accepted.
   mutation-checked); 17 touched and neighbouring files 521 passed;
   `--half rest` 3404 and `--half browser` 923 passed. Orchestrator:
   eight touched and neighbouring files, 304 passed.
-- [ ] A finished motion on a re-shown picture (item 5).
+- [x] A finished motion on a re-shown picture (item 5). Built the
+  request's case, `show x at <shake>`, a sound, `pause 0.2`, `show x`,
+  a line: the converter writes the timed item and the line's item with
+  equal `motion` (a sprite's line a bare `text` item; a punch `with` a
+  `shake` on the timed item only), and the player's one clock
+  (`render/motion.ts` `motionGoesOn`, `pictureClockGoesOn`,
+  `layerClocks`; `visual.ts` `startRuns`) treats a timed item moving
+  on, or ended by Space, as reading on: the shake ran 0 to about 195 ms
+  on the timed item and went on from about 206 ms to its end on the
+  line, on Chrome and WebKit; the 1.20.0 shape (a bare stop) played once
+  too, on a 1.20.0 player. No code changed (2026-12-13): the request's
+  "both items carry the motion" is the format's one clock across items,
+  not a second play. Regression guards: `test_reshown_shake.py` (4),
+  three `motionlayers.test.ts` cases, two `timed.scenario.mjs` parts
+  (`shakeOnce`: reading on plays once, a wheel step back starts it
+  again, a sprite joining on the line keeps the clock; `shakeSpace`:
+  Space at 600 ms or more ends the timed item and the line goes on the
+  same clock), the clock read from the page's running animations, both
+  clock paths mutation-checked. Docs: content-format.md "One clock
+  across items" and extracting.md "Kept transforms" say so. Subagent:
+  `npm test` 2932 passed, smoke 6/6, `--engine all timed presentation`
+  250/250 per engine. Orchestrator: `npm test` 2932 passed, `npm run
+  check` clean, `--engine all timed` 22/22 per engine,
+  `test_reshown_shake.py` 4 passed. Lead: item 5b.
+- [ ] A punch before a timed pause counts in `moveOn` (item 5b, a lead
+  of item 5). `show bg hall with hpunch`, `pause 0.2` gives `moveOn:
+  0.2` with a 0.275 s `shake`; Ren'Py waits for the punch, then the
+  pause (0.475 s), so the line comes 0.275 s early and cuts the shake
+  off. Item 3's rule (the `with` before the pause plus the pause) should
+  count shake-only and move transitions too.
 - [ ] Text that pauses (item 6).
 - [ ] Whitespace in strings (item 7).
 - [ ] Fixtures and docs (item 8).

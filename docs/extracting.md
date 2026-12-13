@@ -3856,7 +3856,10 @@ for ever (`street-138`). It reads, as Ren'Py would run it:
   statement's image attributes (`e sad "..."`, and the way back after
   `e @ sad "..."`), on a sprite and on the scene's picture. The same
   picture keeps the same `motion`, which the player's clock goes on
-  with as it is. Another picture gets the same motion, drawn at its own
+  with as it is, across a timed pause too (`show eve at shake`, `pause
+  0.2`, `show eve`, a line: the timed item and the line share the
+  motion, so the shake plays once; docs/plan.md Phase 66 item 5).
+  Another picture gets the same motion, drawn at its own
   size (a wide picture pans as wide), and `motionContinues: true` on
   its item or layer (docs/content-format.md, "Motion"), so the push-in
   or sway goes on from where it stood instead of starting again. The

@@ -1250,7 +1250,11 @@ and forth, a fade-in and a flash:
   their layers. The `text` items under a picture keep its clock too. A
   layer continues the clock of the layer before with the same picture
   and the same motion, so a sprite's motion goes on under a `text`
-  item's sprites (Sprites over the reader's picture). Reaching an item
+  item's sprites (Sprites over the reader's picture). A timed item
+  (`moveOn`, Timing) moving on by itself, or ended early by Space, is
+  reading on: a shake on a timed picture goes on into the next item
+  with the same picture and motion, so it plays once (Ren'Py's `show x
+  at shake`, `pause 0.2`, `show x`, a line). Reaching an item
   any way but reading on (the wheel either way, going back, a skip
   step, a bookmark, a map jump, `e`, `u`, `#start`, a resume or a
   reload) starts its motion again, as a Ren'Py rollback does, even where

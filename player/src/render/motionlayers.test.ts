@@ -489,3 +489,80 @@ describe("a layer's motion", () => {
     ).toBe(false);
   });
 });
+
+// Phase 66 item 5: `show x at shake`, `pause 0.2`, `show x`, a line. The
+// timed item and the line show the same picture (or sprite) with the same
+// motion, so the line plays the rest of the shake on the timed item's
+// clock rather than all of it again.
+describe("a shake over a timed item", () => {
+  const SHAKE: Motion = {
+    tracks: {
+      xoffset: {
+        from: 0,
+        steps: [
+          { to: 10, seconds: 0.05 },
+          { to: -10, seconds: 0.05 },
+          { to: 0, seconds: 0.05 },
+        ],
+        repeat: 2,
+      },
+    },
+  };
+  const eve = {
+    file: "eve.png",
+    x: 100,
+    y: 40,
+    width: 200,
+    height: 480,
+    motion: SHAKE,
+  };
+  const ben = { file: "ben.png", x: 600, y: 40, width: 200, height: 480 };
+  const timedRoom = {
+    id: "room-1",
+    type: "image",
+    file: "room.jpg",
+    layers: [eve],
+    moveOn: 0.2,
+  } as ImageItem;
+
+  it("plays on into the line's item with the same picture and motion", () => {
+    const { show, background } = harness([
+      room({ motion: SHAKE, moveOn: 0.2 } as Partial<ImageItem>),
+      room({ id: "room-2", motion: structuredClone(SHAKE), text: "Ouch." }),
+    ]);
+    show(0);
+    const shaking = background()?.running();
+    clock += 200;
+    show(1);
+    // The animation under way goes on; none starts again.
+    expect(background()?.running()).toEqual(shaking);
+    expect(background()?.played).toHaveLength(1);
+  });
+
+  it("plays on in a sprite another sprite joins on the line", () => {
+    const { show, layerImg } = harness([
+      timedRoom,
+      { id: "room-2", type: "image", file: "room.jpg", layers: [eve, ben] },
+    ]);
+    show(0);
+    clock += 200;
+    show(1);
+    // A new stack: Eve's one window runs from 0.2 s to the shake's end at
+    // 0.3 s, where one starting again would run all 0.3 s.
+    const running = layerImg("eve.png")?.running() ?? [];
+    expect(running.map((p) => Math.round(p.options.duration))).toEqual([100]);
+    expect(running[0]?.currentTime).toBe(0);
+  });
+
+  it("starts again on a wheel step onto the line", () => {
+    const { show, layerImg } = harness([
+      timedRoom,
+      { id: "room-2", type: "image", file: "room.jpg", layers: [eve, ben] },
+    ]);
+    show(0);
+    clock += 200;
+    show(1, "walk");
+    const running = layerImg("eve.png")?.running() ?? [];
+    expect(running.map((p) => Math.round(p.options.duration))).toEqual([300]);
+  });
+});
