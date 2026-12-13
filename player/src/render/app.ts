@@ -516,8 +516,10 @@ export function mountShell({
       boxes.size === 0
         ? []
         : boxRun(state.cursor, manifest.items, boxes, pathBack);
-    captions.update(run.length === 0 ? shown : undefined, words);
-    boxLayer.update(run, words);
+    // A line shown in parts (`state.part`) draws the part on screen.
+    const part = state.part?.index;
+    captions.update(run.length === 0 ? shown : undefined, words, part);
+    boxLayer.update(run, words, part);
     // The item whose screen this is, for tests (docs/plan.md Phase 46): the
     // cursor's, whose line and picture were just applied, so no painted
     // frame pairs one item's screen with another's id. Under a choice it is
@@ -534,6 +536,14 @@ export function mountShell({
     else {
       const { index, count } = state.segment;
       stage.setAttribute("data-segment", `${index + 1}/${count}`);
+    }
+    // The part of a line on screen, for tests (docs/plan.md Phase 66 item
+    // 6): `n/m`, part n (from 1) of the line's m; no attribute while the
+    // line shows whole.
+    if (state.part === undefined) stage.removeAttribute("data-part");
+    else {
+      const { index, count } = state.part;
+      stage.setAttribute("data-part", `${index + 1}/${count}`);
     }
     choiceOpen = state.choice !== undefined;
     if (pillGate.choiceChanged(choiceOpen)) {

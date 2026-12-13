@@ -52,7 +52,8 @@ def nested_folder(tmp_path: Path) -> Path:
              for i in NESTED["items"]]
     by_id = {item["id"]: item for item in items}
     by_id["s0"].update(type="image", file="s0.jpg", speaker="Mei",
-                       text="Hello {i}there{/i}, *friend*.{p}Second line.",
+                       text="Hello {i}there{/i},{w=0.5} *friend*.{p}"
+                            "Second{w} line.{nw}",
                        audio={"music": "theme", "sfx": [{"track": "door"}]},
                        transition={"kind": "dissolve", "seconds": 0.5})
     by_id["s1"].update(speaker="Mei", thought=True)
@@ -105,7 +106,7 @@ def test_items_read_as_speaker_lines_with_media_comments(
     assert "the whole story, language en (the base)" in parts[1]
     assert parts[2] == "## Main line"
     # Tags read to plain shown text, asterisks kept as written, {p} a
-    # line break; media and audio as comments.
+    # line break, a line in parts whole; media and audio as comments.
     assert parts[3] == """\
 <a id="s0"></a>
 <!-- image: s0.jpg, dissolve 0.5 s -->

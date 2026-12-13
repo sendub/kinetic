@@ -2402,11 +2402,11 @@ read.
 | `{b}` ... `{/b}` | bold |
 | `{u}` ... `{/u}` | underlined |
 | `{s}` ... `{/s}` | struck through |
-| `{w}`, `{w=N}` | left out (Ren'Py waits for a click, or N seconds) |
-| `{nw}` | left out (Ren'Py moves on without a click) |
-| `{fast}` | left out (Ren'Py shows the text before it at once) |
+| `{w}`, `{w=N}` | left out; reading on ends a part there (Parts), the rest shown by a key, or after N seconds |
+| `{nw}` | left out; reading on moves the line on by itself (Parts) |
+| `{fast}` | left out; the text before it shows at once, its pauses ending no part |
 | `{cps=N}` ... `{/cps}` | left out, its text kept (Ren'Py's typing speed) |
-| `{p}`, `{p=N}` | a line break (Ren'Py waits, then starts a new line) |
+| `{p}`, `{p=N}` | a line break; reading on ends a part before it, as `{w}` does |
 | `{alt}` ... `{/alt}` | left out with its text, as in Ren'Py (screen readers) |
 | `{done}` | left out with all the text after it, as in Ren'Py |
 | `{#...}` | left out: a comment |
@@ -2439,7 +2439,7 @@ read.
 - Emphasis is drawn as elements built from the parsed tags, never as
   HTML, so a `<` in the text shows as `<`.
 - Reading time counts what is shown (Timing): tags read, `{p}` counts
-  one code point and `{{` one.
+  one code point and `{{` one; a line in parts holds each part (Timing).
 - A spoken line (Voices) says what is shown: tags read, so no tag is
   spoken, nor the text inside `{alt}` or after `{done}`, and a `{p}` is a
   newline, which the voice engine reads as a space; the pause there comes
@@ -2450,7 +2450,51 @@ read.
 The validator warns, and never fails, about an unknown tag, an `{i}`,
 `{b}`, `{u}`, `{s}` or `{alt}` never closed, a closer with nothing
 open, a closer that closes a tag while one opened after it is still
-open, and a `{` that starts no tag. A tag never makes a text invalid.
+open, a `{` that starts no tag, and a `{w=N}` or `{p=N}` whose N is not
+a number of seconds (digits with an optional fraction, such as `1`,
+`0.5` or `.25`), which waits for a key as `{w}` does. A tag never makes
+a text invalid.
+
+### Parts
+
+Since 1.21.0 the player shows a line in the parts Ren'Py pauses it in,
+as Ren'Py's own `{w}`, `{p}` and `{nw}` do. No item is split: the
+pauses are read from the line's text as drawn, so each language's text
+has its own parts, and ids, saves and language files stay as they were.
+A player older than 1.21.0 shows the whole line and waits.
+
+- Each `{w}`, `{w=N}`, `{p}` or `{p=N}` in an item's `text` ends a part:
+  the part shows the text up to the tag. After a `{w}` or `{p}` the
+  rest waits for a key; after a `{w=N}` or `{p=N}` it shows by itself
+  after N seconds, or at once on a key. After a `{p}` the rest starts on
+  a new line in the same box.
+- The last part waits for a key, as any line does. With a `{nw}` that
+  has nothing shown after it, the line moves on by itself once its last
+  part has had its text hold (Timing), or, when a `{w=N}` or `{p=N}`
+  ends the text, after those N seconds.
+- The text before the last `{fast}` shows at once: its pauses end no
+  part and a `{nw}` before it moves nothing. Pauses after `{done}` end
+  no part, as nothing after it shows.
+- Pauses with nothing shown between them are one: a key's wait if any
+  of them waits for a key, else their seconds added. A part always shows
+  something new: a pause with only spaces or line breaks shown since the
+  part before it, or since the text's start or its `{fast}`, ends no
+  part, and nor does one with only those after it.
+- A `{nw}` with text shown after it moves nothing. The converter joins
+  an `extend` line to the line before it (one item, the text as written
+  added), and Ren'Py shows such a continuation of a `{nw}` line at once.
+- Only reading on shows a line in parts: the step Space or auto-forward
+  makes onto it, and a route entered from its choice. Every other
+  arrival shows it whole and, for a `{nw}` line, waits there as at any
+  line: the wheel both ways, `e`, `u`, a bookmark and its restore, a
+  branch-map jump, `#start=`, a resume, a reload, and skip, including the
+  line Space stops a skip on. The wheel onto a line read in parts shows
+  it whole, as Ren'Py's rollback treats a say statement as one place.
+- The player lays the line out whole from its first part, the rest drawn
+  hidden after the part shown, so the text shown never moves and the
+  box keeps the line's size. Parts show at once; the player has no
+  typing effect.
+- Decision prompts, route labels and speaker names show whole.
 
 `converter/kinetic_extract/text_tags.py` is the Python reading of these
 rules, which the validator and the converter use, and the player has
@@ -2485,6 +2529,23 @@ content:
   shows the base text and keeps the base language's factor.
 - `thought` changes no timing: a thought line holds exactly as the
   same `text` would as dialogue.
+- A line shown in parts (Text tags, "Parts", since 1.21.0) holds part by
+  part. A part ended by `{w=N}` or `{p=N}` shows for its N seconds, in
+  manual reading and in auto-forward alike, with no minimum; Space ends
+  it at once (in auto-forward also turning auto-forward off, as on a
+  timed item). Every other part holds, in auto-forward, for the text
+  hold of the code points it shows that no hold before it counted: its
+  own, and those of the timed parts just before it. Only the last part
+  holds for what the item's hold adds to the text hold (an animation's
+  or a video's gate, a chain's `minPlaySeconds` floor, the voice line,
+  which plays from the first part, less the time the parts before took).
+  A `{nw}` line's last part holds that same way in manual reading and
+  then steps on as Space would; Space on it in auto-forward turns
+  auto-forward off and steps on. The Esc screen and the branch map pause
+  a timed part's clock and a `{nw}` line's, as a timed item's. Space on a
+  part waiting for a key in auto-forward turns auto-forward off and stays,
+  as on any item. A line's reading time (`kinetic report`) is the sum of
+  its parts' holds.
 - An image auto-advances when its text hold time elapses. A `text`
   item holds for its text hold time and nothing else.
 - An item's `voice` line (Item audio) holds auto-forward while the
@@ -3088,7 +3149,9 @@ A translation is an object with:
   one non-space character. It is set as text, so HTML markup shows
   literally; in an item's text, a prompt or a label the player reads
   text tags as in the manifest (Text tags), so a translation keeps the
-  base's emphasis by writing its own `{i}` and `{b}`.
+  base's emphasis by writing its own `{i}` and `{b}`, and an item's
+  translated line shows in the parts its own `{w}`, `{p}` and `{nw}`
+  make (Text tags, "Parts"), whatever the base's are.
 - `from` (optional): the first 8 lowercase hex digits of the SHA-256
   of the base string's UTF-8 bytes, exactly as the manifest has it,
   with no normalisation. It records which base text the translation was

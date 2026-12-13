@@ -678,6 +678,33 @@ describe("createBoxLayer", () => {
     return { root, layer, area, lines };
   };
 
+  it("draws the part on screen of the newest line only, the older lines whole (Phase 66 item 6)", () => {
+    const doc = new FakeDocument();
+    const root = doc.createElement("div");
+    const items: Item[] = [
+      picture("room"),
+      line("m1", "First{w} line.", { box: "phone" }),
+      line("m2", "Second{w} line.", { box: "phone" }),
+    ];
+    const layer = createBoxLayer(
+      root as unknown as HTMLElement,
+      { ...STAGE, items },
+      BOXES,
+    );
+    layer.update([1, 2], undefined, 0);
+    const texts = walk(root).filter((el) => el.className === "box-text");
+    const hidden = texts.map(
+      (el) =>
+        el.children.find((c) => c.getAttribute("data-unshown") !== null)
+          ?.textContent ?? null,
+    );
+    expect(texts.map((el) => el.textContent)).toEqual([
+      "First line.",
+      "Second line.",
+    ]);
+    expect(hidden).toEqual([null, " line."]);
+  });
+
   it("draws nothing, hidden, for an empty run", () => {
     const { root, layer, area } = mount();
     expect(root.hidden).toBe(true);

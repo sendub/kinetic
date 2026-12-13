@@ -263,6 +263,19 @@ const TAKE_PASSED = () => {
 const STAGE_SEGMENT = () =>
   document.getElementById("stage")?.getAttribute("data-segment") ?? null;
 
+// The stage's `data-part` (docs/plan.md Phase 66 item 6): `n/m` while
+// reading on shows part n (from 1) of the line's m; null while the line
+// shows whole, and always from a player older than parts.
+const STAGE_PART = () =>
+  document.getElementById("stage")?.getAttribute("data-part") ?? null;
+
+/**
+ * current()'s `part`, from the stage's `data-part` (`raw`): `{ index,
+ * count }` as the machine has it (`MachineState.part`, index from 0), or
+ * null, read as readSegment reads a segment.
+ */
+export const readPart = (raw) => readSegment(raw);
+
 /**
  * current()'s `segment`, from the stage's `data-segment` (`raw`):
  * `{ index, count }` as the machine has it (`MachineState.segment`, index
@@ -339,6 +352,7 @@ const READ_NOW = `(async () => (await (${STAGE_SETTLED})(${STAGE_BUSY_MS}), {
   dataItem: (${STAGE_ITEM})(),
   passed: (${TAKE_PASSED})(),
   segment: (${STAGE_SEGMENT})(),
+  part: (${STAGE_PART})(),
   endCard: (${END_CARD})(),
   choice: (${READ_CHOICE})(),
   map: (${MAP_OPEN})(),
@@ -1196,6 +1210,7 @@ export function summary(now) {
     now.id ?? "(no item)",
     now.text ? `"${clip(now.text)}"` : "",
     now.segment ? `view ${now.segment.index + 1} of ${now.segment.count}` : "",
+    now.part ? `part ${now.part.index + 1} of ${now.part.count}` : "",
     now.choice ? `with the choice "${now.choice.prompt}" open` : "",
     now.screen
       ? `under the ${now.screen === "esc" ? "Esc" : "map"} screen`
@@ -1722,6 +1737,7 @@ function gameHandle(
       ambiguous,
       endCard: now.endCard,
       segment: readSegment(now.segment),
+      part: readPart(now.part),
       audio: now.audio,
       passed: Array.isArray(now.passed)
         ? now.passed.filter((id) => ids.has(id))
@@ -1793,7 +1809,7 @@ function gameHandle(
     },
     /**
      * What the screen shows: `{ id, index, text, speaker, file, layers,
-     * layerTree, choice, screen, foundBy, ambiguous, endCard, segment,
+     * layerTree, choice, screen, foundBy, ambiguous, endCard, segment, part,
      * audio, passed }`. `passed` lists the ids of the items whose screens
      * the stage showed since the previous read (of this handle, or since
      * the page loaded), in order, the one on screen last: a timed item
@@ -1815,7 +1831,10 @@ function gameHandle(
      * card"), else null. `segment` is the active video segment
      * (docs/content-format.md "Video segments"), `{ index, count }` with
      * `index` from 0 (readSegment), else null (always null from a player
-     * older than segments). `audio` is the sound (readAudio): `{ unlocked,
+     * older than segments). `part` is the part of the line on screen
+     * while reading on shows it in parts (docs/content-format.md "Text
+     * tags"), `{ index, count }` with `index` from 0 (readPart), else null;
+     * `text` is then the part shown, the line so far. `audio` is the sound (readAudio): `{ unlocked,
      * target, elements }`, where `target` is what should sound here
      * (`{ music, ambience, voice, videoSound }`, from a moment after a
      * walk or jump lands: the player waits 250 ms) and `elements` each
@@ -1862,6 +1881,7 @@ function gameHandle(
           now.choice,
           now.screen,
           now.segment,
+          now.part,
         ]);
         still = seen === before ? still + 1 : 0;
         before = seen;

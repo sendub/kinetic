@@ -12556,7 +12556,44 @@ truthful: an unchecked box means nothing was accepted.
   (guards mutation-checked); 12 touched and neighbouring files 369
   passed; `--half rest` 3427 and `--half browser` 923 passed.
   Orchestrator: seven touched and neighbouring files, 147 passed.
-- [ ] Text that pauses (item 6).
+- [x] Text that pauses (item 6). The player shows a line with `{w}`,
+  `{p}`, `{w=N}`, `{p=N}` in parts and moves a `{nw}` line on by
+  itself (`machine/texttags.ts` `textParts`, `heldLength`;
+  `machine.ts` `linePart`, `showPart`, `stepPart`, `partMovesOn`;
+  `render/tagged.ts` draws the rest hidden, so the line is laid out
+  whole from its first part). The testing library reads the part shown
+  (`current().part`), and a Space that shows a part is a check step
+  ending `part n of m`; `text_tags.py` mirrors the parser and
+  `kinetic report` adds the parts' holds. `{w=abc}`, `{p=-1}`, `{w=}`
+  warn (`bad-time`) and wait for a key. Decisions kept (2026-12-13):
+  parts show at once (the player has no typing effect); `{p}`'s new
+  line belongs to the next part; only reading on (arrival `read`, no
+  skip, a route entered from its choice included) shows parts, and the
+  wheel, `e`, `u`, bookmarks, the map, `#start=`, resume, reload and
+  skip show the line whole, a `{nw}` line landed on so waiting, as a
+  rollback treats a say statement as one place; Space mid-`{w=N}`
+  shows the rest; in auto-forward Space on a timed or `{nw}` part steps
+  on and turns auto off, on a key part turns it off and stays; a `{nw}`
+  hold is the Timing rule of the held length plus the media gate, chain
+  floor and remaining voice; a timed part holds exactly N (no
+  timeScale, no minimum); a `{nw}` with text after it is ignored (the
+  converter joins `extend` lines), a `{fast}` drops the pauses before
+  it, pauses after `{done}` are ignored; pauses at one place merge; a
+  language change re-cuts the line; the `b` capture stays the picture
+  alone (it carries no text), the bookmark restoring the line whole.
+  Not taken (recorded): a literal mid-string `{nw}` followed by text
+  cannot be told from an extend join (rare). Subagent: `npm test` 2985
+  passed; smoke 6/6; `--engine all textpauses reading timed spoken
+  languages bookmarkmap presentation checkgame` Chrome 5916/5916,
+  WebKit 5920 and 1 PARTIAL (the `reading` fullscreen check, this
+  Mac's known environmental WebKit fullscreen failure); `npm run perf`
+  p95 37.7 and 29.9 ms against 41 ms; Python 193 and 1113; `--half
+  rest` 3446 and `--half browser` 923 passed. Orchestrator: `npm test`
+  2985 passed, `npm run check` clean, smoke 6/6, `--engine all
+  textpauses` 20/20 per engine, four Python files 1139 passed. Leads to
+  item 8: a pause tag in a prompt, route label or speaker name is
+  dropped with no warning; a shared case pinning `report`'s part holds
+  to the machine's.
 - [ ] Whitespace in strings (item 7).
 - [ ] Fixtures and docs (item 8).
 - [ ] Phase-closer (Phase 66): full suites through `npm run

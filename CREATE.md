@@ -740,7 +740,8 @@ kinetic report novel-play --json
 
 - Reading time with auto-forward at the player's default settings, by
   the hold rule of docs/content-format.md "Timing" (text tags not
-  counted; an animation or video not followed by a line holds for its
+  counted; a line in parts holds each part, a `{w=N}` part its N
+  seconds; an animation or video not followed by a line holds for its
   loops or passes; a recorded voice line holds while it plays; choice
   screens and transitions not counted): every item once, as Play all
   routes reads it, a scene several routes share (a shared span,
@@ -2292,8 +2293,14 @@ the line:
 - `{i}`...`{/i}` italic, `{b}`...`{/b}` bold, `{u}`...`{/u}` underlined
   and `{s}`...`{/s}` struck through, nested as you like.
 - `{p}` starts a new line.
-- `{w}`, `{nw}`, `{fast}` and `{cps=N}`, which only time Ren'Py's
-  typing, are left out.
+- `{w}` and `{p}` show a line in parts (since 1.21.0): reading on shows
+  the text up to the tag, and Space shows the rest (after `{p}` on a new
+  line). `{w=N}` and `{p=N}` show the rest by themselves after N
+  seconds, and a line with `{nw}` moves on by itself after its reading
+  time. The text before a `{fast}` shows at once. The wheel, a bookmark,
+  a jump, a reload and skip show the line whole. docs/content-format.md,
+  "Text tags", "Parts", has every rule.
+- `{cps=N}`, which only times Ren'Py's typing, is left out.
 - Ren'Py's other tags (`{color}`, `{size}`, `{font}`, `{a}` and the
   rest) are left out with their text kept.
 - `{{` is a literal `{`.
@@ -2309,10 +2316,11 @@ Tags work in `text`, decision `prompt`s, route `label`s and their
 translations; a speaker name, the `title` and the `version` are drawn
 as written. Emphasis is built from the tags, never read as HTML, so a
 `<` in a line shows as written. Reading time counts what is shown, not
-the tags (docs/content-format.md, "Timing"). The validator warns,
-without failing, about an unknown tag, an emphasis tag never closed
-and a closer with nothing open, and `kinetic report` lists them with
-where each is. An older player shows the braces as written.
+the tags, and a line in parts holds each part (docs/content-format.md,
+"Timing"). The validator warns, without failing, about an unknown tag,
+an emphasis tag never closed, a closer with nothing open and a pause
+whose time is not a number of seconds (`{w=abc}`, which waits for a
+key), and `kinetic report` lists them with where each is. An older player shows the braces as written.
 docs/content-format.md, "Text tags", has the full table.
 
 ### Speaker colours
@@ -4287,6 +4295,34 @@ webkit: /Users/you/timed (Kinetic 1.21.0)
   3: t-hall "A long hall." (after 3 timed items: t-f1, t-f2, t-f3)
 stopped after 3 steps: reached t-hall (--until)
 ```
+
+#### Lines in parts
+
+A Space that shows the next part of a line (`{w}`, `{p}`; Text tags)
+changes the screen, so check-game prints it as a step of its own, its
+line ending `part n of m` and quoting the line so far. A timed part
+(`{w=N}`) may show its rest by itself before the next step. A `{nw}`
+line moves on by itself after its reading time unless the next Space
+comes first. `--lang` walks a translated line in its own parts. On a
+folder with a line in three parts, one with `{w=1}` and a `{nw}` line:
+
+```text
+chrome: /Users/you/pauses (Kinetic 1.21.0)
+  0: p-room "A room."
+  1: p-three "One," part 1 of 3
+  2: p-three "One, two," part 2 of 3
+  3: p-three "One, two, three: a line in three parts, the last of them ..." part 3 of 3
+  4: p-timed "Wait..." part 1 of 2
+  5: p-timed "Wait... now." part 2 of 2
+  6: p-gone "Gone."
+  7: p-after "After."
+  8: p-end "The end."
+story ended at step 8
+```
+
+A script's `current()` gives the part as `part`, `{ index, count }`
+with `index` from 0 (null while the line shows whole), and `text` is the
+part shown.
 
 #### Checking a translation
 

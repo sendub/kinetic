@@ -197,3 +197,40 @@ describe("createTextOverlayLayer draws tags and colours (Phase 57 item 2)", () =
     expect(text.style.color).toBe("");
   });
 });
+
+describe("createTextOverlayLayer draws the part of a line on screen (Phase 66 item 6)", () => {
+  const mount = () => {
+    const root = new FakeDocument().createElement("div");
+    const layer = createTextOverlayLayer(root as unknown as HTMLElement);
+    const [, text] = [...root.children] as FakeElement[];
+    return { layer, text };
+  };
+  const unshown = (el: FakeElement): string =>
+    el.children.find((child) => child.getAttribute("data-unshown") !== null)
+      ?.textContent ?? "";
+
+  it("draws part n's text seen and the rest hidden; the last part, or none, whole", () => {
+    const { layer, text } = mount();
+    const line = item({ text: "One,{w} two,{p} three." });
+    layer.update(line, undefined, 0);
+    expect(unshown(text)).toBe(" two,\n three.");
+    layer.update(line, undefined, 1);
+    expect(unshown(text)).toBe("\n three.");
+    layer.update(line, undefined, 2);
+    expect(unshown(text)).toBe("");
+    expect(text.textContent).toBe("One, two,\n three.");
+    layer.update(line);
+    expect(unshown(text)).toBe("");
+  });
+
+  it("cuts the language's text, in its own parts", () => {
+    const { layer, text } = mount();
+    const words = createGameWords(
+      { language: "en" },
+      { language: "fr", items: { "x-001": { text: "Un{w} deux{w} trois." } } },
+    );
+    layer.update(item({ text: "One, two, three." }), words, 1);
+    expect(text.textContent).toBe("Un deux trois.");
+    expect(unshown(text)).toBe(" trois.");
+  });
+});

@@ -6,7 +6,10 @@ Ren'Py's own text tags, as a converted game's lines already do. The
 player honours `{i}`, `{b}`, `{u}` and `{s}` with their closing tags,
 drops the tags that only time the text, shows `{p}` as a line break,
 hides the text inside `{alt}` and after `{done}` as Ren'Py does, and
-keeps the inner text of every other tag; `{{` is a literal brace. This
+keeps the inner text of every other tag; `{{` is a literal brace. The
+tags that pace a line cut it into parts (`parts`, docs/plan.md Phase 66
+item 6): `{w}` and `{p}` wait for a key, `{w=N}` and `{p=N}` for N
+seconds, and `{nw}` moves the line on by itself. This
 module is the one Python reading of that rule: the validator warns with
 it, and the converter and the author checks count and print shown text
 with it. The player has its own TypeScript parser; both pass the shared
@@ -18,14 +21,22 @@ validator imports.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
+from typing import Literal
 
 # The honoured tags, in the order a run's `style` lists them.
 HONOURED = ("i", "b", "u", "s")
-# Tags that only time the text: the player leaves them out.
+# Tags that only time the text: the player leaves them out of the drawn
+# text (`{w}` ends a part, `{nw}` and `{fast}` change the parts: `parts`).
 TIMING = frozenset({"w", "nw", "fast", "cps"})
-# `{p}` waits for a click in Ren'Py; the player shows it as a line break.
+# `{p}` waits for a click in Ren'Py, then breaks the line: the player ends
+# a part there and shows it as a line break.
 BREAK = "p"
+# The other tag that ends a part.
+PAUSE = "w"
+# A pause's time: seconds, digits with an optional fraction.
+_SECONDS = re.compile(r"(?:\d+(?:\.\d*)?|\.\d+)")
 # Text for screen readers only: as in Ren'Py, the player shows nothing
 # between `{alt}` and `{/alt}`.
 ALT = "alt"
@@ -49,6 +60,7 @@ UNCLOSED = "unclosed"
 NOT_OPEN = "not-open"
 CROSSED = "crossed"
 UNTERMINATED = "unterminated"
+BAD_TIME = "bad-time"
 
 
 @dataclass(frozen=True)
@@ -88,6 +100,9 @@ class Problem:
         if self.kind == CROSSED:
             return (f"{self.tag!r} closes {_opener(self.tag)!r} while "
                     f"{self.other!r}, opened after it, is still open")
+        if self.kind == BAD_TIME:
+            return (f"{self.tag!r} gives no time in seconds: the player "
+                    "waits for a key there")
         return (f"{self.tag!r} starts a text tag that never ends: the player "
                 "shows it as text")
 
@@ -115,6 +130,38 @@ class Parsed:
         return tuple(p.tag for p in self.problems if p.kind == UNKNOWN)
 
 
+# What ends a part of a line (`parts`): a key, a number of seconds, or on
+# a `{nw}` line's last part "hold", its text hold.
+Wait = Literal["key", "hold"] | float
+
+
+@dataclass(frozen=True)
+class Part:
+    """One part of a line: the text up to `end` (an index into the text,
+    the `{` of the tag that ends the part; the text's length for the last
+    part), which shows `length` code points, and what ends it (`Wait`)."""
+
+    end: int
+    length: int
+    wait: Wait
+
+
+@dataclass
+class _Mark:
+    at: int  # the index of the pause tag's `{`
+    count: int  # the code points shown before it
+    wait: Literal["key"] | float
+
+
+@dataclass(frozen=True)
+class _Reading:
+    parsed: Parsed
+    shown: str  # the shown text
+    marks: tuple[_Mark, ...]  # pause tags after the last `{fast}`
+    base: int  # code points shown at the last `{fast}`, else 0
+    no_wait: int  # code points shown at the last `{nw}` after it, else -1
+
+
 def parse(text: str) -> Parsed:
     """Read `text`'s tags as the player does.
 
@@ -135,17 +182,33 @@ def parse(text: str) -> Parsed:
     rest of the text. Text inside `{alt}` and after `{done}` is not
     shown, but its tags are still read, so a closer after `{done}` still
     closes.
+
+    A `{w}` or `{p}` with a value that is not digits with an optional
+    fraction (`{w=abc}`) is a `bad-time` problem: it waits for a key.
     """
+    return _read(text).parsed
+
+
+def _read(text: str) -> _Reading:
+    """One reading of `text`'s tags: `parse` and `parts`."""
     runs: list[Run] = []
     problems: list[Problem] = []
     counts = dict.fromkeys(CHECKED, 0)
     done = False
     stack: list[tuple[str, str, int]] = []  # (name, tag as written, offset)
     buf: list[str] = []
+    shown: list[str] = []
+    marks: list[_Mark] = []
+    base = 0
+    no_wait = -1
+    shown_count = 0
 
     def show(chars: str) -> None:
+        nonlocal shown_count
         if not done and counts[ALT] == 0:
             buf.append(chars)
+            shown.append(chars)
+            shown_count += len(chars)
 
     def style() -> str:
         return "".join(name for name in HONOURED if counts[name])
@@ -203,8 +266,29 @@ def parse(text: str) -> Parsed:
                                             stack[-1][1]))
                 del stack[at]
             continue
-        if name == BREAK and not closer:
-            show("\n")
+        if name in (PAUSE, BREAK) and not closer:
+            # A part ends here (`parts`); after `{done}` nothing shows, so
+            # nothing waits, as in Ren'Py.
+            wait: Literal["key"] | float = "key"
+            if has_value:
+                value = body.split("=", 1)[1]
+                if _SECONDS.fullmatch(value):
+                    wait = float(value)
+                else:
+                    problems.append(Problem(BAD_TIME, tag, offset))
+            if not done:
+                marks.append(_Mark(offset, shown_count, wait))
+            if name == BREAK:
+                show("\n")
+            continue
+        if name == "fast" and not closer:
+            # The text before it shows at once: its pauses and `{nw}` go.
+            marks.clear()
+            base = shown_count
+            no_wait = -1
+            continue
+        if name == "nw" and not closer:
+            no_wait = shown_count
             continue
         if name == DONE and not closer:
             flush()
@@ -216,7 +300,66 @@ def parse(text: str) -> Parsed:
     flush()
     for _name, tag, offset in stack:
         problems.append(Problem(UNCLOSED, tag, offset))
-    return Parsed(tuple(runs), tuple(problems))
+    return _Reading(Parsed(tuple(runs), tuple(problems)), "".join(shown),
+                    tuple(marks), base, no_wait)
+
+
+def parts(text: str) -> tuple[Part, ...]:
+    """The parts reading on shows `text` in, as the player cuts it
+    (docs/content-format.md, "Text tags"), at least one. Each `{w}`,
+    `{w=N}`, `{p}` or `{p=N}` ends a part, as in Ren'Py, except:
+
+    - the pauses before the last `{fast}`, and those after `{done}`, end
+      none: the text before `{fast}` shows at once;
+    - pauses with nothing shown between them are one: a key wait if any
+      of them waits for a key, else their times added;
+    - a part shows something new: a pause with only spaces and line
+      breaks shown since the part before (or the text's start, or its
+      `{fast}`) ends no part, and nor does one with only those after it.
+
+    The last part waits for a key, unless a `{nw}` has no code point
+    shown after it (and no `{fast}`): then it moves on after its text
+    hold ("hold"), or after a timed pause at the end of the text, whose
+    seconds it waits. A `{nw}` with text after it is the end of a line an
+    `extend` line continues (the converter joins the two into one item),
+    and Ren'Py shows that continuation at once."""
+    if "{" not in text:
+        return (Part(len(text), len(text), "key"),)
+    reading = _read(text)
+    shown = reading.shown
+
+    def blank(start: int, stop: int) -> bool:
+        return shown[start:stop].strip() == ""
+
+    kept: list[_Mark] = []
+    for mark in reading.marks:
+        if kept and kept[-1].count == mark.count:
+            last = kept[-1]
+            last.wait = "key" if "key" in (last.wait, mark.wait) \
+                else float(last.wait) + float(mark.wait)
+            continue
+        if blank(kept[-1].count if kept else reading.base, mark.count):
+            continue
+        kept.append(_Mark(mark.at, mark.count, mark.wait))
+    wait: Wait = "hold" if reading.no_wait == len(shown) else "key"
+    if kept and blank(kept[-1].count, len(shown)):
+        tail = kept.pop()
+        if wait == "hold" and tail.wait != "key":
+            wait = tail.wait
+    return (*(Part(m.at, m.count, m.wait) for m in kept),
+            Part(len(text), len(shown), wait))
+
+
+def held_length(line: tuple[Part, ...], index: int) -> int:
+    """The code points the hold of part `index` of `line` counts: those
+    it shows that no earlier hold counted, its own and those of the timed
+    parts just before it (docs/content-format.md, "Timing")."""
+    start = 0
+    for part in reversed(line[:index]):
+        if not isinstance(part.wait, float):
+            start = part.length
+            break
+    return line[index].length - start
 
 
 def cut(text: str, limit: int, ellipsis: str = "") -> str:

@@ -166,7 +166,7 @@ import {
   SILENCE,
   type SoundResolver,
 } from "./sound";
-import { shownLength } from "./texttags";
+import { heldLength, shownLength, type TextPart, textParts } from "./texttags";
 import type {
   AnimationItem,
   Arrival,
@@ -813,7 +813,18 @@ export function textHoldMs(
   settings: MachineSettings,
   factor = 1,
 ): number {
-  const chars = shownLength(text ?? "");
+  return lengthHoldMs(shownLength(text ?? ""), settings, factor);
+}
+
+/**
+ * The text hold of `chars` shown code points (`textHoldMs`): what a part
+ * of a line holds for, its `heldLength` (docs/content-format.md, "Timing").
+ */
+export function lengthHoldMs(
+  chars: number,
+  settings: MachineSettings,
+  factor = 1,
+): number {
   if (chars === 0) return settings.minHoldMs;
   return Math.max(
     settings.minHoldMs,
@@ -945,7 +956,12 @@ export function itemHoldMs(
   item: Item,
   settings: MachineSettings,
   nextIsText = false,
-  shown?: { readonly text: string | undefined; readonly factor: number },
+  shown?: {
+    readonly text: string | undefined;
+    readonly factor: number;
+    /** The code points held, a line's last part's (`heldLength`). */
+    readonly length?: number;
+  },
   timeScale = 1,
 ): number {
   // The text as drawn, in its language (`MachineWords.itemText`), else
@@ -954,7 +970,9 @@ export function itemHoldMs(
     timeScale *
     (shown === undefined
       ? textHoldMs(item.text, settings)
-      : textHoldMs(shown.text, settings, shown.factor));
+      : shown.length !== undefined
+        ? lengthHoldMs(shown.length, settings, shown.factor)
+        : textHoldMs(shown.text, settings, shown.factor));
   if (nextIsText) return hold;
   if (item.type === "animation") {
     return Math.max(hold, animationLoopMs(item) * item.loopCount);
@@ -2227,6 +2245,16 @@ export function createMachine(options: MachineOptions): Machine {
    * arrival and on every fresh view of the item (skip on or off).
    */
   let segment: number | null = null;
+  /**
+   * The line under the cursor shown in parts (docs/plan.md Phase 66 item
+   * 6): its parts (`textParts` of its text as drawn) and the one on
+   * screen. Set only when reading on arrives at a line whose text has more
+   * than one part or moves on by itself (`{nw}`); null on every other
+   * arrival, while skipping, and for a line of one part that waits.
+   */
+  let linePart: { parts: readonly TextPart[]; index: number } | null = null;
+  /** When the part on screen appeared (`showPart`; `beginItem`). */
+  let partShownAt = Date.now();
   /** The stage's video clock (`Machine.setVideoClock`); null: none plays. */
   let videoClock: (() => number | null) | null = null;
   let timer: unknown = null;
@@ -2398,6 +2426,14 @@ export function createMachine(options: MachineOptions): Machine {
       ...(endCard === null ? {} : { endCard }),
       ...(skipPlaysVideo() ? { skipVideo: true as const } : {}),
       ...(segment === null ? {} : { segment: segmentView(segment) }),
+      ...(linePart === null || linePart.parts.length < 2 || skipping
+        ? {}
+        : {
+            part: Object.freeze({
+              index: linePart.index,
+              count: linePart.parts.length,
+            }),
+          }),
       ...(skipping && spanSkip ? { readAgain: true as const } : {}),
     });
   }
@@ -2620,6 +2656,22 @@ export function createMachine(options: MachineOptions): Machine {
     // text hold, no chain, no voice (docs/content-format.md, "Timing").
     const timed = moveOnMs(items[cursor]);
     if (timed !== null) return timed;
+    const shown = words?.itemText(cursor);
+    let length: number | undefined;
+    if (linePart !== null) {
+      // A line in parts (docs/content-format.md, "Timing"): a timed part
+      // waits its seconds, whatever the mode; any other part holds for the
+      // text no hold before it counted, and only the last holds for the
+      // media, the chain's floor and the voice, which started with the
+      // first part.
+      const { parts, index } = linePart;
+      const { wait } = parts[index];
+      if (typeof wait === "number") return wait * 1000;
+      length = heldLength(parts, index);
+      if (index < parts.length - 1) {
+        return timeScale * lengthHoldMs(length, settings, shown?.factor ?? 1);
+      }
+    }
     // An active segment meets the media gate (docs/plan.md Phase 49): its
     // loop reports no passes, so the item holds on its text hold alone, as
     // a video under a chain does.
@@ -2628,11 +2680,17 @@ export function createMachine(options: MachineOptions): Machine {
         items[cursor],
         settings,
         nextIsText(cursor) || segment !== null,
-        words?.itemText(cursor),
+        shown === undefined && length === undefined
+          ? undefined
+          : {
+              text: shown?.text ?? items[cursor].text,
+              factor: shown?.factor ?? 1,
+              ...(length === undefined ? {} : { length }),
+            },
         timeScale,
       ),
       chainExitFloorMs(),
-      voiceHoldMs(),
+      voiceHoldMs(linePart === null ? timerArmedAt : itemShownAt),
     );
   }
 
@@ -2641,7 +2699,7 @@ export function createMachine(options: MachineOptions): Machine {
    * while the reader hears voices (`setVoiceAudible`); 0 otherwise, or
    * when the item has no voice or its track is unknown.
    */
-  function voiceHoldMs(): number {
+  function voiceHoldMs(since = timerArmedAt): number {
     if (!voiceAudible) return 0;
     // A spoken line's hold is a time, measured here from when the item's
     // timer was armed, as the delay is.
@@ -2651,9 +2709,12 @@ export function createMachine(options: MachineOptions): Machine {
         : 0;
     const track = voiceAt(cursor)?.track;
     if (track === undefined) return spoken;
+    // The line started at `since`: a line in parts started it with its
+    // first part, so a later part holds for what is left of it.
     return Math.max(
       spoken,
-      (track.durationSeconds - (track.startSeconds ?? 0)) * 1000,
+      (track.durationSeconds - (track.startSeconds ?? 0)) * 1000 -
+        (timerArmedAt - since),
     );
   }
 
@@ -2724,7 +2785,64 @@ export function createMachine(options: MachineOptions): Machine {
    * the mode, and it moves on by itself as Space would.
    */
   function clockRuns(): boolean {
-    return timedAt[cursor] === true && !settled && pendingChoice === null;
+    return (
+      (timedAt[cursor] === true || partMovesOn()) &&
+      !settled &&
+      pendingChoice === null
+    );
+  }
+
+  /**
+   * Whether the part of the line on screen moves on by itself (docs/plan.md
+   * Phase 66 item 6): a timed part (`{w=N}`, `{p=N}`), or the last part of
+   * a `{nw}` line. Its clock runs whatever the mode, as a timed item's.
+   */
+  function partMovesOn(): boolean {
+    return linePart !== null && linePart.parts[linePart.index].wait !== "key";
+  }
+
+  /**
+   * The parts reading on shows item `index`'s line in (`linePart`), or null
+   * when it shows whole and waits: no text, or one part waiting for a key.
+   */
+  function partsAt(index: number): {
+    parts: readonly TextPart[];
+    index: number;
+  } | null {
+    const text =
+      words === null ? items[index]?.text : words.itemText(index).text;
+    if (typeof text !== "string" || text === "") return null;
+    const parts = textParts(text);
+    return parts.length > 1 || parts[0].wait !== "key"
+      ? { parts, index: 0 }
+      : null;
+  }
+
+  /**
+   * Shows part `index` of the line on screen (`MachineState.part`): a state
+   * change, not an arrival, as a segment step is: the cursor, seen set,
+   * transition, arrival and sound stay. Its own wait arms from now.
+   */
+  function showPart(index: number): void {
+    if (linePart === null) return;
+    linePart = { parts: linePart.parts, index };
+    partShownAt = Date.now();
+    armTimer();
+    emit();
+  }
+
+  /**
+   * One step of a line that moves on by itself, as Space or its clock makes
+   * it: the next part, or from the last the step on from the line.
+   */
+  function stepPart(): void {
+    if (linePart !== null && linePart.index < linePart.parts.length - 1) {
+      showPart(linePart.index + 1);
+      return;
+    }
+    settled = true;
+    cancelTimer();
+    moveForward();
   }
 
   /**
@@ -2831,13 +2949,19 @@ export function createMachine(options: MachineOptions): Machine {
     return nextIsText(index) ? Date.now() : null;
   }
 
-  /** Fresh view of the item under the cursor. */
-  function beginItem(): void {
+  /**
+   * Fresh view of the item under the cursor; `inParts` (reading on, no
+   * skip) shows its line in parts from the first (`linePart`), any other
+   * view shows it whole.
+   */
+  function beginItem(inParts = false): void {
     settled = false;
     holdElapsed = false;
     endedCount = 0; // every cursor change starts the video's loops afresh
     segment = null; // and plays the item's own range, no segment active
+    linePart = inParts ? partsAt(cursor) : null;
     itemShownAt = Date.now();
+    partShownAt = itemShownAt;
     timedShownMs = null; // a menu's pause of another item's clock
     armTimer();
   }
@@ -3146,7 +3270,8 @@ export function createMachine(options: MachineOptions): Machine {
       spanSkip = skipping && spanSkipArm;
     }
     spanSkipArm = false;
-    beginItem();
+    // Only reading on shows a line in parts (docs/plan.md Phase 66 item 6).
+    beginItem(arrives === "read" && !skipping);
     emit();
   }
 
@@ -4281,6 +4406,11 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   function onHoldElapsed(): void {
+    // A part of a line before its last: the next part shows.
+    if (linePart !== null && linePart.index < linePart.parts.length - 1) {
+      showPart(linePart.index + 1);
+      return;
+    }
     holdElapsed = true;
     // The time half of the gate has elapsed; a video auto-advances only when
     // its ended count has reached `loopCount` too (docs/content-format.md,
@@ -6481,6 +6611,13 @@ export function createMachine(options: MachineOptions): Machine {
         moveForward();
         return;
       }
+      if (autoAdvance && partMovesOn()) {
+        // So on a part that moves on by itself (a timed part, a `{nw}`
+        // line's last): the press ends it, and turns auto-forward off.
+        setAutoFlag(false);
+        stepPart();
+        return;
+      }
       if (autoAdvance) {
         // Space during auto-forward returns to manual (docs/plan.md Phase
         // 18): auto turns off and the reader stays on this item — the press
@@ -6489,6 +6626,12 @@ export function createMachine(options: MachineOptions): Machine {
         setAutoFlag(false);
         cancelTimer();
         return; // no state moved: no emit (the flip has its own report)
+      }
+      // A line in parts (docs/plan.md Phase 66 item 6): the press shows the
+      // next part, a timed one's sooner; on the last it steps on as ever.
+      if (linePart !== null && linePart.index < linePart.parts.length - 1) {
+        showPart(linePart.index + 1);
+        return;
       }
       // Immediate-complete (docs/plan.md Phase 16): one press = one step.
       // The press marks the item done and falls through to moveForward(),
@@ -6720,6 +6863,18 @@ export function createMachine(options: MachineOptions): Machine {
       words = next;
       soundFor = null; // the voice may be another language's now
       if (destroyed || count === 0) return;
+      // A line in parts is cut as the new language's text is, at the part
+      // it had reached or its last.
+      if (linePart !== null) {
+        const now = partsAt(cursor);
+        linePart =
+          now === null
+            ? null
+            : {
+                parts: now.parts,
+                index: Math.min(linePart.index, now.parts.length - 1),
+              };
+      }
       emit();
       retime();
     },
@@ -6744,8 +6899,9 @@ export function createMachine(options: MachineOptions): Machine {
         // Arm what is left of the current item's hold, measured from when
         // it first appeared (docs/plan.md Phase 20): an item already up
         // past its hold moves on at the next tick, a settled one included
-        // (Phase 43). Skip's dwell is already running.
-        if (!skipping) armHold(itemShownAt);
+        // (Phase 43); a line in parts measures from its part. Skip's dwell
+        // is already running.
+        if (!skipping) armHold(linePart === null ? itemShownAt : partShownAt);
       } else if (!skipping && !clockRuns()) {
         // Manual: no pending hold; skip's dwell keeps running, and so does
         // a timed item's clock.

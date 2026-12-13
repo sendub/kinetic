@@ -1057,3 +1057,52 @@ describe("mountShell: an item's shake moves the stage, the text still (docs/cont
     shell.unmount();
   });
 });
+
+describe("a line shown in parts (docs/plan.md Phase 66 item 6)", () => {
+  it("draws the part on screen and names it as data-part, `n/m` from 1, dropping it on leaving", () => {
+    const items: readonly Item[] = [
+      picture("room", "A room."),
+      { id: "three", type: "text", text: "One,{w} two,{w=1} three." },
+      { id: "after", type: "text", text: "After." },
+    ];
+    const doc = new FakeVideoDocument();
+    const root = doc.createElement();
+    const machine = createMachine({
+      items,
+      settings: { ...DEFAULT_SETTINGS, playAllRoutes: false },
+      autoAdvance: false,
+    });
+    const shell = mountShell({
+      root: root as unknown as HTMLElement,
+      manifest: { schemaVersion: 1, width: 1280, height: 720, items },
+      machine,
+    });
+    const stage = byId(root, "stage") as FakeElement;
+    const text = byId(root, "overlay-text") as FakeElement;
+    const seen = (): string =>
+      text.children
+        .map((node) =>
+          node.getAttribute("data-unshown") === null ? node.textContent : "",
+        )
+        .join("");
+    expect(stage.hasAttribute("data-part")).toBe(false);
+    machine.advance();
+    expect(stage.getAttribute("data-part")).toBe("1/3");
+    expect(seen()).toBe("One,");
+    expect(text.textContent).toBe("One, two, three.");
+    machine.advance();
+    expect(stage.getAttribute("data-part")).toBe("2/3");
+    expect(seen()).toBe("One, two,");
+    machine.advance();
+    expect(stage.getAttribute("data-part")).toBe("3/3");
+    expect(seen()).toBe("One, two, three.");
+    machine.advance();
+    expect(stage.getAttribute("data-item")).toBe("after");
+    expect(stage.hasAttribute("data-part")).toBe(false);
+    machine.wheelBack(); // a landing: the line whole
+    expect(stage.getAttribute("data-item")).toBe("three");
+    expect(stage.hasAttribute("data-part")).toBe(false);
+    expect(seen()).toBe("One, two, three.");
+    shell.unmount();
+  });
+});

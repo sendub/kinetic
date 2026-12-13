@@ -529,6 +529,34 @@ def test_animation_and_video_hold_for_their_loops_unless_a_line_follows(
     assert holds([animation, _text("t", "x")]) == [1500, 1500]
 
 
+def test_a_line_in_parts_holds_each_part() -> None:
+    """Phase 66 item 6 (docs/content-format.md, "Text tags" and "Timing"):
+    each part its text hold, of the code points no hold before it
+    counted, and a timed part its seconds; a {nw} line its hold, and with
+    a timed pause at its end those seconds."""
+    long = "x" * 50
+    assert holds([_text("three", "One,{w} two,{w} three.")]) == [4500]
+    # 0.2 s, then the hold of the 53 code points shown since the line began.
+    assert holds([_text("timed", f"{long}{{w=0.2}} y.")]) == [200 + 53 * 60]
+    assert holds([_text("gone", "Gone.{nw}")]) == [1500]
+    assert holds([_text("gone", "Gone.{w=0.4}{nw}")]) == [400]
+    assert report.part_holds("A{w=1}B{w}C") == (2500, 1500)
+
+
+def test_a_line_in_parts_holds_its_media_and_voice_on_its_last_part(
+) -> None:
+    """The voice started with the first part: the last part holds for what
+    is left of it; a picture's loops hold the last part too."""
+    tracks = {"long": {"file": "long.mp3", "durationSeconds": 5}}
+    voiced = _text("v", "A{w}B.")
+    voiced["audio"] = {"voice": "long"}
+    assert report.item_holds({"items": [voiced],
+                              "audio": {"tracks": tracks}}) == [5000]
+    animation = {"id": "a", "type": "animation", "fps": 1, "loopCount": 4,
+                 "frames": ["f0.jpg"], "text": "A{w}B."}
+    assert holds([animation]) == [1500 + 4000]
+
+
 def test_a_picture_that_does_not_carry_on_starts_no_chain() -> None:
     """Phase 61 item 2: with `carries: false` the line after a picture
     shows another one, so the picture holds for its loops or passes as

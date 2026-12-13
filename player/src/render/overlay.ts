@@ -35,7 +35,7 @@ import {
   markLanguage,
   type ShownText,
 } from "./gamewords";
-import { drawTagged } from "./tagged.ts";
+import { drawTagged, partShown } from "./tagged.ts";
 
 export interface OverlayContent {
   speaker: ShownText | null;
@@ -121,9 +121,10 @@ export function overlayModeFor(item: Item | undefined): OverlayMode {
 export interface TextOverlayLayer {
   /**
    * Draw this item's line in `words`' language (the base's when absent),
-   * keeping the current `h` visibility.
+   * keeping the current `h` visibility; with `part`, only that part of it
+   * is seen (`MachineState.part`, render/tagged.ts).
    */
-  update(item: Item | undefined, words?: GameWords): void;
+  update(item: Item | undefined, words?: GameWords, part?: number): void;
   /** The `h` toggle: hide or show the whole overlay; the visual stays. */
   setHidden(hidden: boolean): void;
 }
@@ -149,6 +150,7 @@ export function createTextOverlayLayer(
   let colors: SpeakerColors = {};
   let mode: OverlayMode = "speech";
   let hidden = false;
+  let part: number | undefined;
 
   function apply(): void {
     // Both the band and the line carry the mode, so CSS can key the
@@ -164,7 +166,7 @@ export function createTextOverlayLayer(
       paint(speaker, colors.name);
       root.append(speaker);
     }
-    drawTagged(text, content.text.text);
+    drawTagged(text, content.text.text, partShown(content.text.text, part));
     markLanguage(text, content.text.lang);
     paint(text, colors.text);
     // A coloured thought loses the thought blue; index.html dims it.
@@ -174,8 +176,9 @@ export function createTextOverlayLayer(
   }
 
   return {
-    update(item, words) {
+    update(item, words, shownPart) {
       content = overlayContentFor(item, words);
+      part = shownPart;
       colors = speakerColorsFor(item, characters);
       mode = overlayModeFor(item);
       apply();

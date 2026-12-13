@@ -40,12 +40,31 @@ export const headerLine = (
   `${engine}: ${folder} (Kinetic ${version ?? "unknown"})${language === null ? "" : `, language ${language}`}${served === null ? "" : `, over HTTP at ${served}`}`;
 
 /**
- * The presses `--steps all` makes at most: twice the manifest's item count
- * and segment count (segmentCount: each segment step is a press of its own)
+ * The presses `--steps all` makes at most: twice the manifest's item count,
+ * segment count and part count (segmentCount and partCount: each segment
+ * step, and each Space that shows a part of a line, is a press of its own)
  * plus 1,000.
  */
-export const capFor = (itemCount, segments = 0) =>
-  2 * (itemCount + segments) + 1000;
+export const capFor = (itemCount, segments = 0, parts = 0) =>
+  2 * (itemCount + segments + parts) + 1000;
+
+/**
+ * At least how many more presses than lines the lines of `items` (the
+ * manifest's) take to read in parts (docs/content-format.md "Text tags"):
+ * one for each `{w}`, `{w=N}`, `{p}` or `{p=N}` in an item's text, which
+ * counts every press a part can take and more (a pause the player folds
+ * into another counts too). Language files are not read: a translation's
+ * own parts beyond the manifest's fall in the cap's slack.
+ */
+export const partCount = (items) =>
+  (Array.isArray(items) ? items : []).reduce(
+    (sum, it) =>
+      sum +
+      (typeof it?.text === "string"
+        ? (it.text.match(/\{[wp](?:=[^}]*)?\}/g)?.length ?? 0)
+        : 0),
+    0,
+  );
 
 /**
  * How many video segments `items` (the manifest's) carry in all
@@ -111,9 +130,10 @@ export function timedNote(passed) {
 }
 
 // What "Space changed nothing" compares: the item, its line, its picture,
-// an open choice, a screen over it and the active video segment (as
-// spaceUntil does): a segment step changes only the segment. A reading
-// with no `segment` (a script's own) counts as none.
+// an open choice, a screen over it, the active video segment and the part
+// of the line on screen (as spaceUntil does): a segment step changes only
+// the segment. A reading with no `segment` or `part` (a script's own)
+// counts as none.
 const screenKey = (now) =>
   JSON.stringify([
     now.id,
@@ -122,6 +142,7 @@ const screenKey = (now) =>
     now.choice,
     now.screen,
     now.segment ?? null,
+    now.part ?? null,
   ]);
 
 /**
@@ -559,8 +580,8 @@ export function goingBackIndexes(manifest) {
   return out;
 }
 
-// A visit presses at most this many more than twice its items and
-// segments (startVisit).
+// A visit presses at most this many more than twice its items, segments
+// and line parts (startVisit).
 const VISIT_SLACK = 20;
 
 /**
@@ -572,8 +593,8 @@ const VISIT_SLACK = 20;
  * reading with see(now, ms); it answers what to do next: `{ press:
  * "Space" }`, `{ pick: routeIdx }` (pick that row, then read again) or
  * `{ done: true }`. `segments` is how many video segments the items from
- * the `after` item to the route's last carry (for the press limit:
- * twice those items and segments, plus 20). It fails, ending the visit,
+ * the `after` item to the route's last carry, and `parts` their partCount
+ * (for the press limit: twice those items, segments and parts, plus 20). It fails, ending the visit,
  * when no choice opens at the `after` item (Space goes on elsewhere), the
  * choice has no row for the route, the pick shows something other than
  * the route's first item, Space changes nothing STUCK_PRESSES times over
@@ -582,8 +603,12 @@ const VISIT_SLACK = 20;
  * failed (why says how), and the manifest indexes of the route's items
  * it showed either way, in order.
  */
-export function startVisit(route, { segments = 0, indexOf = null } = {}) {
-  const limit = 2 * (route.last - route.after + 1 + segments) + VISIT_SLACK;
+export function startVisit(
+  route,
+  { segments = 0, parts = 0, indexOf = null } = {},
+) {
+  const limit =
+    2 * (route.last - route.after + 1 + segments + parts) + VISIT_SLACK;
   const shown = new Set();
   let phase = "open";
   let presses = 0;
@@ -669,7 +694,7 @@ export function startVisit(route, { segments = 0, indexOf = null } = {}) {
 /**
  * A walk's bookkeeping. `ids` are the manifest's item ids in order;
  * `segments` how many video segments its items carry (segmentCount, for
- * the cap); `steps` is a whole number or "all"; `until` an item id or null; `fromOpening`
+ * the cap) and `parts` how many pause tags their lines hold (partCount); `steps` is a whole number or "all"; `until` an item id or null; `fromOpening`
  * false for a walk from `--start-at`; `span` the walk's untilSpan, reported
  * once the walk reaches `until`; `goingBack` the manifest's routes going
  * back (goingBackRoutes), which toVisit() picks from once the walk has
@@ -679,6 +704,7 @@ export function startVisit(route, { segments = 0, indexOf = null } = {}) {
 export function startWalk({
   ids,
   segments = 0,
+  parts = 0,
   steps,
   until = null,
   fromOpening = true,
@@ -686,7 +712,7 @@ export function startWalk({
   goingBack = [],
 }) {
   const count = ids.length;
-  const limit = steps === "all" ? capFor(count, segments) : steps;
+  const limit = steps === "all" ? capFor(count, segments, parts) : steps;
   const seen = new Set();
   const indexOf = new Map(ids.map((id, index) => [id, index]));
   const naming = { steps: 0, screen: 0, guess: 0, none: 0 };
@@ -740,7 +766,7 @@ export function startWalk({
       case "stuck":
         return `${after}: Space changed nothing ${stop.presses} times in ${(stop.ms / 1000).toFixed(1)} s (a stuck player), on screen: ${summary(last)}`;
       case "cap":
-        return `${after}: gave up without reaching the story's end (--steps all presses at most twice the ${count} items${segments > 0 ? ` and ${plural(segments, "segment")}` : ""} plus 1000)`;
+        return `${after}: gave up without reaching the story's end (--steps all presses at most twice the ${count} items${segments > 0 ? ` and ${plural(segments, "segment")}` : ""}${parts > 0 ? ` and ${plural(parts, "line part")}` : ""} plus 1000)`;
       case "failed":
         return `${after}: the walk failed: ${stop.message}`;
       case "driver":

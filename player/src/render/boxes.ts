@@ -40,7 +40,7 @@ import { layerBox } from "./layers";
 import { mediaPathError } from "./manifest";
 import { speakerColorsFor } from "./overlay";
 import { BASE_PICTURES, type PictureResolver } from "./pictures";
-import { drawTagged } from "./tagged.ts";
+import { drawTagged, partShown } from "./tagged.ts";
 
 /** The most lines a run holds: more than any box shows at once. */
 export const MAX_RUN = 50;
@@ -413,9 +413,11 @@ export function frameStyle(
 export interface BoxLayer {
   /**
    * Draw the run `run` (item indexes, oldest first, from `boxRun`) in its
-   * box, in `words`' language; an empty run draws nothing.
+   * box, in `words`' language; an empty run draws nothing. With `part`,
+   * only that part of the newest line is seen (`MachineState.part`,
+   * render/tagged.ts); the older lines stay whole.
    */
-  update(run: readonly number[], words?: GameWords): void;
+  update(run: readonly number[], words?: GameWords, part?: number): void;
   /** Hide or show the box (the `h` toggle, a choice, a skip burst). */
   setHidden(hidden: boolean): void;
   /** A new language's pictures: the bubbles drawn again in them. */
@@ -451,6 +453,7 @@ export function createBoxLayer(
   let pictures = initialPictures;
   let run: readonly number[] = [];
   let words = BASE_WORDS;
+  let part: number | undefined;
   let hidden = false;
   let drawn = false;
   // The bubble pictures, loaded once so a first bubble paints whole.
@@ -507,7 +510,8 @@ export function createBoxLayer(
     const shown = words.itemText(item);
     const text = doc.createElement("p");
     text.className = "box-text";
-    drawTagged(text, shown?.text ?? "");
+    const written = shown?.text ?? "";
+    drawTagged(text, written, newest ? partShown(written, part) : undefined);
     markLanguage(text, shown?.lang ?? words.base);
     text.style.color = look.textColor ?? "";
     if (look.bubble === null) {
@@ -594,9 +598,10 @@ export function createBoxLayer(
   }
 
   return {
-    update(next, nextWords) {
+    update(next, nextWords, shownPart) {
       run = next;
       words = nextWords ?? BASE_WORDS;
+      part = shownPart;
       draw();
     },
     setHidden(next) {

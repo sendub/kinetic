@@ -31,8 +31,9 @@ To look at one item without reading up to it, an author adds
 
 ## Reading
 
-- **Space**: next item. Manual is the default: one press, one item. In
-  auto-forward, Space turns auto-forward off and stays on the item.
+- **Space**: next item. Manual is the default: one press, one item (on a
+  line shown in parts, its next part). In auto-forward, Space turns
+  auto-forward off and stays on the item.
 - **h**: hide or show the text.
 
 Text sits over the picture: dialogue with the speaker's name above it,
@@ -52,8 +53,20 @@ A speaker can have colours of their own, one for the name and one for
 the lines; a coloured thought stays italic and is drawn dimmer. A line
 can carry emphasis (italic, bold, underline, strike-through) and line
 breaks, written with Ren'Py's own text tags (`{i}`, `{b}`, `{u}`, `{s}`,
-`{p}` and the rest); the tags that only time Ren'Py's typing (`{w}`,
-`{nw}`, `{fast}`, `{cps}`) are left out.
+`{p}` and the rest); `{fast}` and `{cps}`, which only time Ren'Py's
+typing, are left out.
+A line can come in parts, where the game paused it (since 1.21.0):
+reading on shows the text up to a `{w}` or a `{p}`, and Space shows the
+rest, after `{p}` on a new line. The line is laid out whole from its
+first part, so the words already shown never move as the rest comes in.
+A part the game timed (`{w=1}`) shows the rest by itself after that
+time, or at once on Space, and a line marked to move on (`{nw}`) goes on
+to the next screen by itself once you have had its reading time, or
+after the time the game gave it. Only reading on shows a line in parts:
+the wheel, a bookmark, `e`, `u`, a jump on the branch map, a reload, a
+resume and skip show it whole, and a line that moves on by itself waits
+there. A translated line shows in its own language's parts. A player
+older than 1.21.0 shows every line whole and waits.
 Some lines can sit in a text box of the game's own instead of the band
 at the bottom (since 1.19.0): a phone's chat, say, its messages in the
 game's own bubbles on the phone's screen, the other person's at the left
@@ -197,7 +210,11 @@ mode you set. Items advance at the auto-forward speed set on the Esc
 screen; animations play a few times, and videos play out (or follow
 their loop count or display duration). A video with a minimum play time
 holds the dialogue over it until the clip has played that long. A voice
-line you can hear holds auto-forward until it ends. A screen that moves
+line you can hear holds auto-forward until it ends. A line shown in
+parts holds each part for its own reading time and a timed part for its
+time; a voice line starts with the first part and holds the last. Space
+on a timed part, or on a line that moves on by itself, turns
+auto-forward off and shows the rest or goes on. A screen that moves
 on by itself (Reading) keeps its own time in auto-forward, with no
 minimum; Space on it turns auto-forward off and goes on to the next
 screen.
@@ -215,7 +232,7 @@ on a choice screen turns skip on (or off) without answering it, and once
 you pick, it skips through the route if you have read it before (or says
 "Skip off" if there is nothing seen to skip). Skip changes no sound
 until it stops. It passes a screen that moves on by itself (Reading) in
-no time.
+no time, and shows a line that comes in parts whole.
 
 Two settings under "When Tab skips" on the Esc screen change how it
 skips: "Skip unseen content too" lets it run through unseen content, and
@@ -412,7 +429,8 @@ is converted again.
 - **b**: bookmark the current moment. A brief pill says "Bookmarked".
   Its thumbnail is the picture on screen, a scene's characters included.
   On a screen that moves on by itself (Reading) it bookmarks the screen
-  before it, with that screen's picture.
+  before it, with that screen's picture. On a line shown in parts it
+  bookmarks the line, which the bookmark shows whole.
 
 Your bookmarks are on the branch map (**m**), each a thumbnail sitting
 on the story line at the very place you took it, in story order; one
@@ -735,7 +753,8 @@ There is no on/off switch: the Voice volume controls the lines, and at 0
 none are made.
 
 A browser plays a game with unrecorded voices silently. Spoken lines
-follow the language shown.
+follow the language shown. A line shown in parts (Reading) is spoken
+whole from its first part.
 
 ## Languages
 

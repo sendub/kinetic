@@ -2,7 +2,7 @@
 // HTML: emphasis as nested <i>/<b>/<u>/<s>, everything else as text.
 import { describe, expect, it } from "vitest";
 import { FakeDocument, type FakeElement } from "./fakedom.testkit";
-import { drawTagged } from "./tagged";
+import { drawTagged, partShown } from "./tagged";
 
 const draw = (text: string): FakeElement => {
   const el = new FakeDocument().createElement("p");
@@ -59,5 +59,63 @@ describe("drawTagged", () => {
       ["i", "بالعالم"],
       "!",
     ]);
+  });
+});
+
+// A line shown in parts (docs/plan.md Phase 66 item 6): the part on screen,
+// then the rest of the line kept from view, so the line is laid out whole.
+describe("drawTagged with a part shown", () => {
+  const drawPart = (text: string, shown: number): FakeElement => {
+    const el = new FakeDocument().createElement("p");
+    drawTagged(el as unknown as HTMLElement, text, shown);
+    return el;
+  };
+  const seen = (el: FakeElement): string =>
+    el.childNodes
+      .map((node) =>
+        typeof node === "string"
+          ? node
+          : node.getAttribute("data-unshown") === null
+            ? node.textContent
+            : "",
+      )
+      .join("");
+
+  it("draws the rest after the part, hidden, in one data-unshown span", () => {
+    const el = drawPart("One,{w} two.", 4);
+    expect(seen(el)).toBe("One,");
+    expect(el.textContent).toBe("One, two.");
+    const rest = el.children[el.children.length - 1];
+    expect(rest.tag).toBe("span");
+    expect(rest.getAttribute("data-unshown")).toBe("");
+    expect(rest.getAttribute("aria-hidden")).toBe("true");
+    expect(rest.style.visibility).toBe("hidden");
+  });
+
+  it("cuts a run of emphasis where the part ends, each side keeping its style", () => {
+    const el = drawPart("{i}ab{w}cd{/i}e", 2);
+    expect(shape(el)).toEqual([
+      ["i", "ab"],
+      ["span", ["i", "cd"], "e"],
+    ]);
+  });
+
+  it("puts the line break of a {p} with the rest, and counts code points", () => {
+    expect(shape(drawPart("A.{p}B.", 2))).toEqual(["A.", ["span", "\nB."]]);
+    expect(shape(drawPart("😀{w}é", 1))).toEqual(["😀", ["span", "é"]]);
+  });
+
+  it("draws no span when the part is the whole line", () => {
+    expect(shape(drawPart("All of it.", 10))).toEqual(["All of it."]);
+  });
+});
+
+describe("partShown", () => {
+  it("gives the code points of the part on screen, none for the last or no part", () => {
+    expect(partShown("One,{w} two,{w=1} three.", 0)).toBe(4);
+    expect(partShown("One,{w} two,{w=1} three.", 1)).toBe(9);
+    expect(partShown("One,{w} two,{w=1} three.", 2)).toBeUndefined();
+    expect(partShown("One,{w} two.", undefined)).toBeUndefined();
+    expect(partShown("No parts.", 0)).toBeUndefined();
   });
 });

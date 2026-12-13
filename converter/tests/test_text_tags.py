@@ -32,6 +32,15 @@ def test_shared_case(case: dict) -> None:
     assert text_tags.shown_length(case["text"]) == case["length"]
     assert text_tags.plain_text(case["text"]) == "".join(
         run["text"] for run in case["runs"])
+    line = text_tags.parts(case["text"])
+    assert [{"shown": text_tags.plain_text(case["text"][:part.end]),
+             "wait": part.wait, "held": text_tags.held_length(line, k)}
+            for k, part in enumerate(line)] == case.get("parts", [{
+                "shown": text_tags.plain_text(case["text"]), "wait": "key",
+                "held": case["length"]}])
+    assert [part.length for part in line] == [
+        len(shown["shown"]) for shown in case.get("parts", [{
+            "shown": text_tags.plain_text(case["text"])}])]
 
 
 def test_the_cases_cover_every_tag_the_format_names() -> None:
@@ -45,7 +54,10 @@ def test_the_cases_cover_every_tag_the_format_names() -> None:
     kinds = {p["kind"] for case in CASES for p in case["problems"]}
     assert kinds == {text_tags.UNKNOWN, text_tags.UNCLOSED,
                      text_tags.NOT_OPEN, text_tags.CROSSED,
-                     text_tags.UNTERMINATED}
+                     text_tags.UNTERMINATED, text_tags.BAD_TIME}
+    waits = {part["wait"] if isinstance(part["wait"], str) else "seconds"
+             for case in CASES for part in case.get("parts", [])}
+    assert waits == {"key", "hold", "seconds"}
 
 
 def test_runs_never_repeat_a_style_or_hold_nothing() -> None:
@@ -68,6 +80,8 @@ def test_runs_never_repeat_a_style_or_hold_nothing() -> None:
                         "it, is still open"),
     ("x {oops", "'{oops' starts a text tag that never ends: the player "
                 "shows it as text"),
+    ("a{w=abc}b", "'{w=abc}' gives no time in seconds: the player waits "
+                  "for a key there"),
 ])
 def test_messages(text: str, message: str) -> None:
     assert text_tags.parse(text).problems[0].message() == message

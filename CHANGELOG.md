@@ -46,6 +46,27 @@ New in the format and the player (every field optional):
   timed items and their time; `kinetic export` marks them `moves on by
   itself`. A player older than 1.21.0 stops on each one
   (docs/content-format.md, "Timing").
+- The player honours the text tags that pace a line, which it left out
+  before: reading on shows a line with `{w}` or `{p}` in parts, one Space
+  each (after `{p}` the rest on a new line), and `{w=N}` and `{p=N}` show
+  the rest by themselves after N seconds (Space sooner); a line with
+  `{nw}` moves on by itself after its text hold, or after a `{w=N}` at
+  its end. The line is laid out whole from its first part, so the text
+  shown never moves. Only reading on shows parts: the wheel, a bookmark,
+  `e`, `u`, a map jump, `#start=`, a resume, a reload and skip show the
+  line whole, and a `{nw}` line landed on waits. Auto-forward holds each
+  part for its own text hold and a timed part for its seconds; a voice
+  line starts with the first part and holds the last. Each language's
+  text has its own parts. Pauses before a `{fast}` and after `{done}` end
+  no part, a part always shows something new, and a `{nw}` with text
+  after it (an `extend` line the converter joined on) moves nothing.
+  `kinetic validate` warns about a pause whose time is not a number of
+  seconds (`{w=abc}`), which waits for a key; `kinetic check` counts a
+  Space that shows a part as a step, its line ending `part n of m`, and
+  `openGame`'s `current()` reads the part shown (`text`, and `part`);
+  `kinetic report` counts each part's hold and each `{w=N}` in reading
+  time. No item is split and no id changes. A player older than 1.21.0
+  shows the line whole and waits (docs/content-format.md, "Text tags").
 
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):

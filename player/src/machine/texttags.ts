@@ -5,7 +5,9 @@
 // as emphasis, leaves out the tags that only time the text, shows `{p}`
 // as a line break, hides the text inside `{alt}` and after `{done}` as
 // Ren'Py does, and keeps the inner text of every other tag; `{{` is a
-// literal brace.
+// literal brace. The tags that pace a line (docs/plan.md Phase 66 item 6)
+// cut it into parts (`textParts`): `{w}` and `{p}` wait for a key, `{w=N}`
+// and `{p=N}` for N seconds, and `{nw}` moves the line on by itself.
 //
 // This is the player's reading of that rule; the converter's
 // (converter/kinetic_extract/text_tags.py) is the Python one, and both
@@ -18,10 +20,14 @@
 const HONOURED = ["i", "b", "u", "s"] as const;
 /** One of the honoured tags: italic, bold, underlined, struck through. */
 export type Emphasis = (typeof HONOURED)[number];
-/** Tags that only time the text: left out. */
+/** Tags that only time the text: left out of the drawn text. */
 const TIMING = new Set(["w", "nw", "fast", "cps"]);
-/** `{p}` waits for a click in Ren'Py; the player breaks the line. */
+/** `{p}` waits for a click in Ren'Py, then breaks the line. */
 const BREAK = "p";
+/** The tags that end a part: `{w}` and `{p}`, with or without a time. */
+const PAUSE = "w";
+/** A pause's time: seconds, digits with an optional fraction. */
+const SECONDS = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
 /** Text for screen readers only: nothing between `{alt}` and `{/alt}` shows. */
 const ALT = "alt";
 /** Nothing after `{done}` shows. */
@@ -70,7 +76,8 @@ export interface TagProblem {
     | "unclosed"
     | "not-open"
     | "crossed"
-    | "unterminated";
+    | "unterminated"
+    | "bad-time";
   /** The tag as written; an unterminated one is cut to 20 code points. */
   readonly tag: string;
   /** For a crossed closer: the tag it leaves open, as written. */
@@ -85,19 +92,71 @@ export interface ParsedText {
 }
 
 /**
+ * What ends a part of a line (`textParts`): a key (Space, or auto-forward's
+ * text hold), a number of seconds (`{w=N}`, `{p=N}`, or on a `{nw}` line's
+ * last part a timed pause at its end), or on a `{nw}` line's last part
+ * `"hold"`: it moves on by itself after its text hold.
+ */
+export type PartWait = "key" | "hold" | number;
+
+/**
+ * One part of a line: the text up to `end` (an index into the text, the
+ * `{` of the tag that ends the part; the text's length for the last part),
+ * which shows `length` code points, and what ends it.
+ */
+export interface TextPart {
+  readonly end: number;
+  readonly length: number;
+  readonly wait: PartWait;
+}
+
+/** A pause tag met while reading (`readTags`). */
+interface Mark {
+  /** The index of the tag's `{` in the text. */
+  readonly at: number;
+  /** The code points shown before it. */
+  readonly count: number;
+  wait: "key" | number;
+}
+
+/** Everything one reading of a text finds (`readTags`). */
+interface Reading extends ParsedText {
+  /** The shown text, one code point per entry. */
+  readonly shown: readonly string[];
+  /** The pause tags after the last `{fast}`, outside `{done}`. */
+  readonly marks: readonly Mark[];
+  /** The code points shown at the last `{fast}` (0 for none). */
+  readonly base: number;
+  /** The code points shown at the last `{nw}` after it, or -1 for none. */
+  readonly noWait: number;
+}
+
+/**
  * Pure: `text` read for its tags, as docs/content-format.md "Text tags"
  * says. Adjacent runs differ in style and none is empty.
  */
 export function parseTextTags(text: string): ParsedText {
+  const { runs, problems } = readTags(text);
+  return { runs, problems };
+}
+
+/** One reading of `text`'s tags: `parseTextTags` and `textParts`. */
+function readTags(text: string): Reading {
   const runs: TextRun[] = [];
   const problems: TagProblem[] = [];
   const counts = new Map<string, number>([...CHECKED].map((n) => [n, 0]));
   const stack: { name: string; tag: string }[] = [];
+  const shown: string[] = [];
+  let marks: Mark[] = [];
+  let base = 0;
+  let noWait = -1;
   let done = false;
   let buf = "";
 
   const show = (chars: string): void => {
-    if (!done && counts.get(ALT) === 0) buf += chars;
+    if (done || counts.get(ALT) !== 0) return;
+    buf += chars;
+    for (const char of chars) shown.push(char);
   };
   const style = (): string =>
     HONOURED.filter((name) => (counts.get(name) ?? 0) > 0).join("");
@@ -168,8 +227,28 @@ export function parseTextTags(text: string): ParsedText {
       }
       continue;
     }
-    if (name === BREAK && !closer) {
-      show("\n");
+    if ((name === PAUSE || name === BREAK) && !closer) {
+      // A part ends here (`textParts`); after `{done}` nothing shows, so
+      // nothing waits, as in Ren'Py.
+      let wait: "key" | number = "key";
+      if (eq >= 0) {
+        const value = body.slice(eq + 1);
+        if (SECONDS.test(value)) wait = Number(value);
+        else problems.push({ kind: "bad-time", tag });
+      }
+      if (!done) marks.push({ at: open, count: shown.length, wait });
+      if (name === BREAK) show("\n");
+      continue;
+    }
+    if (name === "fast" && !closer) {
+      // The text before it shows at once: its pauses and `{nw}` go.
+      marks = [];
+      base = shown.length;
+      noWait = -1;
+      continue;
+    }
+    if (name === "nw" && !closer) {
+      noWait = shown.length;
       continue;
     }
     if (name === DONE && !closer) {
@@ -185,7 +264,81 @@ export function parseTextTags(text: string): ParsedText {
   }
   flush();
   for (const open of stack) problems.push({ kind: "unclosed", tag: open.tag });
-  return { runs, problems };
+  return { runs, problems, shown, marks, base, noWait };
+}
+
+/**
+ * Pure: the parts reading on shows `text` in (docs/content-format.md,
+ * "Text tags"), at least one. Each `{w}`, `{w=N}`, `{p}` or `{p=N}` ends a
+ * part, as in Ren'Py, except:
+ *
+ * - the pauses before the last `{fast}`, and those after `{done}`, end
+ *   none: the text before `{fast}` shows at once;
+ * - pauses with nothing shown between them are one: a key wait if any of
+ *   them waits for a key, else their times added;
+ * - a part shows something new: a pause with only spaces and line breaks
+ *   shown since the part before (or the text's start, or its `{fast}`) ends
+ *   no part, and nor does one with only those after it.
+ *
+ * The last part waits for a key, unless a `{nw}` has no code point shown
+ * after it (and no `{fast}`): then it moves on after its text hold
+ * (`"hold"`), or after a timed pause at the end of the text, whose seconds
+ * it waits. A `{nw}` with text after it is the end of a line an `extend`
+ * line continues (the converter joins the two into one item), and Ren'Py
+ * shows that continuation at once.
+ */
+export function textParts(text: string): readonly TextPart[] {
+  if (!text.includes("{")) {
+    let length = 0;
+    for (const _ of text) length += 1;
+    return [{ end: text.length, length, wait: "key" }];
+  }
+  const { shown, marks, base, noWait } = readTags(text);
+  const blank = (from: number, to: number): boolean =>
+    shown.slice(from, to).join("").trim() === "";
+  const kept: Mark[] = [];
+  for (const mark of marks) {
+    const last = kept[kept.length - 1];
+    if (last !== undefined && last.count === mark.count) {
+      last.wait =
+        last.wait === "key" || mark.wait === "key"
+          ? "key"
+          : last.wait + mark.wait;
+      continue;
+    }
+    if (blank(last?.count ?? base, mark.count)) continue;
+    kept.push({ ...mark });
+  }
+  let wait: PartWait = noWait === shown.length ? "hold" : "key";
+  const tail = kept[kept.length - 1];
+  if (tail !== undefined && blank(tail.count, shown.length)) {
+    kept.pop();
+    if (wait === "hold" && typeof tail.wait === "number") wait = tail.wait;
+  }
+  return [
+    ...kept.map((mark) => ({
+      end: mark.at,
+      length: mark.count,
+      wait: mark.wait,
+    })),
+    { end: text.length, length: shown.length, wait },
+  ];
+}
+
+/**
+ * Pure: the code points the hold of part `index` of `parts` counts: those
+ * it shows that no earlier hold counted, its own and those of the timed
+ * parts just before it (docs/content-format.md, "Timing").
+ */
+export function heldLength(parts: readonly TextPart[], index: number): number {
+  let from = 0;
+  for (let k = index - 1; k >= 0; k -= 1) {
+    if (typeof parts[k].wait !== "number") {
+      from = parts[k].length;
+      break;
+    }
+  }
+  return parts[index].length - from;
 }
 
 /**

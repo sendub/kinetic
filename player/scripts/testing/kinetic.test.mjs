@@ -45,6 +45,7 @@ import {
   outsideLinksError,
   outsideLinksNote,
   readAudio,
+  readPart,
   readSegment,
   referencedFiles,
   storyKeyOf,
@@ -1015,6 +1016,26 @@ describe("summary", () => {
         segment: null,
       }),
     ).toBe("views");
+  });
+});
+
+describe("summary and readPart: a line shown in parts (docs/plan.md Phase 66 item 6)", () => {
+  it("names the part of the line on screen, counting from 1", () => {
+    expect(
+      summary({
+        id: "three",
+        text: "One, two,",
+        choice: null,
+        screen: null,
+        part: { index: 1, count: 3 },
+      }),
+    ).toBe('three "One, two," part 2 of 3');
+  });
+
+  it("reads the stage's data-part as readSegment reads data-segment", () => {
+    expect(readPart("2/3")).toEqual({ index: 1, count: 3 });
+    expect(readPart(null)).toBeNull();
+    expect(readPart("4/3")).toBeNull();
   });
 });
 

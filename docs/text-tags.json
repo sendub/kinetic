@@ -1,5 +1,5 @@
 {
-  "description": "Shared cases for the two text tag parsers, converter/kinetic_extract/text_tags.py and the player's (docs/content-format.md, Text tags). Each case gives a text, the runs the player draws (each run's style is the letters of the honoured tags in effect, in the order i, b, u, s; adjacent runs differ in style and none is empty), the shown text's length in Unicode code points, and the problems the validator warns about, in text order with unclosed tags last. A problem's tag is the tag as written; an unterminated one is the '{' and at most 19 code points after it; a crossed closer names the tag it leaves open as other.",
+  "description": "Shared cases for the two text tag parsers, converter/kinetic_extract/text_tags.py and the player's (docs/content-format.md, Text tags). Each case gives a text, the runs the player draws (each run's style is the letters of the honoured tags in effect, in the order i, b, u, s; adjacent runs differ in style and none is empty), the shown text's length in Unicode code points, and the problems the validator warns about, in text order with unclosed tags last. A problem's tag is the tag as written; an unterminated one is the '{' and at most 19 code points after it; a crossed closer names the tag it leaves open as other. A case's parts are those reading on shows the text in (docs/content-format.md, Text tags): each with the text shown once it is on screen, what ends it (key, a number of seconds, or hold on a {nw} line's last part) and the code points its text hold counts (held); a case with no parts shows its text whole, as one part waiting for a key.",
   "cases": [
     {
       "name": "plain text",
@@ -102,11 +102,12 @@
       "problems": [{"kind": "not-open", "tag": "{/u}"}]
     },
     {
-      "name": "timing tags go",
+      "name": "timing tags go, and a {fast} at the end drops the pauses before it",
       "text": "Wait{w} for{w=0.5} it{nw}{fast}",
       "runs": [{"text": "Wait for it", "style": ""}],
       "length": 11,
-      "problems": []
+      "problems": [],
+      "parts": [{"shown": "Wait for it", "wait": "key", "held": 11}]
     },
     {
       "name": "cps goes and keeps its text",
@@ -120,14 +121,23 @@
       "text": "One.{p}Two.{p=1.5}Three.",
       "runs": [{"text": "One.\nTwo.\nThree.", "style": ""}],
       "length": 16,
-      "problems": []
+      "problems": [],
+      "parts": [
+        {"shown": "One.", "wait": "key", "held": 4},
+        {"shown": "One.\nTwo.", "wait": 1.5, "held": 5},
+        {"shown": "One.\nTwo.\nThree.", "wait": "key", "held": 12}
+      ]
     },
     {
       "name": "a line break keeps the style",
       "text": "{i}a{p}b{/i}",
       "runs": [{"text": "a\nb", "style": "i"}],
       "length": 3,
-      "problems": []
+      "problems": [],
+      "parts": [
+        {"shown": "a", "wait": "key", "held": 1},
+        {"shown": "a\nb", "wait": "key", "held": 2}
+      ]
     },
     {
       "name": "other tags keep their text",
@@ -176,7 +186,11 @@
       "text": "{b}x{alt}y{p}{{{/alt}z{/b}",
       "runs": [{"text": "xz", "style": "b"}],
       "length": 2,
-      "problems": []
+      "problems": [],
+      "parts": [
+        {"shown": "x", "wait": "key", "held": 1},
+        {"shown": "xz", "wait": "key", "held": 1}
+      ]
     },
     {
       "name": "an unclosed alt hides the rest",
@@ -316,6 +330,169 @@
       ],
       "length": 14,
       "problems": []
+    },
+    {
+      "name": "a line in three parts",
+      "text": "One,{w} two,{w} three.",
+      "runs": [{"text": "One, two, three.", "style": ""}],
+      "length": 16,
+      "problems": [],
+      "parts": [
+        {"shown": "One,", "wait": "key", "held": 4},
+        {"shown": "One, two,", "wait": "key", "held": 5},
+        {"shown": "One, two, three.", "wait": "key", "held": 7}
+      ]
+    },
+    {
+      "name": "a timed part, its text counted in the next part's hold",
+      "text": "Wait...{w=0.5} now.",
+      "runs": [{"text": "Wait... now.", "style": ""}],
+      "length": 12,
+      "problems": [],
+      "parts": [
+        {"shown": "Wait...", "wait": 0.5, "held": 7},
+        {"shown": "Wait... now.", "wait": "key", "held": 12}
+      ]
+    },
+    {
+      "name": "a pause inside emphasis",
+      "text": "{i}a{w}b{/i}c",
+      "runs": [
+        {"text": "ab", "style": "i"},
+        {"text": "c", "style": ""}
+      ],
+      "length": 3,
+      "problems": [],
+      "parts": [
+        {"shown": "a", "wait": "key", "held": 1},
+        {"shown": "abc", "wait": "key", "held": 2}
+      ]
+    },
+    {
+      "name": "nw moves the line on after its hold",
+      "text": "Gone.{nw}",
+      "runs": [{"text": "Gone.", "style": ""}],
+      "length": 5,
+      "problems": [],
+      "parts": [{"shown": "Gone.", "wait": "hold", "held": 5}]
+    },
+    {
+      "name": "nw after parts",
+      "text": "Going{w}, gone.{nw}",
+      "runs": [{"text": "Going, gone.", "style": ""}],
+      "length": 12,
+      "problems": [],
+      "parts": [
+        {"shown": "Going", "wait": "key", "held": 5},
+        {"shown": "Going, gone.", "wait": "hold", "held": 7}
+      ]
+    },
+    {
+      "name": "nw after a timed pause at the end waits its seconds",
+      "text": "Gone.{w=1.5}{nw}",
+      "runs": [{"text": "Gone.", "style": ""}],
+      "length": 5,
+      "problems": [],
+      "parts": [{"shown": "Gone.", "wait": 1.5, "held": 5}]
+    },
+    {
+      "name": "nw with text after it, an extend line joined on, moves nothing",
+      "text": "Hello{nw} world.",
+      "runs": [{"text": "Hello world.", "style": ""}],
+      "length": 12,
+      "problems": [],
+      "parts": [{"shown": "Hello world.", "wait": "key", "held": 12}]
+    },
+    {
+      "name": "fast drops the pauses before it",
+      "text": "One{w} two{fast} three{w} four",
+      "runs": [{"text": "One two three four", "style": ""}],
+      "length": 18,
+      "problems": [],
+      "parts": [
+        {"shown": "One two three", "wait": "key", "held": 13},
+        {"shown": "One two three four", "wait": "key", "held": 5}
+      ]
+    },
+    {
+      "name": "fast drops an nw before it",
+      "text": "Hi{nw}{fast} there.",
+      "runs": [{"text": "Hi there.", "style": ""}],
+      "length": 9,
+      "problems": [],
+      "parts": [{"shown": "Hi there.", "wait": "key", "held": 9}]
+    },
+    {
+      "name": "timed pauses together add up",
+      "text": "A{w=0.5}{w=.25}B",
+      "runs": [{"text": "AB", "style": ""}],
+      "length": 2,
+      "problems": [],
+      "parts": [
+        {"shown": "A", "wait": 0.75, "held": 1},
+        {"shown": "AB", "wait": "key", "held": 2}
+      ]
+    },
+    {
+      "name": "a key pause with a timed one waits for the key",
+      "text": "A{w=1}{p}B",
+      "runs": [{"text": "A\nB", "style": ""}],
+      "length": 3,
+      "problems": [],
+      "parts": [
+        {"shown": "A", "wait": "key", "held": 1},
+        {"shown": "A\nB", "wait": "key", "held": 2}
+      ]
+    },
+    {
+      "name": "a part shows something new: blank parts at the start and end go",
+      "text": "{w}Start{w} end.{w} {p}",
+      "runs": [{"text": "Start end. \n", "style": ""}],
+      "length": 12,
+      "problems": [],
+      "parts": [
+        {"shown": "Start", "wait": "key", "held": 5},
+        {"shown": "Start end. \n", "wait": "key", "held": 7}
+      ]
+    },
+    {
+      "name": "a pause after done ends no part",
+      "text": "Shown{w} here.{done}{w} hidden",
+      "runs": [{"text": "Shown here.", "style": ""}],
+      "length": 11,
+      "problems": [],
+      "parts": [
+        {"shown": "Shown", "wait": "key", "held": 5},
+        {"shown": "Shown here.", "wait": "key", "held": 6}
+      ]
+    },
+    {
+      "name": "a pause with no time in seconds waits for a key",
+      "text": "a{w=abc}b{p=-1}c{w=}d",
+      "runs": [{"text": "ab\ncd", "style": ""}],
+      "length": 5,
+      "problems": [
+        {"kind": "bad-time", "tag": "{w=abc}"},
+        {"kind": "bad-time", "tag": "{p=-1}"},
+        {"kind": "bad-time", "tag": "{w=}"}
+      ],
+      "parts": [
+        {"shown": "a", "wait": "key", "held": 1},
+        {"shown": "ab", "wait": "key", "held": 1},
+        {"shown": "ab\nc", "wait": "key", "held": 2},
+        {"shown": "ab\ncd", "wait": "key", "held": 1}
+      ]
+    },
+    {
+      "name": "parts count code points",
+      "text": "😀{w=2}é",
+      "runs": [{"text": "😀é", "style": ""}],
+      "length": 2,
+      "problems": [],
+      "parts": [
+        {"shown": "😀", "wait": 2, "held": 1},
+        {"shown": "😀é", "wait": "key", "held": 2}
+      ]
     },
     {
       "name": "lengths count code points",

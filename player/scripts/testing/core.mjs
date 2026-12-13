@@ -467,7 +467,17 @@ const PAGE_STATE = () => {
     overlayHidden: overlay ? overlay.hidden : null,
     overlayChildren: overlay ? overlay.children.length : null,
     speaker: speakerEl?.isConnected ? speakerEl.textContent : null,
-    text: textEl?.textContent ?? null,
+    // A line shown in parts (docs/content-format.md, "Text tags") draws
+    // the rest of the line hidden after the part on screen, in a
+    // `data-unshown` span: the text read is the part shown.
+    text:
+      textEl === null
+        ? null
+        : Array.from(textEl.childNodes, (node) =>
+            node.nodeType === 1 && node.hasAttribute("data-unshown")
+              ? ""
+              : (node.textContent ?? ""),
+          ).join(""),
     // The text box the line is drawn in, or null for the band.
     box:
       boxLine === null

@@ -20,8 +20,9 @@
 //
 // --steps N    presses at most N times (default 10); `all` presses until the
 //              story ends, giving up (exit 1) after twice the manifest's
-//              item count and segment count (every video item's
-//              `segments`, each step a press) plus 1,000 presses. Either
+//              item count, segment count (every video item's `segments`,
+//              each step a press) and part count (every `{w}`, `{w=N}`,
+//              `{p}` and `{p=N}` in an item's text) plus 1,000 presses. Either
 //              way the walk stops at the story's end: a Space that changes
 //              nothing (item, line, picture, choice, screen, video
 //              segment) while the player's end card shows or at the
@@ -33,7 +34,10 @@
 //              format.md "Video segments") changes the screen: its line
 //              ends `view n of m`, so a segment item steps all its views
 //              before the walk moves on or, last in the story, ends at the
-//              step of its last view. A timed item (docs/content-format.md
+//              step of its last view. So does a Space that shows the next
+//              part of a line (docs/content-format.md "Text tags", `{w}`
+//              and `{p}`): its line ends `part n of m` and reads the line
+//              so far. A timed item (docs/content-format.md
 //              "Timing", `moveOn`) moves on by itself: a step is still one
 //              Space (which ends a timed item on screen, as a reader's
 //              does), and the timed items the stage showed between two
@@ -147,8 +151,8 @@
 // as for the walk (files an earlier load answered are not checked or
 // counted again). The items it showed count as shown. A visit that cannot
 // go through its route (no choice opens, no row for the route, the pick
-// shows something else, a stuck player, more than twice its items and
-// segments plus 20 presses) prints `go-back route R of choice D not shown:
+// shows something else, a stuck player, more than twice its items,
+// segments and line parts plus 20 presses) prints `go-back route R of choice D not shown:
 // <why>` and exits 3; one that fails on an error (the page went away, a
 // player too old to open at an item) exits 1.
 //
@@ -211,6 +215,7 @@ import {
   mediaSummaryLine,
   overflowSummaryLine,
   overflowWarning,
+  partCount,
   passedTimed,
   readArgs,
   resumeCommand,
@@ -423,6 +428,7 @@ const goingBack = goingBackRoutes(game.manifest);
 const walk = startWalk({
   ids: items.map((it) => it.id),
   segments: segmentCount(items),
+  parts: partCount(items),
   steps: args.steps,
   until: args.until,
   fromOpening: args.startAt === null,
@@ -506,6 +512,7 @@ async function visitRoute(route, number, total) {
   const ids = items.map((it) => it.id);
   const visit = startVisit(route, {
     segments: segmentCount(items.slice(route.after, route.last + 1)),
+    parts: partCount(items.slice(route.after, route.last + 1)),
     indexOf: new Map(ids.map((id, index) => [id, index])),
   });
   let step = 0;

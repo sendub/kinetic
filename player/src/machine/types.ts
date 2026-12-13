@@ -1363,6 +1363,16 @@ export interface MachineState {
    */
   readonly segment?: SegmentView;
   /**
+   * Present while reading on shows the line under the cursor in parts
+   * (docs/plan.md Phase 66 item 6, docs/content-format.md "Text tags":
+   * `{w}`, `{p}`, `{w=N}`, `{p=N}`): which part is on screen, the text up
+   * to its end drawn and the rest of the line not yet. Absent on a line of
+   * one part, while skipping, and on every arrival but reading on (the
+   * wheel, a bookmark, `e`, `u`, a map jump, a resume, skip): the line then
+   * shows whole.
+   */
+  readonly part?: PartView;
+  /**
    * Present (true) while the skip burst running is a shared span's own
    * (docs/content-format.md, "Branches"): under Play all routes a route
    * reaching a span another route of this pass has reached already skips
@@ -1381,6 +1391,18 @@ export interface SegmentView {
   /** Index into the video item's `segments`, from 0. */
   readonly index: number;
   /** The number of the item's `segments`. */
+  readonly count: number;
+}
+
+/**
+ * The part of a line on screen (`MachineState.part`): the text up to the
+ * end of part `index` of its `count` (`textParts` of the line as drawn, in
+ * the language shown) is drawn; the last part is the whole line.
+ */
+export interface PartView {
+  /** Index into the line's parts, from 0. */
+  readonly index: number;
+  /** The number of the line's parts, at least 2. */
   readonly count: number;
 }
 

@@ -6871,6 +6871,18 @@ def test_well_formed_tags_do_not_warn(folder: Path) -> None:
     assert tag_warnings(folder) == []
 
 
+def test_a_pause_with_no_time_in_seconds_warns_only(folder: Path) -> None:
+    """Phase 66 item 6: `{w=N}` and `{p=N}` pace a line in the player; a
+    value that is no time in seconds waits for a key, with a warning."""
+    manifest = read_manifest(folder)
+    manifest["items"][TEXT]["text"] = "Wait{w=abc} now{p=1.5} and{w=.5} go."
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+    assert tag_warnings(folder) == [
+        f"warning: manifest.json: items[{TEXT}].text: '{{w=abc}}' gives no "
+        "time in seconds: the player waits for a key there"]
+
+
 def test_tags_in_language_files_warn_only(folder: Path) -> None:
     _manifest, files = add_languages(folder, "de")
     data = files["de"]

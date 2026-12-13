@@ -28,6 +28,7 @@ import {
   mediaSummaryLine,
   overflowSummaryLine,
   overflowWarning,
+  partCount,
   passedTimed,
   readArgs,
   resumeCommand,
@@ -308,6 +309,60 @@ describe("video segments (docs/plan.md Phase 49, item 4)", () => {
     expect(walk.stop).toMatchObject({ reason: "cap", step: 1016 });
     expect(walk.lines()[0]).toBe(
       "stopped after 1016 steps: gave up without reaching the story's end (--steps all presses at most twice the 5 items and 3 segments plus 1000)",
+    );
+  });
+});
+
+describe("a line shown in parts (docs/plan.md Phase 66, item 6)", () => {
+  /** The reading of `id` with part `index` of `count` of its line shown. */
+  const part = (id, index, count) =>
+    screen(id, {
+      text: `Part ${index + 1} of ${id}.`,
+      part: { index, count },
+    });
+
+  it("counts each Space that shows a part as a step, and the last part's press on", () => {
+    const walk = walkThrough([
+      screen("a"),
+      part("b", 0, 3),
+      part("b", 1, 3),
+      part("b", 2, 3),
+      screen("c"),
+    ]);
+    expect(walk.stop).toBeNull();
+    expect(walk.step).toBe(4);
+    expect(walk.still).toBe(0);
+  });
+
+  it("names the part in the stuck line and the heartbeat", () => {
+    const walk = walkThrough([[part("b", 1, 3), 0]]);
+    expect(walk.heartbeat()).toBe(
+      'step 0; 1 item seen; on screen: b "Part 2 of b." part 2 of 3',
+    );
+  });
+
+  it("counts the pause tags of the items' lines (partCount), a part's press each", () => {
+    expect(
+      partCount([
+        { id: "a", type: "text", text: "One{w} two{w=0.5} three{p}four{p=1}." },
+        { id: "b", type: "text", text: "No pauses{nw}{fast}{cps=2}x{/cps}" },
+        { id: "c", type: "image" },
+        { id: "d", type: "text", text: "{{w} is no tag" },
+        null,
+      ]),
+    ).toBe(5);
+    expect(partCount([])).toBe(0);
+  });
+
+  it("lets the --steps all cap allow two presses for each part", () => {
+    expect(capFor(5, 0, 2)).toBe(1014);
+    const walk = startWalk({ ids: IDS, steps: "all", parts: 2 });
+    for (let step = 0; walk.stop === null; step += 1) {
+      walk.see(screen(step % 2 === 0 ? "a" : "b"), step);
+    }
+    expect(walk.stop).toMatchObject({ reason: "cap", step: 1014 });
+    expect(walk.lines()[0]).toBe(
+      "stopped after 1014 steps: gave up without reaching the story's end (--steps all presses at most twice the 5 items and 2 line parts plus 1000)",
     );
   });
 });

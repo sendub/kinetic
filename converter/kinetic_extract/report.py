@@ -389,11 +389,32 @@ def reading_factor(tag: str) -> float:
 
 def text_hold_ms(text: Any, factor: float = 1.0) -> float:
     """The hold of an item's text: max(minHoldMs, shown code points *
-    msPerChar * factor / readingSpeed); minHoldMs with no text."""
-    shown = text_tags.shown_length(text) if isinstance(text, str) else 0
+    msPerChar * factor / readingSpeed); minHoldMs with no text. A line in
+    parts holds for each (`part_holds`)."""
+    before, last = part_holds(text, factor)
+    return before + last
+
+
+def _length_hold_ms(shown: int, factor: float) -> float:
     if shown == 0:
         return MIN_HOLD_MS
     return max(MIN_HOLD_MS, shown * MS_PER_CHAR * factor / READING_SPEED)
+
+
+def part_holds(text: Any, factor: float = 1.0) -> tuple[float, float]:
+    """The holds of a line shown in parts (docs/content-format.md, "Text
+    tags" and "Timing"), as the player's auto-forward holds them: the
+    parts before the last together, and the last. A part timed by `{w=N}`
+    or `{p=N}` holds its N seconds; any other its text hold, of the code
+    points no hold before it counted (`text_tags.held_length`). A line of
+    one part is (0, its text hold)."""
+    if not isinstance(text, str):
+        return 0.0, MIN_HOLD_MS
+    line = text_tags.parts(text)
+    holds = [part.wait * 1000 if isinstance(part.wait, float)
+             else _length_hold_ms(text_tags.held_length(line, k), factor)
+             for k, part in enumerate(line)]
+    return sum(holds[:-1]), holds[-1]
 
 
 def animation_loop_ms(item: dict[str, Any]) -> float:
@@ -484,22 +505,28 @@ def item_holds(manifest: dict[str, Any]) -> list[float]:
                 head = i if item.get("carries") is not False else -1
             holds.append(timed)
             continue
-        hold = text_hold_ms(item.get("text"), factor)
-        if not next_is_text:
+        # A line in parts: the parts before the last hold first, and the
+        # media, the voice (which started with the first part) and the
+        # chain's floor hold its last part, as in the player.
+        before, hold = part_holds(item.get("text"), factor)
+        timed_end = isinstance(item.get("text"), str) and isinstance(
+            text_tags.parts(item["text"])[-1].wait, float)
+        if not next_is_text and not timed_end:
             if kind == "animation":
                 hold = max(hold, animation_loop_ms(item))
             elif kind == "video":
                 hold = max(hold, video_gate_ms(item))
-        hold = max(hold, _voice_ms(item, tracks))
+        if not timed_end:
+            hold = max(hold, _voice_ms(item, tracks) - before)
         if kind != "text":
             head = i if item.get("carries") is not False else -1
         elif not next_is_text and head >= 0:
             chain_head = items[head]
             floor = _num(chain_head, "minPlaySeconds", None) \
                 if chain_head.get("type") == "video" else None
-            if floor is not None:
-                hold = max(hold, floor * 1000 - sum(holds[head:i]))
-        holds.append(hold)
+            if floor is not None and not timed_end:
+                hold = max(hold, floor * 1000 - sum(holds[head:i]) - before)
+        holds.append(before + hold)
     return holds
 
 

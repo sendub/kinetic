@@ -3,7 +3,13 @@
 // the helpers the drawing, the summaries and the hold rule read.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseTextTags, shownLength, shownText } from "./texttags.ts";
+import {
+  heldLength,
+  parseTextTags,
+  shownLength,
+  shownText,
+  textParts,
+} from "./texttags.ts";
 
 interface SharedCase {
   name: string;
@@ -11,6 +17,7 @@ interface SharedCase {
   runs: { text: string; style: string }[];
   length: number;
   problems: { kind: string; tag: string; other?: string }[];
+  parts?: { shown: string; wait: string | number; held: number }[];
 }
 
 const shared = JSON.parse(
@@ -32,8 +39,49 @@ describe("parseTextTags on the shared cases (docs/text-tags.json)", () => {
       expect(parsed.problems).toEqual(c.problems);
       expect(shownLength(c.text)).toBe(c.length);
       expect(shownText(c.text)).toBe(c.runs.map((r) => r.text).join(""));
+      const parts = textParts(c.text);
+      expect(
+        parts.map((part, k) => ({
+          shown: shownText(c.text.slice(0, part.end)),
+          wait: part.wait,
+          held: heldLength(parts, k),
+        })),
+      ).toEqual(
+        c.parts ?? [{ shown: shownText(c.text), wait: "key", held: c.length }],
+      );
+      expect(parts.map((part) => part.length)).toEqual(
+        parts.map((part) => shownLength(c.text.slice(0, part.end))),
+      );
     });
   }
+
+  it("cover every way a part ends", () => {
+    const waits = new Set(
+      shared.cases.flatMap((c) =>
+        (c.parts ?? []).map((part) =>
+          typeof part.wait === "number" ? "seconds" : part.wait,
+        ),
+      ),
+    );
+    expect([...waits].sort()).toEqual(["hold", "key", "seconds"]);
+  });
+});
+
+describe("textParts", () => {
+  it("gives a text with no brace one part, waiting for a key", () => {
+    expect(textParts("a } b")).toEqual([{ end: 5, length: 5, wait: "key" }]);
+    expect(textParts("😀")).toEqual([{ end: 2, length: 1, wait: "key" }]);
+  });
+
+  it("ends each part at its tag's brace, so the text before it draws alone", () => {
+    const text = "{b}One{w=1}{/b} two";
+    const [first, last] = textParts(text);
+    expect(first).toEqual({ end: 6, length: 3, wait: 1 });
+    expect(parseTextTags(text.slice(0, first.end)).runs).toEqual([
+      { text: "One", style: "b" },
+    ]);
+    expect(last).toEqual({ end: text.length, length: 7, wait: "key" });
+  });
 });
 
 describe("shownText", () => {
