@@ -12318,12 +12318,43 @@ truthful: an unchecked box means nothing was accepted.
   `test_transition_stops.py` 11 new; 30 nearby files 672 passed;
   `run_pytest.py --half rest` 3323 passed. Orchestrator: the four
   touched test files with `test_parser.py`, 164 passed. Lead: item 2b.
-- [ ] A route's last bare picture before a join that opens on a `show`
-  (item 2b, a lead of item 2). A route ending `hide eve` (or a `hide` of
-  the scene's tag) that joins at `show bg room with dissolve`, or at a
-  `show` of a full-screen opaque picture of another tag, still stops on
-  a bare item. Drop it where the join's `show` covers the whole screen,
-  without the join's picture keeping a sprite the route hid.
+- [x] A route's last bare picture before a join that opens on a `show`
+  (item 2b, a lead of item 2). A route's last bare change (`hide eve`,
+  or `hide bg` leaving black) before a join or shared span that opens
+  on a covering `show` is no item: a `show` of the route's scene tag or
+  a full-screen opaque still of another tag no way in shows as a
+  sprite (timeline.py `opens_on_show`, `covering_show`, `_Pending.
+  covered_end`). The route's end picture is kept as the join's base,
+  never emitted, so no hidden sprite comes back and no kept one goes
+  missing. Decisions kept (2026-12-13): only a plain `show` right after
+  the join (no `at`, ATL, `behind`, `zorder`, `expression`, nothing
+  changing before it); another tag counts only when no `show` in the
+  region names it and it is no sprite at the menu, so `put_joined`
+  never resolves it on the reader's path; a bare picture with a pending
+  fade from black is kept (that fade is the route's own); kept bare
+  items: a sprite `show`, a picture smaller than the screen, a covering
+  tag some route shows as a sprite. Each guard has a test that fails
+  without it. renpy_demo golden unchanged. Corpus sample (49 games of
+  loose scripts walked, read-only): items 1,056,056, bare 15,090 and
+  timed 1,085 before and after, no folder changed (the shape is absent
+  there). Subagent: `test_covered_sprite_changes.py` 35 passed, 32
+  neighbouring files 650 passed, `run_pytest.py --half rest` 3331
+  passed. Orchestrator: four touched files with `test_parser.py`, 172
+  passed. Leads: items 2c and 2d.
+- [ ] A join's `show` of the scene's tag keeps the routes' sprites
+  (item 2c, a lead of item 2b). Where routes left different pictures,
+  a join's `show bg room` shows the room alone, every route's sprites
+  dropped with no word, while Ren'Py keeps each route's own. Keep the
+  sprites where every route has the same ones; where they differ, say
+  so in the run summary and ledger (one item cannot show a new
+  background with different sprites per route), or draw the join's
+  picture over each route's sprites if the item 4b machinery allows.
+- [ ] Covering with no known game size (item 2d, a lead of item 2b).
+  With no `gui.init`, `covers()` measures against the picture's own
+  size, so any opaque picture shown at a join of different pictures
+  counts as covering the screen (a 16x30 sprite did). Measure against
+  the size the folder is given or the first scene picture, or treat an
+  unknown size as not covering.
 - [ ] Timed pauses (item 3).
 - [ ] Flip-books as animation items (item 4).
 - [ ] A finished motion on a re-shown picture (item 5).

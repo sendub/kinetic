@@ -63,9 +63,14 @@ older converter is unchanged):
   before a `jump` to a label whose next statement that waits is a
   `scene` (past a `with None`, a `hide` or a `show` with no `with`)
   leaves no bare item, and a route's last picture only its `with` showed
-  before such a `scene` moves on by itself. The run summary's
-  `transitions:` line and the ledger count them (docs/extracting.md,
-  "Colours and transitions").
+  before such a `scene` moves on by itself. A route's last `hide eve`
+  (or `hide` of the scene's tag) before a join or shared span opening on
+  a `show` of an opaque picture covering the screen, of the scene's tag
+  (`show bg room with dissolve`) or of a tag no route shows as a sprite,
+  leaves no bare item either: the join's picture keeps the sprites each
+  route left, without the one it hid. The run summary's `transitions:`
+  line and the ledger count them (docs/extracting.md, "Colours and
+  transitions").
 
 ## 1.20.0 (2026-12-12)
 

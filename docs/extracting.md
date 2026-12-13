@@ -3316,9 +3316,25 @@ attribute):
   of its own (the join's picture is every route's, so it cannot take
   one route's; the item moves on by itself after that transition,
   Phase 66 item 2), and where the route ends anywhere else: back at a
-  menu, at an enclosing decision's join, in a menu kept linear, or at a
-  join opening on a `show` of the scene's tag, which keeps each route's
-  sprites.
+  menu, at an enclosing decision's join, or in a menu kept linear.
+  Since Phase 66 item 2b the same goes for a join or a shared span that
+  opens (past only labels, audio and code) on a `show` of a picture
+  covering the whole screen: a plain name with no `at`, ATL, `behind` or
+  `zorder`, an opaque still at least the stage's size with no motion of
+  its own, of the tag of the scene's picture the route leaves (`show bg
+  room with dissolve` after `hide eve`), or of a tag no way in shows as
+  a sprite (a full-screen picture after `hide eve`, or after `hide bg`,
+  which leaves black). The route's last change stays the picture the
+  join's `show` is built on, with no item: a `show` of the scene's tag
+  keeps the sprites over it, so after a route's `hide eve` the join's
+  `show bg room` shows the room with the sprites that route kept and
+  without Eve. Where the
+  `show` covers less (a sprite, a picture smaller than the screen, or a
+  tag some way in shows as a sprite, which the `show` replaces in its
+  place), the join's item may be drawn over each route's own picture,
+  which the player resolves on the reader's path, so the bare item
+  stays there: without it, that path's picture would be the one before
+  the change.
 - **Say attributes.** `e happy "..."`, with `e` defined with
   `image="eve"`, shows `eve happy` in the sprite's place when Eve's tag
   is a sprite, as it changes the scene's picture when the tag is the
@@ -5308,18 +5324,20 @@ while its transition runs. The converter makes no stop of it:
   length in seconds (a fade's `out`, `hold` and `in`, a chain's sum):
   `show eve with dissolve`, `show bob with dissolve`, a line gives an
   item of Eve alone that moves on after 0.5 s, then the line over both.
-  A route's last item shown so before a join that opens on a `scene`
-  moves on too (Sprites and layered images, item 13d's rule).
+  A route's last item shown so before a join that opens on a `scene`,
+  or on a `show` of a picture covering the screen (item 2b), moves on
+  too (Sprites and layered images, item 13d's rule).
 - One a `with None` showed, for no time, is no item.
 
 A `with` followed by a line, a menu or a `pause` keeps its stop, and so
 does a picture whose `with` the converter cannot read (a cut), a `with`
 that only shakes or moves sprites, and one replaced at a route's end
-where the route does not go on to a `scene`. The run summary's
-`transitions:` line counts each kind when there is one (`to black and
-into the next item's fade N`, `moving on after their transition N`, and
-the pictures a `with None` showed for no time), as the build ledger's
-`transitions` record does (`foldedToBlack`, `timedItems`, `unshown`).
+where the route does not go on to a `scene` or a covering `show`. The
+run summary's `transitions:` line counts each kind when there is one
+(`to black and into the next item's fade N`, `moving on after their
+transition N`, and the pictures a `with None` showed for no time), as
+the build ledger's `transitions` record does (`foldedToBlack`,
+`timedItems`, `unshown`).
 
 Every Ren'Py built-in transition is read as docs/content-format.md's
 table writes it ("Transitions"), with Ren'Py's own times

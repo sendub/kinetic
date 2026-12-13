@@ -938,6 +938,11 @@ class _Pending:
         # An item that moves on by itself after its transition (item 2),
         # `moveOn` its transition's seconds: where the `with` was.
         self.timed: str | None = None
+        # A route's last change that the join's `show` of a picture
+        # covering the screen replaces before anything waits (docs/plan.md
+        # Phase 66 item 2b; drop_covered_end): the route's end picture,
+        # which the join's `show` builds on, but never an item.
+        self.covered_end = False
 
     @property
     def drops_bare(self) -> bool:
@@ -2421,7 +2426,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         (shown_by_with)."""
         nonlocal pending
         if pending is not None and not pending.consumed:
-            if pending.drops_bare:
+            if pending.covered_end:
+                # Drawn with the join's covering `show` at once (item 2b).
+                pass
+            elif pending.drops_bare:
                 if new is not None and new.through is None:
                     new.through = pending.through
             elif pending.by_with is not None and (
@@ -5321,7 +5329,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 copy.through = through
 
     def drop_covered_end(ms: dict[str, Any], was_fresh: bool,
-                         by_with: str | None) -> None:
+                         by_with: str | None) -> _Pending | None:
         """At the end of a route or shared span of menu region ``ms``: a
         sprite change since its last interaction over the picture the
         reader saw then (``over_seen``) is no item when what it goes on to
@@ -5337,53 +5345,104 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         are read in a row). A picture only a `with` showed (``by_with``,
         where it was) goes the same way when its `with` was `None`, and
         is an item moving on after its transition otherwise
-        (docs/plan.md Phase 66 item 2)."""
+        (docs/plan.md Phase 66 item 2). The same where what it goes on to
+        opens on a `show` of a picture covering the screen
+        (covering_show; item 2b), except that the change stays the
+        route's end picture, which that `show` builds on (``covered_end``,
+        never an item): returned, for the join to keep it pending."""
         nonlocal pending
         if pending is None or pending.consumed or pending.quiet:
-            return
+            return None
         if by_with is None and (not was_fresh or not pending.over_seen
                                 or pending.transition is not None):
-            return
+            return None
         outcome = ms.get("outcome") or {}
         if (ms.get("reject") or ms["record"].parse_reason
                 or outcome.get("linear") or outcome.get("link")
                 or outcome.get("join_span") is not None):
-            return
+            return None
         if ms.get("spans"):
             key, start = ms["spans"][-1]
             span = next((s for s in outcome.get("shared") or ()
                          if s["key"] == key), None)
             if span is None or span.get("between"):
-                return
+                return None
             onward = span.get("then")
             reaches = span.get("result") == "continue"
         elif ms["starts"]:
             k, start = len(ms["starts"]) - 1, ms["starts"][-1]
             if (outcome.get("return_to") or {}).get(k) is not None:
-                return
+                return None
             onward = (outcome.get("then") or {}).get(k)
             results = outcome.get("results") or []
             reaches = k < len(results) and results[k] == "continue"
         else:
-            return
+            return None
         if len(result.items) <= start:
-            return
+            return None
         if onward is not None:
-            covered = span_opens_scene.get(onward, False) and not any(
-                s["key"] == onward and s.get("between")
-                for s in outcome.get("shared") or ())
+            between = any(s["key"] == onward and s.get("between")
+                          for s in outcome.get("shared") or ())
+            covered = span_opens_scene.get(onward, False) and not between
+            show = None if between else span_opens_show.get(onward)
         else:
             covered = reaches and ms["join_opens_scene"]
-        if not covered:
-            return
+            show = ms["join_opens_show"] if reaches else None
+        if not covered and (show is None or not covering_show(ms, *show)):
+            return None
         if by_with is not None and (
                 transition_seconds(pending.transition) > 0
                 or pending.through is not None):
             pending.timed = by_with
-            return
+            return None
+        if covered:
+            if by_with is not None:
+                result.transitions.unshown += 1
+            pending = None
+            return None
+        if pending.through is not None:
+            # A fade from black dropped before it is this way in's only.
+            return None
         if by_with is not None:
             result.transitions.unshown += 1
-        pending = None
+        pending.covered_end = True
+        return pending
+
+    def covering_show(ms: dict[str, Any], event: Event,
+                      shown: frozenset[str]) -> bool:
+        """Whether the `show` ``event`` that the join or shared span a
+        route of menu region ``ms`` goes on to opens on (opens_on_show)
+        draws, on every way in, a picture of its own covering the whole
+        screen, which an image item shows whatever the reader's route
+        (docs/plan.md Phase 66 item 2b): an opaque still at least the
+        stage's size, with no motion of its own, of the tag of the
+        scene's picture the route leaves (sprite_picture keeps that
+        picture's sprites), or of a tag no way in shows as a sprite
+        (``shown``, the tags a `show` in the region names, and the
+        pictures at its menu), which covers the scene as a `scene` would.
+        Not one the converter would draw as a sprite over each route's own
+        picture, resolved on the reader's path: dropping the route's last
+        change there would show the picture before it."""
+        name = event.name or ""
+        tag = event.tag or name.split()[0]
+        if layer_of(pending, tag) is not None or layered_for(name) \
+                is not None or group_of(name) is not None:
+            return False
+        got = lookup(name)
+        if got.kind != "picture" or got.found[0] != "image" \
+                or image_block(got) is not None:
+            return False
+        info = probe(got.found[2], got.found[3])
+        if info is None or not info.opaque \
+                or not covers(info, pending, None) \
+                or not covers(info, None, None):
+            return False
+        if pending.tag == tag:
+            return True
+        at_menu = ms["unknown"] if ms["unknown"] is not None \
+            else [ms["screen"]]
+        return tag not in shown and all(layer_of(p, tag) is None
+                                        for p in at_menu)
 
     # Each `menu-lead` marker whose menu lays out a line of its own
     # between its `menu-open` and `menu-close` (a linear menu's lines read
@@ -5423,19 +5482,59 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 return False
         return False
 
-    # Whether each menu's join opens on a `scene` (opens_on_scene), by
+    def opens_on_show(at: int) -> Event | None:
+        """The `show` the story after walk event ``at`` (a `menu-close` or
+        `shared-open`) opens on, on the scene's layer before anything
+        waits or changes the picture, as opens_on_scene passes over
+        (only labels, audio, `nvl clear` and code before it): a plain
+        name with no `at`, ATL, `behind` or `zorder`, which covering_show
+        reads (drop_covered_end; docs/plan.md Phase 66 item 2b). Else
+        None."""
+        for k in range(at + 1, len(walk.events)):
+            ev = walk.events[k][1]
+            if ev.kind in ("label", "audio", "set", "assign", "nvl-clear"):
+                continue
+            if ev.kind == "visual" and not ev.scene and not ev.bare \
+                    and ev.name and "[" not in ev.name \
+                    and ev.asset is None and not ev.at and ev.atl is None \
+                    and not ev.behind and ev.zorder is None \
+                    and ev.onlayer in (None, "master"):
+                return ev
+            return None
+        return None
+
+    def shown_tags(start: int, end: int) -> frozenset[str]:
+        """The tags a `show` among walk events ``start`` to ``end`` names,
+        which may draw a sprite on a way into a join (covering_show)."""
+        return frozenset(
+            ev.tag or (ev.name or "").split(" ", 1)[0]
+            for _parsed, ev in walk.events[start:end]
+            if ev.kind == "visual" and not ev.scene)
+
+    # Whether each menu's join opens on a `scene` (opens_on_scene), or the
+    # `show` it opens on (opens_on_show) and the tags its region shows, by
     # its `menu-open` event's index in the walk, and each shared span, by
     # its key.
     join_opens_scene: dict[int, bool] = {}
     span_opens_scene: dict[str, bool] = {}
+    join_opens_show: dict[int, tuple[Event, frozenset[str]]] = {}
+    span_opens_show: dict[str, tuple[Event, frozenset[str]]] = {}
     opened: list[int] = []
     for index, (_parsed, event) in enumerate(walk.events):
         if event.kind == "menu-open":
             opened.append(index)
         elif event.kind == "menu-close" and opened:
-            join_opens_scene[opened.pop()] = opens_on_scene(index)
+            begun = opened.pop()
+            join_opens_scene[begun] = opens_on_scene(index)
+            show = opens_on_show(index)
+            if show is not None:
+                join_opens_show[begun] = (show, shown_tags(begun, index))
         elif event.kind == "shared-open":
             span_opens_scene[event.name or ""] = opens_on_scene(index)
+            show = opens_on_show(index)
+            if show is not None:
+                span_opens_show[event.name or ""] = (show, shown_tags(
+                    opened[-1] if opened else 0, index))
 
     def follows(text: str, shown: str) -> str:
         """How ``text`` fills, shown as ``shown`` at the visual at
@@ -6194,6 +6293,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     # waits (drop_covered_end).
                     "join_opens_scene": join_opens_scene.get(at_index,
                                                              False),
+                    # Or the `show` it opens on, and the tags its region
+                    # shows (opens_on_show).
+                    "join_opens_show": join_opens_show.get(at_index),
                 }
                 resolve_awaiting(state)
                 chain = state["record"].condition
@@ -6319,10 +6421,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                                 f"span at {event.source} left on screen")
             elif event.kind == "menu-close":
                 if menu_stack:
-                    drop_covered_end(menu_stack[-1], ended_fresh,
-                                     ended_by_with)
+                    covered_end = drop_covered_end(
+                        menu_stack[-1], ended_fresh, ended_by_with)
                     screen_ended(menu_stack[-1])
                     flush_keeping_restore()
+                    if covered_end is not None and pending is None:
+                        # The join's covering `show` builds on the last
+                        # route's end picture, never an item (docs/plan.md
+                        # Phase 66 item 2b).
+                        pending = covered_end
                     last_line = None
                     resolve_awaiting(boundary=menu_stack[-1])
                     end_route(menu_stack[-1])

@@ -23,6 +23,14 @@ item. A route whose only statement is the change keeps an item (its
 choice's text, as any choice with no line of its own); a change followed
 by a wait, or with a transition of its own, and one before a join that
 opens on anything else stay as before.
+
+A join or a shared span opening on a `show` of a picture covering the
+whole screen (docs/plan.md Phase 66 item 2b), of the scene's tag or of a
+tag no way in shows as a sprite, covers it too: the route's last change
+is no item, but stays the picture the join's `show` is built on, so a
+sprite the route hid does not come back and one it kept stays. A `show`
+covering less keeps the bare item, which the join's item, drawn over
+each route's own picture, resolves to on that route's path.
 """
 
 from __future__ import annotations
@@ -44,6 +52,9 @@ import validate_content  # noqa: E402
 
 IMAGES = ('image bg yard = "yard.png"\n'
           'image bg room = "room.png"\n'
+          'image bg small = "small.png"\n'
+          'image cg = "cg.png"\n'
+          'image cg small = "bob.png"\n'
           'image eve = "eve.png"\n'
           'image bob = "bob.png"\n')
 DISSOLVE = {"kind": "dissolve", "seconds": 0.5}
@@ -60,6 +71,8 @@ def convert(tmp: Path, script: str) -> dict:
     game.mkdir(parents=True)
     Image.new("RGB", (64, 36), "red").save(game / "yard.png")
     Image.new("RGB", (64, 36), "green").save(game / "room.png")
+    Image.new("RGB", (32, 18), "white").save(game / "small.png")
+    Image.new("RGB", (64, 36), "blue").save(game / "cg.png")
     Image.new("RGBA", (16, 30), (255, 255, 0, 255)).save(game / "eve.png")
     Image.new("RGBA", (16, 30), (0, 255, 255, 255)).save(game / "bob.png")
     (game / "script.rpy").write_text(IMAGES + script, encoding="utf-8")
@@ -412,14 +425,15 @@ def test_a_hide_ending_a_route_into_a_shared_span_and_the_span(
     ('            hide eve\n            pause 1.0\n', JOIN),
     ('            hide eve with dissolve\n', JOIN),
     ('            hide eve\n', '    "Between."\n' + JOIN),
-    ('            hide eve\n', '    show bg room with dissolve\n'
+    ('            hide eve\n', '    show bob with dissolve\n'
                                '    "After."\n'),
-], ids=["pause", "with-on-hide", "line-first", "show-not-scene"])
+], ids=["pause", "with-on-hide", "line-first", "show-of-a-sprite"])
 def test_a_routes_last_change_is_kept_otherwise(tmp_path: Path, end: str,
                                                 join: str) -> None:
     """A wait after the change, or a join opening on anything but a
-    `scene`: the route ends on the change's item, as before; one only its
-    `with` showed moves on by itself (docs/plan.md Phase 66 item 2)."""
+    `scene` or a `show` of a picture covering the screen (docs/plan.md
+    Phase 66 item 2b): the route ends on the change's item, as before;
+    one only its `with` showed moves on by itself (Phase 66 item 2)."""
     manifest = convert(tmp_path, OPENING + (
         '    menu:\n'
         '        "Go in":\n'
@@ -434,3 +448,249 @@ def test_a_routes_last_change_is_kept_otherwise(tmp_path: Path, end: str,
     assert routes[0]["end"] == "bg-yard-003"
     assert manifest["items"][2].get("moveOn") == (
         0.5 if "with dissolve" in end else None)
+
+
+# A route's last change before a join that opens on a `show` of a picture
+# covering the screen (docs/plan.md Phase 66 item 2b).
+
+def path_items(manifest: dict, label: str) -> list[dict]:
+    """The items a reader choosing ``label`` in the first decision reads,
+    as path_texts walks them."""
+    items = manifest["items"]
+    at = {item["id"]: k for k, item in enumerate(items)}
+    (decision,) = manifest["branches"]
+    route = next(r for r in decision["routes"] if r["label"] == label)
+    path = [items[at[decision["after"]]]]
+    path += items[at[route["start"]]:at[route["end"]] + 1]
+    onward, result = route.get("then"), route["result"]
+    while onward is not None:
+        span = next(s for s in decision["shared"] if s["id"] == onward)
+        path += items[at[span["start"]]:at[span["end"]] + 1]
+        onward, result = span.get("then"), span.get("result")
+    if result == "continue":
+        path.append(items[at[decision["continueAt"]]])
+    return path
+
+
+def screens(manifest: dict, label: str) -> list[tuple[str | None, str,
+                                                       tuple[str, ...]]]:
+    """Each item on ``label``'s path: its text, and the picture file and
+    sprite files the player shows (docs/content-format.md, "Sprites over
+    the reader's picture"): an image item's own, a text item's resolved
+    on the path, its `layers` in place of the picture's own or, with
+    `keepLayers`, over them."""
+    out = []
+    base, own, over = None, (), None
+    for item in path_items(manifest, label):
+        files = tuple(layer["file"] for layer in item.get("layers", []))
+        if item["type"] == "image":
+            base, own, over = item["file"], files, None
+        elif "layers" in item:
+            over = own + files if item.get("keepLayers") else files
+        out.append((item.get("text"), base,
+                    over if over is not None else own))
+    return out
+
+
+def files(manifest: dict) -> dict[str, str]:
+    """Each picture and sprite file by name, from the items that show
+    them: the yard and Eve (the opening), the room, `cg`, Bob."""
+    names = {}
+    for item in manifest["items"]:
+        stem = item["id"].rsplit("-", 1)[0]
+        if item["type"] == "image":
+            names.setdefault(stem, item["file"])
+    first = manifest["items"][0]
+    names["eve"] = first["layers"][0]["file"]
+    return names
+
+
+def test_a_hide_at_a_routes_end_before_the_joins_show_of_the_scenes_tag(
+        tmp_path: Path) -> None:
+    """`show bg room with dissolve` at the join replaces the scene's
+    picture before anything waits, keeping the sprites each route left:
+    no bare item, and the join's picture is built on the route's end
+    picture, so Eve, hidden on both routes, stays hidden and Bob, shown
+    on both, stays (the last route's `hide eve` too, the join's picture
+    going on from it with no item)."""
+    manifest = convert(tmp_path, OPENING + (
+        '    show bob at left\n'
+        '    "Bob too."\n'
+        '    menu:\n'
+        '        "Go in":\n'
+        '            "Going."\n'
+        '            hide eve\n'
+        '        "Stay":\n'
+        '            "Staying."\n'
+        '            hide eve\n'
+        '    show bg room with dissolve\n'
+        '    "After."\n'))
+    assert outline(manifest) == [("bg-yard-001", "Eve is here.", 1),
+                                 ("bg-yard-002", "Bob too.", 2),
+                                 ("line-003", "Going.", 0),
+                                 ("line-004", "Staying.", 0),
+                                 ("bg-room-005", "After.", 1)]
+    named = files(manifest)
+    bob = manifest["items"][1]["layers"][1]["file"]
+    for label, line in (("Go in", "Going."), ("Stay", "Staying.")):
+        assert screens(manifest, label) == [
+            ("Bob too.", named["bg-yard"], (named["eve"], bob)),
+            (line, named["bg-yard"], (named["eve"], bob)),
+            ("After.", named["bg-room"], (bob,))]
+    assert manifest["items"][4]["transition"] == DISSOLVE
+
+
+def test_a_hide_of_the_scenes_tag_at_a_routes_end_before_the_joins_show(
+        tmp_path: Path) -> None:
+    """`hide bg` leaves Eve on black, which no item shows: the join's
+    `show bg room`, a tag no longer on screen, goes over Eve, covering
+    her, as Ren'Py adds a new tag on top. The other route hid Eve after
+    a line: the routes left different pictures, and the join's picture
+    is the room alone on both."""
+    manifest = convert(tmp_path, OPENING + (
+        '    menu:\n'
+        '        "Go in":\n'
+        '            "Going."\n'
+        '            hide bg\n'
+        '        "Stay":\n'
+        '            "Staying."\n'
+        '            hide eve\n'
+        '            "Bye."\n'
+        '    show bg room with dissolve\n'
+        '    "After."\n'))
+    assert outline(manifest) == [("bg-yard-001", "Eve is here.", 1),
+                                 ("line-002", "Going.", 0),
+                                 ("line-003", "Staying.", 0),
+                                 ("bg-yard-004", "Bye.", 0),
+                                 ("bg-room-005", "After.", 0)]
+    named = files(manifest)
+    assert screens(manifest, "Go in")[-1] == ("After.", named["bg-room"], ())
+    assert screens(manifest, "Stay")[-2:] == [
+        ("Bye.", named["bg-yard"], ()), ("After.", named["bg-room"], ())]
+
+
+def test_a_covering_picture_of_another_tag_at_the_join(
+        tmp_path: Path) -> None:
+    """`show cg with dissolve`, an opaque picture the screen's size of a
+    tag no route shows as a sprite, covers every route's picture as a
+    `scene` would: the route that hid Eve leaves no bare item, and the
+    route that kept her shows the same picture at the join, `cg` alone,
+    as Ren'Py does on both."""
+    manifest = convert(tmp_path, OPENING + (
+        '    menu:\n'
+        '        "Go in":\n'
+        '            "Going."\n'
+        '            hide eve\n'
+        '        "Stay":\n'
+        '            "Staying."\n'
+        '    show cg with dissolve\n'
+        '    "After."\n'))
+    assert outline(manifest) == [("bg-yard-001", "Eve is here.", 1),
+                                 ("line-002", "Going.", 0),
+                                 ("line-003", "Staying.", 0),
+                                 ("cg-004", "After.", 0)]
+    named = files(manifest)
+    assert screens(manifest, "Go in") == [
+        ("Eve is here.", named["bg-yard"], (named["eve"],)),
+        ("Going.", named["bg-yard"], (named["eve"],)),
+        ("After.", named["cg"], ())]
+    assert screens(manifest, "Stay") == [
+        ("Eve is here.", named["bg-yard"], (named["eve"],)),
+        ("Staying.", named["bg-yard"], (named["eve"],)),
+        ("After.", named["cg"], ())]
+
+
+def test_a_routes_last_with_before_the_joins_covering_show_moves_on(
+        tmp_path: Path) -> None:
+    """A route's last change only its `with` showed, before such a join:
+    an item moving on by itself after its transition, as before a
+    `scene` (docs/plan.md Phase 66 item 2)."""
+    manifest = convert(tmp_path, OPENING + (
+        '    menu:\n'
+        '        "Go in":\n'
+        '            "Going."\n'
+        '            hide eve with dissolve\n'
+        '        "Stay":\n'
+        '            "Staying."\n'
+        '            hide eve\n'
+        '            "Bye."\n'
+        '    show cg with dissolve\n'
+        '    "After."\n'))
+    assert outline(manifest)[2] == ("bg-yard-003", None, 0)
+    assert manifest["items"][2]["moveOn"] == 0.5
+
+
+def test_ways_into_a_shared_span_opening_on_a_covering_show(
+        tmp_path: Path) -> None:
+    """Routes going on to a shared span that opens on `show bg room`:
+    their last `hide eve` leaves no bare item, and the span's picture,
+    built on what they left, has no Eve."""
+    manifest = convert(tmp_path, OPENING + (
+        '    menu:\n'
+        '        "Fight":\n'
+        '            "You swing."\n'
+        '            hide eve\n'
+        '            jump lose\n'
+        '        "Run":\n'
+        '            "You run."\n'
+        '            hide eve\n'
+        '            jump lose\n'
+        '        "Talk":\n'
+        '            "You talk."\n'
+        '            jump after\n'
+        'label lose:\n'
+        '    show bg room with dissolve\n'
+        '    "You lose."\n'
+        '    jump after\n'
+        'label after:\n'
+        '    scene bg yard\n'
+        '    "After."\n'))
+    assert outline(manifest) == [("bg-yard-001", "Eve is here.", 1),
+                                 ("line-002", "You swing.", 0),
+                                 ("line-003", "You run.", 0),
+                                 ("line-004", "You talk.", 0),
+                                 ("bg-room-005", "You lose.", 0),
+                                 ("bg-yard-006", "After.", 0)]
+    named = files(manifest)
+    assert screens(manifest, "Run")[-2] == ("You lose.", named["bg-room"],
+                                            ())
+
+
+# The game's size, so that a sprite at a join of different pictures is
+# one (with none, the converter takes the picture's own).
+SIZED = ('init python:\n'
+         '    gui.init(64, 36)\n')
+
+
+@pytest.mark.parametrize("join", [
+    '    show bob with dissolve\n',
+    '    show bg small with dissolve\n',
+    '    show cg with dissolve\n',
+], ids=["sprite", "smaller-than-the-screen", "a-sprite-on-a-route"])
+def test_a_join_whose_show_covers_less_keeps_the_bare_item(
+        tmp_path: Path, join: str) -> None:
+    """Where the join's `show` does not draw a picture covering the whole
+    screen on every way in, its item may be drawn over each route's own
+    picture, which the player resolves on the reader's path: a sprite
+    (Bob, over each route's picture), a picture smaller than the screen,
+    and a covering picture whose tag a route shows as a sprite (`cg
+    small`, which the `show` replaces in its place). The route's bare
+    item stays, so the join's picture on that path has no Eve."""
+    stay = ('            show cg small at left\n'
+            if "cg" in join else '')
+    manifest = convert(tmp_path, SIZED + OPENING + (
+        '    menu:\n'
+        '        "Go in":\n'
+        '            "Going."\n'
+        '            hide eve\n'
+        '        "Stay":\n') + stay + (
+        '            "Staying."\n') + join + '    "After."\n')
+    assert outline(manifest)[:3] == [("bg-yard-001", "Eve is here.", 1),
+                                     ("line-002", "Going.", 0),
+                                     ("bg-yard-003", None, 0)]
+    named = files(manifest)
+    assert named["eve"] not in screens(manifest, "Go in")[-1][2]
+    if join.startswith('    show bob'):
+        last = manifest["items"][-1]
+        assert screens(manifest, "Go in")[-1] == (
+            "After.", named["bg-yard"], (last["layers"][0]["file"],))
