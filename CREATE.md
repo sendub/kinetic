@@ -789,9 +789,10 @@ kinetic report novel-play --json
   its routes, naming the routes that reach each one. Items no reading
   reaches are listed apart.
 - Speakers with their line counts and the narration count. Names that
-  differ only in case or spacing, or by one letter (`Mei` and `Mai`),
-  are flagged: often a typo or a mis-extracted speaker. A digit for a
-  digit (`Guard 1`, `Guard 2`) is not flagged.
+  differ only in text tags (`{color=#f00}Mei{/color}` and `Mei`), case
+  or spacing, or by one letter (`Mei` and `Mai`), are flagged: often a
+  typo or a mis-extracted speaker. A digit for a digit (`Guard 1`,
+  `Guard 2`) is not flagged.
 - The `characters` entries, the ones no speaker uses and the speakers
   without one; how many picture items have a dissolve, a fade, another
   transition (a wipe, an iris, a chain and the rest) or a cut, and how

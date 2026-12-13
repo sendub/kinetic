@@ -194,6 +194,21 @@ older converter is unchanged):
   `tools/translations.py import` takes a msgid that differs from the
   text now only in its spacing as the text now, so a PO file exported
   before imports as current (docs/extracting.md, "Say statements").
+- A Character's name is drawn with its text tags, as in Ren'Py, where
+  before `speaker` kept them and the player showed the braces: a
+  `{color}` over the whole name (`Character("{color=#f88}Eve{/color}")`)
+  is the speaker's name colour in `characters`, over its `who_color` or
+  `color`, and every other tag (`{b}`, `{i}`, `{size}`, `{font}`, a
+  colour over part of the name) is stripped, its text kept, as
+  `characters` holds a name's colour only. The same goes for a string
+  speaker, a name filled from a `[name]` field or given by `--values`,
+  and a translated name, whose tags are all stripped (it keeps the base
+  name's colours). The ledger's `speakerNameTags` lists each name and
+  what each tag became, and the run summary counts them (`speaker name
+  tags:`). `--previous` and `kinetic ids match` read a speaker by the
+  name it shows, so a folder made before keeps its ids, and `kinetic
+  report` flags two names that differ only in tags (docs/extracting.md,
+  "Colours and transitions").
 - These change which items a conversion makes from an unchanged script:
   a picture held by a timed pause is an item before its line, a
   flip-book's pictures are one animation keeping the first one's id, a

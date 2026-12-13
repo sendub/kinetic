@@ -56,10 +56,10 @@ the `--json` object:
   `timing` names its `picture` (None without one), and the text names
   it on the route's line.
 - `speakers`: lines (items with text) per speaker, the narration count,
-  and pairs of names that differ only in case or spacing or by one
-  letter (an edit distance of 1, a digit for a digit excepted, since
-  `Guard 1` and `Guard 2` are meant), often a typo or a mis-extracted
-  speaker.
+  and pairs of names that differ only in text tags, case or spacing or
+  by one letter (an edit distance of 1, a digit for a digit excepted,
+  since `Guard 1` and `Guard 2` are meant), often a typo or a
+  mis-extracted speaker; the last three are read on the names as shown.
 - `characters`: the `characters` entries, how many set each colour, the
   entries no speaker uses and the speakers with lines but no entry.
 - `transitions`: picture items (image, animation, video) with a dissolve,
@@ -861,10 +861,15 @@ def _one_edit(a: str, b: str) -> bool:
 
 
 def look_alike(a: str, b: str) -> str | None:
-    """How two speaker names look alike, or None: "case", "spacing",
-    "case and spacing" or "one letter"."""
+    """How two speaker names look alike, or None: "text tags" (the same
+    name shown, `{color=#f00}Eve{/color}` and `Eve`: the player draws a
+    speaker's tags as written), "case", "spacing", "case and spacing" or
+    "one letter", the last three read on the names as shown."""
     if a == b:
         return None
+    a, b = text_tags.plain_text(a), text_tags.plain_text(b)
+    if a == b:
+        return "text tags"
     a_bare, b_bare = _SPACE.sub("", a), _SPACE.sub("", b)
     if a_bare.casefold() == b_bare.casefold():
         if a.casefold() == b.casefold():

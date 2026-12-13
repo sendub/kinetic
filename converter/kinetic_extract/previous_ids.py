@@ -13,7 +13,8 @@ ids wherever its content matches:
   (`align`, a patience diff: items unique to both sides anchor the
   match, the gaps between anchors are aligned the same way, then by
   `difflib`), keyed on type, speaker, text and picture (`item_key`;
-  the text with its whitespace runs one space).
+  the text with its whitespace runs one space, the speaker as shown,
+  its text tags read).
   In a gap the same length on both sides, an item in the same place of
   the same type and speaker is matched too (`_loose`) unless both its
   text and its picture changed: a line reworded in place, or a picture
@@ -71,7 +72,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import folder_model
+from . import folder_model, text_tags
 from .language_file import spacing_key
 from .parser import ID_MAX
 
@@ -233,10 +234,21 @@ def _text(value: Any) -> Any:
     return spacing_key(value) if isinstance(value, str) else value
 
 
+def _speaker(item: dict[str, Any]) -> Any:
+    """An item's speaker as shown, its text tags read: a folder converted
+    before 1.21.0 kept a Character name's tags (`{color=#f00}Eve{/color}`)
+    where the converter now writes `Eve` (docs/plan.md Phase 66 item
+    8b), and the two are one speaker."""
+    speaker = item.get("speaker")
+    return text_tags.plain_text(speaker) if isinstance(speaker, str) \
+        else speaker
+
+
 def item_key(item: dict[str, Any]) -> Hashable:
-    """What two items must share to be one item: type, speaker, text
-    (whitespace runs one space, _text) and picture."""
-    return (item.get("type"), item.get("speaker"), _text(item.get("text")),
+    """What two items must share to be one item: type, speaker (its tags
+    read, _speaker), text (whitespace runs one space, _text) and
+    picture."""
+    return (item.get("type"), _speaker(item), _text(item.get("text")),
             picture_of(item))
 
 
@@ -246,7 +258,7 @@ def _loose(old: dict[str, Any], new: dict[str, Any]) -> bool:
     two lines, whose pictures are both None, need only the type and
     speaker, as do two pictures without words)."""
     return (old.get("type") == new.get("type")
-            and old.get("speaker") == new.get("speaker")
+            and _speaker(old) == _speaker(new)
             and (_text(old.get("text")) == _text(new.get("text"))
                  or picture_of(old) == picture_of(new)))
 

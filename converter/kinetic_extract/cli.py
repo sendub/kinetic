@@ -162,6 +162,7 @@ from .media_tools import MediaToolsError, run_tools
 from .parser import (CREATOR_STATEMENT, ID_MAX, FileParse, Report,
                      nvl_list_length, parse_project, slug)
 from .presentation import (characters_table, place_presentation,
+                           speaker_name_tags, translated_name_tags,
                            transition_summary)
 from .rpa import AssetArchives
 from .schema_copy import LANG_SCHEMA_REF, SCHEMA_REF, write_schema_copy
@@ -228,7 +229,9 @@ SIMPLIFICATIONS = [
     "format.md's table), a punch or Move/Shake shake as `shake`, a move "
     "transition as sprites' layer motion; a game's own transition, and "
     "`with None`, is a cut (ledger `transitions`); speaker colours come "
-    "only from literal Character colours",
+    "only from literal Character colours and a `{color}` tag over a "
+    "whole name, a name's other text tags being stripped (ledger "
+    "`speakerNameTags`)",
     "an ATL frame list's frame `with` becomes its `frameDissolveSeconds` "
     "only for a dissolve (as above), any other is a cut; a frame's "
     "`function` (a store function, or one given constant arguments by "
@@ -2034,10 +2037,15 @@ def main(argv: list[str] | None = None) -> int:
     interpolations = fill_story(
         result.items, result.branch_candidates, branches,
         [e.result.speaker_colors for e in episodes])
+    # The speaker names' text tags read: a `{color}` over a whole name its
+    # colour, every other tag stripped (docs/plan.md Phase 66 item 8b).
+    name_tags = speaker_name_tags(
+        result.items, [e.result.speaker_colors for e in episodes], reports)
     shown = [record.item for record in result.items if not record.skipped]
     characters = characters_table(
         [e.result.speaker_colors for e in episodes],
-        {item["speaker"] for item in shown if "speaker" in item}, reports)
+        {item["speaker"] for item in shown if "speaker" in item}, reports,
+        name_tags.name_colors)
     transition_line, transition_record = transition_summary(
         shown, result.transitions)
     speakers = len({item["speaker"] for item in shown if "speaker" in item})
@@ -2150,6 +2158,7 @@ def main(argv: list[str] | None = None) -> int:
     lang_files, lang_stats, lang_warnings = language_files(
         manifest, result.items, result.branch_candidates, projects_tl,
         LANG_SCHEMA_REF if manifest.get("$schema") == SCHEMA_REF else None)
+    translated_name_tags(lang_files, name_tags)
     condition_record = condition_ledger(
         result.branch_candidates,
         args.base_language or conditions.ENGLISH,
@@ -2262,6 +2271,11 @@ def main(argv: list[str] | None = None) -> int:
         # The lines put in the built-in boxes (docs/extracting.md, "NVL
         # mode and show text").
         ledger["textBoxes"] = box_record
+    name_tags_record = name_tags.record()
+    if name_tags_record is not None:
+        # Each speaker name's text tags and what each became
+        # (docs/extracting.md, "Colours and transitions").
+        ledger["speakerNameTags"] = name_tags_record
     if interpolations["counts"]:
         # The `[name]` fields filled and kept as written, each kept one
         # with why (docs/extracting.md, "Variables in text").
@@ -2340,7 +2354,8 @@ def main(argv: list[str] | None = None) -> int:
                   + summary_lines(lang_stats,
                                   [d["language"] for d in lang_files],
                                   skipped_tl),
-                  presentation_lines + sprite_lines + motion_lines
+                  presentation_lines + name_tags.summary()
+                  + sprite_lines + motion_lines
                   + transform_lines
                   + text_boxes.summary(kept_items, list_length)
                   + hook_lines + tags_applied.summary()

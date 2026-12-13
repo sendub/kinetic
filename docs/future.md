@@ -441,6 +441,10 @@ stop, each is off by a fraction of a second or rare:
   inside `"..."`, other unknown ones) keep their backslash, and `\%`
   is not read as `%%` (Phase 66 item 7). A tab beside a line break in
   a one-quote string is collapsed where Ren'Py keeps it.
+- A Character name's bold, italic, size or font tags are stripped
+  (Phase 66 item 8b): `characters` carries colours only, so keeping
+  them needs a name style field; a name in several colours (one
+  corpus game) needs coloured runs in `speaker`.
 
 ## Not wanted
 

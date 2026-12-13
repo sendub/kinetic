@@ -12657,15 +12657,35 @@ truthful: an unchecked box means nothing was accepted.
   2995 passed, `npm run check` clean, smoke 6/6, `--engine all
   checkgame creator textpauses timed` 299/299, eight Python files 1343
   passed. Lead: item 8b.
-- [ ] Text tags in a Character's name (item 8b, a lead of item 8). A
-  converted Character named `"{color=#f00}Eve{/color}"` keeps the
-  braces in `speaker`, which the player draws as written and item 8's
-  validator now warns about, where Ren'Py draws the name with its tags.
-  The converter reads a name's tags: a `{color}` over the whole name
-  becomes the character's name colour in `characters`, `{b}`, `{i}`
-  and the like the same where `characters` can carry them, and other
-  tags are stripped, each noted in the ledger and counted in the run
-  summary.
+- [x] Text tags in a Character's name (item 8b, a lead of item 8). The
+  converter reads a speaker name's tags once the `[name]` fields are
+  filled (`presentation.py` `read_name_tags`, `speaker_name_tags`,
+  `translated_name_tags`): a `{color}` over the whole name becomes the
+  speaker's `nameColor` in `characters`, every other tag is stripped
+  with its text kept, a name showing nothing becomes narration; the
+  ledger's `speakerNameTags` and a `speaker name tags:` summary line
+  list them. `--previous` and `ids match` compare speakers by the name
+  shown; `kinetic report` pairs a tagged and an untagged name as
+  "differ only in text tags". Decisions kept (2026-12-13): the tag's
+  colour wins over `who_color` (Ren'Py draws a tag's colour over the
+  style's), noted; "whole name" is every shown non-space character
+  under one `{color}`, the innermost in a nest; an unreadable colour is
+  stripped; `{b}`, `{i}`, `{size}`, `{font}` and the rest are stripped,
+  as `characters` carries colours only (a name style would be a format
+  field: docs/future.md); translated names have every tag stripped;
+  clashes keep the first colour and are reported. Not taken
+  (recorded): a game's own `TEXT_TAGS` mapping is not applied to names
+  (stripped instead); a PO file exported before keeps the tagged
+  speaker msgid (rare: two tagged names in the corpus sample). The
+  player was unchanged: the band and text boxes colour a name from
+  `characters`. Corpus sample (340 games, 171,940 loose scripts,
+  read-only): 16,084 Character definitions with a literal name, 2
+  tagged (one game, several people's names each in its own colour,
+  stripped) before, 0 after. Subagent: `test_speaker_name_tags.py` 21
+  new (each converted case passes `validate --strict` with no tag
+  warning); touched and neighbouring files 342 and 1104 passed; `--half
+  rest` 3508 and `--half browser` 923 passed. Orchestrator: six touched
+  and neighbouring files, 295 passed.
 - [ ] Phase-closer (Phase 66): full suites through `npm run
       verify:full`; VERSION 1.21.0, the CHANGELOG dated, tag v1.21.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

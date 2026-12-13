@@ -25,6 +25,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import text_tags
 from .parser import (_DEFINE_CHAR_RE, _KEYWORD_ARG_RE, FileParse, Report,
                      _call_arguments, _literal_value, define_var)
 from .sprites import split_top
@@ -194,26 +195,340 @@ def made_colors(var: str, source: str, arguments: tuple[tuple[str, str],
 
 def characters_table(candidates: list[dict[str, list[CharacterColors]]],
                      speakers: set[str], reports: list[Report],
+                     name_colors: dict[str, str] | None = None,
                      ) -> dict[str, dict[str, str]]:
     """The manifest's `characters`: for each speaker an item shows, the
     colours of the first define (in definition order; several projects
     in project order) with that display name and a colour. A later
-    define with the same name and other colours is reported."""
+    define with the same name and other colours is reported.
+    ``name_colors`` (speaker -> #rrggbb, SpeakerNameTags.name_colors)
+    are the `{color}` tags over whole names, which give `nameColor` over
+    any define's (`speaker_name_tags`)."""
     table: dict[str, dict[str, str]] = {}
+    tagged = name_colors or {}
     for speaker in sorted(speakers):
         found = [c for per_project in candidates
                  for c in sorted(per_project.get(speaker, []),
                                  key=lambda c: c.order)]
+        entry = found[0].entry() if found else {}
+        if speaker in tagged:
+            entry = {"nameColor": tagged[speaker],
+                     **{k: v for k, v in entry.items() if k != "nameColor"}}
+        if not entry:
+            continue
+        table[speaker] = entry
         if not found:
             continue
         first = found[0]
-        table[speaker] = first.entry()
         for other in found[1:]:
             if other.entry() != first.entry():
                 reports.append(Report(other.source, f"define {other.var}", (
                     f"speaker {speaker!r} has other colours here than at "
                     f"{first.source}: the first define is kept")))
     return table
+
+
+# --- text tags in speaker names -------------------------------------------
+#
+# docs/plan.md Phase 66 item 8b; docs/extracting.md, "Colours and
+# transitions", "Text tags in a name". Ren'Py draws a Character's name
+# with its text tags, as it draws a line; the player draws `speaker` as
+# written. So the converter reads a name's tags: a `{color}` over the
+# whole name is the speaker's `nameColor`, and every other tag is left
+# out, its text kept, as `characters` carries no other style.
+
+# What a name's tag became.
+NAME_COLOR = "nameColor"
+STRIPPED = "stripped"
+
+
+@dataclass(frozen=True)
+class NameTag:
+    """One tag of a speaker name, as written (`{b}`, `{color=#f00}`; a
+    closer is not one of its own), what it became (NAME_COLOR or
+    STRIPPED) and why."""
+
+    tag: str
+    became: str
+    why: str
+
+    def record(self) -> dict[str, str]:
+        return {"tag": self.tag, "became": self.became, "why": self.why}
+
+
+@dataclass(frozen=True)
+class NameRead:
+    """A speaker name read for its tags: the name shown (text_tags'
+    plain text: the tags out, `{{` a brace), the `{color}` over the
+    whole of it (#rrggbb, else None) and each tag."""
+
+    shown: str
+    color: str | None
+    tags: tuple[NameTag, ...]
+
+
+_NO_STYLE = ("stripped, its text kept: `characters` carries a name's "
+             "colour only")
+
+
+def read_name_tags(name: str, translated: bool = False) -> NameRead | None:
+    """``name``'s text tags read (None when it shows as written, with no
+    tag and no `{{`). A `{color=...}` whose colour covers every character
+    the name shows but its spaces, with no other `{color}` inside it, is
+    the name's colour; Ren'Py's colour forms are read (normalize_color),
+    the alpha dropped. A colour over part of the name, one the converter
+    cannot read, and every other tag (`{b}`, `{i}`, `{size}`, `{font}`,
+    a pause, a game's own) are stripped, their text kept. A
+    ``translated`` name (a language file's `speakers`) has every tag
+    stripped: a translated name keeps its base name's colours
+    (docs/content-format.md, "Characters")."""
+    if text_tags.plain_text(name) == name:
+        return None
+    # Each tag opened: [tag as written, name, value]; for a `{color}`, the
+    # index of its colour in `colours` (None for an unreadable one).
+    opened: list[tuple[str, str, int | None]] = []
+    colours: list[tuple[str, str | None]] = []   # (tag, #rrggbb or None)
+    stack: list[int] = []      # the `{color}`s open, innermost last
+    alt = 0
+    done = False
+    # The `{color}` in effect for each character shown but spaces.
+    covering: list[int | None] = []
+    i, n = 0, len(name)
+    while i < n:
+        ch = name[i]
+        if ch == "{" and name[i + 1:i + 2] == "{":
+            if not alt and not done:
+                covering.append(stack[-1] if stack else None)
+            i += 2
+            continue
+        end = name.find("}", i + 1) if ch == "{" else -1
+        if ch != "{" or end < 0:
+            if ch == "{":
+                break          # starts no tag: the rest shows as written
+            if not alt and not done and not ch.isspace():
+                covering.append(stack[-1] if stack else None)
+            i += 1
+            continue
+        tag = name[i:end + 1]
+        body = name[i + 1:end]
+        i = end + 1
+        closer = body.startswith("/")
+        tag_name = (body[1:] if closer else body).split("=", 1)[0]
+        if closer:
+            if tag_name == "color" and stack:
+                stack.pop()
+            elif tag_name == text_tags.ALT and alt:
+                alt -= 1
+            continue
+        if tag_name == "color":
+            colour = normalize_color(body.split("=", 1)[1]) \
+                if "=" in body else None
+            colours.append((tag, colour))
+            stack.append(len(colours) - 1)
+            opened.append((tag, tag_name, len(colours) - 1))
+            continue
+        if tag_name == text_tags.ALT:
+            alt += 1
+        elif tag_name == text_tags.DONE:
+            done = True
+        opened.append((tag, tag_name, None))
+    whole: int | None = None
+    if covering and covering[0] is not None \
+            and all(c == covering[0] for c in covering) \
+            and colours[covering[0]][1] is not None and not translated:
+        whole = covering[0]
+    tags: list[NameTag] = []
+    for tag, tag_name, index in opened:
+        if index is not None and index == whole:
+            tags.append(NameTag(tag, NAME_COLOR, (
+                "a colour over the whole name: the speaker's name colour, "
+                "over a Character's who_color or color, as Ren'Py draws a "
+                "text tag over its style's colour")))
+        elif index is not None and translated:
+            tags.append(NameTag(tag, STRIPPED, (
+                "stripped, its text kept: a translated name keeps the base "
+                "name's colours")))
+        elif index is not None and colours[index][1] is None:
+            tags.append(NameTag(tag, STRIPPED, (
+                "not a colour the converter reads: stripped, its text "
+                "kept")))
+        elif index is not None:
+            tags.append(NameTag(tag, STRIPPED, (
+                "a colour over part of the name: stripped, its text kept, "
+                "as `characters` colours a name whole")))
+        elif tag.startswith("{#"):
+            tags.append(NameTag(tag, STRIPPED, "a comment: left out"))
+        else:
+            tags.append(NameTag(tag, STRIPPED, _NO_STYLE))
+    return NameRead(text_tags.plain_text(name),
+                    colours[whole][1] if whole is not None else None,
+                    tuple(tags))
+
+
+@dataclass
+class SpeakerNameTags:
+    """What speaker_name_tags made of the names' tags: the manifest's
+    names (``names``, the ledger's entries in item order), the colours
+    for `characters` (shown name -> #rrggbb) and the language files'
+    names (``languages``: tag -> entries)."""
+
+    names: list[dict[str, Any]] = field(default_factory=list)
+    name_colors: dict[str, str] = field(default_factory=dict)
+    languages: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+
+    def record(self) -> dict[str, Any] | None:
+        """The build ledger's ``speakerNameTags``, None with no tag."""
+        if not self.names and not self.languages:
+            return None
+        out: dict[str, Any] = {"names": self.names}
+        if self.languages:
+            out["languages"] = self.languages
+        return out
+
+    def summary(self) -> list[str]:
+        """The run summary's line, none with no tag."""
+        if not self.names and not self.languages:
+            return []
+        tags = [t for e in self.names for t in e["tags"]]
+        coloured = sum(t["became"] == NAME_COLOR for t in tags)
+        parts = [f"{len(tags)} in {len(self.names)} "
+                 f"name{'s' if len(self.names) != 1 else ''} "
+                 f"({coloured} a name colour, {len(tags) - coloured} "
+                 "stripped)"] if self.names else []
+        lang_tags = sum(len(e["tags"]) for entries in self.languages.values()
+                        for e in entries)
+        if self.languages:
+            parts.append(f"{lang_tags} in translated names, stripped")
+        return ["speaker name tags: " + "; ".join(parts)]
+
+
+def speaker_name_tags(records: list[Any],
+                      tables: list[dict[str, list[CharacterColors]]],
+                      reports: list[Report]) -> SpeakerNameTags:
+    """Read the text tags of every item's `speaker` (records: the item
+    records, their `[name]` fields filled), in place: the speaker becomes
+    the name shown (read_name_tags), a name showing nothing narration;
+    each record keeps the name as written in ``written_speaker`` (unless
+    it holds one already, the name before its fields were filled), which
+    the translations are looked up by. Each project's speaker colours
+    (``tables``) move to the name shown. A `{color}` over the whole name
+    gives the name's colour; another such colour for the same name shown
+    is reported, the first kept, as is a Character's other `who_color`
+    or `color`, which the tag's colour wins over."""
+    out = SpeakerNameTags()
+    entries: dict[str, dict[str, Any]] = {}
+    colour_at: dict[str, tuple[str, str]] = {}   # shown -> (colour, source)
+    untagged: set[str] = set()
+    for record in records:
+        name = record.item.get("speaker")
+        if not isinstance(name, str):
+            continue
+        read = read_name_tags(name)
+        if read is None:
+            untagged.add(name)
+            continue
+        entry = entries.get(name)
+        if entry is None:
+            entry = {"name": name, "speaker": read.shown if read.shown.strip()
+                     else None, "source": record.source, "lines": 0,
+                     "tags": [t.record() for t in read.tags]}
+            if read.color is not None:
+                entry[NAME_COLOR] = read.color
+            entries[name] = entry
+            out.names.append(entry)
+            _note_name_colour(name, read, record.source, tables, colour_at,
+                              out, entry, reports)
+        if not record.skipped:
+            entry["lines"] += 1
+        if record.written_speaker is None:
+            record.written_speaker = name
+        if read.shown.strip():
+            record.item["speaker"] = read.shown
+            record.notes.append(
+                f"speaker {name!r} drawn as {read.shown!r}: its text tags "
+                "read (ledger speakerNameTags)")
+        else:
+            del record.item["speaker"]
+            record.notes.append(
+                f"speaker {name!r} shows no text without its tags: "
+                "narration, with no name shown")
+    for entry in out.names:
+        shown = entry["speaker"]
+        if entry.get(NAME_COLOR) is not None and shown in untagged \
+                and colour_at.get(shown, ("", ""))[1] == entry["source"]:
+            # One `characters` key for both: the untagged lines take the
+            # colour too.
+            reports.append(Report(entry["source"], f"speaker {shown!r}", (
+                f"speaker {shown!r} also speaks with no colour tag: its "
+                f"lines there take the name colour {entry[NAME_COLOR]} "
+                "too, as `characters` colours a name everywhere")))
+    for table in tables:
+        for name, entry in entries.items():
+            if name not in table or entry["speaker"] is None:
+                continue
+            known = table.setdefault(entry["speaker"], [])
+            for colours in table.pop(name):
+                if colours not in known:
+                    known.append(colours)
+            known.sort(key=lambda c: c.order)
+    return out
+
+
+def _note_name_colour(name: str, read: NameRead, source: str,
+                      tables: list[dict[str, list[CharacterColors]]],
+                      colour_at: dict[str, tuple[str, str]],
+                      out: SpeakerNameTags, entry: dict[str, Any],
+                      reports: list[Report]) -> None:
+    """Keep a name's whole-name colour for `characters`
+    (speaker_name_tags)."""
+    if read.color is None or not read.shown.strip():
+        return
+    first = colour_at.get(read.shown)
+    if first is not None:
+        if first[0] != read.color:
+            entry["note"] = (f"another colour than {first[0]} at "
+                             f"{first[1]}: the first is kept")
+            reports.append(Report(source, f"speaker {name!r}", (
+                f"speaker {read.shown!r} has another colour in its name's "
+                f"tags here than at {first[1]}: the first is kept")))
+        return
+    colour_at[read.shown] = (read.color, source)
+    out.name_colors[read.shown] = read.color
+    defined = sorted((c for table in tables for c in table.get(name, [])
+                      if c.name_color is not None), key=lambda c: c.order)
+    if defined and defined[0].name_color != read.color:
+        own = defined[0]
+        entry["note"] = (f"the Character's name colour {own.name_color} "
+                         f"({own.source}) gives way to the tag's, as "
+                         "Ren'Py draws a text tag over who_color")
+
+
+def translated_name_tags(lang_files: list[dict[str, Any]],
+                         out: SpeakerNameTags) -> None:
+    """Read the text tags of each language file's `speakers` in place,
+    as speaker_name_tags reads the manifest's, every tag stripped (a
+    translated name keeps the base name's colours); a name showing
+    nothing is left out, so the base name shows."""
+    for data in lang_files:
+        speakers = data.get("speakers")
+        if not isinstance(speakers, dict):
+            continue
+        for key in list(speakers):
+            name = speakers[key]
+            read = read_name_tags(name, translated=True) \
+                if isinstance(name, str) else None
+            if read is None:
+                continue
+            entry = {"speaker": key, "name": name,
+                     "shown": read.shown if read.shown.strip() else None,
+                     "tags": [t.record() for t in read.tags]}
+            out.languages.setdefault(data["language"], []).append(entry)
+            if read.shown.strip():
+                speakers[key] = read.shown
+            else:
+                del speakers[key]
+        if not speakers:
+            del data["speakers"]
 
 
 # --- transitions ----------------------------------------------------------

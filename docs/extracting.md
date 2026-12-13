@@ -2358,7 +2358,10 @@ folder takes that folder's ids for everything that matches:
   anchor the match, and the stretches between anchors are lined up the
   same way. Texts match with an escaped space a space and every run of
   whitespace one space, so a folder converted before 1.21.0, which kept
-  a line's runs of spaces, still matches (Say statements, above). In a stretch the same length on both sides, an item in the
+  a line's runs of spaces, still matches (Say statements, above), and
+  speakers match by the name shown, their text tags read, so one whose
+  folder kept a Character name's tags (`{color=#f88}Eve{/color}`) still
+  matches `Eve` (Colours and transitions, "Text tags in a name"). In a stretch the same length on both sides, an item in the
   same place with the same type and speaker matches too unless both its
   text and its picture changed: a line reworded in place keeps its id (a
   translation of it then reads as stale, by its `from`, instead of
@@ -2616,7 +2619,8 @@ Conditions, above, `screenChoices`: Choices made on a screen, above,
 `followFirst` and `followFirstNearMisses`: Which path to follow first,
 above,
 the sound's `audioTracks` and video items' `sound`: Shipping the sound,
-below, `transitions`: Colours and transitions, below,
+below, `transitions` and `speakerNameTags`: Colours and transitions,
+below,
 `interpolations`: Variables in text, above, `textBoxes`: NVL mode and
 show text, above, `statementHook`: Creator-defined statements: the
 statement hook, above, `customTextTags`: Custom text tags, above,
@@ -5343,7 +5347,8 @@ and crossfades Ren'Py draws, into the manifest's `characters` and item
 `transition` (docs/content-format.md, "Characters" and "Transitions").
 The code is `converter/kinetic_extract/presentation.py`. Text tags
 (`{i}`, `{b}`, `{w}` and the rest) stay in the text exactly as written,
-neither stripped nor escaped; the player reads them
+neither stripped nor escaped (a speaker's name is the exception: Text
+tags in a name, below); the player reads them
 (docs/content-format.md, "Text tags"). Since 1.21.0 that includes the
 tags that pace a line: `{w}`, `{w=N}`, `{p}` and `{nw}` show it in parts
 and move it on, as in Ren'Py, with no item split, each language's text
@@ -5383,6 +5388,55 @@ Character with no name says narration, never coloured (Say statements,
   has a colour wins; a later one with other colours gets a report line,
   `speaker 'Ana' has other colours here than at game/script.rpy:3: the
   first define is kept`. Several projects: the first project's wins.
+
+Text tags in a name (docs/plan.md Phase 66 item 8b): Ren'Py draws a
+Character's name with its text tags, as it draws a line, but the player
+draws `speaker` as written, its tags shown as text (and `kinetic
+validate` warns of one). So the converter reads a name's tags after its
+`[name]` fields are filled, and writes `speaker` as the name shows,
+the tags out and `{{` one brace:
+
+- A `{color=...}` that covers every character the name shows but its
+  spaces (`Character("{color=#f88}Eve{/color}")`, or with `{b}` around
+  it), the innermost of a nest, is the speaker's `nameColor`, read in
+  the forms above (`#f88` gives `#ff8888`). It wins over the
+  Character's `who_color` or `color`, as Ren'Py draws a text tag's
+  colour over the style's; `what_color` still gives `textColor`. The
+  ledger entry notes a `who_color` it replaced. A colour that covers
+  part of the name (`"Eve {color=#f88}Jr{/color}"`) or that the
+  converter cannot read (`{color=red}`) is stripped, its text kept.
+- Every other tag (`{b}`, `{i}`, `{u}`, `{s}`, `{size}`, `{font}`,
+  `{outlinecolor}`, a pause, a game's own tag) is stripped, its text
+  kept: `characters` carries a name's colour only.
+- A name that shows nothing once its tags are out is narration.
+- The rule holds for every speaker the items show: a Character's name,
+  a string speaker (`"{b}Stranger{/b}" "Psst."`), a name filled from a
+  `[name]` field (Ren'Py reads a field's value for tags too) or given
+  by `--values`, a Character an object holds. The speaker's colours
+  from its define move to the name shown. A name shown with two
+  colours (two names, `{color=#f88}Eve{/color}` and
+  `{color=#8f8}Eve{/color}`) keeps the first, with a report line; one
+  that also speaks with no tag (`Eve`) gets a report line too, as its
+  untagged lines take the colour, `characters` being one entry per name.
+- A translated name (`translate strings`, `old "{color=#f88}Eve{/color}"`)
+  is looked up by the name as written, and its own tags are all
+  stripped in the language file's `speakers`: a translated name keeps
+  the base name's colours (docs/content-format.md, "Characters").
+- The build ledger's `speakerNameTags` lists each tagged name in item
+  order: `name` as written, `speaker` as shown (null for narration),
+  `source` (its first line), `lines`, `nameColor` when a tag gave one,
+  `note` for a colour given way or kept first, and `tags`, each tag as
+  written (an opener; a closer is no tag of its own) with `became`
+  (`nameColor` or `stripped`) and `why`; `languages` holds each language
+  file's names the same way (`speaker`, the base name it translates,
+  `name`, `shown`, `tags`). Each line's ledger notes say `speaker
+  '{color=#f88}Eve{/color}' drawn as 'Eve'`. The run summary counts
+  them: `speaker name tags: 3 in 2 names (1 a name colour, 2 stripped);
+  1 in translated names, stripped`.
+- A folder converted before 1.21.0 kept the tags in `speaker`:
+  `--previous` and `kinetic ids match` read a speaker by the name it
+  shows, so its items match the new folder's and keep their ids, and
+  `kinetic report` flags two names that differ only in text tags.
 
 Transitions come from `with`: a clause ending `scene`, `show` or `hide`
 (`scene bg with dissolve`), the bare statement (`with fade` after the

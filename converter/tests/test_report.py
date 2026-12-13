@@ -146,6 +146,9 @@ def test_speakers_and_look_alikes(tmp_path: Path) -> None:
     ("Guard 1", "Guard 2", None),
     ("Mei", "Theo", None),
     ("Mei", "Mei", None),
+    # Phase 66 item 8b: a name's text tags (the player draws them).
+    ("{color=#f00}Mei{/color}", "Mei", "text tags"),
+    ("{b}mei{/b}", "Mei", "case"),
 ])
 def test_look_alike(a: str, b: str, how: str | None) -> None:
     assert report.look_alike(a, b) == how
