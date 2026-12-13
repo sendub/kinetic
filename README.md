@@ -49,7 +49,8 @@ from what Kinetic does instead:
   animations, ATL motion such as pans and zooms, screen shakes, every
   built-in Ren'Py transition, NVL pages, and a game's own statements,
   such as phone chats, drawn in its own text boxes through a small
-  hook. Its menus, and
+  hook. It keeps the game's pace too: timed pauses and flip-books move
+  on by themselves, and lines the game paused come in parts. Its menus, and
   choices made on picture buttons, become decisions whose routes meet
   again where the game's do, a scene several choices lead to shows once,
   and its `if` tests on the story's variables become decisions too.
@@ -108,7 +109,7 @@ later). `kinetic setup` then fetches the pinned media tools once:
 
 ```sh
 python3 -m venv ~/kinetic-venv
-~/kinetic-venv/bin/pip install https://github.com/sendub/kinetic/releases/download/v1.20.0/kinetic-1.20.0-py3-none-any.whl
+~/kinetic-venv/bin/pip install https://github.com/sendub/kinetic/releases/download/v1.21.0/kinetic-1.21.0-py3-none-any.whl
 ~/kinetic-venv/bin/kinetic setup
 ```
 

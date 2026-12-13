@@ -12686,7 +12686,25 @@ truthful: an unchecked box means nothing was accepted.
   warning); touched and neighbouring files 342 and 1104 passed; `--half
   rest` 3508 and `--half browser` 923 passed. Orchestrator: six touched
   and neighbouring files, 295 passed.
-- [ ] Phase-closer (Phase 66): full suites through `npm run
+- [x] Phase-closer (Phase 66): full suites through `npm run
       verify:full`; VERSION 1.21.0, the CHANGELOG dated, tag v1.21.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,
       the Pages demo republished.
+      (2026-12-13: `npm run verify:full`, load average about 21 during
+      the run: 22 min 37 s; build, pytest rest (3508 passed), pytest
+      browser (923 passed) and package-proof (34/34) PASS; scenarios
+      Chrome 7203/7204, WebKit 7119/7124 with 5 partial (the known
+      environmental WebKit fullscreen checks), 0 fail. The one Chrome
+      fail, media's frame-dissolve opacity timing, passed on its own
+      (`npm run verify -- media`, 40/40 Chrome) and is load-sensitive;
+      Phase 66 did not touch frame dissolves. The user was shown the
+      mid-phase decisions and both demos (the converted renpy_demo's
+      late night and the main demo's pace section) and asked for the
+      closer with no changes. One decision taken in item 1 and missed
+      from that list was put to the user: `#start=` at a timed item
+      opens at the stop before it, as every other jump does; the user
+      kept it (a), and CREATE.md's start-link section now says so.
+      README names 1.21.0 and that the converter keeps a game's pace;
+      docs/player.md, CREATE.md and the touched docs were brought up to
+      date by items 1-8b. `npm run screenshots` rerun: only the Esc
+      screen's version label changed (1.18.0 to 1.21.0), kept.)

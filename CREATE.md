@@ -3013,7 +3013,9 @@ page's address, such as `index.html#start=route1-start` for the demo's
 first Route 1 line. The game opens at that item for that load, entering
 the routes around it as `u` does, so Space reads on inside the route.
 This counts as reading there: the item is marked seen, its routes
-played, and the saved place moves to it. The player then removes
+played, and the saved place moves to it. An item that moves on by
+itself (`moveOn`) is no place to stop, so `#start=` at one opens at the
+stop before it, as a bookmark or a map jump would; Space then plays it. The player then removes
 `#start=` from the address, so a reload resumes the saved place as usual
 instead of jumping again. An id the game does not have opens the game
 as usual, with one console warning naming it. The player reads the
