@@ -556,7 +556,10 @@ Ren'Py runs the story in and what Ren'Py draws:
   (Text tags, below). Runs of spaces in a line are one space, as
   Ren'Py's lexer reads them (`"Well,  then."` shows `Well, then.`). A
   bare `pause`, a time the converter cannot read (a variable) and one
-  over 60 s still wait for the reader. The summary's `transitions:` line
+  over 60 s still wait for the reader, a picture shown since the last
+  stop its own item there with the next line said over it (`show bg
+  room`, `pause`, a line is the room alone, then the line; since
+  1.22.0). The summary's `transitions:` line
   counts the timed pauses, the blacks folded into a fade, the pictures
   that move on after their transition, the flip-books and the pictures
   shown again (docs/extracting.md, "Colours and transitions" and "Say

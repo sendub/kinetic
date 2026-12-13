@@ -5634,9 +5634,26 @@ a pause shows moves on by itself (`moveOn`):
 - A bare `pause`, `renpy.pause()` or `renpy.pause(None)`, a time that is
   no number (a variable, an expression; a name a `define` gives a
   number is read) and one over 60 s, which stands for a wait for a
-  click (`pause 9999`), wait for the reader as before: a stop, noted on
-  the picture's item when there is one. `pause 0` after a picture
-  change is an item with `moveOn` 0, shown a frame, as Ren'Py shows it.
+  click (`pause 9999`), wait for the reader as before: a stop. After a
+  picture change since the last stop, that picture is its own item
+  there, with no text and no `moveOn`, and the next line is said over
+  it, a `text` item (docs/plan.md Phase 67 item 1b): `show bg room`,
+  `pause`, a line is the room alone, a stop, then the line over the
+  room, as Ren'Py stops on the room before the line. The same goes for
+  `scene`, a sprite just shown and a picture shown `with dissolve`
+  (the item keeps the dissolve), and at the story's start, before any
+  picture, for a black still. With no picture change since the last
+  stop (after a line, two such pauses in a row, or at a route's start
+  over its menu's picture), the pause makes no item: Ren'Py waits a
+  click on the screen the reader already stopped on. Each such item's
+  ledger notes say so (`the pause at game/script.rpy:12 waits for the
+  reader on this picture`), the `transitions:` line counts them (`stops
+  at a pause with no time N`) and the build ledger's
+  `transitions.pauseStops` holds the count. Before 1.22.0 the picture
+  was said with the line, one item, losing the stop; the line's item
+  is now a new `text` item after it, so ids after it renumber: re-convert
+  with `--previous`. `pause 0` after a picture change is an item with
+  `moveOn` 0, shown a frame, as Ren'Py shows it.
 
 Each item a timed pause holds keeps the pause in its ledger notes (`held
 by the timed pause at game/script.rpy:12 (1 s after 0.5 s of

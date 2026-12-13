@@ -12735,7 +12735,30 @@ truthful: an unchecked box means nothing was accepted.
       tests without browsers 1975, browser half 913. Orchestrator: npm
       test 3010/3010, check clean, the new and golden pytest files 33
       passed, `verify -- --engine all timed` 58/58.)
-- [ ] A bare `pause` keeps its stop (item 1b, a lead of item 1).
+- [x] A bare `pause` keeps its stop (item 1b, a lead of item 1).
+      (2026-12-13: root cause: the parser makes a bare `pause` or
+      `renpy.pause()` (no time, `None`, `hard=True`; `$` line or story
+      `python:` block) an `interact` event, which the timeline's loop
+      had no branch for, so the next line took the waiting picture as
+      its own. `timeline.py` `wait_for_reader`, called for that event,
+      a pause whose time is not read and one over `PAUSE_LONGEST`,
+      emits the picture changed since the last stop as a stop with no
+      text, the line after it a `text` item over it; no item with no
+      change (after a line, a second pause, a route's start over its
+      menu's picture), a black still when the story opens on one.
+      `transitions.pauseStops` and a summary count. Decisions taken:
+      unread and over-long pauses get the same rule (same cause,
+      documented as stops); a temporary attribute reverted before the
+      pause stops on the picture as it was. Not taken: a timed pause at
+      a route's start repeating the menu's picture (Ren'Py shows it
+      for its time), and `call screen` emitting the waiting picture
+      (screens are not laid out). Corpus (all 45 games with loose
+      scripts, no media, no archive lookup): 241 pictures a waiting
+      pause lost before, 0 after; 242 items more in 18 games. Ids
+      renumber: re-convert with `--previous`. Subagent:
+      `test_bare_pause_stops.py` 15 new (14 fail with the fix patched
+      out). Orchestrator: converter tests without browsers 1990 passed,
+      browser half 913 passed.)
 - [ ] Transitions start where Ren'Py starts them (item 2).
 - [ ] A bare `hide` before a `jump` at a route's end (item 3).
 - [ ] Two transitions in a row (item 4).

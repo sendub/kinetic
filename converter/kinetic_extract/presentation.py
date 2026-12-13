@@ -1394,6 +1394,11 @@ class TransitionCounts:
     # Phase 67 item 1): items that move on into the decision after their
     # transition, at once with none.
     into_decision: int = 0
+    # Pictures changed since the last stop that a pause with no time read
+    # (a bare `pause`, `renpy.pause()`, one whose time is not read or too
+    # long) waits on: each its own stop with no line, the next line said
+    # over it (docs/plan.md Phase 67 item 1b).
+    pause_stops: int = 0
 
     def add(self, other: TransitionCounts) -> None:
         self.read += other.read
@@ -1409,6 +1414,7 @@ class TransitionCounts:
         self.frame_dissolves += other.frame_dissolves
         self.revealed += other.revealed
         self.into_decision += other.into_decision
+        self.pause_stops += other.pause_stops
         self.folded += other.folded
         self.joined += other.joined
         self.timed += other.timed
@@ -1536,6 +1542,8 @@ def transition_summary(items: list[dict[str, Any]],
     if counts.into_decision:
         extra += (f"; moving on into the decision after them "
                   f"{counts.into_decision}")
+    if counts.pause_stops:
+        extra += f"; stops at a pause with no time {counts.pause_stops}"
     pauses = pause_record(counts)
     if pauses:
         extra += (f"; timed pauses {counts.paused} ({counts.paused_hard} "
@@ -1575,6 +1583,8 @@ def transition_summary(items: list[dict[str, Any]],
         record["unshown"] = counts.unshown
     if counts.into_decision:
         record["intoDecision"] = counts.into_decision
+    if counts.pause_stops:
+        record["pauseStops"] = counts.pause_stops
     if pauses:
         record["pauses"] = pauses
     if counts.flip_books:

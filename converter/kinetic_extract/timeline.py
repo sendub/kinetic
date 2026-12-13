@@ -90,7 +90,12 @@ Pause(N)`; item 3) makes the picture changed since the last stop an item
 that moves on after the transition run before it and the pause
 (``_Pending.paused``, ItemRecord.paused), or, with no change, an item
 with no text over the picture on screen (timed_pause); a punch or move
-transition run before it counts too (``with_extra``, item 5b). Once the
+transition run before it counts too (``with_extra``, item 5b). A pause
+that waits for the reader (a bare `pause` or `renpy.pause()`, an
+`interact` event with text; one whose time is not read or too long) makes
+the picture changed since the last stop its own item, a stop with no
+text, the next line said over it (wait_for_reader; Phase 67 item 1b).
+Once the
 walk is done, two or more such pictures in a row with nothing between
 are one animation, a flip-book that plays once and moves on when its
 frames end (fold_flip_books; item 4). A picture of another tag a `show` makes
@@ -187,6 +192,10 @@ BLACK_NOTE = ("no picture before this line: it shows over black, as "
 # A timed pause before any picture shows black (Phase 66 item 3).
 BLACK_PAUSE_NOTE = ("no picture before this timed pause: it shows black, "
                     "Ren'Py's empty scene, until it ends")
+# A story opening on a pause that waits for the reader stops on black
+# (docs/plan.md Phase 67 item 1b).
+BLACK_WAIT_NOTE = ("no picture before this pause: Ren'Py waits for the "
+                   "reader on black, its empty scene")
 # A menu before any picture hangs off a black still (Phase 60 item 9n3).
 BLACK_MENU_NOTE = ("no picture before the menu at {}: its decision follows "
                    "a black still, as Ren'Py shows a menu over its empty "
@@ -2976,8 +2985,36 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     f"the pause at {source} waits for the reader here: "
                     f"{seconds:g} s is longer than {PAUSE_LONGEST:g} s, a "
                     "wait for a click")
+            wait_for_reader(source)
             return
         timed_pause(seconds, source, hard, by_with, extra)
+
+    def wait_for_reader(source: str) -> None:
+        """A pause at ``source`` that waits for the reader: a bare `pause`
+        or `renpy.pause()`, or one whose time is not read or too long
+        (docs/plan.md Phase 67 item 1b). Ren'Py stops on the screen as it
+        is, with no line, so the picture changed since the last stop is
+        its own item there, a stop with no text, and the next line is said
+        over it, a `text` item. With no change since (after a line, or
+        the picture at a menu a route starts over, ``origin``), no item:
+        Ren'Py waits a click on the screen the reader stopped on. At the
+        story's start, a black still, Ren'Py's empty scene."""
+        nonlocal pending
+        if pending is None and on_screen is None and not result.items:
+            pending = _Pending("image", BLACK, None, None, source)
+            pending.generated = BLACK
+            pending.notes.append(BLACK_WAIT_NOTE)
+        if pending is None or pending.consumed \
+                or pending.origin is not None or pending.superseded:
+            return
+        pending.unseen = False
+        pending.notes.append(
+            f"the pause at {source} waits for the reader on this picture, "
+            "with no line, as Ren'Py stops there; the next line is said "
+            "over it")
+        emit_media(pending, speaker=None, text=None)
+        pending.consumed = True
+        result.transitions.pause_stops += 1
 
     def timed_pause(seconds: float, source: str, hard: bool,
                     by_with: str | None, extra: float) -> None:
@@ -7126,9 +7163,16 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                             f"the pause at {event.source} waits for the "
                             f"reader here: its time {event.delay!r} is not "
                             "a number the converter reads")
+                    wait_for_reader(event.source)
                 else:
                     hold_for(seconds, event.source, event.hard,
                              ended_by_with, ended_extra)
+            elif event.kind == "interact" and event.text:
+                # A bare `pause`, `renpy.pause()` (an `interact` the parser
+                # gives its statement's text; a `hide` clause's `with None`
+                # has none): Ren'Py waits for the reader (docs/plan.md
+                # Phase 67 item 1b).
+                wait_for_reader(event.source)
             elif event.kind == "nvl-clear":
                 # `nvl clear`, or the statement hook's `clear` of a box.
                 nvl_clear.add(event.name or NVL_BOX)
