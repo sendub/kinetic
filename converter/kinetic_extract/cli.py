@@ -2413,7 +2413,10 @@ def _walk_project(project: Path, args: argparse.Namespace
                             given_values=args.values,
                             auto_voice=auto,
                             picture_probe=sprites.PictureProbe(
-                                args.decoder))
+                                args.decoder),
+                            game_size=((args.width, args.height)
+                                       if args.width and args.height
+                                       else None))
     if auto_problem is not None:
         # A pattern not used (not a literal string, or not fillable).
         auto_problem[0].reports.append(auto_problem[1])

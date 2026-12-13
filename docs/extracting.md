@@ -3191,6 +3191,17 @@ attribute):
   the picture as before, as does one whose placement cannot be read:
   it covers the scene, so nothing under it shows. A sprite shown with
   no picture before it stands on black, as on Ren'Py's empty scene.
+  Where the picture on screen has no size of its own (a colour, a
+  video, an animation, the routes' different pictures at a join), the
+  screen is the game's size: `gui.init(w, h)` or `config.screen_width`
+  and `config.screen_height`, else the folder's `--width` and
+  `--height`, else the size of the first picture a `scene` showed. With
+  none of these a picture covers nothing over a video, an animation or
+  a join of different pictures, so it is a sprite there; on an empty
+  screen or a colour it is still the scene's picture (docs/plan.md
+  Phase 66 item 2d: before, it was measured against its own size, so
+  any opaque picture, a 16x30 sprite too, covered every route's picture
+  at a join).
 - **A `hide` of the scene's own tag** (docs/plan.md Phase 65 item 4)
   takes the scene's picture away, as Ren'Py does: the sprites still
   shown, and any shown next, stand on black (the black still a line
@@ -3397,7 +3408,6 @@ attribute):
   picture each route left` and the ledger's `sprites` an `overLines`
   count. A player older than 1.20.0 shows such a line over the
   reader's picture without the sprites.
-
   A say statement's image attributes at such a join (`e happy "..."`,
   Eve a sprite on the routes; docs/plan.md Phase 65 item 4c) are worked
   out on each route's own sprite of the speaker's tag, as Ren'Py applies
@@ -3427,6 +3437,26 @@ attribute):
   (`image attributes at a join of different pictures not applied:
   ...`), and the line is drawn over each route's picture as it was. A
   menu's caption with attributes there is ignored the same way.
+- **A `show` of the scene's tag at a join of different pictures**
+  (docs/plan.md Phase 66 item 2c). `show bg room` where some route's
+  picture is of the `bg` tag replaces that picture in its place, as
+  Ren'Py does, and the sprites over it stay; on a route whose picture
+  is another tag's, the room goes on top as a new tag, over that
+  route's sprites where it covers the screen. The join's line is an
+  image item of the room. Where every route keeps the same sprites over
+  it (the same tags, pictures, places and motion), it has them, and its
+  ledger notes say `keeps the sprites every route meeting at the join
+  before FILE:LINE left over its picture`: a route in the yard with Eve
+  and one in the hall with Eve where she stood both see the room with
+  Eve. Where they differ (Eve on one route, Bob or nobody on another,
+  or Eve in another place), the room shows alone on every route, as
+  before, reported as a sprite left out (`route sprites at a join`,
+  below) and noted on the item (`sprites at the join dropped: ...`):
+  one item cannot show the new picture under each route's own sprites,
+  since a `text` item's `layers` are drawn over the picture the
+  reader's route left, never under a new one. Before Kinetic 1.21.0
+  the room always showed alone, with no report. A video or an
+  animation shown so keeps the routes' sprites by the same rule.
 - **Order.** Each `show` of a new tag goes on top; `zorder N` puts the
   tag over every sprite of its zorder or lower and under higher ones;
   `behind a, b` puts it under the first of those tags showing. A sprite
@@ -3582,7 +3612,11 @@ there are such lines; the ledger's `sprites` holds the same counts):
   or an `attribute_function`, `format_function` or `image_format`;
 - `other layer`: `show ... onlayer x` for a layer other than `master`;
 - `hidden`: under the scene's picture (Order, above);
-- `unreadable`: a sprite picture the converter cannot read.
+- `unreadable`: a sprite picture the converter cannot read;
+- `route sprites at a join`: a `show` of the scene's tag at a join of
+  different pictures, where the routes keep different sprites over the
+  new picture (At a join of different pictures, above): the routes'
+  sprites, one count per `show`.
 
 Choice pictures are as before; a sprite's
 `show` inside a menu's way is a layer of that way's items. Until

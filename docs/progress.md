@@ -12341,20 +12341,46 @@ truthful: an unchecked box means nothing was accepted.
   neighbouring files 650 passed, `run_pytest.py --half rest` 3331
   passed. Orchestrator: four touched files with `test_parser.py`, 172
   passed. Leads: items 2c and 2d.
-- [ ] A join's `show` of the scene's tag keeps the routes' sprites
-  (item 2c, a lead of item 2b). Where routes left different pictures,
-  a join's `show bg room` shows the room alone, every route's sprites
-  dropped with no word, while Ren'Py keeps each route's own. Keep the
-  sprites where every route has the same ones; where they differ, say
-  so in the run summary and ledger (one item cannot show a new
-  background with different sprites per route), or draw the join's
-  picture over each route's sprites if the item 4b machinery allows.
-- [ ] Covering with no known game size (item 2d, a lead of item 2b).
-  With no `gui.init`, `covers()` measures against the picture's own
-  size, so any opaque picture shown at a join of different pictures
-  counts as covering the screen (a 16x30 sprite did). Measure against
-  the size the folder is given or the first scene picture, or treat an
-  unknown size as not covering.
+- [x] A join's `show` of the scene's tag keeps the routes' sprites
+  (item 2c, a lead of item 2b). At a join of different pictures, a
+  `show` of a tag some route's picture is (`scene_tag_at_join`,
+  `scene_tag_layers`) keeps the sprites every route keeps, with a
+  ledger note; where they differ the item shows the new picture alone,
+  with an item note and a `route sprites at a join` left-out report in
+  the summary's `sprites:` line and the ledger's `sprites.leftOut`. Such
+  a `show` that did not cover used to be a sprite over generated black;
+  it is now the picture replaced in place. `keep_layers` applies the
+  same rule to a video or animation of the scene's tag. Decisions kept
+  (2026-12-13): differing sprites take the reported fallback, as no
+  format field draws a new background under each route's own sprites;
+  "same" is equal `Sprite` tuples (tag, picture, zorder, placement,
+  attributes, motion), source line ignored.
+- [x] Covering with no known game size (item 2d, a lead of item 2b).
+  `game_area()`: the scripts' size (`gui.init`, `config.screen_width`),
+  else `build_timeline(game_size=...)` (the CLI passes `--width
+  --height`), else the first picture a `scene` showed (probed only when
+  needed, so `--decoder` hooks do not run early), else None.
+  `covers()`: with no size, a video, animation or unprobed picture is
+  covered by nothing; `covers_now()` at a join of different pictures
+  needs a known size; item 2b's `covering_show` uses it for another
+  tag. Decisions kept (2026-12-13): no size with an empty screen or a
+  colour on it still makes the picture the scene's, as the strict rule
+  turned a story opening on `show` into a sprite over black; at a join
+  covering is measured against the game size, not each route's
+  picture. Items 2c and 2d: `test_join_scene_show.py` 11 new (8 fail
+  before the change). Corpus sample (37 games with 200+ loose pictures,
+  15 with sprites, read-only): items 1,054,956, bare 18,561, timed
+  1,781 before and after; no join opens on a scene-tag `show` with
+  differing route sprites; one folder's join `show` is now a replaced
+  picture, not a sprite over black. Subagent: `run_pytest.py --half
+  rest` 3342 passed. Orchestrator: `--half browser` found
+  `test_picture_forms.py::test_a_solid_colour_nothing_shows_is_left_out`
+  failing since item 2 (a browser-marked module, which `--half rest`
+  leaves out): its dissolve to black now folds into the next item's
+  fade, so the orchestrator updated its expectation (fade 0.5/0/0, no
+  black item); browser half then 920 passed with that 1 failure, now
+  passing; six touched and neighbouring files 200 passed. Subagent
+  briefs for converter items now name the browser half too.
 - [ ] Timed pauses (item 3).
 - [ ] Flip-books as animation items (item 4).
 - [ ] A finished motion on a re-shown picture (item 5).

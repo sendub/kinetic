@@ -71,6 +71,20 @@ older converter is unchanged):
   route left, without the one it hid. The run summary's `transitions:`
   line and the ledger count them (docs/extracting.md, "Colours and
   transitions").
+- A `show` of the scene's tag at a join whose routes left different
+  pictures (`show bg room` after one route moved to the hall) keeps the
+  sprites over the new picture where every route keeps the same ones,
+  as Ren'Py does; before, every route's sprites went. Where the routes'
+  sprites differ, the new picture still shows alone, now reported and
+  counted in the run summary's `sprites:` line and the ledger's
+  `sprites` record as `route sprites at a join` (docs/extracting.md,
+  "Sprites and layered images").
+- With no `gui.init` (or `config.screen_width`), a picture shown at a
+  join of different pictures, or over a video or an animation, is
+  measured against the folder's `--width`/`--height` or else the first
+  picture a `scene` showed, and covers nothing when no size is known;
+  before, any opaque picture covered the screen there, so a small
+  sprite replaced every route's picture.
 
 ## 1.20.0 (2026-12-12)
 

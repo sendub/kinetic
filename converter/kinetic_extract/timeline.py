@@ -1095,6 +1095,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                    picture_probe: Callable[[Path | None, Any],
                                            sprites.PictureInfo | None]
                    | None = None,
+                   game_size: tuple[int, int] | None = None,
                    ) -> TimelineResult:
     """Walk the parsed files' story as Ren'Py runs it, from `label start`
     through jumps, calls and fall-through (kinetic_extract.flow; file-name
@@ -1144,6 +1145,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     whether it is opaque (sprites.PictureProbe; the CLI's runs the
     `--decoder` hooks), which tells a sprite from a picture covering the
     scene (docs/plan.md Phase 64 item 9).
+
+    ``game_size`` is the folder's size when it is given (`--width` and
+    `--height`), which a picture covering the screen is measured against
+    where the scripts set no screen size and the picture on screen has
+    no size of its own (game_area; docs/plan.md Phase 66 item 2d).
     """
     result = TimelineResult()
     cues = CueWalker(parses, audio_files or AudioFiles(game_dir),
@@ -1167,6 +1173,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # Every image name, for a layered image's `auto` groups.
     all_names: list[str] | None = None
     pending: _Pending | None = None
+    # The first picture a `scene` showed on the walk, whose size is the
+    # stage where the game's size is unknown (game_area).
+    first_scene: _Pending | None = None
     colors = character_colors(parses)
     # Each Character's image tag, and the `image` definitions by tag with
     # their attributes, for say statements' image attributes (item 9m).
@@ -3323,13 +3332,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         new.notes.append(note)
         return new
 
-    def keep_layers(event: Event, chosen: str, pend: _Pending,
-                    current: _Pending | None) -> None:
+    def keep_layers(parsed: FileParse, event: Event, chosen: str,
+                    pend: _Pending, current: _Pending | None) -> None:
         """Give a video or an animation ``pend`` shown as the scene's
         picture its tag and, shown with `show` in the scene's own tag's
         place, the sprites over the picture it replaces, as Ren'Py keeps
         them (docs/plan.md Phase 65 item 3); a `scene` clears them, and
-        another tag's picture covers them."""
+        another tag's picture covers them. At a join whose routes left
+        different pictures, the sprites every route keeps
+        (scene_tag_layers; docs/plan.md Phase 66 item 2c)."""
         if event.bare:
             return
         pend.tag = event.tag or (chosen.split() or [None])[0]
@@ -3337,6 +3348,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 and current.tag is not None and pend.tag == current.tag \
                 and layer_of(current, pend.tag) is None:
             pend.layers = current.layers
+        elif not event.scene and current is None \
+                and scene_tag_at_join(pend.tag):
+            pend.layers = scene_tag_layers(parsed, event, pend.tag, pend,
+                                           lambda _route: True)
 
     def sprite_base(current: _Pending) -> _Pending:
         """The picture a sprite change over ``current`` is drawn on:
@@ -3787,6 +3802,64 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return "layered image"
         return "placement"
 
+    def scene_tag_at_join(tag: str) -> bool:
+        """Whether, at a join whose routes left different pictures (item
+        9r), ``tag`` drew some route's picture with no sprite of the tag
+        over it: a `show` of it is that route's scene picture replaced in
+        its place (scene_tag_layers)."""
+        return not picture_known() and any(
+            layer_of(c, tag) is None and c.tag == tag
+            for c in pictures_now())
+
+    def scene_tag_layers(parsed: FileParse, event: Event, tag: str,
+                         pend: _Pending,
+                         covering: Callable[[_Pending], bool]
+                         ) -> tuple[Sprite, ...]:
+        """The sprites over ``pend``, a `show` of a picture of ``tag`` at a
+        join whose routes left different pictures where ``tag`` drew
+        some route's (scene_tag_at_join; docs/plan.md Phase 66 item 2c).
+        Ren'Py replaces such a route's picture in its place, its sprites
+        staying over the new one, and on a route whose picture is of
+        another tag adds the new one on top, which hides that route's
+        sprites where it covers them (``covering(picture)``). Where every
+        route keeps the same sprites (tags, pictures, places and motion),
+        those. Else none, as before, reported and counted with the
+        sprites left out: one item cannot show the new picture under each
+        route's own sprites (a text item's `layers` are drawn over the
+        picture the reader's route left, never under a new one, docs/
+        content-format.md "Sprites over the reader's picture")."""
+        kept: list[tuple[Sprite, ...] | None] = []
+        for route in pictures_now():
+            if layer_of(route, tag) is not None:
+                # The tag is a sprite there, which the `show` changes in
+                # its place, under any sprites over it.
+                kept.append(None)
+            elif route.tag == tag:
+                kept.append(route.layers)
+            else:
+                kept.append(() if not route.layers or covering(route)
+                            else None)
+        if kept and None not in kept and len(set(kept)) == 1:
+            if kept[0]:
+                pend.notes.append(
+                    f"keeps the sprites every route meeting at the join "
+                    f"before {event.source} left over its picture: "
+                    + ", ".join(repr(s.tag) for s in kept[0]))
+            return kept[0] or ()
+        dropped = sorted({s.tag for layers in kept if layers
+                          for s in layers}
+                         | {s.tag for route, layers in
+                            zip(pictures_now(), kept) if layers is None
+                            for s in route.layers})
+        why = (f"the routes meeting here left different sprites over their "
+               f"pictures ({', '.join(repr(t) for t in dropped)}), which "
+               f"Ren'Py keeps over the new picture of the scene's tag "
+               f"{tag!r} on each route; one item cannot show that picture "
+               "under each route's own sprites, so it shows alone")
+        pend.notes.append(f"sprites at the join dropped: {why}")
+        sprite_left_out(parsed, event, "route sprites at a join", why)
+        return ()
+
     def sprite_picture(parsed: FileParse, event: Event, chosen: str,
                        pend: _Pending, was_fresh: bool,
                        clause: Resolved | None,
@@ -3803,6 +3876,28 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         if current is not None and existing is None \
                 and tag == current.tag:
             pend.tag, pend.layers = tag, current.layers
+            return False
+        if current is None and scene_tag_at_join(tag):
+            # The tag of a route's scene picture at a join whose routes
+            # left different pictures (docs/plan.md Phase 66 item 2c).
+            info = probe(pend.asset_abs, pend.source_ref)
+
+            def covering(route: _Pending) -> bool:
+                # Over the sprites of a route whose picture is another
+                # tag's, the whole screen covered (covers_now).
+                if info is None or not info.opaque or event.behind \
+                        or event.zorder is not None:
+                    return False
+                try:
+                    state = sprite_placement(event, None, None, (
+                        info.width, info.height), image_block)[0]
+                except (sprites.Unplaced, motion.NotMotion):
+                    state = None
+                return covers_now(info, None, [route], state)
+
+            pend.tag = tag
+            pend.layers = scene_tag_layers(parsed, event, tag, pend,
+                                           covering)
             return False
         part: SpritePart | None = None
         if pend.kind == "animation":
@@ -3833,8 +3928,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                                             size, image_block),
                        zorder_of(event, layer_of(c, tag))) for c in joined]
         except (sprites.Unplaced, motion.NotMotion) as why:
-            if new_tag and info.opaque \
-                    and covers(info, current, None):
+            if new_tag and info.opaque and covers_now(info, current,
+                                                      joined, None):
                 # An opaque picture covering the scene, its transform not
                 # read, replaces the picture as before.
                 pend.tag = tag
@@ -3845,7 +3940,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             fresh = was_fresh
             return True
         if new_tag and info.opaque and not event.behind \
-                and event.zorder is None and covers(info, current, state):
+                and event.zorder is None \
+                and covers_now(info, current, joined, state):
             # A picture covering the scene, as a `scene` would.
             pend.tag = tag
             return False
@@ -3896,14 +3992,47 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         return sprite_picture(parsed, event, chosen, pend, was_fresh,
                               clause)
 
+    def covers_now(info: sprites.PictureInfo, current: _Pending | None,
+                   joined: list[_Pending],
+                   state: dict[str, Any] | None) -> bool:
+        """covers for a `show` of a new tag over ``current``, or at a join
+        whose routes left different pictures (``joined``, current None)
+        over each of them: there against the game's size (game_area),
+        which covering_show measures by too, and with none known not
+        covering (docs/plan.md Phase 66 item 2d: before, with no
+        `gui.init`, against the picture's own size, so any opaque picture
+        covered every route's, a 16x30 sprite too)."""
+        if joined:
+            return game_area() is not None and covers(info, None, state)
+        return covers(info, current, state)
+
+    def game_area() -> tuple[int, int] | None:
+        """The game's screen size (covers): the scripts' (`gui.init`,
+        `config.screen_width` and `_height`), else the folder's given one
+        (``game_size``), else the size of the first picture a `scene`
+        showed on the walk (``first_scene``), else None (docs/plan.md
+        Phase 66 item 2d)."""
+        if result.screen_size or game_size:
+            return result.screen_size or game_size
+        if first_scene is None:
+            return None
+        got = probe(first_scene.asset_abs, first_scene.source_ref)
+        return (got.width, got.height) if got is not None else None
+
     def covers(info: sprites.PictureInfo, current: _Pending | None,
                state: dict[str, Any] | None) -> bool:
         """Whether an opaque picture placed by ``state`` (None: where it
         stands, unread) covers the picture on screen: at least its size
-        (the game's for a colour, or when nothing is on screen; the
-        picture's own when unknown) and, placed, over all of it. On the
-        black a `hide` of the scene's tag left, the stage is the size of
-        the picture it took away (docs/plan.md Phase 65 item 4)."""
+        (the game's for a colour, a video or an animation, or when nothing
+        is on screen) and, placed, over all of it. On the black a `hide`
+        of the scene's tag left, the stage is the size of the picture it
+        took away (docs/plan.md Phase 65 item 4). The game's size is
+        game_area's; with none known, a video, an animation or a picture
+        of unknown size on screen is covered by nothing (docs/plan.md
+        Phase 66 item 2d: before, the picture was measured against its own
+        size, so any opaque one covered), and on a screen holding nothing
+        or only a colour, before any `scene` showed a picture, the picture
+        is the stage, as before."""
         area = None
         if current is not None and current.stage is not None:
             current = current.stage
@@ -3911,7 +4040,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 and current.kind == "image":
             got = probe(current.asset_abs, current.source_ref)
             area = (got.width, got.height) if got is not None else None
-        area = area or result.screen_size or (info.width, info.height)
+        area = area or game_area()
+        if area is None:
+            if current is not None and current.generated is None:
+                return False
+            area = (info.width, info.height)
         if info.width < area[0] or info.height < area[1]:
             return False
         if state is None:
@@ -5434,11 +5567,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return False
         info = probe(got.found[2], got.found[3])
         if info is None or not info.opaque \
-                or not covers(info, pending, None) \
-                or not covers(info, None, None):
+                or not covers(info, pending, None):
             return False
         if pending.tag == tag:
-            return True
+            return covers(info, None, None)
+        if not covers_now(info, None, [pending], None):
+            # Measured as the join's `show` is (sprite_picture), against
+            # the game's size, none known covering nothing (docs/plan.md
+            # Phase 66 item 2d).
+            return False
         at_menu = ms["unknown"] if ms["unknown"] is not None \
             else [ms["screen"]]
         return tag not in shown and all(layer_of(p, tag) is None
@@ -5836,7 +5973,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     pend.notes[:0] = got.extra + [
                         f"Movie image {chosen!r} shows the {got.found!r} "
                         f"channel's video ({playing})"]
-                    keep_layers(event, chosen, pend, current)
+                    keep_layers(parsed, event, chosen, pend, current)
                     picture_motion(parsed, event, chosen, pend, None,
                                    replacing, current)
                     flush_covered(pend, was_fresh)
@@ -5985,12 +6122,18 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     picture_motion(parsed, event, chosen, pend, image,
                                    replacing, current)
                 if pend.kind != "image":
-                    keep_layers(event, chosen, pend, current)
+                    keep_layers(parsed, event, chosen, pend, current)
                 if pend.tag is None and not event.bare:
                     pend.tag = event.tag or (chosen.split() or [None])[0]
                 flush_covered(pend, was_fresh)
                 stale = None
                 pending = pend
+                if event.scene and first_scene is None \
+                        and pend.kind == "image" and pend.generated is None:
+                    # The stage a picture shown later covers where the
+                    # game's size is unknown (game_area, which reads its
+                    # size only then; docs/plan.md Phase 66 item 2d).
+                    first_scene = pend
                 if live_fields:
                     pend.live = _Live(parsed, event, live_fields, live_until)
                 # A solid colour replaced before anything shows it is no

@@ -1071,8 +1071,9 @@ def test_a_transition_into_a_solid_colour(tmp_path: Path) -> None:
 
 def test_a_solid_colour_nothing_shows_is_left_out(tmp_path: Path) -> None:
     """`scene black` then `show bg` with nothing between: Ren'Py never
-    shows the black, so no bare item does; a transition or a pause shows
-    it."""
+    shows the black, so no bare item does; a dissolve to it is the start
+    of the next item's fade (docs/plan.md Phase 66 item 2), and a pause
+    shows it."""
     out, manifest, ledger = run(tmp_path, (
         'label start:\n'
         '    scene bg\n    "A."\n'
@@ -1081,10 +1082,12 @@ def test_a_solid_colour_nothing_shows_is_left_out(tmp_path: Path) -> None:
         '    scene white\n    pause 1.0\n    show bg\n    "D."\n'
         '    return\n'))
     assert [(i["type"], i.get("text")) for i in manifest["items"]] == [
-        ("image", "A."), ("image", "B."), ("image", None), ("image", "C."),
+        ("image", "A."), ("image", "B."), ("image", "C."),
         ("image", None), ("image", "D.")]
+    assert manifest["items"][2]["transition"] == {
+        "kind": "fade", "out": 0.5, "hold": 0, "in": 0}
     assert shown(out, manifest, ledger) == [
-        "bg", "bg", "#000000", "bg", "#ffffff", "bg"]
+        "bg", "bg", "bg", "#ffffff", "bg"]
 
 
 def test_one_still_per_colour(tmp_path: Path) -> None:
