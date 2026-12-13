@@ -3018,9 +3018,12 @@ plays its old film again so, `clip-049` in `label day_begins`):
   picture on screen before the renpy.movie_cutscene`. With no picture
   before it, the line shows over the black still; a menu opening
   straight after the call shows over the repeated picture, which its
-  decision follows. A picture shown just before the call with no line
-  over it shows bare before the video, as any picture replaced before
-  a line does.
+  decision follows. A picture shown just before the call with nothing
+  waiting on it (no line, pause or `with`) is no item before the video,
+  which covers it before Ren'Py shows it; it is the picture Ren'Py
+  shows again after, the next line's item (docs/plan.md Phase 67 item
+  2b, Transitions start where Ren'Py starts them, below). One a `with`
+  or a timed pause showed keeps its item before the video.
 - **The arguments.** `loops=N` (N extra plays) is `loopCount` N + 1;
   `delay=S` (S > 0, the cutscene ends after S seconds) is
   `holdSeconds`. `stop_music` (True by default) gives the video's
@@ -5592,10 +5595,31 @@ statement starts from the screen at the last interaction instead. So:
   clause's `with None` takes (`hide eve` ending each route, `show bob`,
   `scene bg room with dissolve` at the join: the yard with Bob alone
   moves on at once).
+- Item 2b carries the rule to the rest of the shapes 1.21.0 made a stop
+  with no line. A `hide` whose clause draws no old screen leaves no item
+  for the change before it, as Ren'Py never draws the screen its `with
+  None` took: a `Pause(N)`, which shows only the new screen for N
+  seconds (`show c`, `show d`, `hide d with Pause(0.5)`, a line is `c`
+  held 0.5 s, then the line), a punch, a move, a cut, and a layer dict
+  with no transition for master (`{"screens": dissolve}`, or `{"master":
+  Pause(0.5)}`, which runs at the next interaction). A layer dict's
+  master transition (`hide eve with {"master": dissolve}`) runs at the
+  next interaction from the screen its clause's `with None` took, so
+  that screen is its first frame, as with any clause. A picture shown
+  again unchanged over the screen the reader saw at the last wait (`show
+  a`, a line, `show a`, `hide b with dissolve`) is that same screen: no
+  item, the dissolve running from it. A video covers a change since the
+  last wait as a picture of its own does, so the change is no item: a
+  `movie` statement, `play movie` into a shown Movie image, and
+  `renpy.movie_cutscene`, after which the covered picture is the scene
+  Ren'Py shows again, the next line's item (a menu straight after shows
+  over it, the `after` item moving on at once, No stop before a
+  decision, below). 1.21.0 made each of these a stop with no line.
 
 The ledger notes each such item (``on screen at the `with None` before
 the `with` clause at ...``) and each covering picture (`covers the
-picture of ... before anything waits`); the run summary's
+picture of ... before anything waits`, and for a cutscene `not shown
+before the renpy.movie_cutscene at ...`); the run summary's
 `transitions:` line counts them (``first frames of a `with` clause's
 transition N``, `covered before anything waited N`), as the build
 ledger's `transitions.withNoneStarts` and `coveredUnwaited` do. Item

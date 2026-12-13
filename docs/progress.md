@@ -12792,7 +12792,39 @@ truthful: an unchecked box means nothing was accepted.
       item 3. Subagent: `test_with_clause_starts.py` 13 new.
       Orchestrator: converter tests without browsers 2004 passed,
       browser half 913 passed.)
-- [ ] The rest of item 2's rule (item 2b, leads of item 2).
+- [x] The rest of item 2's rule (item 2b, leads of item 2).
+      (2026-12-13: root causes: a `hide`'s clause parses as an
+      `interact` (its `with None`), the `hide`, then a `with` or a
+      `pause`, and that `interact` always ended the change's freshness,
+      so a `hide x with Pause(t)` after an un-waited `show` emitted the
+      change bare; `renpy.movie_cutscene`, the `movie` statement and
+      `play movie` into a Movie image emitted the change before them
+      with `flush_bare`; a screen re-shown equal to the last wait's
+      returned from `at_with_none` unmarked. `timeline.py`:
+      `at_with_none()` returns True when the `with None` shows the
+      change nowhere (a clause drawing no old screen: `Pause`, punch,
+      move, cut, a layer dict with no master transition; or the last
+      wait's screen), and the hide-clause branch then keeps the change
+      fresh, so the `hide` merges into it; the `movie` statement and
+      `play movie` use `flush_covered`; a cutscene over an un-waited
+      change emits nothing before it and keeps the change as the scene
+      after the movie (ledger note, `coveredUnwaited` count). Decisions
+      taken: every hide clause that draws no old screen leaves no item,
+      not only `Pause`; a `Pause`-held screen equal to the last line's
+      stays an image item with `moveOn`; the picture after a cutscene
+      stays fresh, so a menu straight after it moves on (item 1's
+      rule); `{"master": dissolve}` already worked and is tested as
+      correct. Corpus (every fifteenth of 302 loose-script games plus
+      the 33 a grep found using these shapes, 52 walked, no media, no
+      archive lookup): bare stops 9,743 before, 9,741 after (both a
+      picture before a cutscene; item total unchanged). Leads: item
+      2c (a seen picture repeated after a cutscene then a menu; a
+      `{None: t}` layer-dict key counted as deferred), and the sprites
+      section's stale "Items" bullet in docs/extracting.md, added to
+      item 12. Subagent: `test_with_clause_starts.py` 10 new, 23 in
+      all; `convert()` gains `clip=`. Orchestrator: converter tests
+      without browsers 2014 passed, browser half 913 passed.)
+- [ ] Item 2b's leftovers (item 2c, leads of item 2b).
 - [ ] A bare `hide` before a `jump` at a route's end (item 3).
 - [ ] Two transitions in a row (item 4).
 - [ ] A tag replaced before anything waits (item 5).

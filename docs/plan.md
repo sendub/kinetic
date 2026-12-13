@@ -7782,6 +7782,15 @@ The orchestrator's choices, within those decisions:
     item 2's rule: the first frame of a paired `with` (`moveOn: 0`), no
     item where nothing shows it. Tests: an extract test of each; the
     corpus count before and after.
+2c. Item 2b's leftovers (leads of item 2b). A picture the reader saw
+    before a cutscene, repeated after it, and then a menu straight
+    after is still a stop on the repeated picture; by item 1's rule it
+    moves on at once, as the picture no one saw before the cutscene
+    now does. `_layer_dict` in `presentation.py` treats a `{None: t}`
+    key as deferred, but Ren'Py runs that entry at once as a plain
+    `with`, so its seconds belong in the next item's `moveOn` as any
+    `with`'s do. Tests: an extract test of each; the corpus count
+    before and after.
 3. A bare `hide` before a `jump` at a route's end (shape 3). Find why
    Phase 66 item 2's rule across the jump misses a `hide` ending a route
    before its join (the route's `end`, a join reached by several
@@ -7871,13 +7880,15 @@ The orchestrator's choices, within those decisions:
     shake. The orchestrator converts the reporting agent's game into
     `.tmp/` (the game only read) and counts its stops with no line before
     and after, kept out of the repo's text. CREATE.md,
-    docs/extracting.md, docs/content-format.md, docs/player.md and the
+    docs/extracting.md (including the sprites section's "Items" bullet,
+    which still says a sprite change with no line shows bare, item 2b's
+    lead), docs/content-format.md, docs/player.md and the
     CHANGELOG; package-proof.
 13. Phase-closer: full suites through `npm run verify:full`; VERSION
     1.22.0, the CHANGELOG dated, tag v1.22.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
+Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
 -> 12 -> 13, serial: items 1 to 9 change the converter's timeline in the same
 files, item 10 changes the format and player and item 11 reads what the
 others produce.

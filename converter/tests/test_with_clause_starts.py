@@ -21,10 +21,12 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from kinetic_extract.cli import main as cli_main
 from test_jump_menus import ogg
+from test_route_items import H264, PICTURE, ffmpeg
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS_DIR = REPO_ROOT / "tools"
@@ -58,17 +60,23 @@ COLOURS = {"yard": "red", "room": "green", "hall": "blue",
            "porch": "white", "attic": "gray", "cellar": "purple"}
 
 
-def convert(tmp: Path, script: str) -> tuple[dict, dict]:
+def convert(tmp: Path, script: str,
+            clip: bool = False) -> tuple[dict, dict]:
     """(manifest, ledger) of ``script`` converted, after checking the
-    folder validates."""
+    folder validates; with ``clip``, a 1 s H.264 `clip.mp4` and `tv`, a
+    Movie image of the `movie` channel."""
     game = tmp / "proj" / "game"
     game.mkdir(parents=True)
+    images = IMAGES
+    if clip:
+        ffmpeg(game / "clip.mp4", [*PICTURE, *H264])
+        images += 'image tv = Movie(channel="movie")\n'
     for name, colour in COLOURS.items():
         Image.new("RGB", (64, 36), colour).save(game / f"{name}.png")
     Image.new("RGBA", (16, 30), (255, 255, 0, 255)).save(game / "eve.png")
     Image.new("RGBA", (16, 30), (0, 255, 255, 255)).save(game / "bob.png")
     ogg(game / "door.ogg", 440)
-    (game / "script.rpy").write_text(IMAGES + script, encoding="utf-8")
+    (game / "script.rpy").write_text(images + script, encoding="utf-8")
     out = tmp / "out"
     assert cli_main([str(tmp / "proj"), str(out)]) == 0
     assert validate_content.validate_folder(out) == []
@@ -363,3 +371,205 @@ def test_flip_books_still_fold_around_a_first_frame(tmp_path: Path) -> None:
                      ("image", 0), ("animation", "media"), ("text", None)]
     assert manifest["items"][3]["transition"] == DISSOLVE
     assert ledger["transitions"]["flipBooks"]["animations"] == 2
+
+
+# --------------------------------------------------------------------------
+# The rest of the rule (docs/plan.md Phase 67 item 2b)
+# --------------------------------------------------------------------------
+
+EVE_SAID = OPENING + ('    show eve\n'
+                      '    "Eve."\n')
+
+
+def layers_outline(manifest: dict) -> list[tuple[str | None, int, object]]:
+    """Each item's text, its number of sprite layers and its `moveOn`."""
+    return [(i.get("text"), len(i.get("layers", [])), i.get("moveOn"))
+            for i in manifest["items"]]
+
+
+def test_a_pause_clause_shows_only_the_new_screen(tmp_path: Path) -> None:
+    """`show c`, `show d`, `hide d with Pause(0.5)`: the `with None` takes
+    d, but a Pause draws only the new screen, so d is never seen, no item;
+    c is held for the pause, then the line."""
+    manifest, _ = convert(tmp_path, OPENING + (
+        '    show hall\n'
+        '    show porch\n'
+        '    hide porch with Pause(0.5)\n'
+        '    "A line."\n'))
+    assert outline(manifest) == [("bg-yard-001", "The yard.", None),
+                                 ("hall-002", None, 0.5),
+                                 ("line-003", "A line.", None)]
+    # A sprite shown and hidden so: the screen the reader saw at the line,
+    # held for the pause, with no stop on Bob.
+    manifest, _ = convert(tmp_path / "sprite", EVE_SAID + (
+        '    show bob at left\n'
+        '    hide bob with Pause(0.5)\n'
+        '    "Gone."\n'))
+    assert layers_outline(manifest) == [("The yard.", 0, None),
+                                        ("Eve.", 1, None),
+                                        (None, 1, 0.5),
+                                        ("Gone.", 0, None)]
+
+
+@pytest.mark.parametrize("clause", ["vpunch", "move", '{"screens": dissolve}',
+                                    '{"master": Pause(0.5)}'])
+def test_a_hide_clause_that_draws_no_old_screen(tmp_path: Path,
+                                                 clause: str) -> None:
+    """A punch shakes the new screen, a move moves to it, a layer dict
+    with no transition for master (or a deferred Pause) runs none on the
+    scene's layer: the screen the `with None` took, Bob shown with Eve,
+    is never drawn, no item."""
+    manifest, _ = convert(tmp_path, EVE_SAID + (
+        '    show bob at left\n'
+        f'    hide eve with {clause}\n'
+        '    "Bob."\n'))
+    assert layers_outline(manifest) == [("The yard.", 0, None),
+                                        ("Eve.", 1, None),
+                                        ("Bob.", 1, None)]
+
+
+def test_a_layer_dict_for_master_is_its_first_frame(tmp_path: Path) -> None:
+    """`with {"master": dissolve}` sets the dissolve for the next
+    interaction, from the screen its clause's `with None` took: that
+    screen is the first frame, on a `hide` and a `show` alike; a bare
+    dict `with` takes no `with None`, so the picture it follows is no
+    item."""
+    manifest, _ = convert(tmp_path, EVE_SAID + (
+        '    show bob at left\n'
+        '    hide eve with {"master": dissolve}\n'
+        '    "Bob."\n'))
+    assert layers_outline(manifest) == [("The yard.", 0, None),
+                                        ("Eve.", 1, None),
+                                        (None, 2, 0),
+                                        ("Bob.", 1, None)]
+    assert manifest["items"][3]["transition"] == DISSOLVE
+    manifest, _ = convert(tmp_path / "show", OPENING + (
+        '    show hall\n'
+        '    show porch with {"master": dissolve}\n'
+        '    "A line."\n'))
+    assert outline(manifest) == [("bg-yard-001", "The yard.", None),
+                                 ("hall-002", None, 0),
+                                 ("porch-003", "A line.", None)]
+    assert manifest["items"][2]["transition"] == DISSOLVE
+    manifest, _ = convert(tmp_path / "bare", OPENING + (
+        '    show hall\n'
+        '    show porch\n'
+        '    with {"master": dissolve}\n'
+        '    "A line."\n'))
+    assert outline(manifest) == [("bg-yard-001", "The yard.", None),
+                                 ("porch-002", "A line.", None)]
+
+
+def test_a_screen_shown_again_unchanged_before_a_hide_clause(
+        tmp_path: Path) -> None:
+    """`show a` again over the screen the reader saw, then `hide b with
+    dissolve`: the `with None` finds that same screen, so the dissolve
+    runs from it, no item between; the picture of the scene's tag too."""
+    manifest, _ = convert(tmp_path, OPENING + (
+        '    show hall\n'
+        '    show eve\n'
+        '    "A line."\n'
+        '    show hall\n'
+        '    hide eve with dissolve\n'
+        '    "B line."\n'))
+    assert layers_outline(manifest) == [("The yard.", 0, None),
+                                        ("A line.", 1, None),
+                                        ("B line.", 0, None)]
+    assert manifest["items"][2]["transition"] == DISSOLVE
+    manifest, _ = convert(tmp_path / "scene", EVE_SAID + (
+        '    show bg yard\n'
+        '    hide eve with dissolve\n'
+        '    "Gone."\n'))
+    assert layers_outline(manifest) == [("The yard.", 0, None),
+                                        ("Eve.", 1, None),
+                                        ("Gone.", 0, None)]
+    assert manifest["items"][2]["transition"] == DISSOLVE
+
+
+def test_a_cutscene_covers_a_picture_before_anything_waits(
+        tmp_path: Path) -> None:
+    """`show c`, `renpy.movie_cutscene`, a line: the movie covers c before
+    anything shows it, so c is no item before the video; it is the scene
+    Ren'Py shows again after it, the line's picture. Sprites the same."""
+    manifest, ledger = convert(tmp_path, OPENING + (
+        '    show hall\n'
+        '    $ renpy.movie_cutscene("clip.mp4")\n'
+        '    "A line."\n'), clip=True)
+    assert [(i["type"], i.get("text")) for i in manifest["items"]] == [
+        ("image", "The yard."), ("video", None), ("image", "A line.")]
+    assert manifest["items"][2]["id"].startswith("hall-")
+    assert any("not shown before the renpy.movie_cutscene" in n
+               for n in notes(ledger, manifest["items"][2]))
+    assert ledger["transitions"]["coveredUnwaited"] == 1
+    manifest, _ = convert(tmp_path / "sprite", EVE_SAID + (
+        '    show bob at left\n'
+        '    $ renpy.movie_cutscene("clip.mp4")\n'
+        '    "A line."\n'), clip=True)
+    assert [(i["type"], i.get("text"), len(i.get("layers", [])))
+            for i in manifest["items"]] == [("image", "The yard.", 0),
+                                            ("image", "Eve.", 1),
+                                            ("video", None, 0),
+                                            ("image", "A line.", 2)]
+    # A picture of its own shown after the movie, before the line,
+    # covers it too.
+    manifest, _ = convert(tmp_path / "covered", OPENING + (
+        '    show hall\n'
+        '    $ renpy.movie_cutscene("clip.mp4")\n'
+        '    show porch\n'
+        '    "A line."\n'), clip=True)
+    assert [(i["type"], i.get("text")) for i in manifest["items"]] == [
+        ("image", "The yard."), ("video", None), ("image", "A line.")]
+    assert manifest["items"][2]["id"].startswith("porch-")
+
+
+def test_a_cutscene_then_a_menu_and_a_picture_shown_by_a_with(
+        tmp_path: Path) -> None:
+    """A menu straight after the movie shows over the picture the movie
+    covered, its `after` item, moving on at once (docs/plan.md Phase 67
+    item 1); a picture a `with` showed before the movie keeps its timed
+    item, as Ren'Py waits for the dissolve."""
+    manifest, _ = convert(tmp_path, OPENING + (
+        '    show hall\n'
+        '    $ renpy.movie_cutscene("clip.mp4")\n'
+        '    menu:\n'
+        '        "Go":\n'
+        '            "Going."\n'
+        '        "Stay":\n'
+        '            "Staying."\n'), clip=True)
+    assert [(i["type"], i.get("text"), i.get("moveOn"))
+            for i in manifest["items"]][:3] == [
+        ("image", "The yard.", None), ("video", None, None),
+        ("image", None, 0)]
+    assert manifest["branches"][0]["after"] == manifest["items"][2]["id"]
+    manifest, _ = convert(tmp_path / "dissolve", OPENING + (
+        '    show hall with dissolve\n'
+        '    $ renpy.movie_cutscene("clip.mp4")\n'
+        '    "A line."\n'), clip=True)
+    assert [(i["type"], i.get("text"), i.get("moveOn"))
+            for i in manifest["items"]] == [
+        ("image", "The yard.", None), ("image", None, 0.5),
+        ("video", None, None), ("image", "A line.", None)]
+
+
+def test_a_video_covers_a_picture_before_anything_waits(
+        tmp_path: Path) -> None:
+    """A `movie` statement and `play movie` into a shown Movie image each
+    replace the change since the last wait before anything shows it: no
+    item for it."""
+    manifest, _ = convert(tmp_path, EVE_SAID + (
+        '    show bob at left\n'
+        '    movie "clip.mp4"\n'
+        '    "A line."\n'), clip=True)
+    assert [(i["type"], i.get("text")) for i in manifest["items"]] == [
+        ("image", "The yard."), ("image", "Eve."), ("video", "A line.")]
+    manifest, _ = convert(tmp_path / "channel", OPENING + (
+        '    show tv\n'
+        '    play movie "clip.mp4"\n'
+        '    "A line."\n'
+        '    show eve\n'
+        '    play movie "clip.mp4"\n'
+        '    "B line."\n'), clip=True)
+    assert [(i["type"], i.get("text"), len(i.get("layers", [])))
+            for i in manifest["items"]] == [("image", "The yard.", 0),
+                                            ("video", "A line.", 0),
+                                            ("video", "B line.", 1)]
