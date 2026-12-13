@@ -803,8 +803,10 @@ def _multiple(positional: list[str], keyword: dict[str, str], name: str,
     """`MultipleTransition([scene, transition, scene, ...])`: a dissolve
     to a solid colour, any `Pause` on it, and a dissolve away become a
     fade through that colour; a transition between two pictures is kept
-    as it is; a punch between them is the shake. A strobe becomes a chain
-    of fades (docs/content-format.md, "Transitions")."""
+    as it is; a punch between them is the shake; a `Pause` on a picture
+    after the first change is a later `dissolve` step of its seconds,
+    which draws nothing (docs/plan.md Phase 66 item 5c). A strobe
+    becomes a chain of fades (docs/content-format.md, "Transitions")."""
     if len(positional) != 1 or keyword:
         return Resolved(None, name)
     text = positional[0].strip()
@@ -830,11 +832,41 @@ def _multiple(positional: list[str], keyword: dict[str, str], name: str,
         return None
 
     steps: list[dict[str, Any]] = []
+    # The steps that are a `Pause` on a picture after the first step
+    # (docs/plan.md Phase 66 item 5c), by identity, and the hold waiting
+    # to be written as one.
+    holds: list[dict[str, Any]] = []
+    held = 0.0
+    leading = 0.0
     shake = None
+
+    def put_held() -> None:
+        nonlocal held
+        while held > 0:
+            part = min(held, MAX_SECONDS)
+            step = {"kind": "dissolve", "seconds": round(part, 6)}
+            steps.append(step)
+            holds.append(step)
+            held = round(held - part, 6)
+
     k = 0
     while k < len(trans):
         got, before, after = trans[k], scenes[k], scenes[k + 1]
         out = dissolve_seconds(got)
+        if got.hold is not None and picture(before) and picture(after) \
+                and got.transition is None and got.shake is None:
+            # A `Pause` on a picture: once a step has changed the picture,
+            # the screen held, a later step of the chain that draws
+            # nothing (the same picture on both sides); before any, no
+            # step can hold the picture before (the first step is the
+            # change), so the change starts at once.
+            if steps:
+                held = round(held + got.hold, 6)
+            else:
+                leading = round(leading + got.hold, 6)
+            k += 1
+            continue
+        put_held()
         if out is not None and picture(before) and not picture(after):
             colour, hold, j = after, 0.0, k + 1
             while j < len(trans) and trans[j].hold is not None \
@@ -861,6 +893,16 @@ def _multiple(positional: list[str], keyword: dict[str, str], name: str,
         elif got.hold is None:
             return Resolved(None, name, tuple(notes))
         k += 1
+    put_held()
+    if holds and len(steps) > 16:
+        # The chain's own steps first: its holds go, as before item 5c.
+        steps = [s for s in steps if not any(s is h for h in holds)]
+        notes.append(f"{name}: its Pause holds not carried as steps (more "
+                     "than 16 steps); a moveOn still counts their time")
+    elif leading and steps:
+        notes.append(f"{name}: a Pause of {leading:g} s before its first "
+                     "change not carried (the change starts at once); a "
+                     "moveOn still counts its time")
     if len(steps) > 16:
         return Resolved(None, name, tuple(notes))
     if not steps and shake is None:
@@ -1087,8 +1129,16 @@ def to_black(transition: Any) -> tuple[float, float] | None:
     """A transition to black as the ``(out, hold)`` of a fade going on
     from that black (docs/plan.md Phase 66 item 2): a dissolve's seconds
     with no hold; a black fade's `out`, its black lasting its `hold` and
-    `in`. None for any other (a coloured fade, a wipe, a chain), which
-    draws more than black coming in."""
+    `in`; a chain whose first step is one of those, its later steps black
+    on black with no colour of their own, their time added to the hold (a
+    chain's `Pause` held: item 5c). None for any other (a coloured fade,
+    a wipe), which draws more than black coming in."""
+    if isinstance(transition, list):
+        first = to_black(transition[0]) if transition else None
+        if first is None or any("color" in step for step in transition[1:]):
+            return None
+        return first[0], round(first[1] + transition_seconds(
+            transition[1:]), 6)
     if not isinstance(transition, dict):
         return None
     if transition.get("kind") == "dissolve":

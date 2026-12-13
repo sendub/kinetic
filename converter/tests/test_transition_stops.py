@@ -288,3 +288,113 @@ def test_the_run_summary_counts_them(
     assert "to black and into the next item's fade 1" in line
     assert "moving on after their transition 2" in line
     assert "shown by `with None` for no time 1" in line
+
+
+# --- what a `with` waits beyond its transition (item 5c) -----------------
+
+HPUNCH = {"amplitude": 15, "axis": "x", "seconds": 0.275, "period": 0.1}
+
+
+def test_a_punch_after_the_with_counts_in_move_on(tmp_path: Path) -> None:
+    """`show eve with dissolve`, `with hpunch`, `show bob`: Ren'Py waits
+    for the dissolve, then the punch, 0.775 s, before Bob; Eve's item
+    carries the shake. A punch inside a clause's chain counts the same."""
+    manifest, ledger = convert(tmp_path, (
+        'define punch_in = MultipleTransition([False, Dissolve(0.5), True, '
+        'hpunch, True])\n') + OPENING + (
+        '    show eve with dissolve\n'
+        '    with hpunch\n'
+        '    show bob\n'
+        '    "Both."\n'
+        '    scene bg room with punch_in\n'
+        '    scene bg yard with dissolve\n'
+        '    "Back."\n'))
+    assert outline(manifest) == [("The yard.", 0, None),
+                                 (None, 1, 0.775),
+                                 ("Both.", 2, None),
+                                 (None, 0, 0.775),
+                                 ("Back.", 0, None)]
+    eve, room = manifest["items"][1], manifest["items"][3]
+    assert eve["transition"] == DISSOLVE and eve["shake"] == HPUNCH
+    assert room["transition"] == DISSOLVE and room["shake"] == HPUNCH
+    assert "shake" not in manifest["items"][2]
+    notes = ledger["items"][eve["id"]]["notes"]
+    assert any("moves on by itself after 0.775 s" in n for n in notes)
+
+
+def test_punches_add_up_from_the_with_that_showed_it(tmp_path: Path) -> None:
+    """Two punches after the dissolve add up; a punch before the
+    picture's own `with` belongs to the picture before it, a stop."""
+    manifest, _ = convert(tmp_path, OPENING + (
+        '    show eve with dissolve\n'
+        '    with hpunch\n'
+        '    with vpunch\n'
+        '    show bob\n'
+        '    "Both."\n'
+        '    scene bg room\n'
+        '    with hpunch\n'
+        '    scene bg yard\n'
+        '    with dissolve\n'
+        '    scene bg room with dissolve\n'
+        '    "Back."\n'))
+    assert outline(manifest) == [("The yard.", 0, None),
+                                 (None, 1, 1.05),
+                                 ("Both.", 2, None),
+                                 (None, 0, None),
+                                 (None, 0, 0.5),
+                                 ("Back.", 0, None)]
+
+
+def test_a_shake_alone_with_no_picture_with_stays_a_stop(
+        tmp_path: Path) -> None:
+    """Item 2's rule is unchanged: a picture only a punch or a move
+    showed, then another picture before anything waits, is a stop."""
+    manifest, _ = convert(tmp_path, OPENING + (
+        '    show eve\n'
+        '    with hpunch\n'
+        '    show bob with dissolve\n'
+        '    "Both."\n'
+        '    show eve at right with move\n'
+        '    scene bg room with dissolve\n'
+        '    "The room."\n'))
+    assert [m for _t, _n, m in outline(manifest)] == [None] * 5
+
+
+def test_a_punch_on_the_black_joins_the_fades_hold(tmp_path: Path) -> None:
+    """`hide bg with dissolve`, `with hpunch`, `scene bg room with
+    dissolve`: Ren'Py dissolves to black, shakes the black (which shows
+    nothing) for 0.275 s, then dissolves in. One fade, the punch's time
+    its hold, and no shake on the room."""
+    manifest, ledger = convert(tmp_path, OPENING + (
+        '    hide bg with dissolve\n'
+        '    with hpunch\n'
+        '    scene bg room with dissolve\n'
+        '    "The room."\n'))
+    assert outline(manifest) == [("The yard.", 0, None),
+                                 ("The room.", 0, None)]
+    room = manifest["items"][1]
+    assert room["transition"] == fade(0.5, 0.275, 0.5)
+    assert "shake" not in room
+    assert ledger["transitions"]["foldedToBlack"] == 1
+    notes = ledger["items"][room["id"]]["notes"]
+    assert any("0.275 s a punch or move after it waited, over black, is in "
+               "the fade's hold" in n for n in notes)
+    assert any("shook only black" in n for n in notes)
+
+
+def test_a_punch_on_a_black_that_cannot_fold_stays_with_it(
+        tmp_path: Path) -> None:
+    """A wipe after the black cannot go on from it: the black is a timed
+    item of the dissolve and the punch, the shake its own; the room
+    takes none."""
+    manifest, _ = convert(tmp_path, OPENING + (
+        '    hide bg with dissolve\n'
+        '    with hpunch\n'
+        '    scene bg room with wipeleft\n'
+        '    "The room."\n'))
+    assert outline(manifest) == [("The yard.", 0, None),
+                                 (None, 0, 0.775),
+                                 ("The room.", 0, None)]
+    black, room = manifest["items"][1], manifest["items"][2]
+    assert black["transition"] == DISSOLVE and black["shake"] == HPUNCH
+    assert room["transition"]["kind"] == "wipe" and "shake" not in room

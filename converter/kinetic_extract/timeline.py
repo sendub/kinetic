@@ -82,7 +82,9 @@ A picture only a `with` showed (``_Pending.by_with``), replaced by
 another picture change before anything waits, is no stop (Phase 66 item
 2): a dissolve or fade to black is the start of the next item's `fade`
 (``through``, go_on_from_black), any other an item that moves on after
-its transition (``timed``, `moveOn`), one a `with None` showed no item.
+its transition (``timed``, `moveOn`), one a `with None` showed no item;
+a punch or move a `with` ran after it counts in that `moveOn`, or in the
+fade's hold over black (``_Pending.with_extra``, item 5c).
 A timed pause (a `pause` event: `pause N`, `renpy.pause(N)`, `with
 Pause(N)`; item 3) makes the picture changed since the last stop an item
 that moves on after the transition run before it and the pause
@@ -985,6 +987,18 @@ class _Pending:
         # An item that moves on by itself after its transition (item 2),
         # `moveOn` its transition's seconds: where the `with` was.
         self.timed: str | None = None
+        # The seconds the `with`s since ``by_with``'s waited beyond their
+        # item transitions, its own included (a punch, a shake, a move, a
+        # chain's `Pause` before its first change: Resolved.waits_beyond;
+        # docs/plan.md Phase 66 item 5c): Ren'Py shows it that much
+        # longer, so a `moveOn` it gets, or the hold of the fade it folds
+        # into, counts them (shown_seconds).
+        self.with_extra = 0.0
+        # The shake a `with` left for it (pending_shake) when it is a
+        # black folded into the next item's fade (item 5c): Ren'Py shakes
+        # only black, which shows nothing, so the fade's item takes none;
+        # the black's own item takes it if the fold falls through.
+        self.black_shake: dict[str, Any] | None = None
         # The timed pause that holds it (docs/plan.md Phase 66 item 3) and
         # the seconds of the transition a `with` ran before that pause, a
         # punch's or move's included (item 5b), which its `moveOn` counts
@@ -1925,14 +1939,18 @@ def build_timeline(parses: list[tuple[str, FileParse]],
 
     def dips(transition: Any) -> bool:
         """Whether a transition shows with no picture change: a fade
-        through its colour, or a chain of steps (Ren'Py's flashes and
-        strobes)."""
-        return isinstance(transition, list) or (
-            isinstance(transition, dict) and transition.get("kind") == "fade")
+        through its colour, or a chain of steps with one (Ren'Py's flashes
+        and strobes); any other step from the screen to itself draws
+        nothing, a chain's held `Pause` too (docs/plan.md Phase 66 item
+        5c)."""
+        if isinstance(transition, list):
+            return any(dips(step) for step in transition)
+        return isinstance(transition, dict) \
+            and transition.get("kind") == "fade"
 
     def flash_repeat(got: Resolved, source: str) -> None:
-        """A fade or a chain after no picture change (docs/plan.md Phase
-        65 item 12): Ren'Py still dips the screen to the colour and back,
+        """A fade, or a chain with one, after no picture change
+        (docs/plan.md Phase 65 item 12): Ren'Py still dips the screen to the colour and back,
         so the picture on screen is shown again, with the transition, as
         the next line's item (an item whose picture is the same file runs
         its transition: docs/content-format.md, "Transitions")."""
@@ -2845,8 +2863,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         (``through``, emit_media); a `with None` showed it for no time,
         no item; any other is an item that moves on after its
         transition."""
+        nonlocal pending_shake
         counts = result.transitions
-        seconds = transition_seconds(old.transition)
+        seconds = shown_seconds(old)
         if seconds <= 0 and old.through is None:
             counts.unshown += 1
             return
@@ -2855,16 +2874,30 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 # Black after a black: its own transition goes from black
                 # to black, a hold.
                 out, hold, _black, absorbed = old.through
-                into = (out, hold + seconds)
+                into = (out, round(hold + seconds, 6))
                 absorbed += old.transition is not None
             else:
                 into = to_black(old.transition)
+                if into is not None:
+                    # A punch after the dissolve to black shakes only
+                    # black, after it, so its time is the black's
+                    # (docs/plan.md Phase 66 item 5c).
+                    into = (into[0], round(into[1] + old.with_extra, 6))
                 absorbed = 1
             if into is not None:
                 new.through = (into[0], into[1], old, absorbed)
+                # The shake waiting for the black shakes only black.
+                old.black_shake, pending_shake = pending_shake, None
                 return
         old.timed = old.by_with
         emit_media(old, speaker=None, text=None)
+
+    def shown_seconds(pend: _Pending) -> float:
+        """How long Ren'Py shows ``pend``, which only `with`s showed: its
+        transition, and what its `with`s waited beyond that (a punch, a
+        shake, a move; ``with_extra``, docs/plan.md Phase 66 item 5c)."""
+        return round(transition_seconds(pend.transition) + pend.with_extra,
+                     6)
 
     def pause_seconds(delay: str, depth: int = 0) -> float | None:
         """A timed pause's seconds (docs/plan.md Phase 66 item 3): a
@@ -4053,8 +4086,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return
         pending.transition = clause.transition
         if clause.transition is not None or clause.cut == "None":
-            # Shown at its `with` (docs/plan.md Phase 66 item 2).
+            # Shown at its `with` (docs/plan.md Phase 66 item 2), the
+            # clause's punch or chain's lead-in counted (item 5c).
             pending.by_with = clause_at[1]
+            pending.with_extra = 0.0 if clause.deferred \
+                else clause.waits_beyond
         if clause.move is not None:
             apply_move(clause, shown_before, pending, True, *clause_at)
 
@@ -5331,20 +5367,35 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         fade in (docs/plan.md Phase 66 item 2), and its item's ledger
         note. When none can (``pend``'s own is another kind), the black
         is an item before it that moves on after its transition: None."""
+        nonlocal pending_shake
         out, hold, black, absorbed = pend.through
         pend.through = None
         fade = from_black((out, hold), pend.transition)
         counts = result.transitions
         if fade is None or pend.kind == "text":
             black.timed = black.by_with
-            emit_media(black, speaker=None, text=None)
+            if black.black_shake is not None:
+                # Its own shake (docs/plan.md Phase 66 item 5c), not one
+                # left for the item after it.
+                waiting, pending_shake = pending_shake, black.black_shake
+                emit_media(black, speaker=None, text=None)
+                pending_shake = waiting
+            else:
+                emit_media(black, speaker=None, text=None)
             return None
         counts.folded += 1
         counts.joined += absorbed - (pend.transition is None)
         pend.transition = fade
-        return (f"the transition to black at {black.by_with} goes on into "
+        note = (f"the transition to black at {black.by_with} goes on into "
                 "this item's fade, with no black item: Ren'Py's `with` waits "
                 "for the transition, not the reader")
+        if black.with_extra:
+            note += (f"; the {black.with_extra:g} s a punch or move after it "
+                     "waited, over black, is in the fade's hold")
+        if black.black_shake is not None:
+            note += ("; the shake after it shook only black in Ren'Py, which "
+                     "shows nothing: this item takes none")
+        return note
 
     def media_record(pend: _Pending, item_id: str, speaker: str | None,
                      text: str | None, line_source: str | None,
@@ -5431,7 +5482,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         elif pend.timed and "text" not in item:
             # Shown only by its transition before the next picture change
             # (docs/plan.md Phase 66 item 2).
-            seconds = transition_seconds(pend.transition)
+            seconds = shown_seconds(pend)
             item["moveOn"] = seconds
             result.transitions.timed += 1
             record.notes.append(
@@ -6129,7 +6180,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         if not covered and (show is None or not covering_show(ms, *show)):
             return None
         if by_with is not None and (
-                transition_seconds(pending.transition) > 0
+                shown_seconds(pending) > 0
                 or pending.through is not None):
             pending.timed = by_with
             return None
@@ -6494,6 +6545,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                         pending.by_with = event.source
                 give_transition(got, pending, fresh, parsed, event.source)
                 with_extra = round(with_extra + got.waits_beyond, 6)
+                if pending is not None and not pending.consumed \
+                        and pending.by_with is not None:
+                    # What Ren'Py waits for beyond the transitions while
+                    # only `with`s show it (docs/plan.md Phase 66 item 5c):
+                    # from the `with` that showed it on.
+                    pending.with_extra = got.waits_beyond \
+                        if pending.by_with == event.source else round(
+                            pending.with_extra + got.waits_beyond, 6)
                 deferred = None
                 fresh = False
                 shown_before = picture_now()

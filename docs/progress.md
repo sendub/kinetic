@@ -12531,13 +12531,31 @@ truthful: an unchecked box means nothing was accepted.
   files 169 passed; `--half rest` 3417 and `--half browser` 923 passed.
   Orchestrator: six touched and neighbouring files, 122 passed. Lead:
   item 5c.
-- [ ] Waits a `with` adds outside a timed pause (item 5c, leads of item
-  5b). Item 2's timed items leave out a punch: `show a with dissolve`,
-  `with hpunch`, `show b` gives `a` `moveOn` 0.5 where Ren'Py waits
-  0.775 s. A `Pause` inside a `MultipleTransition` between two pictures
-  (`True, Pause(1), True`) is dropped from the item's transition steps.
-  Add item 5b's `with_extra` to item 2's timed items, and keep a chain's
-  pause as a hold in its steps.
+- [x] Waits a `with` adds outside a timed pause (item 5c, leads of item
+  5b). `_Pending.with_extra`, counted from the `with` that showed the
+  picture, and `shown_seconds` (transition plus extra) give item 2's
+  timed items their `moveOn`: `show a with dissolve`, `with hpunch`,
+  `show b` gives `a` 0.775 with the shake. On a black that folds, the
+  punch time goes into the fade's hold and the shake is dropped
+  (`black_shake`; it comes back when the fold falls through). A
+  `Pause` in a `MultipleTransition` after its first change is a later
+  `dissolve` step, which the format draws as nothing (`_multiple`;
+  in a row merged, over 5 s split, a leading one left out and noted,
+  over 16 steps dropped as before); `to_black` takes a held chain;
+  `dips()` counts a chain as a flash only with a fade step. Decisions
+  kept (2026-12-13): a count per picture, not the walk's running sum,
+  so a punch counts for one picture only; a shake on black shows
+  nothing in Ren'Py, so it is dropped into the hold rather than shaking
+  the next item's fade-out; the held step is a `dissolve` step as the
+  format already defines later non-fade steps as drawing nothing (no
+  format change); the further timing and cover gaps the item 4b and 5c
+  subagents found go to docs/future.md ("Ren'Py pace details left after
+  Phase 66"), each off by a fraction of a second or rare, rather than
+  further items. renpy_demo golden unchanged. Subagent: 10 new tests in
+  `test_transition_stops.py` and `test_converted_transitions.py`
+  (guards mutation-checked); 12 touched and neighbouring files 369
+  passed; `--half rest` 3427 and `--half browser` 923 passed.
+  Orchestrator: seven touched and neighbouring files, 147 passed.
 - [ ] Text that pauses (item 6).
 - [ ] Whitespace in strings (item 7).
 - [ ] Fixtures and docs (item 8).

@@ -5404,15 +5404,31 @@ while its transition runs. The converter makes no stop of it:
   or a black fade's `in` (its `out` and `hold`, black to black, added to
   the hold), or 0 with none. `hide bg with dissolve`, `show black`,
   `scene bg room with dissolve`, a line is one item with `{"kind":
-  "fade", "out": 0.5, "hold": 0, "in": 0.5}`. Where the next item's own
+  "fade", "out": 0.5, "hold": 0, "in": 0.5}`. A punch, shake or move
+  transition run after the dissolve to black (docs/plan.md Phase 66
+  item 5c) runs over black, so its time is the fade's hold, and the
+  item takes no shake, as Ren'Py shakes only black there, which shows
+  nothing: `hide bg with dissolve`, `with hpunch`, `scene bg
+  room with dissolve` is `{"kind": "fade", "out": 0.5, "hold": 0.275,
+  "in": 0.5}`. A chain whose first step goes to black and whose later
+  steps draw no colour of their own (a chain's held `Pause`, below)
+  folds the same, their time in the hold. Where the next item's own
   transition is another kind (a wipe, a coloured fade, a chain) or a time
   would pass 5 s, the black stays an item that moves on by itself, as
-  below. The item's ledger notes say so; sounds played between go to the
-  next item.
+  below, the shake its own. The item's ledger notes say so; sounds
+  played between go to the next item.
 - Any other such picture is an item with `moveOn` the transition's
   length in seconds (a fade's `out`, `hold` and `in`, a chain's sum):
   `show eve with dissolve`, `show bob with dissolve`, a line gives an
   item of Eve alone that moves on after 0.5 s, then the line over both.
+  What a `with` waits beyond its transition counts too, from the `with`
+  that showed the picture on (item 5c), as for a timed pause (below):
+  `show eve with dissolve`, `with hpunch`, `show bob`, a line gives Eve
+  `moveOn` 0.775 and the shake, as Ren'Py waits 0.5 s for the dissolve,
+  then 0.275 s for the punch; a clause's chain counts as Ren'Py runs it
+  (`MultipleTransition([False, Dissolve(0.5), True, hpunch, True])` is
+  0.775 s too). A punch or move before the picture's own `with` belongs
+  to the picture before it.
   A route's last item shown so before a join that opens on a `scene`,
   or on a `show` of a picture covering the screen (item 2b), moves on
   too (Sprites and layered images, item 13d's rule).
@@ -5624,7 +5640,22 @@ film_night` has a white `Fade` (`bg-yard-140`), a `vpunch` on a line
   in turn: a dissolve to a colour, any `Pause` on it and a dissolve away
   are one `fade` through that colour, a transition between two pictures
   is kept, and a punch between them is the shake; two steps or more are
-  an array (Ren'Py's strobe is two white fades). Any other shape is a
+  an array (Ren'Py's strobe is two white fades). A `Pause` on a picture
+  (`True, Pause(1), True`; docs/plan.md Phase 66 item 5c) after the
+  chain's first change holds the screen: a later `dissolve` step of its
+  seconds, which goes from the new picture to itself and so draws
+  nothing (docs/content-format.md, "Transitions"), `Pause`s in a row one
+  step, over 5 s split into steps of 5 s or less; so
+  `MultipleTransition([False, Dissolve(0.5), True, Pause(1), True])` is
+  `[{"kind": "dissolve", "seconds": 0.5}, {"kind": "dissolve",
+  "seconds": 1}]`, 1.5 s as in Ren'Py. Before the first change no step
+  can hold the picture before, as the first step is the change: that
+  `Pause` is left out, noted, and the change starts at once, its time
+  still counted in a `moveOn`. Where the holds would make more than 16
+  steps they are left out, noted. A chain with only `Pause`s and no
+  change is a cut, as before. A chain with no fade in it, run with no
+  picture change, draws nothing and repeats no picture (a fade or a
+  strobe still flashes the picture on screen). Any other shape is a
   cut.
 - **Moves.** A move transition moves the sprites (docs/content-format.md,
   "Motion"): each sprite that a `show` put somewhere else since the last

@@ -180,6 +180,78 @@ def test_strobe_is_a_chain_of_fades(tmp_path: Path) -> None:
     assert ledger["transitions"]["kept"] == {"chain": 1, "fade": 1}
 
 
+HELD = "MultipleTransition([False, Dissolve(0.5), True, Pause(1), True])"
+
+
+@pytest.mark.parametrize("expr, steps, beyond", [
+    # The dissolve, then the new picture held 1 s: a later step that draws
+    # nothing (the same picture on both sides).
+    (HELD, [DISSOLVE, {"kind": "dissolve", "seconds": 1.0}], 0.0),
+    ("MultipleTransition([False, Dissolve(0.5), True, Pause(1), True, "
+     "Dissolve(0.5), False])",
+     [DISSOLVE, {"kind": "dissolve", "seconds": 1.0}, DISSOLVE], 0.0),
+    # Two holds in a row are one step; one over 5 s is split.
+    ("MultipleTransition([False, Dissolve(0.5), True, Pause(4), True, "
+     "Pause(3), True])",
+     [DISSOLVE, {"kind": "dissolve", "seconds": 5.0},
+      {"kind": "dissolve", "seconds": 2.0}], 0.0),
+    # Before the first change no step can hold the old picture: the
+    # change starts at once, the hold counted beyond the steps.
+    ("MultipleTransition([False, Pause(1), False, Dissolve(0.5), True])",
+     DISSOLVE, 1.0),
+], ids=["held", "held-between", "long", "leading"])
+def test_a_chains_pause_is_a_held_step(expr: str, steps: object,
+                                       beyond: float) -> None:
+    got = resolve_transition(expr, {})
+    assert got.transition == steps
+    assert got.waits_beyond == beyond
+    assert got.waits == pytest.approx(
+        sum(s["seconds"] for s in (steps if isinstance(steps, list)
+                                   else [steps])) + beyond)
+
+
+def test_a_chains_pause_holds_the_picture_in_a_conversion(
+        tmp_path: Path) -> None:
+    """The chain's steps keep its `Pause`; a picture only it showed moves
+    on after the whole chain, a lead-in `Pause` included; a black it
+    showed folds into the next item's fade, the hold in the fade's hold;
+    with no picture change the chain draws nothing, no repeated
+    picture."""
+    script = (f'define held = {HELD}\n'
+              'define lead = MultipleTransition([False, Pause(1), False, '
+              'Dissolve(0.5), True])\n'
+              'label start:\n'
+              '    scene bg one\n'
+              '    "Start."\n'
+              '    scene bg two with held\n'
+              '    "Held."\n'
+              '    scene street with held\n'
+              '    scene bg one with dissolve\n'
+              '    "After the held street."\n'
+              '    scene bg two with lead\n'
+              '    scene street with dissolve\n'
+              '    "After the lead."\n'
+              '    scene black with held\n'
+              '    scene bg one with dissolve\n'
+              '    "Through black."\n'
+              '    with held\n'
+              '    "No change."\n')
+    manifest, _ledger, _out = convert(tmp_path, script)
+    items = manifest["items"]
+    chain = [DISSOLVE, {"kind": "dissolve", "seconds": 1.0}]
+    assert by_text(manifest)["Held."]["transition"] == chain
+    street, two = items[2], items[4]
+    assert "text" not in street and street["transition"] == chain
+    assert street["moveOn"] == 1.5
+    assert "text" not in two and two["transition"] == DISSOLVE
+    assert two["moveOn"] == 1.5
+    lines = by_text(manifest)
+    assert lines["Through black."]["transition"] == {
+        "kind": "fade", "out": 0.5, "hold": 1.0, "in": 0.5}
+    assert lines["No change."]["type"] == "text"
+    assert len(items) == 8
+
+
 def test_compose_splits_into_a_shake_and_a_flash(tmp_path: Path) -> None:
     script = ('define punch_flash = ComposeTransition('
               'Fade(0.1, 0.0, 0.5, color="#fff"), before=vpunch)\n'

@@ -59,11 +59,15 @@ older converter is unchanged):
   item's own dissolve or fade in, so `hide bg with dissolve`, `show
   black`, a line no longer stops twice on black (a 1.20.0 regression).
   Any other such picture moves on by itself (`moveOn`) after its
-  transition; one a `with None` showed is no item. A route's bare `hide`
-  before a `jump` to a label whose next statement that waits is a
-  `scene` (past a `with None`, a `hide` or a `show` with no `with`)
-  leaves no bare item, and a route's last picture only its `with` showed
-  before such a `scene` moves on by itself. A route's last `hide eve`
+  transition and any punch, shake or move a `with` ran after it (`show
+  eve with dissolve`, `with hpunch`, `show bob` moves on after 0.775 s);
+  a punch on a black folded into the next fade is that fade's hold, with
+  no shake, as Ren'Py shakes only black there. One a `with None` showed
+  is no item. A route's bare `hide` before a `jump` to a label whose
+  next statement that waits is a `scene` (past a `with None`, a `hide`
+  or a `show` with no `with`) leaves no bare item, and a route's last
+  picture only its `with` showed before such a `scene` moves on by
+  itself. A route's last `hide eve`
   (or `hide` of the scene's tag) before a join or shared span opening on
   a `show` of an opaque picture covering the screen, of the scene's tag
   (`show bg room with dissolve`) or of a tag no route shows as a sprite,
@@ -129,6 +133,15 @@ older converter is unchanged):
   summary's `transitions:` line and the ledger's `transitions.revealed`
   count these `hide`s (docs/extracting.md, "Sprites and layered
   images").
+- A `Pause` inside a `MultipleTransition`, on a picture after the
+  chain's first change (`[False, Dissolve(0.5), True, Pause(1), True]`),
+  is a later `dissolve` step of the item's chain, which draws nothing,
+  so the chain lasts as long as Ren'Py's; before, it was dropped. Such
+  a chain to black folds into the next item's fade, its hold there, and
+  one with no picture change, no fade in it, no longer repeats the
+  picture. A `Pause` before the chain's first change is still left out
+  of its steps (the change starts at once), noted, and counts in a
+  `moveOn` (docs/extracting.md, "Colours and transitions").
 
 ## 1.20.0 (2026-12-12)
 
