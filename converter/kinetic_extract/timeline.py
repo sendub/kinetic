@@ -87,7 +87,10 @@ A timed pause (a `pause` event: `pause N`, `renpy.pause(N)`, `with
 Pause(N)`; item 3) makes the picture changed since the last stop an item
 that moves on after the transition run before it and the pause
 (``_Pending.paused``, ItemRecord.paused), or, with no change, an item
-with no text over the picture on screen (timed_pause).
+with no text over the picture on screen (timed_pause). Once the walk
+is done, two or more such pictures in a row with nothing between are
+one animation, a flip-book that plays once and moves on when its frames
+end (fold_flip_books; item 4).
 
 Text boxes (docs/plan.md Phase 64 item 11): a line by an NVL-mode
 Character names the built-in box `nvl`, the first after an `nvl clear`
@@ -1114,6 +1117,314 @@ def finish_candidates(candidates: list[dict[str, Any]]) -> None:
 
 class _SliceDone(Exception):
     """Raised internally to stop the walk once a slice is complete."""
+
+
+# Flip-books (docs/plan.md Phase 66 item 4): the fewest pictures a run of
+# pictures each held by a timed pause needs to become an animation item;
+# one alone stays the timed picture item 3 made it.
+FLIP_BOOK_FEWEST = 2
+# The item keys a flip-book's picture may carry: its first picture's
+# transition and shake are the animation's own; a later picture's
+# transition is its frame dissolve, and it has no shake.
+_FLIP_PICTURE_KEYS = frozenset({"id", "type", "transition", "moveOn",
+                                "shake"})
+_FLIP_HOLD_KEYS = frozenset({"id", "type", "moveOn"})
+# How timed_by_pause's notes start, which a flip-book's frame note
+# replaces.
+_PAUSE_NOTE_HELD = "held by the timed pause at "
+_PAUSE_NOTE_STILL = "the timed pause at "
+
+
+def _timed_seconds(item: dict[str, Any]) -> float | None:
+    """An item's `moveOn` seconds, None when it has none or `"media"`."""
+    value = item.get("moveOn")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def _flip_picture(record: ItemRecord) -> bool:
+    """Whether ``record`` can be a flip-book's picture: a still from a
+    file the walk found or a solid colour, held only by a timed pause of
+    some time, with no line, sprites, motion or other picture fields."""
+    item = record.item
+    seconds = _timed_seconds(item)
+    found = record.generated is not None or (
+        record.asset_abs is not None and record.asset_abs.exists())
+    return (record.paused is not None and not record.paused.still
+            and item.get("type") == "image" and seconds is not None
+            and seconds > 0 and set(item) <= _FLIP_PICTURE_KEYS
+            and found and not record.layer_parts and record.motion is None
+            and record.last_frame_of is None and not record.frames
+            and not record.trim and not record.trim_with
+            and record.language is None and not record.skipped
+            and not record.lead_dropped)
+
+
+def _flip_hold(record: ItemRecord) -> bool:
+    """Whether ``record`` is a timed pause over no picture change that a
+    flip-book's picture before it holds on for longer: no line, no sound,
+    no shake."""
+    seconds = _timed_seconds(record.item)
+    return (record.paused is not None and record.paused.still
+            and record.item.get("type") == "text"
+            and set(record.item) <= _FLIP_HOLD_KEYS
+            and seconds is not None and seconds > 0
+            and not record.audio and not record.layer_parts
+            and not record.skipped and not record.lead_dropped)
+
+
+def _frame_dissolve(transition: Any) -> float | None:
+    """A later picture's transition as its frame dissolve: 0 for none,
+    a plain dissolve's seconds; None for any other kind, which the
+    animation format cannot carry between frames."""
+    if transition is None:
+        return 0.0
+    if isinstance(transition, dict) \
+            and transition.get("kind") == "dissolve" \
+            and set(transition) <= {"kind", "seconds"}:
+        return float(transition["seconds"])
+    return None
+
+
+def _frame_fade(transition: Any, time: float
+                ) -> tuple[tuple[float, float], float, float] | None:
+    """A later picture's black fade (Ren'Py's `fade`, `Fade(out, hold,
+    in)`) as frames: a black frame dissolving in from the picture before
+    over the fade's `out` and shown for its `out` and `hold`, then the
+    picture dissolving in from black over its `in`, shown for the rest of
+    its ``time``: ``((black's seconds, black's dissolve), the picture's
+    dissolve, the picture's seconds)``. None for any other transition, a
+    coloured fade, or one whose black or picture would have no time."""
+    if not isinstance(transition, dict) \
+            or transition.get("kind") != "fade" \
+            or set(transition) != {"kind", "out", "hold", "in"}:
+        return None
+    out, hold, fade_in = (float(transition[k])
+                          for k in ("out", "hold", "in"))
+    black = round(out + hold, 6)
+    rest = round(time - black, 6)
+    if black <= 0 or rest <= 0 or rest < fade_in:
+        return None
+    return (black, out), fade_in, rest
+
+
+def _fade_black(picture: ItemRecord) -> ItemRecord:
+    """The black frame a fade into ``picture`` goes through
+    (_frame_fade): generated black, as Ren'Py's fade draws it."""
+    return ItemRecord(item={"id": "", "type": "image"},
+                      source=picture.source, asset=None, generated=BLACK)
+
+
+def _frame_sounds(audio: dict[str, Any] | None) -> list[str] | None:
+    """A later picture's audio as its frame's sounds: the tracks of its
+    one-shots played at once (`frameSounds` play no channel); None when it
+    holds anything else (music, ambience, a delayed or queued one-shot),
+    which ends the run there."""
+    if not audio:
+        return []
+    if set(audio) != {"sfx"}:
+        return None
+    tracks = []
+    for shot in audio["sfx"]:
+        if set(shot) - {"track", "channel"} or not shot.get("track"):
+            return None
+        tracks.append(shot["track"])
+    return tracks
+
+
+def fold_flip_books(result: TimelineResult) -> None:
+    """Make each flip-book drawn in label flow one animation item
+    (docs/plan.md Phase 66 item 4): two or more pictures in a row, each
+    held only by a timed pause (``ItemRecord.paused``, item 3), with no
+    line, menu, route edge or other item between them. The animation's
+    frames are the pictures, each shown for its item's `moveOn` (the
+    `with` before its pause and the pause) plus any timed pause over no
+    picture change right after it; a later picture's dissolve is its
+    frame dissolve (a black fade a black frame between, _frame_fade) and
+    its one-shots its frame sounds. It plays once
+    (`loopCount` 1), moves on when its frames end (`moveOn: "media"`) and
+    holds its last frame, which stays on screen in Ren'Py until something
+    replaces it. The first picture's record becomes the animation, so its
+    id, audio, transition and shake stay; ``result``'s branch candidates
+    are renumbered for the items folded away."""
+    items = result.items
+    starts: set[int] = set()
+    ends: set[int] = set()
+    for cand in result.branch_candidates:
+        ends.add(cand["after_idx"])
+        for _label, start, end in cand["route_spans"]:
+            starts.add(start)
+            ends.add(end)
+        for span in cand.get("shared", []):
+            starts.add(span["start"])
+            ends.add(span["end"])
+        if cand.get("continue_idx") is not None:
+            starts.add(cand["continue_idx"])
+    logged = {id(entry.record) for entry in result.audio_log}
+    counts = result.transitions
+    new_index: list[int] = []
+    kept: list[ItemRecord] = []
+    i = 0
+    while i < len(items):
+        record = items[i]
+        run: list[tuple[ItemRecord, float, float, list[str]]] = []
+        holds: list[list[ItemRecord]] = []
+        j = i
+        if _flip_picture(record):
+            run.append((record, _timed_seconds(record.item) or 0.0, 0.0, []))
+            holds.append([])
+            while j + 1 < len(items) and j not in ends \
+                    and j + 1 not in starts:
+                nxt = items[j + 1]
+                if id(nxt) in logged:
+                    break
+                if _flip_hold(nxt):
+                    holds[-1].append(nxt)
+                    j += 1
+                    continue
+                if not _flip_picture(nxt) or "shake" in nxt.item:
+                    break
+                time = _timed_seconds(nxt.item) or 0.0
+                sounds = _frame_sounds(nxt.audio)
+                through = _frame_fade(nxt.item.get("transition"), time)
+                if through is not None and sounds is not None:
+                    # Out to black and in again: a black frame between.
+                    black, dissolve, time = through
+                    run.append((_fade_black(nxt), black[0], black[1], []))
+                    holds.append([])
+                else:
+                    dissolve = _frame_dissolve(nxt.item.get("transition"))
+                if dissolve is None or sounds is None:
+                    break
+                run.append((nxt, time, dissolve, sounds))
+                holds.append([])
+                j += 1
+        if len(run) < FLIP_BOOK_FEWEST:
+            new_index.append(len(kept))
+            kept.append(record)
+            i += 1
+            continue
+        new_index.extend([len(kept)] * (j - i + 1))
+        kept.append(flip_book(record, run, holds, counts))
+        i = j + 1
+    if len(kept) == len(items):
+        return
+    result.items[:] = kept
+    for cand in result.branch_candidates:
+        cand["after_idx"] = moved_index(new_index, cand["after_idx"],
+                                        len(kept))
+        if cand.get("continue_idx") is not None:
+            cand["continue_idx"] = moved_index(
+                new_index, cand["continue_idx"], len(kept))
+        cand["route_spans"] = [
+            (label, moved_index(new_index, start, len(kept)),
+             moved_index(new_index, end, len(kept)))
+            for label, start, end in cand["route_spans"]]
+        if "shared" in cand:
+            cand["shared"] = [
+                {**span, "start": moved_index(new_index, span["start"],
+                                              len(kept)),
+                 "end": moved_index(new_index, span["end"], len(kept))}
+                for span in cand["shared"]]
+
+
+def moved_index(new_index: list[int], old: int, length: int) -> int:
+    """An item index after fold_flip_books: its item's new place; one past
+    the end stays one past the end, and an empty route's end before its
+    start (-1 at the story's start) stays before it."""
+    if old < 0:
+        return old
+    if old >= len(new_index):
+        return length + (old - len(new_index))
+    return new_index[old]
+
+
+def flip_book(first: ItemRecord,
+              run: list[tuple[ItemRecord, float, float, list[str]]],
+              holds: list[list[ItemRecord]],
+              counts: TransitionCounts) -> ItemRecord:
+    """``first``'s record made the animation of a flip-book's pictures
+    (fold_flip_books): each ``run`` entry a picture, its seconds, its
+    dissolve and its sounds; ``holds`` the timed pauses over no picture
+    change after each."""
+    anim_id = first.item["id"]
+    seconds: list[float] = []
+    dissolves: list[float] = []
+    sounds: list[list[str]] = []
+    frames: list[ItemRecord] = []
+    notes: list[str] = []
+    sources = []
+    for k, ((picture, time, dissolve, tracks), held) in enumerate(
+            zip(run, holds)):
+        time = round(time + sum(_timed_seconds(h.item) or 0.0
+                                for h in held), 6)
+        if dissolve > time:
+            notes.append(f"frame {k}: its dissolve of {dissolve:g} s is "
+                         f"longer than its {time:g} s: shortened to it")
+            dissolve = time
+        seconds.append(time)
+        dissolves.append(round(dissolve, 6))
+        sounds.append(tracks)
+        frames.append(ItemRecord(
+            item={"id": f"{anim_id}.f{k:03d}", "type": "image"},
+            source=picture.source, asset=picture.asset,
+            asset_abs=picture.asset_abs, source_ref=picture.source_ref,
+            generated=picture.generated))
+        if picture.paused is None:
+            notes.append(f"frame {k}: {time:g} s of black, the fade into "
+                         f"frame {k + 1} at {picture.source} going out to "
+                         "black and holding it")
+            continue
+        sources.append(picture.paused.source)
+        # Each pause's own note said the item moves on after it: here its
+        # frame shows that long instead.
+        notes.append(f"frame {k}: {time:g} s, " + ", ".join(
+            f"the timed pause at {one.paused.source}"
+            + (" (hard=True)" if one.paused.hard else "")
+            for one in [picture, *held] if one.paused is not None))
+        notes.extend(f"frame {k}: {note}" for one in [picture, *held]
+                     for note in one.notes if not note.startswith(
+                         (_PAUSE_NOTE_HELD, _PAUSE_NOTE_STILL)))
+        if k > 0 and picture.item.get("transition") is not None:
+            counts.frame_dissolves += 1
+        if k > 0 and tracks and any("channel" in shot
+                                    for shot in picture.audio["sfx"]):
+            notes.append(f"frame {k}: its sound plays on no channel, as "
+                         "an animation frame's sounds do: it overlaps a "
+                         "sound still playing rather than stopping it")
+    counts.flip_books += 1
+    counts.flip_frames += len(sources)
+    item: dict[str, Any] = {"id": anim_id, "type": "animation"}
+    if len(set(seconds)) == 1:
+        item["fps"] = 1 / seconds[0]
+    else:
+        item["fps"] = len(seconds) / sum(seconds)
+        item["frameSeconds"] = seconds
+    if any(dissolves):
+        item["frameDissolveSeconds"] = dissolves
+    if any(sounds):
+        item["frameSounds"] = [tracks or None for tracks in sounds]
+    item["loopCount"] = 1
+    item["holdLastFrame"] = True
+    for key in ("transition", "shake"):
+        if key in first.item:
+            item[key] = first.item[key]
+    item["moveOn"] = "media"
+    total = round(sum(seconds), 6)
+    notes.insert(0, (
+        f"a flip-book of {len(sources)} pictures, each held by a timed pause "
+        f"({', '.join(sources)}): one animation playing once in {total:g} "
+        "s and moving on by itself when its frames end, its last frame "
+        "held, as Ren'Py shows each picture for its pause"))
+    first.item = item
+    first.asset = None
+    first.asset_abs = None
+    first.source_ref = None
+    first.generated = None
+    first.frames = frames
+    first.notes = notes
+    return first
 
 
 def build_timeline(parses: list[tuple[str, FileParse]],
@@ -6792,6 +7103,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         collapse_copies(cues.log, lambda copy: copy.in_a_row)
     result.audio_tracks = cues.tracks
     result.audio_log = cues.log
+    fold_flip_books(result)
 
     if not result.items and start_label is None and max_items is None:
         raise SystemExit("kinetic-extract: script produced no items")

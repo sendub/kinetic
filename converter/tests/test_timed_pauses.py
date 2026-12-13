@@ -250,9 +250,10 @@ def test_a_pause_with_a_sound_plays_it_on_the_timed_item(
 
 
 def test_pauses_in_a_row_are_timed_items_in_a_row(tmp_path: Path) -> None:
-    """Pictures each held by a timed pause (a flip-book drawn in label
-    flow, docs/plan.md Phase 66 item 4 builds on these): one timed item
-    each, a 0 s pause too, which Ren'Py shows for a frame."""
+    """Pictures each held by a timed pause: one timed item each, a 0 s
+    pause too, which Ren'Py shows for a frame. The 0 s pause keeps them
+    apart: a run of pictures with a time each is one animation
+    (docs/plan.md Phase 66 item 4, test_flip_books)."""
     manifest, _ = convert(tmp_path, OPENING + (
         '    scene bg room\n'
         '    pause 0.04\n'

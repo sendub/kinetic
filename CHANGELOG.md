@@ -97,6 +97,20 @@ older converter is unchanged):
   over 60 s still wait for the reader. The run summary's `transitions:`
   line and the ledger's `transitions.pauses` count them
   (docs/extracting.md, "Colours and transitions", "Timed pauses").
+- A flip-book drawn in label flow, two or more pictures in a row each
+  held only by a timed pause (`show f1`, `pause 0.04`, `hide f1`, `show
+  f2`, ...), is one `animation` item: each frame shows for its pause and
+  the `with` before it, a dissolve between pictures is its frame's
+  `frameDissolveSeconds` (a black `fade` goes through a black frame),
+  a `play sound` at a picture its `frameSounds`. It plays once, moves
+  on by itself when its frames end (`moveOn: "media"`) and holds its
+  last frame, under the line after it.
+  A run whose pictures change sprites, layers or motion, or that holds a
+  video, a 0 s pause, a wipe or a coloured fade, or music, stays timed
+  pictures there. The animation keeps its first picture's id; the
+  others' ids go, so re-convert with `--previous`. The run summary's
+  `transitions:` line and the ledger's `transitions.flipBooks` count
+  them (docs/extracting.md, "Flip-books").
 
 ## 1.20.0 (2026-12-12)
 

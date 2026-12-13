@@ -985,6 +985,14 @@ class TransitionCounts:
     pause_long: int = 0
     # Timed pauses holding a `show text` line, a stop as before.
     pause_on_text: int = 0
+    # Flip-books (docs/plan.md Phase 66 item 4): runs of pictures each
+    # held by a timed pause made one animation item each (``flip_books``),
+    # the pictures they hold (``flip_frames``), and the dissolves between
+    # their pictures now frame dissolves, no item's transition
+    # (``frame_dissolves``).
+    flip_books: int = 0
+    flip_frames: int = 0
+    frame_dissolves: int = 0
 
     def add(self, other: TransitionCounts) -> None:
         self.read += other.read
@@ -995,6 +1003,9 @@ class TransitionCounts:
         self.pause_unread += other.pause_unread
         self.pause_long += other.pause_long
         self.pause_on_text += other.pause_on_text
+        self.flip_books += other.flip_books
+        self.flip_frames += other.flip_frames
+        self.frame_dissolves += other.frame_dissolves
         self.folded += other.folded
         self.joined += other.joined
         self.timed += other.timed
@@ -1086,7 +1097,8 @@ def transition_summary(items: list[dict[str, Any]],
     time; docs/plan.md Phase 66 item 2), and the cuts by name."""
     kept = Counter(k for item in items
                    if (k := kept_kind(item.get("transition"))) is not None)
-    unused = max(counts.read - sum(kept.values()) - counts.joined, 0)
+    unused = max(counts.read - sum(kept.values()) - counts.joined
+                 - counts.frame_dissolves, 0)
     shaken = sum(1 for item in items if isinstance(item.get("shake"), dict))
     kept_text = ", ".join(f"{kind} {kept[kind]}" for kind in sorted(kept))
     cut_text = ", ".join(f"{name} x{n}" for name, n in
@@ -1119,6 +1131,9 @@ def transition_summary(items: list[dict[str, Any]],
             extra += (f", kept as stops: {counts.pause_unread} with a time "
                       f"not read, {counts.pause_long} too long, "
                       f"{counts.pause_on_text} holding a `show text` line")
+    if counts.flip_books:
+        extra += (f"; flip-books {counts.flip_books} as animations of "
+                  f"{counts.flip_frames} pictures")
     line = (f"transitions: kept {kept_text or 'none'}; "
             f"with no picture change {unused}{extra}; "
             f"cut: {cut_text or 'none'}")
@@ -1141,6 +1156,10 @@ def transition_summary(items: list[dict[str, Any]],
         record["unshown"] = counts.unshown
     if pauses:
         record["pauses"] = pauses
+    if counts.flip_books:
+        record["flipBooks"] = {"animations": counts.flip_books,
+                               "pictures": counts.flip_frames,
+                               "frameDissolves": counts.frame_dissolves}
     return line, record
 
 

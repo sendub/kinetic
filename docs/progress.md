@@ -12414,7 +12414,51 @@ truthful: an unchecked box means nothing was accepted.
   check` printed `(after 3 timed items: ...)`. Orchestrator: nine
   touched and neighbouring files, 298 passed. Note for item 4: `pause
   anim_speed` (about 6,000 corpus hits, a runtime variable) stays a stop.
-- [ ] Flip-books as animation items (item 4).
+- [x] Flip-books as animation items (item 4). A post-pass
+  (`fold_flip_books`, last in `build_timeline`) folds two or more
+  pictures in a row, each held only by a timed pause (item 3's
+  `paused`), into one animation item: the first picture's record keeps
+  its id, audio, transition and shake; frames `<id>.fNNN` ship through
+  the existing animation, `ship_generated` and ledger `frames` path, so
+  `kinetic media rebuild` reproduces them; `fps` alone when even, else
+  `frameSeconds`; `frameDissolveSeconds`, `frameSounds`, `loopCount` 1,
+  `holdLastFrame`, `moveOn: "media"`. Branch indices are renumbered
+  (`moved_index`). The summary's `transitions:` line and ledger
+  `transitions.flipBooks` count them. Decisions kept (2026-12-13): two
+  pictures at least; different sizes and solid colours fold (frames fit
+  as an image item does); no run crosses a decision, route or shared
+  span edge; dissolve lengths per frame; a black fade goes through a
+  generated black frame (fades were the main reason runs did not
+  fold), while a wipe, coloured fade or chain ends the run; a later
+  picture's sound folds only as a one-shot with no delay or `after`
+  (music, ambience, a delayed or queued one ends the run), and a sound
+  plays past the run to its end; `holdLastFrame` always on, as Ren'Py
+  leaves the last frame until replaced; a 0 s frame ends the run; any
+  sprite, layer, motion, video, animation or later shake ends it; the
+  other pictures' ids go (re-convert with `--previous`). Corpus sample
+  (30 games, loose scripts, read-only, no archives opened, nothing
+  shipped): items 671,140 to 670,558, timed 15,781 to 15,199; 303 runs
+  folded, 857 pictures, 446 frame dissolves or fades, 29 with frame
+  sounds; 14 games changed. Subagent: `test_flip_books.py` 16 new (edge
+  and sprite guards mutation-checked), `test_flip_book_play.py` (an
+  `openGame` trace on Chrome: one Space before the run, the line after
+  it arrives 0.9 s or more later with no key); 11 neighbouring files
+  253 passed; `--half rest` 3389 and `--half browser` 923 passed, one
+  after the other. Orchestrator: seven touched and neighbouring files,
+  185 passed. Leads: item 4b (the walk's covered picture). Not taken
+  (recorded): pictures only a `with` showed (item 2's timed items) as
+  frames, as the plan names pauses only; runs with identical sprites
+  over every frame; `kinetic check` stepping onto a flip-book with its
+  Space ends it early, as for any timed item (item 1's one Space per
+  step), so a walk shows it as its own step and the trace is what shows
+  it playing through (said in item 8's docs).
+- [ ] A covering `show` keeps the picture under it (item 4b, a lead of
+  item 4). After `scene bg`, a full-screen `show f1` of another tag
+  becomes the scene's picture and the walk forgets `bg`, so `hide f1`
+  leaves black where Ren'Py shows `bg` again. The common flip-book
+  shape `show fN`, `pause`, `hide fN`, a line puts its line over black.
+  Keep the picture under a covering `show` of another tag, so its
+  `hide` shows it again.
 - [ ] A finished motion on a re-shown picture (item 5).
 - [ ] Text that pauses (item 6).
 - [ ] Whitespace in strings (item 7).

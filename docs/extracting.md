@@ -5423,6 +5423,59 @@ stops when there are any), and the build ledger's `transitions.pauses`
 record holds `timed`, `hard`, `overNoChange`, `tooShort`, `unread`,
 `tooLong` and `onShowText`.
 
+**Flip-books** (docs/plan.md Phase 66 item 4). Two or more pictures in
+a row, each held only by a timed pause, with nothing but `hide`, sounds,
+`with` and passed-over statements between them (`show f1`, `pause
+0.04`, `hide f1`, `show f2`, `pause 0.04`, ...), are one `animation`
+item rather than one timed picture each:
+
+- `frames` are the pictures; each shows for its pause and the `with` run
+  before it (the timed item's `moveOn` it would have had), plus any
+  timed pause over no picture change right after it. Even times give
+  `fps` alone, as an ATL frame list does; uneven ones `frameSeconds`
+  with `fps` their average.
+- The first picture's transition, shake and sounds are the animation's
+  own. A later picture's dissolve, each of its own length, is its
+  `frameDissolveSeconds` entry, within its frame's time. A black fade
+  (`fade`, `Fade(out, hold, in)`) goes through a generated black frame:
+  the black dissolves in over the fade's out and shows for its out and
+  hold, then the picture dissolves in from it over its in, for the rest
+  of its time, as Ren'Py draws the fade. Its one-shots
+  played at once (`play sound`) are its `frameSounds`, on no channel as
+  frame sounds play, so one overlaps a sound still playing rather than
+  stopping it (noted). A one-shot plays on to its end past the run, as
+  in Ren'Py. A sound after the last pause goes to the item after the
+  run, as before.
+- It plays once (`loopCount` 1), moves on by itself when its frames end
+  (`moveOn: "media"`) and holds its last frame (`holdLastFrame`), which
+  Ren'Py leaves on screen until something replaces it. The item after
+  the run is whatever the script does next: a line is a `text` item over
+  the held last frame, a `jump` goes on from it to its target's first
+  item, a menu's decision follows the animation. A `hide` of the last
+  frame before the line leaves the line its own picture item, of what
+  the walk shows once the frame goes.
+- A picture of another size than the others folds too: the player fits
+  every frame to the screen as it fits an image item. A solid colour
+  (`show white`) is a generated frame, as in an ATL frame list.
+- The animation keeps the first picture's item id; the others' ids go.
+  Its ledger notes open with `a flip-book of N pictures, each held by a
+  timed pause (...)`, then each frame's time and pauses (`frame 1: 0.1 s,
+  the timed pause at game/script.rpy:14`) and the pictures' own notes.
+
+A run ends before a picture that changes sprites, layers or motion (a
+`show eve`, `show bg at left`), a video, an animation, a picture with a
+line, a held video's still, a 0 s pause (`pause 0`, which Ren'Py shows
+for one frame and `frameSeconds` cannot hold), a transition other than
+a plain dissolve or a black fade (a wipe, a coloured fade), a shake, music, ambience or a delayed
+or queued sound, and at a menu's edges, a route's ends and a shared
+span's ends; what is left of it stays timed picture items, and a run of
+one picture stays the timed item it was. The run summary's
+`transitions:` line counts them (`flip-books 3 as animations of 11
+pictures`), and the build ledger's `transitions.flipBooks` record holds
+`animations`, `pictures` (a fade's black frames not counted) and
+`frameDissolves` (dissolves and fades between pictures, which no item's
+transition carries now).
+
 Every Ren'Py built-in transition is read as docs/content-format.md's
 table writes it ("Transitions"), with Ren'Py's own times
 (`renpy/common/00definitions.rpy`). fixtures/renpy_demo's `label
