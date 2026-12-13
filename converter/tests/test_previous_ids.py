@@ -785,3 +785,96 @@ def test_a_layered_video_or_animation_is_its_media_and_its_layers() -> None:
     spin = {"type": "animation", "frames": ["a.jpg", "b.jpg"],
             "layers": [{"file": "mei.png", **sprite}]}
     assert picture_of(spin) == (("a.jpg", "b.jpg"), ("mei.png",))
+
+
+# --------------------------------------------------------------------------
+# Spaces in strings (docs/plan.md Phase 66 item 7)
+# --------------------------------------------------------------------------
+
+# A line and a choice written with runs of spaces and escaped spaces: the
+# converter now reads them as Ren'Py does (one space; an escaped space a
+# space), where before 1.21.0 it kept them as written.
+SPACED_EDITS = [
+    ('    a "Welcome to the house."\n',
+     '    a "Welcome  to the house,\\ \\ friend."\n'),
+    ('        "Walk the garden path":\n',
+     '        "Walk  the   garden path":\n'),
+]
+SPACED_NOW = "Welcome to the house,  friend."
+SPACED_BEFORE = "Welcome  to the house,\\ \\ friend."
+LABEL_NOW = "Walk the garden path"
+LABEL_BEFORE = "Walk  the   garden path"
+
+
+def old_spacing(folder: Path) -> None:
+    """Make `folder`, converted from the SPACED_EDITS game, read as a
+    converter before 1.21.0 wrote it: the line's and the route label's
+    spaces and backslashes as written."""
+    manifest = read(folder)
+    lines = [i for i in manifest["items"] if i.get("text") == SPACED_NOW]
+    assert len(lines) == 1
+    lines[0]["text"] = SPACED_BEFORE
+    routes = [r for b in manifest["branches"] for r in b["routes"]
+              if r.get("label") == LABEL_NOW]
+    assert len(routes) == 1
+    routes[0]["label"] = LABEL_BEFORE
+    (folder / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", "utf-8")
+
+
+def test_a_folder_converted_with_the_old_spacing_keeps_its_ids(
+        tmp_path: Path) -> None:
+    game = project(tmp_path, "harbour", SPACED_EDITS)
+    shipped = tmp_path / "shipped"
+    extract(game, shipped)
+    old_spacing(shipped)
+    out = tmp_path / "next"
+    said = extract(game, out, "--previous", str(shipped))
+    old, new = read(shipped), read(out)
+    line_id = next(i["id"] for i in old["items"]
+                   if i.get("text") == SPACED_BEFORE)
+    assert text_of(new)[line_id] == SPACED_NOW
+    assert [i["id"] for i in new["items"]] == [i["id"]
+                                               for i in old["items"]]
+    labels = {r["id"]: r["label"] for b in new["branches"]
+              for r in b["routes"]}
+    assert labels == {r["id"]: r["label"].replace(LABEL_BEFORE, LABEL_NOW)
+                      for b in old["branches"] for r in b["routes"]}
+    # Every item matched as itself, none as a line reworded in place.
+    record = read(out, "build-ledger.json")["previousIds"]
+    assert record["items"] == {"matched": len(old["items"]), "new": 0,
+                               "dropped": [], "reworded": 0, "moved": 0}
+    assert "reworded" not in said
+    validate(out)
+
+
+def test_texts_match_with_their_spacing_collapsed() -> None:
+    """Two lines by one speaker swapped, written before with runs of
+    spaces: each finds its own, where matching on the exact text would
+    have paired them by place, the wrong way round."""
+    old = {"schemaVersion": 1, "items": [
+        text("a", "First  line,\\ \\ said.", "e"),
+        text("b", "Second   line.", "e")]}
+    new = {"schemaVersion": 1, "items": [
+        text("n-b", "Second line.", "e"),
+        text("n-a", "First line,  said.", "e")]}
+    ids = match(new, old)
+    ids.apply_manifest(new)
+    assert [(i["id"], i["text"]) for i in new["items"]] == [
+        ("b", "Second line."), ("a", "First line,  said.")]
+    assert ids.tallies["items"].new == 0
+
+
+def test_a_route_label_matches_with_its_spacing_collapsed() -> None:
+    """A route whose first item is new is found by its label, written
+    before with a run of spaces."""
+    old, new = nested(), nested("n-")
+    old["branches"][0]["routes"][1]["label"] = "Go  right,\\ \\ then"
+    new["branches"][0]["routes"][1]["label"] = "Go right,  then"
+    new["items"][3] = text("n-d2", "A new line.", "ann")
+    new["branches"][0]["routes"][1]["start"] = "n-d2"
+    new["branches"][0]["routes"][1]["end"] = "n-d2"
+    ids = match(new, old)
+    ids.apply_manifest(new)
+    assert [r["id"] for r in new["branches"][0]["routes"]] == [
+        "left", "right"]

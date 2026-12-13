@@ -100,8 +100,9 @@ from .audio_statements import (AudioChannel, AudioStatement, mentions_audio,
                                read_statement)
 from .cutscenes import Cutscene
 from .renpy_lexer import (MONOLOGUE_CLEAR, STATEMENT_WORDS, Say, _Cursor,
-                          _parse_quoted, item_text, parse_say,
-                          renpy_newlines, say_texts, story_lines)
+                          _parse_quoted, item_text, name_text, parse_say,
+                          renpy_newlines, say_string_at, say_texts,
+                          story_lines)
 
 # The report on audio in a block the walk skips; the timeline withdraws
 # it for an `init python` function a frame plays (docs/plan.md Phase 61
@@ -3049,7 +3050,7 @@ def _handle_menu(raw_lines: list[str], i: int, relname: str,
         head_rest = head_rest[1:].strip()
     caption = None
     if head_rest.startswith("\""):
-        parsed = _parse_quoted(head_rest, 0)
+        parsed = say_string_at(head_rest, 0)
         caption = parsed[0] if parsed else None
 
     block: list[tuple[int, str, int]] = []  # (lineno, text, indent)
@@ -3108,7 +3109,7 @@ def _handle_menu(raw_lines: list[str], i: int, relname: str,
     said = shape.caption_say if shape is not None else None
     if said is not None and said.who is not None:
         named = bool(_QUOTED_WHO_RE.match(said.who))
-        record.caption_speaker = item_text(said.who) if named else said.who
+        record.caption_speaker = name_text(said.who) if named else said.who
         record.caption_named = named
         record.caption_attributes = tuple(said.attributes)
         record.caption_temporary = tuple(said.temporary)
@@ -4479,7 +4480,7 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
         if say is not None:
             speaker, named = say.who, False
             if speaker is not None and _QUOTED_WHO_RE.match(speaker):
-                speaker, named = item_text(speaker), True
+                speaker, named = name_text(speaker), True
             clears = say.clears()
             for k, said in enumerate(say_texts(say)):
                 if clears[k]:
@@ -4499,14 +4500,14 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
         # Lines the say grammar does not take, read as before.
         quoted_start = line.find("\"")
         if quoted_start == 0:
-            parsed = _parse_quoted(line, 0)
+            parsed = say_string_at(line, 0)
             if parsed:
                 events.append(
                     Event("dialogue", source, text=parsed[0]))
             continue
         m = _SPEAKER_SAY_RE.match(line)
         if m:
-            parsed = _parse_quoted(line, quoted_start)
+            parsed = say_string_at(line, quoted_start)
             if parsed:
                 events.append(
                     Event("dialogue", source, text=parsed[0],

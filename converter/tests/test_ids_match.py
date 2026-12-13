@@ -24,8 +24,9 @@ from kinetic_extract.ids import extra_items
 
 from test_jump_menus import run_kinetic
 from test_previous_ids import (
-    ADDED_START, BELL_LINE, HOME_LINE, add_chapters, by_id, extract, project,
-    read, text_of, validate)
+    ADDED_START, BELL_LINE, HOME_LINE, SPACED_BEFORE, SPACED_EDITS, SPACED_NOW,
+    add_chapters, by_id, extract, old_spacing, project, read, text_of,
+    validate)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VERSION = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
@@ -725,3 +726,32 @@ def test_a_moved_decision_keeps_its_ids() -> None:
     assert new["branches"] == old["branches"]
     assert [i["id"] for i in new["items"]] == [
         *(f"tail-{k}" for k in range(8)), *(i["id"] for i in old["items"][:6])]
+
+
+def test_a_folder_with_the_old_spacing_matches(tmp_path: Path,
+                                               capsys) -> None:
+    """OLD converted before 1.21.0 kept a line's runs of spaces and its
+    escaped spaces as written (docs/plan.md Phase 66 item 7); NEW, a line
+    added near the start, reads them as Ren'Py does. Every OLD item keeps
+    its id, the spaced line as itself, not reworded in place."""
+    old = tmp_path / "old"
+    extract(project(tmp_path, "harbour", SPACED_EDITS), old)
+    old_spacing(old)
+    (tmp_path / "next").mkdir()
+    new = tmp_path / "new"
+    spaced = SPACED_EDITS[0][1]
+    added = (spaced, f'{spaced}    a "{ADDED_START}"\n')
+    extract(project(tmp_path / "next", "harbour", [*SPACED_EDITS, added]),
+            new)
+    out = tmp_path / "out"
+    code, said, err = ids_match(capsys, str(old), str(new), "--out",
+                                str(out))
+    assert code == 0, err
+    olds = by_id(read(old))
+    assert f"items {len(olds)} matched, 1 new, 0 dropped" in said
+    assert "reworded" not in said
+    line_id = next(k for k, v in text_of(read(old)).items()
+                   if v == SPACED_BEFORE)
+    assert text_of(read(out))[line_id] == SPACED_NOW
+    assert [r["id"] for b in read(out)["branches"] for r in b["routes"]] \
+        == [r["id"] for b in read(old)["branches"] for r in b["routes"]]

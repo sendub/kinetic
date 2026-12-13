@@ -163,6 +163,19 @@ older converter is unchanged):
   picture. A `Pause` before the chain's first change is still left out
   of its steps (the change starts at once), noted, and counts in a
   `moveOn` (docs/extracting.md, "Colours and transitions").
+- Spaces in a line's text, a menu caption and a choice's text follow
+  Ren'Py's lexer: every run of spaces is one space before the escapes
+  are read, so `"Well,  then."` shows `Well, then.` as in Ren'Py, an
+  escaped space `\ ` is a space (before, its backslash showed), and
+  `\n` stays a line break. A tab or a no-break space stays, as in
+  Ren'Py 8.1 and later; a raw string `r"..."` keeps its text as
+  written, backslashes too (before, its escapes were read); a speaker's
+  string and a `translate strings` block's `new`, Python to Ren'Py,
+  keep their spaces. Ids carry over: `--previous` and `kinetic ids
+  match` match a text with whitespace runs one space, and
+  `tools/translations.py import` takes a msgid that differs from the
+  text now only in its spacing as the text now, so a PO file exported
+  before imports as current (docs/extracting.md, "Say statements").
 
 ## 1.20.0 (2026-12-12)
 

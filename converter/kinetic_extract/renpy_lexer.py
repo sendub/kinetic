@@ -377,10 +377,34 @@ def encode_say_string(s: str) -> str:
 
 
 def item_text(literal: str) -> str:
-    """A string literal read as the converter reads the item texts
-    (``parser._parse_quoted``), for a translation to match what the
-    manifest shows. A literal over several lines has each line break
-    and the indentation around it made one space, as Ren'Py does."""
+    """A say statement's or a menu choice's string literal read as the
+    converter reads the item texts, by Ren'Py's ``Lexer.string`` rule
+    (docs/plan.md Phase 66 item 7): the quotes off; a raw string
+    (``r"..."``) as written; any other with each line break and the
+    indentation around it one space, then every run of spaces one space
+    (Ren'Py's ``[ \\n]+``: a tab or a no-break space stays), and only
+    then its escapes read (say_escapes), so ``\\n`` stays a line break
+    and an escaped space ``\\ `` a space no run swallows. Ren'Py reads a
+    speaker's string and ``translate strings`` blocks' ``old`` and
+    ``new`` as Python instead, whitespace kept (name_text)."""
+    raw = literal[:1] == "r" and literal[1:2] in "\"'`"
+    if literal[:1] in "rRuU" and literal[1:2] in "\"'`":
+        literal = literal[1:]
+    if "\n" in literal:
+        literal = re.sub(r"[ \t]*\n[ \t\n]*", " ", literal)
+    body = _body(literal)
+    if raw:
+        return body
+    return say_escapes(re.sub(r"[ \n]+", " ", body), literal[:1])
+
+
+def name_text(literal: str) -> str:
+    """A string literal Ren'Py reads as Python, a say statement's
+    speaker (``"Old Man" "Hello."``) or a ``translate strings`` block's
+    ``old`` and ``new``: the quotes off and the escapes read as the
+    converter reads them, every space kept (as before 1.21.0 for all
+    strings). A literal over several lines has each line break and the
+    indentation around it made one space."""
     if literal[:1] in "rRuU" and literal[1:2] in "\"'`":
         literal = literal[1:]
     if "\n" in literal:
@@ -393,21 +417,47 @@ def item_text(literal: str) -> str:
     return parsed[0] if parsed else ""
 
 
-def _decode(body: str) -> str:
-    """A string's body with its escapes read as the converter reads say
-    text (_parse_quoted)."""
+def _body(literal: str) -> str:
+    """A one-quote literal's text between its quotes as written (to the
+    end when it never closes)."""
+    quote, i = literal[:1], 1
+    while i < len(literal):
+        if literal[i] == "\\":
+            i += 2
+            continue
+        if literal[i] == quote:
+            return literal[1:i]
+        i += 1
+    return literal[1:]
+
+
+def say_escapes(body: str, quote: str = '"') -> str:
+    """A say string's body with its escapes read as the converter reads
+    say text (_QUOTE_ESCAPES, the string's own quote too), and an
+    escaped space a space, as Ren'Py's lexer reads it; any other escape
+    kept as written."""
+    escapes = {**_QUOTE_ESCAPES, quote: quote, " ": " "}
     out: list[str] = []
     i = 0
     while i < len(body):
         ch = body[i]
         if ch == "\\" and i + 1 < len(body):
             nxt = body[i + 1]
-            out.append(_QUOTE_ESCAPES.get(nxt, "\\" + nxt))
+            out.append(escapes.get(nxt, "\\" + nxt))
             i += 2
             continue
         out.append(ch)
         i += 1
     return "".join(out)
+
+
+def say_string_at(text: str, pos: int) -> tuple[str, int] | None:
+    """The double-quoted say string at ``text[pos]`` read by Ren'Py's
+    rule (item_text): (its text, the index after it), else None."""
+    parsed = _parse_quoted(text, pos)
+    if parsed is None:
+        return None
+    return item_text(text[pos:parsed[1]]), parsed[1]
 
 
 def say_texts(say: Say) -> list[str]:
@@ -426,7 +476,8 @@ def say_texts(say: Say) -> list[str]:
     for part in body.split("\n\n"):
         part = part.strip()
         if part:
-            out.append(_decode(re.sub(r"[ \n]+", " ", part)))
+            out.append(say_escapes(re.sub(r"[ \n]+", " ", part),
+                                       say.literal[:1]))
     return out
 
 

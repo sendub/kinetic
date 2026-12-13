@@ -401,6 +401,38 @@ def test_a_po_from_before_a_base_change_imports_as_stale(
     assert stale_count(game, "ja") == 1
 
 
+def test_a_po_with_the_old_spacing_imports_as_current(
+        game: Path, tmp_path: Path,
+        capsys: pytest.CaptureFixture[str]) -> None:
+    """A msgid exported before 1.21.0 kept the runs of spaces and the
+    escaped spaces of a line the converter now reads as Ren'Py does
+    (docs/plan.md Phase 66 item 7): the same text, so the translation is
+    current, made from the text now."""
+    catalog = export(game, "ja", tmp_path)
+    entries = by_context(catalog)
+    manifest = manifest_of(game)
+    texts = {i["id"]: i.get("text") for i in manifest["items"]}
+    spaced = entries["item:floor-3"]
+    spaced.msgid = spaced.msgid.replace(" ", "  ")
+    escaped = entries["item:text-speech"]
+    escaped.msgid = escaped.msgid.replace(" ", "\\ ", 1)
+    assert spaced.msgid != texts["floor-3"]
+    assert escaped.msgid != texts["text-speech"]
+    spaced.msgstr, escaped.msgstr = "三行目。", "話し言葉。"
+    capsys.readouterr()
+    assert run("import", game, write_po(catalog, tmp_path / "ja.po")) == 0
+    assert "has changed since this PO file was exported" not in \
+        capsys.readouterr().err
+    items = lang_of(game, "ja")["items"]
+    assert items["floor-3"] == {
+        "text": "三行目。",
+        "from": language_file.base_hash(texts["floor-3"])}
+    assert items["text-speech"] == {
+        "text": "話し言葉。",
+        "from": language_file.base_hash(texts["text-speech"])}
+    assert stale_count(game, "ja") == 0
+
+
 def rewrapped(text: str) -> str:
     """`text` with every string written on one line (as some editors
     save it), and long ones then split into quoted pieces of 30

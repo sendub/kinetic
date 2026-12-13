@@ -581,19 +581,26 @@ def read_entries(catalog: po.Catalog, strings: list[GameString],
             result.picks[s.context] = (text, None)
             continue
         current = language_file.base_hash(s.base)
-        if entry.msgid != s.base:
+        # A msgid exported before 1.21.0 kept runs of spaces the game's
+        # text now has as one (docs/plan.md Phase 66 item 7): the same
+        # text, so the translation is made from the current one.
+        same = (entry.msgid == s.base
+                or language_file.spacing_key(entry.msgid)
+                == language_file.spacing_key(s.base))
+        msgid = s.base if same else entry.msgid
+        if not same:
             result.warnings.append(
                 f"{at}: {name}: the game's text has changed since this PO "
                 "file was exported; imported as stale")
         if not entry.fuzzy:
-            made = language_file.base_hash(entry.msgid)
+            made = language_file.base_hash(msgid)
         else:
             result.fuzzy += 1
             old = entry_from(_lookup(data, s.loc))
             if old is not None and old != current:
                 made = old
-            elif language_file.base_hash(entry.msgid) != current:
-                made = language_file.base_hash(entry.msgid)
+            elif language_file.base_hash(msgid) != current:
+                made = language_file.base_hash(msgid)
             else:
                 made = NEVER_MATCHES
         result.picks[s.context] = (text, made)

@@ -40,9 +40,13 @@ This module computes the identifiers from the game's ``.rpy`` sources
 itself, with a small Ren'Py lexer (logical lines, string literals, say
 statements) that follows Ren'Py 8's ``renpy/lexer.py`` and
 ``renpy/parser.py``; it never runs Ren'Py. The translated text goes
-through the parser's own string reading (``parser._parse_quoted``), the
-one the item texts came through, so a translation is written as the
-manifest's text is: text tags and ``[interpolation]`` kept literal.
+through the parser's own string reading (``renpy_lexer.item_text``,
+Ren'Py's whitespace rule included), the one the item texts came
+through, so a translation is written as the manifest's text is: text
+tags and ``[interpolation]`` kept literal; a ``translate strings``
+block's ``old`` and ``new``, which Ren'Py reads as Python, keep their
+spaces (``name_text``), and ``old`` matches with whitespace runs one
+space (``norm_key``).
 
 ``read_project`` matches one project's translations to its walked items
 (``ItemRecord.translations``, each part of an item's text, an ``extend``
@@ -70,7 +74,7 @@ from .statement_hooks import Line as HookLine
 from .statement_hooks import call as call_hook
 from .statement_hooks import split_statement
 from .renpy_lexer import (STATEMENT_WORDS, Say, _Cursor, item_text,
-                          logical_lines, parse_say)
+                          logical_lines, name_text, parse_say)
 from .rpa import RpaArchive, RpaError, archives_in
 
 TL_DIR = "tl"
@@ -719,11 +723,11 @@ def _read_tl_file(text: str, rel: str, languages: dict[str, LanguageRead],
                 if literal is None:
                     continue
                 if cm[1] == "old":
-                    pending = item_text(literal)
+                    pending = name_text(literal)
                 elif pending is not None:
                     lang.string_pairs += 1
                     lang.strings.setdefault(norm_key(pending),
-                                            item_text(literal))
+                                            name_text(literal))
                     pending = None
         elif words and words[0] == "style":
             lang.style_blocks += 1

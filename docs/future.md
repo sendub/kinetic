@@ -437,6 +437,10 @@ stop, each is off by a fraction of a second or rare:
 - Pictures shown only by a `with` (Phase 66 item 2's timed items) are
   not flip-book frames, and runs whose frames share the same sprites
   stay timed items (item 4).
+- Escapes Ren'Py reads as the bare character (`\t` as `t`, `\'`
+  inside `"..."`, other unknown ones) keep their backslash, and `\%`
+  is not read as `%%` (Phase 66 item 7). A tab beside a line break in
+  a one-quote string is collapsed where Ren'Py keeps it.
 
 ## Not wanted
 

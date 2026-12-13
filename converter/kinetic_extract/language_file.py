@@ -75,6 +75,17 @@ def base_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:HASH_DIGITS]
 
 
+def spacing_key(text: str) -> str:
+    """`text` with an escaped space (``\\ ``) a space, every run of
+    whitespace one space and its ends stripped: two wordings that differ
+    only in spacing share it. A text converted before Kinetic 1.21.0,
+    which kept a line's runs of spaces and its escaped spaces as
+    written, matches the same text converted since, which reads them by
+    Ren'Py's rule (docs/plan.md Phase 66 item 7): `kinetic extract
+    --previous`, `kinetic ids match` and a PO file's msgid match on it."""
+    return re.sub(r"\s+", " ", text.replace("\\ ", " ")).strip()
+
+
 def json_path(tag: str) -> str:
     """The language file's path, relative to the manifest."""
     return f"{LANG_DIR}/{tag}.json"

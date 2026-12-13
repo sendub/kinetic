@@ -959,6 +959,24 @@ back-quoted.
   paragraph and a `{clear}`). A `{clear}` in a single-quoted string or a
   raw triple-quoted one is text, as in Ren'Py. The game's Ren'Py version
   is not consulted: the rule is as old as the splitting.
+- **Spaces in strings** follow Ren'Py's lexer (`Lexer.string`,
+  `Lexer.triple_string`; docs/plan.md Phase 66 item 7) for a line's
+  text, a menu caption and a choice's text: every run of spaces is one
+  space, and only then are the escapes read, so `"Well,  then."` is
+  `Well, then.`, an escaped space `\ ` is a space no run swallows
+  (`"a\ \ b"` is `a`, two spaces, `b`), and `\n` stays a line break
+  with the spaces around it. A tab and a no-break space are not spaces
+  to this rule and stay, as in Ren'Py 8.1 and later (Ren'Py before it
+  made any whitespace one space). A raw string, `r"..."`, keeps its
+  text as written: its spaces and its backslashes. A triple-quoted
+  string's paragraphs have their line breaks and runs of spaces made
+  one space, as above. A speaker's string (`"Old  Man" "Hello."`) and a
+  `translate strings` block's `old` and `new` are Python to Ren'Py,
+  which keeps their spaces, and so does the converter. Before 1.21.0
+  every space was kept and an escaped space kept its backslash; a
+  folder converted then still matches: `--previous` and `kinetic ids
+  match` match texts with whitespace runs one space (Re-converting:
+  stable ids, below), and a PO file's msgids too (docs/translating.md).
 - **A nameless speaker**, a Character with no name, is narration, as
   Ren'Py shows its lines (docs/plan.md Phase 60 item 9m2): `define n =
   Character(None, ...)` or `Character(name=None, ...)`; a Character with
@@ -2336,7 +2354,9 @@ folder takes that folder's ids for everything that matches:
   animation's `frames`, a video's `file` and range), in story order,
   as a diff lines up two files: items that occur once on each side
   anchor the match, and the stretches between anchors are lined up the
-  same way. In a stretch the same length on both sides, an item in the
+  same way. Texts match with an escaped space a space and every run of
+  whitespace one space, so a folder converted before 1.21.0, which kept
+  a line's runs of spaces, still matches (Say statements, above). In a stretch the same length on both sides, an item in the
   same place with the same type and speaker matches too unless both its
   text and its picture changed: a line reworded in place keeps its id (a
   translation of it then reads as stale, by its `from`, instead of
@@ -2354,8 +2374,9 @@ folder takes that folder's ids for everything that matches:
 - A decision matches by its `after` item, else by the first items of
   its routes, so a line added just before a menu leaves its decision
   matched. Within a matched decision a route matches by its first item,
-  else its label, else its last item; a shared span by its first item,
-  else its last. A chapter matches by its first item, else its label.
+  else its label (whitespace runs one space), else its last item; a
+  shared span by its first item, else its last. A chapter matches by
+  its first item, else its label.
 - A match takes the previous folder's id, whatever it is: an id renamed
   by hand there survives. Everything else keeps the converter's id
   unless the previous folder used it (item, decision and chapter ids

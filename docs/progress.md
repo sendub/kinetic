@@ -12594,7 +12594,33 @@ truthful: an unchecked box means nothing was accepted.
   item 8: a pause tag in a prompt, route label or speaker name is
   dropped with no warning; a shared case pinning `report`'s part holds
   to the machine's.
-- [ ] Whitespace in strings (item 7).
+- [x] Whitespace in strings (item 7). The converter reads a say
+  string by Ren'Py 8.1+'s lexer rule (`renpy_lexer.py` `item_text`,
+  `say_escapes`, `say_string_at`): a non-raw string collapses `[ \n]+`
+  to one space before escapes (`\n` stays a line break, `\ ` stays a
+  space), a triple-quoted string by `triple_string`, a raw string as
+  written; lines, prompts, choices, menu captions and tl dialogue
+  blocks alike. `--previous`, `kinetic ids match` and PO imports match
+  on collapsed spacing (`language_file.spacing_key`; `previous_ids.py`,
+  `tools/translations.py`), so ids and translations made before carry
+  over. Decisions kept (2026-12-13): the 8.1+ rule (tabs and no-break
+  spaces stay, as `renpy_string` already reads translation ids); a
+  speaker string and `translate strings`' `new` keep their spaces, as
+  Ren'Py reads them as Python and shows the spaces (the user prefers
+  the game's own look); `\ ` now gives a space (its backslash used to
+  show); a raw string keeps its backslashes; other escapes unchanged
+  (`\t`, `\'`, `\%` keep their backslash; to docs/future.md); a
+  language file whose `from` hashes the old double-spaced text reads
+  stale until its PO file is imported again, which now matches (said
+  in the converting-agent message). renpy_demo golden unchanged (item 8
+  adds a double space). Corpus sample (20 games with 2,713 loose
+  scripts, read-only): 262 of 394,852 lines and 1 of 18,736 choices
+  change, every one a run of spaces between words; no parse errors.
+  Subagent: `test_string_spaces.py` 17 new, `--previous`, `ids match`
+  and PO import tests (each failing on the old code); 10 neighbouring
+  files 362 passed; `--half rest` 3468 and `--half browser` 923
+  passed. Orchestrator: seven touched and neighbouring files, 290
+  passed.
 - [ ] Fixtures and docs (item 8).
 - [ ] Phase-closer (Phase 66): full suites through `npm run
       verify:full`; VERSION 1.21.0, the CHANGELOG dated, tag v1.21.0,

@@ -12,7 +12,8 @@ ids wherever its content matches:
 - Items: the two item arrays are aligned as a diff aligns two files
   (`align`, a patience diff: items unique to both sides anchor the
   match, the gaps between anchors are aligned the same way, then by
-  `difflib`), keyed on type, speaker, text and picture (`item_key`).
+  `difflib`), keyed on type, speaker, text and picture (`item_key`;
+  the text with its whitespace runs one space).
   In a gap the same length on both sides, an item in the same place of
   the same type and speaker is matched too (`_loose`) unless both its
   text and its picture changed: a line reworded in place, or a picture
@@ -25,8 +26,8 @@ ids wherever its content matches:
   matched; a key that repeats on either side stays unmatched.
 - Decisions: by their `after` item, else by the route starts most of
   their routes share. Routes and shared spans of a matched decision:
-  by their first item, else by label (routes) and last item. Chapters:
-  by their first item, else by label.
+  by their first item, else by label (routes, whitespace runs one
+  space) and last item. Chapters: by their first item, else by label.
 - A matched one takes the previous id, a hand-renamed one included.
   Every other keeps the converter's id unless the previous folder used
   it, an earlier conversion retired it (`Retired`), or a matched one now
@@ -71,6 +72,7 @@ from pathlib import Path
 from typing import Any
 
 from . import folder_model
+from .language_file import spacing_key
 from .parser import ID_MAX
 
 SPAN_KEYS = folder_model.SPAN_KEYS
@@ -224,10 +226,17 @@ def _layer_shown(layer: dict[str, Any], depth: int = 0) -> Hashable:
             tuple(frames) if isinstance(frames, list) else None, held)
 
 
+def _text(value: Any) -> Any:
+    """A text as items and route labels match on: its spacing_key, so a
+    text converted before 1.21.0 with runs of spaces matches its text
+    now (docs/plan.md Phase 66 item 7); anything else as it is."""
+    return spacing_key(value) if isinstance(value, str) else value
+
+
 def item_key(item: dict[str, Any]) -> Hashable:
-    """What two items must share to be one item: type, speaker, text and
-    picture."""
-    return (item.get("type"), item.get("speaker"), item.get("text"),
+    """What two items must share to be one item: type, speaker, text
+    (whitespace runs one space, _text) and picture."""
+    return (item.get("type"), item.get("speaker"), _text(item.get("text")),
             picture_of(item))
 
 
@@ -238,7 +247,7 @@ def _loose(old: dict[str, Any], new: dict[str, Any]) -> bool:
     speaker, as do two pictures without words)."""
     return (old.get("type") == new.get("type")
             and old.get("speaker") == new.get("speaker")
-            and (old.get("text") == new.get("text")
+            and (_text(old.get("text")) == _text(new.get("text"))
                  or picture_of(old) == picture_of(new)))
 
 
@@ -873,9 +882,10 @@ def match(new: dict[str, Any], old: dict[str, Any],
                      if isinstance(s, dict)]
         route_pairs = _pair(
             new_routes, old_routes,
-            [lambda r: old_item(r.get("start")), lambda r: r.get("label"),
+            [lambda r: old_item(r.get("start")),
+             lambda r: _text(r.get("label")),
              lambda r: old_item(r.get("end"))],
-            [lambda r: r.get("start"), lambda r: r.get("label"),
+            [lambda r: r.get("start"), lambda r: _text(r.get("label")),
              lambda r: r.get("end")])
         span_pairs = _pair(
             new_spans, old_spans,
