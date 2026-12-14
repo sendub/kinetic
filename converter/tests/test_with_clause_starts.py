@@ -991,3 +991,111 @@ def test_an_animated_sprite_shown_again_with_a_clause_plays_on(
     after = manifest["items"][3]
     assert len(after["layers"]) == 1
     assert "transition" not in after
+
+
+# --------------------------------------------------------------------------
+# A channel Movie shown again plays on (docs/plan.md Phase 67 item 2g)
+# --------------------------------------------------------------------------
+
+# `tv`, a Movie image of the `movie` channel with no file of its own, fed
+# by `play movie`, seen at a line.
+TV_SEEN = ('label start:\n'
+           '    scene tv\n'
+           '    play movie "clip.mp4"\n'
+           '    "The movie."\n')
+
+
+def test_a_channel_movie_seen_at_a_line_shown_again_plays_on(
+        tmp_path: Path) -> None:
+    """`tv`, a Movie with a `channel` and no `play`, seen at a line, then
+    shown again: with a dissolve, a fade, by `scene`, or bare. Ren'Py's
+    `Movie.render` puts only a Movie with a file of its own (`_play`) in
+    `channel_movie` and `reset_channels`, so `update_playing` never
+    starts or stops this one's channel: what `play movie` gave it plays
+    on. Each is an item that plays the video on (`continues`), not one
+    that starts it again as item 2f's rule made it; a dissolve, drawing
+    the one channel on both sides, still cuts, and with no line its
+    seconds are the item's `moveOn`; a fade keeps its dip."""
+    for name, shown in (("show", "    show tv with dissolve\n"),
+                        ("scene", "    scene tv with dissolve\n"),
+                        ("bare", "    show tv\n")):
+        manifest, ledger = convert(tmp_path / name, TV_SEEN + shown + (
+            '    "A line."\n'), clip=True)
+        assert kinds(manifest) == [("video", "The movie.", None),
+                                   ("video", "A line.", None)], name
+        again = manifest["items"][1]
+        assert again["id"].startswith("tv-"), name
+        assert "transition" not in again, name
+        assert again.get("continues") is True, name
+        assert any("its channel plays on" in n
+                   for n in notes(ledger, again)), name
+        assert not any("plays its file again" in n
+                       for n in notes(ledger, again)), name
+    manifest, _ = convert(tmp_path / "timed", TV_SEEN + (
+        '    show tv with dissolve\n'
+        '    show hall with dissolve\n'
+        '    "A line."\n'), clip=True)
+    assert kinds(manifest) == [("video", "The movie.", None),
+                               ("video", None, 0.5),
+                               ("image", "A line.", None)]
+    assert manifest["items"][1].get("continues") is True
+    assert "transition" not in manifest["items"][1]
+    manifest, _ = convert(tmp_path / "fade", TV_SEEN + (
+        '    show tv with fade\n'
+        '    "A line."\n'), clip=True)
+    assert kinds(manifest) == [("video", "The movie.", None),
+                               ("video", "A line.", None)]
+    assert manifest["items"][1]["transition"]["kind"] == "fade"
+    assert manifest["items"][1].get("continues") is True
+    # Over a sprite shown since: the item before shows the same video.
+    manifest, _ = convert(tmp_path / "sprite", TV_SEEN + (
+        '    show eve\n'
+        '    "Eve."\n'
+        '    show tv with dissolve\n'
+        '    "A line."\n'), clip=True)
+    assert kinds(manifest) == [("video", "The movie.", None),
+                               ("video", "Eve.", None),
+                               ("video", "A line.", None)]
+    assert manifest["items"][2].get("continues") is True
+
+
+def test_a_channel_movie_played_again_starts_again(tmp_path: Path) -> None:
+    """`play movie` given again while `tv` shows plays the file again from
+    its start (`renpy.music.play` with no `if_changed`), so that item does
+    not play on, and a Movie image with a file of its own shown again
+    still starts it again (item 2f)."""
+    manifest, _ = convert(tmp_path / "play", TV_SEEN + (
+        '    play movie "clip.mp4"\n'
+        '    "A line."\n'), clip=True)
+    assert kinds(manifest) == [("video", "The movie.", None),
+                               ("video", "A line.", None)]
+    assert "continues" not in manifest["items"][1]
+    manifest, _ = convert_moving(tmp_path / "own", (
+        'label start:\n'
+        '    scene mv\n'
+        '    "The movie."\n'
+        '    show mv\n'
+        '    "A line."\n'))
+    assert kinds(manifest) == [("video", "The movie.", None),
+                               ("video", "A line.", None)]
+    assert "continues" not in manifest["items"][1]
+
+
+def test_a_channel_movie_shown_again_before_anything_shows_it(
+        tmp_path: Path) -> None:
+    """`show tv`, `play movie`, then `show tv` again (bare or with a
+    dissolve) before any line: nothing drew the video before, so the line
+    is its one item, starting it as `play movie` does, with no
+    transition and nothing to play on from (docs/plan.md Phase 67 item
+    2g)."""
+    for name, shown in (("clause", "    show tv with dissolve\n"),
+                        ("bare", "    show tv\n")):
+        manifest, _ = convert(tmp_path / name, OPENING + (
+            '    show tv\n'
+            '    play movie "clip.mp4"\n') + shown + '    "A line."\n',
+            clip=True)
+        assert kinds(manifest) == [("image", "The yard.", None),
+                                   ("video", "A line.", None)], name
+        again = manifest["items"][1]
+        assert "transition" not in again, name
+        assert "continues" not in again, name

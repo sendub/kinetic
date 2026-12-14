@@ -12935,9 +12935,39 @@ truthful: an unchecked box means nothing was accepted.
       an animated sprite, future.md. Subagent: three new tests in
       `test_with_clause_starts.py`; `test_motion_from_atl.py`'s
       same-transform test now asserts the restart. Orchestrator:
-      converter tests without browsers NONBROWSER passed, browser half
+      converter tests without browsers 2030 passed, browser half
       BROWSER passed.)
-- [ ] A channel Movie shown again plays on (item 2g, a lead of item 2f).
+- [x] A channel Movie shown again plays on (item 2g, a lead of item 2f).
+      (2026-12-14: Ren'Py 8.0's `display/video.py`: `Movie.__init__`
+      sets `_play` only for a `play` file; `Movie.render` adds a Movie
+      to `channel_movie` and `reset_channels` only with `_play`;
+      `update_playing` plays or stops only those, so a `channel` Movie
+      with no `play` shows what its channel plays, however it is shown
+      again. Root cause: the `movie` branch made a fresh video item each
+      time such a Movie was shown again. `timeline.py`: it sets
+      `continues` when the same channel's Movie was on screen, the
+      picture there shows the same media and was shown (or itself plays
+      on); `replays_seen()` still cuts a dissolve (both sides draw the
+      one channel), noting it plays on; a fade keeps its dip and plays
+      on. A bare `show` again after a line plays on too; with no line
+      between it stays one item starting the video, and `play movie`
+      again starts the file again (both pinned). Decisions taken:
+      `continues` needs the same channel's Movie on screen and a shown
+      picture of the same media, so the format's rule for `continues`
+      always holds; leads with no corpus case go to docs/future.md, not
+      to new items (the chain of items 2b to 2g found none in the
+      corpus after 2b). docs/content-format.md's list of where the
+      converter sets `continues` names the case. Corpus (one game of
+      341 defines such a Movie, its `play movie` only in a screen; every
+      fifteenth walked, 23 games): bare stops 4,107 and items 2,317,228
+      before and after, none changed. renpy_demo's golden unchanged.
+      Leads, all with no corpus case, to future.md: a `Movie(channel=
+      "movie")` during or after a `renpy.movie_cutscene`; a channel Movie
+      hidden or covered and shown again (plays on from a time the format
+      cannot give); `play movie ... if_changed` with the same file.
+      Subagent: three new tests in `test_with_clause_starts.py`, 39 in
+      all. Orchestrator: converter tests without browsers 2030
+      passed, browser half 913 passed.)
 - [ ] A bare `hide` before a `jump` at a route's end (item 3).
 - [ ] Two transitions in a row (item 4).
 - [ ] A tag replaced before anything waits (item 5).

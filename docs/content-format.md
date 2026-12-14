@@ -1002,9 +1002,11 @@ sets it too on a route's first item that repeats the looping video or
 animation on screen at the menu, which the pick reads on from, on a
 shared span's first item that repeats the looping video or animation
 every way into the span left on screen (each route and span going on
-to it, a nested decision's routes included), and on a picture a say
+to it, a nested decision's routes included), on a picture a say
 statement's image attributes change to the same video or frames
-(docs/extracting.md, "Sprites and layered images"). `kinetic validate`
+(docs/extracting.md, "Sprites and layered images"), and on a Movie image
+with no file of its own shown again over the video its channel plays
+(docs/extracting.md, "Transitions start where Ren'Py starts them"). `kinetic validate`
 warns where it can never apply (the continues warnings, under Rules
 and validator invariants): no item a reading enters it from by reading
 on shows the same media. Those items are the item before it; for a

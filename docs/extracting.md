@@ -5685,6 +5685,21 @@ statement starts from the screen at the last interaction instead. So:
   but the format cannot draw that: reading on to the same animated
   layer plays it on (docs/content-format.md, "Layered pictures"), so
   the repeat stays as before, the line over the sprite playing on.
+- A Movie image with a `channel` and no file of its own, fed by `play
+  movie` (docs/plan.md Phase 67 item 2g), has nothing to play again:
+  `Movie.render` puts only a Movie with a `play` file in
+  `channel_movie` and `reset_channels`, so `update_playing` never
+  starts or stops its channel, and what `play movie` gave it plays on.
+  Shown again over its channel's video a line showed (`scene tv`, `play
+  movie "f.webm"`, a line, then `show tv with dissolve`, `scene tv with
+  dissolve`, `show tv with fade` or a bare `show tv`, a line), its item
+  plays the video on (`continues`): a dissolve still cuts, as both
+  sides draw the one channel, with no line its seconds the item's
+  `moveOn`, and a fade keeps its dip. Before anything showed the video
+  (`show tv`, `play movie`, `show tv with dissolve`, a line) the line
+  is its one item, starting it; a `play movie` given again starts the
+  file again, an item that does not play on. 1.21.0 started the video
+  again at each such item.
 
 The ledger notes each such item (``on screen at the `with None` before
 the `with` clause at ...``) and each covering picture (`covers the

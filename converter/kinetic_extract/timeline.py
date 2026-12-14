@@ -4279,7 +4279,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         to its colour and back (dips); a clause run at the next
         interaction (a layer dict's) is not this one. An animation shown
         again so keeps its transition: the copy the `with None` took runs
-        on, the new one starts from its first frame."""
+        on, the new one starts from its first frame. A Movie image with a
+        `channel` and no file of its own (``continues`` set) has nothing
+        to replay: its channel plays on, which both sides draw, so it
+        cuts to the video playing on (docs/plan.md Phase 67 item 2g)."""
         if new.kind != "video" or clause is None \
                 or clause.transition is None or clause.deferred \
                 or dips(clause.transition) or pending is None \
@@ -4287,6 +4290,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 or screen_key(new) != screen_key(pending):
             return
         new.same_start = clause_at[1]
+        if new.continues:
+            new.notes.append(
+                f"shows again the video the reader saw at the last wait "
+                f"({pending.source}) with the `with` clause at "
+                f"{clause_at[1]}: a Movie image with no file of its own "
+                "shows what its channel plays on, which both sides of the "
+                "transition draw, so it cuts to the video playing on")
+            return
         new.notes.append(
             f"shows again the video the reader saw at the last wait "
             f"({pending.source}) with the `with` clause at {clause_at[1]}: "
@@ -7026,6 +7037,19 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     pend.notes[:0] = got.extra + [
                         f"Movie image {chosen!r} shows the {got.found!r} "
                         f"channel's video ({playing})"]
+                    if movie_shown is not None \
+                            and movie_shown[0] == got.found \
+                            and current is not None \
+                            and same_media(current, pend) and (
+                                current.emitted is not None
+                                or current.continues):
+                        # Shown again over the channel's video a line
+                        # showed: with no file of its own to replay, its
+                        # channel plays on (docs/plan.md Phase 67 item 2g).
+                        pend.continues = (
+                            f"Movie image {chosen!r} shown again at "
+                            f"{event.source} has no file of its own to "
+                            f"play again, so its channel plays on")
                     keep_layers(parsed, event, chosen, pend, current)
                     picture_motion(parsed, event, chosen, pend, None,
                                    replacing, current)

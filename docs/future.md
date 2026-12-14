@@ -424,6 +424,12 @@ Found by the 2026-11-27 survey; none loses a line:
   items. Drawing it needs a flag on an item or layer, such as
   `startsAgain: true`, meaning reading on starts frames and motion
   fresh even from the same media.
+- Videos on a channel with no file of their own (Phase 67 item 2g; no
+  corpus case): a `Movie(channel="movie")` shown during or after a
+  `renpy.movie_cutscene`, which plays the cutscene inside it and then
+  shows nothing; a channel Movie hidden or covered and shown again,
+  which plays on from a time the format cannot give; `play movie f
+  if_changed` with the file already playing, which plays on.
 
 ## Not wanted
 
