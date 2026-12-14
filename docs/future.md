@@ -438,6 +438,12 @@ Found by the 2026-11-27 survey; none loses a line:
   before the route goes back to its menu (`returnTo`) or reaches a
   shared span (`link`), keeps its stop (Phase 67 item 4; no corpus
   case), where Ren'Py's next transition runs on from that black.
+- A covering picture shown again with a transform that no longer
+  covers (`scene room`, `show x`, `show x at small`, zoom below 1)
+  stays the scene's picture, the room under it lost (Phase 67 item 5;
+  no corpus case): the scene-picture branch of `sprite_picture` takes
+  any `show` of the scene's tag without asking again whether it still
+  covers.
 
 ## Not wanted
 

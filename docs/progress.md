@@ -13047,7 +13047,31 @@ truthful: an unchecked box means nothing was accepted.
       between; a route's black moving on into the join's line after at
       least 0.45 s). Orchestrator: converter tests without browsers
       2051 passed, browser half 915 passed.)
-- [ ] A tag replaced before anything waits (item 5).
+- [x] A tag replaced before anything waits (item 5).
+      (2026-12-14: no converter change. Item 2 (1c0d8d42) fixed the
+      cause: `flush_covered` sent a change replaced by a picture of its
+      own before any wait to `flush_bare`, a stop with no line, for a
+      `show` of the same tag and for the screen a `hide` showed again;
+      `covered_unwaited()` now drops it. 8 of the 10 new tests fail at
+      2cdaa1fc with the agent's bare stops and all pass from 1c0d8d42
+      on. Decisions taken: with a clause (`show x at zoom with
+      dissolve`) two items stay, item 2's first frame of the bare `x`
+      and the dissolve, as the `with None` screen holds `x` not yet
+      zooming; the merged item's motion is the second `show`'s,
+      starting with the item. Corpus (all 55 real games with items,
+      the converting agents' work copies left out, as every fifteenth
+      of the loose-script dirs is mostly those copies): 1,558,734 items,
+      bare stops 11,044 at HEAD, no change; at 1.21.0's tree 11 such
+      stops in 2 games, none at HEAD; the `hide` form has no case
+      outside the agent's game. The agent's game, from its extracted
+      scripts with stand-in media: 29 bare stops at 1.21.0 (the agent's
+      count, both item-5 ids among them), 0 at HEAD. docs/extracting.md
+      states the rule in its transitions and sprites sections. Lead, no
+      corpus case, to future.md: a covering picture shown again with a
+      transform that no longer covers stays the scene's picture.
+      Subagent: `test_tag_replaced_unwaited.py` 10 new; converter tests
+      without browsers 2061 passed. Orchestrator: the new file 10
+      passed.)
 - [ ] Waits a `with` adds that `moveOn` misses (item 6).
 - [ ] More flip-books (item 7).
 - [ ] Under a covering picture (item 8).

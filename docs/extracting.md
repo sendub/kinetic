@@ -3218,9 +3218,13 @@ docs/plan.md Phase 64 item 9. Ren'Py draws each image tag shown since
 the last `scene` over the scene's picture: a `show` of a new tag adds
 it on top, a `show` of a tag already shown replaces its picture where
 it stands (keeping its place unless the statement gives a new one),
-`hide` removes it, and `scene` clears them all. The converter keeps
-the scene's picture as the item's `file` (a video's `file`, an
-animation's `frames`) and gives each item the
+`hide` removes it, and `scene` clears them all. Only the scene lists
+at a wait are drawn: a sprite shown and shown again, or hidden and
+shown again, before anything waits (`show eve`, `show eve at zoom`, a
+line) is one item, the last state (Transitions start where Ren'Py
+starts them, in Colours and transitions; docs/plan.md Phase 67 item
+5). The converter keeps the scene's picture as the item's `file` (a
+video's `file`, an animation's `frames`) and gives each item the
 sprites showing under its line as `layers` (docs/content-format.md,
 "Layered pictures"), bottom first, each box in the manifest's stage
 coordinates (fixtures/renpy_demo's `label supper_bell` shows two sprites
@@ -5768,6 +5772,21 @@ statement starts from the screen at the last interaction instead. So:
   is its one item, starting it; a `play movie` given again starts the
   file again, an item that does not play on. 1.21.0 started the video
   again at each such item.
+- A tag shown again, or hidden and shown again, before anything waits
+  (docs/plan.md Phase 67 item 5) follows the same rule: only the
+  screen at the wait counts. `show x`, `show x at zoom`, a line is one
+  item, `x` already in its `at` state under the line, its motion
+  starting with the item (the second `show` gives a new transform,
+  item 2f); `show x`, `hide x`, `show x at zoom`, a line leaves no item
+  of the bare `x` nor of what the `hide` showed again (a game's own
+  black picture under `x`); a plain `show x` again is one item too, and
+  a sprite's tag the same over the scene. With a clause on the last
+  `show` (`show x at zoom with dissolve`), its `with None` takes the
+  screen as it is then, the bare `x` or the black the `hide` left, as
+  the dissolve's first frame, moving on at once, and none where that is
+  the screen of the last wait. A line read over the first `show` keeps
+  its item, as the reader saw it. 1.21.0 made a stop with no line of
+  each; the covered rule above removes them.
 
 The ledger notes each such item (``on screen at the `with None` before
 the `with` clause at ...``) and each covering picture (`covers the
