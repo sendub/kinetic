@@ -2968,7 +2968,10 @@ my-novel: 1 backdrop warning
 
 Give the line a picture of its own, move the card, or drop the flag.
 A card that ends a route, whose join, next route or shared span then
-opens with a line, is what the flag is for and draws no warning.
+opens with a line, is what the flag is for and draws no warning, and so
+is a line after a card at a join of routes that left different
+pictures, which shows each reader their own route's (the converter's
+line after a covering picture's `hide` there).
 
 It warns too about a video or an animation with `continues: true`
 (docs/content-format.md, "Playing on") that no item leading into it

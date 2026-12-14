@@ -3842,8 +3842,12 @@ which does not carry on (carries false): it shows the picture before
 warnings`). The same route means the two items lie in the same route
 spans and shared spans, the main line being none, so a card that ends a
 route, whose join, next route or shared span then opens with a line, is
-the intended use and draws no warning. Decisions that do not resolve
-count as none.
+the intended use and draws no warning. Nor does a line whose path back,
+past the card, reaches different pictures (through a join of routes that
+left different ones, along the ways a reading enters each item): it
+shows each reader their own route's picture, which no picture item
+could, as a converter writes the line after a covering picture's `hide`
+at such a join. Decisions that do not resolve count as none.
 
 After the backdrop warnings, before any audio warning, it warns about
 each route marked `filler` that holds more than one item (Branches): one

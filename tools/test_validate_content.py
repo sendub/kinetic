@@ -7113,6 +7113,70 @@ def test_a_card_before_a_route_start_or_a_span_does_not_warn() -> None:
     assert validate_content.backdrop_warnings(manifest) == []
 
 
+def cover_at_a_join(night: str = "night.jpg") -> dict[str, Any]:
+    """As the converter writes a covering picture shown at a join of
+    routes that left different pictures (docs/plan.md Phase 67 items 8
+    and 8b): route `a` keeps the yard, route `b` shows ``night``; the
+    cover's items do not carry on and the line after its `hide` is a
+    `text` item over each reader's own picture."""
+    def image(item_id: str, file: str, **more: Any) -> dict[str, Any]:
+        return {"id": item_id, "type": "image", "file": file, **more}
+
+    return {
+        "schemaVersion": 1, "width": 960, "height": 540,
+        "items": [
+            image("yard", "yard.jpg", text="The yard."),
+            {"id": "a-1", "type": "text", "text": "Still the yard."},
+            image("b-1", night, text="Night."),
+            image("cover-1", "cover.jpg", carries=False, text="Covered."),
+            image("cover-2", "cover.jpg", carries=False, text="Again."),
+            {"id": "back", "type": "text", "text": "Back.", "layers": []},
+        ],
+        "branches": [{
+            "id": "pick", "after": "yard", "prompt": "Which?",
+            "routes": [
+                {"id": "a", "label": "A", "start": "a-1", "end": "a-1",
+                 "result": "continue"},
+                {"id": "b", "label": "B", "start": "b-1", "end": "b-1",
+                 "result": "continue"},
+            ],
+            "continuingRoute": "b", "continueAt": "cover-1",
+        }],
+    }
+
+
+def test_a_line_after_a_cover_over_each_readers_picture_does_not_warn(
+        ) -> None:
+    """The line after the cover shows the yard to a reader through `a`
+    and the night to one through `b`: no picture item could, so the flag
+    is meant."""
+    assert validate_content.backdrop_warnings(cover_at_a_join()) == []
+
+
+def test_a_line_after_a_cover_over_one_picture_still_warns() -> None:
+    """The same shape where every reader's path back past the cover finds
+    one picture: route `b` shows the yard again (the same file), or a
+    picture on the main line after the join, then a card and a line,
+    stands between the cover and the lines after it. Those lines show one
+    picture the author could have given them, so they still warn."""
+    same = validate_content.backdrop_warnings(cover_at_a_join("yard.jpg"))
+    assert [line.split(": ")[2] for line in same] == ["items[5]"]
+    manifest = cover_at_a_join()
+    manifest["items"][4:4] = [
+        {"id": "seen", "type": "image", "file": "street.jpg"},
+        {"id": "card", "type": "image", "file": "card.jpg",
+         "carries": False},
+        {"id": "after-card", "type": "text", "text": "After the card."},
+    ]
+    lines = validate_content.backdrop_warnings(manifest)
+    assert [line.split(": ")[2] for line in lines] == ["items[6]", "items[8]"]
+    # Different sprites over one picture are different pictures.
+    manifest = cover_at_a_join("yard.jpg")
+    manifest["items"][2]["layers"] = [
+        {"file": "eve.png", "x": 0, "y": 0, "width": 10, "height": 20}]
+    assert validate_content.backdrop_warnings(manifest) == []
+
+
 def test_backdrop_warnings_reach_the_cli_and_json(folder: Path) -> None:
     manifest = read_manifest(folder)
     manifest["items"][VIDEO]["carries"] = False

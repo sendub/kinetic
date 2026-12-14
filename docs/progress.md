@@ -13204,7 +13204,32 @@ truthful: an unchecked box means nothing was accepted.
       converter tests without browsers 2113 passed; browser half 914
       passed, 1 failed (`test_atl_animation.py`, above), the file 24
       passed after its fix.)
-- [ ] A cover at a join hidden to each reader's picture (item 8b).
+- [x] A cover at a join hidden to each reader's picture (item 8b).
+      (2026-12-14: `validate_content.py`: `backdrop_warnings` passes over
+      a `text` item after a `carries: false` picture when its path back
+      past the card (`_pictures_shown` along `folder_model.ways_in`, the
+      walk `continues_warnings` used, now shared) reaches more than one
+      different picture (`_distinct_pictures`: same media and the same
+      `layers` are one): no picture item could show each reader their
+      own, so the flag is meant; where every reader reaches one picture
+      it still warns. Decisions taken: no converter marker (the line
+      having `layers` too weak a sign); with span problems the exception
+      is off, every such line warning as before; the play test puts the
+      cover at the join after the `jump`, the case named, since a cover
+      in each route is item 8's recorded inexact case. The player needed
+      no change: `test_cover_join_play.py` walks both routes with
+      `openGame` and the trace in Chrome and WebKit, and at the `hide`'s
+      line each shows its own route's background with the sprite over
+      it (the yard on one, the night on the other), never black nor the
+      other's; `kinetic validate` on the built folder exits 0 with no
+      output, where HEAD's validator gave one backdrop warning. Docs:
+      CREATE.md "Validating", docs/extracting.md's covering-picture
+      bullet, docs/content-format.md's validator section. Not done: the
+      corpus case not walked again (no media there). Subagent:
+      `tools/test_validate_content.py` 2 new, failing with HEAD's
+      validator, the file 987 passed; `test_cover_join_play.py` 3 new.
+      Orchestrator: the play file 3 passed; `run_pytest.py --half rest`
+      3657 passed.)
 - [ ] Escapes and tabs as Ren'Py reads them (item 9).
 - [ ] A shake after its dissolve (item 10).
 - [ ] Stops with no line in `kinetic report` (item 11).

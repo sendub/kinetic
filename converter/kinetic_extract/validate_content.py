@@ -76,7 +76,10 @@ item '<id>' follows '<card>' directly, which does not carry on (carries
 false): it shows the picture before '<card>'` line on stderr per `text`
 item directly after a picture with `carries: false` in the same route
 spans and shared spans (docs/content-format.md, "Text items"), then a
-count. A card ending a route whose join opens with a line draws none.
+count. A card ending a route whose join opens with a line draws none,
+nor does a line whose path back past the card reaches different
+pictures (a covering picture at a join of routes that left different
+pictures, its `hide`'s line over each reader's own).
 
 Filler warnings, `filler_warnings`, need no flag and follow the backdrop
 warnings: one `warning: manifest.json: branches[B].routes[R].filler:
@@ -1687,6 +1690,46 @@ def reach_warnings(manifest: Any) -> list[str]:
 # A line straight after a picture that does not carry on (a warning)
 # ---------------------------------------------------------------------------
 
+def _pictures_shown(items: list[Any], ways: Any, index: int) -> set[int]:
+    """The media items a `text` item at ``index`` may show
+    (docs/content-format.md, "Text items"): found back along its ways in
+    (``ways``, an index -> the indices it is entered from by reading on),
+    past other `text` items and pictures with `carries: false`, each media
+    item that carries on standing for its own picture. Generous as the
+    ways in are: one listed may not apply on any reader's path."""
+    def media(k: int) -> bool:
+        item = items[k]
+        return isinstance(item, dict) and item.get("type") in MEDIA_ITEM_TYPES
+
+    shown: set[int] = set()
+    queue = [index]
+    seen = {index}
+    while queue:
+        for k in ways(queue.pop()):
+            if k in seen:
+                continue
+            if media(k) and items[k].get("carries") is not False:
+                shown.add(k)
+            else:
+                seen.add(k)
+                queue.append(k)
+    return shown
+
+
+def _distinct_pictures(items: list[Any], indices: set[int]) -> int:
+    """How many different pictures the media items at ``indices`` show:
+    two the same when they show the same media (same_media) with the same
+    `layers` over it."""
+    kept: list[dict[str, Any]] = []
+    for k in sorted(indices):
+        item = items[k]
+        if not any(same_media(item, other)
+                   and item.get("layers") == other.get("layers")
+                   for other in kept):
+            kept.append(item)
+    return len(kept)
+
+
 def backdrop_warnings(manifest: Any) -> list[str]:
     """One warning line per `text` item that directly follows, in the same
     route, a picture item with `carries: false` (docs/content-format.md,
@@ -1697,8 +1740,15 @@ def backdrop_warnings(manifest: Any) -> list[str]:
     same route means the two items lie in exactly the same route spans
     and shared spans (the main line being none), so a card ending a route
     whose join, next route or shared span opens with a line is the
-    intended use and is not warned on. Decisions that do not resolve
-    (the problems report them) count as none. Warnings never change the
+    intended use and is not warned on. Nor is a line whose path back,
+    past the card, reaches different pictures (`_pictures_shown` along
+    `folder_model.ways_in`): a covering picture shown at a join of routes
+    that left different pictures, its `hide` a line over each reader's
+    own (docs/plan.md Phase 67 item 8b; docs/extracting.md, "A covering
+    picture keeps what is under it"). No picture item could show each
+    reader theirs, so that is what the flag is for. Decisions that do not
+    resolve (the problems report them) count as none; with decisions that
+    break the span rules every such line warns. Warnings never change the
     exit status."""
     items = manifest.get("items") if isinstance(manifest, dict) else None
     if not isinstance(items, list):
@@ -1706,6 +1756,11 @@ def backdrop_warnings(manifest: Any) -> list[str]:
     branches = manifest.get("branches")
     decisions = (_resolve_decisions(items, branches)
                  if isinstance(branches, list) else [])
+    extra = (folder_model.ways_in(items, decisions)
+             if decisions and not _span_problems(decisions) else {})
+
+    def ways(index: int) -> set[int]:
+        return extra.get(index, set()) | ({index - 1} if index > 0 else set())
     spans = [(start, end) for decision in decisions
              for start, end, _result in decision.routes]
     spans += [(span.start, span.end) for decision in decisions
@@ -1721,7 +1776,9 @@ def backdrop_warnings(manifest: Any) -> list[str]:
                 or item.get("type") not in MEDIA_ITEM_TYPES \
                 or item.get("carries") is not False \
                 or following.get("type") != "text" \
-                or holders(i) != holders(i + 1):
+                or holders(i) != holders(i + 1) \
+                or _distinct_pictures(
+                    items, _pictures_shown(items, ways, i + 1)) > 1:
             continue
         card = item.get("id")
         warnings.append(WARNING_PREFIX + _line(
@@ -1849,17 +1906,9 @@ def continues_warnings(manifest: Any) -> list[str]:
         # leading in shows its own (a card that does not carry on too); a
         # `text` item the picture it shows, back along its own ways in.
         shown = {k for k in ways(i) if media(k)}
-        queue = [k for k in ways(i) if not media(k)]
-        seen = set(queue)
-        while queue:
-            for k in ways(queue.pop()):
-                if k in seen:
-                    continue
-                if media(k) and items[k].get("carries") is not False:
-                    shown.add(k)
-                else:
-                    seen.add(k)
-                    queue.append(k)
+        for k in ways(i):
+            if not media(k):
+                shown |= _pictures_shown(items, ways, k)
         item = items[i]
         if any(same_media(items[k], item) for k in shown if k != i):
             continue

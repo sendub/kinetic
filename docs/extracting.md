@@ -3312,7 +3312,9 @@ attribute):
   line over it is an item of it, and the line after its `hide` is a
   `text` item, which shows the picture the reader's route left (with
   the sprites shown over the cover since, in `layers`; its `with`, as a
-  `text` item with `layers` takes one), where 1.21.0 left black. One a
+  `text` item with `layers` takes one), where 1.21.0 left black; the
+  validator's backdrop check accepts that line after the cover, as it
+  shows each reader their own route's picture. One a
   `scene` replaces, or still shown where its path ends (a route's end,
   a join, a shared span), with no menu between, carries on as any, its
   `hide` never coming on that path; a flip-book of such
