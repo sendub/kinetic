@@ -664,3 +664,113 @@ def test_a_layer_dicts_none_entry_runs_at_once(tmp_path: Path,
                                  ("hall-002", None, 0.5),
                                  ("porch-003", "A line.", None)]
     assert manifest["items"][1]["transition"] == DISSOLVE
+
+
+def kinds(manifest: dict) -> list[tuple[str, str | None, object]]:
+    """Each item's type, text and `moveOn` (None: a stop)."""
+    return [(i["type"], i.get("text"), i.get("moveOn"))
+            for i in manifest["items"]]
+
+
+CUTSCENE = '    $ renpy.movie_cutscene("clip.mp4")\n'
+
+
+def test_a_seen_picture_repeated_after_a_cutscene_is_a_clauses_first_frame(
+        tmp_path: Path) -> None:
+    """The picture a line took, repeated after the movie, then `show x with
+    dissolve`: Ren'Py shows the scene again once the movie ends, and the
+    clause's `with None` takes it as the dissolve's start, so the repeat is
+    an item moving on at once and the dissolve runs from it, not from the
+    video (docs/plan.md Phase 67 item 2d). A `scene`, a fade, a sprite and
+    a `hide` with a clause the same; a line after the movie still takes
+    the repeat."""
+    for name, clause in (("show", "    show hall with dissolve\n"),
+                         ("scene", "    scene hall with dissolve\n"),
+                         ("fade", "    show hall with fade\n")):
+        manifest, ledger = convert(tmp_path / name, OPENING + CUTSCENE
+                                   + clause + '    "A line."\n', clip=True)
+        assert kinds(manifest) == [("image", "The yard.", None),
+                                   ("video", None, None),
+                                   ("image", None, 0),
+                                   ("image", "A line.", None)], name
+        first, shown = manifest["items"][2], manifest["items"][3]
+        assert first["id"].startswith("bg-yard-")
+        assert "transition" not in first
+        assert any("`with None` before the `with` clause" in n
+                   for n in notes(ledger, first))
+        assert shown["id"].startswith("hall-")
+        assert shown["transition"]["kind"] == (
+            "fade" if name == "fade" else "dissolve")
+    manifest, _ = convert(tmp_path / "sprite", OPENING + CUTSCENE + (
+        '    show eve with dissolve\n'
+        '    "A line."\n'), clip=True)
+    assert layers_outline(manifest) == [("The yard.", 0, None),
+                                        (None, 0, None), (None, 0, 0),
+                                        ("A line.", 1, None)]
+    assert manifest["items"][3]["transition"] == DISSOLVE
+    manifest, _ = convert(tmp_path / "hide", EVE_SAID + CUTSCENE + (
+        '    hide eve with dissolve\n'
+        '    "A line."\n'), clip=True)
+    assert layers_outline(manifest) == [("The yard.", 0, None),
+                                        ("Eve.", 1, None), (None, 0, None),
+                                        (None, 1, 0), ("A line.", 0, None)]
+    assert manifest["items"][4]["transition"] == DISSOLVE
+    manifest, _ = convert(tmp_path / "line", OPENING + CUTSCENE
+                          + '    "A line."\n', clip=True)
+    assert kinds(manifest) == [("image", "The yard.", None),
+                               ("video", None, None),
+                               ("image", "A line.", None)]
+
+
+def test_a_clause_showing_its_first_frame_again_makes_one_item(
+        tmp_path: Path) -> None:
+    """A picture the movie covered, then `show <it> with dissolve`: the
+    clause's `with None` takes the scene Ren'Py shows again after the
+    movie, and the dissolve runs from that picture to itself, drawing
+    nothing, so the picture is one item, its line's, cut to from the
+    video as Ren'Py shows it (docs/plan.md Phase 67 item 2d). The repeat
+    of a seen picture shown again so, and a picture shown just before
+    such a clause with no movie, the same. A fade still dips the screen
+    to black and back, so its first frame stays an item."""
+    for name, script in (
+            ("covered", '    show hall\n' + CUTSCENE
+             + '    show hall with dissolve\n'),
+            ("scene", '    show hall\n' + CUTSCENE
+             + '    scene hall with dissolve\n'),
+            ("seen", CUTSCENE + '    show bg yard with dissolve\n')):
+        manifest, ledger = convert(tmp_path / name, OPENING + script
+                                   + '    "A line."\n', clip=True)
+        assert kinds(manifest) == [("image", "The yard.", None),
+                                   ("video", None, None),
+                                   ("image", "A line.", None)], name
+        shown = manifest["items"][2]
+        assert shown["id"].startswith(
+            "bg-yard-" if name == "seen" else "hall-")
+        assert "transition" not in shown
+        assert any("draws nothing" in n for n in notes(ledger, shown))
+    manifest, _ = convert(tmp_path / "fade", OPENING + '    show hall\n'
+                          + CUTSCENE + '    show hall with fade\n'
+                          '    "A line."\n', clip=True)
+    assert kinds(manifest) == [("image", "The yard.", None),
+                               ("video", None, None), ("image", None, 0),
+                               ("image", "A line.", None)]
+    assert manifest["items"][3]["transition"]["kind"] == "fade"
+    manifest, _ = convert(tmp_path / "plain", OPENING + (
+        '    show hall\n'
+        '    show hall with dissolve\n'
+        '    "A line."\n'))
+    assert outline(manifest) == [("bg-yard-001", "The yard.", None),
+                                 ("hall-002", "A line.", None)]
+    assert "transition" not in manifest["items"][1]
+    # Waited on with no line, it shows for the dissolve's seconds before
+    # the next clause's first frame.
+    manifest, _ = convert(tmp_path / "timed", OPENING + (
+        '    show hall\n'
+        '    show hall with dissolve\n'
+        '    show porch with dissolve\n'
+        '    "A line."\n'))
+    assert outline(manifest) == [("bg-yard-001", "The yard.", None),
+                                 ("hall-002", None, 0.5),
+                                 ("porch-003", "A line.", None)]
+    assert "transition" not in manifest["items"][1]
+    assert manifest["items"][2]["transition"] == DISSOLVE

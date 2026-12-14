@@ -12847,8 +12847,38 @@ truthful: an unchecked box means nothing was accepted.
       tests in `test_with_clause_starts.py`, 9 cases. Orchestrator:
       converter tests without browsers 2019 passed, browser half
       BROWSER passed.)
-- [ ] A `show` with a clause after a cutscene (item 2d, leads of item
+- [x] A `show` with a clause after a cutscene (item 2d, leads of item
       2c).
+      (2026-12-14: root causes: `at_with_none()` skipped a picture with
+      `origin` set, as the repeat after a cutscene is, and compared it
+      with the picture before the movie, so the repeat was never the
+      first frame and the dissolve ran from the video; nothing noticed a
+      clause showing again the very screen its `with None` took.
+      `timeline.py`: `at_with_none()` takes a repeat marked
+      `after_cutscene` and compares it with nothing (the reader last saw
+      the movie); `drops_bare` keeps a `with_none` first frame;
+      `same_start()`, called from `place_pending` and `flush_covered`,
+      makes a picture equal to the marked first frame its one item,
+      with no transition and the clause's seconds a wait
+      (`with_extra`). Decisions taken: the merged item gets no
+      transition (Ren'Py draws the screen to itself); a fade or a chain
+      with one keeps two items, as it still dips (`dips()`), and so does
+      a deferred layer-dict clause; the rule is general, not only after
+      cutscenes (`show c`, `show c with dissolve`, a line is one item),
+      since that is the cause; a ledger note, no new summary count.
+      Corpus (the 15 games calling `movie_cutscene` plus every fifteenth
+      of 341 loose-script games, 38 walked, no media, no archive
+      lookup): bare stops 8,716 before and after; items 2,633,148
+      before, 2,633,214 after (68 first frames, all repeats after a
+      cutscene, and 2 merges, in 5 games). renpy_demo's golden
+      unchanged. Leads: item 2e (an animation or video shown again
+      onto itself); the line's wait for a merged dissolve, a future.md
+      cosmetic gap (the format has no delay before a line). Subagent:
+      two new tests in `test_with_clause_starts.py`, 30 tests in all.
+      Orchestrator: converter tests without browsers 2021
+      passed, browser half 913 passed.)
+- [ ] A moving picture shown again onto itself (item 2e, a lead of item
+      2d).
 - [ ] A bare `hide` before a `jump` at a route's end (item 3).
 - [ ] Two transitions in a row (item 4).
 - [ ] A tag replaced before anything waits (item 5).

@@ -411,6 +411,11 @@ Found by the 2026-11-27 survey; none loses a line:
 - A nested decision's ledger note for a route reading a span of an
   outer decision says `then <span>` without naming the outer decision
   (Phase 60 item 9j); `kinetic routes` names it.
+- A picture shown again with a dissolve onto the same screen
+  (`show c`, `show c with dissolve`, a line; Phase 67 item 2d) is one
+  item with no transition, so its line shows at once where Ren'Py
+  waits out the dissolve first. Keeping that wait needs a delay before
+  a line in the format.
 
 ## Not wanted
 

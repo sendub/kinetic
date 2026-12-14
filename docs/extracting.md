@@ -3022,12 +3022,18 @@ plays its old film again so, `clip-049` in `label day_begins`):
   decision, below), as Ren'Py shows the menu with no wait once the
   movie ends (docs/plan.md Phase 67 item 2c); a bare `pause` between
   keeps the stop, and a `with dissolve` between gives it the dissolve's
-  seconds. A picture shown just before the call with nothing
-  waiting on it (no line, pause or `with`) is no item before the video,
-  which covers it before Ren'Py shows it; it is the picture Ren'Py
-  shows again after, the next line's item (docs/plan.md Phase 67 item
-  2b, Transitions start where Ren'Py starts them, below). One a `with`
-  or a timed pause showed keeps its item before the video.
+  seconds. A statement with a `with` clause straight after the call
+  (`show hall with dissolve`, a `scene` or `hide` with one) runs its
+  transition from that repeated picture, an item moving on at once,
+  not from the video (docs/plan.md Phase 67 item 2d). A picture shown
+  just before the call with nothing waiting on it (no line, pause or
+  `with`) is no item before the video, which covers it before Ren'Py
+  shows it; it is the picture Ren'Py shows again after, the next line's
+  item (docs/plan.md Phase 67 item 2b, Transitions start where Ren'Py
+  starts them, below), or the first frame of a clause after it; shown
+  again by that clause (`show hall`, the call, `show hall with
+  dissolve`, a line), it is one item, the line's (item 2d). One a
+  `with` or a timed pause showed keeps its item before the video.
 - **The arguments.** `loops=N` (N extra plays) is `loopCount` N + 1;
   `delay=S` (S > 0, the cutscene ends after S seconds) is
   `holdSeconds`. `stop_music` (True by default) gives the video's
@@ -5623,12 +5629,31 @@ statement starts from the screen at the last interaction instead. So:
   again after it, the same rule: a menu straight after the movie shows
   over it at once, so the `after` item moves on (`show bg yard`, a
   line, the cutscene, the menu); a line after the movie still takes
-  it.
+  it. Item 2d gives a statement with a clause after the movie the same
+  start: its `with None` takes the scene Ren'Py shows again, so that
+  picture, the repeat of a seen one included, is the first frame, moving
+  on at once (`show bg yard`, a line, the cutscene, `show hall with
+  dissolve`, a line is the yard moving on at once, then the hall
+  dissolving from it, not from the video; a `scene` or `hide` with a
+  clause, a sprite's `show`, and a fade the same).
+- A statement whose clause's `with None` took the very screen it shows
+  (`show c`, `show c with dissolve`, a line; or a picture the movie
+  covered, or a seen one's repeat, shown again with a dissolve after a
+  cutscene) makes one item (docs/plan.md Phase 67 item 2d): the
+  transition runs from that screen to itself and draws nothing, so the
+  item has no transition, cut to as Ren'Py shows it, and with no line
+  its `moveOn` counts the transition's seconds, as Ren'Py waits for it.
+  1.21.0 made a first frame moving on at once and a second item of the
+  same picture. A fade, or a chain with one, still dips the screen to
+  its colour and back, so its first frame stays an item; so does a
+  layer dict's clause, which runs at the next interaction.
 
 The ledger notes each such item (``on screen at the `with None` before
 the `with` clause at ...``) and each covering picture (`covers the
 picture of ... before anything waits`, and for a cutscene `not shown
-before the renpy.movie_cutscene at ...`); the run summary's
+before the renpy.movie_cutscene at ...`), and each picture shown again
+over its own first frame (``shows again the picture the `with None`
+before the `with` clause at ... took``); the run summary's
 `transitions:` line counts them (``first frames of a `with` clause's
 transition N``, `covered before anything waited N`), as the build
 ledger's `transitions.withNoneStarts` and `coveredUnwaited` do. Item

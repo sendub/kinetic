@@ -7802,6 +7802,14 @@ The orchestrator's choices, within those decisions:
     the screen after the movie is the clause's first frame (`moveOn: 0`),
     and the clause showing that same picture again makes one item. Tests: an extract test of each; the
     corpus count before and after.
+2e. A moving picture shown again onto itself (a lead of item 2d). Item
+    2d's one item for a clause that shows the same screen again also
+    takes an animation or video shown again with a clause (after a
+    cutscene, or `show m`, `show m with dissolve`, a line). Check in
+    Ren'Py's source whether showing the same Movie or ATL image again
+    restarts it or plays on, and make the item match: one item that
+    plays on, or the first frame and an item that starts again. Tests:
+    an extract test of each; the corpus count before and after.
 3. A bare `hide` before a `jump` at a route's end (shape 3). Find why
    Phase 66 item 2's rule across the jump misses a `hide` ending a route
    before its join (the route's `end`, a join reached by several
@@ -7899,7 +7907,7 @@ The orchestrator's choices, within those decisions:
     1.22.0, the CHANGELOG dated, tag v1.22.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 2d -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
+Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 2d -> 2e -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
 -> 12 -> 13, serial: items 1 to 9 change the converter's timeline in the same
 files, item 10 changes the format and player and item 11 reads what the
 others produce.
