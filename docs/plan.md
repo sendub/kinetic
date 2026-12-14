@@ -7933,6 +7933,14 @@ The orchestrator's choices, within those decisions:
     kinetic report", says what such a stop is and which are the game's
     own (a bare `pause`, a picture shown with `with` then `pause`). Tests:
     report tests on a folder with each kind and with none.
+11b. A cutscene moves on when its movie ends (a lead of item 11).
+    `renpy.movie_cutscene` returns when the movie ends (or a click skips
+    it) and the story goes on, but its `video` item has no line and no
+    `moveOn`, so the reader presses a key on the held last frame where
+    Ren'Py never stops. The cutscene's item gets `moveOn: "media"`
+    (the converted demo's `clip-049` is one). Tests: extract tests of a
+    cutscene before a line, before a menu and before a bare `pause`;
+    the corpus count of cutscene items.
 12. Fixtures and docs. `fixtures/renpy_demo` gains a picture before a
     `follows` chain, a picture before a paired `with`, a route ending in
     `hide` and `jump`, two transitions in a row, a tag replaced before a
@@ -7949,6 +7957,6 @@ The orchestrator's choices, within those decisions:
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 2d -> 2e -> 2f -> 2g -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 8b -> 9 -> 9b -> 10 -> 11
--> 12 -> 13, serial: items 1 to 9 change the converter's timeline in the same
+-> 11b -> 12 -> 13, serial: items 1 to 9 change the converter's timeline in the same
 files, item 10 changes the format and player and item 11 reads what the
 others produce.

@@ -13357,7 +13357,36 @@ truthful: an unchecked box means nothing was accepted.
       Orchestrator: npm test 3022, check clean, `verify -- --engine
       all presentation` 234/234 on Chrome and on WebKit, the touched
       Python files 1131 passed.)
-- [ ] Stops with no line in `kinetic report` (item 11).
+- [x] Stops with no line in `kinetic report` (item 11).
+      (2026-12-14: `report.stops_section` gives `--json` a
+      `stopsWithNoLine` record after `timing`: `counts` for `image`,
+      `animation`, `video` and `text` (always all four) and `stops` in
+      item order, each with `id`, `type`, `decision`, `route`, `span`
+      (the narrowest route or shared span holding it, null on the main
+      line) and `lineBefore` (`{id, speaker, text}` or null). A stop is
+      an item of those types with no non-empty `text` that
+      `folder_model.move_on` does not time. The line before follows the
+      reader's way back (`_paths_back`, one pass): a route's first item
+      to its decision's `after`, a shared span's first item to the end
+      of the first route naming it in `then`, a `continueAt` item to its
+      continuing route's end, else the item before in the array. The
+      text output follows "Reading time": the counts, 20 stops named
+      (as the longest lines), the line before cut at 60 characters, then
+      `and N more stops`; a folder with none says `none`. CREATE.md,
+      "Checking a conversion: kinetic report", defines the section and
+      names the game's own stops. Decisions taken: all four types count
+      (a `text` item with blank text too); a decision's bare `after`
+      item counts, the choice screen does not; unreached items are
+      listed too; one fixed way back at a join; a video with segments
+      is one entry; the line before is the base language's. Lead: the
+      converted renpy_demo (reconverted at HEAD) shows 2 stops: a `" "`
+      line, the game's own stop, which item 12's docs name, and the
+      cutscene `clip-049`, which Ren'Py leaves when the movie ends:
+      item 11b. Subagent: test_report.py 4 new, all failing at HEAD;
+      converter without browsers 2180. Orchestrator: test_report.py 78
+      passed; the section read on the demo and the reconverted
+      renpy_demo. The code went out in 8ffb2a92 without this note.)
+- [ ] A cutscene moves on when its movie ends (item 11b).
 - [ ] Fixtures and docs (item 12).
 - [ ] Phase-closer (Phase 67): full suites through `npm run
       verify:full`; VERSION 1.22.0, the CHANGELOG dated, tag v1.22.0,
