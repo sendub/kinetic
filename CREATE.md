@@ -588,7 +588,10 @@ Ren'Py runs the story in and what Ren'Py draws:
   keys, an attribute a class's `__init__` sets). A picture named with a
   field changes when the value does while it shows. Flags
   and formats apply as in Ren'Py (`[name!u]`, `[gold:.2f]`), `[[` shows
-  `[`, and a translation keeping the field is filled the same. A field
+  `[`, and a translation keeping the field is filled the same. A line's
+  or a menu's `%(name)s` (Ren'Py's older form, which it still formats
+  with Python's `%`) is filled the same way, from the same values, its
+  format applied as Python applies it (`%(gold)03d`), `%%` one `%`. A field
   the converter does not know (a name the reader types with no default,
   a value Python it cannot follow sets, a value that differs on the
   ways reaching the line) stays as written; `kinetic report` lists

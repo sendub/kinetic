@@ -12,6 +12,8 @@ import re
 import warnings
 from dataclasses import dataclass, field
 
+from .interpolation import PERCENT_MARK
+
 # A monologue paragraph Ren'Py's parser turns into `nvl clear` (Say.clears).
 MONOLOGUE_CLEAR = "{clear}"
 
@@ -474,7 +476,13 @@ def percent_shown(text: str) -> str:
     ``renpy.menu`` show it: they format the text with ``%`` under
     ``config.old_substitutions`` (on unless a game turns it off; no game
     in the corpus does), a raw string's too. Any other ``%`` stays as
-    written."""
+    written. A text holding a ``%(`` (a ``%(name)s`` field, or a
+    ``%%(`` that shows as one) is kept as written, in Python's format
+    form: the fill step formats it with the values where it shows, in
+    one pass as Python does (docs/plan.md Phase 67 item 9b;
+    interpolation.percent_fill)."""
+    if PERCENT_MARK in text:
+        return text
     return text.replace("%%", "%")
 
 

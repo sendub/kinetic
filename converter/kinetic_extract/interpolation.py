@@ -17,10 +17,23 @@ a field the resolver cannot answer is kept as written, `[[` always
 becomes `[`, as Ren'Py shows it. kinetic_extract.values finds the
 values; kinetic_extract.cli fills the manifest's texts and the language
 files'. Standard library only.
+
+Before that, ``renpy.say`` and ``renpy.menu`` format a line's and a
+menu's texts with Python's `%` against the store while
+``config.old_substitutions`` is on (the default; Ren'Py 8.5's
+``exports/sayexports.py``, ``tag_quoting_dict``): `%(name)s` shows the
+store variable ``name``, a text value's `{` doubled, `%%` one `%`; the
+`[` fields are filled in what that gives (docs/plan.md Phase 67 item
+9b). The parser keeps such a text in that form, its `%%` as written,
+when it holds a `%(` (``PERCENT_MARK``), and shows any other one's `%%`
+as `%` at once (renpy_lexer.percent_shown), so a text in the story's
+texts is formatted with `%` exactly when it holds `%(`.
 """
 
 from __future__ import annotations
 
+import keyword
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -43,8 +56,13 @@ class Field:
     expr: str
     conv: str | None = None
     fmt: str | None = None
+    # The field as written, where its span is of another text (a `[`
+    # field of the text its `%` fields were filled in first).
+    as_written: str | None = None
 
     def written(self, text: str) -> str:
+        if self.as_written is not None:
+            return self.as_written
         return text[self.start:self.end]
 
 
@@ -164,6 +182,113 @@ def fields(text: str) -> tuple[Field, ...]:
     return () if got.error else got.fields
 
 
+# --------------------------------------------------------------------------
+# `%` fields: Ren'Py's old substitutions
+# --------------------------------------------------------------------------
+
+# What marks a story text formatted with `%`: one holding it is in
+# Python's format form (its `%%` as written), any other shown already.
+PERCENT_MARK = "%("
+# A `%` field's flags, width, precision and length after its `(key)`, as
+# Python's `%` reads them; then its conversion.
+_SPEC_RE = re.compile(r"[-+ #0]*(\*|\d+)?(?:\.(\*|\d*))?[hlL]?")
+_CONVERSIONS = frozenset("diouxXeEfFgGcrsa")
+
+
+def percent_quoted(text: str) -> str:
+    """A text Ren'Py shows as it is (a `show text` string, a `strings`
+    block's translation) in the story texts' form: one holding a `%(`
+    with its `%` doubled, so formatting it gives it back; any other as it
+    is."""
+    return text.replace("%", "%%") if PERCENT_MARK in text else text
+
+
+def percent_join(first: str, then: str) -> str:
+    """Two story texts joined, as Ren'Py joins an `extend` line's text to
+    its line's as written, before formatting the whole: where the join
+    holds a `%(`, a part in shown form is put in format form first."""
+    joined = first + then
+    if PERCENT_MARK not in joined:
+        return joined
+    return "".join(p if PERCENT_MARK in p else p.replace("%", "%%")
+                   for p in (first, then))
+
+
+def percent_parse(text: str) -> Parsed:
+    """``text`` read as Python's `%` reads it against a mapping, Ren'Py's
+    store: `%%` a literal `%`, `%(key)` then flags, width, precision and
+    a conversion a Field (``expr`` the key, ``conv`` the rest after it,
+    such as ``s`` or ``-6.2f``). A `%` that starts neither stays as
+    written (Ren'Py would refuse the text; docs/plan.md Phase 67 item 9
+    keeps it). ``error`` says why Python refuses a `%(` field (its key
+    never closes, a `*` width, no conversion), that field the last."""
+    pieces: list[str | Field] = []
+    lit: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        nxt = text[i + 1:i + 2]
+        if c != "%" or nxt not in "%(" or not nxt:
+            lit.append(c)
+            i += 1
+            continue
+        if nxt == "%":
+            lit.append("%")
+            i += 2
+            continue
+        got, error = _percent_field(text, i)
+        if lit:
+            pieces.append("".join(lit))
+            lit = []
+        pieces.append(got)
+        if error is not None:
+            return Parsed(tuple(pieces) + (text[got.end:],), error)
+        i = got.end
+    if lit:
+        pieces.append("".join(lit))
+    return Parsed(tuple(pieces))
+
+
+def _percent_field(text: str, start: int) -> tuple[Field, str | None]:
+    """The `%(` field at ``start`` as Python reads it, and why Python
+    refuses it (None when it does not)."""
+    n = len(text)
+    pos, depth = start + 2, 1
+    while pos < n and depth:
+        depth += {"(": 1, ")": -1}.get(text[pos], 0)
+        pos += 1
+    if depth:
+        return Field(start, n, text[start + 2:]), \
+            "its key never closes (incomplete format key)"
+    key = text[start + 2:pos - 1]
+    spec = _SPEC_RE.match(text, pos)
+    assert spec is not None
+    end = spec.end()
+    if "*" in spec.group(0):
+        return Field(start, end, key, text[pos:end]), \
+            "a `*` takes a width from no argument"
+    if end >= n:
+        return Field(start, n, key, text[pos:]), \
+            "it ends with no conversion (incomplete format)"
+    conv = text[pos:end + 1]
+    got = Field(start, end + 1, key, conv)
+    if text[end] not in _CONVERSIONS:
+        return got, f"{text[end]!r} is no conversion of Python's `%`"
+    return got, None
+
+
+def percent_names(text: str | None) -> set[str]:
+    """The store names ``text``'s `%(name)s` fields show."""
+    if not text or PERCENT_MARK not in text:
+        return set()
+    return {f.expr for f in percent_parse(text).fields
+            if _store_name(f.expr)}
+
+
+def _store_name(key: str) -> bool:
+    return key.isidentifier() and not keyword.iskeyword(key)
+
+
 @dataclass
 class Unknown:
     """A value the converter does not know, and why."""
@@ -196,7 +321,7 @@ Resolve = Callable[[str], Any]
 def substitute(text: str, resolve: Resolve,
                translate: Callable[[str], str] | None = None,
                show: Callable[[Any, int], Any] | None = None,
-               depth: int = 0) -> Filled:
+               depth: int = 0, percent: bool = False) -> Filled:
     """``text`` with each field filled from ``resolve(expr)`` (a value,
     or an Unknown: the field is kept as written), its flags and format
     applied as Ren'Py applies them (``renpy.substitutions.convert``):
@@ -204,7 +329,11 @@ def substitute(text: str, resolve: Resolve,
     filling the value's own fields. ``show(value, depth)`` gives the
     text a value shows as (a Character's name filled in: values.shown),
     an Unknown when it cannot. A text Ren'Py would refuse is kept whole.
-    `[[` becomes `[`."""
+    `[[` becomes `[`. With ``percent`` (a line's or a menu's text, which
+    Ren'Py formats with `%` first), a text holding a `%(` has its `%`
+    fields filled first (percent_fill)."""
+    if percent and PERCENT_MARK in text:
+        return _percent_then_fields(text, resolve, translate, show, depth)
     got = parse(text)
     if got.error:
         return Filled(text, [(f, got.error) for f in got.fields])
@@ -271,3 +400,89 @@ def _fill(f: Field, resolve: Resolve, translate: Callable[[str], str] | None,
         return prefix + format(value, fmt or "")
     except (ValueError, TypeError) as exc:
         return Unknown(f"its format {fmt!r} does not fit the value ({exc})")
+
+
+def _percent_then_fields(text: str, resolve: Resolve,
+                         translate: Callable[[str], str] | None,
+                         show: Callable[[Any, int], Any] | None,
+                         depth: int) -> Filled:
+    """``text`` formatted with `%` as Ren'Py's ``renpy.say`` formats it
+    (percent_fill), then its `[` fields filled in what that gives, as
+    Ren'Py fills them after (a value's own `[` fields too)."""
+    first = percent_fill(text, resolve, show, depth)
+    if percent_parse(text).error:
+        # A text Python refuses, kept whole.
+        return first
+    rest = substitute(first.text, resolve, translate, show, depth)
+
+    def moved(f: Field) -> Field:
+        return Field(f.start, f.end, f.expr, f.conv, f.fmt,
+                     f.written(first.text))
+
+    return Filled(rest.text,
+                  first.kept + [(moved(f), why) for f, why in rest.kept],
+                  first.filled + [(moved(f), got)
+                                  for f, got in rest.filled])
+
+
+def percent_fill(text: str, resolve: Resolve,
+                 show: Callable[[Any, int], Any] | None = None,
+                 depth: int = 0) -> Filled:
+    """``text`` formatted as Ren'Py formats a line's and a menu's texts
+    (``what % tag_quoting_dict``, Ren'Py 8.5's ``exports/sayexports.py``
+    and ``menuexports.py``): `%%` one `%`, each `%(name)s` field the
+    store variable ``name`` from ``resolve`` (a text's `{` doubled, as
+    ``TagQuotingDict`` doubles it), formatted by its flags, width,
+    precision and conversion as Python formats it. A field the converter
+    cannot fill (an unknown value, a key that is no variable's name, a
+    format that does not fit the value) is kept as written, its `[`
+    doubled for the `[` fields read after; a text Python refuses is kept
+    whole."""
+    got = percent_parse(text)
+    if got.error:
+        return Filled(text, [(f, got.error) for f in got.fields[-1:]])
+    out: list[str] = []
+    result = Filled("")
+    for piece in got.pieces:
+        if isinstance(piece, str):
+            out.append(piece)
+            continue
+        shown = _percent_value(piece, resolve, show, depth)
+        if isinstance(shown, Unknown):
+            out.append(piece.written(text).replace("[", "[["))
+            result.kept.append((piece, shown.reason))
+        else:
+            out.append(shown)
+            result.filled.append((piece, shown))
+    result.text = "".join(out)
+    return result
+
+
+def _percent_value(f: Field, resolve: Resolve,
+                   show: Callable[[Any, int], Any] | None,
+                   depth: int) -> Any:
+    key, spec = f.expr, "%" + (f.conv or "")
+    if not _store_name(key):
+        return Unknown(f"is no variable's name: Ren'Py shows "
+                       f"<{key} unbound>")
+    value = resolve(key)
+    if isinstance(value, Unknown):
+        return value
+    is_text = isinstance(value, str)
+    if type(value) not in _PLAIN:
+        # A Character shows its name, a translated text itself.
+        shown = show(value, depth) if show is not None else \
+            value if is_text else Unknown("is no text or number")
+        if isinstance(shown, Unknown):
+            return shown
+        if not is_text and spec[-1] != "s":
+            return Unknown(f"is no text or number, which {spec!r} "
+                           "formats as the converter cannot tell")
+        value = str(shown)
+    if is_text:
+        value = value.replace("{", "{{")
+    try:
+        return spec % (value,)
+    except (TypeError, ValueError, OverflowError) as exc:
+        return Unknown(f"its format {spec!r} does not fit the value "
+                       f"({exc})")

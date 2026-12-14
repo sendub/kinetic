@@ -93,7 +93,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import conditions, cutscenes, sprites, statement_hooks, text_tags
+from . import (conditions, cutscenes, interpolation, sprites,
+               statement_hooks, text_tags)
 from . import screen_choices as screen_mod
 from .audio_statements import (AudioChannel, AudioStatement, mentions_audio,
                                read_audio_define, read_channel, read_python,
@@ -4292,8 +4293,12 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                 # Ren'Py's text image (docs/plan.md Phase 64 item 11): a
                 # line of the built-in `text` box, centred whatever its
                 # `at` clause; Ren'Py translates its string in a
-                # `strings` block.
-                events.append(Event("dialogue", source, text=shown_text,
+                # `strings` block. It is no say text, which Ren'Py
+                # formats with `%`: a `%(` in it shows as written
+                # (interpolation.percent_quoted, Phase 67 item 9b).
+                events.append(Event("dialogue", source,
+                                    text=interpolation.percent_quoted(
+                                        shown_text),
                                     from_strings=True, box=TEXT_BOX))
                 if line.endswith(":"):
                     open_block()        # its ATL block places it

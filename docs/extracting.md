@@ -993,8 +993,9 @@ back-quoted.
   not a tab, `\'` and `\"` are quotes in either kind of string, `\\`
   one backslash. Ren'Py then formats the text with `%`
   (`config.old_substitutions`, on unless a game turns it off; no game
-  in the corpus does), so a `%%` shows `%`, a raw string's too; any
-  other `%` is kept as written. A speaker's string, a Character's name
+  in the corpus does), so a `%%` shows `%`, a raw string's too, and a
+  `%(name)s` shows the variable (Variables in text, below); any other
+  `%` is kept as written. A speaker's string, a Character's name
   and a `translate strings` block's `old` and `new` are Python, read as
   Python reads them: `\t` is a tab, `\'` a quote, `\xHH`, `\uXXXX`
   and `\N{...}` their characters, an escape Python does not know
@@ -2112,6 +2113,33 @@ and 9q2; `kinetic_extract/values.py`, `interpolation.py`, `fill.py`):
   letter capitalised; `[gold:.2f]` formats as Python does; `[x=]` shows
   `x=` before the value's repr. A field Ren'Py would refuse (one that
   never ends, a `!` with no flag) keeps the whole text as written.
+- **`%(name)s` fields** (docs/plan.md Phase 67 item 9b). Before it
+  fills the `[` fields, Ren'Py formats a line's text, a menu's caption
+  and a choice's text with Python's `%` against the store while
+  `config.old_substitutions` is on, the default (`renpy.say` and
+  `renpy.menu`, `what % tag_quoting_dict` in Ren'Py 8.5's
+  `exports/sayexports.py`), and so does the converter, with the values
+  of the rules below and `--values`: `%(name)s` shows the variable
+  `name` (a text's `{` doubled, as Ren'Py's `TagQuotingDict` doubles
+  it, so `{b}` in a value shows as written), a Character its name;
+  flags, width, precision and the conversion apply as in Python
+  (`%(gold)03d`, `%(rate).1f`, `%(name)r`, `%(name)-8s`). Python reads
+  the text in one pass, so `%%` is one `%` and `%%(name)s` a literal
+  `%(name)s`. The `[` fields are then filled in what that gives, a
+  value's own too, as Ren'Py fills them after. A `tl` dialogue block's
+  line is formatted as the line is; a `translate strings` block's
+  `new`, a `show text` string, a speaker's name and a screen button's
+  text are not, as in Ren'Py. A field the converter cannot fill stays
+  as written and is reported as a `[name]` field is (below): a value
+  it does not know, a key that is no variable's name (`%(p.name)s`,
+  which Ren'Py shows as `<p.name unbound>`), a format that does not
+  fit the value (`%(name)d` of a text), or a conversion other than `s`
+  of a Character. A text Python refuses (a key that never closes, a
+  `*` width, no conversion) is kept whole, as written. Since Ren'Py
+  looks a menu's text up in `strings` after formatting it, a caption or
+  choice holding a `%(name)s` field is not translated by its `old`,
+  which holds the field as written; the converter leaves it in the
+  game's language too.
 - **One value everywhere.** Every place the script sets the variable
   (any file: `define`, `default`, `$`, Python blocks, screens) sets the
   same value, a literal or one worked out from such values (`_("Ann")`
@@ -2391,19 +2419,22 @@ folder takes that folder's ids for everything that matches:
   `%%` one character and every run of whitespace one space, so a folder
   converted before 1.21.0, which kept a line's runs of spaces, or before
   1.22.0, which kept escapes Ren'Py reads as the bare character with
-  their backslash, still matches (Say statements, above), and speakers
-  match by the name shown, their text tags read and their escapes too (a
-  `\t` a tab), so one whose folder kept a Character name's tags
-  (`{color=#f88}Eve{/color}`) still matches `Eve` (Colours and
-  transitions, "Text tags in a name"), and one kept as `Eve\'s` matches
-  `Eve's`. In a stretch the same length on both sides, an item in the
-  same place with the same type and speaker matches too unless both its
-  text and its picture changed: a line reworded in place keeps its id (a
-  translation of it then reads as stale, by its `from`, instead of being
-  lost), as does a picture whose bytes changed. A line has no picture
-  and a picture without words has no text, so there the type and speaker
-  alone are enough: any line by the same speaker in the same place of
-  such a stretch keeps the id.
+  their backslash, still matches (Say statements, above); a line whose
+  `%(name)s` field the converter now fills (Variables in text, above)
+  matches on its text with the field as written, as such a folder has
+  it (`kinetic ids match`, which sees only the filled text, matches it
+  in place, reworded); and speakers match by the name shown, their text
+  tags read and their escapes too (a `\t` a tab), so one whose folder
+  kept a Character name's tags (`{color=#f88}Eve{/color}`) still
+  matches `Eve` (Colours and transitions, "Text tags in a name"), and
+  one kept as `Eve\'s` matches `Eve's`. In a stretch the same length on
+  both sides, an item in the same place with the same type and speaker
+  matches too unless both its text and its picture changed: a line
+  reworded in place keeps its id (a translation of it then reads as
+  stale, by its `from`, instead of being lost), as does a picture whose
+  bytes changed. A line has no picture and a picture without words has
+  no text, so there the type and speaker alone are enough: any line by
+  the same speaker in the same place of such a stretch keeps the id.
 - Then moved content (docs/plan.md Phase 64 item 7b): of the items
   still unmatched on both sides, each whose type, speaker, text and
   picture occur once among the previous folder's unmatched items and

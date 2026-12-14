@@ -2373,7 +2373,9 @@ def main(argv: list[str] | None = None) -> int:
         ids = previous_ids.match(
             manifest, args.previous.manifest,
             [r.item["id"] for r in result.items if r.skipped],
-            args.previous.retired)
+            args.previous.retired,
+            {r.item["id"]: r.text_unformatted for r in result.items
+             if r.text_unformatted is not None and not r.skipped})
         ids.apply_manifest(manifest)
         ids.apply_ledger(ledger)
         lang_files = [ids.apply_language(d) for d in lang_files]

@@ -13279,7 +13279,48 @@ truthful: an unchecked box means nothing was accepted.
       docs/translating.md. Orchestrator: `run_pytest.py`, the half
       without browsers exit 0 (its count not kept), the browser half 928
       passed.)
-- [ ] `%(name)s` fields in text (item 9b).
+- [x] `%(name)s` fields in text (item 9b).
+      (2026-12-14: Ren'Py 8.5's `say()` and menu labels run `what %
+      tag_quoting_dict` while `config.old_substitutions` is on: a
+      store variable's value, a text's `{` doubled, `%%` one `%`, in
+      Python's one pass, then the `[` fields; an `extend` formats the
+      joined written text; a `tl` line is formatted, a `strings` `new`
+      is not, and a choice is looked up in `strings` after formatting.
+      `interpolation.py`: `percent_parse` reads text as Python's `%`
+      does, `percent_fill` fills each field with Python's own `%` on the
+      plain value (`{` doubled, a Character its name), then the `[`
+      fields; a text Python refuses is kept whole and reported.
+      `renpy_lexer.percent_shown` keeps a text holding `%(` in its
+      written form, so a story text is formatted exactly when it holds
+      `%(`; `show text` strings and `strings` `new` texts holding `%(`
+      have their `%` doubled (`percent_quoted`); `extend`, translation
+      parts and `tl` joins use `percent_join`. `values.text_fields`
+      tracks the names, so `--values` applies. `--previous` matches a
+      filled line on its text as written (`ItemRecord.text_unformatted`,
+      `previous_ids.match_items`). Decisions taken: a field the
+      converter cannot work out (a dotted key, a name never set) is kept
+      and reported, not shown as `<key unbound>`; a lone `%` stays as
+      written, as in item 9; a non-`s` conversion of a Character is
+      reported; statement-hook lines get the `%` pass, speakers and
+      screen-button labels do not; a caption or choice with a real
+      field is not translated from `strings`, as Ren'Py's lookup misses
+      it; `kinetic ids match` and PO import see filled texts only, so a
+      newly filled line counts as reworded and its PO entry as stale,
+      as a `[name]` field that becomes known. Corpus (60 loose-script
+      folders, 53 with items; only one game holds `%(`): line texts 116
+      of 1,509,033 changed, each filling a field; 1,597 fields in 1,417
+      lines kept (not set on some way there 894, differing by way 410,
+      copied from an unknown 205, `renpy.input` 80, not reached 14,
+      never set 1), which `--values` covers; menu texts 0 of 75,571
+      changed (7 kept); `tl` lines 0 of 451,712; item and menu counts
+      unchanged; a sample after `renpy.input` with an empty-name default
+      reads the default. Leads: `config.say_menu_text_filter` (4 games,
+      a game function the converter cannot run), no item; `ids match`
+      and PO import as above, no item. Subagent: `test_percent_fields.py`
+      21 new, 20 failing at HEAD, one guard (a `show text` string)
+      passing there; a v1.21.0 folder built in the test for
+      `--previous`; docs/extracting.md and CREATE.md. Orchestrator:
+      `run_pytest.py` 3703 passed without browsers, 928 with.)
 - [ ] A shake after its dissolve (item 10).
 - [ ] Stops with no line in `kinetic report` (item 11).
 - [ ] Fixtures and docs (item 12).

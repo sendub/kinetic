@@ -342,13 +342,26 @@ def align(a: Sequence[Hashable], b: Sequence[Hashable]
     return pairs
 
 
-def match_items(old: Sequence[dict[str, Any]], new: Sequence[dict[str, Any]]
+def match_items(old: Sequence[dict[str, Any]], new: Sequence[dict[str, Any]],
+                unformatted: dict[str, str] | None = None
                 ) -> tuple[dict[int, int], set[int], set[int]]:
     """New item index -> old item index for every matched item; the new
     indices matched loosely (`_loose`) in equal gaps; and those matched
-    out of story order (`_moved`)."""
+    out of story order (`_moved`). ``unformatted``: new item id -> its
+    text as a converter before 1.22.0 showed it, its `%(name)s` fields
+    as written (docs/plan.md Phase 67 item 9b), the key it matches on
+    where OLD holds that text and not the text now."""
     old_keys = [item_key(i) for i in old]
     new_keys = [item_key(i) for i in new]
+    if unformatted:
+        have = set(old_keys)
+        for j, item in enumerate(new):
+            text = unformatted.get(item.get("id"))
+            if text is None or new_keys[j] in have:
+                continue
+            key = item_key({**item, "text": text})
+            if key in have:
+                new_keys[j] = key
     pairs = align(old_keys, new_keys)
     matched = {j: i for i, j in pairs}
     loose: set[int] = set()
@@ -805,18 +818,21 @@ def _enclosing(manifest: dict[str, Any]) -> dict[str, list[str]]:
 
 def match(new: dict[str, Any], old: dict[str, Any],
           extra_items: Iterable[str] = (),
-          retired: Retired | None = None) -> IdMap:
+          retired: Retired | None = None,
+          unformatted: dict[str, str] | None = None) -> IdMap:
     """The ids the new manifest's items, decisions, routes, spans and
     chapters take from the previous manifest `old`, and the chapters of
     `old` that carry over. `extra_items` are item ids outside the
     manifest (items the converter dropped, which the build ledger still
     lists): they keep their ids unless one is taken. `retired` are the
-    ids earlier conversions used that `old` lacks: no new id is one."""
+    ids earlier conversions used that `old` lacks: no new id is one.
+    `unformatted`: the lines' texts with `%(name)s` fields as written
+    (match_items)."""
     ids = IdMap()
     retired = retired if retired is not None else Retired()
     extra_items = list(extra_items)
     new_items, old_items = new.get("items", []), old.get("items", [])
-    found, loose, moved = match_items(old_items, new_items)
+    found, loose, moved = match_items(old_items, new_items, unformatted)
     ids.reworded = len(loose)
     ids.moved = len(moved)
     old_branches, new_branches = _branches(old), _branches(new)

@@ -57,6 +57,7 @@ manifest, into language files.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import re
 import unicodedata
@@ -66,6 +67,8 @@ from typing import Any
 
 from . import conditions, text_tags
 from .fill import fill_text
+from .interpolation import (PERCENT_MARK, percent_join, percent_parse,
+                            percent_quoted)
 from .language_file import base_hash, canonical_tag
 from .parser import (LABEL_MAX, PROMPT_MAX, SAY_STATEMENT, Registration,
                      say_key, script_lines, statement_registrations,
@@ -680,8 +683,21 @@ def replacement_key(path: str) -> str:
     so ``tl/<language>/Images/X.png`` replaces ``images/x.png``."""
     return unicodedata.normalize("NFC", path.lower())
 
+def formatted_first(text: str) -> bool:
+    """Whether a menu's text holds a `%(name)s` field (docs/plan.md Phase
+    67 item 9b): Ren'Py formats it with `%` before it looks it up in
+    `strings` (``renpy.menu``, then the choice's Text), so no `old`,
+    which holds it as written, translates it."""
+    return PERCENT_MARK in text and bool(percent_parse(text).fields)
+
+
 def norm_key(text: str) -> str:
-    """The form strings are matched in: whitespace runs one space."""
+    """The form strings are matched in: whitespace runs one space, and a
+    menu text kept in `%` format form (one holding a `%(`, docs/plan.md
+    Phase 67 item 9b) with its `%%` one `%`, as Ren'Py's own `strings`
+    blocks hold it (``Menu.get_translation_strings``)."""
+    if PERCENT_MARK in text:
+        text = text.replace("%%", "%")
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -945,13 +961,14 @@ class ProjectTranslations:
 def join_texts(texts: list[str], whos: list[str | None]) -> str:
     """One item's text from a block's say statements: an ``extend``
     line continues the line before it as written; any other joins with
-    one space."""
+    one space (each joined as the item's parts are,
+    interpolation.percent_join)."""
     out = ""
     for k, (text, who) in enumerate(zip(texts, whos)):
         if k == 0 or who == "extend":
-            out += text
+            out = percent_join(out, text)
         else:
-            out += " " + text
+            out = percent_join(out, " " + text)
     return out
 
 
@@ -1324,12 +1341,14 @@ def _take_strings(records: list[Any], strings: dict[str, str],
     for record in records:
         sources = getattr(record, "string_sources", set())
         for k, (source, english) in enumerate(record.text_parts):
-            if source not in sources:
+            if source not in sources or formatted_first(english):
                 continue
             new = strings.get(norm_key(english))
             if new is not None and new.strip():
+                # Shown as written: Ren'Py formats the text before it
+                # looks it up, not the translation.
                 found.setdefault(id(record), {}).setdefault(
-                    k, _Part(new, english))
+                    k, _Part(percent_quoted(new), english))
                 used.add(norm_key(english))
     return used
 
@@ -1347,9 +1366,11 @@ def _assemble(tag: str, records: list[Any],
         if len(parts) < len(record.text_parts):
             stats.incomplete += 1
             continue
-        text = "".join(parts[k].text for k in range(len(record.text_parts)))
-        made_from = "".join(parts[k].base
-                            for k in range(len(record.text_parts)))
+        # Joined as the item's parts are (interpolation.percent_join).
+        text = functools.reduce(percent_join, (
+            parts[k].text for k in range(len(record.text_parts))))
+        made_from = functools.reduce(percent_join, (
+            parts[k].base for k in range(len(record.text_parts))))
         record.translations[tag] = text
         if made_from != record.item["text"]:
             record.translation_bases[tag] = made_from
@@ -1446,9 +1467,14 @@ def language_files(manifest: dict[str, Any], records: list[Any],
             return new if new is not None and new.strip() else value
 
         def fill(text: str | None, scope: Any,
-                 limit: int | None = None) -> str | None:
-            """A translation filled from ``scope`` in this language."""
-            got = fill_text(text, scope, translate) if text else None
+                 limit: int | None = None,
+                 percent: bool = False) -> str | None:
+            """A translation filled from ``scope`` in this language;
+            ``percent``: a dialogue block's line, which Ren'Py formats
+            with `%` as it does the line (docs/plan.md Phase 67 item 9b),
+            not a `strings` block's text or a speaker's name."""
+            got = fill_text(text, scope, translate, percent) if text \
+                else None
             if got is None:
                 return text
             return got.text if limit is None \
@@ -1456,10 +1482,12 @@ def language_files(manifest: dict[str, Any], records: list[Any],
 
         def fill_base(text: str, scope: Any) -> str:
             """A base text filled as the manifest's is."""
-            got = fill_text(text, scope)
+            got = fill_text(text, scope, percent=True)
             return text if got is None else got.text
 
         def lookup(base: str, limit: int | None, what: str) -> str | None:
+            if formatted_first(base):
+                return None
             key = norm_key(base)
             new = table.get(key)
             if new is None or not new.strip():
@@ -1523,7 +1551,7 @@ def language_files(manifest: dict[str, Any], records: list[Any],
             if phrase is not None:
                 # The converter's words (Phase 60 item 9o), in the tag's.
                 new = conditions.Words(tag).say(phrase)
-            new = fill(new, record.scope)
+            new = fill(new, record.scope, percent=True)
             if new is not None and new.strip():
                 made_from = texts[item_id]
                 if tag in record.translation_bases:
@@ -1574,7 +1602,7 @@ def language_files(manifest: dict[str, Any], records: list[Any],
                     new, made_from = (text_tags.cut(new, PROMPT_MAX),
                                       text_tags.cut(made_from, PROMPT_MAX))
                 if new is not None:
-                    new = fill(new, scope)
+                    new = fill(new, scope, percent=True)
                     made_from = text_tags.cut(fill_base(made_from, scope),
                                               PROMPT_MAX)
                 if new is not None and len(new) > PROMPT_MAX:

@@ -236,10 +236,15 @@ def parse_expr(text: str) -> ast.AST | None:
 
 
 def text_fields(text: str | None) -> list[ast.AST]:
-    """The expressions of ``text``'s interpolations, read."""
-    if not text or "[" not in text:
+    """The expressions of ``text``'s interpolations, read: its `[`
+    fields' and the names its `%(name)s` fields show (docs/plan.md Phase
+    67 item 9b)."""
+    if not text:
         return []
-    out = []
+    out: list[ast.AST] = [ast.Name(name, ast.Load()) for name in
+                          sorted(interpolation.percent_names(text))]
+    if "[" not in text:
+        return out
     for f in interpolation.fields(text):
         node = parse_expr(f.expr.strip().rstrip("="))
         if node is not None:
@@ -1585,11 +1590,13 @@ class Scope:
         return str(value)
 
     def fill(self, text: str, translate: Callable[[str], str] | None = None,
-             depth: int = 0) -> interpolation.Filled:
-        """``text`` with its fields filled from these values."""
+             depth: int = 0, percent: bool = False) -> interpolation.Filled:
+        """``text`` with its fields filled from these values, with
+        ``percent`` its `%(name)s` fields first (a line's or a menu's
+        text: interpolation.percent_fill)."""
         return interpolation.substitute(
             text, self.resolve, translate,
-            lambda v, d: self.shown(v, d, translate), depth)
+            lambda v, d: self.shown(v, d, translate), depth, percent)
 
 
 class Values:

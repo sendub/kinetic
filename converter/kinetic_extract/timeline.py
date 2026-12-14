@@ -146,7 +146,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import conditions, motion, parser, sprites
+from . import conditions, interpolation, motion, parser, sprites
 from .audio_cues import (AudioFiles, AudioLog, AudioTrack, CueWalker,
                          NoFrameSound, collapse_copies, frame_sound)
 from .flow import follow_labels
@@ -627,6 +627,10 @@ class ItemRecord:
     scope: Any = None
     written_text: str | None = None
     written_speaker: str | None = None
+    # The text as a converter before 1.22.0 showed it, its `%(name)s`
+    # fields as written, where the CLI fills one (docs/plan.md Phase 67
+    # item 9b): `--previous` matches a folder converted so on it.
+    text_unformatted: str | None = None
     # A speaker expression kept as written (`chars["a"]` naming no
     # Character the converter reads, Phase 64 item 14b): its brackets
     # are code, not fields, so the CLI fills nothing in it.
@@ -6281,9 +6285,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         Ren'Py shows the line with this text added, as written, in one
         box with the same speaker (``_Extend`` in
         renpy/common/00library.rpy; its ``{fast}`` only shows the earlier
-        part at once)."""
+        part at once). Ren'Py formats the joined text with `%` (its
+        ``_Extend`` says the two texts as written), so a `%(` in either
+        puts both in that form (interpolation.percent_join)."""
         cues.extend_line()
-        record.item["text"] += event.text
+        record.item["text"] = interpolation.percent_join(
+            record.item["text"], event.text)
         record.text_parts.append((say_key(event.source, event.paragraph),
                                   event.text))
         record.notes.append(f"extended by the extend line at {event.source}")

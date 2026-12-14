@@ -6,12 +6,14 @@ and decision the values at its statement: kinetic_extract.values) and
 before the manifest is built, ``fill_story`` fills each line's text and
 speaker, and each decision's prompt and route labels, as Ren'Py shows
 them (kinetic_extract.interpolation): a field the converter knows the
-value of shows it, `[[` shows `[`, and an unknown field stays as
-written, with why, in the build ledger's ``interpolations`` (which
-`kinetic report` lists). The records keep the texts as written
-(``written_text``, ``written_speaker``; a candidate's ``written``) for
-the translations, looked up by the texts as the script has them and
-filled language by language (kinetic_extract.translations).
+value of shows it, `[[` shows `[`, a line's and a menu's `%(name)s`
+fields are filled first as Ren'Py formats them with `%` (Phase 67 item
+9b), and an unknown field stays as written, with why, in the build
+ledger's ``interpolations`` (which `kinetic report` lists). The records
+keep the texts as written (``written_text``, ``written_speaker``; a
+candidate's ``written``) for the translations, looked up by the texts
+as the script has them and filled language by language
+(kinetic_extract.translations).
 """
 
 from __future__ import annotations
@@ -38,16 +40,28 @@ def _scope_of(owner: Any, values: Any) -> Any:
 
 
 def fill_text(text: str, scope: Any,
-              translate: Callable[[str], str] | None = None) -> Any:
+              translate: Callable[[str], str] | None = None,
+              percent: bool = False) -> Any:
     """``text`` filled from ``scope`` (interpolation.Filled), or None for
-    a text with no `[` (nothing to fill); with no ``scope`` its fields are
-    kept and its `[[` read."""
-    if not isinstance(text, str) or "[" not in text:
+    a text with nothing to fill (no `[`, nor with ``percent`` a `%(`);
+    with no ``scope`` its fields are kept and its `[[` (and `%%`) read.
+    ``percent``: a line's or a menu's text, which Ren'Py formats with `%`
+    first (docs/plan.md Phase 67 item 9b), not a speaker's name."""
+    if not isinstance(text, str):
+        return None
+    percent = percent and interpolation.PERCENT_MARK in text
+    if "[" not in text and not percent:
         return None
     if scope is None:
         return interpolation.substitute(
-            text, lambda _expr: interpolation.Unknown(NO_VALUES))
-    return scope.fill(text, translate)
+            text, lambda _expr: interpolation.Unknown(NO_VALUES),
+            percent=percent)
+    return scope.fill(text, translate, percent=percent)
+
+
+def is_percent(f: interpolation.Field, text: str) -> bool:
+    """Whether a filled or kept field of ``text`` is a `%(name)s` one."""
+    return f.written(text).startswith(interpolation.PERCENT_MARK)
 
 
 def _kept(filled: Any, text: str, kind: str, owner_key: str,
@@ -86,10 +100,15 @@ def fill_story(items: list[Any], candidates: list[dict[str, Any]],
         scope = _scope_of(record, values)
         text = item.get("text")
         notes: list[str] = []
-        filled = fill_text(text, scope)
+        filled = fill_text(text, scope, percent=True)
         if filled is not None:
             record.written_text = text
             item["text"] = filled.text
+            if any(is_percent(f, text) for f, _shown in filled.filled):
+                # As shown before 1.22.0, `%(name)s` kept (`--previous`).
+                before = fill_text(text, scope)
+                record.text_unformatted = text if before is None \
+                    else before.text
             count("line", filled)
             record.notes = [n for n in record.notes
                             if not n.endswith(_TIMELINE_NOTE)]
@@ -137,7 +156,7 @@ def fill_story(items: list[Any], candidates: list[dict[str, Any]],
                                    "labels": {}}
         cand["written"] = written
         prompt = branch["prompt"]
-        filled = fill_text(prompt, scope)
+        filled = fill_text(prompt, scope, percent=True)
         if filled is not None:
             count("prompt", filled)
             branch["prompt"] = text_tags.cut(filled.text, PROMPT_MAX)
@@ -148,7 +167,11 @@ def fill_story(items: list[Any], candidates: list[dict[str, Any]],
         for route in branch["routes"]:
             written["labels"][route["id"]] = route["label"]
             label = route["label"]
-            filled = fill_text(label, scope)
+            # A choice made on a screen is a button's text, which Ren'Py
+            # does not format with `%`.
+            filled = fill_text(label, scope,
+                               percent=getattr(cand["record"], "screen",
+                                               None) is None)
             if filled is None:
                 continue
             count("label", filled)
