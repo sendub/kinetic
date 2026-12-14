@@ -4193,7 +4193,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         item moving on at once (flush_bare), unless ``new`` shows that
         same screen again (same_start)."""
         nonlocal pending
-        if same_start(new, clause):
+        if same_start(new, clause, shown=True):
             pending = None
             return
         if was_fresh and pending is not None and not pending.consumed \
@@ -4213,7 +4213,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return
         flush_bare(new)
 
-    def same_start(new: _Pending, clause: Resolved | None) -> bool:
+    def same_start(new: _Pending, clause: Resolved | None,
+                   shown: bool = False) -> bool:
         """Whether ``new``, the picture a statement with the `with` clause
         ``clause`` shows, is the screen that clause's `with None` took as
         its first frame (the pending picture's ``with_none``): Ren'Py's
@@ -4223,11 +4224,30 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         give_clause makes the clause's seconds a wait. A fade, or a chain
         with one, still dips the screen to its colour and back (dips), so
         its first frame stays an item; so does a clause run at the next
-        interaction (a layer dict's), which this one is not."""
+        interaction (a layer dict's), which this one is not.
+
+        ``shown``: the statement shows the picture itself (flush_covered),
+        not a sprite over it. Ren'Py's `show` of an ATL image starts a new
+        copy from its first frame, while the copy the `with None` took
+        runs on from when an interaction first drew it (docs/plan.md Phase
+        67 item 2e): the scene drawn under a `renpy.movie_cutscene`
+        (``after_cutscene``) has run through the movie, so the dissolve
+        runs from that frame to the first and the animation is its first
+        frame and then an item that starts it again. A Movie image plays
+        its file again too, but both sides draw its one channel, so it
+        stays one item; so does an animation nothing drew before."""
         if clause is None or clause.transition is None or clause.deferred \
                 or dips(clause.transition) or pending is None \
                 or pending.consumed or pending.with_none is None \
                 or screen_key(new) != screen_key(pending):
+            return False
+        if shown and new.kind == "animation" and pending.after_cutscene:
+            new.notes.append(
+                f"shows again the animation the `with None` before the "
+                f"`with` clause at {pending.with_none} took "
+                f"({pending.source}), drawn under the renpy.movie_cutscene "
+                "since: Ren'Py's `show` starts it again from its first "
+                "frame, so the transition runs from the one to the other")
             return False
         new.transition = pending.transition
         new.through = pending.through

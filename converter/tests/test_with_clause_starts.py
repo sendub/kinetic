@@ -774,3 +774,104 @@ def test_a_clause_showing_its_first_frame_again_makes_one_item(
                                  ("porch-003", "A line.", None)]
     assert "transition" not in manifest["items"][1]
     assert manifest["items"][2]["transition"] == DISSOLVE
+
+
+# --------------------------------------------------------------------------
+# A moving picture shown again onto itself (docs/plan.md Phase 67 item 2e)
+# --------------------------------------------------------------------------
+
+# A Movie image that plays its own file, on a channel of its own.
+MOVIE = 'image mv = Movie(play="clip.mp4")\n'
+
+
+def convert_moving(tmp: Path, script: str) -> tuple[dict, dict]:
+    """convert with the clip and ``MOVIE`` beside the clock's frame
+    list."""
+    return convert(tmp, MOVIE + script, clip=True)
+
+
+def test_a_moving_picture_shown_again_before_anything_shows_it(
+        tmp_path: Path) -> None:
+    """`show m`, `show m with dissolve`, a line, for the clock's frame list
+    and for a Movie image: Ren'Py's second `show` starts the animation
+    afresh (a new copy of the image's ATL, its time from 0) and plays the
+    Movie's file again (`config.replay_movie_sprites`), but nothing drew
+    the first before the clause's `with None`, so both sides of the
+    dissolve start together and show the same frames. One item, cut to,
+    starting the media, as item 2d makes it (docs/plan.md Phase 67 item
+    2e)."""
+    for name, kind in (("clock", "animation"), ("mv", "video")):
+        manifest, ledger = convert_moving(tmp_path / name, OPENING + (
+            f'    show {name}\n'
+            f'    show {name} with dissolve\n'
+            '    "A line."\n'))
+        assert kinds(manifest) == [("image", "The yard.", None),
+                                   (kind, "A line.", None)], name
+        shown = manifest["items"][1]
+        assert shown["id"].startswith(f"{name}-")
+        assert "transition" not in shown
+        assert "continues" not in shown
+        assert any("draws nothing" in n for n in notes(ledger, shown))
+
+
+def test_an_animation_shown_again_after_a_cutscene_starts_again(
+        tmp_path: Path) -> None:
+    """The clock's frame list shown before a `renpy.movie_cutscene`
+    (covered by it, or seen at a line), then `show clock with dissolve`
+    after it: Ren'Py draws the scene under the movie, so the clock the
+    clause's `with None` takes has run on through it, and the `show`
+    starts a new copy from its first frame. The dissolve runs from the
+    one to the other, so the clock is the clause's first frame, moving on
+    at once, and then an item that starts it again with the dissolve
+    (docs/plan.md Phase 67 item 2e), not item 2d's one item."""
+    for name, before, seen in (
+            ("covered", OPENING + '    show clock\n', "The yard."),
+            ("seen", 'label start:\n'
+                     '    scene clock\n'
+                     '    "The clock."\n', "The clock.")):
+        manifest, ledger = convert_moving(
+            tmp_path / name, before + CUTSCENE + (
+                '    show clock with dissolve\n'
+                '    "A line."\n'))
+        assert kinds(manifest) == [
+            ("animation" if name == "seen" else "image", seen, None),
+            ("video", None, None),
+            ("animation", None, 0),
+            ("animation", "A line.", None)], name
+        first, shown = manifest["items"][2], manifest["items"][3]
+        assert first["id"].startswith("clock-")
+        assert "transition" not in first
+        assert any("`with None` before the `with` clause" in n
+                   for n in notes(ledger, first))
+        assert shown["id"].startswith("clock-")
+        assert shown["transition"] == DISSOLVE
+        assert "continues" not in shown
+        assert any("starts it again" in n for n in notes(ledger, shown))
+
+
+def test_a_movie_shown_again_after_a_cutscene_is_one_item(
+        tmp_path: Path) -> None:
+    """A Movie image shown before a cutscene (covered, or seen at a line),
+    then `show mv with dissolve`: Ren'Py plays its file again from the
+    start (the new copy is drawn at time 0, `config.replay_movie_sprites`),
+    and both sides of the dissolve draw the one channel's frames, so the
+    dissolve draws nothing: one item, cut to, starting the video, as item
+    2d makes it (docs/plan.md Phase 67 item 2e)."""
+    for name, before, seen in (
+            ("covered", OPENING + '    show mv\n', "The yard."),
+            ("seen", 'label start:\n'
+                     '    scene mv\n'
+                     '    "The movie."\n', "The movie.")):
+        manifest, ledger = convert_moving(
+            tmp_path / name, before + CUTSCENE + (
+                '    show mv with dissolve\n'
+                '    "A line."\n'))
+        assert kinds(manifest) == [
+            ("video" if name == "seen" else "image", seen, None),
+            ("video", None, None),
+            ("video", "A line.", None)], name
+        shown = manifest["items"][2]
+        assert shown["id"].startswith("mv-")
+        assert "transition" not in shown
+        assert "continues" not in shown
+        assert any("draws nothing" in n for n in notes(ledger, shown))

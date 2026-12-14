@@ -5647,13 +5647,31 @@ statement starts from the screen at the last interaction instead. So:
   same picture. A fade, or a chain with one, still dips the screen to
   its colour and back, so its first frame stays an item; so does a
   layer dict's clause, which runs at the next interaction.
+- An animation or a video shown again so (docs/plan.md Phase 67 item
+  2e) restarts in Ren'Py: a `show` of an ATL image draws a new copy
+  from its first frame (`ImageReference.find_target` copies the image's
+  ATL afresh, and `SceneLists.add` gives it none of the old copy's
+  running state), and a Movie image drawn anew plays its file again
+  from the start (`Movie.render` at time 0 and
+  `config.replay_movie_sprites`). Where nothing drew it
+  before the clause (`show m`, `show m with dissolve`, a line), both
+  sides of the transition start together, so it stays item 2d's one
+  item, starting the media. After a `renpy.movie_cutscene` it differs:
+  Ren'Py draws the scene under the movie, so an animation the clause's
+  `with None` takes has run on through it, and the dissolve runs from
+  that frame to the new copy's first. The animation is then the first
+  frame, moving on at once, and an item starting it again with the
+  dissolve. A Movie image stays one item, cut to and playing from the
+  start, as both sides of the transition draw its one channel.
 
 The ledger notes each such item (``on screen at the `with None` before
 the `with` clause at ...``) and each covering picture (`covers the
 picture of ... before anything waits`, and for a cutscene `not shown
 before the renpy.movie_cutscene at ...`), and each picture shown again
 over its own first frame (``shows again the picture the `with None`
-before the `with` clause at ... took``); the run summary's
+before the `with` clause at ... took``, and for an animation started
+again after a cutscene ``shows again the animation the `with None` ...
+took``); the run summary's
 `transitions:` line counts them (``first frames of a `with` clause's
 transition N``, `covered before anything waited N`), as the build
 ledger's `transitions.withNoneStarts` and `coveredUnwaited` do. Item

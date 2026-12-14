@@ -12877,8 +12877,34 @@ truthful: an unchecked box means nothing was accepted.
       two new tests in `test_with_clause_starts.py`, 30 tests in all.
       Orchestrator: converter tests without browsers 2021
       passed, browser half 913 passed.)
-- [ ] A moving picture shown again onto itself (item 2e, a lead of item
+- [x] A moving picture shown again onto itself (item 2e, a lead of item
       2d).
+      (2026-12-14: Ren'Py 8.0's source: `exports.show` makes a new
+      `ImageReference`, whose `find_target` duplicates the ATL
+      template, so a shown-again ATL image starts from its first frame
+      (`atl.py` times it from its first execute; `SceneLists.add` keeps
+      only the outer transform); a `Movie` cannot be duplicated, so
+      both sides of the transition draw its one channel, which plays
+      the file again (`config.replay_movie_sprites`); the scene is drawn
+      under a `renpy.movie_cutscene`, so a picture shown before it runs
+      on through it. Item 2d's one item was right except for an ATL
+      animation shown again with a clause after a cutscene, whose copy
+      ran on under the movie. `timeline.py`: `same_start(shown=)` keeps
+      that case two items, the animation as its first frame then an
+      item starting it again, with a ledger note. Decisions taken: only
+      an animation the statement shows itself (a sprite change over an
+      animated scene leaves its copy running on both sides); the first
+      frame is the animation item, its frame at the movie's end being
+      unknown without media; ATL's `animation` keyword (timed from `at`,
+      playing on) not handled, none in the corpus's loose scripts.
+      Corpus (the 15 `movie_cutscene` games, 4 compiled-only and
+      refused, plus every fifteenth of 341, 33 walked): bare stops 7,101
+      and items 2,290,135 before and after; no walked game has the
+      shape. renpy_demo's golden unchanged. Leads: item 2f. Subagent:
+      three new tests in `test_with_clause_starts.py` (one fails without
+      the fix, two pin cases already right). Orchestrator: converter
+      tests without browsers 2024 passed.)
+- [ ] Moving pictures shown again restart (item 2f, leads of item 2e).
 - [ ] A bare `hide` before a `jump` at a route's end (item 3).
 - [ ] Two transitions in a row (item 4).
 - [ ] A tag replaced before anything waits (item 5).

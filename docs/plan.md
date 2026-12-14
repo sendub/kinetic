@@ -7810,6 +7810,19 @@ The orchestrator's choices, within those decisions:
     restarts it or plays on, and make the item match: one item that
     plays on, or the first frame and an item that starts again. Tests:
     an extract test of each; the corpus count before and after.
+2f. Moving pictures shown again restart (leads of item 2e). Ren'Py's
+    `show` of an ATL image starts a new copy from its first frame, and a
+    Movie image shown again plays its file again on its one channel.
+    Three shapes miss that: an animated sprite shown again with a clause
+    after a line or a cutscene (`put_sprite` sees no change and drops
+    the clause, where Ren'Py dissolves to the restarted sprite); a Movie
+    image, or an ATL scene picture, seen at a line and shown again with
+    a dissolve, which gets a dissolve between two items where Ren'Py
+    cuts (a Movie's both sides draw one channel; an ATL repeat restarts
+    under the `with None`); `show x at t` given again, which restarts
+    the ATL motion `t` where a bare `show x` keeps it. Each follows
+    Ren'Py's source. Tests: an extract test of each; the corpus count
+    before and after.
 3. A bare `hide` before a `jump` at a route's end (shape 3). Find why
    Phase 66 item 2's rule across the jump misses a `hide` ending a route
    before its join (the route's `end`, a join reached by several
@@ -7907,7 +7920,7 @@ The orchestrator's choices, within those decisions:
     1.22.0, the CHANGELOG dated, tag v1.22.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 2d -> 2e -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
+Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 2d -> 2e -> 2f -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
 -> 12 -> 13, serial: items 1 to 9 change the converter's timeline in the same
 files, item 10 changes the format and player and item 11 reads what the
 others produce.
