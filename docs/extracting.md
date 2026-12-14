@@ -3424,16 +3424,28 @@ attribute):
   of its own (the join's picture is every route's, so it cannot take
   one route's; the item moves on by itself after that transition,
   Phase 66 item 2), and where the route ends anywhere else: back at a
-  menu, at an enclosing decision's join, or in a menu kept linear.
+  menu, at an enclosing decision's join, or in a menu kept linear. A
+  route going on to a shared span ends where that span opens, wherever
+  the span's decision's join goes on (before Phase 67 item 3, a
+  decision whose join went on at an enclosing decision's kept every
+  route's change).
   Since Phase 66 item 2b the same goes for a join or a shared span that
-  opens (past only labels, audio and code) on a `show` of a picture
-  covering the whole screen: a plain name with no `at`, ATL, `behind` or
-  `zorder`, an opaque still at least the stage's size with no motion of
-  its own, of the tag of the scene's picture the route leaves (`show bg
-  room with dissolve` after `hide eve`), or of a tag no way in shows as
-  a sprite (a full-screen picture after `hide eve`, or after `hide bg`,
-  which leaves black). The route's last change stays the picture the
-  join's `show` is built on, with no item: a `show` of the scene's tag
+  opens (past only labels, audio, code and `hide`s with no `with`) on a
+  `show` of a picture covering the whole screen: a plain name with no
+  `at`, ATL, `behind` or `zorder`, an opaque still at least the stage's
+  size with no motion of its own, of the tag of the scene's picture the
+  route leaves (`show bg room with dissolve` after `hide eve`), or of a
+  tag no way in shows as a sprite (a full-screen picture after `hide
+  eve`, or after `hide bg`, which leaves black). A way in showing that
+  tag only as such a picture of its own, the screen's size, is no
+  sprite, and a `hide` before the join's `show`, of another way in's
+  picture say, builds on what each way in left, which the `show` then
+  covers (docs/plan.md Phase 67 item 3: before, either kept the bare
+  item: `show hall`, a line, `hide hall`, `jump join` on one route,
+  `show porch`, a line, `jump join` on the other, and the join's `hide
+  porch`, `show attic`, a line). The route's last change stays the
+  picture the join's `show` is built on, with no item: a `show` of the
+  scene's tag
   keeps the sprites over it, so after a route's `hide eve` the join's
   `show bg room` shows the room with the sprites that route kept and
   without Eve. Where the
@@ -3443,6 +3455,25 @@ attribute):
   which the player resolves on the reader's path, so the bare item
   stays there: without it, that path's picture would be the one before
   the change.
+- **A route's last change before a join that shows no picture of its
+  own** (docs/plan.md Phase 67 item 3). Where the join or shared span
+  opens, past only labels, audio and code, on a line, Ren'Py says the
+  line over the change with nothing waiting between, so its item moves
+  on at once (`moveOn: 0`), or after its transition where only its
+  `with` showed it, into the line, a `text` item drawn over the picture
+  each way in left: a route ending `hide hall`, `jump join` before a
+  join's `"Later."` shows the yard the `hide` left under that line.
+  Where the line shows a picture of its own on the way in (one repeated
+  from where the walk first read a shared span), the ways in disagree
+  and the item stays a stop. Where it opens on a statement with a
+  `with` clause that is not a `scene` or a covering `show` (`show eve
+  with dissolve`, `hide bob with dissolve`), that clause's `with None`
+  takes the change as its transition's first frame, an item moving on
+  at once (Colours and transitions, "Transitions start where Ren'Py
+  starts them"), or after its own transition where a `with` showed it
+  (Phase 66 item 2). A `hide` then `return` from a label called last
+  in a route ends the route the same way, by what follows the `call`.
+  1.21.0 made each a stop with no line.
 - **Say attributes.** `e happy "..."`, with `e` defined with
   `image="eve"`, shows `eve happy` in the sprite's place when Eve's tag
   is a sprite, as it changes the scene's picture when the tag is the
@@ -5541,7 +5572,11 @@ while its transition runs. The converter makes no stop of it:
   to the picture before it.
   A route's last item shown so before a join that opens on a `scene`,
   or on a `show` of a picture covering the screen (item 2b), moves on
-  too (Sprites and layered images, item 13d's rule).
+  too (Sprites and layered images, item 13d's rule), and so does one
+  before a join opening on a statement with a `with` clause or on a
+  line drawn over each way in's picture (docs/plan.md Phase 67 item 3):
+  `hide hall with dissolve`, `jump join`, and the join's `hide porch
+  with dissolve` gives the yard moving on after 0.5 s.
 - One a `with None` showed, for no time, is no item. The `with None`
   that a `hide` with a `with` clause runs first (`hide x with dissolve`
   is `with None`, `hide x`, `with dissolve`) waits for nothing, so a
@@ -5555,7 +5590,8 @@ followed by a menu or an `if` chain moves on into the decision after its
 transition: No stop before a decision, below), and so
 does a picture whose `with` the converter cannot read (a cut), a `with`
 that only shakes or moves sprites, and one replaced at a route's end
-where the route does not go on to a `scene` or a covering `show`. The
+where the route does not go on to a `scene`, a covering `show`, a
+statement with a `with` clause or a line (Phase 67 item 3). The
 run summary's `transitions:` line counts each kind when there is one
 (`to black and into the next item's fade N`, `moving on after their
 transition N`, and the pictures a `with None` showed for no time), as
@@ -5610,7 +5646,13 @@ statement starts from the screen at the last interaction instead. So:
   so a sprite the route hid does not come back in the first frame the
   clause's `with None` takes (`hide eve` ending each route, `show bob`,
   `scene bg room with dissolve` at the join: the yard with Bob alone
-  moves on at once).
+  moves on at once). A join opening on any other statement with a
+  clause whose transition draws the screen before it (a sprite's `show
+  eve with dissolve`, a `hide` with one) takes the route's last change
+  as that first frame, an item moving on at once (docs/plan.md Phase 67
+  item 3; Sprites and layered images): `show hall`, a line, `hide
+  hall`, `jump join`, and the join's `show eve with dissolve`, a line,
+  is the yard moving on at once, then Eve dissolving in over it.
 - Item 2b carries the rule to the rest of the shapes 1.21.0 made a stop
   with no line. A `hide` whose clause draws no old screen leaves no item
   for the change before it, as Ren'Py never draws the screen its `with

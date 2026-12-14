@@ -430,6 +430,10 @@ Found by the 2026-11-27 survey; none loses a line:
   shows nothing; a channel Movie hidden or covered and shown again,
   which plays on from a time the format cannot give; `play movie f
   if_changed` with the file already playing, which plays on.
+- A route's last `show` of a new picture (not a `hide`) before a join
+  opening on a line or a clause keeps its stop under the `over_seen`
+  gate (Phase 67 item 3; no corpus case), where Ren'Py goes on to the
+  join with no wait.
 
 ## Not wanted
 

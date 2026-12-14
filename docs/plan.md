@@ -7849,9 +7849,12 @@ The orchestrator's choices, within those decisions:
    with `out` the dissolve's seconds, `hold` the fade's `out` plus its
    `hold`, `in` its `in`. Where no fold is exact, the item between
    gets `moveOn` its transition's length (Phase 66's rule for `with`
-   waits). Tests: extract tests of a dissolve to black then a fade, then
-   a dissolve, then a `Dissolve(2.0)`; a timed `openGame` trace of the
-   first with no key.
+   waits). The same at a route's end (a lead of item 3): a route ending
+   `show black with fade` before a join or shared span opening on
+   `scene ... with fade` is a bare stop today (16 in one corpus game).
+   Tests: extract tests of a dissolve to black then a fade, then a
+   dissolve, then a `Dissolve(2.0)`, and of the route-end form; a timed
+   `openGame` trace of the first with no key.
 5. A tag replaced before anything waits (shape 5). `show x`, `show x at
    t`, a line makes one item, the second state; `show x`, `hide x`,
    `show x at t`, a line makes no black item. Tests: extract tests of

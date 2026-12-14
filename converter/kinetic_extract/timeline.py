@@ -92,6 +92,10 @@ the transition's first frame (``_Pending.with_none``, at_with_none;
 Phase 67 item 2), and a picture of its own covering a change with no
 such clause before anything waits leaves no item (flush_covered,
 covered_unwaited), as a bare `with` runs from the last wait's screen.
+A route's last change goes the same way by what the join or shared span
+it goes on to opens on (drop_covered_end, goes_on_over; item 3): no
+item under a picture of its own, a first frame before a clause, an item
+moving on at once into a line said over it (says_over).
 A `hide`'s clause whose `with None` the reader never sees (one that draws
 no old screen, or finds the last wait's screen) is no wait, and a video
 covers a change as a picture of its own does (item 2b).
@@ -6457,7 +6461,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         never an item): returned, for the join to keep it pending. So too
         before a `scene` with a `with` clause that a `hide` or `show`
         comes before (docs/plan.md Phase 67 item 2), as that clause's
-        `with None` shows what they make of the change."""
+        `with None` shows what they make of the change. Where what it
+        goes on to shows no picture of its own first, opening on a line
+        or a statement with a `with` clause, the change is an item
+        moving on (goes_on_over; Phase 67 item 3). A route going on to a
+        shared span ends there, wherever the span's decision's join goes
+        on (its `link`)."""
         nonlocal pending
         if pending is None or pending.consumed or pending.quiet:
             return None
@@ -6466,7 +6475,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return None
         outcome = ms.get("outcome") or {}
         if (ms.get("reject") or ms["record"].parse_reason
-                or outcome.get("linear") or outcome.get("link")
+                or outcome.get("linear")
                 or outcome.get("join_span") is not None):
             return None
         if ms.get("spans"):
@@ -6489,14 +6498,25 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         if len(result.items) <= start:
             return None
         if onward is not None:
+            # A shared span it goes on to opens where the route ends,
+            # wherever that span's decision's join goes on (docs/plan.md
+            # Phase 67 item 3: before, a decision whose join went on at an
+            # enclosing decision's, its `link`, kept every route's change).
             between = any(s["key"] == onward and s.get("between")
                           for s in outcome.get("shared") or ())
             covered = None if between else span_opens_scene.get(onward)
             show = None if between else span_opens_show.get(onward)
+            begin = None if between else span_starts.get(onward)
+        elif outcome.get("link") or not reaches:
+            return None
         else:
-            covered = ms["join_opens_scene"] if reaches else None
-            show = ms["join_opens_show"] if reaches else None
+            covered = ms["join_opens_scene"]
+            show = ms["join_opens_show"]
+            begin = ms["join_start"]
         if not covered and (show is None or not covering_show(ms, *show)):
+            opening = opens_on_wait(begin) if begin is not None else None
+            if opening is not None:
+                goes_on_over(*opening, was_fresh, by_with)
             return None
         if by_with is not None and (
                 shown_seconds(pending) > 0
@@ -6530,8 +6550,72 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         pending.covered_end = True
         return pending
 
+    def goes_on_over(kind: str, event: Event, was_fresh: bool,
+                     by_with: str | None) -> None:
+        """A route's last change (drop_covered_end), before a join or
+        shared span opening on ``event`` (opens_on_wait), which shows no
+        picture of its own over it (docs/plan.md Phase 67 item 3). A
+        statement with a `with` clause (``kind`` "clause"): its `with
+        None` takes the change as the transition's first frame, an item
+        moving on at once (``with_none``, as at_with_none marks one in a
+        route); one a `with` showed is on screen for that transition,
+        an item moving on after it (``timed``, Phase 66 item 2). A line
+        (``kind`` "line"): Ren'Py says it over the change, so the item
+        moves on to it at once, or after its own transition
+        (says_over), where the line is a `text` item drawn over each
+        way in's picture; where the line shows a picture of its own on
+        some way in, the item stays a stop. A clause that draws no old
+        screen (a punch, a move, a cut) leaves it as before."""
+        if kind == "line":
+            line_over.append((pending, event.source,
+                              shown_seconds(pending) if by_with is not None
+                              else 0.0))
+            return
+        expr = event.transition if event.kind == "visual" else event.name
+        if resolve_transition(expr or "None", defines).transition is None:
+            return
+        if by_with is not None:
+            if shown_seconds(pending) > 0 or pending.through is not None:
+                pending.timed = by_with
+            return
+        if not was_fresh or (on_screen is not None and screen_key(
+                pending) == screen_key(on_screen)):
+            return
+        pending.with_none = event.source
+        pending.unseen = False
+
+    def says_over() -> None:
+        """Each route's last change that a join's or shared span's first
+        line is said over (goes_on_over), once the walk is done: an item
+        moving on at once, or after the transition a `with` showed it by
+        (`moveOn`), where that line is a `text` item with no sprites of
+        its own, drawn over the picture the reader's way in left
+        (docs/plan.md Phase 67 item 3). Where the line shows a picture
+        of its own (one where the walk first read a shared span, say),
+        the ways in disagree, and the change stays a stop."""
+        if not line_over:
+            return
+        at = {id(record): k for k, record in enumerate(result.items)}
+        for pend, line_source, seconds in line_over:
+            record = pend.emitted
+            if record is None or id(record) not in at or record.skipped \
+                    or record.item.get("text") or "moveOn" in record.item:
+                continue
+            line = next((r for r in result.items[at[id(record)] + 1:]
+                         if r.source == line_source), None)
+            if line is None or line.item.get("type") != "text" \
+                    or "layers" in line.item:
+                continue
+            record.item["moveOn"] = seconds
+            record.notes.append(
+                f"its route's last change, with nothing waiting before the "
+                f"line at {line_source} where the route goes on: Ren'Py "
+                "says the line over it, so it moves on "
+                + (f"by itself after {seconds:g} s, its transition"
+                   if seconds else "at once"))
+
     def covering_show(ms: dict[str, Any], event: Event,
-                      shown: frozenset[str]) -> bool:
+                      shown: dict[str, list[Event]]) -> bool:
         """Whether the `show` ``event`` that the join or shared span a
         route of menu region ``ms`` goes on to opens on (opens_on_show)
         draws, on every way in, a picture of its own covering the whole
@@ -6540,8 +6624,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         stage's size, with no motion of its own, of the tag of the
         scene's picture the route leaves (sprite_picture keeps that
         picture's sprites), or of a tag no way in shows as a sprite
-        (``shown``, the tags a `show` in the region names, and the
-        pictures at its menu), which covers the scene as a `scene` would.
+        (``shown``, the `show`s in the region by tag, unless each draws
+        a full-screen picture of its own, own_cover, and the pictures at
+        its menu), which covers the scene as a `scene` would.
         Not one the converter would draw as a sprite over each route's own
         picture, resolved on the reader's path: dropping the route's last
         change there would show the picture before it."""
@@ -6567,8 +6652,28 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return False
         at_menu = ms["unknown"] if ms["unknown"] is not None \
             else [ms["screen"]]
-        return tag not in shown and all(layer_of(p, tag) is None
-                                        for p in at_menu)
+        return all(own_cover(ev) for ev in shown.get(tag, ())) \
+            and all(layer_of(p, tag) is None for p in at_menu)
+
+    def own_cover(event: Event) -> bool:
+        """Whether ``event``, a `show` on a way into a join, draws its tag
+        as a picture of its own covering the screen, never a sprite: a
+        plain name (plain_show) of an opaque still at least the game's
+        size, with no motion of its own (covering_show; docs/plan.md
+        Phase 67 item 3: before, any `show` of the tag on a way in kept
+        the join's `show` of it from covering the others)."""
+        if not plain_show(event) or game_area() is None:
+            return False
+        name = event.name or ""
+        if layered_for(name) is not None or group_of(name) is not None:
+            return False
+        got = lookup(name)
+        if got.kind != "picture" or got.found[0] != "image" \
+                or image_block(got) is not None:
+            return False
+        info = probe(got.found[2], got.found[3])
+        return info is not None and info.opaque \
+            and covers(info, None, None)
 
     # Each `menu-lead` marker whose menu lays out a line of its own
     # between its `menu-open` and `menu-close` (a linear menu's lines read
@@ -6614,54 +6719,100 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             changed = True
         return None
 
+    def plain_show(ev: Event) -> bool:
+        """Whether ``ev`` is a `show` of a plain name on the scene's
+        layer, with no `at`, ATL, `behind` or `zorder`, which
+        covering_show reads."""
+        return ev.kind == "visual" and not ev.scene and not ev.bare \
+            and bool(ev.name) and "[" not in (ev.name or "") \
+            and ev.asset is None and not ev.at and ev.atl is None \
+            and not ev.behind and ev.zorder is None \
+            and ev.onlayer in (None, "master")
+
     def opens_on_show(at: int) -> Event | None:
         """The `show` the story after walk event ``at`` (a `menu-close` or
         `shared-open`) opens on, on the scene's layer before anything
-        waits or changes the picture, as opens_on_scene passes over
-        (only labels, audio, `nvl clear` and code before it): a plain
-        name with no `at`, ATL, `behind` or `zorder`, which covering_show
-        reads (drop_covered_end; docs/plan.md Phase 66 item 2b). Else
-        None."""
+        waits, as opens_on_scene passes over (only labels, audio, `nvl
+        clear`, code and `hide`s with no `with` before it): a plain name
+        (plain_show), which covering_show reads (drop_covered_end;
+        docs/plan.md Phase 66 item 2b). A `hide` before it builds on what
+        each way in left, which the `show` then covers: a join hiding one
+        way in's picture before showing its own (docs/plan.md Phase 67
+        item 3). Else None."""
+        for k in range(at + 1, len(walk.events)):
+            ev = walk.events[k][1]
+            if ev.kind in ("label", "audio", "set", "assign", "nvl-clear",
+                           "hide"):
+                continue
+            return ev if plain_show(ev) else None
+        return None
+
+    def opens_on_wait(at: int) -> tuple[str, Event] | None:
+        """What the story after walk event ``at`` (a `menu-close` or
+        `shared-open`) opens on, past only labels, audio, `nvl clear`
+        and code (drop_covered_end; docs/plan.md Phase 67 item 3):
+        ``("clause", event)``, a statement with a `with` clause on the
+        scene's layer (a `show` or `scene` with one, or the `with None`
+        of a `hide`'s, ``event`` the `with` after it), whose `with None`
+        takes the screen a route left as its transition's start;
+        ``("line", event)``, a line, which Ren'Py says over that screen;
+        else None."""
         for k in range(at + 1, len(walk.events)):
             ev = walk.events[k][1]
             if ev.kind in ("label", "audio", "set", "assign", "nvl-clear"):
                 continue
-            if ev.kind == "visual" and not ev.scene and not ev.bare \
-                    and ev.name and "[" not in ev.name \
-                    and ev.asset is None and not ev.at and ev.atl is None \
-                    and not ev.behind and ev.zorder is None \
+            if ev.kind == "visual" and ev.transition is not None \
                     and ev.onlayer in (None, "master"):
-                return ev
+                return "clause", ev
+            if hide_clause(k, ev) and k + 2 < len(walk.events) \
+                    and walk.events[k + 1][1].kind == "hide" \
+                    and walk.events[k + 2][1].kind == "with":
+                return "clause", walk.events[k + 2][1]
+            if ev.kind == "dialogue" and ev.transition is None \
+                    and not is_extend(ev):
+                return "line", ev
             return None
         return None
 
-    def shown_tags(start: int, end: int) -> frozenset[str]:
+    def shown_tags(start: int, end: int) -> dict[str, list[Event]]:
         """The tags a `show` among walk events ``start`` to ``end`` names,
-        which may draw a sprite on a way into a join (covering_show)."""
-        return frozenset(
-            ev.tag or (ev.name or "").split(" ", 1)[0]
-            for _parsed, ev in walk.events[start:end]
-            if ev.kind == "visual" and not ev.scene)
+        which may draw a sprite on a way into a join (covering_show), each
+        with those `show`s."""
+        tags: dict[str, list[Event]] = {}
+        for _parsed, ev in walk.events[start:end]:
+            if ev.kind == "visual" and not ev.scene:
+                tags.setdefault(ev.tag or (ev.name or "").split(" ", 1)[0],
+                                []).append(ev)
+        return tags
 
     # Whether each menu's join opens on a `scene` (opens_on_scene), or the
     # `show` it opens on (opens_on_show) and the tags its region shows, by
     # its `menu-open` event's index in the walk, and each shared span, by
-    # its key.
+    # its key; and where each starts, its `menu-close` or `shared-open`
+    # event's index, for what it opens on (opens_on_wait).
     join_opens_scene: dict[int, tuple[Event, bool] | None] = {}
     span_opens_scene: dict[str, tuple[Event, bool] | None] = {}
-    join_opens_show: dict[int, tuple[Event, frozenset[str]]] = {}
-    span_opens_show: dict[str, tuple[Event, frozenset[str]]] = {}
+    join_opens_show: dict[int, tuple[Event, dict[str, list[Event]]]] = {}
+    span_opens_show: dict[str, tuple[Event, dict[str, list[Event]]]] = {}
+    join_starts: dict[int, int] = {}
+    span_starts: dict[str, int] = {}
+    # Each route's last change a join's or span's first line is said over
+    # (goes_on_over): its picture, the line's source and the seconds it
+    # moves on after (says_over).
+    line_over: list[tuple[_Pending, str, float]] = []
     opened: list[int] = []
     for index, (_parsed, event) in enumerate(walk.events):
         if event.kind == "menu-open":
             opened.append(index)
         elif event.kind == "menu-close" and opened:
             begun = opened.pop()
+            join_starts[begun] = index
             join_opens_scene[begun] = opens_on_scene(index)
             show = opens_on_show(index)
             if show is not None:
                 join_opens_show[begun] = (show, shown_tags(begun, index))
         elif event.kind == "shared-open":
+            span_starts[event.name or ""] = index
             span_opens_scene[event.name or ""] = opens_on_scene(index)
             show = opens_on_show(index)
             if show is not None:
@@ -7592,6 +7743,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     # Or the `show` it opens on, and the tags its region
                     # shows (opens_on_show).
                     "join_opens_show": join_opens_show.get(at_index),
+                    # Where its join starts, its `menu-close` (opens_on_wait).
+                    "join_start": join_starts.get(at_index),
                 }
                 resolve_awaiting(state)
                 chain = state["record"].condition
@@ -7775,6 +7928,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         collapse_copies(cues.log, lambda copy: copy.in_a_row)
     result.audio_tracks = cues.tracks
     result.audio_log = cues.log
+    says_over()
     fold_flip_books(result)
 
     if not result.items and start_label is None and max_items is None:

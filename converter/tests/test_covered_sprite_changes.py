@@ -28,7 +28,9 @@ item, with or without a `with` clause on that `scene`. A route whose
 only statement is
 the change keeps an item (its choice's text, as any choice with no line
 of its own); a change followed by a wait, or with a transition of its
-own, and one before a join that opens on anything else stay as before.
+own, and one before a join that opens on anything else stay as before,
+except that before a join opening on a line or a statement with a `with`
+clause the item moves on at once (docs/plan.md Phase 67 item 3).
 
 A join or a shared span opening on a `show` of a picture covering the
 whole screen (docs/plan.md Phase 66 item 2b), of the scene's tag or of a
@@ -481,7 +483,10 @@ def test_a_routes_last_change_is_kept_otherwise(tmp_path: Path, end: str,
     `scene` or a `show` of a picture covering the screen (docs/plan.md
     Phase 66 item 2b): the route ends on the change's item, as before;
     one only its `with` showed, or a timed pause holds, moves on by
-    itself (Phase 66 items 2 and 3)."""
+    itself (Phase 66 items 2 and 3). A join opening on a line, which
+    Ren'Py says over the change, or on a sprite's `show` with a clause,
+    whose `with None` takes it as its first frame, moves on at once
+    (Phase 67 item 3)."""
     manifest = convert(tmp_path, OPENING + (
         '    menu:\n'
         '        "Go in":\n'
@@ -495,7 +500,7 @@ def test_a_routes_last_change_is_kept_otherwise(tmp_path: Path, end: str,
     routes = manifest["branches"][0]["routes"]
     assert routes[0]["end"] == "bg-yard-003"
     assert manifest["items"][2].get("moveOn") == (
-        0.5 if "with dissolve" in end else 1.0 if "pause" in end else None)
+        0.5 if "with dissolve" in end else 1.0 if "pause" in end else 0)
 
 
 # A route's last change before a join that opens on a `show` of a picture

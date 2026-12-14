@@ -12968,7 +12968,45 @@ truthful: an unchecked box means nothing was accepted.
       Subagent: three new tests in `test_with_clause_starts.py`, 39 in
       all. Orchestrator: converter tests without browsers 2030
       passed, browser half 913 passed.)
-- [ ] A bare `hide` before a `jump` at a route's end (item 3).
+- [x] A bare `hide` before a `jump` at a route's end (item 3).
+      (2026-12-14: root causes, by the five items in the converting
+      agent's trial: `opens_on_show` stopped at a join's bare `hide`
+      before its full-screen `show` (a join reached by several routes);
+      `drop_covered_end` gave up on any outcome with a `link`, though a
+      route going on to a shared span (reached by fall-through or by an
+      enclosing menu's routes) ends where that span opens (two items);
+      `covering_show` counted another way in's full-screen `show` of the
+      join's tag as a possible sprite (one); only a `scene` or covering
+      `show` was looked for at a join, not one opening on a `hide` with
+      a clause (one). Each is a route's or span's `end`. `timeline.py`:
+      `opens_on_show` skips bare `hide`s; `drop_covered_end` checks
+      `link` only for routes reaching the decision's own join;
+      `own_cover` keeps a way in's full-screen `show` from counting as a
+      sprite; `opens_on_wait` and `goes_on_over` give a route's last
+      change before a join opening on a clause `moveOn` its own `with`'s
+      seconds, else 0 (the first frame), and before a join opening on a
+      line `moveOn: 0` when that line is a `text` item with no layers
+      (`says_over`, after the walk), so it is said over each way in's
+      picture. Decisions taken: where the ways in disagree (the line
+      has a picture of its own) the stop stays, a guard with no test (no
+      script produced it); a join opening on a `scene` or covering
+      `show` with a clause keeps items 13d and 2's no item; `hide` then
+      `return` from a called label takes the same path (two tests).
+      `test_covered_sprite_changes.py`'s line-first and sprite-show
+      cases now expect `moveOn: 0`, as Ren'Py says the line over the
+      change. renpy_demo's golden unchanged. Corpus (every fifteenth of
+      341 loose-script games, 23 walked): items 2,317,228, bare stops
+      4,107, none changed. The agent's game (walked from its extracted
+      scripts with plain stand-in pictures named after its trial
+      ledger's files, no archive read): 6 bare stops before, 1 after,
+      the one left a `hide` then a `show`, not before a `jump`. Leads: a
+      route ending `show black with fade` before a join opening on
+      `scene ... with fade`, a bare stop (16 in one sample game), added
+      to item 4; a route-end `show` of a new picture before such joins
+      keeping its stop under the `over_seen` gate, no corpus case,
+      future.md. Subagent: `test_route_end_hides.py` 10 new.
+      Orchestrator: converter tests without browsers NONBROWSER passed,
+      browser half BROWSER passed.)
 - [ ] Two transitions in a row (item 4).
 - [ ] A tag replaced before anything waits (item 5).
 - [ ] Waits a `with` adds that `moveOn` misses (item 6).
