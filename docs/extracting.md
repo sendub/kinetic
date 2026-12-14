@@ -5558,6 +5558,22 @@ while its transition runs. The converter makes no stop of it:
   would pass 5 s, the black stays an item that moves on by itself, as
   below, the shake its own. The item's ledger notes say so; sounds
   played between go to the next item.
+  Two transitions in a row fold so (docs/plan.md Phase 67 item 4): a
+  dissolve or fade to black, a game's own black picture shown with no
+  `with` (the screen is still the black the first `with` left), then a
+  statement with a `with` clause before any line. `hide a with
+  dissolve`, `show black_picture`, `show b with fade`, a line is `b`
+  with `{"kind": "fade", "out": 0.5, "hold": 0.5, "in": 0.5}`: the
+  dissolve's seconds out, the fade's `out` (black to black) and `hold`
+  held, its `in` in, which is what Ren'Py draws, the player's black fade
+  ramping the old picture out over black and the new one in at an even
+  pace as Ren'Py's dissolve and fade do. With `show b with dissolve` it
+  is `{"out": 0.5, "hold": 0, "in": 0.5}`, with `Dissolve(2.0)` `{"out":
+  0.5, "hold": 0, "in": 2}`, and after `hide a with fade` the first
+  fade's `in` is held too (`{"out": 0.5, "hold": 1, "in": 0.5}` before a
+  fade). Where no fold is exact (a wipe, a coloured fade), the black is
+  an item moving on after the first transition, as above. 1.21.0 made
+  the black picture a stop with no line.
 - Any other such picture is an item with `moveOn` the transition's
   length in seconds (a fade's `out`, `hold` and `in`, a chain's sum):
   `show eve with dissolve`, `show bob with dissolve`, a line gives an
@@ -5576,7 +5592,17 @@ while its transition runs. The converter makes no stop of it:
   before a join opening on a statement with a `with` clause or on a
   line drawn over each way in's picture (docs/plan.md Phase 67 item 3):
   `hide hall with dissolve`, `jump join`, and the join's `hide porch
-  with dissolve` gives the yard moving on after 0.5 s.
+  with dissolve` gives the yard moving on after 0.5 s. The same holds
+  for a route ending on two transitions' black (docs/plan.md Phase 67
+  item 4): `hide porch with dissolve`, `show black_picture`, `jump
+  join`, and the join's `scene bg room with fade` (or a `scene`, a
+  covering `show`, a clause or a line) gives the black picture, with the
+  dissolve as its `fade` out, moving on after 0.5 s, as `show black
+  with fade` ending a route moves on after its 1 s. The join's item is
+  every way in's, so the black cannot fold into its fade as it does
+  within a route: each way in keeps its own black item, which draws the
+  same thing in the same time. 1.21.0 made that black picture a stop
+  with no line.
 - One a `with None` showed, for no time, is no item. The `with None`
   that a `hide` with a `with` clause runs first (`hide x with dissolve`
   is `with None`, `hide x`, `with dissolve`) waits for nothing, so a

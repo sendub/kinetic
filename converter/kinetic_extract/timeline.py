@@ -95,7 +95,9 @@ covered_unwaited), as a bare `with` runs from the last wait's screen.
 A route's last change goes the same way by what the join or shared span
 it goes on to opens on (drop_covered_end, goes_on_over; item 3): no
 item under a picture of its own, a first frame before a clause, an item
-moving on at once into a line said over it (says_over).
+moving on at once into a line said over it (says_over); a black picture
+shown with no `with` on the black a dissolve or fade left (``through``)
+is one that `with` showed there, an item moving on after it (item 4).
 A `hide`'s clause whose `with None` the reader never sees (one that draws
 no old screen, or finds the last wait's screen) is no wait, and a video
 covers a change as a picture of its own does (item 2b).
@@ -2959,6 +2961,26 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         shake, a move; ``with_extra``, docs/plan.md Phase 66 item 5c)."""
         return round(transition_seconds(pend.transition) + pend.with_extra,
                      6)
+
+    def folded_seconds(pend: _Pending) -> float:
+        """shown_seconds before ``pend`` is emitted, with the time of the
+        dissolve or fade to black its own transition goes on from
+        (``through``) when go_on_from_black will fold it in: its item's
+        transition then lasts that much longer (docs/plan.md Phase 67
+        item 4)."""
+        seconds = shown_seconds(pend)
+        if pend.through is not None and pend.kind != "text" \
+                and from_black(pend.through[:2], pend.transition) is not None:
+            seconds = round(seconds + pend.through[0] + pend.through[1], 6)
+        return seconds
+
+    def black_with(pend: _Pending) -> str:
+        """Where the `with` was that left the black ``pend`` shows on
+        (its ``through``), through any black shown after it."""
+        black = pend.through[2]
+        while black.by_with is None and black.through is not None:
+            black = black.through[2]
+        return black.by_with or black.source
 
     def into_decision(pend: _Pending | None, record: Any) -> None:
         """``pend``, the picture a menu or `if` chain (``record``) just
@@ -6470,6 +6492,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         nonlocal pending
         if pending is None or pending.consumed or pending.quiet:
             return None
+        if by_with is None and pending.through is not None \
+                and pending.transition is None:
+            # A black picture shown with no `with` after a dissolve or
+            # fade to black (``through``): the screen is still the black
+            # that `with` left, on screen only for its transition, as one
+            # it showed itself (docs/plan.md Phase 67 item 4). The join
+            # is every way in's, so the fade cannot go on into its item:
+            # the black is an item moving on after it.
+            by_with = black_with(pending)
         if by_with is None and (not was_fresh or not pending.over_seen
                                 or pending.transition is not None):
             return None
@@ -6568,7 +6599,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         screen (a punch, a move, a cut) leaves it as before."""
         if kind == "line":
             line_over.append((pending, event.source,
-                              shown_seconds(pending) if by_with is not None
+                              folded_seconds(pending) if by_with is not None
                               else 0.0))
             return
         expr = event.transition if event.kind == "visual" else event.name

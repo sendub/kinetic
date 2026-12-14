@@ -434,6 +434,10 @@ Found by the 2026-11-27 survey; none loses a line:
   opening on a line or a clause keeps its stop under the `over_seen`
   gate (Phase 67 item 3; no corpus case), where Ren'Py goes on to the
   join with no wait.
+- A route's last black picture after a dissolve or fade to black,
+  before the route goes back to its menu (`returnTo`) or reaches a
+  shared span (`link`), keeps its stop (Phase 67 item 4; no corpus
+  case), where Ren'Py's next transition runs on from that black.
 
 ## Not wanted
 

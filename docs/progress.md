@@ -13005,9 +13005,48 @@ truthful: an unchecked box means nothing was accepted.
       to item 4; a route-end `show` of a new picture before such joins
       keeping its stop under the `over_seen` gate, no corpus case,
       future.md. Subagent: `test_route_end_hides.py` 10 new.
-      Orchestrator: converter tests without browsers NONBROWSER passed,
-      browser half BROWSER passed.)
-- [ ] Two transitions in a row (item 4).
+      Orchestrator: converter tests without browsers 2040 passed,
+      browser half 913 passed.)
+- [x] Two transitions in a row (item 4).
+      (2026-12-14: the agent's three in-route cases (a dissolve or fade
+      to black, the game's black picture with no `with`, a statement
+      with a `with` clause) already fold at HEAD since item 2's `with
+      None` rule: the tests fail at 2cdaa1fc with the agent's bare stop
+      and pass from 1c0d8d42 on. Root cause of what was left: at a
+      route's end the black picture carries the first transition as
+      `through` but has no `by_with`, so `drop_covered_end` returned at
+      once and it stayed a stop, whatever the join opened on; and a
+      route-end black going on into a join's line got a `moveOn` that
+      left out the folded black's time. `timeline.py`: such a picture is
+      treated as one its `with` showed (`black_with`), so it is an item
+      moving on after the transition; `goes_on_over`'s line path uses
+      `folded_seconds`. Decisions taken: within a route the fold stays
+      (the player's black fade draws exactly what Ren'Py draws), a wipe
+      or coloured fade keeps the black as an item moving on; across a
+      join never a fold, since the join's item is every way in's, so
+      each way in keeps its own black item moving on, the same drawing
+      in the same time; a file-order walk's black before a flush stays
+      a stop, as nothing shows what comes next. Item 3's 16-case lead
+      (`show black with fade` before a join opening on `scene ... with
+      fade`): in that game the corpus walk reads in file order (its
+      `label start` is in a compiled script the walk does not
+      decompile), so `jump`s are not followed; a real conversion follows
+      them, no change needed. Corpus (asset lookup off, archives and
+      decompiling off, before from HEAD's files): every fifteenth of
+      335 loose-script dirs, 23 games, 2,088,484 items, bare stops 5,686
+      before and after, none changed; all 55 real games with items,
+      1,558,734 items, bare stops 11,044 before and after, 3 items
+      changed (route-end blacks in one game, `moveOn` 1.0 to 2.0, their
+      2 s folded fade). The agent's game, from its extracted scripts
+      with stand-in pictures: 28,706 items, 0 bare stops before and
+      after. renpy_demo's golden unchanged. Lead, no corpus case, to
+      future.md: a route-end black before `returnTo` or a `link` keeps
+      its stop. Subagent: `test_transitions_in_a_row.py` 11 new,
+      `test_transitions_in_a_row_play.py` 2 new (openGame with the
+      trace: one Space from the first line onto the next, no item
+      between; a route's black moving on into the join's line after at
+      least 0.45 s). Orchestrator: converter tests without browsers
+      2051 passed, browser half 915 passed.)
 - [ ] A tag replaced before anything waits (item 5).
 - [ ] Waits a `with` adds that `moveOn` misses (item 6).
 - [ ] More flip-books (item 7).
