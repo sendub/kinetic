@@ -7791,6 +7791,17 @@ The orchestrator's choices, within those decisions:
     `with`, so its seconds belong in the next item's `moveOn` as any
     `with`'s do. Tests: an extract test of each; the corpus count
     before and after.
+2d. A `show` with a clause after a cutscene (leads of item 2c). After a
+    `renpy.movie_cutscene`, Ren'Py shows the scene again and the next
+    clause runs from it. A picture the movie covered, then `show <the
+    same picture> with dissolve`, gives a `moveOn: 0` item and a second
+    item of the same picture with the dissolve, where Ren'Py shows the
+    picture once, dissolving from the screen after the movie. A seen
+    picture's repeat, then `show x with dissolve`, gets no first frame,
+    so the dissolve runs from the video item. Both follow item 2's rule:
+    the screen after the movie is the clause's first frame (`moveOn: 0`),
+    and the clause showing that same picture again makes one item. Tests: an extract test of each; the
+    corpus count before and after.
 3. A bare `hide` before a `jump` at a route's end (shape 3). Find why
    Phase 66 item 2's rule across the jump misses a `hide` ending a route
    before its join (the route's `end`, a join reached by several
@@ -7888,7 +7899,7 @@ The orchestrator's choices, within those decisions:
     1.22.0, the CHANGELOG dated, tag v1.22.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
+Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 2d -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
 -> 12 -> 13, serial: items 1 to 9 change the converter's timeline in the same
 files, item 10 changes the format and player and item 11 reads what the
 others produce.

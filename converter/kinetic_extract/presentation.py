@@ -1232,11 +1232,17 @@ def _layer_dict(expr: str, defines: dict[str, str],
                 depth: int) -> Resolved | None:
     """`{"master": X, ...}`: X, which Ren'Py runs at the next interaction
     (``deferred``), the other layers' entries noted as left out; None
-    when ``expr`` is no dict literal."""
+    when ``expr`` is no dict literal. A `None` entry (`{None: Y, ...}`)
+    is Y run at once, as a plain `with Y`: Ren'Py's `with_statement` sets
+    the layers' entries and then runs `do_with(Y)`, an interaction that
+    starts them all and waits for Y, the whole screen's (docs/plan.md
+    Phase 67 item 2c); a `None` value there is no transition, the other
+    entries waiting for the next interaction as without it."""
     if not (expr.startswith("{") and expr.endswith("}")):
         return None
     entries = [e for e in split_top(expr[1:-1]) if e]
-    chosen: str | None = None
+    master: str | None = None
+    whole: str | None = None
     others: list[str] = []
     for entry in entries:
         pair = split_top(entry, ":")
@@ -1244,13 +1250,24 @@ def _layer_dict(expr: str, defines: dict[str, str],
             return Resolved(None, _cut_name(expr))
         key, value = pair
         layer = _string_literal(key)
-        if layer == "master" or (key.strip() == "None" and chosen is None):
-            chosen = value
-        else:
+        if layer == "master":
+            master = value
+        elif key.strip() == "None" and value.strip() != "None":
+            whole = value
+        elif key.strip() != "None":
             others.append(layer or key.strip())
-    if chosen is None:
+    if whole is not None:
+        got = resolve_transition(whole, defines, depth + 1)
+        if master is not None:
+            others.insert(0, "master")
+        notes = list(got.notes) + [
+            f"transition for the layer {layer!r} left out (the whole "
+            "screen's, the None entry, runs over it)" for layer in others]
+        return Resolved(got.transition, got.cut, tuple(notes), got.shake,
+                        got.hold, got.move, seconds=got.seconds)
+    if master is None:
         return Resolved(None, _cut_name(expr))
-    got = resolve_transition(chosen, defines, depth + 1)
+    got = resolve_transition(master, defines, depth + 1)
     notes = list(got.notes) + [
         f"transition for the layer {layer!r} left out (only the scene's "
         "layer, master, is drawn)" for layer in others]

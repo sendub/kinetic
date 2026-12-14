@@ -12824,7 +12824,31 @@ truthful: an unchecked box means nothing was accepted.
       item 12. Subagent: `test_with_clause_starts.py` 10 new, 23 in
       all; `convert()` gains `clip=`. Orchestrator: converter tests
       without browsers 2014 passed, browser half 913 passed.)
-- [ ] Item 2b's leftovers (item 2c, leads of item 2b).
+- [x] Item 2b's leftovers (item 2c, leads of item 2b).
+      (2026-12-14: root causes: the repeat of a seen picture after a
+      `renpy.movie_cutscene` was made with `fresh = False`, so a menu
+      straight after took it as a stopping `after` item; `_layer_dict`
+      read a `{None: t}` entry as master's, deferred. Ren'Py 8.0's
+      `with_statement` sets each layer's entry and then runs
+      `do_with(trans[None])` at once, waiting for it; a dict with no
+      `None` key waits for nothing. `timeline.py`: the cutscene repeat
+      is fresh, as item 2b's covered picture is. `presentation.py`: a
+      `None` entry resolves as a plain `with` (its seconds in
+      `moveOn`), a master entry beside it noted as left out;
+      `{None: None, ...}` stays deferred. Decisions taken: `fresh =
+      True` over a separate "nothing waited since the movie" flag,
+      which gave `with dissolve` after the movie `moveOn` 0 where
+      Ren'Py waits 0.5 s; `renpy.transition({...})` stays deferred.
+      Corpus (15 games using `movie_cutscene`, 4 compiled-only and
+      refused, plus every fifteenth of 303, 30 walked; no game uses
+      `{None:` in a `with`): bare stops 7,099 before and after, items
+      unchanged; no walked game has the cutscene-then-menu shape.
+      renpy_demo's golden unchanged. Leads: item 2d. Subagent: two new
+      tests in `test_with_clause_starts.py`, 9 cases. Orchestrator:
+      converter tests without browsers 2019 passed, browser half
+      BROWSER passed.)
+- [ ] A `show` with a clause after a cutscene (item 2d, leads of item
+      2c).
 - [ ] A bare `hide` before a `jump` at a route's end (item 3).
 - [ ] Two transitions in a row (item 4).
 - [ ] A tag replaced before anything waits (item 5).

@@ -573,3 +573,94 @@ def test_a_video_covers_a_picture_before_anything_waits(
             for i in manifest["items"]] == [("image", "The yard.", 0),
                                             ("video", "A line.", 0),
                                             ("video", "B line.", 1)]
+
+
+def test_a_seen_picture_repeated_after_a_cutscene_then_a_menu(
+        tmp_path: Path) -> None:
+    """The picture a line took before the movie, repeated after it, then a
+    menu straight after: Ren'Py shows the menu over the repeat at once, so
+    the decision's `after` item moves on (docs/plan.md Phase 67 items 1
+    and 2c); a line after the movie still takes the repeat."""
+    manifest, _ = convert(tmp_path, OPENING + (
+        '    $ renpy.movie_cutscene("clip.mp4")\n'
+        '    menu:\n'
+        '        "Go":\n'
+        '            "Going."\n'
+        '        "Stay":\n'
+        '            "Staying."\n'), clip=True)
+    assert [(i["type"], i.get("text"), i.get("moveOn"))
+            for i in manifest["items"]][:3] == [
+        ("image", "The yard.", None), ("video", None, None),
+        ("image", None, 0)]
+    assert manifest["items"][2]["id"].startswith("bg-yard-")
+    assert manifest["branches"][0]["after"] == manifest["items"][2]["id"]
+    # A following `if` chain straight after the movie, the same.
+    manifest, _ = convert(tmp_path / "follows", OPENING + (
+        '    menu:\n'
+        '        "Go":\n'
+        '            $ went = True\n'
+        '        "Stay":\n'
+        '            $ went = False\n'
+        '    "Picked."\n'
+        '    $ renpy.movie_cutscene("clip.mp4")\n'
+        '    if went:\n'
+        '        "Went."\n'
+        '    else:\n'
+        '        "Stayed."\n'), clip=True)
+    video = next(n for n, i in enumerate(manifest["items"])
+                 if i["type"] == "video")
+    after = manifest["items"][video + 1]
+    assert (after["type"], after.get("text"), after.get("moveOn")) == (
+        "image", None, 0)
+    assert manifest["branches"][1]["after"] == after["id"]
+    # A bare pause between keeps the stop; a `with dissolve` between
+    # waits for the dissolve.
+    for name, between, move_on in (("pause", "    pause\n", None),
+                                    ("with", "    with dissolve\n", 0.5)):
+        manifest, _ = convert(tmp_path / name, OPENING + (
+            '    $ renpy.movie_cutscene("clip.mp4")\n' + between +
+            '    menu:\n'
+            '        "Go":\n'
+            '            "Going."\n'
+            '        "Stay":\n'
+            '            "Staying."\n'), clip=True)
+        assert [(i["type"], i.get("text"), i.get("moveOn"))
+                for i in manifest["items"]][2] == ("image", None, move_on)
+    # A line after the movie takes the repeat, as before.
+    manifest, _ = convert(tmp_path / "line", OPENING + (
+        '    $ renpy.movie_cutscene("clip.mp4")\n'
+        '    "A line."\n'), clip=True)
+    assert [(i["type"], i.get("text"), i.get("moveOn"))
+            for i in manifest["items"]] == [
+        ("image", "The yard.", None), ("video", None, None),
+        ("image", "A line.", None)]
+
+
+@pytest.mark.parametrize("clause", ["dissolve", "{None: dissolve}",
+                                    '{None: dissolve, "master": fade}',
+                                    '{"master": fade, None: dissolve}'])
+def test_a_layer_dicts_none_entry_runs_at_once(tmp_path: Path,
+                                               clause: str) -> None:
+    """Ren'Py's `with_statement` runs a layer dict's `None` entry at once,
+    as a plain `with` (`do_with`), the other entries in that same
+    interaction: the picture it shows moves on after its seconds, and a
+    picture shown after it is a change of its own, as with `with
+    dissolve`; a clause the same."""
+    manifest, _ = convert(tmp_path, OPENING + (
+        '    show hall\n'
+        f'    with {clause}\n'
+        '    show porch\n'
+        '    "A line."\n'))
+    assert outline(manifest) == [("bg-yard-001", "The yard.", None),
+                                 ("hall-002", None, 0.5),
+                                 ("porch-003", "A line.", None)]
+    assert manifest["items"][1]["transition"] == DISSOLVE
+    assert "transition" not in manifest["items"][2]
+    manifest, _ = convert(tmp_path / "clause", OPENING + (
+        f'    show hall with {clause}\n'
+        '    show porch\n'
+        '    "A line."\n'))
+    assert outline(manifest) == [("bg-yard-001", "The yard.", None),
+                                 ("hall-002", None, 0.5),
+                                 ("porch-003", "A line.", None)]
+    assert manifest["items"][1]["transition"] == DISSOLVE

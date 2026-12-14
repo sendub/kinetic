@@ -7198,6 +7198,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                         f"renpy.movie_cutscene at {event.source}: Ren'Py "
                         "shows it again once the movie ends"))
                     pending.after_cutscene = True
+                    # A change no wait has shown yet, as the picture the
+                    # movie covered is (item 2b): a menu straight after
+                    # shows over it at once, and a bare `with` runs to it
+                    # (docs/plan.md Phase 67 item 2c).
+                    fresh = True
             elif event.kind == "video":
                 movie_shown = None
                 pend = play_video(parsed, event.source, event.asset,

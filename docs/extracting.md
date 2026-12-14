@@ -3018,7 +3018,11 @@ plays its old film again so, `clip-049` in `label day_begins`):
   picture on screen before the renpy.movie_cutscene`. With no picture
   before it, the line shows over the black still; a menu opening
   straight after the call shows over the repeated picture, which its
-  decision follows. A picture shown just before the call with nothing
+  decision follows, moving on at once (`moveOn: 0`, No stop before a
+  decision, below), as Ren'Py shows the menu with no wait once the
+  movie ends (docs/plan.md Phase 67 item 2c); a bare `pause` between
+  keeps the stop, and a `with dissolve` between gives it the dissolve's
+  seconds. A picture shown just before the call with nothing
   waiting on it (no line, pause or `with`) is no item before the video,
   which covers it before Ren'Py shows it; it is the picture Ren'Py
   shows again after, the next line's item (docs/plan.md Phase 67 item
@@ -5615,6 +5619,11 @@ statement starts from the screen at the last interaction instead. So:
   Ren'Py shows again, the next line's item (a menu straight after shows
   over it, the `after` item moving on at once, No stop before a
   decision, below). 1.21.0 made each of these a stop with no line.
+  Item 2c gives the picture the reader saw before a cutscene, shown
+  again after it, the same rule: a menu straight after the movie shows
+  over it at once, so the `after` item moves on (`show bg yard`, a
+  line, the cutscene, the menu); a line after the movie still takes
+  it.
 
 The ledger notes each such item (``on screen at the `with None` before
 the `with` clause at ...``) and each covering picture (`covers the
@@ -5838,6 +5847,7 @@ film_night` has a white `Fade` (`bg-yard-140`), a `vpunch` on a line
 | `ComposeTransition`, `MultipleTransition` | a `shake` and a transition or a chain (below) |
 | `move`, `moveinright`, `easeoutleft`, ..., `MoveTransition(...)` | sprites' layer `motion` (below) |
 | `{"master": x}` | as `x`, at the next interaction |
+| `{None: x, ...}` | as `with x`, at once |
 | `Pause(t)` | a timed pause of t seconds (Timed pauses, above) |
 | a name `define`d as one of these | as that |
 | `None`, a game's own transition | none: a cut |
@@ -5929,7 +5939,16 @@ film_night` has a white `Fade` (`bg-yard-140`), a `vpunch` on a line
   entries are reported (`transition for the layer 'screens' left out`),
   and so is a `renpy.transition` for another layer. Ren'Py runs the
   dict at the next interaction, so a picture shown after it and before
-  the line takes it.
+  the line takes it. A `None` entry is the whole screen's transition,
+  which Ren'Py's `with_statement` runs at once as a plain `with` (its
+  `do_with`), the other entries starting with it: `with {None:
+  dissolve, "master": fade}` is read as `with dissolve` there, its
+  seconds in the item's `moveOn` as any `with`'s are, and the master
+  entry is reported left out (docs/plan.md Phase 67 item 2c). A `None`
+  entry of `None` is no transition, the rest of the dict running at
+  the next interaction as without it. 1.21.0 ran a `None` entry at the
+  next interaction, in place of a missing master entry, and left it out
+  beside one.
 
 A note about how a transition was read (a clamped time, an unread
 colour, a layer left out, a mask not found) is one report line, at its
