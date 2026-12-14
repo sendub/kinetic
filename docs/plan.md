@@ -7823,6 +7823,14 @@ The orchestrator's choices, within those decisions:
     the ATL motion `t` where a bare `show x` keeps it. Each follows
     Ren'Py's source. Tests: an extract test of each; the corpus count
     before and after.
+2g. A channel Movie shown again plays on (a lead of item 2f). A Movie
+    image with a `channel` and no `play`, fed by `play movie`, has no
+    file of its own to replay, so shown again Ren'Py's channel plays on
+    (`_play` is None; no `config.replay_movie_sprites` replay). Item
+    2f's rule gives it an item that starts the video again; it should
+    carry on (`continues`). Tests: an extract test; the corpus count
+    before and after. Leads with no corpus case that need a format
+    change go to docs/future.md, not to new items.
 3. A bare `hide` before a `jump` at a route's end (shape 3). Find why
    Phase 66 item 2's rule across the jump misses a `hide` ending a route
    before its join (the route's `end`, a join reached by several
@@ -7920,7 +7928,7 @@ The orchestrator's choices, within those decisions:
     1.22.0, the CHANGELOG dated, tag v1.22.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 2d -> 2e -> 2f -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
+Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 2d -> 2e -> 2f -> 2g -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
 -> 12 -> 13, serial: items 1 to 9 change the converter's timeline in the same
 files, item 10 changes the format and player and item 11 reads what the
 others produce.

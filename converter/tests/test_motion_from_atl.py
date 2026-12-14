@@ -604,24 +604,44 @@ label start:
     assert "motionContinues" not in shown["Four."]
 
 
-def test_the_same_transform_given_again_goes_on(tmp_path: Path) -> None:
+def test_the_same_transform_given_again_starts_again(tmp_path: Path) -> None:
+    """`show x at t` while `t` runs: Ren'Py's `SceneLists.add` gives the
+    new transform only the old one's properties (`take_state`, not
+    `take_execution_state`), so `t` starts from its first statement, its
+    clock with it (docs/plan.md Phase 67 item 2f); a bare `show` keeps
+    the running one (test_a_tag_shown_again_with_no_transform_keeps_its_
+    motion). On the same picture the format cannot start the clock again:
+    the player goes on with one clock across items of the same media and
+    motion, so that repeat stays as it was."""
     manifest, _, _ = run(tmp_path, PUSH_IN + '''\
 label start:
     scene bg room at push
     "One."
     show bg hall at push
     "Two."
+    show bg hall at push
+    "Three."
     scene bg room at push
     "A scene starts it again."
+    show eve happy at bob
+    "Bobbing."
+    show eve sad at bob
+    "Bobbing again."
 ''')
     shown = by_text(manifest)
-    # Ren'Py's new transform takes the running one's state when it is the
-    # same transform with the same arguments.
     assert shown["Two."]["motion"] == shown["One."]["motion"]
-    assert shown["Two."]["motionContinues"] is True
+    assert "motionContinues" not in shown["Two."]
+    assert shown["Three."]["file"] == shown["Two."]["file"]
+    assert shown["Three."]["motion"] == shown["Two."]["motion"]
+    assert "motionContinues" not in shown["Three."]
     assert shown["A scene starts it again."]["motion"] == \
         shown["One."]["motion"]
     assert "motionContinues" not in shown["A scene starts it again."]
+    bobbing = shown["Bobbing."]["layers"][0]
+    again = shown["Bobbing again."]["layers"][0]
+    assert again["file"] != bobbing["file"]
+    assert again["motion"] == bobbing["motion"]
+    assert "motionContinues" not in again
 
 
 def test_a_kept_motion_is_drawn_at_the_new_pictures_size(

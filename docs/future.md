@@ -416,6 +416,14 @@ Found by the 2026-11-27 survey; none loses a line:
   item with no transition, so its line shows at once where Ren'Py
   waits out the dissolve first. Keeping that wait needs a delay before
   a line in the format.
+- Moving pictures that Ren'Py starts again when shown again (Phase 67
+  item 2f; no corpus case): an animated sprite shown again, bare or
+  with a clause (`show wink`, a line, `show wink`), and a picture given
+  its transform again (`show x at t` while `t` runs) restart in Ren'Py,
+  while the player plays the same layer and motion clock on across
+  items. Drawing it needs a flag on an item or layer, such as
+  `startsAgain: true`, meaning reading on starts frames and motion
+  fresh even from the same media.
 
 ## Not wanted
 

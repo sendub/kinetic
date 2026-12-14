@@ -3911,12 +3911,18 @@ for ever (`street-138`). It reads, as Ren'Py would run it:
   or sway goes on from where it stood instead of starting again. The
   flag is set only where the picture before was shown by an item (or
   took over from one that was): a picture replaced before its line
-  passes on no clock, as no reader saw it move. The same transform
-  given again (`show bg night at push` while `push` runs, the same
-  arguments) goes on too, as Ren'Py's new transform takes the running
-  one's state when it is the same transform; another one (`show bg at
-  other`) replaces the motion, its clock starting, and a `scene` starts
-  every transform again.
+  passes on no clock, as no reader saw it move. A transform given
+  again (`show bg night at push` while `push` runs, `show eve sad at
+  sway` while `sway` runs, or the image's own ATL block) starts again
+  from its first statement, with no `motionContinues` (docs/plan.md
+  Phase 67 item 2f): Ren'Py's `SceneLists.add` passes a new transform
+  only the old one's properties (`transform_state` calls `take_state`,
+  not `take_execution_state`). Another one (`show bg at other`)
+  replaces the motion, its clock starting, and a `scene` starts every
+  transform again. On the same picture (`show bg night at push` again
+  over `bg night`) the format cannot start the clock again: the player
+  goes on with one clock across items of the same media and motion
+  (docs/content-format.md, "Motion"), so that repeat goes on.
 
 The item's ledger notes describe each motion (`motion from ATL at
 SRC: parallel, repeat, steps; for ever`), a sprite's in its
@@ -5663,6 +5669,22 @@ statement starts from the screen at the last interaction instead. So:
   frame, moving on at once, and an item starting it again with the
   dissolve. A Movie image stays one item, cut to and playing from the
   start, as both sides of the transition draw its one channel.
+- The same holds for a moving picture the reader saw at a line and then
+  shown again with a clause (docs/plan.md Phase 67 item 2f). A Movie
+  image (`scene mv`, a line, `show mv with dissolve`, a line) cuts to
+  its video starting again: its new copy plays the file again on its
+  one channel, which both sides of the dissolve draw. The item has no
+  transition and does not play on (`continues`), and with no line its
+  `moveOn` is the dissolve's seconds; a fade still dips to black and
+  back, so it keeps its fade. An animation the statement shows itself
+  (`scene clock`, a line, `show clock with dissolve`) keeps its
+  dissolve, from the frame the running copy is on to the new copy's
+  first, an item that starts it again, as 1.21.0 made it. An animated
+  sprite shown again so (`show wink`, a line, `show wink with
+  dissolve`) restarts in Ren'Py too, dissolving from its running frame,
+  but the format cannot draw that: reading on to the same animated
+  layer plays it on (docs/content-format.md, "Layered pictures"), so
+  the repeat stays as before, the line over the sprite playing on.
 
 The ledger notes each such item (``on screen at the `with None` before
 the `with` clause at ...``) and each covering picture (`covers the
@@ -5671,7 +5693,8 @@ before the renpy.movie_cutscene at ...`), and each picture shown again
 over its own first frame (``shows again the picture the `with None`
 before the `with` clause at ... took``, and for an animation started
 again after a cutscene ``shows again the animation the `with None` ...
-took``); the run summary's
+took``, and for a video seen at a line ``shows again the video the
+reader saw at the last wait``); the run summary's
 `transitions:` line counts them (``first frames of a `with` clause's
 transition N``, `covered before anything waited N`), as the build
 ledger's `transitions.withNoneStarts` and `coveredUnwaited` do. Item

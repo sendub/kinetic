@@ -12904,7 +12904,40 @@ truthful: an unchecked box means nothing was accepted.
       three new tests in `test_with_clause_starts.py` (one fails without
       the fix, two pin cases already right). Orchestrator: converter
       tests without browsers 2024 passed.)
-- [ ] Moving pictures shown again restart (item 2f, leads of item 2e).
+- [x] Moving pictures shown again restart (item 2f, leads of item 2e).
+      (2026-12-14: Ren'Py 8.0's source: an ATL image shown again is a
+      new copy from its first frame; a Movie image shown again plays its
+      file again on its one channel, which both sides of a transition
+      draw, so the screen cuts; `SceneLists.add` with an `at` list calls
+      `transform_state(old, new)` with no `execution`, so only the old
+      transform's properties pass and the motion starts again, while a
+      `show` with no `at` keeps the running transform
+      (`keep_running_transform`); the orchestrator read `transform_state`
+      and `SceneLists.add` in `display/core.py` and confirmed it. That
+      reverses Phase 65 item 7b's "the same transform given again goes
+      on". `timeline.py`: `replays_seen()` in `flush_covered` makes a
+      Movie image seen at a line and shown again with a clause one item
+      with no transition, the clause's seconds a wait, no `continues`
+      (it starts again; a fade keeps its fade); `picture_motion` and
+      `motion_source` keep a clock only for the kept transform itself,
+      so `show x at t` again on another picture has no
+      `motionContinues`. Decisions taken: an animated sprite shown again
+      with a clause, and the same picture given its transform again,
+      stay as now, since the player plays the same layer and clock on
+      and the format has no way to start them again (tests pin today's
+      output; the missing flag is a future.md entry); an ATL scene
+      picture shown again already starts again (no `continues`), tested
+      as right. Corpus (every fifteenth of 341 loose-script games plus 2
+      a grep found re-showing a Movie image, 25 walked): bare stops
+      4,687 and items 2,357,822 before and after, no item changed.
+      renpy_demo's golden unchanged. Leads: item 2g (a channel Movie
+      shown again plays on); the start-again flag and a bare re-show of
+      an animated sprite, future.md. Subagent: three new tests in
+      `test_with_clause_starts.py`; `test_motion_from_atl.py`'s
+      same-transform test now asserts the restart. Orchestrator:
+      converter tests without browsers NONBROWSER passed, browser half
+      BROWSER passed.)
+- [ ] A channel Movie shown again plays on (item 2g, a lead of item 2f).
 - [ ] A bare `hide` before a `jump` at a route's end (item 3).
 - [ ] Two transitions in a row (item 4).
 - [ ] A tag replaced before anything waits (item 5).

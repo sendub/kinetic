@@ -857,11 +857,17 @@ def same_picture(a: "_Pending", b: "_Pending") -> bool:
 def motion_source(existing: "Sprite | None", spec: Any) -> "Sprite | None":
     """The sprite whose clock a new sprite of the tag with motion ``spec``
     goes on from (docs/plan.md Phase 65 item 7b): ``existing``, the tag's
-    sprite, when its transform is kept (or given again, the same motion)
-    as a `show` or a say statement's attributes change its picture, as
-    Ren'Py keeps the transform running; else None."""
+    sprite, when ``spec`` is its kept transform (``existing.motion``
+    itself) as a `show` with no `at` or block, or a say statement's
+    attributes, change its picture, as Ren'Py keeps the transform running
+    (`config.keep_running_transform`); else None. A transform given again
+    (`show eve sad at sway` while `sway` runs), or the image's own ATL
+    block, is a new transform starting from its first statement: Ren'Py's
+    `SceneLists.add` passes it only the old one's properties
+    (`transform_state` with no `execution`, so `take_state` and not
+    `take_execution_state`; docs/plan.md Phase 67 item 2f)."""
     if existing is not None and spec is not None \
-            and existing.motion is not None and spec == existing.motion:
+            and existing.motion is not None and spec is existing.motion:
         return existing
     return None
 
@@ -1026,7 +1032,10 @@ class _Pending:
         # one shows again was (docs/plan.md Phase 67 item 2d;
         # same_start): that clause's transition runs from the screen to
         # itself and draws nothing, so this one is that screen's one item
-        # and the transition's seconds only a wait (give_clause).
+        # and the transition's seconds only a wait (give_clause). Also a
+        # video shown again with a clause over the screen the reader saw
+        # at the last wait, which cuts as both sides draw its one channel
+        # (Phase 67 item 2f; replays_seen).
         self.same_start: str | None = None
         # The seconds the `with`s since ``by_with``'s waited beyond their
         # item transitions, its own included (a punch, a shake, a move, a
@@ -3744,22 +3753,18 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         pend.notes.extend(spec.program.notes)
         count_motion(spec.program)
 
-    def keep_motion(pend: _Pending, current: _Pending | None,
-                    spec: Any = None) -> None:
+    def keep_motion(pend: _Pending, current: _Pending | None) -> None:
         """``pend`` shown in place of ``current``, a picture of its tag,
         under the tag's running transform (docs/plan.md Phase 65 item 7b):
-        ``spec`` (by default ``current``'s motion) drawn at ``pend``'s own
-        size, its clock going on (`motionContinues`) when the picture
-        changes and ``current``'s motion was under way, shown by then."""
-        kept = spec if spec is not None else (
-            current.motion if current is not None else None)
-        if kept is None:
+        ``current``'s motion drawn at ``pend``'s own size, its clock going
+        on (`motionContinues`) when the picture changes and ``current``'s
+        motion was under way, shown by then."""
+        if current is None or current.motion is None:
             return
-        if spec is None:
-            pend.motion = motion.Spec.of(kept.program, kept.outer,
-                                         picture_canvas(pend))
-        if current is not None and kept == current.motion:
-            pend.motion_from = current
+        kept = current.motion
+        pend.motion = motion.Spec.of(kept.program, kept.outer,
+                                     picture_canvas(pend))
+        pend.motion_from = current
 
     def picture_motion(parsed: FileParse, event: Event, name: str,
                        pend: _Pending, image: list[Any] | None,
@@ -3782,11 +3787,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             report_not_motion(parsed, event, name, pend, why)
             return
         if spec is not None:
+            # A transform given again starts from its first statement, as
+            # Ren'Py's `show x at t` makes a new one, passed only the old
+            # one's properties (docs/plan.md Phase 67 item 2f): no clock
+            # goes on from the picture before.
             attach_motion(pend, spec, event)
-            if replacing:
-                # The same transform given again goes on, as Ren'Py's
-                # takes the running one's state (item 7b).
-                keep_motion(pend, current, spec)
 
     def sprite_placement(event: Event, existing: Sprite | None,
                          image: Any, size: tuple[float, float],
@@ -4196,6 +4201,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         if same_start(new, clause, shown=True):
             pending = None
             return
+        replays_seen(new, clause)
         if was_fresh and pending is not None and not pending.consumed \
                 and pending.with_none is None and (
                     pending.over_seen or covered_unwaited(pending)):
@@ -4259,6 +4265,34 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             f"({pending.source}): that transition runs from the screen to "
             "itself and draws nothing, so the picture is one item")
         return True
+
+    def replays_seen(new: _Pending, clause: Resolved | None) -> None:
+        """``new``, a video shown again with the `with` clause ``clause``
+        over the same screen the reader saw at the last wait (the pending
+        picture a line took): Ren'Py's `show` of a Movie image draws it
+        anew at time 0, which plays its file again on its one channel
+        (`Movie.render` and `config.replay_movie_sprites`), and both sides
+        of the transition draw that channel, so the screen cuts to the
+        video starting again (docs/plan.md Phase 67 item 2f). ``new``
+        keeps no transition (same_start), and give_clause makes the
+        clause's seconds a wait. A fade, or a chain with one, still dips
+        to its colour and back (dips); a clause run at the next
+        interaction (a layer dict's) is not this one. An animation shown
+        again so keeps its transition: the copy the `with None` took runs
+        on, the new one starts from its first frame."""
+        if new.kind != "video" or clause is None \
+                or clause.transition is None or clause.deferred \
+                or dips(clause.transition) or pending is None \
+                or not pending.consumed or pending.kind == "text" \
+                or screen_key(new) != screen_key(pending):
+            return
+        new.same_start = clause_at[1]
+        new.notes.append(
+            f"shows again the video the reader saw at the last wait "
+            f"({pending.source}) with the `with` clause at {clause_at[1]}: "
+            "Ren'Py plays its file again on its one channel, which both "
+            "sides of the transition draw, so it cuts to the video "
+            "starting again")
 
     def covered_unwaited(pend: _Pending) -> bool:
         """Whether ``pend``, a change since the last wait no line took, is

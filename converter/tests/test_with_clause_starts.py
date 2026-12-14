@@ -875,3 +875,119 @@ def test_a_movie_shown_again_after_a_cutscene_is_one_item(
         assert "transition" not in shown
         assert "continues" not in shown
         assert any("draws nothing" in n for n in notes(ledger, shown))
+
+
+# --------------------------------------------------------------------------
+# Moving pictures shown again restart (docs/plan.md Phase 67 item 2f)
+# --------------------------------------------------------------------------
+
+# A frame list drawn as a sprite: an animated layer.
+WINK = ('image wink:\n'
+        '    "eve.png"\n'
+        '    0.1\n'
+        '    "bob.png"\n'
+        '    0.1\n'
+        '    repeat\n')
+
+
+def test_a_movie_seen_at_a_line_shown_again_with_a_dissolve_cuts(
+        tmp_path: Path) -> None:
+    """A Movie image the reader saw at a line, then `show mv with
+    dissolve` (or `scene mv with dissolve`): Ren'Py's new copy is drawn at
+    time 0, which plays the file again on the Movie's one channel
+    (`Movie.render`, `config.replay_movie_sprites`), and both sides of
+    the dissolve draw that channel, so the screen cuts to the video
+    starting again. The item has no transition and does not play on;
+    with no line its `moveOn` is the dissolve's seconds, as Ren'Py waits
+    for it. A fade still dips to black and back, so it keeps its fade."""
+    for name, clause in (("show", "    show mv with dissolve\n"),
+                         ("scene", "    scene mv with dissolve\n")):
+        manifest, ledger = convert_moving(tmp_path / name, (
+            'label start:\n'
+            '    scene mv\n'
+            '    "The movie."\n') + clause + '    "A line."\n')
+        assert kinds(manifest) == [("video", "The movie.", None),
+                                   ("video", "A line.", None)], name
+        shown = manifest["items"][1]
+        assert shown["id"].startswith("mv-")
+        assert "transition" not in shown
+        assert "continues" not in shown
+        assert any("plays its file again" in n for n in notes(ledger, shown))
+    manifest, _ = convert_moving(tmp_path / "timed", (
+        'label start:\n'
+        '    scene mv\n'
+        '    "The movie."\n'
+        '    show mv with dissolve\n'
+        '    show hall with dissolve\n'
+        '    "A line."\n'))
+    assert kinds(manifest) == [("video", "The movie.", None),
+                               ("video", None, 0.5),
+                               ("image", "A line.", None)]
+    assert "transition" not in manifest["items"][1]
+    assert manifest["items"][2]["transition"] == DISSOLVE
+    manifest, _ = convert_moving(tmp_path / "fade", (
+        'label start:\n'
+        '    scene mv\n'
+        '    "The movie."\n'
+        '    show mv with fade\n'
+        '    "A line."\n'))
+    assert kinds(manifest) == [("video", "The movie.", None),
+                               ("video", "A line.", None)]
+    assert manifest["items"][1]["transition"]["kind"] == "fade"
+
+
+def test_an_animation_seen_at_a_line_shown_again_dissolves_to_its_start(
+        tmp_path: Path) -> None:
+    """The clock's frame list seen at a line, then `show clock with
+    dissolve` (or `scene clock with dissolve`): Ren'Py's `show` starts a
+    new copy of the image's ATL from its first frame while the copy the
+    `with None` took runs on, so the dissolve runs from the running frame
+    to the first. An item with the dissolve that starts the animation
+    again (no `continues`), as 1.21.0 already makes it: the player's
+    picture going out keeps the frame it was on (docs/plan.md Phase 67
+    item 2f)."""
+    for name, clause in (("show", "    show clock with dissolve\n"),
+                         ("scene", "    scene clock with dissolve\n")):
+        manifest, _ = convert_moving(tmp_path / name, (
+            'label start:\n'
+            '    scene clock\n'
+            '    "The clock."\n') + clause + '    "A line."\n')
+        assert kinds(manifest) == [("animation", "The clock.", None),
+                                   ("animation", "A line.", None)], name
+        shown = manifest["items"][1]
+        assert shown["transition"] == DISSOLVE
+        assert "continues" not in shown
+
+
+def test_an_animated_sprite_shown_again_with_a_clause_plays_on(
+        tmp_path: Path) -> None:
+    """An animated sprite seen at a line (or before a cutscene), then
+    `show wink with dissolve`: Ren'Py starts a new copy from its first
+    frame and dissolves to it from the running one. The format cannot
+    draw that: reading on to an item whose layer is the same animated
+    layer plays it on (docs/content-format.md, "Layered pictures"), so an
+    item with the dissolve would show nothing new. The repeat stays as
+    1.21.0 makes it, the line over the sprite playing on, or after the
+    movie the scene again with the sprite from its first frame
+    (docs/plan.md Phase 67 item 2f)."""
+    manifest, _ = convert(tmp_path / "line", WINK + OPENING + (
+        '    show wink\n'
+        '    "Winking."\n'
+        '    show wink with dissolve\n'
+        '    "A line."\n'))
+    assert layers_outline(manifest) == [("The yard.", 0, None),
+                                        ("Winking.", 1, None),
+                                        ("A line.", 0, None)]
+    assert manifest["items"][2]["type"] == "text"
+    manifest, _ = convert(tmp_path / "cutscene", WINK + OPENING + (
+        '    show wink\n'
+        '    "Winking."\n') + CUTSCENE + (
+        '    show wink with dissolve\n'
+        '    "A line."\n'), clip=True)
+    assert kinds(manifest) == [("image", "The yard.", None),
+                               ("image", "Winking.", None),
+                               ("video", None, None),
+                               ("image", "A line.", None)]
+    after = manifest["items"][3]
+    assert len(after["layers"]) == 1
+    assert "transition" not in after
