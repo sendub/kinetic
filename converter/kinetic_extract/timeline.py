@@ -119,7 +119,11 @@ the scene's picture keeps the screen it covers (``_Pending.under``, item
 4b), as Ren'Py's master layer does: a `hide` of its tag shows that
 again (hidden_picture), one of an image under it takes it from under it
 with no item (without_tags, cover_changed), and the `with None` of a
-`hide`'s clause waits for nothing (hide_clause).
+`hide`'s clause waits for nothing (hide_clause). A `show` of a tag under
+it changes it there, unseen (under_cover_target, shown_under; Phase 67
+item 8), a sprite of a higher `zorder` stays over it (put_under), and
+one shown at a join of different pictures is over each reader's own
+(``_Pending.under_routes``, hide_to_routes).
 A picture a menu or `if` chain emits as its decision's `after` item with
 no line, nothing having waited on it since it changed, moves on into the
 decision after its `with`, at once with none (into_decision; docs/plan.md
@@ -826,8 +830,25 @@ def picture_key(pend: "_Pending | None") -> tuple[Any, ...] | None:
     changed one stands on (``screen_key``). None for no visual."""
     if pend is None:
         return None
-    return screen_key(pend) + (
+    return stack_key(pend) + (
         pend.base_of.layers if pend.base_of is not None else None,)
+
+
+def stack_key(pend: "_Pending") -> tuple[Any, ...]:
+    """screen_key with what Ren'Py's layer holds under a covering picture
+    (``_Pending.under``, each screen down the chain, and ``under_routes``),
+    to tell whether routes left the same: one cover over different
+    screens is not one picture, as its `hide` shows them apart
+    (docs/plan.md Phase 67 item 8). screen_key stays what the reader
+    sees, for the tests of a change on screen."""
+    keys: list[Any] = []
+    level: _Pending | None = pend
+    while level is not None:
+        keys.append(screen_key(level))
+        if level.under_routes is not None:
+            keys.append(tuple(picture_key(r) for r in level.under_routes))
+        level = level.under
+    return tuple(keys)
 
 
 def screen_key(pend: "_Pending") -> tuple[Any, ...]:
@@ -1079,6 +1100,16 @@ class _Pending:
         # None: nothing under it but Ren'Py's empty scene, black. Never
         # changed once set: a change under it is a copy (cover_changed).
         self.under: _Pending | None = None
+        # For one shown so at a join whose routes left different pictures
+        # (docs/plan.md Phase 67 item 8): the picture each reader's route
+        # left under it, which its `hide` shows again on the reader's path
+        # (a `text` item, hide_to_routes). Its items do not carry on
+        # (`carries: false`), so that line shows each reader's own.
+        self.under_routes: list[_Pending] | None = None
+        # The `zorder` it was shown with in the scene's place over another
+        # tag's (put_under; 0 by default): a new tag of a lower one goes
+        # under it, a sprite of a higher one stays over it.
+        self.cover_zorder = 0
 
     @property
     def drops_bare(self) -> bool:
@@ -1112,6 +1143,8 @@ class _Pending:
         still.layers = self.layers
         still.motion = self.motion
         still.under = self.under
+        still.under_routes = self.under_routes
+        still.cover_zorder = self.cover_zorder
         return still
 
     def repeat(self, menu_source: str, note: str | None = None,
@@ -1145,6 +1178,8 @@ class _Pending:
         again.motion = self.motion
         again.stage = self.stage
         again.under = self.under
+        again.under_routes = self.under_routes
+        again.cover_zorder = self.cover_zorder
         # Sprites over each route's own picture, which temporary image
         # attributes went back to (docs/plan.md Phase 65 item 4c).
         again.keep, again.joined = self.keep, self.joined
@@ -1226,7 +1261,7 @@ FLIP_BOOK_FEWEST = 2
 # transition and shake are the animation's own; a later picture's
 # transition is its frame dissolve, and it has no shake.
 _FLIP_PICTURE_KEYS = frozenset({"id", "type", "transition", "moveOn",
-                                "shake"})
+                                "shake", "carries"})
 _FLIP_HOLD_KEYS = frozenset({"id", "type", "moveOn"})
 # How timed_by_pause's notes start, and emit_media's for a picture
 # shown only by a `with`, which a flip-book's frame note replaces.
@@ -1545,6 +1580,11 @@ def flip_book(first: ItemRecord,
     for key in ("transition", "shake"):
         if key in first.item:
             item[key] = first.item[key]
+    if run[-1][0].item.get("carries") is False:
+        # Its last frame does not carry on (a covering picture over each
+        # reader's route's own, docs/plan.md Phase 67 item 8): the line
+        # after it shows that one, as after the frame's own item.
+        item["carries"] = False
     item["moveOn"] = "media"
     total = round(sum(seconds), 6)
     held_by = ("a timed pause" if paused_only
@@ -3314,7 +3354,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         if not backs:
             return False
         source = backs[0].source
-        if not between and len({screen_key(p) for p in pictures}) == 1:
+        if not between and len({stack_key(p) for p in pictures}) == 1:
             pending = layered_copy(
                 backs[0], backs[0].layers, source,
                 f"the picture every way in here left, a route's last line's "
@@ -3476,7 +3516,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             # reading the routes in a row, resolves to the last route's.
             pictures = list(shown.values())
             if any(p.way_back for p in pictures) and not between:
-                if len({screen_key(p) for p in pictures}) == 1:
+                if len({stack_key(p) for p in pictures}) == 1:
                     restore.paths = pictures
                 else:
                     ways_back_met(ms["parsed"], pictures, last=restore)
@@ -4053,6 +4093,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         new.motion_from = base.motion_from
         new.stage = base.stage
         new.under = base.under
+        new.under_routes = base.under_routes
+        new.cover_zorder = base.cover_zorder
         # A video or an animation a line has shown plays on under the
         # sprite change; so does one replacing such a split before any
         # line took it (docs/plan.md Phase 65 item 3b).
@@ -4198,13 +4240,20 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         screen the reader sees is the same, so no item. A copy takes its
         place, never ``current`` changed: one emitted or consumed stays
         on screen as its item, the copy only telling what is under it."""
-        nonlocal pending
+        nonlocal pending, on_screen
         again = shallow_copy(current)
         again.notes = list(current.notes)
         again.under = under
         if current is not pending or current.consumed \
                 or current.emitted is not None:
             again.consumed = True
+        if current is on_screen:
+            # The item on screen, with what is under it now: a menu next
+            # keeps it as the screen each route starts from, and a route's
+            # start tells it from another route's picture by its origin
+            # (docs/plan.md Phase 67 item 8).
+            again.origin = current.origin or current
+            on_screen = again
         pending = again
 
     def put_under(event: Event, pend: _Pending,
@@ -4216,12 +4265,72 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         of ``pend``'s tag left under it goes with it at its `hide`
         (hidden_picture), as Ren'Py's layer holds one image of a tag. A
         `scene` clears the layer, nothing under."""
+        if not event.scene and current is None and not picture_known() \
+                and all(c.tag != pend.tag for c in unknown_at[2]) \
+                and hidden_ahead(pend.tag):
+            # Over the picture each reader's route left at a join of
+            # different pictures (docs/plan.md Phase 67 item 8).
+            pend.under_routes = list(unknown_at[2])
+            pend.notes.append(
+                "over the picture each reader's route left (the routes "
+                "meeting here left different pictures): its items do not "
+                "carry on (carries false), so the line after its `hide` "
+                "shows each reader's own")
         if event.scene or current is None or current.kind == "text":
             return
         if pend.tag is not None and pend.tag == current.tag:
             pend.under = current.under
-        else:
-            pend.under = current
+            pend.under_routes = current.under_routes
+            pend.cover_zorder = current.cover_zorder
+            return
+        pend.under = current
+        # The sprites whose `zorder` is above its own stay over it, as
+        # Ren'Py's layer keeps them after it in `zorder` order (docs/
+        # plan.md Phase 67 item 8): a copy of each over it, which its
+        # `hide` takes back to its place (merged_layers).
+        try:
+            zorder = zorder_of(event, None)
+        except sprites.Unplaced:
+            zorder = 0
+        pend.cover_zorder = zorder
+        over = tuple(s for s in current.layers if s.zorder > zorder)
+        if over:
+            pend.layers = tuple(sorted(over + pend.layers,
+                                       key=lambda s: s.zorder))
+
+    def over_routes_again(source: str) -> _Pending | None:
+        """For a line at ``source`` over a covering picture shown over each
+        reader's route's picture (``under_routes``) once an item has shown
+        it: that picture again, its own item, as a `text` item would show
+        the picture under it, passing over one that does not carry on
+        (docs/plan.md Phase 67 item 8). A video or an animation plays on.
+        Else None."""
+        shown = picture_now()
+        if shown is None or shown.under_routes is None \
+                or shown.kind == "text" or not picture_known():
+            return None
+        return shown.repeat(source, (
+            f"repeats the picture on screen for the line at {source}: it "
+            "does not carry on (carries false), so a `text` item here "
+            "would show the picture under it"), plays_on=True)
+
+    def hide_to_routes(parsed: FileParse, event: Event, cover: _Pending,
+                       was_fresh: bool) -> None:
+        """A `hide` of ``cover``'s tag, a covering picture over each
+        reader's route's picture (``under_routes``; docs/plan.md Phase 67
+        item 8): the picture each route left shows again, with the
+        sprites over the cover over it, as one `text` item over the
+        picture each reader's path resolves to (join_over), the cover's
+        items passed over as they do not carry on."""
+        routes = list(cover.under_routes or ())
+        note = (f"the picture {cover.name!r} of tag {cover.tag!r} hidden at "
+                f"{event.source}: the picture each reader's route left "
+                "under it shows again")
+        results = [layered_copy(sprite_base(r),
+                                merged_layers(r.layers, cover.layers),
+                                event.source, note) for r in routes]
+        result.transitions.revealed += 1
+        join_over(parsed, event, routes, results, was_fresh, None)
 
     def hidden_picture(current: _Pending, tag: str,
                        source: str) -> _Pending | None:
@@ -4235,10 +4344,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         no item; None when it changes nothing."""
         layer = layer_of(current, tag)
         if layer is not None:
-            return layered_copy(
+            hidden = layered_copy(
                 sprite_base(current),
                 tuple(s for s in current.layers if s is not layer), source,
                 f"sprite {layer.tag!r} hidden at {source}")
+            # A sprite over a covering picture by its `zorder` stands in
+            # its place under it too (put_under): it goes from both.
+            hidden.under = without_tags(current.under, {tag}, source)
+            return hidden
         if current.tag != tag:
             return None
         if current.under is not None:
@@ -4659,7 +4772,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         The picture on screen stays unknown, each route's being its
         result."""
         nonlocal unknown_at
-        if len({screen_key(r) for r in results}) == 1:
+        if len({stack_key(r) for r in results}) == 1:
             place_pending(results[0], was_fresh, clause)
             return
         got = join_layers(event.source, candidates, results)
@@ -5258,8 +5371,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 f"{tag!r} is shown on some of the routes meeting here only; "
                 "one item cannot change it there without showing it on "
                 "the others")
-        same = len({screen_key(r) for r in results}) == 1
-        same_after = len({screen_key(a) for a in afters}) == 1
+        same = len({stack_key(r) for r in results}) == 1
+        same_after = len({stack_key(a) for a in afters}) == 1
         during = None
         if not same or not same_after:
             # A known picture for the line would be the reader's path's
@@ -5428,6 +5541,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             pend.tag = current.tag if current.tag is not None else tag
             pend.layers = current.layers
             pend.under = current.under
+            pend.under_routes = current.under_routes
+            pend.cover_zorder = current.cover_zorder
             # The tag's transform keeps running (docs/plan.md Phase 65
             # item 7b).
             keep_motion(pend, current)
@@ -5853,6 +5968,15 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         if pend.kind == "video":
             item.update(pend.timing)  # a Movie's `holdLastFrame`
             set_video_duration(record, probed_duration)
+        if pend.under_routes is not None and pend.kind != "text":
+            # A covering picture over each reader's route's own (docs/
+            # plan.md Phase 67 item 8): the line after its `hide` shows
+            # that one, passing over it.
+            item["carries"] = False
+            record.notes.append(
+                "does not carry on (carries false): over the picture each "
+                "reader's route left at a join of different pictures, which "
+                "the line after its `hide` shows")
         if pend.continues:
             item["continues"] = True
             record.notes.append(
@@ -6878,6 +7002,31 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return None
         return None
 
+    def hidden_ahead(tag: str | None) -> bool:
+        """Whether a `hide` of ``tag`` may come on the path from the walk
+        event being walked (put_under's covering picture over each
+        reader's route's own, docs/plan.md Phase 67 item 8): one comes
+        before a `scene` clears the layer and before the path ends (a
+        route's end, a join, a shared span, a file's end), or a menu
+        comes first, whose routes may hide it. One a `scene` replaces, or
+        still shown where its path ends, is not hidden on it, so its items
+        carry on as any."""
+        if tag is None:
+            return False
+        for _parsed, ev in walk.events[at_index + 1:]:
+            if ev.kind == "visual" and ev.scene \
+                    and ev.onlayer in (None, "master"):
+                return False
+            if ev.kind == "hide" and ev.onlayer in (None, "master") \
+                    and (ev.name or "").split()[:1] == [tag]:
+                return True
+            if ev.kind == "menu-open":
+                return True
+            if ev.kind in ("choice-open", "menu-close", "shared-open",
+                           "path-end", "flush"):
+                return False
+        return False
+
     def shown_tags(start: int, end: int) -> dict[str, list[Event]]:
         """The tags a `show` among walk events ``start`` to ``end`` names,
         which may draw a sprite on a way into a join (covering_show), each
@@ -7001,6 +7150,143 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         live.tried.add(values)
         return current, live.parsed, again
 
+    def under_cover_target(event: Event) -> tuple[_Pending,
+                                                  _Pending] | None:
+        """For a `show` of a tag Ren'Py's master layer holds under a
+        covering picture (docs/plan.md Phase 67 item 8): the picture on
+        screen and the screen under it (a level of its ``under`` chain)
+        the `show` changes, unseen until the cover goes; else None, the
+        `show` drawn on the screen as any is. Ren'Py's scene list keeps
+        a tag shown again in its place (renpy/display/scenelists.py,
+        `find_index`) unless a new `zorder` moves it; a new tag goes on
+        top of its `zorder` unless `behind` names a tag of that `zorder`
+        under it, the lowest such, which it goes just under. None after a
+        visual that resolves nowhere (``stale``), which may have been a
+        `scene` clearing the layer."""
+        if event.kind != "visual" or event.scene or event.bare \
+                or event.onlayer not in (None, "master") \
+                or (event.asset is not None and event.tag is None) \
+                or not picture_known() or stale is not None:
+            # A visual that resolves nowhere stands in for the picture on
+            # screen (``stale``): what Ren'Py's layer holds is unknown.
+            return None
+        current = picture_now()
+        if current is None or current.under is None \
+                or current.kind == "text":
+            return None
+        tag = event.tag or ((event.name or "").split() or [""])[0]
+        if not tag or "[" in tag or tag == current.tag \
+                or layer_of(current, tag) is not None:
+            return None
+        try:
+            zorder = None if event.zorder is None \
+                else zorder_of(event, None)
+        except sprites.Unplaced:
+            return None
+        chain: list[_Pending] = []
+        level: _Pending | None = current.under
+        while level is not None:
+            chain.append(level)
+            level = level.under
+        for level in chain:
+            sprite = layer_of(level, tag)
+            if level.tag == tag or sprite is not None:
+                # Shown again: in its place, unless a `zorder` other than
+                # its own moves it, over the cover unless below its own.
+                own = sprite.zorder if sprite is not None \
+                    else level.cover_zorder
+                if zorder is not None and zorder != own \
+                        and zorder >= current.cover_zorder:
+                    return None
+                return current, level
+        new_zorder = 0 if zorder is None else zorder
+        if new_zorder < current.cover_zorder:
+            # A new tag of a `zorder` below the cover's (one shown with
+            # its own `zorder`, such as `show black zorder 5`) goes under
+            # it, over what is there.
+            return current, chain[0]
+        if not event.behind:
+            return None
+        # A new tag `behind` one under the cover: the lowest of its
+        # `zorder` (Ren'Py's list from the bottom), a picture's tag under
+        # that picture, a sprite's in its own screen.
+        for level in reversed(chain):
+            if level.tag in event.behind \
+                    and level.cover_zorder == new_zorder:
+                below = level.under
+                return (current, below) if below is not None else None
+            if any(s.tag in event.behind and s.zorder == new_zorder
+                   for s in level.layers):
+                return current, level
+        if current.tag in event.behind \
+                and current.cover_zorder == new_zorder:
+            return current, chain[0]
+        return None
+
+    def with_level(top: _Pending, target: _Pending,
+                   new: _Pending) -> _Pending:
+        """The screen under ``top`` (``_Pending.under``) with the level
+        ``target`` replaced by ``new``, each level above it a copy, as the
+        ones there may be any item's or route's."""
+        above: list[_Pending] = []
+        level = top.under
+        while level is not target and level is not None:
+            above.append(level)
+            level = level.under
+        below = new
+        for level in reversed(above):
+            again = shallow_copy(level)
+            again.notes = list(level.notes)
+            again.under = below
+            below = again
+        return below
+
+    def shown_under(at_index: int, step: tuple[FileParse, Event],
+                    cover: _Pending, target: _Pending
+                    ) -> Iterable[tuple[int, tuple[FileParse, Event]]]:
+        """Walk the `show` of ``step`` on ``target``, the screen under the
+        covering picture ``cover`` that it changes (under_cover_target),
+        as if that screen were on screen, then put the result back under
+        the cover, the screen the reader sees the same (cover_changed;
+        docs/plan.md Phase 67 item 8). A `with` clause is the `with None`,
+        the statement and the `with` Ren'Py runs it as (renpy/parser.py):
+        the transition draws the screen to itself."""
+        nonlocal pending, fresh, stale, movie_shown
+        parsed, event = step
+        clause = event.transition
+        if clause is not None:
+            yield at_index, (parsed, Event("with", event.source,
+                                           text="with None", name="None"))
+            event = replace(event, transition=None)
+            got = under_cover_target(event)
+            if got is None:
+                # The `with None` changed what is on screen: the `show`
+                # is walked as any.
+                yield at_index, (parsed, event)
+                yield at_index, (parsed, Event("with", event.source,
+                                               text=f"with {clause}",
+                                               name=clause))
+                return
+            cover, target = got
+        saved = (pending, fresh, stale, movie_shown)
+        stand_in = shallow_copy(target)
+        stand_in.notes = list(target.notes)
+        stand_in.consumed = True
+        pending = stand_in
+        yield at_index, (parsed, event)
+        new = pending
+        pending, fresh, stale, movie_shown = saved
+        if new is not None and new is not stand_in:
+            new.consumed = False
+            new.notes.append(
+                f"changed under the picture {cover.name!r} by the `show` "
+                f"at {event.source}, which covers it: unseen until it goes")
+            cover_changed(cover, with_level(cover, target, new))
+        if clause is not None:
+            yield at_index, (parsed, Event("with", event.source,
+                                           text=f"with {clause}",
+                                           name=clause))
+
     def shown_events() -> Iterable[tuple[int, tuple[FileParse, Event]]]:
         """The walk's events, a `scene`/`show` read again before each line
         whose values change the picture on screen (item 9q3), and after a
@@ -7030,7 +7316,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                             "line")
                     else:
                         old.superseded = False
-            yield at_index, step
+            under = under_cover_target(event)
+            if under is not None:
+                yield from shown_under(at_index, step, *under)
+            else:
+                yield at_index, step
             if clause_hold is not None:
                 # The hold of the clause of the visual just walked, a
                 # timed pause after it (docs/plan.md Phase 67 item 6).
@@ -7537,6 +7827,14 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 # 9r), each of them: the hide applies when it leaves every
                 # one the same picture.
                 candidates = pictures_now()
+                if len(candidates) == 1 and picture_known() \
+                        and candidates[0].tag == tag \
+                        and candidates[0].under is None \
+                        and candidates[0].under_routes is not None \
+                        and layer_of(candidates[0], tag) is None:
+                    hide_to_routes(parsed, event, candidates[0], was_fresh)
+                    fresh = True
+                    continue
                 hidden = [hidden_picture(c, tag, event.source)
                           for c in candidates]
                 if hidden == [None] and picture_known():
@@ -7555,7 +7853,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     continue
                 after = [h if h is not None else c
                          for c, h in zip(candidates, hidden)]
-                if len({screen_key(a) for a in after}) > 1:
+                if len({stack_key(a) for a in after}) > 1:
                     if len(candidates) > 1 and all(
                             h is None or screen_key(h)[:-1] == screen_key(
                                 sprite_base(c))[:-1]
@@ -7566,6 +7864,25 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                         result.sprites_placed += 1
                         join_over(parsed, event, candidates, after,
                                   was_fresh, None)
+                        fresh = True
+                        continue
+                    if all(c.tag == tag and c.under is not None
+                           and layer_of(c, tag) is None
+                           for c in candidates):
+                        # Every route left this covering picture, over
+                        # different screens (docs/plan.md Phase 67 item 8):
+                        # each route's own items show it and carry on, so
+                        # no item after it can show each route's screen
+                        # under it. The last route's stands for all.
+                        parsed.reports.append(Report(
+                            event.source, event.text,
+                            "covering picture's hide not shown exactly: "
+                            "the routes meeting here left it over different "
+                            "screens, which one item cannot show again; "
+                            "every reader sees the screen the last route "
+                            "left under it"))
+                        result.transitions.revealed += 1
+                        place_pending(hidden[-1], was_fresh, None)
                         fresh = True
                         continue
                     parsed.reports.append(Report(
@@ -7682,6 +7999,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     # covered (docs/plan.md Phase 66 item 4b).
                     pend.layers = was.layers
                     pend.under = was.under
+                    pend.under_routes = was.under_routes
+                    pend.cover_zorder = was.cover_zorder
                 image = image_defs.get(movie_shown[1])
                 pend.notes[:0] = (movie_notes(movie_call(image[1]) or {})
                                   if image is not None else []) + [
@@ -7712,6 +8031,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 restore, attribute_note = None, None
                 if event.attributes or event.temporary:
                     restore, attribute_note = say_picture(parsed, event)
+                if pending is None or pending.consumed:
+                    again_over = over_routes_again(event.source)
+                    if again_over is not None:
+                        pending = again_over
                 if pending is None and on_screen is None:
                     # No picture before it (item 9n2): it shows over
                     # black, Ren'Py's empty scene, one black still for

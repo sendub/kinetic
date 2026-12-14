@@ -148,22 +148,26 @@ def test_a_sprite_shown_over_the_cover_stays_over_the_picture_under(
 
 def test_a_tag_shown_again_is_one_image_of_its_tag(tmp_path: Path) -> None:
     """f1, f2 over it, then f1 again: Ren'Py's layer holds one image of a
-    tag, so once f1 and then f2 are hidden the yard shows, not f1 again
-    from under f2."""
+    tag and keeps it in its place (Phase 67 item 8: 1.21.0 drew it over
+    f2), so the screen is f2 still, `hide f1` takes it from under f2, and
+    once f2 is hidden the yard shows, not f1 again."""
     manifest, ledger = convert(tmp_path, YARD + (
         '    show f1\n    "f1."\n'
         '    show f2\n    "f2."\n'
         '    show f1\n    "f1 again."\n'
         '    hide f1\n    "f2 again."\n'
         '    hide f2\n    "The yard again."\n'))
-    assert assets(ledger, manifest)[4:] == ["game/f2.png", "game/yard.png"]
+    assert [i["type"] for i in manifest["items"]][3:] == ["text", "text",
+                                                          "image"]
+    assert assets(ledger, manifest)[5] == "game/yard.png"
 
 
 def test_sprites_under_and_over_the_cover_keep_their_order(
         tmp_path: Path) -> None:
     """Eve was in the yard before f1, Ann shown over f1: once f1 goes,
-    Eve then Ann, as Ren'Py's layer holds them. Eve shown again over f1
-    is one Eve, in her own place, not two."""
+    Eve then Ann, as Ren'Py's layer holds them. Eve shown again while f1
+    covers her changes in her own place, under f1 (Phase 67 item 8: 1.21.0
+    drew her over it), one Eve, not two."""
     manifest, ledger = convert(tmp_path, MORE + (
         'label start:\n'
         '    scene bg yard\n'
@@ -173,15 +177,17 @@ def test_sprites_under_and_over_the_cover_keep_their_order(
         '    show ann\n    "Ann over f1."\n'
         '    hide f1\n    "Both in the yard."\n'
         '    show f1\n    "f1 again."\n'
-        '    show eve happy\n    "Eve happy over f1."\n'
+        '    show eve happy\n    "Eve happy under f1."\n'
         '    hide f1\n    "Happy in the yard."\n'))
     by_text = {i.get("text"): i for i in manifest["items"]}
     eve = layer_files(by_text["Eve."])
     ann = layer_files(by_text["Ann over f1."])
     assert len(eve) == len(ann) == 1
     assert layer_files(by_text["Both in the yard."]) == eve + ann
-    happy = layer_files(by_text["Eve happy over f1."])
-    assert layer_files(by_text["Happy in the yard."]) == happy + ann
+    assert by_text["Eve happy under f1."]["type"] == "text"
+    happy = ledger["items"][by_text["Happy in the yard."]["id"]]
+    assert [layer["asset"] for layer in happy["layers"]] == [
+        "game/eve_happy.png", "game/eve_happy.png"]
     assert ledger["items"][by_text["Happy in the yard."]["id"]]["asset"] \
         == "game/yard.png"
 

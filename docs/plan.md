@@ -7888,6 +7888,14 @@ The orchestrator's choices, within those decisions:
    is seen by the routes; a cover at a join of different pictures goes
    back to the picture each reader's route left, not to black. Tests: an
    extract test of each; renpy_demo's golden.
+8b. A cover at a join hidden to each reader's picture (a lead of item
+   8). Item 8 gives such a cover's items `carries: false` and its `hide`
+   a `text` item with `layers`, so each reader sees the picture their
+   route left; the validator's backdrop check warns on that `text` item
+   right after the `carries: false` cover (one corpus case). The check
+   accepts it where the item is meant so, and a timed `openGame` walk of
+   each route through the join shows the route's own picture at the
+   `hide`, in Chrome and WebKit. Tests: the validator's case; the walk.
 9. Escapes and tabs as Ren'Py reads them (pace details, Phase 66 item
    7). Escapes Ren'Py reads as the bare character (`\t` as `t`, `\'`
    inside `"..."`, other unknown ones) lose their backslash, `\%` is
@@ -7931,7 +7939,7 @@ The orchestrator's choices, within those decisions:
     1.22.0, the CHANGELOG dated, tag v1.22.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 2d -> 2e -> 2f -> 2g -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
+Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 2d -> 2e -> 2f -> 2g -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 8b -> 9 -> 10 -> 11
 -> 12 -> 13, serial: items 1 to 9 change the converter's timeline in the same
 files, item 10 changes the format and player and item 11 reads what the
 others produce.

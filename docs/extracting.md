@@ -3279,21 +3279,52 @@ attribute):
   the covering picture's own tag replaces it in place, over the same
   screen; a `scene` clears it all, so a `hide` after it is skipped as
   before. A `show` of a tag under a covering picture (`show eve happy`
-  while f1 covers Eve, `show bg night` under f1) is still drawn over
-  it, as before, where Ren'Py changes the image in its place under it;
-  once the covering picture goes, the screen is Ren'Py's again, one
-  image of the tag. A `hide` with a `with` runs it over the screen shown again
-  (`hide f1 with dissolve` dissolves back to the yard), and the `with
-  None` Ren'Py runs before such a `hide` waits for nothing, so a
-  picture only a `with` showed before it is still only on screen for
-  its transition (No stop for a transition, in Colours and transitions):
-  `show black with dissolve`, `hide black with dissolve`, a line is one
-  item of the yard fading out through black and in. The run summary's
+  or `show eve at right` while f1 covers Eve, `show bg night` under f1,
+  `show f1` while f2 covers it) changes the image in its place under
+  it, as Ren'Py's scene list keeps a tag shown again where it stands
+  (docs/plan.md Phase 67 item 8; before, it was drawn over the cover):
+  no item, the next line a `text` item, and the cover's `hide` shows
+  the change; with a `with` clause, its transition draws the screen to
+  itself. A `show` of a new tag goes on top of the layer, over the
+  cover, unless `behind` names the cover or an image under it, the
+  lowest such of the same `zorder` as Ren'Py picks it (`show ann behind
+  f1`, `show ann behind eve` while f1 covers Eve): then it goes under
+  that one, unseen until the cover goes; so does one whose `zorder` is
+  below the cover's (`show eve` under `show black zorder 5`). A
+  `zorder` other than the tag's own, not below the cover's (`show eve
+  zorder 1`), takes it out of its place onto the cover. A sprite whose
+  `zorder` is above the cover's (0 unless it was shown with one) when the
+  cover is shown stays over it (a HUD at `zorder 2`), and stands in its
+  place again once the cover goes; a `show` or `hide` of it while the
+  cover shows changes it in both. A change under a cover before a menu
+  is the screen every route starts from. A `hide` with a `with` runs
+  it over the screen shown again (`hide f1 with dissolve` dissolves
+  back to the yard), and the `with None` Ren'Py runs before such a
+  `hide` waits for nothing, so a picture only a `with` showed before it
+  is still only on screen for its transition (No stop for a
+  transition, in Colours and transitions): `show black with dissolve`,
+  `hide black with dissolve`, a line is one item of the yard fading out
+  through black and in. The run summary's
   `transitions:` line counts these `hide`s (`hides showing the picture
   under again N`), as the ledger's `transitions.revealed` does. At a
-  join whose routes left different pictures, a covering `show` knows no
-  one picture under it, so its `hide` leaves black as before; where
-  they left the same one, it shows that.
+  join whose routes left different pictures, a covering `show` is over
+  each reader's own: its items do not carry on (`carries: false`), each
+  line over it is an item of it, and the line after its `hide` is a
+  `text` item, which shows the picture the reader's route left (with
+  the sprites shown over the cover since, in `layers`; its `with`, as a
+  `text` item with `layers` takes one), where 1.21.0 left black. One a
+  `scene` replaces, or still shown where its path ends (a route's end,
+  a join, a shared span), with no menu between, carries on as any, its
+  `hide` never coming on that path; a flip-book of such
+  pictures is one animation as any, not carrying on when its last
+  frame does not. Where
+  they left the same one, it shows that. Routes that left the same
+  covering picture over different screens left different pictures
+  (one `text` item for the join's lines, each reader's own): each
+  route's own items of it carry on, so no item after them can show the
+  screen each route left under it, and its `hide` shows the one the
+  last route left for every reader, reported (`covering picture's hide
+  not shown exactly`), as 1.21.0 showed it with no report.
 - **A `hide` of the scene's own tag** (docs/plan.md Phase 65 item 4)
   with nothing under it (a picture a `scene` showed, or one shown over
   nothing) takes the scene's picture away, as Ren'Py does: the sprites

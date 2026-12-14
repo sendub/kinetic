@@ -301,6 +301,7 @@ SCRIPT = ('image glow:\n'                        # 1: even, bare repeat
           '    "Once, then held."\n'
           '    show same\n'
           '    "Still the same."\n'
+          '    scene big\n'
           '    show glow\n'
           '    "Glowing again."\n'
           '    return\n')

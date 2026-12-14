@@ -13152,7 +13152,59 @@ truthful: an unchecked box means nothing was accepted.
       HEAD, a `kinetic media rebuild` round trip among them; docs/
       extracting.md and CREATE.md. Orchestrator: converter tests
       without browsers 2089 passed, browser half 915 passed.)
-- [ ] Under a covering picture (item 8).
+- [x] Under a covering picture (item 8).
+      (2026-12-14: none of the five gaps was handled at HEAD. A `show` of
+      a tag under the cover: `sprite_picture` looked for the tag only in
+      the cover's own layers, so it drew it over the cover;
+      `under_cover_target` finds the screen in the `under` chain holding
+      it and `shown_under` walks the `show` there, a `with` clause as
+      Ren'Py runs it, as Ren'Py's `find_index` places it (a tag shown
+      again keeps its place; a new tag goes on top unless `behind` or a
+      `zorder` below the cover's, new `_Pending.cover_zorder`, puts it
+      under), skipped while an unresolved visual stands in. A sprite with
+      a higher `zorder`: `put_under` gave the cover no layers; it copies
+      them over the cover, and `hidden_picture` takes a hidden sprite
+      from the screen under it. `screen_key` stays what the reader
+      sees; the new `stack_key` adds each level under the cover, used
+      where routes' pictures are compared (`picture_key`,
+      `ways_back_met`, `join_screen`, `join_over`, `say_joined`, a hide
+      at a join). A change under a cover before a menu: `cover_changed`
+      also replaces `on_screen`, so the menu's screen has it. A cover at
+      a join of different pictures: `_Pending.under_routes` holds each
+      route's picture; the cover's items get `carries: false`, each line
+      over it its own item (`over_routes_again`), and its `hide` a `text`
+      item with `layers` (`hide_to_routes`), so each reader sees their
+      route's picture again, not black; `hidden_ahead` marks only a
+      cover whose `hide` can come on its own path; `fold_flip_books`
+      takes `carries` on frames. Decisions taken: the five above; a
+      clause on a `show` under a cover draws the screen to itself; every
+      route leaving the same cover over different screens hides to the
+      last route's screen, with the report `covering picture's hide not
+      shown exactly`, where 1.21.0 showed it silently. Five existing
+      tests pinned 1.21.0's stacking (a tag shown again drawn on top):
+      two in `test_covered_pictures.py` and two in
+      `test_with_clause_starts.py` (the subagent's, with `as` tags), and
+      `test_atl_animation.py`'s extract test, whose `glow` shown again
+      under three full-screen pictures is now a `text` item as Ren'Py
+      draws it (the orchestrator: a `scene big` before it, so it still
+      tests an animation shown again). renpy_demo's golden unchanged.
+      Corpus (all 55 real games with items, work copies left out; before
+      from HEAD's `timeline.py`): items 1,559,351 to 1,559,348, bare
+      stops 11,044 to 11,040, 123 items changed in 5 games, `carries:
+      false` items 231 to 324; cases: shows under a cover 26 in 4 games,
+      higher-`zorder` sprites 0, joins splitting by what is under 1
+      (fallback report 0), menus after an under-change 9, covers at a
+      join 11 (hides to routes 1); samples checked against the scripts
+      (frame loops re-showing a tag left under later frames keep the
+      top frame, as Ren'Py does). Leads: the validator's backdrop check
+      warns on the `hide`'s `text` item after the `carries: false` cover
+      (one corpus case), item 8b, with a play check of that `hide`; six
+      with the corpus not counted, to future.md. Subagent:
+      `test_under_cover.py` 24 new, 16 failing at HEAD. Orchestrator:
+      converter tests without browsers 2113 passed; browser half 914
+      passed, 1 failed (`test_atl_animation.py`, above), the file 24
+      passed after its fix.)
+- [ ] A cover at a join hidden to each reader's picture (item 8b).
 - [ ] Escapes and tabs as Ren'Py reads them (item 9).
 - [ ] A shake after its dissolve (item 10).
 - [ ] Stops with no line in `kinetic report` (item 11).

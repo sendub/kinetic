@@ -444,6 +444,19 @@ Found by the 2026-11-27 survey; none loses a line:
   no corpus case): the scene-picture branch of `sprite_picture` takes
   any `show` of the scene's tag without asking again whether it still
   covers.
+- Under a covering picture, left after Phase 67 item 8 (the corpus not
+  counted for each): a say statement's image attributes for a speaker
+  whose sprite is under a cover are not applied there; under a cover
+  that holds each route's picture at a join, a `show` of a route's tag
+  is drawn over the cover and a `hide` of a route's sprite is skipped;
+  `show x behind` the scene's tag with nothing under it is left out,
+  where Ren'Py keeps it for after a `hide`; an unresolved `scene` keeps
+  the old picture's `under`, so a later `hide` can show the old screen;
+  `stacked()` moves a tag shown again with an equal explicit `zorder` to
+  the top of that `zorder`, where Ren'Py keeps its place; when every
+  route leaves the same cover over different screens, its `hide` shows
+  the last route's screen to every reader (reported as `covering
+  picture's hide not shown exactly`).
 - A chain of `Pause`s on the old screen (`MultipleTransition([False,
   Pause(1), False])`) holds the old screen for its seconds and then
   cuts in Ren'Py; the converter makes a cut (Phase 67 item 6; no corpus

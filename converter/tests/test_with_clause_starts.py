@@ -153,11 +153,16 @@ def test_sounds_stay_where_they_play(tmp_path: Path) -> None:
 def test_a_run_of_pictures_each_before_a_clause(tmp_path: Path) -> None:
     """Four pictures in a row, each shown just before a `show ... with
     dissolve`: the same shape four times, each picture its transition's
-    first frame and each dissolved one on screen for its dissolve."""
+    first frame and each dissolved one on screen for its dissolve. Each
+    round shows its pictures as tags of its own (`as`): a tag shown again
+    keeps its place on Ren'Py's layer, under the pictures shown over it
+    since (Phase 67 item 8)."""
     pairs = [("hall", "porch"), ("attic", "cellar"), ("hall", "porch"),
              ("attic", "cellar")]
-    script = OPENING + "".join(f'    show {a}\n    show {b} with dissolve\n'
-                               for a, b in pairs) + '    "A line."\n'
+    script = OPENING + "".join(f'    show {a} as {a}{k}\n'
+                               f'    show {b} as {b}{k} with dissolve\n'
+                               for k, (a, b) in enumerate(pairs)) \
+        + '    "A line."\n'
     manifest, ledger = convert(tmp_path, script)
     expected = [("bg-yard-001", "The yard.", None)]
     for k, (a, b) in enumerate(pairs):
@@ -354,7 +359,9 @@ def test_into_a_decision_and_a_pause_after_the_clause(
 def test_flip_books_still_fold_around_a_first_frame(tmp_path: Path) -> None:
     """Pictures each held by a timed pause fold into a flip-book (Phase 66
     item 4); a first frame between two runs, moving on at once, ends the
-    first and the second still folds."""
+    first and the second still folds. The last picture is a tag of its
+    own (`as`): `show hall` again would keep its place under the others
+    (Phase 67 item 8)."""
     manifest, ledger = convert(tmp_path, OPENING + (
         '    show hall\n'
         '    pause 0.1\n'
@@ -363,7 +370,7 @@ def test_flip_books_still_fold_around_a_first_frame(tmp_path: Path) -> None:
         '    show attic\n'
         '    show cellar with dissolve\n'
         '    pause 0.1\n'
-        '    show hall\n'
+        '    show hall as hall2\n'
         '    pause 0.1\n'
         '    "A line."\n'))
     kinds = [(i["type"], i.get("moveOn")) for i in manifest["items"]]
