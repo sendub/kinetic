@@ -5589,7 +5589,18 @@ while its transition runs. The converter makes no stop of it:
   then 0.275 s for the punch; a clause's chain counts as Ren'Py runs it
   (`MultipleTransition([False, Dissolve(0.5), True, hpunch, True])` is
   0.775 s too). A punch or move before the picture's own `with` belongs
-  to the picture before it.
+  to the picture before it. A bare `with` after the picture's own, with
+  no picture change between, runs from the screen at that `with` to the
+  same screen: it draws nothing, but Ren'Py waits for it all the same
+  (docs/plan.md Phase 67 item 6), so `show eve with dissolve`, `with
+  dissolve`, `show bob`, a line gives Eve `moveOn` 1 (1.21.0 counted
+  0.5 s); before a line, which the format cannot hold back, the line
+  stays the picture's stop. A fade there still dips the screen to black
+  and back: Eve moving on after 0.5 s, then Eve again with the fade,
+  moving on after 1 s, where 1.21.0 left the dip out. After a dissolve
+  to black that folds, either is in the fade's hold (`hide bg with
+  dissolve`, `with dissolve`, `scene bg room with dissolve` is `{"out":
+  0.5, "hold": 0.5, "in": 0.5}`, or a `hold` of 1 with `with fade`).
   A route's last item shown so before a join that opens on a `scene`,
   or on a `show` of a picture covering the screen (item 2b), moves on
   too (Sprites and layered images, item 13d's rule), and so does one
@@ -5861,7 +5872,10 @@ changes.
 `$ renpy.pause(N)` (`renpy.pause(delay=N)`, and the same call standing
 alone at the top level of a story `python:` block, as above), `with
 Pause(N)` and a `scene` or `show` clause `with Pause(N)` (`with None`,
-the statement, then the hold) by itself after N seconds. The item such
+the statement, then the hold) by itself after N seconds, and the same
+for a `define`d `Pause` and a chain of `Pause`s alone (Chains, below;
+docs/plan.md Phase 67 item 6: 1.21.0 cut the chain and left out a
+`define`d `Pause` given as a `scene` or `show` clause). The item such
 a pause shows moves on by itself (`moveOn`):
 
 - After a picture change since the last stop, that picture's item:
@@ -5879,9 +5893,15 @@ a pause shows moves on by itself (`moveOn`):
   comes; `show eve at right with move`, `pause 1.0` gives 1.5. A chain
   counts as Ren'Py runs it: a `MultipleTransition` each part in turn (a
   dissolve and a punch, 0.5 and 0.275 s), a `ComposeTransition` its
-  `trans` alone (the punch runs inside it). A line or a menu between
-  the `with` and the pause ends its count, and a `with` clause starts a
-  new one. A `renpy.transition(x)` waiting for the next interaction runs
+  `trans` alone (the punch runs inside it). A bare `with` that draws
+  the picture to itself counts its seconds (docs/plan.md Phase 67 item
+  6): `show eve with dissolve`, `with dissolve`, `pause 1.0` gives 2,
+  and with no picture change at all (a line, `with dissolve`, `pause
+  1.0`) the item over the screen moves on after 1.5 s, as Ren'Py waits
+  for the dissolve before the pause (1.21.0 gave 1.5 and 1). A line or a
+  menu between the `with` and the pause ends its count, and a `with`
+  clause starts a new one; a picture change after such a bare `with`
+  leaves its seconds to the picture it held. A `renpy.transition(x)` waiting for the next interaction runs
   inside the pause, so it adds nothing. A dissolve to black then a
   pause is a black item that moves on, the next scene's own transition
   coming in from it.
@@ -6016,7 +6036,7 @@ film_night` has a white `Fade` (`bg-yard-140`), a `vpunch` on a line
 | `move`, `moveinright`, `easeoutleft`, ..., `MoveTransition(...)` | sprites' layer `motion` (below) |
 | `{"master": x}` | as `x`, at the next interaction |
 | `{None: x, ...}` | as `with x`, at once |
-| `Pause(t)` | a timed pause of t seconds (Timed pauses, above) |
+| `Pause(t)`, a `MultipleTransition` of `Pause`s alone | a timed pause of t seconds, or their sum (Timed pauses, above) |
 | a name `define`d as one of these | as that |
 | `None`, a game's own transition | none: a cut |
 
@@ -6083,11 +6103,16 @@ film_night` has a white `Fade` (`bg-yard-140`), a `vpunch` on a line
   can hold the picture before, as the first step is the change: that
   `Pause` is left out, noted, and the change starts at once, its time
   still counted in a `moveOn`. Where the holds would make more than 16
-  steps they are left out, noted. A chain with only `Pause`s and no
-  change is a cut, as before. A chain with no fade in it, run with no
-  picture change, draws nothing and repeats no picture (a fade or a
-  strobe still flashes the picture on screen). Any other shape is a
-  cut.
+  steps they are left out, noted. A chain of `Pause`s alone, each on
+  the new screen (`MultipleTransition([False, Pause(1), True])`, or
+  `[False, Pause(0.5), True, Pause(0.5), True]`), shows the new screen
+  for their seconds as `Pause(1)` does: a timed pause (Timed pauses,
+  above; docs/plan.md Phase 67 item 6), where 1.21.0 cut. One with a
+  `Pause` on the old screen (`[False, Pause(1), False]`) or on a colour
+  is still a cut. A chain with no fade in it, run with no picture
+  change, draws nothing and repeats no picture (a fade or a strobe
+  still flashes the picture on screen), though Ren'Py still waits for
+  it (No stop for a transition, above). Any other shape is a cut.
 - **Moves.** A move transition moves the sprites (docs/content-format.md,
   "Motion"): each sprite that a `show` put somewhere else since the last
   interaction slides there from its old place, over 0.5 s (eased for

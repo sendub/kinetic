@@ -13072,7 +13072,49 @@ truthful: an unchecked box means nothing was accepted.
       Subagent: `test_tag_replaced_unwaited.py` 10 new; converter tests
       without browsers 2061 passed. Orchestrator: the new file 10
       passed.)
-- [ ] Waits a `with` adds that `moveOn` misses (item 6).
+- [x] Waits a `with` adds that `moveOn` misses (item 6).
+      (2026-12-14: three gaps. A bare `with` after the picture's own
+      `with`: root cause, only `waits_beyond` (punches, moves) was
+      counted for a `with` over no picture change, and `flash_repeat`
+      ran only once the pending picture was consumed, so `show a with
+      dissolve`, `with fade` lost its dip. `timeline.py`: a non-fade
+      `with` drawing the screen to itself adds its seconds to the
+      `with`-shown picture's `with_extra` and to `still_extra` (counted
+      by a timed pause over that same picture, reset at interactions);
+      `give_transition` and `flash_repeat` dip a picture only a `with`
+      showed, first flushed as its own timed item. A chain of `Pause`s
+      alone: `presentation._multiple` resolves `Pause`s each showing
+      the new screen to a hold, and a clause that is only a hold (that
+      chain, or a `define`d `Pause`, which was counted but never held)
+      yields a `pause` event after its statement (`clause_hold`,
+      `shown_events`), as a literal `Pause(N)` clause does. `show x with
+      dissolve`, `hide x with dissolve`: already right at HEAD and at
+      1.21.0 (about 20 variants tried), pinned by tests. Decisions
+      taken: a bare `with` before a line leaves the line the stop; the
+      seconds of a `with` drawing the screen to itself stay with the
+      picture they held; a fade dip applies to an unconsumed picture only
+      when a `with` showed it (applied to every unconsumed change, the
+      first corpus run made 2,142 new bare stops of pictures shown at
+      custom waits); a chain with a `Pause` on the old screen or a
+      colour stays a cut. Corpus (all 55 real games with items, work
+      copies left out; before from HEAD's files): items 1,558,734 to
+      1,559,752 (fade dips after a `with`-shown picture, now their own
+      timed items), bare stops 11,044 before and after, 17 games
+      changed, 6,800 `moveOn`s longer and none shorter (6,016 over no
+      picture change, most in games showing pictures through statements
+      the converter cannot see, where the time is Ren'Py's whole wait),
+      1,131 fade holds over black longer; shapes: a bare non-fade `with`
+      after a `with` 9,159 in 11 games, a bare fade there 4,699 in 9,
+      `Pause`-only chains and `define`d `Pause` clauses 0, show-then-hide
+      pairs 4 in 2 games, unchanged. renpy_demo's golden unchanged.
+      Leads, to future.md: a `Pause` chain on the old screen (no corpus
+      case); a `with` drawing the screen to itself after a line loses its
+      wait before the next line (the format has no such delay; many
+      cases, the cosmetic gap of item 2d). Subagent:
+      `test_with_waits.py` 17 new, 13 failing before the fix;
+      `test_transition_stops.py`'s ledger-note wording. Orchestrator:
+      converter tests without browsers 2078 passed, browser half 915
+      passed.)
 - [ ] More flip-books (item 7).
 - [ ] Under a covering picture (item 8).
 - [ ] Escapes and tabs as Ren'Py reads them (item 9).

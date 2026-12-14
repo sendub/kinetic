@@ -1697,12 +1697,25 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # until the pictures its statement replaces are emitted.
     pending_shake: dict[str, Any] | None = None
     clause_shake: dict[str, Any] | None = None
+    # The seconds of a `scene`/`show` clause's hold that the parser did not
+    # make a `pause` event (a `define`d `Pause`, a chain of `Pause`s alone:
+    # docs/plan.md Phase 67 item 6), a timed pause once its statement is
+    # walked (shown_events).
+    clause_hold: float | None = None
     # The seconds the `with`s since the last interaction waited beyond
     # their item transitions (a punch, a shake, a move transition:
     # Resolved.waits_beyond), which a timed pause after them counts in
     # its `moveOn` (docs/plan.md Phase 66 item 5b); a clause's own `with
     # None` starts it again.
     with_extra = 0.0
+    # The seconds of the `with`s since the last interaction that drew the
+    # screen to itself (no picture change since the one before, no fade:
+    # a dissolve from the hall to the hall), which Ren'Py still waits for
+    # (docs/plan.md Phase 67 item 6), and the picture they held
+    # (picture_now() then): a timed pause over that same picture counts
+    # them; a picture change since leaves them to the picture they held.
+    still_extra = 0.0
+    still_for: _Pending | None = None
     # A transition Ren'Py runs at the next interaction (`renpy.
     # transition`, a layer dict): applied at the next line, pause, menu.
     deferred: Resolved | None = None
@@ -1996,8 +2009,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         elif changed and pend is not None and not pend.consumed and (
                 got.transition is not None or not got.read):
             pend.transition = got.transition
-        elif not changed and dips(got.transition) and (
-                pend is None or pend.consumed):
+        elif not changed and dips(got.transition):
             flash_repeat(got, source)
 
     def dips(transition: Any) -> bool:
@@ -2016,7 +2028,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         (docs/plan.md Phase 65 item 12): Ren'Py still dips the screen to the colour and back,
         so the picture on screen is shown again, with the transition, as
         the next line's item (an item whose picture is the same file runs
-        its transition: docs/content-format.md, "Transitions")."""
+        its transition: docs/content-format.md, "Transitions"). A picture
+        only a `with` showed, not yet emitted (`show a with dissolve`, `with
+        fade`), is first its own item, moving on after its transition
+        (flush_bare), as Ren'Py dips it after that (docs/plan.md Phase 67
+        item 6)."""
         nonlocal pending
         current = picture_now()
         if current is None or current.kind == "text":
@@ -2025,6 +2041,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             f"repeats the picture on screen for the transition at {source}, "
             "which Ren'Py runs with no picture change (a fade through its "
             "colour)"))
+        if current is pending and not pending.consumed:
+            if pending.by_with is None:
+                # A change no `with` showed, which a line still takes.
+                return
+            flush_bare(again)
         # Shown at the `with` (an interaction): emitted bare if replaced
         # before a line, as any picture shown so.
         again.origin = None
@@ -5720,8 +5741,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 "this item's fade, with no black item: Ren'Py's `with` waits "
                 "for the transition, not the reader")
         if black.with_extra:
-            note += (f"; the {black.with_extra:g} s a punch or move after it "
-                     "waited, over black, is in the fade's hold")
+            note += (f"; the {black.with_extra:g} s the `with`s after it "
+                     "waited beyond their transitions (a punch, a move, a "
+                     "transition from black to black), over black, is in "
+                     "the fade's hold")
         if black.black_shake is not None:
             note += ("; the shake after it shook only black in Ren'Py, which "
                      "shows nothing: this item takes none")
@@ -6930,7 +6953,10 @@ def build_timeline(parses: list[tuple[str, FileParse]],
 
     def shown_events() -> Iterable[tuple[int, tuple[FileParse, Event]]]:
         """The walk's events, a `scene`/`show` read again before each line
-        whose values change the picture on screen (item 9q3)."""
+        whose values change the picture on screen (item 9q3), and after a
+        `scene`/`show` whose clause is a hold the parser did not read
+        (``clause_hold``), that hold's `pause` event."""
+        nonlocal clause_hold
         for at_index, step in enumerate(walk.events):
             event = step[1]
             if event.kind == "dialogue" and not is_extend(event):
@@ -6939,6 +6965,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     old, parsed, again = got
                     before = pending
                     yield at_index, (parsed, again)
+                    # Read again for its name, not run again: no hold.
+                    clause_hold = None
                     if pending is not None and pending is not before:
                         if old.live is not None:
                             old.live.tried.clear()
@@ -6953,6 +6981,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     else:
                         old.superseded = False
             yield at_index, step
+            if clause_hold is not None:
+                # The hold of the clause of the visual just walked, a
+                # timed pause after it (docs/plan.md Phase 67 item 6).
+                held, clause_hold = clause_hold, None
+                yield at_index, (step[0], Event(
+                    "pause", event.source, text=f"with {event.transition}",
+                    name=event.transition, delay=format(held, "f")))
 
     try:
         for at_index, (parsed, event) in shown_events():
@@ -7025,6 +7060,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             ended_by_with = pending.by_with if pending is not None \
                 and not pending.consumed else None
             ended_extra = with_extra
+            if still_extra and picture_now() is still_for:
+                ended_extra = round(ended_extra + still_extra, 6)
             ended_interacted = interacted
             if event.kind in ("dialogue", "interact", "pause", "menu-open",
                               "choice-open", "menu-close",
@@ -7067,6 +7104,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                         pending.with_none = None
                 if not hide_clause(at_index, event):
                     with_extra = 0.0
+                still_extra, still_for = 0.0, None
                 shown_before = picture_now()
             if event.kind == "with":
                 got = read_transition(parsed, event.source,
@@ -7089,35 +7127,63 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                             got.transition is not None or got.cut == "None"):
                         # Shown at this `with` only (item 2).
                         pending.by_with = event.source
+                # With no picture change since the last interaction, a
+                # transition other than a fade draws the screen to itself,
+                # nothing to see, but Ren'Py's `with` still waits for it
+                # (docs/plan.md Phase 67 item 6): `show a with dissolve`,
+                # `with dissolve` shows a for 1 s. A fade dips the screen
+                # (give_transition, flash_repeat).
+                still = 0.0 if fresh or dips(got.transition) else round(
+                    got.waits - got.waits_beyond, 6)
                 give_transition(got, pending, fresh, parsed, event.source)
                 with_extra = round(with_extra + got.waits_beyond, 6)
+                if still:
+                    held = picture_now()
+                    if held is not still_for:
+                        still_extra, still_for = 0.0, held
+                    still_extra = round(still_extra + still, 6)
                 if pending is not None and not pending.consumed \
                         and pending.by_with is not None:
                     # What Ren'Py waits for beyond the transitions while
-                    # only `with`s show it (docs/plan.md Phase 66 item 5c):
-                    # from the `with` that showed it on.
-                    pending.with_extra = got.waits_beyond \
+                    # only `with`s show it (docs/plan.md Phase 66 item 5c),
+                    # and a `with` drawing it to itself (item 6): from the
+                    # `with` that showed it on.
+                    waited = round(got.waits_beyond + still, 6)
+                    pending.with_extra = waited \
                         if pending.by_with == event.source else round(
-                            pending.with_extra + got.waits_beyond, 6)
+                            pending.with_extra + waited, 6)
                 deferred = None
                 fresh = False
                 shown_before = picture_now()
                 if got.hold is not None:
                     hold_for(got.hold, event.source, False, held_by_with,
-                             with_extra)
+                             round(with_extra + (
+                                 still_extra if picture_now() is still_for
+                                 else 0.0), 6))
                     with_extra = 0.0
+                    still_extra, still_for = 0.0, None
                 continue
             if event.kind == "visual":
                 # A `with` clause: `with None`, the statement, then
                 # the clause's `with`, so the visual takes it and the
                 # changes before it are settled.
                 was_fresh = fresh
-                if event.transition is not None:
-                    # The clause's `with None` is an interaction.
-                    shown_before = picture_now()
                 clause = (read_transition(parsed, event.source,
                                           event.transition)
                           if event.transition is not None else None)
+                if clause is not None and clause.hold is not None \
+                        and not clause.deferred and clause.transition is None \
+                        and clause.shake is None and clause.move is None:
+                    # A hold the parser did not read as one (a `define`d
+                    # `Pause`, a chain of `Pause`s alone: docs/plan.md
+                    # Phase 67 item 6): as add_visual makes a literal
+                    # `Pause(N)` clause, the picture shows at once, with no
+                    # transition, and the hold after it is a timed pause
+                    # (shown_events, clause_hold).
+                    clause_hold, clause = clause.hold, None
+                if clause is not None:
+                    # The clause's `with None` is an interaction.
+                    shown_before = picture_now()
                 if clause is not None and event.onlayer in (None, "master"):
                     # It takes the screen as the transition's start
                     # (docs/plan.md Phase 67 item 2).

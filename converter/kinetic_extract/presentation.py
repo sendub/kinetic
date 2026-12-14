@@ -1121,7 +1121,9 @@ def _multiple(positional: list[str], keyword: dict[str, str], name: str,
     as it is; a punch between them is the shake; a `Pause` on a picture
     after the first change is a later `dissolve` step of its seconds,
     which draws nothing (docs/plan.md Phase 66 item 5c). A strobe
-    becomes a chain of fades (docs/content-format.md, "Transitions")."""
+    becomes a chain of fades (docs/content-format.md, "Transitions").
+    `Pause`s alone on the new screen are a hold of their seconds, as one
+    `Pause` is (Phase 67 item 6)."""
     if len(positional) != 1 or keyword:
         return Resolved(None, name)
     text = positional[0].strip()
@@ -1153,6 +1155,11 @@ def _multiple(positional: list[str], keyword: dict[str, str], name: str,
     holds: list[dict[str, Any]] = []
     held = 0.0
     leading = 0.0
+    # How many `Pause`s come before the first change, and whether each
+    # shows the new screen (a `True` scene after it): a chain of them
+    # alone is a hold of it.
+    leading_pauses = 0
+    leading_new = True
     shake = None
 
     def put_held() -> None:
@@ -1179,6 +1186,8 @@ def _multiple(positional: list[str], keyword: dict[str, str], name: str,
                 held = round(held + got.hold, 6)
             else:
                 leading = round(leading + got.hold, 6)
+                leading_pauses += 1
+                leading_new = leading_new and after == "new"
             k += 1
             continue
         put_held()
@@ -1220,6 +1229,11 @@ def _multiple(positional: list[str], keyword: dict[str, str], name: str,
                      "moveOn still counts its time")
     if len(steps) > 16:
         return Resolved(None, name, tuple(notes))
+    if not steps and shake is None and leading_pauses and leading_new:
+        # `Pause`s alone, each showing the new screen (`[False, Pause(1),
+        # True]`): Ren'Py shows it for their seconds, as `Pause(1)` does,
+        # a timed pause (docs/plan.md Phase 67 item 6).
+        return Resolved(None, None, tuple(notes), hold=leading)
     if not steps and shake is None:
         return Resolved(None, name, tuple(notes))
     # Ren'Py runs each part in turn: it waits for all of them.

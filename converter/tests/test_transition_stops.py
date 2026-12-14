@@ -404,8 +404,9 @@ def test_a_punch_on_the_black_joins_the_fades_hold(tmp_path: Path) -> None:
     assert "shake" not in room
     assert ledger["transitions"]["foldedToBlack"] == 1
     notes = ledger["items"][room["id"]]["notes"]
-    assert any("0.275 s a punch or move after it waited, over black, is in "
-               "the fade's hold" in n for n in notes)
+    assert any("0.275 s the `with`s after it waited beyond their "
+               "transitions" in n and "is in the fade's hold" in n
+               for n in notes)
     assert any("shook only black" in n for n in notes)
 
 

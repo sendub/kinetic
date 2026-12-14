@@ -444,6 +444,14 @@ Found by the 2026-11-27 survey; none loses a line:
   no corpus case): the scene-picture branch of `sprite_picture` takes
   any `show` of the scene's tag without asking again whether it still
   covers.
+- A chain of `Pause`s on the old screen (`MultipleTransition([False,
+  Pause(1), False])`) holds the old screen for its seconds and then
+  cuts in Ren'Py; the converter makes a cut (Phase 67 item 6; no corpus
+  case). It could be an item over the old screen moving on after 1 s.
+- A `with` that draws the screen to itself after a line (`with
+  dissolve` with no change since), then a new picture and a line, loses
+  its wait: the format has no delay before a line (Phase 67 item 6,
+  the cosmetic gap of item 2d; many corpus cases, all after a line).
 
 ## Not wanted
 
