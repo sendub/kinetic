@@ -326,9 +326,10 @@ a game can run them all and read what they print.
    language lacks; `--strict` makes those warnings exit 3, for a gate
    that must fail on them (Validating, below).
 3. `kinetic report` prints what to compare with the original: reading
-   time per route, the speakers with their line counts (a look-alike
-   name flagged), the colours and transitions, text tag problems, files
-   nothing uses, the longest lines and each language's coverage
+   time per route, the stops with no line, the speakers with their line
+   counts (a look-alike name flagged), the colours and transitions, text
+   tag problems, files nothing uses, the longest lines and each
+   language's coverage
    (Checking a conversion: kinetic report, below).
 4. `kinetic routes` prints the decisions and routes as an outline, to
    compare with the script's menus: a menu the extractor kept linear
@@ -807,6 +808,41 @@ kinetic report novel-play --json
   a route with `then`, its span; and each decision's shared spans after
   its routes, naming the routes that reach each one. Items no reading
   reaches are listed apart.
+- Stops with no line (since 1.22.0): each item the reader presses a key
+  on with no line on screen, an item of any type with no non-empty
+  `text` and no `moveOn`. A picture, an animation or a video, an empty
+  `text` item, and a decision's `after` item with no line, whose key
+  opens the choice screen, all count; a timed item (`moveOn`) moves on
+  by itself and never does, nor does a choice screen. An animation or a
+  video that has played its loops or passes waits for the key there too
+  (auto-forward passes it after its hold). Each comes with its type, the
+  route or shared span holding it (`route DECISION/ROUTE`, `shared span
+  DECISION/SPAN`, the narrowest, or `main line`) and the nearest line
+  before it on the way back, its id and first 60 characters (`none` at
+  the story's start): a route's first item goes back to its decision's
+  `after` item, a shared span's first item to the end of the first route
+  going on to it, a join to the end of its continuing route, any other
+  item to the item before it. The count per type comes first; the text
+  names 20, `--json` has every one under `stopsWithNoLine` (`counts` per
+  type and `stops`, each with `id`, `type`, `decision`, `route`, `span`
+  and `lineBefore`):
+
+  ```text
+  Stops with no line (no text, no moveOn): 3 (image 2, video 1)
+    title-card (image, main line); line before: none
+    hall-012 (image, route d1/left); line before: line-011, Mei: "Which way?"
+    rain-040 (video, main line); line before: line-039, "The storm broke."
+  ```
+
+  Some are the game's own: Ren'Py stops there too. A bare `pause` in the
+  script is one, and so is a picture shown with `with` and then a
+  `pause` (`show bg hall with dissolve`, `pause`), and a picture before a
+  menu the converter kept linear, where Ren'Py waits for the choice
+  (docs/extracting.md, "No stop before a decision"). Check any other
+  against the script: where Ren'Py says the next line over the picture,
+  or moves on into the next transition, the reader of the folder presses
+  a key Ren'Py never asks for, which is worth reporting with the item and
+  its source.
 - Speakers with their line counts and the narration count. Names that
   differ only in text tags (`{color=#f00}Mei{/color}` and `Mei`), case
   or spacing, or by one letter (`Mei` and `Mai`), are flagged: often a

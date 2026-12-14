@@ -1150,3 +1150,175 @@ def test_a_pause_tag_in_a_prompt_or_label_is_a_tag_problem(
     assert data["textTags"][-1]["message"] == (
         "'{p}' paces only an item's line: a prompt or a route label shows "
         "whole, so the player shows it as a line break")
+
+
+# ---------------------------------------------------------------------------
+# Stops with no line (docs/plan.md Phase 67 item 11)
+# ---------------------------------------------------------------------------
+
+def _clip(item_id: str, **extra) -> dict:
+    return {"id": item_id, "type": "video", "file": f"{item_id}.mp4",
+            "poster": f"{item_id}.poster.jpg", "durationSeconds": 2,
+            **extra}
+
+
+def _flip(item_id: str, **extra) -> dict:
+    return {"id": item_id, "type": "animation", "fps": 10, "loopCount": 1,
+            "frames": [f"{item_id}.f000.jpg", f"{item_id}.f001.jpg"], **extra}
+
+
+def stops_folder(tmp_path: Path) -> Path:
+    """Each kind of stop with no line, on the main line, in a route, in a
+    nested route and in a shared span, beside items that are no such
+    stop: a line, a timed picture, a timed video."""
+    items = [
+        _image("opening"),                            # stop: main line
+        _text("hello", "Good morning.", speaker="Mei"),
+        _image("wait", moveOn=0.5),                   # timed: no stop
+        _text("ask", "Which way?"),                   # d1's after item
+        _flip("left-pic"),                            # stop: d1/left
+        _text("left-line", "The left path."),
+        _text("left-ask", "Run or hide?"),            # d2's after item
+        _text("hide-line", "You hide."),
+        _clip("run-clip"),                            # stop: d2/run
+        _image("left-end"),                           # stop: d2's join
+        {"id": "right-line", "type": "text", "text": "  "},  # stop: d1/right
+        _text("right-end", "The right path."),
+        _image("caught-pic"),                         # stop: span caught
+        _text("caught-line", "Caught!"),
+        _image("join", "Home again."),                # d1's join
+        _clip("clip", moveOn="media"),                # timed: no stop
+        _image("last", ""),                           # stop: main line
+    ]
+    branches = [
+        {"id": "d1", "after": "ask", "prompt": "Where?",
+         "routes": [
+             {"id": "left", "label": "Left", "start": "left-pic",
+              "end": "left-end"},
+             {"id": "right", "label": "Right", "start": "right-line",
+              "end": "right-end"},
+         ],
+         "continuingRoute": "right", "continueAt": "join",
+         "shared": [{"id": "caught", "start": "caught-pic",
+                     "end": "caught-line"}]},
+        {"id": "d2", "after": "left-ask", "prompt": "Run?",
+         "routes": [
+             {"id": "hide", "label": "Hide", "start": "hide-line",
+              "end": "hide-line"},
+             {"id": "run", "label": "Run", "start": "run-clip",
+              "end": "run-clip", "then": "caught"},
+         ],
+         "continuingRoute": "hide", "continueAt": "left-end"},
+    ]
+    files = ["opening.jpg", "wait.jpg", "left-pic.f000.jpg",
+             "left-pic.f001.jpg",
+             "run-clip.mp4", "run-clip.poster.jpg", "left-end.jpg",
+             "caught-pic.jpg", "join.jpg", "clip.mp4", "clip.poster.jpg",
+             "last.jpg"]
+    return _write_folder(tmp_path / "stops", {
+        "schemaVersion": 1, "title": "Stops", "width": 10, "height": 10,
+        "items": items, "branches": branches}, files)
+
+
+def _stop(item_id: str, kind: str, before: dict | None,
+          decision: str | None = None, route: str | None = None,
+          span: str | None = None) -> dict:
+    return {"id": item_id, "type": kind, "decision": decision,
+            "route": route, "span": span, "lineBefore": before}
+
+
+def _before(item_id: str, text: str, speaker: str | None = None) -> dict:
+    return {"id": item_id, "speaker": speaker, "text": text}
+
+
+def test_stops_with_no_line_by_type_route_and_line_before(
+        tmp_path: Path) -> None:
+    """Each item with no non-empty `text` and no `moveOn`, whatever its
+    type, in item order, with the route or shared span holding it (the
+    narrowest) and the nearest line on the path back: a route's first
+    item goes back to its decision's `after` item, a shared span's to the
+    end of the first route going on to it, a join to its continuing
+    route's end, any other item to the item before it."""
+    data = report.build_report(stops_folder(tmp_path))
+    assert data["timing"]["branchProblems"] == []
+    stops = data["stopsWithNoLine"]
+    assert stops["counts"] == {"image": 4, "animation": 1, "video": 1,
+                               "text": 1}
+    ask = _before("ask", "Which way?")
+    run_or_hide = _before("left-ask", "Run or hide?")
+    assert stops["stops"] == [
+        _stop("opening", "image", None),
+        _stop("left-pic", "animation", ask, "d1", "left"),
+        _stop("run-clip", "video", run_or_hide, "d2", "run"),
+        _stop("left-end", "image", _before("hide-line", "You hide."),
+              "d1", "left"),
+        _stop("right-line", "text", ask, "d1", "right"),
+        _stop("caught-pic", "image", run_or_hide, "d1", span="caught"),
+        _stop("last", "image", _before("join", "Home again.")),
+    ]
+
+
+def test_stops_with_no_line_text_and_json(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    folder = stops_folder(tmp_path)
+    code, out, err = run_cli(["report", str(folder)], capsys)
+    assert code == 0 and err == ""
+    lines = out.splitlines()
+    head = lines.index("Stops with no line (no text, no moveOn): 7 "
+                       "(image 4, animation 1, video 1, text 1)")
+    assert lines[head + 1:head + 8] == [
+        "  opening (image, main line); line before: none",
+        '  left-pic (animation, route d1/left); line before: ask, '
+        '"Which way?"',
+        '  run-clip (video, route d2/run); line before: left-ask, '
+        '"Run or hide?"',
+        '  left-end (image, route d1/left); line before: hide-line, '
+        '"You hide."',
+        '  right-line (text, route d1/right); line before: ask, '
+        '"Which way?"',
+        '  caught-pic (image, shared span d1/caught); line before: '
+        'left-ask, "Run or hide?"',
+        '  last (image, main line); line before: join, "Home again."',
+    ]
+    code, out, _err = run_cli(["report", str(folder), "--json"], capsys)
+    assert code == 0
+    assert json.loads(out)["stopsWithNoLine"] == \
+        report.build_report(folder)["stopsWithNoLine"]
+
+
+def test_a_folder_with_no_stop_with_no_line(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    folder = synthetic(tmp_path)
+    assert report.build_report(folder)["stopsWithNoLine"] == {
+        "counts": {"image": 0, "animation": 0, "video": 0, "text": 0},
+        "stops": []}
+    code, out, _err = run_cli(["report", str(folder)], capsys)
+    assert code == 0
+    assert "Stops with no line (no text, no moveOn): none" in \
+        out.splitlines()
+    code, out, _err = run_cli(["report", str(folder), "--json"], capsys)
+    assert json.loads(out)["stopsWithNoLine"]["stops"] == []
+
+
+def test_stops_with_no_line_name_twenty_and_cut_long_lines(
+        tmp_path: Path) -> None:
+    """The text names the first 20 and counts the rest, which the JSON
+    lists; the line before shows its speaker and its first 60 shown
+    characters, as the longest lines do."""
+    items = [_image("pic", "{b}" + "w" * 70 + "{/b}", speaker="Ana")] + [
+        _image(f"still-{n:02d}") for n in range(25)]
+    folder = _write_folder(tmp_path / "many", {
+        "schemaVersion": 1, "width": 10, "height": 10, "items": items},
+        ["pic.jpg"] + [f"still-{n:02d}.jpg" for n in range(25)])
+    data = report.build_report(folder)
+    stops = data["stopsWithNoLine"]
+    assert stops["counts"]["image"] == 25 and len(stops["stops"]) == 25
+    assert stops["stops"][-1]["lineBefore"] == _before("pic", "w" * 70,
+                                                       "Ana")
+    lines = report.format_text(data).splitlines()
+    head = lines.index("Stops with no line (no text, no moveOn): 25 "
+                       "(image 25)")
+    assert lines[head + 1] == ("  still-00 (image, main line); line before: "
+                               f'pic, Ana: "{"w" * 60}..."')
+    assert lines[head + 20].startswith("  still-19 ")
+    assert lines[head + 21] == "  and 5 more stops (--json lists them all)"

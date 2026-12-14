@@ -51,6 +51,19 @@ the `--json` object:
   array), and those before the first chapter
   (`beforeChapters`, None without chapters); with malformed branches
   the chapters are listed without figures.
+- `stopsWithNoLine`: each item the reader presses a key on with no line
+  on screen (docs/plan.md Phase 67 item 11; CREATE.md, "Checking a
+  conversion: kinetic report"): an item of any type with no non-empty
+  `text` and no `moveOn`, in item order, with its `id` and `type`, the
+  `decision` and the `route` or shared `span` holding it (the narrowest;
+  all None on the main line) and `lineBefore`, the nearest item with a
+  line on the path back (`id`, `speaker`, its shown `text` on one line;
+  None at the start): a route's first item goes back to its decision's
+  `after` item, a shared span's first item to the end of the first
+  route (else span) whose `then` names it, a join (`continueAt`) to its
+  continuing route's end, and any other item to the one before it in the
+  array. `counts` has each type's count (`image`, `animation`, `video`,
+  `text`). The text names the first 20 and counts the rest.
 - `picturedDecisions`: how many decisions have a route with a picture on
   its choice row (docs/content-format.md, "Branches"); each route of
   `timing` names its `picture` (None without one), and the text names
@@ -261,6 +274,9 @@ HANT_REGIONS = frozenset({"TW", "HK", "MO"})
 
 LONGEST_COUNT = 20
 LONGEST_START = 60
+# How many stops with no line the text report names (the JSON report
+# has every one).
+STOPS_NAMED = 20
 # The decisions or items the text report names per language and kind
 # whose converter words are English (the JSON report has every one).
 ENGLISH_NAMED = 10
@@ -838,6 +854,102 @@ def timing_section(manifest: dict[str, Any]) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# Stops with no line
+# ---------------------------------------------------------------------------
+
+def _paths_back(items: list[Any], decisions: list[Decision]) -> list[int]:
+    """For each item, the item before it on the report's path back (-1
+    for none): a route's first item goes back to its decision's `after`
+    item; a shared span's first item to the last item of the first route
+    (in decision and route order), else of the first span, whose `then`
+    names it; a decision's `continueAt` item to its continuing route's
+    last item; any other item, and any whose way back would not lie
+    before it (malformed branches), to the item before it in the
+    array."""
+    back = [i - 1 for i in range(len(items))]
+
+    def go_back(index: int, to: int) -> None:
+        if 0 <= to < index and back[index] == index - 1:
+            back[index] = to
+
+    for d in decisions:
+        for start, _end, _result in d.routes:
+            go_back(start, d.after)
+    for d in decisions:
+        for ri, then in enumerate(d.thens):
+            if then is not None:
+                go_back(decisions[then[0]].shared[then[1]].start,
+                        d.routes[ri][1])
+    for d in decisions:
+        for k, then in enumerate(d.span_thens):
+            if then is not None:
+                go_back(decisions[then[0]].shared[then[1]].start,
+                        d.shared[k].end)
+    for d in decisions:
+        if d.continuing >= 0:
+            go_back(d.continue_at, d.routes[d.continuing][1])
+    return back
+
+
+def stops_section(manifest: dict[str, Any]) -> dict[str, Any]:
+    """The `stopsWithNoLine` section: each item the reader stops on with
+    no line on screen, an item of any type with no non-empty `text` and
+    no `moveOn` (`move_on`), in item order, with the decision and the
+    route or shared span holding it (the narrowest; all None on the main
+    line) and the nearest line before it on the path back
+    (`_paths_back`; None at the start), counted per type."""
+    items = _items(manifest)
+    branches = manifest.get("branches")
+    branch_list = branches if isinstance(branches, list) else []
+    decisions = resolve_decisions(items, branch_list) \
+        if items and branch_list else []
+    # The narrowest route or shared span holding each item: wider ones
+    # are painted first and narrower ones over them.
+    holders: list[tuple[int, int, int, Any, Any, Any]] = []
+    for d in decisions:
+        branch = branch_list[d.branch]
+        defs = branch.get("routes") if isinstance(branch, dict) else []
+        for ri, (start, end, _result) in enumerate(d.routes):
+            route = defs[ri] if isinstance(defs, list) \
+                and ri < len(defs) and isinstance(defs[ri], dict) else {}
+            holders.append((end - start, start, end, d.id,
+                            _str(route.get("id")), None))
+        for span in d.shared:
+            holders.append((span.end - span.start, span.start, span.end,
+                            d.id, None, span.id))
+    held: dict[int, tuple[Any, Any, Any]] = {}
+    for _size, start, end, decision, route, span in sorted(
+            holders, key=lambda h: -h[0]):
+        for k in range(start, end + 1):
+            held[k] = (decision, route, span)
+    back = _paths_back(items, decisions)
+    line_before: list[int] = []
+    for i in range(len(items)):
+        j = back[i]
+        line_before.append(j if j < 0 or _has_text(items[j])
+                           else line_before[j])
+    counts = {kind: 0 for kind in (*PICTURE_TYPES, "text")}
+    stops = []
+    for i, item in enumerate(items):
+        if not isinstance(item, dict) or item.get("type") not in counts \
+                or _has_text(item) or move_on(item) is not None:
+            continue
+        counts[item["type"]] += 1
+        decision, route, span = held.get(i, (None, None, None))
+        j = line_before[i]
+        stops.append({
+            "id": _item_id(item, i), "type": item["type"],
+            "decision": decision, "route": route, "span": span,
+            "lineBefore": None if j < 0 else {
+                "id": _item_id(items[j], j),
+                "speaker": _str(items[j].get("speaker")) or None,
+                "text": _one_line(text_tags.plain_text(items[j]["text"])),
+            },
+        })
+    return {"counts": counts, "stops": stops}
+
+
+# ---------------------------------------------------------------------------
 # Speakers, characters, transitions
 # ---------------------------------------------------------------------------
 
@@ -1389,6 +1501,7 @@ def build_report(folder: Path) -> dict[str, Any]:
         or language_file.DEFAULT_LANGUAGE,
         "languages": list(dict.fromkeys(_listed_languages(manifest))),
         "timing": timing_section(manifest),
+        "stopsWithNoLine": stops_section(manifest),
         "speakers": speakers_section(manifest),
         "characters": characters_section(manifest),
         "transitions": transitions_section(manifest),
@@ -1523,6 +1636,8 @@ def format_text(report: dict[str, Any]) -> str:
         add(f"  never reached from the opening, not counted: "
             f"{_plural(len(ids), 'item')} ({', '.join(ids[:10])}"
             f"{f' and {len(ids) - 10} more' if len(ids) > 10 else ''})")
+
+    out.extend(_stops_lines(report["stopsWithNoLine"]))
 
     speakers = report["speakers"]
     lines = sum(s["lines"] for s in speakers["speakers"])
@@ -1749,6 +1864,40 @@ def format_text(report: dict[str, Any]) -> str:
                 add(f"    pictures replaced: {replaced['replaced']} of "
                     f"{replaced['pictures']}")
     return "\n".join(out) + "\n"
+
+
+def _stops_lines(section: dict[str, Any]) -> list[str]:
+    """The text report's stops with no line: the count per type, then the
+    first STOPS_NAMED with their type, where they are and the line
+    before."""
+    stops = section["stops"]
+    counts = ", ".join(f"{kind} {n}" for kind, n in section["counts"].items()
+                       if n)
+    lines = ["", "Stops with no line (no text, no moveOn): "
+             + (f"{len(stops)} ({counts})" if stops else "none")]
+    for stop in stops[:STOPS_NAMED]:
+        if stop["decision"] is None:
+            where = "main line"
+        elif stop["span"] is not None:
+            where = f"shared span {stop['decision']}/{stop['span']}"
+        else:
+            where = f"route {stop['decision']}/{stop['route']}"
+        before = stop["lineBefore"]
+        if before is None:
+            said = "none"
+        else:
+            text = before["text"]
+            cut = text[:LONGEST_START] + ("..." if len(text) > LONGEST_START
+                                          else "")
+            speaker = f"{before['speaker']}: " if before["speaker"] else ""
+            said = f"{before['id']}, {speaker}\"{cut}\""
+        lines.append(f"  {stop['id']} ({stop['type']}, {where}); "
+                     f"line before: {said}")
+    more = len(stops) - STOPS_NAMED
+    if more > 0:
+        lines.append(f"  and {more} more {'stop' if more == 1 else 'stops'} "
+                     "(--json lists them all)")
+    return lines
 
 
 _AUTO_VOICE_UNUSED = {
