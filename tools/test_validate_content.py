@@ -7782,6 +7782,36 @@ def test_a_bad_shake_is_a_problem(folder: Path, shake: dict[str, Any],
         f"manifest.json: items[{TEXT}].{loc}: {reason}"
 
 
+@pytest.mark.parametrize("delay", [0, 0.5, 2])
+def test_a_shake_after_its_transition_passes(folder: Path,
+                                             delay: float) -> None:
+    """Since 1.22.0 a shake may start `delay` seconds after the item shows
+    (Ren'Py's `show x with dissolve`, then `with hpunch`): valid, and no
+    warning (docs/plan.md Phase 67 item 10)."""
+    manifest = read_manifest(folder)
+    manifest["items"][IMAGE]["transition"] = {"kind": "dissolve",
+                                              "seconds": 0.5}
+    manifest["items"][IMAGE]["shake"] = {**HPUNCH, "delay": delay}
+    write_manifest(folder, manifest)
+    assert problems_of(folder) == []
+    proc = run_cli(folder)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
+
+
+@pytest.mark.parametrize(("delay", "reason"), [
+    (-0.1, "must be at least 0 (found -0.1)"),
+    ("0.5", "must be of type number"),
+    (None, "must be of type number"),
+    (True, "must be of type number"),
+])
+def test_a_bad_shake_delay_is_a_problem(folder: Path, delay: Any,
+                                        reason: str) -> None:
+    manifest = read_manifest(folder)
+    manifest["items"][TEXT]["shake"] = {**HPUNCH, "delay": delay}
+    assert only_problem(folder, manifest) == \
+        f"manifest.json: items[{TEXT}].shake.delay: {reason}"
+
+
 def test_a_shake_on_a_layer_is_a_problem(folder: Path) -> None:
     """The stage shakes, not a layer: a layer moves by its `motion`."""
     add_sprites(folder, "ines.png")

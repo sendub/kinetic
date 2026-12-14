@@ -84,7 +84,10 @@ another picture change before anything waits, is no stop (Phase 66 item
 (``through``, go_on_from_black), any other an item that moves on after
 its transition (``timed``, `moveOn`), one a `with None` showed no item;
 a punch or move a `with` ran after it counts in that `moveOn`, or in the
-fade's hold over black (``_Pending.with_extra``, item 5c).
+fade's hold over black (``_Pending.with_extra``, item 5c). A shake a
+`with` runs after the `with`s that showed the picture waiting starts
+after them on that picture's item (`delay`, shown_so_far, take_shake;
+Phase 67 item 10), as Ren'Py shakes once their transitions end.
 A statement's `with` clause is `with None`, the statement, `with t` in
 Ren'Py: its `with None` takes the screen as the transition's start, so a
 picture changed since the last wait there is an item moving on at once,
@@ -1790,6 +1793,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # until the pictures its statement replaces are emitted.
     pending_shake: dict[str, Any] | None = None
     clause_shake: dict[str, Any] | None = None
+    # A shake read after the `with`s that showed the picture waiting
+    # (docs/plan.md Phase 67 item 10), by the shake's id: the shake, that
+    # picture and the seconds they had shown it, which the shake's
+    # `delay` counts when that picture's item takes it (take_shake), as
+    # Ren'Py shakes once its transition ends.
+    shake_leads: dict[int, tuple[dict[str, Any], _Pending, float]] = {}
     # The seconds of a `scene`/`show` clause's hold that the parser did not
     # make a `pause` event (a `define`d `Pause`, a chain of `Pause`s alone:
     # docs/plan.md Phase 67 item 6), a timed pause once its statement is
@@ -2088,15 +2097,20 @@ def build_timeline(parses: list[tuple[str, FileParse]],
 
     def give_transition(got: Resolved | None, pend: _Pending | None,
                         changed: bool, parsed: FileParse,
-                        source: str) -> None:
+                        source: str,
+                        lead: tuple[_Pending, float] | None = None) -> None:
         """What a `with` read gives the picture ``pend`` the changes since
         the last interaction made (``changed``): its transition, or a
-        move transition's motion; a shake goes to the next item."""
+        move transition's motion; a shake goes to the next item, after
+        ``lead`` (shown_so_far, taken before this `with` ran) when that
+        picture's item takes it."""
         nonlocal pending_shake
         if got is None:
             return
         if got.shake is not None:
             pending_shake = dict(got.shake)
+            if lead is not None and lead[1] > 0:
+                shake_leads[id(pending_shake)] = (pending_shake, *lead)
         if got.move is not None:
             apply_move(got, shown_before, pend, changed, parsed, source)
         elif changed and pend is not None and not pend.consumed and (
@@ -3068,6 +3082,16 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 return
         old.timed = old.by_with
         emit_media(old, speaker=None, text=None)
+
+    def shown_so_far() -> tuple[_Pending, float] | None:
+        """The picture waiting, when only `with`s have shown it since it
+        changed, and the seconds they have shown it (folded_seconds): a
+        shake a `with` runs now starts that long after its item shows
+        (docs/plan.md Phase 67 item 10). None for any other screen: a
+        change no `with` has shown yet, or none since the last wait."""
+        if pending is None or pending.consumed or pending.by_with is None:
+            return None
+        return pending, folded_seconds(pending)
 
     def shown_seconds(pend: _Pending) -> float:
         """How long Ren'Py shows ``pend``, which only `with`s showed: its
@@ -5841,12 +5865,20 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             out.append(step)
         return out if isinstance(transition, list) else out[0]
 
-    def take_shake(record: ItemRecord) -> None:
+    def take_shake(record: ItemRecord,
+                   pend: _Pending | None = None) -> None:
         """The shake waiting for the next item (docs/plan.md Phase 65 item
-        12), in the game's pixels until place_presentation scales it."""
+        12), in the game's pixels until place_presentation scales it. On
+        the item of ``pend``, the picture the `with`s before the shake
+        showed, it starts after them (`delay`, Phase 67 item 10)."""
         nonlocal pending_shake
         if pending_shake is not None:
-            record.item["shake"] = pending_shake
+            shake = pending_shake
+            lead = shake_leads.pop(id(shake), None)
+            if lead is not None and pend is not None and lead[1] is pend:
+                shake = {**shake, "delay": round(
+                    float(shake.get("delay", 0)) + lead[2], 6)}
+            record.item["shake"] = shake
             pending_shake = None
 
     def emit_media(pend: _Pending, speaker: str | None,
@@ -5873,7 +5905,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                               named, result.source_images)
         if folded is not None:
             record.notes.append(folded)
-        take_shake(record)
+        take_shake(record, pend)
         cues.attach(record)
         result.items.append(record)
         check_limit()
@@ -7417,7 +7449,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                         "dialogue", "interact", "pause", "menu-open"):
                     # A transition waiting for this interaction.
                     give_transition(deferred, pending, fresh, parsed,
-                                    event.source)
+                                    event.source, shown_so_far())
                 deferred = None
                 if event.kind not in ("dialogue", "interact", "pause"):
                     # A shake before a decision's marker reaches no item
@@ -7463,6 +7495,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     continue
                 if pending is not None and (event.name or "None") != "None":
                     pending.unseen = False
+                # What the `with`s before this one showed, which a shake
+                # it runs comes after (item 10).
+                with_lead = shown_so_far()
                 held_by_with = pending.by_with if pending is not None \
                     and not pending.consumed else None
                 if pending is not None and not pending.consumed:
@@ -7482,7 +7517,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 # (give_transition, flash_repeat).
                 still = 0.0 if fresh or dips(got.transition) else round(
                     got.waits - got.waits_beyond, 6)
-                give_transition(got, pending, fresh, parsed, event.source)
+                give_transition(got, pending, fresh, parsed, event.source,
+                                with_lead)
                 with_extra = round(with_extra + got.waits_beyond, 6)
                 if still:
                     held = picture_now()

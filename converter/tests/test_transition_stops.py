@@ -342,8 +342,11 @@ def test_a_punch_after_the_with_counts_in_move_on(tmp_path: Path) -> None:
                                  (None, 0, 0.775),
                                  ("Back.", 0, None)]
     eve, room = manifest["items"][1], manifest["items"][3]
-    assert eve["transition"] == DISSOLVE and eve["shake"] == HPUNCH
-    assert room["transition"] == DISSOLVE and room["shake"] == HPUNCH
+    # The shake starts after the dissolve (Phase 67 item 10).
+    assert eve["transition"] == DISSOLVE
+    assert eve["shake"] == {**HPUNCH, "delay": 0.5}
+    assert room["transition"] == DISSOLVE
+    assert room["shake"] == {**HPUNCH, "delay": 0.5}
     assert "shake" not in manifest["items"][2]
     notes = ledger["items"][eve["id"]]["notes"]
     assert any("moves on by itself after 0.775 s" in n for n in notes)
@@ -424,5 +427,6 @@ def test_a_punch_on_a_black_that_cannot_fold_stays_with_it(
                                  (None, 0, 0.775),
                                  ("The room.", 0, None)]
     black, room = manifest["items"][1], manifest["items"][2]
-    assert black["transition"] == DISSOLVE and black["shake"] == HPUNCH
+    assert black["transition"] == DISSOLVE
+    assert black["shake"] == {**HPUNCH, "delay": 0.5}
     assert room["transition"]["kind"] == "wipe" and "shake" not in room

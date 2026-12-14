@@ -1,7 +1,8 @@
 // Screen shakes (docs/content-format.md, "Shakes"; docs/plan.md Phase 65
 // item 10): an item's `shake` moves the stage (its picture, layers and
 // video, a transition under way included) for a moment as the item comes
-// in, while the text box and the band stay still.
+// in, or `delay` seconds after (Phase 67 item 10: Ren'Py's punch after
+// the item's dissolve), while the text box and the band stay still.
 //
 // Pure maths first: the offset at a time (`shakeOffset`) and the
 // keyframes the compositor plays (`shakeKeyframes`), both deterministic,
@@ -33,6 +34,8 @@ export interface UsableShake {
   readonly wave: "triangle" | "random";
   readonly seed: number;
   readonly decay: "none" | "linear";
+  /** Seconds from the item showing to the shake's start (since 1.22.0). */
+  readonly delay: number;
 }
 
 /** The longest shake (seconds), as the content validator allows. */
@@ -68,6 +71,8 @@ function readShake(shake: Partial<Shake>): UsableShake | null {
   if (!finite(period) || period < MIN_SHAKE_PERIOD) return null;
   const decay = shake.decay ?? "none";
   if (decay !== "none" && decay !== "linear") return null;
+  const delay = shake.delay ?? 0;
+  if (!finite(delay) || delay < 0) return null;
   if (path !== undefined) {
     if (amplitude !== undefined) return null;
     if (
@@ -93,6 +98,7 @@ function readShake(shake: Partial<Shake>): UsableShake | null {
       wave: "triangle",
       seed: 0,
       decay,
+      delay,
     };
   }
   if (!finite(amplitude) || amplitude <= 0) return null;
@@ -102,7 +108,17 @@ function readShake(shake: Partial<Shake>): UsableShake | null {
   if (wave !== "triangle" && wave !== "random") return null;
   const seed = shake.seed ?? 0;
   if (!Number.isInteger(seed) || seed < 0) return null;
-  return { seconds, period, path: null, amplitude, axis, wave, seed, decay };
+  return {
+    seconds,
+    period,
+    path: null,
+    amplitude,
+    axis,
+    wave,
+    seed,
+    decay,
+    delay,
+  };
 }
 
 /** `item`'s shake as the player plays it, or null. */
@@ -362,7 +378,7 @@ export interface ShakeStage {
     arrival: Arrival | undefined,
     skipping: boolean,
   ): void;
-  /** The screen went in: a due shake starts now. */
+  /** The screen went in: a due shake starts now, or after its delay. */
   paint(): void;
   /** A menu's hold ends a shake under way and starts none meanwhile. */
   setHeld(held: boolean): void;
@@ -429,7 +445,14 @@ export function createShakeStage(
           translate,
           easing,
         })),
-        { duration: shake.seconds * 1000, fill: "none", easing: "linear" },
+        {
+          // A shake after the item's transition (`delay`) waits on the
+          // compositor; `fill: "none"` leaves the stage in place until then.
+          delay: shake.delay * 1000,
+          duration: shake.seconds * 1000,
+          fill: "none",
+          easing: "linear",
+        },
       );
       playing.id = "shake";
       animation = playing;

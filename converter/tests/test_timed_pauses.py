@@ -464,15 +464,16 @@ def test_a_move_before_the_pause_counts_too(tmp_path: Path) -> None:
     assert "motion" in moved["layers"][0]
 
 
-@pytest.mark.parametrize("define, seconds", [
-    # Ren'Py runs each part in turn: 0.5 s, then the punch's 0.275 s.
+@pytest.mark.parametrize("define, seconds, shake", [
+    # Ren'Py runs each part in turn: 0.5 s, then the punch's 0.275 s, so
+    # the shake starts after the dissolve (Phase 67 item 10).
     ("MultipleTransition([False, Dissolve(0.5), True, hpunch, True])",
-     1.775),
+     1.775, {**HPUNCH, "delay": 0.5}),
     # Ren'Py waits for `trans` alone; the punch runs inside it.
-    ("ComposeTransition(Dissolve(0.5), before=hpunch)", 1.5),
+    ("ComposeTransition(Dissolve(0.5), before=hpunch)", 1.5, HPUNCH),
 ], ids=["multiple", "compose"])
 def test_a_chain_with_a_punch_counts_as_ren_py_runs_it(
-        tmp_path: Path, define: str, seconds: float) -> None:
+        tmp_path: Path, define: str, seconds: float, shake: dict) -> None:
     manifest, _ = convert(tmp_path, (
         f'define punch_in = {define}\n' + OPENING +
         '    scene bg room with punch_in\n'
@@ -480,7 +481,7 @@ def test_a_chain_with_a_punch_counts_as_ren_py_runs_it(
         '    "The room."\n'))
     assert outline(manifest)[1] == ("image", None, seconds)
     room = manifest["items"][1]
-    assert room["transition"] == DISSOLVE and room["shake"] == HPUNCH
+    assert room["transition"] == DISSOLVE and room["shake"] == shake
 
 
 def test_a_punch_with_no_pause_after_it_stays_a_stop(tmp_path: Path) -> None:

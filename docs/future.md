@@ -468,6 +468,11 @@ Found by the 2026-11-27 survey; none loses a line:
   dissolve` with no change since), then a new picture and a line, loses
   its wait: the format has no delay before a line (Phase 67 item 6,
   the cosmetic gap of item 2d; many corpus cases, all after a line).
+- A punch just before a decision loses its shake (`show x with
+  dissolve`, `with hpunch`, `menu:`; Phase 67 item 10, the corpus not
+  counted): the decision's `after` picture gets a `moveOn` that counts
+  the punch's seconds, but the shake is dropped as one "before a
+  decision's marker", so the picture holds still for them.
 
 ## Not wanted
 

@@ -1118,8 +1118,9 @@ def _multiple(positional: list[str], keyword: dict[str, str], name: str,
     """`MultipleTransition([scene, transition, scene, ...])`: a dissolve
     to a solid colour, any `Pause` on it, and a dissolve away become a
     fade through that colour; a transition between two pictures is kept
-    as it is; a punch between them is the shake; a `Pause` on a picture
-    after the first change is a later `dissolve` step of its seconds,
+    as it is; a punch between them is the shake, its `delay` the parts
+    before it (Phase 67 item 10); a `Pause` on a picture after the first
+    change is a later `dissolve` step of its seconds,
     which draws nothing (docs/plan.md Phase 66 item 5c). A strobe
     becomes a chain of fades (docs/content-format.md, "Transitions").
     `Pause`s alone on the new screen are a hold of their seconds, as one
@@ -1211,7 +1212,12 @@ def _multiple(positional: list[str], keyword: dict[str, str], name: str,
         if not (picture(before) and picture(after)):
             return Resolved(None, name, tuple(notes))
         if got.shake is not None:
-            shake = shake or got.shake
+            if shake is None:
+                # Ren'Py runs the parts in turn: a punch after a dissolve
+                # starts once the dissolve ends (docs/plan.md Phase 67
+                # item 10), its `delay` the seconds of the parts before.
+                shake = _shake_after(got.shake, round(sum(
+                    t.waits + (t.hold or 0.0) for t in trans[:k]), 6))
         elif got.transition is not None:
             steps.extend(_steps_of(got))
         elif got.hold is None:
@@ -1240,6 +1246,15 @@ def _multiple(positional: list[str], keyword: dict[str, str], name: str,
     waits = round(sum(t.waits + (t.hold or 0.0) for t in trans), 6)
     return Resolved(_joined(steps), None, tuple(notes), shake=shake,
                     seconds=waits)
+
+
+def _shake_after(shake: dict[str, Any], seconds: float) -> dict[str, Any]:
+    """``shake`` starting ``seconds`` later: its `delay`
+    (docs/content-format.md, "Shakes") grown by them."""
+    if seconds <= 0:
+        return shake
+    return {**shake, "delay": round(float(shake.get("delay", 0)) + seconds,
+                                    6)}
 
 
 def _layer_dict(expr: str, defines: dict[str, str],

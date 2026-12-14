@@ -144,12 +144,16 @@ the scene, such as clouds scrolling, moves together, each with its own
 motion inside the group's.
 The scene can shake for a moment (since 1.20.0), as a game shakes the
 screen at a blow: the picture and everything on it move, a dissolve
-under way included, while the line and its box stay still. It shakes
+under way included, while the line and its box stay still. A shake can
+also start after the picture's transition (since 1.22.0), as a game
+shakes the screen once a dissolve ends: the picture dissolves in with
+the scene still, then it shakes. It shakes
 when you read on to the line or jump to it (the branch map, a
 bookmark, `e`, `u`), not when the wheel brings you back to it, a skip
 passes it or a reload opens it, and with the reduced-motion setting it
 never shakes; moving on, skipping or opening the Esc screen or the
-branch map ends a shake at once. A bookmark's picture is never shaken.
+branch map ends a shake at once, or one still waiting for its
+transition. A bookmark's picture is never shaken.
 
 Some screens move on by themselves (since 1.21.0), where the game
 moved on with no click: a moment of black between scenes, a picture held

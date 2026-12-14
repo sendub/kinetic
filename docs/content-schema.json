@@ -463,7 +463,7 @@
       "type": "object",
       "required": ["seconds", "period"],
       "additionalProperties": false,
-      "description": "since 1.20.0: the stage (the picture, its layers and a video) shakes as the item comes in by reading on or a jump, the text box and band still; a wave of amplitude on axis, or a path of offsets, never both, which the validator enforces; reduced motion, the wheel, a skip, the load and a player older than 1.20.0 show no shake (docs/content-format.md, Shakes)",
+      "description": "since 1.20.0: the stage (the picture, its layers and a video) shakes as the item comes in by reading on or a jump (after delay), the text box and band still; a wave of amplitude on axis, or a path of offsets, never both, which the validator enforces; reduced motion, the wheel, a skip, the load and a player older than 1.20.0 show no shake (docs/content-format.md, Shakes)",
       "properties": {
         "seconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 10, "description": "how long the stage shakes; then it stands in place" },
         "period": { "type": "number", "minimum": 0.01, "description": "seconds of one period: one pass of the wave or path, or how long a random wave holds each offset" },
@@ -483,7 +483,8 @@
           },
           "description": "in place of amplitude: offsets [x, y] in stage pixels at even times over one period from its start to its end, straight lines between, each period starting again from the first (Ren'Py's Move: [a, b, a] bounces, [a, b] jumps back)"
         },
-        "decay": { "enum": ["none", "linear"], "description": "linear: the offset scales down to 0 over seconds (a random wave's from each period's start); default none" }
+        "decay": { "enum": ["none", "linear"], "description": "linear: the offset scales down to 0 over seconds (a random wave's from each period's start); default none" },
+        "delay": { "type": "number", "minimum": 0, "description": "since 1.22.0: seconds from when the item shows to when the shake starts (Ren'Py's punch after the item's dissolve); default 0; a player older than 1.22.0 shakes as the item shows" }
       }
     },
     "motionTracks": {

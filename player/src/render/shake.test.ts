@@ -62,7 +62,13 @@ describe("usableShake: what the player plays", () => {
       wave: "triangle",
       seed: 0,
       decay: "none",
+      delay: 0,
     });
+  });
+
+  it("keeps a delay: the seconds from the item showing to the shake (Phase 67 item 10)", () => {
+    expect(usableShake({ ...HPUNCH, delay: 0.5 })?.delay).toBe(0.5);
+    expect(usableShake({ ...HPUNCH, delay: 0 })?.delay).toBe(0);
   });
 
   it("takes a path in place of an amplitude", () => {
@@ -104,6 +110,9 @@ describe("usableShake: what the player plays", () => {
       { amplitude: 4, decay: "fast", seconds: 1, period: 0.1 },
     ],
     ["not an object", 7],
+    ["a negative delay", { ...HPUNCH, delay: -0.5 }],
+    ["a delay that is no number", { ...HPUNCH, delay: "0.5" }],
+    ["an endless delay", { ...HPUNCH, delay: Number.POSITIVE_INFINITY }],
   ])("plays none for %s", (_name, shake) => {
     expect(usableShake(shake)).toBeNull();
   });
@@ -451,6 +460,60 @@ describe("createShakeStage: the stage's run", () => {
     played[0].onfinish?.();
     expect(shakes.running()).toBe(false);
   });
+
+  it("a delayed shake starts its delay after the screen goes in, the stage in place meanwhile", () => {
+    const { stage, played } = fakeStage(1920, 1080);
+    const shakes = createShakeStage(stage, options);
+    const after: Item = { ...shaken, shake: { ...HPUNCH, delay: 0.5 } };
+    shakes.update(after, arrival("read", 2), false);
+    shakes.paint();
+    expect(played).toHaveLength(1);
+    // The compositor holds it for the delay; `fill: none` draws nothing
+    // before it starts, so the stage stands in place.
+    expect(played[0].options).toMatchObject({
+      delay: 500,
+      duration: 275,
+      fill: "none",
+    });
+    expect(played[0].keyframes[0]).toMatchObject({ translate: "30px 0px" });
+    expect(shakes.running()).toBe(true);
+  });
+
+  it("a shake with no delay starts at once", () => {
+    const { stage, played } = fakeStage();
+    const shakes = createShakeStage(stage, options);
+    shakes.update(shaken, arrival("read", 2), false);
+    shakes.paint();
+    expect(played[0].options.delay ?? 0).toBe(0);
+  });
+
+  it("an item reached during the delay ends it before it moves the stage", () => {
+    const { stage, played } = fakeStage();
+    const shakes = createShakeStage(stage, options);
+    const after: Item = { ...shaken, shake: { ...HPUNCH, delay: 0.5 } };
+    shakes.update(after, arrival("read", 2), false);
+    shakes.paint();
+    shakes.update({ id: "next", type: "text" }, arrival("read", 3), false);
+    expect(played[0].cancelled).toBe(true);
+    expect(shakes.running()).toBe(false);
+  });
+
+  it.each([
+    ["the load", arrival("jump", 1), false],
+    ["the wheel", arrival("walk", 3), false],
+    ["a skip step", arrival("skip", 3), false],
+    ["a skip under way", arrival("read", 3), true],
+  ] as const)(
+    "landing on a delayed shake by %s plays none",
+    (_name, how, skipping) => {
+      const { stage, played } = fakeStage();
+      const shakes = createShakeStage(stage, options);
+      const after: Item = { ...shaken, shake: { ...HPUNCH, delay: 0.5 } };
+      shakes.update(after, how, skipping);
+      shakes.paint();
+      expect(played).toHaveLength(0);
+    },
+  );
 
   it("a re-emit or a second paint starts nothing more", () => {
     const { stage, played } = fakeStage();

@@ -82,7 +82,9 @@
 // screenshot held still shows the sprite there), then in place; reading
 // on mid-shake ends it; the wheel back plays none; a shake with a
 // dissolve moves the incoming and outgoing stacks up and down together;
-// reduced motion plays none; and the `b` capture mid-shake is unshaken
+// a shake with a `delay` after a dissolve (Phase 67 item 10) leaves the
+// stage in place while the picture dissolves in, then shakes, and
+// reading on during the delay shows none; reduced motion plays none; and the `b` capture mid-shake is unshaken
 // (item 10b: a shake that holds one offset, read before and after the
 // press, so the stage is off when the press is read whatever the load).
 // Transition kinds (item 11), on a folder of its own: bare full-stage
@@ -4145,9 +4147,9 @@ const SHAKE_HOLD = {
 
 /**
  * The shakes' folder: one per part, as layeredFolder; `lineShake` is
- * shake-b's.
+ * shake-b's, `blowShake` shake-c's (its picture dissolving in over 2 s).
  */
-function shakeFolder(name, lineShake = SHAKE_X) {
+function shakeFolder(name, lineShake = SHAKE_X, blowShake = SHAKE_Y) {
   const folder = join(scenarioRoot, `presentation-shake-${name}`);
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(join(folder, "media"), { recursive: true });
@@ -4180,7 +4182,7 @@ function shakeFolder(name, lineShake = SHAKE_X) {
       file: "media/room.png",
       layers: [RED_BOX, GREEN_BOX],
       transition: { kind: "dissolve", seconds: 2 },
-      shake: SHAKE_Y,
+      shake: blowShake,
       text: "A blow.",
     },
     {
@@ -4480,6 +4482,93 @@ async function shakeDissolve({ check, open }) {
     "the band and its line stay still under the shake and the dissolve",
     samples.every((s) => sameBox(s.band, before.band)),
     samples.map((s) => s.band),
+  );
+}
+
+/** The shake animation's own `delay` (ms), or null when none runs. */
+const SHAKE_DELAY = () => {
+  const shake = document
+    .getElementById("stage")
+    .getAnimations()
+    .find((a) => a.id === "shake");
+  return shake === undefined ? null : shake.effect.getTiming().delay;
+};
+
+/**
+ * A shake after its item's dissolve (Phase 67 item 10): shake-c's
+ * picture dissolves in over 2 s and its shake has `delay` 2. Reading on,
+ * the picture dissolves in with the stage in place, then the stage moves
+ * up and down; reading on during the delay ends it before it moves the
+ * stage.
+ */
+async function shakeAfterDissolve({ check, open }) {
+  const folder = shakeFolder("after", SHAKE_X, { ...SHAKE_Y, delay: 2 });
+  const opened = async (name) => {
+    const { page, cdp } = await open(name, {
+      folder,
+      closeHelp: true,
+      hash: "#start=shake-b",
+    });
+    await resizeTo(page, { width: 1280, height: 720 });
+    await until(page, ON_ITEM, 4000, "shake-b");
+    await until(
+      page,
+      () => document.querySelectorAll("#visual-layers img").length === 3,
+    );
+    await settle(page);
+    return { page, cdp };
+  };
+  const { page, cdp } = await opened("shake-after");
+  await pressSpace(cdp);
+  await until(page, ON_ITEM, 4000, "shake-c");
+  const delay = await page.evaluate(SHAKE_DELAY);
+  const samples = [await page.evaluate(READ_SHAKE)];
+  samples.push(...(await sampleShake(page, 6000, 80)));
+  const t0 = samples[0].t;
+  const on = samples.filter((s) => s.item === "shake-c");
+  // The arrival came a little before t0, so the shake starts a little
+  // before t0 + 2000: the margins allow for it.
+  const waiting = on.filter((s) => s.t - t0 < 1500);
+  const shaking = on.filter((s) => s.t - t0 > 2300 && s.t - t0 < 4700);
+  const after = on.filter((s) => s.t - t0 > 5300);
+  check(
+    "the shake animation waits its delay: 2000 ms, as the item's shake says",
+    delay === 2000,
+    { delay },
+  );
+  check(
+    "reading on to a picture whose shake comes after its dissolve: the picture dissolves in with the stage in place",
+    waiting.length > 5 &&
+      waiting[0].line === "A blow." &&
+      waiting.every((s) => s.x === 0 && s.y === 0) &&
+      waiting.some((s) => s.opacity !== null && s.opacity < 0.9),
+    briefShake(waiting),
+  );
+  check(
+    "then, the dissolve done, the stage moves up and down, never sideways, and stands in place after its 3 seconds",
+    shaking.length > 5 &&
+      shaking.every((s) => s.x === 0) &&
+      Math.max(...shaking.map((s) => s.y)) > 10 &&
+      Math.min(...shaking.map((s) => s.y)) < -10 &&
+      after.length > 0 &&
+      after.every((s) => s.y === 0 && !s.shaking),
+    briefShake(on),
+  );
+  // Reading on during the delay: the next item comes, the shake never.
+  const early = await opened("shake-after-early");
+  await pressSpace(early.cdp);
+  await until(early.page, ON_ITEM, 4000, "shake-c");
+  await sleep(700);
+  await pressSpace(early.cdp);
+  await until(early.page, ON_ITEM, 4000, "shake-d");
+  const gone = await sampleShake(early.page, 2400, 80);
+  check(
+    "reading on during the delay ends the shake before it moves the stage",
+    gone.length > 5 &&
+      gone.every(
+        (s) => s.item === "shake-d" && !s.shaking && s.x === 0 && s.y === 0,
+      ),
+    briefShake(gone),
   );
 }
 
@@ -5560,6 +5649,7 @@ export const parts = [
   motionCarryOn,
   shakeLine,
   shakeDissolve,
+  shakeAfterDissolve,
   shakeReduced,
   shakeCapture,
   kindWipe,

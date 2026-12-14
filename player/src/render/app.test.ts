@@ -1048,6 +1048,46 @@ describe("mountShell: an item's shake moves the stage, the text still (docs/cont
     shell.unmount();
   });
 
+  it("a shake after the item's transition starts after its delay; the wheel back onto it plays none (Phase 67 item 10)", () => {
+    const items: readonly Item[] = [
+      picture("open", "The opening line."),
+      {
+        id: "hit",
+        type: "image",
+        file: "hit.png",
+        text: "Ouch!",
+        transition: { kind: "dissolve", seconds: 0.5 },
+        shake: {
+          axis: "x",
+          amplitude: 15,
+          seconds: 0.275,
+          period: 0.1,
+          delay: 0.5,
+        },
+      },
+      picture("last", "The last line."),
+    ];
+    const mounted = mountOver(items);
+    const played: KeyframeAnimationOptions[] = [];
+    Object.assign(mounted.stage, {
+      clientWidth: 2560,
+      clientHeight: 1440,
+      animate(_keyframes: Keyframe[], options: KeyframeAnimationOptions) {
+        played.push(options);
+        return { cancel() {} };
+      },
+    });
+    const { machine, shell } = mounted;
+    machine.advance();
+    expect(played).toHaveLength(1);
+    expect(played[0]).toMatchObject({ delay: 500, duration: 275 });
+    machine.advance();
+    machine.wheelBack();
+    expect(machine.getState().cursor).toBe(1);
+    expect(played).toHaveLength(1);
+    shell.unmount();
+  });
+
   it("a menu's hold ends it", () => {
     const { machine, played, shell } = mountShaken();
     machine.advance();

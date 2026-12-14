@@ -33,9 +33,10 @@ interface OverlayFields {
   /** `true`: the line starts a new run of its box (Ren'Py's `nvl clear`). */
   boxClear?: boolean;
   /**
-   * The stage shakes as the item comes in (docs/content-format.md,
-   * "Shakes"), its text box still; since 1.20.0, an older player ignores
-   * it. Read through render/shake.ts `usableShake`.
+   * The stage shakes as the item comes in, or its `delay` after
+   * (docs/content-format.md, "Shakes"), its text box still; since 1.20.0,
+   * an older player ignores it. Read through render/shake.ts
+   * `usableShake`.
    */
   shake?: Shake;
   /**
@@ -73,6 +74,12 @@ export interface Shake {
   seed?: number;
   path?: readonly (readonly [number, number])[];
   decay?: "none" | "linear";
+  /**
+   * Seconds (at least 0) from when the item shows to when the shake
+   * starts, Ren'Py's punch after the item's dissolve; default 0. Since
+   * 1.22.0: an older player shakes as the item shows.
+   */
+  delay?: number;
 }
 
 /** Four distances, one per edge (a text box's bubble border or padding). */

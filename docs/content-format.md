@@ -215,10 +215,10 @@ Every item carries `id`, `type`, and optional overlay fields:
   non-empty `text`, and `side` and `boxClear` need a `box`. A player
   older than 1.19.0 ignores all three and shows the line in the band.
 - `shake`: optional, on every item type above (since 1.20.0): the stage
-  shakes as the item comes in, Ren'Py's `with hpunch` and `with vpunch`
-  among them, on a line with no picture change too, while the text box
-  stays still. Shakes below covers it; a player older than 1.20.0
-  ignores it.
+  shakes as the item comes in, or its `delay` after (since 1.22.0),
+  Ren'Py's `with hpunch` and `with vpunch` among them, on a line with no
+  picture change too, while the text box stays still. Shakes below
+  covers it; a player older than 1.20.0 ignores it.
 - `moveOn`: optional, on every item type above (since 1.21.0), only on
   an item with no non-empty `text`: the item moves on by itself, as
   Ren'Py moves on after a timed `pause` or a `with`. A number of
@@ -772,7 +772,7 @@ conversion):
 | `squares` | `squares`, 1 s |
 | `blinds` | `blinds`, 1 s |
 | `pixellate`, `Pixellate(t, steps)` | `pixellate`, 1 s and 5 steps, or as given |
-| `MultipleTransition`, `ComposeTransition` | an array (and a `shake` for a punch) |
+| `MultipleTransition`, `ComposeTransition` | an array (and a `shake` for a punch, with a `delay` of the parts before it in a `MultipleTransition`) |
 
 `CropMove`'s `"custom"` mode has no kind, nor has an `ImageDissolve`'s
 `time_warp`, so its time runs evenly. An `ImageDissolve` of a `Tile` of
@@ -1352,8 +1352,8 @@ and forth, a fade-in and a flash:
 
 Any item may set `shake` (since 1.20.0): the stage, its picture with
 its layers or its video, moves about for `seconds` as the item comes
-in, then stands in place again, while the band and the text boxes
-(Text boxes) stay still. A line with no picture change shakes the
+in, or `delay` seconds after, then stands in place again, while the
+band and the text boxes (Text boxes) stay still. A line with no picture change shakes the
 picture on screen. Ren'Py's `hpunch` and `vpunch`, a `Move` shake that
 bounces, one that jumps back, and the cookbook `Shake(...)` class:
 
@@ -1375,6 +1375,11 @@ bounces, one that jumps back, and the cookbook `Shake(...)` class:
   "transition": { "kind": "dissolve", "seconds": 0.5 },
   "shake": { "amplitude": 15, "axis": "both", "wave": "random", "seed": 1,
              "decay": "linear", "seconds": 1, "period": 0.0167 } }
+// show hall with dissolve, then with hpunch: the shake after the dissolve
+{ "id": "blow-085", "type": "image", "file": "media/hall.jpg", "text": "Ouch!",
+  "transition": { "kind": "dissolve", "seconds": 0.5 },
+  "shake": { "axis": "x", "amplitude": 15, "seconds": 0.275, "period": 0.1,
+             "delay": 0.5 } }
 ```
 
 - **The fields.** `seconds` (above 0, at most 10) is how long the stage
@@ -1386,7 +1391,8 @@ bounces, one that jumps back, and the cookbook `Shake(...)` class:
   `wave` and `seed` come only with `amplitude`. `decay` is `none` (the
   default) or `linear`, which scales the offset by `1 - t / seconds`,
   `t` the seconds since the shake began, down to nothing at its end.
-  Any other key is an error.
+  `delay` (at least 0, default 0; since 1.22.0) is the seconds from when
+  the item shows to when the shake starts. Any other key is an error.
 - **The triangle wave** (`wave` `triangle`, the default) is Ren'Py's
   punch: at each period's start the offset is `+amplitude`, at its
   middle `-amplitude`, at its end `+amplitude` again, in straight lines
@@ -1420,10 +1426,21 @@ bounces, one that jumps back, and the cookbook `Shake(...)` class:
   transitions) after a rollback, a roll forward or a load, nor while it
   skips. An item that waits for its layered picture to load (Layered
   pictures) shakes as its picture goes in.
+- **After the transition.** A `delay` holds the shake back that long
+  after the item shows, the stage in place meanwhile: Ren'Py's `with`
+  waits for its transition, so `show hall with dissolve`, then `with
+  hpunch`, dissolves the hall in and then shakes it (the last example).
+  A punch that is the transition itself (`show hall with hpunch`, or one
+  a `ComposeTransition` runs inside its transition) shakes as the item
+  comes in. On a timed item (`moveOn`, Timing) the converter counts the
+  transition and the shake, so the item moves on as the shake ends, as
+  Ren'Py moves on after both. A player older than 1.22.0 ignores
+  `delay` and shakes as the item shows, as 1.21.0 does.
 - **What ends it.** Reaching another item (or the same one again), a
   skip starting, and the Esc screen or the branch map opening end a
-  shake under way: the stage stands in place at once. A key that moves
-  the reader nowhere, such as `h`, leaves it running.
+  shake under way, or one waiting its `delay`, which then never starts:
+  the stage stands in place at once. A key that moves the reader
+  nowhere, such as `h`, leaves it running.
 - **With the rest.** A shake never delays text, navigation or
   auto-forward, and moves the whole stage on the compositor: a
   `transition` under way (Transitions) shakes with it, the picture
@@ -3754,8 +3771,9 @@ The validator checks the schema plus these invariants:
     most 10) and `period` (at least 0.01), and optional `amplitude`
     (above 0), `axis` (`x`, `y` or `both`), `wave` (`triangle` or
     `random`), `seed` (an integer from 0 to 4294967295), `path` (2 to
-    64 pairs of numbers) and `decay` (`none` or `linear`), and no other
-    keys, which the schema enforces. The validator reports a shake with
+    64 pairs of numbers), `decay` (`none` or `linear`) and `delay` (a
+    number at least 0, since 1.22.0), and no other keys, which the
+    schema enforces. The validator reports a shake with
     both `amplitude` and `path` (`takes "amplitude" or "path", not
     both`) or neither (`needs "amplitude" (a wave) or "path"
     (offsets)`), an `axis`, `wave` or `seed` with a `path` (`must not

@@ -303,6 +303,32 @@ def test_a_timed_item_says_it_moves_on_by_itself(
             in parts)
 
 
+def test_a_shake_says_when_it_starts(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Phase 67 item 10: a shake with a `delay` says how long after the
+    item shows it starts; one without says nothing more."""
+    folder = tmp_path / "shaken"
+    folder.mkdir()
+    punch = {"axis": "x", "amplitude": 15, "seconds": 0.275, "period": 0.1}
+    (folder / "manifest.json").write_text(json.dumps({
+        "schemaVersion": 1, "width": 10, "height": 10, "items": [
+            {"id": "p", "type": "image", "file": "p.jpg", "text": "Look.",
+             "shake": punch},
+            {"id": "q", "type": "image", "file": "q.jpg", "text": "Ouch.",
+             "transition": {"kind": "dissolve", "seconds": 0.5},
+             "shake": {**punch, "delay": 0.5}},
+        ]}), encoding="utf-8")
+    code, out, err = run_cli(["export", str(folder)], capsys)
+    assert code == 0 and err == ""
+    parts = blocks(out)
+    assert ('<a id="p"></a>\n<!-- image: p.jpg -->\n'
+            '<!-- shake: x 15 px over 0.275 s, period 0.1 s -->\nLook.'
+            in parts)
+    assert ('<a id="q"></a>\n<!-- image: q.jpg, dissolve 0.5 s -->\n'
+            '<!-- shake: x 15 px over 0.275 s, period 0.1 s, after 0.5 s '
+            '-->\nOuch.' in parts)
+
+
 def test_a_layered_picture_names_its_layers(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Phase 64 item 8: a layered picture's comment names its layers after

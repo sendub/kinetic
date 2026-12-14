@@ -5689,8 +5689,9 @@ while its transition runs. The converter makes no stop of it:
   What a `with` waits beyond its transition counts too, from the `with`
   that showed the picture on (item 5c), as for a timed pause (below):
   `show eve with dissolve`, `with hpunch`, `show bob`, a line gives Eve
-  `moveOn` 0.775 and the shake, as Ren'Py waits 0.5 s for the dissolve,
-  then 0.275 s for the punch; a clause's chain counts as Ren'Py runs it
+  `moveOn` 0.775 and the shake with `delay` 0.5 (Shakes, below), as
+  Ren'Py waits 0.5 s for the dissolve, then 0.275 s for the punch; a
+  clause's chain counts as Ren'Py runs it
   (`MultipleTransition([False, Dissolve(0.5), True, hpunch, True])` is
   0.775 s too). A punch or move before the picture's own `with` belongs
   to the picture before it. A bare `with` after the picture's own, with
@@ -6209,14 +6210,31 @@ film_night` has a white `Fade` (`bg-yard-140`), a `vpunch` on a line
   bare `with vpunch` (a text item when the picture did not change), or
   the picture a clause's statement shows. A shake left with no item
   before a menu's choices or a route's end reaches no item, counted.
+  A shake after the `with`s that showed its picture starts after them
+  (docs/plan.md Phase 67 item 10): Ren'Py's `with` waits for its
+  transition, so `show bg hall with dissolve`, `with hpunch`, a line (or
+  `"Ouch!" with hpunch` after the `show`) dissolves the hall in, then
+  shakes it. The item's `shake` takes a `delay` of the seconds those
+  `with`s showed the picture before the punch: its transition (a fade
+  going on from black whole), and what the `with`s waited beyond it (an
+  earlier punch, a dissolve drawing the screen to itself). A punch that
+  is the picture's own transition (`show bg hall with hpunch`, `scene
+  bg hall`, `with hpunch`), one with no picture change since the last
+  wait, one before the dissolve, and one on another item than that
+  picture's (after a timed pause, or a picture shown by a later
+  statement) takes none, so 1.21.0's shake as the item comes in stays.
 - **Chains.** `ComposeTransition(trans, before=, after=)` gives its
-  shake (a punch in any part) and its transition (`trans`'s, else
-  another part's); a part that is neither is noted.
+  shake (a punch in any part, run inside `trans`, so with no `delay`)
+  and its transition (`trans`'s, else another part's); a part that is
+  neither is noted.
   `MultipleTransition([...])` reads its scenes (`False`, `True`, a
   `Solid` colour, a colour string, `"black"`, `"white"`) and transitions
   in turn: a dissolve to a colour, any `Pause` on it and a dissolve away
   are one `fade` through that colour, a transition between two pictures
-  is kept, and a punch between them is the shake; two steps or more are
+  is kept, and a punch between them is the shake, its `delay` the
+  seconds of the parts before it, as Ren'Py runs the parts in turn
+  (`[False, Dissolve(0.4), True, hpunch, True]` shakes after 0.4 s;
+  docs/plan.md Phase 67 item 10); two steps or more are
   an array (Ren'Py's strobe is two white fades). A `Pause` on a picture
   (`True, Pause(1), True`; docs/plan.md Phase 66 item 5c) after the
   chain's first change holds the screen: a later `dissolve` step of its

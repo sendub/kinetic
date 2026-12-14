@@ -31,7 +31,8 @@ them, then the line the decision carries on. Each item is:
   motion of FILE: ... -->` (docs/content-format.md, "Motion"); its
   shake, on any item, as `<!-- shake: y 10 px over 0.275 s, period 0.1 s
   -->` (a path as `path (4, -6) (-4, 6)`, `, random` and `, fading` for
-  the cookbook's shake; "Shakes"); a timed item, which moves on by
+  the cookbook's shake, `, after 0.5 s` for one with a `delay`;
+  "Shakes"); a timed item, which moves on by
   itself (`moveOn`, "Timing"), as `<!-- moves on by itself: after 0.04 s
   -->` or `when its frames end` (an animation's) or `when its passes
   end` (a video's) for `"media"`; and its
@@ -260,8 +261,8 @@ def _transition_step(tr: Any) -> str:
 def _shake(shake: Any) -> str | None:
     """A shake as words: `y 10 px over 0.275 s, period 0.1 s`, `both 15 px,
     random, fading over 1 s, period 0.0167 s`, `path (4, -6) (-4, 6) over
-    0.5 s, period 0.06 s` (docs/content-format.md, "Shakes"); None
-    without one."""
+    0.5 s, period 0.06 s`, and `, after 0.5 s` for its `delay`
+    (docs/content-format.md, "Shakes"); None without one."""
     if not isinstance(shake, dict):
         return None
     path = shake.get("path")
@@ -279,7 +280,9 @@ def _shake(shake: Any) -> str | None:
         how += ", fading"
     seconds = _num(shake, "seconds", 0) or 0
     period = _num(shake, "period", 0) or 0
-    return f"{how} over {seconds:g} s, period {period:g} s"
+    words = f"{how} over {seconds:g} s, period {period:g} s"
+    delay = _num(shake, "delay", 0) or 0
+    return f"{words}, after {delay:g} s" if delay > 0 else words
 
 
 def _transition(item: dict[str, Any]) -> str:

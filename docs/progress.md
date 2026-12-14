@@ -13321,7 +13321,42 @@ truthful: an unchecked box means nothing was accepted.
       passing there; a v1.21.0 folder built in the test for
       `--previous`; docs/extracting.md and CREATE.md. Orchestrator:
       `run_pytest.py` 3703 passed without browsers, 928 with.)
-- [ ] A shake after its dissolve (item 10).
+- [x] A shake after its dissolve (item 10).
+      (2026-12-14: `shake.delay`, seconds (at least 0) from the item
+      showing to the shake's start, since 1.22.0, in
+      `docs/content-schema.json` (the validator's check) and
+      content-format.md (the field, Shakes, the transitions table, rule
+      43). Player: `usableShake` reads it (an invalid one plays no
+      shake, as any invalid shake field), the stage's Web Animation
+      takes it as its `delay` with `fill: "none"`; a load, the wheel, a
+      skip or reading on during the delay plays none. Converter:
+      `timeline.shown_so_far` gives the picture only `with`s have shown
+      since it changed and how long; `take_shake` sets `delay` to that
+      when the shake lands on that picture's item; a punch inside a
+      `MultipleTransition` gets the seconds of the parts before it
+      (`presentation._shake_after`); `moveOn` already counted the
+      transition and the punch. `export` adds ", after N s". Decisions
+      taken: `MultipleTransition` runs its parts in turn so it gets a
+      delay, `ComposeTransition` none; the delay only on the item of
+      the picture the `with`s showed (elsewhere 0, as 1.21.0); it
+      counts everything the `with`s showed the picture for; no maximum;
+      `upgrade` and `folder_model.py` needed nothing. Corpus (46 games
+      walked, 1,258,231 items, 10,839 with a shake): 164 items gain a
+      `delay` in 11 games and nothing else changes; 142 of them are in
+      one series whose pictures come from a creator-defined statement
+      the walk ran no hook for, so 22 in 6 games are real; every timed
+      one has `moveOn` at least delay plus seconds; samples (`scene X
+      with dissolve`, `with vpunch`: 0.5; a white `Fade(0.1, 0, 0.5)`
+      then a line `with vpunch`: 0.6) match Ren'Py. Lead: a punch just
+      before a decision loses its shake, the corpus not counted, to
+      future.md. Subagent: `test_shake_delay.py` 16 new (9 failing at
+      HEAD, 7 guards), validator 7, shake.test.ts 6 failing first,
+      app.test.ts 1, test_export 1, two transition-stop tests and the
+      timed `multiple` case updated, presentation's new
+      `shakeAfterDissolve` part; converter without browsers 2176.
+      Orchestrator: npm test 3022, check clean, `verify -- --engine
+      all presentation` 234/234 on Chrome and on WebKit, the touched
+      Python files 1131 passed.)
 - [ ] Stops with no line in `kinetic report` (item 11).
 - [ ] Fixtures and docs (item 12).
 - [ ] Phase-closer (Phase 67): full suites through `npm run
