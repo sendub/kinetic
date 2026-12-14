@@ -5582,6 +5582,11 @@ while its transition runs. The converter makes no stop of it:
   length in seconds (a fade's `out`, `hold` and `in`, a chain's sum):
   `show eve with dissolve`, `show bob with dissolve`, a line gives an
   item of Eve alone that moves on after 0.5 s, then the line over both.
+  Two or more such pictures in a row, or among pictures a timed pause
+  holds, are one flip-book (Flip-books, below; docs/plan.md Phase 67
+  item 7): `scene f1 with dissolve`, `scene f2 with dissolve`, `scene
+  f3 with dissolve`, a line is an animation of `f1` and `f2`, then `f3`
+  with the line, dissolving in from the held `f2`.
   What a `with` waits beyond its transition counts too, from the `with`
   that showed the picture on (item 5c), as for a timed pause (below):
   `show eve with dissolve`, `with hpunch`, `show bob`, a line gives Eve
@@ -5952,16 +5957,21 @@ record holds `timed`, `hard`, `overNoChange`, `tooShort`, `unread`,
 which moves on after 1.5 s, then `line-156` over the room.
 
 **Flip-books** (docs/plan.md Phase 66 item 4). Two or more pictures in
-a row, each held only by a timed pause, with nothing but `hide`, sounds,
-`with` and passed-over statements between them (`show f1`, `pause
-0.04`, `hide f1`, `show f2`, `pause 0.04`, ...), are one `animation`
-item rather than one timed picture each:
+a row, each held only by a timed pause or shown only by a `with` before
+the next picture change (No stop for a transition, above; docs/plan.md
+Phase 67 item 7), with nothing but `hide`, sounds, `with` and
+passed-over statements between them (`show f1`, `pause 0.04`, `hide
+f1`, `show f2`, `pause 0.04`, ...; or `show f1 with dissolve`, `show f2
+with dissolve`, ...), are one `animation` item rather than one timed
+picture each:
 
 - `frames` are the pictures; each shows for its pause and the `with` run
-  before it (the timed item's `moveOn` it would have had), plus any
-  timed pause over no picture change right after it. Even times give
-  `fps` alone, as an ATL frame list does; uneven ones `frameSeconds`
-  with `fps` their average.
+  before it, or for its `with` alone (the timed item's `moveOn` it would
+  have had), plus any timed pause over no picture change right after
+  it. A picture a dissolve showed with no pause dissolves in over its
+  whole frame, as Ren'Py starts the next `with` once the dissolve ends.
+  Even times give `fps` alone, as an ATL frame list does; uneven ones
+  `frameSeconds` with `fps` their average.
 - The first picture's transition, shake and sounds are the animation's
   own. A later picture's dissolve, each of its own length, is its
   `frameDissolveSeconds` entry, within its frame's time. A black fade
@@ -5988,18 +5998,35 @@ item rather than one timed picture each:
 - A picture of another size than the others folds too: the player fits
   every frame to the screen as it fits an image item. A solid colour
   (`show white`) is a generated frame, as in an ATL frame list.
+- Sprites the same over every frame (the same pictures in the same
+  places, with no motion and no animated layer; docs/plan.md Phase 67
+  item 7) are the animation's `layers`, drawn over each frame: `scene
+  f1`, `show eve`, `pause 0.1`, and the same for `f2` and `f3`, is one
+  animation with Eve as its layer. A frame dissolve dissolves the frames
+  under her, which is what Ren'Py's dissolve draws, as her pixels are the
+  same on both sides. A black fade between such frames ends the run, as
+  Ren'Py's fade takes the sprites to black too and a black frame under
+  the layers would not.
 - The animation keeps the first picture's item id; the others' ids go.
   Its ledger notes open with `a flip-book of N pictures, each held by a
-  timed pause (...)`, then each frame's time and pauses (`frame 1: 0.1 s,
-  the timed pause at game/script.rpy:14`) and the pictures' own notes.
+  timed pause (...)` (`each held by a timed pause or shown only by its
+  transition` when a `with` shows one), then, with sprites, `its
+  sprites, the same over every frame, are its layers (N)`, then each
+  frame's time and pauses (`frame 1: 0.1 s, the timed pause at
+  game/script.rpy:14`, or `frame 1: 0.5 s, shown only by the transition
+  at game/script.rpy:12`) and the pictures' own notes.
 
-A run ends before a picture that changes sprites, layers or motion (a
-`show eve`, `show bg at left`), a video, an animation, a picture with a
-line, a held video's still, a 0 s pause (`pause 0`, which Ren'Py shows
-for one frame and `frameSeconds` cannot hold), a transition other than
-a plain dissolve or a black fade (a wipe, a coloured fade), a shake, music, ambience or a delayed
-or queued sound, and at a menu's edges, a route's ends and a shared
-span's ends; what is left of it stays timed picture items, and a run of
+A run ends before a picture whose sprites differ from the run's first
+picture's (a `show eve` over the run, `show eve happy` or `show eve at
+left` within it), a sprite that moves or plays (motion, an animated
+layer, left as timed items, whose motion clocks the format already
+keeps), motion on the picture (`show bg at left`), a video, an
+animation, a picture with a line, a held video's still, a 0 s pause
+(`pause 0`, which Ren'Py shows for one frame and `frameSeconds` cannot
+hold), a transition other than a plain dissolve or a black fade (a
+wipe, a coloured fade; a black fade with sprites), a shake, music,
+ambience or a delayed or queued sound, and at a menu's edges, a
+route's ends and a shared span's ends; what is left of it stays timed picture items, and a run of
 one picture stays the timed item it was. The run summary's
 `transitions:` line counts them (`flip-books 3 as animations of 11
 pictures`), and the build ledger's `transitions.flipBooks` record holds

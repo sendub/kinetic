@@ -140,19 +140,24 @@ def test_a_bare_with_before_a_line_keeps_the_stop(tmp_path: Path) -> None:
 def test_a_bare_fade_after_the_pictures_own_with_still_dips(
         tmp_path: Path) -> None:
     """`with fade` after `show hall with dissolve` dips the screen to black
-    and back: the hall again with the fade, as before, each item moving
-    on after its own transition."""
-    manifest, _ = convert(tmp_path, OPENING + (
+    and back: the hall, then the hall again with the fade, each shown only
+    by its transition, so one flip-book (docs/plan.md Phase 67 item 7):
+    the hall for its dissolve, a black frame for the fade's out, the hall
+    again for its in."""
+    manifest, ledger = convert(tmp_path, OPENING + (
         '    show hall with dissolve\n'
         '    with fade\n'
         '    show attic\n'
         '    "B line."\n'))
     assert outline(manifest) == [("bg-yard-001", "The yard.", None),
-                                 ("hall-002", None, 0.5),
-                                 ("hall-003", None, 1.0),
+                                 ("hall-002", None, "media"),
                                  ("attic-004", "B line.", None)]
-    assert manifest["items"][2]["transition"] == {
-        "kind": "fade", "out": 0.5, "hold": 0.0, "in": 0.5}
+    book = manifest["items"][1]
+    assert book["transition"] == {"kind": "dissolve", "seconds": 0.5}
+    assert book["fps"] == 2.0 and "frameSeconds" not in book
+    assert book["frameDissolveSeconds"] == [0.0, 0.5, 0.5]
+    assert [f["asset"] for f in ledger["items"][book["id"]]["frames"]] \
+        == ["game/hall.png", None, "game/hall.png"]
 
 
 def test_a_bare_fade_over_black_is_in_the_fades_hold(

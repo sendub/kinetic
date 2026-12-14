@@ -693,6 +693,11 @@ class ItemRecord:
     # for any other item. A run of such items is what a flip-book drawn
     # in label flow becomes (item 4).
     paused: TimedPause | None = None
+    # An item shown only by a `with` before the next picture change
+    # (docs/plan.md Phase 66 item 2): where that `with` was; None for any
+    # other item. Such items can be a flip-book's frames too (Phase 67
+    # item 7).
+    timed_by: str | None = None
     # The menu (or screen choice) whose decision this picture with no
     # line moves on into (docs/plan.md Phase 67 item 1; into_decision):
     # the CLI takes the `moveOn` back when that menu stays linear, as
@@ -1223,10 +1228,11 @@ FLIP_BOOK_FEWEST = 2
 _FLIP_PICTURE_KEYS = frozenset({"id", "type", "transition", "moveOn",
                                 "shake"})
 _FLIP_HOLD_KEYS = frozenset({"id", "type", "moveOn"})
-# How timed_by_pause's notes start, which a flip-book's frame note
-# replaces.
+# How timed_by_pause's notes start, and emit_media's for a picture
+# shown only by a `with`, which a flip-book's frame note replaces.
 _PAUSE_NOTE_HELD = "held by the timed pause at "
 _PAUSE_NOTE_STILL = "the timed pause at "
+_WITH_NOTE_TIMED = "shown only by the transition at "
 
 
 def _timed_seconds(item: dict[str, Any]) -> float | None:
@@ -1240,19 +1246,40 @@ def _timed_seconds(item: dict[str, Any]) -> float | None:
 def _flip_picture(record: ItemRecord) -> bool:
     """Whether ``record`` can be a flip-book's picture: a still from a
     file the walk found or a solid colour, held only by a timed pause of
-    some time, with no line, sprites, motion or other picture fields."""
+    some time or shown only by a `with` before the next picture change
+    (``timed_by``, docs/plan.md Phase 67 item 7), with no line, motion,
+    moving or playing sprites or other picture fields."""
     item = record.item
     seconds = _timed_seconds(item)
     found = record.generated is not None or (
         record.asset_abs is not None and record.asset_abs.exists())
-    return (record.paused is not None and not record.paused.still
+    held = (record.paused is not None and not record.paused.still) \
+        or record.timed_by is not None
+    return (held
             and item.get("type") == "image" and seconds is not None
             and seconds > 0 and set(item) <= _FLIP_PICTURE_KEYS
-            and found and not record.layer_parts and record.motion is None
+            and found and _still_layers(record.layer_parts) is not None
+            and record.motion is None
             and record.last_frame_of is None and not record.frames
             and not record.trim and not record.trim_with
             and record.language is None and not record.skipped
             and not record.lead_dropped)
+
+
+def _still_layers(parts: list[LayerPart]) -> list[tuple[Any, ...]] | None:
+    """``parts``, a picture's sprites, as what a flip-book compares
+    between frames (docs/plan.md Phase 67 item 7): each sprite, its
+    picture and its group's layers, the same over every frame when equal;
+    None when one moves or plays (motion, an animated layer): such runs
+    stay timed items, whose motion clocks the format already keeps."""
+    key: list[tuple[Any, ...]] = []
+    for layer in parts:
+        children = _still_layers(layer.children)
+        if layer.sprite.motion is not None or layer.part.frames \
+                or layer.motion_continues or children is None:
+            return None
+        key.append((layer.sprite, layer.part, children))
+    return key
 
 
 def _flip_hold(record: ItemRecord) -> bool:
@@ -1368,6 +1395,9 @@ def fold_flip_books(result: TimelineResult) -> None:
         if _flip_picture(record):
             run.append((record, _timed_seconds(record.item) or 0.0, 0.0, []))
             holds.append([])
+            # The sprites over every frame, the same on each (docs/plan.md
+            # Phase 67 item 7): the animation's layers.
+            sprites = _still_layers(record.layer_parts)
             while j + 1 < len(items) and j not in ends \
                     and j + 1 not in starts:
                 nxt = items[j + 1]
@@ -1377,11 +1407,15 @@ def fold_flip_books(result: TimelineResult) -> None:
                     holds[-1].append(nxt)
                     j += 1
                     continue
-                if not _flip_picture(nxt) or "shake" in nxt.item:
+                if not _flip_picture(nxt) or "shake" in nxt.item \
+                        or _still_layers(nxt.layer_parts) != sprites:
                     break
                 time = _timed_seconds(nxt.item) or 0.0
                 sounds = _frame_sounds(nxt.audio)
-                through = _frame_fade(nxt.item.get("transition"), time)
+                # Ren'Py's fade takes the sprites to black too, which a
+                # black frame under them would not.
+                through = None if sprites else _frame_fade(
+                    nxt.item.get("transition"), time)
                 if through is not None and sounds is not None:
                     # Out to black and in again: a black frame between.
                     black, dissolve, time = through
@@ -1441,7 +1475,8 @@ def flip_book(first: ItemRecord,
     """``first``'s record made the animation of a flip-book's pictures
     (fold_flip_books): each ``run`` entry a picture, its seconds, its
     dissolve and its sounds; ``holds`` the timed pauses over no picture
-    change after each."""
+    change after each. ``first``'s sprites, the same over every frame,
+    stay its layers."""
     anim_id = first.item["id"]
     seconds: list[float] = []
     dissolves: list[float] = []
@@ -1449,6 +1484,7 @@ def flip_book(first: ItemRecord,
     frames: list[ItemRecord] = []
     notes: list[str] = []
     sources = []
+    paused_only = True
     for k, ((picture, time, dissolve, tracks), held) in enumerate(
             zip(run, holds)):
         time = round(time + sum(_timed_seconds(h.item) or 0.0
@@ -1465,21 +1501,26 @@ def flip_book(first: ItemRecord,
             source=picture.source, asset=picture.asset,
             asset_abs=picture.asset_abs, source_ref=picture.source_ref,
             generated=picture.generated))
-        if picture.paused is None:
+        if picture.paused is None and picture.timed_by is None:
             notes.append(f"frame {k}: {time:g} s of black, the fade into "
                          f"frame {k + 1} at {picture.source} going out to "
                          "black and holding it")
             continue
-        sources.append(picture.paused.source)
-        # Each pause's own note said the item moves on after it: here its
-        # frame shows that long instead.
+        sources.append(picture.paused.source if picture.paused is not None
+                       else picture.timed_by)
+        paused_only = paused_only and picture.paused is not None
+        # Each pause's or `with`'s own note said the item moves on after
+        # it: here its frame shows that long instead.
         notes.append(f"frame {k}: {time:g} s, " + ", ".join(
-            f"the timed pause at {one.paused.source}"
-            + (" (hard=True)" if one.paused.hard else "")
-            for one in [picture, *held] if one.paused is not None))
+            [f"shown only by the transition at {picture.timed_by}"]
+            * (picture.timed_by is not None) + [
+                f"the timed pause at {one.paused.source}"
+                + (" (hard=True)" if one.paused.hard else "")
+                for one in [picture, *held] if one.paused is not None]))
         notes.extend(f"frame {k}: {note}" for one in [picture, *held]
                      for note in one.notes if not note.startswith(
-                         (_PAUSE_NOTE_HELD, _PAUSE_NOTE_STILL)))
+                         (_PAUSE_NOTE_HELD, _PAUSE_NOTE_STILL,
+                          _WITH_NOTE_TIMED)))
         if k > 0 and picture.item.get("transition") is not None:
             counts.frame_dissolves += 1
         if k > 0 and tracks and any("channel" in shot
@@ -1506,11 +1547,19 @@ def flip_book(first: ItemRecord,
             item[key] = first.item[key]
     item["moveOn"] = "media"
     total = round(sum(seconds), 6)
+    held_by = ("a timed pause" if paused_only
+               else "a timed pause or shown only by its transition")
     notes.insert(0, (
-        f"a flip-book of {len(sources)} pictures, each held by a timed pause "
+        f"a flip-book of {len(sources)} pictures, each held by {held_by} "
         f"({', '.join(sources)}): one animation playing once in {total:g} "
         "s and moving on by itself when its frames end, its last frame "
-        "held, as Ren'Py shows each picture for its pause"))
+        "held, as Ren'Py shows each picture for its "
+        + ("pause" if paused_only else "pause or transition")))
+    if first.layer_parts:
+        notes.insert(1, (
+            f"its sprites, the same over every frame, are its layers "
+            f"({len(first.layer_parts)}), drawn over the frames as Ren'Py "
+            "draws them unchanged over each picture"))
     first.item = item
     first.asset = None
     first.asset_abs = None
@@ -5849,6 +5898,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             # (docs/plan.md Phase 66 item 2).
             seconds = shown_seconds(pend)
             item["moveOn"] = seconds
+            record.timed_by = pend.timed
             result.transitions.timed += 1
             record.notes.append(
                 f"shown only by the transition at {pend.timed} before the "

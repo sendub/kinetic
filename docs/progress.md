@@ -13115,7 +13115,43 @@ truthful: an unchecked box means nothing was accepted.
       `test_transition_stops.py`'s ledger-note wording. Orchestrator:
       converter tests without browsers 2078 passed, browser half 915
       passed.)
-- [ ] More flip-books (item 7).
+- [x] More flip-books (item 7).
+      (2026-12-14: root cause, `fold_flip_books` (Phase 66 item 4) took
+      only pictures a timed pause held (`record.paused`) and none with
+      sprites (`not record.layer_parts`); a picture shown only by its
+      `with` (Phase 66 item 2) left no mark on its record. A run with a
+      pause after each `with` already folded at HEAD. `timeline.py`:
+      `ItemRecord.timed_by` marks a picture shown only by a `with`;
+      `_flip_picture` takes it, and still sprites; `_still_layers`
+      compares each frame's sprites and ends the run at motion,
+      `motion_continues` or an animated layer; a later frame must have
+      the first frame's sprites, which become the animation's `layers`;
+      with sprites a black fade between frames ends the run; ledger notes
+      name frames shown only by a transition. Decisions taken: a dissolve
+      into such a picture takes its whole frame time, a fade between them
+      a black frame, as Phase 66 item 4 does, both exact; only still
+      sprites fold (one animation's layer clock against timed items
+      unchecked); with sprites a black fade ends the run, as Ren'Py fades
+      them too; a first-frame item (`with_none`) is no frame; the first
+      note keeps its wording when every frame is held by a pause.
+      `test_with_waits.py`'s bare-fade case is now one flip-book (the
+      hall, black, the hall), what Ren'Py draws. Corpus (all 55 real
+      games with items, work copies left out; before from HEAD's
+      `timeline.py`): items 1,559,752 to 1,559,351, flip-book runs 705
+      to 854, pictures in them 2,002 to 2,544 (466 shown only by a
+      `with`; 2 runs over unchanged sprites), timed items 42,065 to
+      41,515, bare stops 11,044 before and after, 10 games changed,
+      every other item unchanged; samples checked against the scripts.
+      Leads: a creator-defined wait statement the walk passes over makes
+      long runs in one series of games, already reported to the
+      converting agent as `creator-defined statement: not converted`
+      (a statement hook marks it a wait), no item; one game's `if`
+      chain after a `scene ... with` loses its lines in the corpus walk
+      only (the real CLI on a copy of the shape makes a decision), no
+      item. Subagent: `test_more_flip_books.py` 11 new, 8 failing at
+      HEAD, a `kinetic media rebuild` round trip among them; docs/
+      extracting.md and CREATE.md. Orchestrator: converter tests
+      without browsers 2089 passed, browser half 915 passed.)
 - [ ] Under a covering picture (item 8).
 - [ ] Escapes and tabs as Ren'Py reads them (item 9).
 - [ ] A shake after its dissolve (item 10).
