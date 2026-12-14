@@ -582,11 +582,13 @@ def read_entries(catalog: po.Catalog, strings: list[GameString],
             continue
         current = language_file.base_hash(s.base)
         # A msgid exported before 1.21.0 kept runs of spaces the game's
-        # text now has as one (docs/plan.md Phase 66 item 7): the same
-        # text, so the translation is made from the current one.
+        # text now has as one, and before 1.22.0 escapes Ren'Py reads as
+        # the bare character (docs/plan.md Phase 66 item 7, Phase 67 item
+        # 9): the same text, so the translation is made from the current
+        # one.
         same = (entry.msgid == s.base
-                or language_file.spacing_key(entry.msgid)
-                == language_file.spacing_key(s.base))
+                or language_file.text_key(entry.msgid)
+                == language_file.text_key(s.base))
         msgid = s.base if same else entry.msgid
         if not same:
             result.warnings.append(

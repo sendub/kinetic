@@ -13,8 +13,9 @@ ids wherever its content matches:
   (`align`, a patience diff: items unique to both sides anchor the
   match, the gaps between anchors are aligned the same way, then by
   `difflib`), keyed on type, speaker, text and picture (`item_key`;
-  the text with its whitespace runs one space, the speaker as shown,
-  its text tags read).
+  the text in its text_key form, whitespace runs one space and escapes
+  read, the speaker as shown, its text tags read, in its name_key
+  form).
   In a gap the same length on both sides, an item in the same place of
   the same type and speaker is matched too (`_loose`) unless both its
   text and its picture changed: a line reworded in place, or a picture
@@ -27,8 +28,8 @@ ids wherever its content matches:
   matched; a key that repeats on either side stays unmatched.
 - Decisions: by their `after` item, else by the route starts most of
   their routes share. Routes and shared spans of a matched decision:
-  by their first item, else by label (routes, whitespace runs one
-  space) and last item. Chapters: by their first item, else by label.
+  by their first item, else by label (routes, in its text_key form)
+  and last item. Chapters: by their first item, else by label.
 - A matched one takes the previous id, a hand-renamed one included.
   Every other keeps the converter's id unless the previous folder used
   it, an earlier conversion retired it (`Retired`), or a matched one now
@@ -73,7 +74,7 @@ from pathlib import Path
 from typing import Any
 
 from . import folder_model, text_tags
-from .language_file import spacing_key
+from .language_file import name_key, text_key
 from .parser import ID_MAX
 
 SPAN_KEYS = folder_model.SPAN_KEYS
@@ -228,20 +229,24 @@ def _layer_shown(layer: dict[str, Any], depth: int = 0) -> Hashable:
 
 
 def _text(value: Any) -> Any:
-    """A text as items and route labels match on: its spacing_key, so a
-    text converted before 1.21.0 with runs of spaces matches its text
-    now (docs/plan.md Phase 66 item 7); anything else as it is."""
-    return spacing_key(value) if isinstance(value, str) else value
+    """A text as items and route labels match on: its text_key, so a
+    text converted before 1.21.0 with runs of spaces, or before 1.22.0
+    with escapes Ren'Py reads as the bare character, matches its text
+    now (docs/plan.md Phase 66 item 7, Phase 67 item 9); anything else
+    as it is."""
+    return text_key(value) if isinstance(value, str) else value
 
 
 def _speaker(item: dict[str, Any]) -> Any:
     """An item's speaker as shown, its text tags read: a folder converted
     before 1.21.0 kept a Character name's tags (`{color=#f00}Eve{/color}`)
     where the converter now writes `Eve` (docs/plan.md Phase 66 item
-    8b), and the two are one speaker."""
+    8b), and the two are one speaker; and its name_key, so a name kept
+    before 1.22.0 with escapes Python reads (`\\t`, `\\'`) matches the
+    name now (Phase 67 item 9)."""
     speaker = item.get("speaker")
-    return text_tags.plain_text(speaker) if isinstance(speaker, str) \
-        else speaker
+    return name_key(text_tags.plain_text(speaker)) \
+        if isinstance(speaker, str) else speaker
 
 
 def item_key(item: dict[str, Any]) -> Hashable:

@@ -41,12 +41,12 @@ itself, with a small Ren'Py lexer (logical lines, string literals, say
 statements) that follows Ren'Py 8's ``renpy/lexer.py`` and
 ``renpy/parser.py``; it never runs Ren'Py. The translated text goes
 through the parser's own string reading (``renpy_lexer.item_text``,
-Ren'Py's whitespace rule included), the one the item texts came
-through, so a translation is written as the manifest's text is: text
-tags and ``[interpolation]`` kept literal; a ``translate strings``
+Ren'Py's whitespace and escape rules included), the one the item texts
+came through, so a translation is written as the manifest's text is:
+text tags and ``[interpolation]`` kept literal; a ``translate strings``
 block's ``old`` and ``new``, which Ren'Py reads as Python, keep their
-spaces (``name_text``), and ``old`` matches with whitespace runs one
-space (``norm_key``).
+spaces and read their escapes as Python does (``name_text``), and
+``old`` matches with whitespace runs one space (``norm_key``).
 
 ``read_project`` matches one project's translations to its walked items
 (``ItemRecord.translations``, each part of an item's text, an ``extend``

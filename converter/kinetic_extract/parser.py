@@ -462,7 +462,8 @@ def character_name(line: str) -> tuple[str, str] | None:
     literal, the part the converter can read. A dynamic
     character (`DynamicCharacter("var")`, or `dynamic=True`) names a
     variable whose value Ren'Py shows: its name reads `[var]`, as
-    `Character("[var]")` does, kept literal like any interpolation."""
+    `Character("[var]")` does, kept literal like any interpolation. The
+    literal is read as Python reads it (renpy_lexer.name_text)."""
     m = _DEFINE_CHAR_RE.match(line)
     if m is None:
         return None
@@ -487,9 +488,9 @@ def character_name(line: str) -> tuple[str, str] | None:
     lit = _NAME_ARG_RE.match(name_arg)
     if lit is None or bool(lit.group(1)) != bool(lit.group(3)):
         return None
-    value = _literal_value(lit.group(2))
-    if value is None:
-        return None
+    # Python's string, as Ren'Py evaluates it (docs/plan.md Phase 67
+    # item 9).
+    value = name_text(lit.group(2))
     if dynamic:
         value = value.strip()
         if (lit.group(1) or lit.end() != len(name_arg)

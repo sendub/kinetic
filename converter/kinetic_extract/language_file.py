@@ -75,15 +75,37 @@ def base_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:HASH_DIGITS]
 
 
-def spacing_key(text: str) -> str:
-    """`text` with an escaped space (``\\ ``) a space, every run of
-    whitespace one space and its ends stripped: two wordings that differ
-    only in spacing share it. A text converted before Kinetic 1.21.0,
-    which kept a line's runs of spaces and its escaped spaces as
-    written, matches the same text converted since, which reads them by
-    Ren'Py's rule (docs/plan.md Phase 66 item 7): `kinetic extract
-    --previous`, `kinetic ids match` and a PO file's msgid match on it."""
-    return re.sub(r"\s+", " ", text.replace("\\ ", " ")).strip()
+def text_key(text: str) -> str:
+    """`text` in the form texts match in, so two readings of one string
+    share it: a `\\uXXXX` its character, every other backslash dropped
+    (an escaped space a space), `{{`, `[[` and `%%` one character, every
+    run of whitespace one space and the ends stripped. A text converted
+    before Kinetic 1.21.0, which kept a line's runs of spaces and its
+    escaped spaces as written, or before 1.22.0, which kept the escapes
+    Ren'Py reads as the bare character (`\\t`, `\\'`, `\\%`, `\\{`)
+    with their backslash and a `%%` as written, matches the same text
+    converted since (docs/plan.md Phase 66 item 7, Phase 67 item 9):
+    `kinetic extract --previous`, `kinetic ids match` and a PO file's
+    msgid match on it."""
+    text = _U_ESCAPE_RE.sub(lambda m: chr(int(m[1], 16)), text)
+    text = re.sub(r"\\(.)", r"\1", text, flags=re.DOTALL)
+    text = text.replace("{{", "{").replace("[[", "[").replace("%%", "%")
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def name_key(name: str) -> str:
+    """A speaker's name in the form names match in, as text_key but
+    for a name, which Ren'Py reads as Python: a `\\t` a tab and a
+    `\\xHH` its character first. A name converted before 1.22.0, which
+    kept those escapes and `\\'` with their backslash (docs/plan.md
+    Phase 67 item 9), matches the name converted since."""
+    name = re.sub(r"\\t", "\t", name)
+    name = re.sub(r"\\x([0-9a-fA-F]{2})", lambda m: chr(int(m[1], 16)),
+                  name)
+    return text_key(name)
+
+
+_U_ESCAPE_RE = re.compile(r"\\u([0-9a-fA-F]{1,4})")
 
 
 def json_path(tag: str) -> str:

@@ -7906,6 +7906,15 @@ The orchestrator's choices, within those decisions:
    Tests: extract tests of each escape, a translation; `ids match`
    against a folder converted by 1.21.0; the corpus count of lines
    changed.
+9b. `%(name)s` fields in text (a lead of item 9). Ren'Py formats say
+   and menu text with `%` under `config.old_substitutions`, so
+   `%(name)s` shows the store's value, as `[name]` does (one corpus game,
+   1,524 lines and 6 menu texts). The converter fills them as it fills
+   `[name]` fields (docs/extracting.md, "Variables in text"): the same
+   values, `--values`, the same report of one it cannot work out, and
+   `%%` still one `%`. Tests: extract tests of a `%(name)s` from a
+   `default`, from `--values`, one unknown, beside `%%`; the corpus
+   count.
 10. A shake after its dissolve (pace details). `delay` on `shake`, as
     decided: format, schema, validator, `folder_model.py`, the player
     (the shake starts `delay` seconds after the item shows; a landing or
@@ -7939,7 +7948,7 @@ The orchestrator's choices, within those decisions:
     1.22.0, the CHANGELOG dated, tag v1.22.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 2d -> 2e -> 2f -> 2g -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 8b -> 9 -> 10 -> 11
+Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 2d -> 2e -> 2f -> 2g -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 8b -> 9 -> 9b -> 10 -> 11
 -> 12 -> 13, serial: items 1 to 9 change the converter's timeline in the same
 files, item 10 changes the format and player and item 11 reads what the
 others produce.

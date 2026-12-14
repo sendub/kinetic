@@ -444,6 +444,9 @@ Found by the 2026-11-27 survey; none loses a line:
   no corpus case): the scene-picture branch of `sprite_picture` takes
   any `show` of the scene's tag without asking again whether it still
   covers.
+- `show text "..."` and other strings Ren'Py reads as Python still go
+  through the converter's narrow escape table (Phase 67 item 9; the
+  corpus not counted).
 - Under a covering picture, left after Phase 67 item 8 (the corpus not
   counted for each): a say statement's image attributes for a speaker
   whose sprite is under a cover are not applied there; under a cover

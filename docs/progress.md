@@ -13230,7 +13230,56 @@ truthful: an unchecked box means nothing was accepted.
       validator, the file 987 passed; `test_cover_join_play.py` 3 new.
       Orchestrator: the play file 3 passed; `run_pytest.py --half rest`
       3657 passed.)
-- [ ] Escapes and tabs as Ren'Py reads them (item 9).
+- [x] Escapes and tabs as Ren'Py reads them (item 9).
+      (2026-12-14: Ren'Py 8.5.0's source from the corpus (`lexer.py`,
+      `exports/sayexports.py`, `exports/menuexports.py`, `parser.py`,
+      `config.py`): say and menu strings go through `Lexer.string`, a
+      run of spaces and line breaks one space (a tab stays, beside a
+      line break too), then `dequote`: `\n` a line break, `\{` `{{`,
+      `\[` `[[`, `\%` `%%`, `\uXXXX` its character, any other escaped
+      character itself (`\t` is `t`); a raw string as written;
+      `renpy.say` and `renpy.menu` format the text with `%` while
+      `config.old_substitutions` is on (the default; no corpus game
+      turns it off), so `%%` shows `%`. A speaker string, a Character
+      name and `translate strings` `old`/`new` are read as Python (`\t`
+      a tab, an unknown escape kept). Root cause: `say_escapes` read
+      only five escapes (`\[` as `[`), `%%` was never reduced, and
+      `story_lines`/`item_text` dropped tabs beside line breaks and
+      joined raw strings. `renpy_lexer.py`: `say_escapes` uses
+      `dequote`'s rule then `percent_shown`; `story_lines` collapses only
+      spaces and line breaks and leaves raw strings; `name_text` reads
+      the literal as Python (`ast.literal_eval`), else as before;
+      `parser.py` gives a Character name `name_text`. Old ids and
+      translations: `language_file.text_key` (was `spacing_key`) and a
+      new `name_key` read both the 1.21.0 and the new form to one key,
+      used by `previous_ids` (`--previous`, `ids match`) and
+      `tools/translations.py import`; a language file hashing the old
+      text reads stale until its PO is imported again, as after Phase
+      66 item 7. Decisions taken: Ren'Py's reading over the plan's
+      where they differ (`\t` is a tab in Python-read strings); `%%` to
+      `%` in every say and menu text, raw strings too, a lone `%` as
+      written; a raw one-quote string keeps its line breaks; `\{` and
+      `\[` give `{{` and `[[`, which the format and the fill step read
+      as one literal character (checked: `"A \[x] and \{b} and \%
+      done 100%%."` gives `A [x] and {{b} and % done 100%.`). Corpus (all
+      55 real games, 1,559,348 items, item counts unchanged, 18 games
+      changed, a sample checked against the source): line texts 143 of
+      1,508,548 (`\%` 60, `%%` 58, other escapes 25), choices 35 of
+      153,479, prompts, captions and speakers 0, `tl` lines 54 of
+      952,535 (`%%` 29, `\uXXXX` 22), `translate strings` `new` 6 of
+      78,605; no case of `\t` in say text, a tab beside a line break or
+      a raw string over two lines. Leads: `%(name)s` fields, 1,524 lines
+      and 6 menu texts in one game, item 9b; `{\b}` and `{\i}` typos
+      (16 lines) now read `{b}`/`{i}` as Ren'Py does, the tag never
+      closed, which the validator's warning names, no item; `show text`
+      strings' escapes, the corpus not counted, to future.md. Subagent:
+      `test_string_escapes.py` 25 new, 23 failing at HEAD, a 1.21.0
+      folder built in the test from `git archive v1.21.0` for
+      `--previous`, `ids match` and a PO import; docs/extracting.md and
+      docs/translating.md. Orchestrator: `run_pytest.py`, the half
+      without browsers exit 0 (its count not kept), the browser half 928
+      passed.)
+- [ ] `%(name)s` fields in text (item 9b).
 - [ ] A shake after its dissolve (item 10).
 - [ ] Stops with no line in `kinetic report` (item 11).
 - [ ] Fixtures and docs (item 12).

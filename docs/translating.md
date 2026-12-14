@@ -94,12 +94,15 @@ Per entry, by `msgctxt`:
   of the entry's msgid, the text it was translated from. When the msgid
   is the game's text now, the translation is current; when the game's
   text has changed since the export, it is stale and a warning says so.
-  A msgid that differs from the text now only in its spacing is the
-  text now (an escaped space `\ ` reads as a space, every run of
-  whitespace as one): a file exported before Kinetic 1.21.0, which
-  kept a line's runs of spaces that the converter now makes one, as
-  Ren'Py does (docs/extracting.md, "Say statements"), imports as
-  current;
+  A msgid that differs from the text now only in its spacing or its
+  escapes is the text now (an escaped space `\ ` reads as a space,
+  every run of whitespace as one, a `\uXXXX` as its character, any
+  other backslash is dropped, and `{{`, `[[` and `%%` read as one
+  character): a file exported before Kinetic 1.21.0, which kept a
+  line's runs of spaces that the converter now makes one, or before
+  1.22.0, which kept escapes such as `\'` and `\%` that the converter
+  now reads, as Ren'Py does (docs/extracting.md, "Say statements"),
+  imports as current;
 - a `fuzzy` entry is imported as stale: it keeps the language file's
   old `from` when that is already stale, else records the hash of its
   msgid when that differs from the text now, else records the hash of

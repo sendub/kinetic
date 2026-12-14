@@ -938,9 +938,11 @@ back-quoted.
   a string or a bracket is open, or after a backslash, as in Ren'Py's
   lexer, so a line whose text breaks onto `return soon, ...` or `jump
   ...` is one line and the label goes on. In the text a line break and
-  the spaces around it are one space. The line is named by its first
-  physical line, as Ren'Py names it. This holds for every statement: a
-  menu caption or choice, an `if` test, a `define` or `$` line. A string
+  the spaces around it are one space; a tab beside it stays, and a raw
+  string keeps its line breaks (Spaces in strings, below). The line is
+  named by its first physical line, as Ren'Py names it. This holds for
+  every statement: a menu caption or choice, an `if` test, a `define`
+  or `$` line. A string
   or bracket left open to the end of the file, which Ren'Py refuses, is
   read line by line, as before.
 - **Triple-quoted strings** are monologue mode: one line per paragraph
@@ -961,24 +963,52 @@ back-quoted.
   is not consulted: the rule is as old as the splitting.
 - **Spaces in strings** follow Ren'Py's lexer (`Lexer.string`,
   `Lexer.triple_string`; docs/plan.md Phase 66 item 7) for a line's
-  text, a menu caption and a choice's text: every run of spaces is one
-  space, and only then are the escapes read, so `"Well,  then."` is
-  `Well, then.`, an escaped space `\ ` is a space no run swallows
-  (`"a\ \ b"` is `a`, two spaces, `b`), and `\n` stays a line break
-  with the spaces around it. A tab and a no-break space are not spaces
-  to this rule and stay, as in Ren'Py 8.1 and later (Ren'Py before it
-  made any whitespace one space). A raw string, `r"..."`, keeps its
-  text as written: its spaces and its backslashes. A triple-quoted
-  string's paragraphs have their line breaks and runs of spaces made
-  one space, as above. A speaker's string (`"Old  Man" "Hello."`) and a
-  `translate strings` block's `old` and `new` are Python to Ren'Py,
-  which keeps their spaces, and so does the converter. Before 1.21.0
-  every space was kept and an escaped space kept its backslash; a
-  folder converted then still matches: `--previous` and `kinetic ids
-  match` match texts with whitespace runs one space (Re-converting:
-  stable ids, below), and a PO file's msgids too (docs/translating.md).
-  fixtures/renpy_demo's late night ends on one: `d "Time  for bed,
-  then."` is `Time for bed, then.`
+  text, a menu caption and a choice's text: every run of spaces and
+  line breaks is one space, and only then are the escapes read, so
+  `"Well,  then."` is `Well, then.`, an escaped space `\ ` is a space
+  no run swallows (`"a\ \ b"` is `a`, two spaces, `b`), and `\n` stays
+  a line break with the spaces around it. A tab and a no-break space
+  are not spaces to this rule and stay, beside a line break too (a tab
+  typed just before a string's line break is a tab, then one space), as
+  in Ren'Py 8.1 and later (Ren'Py before it made any whitespace one
+  space). A raw string, `r"..."`, keeps its
+  text as written: its spaces, its line breaks with the indentation
+  after them, and its backslashes. A triple-quoted string's paragraphs
+  have their line breaks and runs of spaces made one space, as above.
+  A speaker's string (`"Old  Man" "Hello."`) and a `translate strings`
+  block's `old` and `new` are Python to Ren'Py, which keeps their
+  spaces, and so does the converter. Before 1.21.0 every space was
+  kept and an escaped space kept its backslash; a folder converted then
+  still matches: `--previous` and `kinetic ids match` match texts with
+  whitespace runs one space (Re-converting: stable ids, below), and a
+  PO file's msgids too (docs/translating.md). fixtures/renpy_demo's
+  late night ends on one: `d "Time  for bed, then."` is `Time for bed,
+  then.`
+- **Escapes in strings** follow Ren'Py too (`Lexer.string`'s
+  `dequote`, read in Ren'Py 8.5; docs/plan.md Phase 67 item 9). In a
+  line's text, a menu caption and a choice's text, raw strings aside,
+  `\n` is a line break, `\{` and `\[` a literal brace and bracket
+  (`{{` and `[[` in the item's text), `\%` a `%`, `\uXXXX` its
+  character, and any other escaped character is itself: `\t` is `t`,
+  not a tab, `\'` and `\"` are quotes in either kind of string, `\\`
+  one backslash. Ren'Py then formats the text with `%`
+  (`config.old_substitutions`, on unless a game turns it off; no game
+  in the corpus does), so a `%%` shows `%`, a raw string's too; any
+  other `%` is kept as written. A speaker's string, a Character's name
+  and a `translate strings` block's `old` and `new` are Python, read as
+  Python reads them: `\t` is a tab, `\'` a quote, `\xHH`, `\uXXXX`
+  and `\N{...}` their characters, an escape Python does not know
+  (`\%`, `\{`) kept with its backslash, and `%%` as written (Ren'Py
+  shows a `new` string as it is). Before 1.22.0 the converter kept
+  `\t`, `\'` in a double-quoted string, `\%`, `\{`, `\uXXXX` and the
+  other unknown escapes with their backslash, read `\[` as `[`, kept
+  `%%`, and dropped a tab beside a line break; a folder converted then
+  still matches: `--previous` and `kinetic ids match` match texts with
+  their escapes read (Re-converting: stable ids, below), speakers as
+  Python reads them, and a PO file's msgids too (docs/translating.md).
+  An id made from a choice's text (`Walk-the-garden-path-1`) comes from
+  the text as Ren'Py shows it, so `--previous` is what keeps an old
+  route's id.
 - **A nameless speaker**, a Character with no name, is narration, as
   Ren'Py shows its lines (docs/plan.md Phase 60 item 9m2): `define n =
   Character(None, ...)` or `Character(name=None, ...)`; a Character with
@@ -2353,22 +2383,27 @@ folder takes that folder's ids for everything that matches:
 ```
 
 - Items match by type, speaker, text and picture (an image's `file`, an
-  animation's `frames`, a video's `file` and range), in story order,
-  as a diff lines up two files: items that occur once on each side
-  anchor the match, and the stretches between anchors are lined up the
-  same way. Texts match with an escaped space a space and every run of
-  whitespace one space, so a folder converted before 1.21.0, which kept
-  a line's runs of spaces, still matches (Say statements, above), and
-  speakers match by the name shown, their text tags read, so one whose
-  folder kept a Character name's tags (`{color=#f88}Eve{/color}`) still
-  matches `Eve` (Colours and transitions, "Text tags in a name"). In a stretch the same length on both sides, an item in the
+  animation's `frames`, a video's `file` and range), in story order, as
+  a diff lines up two files: items that occur once on each side anchor
+  the match, and the stretches between anchors are lined up the same
+  way. Texts match with their escapes read (a `\uXXXX` its character,
+  any other backslash dropped, an escaped space a space), `{{`, `[[` and
+  `%%` one character and every run of whitespace one space, so a folder
+  converted before 1.21.0, which kept a line's runs of spaces, or before
+  1.22.0, which kept escapes Ren'Py reads as the bare character with
+  their backslash, still matches (Say statements, above), and speakers
+  match by the name shown, their text tags read and their escapes too (a
+  `\t` a tab), so one whose folder kept a Character name's tags
+  (`{color=#f88}Eve{/color}`) still matches `Eve` (Colours and
+  transitions, "Text tags in a name"), and one kept as `Eve\'s` matches
+  `Eve's`. In a stretch the same length on both sides, an item in the
   same place with the same type and speaker matches too unless both its
   text and its picture changed: a line reworded in place keeps its id (a
-  translation of it then reads as stale, by its `from`, instead of
-  being lost), as does a picture whose bytes changed. A line has no
-  picture and a picture without words has no text, so there the type
-  and speaker alone are enough: any line by the same speaker in the
-  same place of such a stretch keeps the id.
+  translation of it then reads as stale, by its `from`, instead of being
+  lost), as does a picture whose bytes changed. A line has no picture
+  and a picture without words has no text, so there the type and speaker
+  alone are enough: any line by the same speaker in the same place of
+  such a stretch keeps the id.
 - Then moved content (docs/plan.md Phase 64 item 7b): of the items
   still unmatched on both sides, each whose type, speaker, text and
   picture occur once among the previous folder's unmatched items and
@@ -2379,7 +2414,7 @@ folder takes that folder's ids for everything that matches:
 - A decision matches by its `after` item, else by the first items of
   its routes, so a line added just before a menu leaves its decision
   matched. Within a matched decision a route matches by its first item,
-  else its label (whitespace runs one space), else its last item; a
+  else its label (matched as item texts are), else its last item; a
   shared span by its first item, else its last. A chapter matches by
   its first item, else its label.
 - A match takes the previous folder's id, whatever it is: an id renamed

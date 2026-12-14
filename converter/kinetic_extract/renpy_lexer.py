@@ -7,7 +7,9 @@ it; it never runs Ren'Py."""
 
 from __future__ import annotations
 
+import ast
 import re
+import warnings
 from dataclasses import dataclass, field
 
 # A monologue paragraph Ren'Py's parser turns into `nvl clear` (Say.clears).
@@ -130,9 +132,11 @@ def story_lines(text: str) -> list[str]:
     on, the lines it runs onto left blank. A logical line runs on while a
     bracket or a string is open, or after a backslash; a ``#`` outside a
     string runs to the end of the line and is dropped. Each join is one
-    space, and so are the spaces around a line break in a string that is
-    not triple-quoted, as Ren'Py reads its text (a triple-quoted string
-    keeps its line breaks for its paragraphs, say_texts). A string or
+    space, and so are a line break in a string that is not triple-quoted
+    and the spaces around it, as Ren'Py reads its text: a tab beside it
+    stays (docs/plan.md Phase 67 item 9). A triple-quoted string keeps
+    its line breaks for its paragraphs (say_texts), and a raw one-quote
+    string its line breaks and indentation, as Ren'Py shows it. A string or
     bracket left open to the end of the file, which Ren'Py refuses, is
     read line by line instead: the string to the end of its line, the
     lines from the bracket's on as they are."""
@@ -154,8 +158,11 @@ def story_lines(text: str) -> list[str]:
                 literal = data[pos:end]
                 if "\n" in literal:
                     number += literal.count("\n")
-                    if literal[:3] != c * 3:
-                        literal = re.sub(r"[ \t]*\n[ \t\n]*", " ", literal)
+                    raw = parts[-1:] == ["r"] and not (
+                        parts[-2:-1] and (parts[-2].isalnum()
+                                          or parts[-2] == "_"))
+                    if literal[:3] != c * 3 and not raw:
+                        literal = re.sub(r" *\n[ \n]*", " ", literal)
                 parts.append(literal)
                 pos = end
                 continue
@@ -377,34 +384,39 @@ def encode_say_string(s: str) -> str:
 
 
 def item_text(literal: str) -> str:
-    """A say statement's or a menu choice's string literal read as the
-    converter reads the item texts, by Ren'Py's ``Lexer.string`` rule
-    (docs/plan.md Phase 66 item 7): the quotes off; a raw string
-    (``r"..."``) as written; any other with each line break and the
-    indentation around it one space, then every run of spaces one space
-    (Ren'Py's ``[ \\n]+``: a tab or a no-break space stays), and only
-    then its escapes read (say_escapes), so ``\\n`` stays a line break
-    and an escaped space ``\\ `` a space no run swallows. Ren'Py reads a
-    speaker's string and ``translate strings`` blocks' ``old`` and
-    ``new`` as Python instead, whitespace kept (name_text)."""
+    """A say statement's or a menu choice's string literal read as Ren'Py
+    shows it, by its ``Lexer.string`` rule (docs/plan.md Phase 66 item
+    7, Phase 67 item 9): the quotes off; a raw string (``r"..."``) as
+    written, its line breaks too; any other with every run of spaces and
+    line breaks one space (Ren'Py's ``[ \\n]+``: a tab or a no-break
+    space stays, beside a line break too), and only then its escapes
+    read (say_escapes), so ``\\n`` stays a line break and an escaped
+    space ``\\ `` a space no run swallows. Ren'Py reads a speaker's
+    string and ``translate strings`` blocks' ``old`` and ``new`` as
+    Python instead (name_text)."""
     raw = literal[:1] == "r" and literal[1:2] in "\"'`"
     if literal[:1] in "rRuU" and literal[1:2] in "\"'`":
         literal = literal[1:]
-    if "\n" in literal:
-        literal = re.sub(r"[ \t]*\n[ \t\n]*", " ", literal)
     body = _body(literal)
     if raw:
-        return body
-    return say_escapes(re.sub(r"[ \n]+", " ", body), literal[:1])
+        return percent_shown(body)
+    return say_escapes(re.sub(r"[ \n]+", " ", body))
 
 
 def name_text(literal: str) -> str:
     """A string literal Ren'Py reads as Python, a say statement's
-    speaker (``"Old Man" "Hello."``) or a ``translate strings`` block's
-    ``old`` and ``new``: the quotes off and the escapes read as the
-    converter reads them, every space kept (as before 1.21.0 for all
-    strings). A literal over several lines has each line break and the
-    indentation around it made one space."""
+    speaker (``"Old Man" "Hello."``), a Character's name or a
+    ``translate strings`` block's ``old`` and ``new``: its value as
+    Python reads it (docs/plan.md Phase 67 item 9), every space kept,
+    ``\\t`` a tab, ``\\'`` a quote, ``\\xHH``, ``\\uXXXX`` and
+    ``\\N{...}`` their characters, an unknown escape (``\\%``,
+    ``\\{``) kept with its backslash. A literal Python cannot read (a
+    back-quoted one, a line break inside it) is read as before: the
+    quotes off, a line break and the indentation around it one space,
+    the quote, ``\\\\`` and ``\\n`` escapes read."""
+    value = _python_value(literal)
+    if value is not None:
+        return value
     if literal[:1] in "rRuU" and literal[1:2] in "\"'`":
         literal = literal[1:]
     if "\n" in literal:
@@ -415,6 +427,20 @@ def name_text(literal: str) -> str:
         literal = '"' + inner.replace('"', '\\"') + '"'
     parsed = _parse_quoted(literal, 0)
     return parsed[0] if parsed else ""
+
+
+def _python_value(literal: str) -> str | None:
+    """A string literal's value as Python reads it, else None (not a
+    Python string literal)."""
+    with warnings.catch_warnings():
+        # An unknown escape (`\%`) warns, and Python keeps it as written.
+        warnings.simplefilter("ignore")
+        try:
+            value = ast.literal_eval(literal)
+        except (ValueError, SyntaxError, TypeError, MemoryError,
+                RecursionError):
+            return None
+    return value if isinstance(value, str) else None
 
 
 def _body(literal: str) -> str:
@@ -431,24 +457,25 @@ def _body(literal: str) -> str:
     return literal[1:]
 
 
-def say_escapes(body: str, quote: str = '"') -> str:
-    """A say string's body with its escapes read as the converter reads
-    say text (_QUOTE_ESCAPES, the string's own quote too), and an
-    escaped space a space, as Ren'Py's lexer reads it; any other escape
-    kept as written."""
-    escapes = {**_QUOTE_ESCAPES, quote: quote, " ": " "}
-    out: list[str] = []
-    i = 0
-    while i < len(body):
-        ch = body[i]
-        if ch == "\\" and i + 1 < len(body):
-            nxt = body[i + 1]
-            out.append(escapes.get(nxt, "\\" + nxt))
-            i += 2
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
+def say_escapes(body: str) -> str:
+    """A say string's body, its spaces already collapsed, as Ren'Py
+    shows it (docs/plan.md Phase 67 item 9): its escapes read as
+    ``Lexer.string`` reads them (``dequote``: ``\\n`` a line break,
+    ``\\{`` ``{{`` and ``\\[`` ``[[``, which the item texts keep as
+    Ren'Py's text does, ``\\%`` ``%%``, ``\\uXXXX`` its character,
+    any other character itself, so ``\\t`` is ``t`` and ``\\'`` a quote),
+    then ``%%`` one ``%`` (percent_shown)."""
+    return percent_shown(re.sub(r"\\(u([0-9a-fA-F]{1,4})|.)", _dequote,
+                                body))
+
+
+def percent_shown(text: str) -> str:
+    """A say or menu text with ``%%`` one ``%``, as ``renpy.say`` and
+    ``renpy.menu`` show it: they format the text with ``%`` under
+    ``config.old_substitutions`` (on unless a game turns it off; no game
+    in the corpus does), a raw string's too. Any other ``%`` stays as
+    written."""
+    return text.replace("%%", "%")
 
 
 def say_string_at(text: str, pos: int) -> tuple[str, int] | None:
@@ -465,19 +492,19 @@ def say_texts(say: Say) -> list[str]:
     text (item_text): one, or for a triple-quoted string one per
     paragraph, as Ren'Py's monologue mode makes a say statement of each
     paragraph between blank lines, a paragraph's line breaks and runs of
-    spaces one space (``Lexer.triple_string``). A raw triple-quoted
-    string is one text, as written."""
+    spaces one space (``Lexer.triple_string``), escapes and ``%%`` read
+    as in a one-quote string (say_escapes). A raw triple-quoted string
+    is one text, as written but for its ``%%`` (percent_shown)."""
     if not say.triple:
         return [item_text(say.literal)]
     if say.literal.startswith("r"):
-        return [say.literal[4:-3]]
+        return [percent_shown(say.literal[4:-3])]
     body = re.sub(r" *\n *", "\n", say.literal[3:-3])
     out = []
     for part in body.split("\n\n"):
         part = part.strip()
         if part:
-            out.append(say_escapes(re.sub(r"[ \n]+", " ", part),
-                                       say.literal[:1]))
+            out.append(say_escapes(re.sub(r"[ \n]+", " ", part)))
     return out
 
 
