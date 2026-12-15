@@ -13534,7 +13534,23 @@ truthful: an unchecked box means nothing was accepted.
       clean, `verify -- --engine all menus navigation` 35/35 per engine.
       Orchestrator: check clean, `verify -- --engine all menus
       navigation videosound` 122/122.)
-- [ ] Phase-closer (Phase 67): full suites through `npm run
+- [x] Phase-closer (Phase 67): full suites through `npm run
       verify:full`; VERSION 1.22.0, the CHANGELOG dated, tag v1.22.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,
       the Pages demo republished.
+      (2026-12-15: `npm run verify:full`, load average about 16 during
+      the run: 23 min 16 s; build, pytest rest (3758 passed), pytest
+      browser (928 passed) and package-proof (34/34) PASS; scenarios
+      Chrome 7214/7217, WebKit 7128/7137 with 5 partial (the known
+      environmental WebKit fullscreen checks) and 7 fail between them.
+      Six were walks item 12's longer demo outgrew and one a
+      load-sensitive WebKit video-sound sync check; item 12c fixed the
+      walks and found the sync check passing at HEAD and at 1.21.0, and
+      the three files then passed 122/122 on both engines. The user was
+      shown the mid-phase decisions and both demos; the yard's zoom did
+      not show on its plain gradient, which item 12b fixed, and the
+      user then asked for the closer. README names 1.22.0 and that the
+      reader stops only where the game waits for a click; docs/player.md,
+      CREATE.md and the touched docs were brought up to date by items
+      1-12. `npm run screenshots` rerun: only the Esc screen's version
+      label changed (1.21.0 to 1.22.0), kept.)
