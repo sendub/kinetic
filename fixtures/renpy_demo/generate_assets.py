@@ -93,7 +93,10 @@ alone:
 The small hours (docs/plan.md Phase 67 item 12) add the game's own
 black picture, `data/dark.png`: every pixel opaque black, the stage's
 size, as a game's black picture is (Ren'Py's `black` is a colour, not a
-file), a few dozen bytes. `--small-hours` makes it alone:
+file), a few dozen bytes; and the back yard at night the small hours
+zoom in on and shake (`data/yard.png`, item 12b, the stage's size, a
+shed, a tree and a picket fence with a gate, so the motion shows), a
+few hundred bytes. `--small-hours` makes them alone:
 
     .venv/bin/python fixtures/renpy_demo/generate_assets.py --small-hours
 """
@@ -503,12 +506,41 @@ def late_night() -> None:
         save(img, f"data/clock-{n}.png")
 
 
+def yard() -> None:
+    """The back yard at night, the stage's size (Phase 67 item 12b): a
+    sky and a moon, a tree, a shed with a lit window, a picket fence
+    with a gate and the grass, six palette colours, so a zoom or a shake
+    shows."""
+    img = Image.new("P", (WIDTH, HEIGHT))
+    img.putpalette([14, 24, 40, 236, 232, 200, 30, 54, 36, 70, 60, 52,
+                    150, 140, 120, 248, 200, 90])
+    draw = ImageDraw.Draw(img)
+    draw.ellipse([36, 16, 62, 42], fill=1)
+    draw.rectangle([0, 132, WIDTH, HEIGHT], fill=2)
+    draw.rectangle([226, 70, 236, 132], fill=3)
+    draw.ellipse([196, 24, 266, 86], fill=2)
+    draw.rectangle([92, 84, 170, 132], fill=3)
+    draw.polygon([(84, 86), (131, 56), (178, 86)], fill=4)
+    draw.rectangle([112, 98, 130, 114], fill=5)
+    for x in range(4, WIDTH, 16):
+        if not 276 <= x < 308:
+            draw.rectangle([x, 112, x + 8, 150], fill=4)
+            draw.polygon([(x, 112), (x + 4, 106), (x + 8, 112)], fill=4)
+    for y in (120, 140):
+        draw.rectangle([0, y, 274, y + 3], fill=4)
+    draw.rectangle([280, 108, 304, 150], outline=4, width=3)
+    draw.line([(280, 150), (304, 108)], fill=4, width=3)
+    save(img, "data/yard.png")
+
+
 def small_hours() -> None:
-    """The small hours' black picture (Phase 67 item 12): opaque black,
-    the stage's size, one palette colour."""
+    """The small hours' pictures (Phase 67 item 12): the game's black
+    picture, opaque black, the stage's size, one palette colour; and the
+    back yard (item 12b)."""
     img = Image.new("P", (WIDTH, HEIGHT))
     img.putpalette([0, 0, 0])
     save(img, "data/dark.png")
+    yard()
 
 
 def main() -> None:

@@ -465,32 +465,32 @@ def test_the_small_hours_stop_only_on_lines(tmp_path: Path) -> None:
         ("street-166", 0.0, False),
         ("line-167", None, True),
         ("line-168", None, True),
-        ("bg-yard-169", None, True),
+        ("yard-169", None, True),
         ("street-170", 0.0, False),
         ("bg-room-171", None, True),
-        ("bg-yard-172", None, True),
+        ("yard-172", None, True),
         ("bg-room-173", None, True),
         ("bg-room-174", None, True),
-        ("bg-yard-175", None, True),
+        ("yard-175", None, True),
         ("street-176", None, True),
-        ("bg-yard-177", None, True)]
+        ("yard-177", None, True)]
     by_id = {i["id"]: i for i in small}
     window, follows, note = manifest["branches"][-3:]
     assert follows["follows"] == window["id"]
     assert follows["after"] == "street-166"
-    assert by_id["bg-yard-169"]["motion"]["tracks"]["zoom"] == {
+    assert by_id["yard-169"]["motion"]["tracks"]["zoom"] == {
         "from": 1, "steps": [{"to": 1.25, "seconds": 6.0}]}
     assert by_id["street-170"]["file"] == by_id["street-166"]["file"]
     assert by_id["bg-room-171"]["transition"] == {
         "kind": "dissolve", "seconds": 0.3}
-    assert by_id["bg-yard-172"]["transition"] == {
+    assert by_id["yard-172"]["transition"] == {
         "kind": "fade", "out": 0.5, "hold": 0.5, "in": 0.5}
     assert [(r["start"], r["end"]) for r in note["routes"]] == [
-        ("bg-room-174", "bg-room-174"), ("bg-yard-175", "bg-yard-175")]
+        ("bg-room-174", "bg-room-174"), ("yard-175", "yard-175")]
     assert note["continueAt"] == "street-176"
-    assert by_id["bg-yard-177"]["transition"] == {
+    assert by_id["yard-177"]["transition"] == {
         "kind": "dissolve", "seconds": 0.5}
-    assert by_id["bg-yard-177"]["shake"]["delay"] == 0.5
+    assert by_id["yard-177"]["shake"]["delay"] == 0.5
     stops = [i["id"] for i in manifest["items"]
              if not (i.get("text") or "").strip() and "moveOn" not in i]
     assert stops == ["black-088"]
@@ -510,6 +510,6 @@ def test_fixture_size_budget() -> None:
     # The evening's pictures (Phase 64 item 15) add about 3 KB, the film
     # night's (Phase 65 item 13) about 3 KB more, the late night's clock
     # (Phase 66 item 8) under 2 KB, the small hours' black picture (Phase
-    # 67 item 12) about 100 bytes.
+    # 67 item 12) about 100 bytes and their yard (item 12b) about 1 KB.
     total = sum(f.stat().st_size for f in FIXTURE.rglob("*") if f.is_file())
     assert total < 256 * 1024, f"fixture is {total} bytes"

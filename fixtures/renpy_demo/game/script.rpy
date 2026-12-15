@@ -755,8 +755,12 @@ label late_night:
 #   leaves is never a stop.
 # - A shake after a dissolve (`with vpunch` after `scene ... with
 #   dissolve`): the yard shakes once its dissolve ends.
+# The yard here is its own picture (`yard`, a shed, a tree and a
+# fence), not the plain `bg-yard` of the scenes above, so the zoom and
+# the shake show.
 
 image dark = "data/dark.png"
+image yard = "data/yard.png"
 
 label small_hours:
     scene bg-room
@@ -773,15 +777,15 @@ label small_hours:
         a "Only the wind, pressing at the glass."
     else:
         d "Locked tight. Nobody on the step."
-    show bg-yard
-    show bg-yard at push_in
+    show yard
+    show yard at push_in
     g "Out the back, the yard lies still."
     scene street
     scene bg-room with Dissolve(0.3)
     a "Back in, and the door shut behind me."
     hide bg-room with dissolve
     show dark
-    show bg-yard with fade
+    show yard with fade
     g "I doze, and dream of the yard."
     scene bg-room
     a "Awake again. The note, or the yard?"
@@ -792,15 +796,15 @@ label small_hours:
             hide note
             jump first_light
         "Look out at the yard":
-            show bg-yard
+            show yard
             g "Still dark out there."
             jump first_light
 
 label first_light:
-    hide bg-yard
+    hide yard
     show street
     d "Grey light comes up along the street."
-    scene bg-yard with dissolve
+    scene yard with dissolve
     with vpunch
     g "The gate bangs shut in the wind."
     return

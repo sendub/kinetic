@@ -1558,9 +1558,9 @@
       "text": "Locked tight. Nobody on the step."
     },
     {
-      "id": "bg-yard-169",
+      "id": "yard-169",
       "type": "image",
-      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "file": "media/88/88a7d6a9c76e3c0276e774ee1ac8bccbb12d9eafd428c390fbafa52a3f0d959f.jxl",
       "speaker": "Гостья",
       "text": "Out the back, the yard lies still.",
       "motion": {
@@ -1598,9 +1598,9 @@
       }
     },
     {
-      "id": "bg-yard-172",
+      "id": "yard-172",
       "type": "image",
-      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "file": "media/88/88a7d6a9c76e3c0276e774ee1ac8bccbb12d9eafd428c390fbafa52a3f0d959f.jxl",
       "speaker": "Гостья",
       "text": "I doze, and dream of the yard.",
       "transition": {
@@ -1633,9 +1633,9 @@
       "text": "Back at nine, it still says."
     },
     {
-      "id": "bg-yard-175",
+      "id": "yard-175",
       "type": "image",
-      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "file": "media/88/88a7d6a9c76e3c0276e774ee1ac8bccbb12d9eafd428c390fbafa52a3f0d959f.jxl",
       "speaker": "Гостья",
       "text": "Still dark out there."
     },
@@ -1647,9 +1647,9 @@
       "text": "Grey light comes up along the street."
     },
     {
-      "id": "bg-yard-177",
+      "id": "yard-177",
       "type": "image",
-      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "file": "media/88/88a7d6a9c76e3c0276e774ee1ac8bccbb12d9eafd428c390fbafa52a3f0d959f.jxl",
       "speaker": "Гостья",
       "text": "The gate bangs shut in the wind.",
       "transition": {
@@ -2367,7 +2367,7 @@
       "continueAt": "line-121"
     },
     {
-      "id": "menu-small_hours-764",
+      "id": "menu-small_hours-768",
       "after": "bg-room-163",
       "prompt": "What happens next?",
       "routes": [
@@ -2390,7 +2390,7 @@
       "continueAt": "street-166"
     },
     {
-      "id": "if-small_hours-772",
+      "id": "if-small_hours-776",
       "after": "street-166",
       "prompt": "Which fits your story so far?",
       "routes": [
@@ -2416,11 +2416,11 @@
         }
       ],
       "continuingRoute": "If-you-chose-Check-the-door-2",
-      "continueAt": "bg-yard-169",
-      "follows": "menu-small_hours-764"
+      "continueAt": "yard-169",
+      "follows": "menu-small_hours-768"
     },
     {
-      "id": "menu-small_hours-788",
+      "id": "menu-small_hours-792",
       "after": "bg-room-173",
       "prompt": "What happens next?",
       "routes": [
@@ -2434,8 +2434,8 @@
         {
           "id": "Look-out-at-the-yard-2",
           "label": "Look out at the yard",
-          "start": "bg-yard-175",
-          "end": "bg-yard-175",
+          "start": "yard-175",
+          "end": "yard-175",
           "result": "continue"
         }
       ],

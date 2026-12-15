@@ -13495,8 +13495,27 @@ truthful: an unchecked box means nothing was accepted.
       browsers (test_report's lang-demo coverage still read 83 strings;
       the orchestrator moved it to 84), the file then 78 passed; 928
       with browsers; npm test 3022.)
-- [ ] Demo motion that shows: the small hours' zoom and vpunch move
-      pictures with detail (docs/plan.md Phase 67, item 12b).
+- [x] Demo motion that shows: the small hours' zoom and vpunch move
+      pictures with detail (docs/plan.md Phase 67, item 12b). (Done
+      2026-12-15: the user saw no zoom in the demo; `bg-yard` is a plain
+      vertical gradient, so the zoom and the vertical shake moved
+      nothing visible. A new generated picture, `data/yard.png` (moon,
+      shed with a lit window, tree, fence with a gate; about 1 KB,
+      `generate_assets.py --small-hours`), is the image `yard` in
+      `small_hours` and `first_light`; the scenes above keep `bg-yard`.
+      Same cases, same counts (175 items, 29 decisions): `yard-169` one
+      item zooming 1 to 1.25 over 6 s, `street-170` the first frame,
+      `yard-177` a dissolve of 0.5 s and a shake with `delay` 0.5. The
+      golden edited in place (ids, the yard's file, decision ids moved
+      by the four new script lines), test_parser and test_branch_extract
+      updated. Screenshots of the converted demo in Chrome: zoomed by
+      5.5 s; the shake, reached by Space from `street-176`, moving the
+      yard about 40 px at 0.55 to 0.65 s. Decision: the shake item opened
+      by `#start=` shows no shake, as the player intends, so demo steps
+      start one item earlier. Subagent: every converter test file using
+      renpy_demo plus test_validate_content, 1641 passed after the line
+      fix. Orchestrator: test_parser and test_branch_extract 40 passed,
+      test_validate_content 994, test_build_wheel 10.)
 - [ ] Phase-closer (Phase 67): full suites through `npm run
       verify:full`; VERSION 1.22.0, the CHANGELOG dated, tag v1.22.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

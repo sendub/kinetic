@@ -241,8 +241,8 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
         "game/script.rpy:370", "game/script.rpy:382", "game/script.rpy:416",
         "game/script.rpy:424", "game/script.rpy:414", "game/script.rpy:493",
         "game/script.rpy:531", "game/script.rpy:555", "game/script.rpy:563",
-        "game/script.rpy:565", "game/script.rpy:573", "game/script.rpy:764",
-        "game/script.rpy:772", "game/script.rpy:788"]
+        "game/script.rpy:565", "game/script.rpy:573", "game/script.rpy:768",
+        "game/script.rpy:776", "game/script.rpy:792"]
     # The `if` chains that end the follow-first menus' storylines go
     # (Phase 61 item 10).
     assert [(n["source"], n["reason"].split(", a 'which")[0])
