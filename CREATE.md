@@ -236,22 +236,22 @@ a game can run them all and read what they print.
    statement hook, below):
 
    ```text
-   items: 152 (animation 3, image 49, text 95, video 5); media shipped: 63; items skipped: 0
-   walk: from label start; labels reached 34, unreached 0; lines unreached 1
-   branches: 26 detected, 8 menus skipped (ends a storyline of the menu at game/script.rpy:241, a 'which path to follow first' menu: ...)
+   items: 175 (animation 4, image 64, text 102, video 5); media shipped: 81; items skipped: 0
+   walk: from label start; labels reached 37, unreached 0; lines unreached 1
+   branches: 29 detected, 8 menus skipped (ends a storyline of the menu at game/script.rpy:241, a 'which path to follow first' menu: ...)
    speaker colours: 0 of 5 speakers
-   transitions: kept blinds 1, dissolve 1, fade 1, imageDissolve 1, iris 1, pixellate 1, push 1, slide 1, slideaway 1, squares 1, wipe 1, zoom 1; with no picture change 2; shakes 1; cut: none
-   sprites: 9 shown as layers (9 items with layers, 9 sprite files)
-   motion: 2 statements read as motion (2 items and 0 layers with motion; repeat 1, steps 2)
+   transitions: kept blinds 1, dissolve 4, fade 3, imageDissolve 1, iris 1, pixellate 1, push 1, slide 1, slideaway 1, squares 1, wipe 1, zoom 1; with no picture change 2; shakes 2; to black and into the next item's fade 2; moving on into the decision after them 2; first frames of a `with` clause's transition 1; covered before anything waited 2; timed pauses 4 (0 hard, 0 over no picture change), kept as stops: 0 with a time not read, 0 too long, 1 holding a `show text` line; flip-books 1 as animations of 3 pictures; hides showing the picture under again 5; cut: none
+   sprites: 10 shown as layers (10 items with layers, 9 sprite files)
+   motion: 3 statements read as motion (3 items and 0 layers with motion; repeat 1, steps 3)
    text boxes: nvl 3 lines (2 after nvl clear); show text 1 line
    statement hook: 3 statements converted (3 lines, 0 pictures, 0 sounds); 0 left reported (0 declined, 0 failed)
    statement hook de: 3 statements translated (3 lines), 0 declined, 0 failed, 0 not matching their base
    custom text tags (TEXT_TAGS): {whisper} {i}: 3 texts
-   conditions: 3 decisions from if chains (follows 2, ranges 1, words 0)
+   conditions: 4 decisions from if chains (follows 3, ranges 1, words 0)
    route pictures: 2 trimmed to their visible pixels (of 4)
    audio: 11 items carry sound; 11 tracks shipped (5 copy, 1 extract, 3 remux, 2 transcode), 0 dropped
    video soundtracks: 1 audible, 0 silent, 4 absent
-   auto-voice: "voice/{id}.ogg" (game/script.rpy:361): 3 of 131 lines matched, 128 missing; lines with a voice statement of their own 1, lines with no identifier 18
+   auto-voice: "voice/{id}.ogg" (game/script.rpy:361): 3 of 150 lines matched, 147 missing; lines with a voice statement of their own 1, lines with no identifier 18
    ```
 
    The eight `menus skipped` are the `if` chains that end the
@@ -274,7 +274,7 @@ a game can run them all and read what they print.
    (shared spans, one holding the orchard's menu as `sharedHolding`).
    `kinetic routes` and `kinetic report` list them all.
 
-   Its film night, at the end, shows what 1.20.0 adds: two sprites over
+   Its film night shows what 1.20.0 adds: two sprites over
    a looping `Movie` (the second shown after a line, so the film plays
    on), a `hide` of the scene's tag leaving a note on black (German in
    the German translation, from `game/tl/de/data/`), a push-in over
@@ -282,6 +282,21 @@ a game can run them all and read what they print.
    `Fade`, a `vpunch` on a line, a firefly ticking in a corner (an
    animated sprite with a frame sound) and one line for each other
    built-in transition kind.
+
+   Its late night shows what 1.21.0 adds: a dissolve to black that is
+   the next line's fade out, a room held by a timed `pause` that moves
+   on by itself, a flip-book of three clock pictures, and a line in
+   parts. Its small hours, the last scenes, show where 1.22.0 makes no
+   stop Ren'Py never makes: the street shown before an `if` on the
+   choice just made moves on into the arm's first line; the yard shown
+   and at once shown again with a transform is one item; the street
+   shown just before `scene bg-room with Dissolve(0.3)` is the
+   dissolve's first frame, shown for no time; the room dissolved out,
+   the game's own black picture and the yard faded in are one fade; a
+   route's `hide note` before its `jump` to a join that shows its own
+   picture leaves no item; and the yard dissolved in, then `with
+   vpunch`, shakes once the dissolve ends. `kinetic report` lists one
+   stop with no line, the game's own `" "` line.
 
    The next day shows the shapes added in 1.18.0: auto-voice files
    (`config.auto_voice`) for three lines, with German's own recording
@@ -523,7 +538,9 @@ Ren'Py runs the story in and what Ren'Py draws:
   rest) slide the sprites. `hpunch`, `vpunch`, a `Move` shake and the
   cookbook's `Shake(...)` shake the stage at the item they land on, a
   line with no picture change included (`"Ouch!" with vpunch`), while
-  the line stays still. What the converter cannot read stays still,
+  the line stays still; a shake after a picture's own `with` (`scene bg
+  yard with dissolve`, `with vpunch`) starts when that transition ends
+  (`delay`, since 1.22.0). What the converter cannot read stays still,
   reported: the summary's `motion:`, `transforms:` and `transitions:`
   lines count each kind (docs/extracting.md, "Motion from ATL",
   "Transforms on the scene's picture" and "Colours and transitions").
@@ -572,8 +589,12 @@ Ren'Py runs the story in and what Ren'Py draws:
   counts the timed pauses, the blacks folded into a fade, the pictures
   that move on after their transition, the flip-books and the pictures
   shown again (docs/extracting.md, "Colours and transitions" and "Say
-  statements"). fixtures/renpy_demo's `label late_night` has one of
-  each.
+  statements"). A route's last `hide` before a `jump` to a join that
+  shows its own picture first leaves no stop, and two transitions in a
+  row with only the game's black picture between (`hide bg with
+  dissolve`, `show dark`, `show bg yard with fade`) are one fade (since
+  1.22.0). fixtures/renpy_demo's `label late_night` has one of each of
+  1.21.0's, and `label small_hours` shows 1.22.0's.
 - **Text tags.** `{i}`, `{b}` and the rest stay in the text as written,
   and the player reads them (Text tags, below).
 - **Variables in text.** A `[name]` in a line, a speaker's name
@@ -838,8 +859,10 @@ kinetic report novel-play --json
   ```
 
   Some are the game's own: Ren'Py stops there too. A bare `pause` in the
-  script is one, and so is a picture shown with `with` and then a
-  `pause` (`show bg hall with dissolve`, `pause`), a cutscene whose
+  script is one, and so is a line of only spaces (`" "`, an empty box
+  Ren'Py waits on, which a game uses to hold a picture), a picture
+  shown with `with` and then a `pause` (`show bg hall with dissolve`,
+  `pause`), a cutscene whose
   movie loops until a click (`renpy.movie_cutscene(..., loops=-1)` with
   no `delay`, docs/extracting.md, "Cutscenes"), and a picture before a
   menu the converter kept linear, where Ren'Py waits for the choice

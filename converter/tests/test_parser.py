@@ -407,7 +407,8 @@ def test_the_late_night_moves_on_by_itself(tmp_path: Path) -> None:
     manifest = extract(tmp_path)
     ledger = load_ledger(tmp_path)
     ids = [i["id"] for i in manifest["items"]]
-    late = manifest["items"][ids.index("bg-yard-153"):]
+    late = manifest["items"][ids.index("bg-yard-153"):
+                             ids.index("line-162") + 1]
     assert [(i["id"], i["type"], i.get("moveOn")) for i in late] == [
         ("bg-yard-153", "image", None),
         ("black-154", "image", None),
@@ -430,7 +431,8 @@ def test_the_late_night_moves_on_by_itself(tmp_path: Path) -> None:
     assert paced["text"] == ("Listen.{w} The clock has stopped.{w=1.0} "
                              "No, there it goes.{nw}")
     assert spaced["text"] == "Time for bed, then."
-    assert ledger["transitions"]["foldedToBlack"] == 1
+    # The second fold is the small hours' (Phase 67 item 12).
+    assert ledger["transitions"]["foldedToBlack"] == 2
     assert ledger["transitions"]["flipBooks"] == {
         "animations": 1, "pictures": 3, "frameDissolves": 0}
     assert ledger["transitions"]["pauses"]["timed"] == 4
@@ -439,11 +441,75 @@ def test_the_late_night_moves_on_by_itself(tmp_path: Path) -> None:
     assert late_night == []
 
 
+def test_the_small_hours_stop_only_on_lines(tmp_path: Path) -> None:
+    """The small hours (Phase 67 item 12), each shape one where Ren'Py
+    never stops on a screen with no line: the street before an `if` on
+    the choice just made is the `follows` decision's `after`, moving on
+    at once (item 1); the yard shown and at once shown again `at push_in`
+    is one item (item 5); the street just before `scene bg-room with
+    Dissolve(0.3)` the dissolve's first frame, shown for no time (item
+    2); the room dissolved out, the game's black picture and the yard
+    faded in one fade, its out the dissolve (item 4); a route's `hide
+    note` before its `jump` to a join that hides the other route's yard
+    and shows the street leaves no item (item 3); and the yard dissolved
+    in, then `with vpunch`, shakes once the dissolve ends (item 10). The
+    only stops with no line are the demo's own `" "` lines."""
+    manifest = extract(tmp_path)
+    ledger = load_ledger(tmp_path)
+    ids = [i["id"] for i in manifest["items"]]
+    small = manifest["items"][ids.index("bg-room-163"):]
+    assert [(i["id"], i.get("moveOn"), "text" in i) for i in small] == [
+        ("bg-room-163", None, True),
+        ("line-164", None, True),
+        ("line-165", None, True),
+        ("street-166", 0.0, False),
+        ("line-167", None, True),
+        ("line-168", None, True),
+        ("bg-yard-169", None, True),
+        ("street-170", 0.0, False),
+        ("bg-room-171", None, True),
+        ("bg-yard-172", None, True),
+        ("bg-room-173", None, True),
+        ("bg-room-174", None, True),
+        ("bg-yard-175", None, True),
+        ("street-176", None, True),
+        ("bg-yard-177", None, True)]
+    by_id = {i["id"]: i for i in small}
+    window, follows, note = manifest["branches"][-3:]
+    assert follows["follows"] == window["id"]
+    assert follows["after"] == "street-166"
+    assert by_id["bg-yard-169"]["motion"]["tracks"]["zoom"] == {
+        "from": 1, "steps": [{"to": 1.25, "seconds": 6.0}]}
+    assert by_id["street-170"]["file"] == by_id["street-166"]["file"]
+    assert by_id["bg-room-171"]["transition"] == {
+        "kind": "dissolve", "seconds": 0.3}
+    assert by_id["bg-yard-172"]["transition"] == {
+        "kind": "fade", "out": 0.5, "hold": 0.5, "in": 0.5}
+    assert [(r["start"], r["end"]) for r in note["routes"]] == [
+        ("bg-room-174", "bg-room-174"), ("bg-yard-175", "bg-yard-175")]
+    assert note["continueAt"] == "street-176"
+    assert by_id["bg-yard-177"]["transition"] == {
+        "kind": "dissolve", "seconds": 0.5}
+    assert by_id["bg-yard-177"]["shake"]["delay"] == 0.5
+    stops = [i["id"] for i in manifest["items"]
+             if not (i.get("text") or "").strip() and "moveOn" not in i]
+    assert stops == ["black-088"]
+    assert manifest["items"][ids.index("black-088")]["text"] == " "
+    transitions = ledger["transitions"]
+    assert transitions["intoDecision"] == 2
+    assert transitions["withNoneStarts"] == 1
+    assert transitions["coveredUnwaited"] == 2
+    small_hours = [r for r in ledger["report"]
+                   if int(r["source"].rsplit(":", 1)[1]) > 738]
+    assert small_hours == []
+
+
 def test_fixture_size_budget() -> None:
     # 200 KB until Phase 63's next day (auto-voice files, stall buttons)
     # took the fixture past it; the photo-like texture is half of it.
     # The evening's pictures (Phase 64 item 15) add about 3 KB, the film
     # night's (Phase 65 item 13) about 3 KB more, the late night's clock
-    # (Phase 66 item 8) under 2 KB.
+    # (Phase 66 item 8) under 2 KB, the small hours' black picture (Phase
+    # 67 item 12) about 100 bytes.
     total = sum(f.stat().st_size for f in FIXTURE.rglob("*") if f.is_file())
     assert total < 256 * 1024, f"fixture is {total} bytes"

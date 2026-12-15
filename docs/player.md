@@ -889,7 +889,10 @@ screen. Its sections:
   a street over three lines, a line that shakes the scene, and four of
   the newer transitions: a wipe, a rectangle opening from the centre, a
   sweep through a pattern and the picture breaking into blocks (since
-  1.20.0); then a chat on a phone: the phone drawn over the picture, the
+  1.20.0); a lamp-lit room that moves on by itself, a ball bouncing as a
+  flip-book that plays once and moves on, and a line in four parts, one
+  shown by itself (since 1.21.0); the room dissolving in again and
+  shaking once its dissolve ends (since 1.22.0); then a chat on a phone: the phone drawn over the picture, the
   lines on its screen in grey bubbles at the left and a blue one at the
   right, the earlier ones staying above (try the wheel), and a line
   back in the band that ends the chat (since 1.19.0).

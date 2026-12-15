@@ -148,7 +148,7 @@ def test_the_demo_shows_phase_66s_pace(built: Path) -> None:
     ids = [item["id"] for item in manifest["items"]]
     section = ids[ids.index("look-pixellate") + 1:ids.index("look-chat")]
     assert section == ["pace-timed", "pace-timed-2", "pace-flip",
-                       "pace-flip-2", "pace-parts"]
+                       "pace-flip-2", "pace-parts", "pace-shake"]
     timed = items["pace-timed"]
     assert (timed["type"], timed["moveOn"]) == ("image", 2.5)
     assert "text" not in timed
@@ -160,6 +160,24 @@ def test_the_demo_shows_phase_66s_pace(built: Path) -> None:
                                        "pace-parts")] == ["text"] * 3
     waits = [part.wait for part in text_tags.parts(items["pace-parts"]["text"])]
     assert waits == ["key", 1.5, "key", "key"]
+
+
+def test_the_demo_shows_phase_67s_shake_after_a_dissolve(
+        built: Path) -> None:
+    """After the line in parts (docs/plan.md Phase 67 item 12): the lamp-lit
+    room dissolves in again under a line and shakes once its dissolve
+    ends, its shake's `delay` the dissolve's seconds."""
+    manifest = json.loads((built / "manifest.json").read_text(
+        encoding="utf-8"))
+    items = {item["id"]: item for item in manifest["items"]}
+    shake = items["pace-shake"]
+    assert shake["type"] == "image" and shake["text"]
+    assert shake["file"] == items["pace-timed"]["file"]
+    assert shake["transition"] == {"kind": "dissolve", "seconds": 0.5}
+    assert shake["shake"]["delay"] == shake["transition"]["seconds"]
+    delayed = [i["id"] for i in manifest["items"]
+               if i.get("shake", {}).get("delay", 0) > 0]
+    assert delayed == ["pace-shake"]
 
 
 def test_the_demo_shows_phase_61s_chapters_card_and_pictures(

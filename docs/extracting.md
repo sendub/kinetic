@@ -3506,12 +3506,21 @@ attribute):
   frame it is made from. The converter writes no `<id>.thumb.jpg` and
   no video `segments`.
 - **Items.** Sprite changes before a line show with that line, as one
-  item: `scene`, `show eve`, `show ann with dissolve`, then a line is
-  one item with two layers and the dissolve. A sprite change after a
-  line, a `pause` or a menu makes a new item for the next line; one
-  with no line before the next change shows bare, as any picture
-  replaced before a line does. A `with` after a sprite change gives
-  the item its transition, as it does for a picture.
+  item: `scene`, `show eve`, `show ann`, then a line is one item with
+  two layers. A sprite change after a line, a `pause` or a menu makes
+  a new item for the next line. A change that another replaces before
+  anything waits is no item, as Ren'Py never shows it: `show eve at
+  left`, `show eve at right`, a line is one item, Eve at the right
+  (docs/plan.md Phase 67 items 2 and 5; before, the first change was a
+  bare item, a stop with no line). A statement's `with` clause (`show
+  ann with dissolve`) starts its transition from the screen as it is
+  just before, so the changes since the last wait are its first frame,
+  an item that moves on at once (`moveOn: 0`): `scene`, `show eve`,
+  `show ann with dissolve`, then a line is the scene with Eve, then the
+  line's item with both layers dissolving in from it (Colours and
+  transitions, "Transitions start where Ren'Py starts them"). A bare
+  `with` after a sprite change (`show ann`, `with dissolve`) gives the
+  item its transition, as it does for a picture.
 - **A sprite change a new picture covers is no item** (docs/plan.md
   Phase 65 item 13b). A sprite shown, moved or hidden, or the scene's
   own tag hidden, after a line (or a menu's choice) with nothing that
@@ -5798,7 +5807,9 @@ statement starts from the screen at the last interaction instead. So:
   only a `with None` statement showed (`show c`, `with None`) is the
   same screen. A dissolve or fade to black followed by a black picture
   keeps its fold into the next item's fade, as the screen at the `with
-  None` is the black the last `with` left.
+  None` is the black the last `with` left. fixtures/renpy_demo's `label
+  small_hours` has one: `scene street`, `scene bg-room with
+  Dissolve(0.3)`, a line.
 - Only the screen at the `with None` counts: a picture shown before it
   and replaced, a picture a bare `with` statement replaces (`show c`,
   `show d`, `with dissolve`: no item for `c`), and a picture a picture
@@ -5978,6 +5989,8 @@ decision's choice at once (docs/content-format.md, "Branches"):
 
 Here `bg room` is an image item with `moveOn: 0` and the chain's
 `after`; "The red arm." and "The other arm." are `text` items over it.
+fixtures/renpy_demo's `label small_hours` has one: `scene street`, then
+an `if` on the window or the door just chosen.
 The same goes for a sprite just shown (`show eve`, then a menu), a menu
 with a caption (the caption is the choice screen's prompt, shown with
 it) and a story that opens on a menu (its black still). A picture Ren'Py

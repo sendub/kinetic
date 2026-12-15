@@ -650,7 +650,13 @@ function proveWheel() {
     // dissolve to black folded into the next line's fade, a picture held
     // by a timed pause (`moveOn` seconds), a flip-book as an animation
     // that moves on when its frames end (`moveOn: "media"`) with a sound
-    // at a frame, and a line in parts (`{w}`, `{w=N}`, `{nw}`).
+    // at a frame, and a line in parts (`{w}`, `{w=N}`, `{nw}`). And Phase
+    // 67's small hours: a third `if` chain that follows a menu, its
+    // `after` picture moving on at once (`moveOn: 0`), as does the black
+    // before the first menu, and a `with` clause's first frame; a picture
+    // shown again with a transform at once (a third `motion`); and a
+    // shake that starts after its dissolve (`delay`). The cutscene moves
+    // on when its movie ends (`moveOn: "media"`).
     const shapes = JSON.parse(
       readFileSync(join(converted, "manifest.json"), "utf8"),
     );
@@ -748,7 +754,10 @@ function proveWheel() {
       "pixellate",
     ];
     const timedPictures = shapes.items.filter(
-      (i) => typeof i.moveOn === "number",
+      (i) => typeof i.moveOn === "number" && i.moveOn > 0,
+    );
+    const atOnce = shapes.items.filter(
+      (i) => i.type === "image" && i.moveOn === 0 && i.text === undefined,
     );
     const flipBooks = shapes.items.filter(
       (i) =>
@@ -779,8 +788,8 @@ function proveWheel() {
     );
     record(
       "wheel: the conversion has the demo's decisions and animation",
-      branches.length === 26 &&
-        following.length === 2 &&
+      branches.length === 29 &&
+        following.length === 3 &&
         following.every(
           (f) =>
             branches.some((b) => b.id === f.follows) &&
@@ -802,6 +811,7 @@ function proveWheel() {
         dissolving.length >= 1 &&
         queued.length === 1 &&
         cutscenes.length === 1 &&
+        cutscenes[0].moveOn === "media" &&
         deFiles.length === 3 &&
         deVoices.length === 1 &&
         voiced.length === 4 &&
@@ -820,15 +830,16 @@ function proveWheel() {
           (t) => t.then === spilled.id && t.decision !== spilled.decision,
         ) &&
         thens.some((t) => t.result === "ending") &&
-        layered.length === 9 &&
+        layered.length === 10 &&
         layered.every((i) =>
           layerFiles(i.layers).every((f) => existsSync(join(converted, f))),
         ) &&
         videoLayers.length === 2 &&
         videoLayers.filter((i) => i.continues === true).length === 1 &&
-        moving.length === 2 &&
-        shaken.length === 1 &&
+        moving.length === 3 &&
+        shaken.length === 2 &&
         shaken[0].type === "text" &&
+        shaken.filter((i) => i.shake.delay > 0).length === 1 &&
         ticking.length === 1 &&
         KINDS.every((kind) => kinds.has(kind)) &&
         masks.length === 1 &&
@@ -845,6 +856,7 @@ function proveWheel() {
         deChat.length === 3 &&
         chat.some((i) => i.text.startsWith("{i}")) &&
         timedPictures.length === 1 &&
+        atOnce.length === 3 &&
         flipBooks.length === 1 &&
         foldedBlacks.length === 1 &&
         paced.length === 1 &&
@@ -865,12 +877,13 @@ function proveWheel() {
         `voiced=${voiced.length}; de voices=${deVoices.length}; ` +
         `layered=${layered.length}; video layers=${videoLayers.length}; ` +
         `motion=${moving.length}; shakes=${shaken.length}; ` +
+        `delayed shakes=${shaken.filter((i) => i.shake.delay > 0).length}; ` +
         `ticking=${ticking.length}; kinds=${JSON.stringify([...kinds].sort())}; ` +
         `masks=${masks.length}; nvl=${boxed("nvl").length}; ` +
         `text=${boxed("text").length}; chat=${chat.length}; ` +
         `de chat=${deChat.length}; timed pictures=${timedPictures.length}; ` +
         `flip-books=${flipBooks.length}; folded blacks=${foldedBlacks.length}; ` +
-        `lines in parts=${paced.length}`,
+        `lines in parts=${paced.length}; moving on at once=${atOnce.length}`,
     );
 
     const validated = k("validate", converted);

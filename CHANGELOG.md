@@ -19,6 +19,198 @@ something more of an author.
 
 ## 1.22.0-dev
 
+New in the format and the player (every field optional):
+
+- A `shake` may set `delay`: seconds (at least 0) from when the item
+  shows to when the shake starts, the stage in place meanwhile, so a
+  picture dissolves in still and shakes once its dissolve ends, as
+  Ren'Py's `with vpunch` after a `with dissolve` does. As any shake, a
+  load, the wheel and a skip play none, and moving on, a skip starting,
+  the Esc screen or the branch map end one still waiting its delay,
+  which then never starts. A timed item's `moveOn` counts the delay
+  with the shake. `kinetic validate` refuses a negative one; `kinetic
+  export` writes the shake `, after N s`. A player older than 1.22.0
+  ignores `delay` and shakes as the item shows (docs/content-format.md,
+  "Shakes").
+- The demo (https://sendub.github.io/kinetic/) shows it after the line
+  in parts: the lamp-lit room dissolves in again under a line and
+  shakes once its dissolve ends.
+
+New in the converter (re-convert to take them up; a folder made by an
+older converter is unchanged). Most end a stop 1.21.0 made on a screen
+with no line, where Ren'Py never stops:
+
+- A picture with no line just before a decision moves on into it. The
+  picture a menu, a screen choice or an `if` chain hangs off (its
+  `after`), shown with nothing waiting since, gets `moveOn: 0`, or its
+  `with`'s seconds (`show bg room with dissolve`, then the menu, moves
+  on after 0.5 s): the arm's first line comes, or the choice shows,
+  with no key, as Ren'Py shows them over the picture. A menu kept
+  linear keeps its stop, as Ren'Py waits for the choice there. So does
+  the black a story opens on before a menu. The run summary's
+  `transitions:` line and the ledger's `transitions.intoDecision` count
+  them (docs/extracting.md, "No stop before a decision").
+- A bare `pause` (`pause`, `renpy.pause()` with no time) keeps its stop
+  on the picture shown before it: `show bg hall`, `pause`, a line is
+  the hall alone, then the line over it, as Ren'Py stops twice; before,
+  the line took the picture and the pause's stop was lost. A pause with
+  a time the converter cannot read, or over 60 s, does the same. The
+  summary counts them ("stops at a pause with no time", the ledger's
+  `transitions.pauseStops`).
+- A transition starts where Ren'Py starts it. A statement's `with`
+  clause runs a `with None` first, which takes the screen as it is
+  then as the transition's start, so a picture or sprite changed since
+  the last wait just before such a statement (`show c`, `show b with
+  dissolve`) is the transition's first frame: an item with `moveOn: 0`
+  that the next item's transition runs from (the summary's "first
+  frames of a `with` clause's transition", the ledger's
+  `transitions.withNoneStarts`). A picture replaced or covered before
+  anything waits with no such clause is no item, as Ren'Py never shows
+  it (`show c`, `show d`, `with dissolve`; `show x`, `show x at zoom`,
+  a line; `show x`, `hide x`, `show x at zoom`, a line; the summary's
+  "covered before anything waited", the ledger's
+  `transitions.coveredUnwaited`). The same rule takes in a `hide` whose
+  clause draws no old screen (`with Pause(t)`, a punch, a move, a
+  cut), a video, a `movie` statement or a cutscene
+  covering a picture no wait showed (a `scene black` just before
+  `renpy.movie_cutscene`, between two, leaves no item) and a layer
+  dict (`with {"master": dissolve}` has its first frame like any
+  clause; a `{None: t}` entry runs at once, as a plain `with`, its
+  seconds in `moveOn`) (docs/extracting.md, "Transitions start where
+  Ren'Py starts them").
+- After a cutscene, a `show` with a clause runs from the screen shown
+  again after the movie: a picture shown again onto itself is one item,
+  the clause's seconds a wait, and a menu straight after the movie
+  moves on into its choice. A moving picture shown again starts again,
+  as in Ren'Py: an ATL animation shown again with a clause after a
+  cutscene plays from its first frame, a `Movie` image seen at a line
+  and shown again with a dissolve plays its file again with a cut
+  (both sides draw its one channel), and `show x at t` showing another
+  picture of the tag while `t` runs starts `t` again (no
+  `motionContinues`), where a bare `show` keeps the running motion. A
+  `Movie` with a `channel` and no `play` shown again plays on
+  (`continues`), as its channel does.
+- A cutscene moves on when its movie ends: `renpy.movie_cutscene`'s
+  video gets `moveOn: "media"` (with a `delay`, its hold), as Ren'Py
+  goes on with no key; only one looping until a click (`loops=-1` with
+  no `delay`) keeps its stop (docs/extracting.md, "Cutscenes").
+- A route's last `hide` before its `jump` leaves no stop. Where the
+  join (or the shared span the route goes on to) shows a picture of its
+  own first, past a `hide` of another way in's picture, the route's
+  last change is no item; where it opens on a statement with a clause,
+  that change is the clause's first frame; and where it opens on a
+  line, the change moves on at once (`moveOn: 0`) and the line is said
+  over it, each way in's picture under it. `hide` then `return` from a
+  called label goes the same way (docs/extracting.md, "Sprites and
+  layered images").
+- Two transitions in a row are one: `hide a with dissolve`, the game's
+  own black picture, `show b with fade` (or a dissolve), a line is one
+  item whose `fade` goes out over the dissolve, holds black over the
+  fade's out and hold, and comes in over its in. A wipe or a coloured
+  fade there keeps the black as an item moving on after its transition.
+  At a route's end, the game's black picture after a dissolve to black
+  is an item moving on after its transition, whatever the join opens
+  on, each way in keeping its own (the join's item is every way in's).
+- A `with` that waits is counted in `moveOn`. A bare `with` after the
+  picture's own (`show a with dissolve`, `with dissolve`) adds its
+  seconds, and a bare `with fade` there dips the picture through black
+  as its own timed item; a chain of `Pause`s alone
+  (`MultipleTransition([False, Pause(1), True])`) and a `define`d
+  `Pause` are timed pauses.
+- More flip-books: pictures shown only by a `with` (`show f1 with
+  dissolve`, `show f2 with dissolve`, ...) are frames of one animation,
+  as pictures held by timed pauses are, and so is a run under the same
+  unchanged sprites, which become the animation's `layers`; a run whose
+  sprites change stays timed items (docs/extracting.md, "Flip-books").
+- Under a covering picture, drawn as Ren'Py draws it: a `show` of a tag
+  under the cover stays under it until the cover goes, a sprite whose
+  `zorder` puts it above the cover shows over it, a change under the
+  cover before a menu is seen by its routes, and a cover at a join of
+  routes that left different pictures gets `carries: false`, so its
+  `hide` shows each reader the picture their route left, not black.
+  Where every route leaving the same cover has a different screen, the
+  `hide` shows the last route's, reported as `covering picture's hide
+  not shown exactly`.
+- Escapes and tabs read as Ren'Py reads them: in say and menu text an
+  unknown escape is the bare character (`\t` is `t`, `\'` inside
+  `"..."` is `'`), `\uXXXX` its character, `\%` and `%%` show `%`, and a
+  tab beside a line break stays; a speaker string, a Character name and
+  a `translate strings` text are read as Python (`\t` a tab). `{\b}`
+  is read `{b}`, as Ren'Py reads it. `--previous`, `kinetic ids match`
+  and PO imports match texts converted before (docs/extracting.md,
+  "Say statements").
+- `%(name)s` fields in say and menu text, Ren'Py's older form, which it
+  formats with Python's `%` while `config.old_substitutions` is on (the
+  default), are filled from the same values as `[name]` fields:
+  `default`, `define`, the script, `--values`, a field the converter
+  cannot work out kept as written and listed by `kinetic report`, its
+  format applied as Python applies it (`%(gold)03d`), `%%` one `%`
+  (docs/extracting.md, "Variables in text").
+- A punch after a picture's own `with` (`scene bg yard with dissolve`,
+  `with vpunch`, a line) gets a shake `delay` of the seconds the `with`s
+  showed that picture for, so it shakes once the dissolve ends; a punch
+  inside a `MultipleTransition` gets the seconds of the parts before it.
+  A punch that is the transition itself shakes as the item comes in, as
+  before.
+- These change which items a conversion makes from an unchanged script:
+  stops with no line go, first frames come in, a bare pause's picture
+  is an item of its own, flip-books take in more pictures, and lines
+  with escapes or `%(name)s` fields read differently. Re-convert with
+  `--previous` naming the folder you shipped, so every line, decision
+  and route that matches keeps its id and readers' places, seen marks
+  and translations stay with them (CREATE.md, "Converting again for a
+  new episode: keeping the ids").
+- The extract demo, fixtures/renpy_demo, ends with the small hours
+  showing these: the street before an `if` on the choice just made,
+  moving on into the arm's first line; the yard shown and at once
+  shown again with a transform, one item; the street just before
+  `scene bg-room with Dissolve(0.3)`, the dissolve's first frame; the
+  room dissolved out, the game's own black picture and the yard faded
+  in, one fade; a route's `hide note` before its `jump` to a join that
+  shows its own picture, no item; and the yard dissolved in, then `with
+  vpunch`, shaking once the dissolve ends. Its cutscene moves on when
+  its movie ends, and its only stop with no line is its own `" "` line
+  (CREATE.md, "What the converter carries").
+
+New in the tools:
+
+- `kinetic report` lists the stops with no line: each item the reader
+  presses a key on with no line on screen (any item with no non-empty
+  `text` and no `moveOn`), counted per type, with the route or shared
+  span holding it and the line before it on the reader's way back; the
+  text names 20, `--json` has every one under `stopsWithNoLine`. Some
+  are the game's own, where Ren'Py stops too (a bare `pause`, a line of
+  only spaces, a picture shown with `with` and then a `pause`, a
+  cutscene looping until a click); any other is worth checking against
+  the script (CREATE.md, "Checking a conversion: kinetic report").
+- `kinetic validate` no longer warns about the line after a `carries:
+  false` picture when the readers' ways back past it reach different
+  pictures, as at a covering picture's `hide` at a join, where no
+  picture item could show each reader their own; where every way back
+  reaches one picture it still warns (CREATE.md, "Validating").
+
+**Upgrading:**
+
+- Re-convert to take up the converter's changes, with `--previous`
+  naming the folder you shipped (above), then upgrade the folder's
+  player, so the shake `delay` plays.
+- A picture shown just before a statement with a `with` clause (`show
+  c`, `show b with dissolve`), different from the screen at the last
+  wait, is now an item of its own with `moveOn: 0`: the transition's
+  first frame, which the next item dissolves (or fades, or wipes) from,
+  as Ren'Py runs the transition from the screen at its `with None`. It
+  shows for no time and is never a stop: the reader presses no key on
+  it, and the wheel, a bookmark and a resume pass over it. If you asked
+  for no item there, expect one; `kinetic report` does not list it, as
+  it moves on by itself. A picture before a bare `with` statement, or
+  covered before anything waits, still leaves none.
+- A line whose `%(name)s` field the converter now fills reads as
+  reworded to `kinetic ids match`, and its PO entry as stale on
+  `tools/translations.py import` until it is translated again, as a
+  `[name]` field that becomes known does; `--previous` still keeps its
+  id. A language file that hashed a line whose escapes now read
+  differently reads stale until its PO file is imported again.
+
 ## 1.21.0 (2026-12-13)
 
 New in the format and the player (every field optional):

@@ -969,11 +969,11 @@ def test_the_lang_demo_reports_its_coverage(
     assert code == 0
     assert out.splitlines()[-4:] == [
         "Translation coverage: 3 languages, base en",
-        "  de: 82 of 83 strings (98.7%); 1 missing, 1 stale, 0 unchecked, "
+        "  de: 83 of 84 strings (98.8%); 1 missing, 1 stale, 0 unchecked, "
         "0 long",
-        "  ja: 83 of 83 strings (100%); 0 missing, 0 stale, 0 unchecked, "
+        "  ja: 84 of 84 strings (100%); 0 missing, 0 stale, 0 unchecked, "
         "0 long",
-        "  ar: 83 of 83 strings (100%); 0 missing, 0 stale, 0 unchecked, "
+        "  ar: 84 of 84 strings (100%); 0 missing, 0 stale, 0 unchecked, "
         "0 long",
     ]
 

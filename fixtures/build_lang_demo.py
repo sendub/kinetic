@@ -212,6 +212,9 @@ ITEMS = {
             "Eine Zeile in Teilen.{w} Die Leertaste zeigt den nächsten "
             "Teil,{w=1.5} und dieser kam von selbst.{p}Der Rest der Zeile, "
             "in einer eigenen Zeile.",
+        "pace-shake":
+            "Das Zimmer blendete sich ein, und erst dann bebte es: Ein "
+            "Beben kann warten, bis seine Überblendung endet.",
         "look-chat":
             "Ein Chat in einem Textfeld: jede Zeile in ihrer eigenen "
             "Blase, auf dem Bildschirm des Telefons.",
@@ -359,6 +362,9 @@ ITEMS = {
         "pace-parts":
             "分けて表示される行。{w}スペースで次の部分が出ます。{w=1.5}"
             "この部分はひとりでに出ました。{p}行の残りは、新しい行に。",
+        "pace-shake":
+            "部屋がディゾルブで現れ、それから揺れました。揺れはディゾルブが"
+            "終わるまで待てます。",
         "look-chat":
             "テキストボックスのチャット：各行がそれぞれの吹き出しに入り、"
             "電話の画面に表示されます。",
@@ -494,6 +500,9 @@ ITEMS = {
         "pace-parts":
             "سطر على أجزاء.{w} تُظهر المسافة الجزء التالي،{w=1.5} وهذا جاء "
             "وحده.{p}بقية السطر، في سطر خاص به.",
+        "pace-shake":
+            "ظهرت الغرفة تدريجيًا، ثم اهتزت بعد ذلك: يمكن للاهتزاز أن ينتظر "
+            "حتى ينتهي التلاشي.",
         "look-chat":
             "محادثة في مربع نص: كل سطر في فقاعته الخاصة، على شاشة الهاتف.",
         "look-chat-2": "رسائلي على الجانب الآخر، باللون الأزرق.",

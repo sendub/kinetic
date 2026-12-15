@@ -391,8 +391,8 @@ checkout's installed media tools are hard-linked into the home first,
 so nothing is downloaded but the self-test still runs; without them
 setup downloads), `extract` of `fixtures/renpy_demo` with its statement
 hook, whose manifest
-must hold its twenty-six decisions (two that `follow` another, one of
-them through a nested menu so its routes carry a `when` path; six with
+must hold its twenty-nine decisions (three that `follow` another, one
+of them through a nested menu so its routes carry a `when` path; six with
 a `"return"` route, four of them going back (`returnTo`), two to a
 screen choice and two to a menu, three of the four `filler`; two screen
 choices whose routes carry a `picture`; a
@@ -402,9 +402,12 @@ another of its routes name in `then`; a cross-linked cluster's
 spans; a "which path to follow first" menu's `between: true` span both
 storylines name), an animation with `frameSeconds` and `holdLastFrame`,
 one with `frameDissolveSeconds` and `frameSounds`, a queued sound (an
-`sfx` entry with `after`), a cutscene video with `carries: false`, four
-voiced lines (three by auto-voice files), two German pictures in
-`lang/de.json`'s `files` and one German recording in its `voice`, five
+`sfx` entry with `after`), a cutscene video with `carries: false` that
+moves on when it ends (`moveOn: "media"`), three pictures that move on
+at once (`moveOn: 0`: two decisions' `after` pictures and a `with`
+clause's first frame), two shakes, one with a `delay`, four
+voiced lines (three by auto-voice files), three German pictures in
+`lang/de.json`'s `files` and one German recording in its `voice`, ten
 items with `layers` whose files exist, three lines in the `nvl` box
 and one in the `text` box, and three phone chat lines in the hook's
 `phone` box (one on the `out` side, both bubbles' files shipped, all

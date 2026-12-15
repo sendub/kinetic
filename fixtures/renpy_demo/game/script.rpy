@@ -735,4 +735,72 @@ label late_night:
     d "The hall clock ticks round to midnight."
     a "Listen.{w} The clock has stopped.{w=1.0} No, there it goes.{nw}"
     d "Time  for bed, then."
+    jump small_hours
+
+# The small hours (Phase 67). Everything below sits after the late
+# night's scenes, so the ids and line numbers above stay as they were.
+# Each shape is one where Ren'Py never stops on a screen with no line:
+# - The street shown before an `if` on the choice just made, with no
+#   choice screen of its own: the arm's first line is said over the
+#   street, which moves on at once (the `follows` decision's `after`).
+# - The yard shown, then shown again at once with a transform before
+#   its line: one item, the yard as it ends up.
+# - The street shown just before a `scene` with a `with` clause: Ren'Py
+#   starts the dissolve from the street, an item shown for no time.
+# - Two transitions in a row: the room dissolves out, the game's own
+#   black picture (`dark`), then the yard fades in: one fade, its fade
+#   out the dissolve.
+# - A route ending in a `hide` and a `jump` to a join that hides the
+#   other route's picture and shows its own: the screen the `hide`
+#   leaves is never a stop.
+# - A shake after a dissolve (`with vpunch` after `scene ... with
+#   dissolve`): the yard shakes once its dissolve ends.
+
+image dark = "data/dark.png"
+
+label small_hours:
+    scene bg-room
+    a "Something woke me. The window, or the door?"
+    menu:
+        "Check the window":
+            $ checked = "window"
+            a "I cross to the window in the dark."
+        "Check the door":
+            $ checked = "door"
+            d "I go down to the door."
+    scene street
+    if checked == "window":
+        a "Only the wind, pressing at the glass."
+    else:
+        d "Locked tight. Nobody on the step."
+    show bg-yard
+    show bg-yard at push_in
+    g "Out the back, the yard lies still."
+    scene street
+    scene bg-room with Dissolve(0.3)
+    a "Back in, and the door shut behind me."
+    hide bg-room with dissolve
+    show dark
+    show bg-yard with fade
+    g "I doze, and dream of the yard."
+    scene bg-room
+    a "Awake again. The note, or the yard?"
+    menu:
+        "Read the note again":
+            show note
+            "Back at nine, it still says."
+            hide note
+            jump first_light
+        "Look out at the yard":
+            show bg-yard
+            g "Still dark out there."
+            jump first_light
+
+label first_light:
+    hide bg-yard
+    show street
+    d "Grey light comes up along the street."
+    scene bg-yard with dissolve
+    with vpunch
+    g "The gate bangs shut in the wind."
     return

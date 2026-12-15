@@ -47,7 +47,7 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
     assert mask_tracks(manifest, encoded) == mask_tracks(
         json.loads(GOLDEN.read_text("utf-8")), encoded)
     branches = manifest["branches"]
-    assert len(branches) == 26
+    assert len(branches) == 29
     decision = branches[0]
     ids = [i["id"] for i in manifest["items"]]
     assert decision["id"] == "menu-start-47"
@@ -231,7 +231,7 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
     notes = ledger["branchDetection"]
     detected = [n for n in notes if n["result"] == "detected"]
     skipped = [n for n in notes if n["result"] == "skipped"]
-    assert len(detected) == 26
+    assert len(detected) == 29
     assert [n["source"] for n in detected] == [
         "game/script.rpy:47", "game/script.rpy:63", "game/script.rpy:98",
         "game/script.rpy:113", "game/script.rpy:118", "game/script.rpy:160",
@@ -241,7 +241,8 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
         "game/script.rpy:370", "game/script.rpy:382", "game/script.rpy:416",
         "game/script.rpy:424", "game/script.rpy:414", "game/script.rpy:493",
         "game/script.rpy:531", "game/script.rpy:555", "game/script.rpy:563",
-        "game/script.rpy:565", "game/script.rpy:573"]
+        "game/script.rpy:565", "game/script.rpy:573", "game/script.rpy:764",
+        "game/script.rpy:772", "game/script.rpy:788"]
     # The `if` chains that end the follow-first menus' storylines go
     # (Phase 61 item 10).
     assert [(n["source"], n["reason"].split(", a 'which")[0])
@@ -359,7 +360,7 @@ def test_cli_summary_counts_branches(tmp_path: Path, capsys) -> None:
     cli_main([str(FIXTURE), str(tmp_path / "out"),
               "--statement-hook", DEMO_HOOK])
     out = capsys.readouterr().out
-    assert "branches: 26 detected, 8 menus skipped (ends a storyline" in out
+    assert "branches: 29 detected, 8 menus skipped (ends a storyline" in out
 
 
 def test_detected_output_validates(tmp_path: Path) -> None:

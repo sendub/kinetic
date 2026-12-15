@@ -13447,7 +13447,54 @@ truthful: an unchecked box means nothing was accepted.
       without browsers 2205, `test_cutscenes.py` 21. Orchestrator: the
       new file with `test_with_clause_starts`, `test_cutscene_moves_on`
       and `test_covered_pictures` 79 passed.)
-- [ ] Fixtures and docs (item 12).
+- [x] Fixtures and docs (item 12).
+      (2026-12-15: fixtures/renpy_demo's `late_night` now jumps to two
+      new labels, `small_hours` and `first_light` (every older id and
+      line unchanged), with a new all-black `data/dark.png` from
+      `generate_assets.py --small-hours`: a picture before an `if` on
+      the choice just made (`street-166`, `moveOn: 0`, the `after` of a
+      `follows` decision), a picture shown again at once with a
+      transform (one item, `bg-yard-169`), a picture before `scene
+      bg-room with Dissolve(0.3)` (`street-170`, the first frame), a
+      dissolve out, the game's own black and a fade in (one item,
+      `bg-yard-172`), a route's `hide` before its `jump` to a join
+      showing its own picture (no item), and a dissolve then `with
+      vpunch` (`bg-yard-177`, shake `delay` 0.5); 1.21.0 made 5 bare
+      stops of them, HEAD none. Its golden regenerated after HEAD was
+      shown to reproduce the old one: 160 to 175 items, 26 to 29
+      decisions, no old item changed. fixtures/demo gains `pace-shake`
+      (the lamp room dissolving in, a delayed shake), with lang-demo
+      lines. Tests updated: test_parser (a new small-hours test),
+      test_branch_extract, test_renpy_translations, test_string_escapes
+      (its 1.21.0 copy ends at the late night), test_build_demo,
+      test_build_lang_demo, test_translations, test_validate_content
+      and package-proof.mjs (decisions 29, delayed shakes 1, three
+      `moveOn: 0` images, the cutscene's `"media"`). Docs: the 1.22.0
+      CHANGELOG entry (format and player, 13 converter bullets, tools,
+      the demo, **Upgrading:** with item 2's first frames explained,
+      `%(name)s` lines reworded or stale, escapes stale); CREATE.md (the
+      summary, the small hours, the report's game's own stops now
+      naming a line of only spaces); extracting.md's sprites "Items"
+      bullet (item 2b's lead) and renpy_demo examples; player.md's demo
+      list; packaging.md's counts (two already wrong also fixed).
+      Decisions taken: the two-transitions scene uses the game's own
+      black picture, as Ren'Py's `black` already folded at 1.21.0; the
+      tag-replaced scene uses a full-screen picture shown again `at
+      push_in`; no `tl/` lines for the new scenes. The reporting agent's
+      game, converted at HEAD into `.tmp/` with its own command (the
+      game only read): 28,667 items (28,693 at 1.21.0), `kinetic
+      validate` exit 0 with translation warnings only; stops with no
+      line 618 at 1.21.0 (29 bare pictures, 589 `" "` lines) and 589
+      now, every one a `" "` line of the script's own (594 in the
+      script), the 29 the agent listed gone; 43 `moveOn: 0` first
+      frames. Lead: two comments in test_validate_content.py with
+      counts already wrong, no item. Subagent: npm test 3022, check
+      clean, smoke 6/6, `verify -- checkgame languages textpauses`
+      5542/5542 on Chrome, package-proof 34/34, test_build_wheel 10.
+      Orchestrator: `run_pytest.py` 3757 passed and 1 failed without
+      browsers (test_report's lang-demo coverage still read 83 strings;
+      the orchestrator moved it to 84), the file then 78 passed; 928
+      with browsers; npm test 3022.)
 - [ ] Phase-closer (Phase 67): full suites through `npm run
       verify:full`; VERSION 1.22.0, the CHANGELOG dated, tag v1.22.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

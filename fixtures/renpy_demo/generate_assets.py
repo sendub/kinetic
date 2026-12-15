@@ -89,6 +89,13 @@ second frame is `audio/tick.wav` again. `--late-night` makes them
 alone:
 
     .venv/bin/python fixtures/renpy_demo/generate_assets.py --late-night
+
+The small hours (docs/plan.md Phase 67 item 12) add the game's own
+black picture, `data/dark.png`: every pixel opaque black, the stage's
+size, as a game's black picture is (Ren'Py's `black` is a colour, not a
+file), a few dozen bytes. `--small-hours` makes it alone:
+
+    .venv/bin/python fixtures/renpy_demo/generate_assets.py --small-hours
 """
 
 from __future__ import annotations
@@ -496,6 +503,14 @@ def late_night() -> None:
         save(img, f"data/clock-{n}.png")
 
 
+def small_hours() -> None:
+    """The small hours' black picture (Phase 67 item 12): opaque black,
+    the stage's size, one palette colour."""
+    img = Image.new("P", (WIDTH, HEIGHT))
+    img.putpalette([0, 0, 0])
+    save(img, "data/dark.png")
+
+
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     gradient("bg-room.png", (40, 60, 90), (10, 14, 24))
@@ -516,6 +531,7 @@ def main() -> None:
     evening()
     film_night()
     late_night()
+    small_hours()
     for path in sorted(p for p in GAME_DIR.rglob("*")
                        if p.is_file() and p.suffix != ".rpy"):
         print(f"{path.relative_to(GAME_DIR.parent)}: "
@@ -529,5 +545,7 @@ if __name__ == "__main__":
         film_night()
     elif sys.argv[1:] == ["--late-night"]:
         late_night()
+    elif sys.argv[1:] == ["--small-hours"]:
+        small_hours()
     else:
         main()

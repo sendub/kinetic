@@ -20,7 +20,8 @@ fade, a layered picture whose figures are `layers` over its background,
 Phase 65's motion (a sprite over a playing video, a push-in over three
 lines, a shake on a line, a wipe, an iris, an image dissolve through a
 mask picture and a pixellation), Phase 66's pace (a picture that moves
-on by itself, a flip-book played once and a line shown in parts), and
+on by itself, a flip-book played once and a line shown in parts),
+Phase 67's shake after a dissolve (a `shake` with a `delay`), and
 a chat run in a text box, a
 phone's `boxes` entry with bubbles on both sides, ended by a line back
 in the usual band); a
@@ -729,9 +730,13 @@ def section_pace(out: Path) -> list[dict]:
     held 2 seconds with no line (`moveOn` a number, a timed `pause`), a
     flip-book played once that moves on when its frames end (`moveOn:
     "media"`), and a line shown in parts by its pause tags (`{w}`,
-    `{w=N}`, `{p}`). It follows the motion section's last item, so the
-    items the scenarios read beside look-fade, look-layers, look-band and
-    floor-title keep their neighbours."""
+    `{w=N}`, `{p}`). Then Phase 67's shake after a dissolve (docs/plan.md
+    Phase 67 item 12): the lamp-lit room dissolves in again and shakes
+    once its dissolve ends (`shake.delay` the dissolve's seconds), as
+    Ren'Py's `with vpunch` after a `with dissolve` does. It follows the
+    motion section's last item, so the items the scenarios read beside
+    look-fade, look-layers, look-band and floor-title keep their
+    neighbours."""
     lamp_picture(out)
     frames = flip_frames(out)
     return [
@@ -751,6 +756,12 @@ def section_pace(out: Path) -> list[dict]:
          "text": "A line in parts.{w} Space shows the next part,{w=1.5} "
                  "and this one came by itself.{p}The rest of the line, on a "
                  "line of its own."},
+        {"id": "pace-shake", "type": "image", "file": "pace-lamp.jpg",
+         "transition": {"kind": "dissolve", "seconds": 0.5},
+         "shake": {"axis": "y", "amplitude": 10, "seconds": 0.275,
+                   "period": 0.1, "delay": 0.5},
+         "text": "The room dissolved in, and only then did it shake: a "
+                 "shake can wait for its dissolve to end."},
     ]
 
 

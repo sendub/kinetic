@@ -1519,6 +1519,150 @@
       "type": "text",
       "speaker": "Dmitri",
       "text": "Time for bed, then."
+    },
+    {
+      "id": "bg-room-163",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Ana",
+      "text": "Something woke me. The window, or the door?"
+    },
+    {
+      "id": "line-164",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "I cross to the window in the dark."
+    },
+    {
+      "id": "line-165",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "I go down to the door."
+    },
+    {
+      "id": "street-166",
+      "type": "image",
+      "file": "media/29/29c597517ee85db0499f066dd8cca0f6b2adafb40befe7117abd4a50e781b2c2.jxl",
+      "moveOn": 0.0
+    },
+    {
+      "id": "line-167",
+      "type": "text",
+      "speaker": "Ana",
+      "text": "Only the wind, pressing at the glass."
+    },
+    {
+      "id": "line-168",
+      "type": "text",
+      "speaker": "Dmitri",
+      "text": "Locked tight. Nobody on the step."
+    },
+    {
+      "id": "bg-yard-169",
+      "type": "image",
+      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "speaker": "Гостья",
+      "text": "Out the back, the yard lies still.",
+      "motion": {
+        "tracks": {
+          "zoom": {
+            "from": 1,
+            "steps": [
+              {
+                "to": 1.25,
+                "seconds": 6.0
+              }
+            ]
+          },
+          "yalign": {
+            "from": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "street-170",
+      "type": "image",
+      "file": "media/29/29c597517ee85db0499f066dd8cca0f6b2adafb40befe7117abd4a50e781b2c2.jxl",
+      "moveOn": 0.0
+    },
+    {
+      "id": "bg-room-171",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Ana",
+      "text": "Back in, and the door shut behind me.",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.3
+      }
+    },
+    {
+      "id": "bg-yard-172",
+      "type": "image",
+      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "speaker": "Гостья",
+      "text": "I doze, and dream of the yard.",
+      "transition": {
+        "kind": "fade",
+        "out": 0.5,
+        "hold": 0.5,
+        "in": 0.5
+      }
+    },
+    {
+      "id": "bg-room-173",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Ana",
+      "text": "Awake again. The note, or the yard?"
+    },
+    {
+      "id": "bg-room-174",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "layers": [
+        {
+          "file": "media/38/38d9be66d7d75d0c7e311d6a7e0fb2d129e3212908fe1bfcd940dcdaf06c4db7.jxl",
+          "x": 100,
+          "y": 100,
+          "width": 120,
+          "height": 80
+        }
+      ],
+      "text": "Back at nine, it still says."
+    },
+    {
+      "id": "bg-yard-175",
+      "type": "image",
+      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "speaker": "Гостья",
+      "text": "Still dark out there."
+    },
+    {
+      "id": "street-176",
+      "type": "image",
+      "file": "media/29/29c597517ee85db0499f066dd8cca0f6b2adafb40befe7117abd4a50e781b2c2.jxl",
+      "speaker": "Dmitri",
+      "text": "Grey light comes up along the street."
+    },
+    {
+      "id": "bg-yard-177",
+      "type": "image",
+      "file": "media/d2/d20230e78d6ef5fc7c196b9a2b29c126dc0567e474a7b621c9a001b83cc1b44e.jxl",
+      "speaker": "Гостья",
+      "text": "The gate bangs shut in the wind.",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      },
+      "shake": {
+        "amplitude": 10,
+        "axis": "y",
+        "seconds": 0.275,
+        "period": 0.1,
+        "delay": 0.5
+      }
     }
   ],
   "branches": [
@@ -2221,6 +2365,82 @@
       ],
       "continuingRoute": "The-march-2",
       "continueAt": "line-121"
+    },
+    {
+      "id": "menu-small_hours-764",
+      "after": "bg-room-163",
+      "prompt": "What happens next?",
+      "routes": [
+        {
+          "id": "Check-the-window-1",
+          "label": "Check the window",
+          "start": "line-164",
+          "end": "line-164",
+          "result": "continue"
+        },
+        {
+          "id": "Check-the-door-2",
+          "label": "Check the door",
+          "start": "line-165",
+          "end": "line-165",
+          "result": "continue"
+        }
+      ],
+      "continuingRoute": "Check-the-door-2",
+      "continueAt": "street-166"
+    },
+    {
+      "id": "if-small_hours-772",
+      "after": "street-166",
+      "prompt": "Which fits your story so far?",
+      "routes": [
+        {
+          "id": "If-you-chose-Check-the-window-1",
+          "label": "If you chose: Check the window",
+          "start": "line-167",
+          "end": "line-167",
+          "result": "continue",
+          "when": [
+            "Check-the-window-1"
+          ]
+        },
+        {
+          "id": "If-you-chose-Check-the-door-2",
+          "label": "If you chose: Check the door",
+          "start": "line-168",
+          "end": "line-168",
+          "result": "continue",
+          "when": [
+            "Check-the-door-2"
+          ]
+        }
+      ],
+      "continuingRoute": "If-you-chose-Check-the-door-2",
+      "continueAt": "bg-yard-169",
+      "follows": "menu-small_hours-764"
+    },
+    {
+      "id": "menu-small_hours-788",
+      "after": "bg-room-173",
+      "prompt": "What happens next?",
+      "routes": [
+        {
+          "id": "Read-the-note-again-1",
+          "label": "Read the note again",
+          "start": "bg-room-174",
+          "end": "bg-room-174",
+          "result": "continue"
+        },
+        {
+          "id": "Look-out-at-the-yard-2",
+          "label": "Look out at the yard",
+          "start": "bg-yard-175",
+          "end": "bg-yard-175",
+          "result": "continue"
+        }
+      ],
+      "continuingRoute": "Look-out-at-the-yard-2",
+      "continueAt": "street-176"
     }
   ]
 }
