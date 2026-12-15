@@ -13516,6 +13516,8 @@ truthful: an unchecked box means nothing was accepted.
       renpy_demo plus test_validate_content, 1641 passed after the line
       fix. Orchestrator: test_parser and test_branch_extract 40 passed,
       test_validate_content 994, test_build_wheel 10.)
+- [ ] Scenarios that walk the longer demo, and videosound's unlock key
+      on WebKit (docs/plan.md Phase 67, item 12c).
 - [ ] Phase-closer (Phase 67): full suites through `npm run
       verify:full`; VERSION 1.22.0, the CHANGELOG dated, tag v1.22.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

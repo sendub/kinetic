@@ -7969,11 +7969,19 @@ The orchestrator's choices, within those decisions:
     stays (the two shows of one tag as one item, the first frame, the
     shake after a dissolve). Tests: the golden and the counts that
     follow it.
+12c. Scenarios that walk the longer demo (a lead of the closer's
+    `verify:full`). Item 12's `pace-shake` lengthened fixtures/demo, and
+    walks with fixed limits fall short: navigation's Space during skip
+    (the wheel back to `intro-title`, 40 steps) and the branch map's
+    paused skip burst and bookmark card in `menus`, on both engines.
+    The walks get limits that follow the demo. videosound's unlock key
+    on WebKit (3 frames out of step) also failed twice; it is checked
+    against 1.21.0's player and fixed if Phase 67 caused it.
 13. Phase-closer: full suites through `npm run verify:full`; VERSION
     1.22.0, the CHANGELOG dated, tag v1.22.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 2d -> 2e -> 2f -> 2g -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 8b -> 9 -> 9b -> 10 -> 11
--> 11b -> 11c -> 12 -> 12b -> 13, serial: items 1 to 9 change the converter's timeline in the same
+-> 11b -> 11c -> 12 -> 12b -> 12c -> 13, serial: items 1 to 9 change the converter's timeline in the same
 files, item 10 changes the format and player and item 11 reads what the
 others produce.
