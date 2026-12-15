@@ -188,6 +188,7 @@ def test_a_cutscene_plays_where_it_stands(tmp_path: Path) -> None:
         ("image", "bg", "The boats come in.")]
     first, video, after = manifest["items"]
     assert video["carries"] is False
+    assert video["moveOn"] == "media"
     assert "loopCount" not in video and "holdSeconds" not in video
     assert is_content_addressed(out, video["file"])
     assert is_content_addressed(out, video["poster"])
@@ -236,9 +237,10 @@ def test_keywords_and_stop_music(tmp_path: Path) -> None:
         '    "Five."\n'
         '    return\n'))
     videos = [i for i in manifest["items"] if i["type"] == "video"]
-    assert [(v.get("loopCount"), v.get("holdSeconds"), v["carries"])
-            for v in videos] == [(3, None, False), (None, 3, False),
-                                 (None, None, False)]
+    assert [(v.get("loopCount"), v.get("holdSeconds"), v["carries"],
+             v["moveOn"]) for v in videos] == [
+        (3, None, False, "media"), (None, 3, False, "media"),
+        (None, None, False, "media")]
     loud, kept, quiet = videos
     assert loud["audio"]["videoSound"]["duck"] == 0
     assert "duck" not in kept["audio"]["videoSound"]

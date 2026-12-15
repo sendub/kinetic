@@ -545,7 +545,7 @@ def test_a_cutscene_then_a_menu_and_a_picture_shown_by_a_with(
         '            "Staying."\n'), clip=True)
     assert [(i["type"], i.get("text"), i.get("moveOn"))
             for i in manifest["items"]][:3] == [
-        ("image", "The yard.", None), ("video", None, None),
+        ("image", "The yard.", None), ("video", None, "media"),
         ("image", None, 0)]
     assert manifest["branches"][0]["after"] == manifest["items"][2]["id"]
     manifest, _ = convert(tmp_path / "dissolve", OPENING + (
@@ -555,7 +555,7 @@ def test_a_cutscene_then_a_menu_and_a_picture_shown_by_a_with(
     assert [(i["type"], i.get("text"), i.get("moveOn"))
             for i in manifest["items"]] == [
         ("image", "The yard.", None), ("image", None, 0.5),
-        ("video", None, None), ("image", "A line.", None)]
+        ("video", None, "media"), ("image", "A line.", None)]
 
 
 def test_a_video_covers_a_picture_before_anything_waits(
@@ -597,7 +597,7 @@ def test_a_seen_picture_repeated_after_a_cutscene_then_a_menu(
         '            "Staying."\n'), clip=True)
     assert [(i["type"], i.get("text"), i.get("moveOn"))
             for i in manifest["items"]][:3] == [
-        ("image", "The yard.", None), ("video", None, None),
+        ("image", "The yard.", None), ("video", None, "media"),
         ("image", None, 0)]
     assert manifest["items"][2]["id"].startswith("bg-yard-")
     assert manifest["branches"][0]["after"] == manifest["items"][2]["id"]
@@ -639,7 +639,7 @@ def test_a_seen_picture_repeated_after_a_cutscene_then_a_menu(
         '    "A line."\n'), clip=True)
     assert [(i["type"], i.get("text"), i.get("moveOn"))
             for i in manifest["items"]] == [
-        ("image", "The yard.", None), ("video", None, None),
+        ("image", "The yard.", None), ("video", None, "media"),
         ("image", "A line.", None)]
 
 
@@ -697,7 +697,7 @@ def test_a_seen_picture_repeated_after_a_cutscene_is_a_clauses_first_frame(
         manifest, ledger = convert(tmp_path / name, OPENING + CUTSCENE
                                    + clause + '    "A line."\n', clip=True)
         assert kinds(manifest) == [("image", "The yard.", None),
-                                   ("video", None, None),
+                                   ("video", None, "media"),
                                    ("image", None, 0),
                                    ("image", "A line.", None)], name
         first, shown = manifest["items"][2], manifest["items"][3]
@@ -712,20 +712,20 @@ def test_a_seen_picture_repeated_after_a_cutscene_is_a_clauses_first_frame(
         '    show eve with dissolve\n'
         '    "A line."\n'), clip=True)
     assert layers_outline(manifest) == [("The yard.", 0, None),
-                                        (None, 0, None), (None, 0, 0),
+                                        (None, 0, "media"), (None, 0, 0),
                                         ("A line.", 1, None)]
     assert manifest["items"][3]["transition"] == DISSOLVE
     manifest, _ = convert(tmp_path / "hide", EVE_SAID + CUTSCENE + (
         '    hide eve with dissolve\n'
         '    "A line."\n'), clip=True)
     assert layers_outline(manifest) == [("The yard.", 0, None),
-                                        ("Eve.", 1, None), (None, 0, None),
+                                        ("Eve.", 1, None), (None, 0, "media"),
                                         (None, 1, 0), ("A line.", 0, None)]
     assert manifest["items"][4]["transition"] == DISSOLVE
     manifest, _ = convert(tmp_path / "line", OPENING + CUTSCENE
                           + '    "A line."\n', clip=True)
     assert kinds(manifest) == [("image", "The yard.", None),
-                               ("video", None, None),
+                               ("video", None, "media"),
                                ("image", "A line.", None)]
 
 
@@ -748,7 +748,7 @@ def test_a_clause_showing_its_first_frame_again_makes_one_item(
         manifest, ledger = convert(tmp_path / name, OPENING + script
                                    + '    "A line."\n', clip=True)
         assert kinds(manifest) == [("image", "The yard.", None),
-                                   ("video", None, None),
+                                   ("video", None, "media"),
                                    ("image", "A line.", None)], name
         shown = manifest["items"][2]
         assert shown["id"].startswith(
@@ -759,7 +759,7 @@ def test_a_clause_showing_its_first_frame_again_makes_one_item(
                           + CUTSCENE + '    show hall with fade\n'
                           '    "A line."\n', clip=True)
     assert kinds(manifest) == [("image", "The yard.", None),
-                               ("video", None, None), ("image", None, 0),
+                               ("video", None, "media"), ("image", None, 0),
                                ("image", "A line.", None)]
     assert manifest["items"][3]["transition"]["kind"] == "fade"
     manifest, _ = convert(tmp_path / "plain", OPENING + (
@@ -842,7 +842,7 @@ def test_an_animation_shown_again_after_a_cutscene_starts_again(
                 '    "A line."\n'))
         assert kinds(manifest) == [
             ("animation" if name == "seen" else "image", seen, None),
-            ("video", None, None),
+            ("video", None, "media"),
             ("animation", None, 0),
             ("animation", "A line.", None)], name
         first, shown = manifest["items"][2], manifest["items"][3]
@@ -875,7 +875,7 @@ def test_a_movie_shown_again_after_a_cutscene_is_one_item(
                 '    "A line."\n'))
         assert kinds(manifest) == [
             ("video" if name == "seen" else "image", seen, None),
-            ("video", None, None),
+            ("video", None, "media"),
             ("video", "A line.", None)], name
         shown = manifest["items"][2]
         assert shown["id"].startswith("mv-")
@@ -993,7 +993,7 @@ def test_an_animated_sprite_shown_again_with_a_clause_plays_on(
         '    "A line."\n'), clip=True)
     assert kinds(manifest) == [("image", "The yard.", None),
                                ("image", "Winking.", None),
-                               ("video", None, None),
+                               ("video", None, "media"),
                                ("image", "A line.", None)]
     after = manifest["items"][3]
     assert len(after["layers"]) == 1

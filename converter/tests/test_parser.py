@@ -60,6 +60,9 @@ def test_movie_item_gets_duration_via_ffprobe(tmp_path: Path) -> None:
     assert cutscene["file"] == video["file"]
     assert cutscene["carries"] is False
     assert "text" not in cutscene
+    # Ren'Py returns from the call when the movie ends (Phase 67 item
+    # 11b): no stop on its last frame.
+    assert cutscene["moveOn"] == "media"
 
 
 def test_skipped_report_contents(tmp_path: Path) -> None:

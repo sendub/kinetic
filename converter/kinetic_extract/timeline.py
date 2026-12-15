@@ -3009,6 +3009,22 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             f"renpy.movie_cutscene at {event.source}: a video item that "
             "does not carry on (carries false), as Ren'Py shows the scene "
             "again once the movie ends", *call.notes]
+        if call.moves_on:
+            # Ren'Py returns from the call by itself when the movie's
+            # passes end, or after `delay` (docs/plan.md Phase 67 item
+            # 11b): the item moves on at its media gate.
+            pend.timing["moveOn"] = "media"
+            pend.notes.append(
+                "moves on when the movie ends (moveOn media), after "
+                + (f"{call.fields['holdSeconds']:g} s, its delay"
+                   if "holdSeconds" in call.fields
+                   else f"its {call.fields.get('loopCount', 1)} pass"
+                   + ("es" if call.fields.get("loopCount", 1) > 1 else ""))
+                + ", as Ren'Py returns from the call with no wait")
+        else:
+            pend.notes.append(
+                "waits for the reader: the movie loops until a click in "
+                "Ren'Py, with no delay to end it")
         return pend
 
     def flush_bare(new: _Pending | None = None,
@@ -3202,8 +3218,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             pending = _Pending("image", BLACK, None, None, source)
             pending.generated = BLACK
             pending.notes.append(BLACK_WAIT_NOTE)
-        if pending is None or pending.consumed \
-                or pending.origin is not None or pending.superseded:
+        if pending is None or pending.consumed or pending.superseded \
+                or (pending.origin is not None
+                    and not pending.after_cutscene):
+            # The scene a `renpy.movie_cutscene` went back to is a change
+            # the reader has not stopped on (the video moves on, docs/
+            # plan.md Phase 67 item 11b), so a pause stops on it.
             return
         pending.unseen = False
         pending.notes.append(

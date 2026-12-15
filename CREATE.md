@@ -265,14 +265,14 @@ a game can run them all and read what they print.
    described under What the converter carries, below: a lantern whose
    ATL frames dissolve with a sound on one frame (`frameDissolveSeconds`,
    `frameSounds`), a bell queued after the knock (`after`), the old film
-   again by `renpy.movie_cutscene` (`carries: false`), a "which path to
-   follow first" menu, a walk picked on a screen of picture buttons
-   (route `picture`s, and a German lake picture under `game/tl/de/` in
-   the language file's `files`), an `if` chain following a menu through
-   the menu nested in one of its choices (a route `when` path), and a
-   night walk whose menus jump into each other's scenes (shared spans,
-   one holding the orchard's menu as `sharedHolding`). `kinetic routes`
-   and `kinetic report` list them all.
+   again by `renpy.movie_cutscene` (`carries: false`, moving on when it
+   ends), a "which path to follow first" menu, a walk picked on a screen
+   of picture buttons (route `picture`s, and a German lake picture under
+   `game/tl/de/` in the language file's `files`), an `if` chain following
+   a menu through the menu nested in one of its choices (a route `when`
+   path), and a night walk whose menus jump into each other's scenes
+   (shared spans, one holding the orchard's menu as `sharedHolding`).
+   `kinetic routes` and `kinetic report` list them all.
 
    Its film night, at the end, shows what 1.20.0 adds: two sprites over
    a looping `Movie` (the second shown after a line, so the film plays
@@ -620,9 +620,12 @@ Ren'Py runs the story in and what Ren'Py draws:
 - **Cutscenes.** `renpy.movie_cutscene("intro.webm")`, in a `$` line or
   a `python:` block, is a video item where the call stands, with
   `carries: false`: the line after it shows the picture from before
-  the movie again, as Ren'Py does. `loops=N` plays it N + 1 times,
-  `delay=S` holds it S seconds, and `stop_music` (the default) silences
-  the music under the video's own sound. A file named by an expression
+  the movie again, as Ren'Py does. It moves on by itself when the movie
+  ends (`moveOn: "media"`), as Ren'Py goes on with no key; only a movie
+  looping until a click (`loops=-1` with no `delay`) waits for one.
+  `loops=N` plays it N + 1 times, `delay=S` holds it S seconds, and
+  `stop_music` (the default) silences the music under the video's own
+  sound. A file named by an expression
   is reported and plays nothing (docs/extracting.md, "Cutscenes").
 - **Sprites.** A `show` of a character over a scene (any tag but the
   scene's own) is a layer of each item while it shows, placed where
@@ -836,7 +839,9 @@ kinetic report novel-play --json
 
   Some are the game's own: Ren'Py stops there too. A bare `pause` in the
   script is one, and so is a picture shown with `with` and then a
-  `pause` (`show bg hall with dissolve`, `pause`), and a picture before a
+  `pause` (`show bg hall with dissolve`, `pause`), a cutscene whose
+  movie loops until a click (`renpy.movie_cutscene(..., loops=-1)` with
+  no `delay`, docs/extracting.md, "Cutscenes"), and a picture before a
   menu the converter kept linear, where Ren'Py waits for the choice
   (docs/extracting.md, "No stop before a decision"). Check any other
   against the script: where Ren'Py says the next line over the picture,

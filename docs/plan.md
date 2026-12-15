@@ -7941,6 +7941,14 @@ The orchestrator's choices, within those decisions:
     (the converted demo's `clip-049` is one). Tests: extract tests of a
     cutscene before a line, before a menu and before a bare `pause`;
     the corpus count of cutscene items.
+11c. No stop on a picture a cutscene covers (a lead of item 11b). A
+    picture shown just before `renpy.movie_cutscene` with nothing
+    waiting on it (`scene black`, then the call) becomes a stop with no
+    line, and so does one between two cutscenes; the movie covers it at
+    once, so by item 2b's rule it leaves no item (its `with`, if any,
+    still runs and waits). Tests: extract tests of `scene black` before
+    a cutscene, between two, and with a `with dissolve` clause; the
+    corpus count.
 12. Fixtures and docs. `fixtures/renpy_demo` gains a picture before a
     `follows` chain, a picture before a paired `with`, a route ending in
     `hide` and `jump`, two transitions in a row, a tag replaced before a
@@ -7957,6 +7965,6 @@ The orchestrator's choices, within those decisions:
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 2d -> 2e -> 2f -> 2g -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 8b -> 9 -> 9b -> 10 -> 11
--> 11b -> 12 -> 13, serial: items 1 to 9 change the converter's timeline in the same
+-> 11b -> 11c -> 12 -> 13, serial: items 1 to 9 change the converter's timeline in the same
 files, item 10 changes the format and player and item 11 reads what the
 others produce.

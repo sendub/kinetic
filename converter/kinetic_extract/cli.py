@@ -243,8 +243,10 @@ SIMPLIFICATIONS = [
     "the top of a `python:` block is a video item that does not carry "
     "on (`carries: false`), the picture before it repeated for the next "
     "line; `loops` becomes `loopCount`, `delay` `holdSeconds` and "
-    "`stop_music` a `duck` of 0 on its own sound; a file named by an "
-    "expression, or a call elsewhere in Python, is reported",
+    "`stop_music` a `duck` of 0 on its own sound; it moves on when the "
+    "movie ends (`moveOn: \"media\"`), as Ren'Py returns, unless the "
+    "movie loops until a click; a file named by an expression, or a call "
+    "elsewhere in Python, is reported",
 ]
 
 

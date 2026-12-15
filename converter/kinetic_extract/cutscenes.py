@@ -4,10 +4,17 @@ docs/extracting.md, "Cutscenes").
 Ren'Py's ``renpy.movie_cutscene(filename, delay=None, loops=0,
 stop_music=True)`` plays a movie full screen on the ``movie`` channel,
 waits for it to end (or for ``delay`` seconds, or a click), stops it,
-and goes back to the scene as it was. This module is syntax only: it
-reads the calls in a `$` line's or a `python:` block's code into a
-``Cutscene`` (the file and the video item fields the arguments map to)
-or the reason one is not converted. kinetic_extract.parser makes each a
+and goes back to the scene as it was. Read in Ren'Py 8.2.4's
+``renpy/exports.py`` (the same in every bundled copy from 7.1 to 8.2):
+the file plays ``loops + 1`` times (``loops=-1``: on a loop), and the
+call returns, with no wait, when the channel stops (``delay`` None or
+below 0, ``soundstopbehavior``) or after ``delay`` seconds (``delay``
+above 0, ``pausebehavior``), or at a click. So only a movie on a loop
+with no positive ``delay`` waits for the reader (docs/plan.md Phase 67
+item 11b). This module is syntax only: it reads the calls in a `$`
+line's or a `python:` block's code into a ``Cutscene`` (the file and
+the video item fields the arguments map to) or the reason one is not
+converted. kinetic_extract.parser makes each a
 ``video`` event; kinetic_extract.timeline lays it out as a video item
 that does not carry on (``carries: false``).
 
@@ -19,7 +26,12 @@ The arguments:
 - ``loops`` (extra plays): ``N`` > 0 is ``loopCount`` N + 1; -1 (loop
   until a click) is noted as not carried, and the video plays once.
 - ``delay``: a number > 0 is ``holdSeconds`` (the cutscene ends after
-  that long); -1 (until a click) is noted, the video plays its passes.
+  that long); any other is noted, and the cutscene ends with the movie
+  (Ren'Py reads -1 as None).
+- ``moves_on``: whether Ren'Py returns by itself, true unless ``loops``
+  is -1 with no ``delay`` above 0. kinetic_extract.timeline gives the
+  item ``moveOn: "media"`` then: it moves on when its counted passes
+  end, or after its ``holdSeconds``.
 - ``stop_music``: kept on the record; kinetic_extract.audio_ship gives
   the video's own sound ``duck: 0``, so the music is silent while it
   plays.
@@ -53,13 +65,16 @@ class Cutscene:
     """One call that plays: its ``file`` as written, the code's line it
     starts on (from 1), the video item's ``fields`` (``loopCount``,
     ``holdSeconds``), the ledger ``notes`` for the arguments not carried,
-    and ``stop_music``."""
+    ``stop_music``, and ``moves_on``, whether Ren'Py returns by itself
+    (False only for a movie on a loop with no positive ``delay``, which
+    waits for a click)."""
 
     file: str
     line: int
     fields: dict[str, float | int] = field(default_factory=dict)
     notes: tuple[str, ...] = ()
     stop_music: bool = True
+    moves_on: bool = True
 
 
 @dataclass(frozen=True)
@@ -117,7 +132,8 @@ def _line_by_line(code: str) -> list[Cutscene | Unread]:
             found.append(Unread(n, UNREAD))
             continue
         found.extend(
-            Cutscene(got.file, n, got.fields, got.notes, got.stop_music)
+            Cutscene(got.file, n, got.fields, got.notes, got.stop_music,
+                     got.moves_on)
             if isinstance(got, Cutscene) else Unread(n, got.reason)
             for got in read(line))
     return found
@@ -177,15 +193,20 @@ def _from_call(call: ast.Call) -> Cutscene | Unread:
         fields["holdSeconds"] = delay
     elif delay is not None:
         notes.append(_not_carried("delay", args["delay"], delay, (
-            "waits for a click; the video plays its passes, and the reader "
-            "moves on as after any video" if delay == -1
-            else "the video plays its passes")))
+            "Ren'Py reads a delay below 0 as None; the cutscene ends with "
+            "the movie" if isinstance(delay, (int, float))
+            and not isinstance(delay, bool) and delay < 0
+            else "the cutscene ends with the movie")))
     stop = _literal(args.get("stop_music"), True)
     if not isinstance(stop, bool):
         notes.append(_not_carried("stop_music", args["stop_music"], stop,
                                   "read as True, Ren'Py's default"))
         stop = True
-    return Cutscene(file, call.lineno, fields, tuple(notes), stop)
+    # Ren'Py waits for a click only on a movie on a loop that no
+    # positive `delay` ends (docs/plan.md Phase 67 item 11b).
+    moves_on = loops != -1 or "holdSeconds" in fields
+    return Cutscene(file, call.lineno, fields, tuple(notes), stop,
+                    moves_on)
 
 
 _EXPRESSION = object()

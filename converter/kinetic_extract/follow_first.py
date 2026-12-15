@@ -221,7 +221,7 @@ def _scene_key(event: Any) -> tuple[Any, ...]:
             " ".join(text.split()) for _n, text, _d in event.atl),
         None if cutscene is None else (
             cutscene.file, tuple(sorted(cutscene.fields.items())),
-            cutscene.stop_music))
+            cutscene.stop_music, cutscene.moves_on))
 
 
 def _value(node: ast.AST, state: dict[str, Any]) -> Any:

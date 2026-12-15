@@ -473,6 +473,11 @@ Found by the 2026-11-27 survey; none loses a line:
   counted): the decision's `after` picture gets a `moveOn` that counts
   the punch's seconds, but the shake is dropped as one "before a
   decision's marker", so the picture holds still for them.
+- A cutscene that loops until a click (`renpy.movie_cutscene(...,
+  loops=-1)`) plays once and holds its last frame, where Ren'Py loops
+  it until the reader clicks (Phase 67 item 11b; 190 calls in 3 corpus
+  games). The format has no video that loops until a key with no line
+  over it; one would need a new field.
 
 ## Not wanted
 

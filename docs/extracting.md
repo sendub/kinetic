@@ -3063,7 +3063,14 @@ docs/plan.md Phase 60 item 9n5 read solid colours in the last places:
 
 docs/plan.md Phase 61 item 14. Ren'Py's `renpy.movie_cutscene(filename,
 delay=None, loops=0, stop_music=True)` plays a movie full screen, then
-shows the scene again as it was. A call with a literal file name plays
+shows the scene again as it was. Its code (`renpy/exports.py`, read in
+Ren'Py 8.2.4 and the same in every bundled copy from 7.1 to 8.2) plays
+the file `loops + 1` times on the movie channel, on a loop for
+`loops=-1`, and returns with no wait when the channel stops (`delay`
+None or below 0, -1 included, whatever its docstring says) or after
+`delay` seconds (`delay` above 0), or at a click. Only a movie on a
+loop with no positive `delay` waits for the reader. A call with a
+literal file name plays
 that movie as a `video` item where the call stands (fixtures/renpy_demo
 plays its old film again so, `clip-049` in `label day_begins`):
 
@@ -3075,9 +3082,15 @@ plays its old film again so, `clip-049` in `label day_begins`):
   in the `.rpa` archives, whatever its case (Finding a script's files,
   above), and it ships by the Video policy, with its poster and its
   audible soundtrack as `videoSound`, as every video item does.
-- **The item.** It is the call's own item, with no line: it plays and
-  moves on as a video with no line after it does. It takes `carries:
-  false` (docs/content-format.md, "Text items"), and the picture on
+- **The item.** It is the call's own item, with no line. It moves on
+  by itself when the movie ends, `moveOn: "media"`
+  (docs/content-format.md, "Timing"): after its `loopCount` passes, or
+  after its `holdSeconds` when `delay` sets them, as Ren'Py returns
+  from the call with no wait (docs/plan.md Phase 67 item 11b; 1.21.0
+  made it a stop on the movie's last frame). A movie on a loop
+  (`loops=-1`) with no positive `delay` keeps the stop, as only a click
+  ends it in Ren'Py. It takes `carries: false` (docs/content-format.md,
+  "Text items"), and the picture on
   screen before the call waits again for the next line, as a route's
   first line repeats its menu's picture: the line after the cutscene is
   that picture's item again, its ledger notes saying `repeats the
@@ -3087,11 +3100,13 @@ plays its old film again so, `clip-049` in `label day_begins`):
   decision follows, moving on at once (`moveOn: 0`, No stop before a
   decision, below), as Ren'Py shows the menu with no wait once the
   movie ends (docs/plan.md Phase 67 item 2c); a bare `pause` between
-  keeps the stop, and a `with dissolve` between gives it the dissolve's
-  seconds. A statement with a `with` clause straight after the call
-  (`show hall with dissolve`, a `scene` or `hide` with one) runs its
-  transition from that repeated picture, an item moving on at once,
-  not from the video (docs/plan.md Phase 67 item 2d). A picture shown
+  stops there, on that repeated picture, its own item with no line, and
+  a line after the pause is said over it (Phase 67 item 1b), while a
+  `with dissolve` between gives the repeat the dissolve's seconds. A
+  statement with a `with` clause straight after the call (`show hall
+  with dissolve`, a `scene` or `hide` with one) runs its transition
+  from that repeated picture, an item moving on at once, not from the
+  video (docs/plan.md Phase 67 item 2d). A picture shown
   just before the call with nothing waiting on it (no line, pause or
   `with`) is no item before the video, which covers it before Ren'Py
   shows it; it is the picture Ren'Py shows again after, the next line's
@@ -3102,13 +3117,18 @@ plays its old film again so, `clip-049` in `label day_begins`):
   `with` or a timed pause showed keeps its item before the video.
 - **The arguments.** `loops=N` (N extra plays) is `loopCount` N + 1;
   `delay=S` (S > 0, the cutscene ends after S seconds) is
-  `holdSeconds`. `stop_music` (True by default) gives the video's
-  `videoSound` `duck: 0`, so music and ambience are silent while it
-  plays and come back after; a video with no audible sound of its own
-  cannot duck them, and the music plays on, noted. Not carried, and
-  named in the item's ledger notes: `loops=-1` and `delay=-1` (until a
-  click; the video plays once or its passes), an argument given by an
-  expression, and any argument Ren'Py does not take.
+  `holdSeconds`, the video's media gate, so the item moves on after S
+  seconds, a movie on a loop too. `stop_music` (True by default) gives
+  the video's `videoSound` `duck: 0`, so music and ambience are silent
+  while it plays and come back after; a video with no audible sound of
+  its own cannot duck them, and the music plays on, noted. Not carried,
+  and named in the item's ledger notes: `loops=-1` (until a click; the
+  video plays once and keeps its stop, unless a `delay` above 0 ends
+  it), `delay=-1` or any other `delay` not above 0 (Ren'Py reads one
+  below 0 as None: the item moves on when the movie ends), an argument
+  given by an expression (a `loops` one plays once and a `delay` one
+  ends with the movie, both moving on), and any argument Ren'Py does
+  not take.
 - **Reported, playing nothing.** A file named by an expression (a
   variable, an f-string, a concatenation): `renpy.movie_cutscene of a
   file named by an expression: not converted`. A file found nowhere:

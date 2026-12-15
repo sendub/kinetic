@@ -13386,7 +13386,42 @@ truthful: an unchecked box means nothing was accepted.
       converter without browsers 2180. Orchestrator: test_report.py 78
       passed; the section read on the demo and the reconverted
       renpy_demo. The code went out in 8ffb2a92 without this note.)
-- [ ] A cutscene moves on when its movie ends (item 11b).
+- [x] A cutscene moves on when its movie ends (item 11b).
+      (2026-12-15: Ren'Py's `movie_cutscene` (8.2.4 `exports.py`, the
+      same code in all 69 bundled copies in the corpus, 7.1 to 8.2.4)
+      queues the file `loops + 1` times and returns when the channel
+      stops, or after `delay` seconds when it is above 0 (-1 reads as
+      None), or at a click; only `loops=-1` with no positive `delay`
+      waits for the reader. `cutscenes.Cutscene.moves_on` and
+      `timeline.cutscene_pending` give the video `moveOn: "media"`
+      (with `holdSeconds` from a `delay`, the gate is that hold), with a
+      ledger note; a loop-forever one keeps its stop, noted. At a bare
+      `pause` after a cutscene the stop is the repeated picture's
+      (`wait_for_reader` counts it as a change), one stop, not two.
+      `follow_first` keys on `moves_on`. The renpy_demo golden's
+      `clip-049` gains `"moveOn": "media"`, its only change (HEAD's
+      extract shown to match the old golden first). Docs: extracting.md
+      "Cutscenes", CREATE.md (and a loop-forever cutscene among the
+      report's game's own stops). Decisions taken: `"media"` for a
+      positive `delay` too; `delay=-1` moves on (Ren'Py's code, not its
+      docstring); a `delay` or `loops` given by an expression moves on;
+      `loops=-1` with a `delay` moves on after it. Corpus (61 games, 55
+      with items, item counts unchanged): 231 cutscene items in 6
+      games, all stops before; after, 55 move on and 176 keep their
+      stop (all `loops=-1`); stops with no line 11,899 to 11,844;
+      samples checked against the source. Leads: a picture just before
+      a cutscene with nothing waiting on it is a stop (43 `scene black`
+      lines before a call in 2 games), item 11c; a `loops=-1` cutscene
+      plays once where Ren'Py loops it until the click (190 calls in 3
+      games), which needs a new format field, to future.md. Subagent:
+      `test_cutscene_moves_on.py` 18 new, 17 failing at HEAD (the
+      loop-forever guard passing); `test_with_clause_starts.py`,
+      `test_cutscenes.py` and `test_parser.py` updated; a real extract
+      validates, its report lists only the `" "` line, and a `kinetic
+      check` walk through `clip-049` moves on after about 1.05 s on
+      Chrome and WebKit. Orchestrator: converter without browsers 2198
+      passed, `test_cutscenes.py` 21 passed.)
+- [ ] No stop on a picture a cutscene covers (item 11c).
 - [ ] Fixtures and docs (item 12).
 - [ ] Phase-closer (Phase 67): full suites through `npm run
       verify:full`; VERSION 1.22.0, the CHANGELOG dated, tag v1.22.0,
