@@ -7960,11 +7960,20 @@ The orchestrator's choices, within those decisions:
     which still says a sprite change with no line shows bare, item 2b's
     lead), docs/content-format.md, docs/player.md and the
     CHANGELOG; package-proof.
+12b. Demo motion that shows (the user's demo check). The small hours'
+    zoom (`show bg-yard at push_in`) and the closing `with vpunch` both
+    move `bg-yard`, a plain vertical gradient, so neither shows on
+    screen. Each moves a picture with detail instead (the street, or a
+    new generated picture), and each dissolve in the two labels joins
+    pictures that differ, while every converter case the scenes test
+    stays (the two shows of one tag as one item, the first frame, the
+    shake after a dissolve). Tests: the golden and the counts that
+    follow it.
 13. Phase-closer: full suites through `npm run verify:full`; VERSION
     1.22.0, the CHANGELOG dated, tag v1.22.0, `main` fast-forwarded, the
     wheel attached to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 2d -> 2e -> 2f -> 2g -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 8b -> 9 -> 9b -> 10 -> 11
--> 11b -> 11c -> 12 -> 13, serial: items 1 to 9 change the converter's timeline in the same
+-> 11b -> 11c -> 12 -> 12b -> 13, serial: items 1 to 9 change the converter's timeline in the same
 files, item 10 changes the format and player and item 11 reads what the
 others produce.

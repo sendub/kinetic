@@ -13495,6 +13495,8 @@ truthful: an unchecked box means nothing was accepted.
       browsers (test_report's lang-demo coverage still read 83 strings;
       the orchestrator moved it to 84), the file then 78 passed; 928
       with browsers; npm test 3022.)
+- [ ] Demo motion that shows: the small hours' zoom and vpunch move
+      pictures with detail (docs/plan.md Phase 67, item 12b).
 - [ ] Phase-closer (Phase 67): full suites through `npm run
       verify:full`; VERSION 1.22.0, the CHANGELOG dated, tag v1.22.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,
