@@ -13421,7 +13421,32 @@ truthful: an unchecked box means nothing was accepted.
       check` walk through `clip-049` moves on after about 1.05 s on
       Chrome and WebKit. Orchestrator: converter without browsers 2198
       passed, `test_cutscenes.py` 21 passed.)
-- [ ] No stop on a picture a cutscene covers (item 11c).
+- [x] No stop on a picture a cutscene covers (item 11c).
+      (2026-12-15: the cause: item 2b's covered-picture branch for
+      cutscenes skipped pictures `drops_bare` marks, and a solid colour
+      no wait has shown is `unseen` (Phase 60 item 9n3), so it fell to
+      the branch that emits it bare before the video. `timeline.py`:
+      `covered_unwaited(pend, colour=True)`, passed by the cutscene
+      branch only, counts such a colour as covered (not a route-start
+      repeat, a temporary-attribute return or a superseded picture, and
+      with no `with None` first frame); it stays the pending picture,
+      noted `not shown before the renpy.movie_cutscene` and counted in
+      `coveredUnwaited`, so the line after the movie shows it. Decisions
+      taken: a colour shown by a `with` or held by a timed pause keeps
+      its item, as Ren'Py waits for it before the movie; `scene black`,
+      a cutscene, `scene black`, `scene X with dissolve` now starts the
+      dissolve from the black shown again (a `moveOn: 0` first frame,
+      item 2d's rule), not the video's last frame. Corpus (61 games, 55
+      with items): 1,559,348 items to 1,559,314 in 2 games, 38 bare
+      blacks before a cutscene removed and 4 black first frames added;
+      stops with no line 11,844 to 11,806; of item 11b's 43 lines, 38
+      were stops, 5 unreached, none now; 8 removals and the 4 additions
+      checked against the source. No leads. Subagent:
+      `test_cutscene_covers.py` 7 new, 6 failing at HEAD (the `with
+      dissolve` guard passing); extracting.md "Cutscenes"; converter
+      without browsers 2205, `test_cutscenes.py` 21. Orchestrator: the
+      new file with `test_with_clause_starts`, `test_cutscene_moves_on`
+      and `test_covered_pictures` 79 passed.)
 - [ ] Fixtures and docs (item 12).
 - [ ] Phase-closer (Phase 67): full suites through `npm run
       verify:full`; VERSION 1.22.0, the CHANGELOG dated, tag v1.22.0,

@@ -3113,8 +3113,15 @@ plays its old film again so, `clip-049` in `label day_begins`):
   item (docs/plan.md Phase 67 item 2b, Transitions start where Ren'Py
   starts them, below), or the first frame of a clause after it; shown
   again by that clause (`show hall`, the call, `show hall with
-  dissolve`, a line), it is one item, the line's (item 2d). One a
-  `with` or a timed pause showed keeps its item before the video.
+  dissolve`, a line), it is one item, the line's (item 2d). A solid
+  colour the same (`scene black`, the call, a line; or the black a
+  `hide` of the scene's tag leaves), and a picture shown between two
+  cutscenes, whose videos then follow each other: the line after is
+  said over that picture (docs/plan.md Phase 67 item 11c; 1.21.0 made a
+  solid colour so a stop with no line). One a `with` or a timed pause
+  showed keeps its item before the video: `scene black with dissolve`,
+  the call, is the black moving on after the dissolve's seconds, as
+  Ren'Py runs the transition and waits for it before the movie.
 - **The arguments.** `loops=N` (N extra plays) is `loopCount` N + 1;
   `delay=S` (S > 0, the cutscene ends after S seconds) is
   `holdSeconds`, the video's media gate, so the item moves on after S

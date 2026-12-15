@@ -4562,16 +4562,24 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             "sides of the transition draw, so it cuts to the video "
             "starting again")
 
-    def covered_unwaited(pend: _Pending) -> bool:
+    def covered_unwaited(pend: _Pending, colour: bool = False) -> bool:
         """Whether ``pend``, a change since the last wait no line took, is
         a picture flush_covered drops when a picture of its own covers it
         before anything waits (docs/plan.md Phase 67 item 2): not one a
         `with` showed (shown_by_with times it), a timed pause held, a
         bare item flush_bare drops anyway, a route's end a join's `show`
         covers (item 2b) or sprites over each route's picture at a join
-        (kind text), which stay as before."""
+        (kind text), which stay as before. With ``colour``, a solid
+        colour no wait showed yet (``unseen``, item 9n3) counts too: a
+        `renpy.movie_cutscene` covers it as any picture, and it is still
+        the scene Ren'Py shows again after the movie (docs/plan.md Phase
+        67 item 11c)."""
+        drops = pend.drops_bare and not (
+            colour and pend.unseen and pend.with_none is None
+            and pend.origin is None and not pend.quiet
+            and not pend.superseded)
         return (pend.kind != "text" and pend.by_with is None
-                and pend.paused is None and not pend.drops_bare
+                and pend.paused is None and not drops
                 and not pend.covered_end)
 
     def at_with_none(source: str, was_fresh: bool, draws: bool) -> bool:
@@ -7977,10 +7985,11 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 if was_fresh and pending is not None \
                         and not pending.consumed \
                         and pending.with_none is None \
-                        and covered_unwaited(pending):
+                        and covered_unwaited(pending, colour=True):
                     # A change since the last wait, which the movie covers
                     # before anything shows it (docs/plan.md Phase 67 item
-                    # 2b): no item before it; it is the scene Ren'Py shows
+                    # 2b), a solid colour included (`scene black`, item
+                    # 11c): no item before it; it is the scene Ren'Py shows
                     # again once the movie ends, waiting for the next line.
                     result.transitions.covered_unwaited += 1
                     pending.notes.append(
