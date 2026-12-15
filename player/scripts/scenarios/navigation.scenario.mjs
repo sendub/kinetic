@@ -41,6 +41,7 @@ import {
   VIDEO_TOKEN,
   videoTokenIs,
   wheel,
+  wheelBudget,
 } from "./harness.mjs";
 
 export const title = "wheel, tab skip, e (timeline navigation)";
@@ -378,7 +379,13 @@ async function skipSpaceScenario({ check, open }) {
   // A long seen run (intro to floor-3), so the burst lasts long enough at
   // ~25 ms per item for a Space press to land in the middle of it.
   const reached = await spaceTo(page, cdp, "floor-3");
-  const back = await wheelTo(page, cdp, true, "intro-title", 40);
+  const back = await wheelTo(
+    page,
+    cdp,
+    true,
+    "intro-title",
+    wheelBudget("floor-3", "intro-title"),
+  );
   await page.evaluate(INSTALL_PILL_LOG);
   await pressTab(cdp);
   const running = changesOf(await samplePaint(page, 120, 10));
@@ -398,7 +405,7 @@ async function skipSpaceScenario({ check, open }) {
       stillAfter &&
       stopIndex > item("intro-title").index &&
       stopIndex < item("floor-3").index,
-    { skipMoves: running.length - 1, stillAfter, stopId },
+    { reached, back, skipMoves: running.length - 1, stillAfter, stopId },
   );
   const pills = await skipPills(page);
   check(

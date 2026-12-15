@@ -33,6 +33,7 @@ import {
   spaceTo,
   waitVideoPlaying,
   wheel,
+  wheelBudget,
 } from "./harness.mjs";
 
 export const title = "menus pause auto-forward, skip and video";
@@ -42,7 +43,7 @@ const MIN_HOLD_MS = 1500; // DEFAULT_SETTINGS minHoldMs
 const textHold = (it) =>
   Math.max(MIN_HOLD_MS, [...(it.text ?? "")].length * MS_PER_CHAR);
 
-async function wheelBackTo(page, cdp, id, max = 40) {
+async function wheelBackTo(page, cdp, id, max) {
   for (let i = 0; i < max; i += 1) {
     if ((await currentItemId(page)) === id) return true;
     await wheel(cdp, true, 1);
@@ -85,7 +86,12 @@ async function skipBurst({ check, open }) {
   // A long seen run, so a ~25 ms-per-picture burst is still running when
   // the map opens.
   const reached = await spaceTo(page, cdp, "floor-3");
-  const back = await wheelBackTo(page, cdp, "intro-title");
+  const back = await wheelBackTo(
+    page,
+    cdp,
+    "intro-title",
+    wheelBudget("floor-3", "intro-title"),
+  );
   await page.evaluate(INSTALL_PILL_LOG);
   await pressTab(cdp);
   await sleep(60);
@@ -168,7 +174,12 @@ async function bookmarkJump({ check, open }) {
   await pressB(cdp);
   await sleep(400); // the bookmark commits
   const reached = await spaceTo(page, cdp, "floor-3");
-  const back = await wheelBackTo(page, cdp, "intro-title");
+  const back = await wheelBackTo(
+    page,
+    cdp,
+    "intro-title",
+    wheelBudget("floor-3", "intro-title"),
+  );
   await pressTab(cdp);
   await sleep(60);
   await pressM(cdp);

@@ -1089,6 +1089,17 @@ export function item(id) {
   return { ...manifest.items[index], index };
 }
 
+/**
+ * The wheel notches a walk between two demo items on one stretch of the
+ * story may take: one per item between them (a notch steps one item; a
+ * line in parts and a video's segments are one step each,
+ * docs/content-format.md), plus `margin` for a notch the browser
+ * swallows. A walk's limit follows the demo as it grows.
+ */
+export function wheelBudget(fromId, toId, margin = 8) {
+  return Math.abs(item(toId).index - item(fromId).index) + margin;
+}
+
 /** A decision by id from the demo's branch table. */
 export function branch(id) {
   const found = (manifest.branches ?? []).find((b) => b.id === id);

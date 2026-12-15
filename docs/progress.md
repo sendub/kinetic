@@ -13516,8 +13516,24 @@ truthful: an unchecked box means nothing was accepted.
       renpy_demo plus test_validate_content, 1641 passed after the line
       fix. Orchestrator: test_parser and test_branch_extract 40 passed,
       test_validate_content 994, test_build_wheel 10.)
-- [ ] Scenarios that walk the longer demo, and videosound's unlock key
-      on WebKit (docs/plan.md Phase 67, item 12c).
+- [x] Scenarios that walk the longer demo, and videosound's unlock key
+      on WebKit (docs/plan.md Phase 67, item 12c). (Done 2026-12-15: the
+      closer's first `verify:full` failed 7 scenario checks, reproduced
+      on a quiet machine. Six were walks: navigation's Space during skip
+      and menus' paused skip burst and bookmark card wheeled back from
+      `floor-3` to `intro-title` at most 40 notches, and item 12's
+      `pace-shake` made them 43 items apart. harness.mjs gains
+      `wheelBudget(from, to, margin = 8)`, the manifest's index distance
+      plus 8, which both files now pass; navigation's details also print
+      `reached` and `back`. The seventh, videosound's unlock key on
+      WebKit (3 frames out of step), did not come back: alone 31/31
+      three times each at HEAD and on a 1.21.0 worktree build, and the
+      three files together 122/122 twice; Phase 67's one player change
+      (shake.ts) cannot reach it and the audio demo has no shake, so it
+      is load-sensitive and unchanged. Subagent: npm test 3022, check
+      clean, `verify -- --engine all menus navigation` 35/35 per engine.
+      Orchestrator: check clean, `verify -- --engine all menus
+      navigation videosound` 122/122.)
 - [ ] Phase-closer (Phase 67): full suites through `npm run
       verify:full`; VERSION 1.22.0, the CHANGELOG dated, tag v1.22.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,
