@@ -479,6 +479,26 @@ Found by the 2026-11-27 survey; none loses a line:
   games). The format has no video that loops until a key with no line
   over it; one would need a new field.
 
+## The report's stops: the game's own blank lines apart (maybe, 2026-12-15, a converting agent)
+
+`kinetic report`'s "Stops with no line" (Phase 67 item 11) lists every
+stop one by one. In a game whose script has hundreds of lines of only
+spaces (`" "`), which Ren'Py stops on too, those fill the list, and an
+agent checking it scans them all for the few that might be the
+converter's. A converting agent suggested counting the blank lines
+apart, as one total (`589 blank lines (" ")`), and then listing the
+other stops, so a clean conversion reads as none left to check. A
+convenience, not a fault.
+
+To settle:
+
+- Which stops count as the game's own and go in totals: only lines of
+  only spaces, or also bare `pause`s, a picture shown with `with` then
+  a `pause`, and cutscenes looping until a click (the kinds the section
+  already names as the game's own).
+- Whether `--json`'s `stopsWithNoLine` keeps every stop with a kind
+  field, or splits the same way as the text.
+
 ## Not wanted
 
 - Supporting web hosts, such as itch.io (the user, 2026-11-14,
