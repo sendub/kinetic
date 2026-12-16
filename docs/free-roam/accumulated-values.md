@@ -54,8 +54,9 @@ a threshold into a fork that a reader can cross both ways.
 - **A persona chosen up front** (reader-fed values): one decision near the
   start ("kind" or "harsh"), each route a whole version of the story with
   every pick made in that stance. Two or three versions, not hundreds.
-  Story parts that do not depend on the stance are shared, which needs
-  spans that go on in each route ([prerequisites.md](prerequisites.md)).
+  Story parts that do not depend on the stance are laid out once, the
+  rest following the up-front decision, as for a global switch
+  ([route-switches.md](route-switches.md)).
 - **A policy, not a choice** (reader-fed values): the converter follows
   one stance throughout, as the hand conversion followed one route with a
   stated rule ("the selected route is the corrupt route"), and offers the
@@ -74,5 +75,6 @@ state. Reader-fed values in a handful of games are the only place where
 the unfolded story either grows versions, follows a policy, or needs
 state.
 
-To settle: which treatment reader-fed values get, and whether the
-converter may pick it per game through the hints file.
+Settled 2026-12-16: reader-fed values get a decision at each threshold,
+worded by its condition, as linear games get now; the hints file names no
+policy.

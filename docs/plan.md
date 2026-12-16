@@ -7985,3 +7985,247 @@ Sequencing: 1 -> 1b -> 2 -> 2b -> 2c -> 2d -> 2e -> 2f -> 2g -> 3 -> 4 -> 5 -> 6
 -> 11b -> 11c -> 12 -> 12b -> 12c -> 13, serial: items 1 to 9 change the converter's timeline in the same
 files, item 10 changes the format and player and item 11 reads what the
 others produce.
+
+## Phase 68: Free-roam games unfolded into one story (2026-12-16, the user)
+
+docs/future.md's "Free-roam stories" entry (requested 2026-11-27): about
+409,000 story lines in 40 corpus games are reached only through free-roam
+navigation (map and room screens, label names built at run time, loops,
+event objects), the largest loss in converting the corpus. The user asked
+for the phase to be informed by every free-roam game in the corpus, for a
+coherent linear story with no constant trips back to a hub, and with no
+story state in the player: Kinetic is a viewer, so the converter unfolds
+the game's state into an order and the reader picks only where the game
+really branches. One hope: converting every episode of the one free-roam
+game a converting agent converted by hand, at great cost, automatically.
+
+docs/free-roam/ holds the 2026-12-16 survey (115 folders, about 85
+distinct games, 36 of them free-roam or partly free-roam): one file per
+story shape or problem, the candidate approaches and the decisions below.
+Its main finding: in 22 of the 25 fully free-roam games a linear story
+sits under the hub (quest chains, per-character ladders, progress
+counters); the hub's freedom is mostly the order of independent chains,
+waiting, grind and empty visits, none of which changes what the reader
+reads.
+
+The user's decisions (2026-12-16):
+
+- **Static analysis.** The converter learns scenes, gates and effects by
+  reading scripts, screens and data files and evaluating conditions,
+  with adapters for the frameworks the corpus repeats. Recording the
+  real engine waits for a later phase, only if a wanted game defeats
+  static analysis.
+- **Unfolded, as now.** The output is an ordinary story in today's
+  format: no hub, no story state, no format change.
+- **By story day.** Parallel chains interleave by the game's simulated
+  days: each day, every chain that can move takes its next step. The
+  hints file may pin scenes or ask for one chain at a time.
+- **Order only reorders.** No corpus outcome depends on order alone, so
+  an any-order set is laid out in one order, its order-aware lines
+  resolved along it. A pick from a pool (a job board filling 4 slots from
+  5 jobs) is the game's own choice: a decision the converter makes
+  itself, its labels from scene names unless the hints file renames
+  them.
+- **Reader-fed values** (a stance or corruption meter built from many
+  picks) get a decision at each threshold, worded by its condition, as
+  linear games get now. No per-game policy.
+- **Global switches** become one merged layout: the switch is a
+  decision; scenes every version has are laid out once; each scene only
+  some versions have is a decision following the switch, the other
+  versions passing it. Every version by default; the hints file may drop
+  versions. docs/future.md's "Shared spans reached through calls or
+  ending in a rejoin" is not a prerequisite.
+- **New content only.** Ladder steps and tier variants once each, in
+  order; first visits and repeats with new text kept; a grind instance
+  kept only when it shows a line or picture no kept instance showed,
+  kept chores on different days; each random pool member once, one per
+  day it could be drawn; a roll or minigame takes the outcome that moves
+  the story on. Empty visits, refusals, plain repeats and losing
+  outcomes are dropped, and every dropped line is reported by kind.
+- **The hints file** may say only these (any other key refused, named;
+  no full scene order): the entry (start state, questionnaire answers,
+  which build a later episode goes on from); settings (each content
+  toggle and edition flag); variable classes guessed wrong; interleaving
+  (one chain at a time, pins); single scenes to keep or drop and the
+  outcome a pool or minigame takes; prompts and labels for decisions the
+  converter makes; versions of a global switch to drop; the framework
+  adapter; an opt-in branch rule (a menu becomes a decision only where
+  its options show different pictures).
+- **Scope**: docs/free-roam/approaches.md's steps 1 to 5. The coverage
+  report, literal screen hubs, the simulation, global switches, and the
+  framework adapters, the run-time hook engine of the hand-converted
+  game and its sibling included.
+
+The orchestrator's choices, within those decisions:
+
+- **Automatic.** The walk unfolds a free-roam layer wherever it finds
+  one (a hub screen the story shows, a dispatcher label, a computed jump
+  over day or step names, an adapter's objects); `--hints FILE` is
+  optional. A partly free-roam game's linear parts convert as today.
+  `--previous` keeps the ids of what matches a shipped folder.
+- **Scene units.** A scene is a label, or an arm of a label's `if`
+  chain, that a hub, dispatcher or adapter enters. Its gate is the
+  condition under which the game offers it, its effects the
+  assignments it makes. Its lines are laid out by today's walk, so menus,
+  conditions, sprites, sound and pace inside a scene convert as in a
+  linear game.
+- **Variable classes.** Each variable a gate reads is classed by how
+  the game sets and tests it: clock (day, time slot, weekday), progress
+  (set once per step, tested by equality or order), resource (raised by
+  repeatable scenes), disposition (moved by menu picks), switch (set
+  once by a menu, tested across scenes), random, setting (a toggle, an
+  edition, persistent data) or cosmetic. The class decides the
+  treatment above; the ledger lists each variable's class and why.
+- **Settings.** Content toggles take their hints value, else all content
+  on; persistent data takes its starting value (a first playthrough);
+  editions the fullest, options marked disabled unreachable. Save
+  migration blocks and gallery replay labels are left out of the story
+  and reported, not walked as paths.
+- **Episodes.** A game shipped as episode builds converts one build per
+  run, as today; a later build's entry state comes from the hints file
+  (questionnaire answers or the earlier build's end), and an entry choice
+  with several answers becomes a decision at the start.
+- **Coverage.** Every say line of the project ends the run classed as
+  placed (its item ids), dropped (the reason) or unreached (where the
+  walk stopped short), for linear games as well; it is how each item and
+  the corpus pass are measured.
+- **Tests without game names.** Each shape gets a small generic Ren'Py
+  project under `fixtures/free_roam/`, built for the shape and converted
+  in tests. The orchestrator measures corpus games in `.tmp/` only (the
+  games only read, no archive lookup), and records counts per class with
+  no game named.
+- **Version.** A new converter option and converter behaviour; no format
+  or player change: the phase closes as the minor 1.23.0.
+  `schemaVersion` stays 1.
+
+1. The coverage report (docs/free-roam/approaches.md step 1). The
+   extract run classes every say line of the project (`.rpy` and
+   decompiled `.rpyc`, archives included): placed, with the item ids
+   showing it; dropped, with the reason (a kind list that later items
+   extend: grind, empty visit, repeat, losing outcome, setting, gallery
+   copy, save migration, dead code); unreached, with the label and the
+   reason the walk stopped (a screen action, a computed name, a loop with
+   no literal entry, an object). The ledger's `coverage` holds it; the
+   summary prints the counts per class and per reason; `kinetic report`
+   prints them from the folder's build ledger, in text and `--json`.
+   docs/extracting.md and CREATE.md ("Checking a conversion"). Tests:
+   extract tests on fixture projects with each class and reason; a
+   report test. The orchestrator records the corpus baseline per game
+   class (free-roam, partly, linear) before any later item.
+2. The fixture projects (`fixtures/free_roam/`). One small generic
+   Ren'Py project per shape, each with its expected story written down
+   beside it (the order, the decisions, what is dropped and why): a map
+   screen with literal jumps; a visit-all set with order-aware lines; a
+   job board pool; parallel chains on a day and time-slot clock; a
+   ladder with a repeating last step; grind with one new-picture
+   instance; empty visits and refusals; a random pool; a minigame; a
+   reader-fed meter with thresholds; a local and a global switch; a
+   content toggle, a save-migration block and a gallery replay. Later
+   items convert them; this item adds the projects, a builder test that
+   each parses, and their coverage baseline under item 1.
+3. Literal screen hubs (step 2). A screen the story shows (`call
+   screen`, or `show screen` then a pause or interaction) whose buttons
+   carry literal `Jump`, `Call`, `Return` values or `SetVariable` then
+   `Return`, with their `showif`, `if` and `sensitive` conditions: the
+   walk follows each target. A visit-all set (an exit offered once every
+   item's flag is set) is laid out in screen order, partial orders kept,
+   each order-aware line taking the branch the flags along that order
+   give; the exit's content follows. A hub button that only leads back
+   to the hub, and refusals offered before the exit opens, are dropped
+   and reported. A pool pick (a slot filled from options that shrink as
+   they are picked) is one decision per slot, the options those not yet
+   picked, later lines about a pick following it; labels from scene
+   names. Tests: the fixtures' hubs, sets and pool; the corpus count of
+   lines moved from unreached to placed in the partly free-roam games.
+4. The scene model. Scene units, gates and effects; variable classes as
+   chosen; computed label names (`jump expression`, `call expression`,
+   `renpy.jump` of a joined string) resolved over the values the
+   variables can take; condition strings the game runs through `eval`
+   read as conditions; dispatcher labels (a chain of tests that jumps to
+   the scene for the day and slot) read as gates. The ledger lists the
+   scenes, gates, effects and each variable's class and why. No layout
+   change yet: the item's output is the model, checked on the fixtures.
+   Tests: model tests of each gate and effect form, each class, a
+   computed name, an `eval` string, a dispatcher.
+5. The simulation by story day (step 3). From the entry state the
+   converter advances the clock day by day: each day, each chain whose
+   next scene's gate can hold plays it, resources taken as met, waiting
+   gates (a time slot, a weekday, a delay) passed by moving the clock.
+   Ladders unfold step by step, tier variants in ascending order, first
+   visits and repeats with new text kept, grind kept per the
+   new-content rule with kept instances on different days, empty visits
+   and plain repeats dropped, every drop classed in coverage. The run
+   ends when no gate can hold any more; scenes never reached are
+   reported unreached with the gate that failed. Tests: each fixture
+   laid out as its expected story; a game whose chains need a cross-chain
+   gate; a step only grind reaches; the corpus count per class.
+6. Decisions in the unfolded story. The game's own menus inside scenes
+   stay decisions. A gate or line on a reader-fed value is a decision at
+   the threshold, worded by its condition (the existing words decision).
+   A local switch is a decision where the game sets it, the arc's later
+   scenes following it. A global switch is simulated per version and the
+   versions merged into one order: shared scenes once, version-only
+   scenes as decisions following the switch with `when` routes and the
+   other versions passing at `continueAt`, a scene the versions order
+   differently copied per version. Tests: the fixtures' meter and
+   switches; a three-way switch; versions ordering a scene differently;
+   `kinetic check` walks of each with `--steps all`.
+7. Random pools, rolls and minigames. A pool's members once each, one per
+   day it could be drawn; a roll that gates story takes the outcome that
+   moves the story on; a minigame keeps its win line and drops the loss,
+   reported. Cosmetic random choices (music, a passer-by line) take the
+   first value, as today. Tests: the fixtures' pool and minigame; a
+   shuffle bag; an encounter chance on a chain step.
+8. Settings, editions, episodes. Toggles, persistent data, editions,
+   save migration and gallery copies as chosen; a gallery's copy of a
+   scene counts as dropped (gallery copy), not unreached. An entry
+   questionnaire is a decision at the start unless the hints file
+   answers it. Tests: the fixtures' toggle, migration block and gallery;
+   a questionnaire; an episode build entered from a hints state.
+9. The hints file (`--hints FILE`). The keys as decided, validated before
+   the run (an unknown key, scene, variable, version or adapter refused
+   with its name, exit 2), each applied where its item applies it: entry
+   state and answers, settings, variable classes, interleaving and pins,
+   scenes kept or dropped, pool and minigame outcomes, decision prompts
+   and labels, versions dropped, the adapter, the branch rule (a menu
+   whose options show no different pictures read as its first option,
+   the others reported as dropped). The ledger records the hints applied.
+   docs/extracting.md ("Free-roam games") gives the format with an
+   example. Tests: each key on the fixtures; each refusal.
+10. Framework adapters (step 4). Event objects defined in the script
+    with literal labels, locations and condition strings; task and quest
+    objects (`new_task(label=...)`, a quest book's steps); rooms and tasks
+    in data files the game reads (JSON, `.ini`). Each adapter turns the
+    framework's objects into scene units, gates and effects for item 4's
+    model, chosen automatically where the framework's definitions are
+    found, or by the hints file. Tests: a small generic fixture project
+    per framework; the corpus count for the games each covers.
+11. The run-time hook adapter. The engine that registers scenes at run
+    time (`add_hook`, `autorun_to_object` and their kin) in the
+    hand-converted game and its sibling: hooks and quest registration
+    read as scene units and gates, its day and slot as the clock. A
+    generic fixture project reproduces the engine's shape with no code
+    or text of the game. The orchestrator converts each episode of the
+    hand-converted game into `.tmp/` with a hints file, compares its
+    coverage and order with the hand conversion (read only, in the
+    converting agent's folder), and keeps the comparison out of the repo.
+12. The corpus pass. The orchestrator converts every free-roam and
+    partly free-roam corpus game into `.tmp/` (the games only read, no
+    archive lookup), walks each with `kinetic check`, and records the
+    coverage per class against item 1's baseline, with no game named.
+    Games still defeated, and why, become leads (items of this phase) or
+    a docs/future.md entry (recording, for a game static analysis cannot
+    read).
+13. Fixtures and docs. `fixtures/renpy_demo` or a new demo gains a small
+    free-roam layer converted in the golden; CREATE.md ("Converting a
+    Ren'Py project": free-roam games, the hints file, reading the
+    coverage), docs/extracting.md ("Free-roam games"), docs/free-roam/
+    (each file's settled answer and what the phase built), the
+    CHANGELOG; package-proof.
+14. Phase-closer: full suites through `npm run verify:full`; VERSION
+    1.23.0, the CHANGELOG dated, tag v1.23.0, `main` fast-forwarded, the
+    wheel attached to the GitHub release, the Pages demo republished.
+
+Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
+-> 13 -> 14, serial: items 3 to 11 change the converter's walk and
+layout in the same files, and item 12 measures them all.

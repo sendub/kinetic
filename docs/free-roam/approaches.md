@@ -58,8 +58,8 @@ rejoin. Everything it drops or never reaches is reported with the reason
 
 - **1. Unfolded, as now** (the user's position). The output uses today's
   decisions, rejoins, shared spans, `returnTo` and `follows`. No hub, no
-  state; every control and check works as for any story. Gaps: spans
-  shared by versions that go on in each version's own continuation
+  state; every control and check works as for any story. Gaps: the
+  branch map draws versions as one line with forks, not lanes
   ([prerequisites.md](prerequisites.md)), and options the game disables
   by money, offered to everyone.
 - **2. A hub in the format.** A set of scenes read in any order, each
@@ -76,19 +76,26 @@ and 3 for disposition values if versions and policies read badly.
 ## The hints file
 
 A JSON file beside the game, as `--condition-names` and `--values` are
-today. What it may say:
+today. Settled 2026-12-16: it may say only these, each changing one
+mechanical thing; any other key is refused, named, and it gives no full
+scene order:
 
-- the entry: questionnaire answers, which build follows which, the start
-  state;
-- settings: each content toggle and edition flag;
+- the entry: start state, questionnaire answers, which earlier episode or
+  build a later one goes on from;
+- settings: the value of each content toggle and edition flag;
 - variable classes the converter guessed wrong;
-- the disposition treatment: versions, a named policy, or decisions;
-- the interleaving policy and pins ("this scene after that one");
-- scenes to drop or keep (grind with story text, repeats with new lines);
-- random pools to unroll, minigame outcomes to take;
+- interleaving: one chain at a time instead of by story day, and pins
+  ("this scene after that one");
+- single scenes to keep or drop, and the outcome a pool or minigame
+  takes;
+- prompts and option labels for decisions the converter makes itself;
+- versions of a global switch to drop;
 - which framework adapter to use;
-- the rule for which alternatives become branches, where it is mechanical
-  (an option that shows new pictures).
+- an opt-in branch rule: a menu becomes a decision only where its
+  options show different pictures.
+
+Reader-fed values take no policy here: they get a decision at each
+threshold ([accumulated-values.md](accumulated-values.md)).
 
 ## Proposed order of work
 
@@ -107,8 +114,8 @@ today. What it may say:
 4. **Framework adapters.** Event-object frameworks, data-file rooms, and
    the run-time hook engine that the hand-converted game and its sibling
    use.
-5. **Switches and versions.** Global switches and disposition versions,
-   with the format change for spans that go on in each route.
+5. **Switches and versions.** Global switches as one merged layout,
+   version-only scenes following the switch, in today's format.
 6. **Recording**, if a game the user wants defeats static analysis.
 
 Steps 1 to 3 may be one phase; 4 to 6 later phases. The hand-converted

@@ -34,10 +34,12 @@ that rebuilds the hub the user wants gone.
   a line about it ("you already talked to her"), or an intro names who
   came first. About 15 conditions in one game, 3 in another. The order
   changes these lines and nothing else.
-- **Order-dependent outcomes.** Rare: in one game the last item of a set
-  decides whether the reader arrives late or on time; in another, which
-  item came first decides whether the story goes on directly or returns
-  to the map once more.
+- **Order-dependent outcomes.** None that lose content. In one game,
+  which item came first decides only whether the story goes on directly
+  or returns to the map once more, which unfolding drops anyway. In
+  another, a finale's late or on-time version looks order-dependent but
+  follows menu picks inside two earlier scenes: a `follows` on those
+  decisions, not an order.
 - **Partial order inside a set.** One task board opens its third table
   only after the second.
 - **A shrinking pool across slots.** A job board draws 4 jobs for 4 slots
@@ -75,5 +77,6 @@ of existing traces").
 - **A hub decision with `returnTo`** for a set the reader might want to
   pick through, kept for when the user asks for it.
 
-To settle: by-day or chain-at-a-time as the default policy, and whether an
-order-dependent outcome becomes a decision.
+Settled 2026-12-16: by story day as the default policy, with pins; a pick
+from a pool becomes a decision the converter makes itself, its labels from
+the scene names unless the hints file renames them.

@@ -1,6 +1,7 @@
 # The two entries named as prerequisites
 
-docs/future.md's "Free-roam stories" entry points at two other entries.
+docs/future.md's "Free-roam stories" entry (now docs/plan.md Phase 68)
+pointed at two other entries.
 
 ## Shared spans reached through calls or ending in a rejoin
 
@@ -20,10 +21,13 @@ that then goes on in each route's own continuation. It appears when:
 - a choice inside a chain forks briefly and later scenes differ only in a
   few lines.
 
-Without it the converter repeats the shared scenes in each version, which
-doubles the items (and translation work) for each version. So it is a
-prerequisite for global switches and stance versions, not for the
-first slice.
+Without it the converter need not repeat the shared scenes: one merged
+layout lays them out once, and each scene only some versions have
+becomes a decision that follows the switch (`follows` and `when`), as
+linear conversions already gate scattered `if route == ...` chains. The
+reading is the same; the span would only let the branch map draw each
+version as one lane. So it is not a prerequisite for this work at all
+(settled 2026-12-16; [route-switches.md](route-switches.md)).
 
 ## Story state
 

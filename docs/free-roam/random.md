@@ -30,4 +30,7 @@ cosmetic (music, a line of small talk, a passer-by).
 - **A route per outcome** where the outcomes lead to different stories,
   which the survey found rare.
 
-To settle: whether pools are unrolled inline by default.
+Settled 2026-12-16: each pool member once, one per day it could be
+drawn; a roll or minigame takes the outcome that moves the story on, a
+minigame keeping its winning line; losing outcomes are dropped and
+reported ([repeats-and-ladders.md](repeats-and-ladders.md)).

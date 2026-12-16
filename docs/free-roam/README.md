@@ -1,7 +1,8 @@
 # Free-roam stories: research for the phase
 
 This folder holds the research behind the phase that converts free-roam
-Ren'Py games (docs/future.md, "Free-roam stories"). Each file covers one
+Ren'Py games (docs/plan.md Phase 68, from docs/future.md's "Free-roam
+stories" entry, now removed). Each file covers one
 story shape or one problem: what the corpus shows, why it is hard, and the
 candidate solutions. No file names a game; "a corpus game" stands for one.
 
@@ -112,19 +113,37 @@ In this order, one at a time:
 
 1. How the converter learns a game's scenes, gates and effects: static
    analysis, recording the real engine, or both
-   ([approaches.md](approaches.md)).
+   ([approaches.md](approaches.md)). Settled 2026-12-16: static analysis
+   with framework adapters in this phase; recording only in a later phase,
+   if a wanted game defeats static analysis. Both write the same scene
+   list.
 2. Whether the format stays as it is (an unfolded story) or grows a hub
-   ([approaches.md](approaches.md)).
+   ([approaches.md](approaches.md)). Settled 2026-12-16: unfolded, as
+   now; no hub and no story state. A hub stays a future entry for a game
+   whose order really matters.
 3. How parallel chains interleave: by story day or one chain at a time
-   ([any-order-sets.md](any-order-sets.md)).
+   ([any-order-sets.md](any-order-sets.md)). Settled 2026-12-16: by
+   story day by default, with per-game pins in the hints file.
+   No corpus outcome depends on order alone; a pick from a pool (a job
+   board) becomes a decision the converter makes itself, labels from
+   scene names, renamed in the hints file.
 4. What happens to values built from the reader's moral picks
    ([accumulated-values.md](accumulated-values.md)).
+   Settled 2026-12-16: a decision at each threshold, worded by its
+   condition, as linear games get now; no per-game policy.
 5. What a global route switch becomes
-   ([route-switches.md](route-switches.md)).
+   ([route-switches.md](route-switches.md)). Settled 2026-12-16: one
+   merged layout in today's format. The switch is a decision; scenes
+   every version has are laid out once; scenes only some versions have
+   are decisions that follow the switch, the others passing them. Every
+   version by default; the hints file may drop versions.
 6. What the converter keeps of grind, repeats, empty visits and random
    pools ([repeats-and-ladders.md](repeats-and-ladders.md),
-   [random.md](random.md)).
+   [random.md](random.md)). Settled 2026-12-16: new content only, every
+   drop reported by kind; the hints file keeps or drops single scenes.
 7. The per-game hints file: what it may say
-   ([approaches.md](approaches.md)).
+   ([approaches.md](approaches.md)). Settled 2026-12-16: a fixed list of
+   mechanical keys (approaches.md, "The hints file"); any other key is
+   refused, named; no full scene order.
 8. Which games the phase must convert, and the first slice
    ([approaches.md](approaches.md)).

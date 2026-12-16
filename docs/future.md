@@ -264,6 +264,24 @@ item 9o4 stay linear:
   all in a few hub loops of 1,200 to 1,500 menus each; a survey of
   those regions would come first.
 
+The 2026-12-16 free-roam survey (docs/free-roam/prerequisites.md)
+found this entry is not a prerequisite of free-roam games (docs/plan.md
+Phase 68): an unfolding converter places each scene once itself, and a
+global switch or stance version lays out its shared scenes once in
+today's format, the scenes only some versions have following the
+switch. Its benefits that remain:
+
+- The branch map could draw each version as one lane through the
+  shared scenes, instead of one line with many small forks (three
+  factions of about 20 events each make dozens of forks).
+- Of item 9o4b's 290 call-cut menus, 242 hold a decision in the shared
+  run and are read in a row, their choice never offered; some share of
+  them is in linear games, never counted by game type.
+- Nearly all of the counts above come from hub and sandbox games, which
+  Phase 68 moves off the label walk. Recount once it has closed: what
+  is left in linear games decides whether this entry becomes a phase of
+  its own.
+
 To settle:
 
 - Whether a span's end may go on in its entering route's caller, and
@@ -284,7 +302,7 @@ To settle:
 
 ## Story state (maybe, 2026-12-05)
 
-A converting agent (2026-12-05) pointed out that "Free-roam stories"
+A converting agent (2026-12-05) pointed out that free-roam stories
 (scenes gated by time of day, money or stats), "Values that differ by
 path" and conditional menu choices all need one thing: the player
 keeping story variables, and the manifest saying which items, routes
@@ -293,7 +311,13 @@ being designed three ways. The gap shows today: a Ren'Py choice offered
 only when the reader has enough money is shown to every reader, where
 the game shows it disabled to one who cannot afford it.
 
-To settle, before any of the three:
+Free-roam games no longer need it: Phase 68 (2026-12-16, the user)
+unfolds them at conversion time with no story state, and values built
+from the reader's picks get a decision at each threshold, as linear
+games do. What is left for this entry: "Values that differ by path",
+and a choice the game shows disabled to a reader who cannot afford it.
+
+To settle, before either:
 
 - What is stored: which variables, their types, and their size in saved
   state.
@@ -302,59 +326,6 @@ To settle, before any of the three:
 - What a rewind (the wheel walking back) does to it.
 - How a disabled or hidden choice looks, and what Play all routes does
   with a route the state does not allow.
-
-## Free-roam stories (requested, 2026-11-27)
-
-The largest loss in the corpus survey of 2026-11-27 (71 projects
-walked with the 1.15.0-dev converter): about 409,000 story lines in
-40 games are reached only through free-roam navigation, which the
-converter's walk does not follow. The forms:
-
-- Labels reached only from screen actions: a map or room screen whose
-  buttons `Jump`, `Call`, `Function` or `SetVariable` then `Return`
-  (about 84,000 lines), and `Jump` actions on screens never shown in
-  label flow (about 61,000).
-- Label names built at run time (`jump expression "day" + str(d)`,
-  about 113,000), loops with no literal entry (about 116,000), and
-  Python location or event objects choosing the next scene (about
-  28,000).
-- Gallery `Replay` actions (about 7,000).
-
-Such a story is a hub of scenes the reader visits in any order, often
-again, with scenes unlocked by time of day or progress. Kinetic plays
-one fixed order with branches.
-
-docs/free-roam/ holds the 2026-12-16 survey of every free-roam game in
-the corpus: one file per shape or problem, the candidate approaches and
-the questions to settle before the phase is written.
-
-To settle:
-
-- Whether the converter lays the scenes out in one sensible order (by
-  day, by unlock order) as a linear story with each hub visit a
-  decision, or the format grows a hub: a set of scenes read in any
-  order, each once, with the map showing them.
-- How far the converter follows screen actions and computed label
-  names (the candidates a `jump expression` can reach, the buttons of
-  a screen the story calls).
-- What the reader sees for scenes the game gates by state Kinetic does
-  not track (time of day, money, stats); see "Story state".
-- The reader's controls once a scene can be read twice (the same agent,
-  2026-12-05): what the wheel does going back through a hub, what seen
-  marks and Tab's skip mean for a scene read on one visit and not the
-  next, which visit a bookmark restores, what `e` and `u` do, and what
-  Play all routes and the end card mean when the story has no single
-  end. These are decided before the format is.
-- Checking a story with loops: `kinetic check`'s walk and the
-  validator's reachability rule assume a story that ends, so a hub
-  needs a stated coverage rule (each scene once, bounded revisits, each
-  gate state reached) and a report of what was not reached. A full walk
-  of a 258,000-item game already takes 20 to 30 minutes per engine, so
-  a resumable or sharded walk, or sampling options, would help.
-- A first slice: a scene gallery (a list of scenes read in any order,
-  with no state and no unlocking) is the simplest hub. It would let the
-  hub be built and tested before story state, and the same agent plans
-  to ship such a game next and would try it.
 
 ## Values that differ by path (maybe, 2026-11-29)
 

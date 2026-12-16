@@ -25,15 +25,25 @@ decides which content plays from then on. Found in about 7 games.
   and the arc's later scenes follow it (`follows` and `when`). Six local
   switches stay six decisions, not 2^5 x 3 versions, because each arc's
   content follows only its own switch.
-- **A global switch** is a decision whose routes are whole versions of
-  the rest of the story. Content the versions share is either repeated in
-  each route or laid out once in a shared span that goes on in each route
-  afterwards, which the format cannot do yet
-  ([prerequisites.md](prerequisites.md)).
+- **A global switch** has three possible shapes:
+  - one merged layout in today's format: the switch is a decision whose
+    routes rejoin at once, scenes every version has are laid out once,
+    and each scene or run of scenes only some versions have is a
+    decision that follows the switch (`follows` and `when`), the other
+    versions passing it at its `continueAt`. A scene two versions place
+    in conflicting orders is copied per version. Linear conversions
+    already gate scattered `if route == ...` chains this way;
+  - whole versions, the shared scenes repeated in each route;
+  - whole versions through shared spans that go on in each route
+    afterwards, which the format cannot do yet
+    ([prerequisites.md](prerequisites.md)). The reading is the same as
+    the merged layout's; only the branch map differs, drawing each
+    version as one lane instead of one line with many small forks.
 - **Factions** are a global switch with three routes, each a story of its
   own past the switch.
 - **Entry choices** are a decision at the start, one route per entry.
 
-To settle: whether a global switch's versions share their common scenes
-(a format change) or repeat them, and whether a converter offers every
-version or the hints file picks some.
+Settled 2026-12-16: the merged layout in today's format, every version
+offered by default, the hints file able to drop versions. Lanes through
+shared spans wait for the docs/future.md entry "Shared spans reached
+through calls or ending in a rejoin".
