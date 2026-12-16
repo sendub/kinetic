@@ -56,5 +56,7 @@ once each, in order; first visits and repeats with new text kept; a grind
 instance kept only when it shows a line or picture no kept instance
 showed, kept chores on different days; empty visits, refusals and plain
 repeats dropped. The coverage report counts every dropped line by kind
-(grind, empty visit, repeat, losing outcome), and the hints file keeps or
-drops single scenes.
+(grind, empty visit, refusal, repeat, losing outcome), and the hints file
+keeps or drops single scenes. Refusals are dropped even when they escalate
+with new lines; a kept one is placed after the round in which its gate
+first holds.

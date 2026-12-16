@@ -81,7 +81,8 @@ mechanical thing; any other key is refused, named, and it gives no full
 scene order:
 
 - the entry: start state, questionnaire answers, which earlier episode or
-  build a later one goes on from;
+  build a later one goes on from, which earlier episode's decision a later
+  episode's question follows;
 - settings: the value of each content toggle and edition flag;
 - variable classes the converter guessed wrong;
 - interleaving: one chain at a time instead of by story day, and pins

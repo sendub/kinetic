@@ -79,4 +79,9 @@ of existing traces").
 
 Settled 2026-12-16: by story day as the default policy, with pins; a pick
 from a pool becomes a decision the converter makes itself, its labels from
-the scene names unless the hints file renames them.
+the scene names unless the hints file renames them. A closed set (a room
+the story stays in until every item's scenes are read, then an exit)
+becomes rounds of follow-first choices: round N offers each item's Nth
+scene, so no item's scenes play back to back and the reader picks the
+order within each round; a set whose lines or effects depend on the order
+is laid out in one order instead.

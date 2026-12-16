@@ -32,5 +32,9 @@ cosmetic (music, a line of small talk, a passer-by).
 
 Settled 2026-12-16: each pool member once, one per day it could be
 drawn; a roll or minigame takes the outcome that moves the story on, a
-minigame keeping its winning line; losing outcomes are dropped and
-reported ([repeats-and-ladders.md](repeats-and-ladders.md)).
+minigame of chance or skill keeping its winning line; losing outcomes are
+dropped and reported ([repeats-and-ladders.md](repeats-and-ladders.md)).
+A loop the reader's own picks drive (punch or give up, a counter to a
+limit, scenes at counts) is no minigame of chance: it unfolds as a state
+machine, one decision per state that leads anywhere new, states that play
+the same thing joined.

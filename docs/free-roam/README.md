@@ -145,5 +145,13 @@ In this order, one at a time:
    ([approaches.md](approaches.md)). Settled 2026-12-16: a fixed list of
    mechanical keys (approaches.md, "The hints file"); any other key is
    refused, named; no full scene order.
+
+Settled later the same day, from a converting agent's requests: closed
+sets become rounds of follow-first choices
+([any-order-sets.md](any-order-sets.md)); refusals are dropped even when
+they escalate ([repeats-and-ladders.md](repeats-and-ladders.md)); a loop
+the reader drives unfolds as decisions ([random.md](random.md)); and a
+later episode's question about an earlier episode's choice may follow
+that decision through the hints file.
 8. Which games the phase must convert, and the first slice
    ([approaches.md](approaches.md)).

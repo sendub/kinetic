@@ -13557,19 +13557,23 @@ truthful: an unchecked box means nothing was accepted.
 
 ## Phase 68: Free-roam games unfolded into one story (2026-12-16, the user)
 
-- [ ] The coverage report (docs/plan.md Phase 68, item 1).
-- [ ] The fixture projects (item 2).
-- [ ] Literal screen hubs (item 3).
-- [ ] The scene model (item 4).
-- [ ] The simulation by story day (item 5).
-- [ ] Decisions in the unfolded story (item 6).
-- [ ] Random pools, rolls and minigames (item 7).
-- [ ] Settings, editions, episodes (item 8).
-- [ ] The hints file (item 9).
-- [ ] Framework adapters (item 10).
-- [ ] The run-time hook adapter (item 11).
-- [ ] The corpus pass (item 12).
-- [ ] Fixtures and docs (item 13).
+- [ ] A menu lost to a loop a timer ends (docs/plan.md Phase 68, item 1).
+- [ ] `_in_replay` is false (item 2).
+- [ ] `getattr(persistent, ...)` read (item 3).
+- [ ] Fields filled from `_("...")` in each language (item 4).
+- [ ] The coverage report (item 5).
+- [ ] The fixture projects (item 6).
+- [ ] Literal screen hubs (item 7).
+- [ ] The scene model (item 8).
+- [ ] The simulation by story day (item 9).
+- [ ] Decisions in the unfolded story (item 10).
+- [ ] Random pools, rolls and minigames (item 11).
+- [ ] Settings, editions, episodes (item 12).
+- [ ] The hints file (item 13).
+- [ ] Framework adapters (item 14).
+- [ ] The run-time hook adapter (item 15).
+- [ ] The corpus pass (item 16).
+- [ ] Fixtures and docs (item 17).
 - [ ] Phase-closer (Phase 68): full suites through `npm run
       verify:full`; VERSION 1.23.0, the CHANGELOG dated, tag v1.23.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,
