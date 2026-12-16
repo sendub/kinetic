@@ -13557,7 +13557,29 @@ truthful: an unchecked box means nothing was accepted.
 
 ## Phase 68: Free-roam games unfolded into one story (2026-12-16, the user)
 
-- [ ] A menu lost to a loop a timer ends (docs/plan.md Phase 68, item 1).
+- [x] A menu lost to a loop a timer ends (docs/plan.md Phase 68, item 1).
+      (2026-12-16: `parser.py` reads a screen's `timer` whose action
+      jumps to one literal label (`Jump`, beside `Hide`, inside `If`, or
+      in its block) and the screen's `timer` and `text` lines;
+      `flow.py` `_timer_loops` finds, from a `show screen` and past no
+      `hide screen`, a loop with no way out but that timer and sends its
+      closing `jump` to the timer's label, so every user of the program
+      sees the loop read once. The menu stays a decision; the route's
+      note names the loop and the timer; the ledger's `timerLoops` and
+      `kinetic report` list each loop and what is not converted.
+      Decisions taken: a timer with two targets, `Call`, a `use`d
+      screen and `call screen` stay as before; a loop holding a menu or
+      another screen's actions stays as before; search caps 20,000 and
+      5,000 ops. Corpus (116 folders, scripts only, no archive lookup,
+      no media): 1 timer loop, 1 menu linear before and a decision now,
+      no other menu changed. Lead: item 1b (timers jumping to a
+      variable, the timed-choice recipe, 4 games, 6 timers). Subagent:
+      `test_timer_loops.py` 6 new (3 fail with the rewrite off);
+      `run_pytest.py --half rest` 3757 passed. Orchestrator: the new
+      and touched test files 192 passed, `test_browser_marker.py` 18
+      passed.)
+- [ ] A timed choice's time-out, and timers jumping through a variable
+      (item 1b, a lead of item 1).
 - [ ] `_in_replay` is false (item 2).
 - [ ] `getattr(persistent, ...)` read (item 3).
 - [ ] Fields filled from `_("...")` in each language (item 4).

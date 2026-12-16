@@ -608,6 +608,21 @@ class Report:
 
 
 @dataclass
+class ScreenTimer:
+    """A screen's `timer` whose action jumps to one label (docs/plan.md
+    Phase 68 item 1): ``target`` that label, ``source`` and
+    ``statement`` the `timer` line, and ``unconverted`` each ``(source,
+    statement)`` of the screen's `timer` and `text` lines, which the
+    converter does not show."""
+
+    screen: str
+    target: str
+    source: str
+    statement: str
+    unconverted: list[tuple[str, str]] = field(default_factory=list)
+
+
+@dataclass
 class FlowStep:
     """A statement that moves the walk (kinetic_extract.flow): ``jump``,
     ``call`` (``target`` the label, None for `expression`, a computed
@@ -1069,6 +1084,15 @@ class FileParse:
     # steps, in order, and the screens it includes with `use`.
     screens: dict[str, tuple[list[FlowStep], list[str]]] = field(
         default_factory=dict)
+    # Screen name -> its `timer` whose action jumps to one label, and
+    # each `hide screen` line, ``(line number, screen)``: a loop only
+    # such a timer ends is read once (kinetic_extract.flow; docs/plan.md
+    # Phase 68 item 1).
+    screen_timers: dict[str, ScreenTimer] = field(default_factory=dict)
+    screen_hides: list[tuple[int, str]] = field(default_factory=list)
+    # Each loop such a timer ends, by the source of the `jump` closing it
+    # (kinetic_extract.flow fills it in; the ledger's `timerLoops`).
+    timer_loops: dict[str, dict[str, Any]] = field(default_factory=dict)
     # Screen name -> its buttons when each returns a literal, else why it
     # is no choice (screen_choices.read_screen), the project's
     # (parse_project gathers them; this file's own when parsed alone).
@@ -2165,6 +2189,47 @@ def _screen_flow(head: str, block: list[tuple[int, str, int]],
         if use:
             uses.append(use.group(1))
     result.screens.setdefault(m.group(1), (actions, uses))
+    timer = _screen_timer(m.group(1), block, relname)
+    if timer is not None:
+        result.screen_timers.setdefault(m.group(1), timer)
+
+
+def _screen_timer(name: str, block: list[tuple[int, str, int]],
+                  relname: str) -> ScreenTimer | None:
+    """The screen ``name``'s `timer` whose action jumps to one label
+    (docs/plan.md Phase 68 item 1): `Jump("x")` alone, in a list beside
+    `Hide(...)` or inside `If(...)`, read from the `timer` line and the
+    lines under it (its block, or its action's continuation); None when
+    no timer jumps, or the screen's timers jump to more than one label.
+    Its `timer` and `text` lines are the screen's content the converter
+    does not show."""
+    targets: list[str] = []
+    timer_at: tuple[int, str] | None = None
+    unconverted: list[tuple[str, str]] = []
+    for k, (lineno, text, depth) in enumerate(block):
+        word = statement_word(text)
+        if word == "text":
+            unconverted.append((f"{relname}:{lineno}", text))
+        if word != "timer":
+            continue
+        unconverted.append((f"{relname}:{lineno}", text))
+        whole = [text]
+        for _n, more, deeper in block[k + 1:]:
+            if deeper <= depth:
+                break
+            whole.append(more)
+        found = [a.group(2) if a.group(2) is not None else a.group(3)
+                 for a in _SCREEN_ACTION_RE.finditer("\n".join(whole))
+                 if a.group(1) == "Jump"]
+        found = [t.strip() for t in found
+                 if _LABEL_NAME_RE.fullmatch(t.strip())]
+        if found and timer_at is None:
+            timer_at = (lineno, text)
+        targets += found
+    if timer_at is None or len(set(targets)) != 1:
+        return None
+    return ScreenTimer(name, targets[0], f"{relname}:{timer_at[0]}",
+                       timer_at[1], unconverted)
 
 
 def _block_steps(entries: list[tuple[int, str, int]], relname: str,
@@ -4325,6 +4390,12 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                 # (docs/plan.md Phase 64 item 11).
                 continue
             if rest.startswith("screen ") or not _name_tokens(rest):
+                hidden = screen_shown("show " + rest) \
+                    if rest.startswith("screen ") else None
+                if hidden is not None:
+                    # A loop a timer of this screen ends is one only
+                    # while it shows (kinetic_extract.flow).
+                    result.screen_hides.append((lineno, hidden))
                 result.reports.append(
                     Report(source, line, "hide skipped (visual unchanged)"))
                 if clause is not None:

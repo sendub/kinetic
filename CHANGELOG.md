@@ -19,6 +19,24 @@ something more of an author.
 
 ## 1.23.0-dev
 
+New in the converter (re-convert to take them up; a folder made by an
+older converter is unchanged):
+
+- A menu lost to a loop a screen's timer ends is a decision. A scene
+  shows a countdown whose `timer` action jumps to a label when the time
+  runs out (`Jump("x")`, beside `Hide(...)` or inside `If(...)`), and a
+  choice that stays reads a label that loops back into itself until the
+  timer ends it. Before, that choice rejoined content it read, the menu
+  stayed linear and the reader read every choice's lines in a row. Now
+  the loop is read once and goes on where the timer jumps, so the
+  staying route meets the others there. The route's `branchDetection`
+  note names the loop and the timer; the build ledger's `timerLoops`
+  and `kinetic report` (`timerLoops` with `--json`) list each such loop
+  with the screen's `timer` and `text` lines, which are not converted.
+  A timer that only hides its screen, and a loop with no such screen
+  shown, convert as before (docs/extracting.md, "Loops a screen's timer
+  ends").
+
 ## 1.22.0 (2026-12-15)
 
 New in the format and the player (every field optional):

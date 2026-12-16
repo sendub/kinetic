@@ -170,6 +170,17 @@ the `--json` object:
   (null when it stayed linear or the manifest no longer has it), the
   menu's source, the condition it failed and where it first failed
   (`[]` as `conditions`).
+- `timerLoops`: each loop only a shown screen's `timer` ends, which the
+  converter reads once and goes on where the timer's action jumps
+  (docs/plan.md Phase 68 item 1; docs/extracting.md, "Loops a screen's
+  timer ends"), from the build ledger's `timerLoops`: the `jump` closing
+  the loop (`source`, `statement`) and its label (`loop`), the
+  `screen`, where it is shown (`shown`), its timer (`timer`,
+  `timerStatement`), the label the timer jumps to (`goesTo`), the
+  menus whose routes read the loop and the screen's `timer` and `text`
+  lines, which are not converted (`notConverted`; `[]` for a folder
+  without a ledger or such loops). The text report lists them only
+  when there are any.
 - `converterWords`: each place the story shows the converter's own
   words, from the build ledger's `converterWords` for the decisions and
   items the manifest still has: its `kind`, `prompt` (a decision's
@@ -1418,6 +1429,15 @@ def follow_first_near_misses_section(folder: Path,
             for record in _ledger_records(folder, "followFirstNearMisses")]
 
 
+def timer_loops_section(folder: Path) -> list[dict[str, Any]]:
+    """The build ledger's loops only a shown screen's `timer` ends
+    (docs/plan.md Phase 68 item 1), as the ledger records them."""
+    keys = ("source", "statement", "loop", "screen", "shown", "timer",
+            "timerStatement", "goesTo", "menus", "notConverted")
+    return [{key: record.get(key) for key in keys}
+            for record in _ledger_records(folder, "timerLoops")]
+
+
 def converter_words_section(folder: Path, manifest: dict[str, Any]
                             ) -> list[dict[str, Any]]:
     """The build ledger's places the converter's words show that the
@@ -1519,6 +1539,7 @@ def build_report(folder: Path) -> dict[str, Any]:
         "followFirst": follow_first_section(folder, manifest),
         "followFirstNearMisses": follow_first_near_misses_section(
             folder, manifest),
+        "timerLoops": timer_loops_section(folder),
         "converterWords": converter_words_section(folder, manifest),
         "interpolations": interpolations_section(folder, manifest),
         "autoVoice": auto_voice_section(folder),
@@ -1794,6 +1815,20 @@ def format_text(report: dict[str, Any]) -> str:
             " (stays linear)"
         add(f"  near miss at {c['source']}{became}: not a 'which path to "
             f"follow first' menu: {c['condition']} at {c['at']}")
+
+    loops = report.get("timerLoops") or []
+    if loops:
+        add("")
+        add(f"Loops a screen's timer ends: {len(loops)}")
+    for c in loops:
+        add(f"  label {c['loop']} at {c['source']}: read once, then on at "
+            f"label {c['goesTo']}, where the timer of screen {c['screen']} "
+            f"(shown at {c['shown']}) jumps"
+            + (f"; routes of the menus at {', '.join(c['menus'])}"
+               if c.get("menus") else ""))
+        for line in c.get("notConverted") or []:
+            add(f"    not converted: {line.get('source')}: "
+                f"{_one_line(line.get('statement') or '')}")
 
     words = report["converterWords"] + [
         {"kind": "condition", "decision": c["decision"],

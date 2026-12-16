@@ -1144,6 +1144,21 @@ def follow_first_near_misses(parses: list[tuple[str, Any]]
             if getattr(rec, "follow_first_miss", None) is not None]
 
 
+def timer_loops(parses: list[tuple[str, Any]]) -> list[dict[str, Any]]:
+    """The build ledger's `timerLoops` (docs/plan.md Phase 68 item 1):
+    each loop the walk read that only a shown screen's `timer` ends, in
+    program order: the `jump` closing it and its label (``loop``), the
+    screen, where it is shown, the timer, the label it jumps to
+    (``goesTo``), the menus whose routes read the loop and the screen's
+    `timer` and `text` lines, which are not converted."""
+    keys = ("source", "statement", "loop", "screen", "shown", "timer",
+            "timerStatement", "goesTo", "menus", "notConverted")
+    return [{key: record[key] for key in keys}
+            for _rel, parsed in parses
+            for record in getattr(parsed, "timer_loops", {}).values()
+            if record["walked"]]
+
+
 def finalize_branches(result: TimelineResult,
                       parses: list[tuple[str, object]],
                       reports: list[Report],
@@ -2345,6 +2360,12 @@ def main(argv: list[str] | None = None) -> int:
         # Each menu that looks like one but fails a later condition, the
         # condition and where (docs/extracting.md, the same section).
         ledger["followFirstNearMisses"] = near_misses
+    loops = timer_loops(parses)
+    if loops:
+        # Each loop only a screen's timer ends, read once, and the
+        # screen's timer and text not converted (docs/extracting.md,
+        # "Loops a screen's timer ends").
+        ledger["timerLoops"] = loops
     # What the walk reached from label start and what it left
     # (docs/extracting.md, "The walk follows labels"): one object, or one
     # per project with its number.

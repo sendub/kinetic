@@ -123,6 +123,11 @@ story events in that order, each statement once:
   passed, the arm its values pick that no earlier call read, then
   returns, as the callee's path would.
 
+- A loop only a shown screen's `timer` ends (docs/plan.md Phase 68 item
+  1; _timer_loops): the `jump` closing it goes where the timer's action
+  jumps, so the loop is read once and a menu whose choice stays in it is
+  a decision meeting the others there.
+
 After the story the walk can go on from more labels: each `--also-label`
 (a Ren'Py entry label such as `splashscreen` the walk never runs, say),
 then with `--include-unreached` every label still unreached that holds
@@ -203,6 +208,9 @@ class _Op:
     # arms only jump (parser.FlowStep.heads, ``bare``).
     heads: list[str] = field(default_factory=list)
     bare: bool = False
+    # A `jump` closing a loop only a screen's timer ends, now going where
+    # the timer jumps: its FileParse.timer_loops record (_timer_loops).
+    timer: dict[str, Any] | None = None
 
 
 class _Cont:
@@ -328,7 +336,160 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
                     add(step, fork.file)
             fork.alt_ends.append(len(ops))
             ops.append(_Op("goto", fork.file, to=at + 1))
+    _timer_loops(parses, ops, labels)
     return ops, labels
+
+
+# How many ops the search for a loop a screen's timer ends reads from
+# the `show screen`, and how many a loop may hold.
+_TIMER_REACH_MAX = 20000
+_TIMER_LOOP_MAX = 5000
+
+
+def _op_line(op: _Op) -> int | None:
+    """The line number of an op's source, None for an op with none."""
+    if not op.source:
+        return None
+    line = op.source.rpartition(":")[2]
+    return int(line) if line.isdigit() else None
+
+
+def _timer_loops(parses: list[tuple[str, FileParse]], ops: list[_Op],
+                 labels: dict[str, int]) -> None:
+    """A loop only a shown screen's `timer` ends is read once, then goes
+    on where the timer's action jumps (docs/plan.md Phase 68 item 1): a
+    `show screen S` whose screen's `timer` jumps to label X
+    (parser.ScreenTimer); from it, past no `hide screen S`, the walk
+    reaches a `jump` back into what it read whose label leads only back
+    into the loop (no way out: no `return`, a file's end, a computed
+    jump, a menu or a screen's actions; not X; at most _TIMER_LOOP_MAX
+    ops, one of them a story event). Each such `jump` now goes to X, its
+    ``FileParse.timer_loops`` record saying so. Any other loop, and one
+    whose screen's timer only hides it, is as before."""
+    timers: dict[str, Any] = {}
+    for _rel, parsed in parses:
+        for name, timer in parsed.screen_timers.items():
+            timers.setdefault(name, timer)
+    shows = [n for n, op in enumerate(ops)
+             if op.statement.startswith("show screen") and op.target in timers
+             and timers[op.target].target in labels]
+    if not shows:
+        return
+    exit_ = len(ops)
+    hides: dict[tuple[int, str], list[int]] = {}
+    for f, (_rel, parsed) in enumerate(parses):
+        for line, name in parsed.screen_hides:
+            hides.setdefault((f, name), []).append(line)
+
+    def passes_hide(n: int, screen: str) -> bool:
+        """Whether op ``n`` passes a `hide screen` of ``screen`` on its
+        way to the next statement of its file."""
+        lines = hides.get((ops[n].file, screen))
+        at = _op_line(ops[n])
+        if not lines or at is None:
+            return False
+        m = n + 1
+        while m < exit_ and ops[m].kind != "end" \
+                and _op_line(ops[m]) is None:
+            m += 1
+        upto = _op_line(ops[m]) if m < exit_ and ops[m].file == ops[n].file \
+            else None
+        return any(at < h and (upto is None or h < upto) for h in lines)
+
+    def nexts(n: int, screen: str, menus: bool = True
+              ) -> list[int] | None:
+        """The ops after op ``n``; None at a way out of a loop (a show of
+        the timer's own screen again goes on past it), and without
+        ``menus`` at a menu or a screen's actions too."""
+        op = ops[n]
+        if op.kind in ("emit", "label", "call", "set") or (
+                op.statement.startswith("show screen")
+                and op.target == screen):
+            return [n + 1]
+        if op.kind == "goto":
+            return [op.to]
+        if op.kind == "jump":
+            return [labels[op.target]] if op.target in labels else None
+        if op.kind == "fork" and (menus or (
+                op.menu is None and not op.statement.startswith(
+                    ("show screen", "call screen")))):
+            return list(op.alts)
+        return None
+
+    def closed(start: int, stop: int, screen: str) -> bool:
+        """Whether every way from op ``start`` stays in the loop."""
+        seen = {start}
+        todo = [start]
+        story = False
+        while todo:
+            n = todo.pop()
+            if n == stop or len(seen) > _TIMER_LOOP_MAX \
+                    or passes_hide(n, screen):
+                return False
+            op = ops[n]
+            story = story or (op.kind == "emit" and op.event is not None
+                              and op.event.kind in _STORY_KINDS)
+            got = nexts(n, screen, menus=False)
+            if got is None:
+                return False
+            for m in got:
+                if not 0 <= m < exit_:
+                    return False
+                if m not in seen:
+                    seen.add(m)
+                    todo.append(m)
+        return story
+
+    def after(m: int, stop: int, screen: str) -> list[int]:
+        """The ops the search goes on to from op ``m``: none at the
+        timer's label or past a `hide screen`."""
+        return [] if m == stop or passes_hide(m, screen) \
+            else (nexts(m, screen) or [])
+
+    found: dict[int, tuple[int, Any]] = {}
+    for show in shows:
+        timer = timers[ops[show].target]
+        stop = labels[timer.target]
+        if passes_hide(show, timer.screen):
+            continue
+        # A depth-first search from the statement after the show: a jump
+        # to an op on its path is a jump back into what the walk read.
+        colour: dict[int, int] = {show + 1: 1}
+        back: list[tuple[int, int]] = []
+        stack = [(show + 1, after(show + 1, stop, timer.screen))]
+        while stack and len(colour) < _TIMER_REACH_MAX:
+            n, todo = stack[-1]
+            if not todo:
+                colour[n] = 2
+                stack.pop()
+                continue
+            m = todo.pop(0)
+            if not 0 <= m < exit_:
+                continue
+            if colour.get(m) == 1:
+                if ops[n].kind == "jump":
+                    back.append((n, m))
+                continue
+            if m in colour:
+                continue
+            colour[m] = 1
+            stack.append((m, after(m, stop, timer.screen)))
+        for n, m in back:
+            if n not in found and closed(m, stop, timer.screen):
+                found[n] = (show, timer)
+    for n, (show, timer) in found.items():
+        op = ops[n]
+        parsed = parses[op.file][1]
+        record = parsed.timer_loops.setdefault(op.source, {
+            "source": op.source, "statement": op.statement,
+            "loop": op.target, "screen": timer.screen,
+            "shown": ops[show].source, "timer": timer.source,
+            "timerStatement": timer.statement, "goesTo": timer.target,
+            "notConverted": [{"source": s, "statement": t}
+                             for s, t in timer.unconverted],
+            "walked": False, "menus": []})
+        op.target = timer.target
+        op.timer = record
 
 
 # How far a choice's post-dominator chain is read when the choices do not
@@ -2934,6 +3095,14 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                     how.append(f"reaches the join at {join_source}" + (
                         " through a return to its caller"
                         if info["returned"][k] else ""))
+                    timer = info["timers"].get(k)
+                    if timer is not None:
+                        # Phase 68 item 1.
+                        how[-1] += (
+                            f"; it reads the loop at label {timer['loop']} "
+                            f"once: a loop ended by the timer of screen "
+                            f"{timer['screen']} at {timer['timer']}, which "
+                            f"jumps to label {timer['goesTo']}")
                 elif "menu" in ends:
                     results.append("return")
                     how.append("jumps back to the menu" + (
@@ -3396,6 +3565,16 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                         if to is None:
                             ended = "unfollowed"
                             break
+                        if final and op.timer is not None:
+                            # A loop only a screen's timer ends, read
+                            # once (docs/plan.md Phase 68 item 1).
+                            op.timer["walked"] = True
+                            for outer, k, _s in ctx:
+                                menus[outer]["timers"].setdefault(k, op.timer)
+                                if ops[outer].source not in \
+                                        op.timer["menus"]:
+                                    op.timer["menus"].append(
+                                        ops[outer].source)
                         n, jumped = to, True
                     elif op.kind == "goto":
                         n = op.to
@@ -3526,6 +3705,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                 "into_caller": level > 0,
                                 "lifted": {},
                                 "looped": {},
+                                "timers": {},
                                 "passed": laid,
                                 "chain_at": chain_at}
                             if awaiting[0] is not None and crossed[0]:

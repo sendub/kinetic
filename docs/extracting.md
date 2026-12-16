@@ -794,6 +794,38 @@ game whose story order differs from its file order read out of order.
   the waltz's after a line of Dmitri's (content, no mark), the march's
   straight away (`filler: true`).
 
+  **Loops a screen's timer ends** (docs/plan.md Phase 68 item 1): a
+  scene shows a countdown (`show screen countdown`) whose `timer`
+  action jumps to a label when the time runs out (`Jump("at_zero")`,
+  alone, in a list beside `Hide(...)`, inside `If(...)` or in the
+  timer's block), and a choice of a later menu stays, reading a label
+  that jumps back into itself (directly or through other labels) with
+  no way out but that timer. Before, the choice rejoined content it
+  read (`choice 2 (...) rejoins content read at ...`) and the menu
+  stayed linear, its choices' lines read in a row. Now the walk reads
+  the loop once and goes on where the timer jumps: the `jump` closing
+  the loop goes to the timer's label, so the menu is a decision and
+  the staying route meets the others there. The loop is one only the
+  timer ends when, from the `show screen` statement and past no `hide
+  screen` of that screen, the walk reaches a `jump` back into what it
+  read whose label leads only back into the loop: no `return`, file's
+  end, computed jump, menu or other screen's actions in it, not the
+  timer's label, a story event among it. A screen whose timers jump to
+  two labels, a timer that only hides its screen (no `Jump`), a `call
+  screen` and a loop with no such screen shown stay as before. The
+  route's `branchDetection` note says so (`reaches the join at ...;
+  it reads the loop at label stay_loop once: a loop ended by the timer
+  of screen countdown at game/script.rpy:3, which jumps to label
+  at_zero`), and the ledger's `timerLoops` lists each such loop the
+  walk read: the `jump` closing it (`source`, `statement`) and its
+  label (`loop`), the `screen`, where it is shown (`shown`), the timer
+  (`timer`, `timerStatement`), the label it jumps to (`goesTo`), the
+  menus whose routes read the loop (`menus`) and the screen's `timer`
+  and `text` lines (`notConverted`), which the converter does not
+  show: the countdown is not on the reader's screen. `kinetic report`
+  lists them under "Loops a screen's timer ends" (`timerLoops` with
+  `--json`).
+
   Linear and reported (`menu unsupported (...): branch skipped, its
   choices' lines kept in a row`, `skipped` in `branchDetection`): a
   menu every choice of which is empty that does not meet at one join
@@ -2683,7 +2715,8 @@ ignore it. Besides the walk's record (`inputs`, `items`, `report`,
 The walk follows labels, above, `conditions` and `converterWords`:
 Conditions, above, `screenChoices`: Choices made on a screen, above,
 `followFirst` and `followFirstNearMisses`: Which path to follow first,
-above,
+above, `timerLoops`: the walk follows labels, "Loops a screen's timer
+ends", above,
 the sound's `audioTracks` and video items' `sound`: Shipping the sound,
 below, `transitions` and `speakerNameTags`: Colours and transitions,
 below,

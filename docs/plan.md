@@ -8137,6 +8137,20 @@ The orchestrator's choices, within those decisions:
    the ledger and by `kinetic report`. Tests: extract tests of such a menu, of
    a loop with a timer that only hides its screen, and of a loop with no timer
    (as now); the corpus count of menus kept.
+1b. A timed choice's time-out (a lead of item 1). The common timed-choice
+    recipe sets `$ timer_jump = "label"`, shows a countdown screen whose
+    timer runs `Jump(timer_jump)`, then opens a menu: a reader who lets
+    the time run out goes to that label (4 corpus games, 6 timers). A
+    timer's `Jump` of a variable reads the variable's literal value at
+    the `show screen` (as item 1 reads a literal), and a timer in a
+    screen included with `use` counts as the screen's own. Where such a
+    timer is running when a menu opens and its label is not one of the
+    menu's choices, the time-out is one more route of that menu,
+    labelled in the converter's words "(Let the time run out)",
+    translated as the condition words are, its content the label's.
+    Tests: extract tests of the recipe, of a `use`d screen's timer, of a
+    variable with no literal value (as now); the corpus count of menus
+    gaining a time-out route.
 2. `_in_replay` is false (request 4). The walk reads `_in_replay` as `False`,
    as it is in the story: an `if _in_replay:` block is passed over, and what it
    sets leaves the variable's value as it was, so a chain on that variable can
@@ -8296,8 +8310,8 @@ The orchestrator's choices, within those decisions:
     the CHANGELOG dated, tag v1.23.0, `main` fast-forwarded, the wheel attached
     to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
--> 13 -> 14 -> 15 -> 16 -> 17 -> 18, serial: items 1 to 4 are the
+Sequencing: 1 -> 1b -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
+-> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18, serial: items 1 to 4 are the
 agent's fixes, which need nothing the phase builds; items 7 to 15
 change the converter's walk and layout in the same files, and item 16
 measures them all.
