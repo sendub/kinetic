@@ -181,13 +181,27 @@ the `--json` object:
   lines, which are not converted (`notConverted`; `[]` for a folder
   without a ledger or such loops). The text report lists them only
   when there are any.
+- `timedChoices`: each menu that gained a timed choice's time-out
+  route, the route a reader who lets a shown countdown run out takes
+  (docs/plan.md Phase 68 item 1b; docs/extracting.md, "A timed choice's
+  time-out"), from the build ledger's `timedChoices`: the menu
+  (`source`), the `decision` it became (null when it stayed linear),
+  the `screen`, where it is shown (`shown`), its timer (`timer`,
+  `timerStatement`), the label the time-out goes to (`goesTo`), the
+  variable that named it (`variable`, null for a literal) and the
+  screen's `timer` and `text` lines, which are not converted
+  (`notConverted`; `[]` for a folder without a ledger or such menus).
+  The text report lists them only when there are any.
 - `converterWords`: each place the story shows the converter's own
   words, from the build ledger's `converterWords` for the decisions and
   items the manifest still has: its `kind`, `prompt` (a decision's
   prompt for a menu with no caption, `What happens next?`), `label` (a
   decision's route labels for conditional choices, its `routes` so
-  labelled) or `line` (a line before a decision saying a choice
-  follows, with its `text`), its `decision` or `item` id, its source,
+  labelled), `timeout` (a timed choice's time-out route, `(Let the
+  time run out)`, its `routes`; Phase 68 item 1b) or `line` (a line
+  before a decision saying a choice follows, or a time-out route's
+  label when it reads nothing of its own, with its `text`), its
+  `decision` or `item` id, its source,
   and the languages (base and language files) whose words are English
   because the converter's catalogue lacks them (docs/plan.md Phase 60
   items 9o3b, 9o3d; `[]` as `conditions`). The text report counts each
@@ -299,7 +313,8 @@ INTERPOLATION_KINDS = (("line", "lines"), ("speaker", "speakers"),
 # The kinds of converter words, as the text report names them, in its
 # order: the ledger's `converterWords` kinds, then `conditions`.
 WORD_KINDS = (("prompt", "default prompts"), ("label", "choice labels"),
-              ("line", "lines"), ("condition", "conditions"))
+              ("timeout", "time-out labels"), ("line", "lines"),
+              ("condition", "conditions"))
 
 # Files at the folder's top that belong to the player or the tools, not
 # the story: the bundle, the manifest and its shim, the schema copies and
@@ -1438,6 +1453,15 @@ def timer_loops_section(folder: Path) -> list[dict[str, Any]]:
             for record in _ledger_records(folder, "timerLoops")]
 
 
+def timed_choices_section(folder: Path) -> list[dict[str, Any]]:
+    """The build ledger's menus that gained a timed choice's time-out
+    route (docs/plan.md Phase 68 item 1b), as the ledger records them."""
+    keys = ("source", "decision", "screen", "shown", "timer",
+            "timerStatement", "goesTo", "variable", "notConverted")
+    return [{key: record.get(key) for key in keys}
+            for record in _ledger_records(folder, "timedChoices")]
+
+
 def converter_words_section(folder: Path, manifest: dict[str, Any]
                             ) -> list[dict[str, Any]]:
     """The build ledger's places the converter's words show that the
@@ -1540,6 +1564,7 @@ def build_report(folder: Path) -> dict[str, Any]:
         "followFirstNearMisses": follow_first_near_misses_section(
             folder, manifest),
         "timerLoops": timer_loops_section(folder),
+        "timedChoices": timed_choices_section(folder),
         "converterWords": converter_words_section(folder, manifest),
         "interpolations": interpolations_section(folder, manifest),
         "autoVoice": auto_voice_section(folder),
@@ -1826,6 +1851,23 @@ def format_text(report: dict[str, Any]) -> str:
             f"(shown at {c['shown']}) jumps"
             + (f"; routes of the menus at {', '.join(c['menus'])}"
                if c.get("menus") else ""))
+        for line in c.get("notConverted") or []:
+            add(f"    not converted: {line.get('source')}: "
+                f"{_one_line(line.get('statement') or '')}")
+
+    timed = report.get("timedChoices") or []
+    if timed:
+        add("")
+        add(f"Timed choices' time-outs: {len(timed)}")
+    for c in timed:
+        add(f"  menu at {c['source']}"
+            + (f" (decision {c['decision']})" if c.get("decision")
+               else " (linear)")
+            + f": a time-out route to label {c['goesTo']}"
+            + (f" (the value of {c['variable']})" if c.get("variable")
+               else "")
+            + f", where the timer of screen {c['screen']} (shown at "
+            f"{c['shown']}) jumps")
         for line in c.get("notConverted") or []:
             add(f"    not converted: {line.get('source')}: "
                 f"{_one_line(line.get('statement') or '')}")

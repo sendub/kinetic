@@ -13578,8 +13578,38 @@ truthful: an unchecked box means nothing was accepted.
       `run_pytest.py --half rest` 3757 passed. Orchestrator: the new
       and touched test files 192 passed, `test_browser_marker.py` 18
       passed.)
-- [ ] A timed choice's time-out, and timers jumping through a variable
+- [x] A timed choice's time-out, and timers jumping through a variable
       (item 1b, a lead of item 1).
+      (2026-12-16: `parser.py` reads a timer's `Jump` of a variable or
+      of the screen's parameter; `flow.py` `add_timeouts` finds the
+      first menu on each path after a `show screen` whose timer is still
+      running (a `use`d screen's timer counts, a `hide screen` in a
+      choice block counts for that block) and adds the time-out as its
+      last route, labelled "(Let the time run out)" (`converter.menu.
+      timeout`, in all 38 PO files), its content the timer's label;
+      `settle_timeouts` drops a time-out whose route would leave the
+      menu linear (a trial walk, its changes undone), reported. Ledger
+      `timedChoices`, `kinetic report` section, `previous_ids` remap.
+      Decisions taken: the route comes last; a choice already going to
+      the label is the time-out; a one-choice menu under a countdown
+      (the quick-time event, flattened to narration before) becomes a
+      decision of its choice and the time-out, its caption the prompt;
+      a timer that also ends a loop does both. Corpus (116 folders,
+      scripts only, no archive lookup, no media): 47 screen timers in
+      18 games (23 jump to a variable); 31 menus in 6 games gain a
+      time-out route, all decisions, 30 of them one-choice quick-time
+      menus; 12 more dropped as linear; one game gains about 7,100
+      items, checked: 6,781 from 6,767 script lines unreached before
+      (failure branches into later chapters and endings), 375 more
+      copies of two scene lines, 25 choice texts moved from narration
+      into route labels. 54 `show screen` values left unresolved (a
+      `call` argument, or a show the walk does not reach). Leads: item
+      1c. Subagent: `test_timed_choices.py` 12 new (9 fail with
+      `add_timeouts` off); npm test 3022, check clean, `run_pytest.py
+      --half rest` 3757 passed. Orchestrator: the new and touched test
+      files 311 passed, npm test 3022/3022, check clean.)
+- [ ] A custom timed-choice screen and a countdown shown by `call
+      screen` (item 1c, leads of item 1b).
 - [ ] `_in_replay` is false (item 2).
 - [ ] `getattr(persistent, ...)` read (item 3).
 - [ ] Fields filled from `_("...")` in each language (item 4).

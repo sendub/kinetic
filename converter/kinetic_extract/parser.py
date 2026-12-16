@@ -613,13 +613,21 @@ class ScreenTimer:
     Phase 68 item 1): ``target`` that label, ``source`` and
     ``statement`` the `timer` line, and ``unconverted`` each ``(source,
     statement)`` of the screen's `timer` and `text` lines, which the
-    converter does not show."""
+    converter does not show. A timer jumping to the label a variable
+    names (`Jump(timer_jump)`, Phase 68 item 1b) has ``variable`` that
+    name and ``target`` empty: the variable's value where the screen is
+    shown names the label (kinetic_extract.flow.add_timeouts)."""
 
     screen: str
     target: str
     source: str
     statement: str
     unconverted: list[tuple[str, str]] = field(default_factory=list)
+    variable: str | None = None
+    # The `screen` statement (`screen countdown(timer_jump, time):`),
+    # whose parameter the variable may be: the `show screen` statement's
+    # argument for it names the label (add_timeouts).
+    head: str = ""
 
 
 @dataclass
@@ -784,6 +792,31 @@ class Event:
     # whether the call is `hard=True`.
     delay: str | None = None
     hard: bool = False
+    # The choice line of a one-choice menu read as narration (its block
+    # read on as label flow): the menu, which a countdown shown before it
+    # makes a decision of its choice and its time-out (OneChoice;
+    # kinetic_extract.flow.add_timeouts, docs/plan.md Phase 68 item 1b).
+    one_choice: "OneChoice | None" = None
+
+
+@dataclass
+class OneChoice:
+    """A one-choice menu the parser reads as narration lines, its caption
+    and its choice text, the choice's block read on as label flow
+    (_one_choice): the menu's ``source``, ``statement`` and
+    ``decision_id`` as a menu's would be, its choice's ``text``, the
+    ``caption`` and the line its narration line came from (None for
+    none), and ``last``, the last line of the menu's block. A countdown
+    whose time-out runs over it makes it a menu again (docs/plan.md Phase
+    68 item 1b; kinetic_extract.flow.add_timeouts)."""
+
+    source: str
+    statement: str
+    decision_id: str
+    text: str
+    last: int
+    caption: str | None = None
+    caption_line: int | None = None
 
 
 @dataclass
@@ -912,15 +945,43 @@ class MenuRecord:
     # timeline lays out before this menu or chain, which the pure choice
     # closes onto.
     follow_first_join: str | None = None
+    # A timed choice's time-out (docs/plan.md Phase 68 item 1b;
+    # kinetic_extract.flow.add_timeouts): a countdown screen shown before
+    # the menu, still showing when it opens, whose `timer` jumps to a
+    # label no choice jumps to. The menu's last choice is the time-out,
+    # labelled in the converter's words (TIMEOUT_PHRASE), its block a
+    # `jump` to that label. ``choice`` its index, ``screen``, ``shown``
+    # (the `show screen` statement), ``timer`` and ``timerStatement``,
+    # ``goesTo`` the label, ``variable`` the name its value came from
+    # (None for a literal) and ``notConverted`` the screen's `timer` and
+    # `text` lines; the CLI adds ``decision`` (None when it stayed
+    # linear) and ``walked``.
+    timeout: dict[str, Any] | None = None
+    # Its `show screen` statements, each ``(FileParse, source, the
+    # timer's source)`` (FileParse.timeouts_taken), and its fork's step,
+    # whose last block is the time-out's; for a one-choice menu made a
+    # menu again, its fork event and the narration lines it replaced
+    # (kinetic_extract.flow.settle_timeouts puts them back should the
+    # walk keep the menu linear).
+    timeout_shows: list[tuple[Any, str, str]] = field(
+        default_factory=list, compare=False, repr=False)
+    timeout_step: Any = field(default=None, compare=False, repr=False)
+    one_choice: Any = field(default=None, compare=False, repr=False)
+
+    def is_timeout(self, k: int) -> bool:
+        """Whether choice ``k`` is a timed choice's time-out (item 1b)."""
+        return self.timeout is not None and self.timeout["choice"] == k
 
     def line_of(self, k: int) -> tuple[str, bool]:
         """The line choice ``k`` with no item of its own becomes, and
         whether Ren'Py translates it in a `strings` block: its text whole,
         as Ren'Py shows it, not cut as its route label is (docs/plan.md
         Phase 60 item 9o3i), or a condition arm's label in parentheses
-        (generated words)."""
+        or a time-out's (generated words)."""
         if self.condition is not None and k < len(self.condition.asides):
             return self.condition.asides[k], False
+        if self.is_timeout(k):
+            return self.choices[k], False
         return self.whole_choice(k), True
 
     def whole_choice(self, k: int) -> str:
@@ -1093,6 +1154,19 @@ class FileParse:
     # Each loop such a timer ends, by the source of the `jump` closing it
     # (kinetic_extract.flow fills it in; the ledger's `timerLoops`).
     timer_loops: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # A timer jumping to a variable's label (Phase 68 item 1b): the label
+    # its value names at each `show screen` statement, by that
+    # statement's source (kinetic_extract.flow.add_timeouts fills it in;
+    # every later walk's program reads it).
+    timer_targets: dict[str, str] = field(default_factory=dict)
+    # Each `show screen` statement whose timer's time-out became a
+    # menu's route (add_timeouts), by its source: the timer's source,
+    # whose `Jump` the walk no longer reads as one of the screen's
+    # actions (the menu's route reads it).
+    timeouts_taken: dict[str, str] = field(default_factory=dict)
+    # Whether add_timeouts has read the project (set on the first file's
+    # parse): it runs once per run.
+    timeouts_read: bool = False
     # Screen name -> its buttons when each returns a literal, else why it
     # is no choice (screen_choices.read_screen), the project's
     # (parse_project gathers them; this file's own when parsed alone).
@@ -2191,7 +2265,13 @@ def _screen_flow(head: str, block: list[tuple[int, str, int]],
     result.screens.setdefault(m.group(1), (actions, uses))
     timer = _screen_timer(m.group(1), block, relname)
     if timer is not None:
+        timer.head = head
         result.screen_timers.setdefault(m.group(1), timer)
+
+
+# A screen action's `Jump` to the label a variable names (`Jump(x)`,
+# docs/plan.md Phase 68 item 1b).
+_SCREEN_JUMP_NAME_RE = re.compile(r"\bJump\(\s*([A-Za-z_]\w*)\s*[,)]")
 
 
 def _screen_timer(name: str, block: list[tuple[int, str, int]],
@@ -2201,9 +2281,12 @@ def _screen_timer(name: str, block: list[tuple[int, str, int]],
     `Hide(...)` or inside `If(...)`, read from the `timer` line and the
     lines under it (its block, or its action's continuation); None when
     no timer jumps, or the screen's timers jump to more than one label.
-    Its `timer` and `text` lines are the screen's content the converter
-    does not show."""
+    A `Jump` of a variable (`Jump(timer_jump)`, item 1b) jumps to the
+    label its value names: ``variable``, when it is the only one. Its
+    `timer` and `text` lines are the screen's content the converter does
+    not show."""
     targets: list[str] = []
+    variables: list[str] = []
     timer_at: tuple[int, str] | None = None
     unconverted: list[tuple[str, str]] = []
     for k, (lineno, text, depth) in enumerate(block):
@@ -2223,13 +2306,22 @@ def _screen_timer(name: str, block: list[tuple[int, str, int]],
                  if a.group(1) == "Jump"]
         found = [t.strip() for t in found
                  if _LABEL_NAME_RE.fullmatch(t.strip())]
-        if found and timer_at is None:
+        named = [v.group(1) for v in
+                 _SCREEN_JUMP_NAME_RE.finditer("\n".join(whole))
+                 if v.group(1) not in ("True", "False", "None")]
+        if (found or named) and timer_at is None:
             timer_at = (lineno, text)
         targets += found
-    if timer_at is None or len(set(targets)) != 1:
+        variables += named
+    if timer_at is None:
         return None
-    return ScreenTimer(name, targets[0], f"{relname}:{timer_at[0]}",
-                       timer_at[1], unconverted)
+    if len(set(targets)) == 1 and not variables:
+        return ScreenTimer(name, targets[0], f"{relname}:{timer_at[0]}",
+                           timer_at[1], unconverted)
+    if len(set(variables)) == 1 and not targets:
+        return ScreenTimer(name, "", f"{relname}:{timer_at[0]}",
+                           timer_at[1], unconverted, variables[0])
+    return None
 
 
 def _block_steps(entries: list[tuple[int, str, int]], relname: str,
@@ -3138,6 +3230,15 @@ def _handle_menu(raw_lines: list[str], i: int, relname: str,
         for lineno, text in single:
             events.append(Event("dialogue", f"{relname}:{lineno}",
                                 text=text, from_strings=True))
+        # The menu, should a countdown make it one again (Phase 68 item
+        # 1b).
+        events[-1].one_choice = OneChoice(
+            source, menu_line,
+            f"menu-{slug(cur_label, Path(relname).stem)}"
+            f"-{menu_lineno}"[:ID_MAX],
+            single[-1][1], block[-1][0],
+            single[0][1] if len(single) > 1 else None,
+            single[0][0] if len(single) > 1 else None)
         # The outer scan reads the choice block, the lines after the
         # choice line, as label flow.
         return single[-1][0]

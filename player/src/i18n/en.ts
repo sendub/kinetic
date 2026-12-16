@@ -546,4 +546,6 @@ export const EN = {
   "converter.menu.follows": "Your earlier choice decides what follows.",
   /** Converter words: the question above a choice converted from a game menu that asks no question of its own. */
   "converter.menu.prompt": "What happens next?",
+  /** Converter words: the label of the route a reader takes by making no choice before a game's countdown runs out (the game moves on by itself when the time is up); in parentheses, as the game shows no such button. */
+  "converter.menu.timeout": "(Let the time run out)",
 } as const satisfies Record<string, Message>;

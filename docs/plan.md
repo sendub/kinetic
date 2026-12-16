@@ -8151,6 +8151,15 @@ The orchestrator's choices, within those decisions:
     Tests: extract tests of the recipe, of a `use`d screen's timer, of a
     variable with no literal value (as now); the corpus count of menus
     gaining a time-out route.
+1c. A custom timed-choice screen and a countdown shown by `call screen`
+    (leads of item 1b). Some games give a menu its own choice screen with
+    a time limit and a time-out label as arguments (`menu
+    (screen="timed_choice", t=2, r='label'):`), and some show the
+    countdown with `call screen`, so item 1b's search stops there. Both
+    get the time-out route as item 1b's does, where the label is a
+    literal or a value the walk knows. Tests: extract tests of each form
+    and of a label with no known value (as now); the corpus count of
+    menus gaining a time-out route.
 2. `_in_replay` is false (request 4). The walk reads `_in_replay` as `False`,
    as it is in the story: an `if _in_replay:` block is passed over, and what it
    sets leaves the variable's value as it was, so a chain on that variable can
@@ -8310,8 +8319,8 @@ The orchestrator's choices, within those decisions:
     the CHANGELOG dated, tag v1.23.0, `main` fast-forwarded, the wheel attached
     to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11
--> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18, serial: items 1 to 4 are the
+Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10
+-> 11 -> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18, serial: items 1 to 4 are the
 agent's fixes, which need nothing the phase builds; items 7 to 15
 change the converter's walk and layout in the same files, and item 16
 measures them all.

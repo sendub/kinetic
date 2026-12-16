@@ -152,7 +152,7 @@ from typing import Any
 from . import conditions, interpolation, motion, parser, sprites
 from .audio_cues import (AudioFiles, AudioLog, AudioTrack, CueWalker,
                          NoFrameSound, collapse_copies, frame_sound)
-from .flow import follow_labels
+from .flow import add_timeouts, follow_labels, settle_timeouts
 from .media import probe_duration_seconds
 from .parser import (_KEYWORD_ARG_RE, ID_MAX, NVL_BOX, SKIPPED_AUDIO,
                      Event, FileParse, Report, _call_arguments,
@@ -248,6 +248,10 @@ LEAD_NOTES = {
     "region": ("the converter's words before a decision that would "
                "otherwise hang off another decision's last route"),
 }
+# The ledger note of a timed choice's time-out route that reads nothing
+# of its own (docs/plan.md Phase 68 item 1b): its label as its line.
+TIMEOUT_NOTE = ("the converter's words for a timed choice's time-out "
+                "route, which reads nothing of its own")
 _QUOTED_RE = re.compile(r"\"((?:[^\"\\]|\\.)*)\"")
 # Any quoted string of an image expression, either quote.
 _ANY_QUOTED_RE = re.compile(r"\"((?:[^\"\\]|\\.)*)\"|'((?:[^'\\]|\\.)*)'")
@@ -1831,8 +1835,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # Note -> (parse, first source, statement, uses) for how transitions
     # were read (a clamped time, a fade colour), reported once each.
     transition_notes: dict[str, list[Any]] = {}
-    # Chains the CLI did not prepare (a direct call): English words.
+    # Chains the CLI did not prepare (a direct call): English words, and
+    # timed choices' time-outs (docs/plan.md Phase 68 item 1b).
+    add_timeouts(parses, start_label)
     conditions.prepare(parses)
+    # A time-out kept only where its menu stays a decision (Phase 68 item
+    # 1b): a trial walk, before the values are worked out.
+    settle_timeouts(parses, start_label, also_labels, include_unreached)
     # The values the texts show at each statement (docs/plan.md Phase 60
     # item 9q): the lines' fields are filled by the CLI, image names here.
     result.values = Values(parses, characters, image_defs, start_label,
@@ -8160,7 +8169,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                         menu_stack[-1]["record"].condition, event.arm)
                 if event.phrase is not None and last_line is not None:
                     last_line.converter_phrase = event.phrase
-                    last_line.notes.append(LEAD_NOTES[lead_kind])
+                    last_line.notes.append(
+                        TIMEOUT_NOTE if event.phrase == conditions.TIMEOUT
+                        else LEAD_NOTES[lead_kind])
                 if id(event) in linear_captions and last_line is not None:
                     last_line.notes.append(LINEAR_CAPTION_NOTE.format(
                         linear_captions.pop(id(event))))

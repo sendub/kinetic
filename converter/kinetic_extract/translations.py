@@ -1634,7 +1634,14 @@ def language_files(manifest: dict[str, Any], records: list[Any],
             phrases = getattr(record, "choice_phrases", None) or []
             wholes = getattr(record, "whole_choices", None) or []
             screen = getattr(record, "screen", None)
+            timeout = getattr(record, "timeout", None)
             for route, k in zip(branch["routes"], kept):
+                if timeout is not None and timeout["choice"] == k:
+                    # A timed choice's time-out (Phase 68 item 1b): the
+                    # converter's words in the tag's.
+                    routes[route["id"]] = _entry(
+                        conditions.timeout_label(tag), route["label"])
+                    continue
                 if screen is not None:
                     # A choice made on a screen (Phase 61 item 8): the
                     # names file's words in the tag's language, a

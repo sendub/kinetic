@@ -1928,6 +1928,14 @@ NEXT_MENU = "menu.next"
 FOLLOWS_MENU = "menu.follows"
 # The prompt of a menu with no caption (item 9o3).
 DEFAULT_PROMPT = "menu.prompt"
+# A timed choice's time-out route, the route a reader who lets the
+# countdown run out takes (docs/plan.md Phase 68 item 1b).
+TIMEOUT = "menu.timeout"
+
+
+def timeout_label(tag: str) -> str:
+    """A time-out route's label in ``tag``'s words."""
+    return fit(Words(tag).say(TIMEOUT), LABEL_MAX)
 
 
 def default_prompt(tag: str) -> str:

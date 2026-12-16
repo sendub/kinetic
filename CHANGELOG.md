@@ -36,6 +36,26 @@ older converter is unchanged):
   A timer that only hides its screen, and a loop with no such screen
   shown, convert as before (docs/extracting.md, "Loops a screen's timer
   ends").
+- A timed choice's time-out is one more route. A scene sets the label
+  to go to (`$ timer_jump = "too_slow"`), shows a countdown whose
+  `timer` jumps there when the time runs out (`Jump(timer_jump)` or
+  `Jump("too_slow")`, in the screen or one it includes with `use`) and
+  opens a menu. Before, the reader was never offered the label a reader
+  who lets the time run out reads. Now the menu gains a last route,
+  labelled `(Let the time run out)` in the converter's words (each
+  language file in its language's), its content that label's. A
+  `Jump` of a variable reads its value where the screen is shown, and
+  of the screen's parameter the `show screen` statement's argument;
+  with no one literal value there the time-out is reported and not
+  converted. A quick-time event's menu of one choice, read as
+  narration before, becomes a decision of that choice and the
+  time-out. A countdown hidden before the menu opens, a label a
+  choice already jumps to, or a time-out that would leave the menu
+  linear (reported) adds none. The route's `branchDetection`
+  note names the screen, timer and label; the build ledger's
+  `timedChoices` and `kinetic report` (`timedChoices` with `--json`)
+  list each such menu (docs/extracting.md, "A timed choice's
+  time-out").
 
 ## 1.22.0 (2026-12-15)
 

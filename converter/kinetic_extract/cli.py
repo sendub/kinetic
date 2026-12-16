@@ -152,6 +152,7 @@ from .decoders import Decoder, DecoderError, load_decoder
 from .statement_hooks import (StatementHook, StatementHookError,
                               load_statement_hook)
 from .fill import fill_story
+from .flow import add_timeouts
 from .images import ImplicitImages
 from .language_file import (DEFAULT_LANGUAGE, canonical_tag,
                             write_language_file)
@@ -1159,6 +1160,24 @@ def timer_loops(parses: list[tuple[str, Any]]) -> list[dict[str, Any]]:
             if record["walked"]]
 
 
+def timed_choices(parses: list[tuple[str, Any]]) -> list[dict[str, Any]]:
+    """The build ledger's `timedChoices` (docs/plan.md Phase 68 item 1b):
+    each menu the walk read that gained a timed choice's time-out route,
+    in program order: the menu (``source``), the decision it became
+    (None when it stayed linear), the screen, where it is shown, its
+    timer, the label the time-out goes to (``goesTo``), the variable that
+    named it (None for a literal) and the screen's `timer` and `text`
+    lines, which are not converted."""
+    keys = ("decision", "screen", "shown", "timer", "timerStatement",
+            "goesTo", "variable", "notConverted")
+    return [{"source": rec.source, **{key: rec.timeout.get(key)
+                                      for key in keys}}
+            for _rel, parsed in parses
+            for rec in getattr(parsed, "menus", [])
+            if getattr(rec, "timeout", None) is not None
+            and rec.timeout.get("walked")]
+
+
 def finalize_branches(result: TimelineResult,
                       parses: list[tuple[str, object]],
                       reports: list[Report],
@@ -1206,6 +1225,10 @@ def finalize_branches(result: TimelineResult,
     for cand in result.branch_candidates:
         rec = cand["record"]
         after_idx = cand["after_idx"]
+        if rec.timeout is not None:
+            # Walked: the ledger's `timedChoices` lists it (Phase 68
+            # item 1b).
+            rec.timeout["walked"] = True
         if id(cand) in withdrawn_ids:
             rec.skip_reason = why_withdrawn.get(
                 id(cand), "route item dropped by the asset pass")
@@ -1466,6 +1489,8 @@ def finalize_branches(result: TimelineResult,
                 if rec.follow_first_miss is not None:
                     rec.follow_first_miss["decision"] = decision["id"]
                     note += "; " + follow_first_miss_note(rec)
+                if rec.timeout is not None:
+                    rec.timeout["decision"] = decision["id"]
                 notes.append({"source": rec.source, "result": "detected",
                               "note": note})
             else:
@@ -1476,6 +1501,8 @@ def finalize_branches(result: TimelineResult,
                 if rec.follow_first_miss is not None:
                     rec.follow_first_miss["decision"] = None
                     reason += "; " + follow_first_miss_note(rec)
+                if rec.timeout is not None:
+                    rec.timeout["decision"] = None
                 notes.append({"source": rec.source, "result": "skipped",
                               "reason": reason})
     return branches, notes
@@ -1620,8 +1647,12 @@ def converter_words_ledger(result: TimelineResult, base: str,
     `prompt`, a decision's prompt made for a menu with no caption, `What
     happens next?`; `label`, a decision's route labels for conditional
     choices (`Kiss her (love 3 or more)`), its routes so labelled; and
-    `line`, a line before a decision saying a choice follows (`Another
-    choice follows.`, `Your earlier choice decides what follows.`)."""
+    `line`, a line in the converter's words: before a decision saying a
+    choice follows (`Another choice follows.`, `Your earlier choice
+    decides what follows.`), or a time-out route's label when it reads
+    nothing of its own; and `timeout`, a timed choice's time-out route,
+    labelled `(Let the time run out)` (docs/plan.md Phase 68 item
+    1b)."""
     tags = sorted({base, *written})
 
     def english(say: Callable[[str], bool]) -> list[str]:
@@ -1657,6 +1688,14 @@ def converter_words_ledger(result: TimelineResult, base: str,
                             conditions.choice_label(
                                 rec, k, tag, rec.choices[k])[1]
                             for _route, k in labelled))})
+        timeout = [route["id"] for route, k in zip(branch["routes"], kept)
+                   if rec.is_timeout(k)]
+        if timeout:
+            # A timed choice's time-out route (Phase 68 item 1b).
+            out.append({"kind": "timeout", "decision": branch["id"],
+                        "source": rec.source, "routes": timeout,
+                        "englishFor": english(
+                            phrase_english(conditions.TIMEOUT))})
     for record in result.items:
         phrase = record.converter_phrase
         if record.skipped or phrase is None:
@@ -2366,6 +2405,12 @@ def main(argv: list[str] | None = None) -> int:
         # screen's timer and text not converted (docs/extracting.md,
         # "Loops a screen's timer ends").
         ledger["timerLoops"] = loops
+    timed = timed_choices(parses)
+    if timed:
+        # Each menu that gained a timed choice's time-out route, its
+        # screen's timer and text not converted (docs/extracting.md,
+        # "A timed choice's time-out").
+        ledger["timedChoices"] = timed
     # What the walk reached from label start and what it left
     # (docs/extracting.md, "The walk follows labels"): one object, or one
     # per project with its number.
@@ -2471,6 +2516,9 @@ def _walk_project(project: Path, args: argparse.Namespace
               + (f" matching {args.files!r}" if args.files else ""),
               file=sys.stderr)
         return None
+    # A timed choice's time-out, one more route of its menu (docs/plan.md
+    # Phase 68 item 1b), before the menus are worded.
+    add_timeouts(parses, args.label, args.base_language)
     # The if chains' kinds and words, before the walk lays them out.
     conditions.prepare(parses, args.base_language, args.condition_names,
                        args.label)

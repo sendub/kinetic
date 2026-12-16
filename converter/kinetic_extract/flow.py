@@ -127,6 +127,14 @@ story events in that order, each statement once:
   1; _timer_loops): the `jump` closing it goes where the timer's action
   jumps, so the loop is read once and a menu whose choice stays in it is
   a decision meeting the others there.
+- A timed choice's time-out (docs/plan.md Phase 68 item 1b;
+  add_timeouts, before the walk): a menu a shown screen's `timer` runs
+  over gains a last choice, `(Let the time run out)`, jumping where the
+  timer jumps (a literal, a variable's one literal value at the `show
+  screen` or the statement's argument for the screen's parameter),
+  unless a choice already goes there; a one-choice menu the parser read
+  as narration is a menu again. A trial walk (settle_timeouts) drops a
+  time-out the walk would keep its menu linear with.
 
 After the story the walk can go on from more labels: each `--also-label`
 (a Ren'Py entry label such as `splashscreen` the walk never runs, say),
@@ -141,15 +149,16 @@ statements made, and their menus' decisions, are left out.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
+import ast
 import itertools
 import re
 
 from . import conditions
-from .parser import (Event, FileParse, FlowStep, Report, call_arguments,
-                     code_literals)
+from .parser import (Event, FileParse, FlowStep, Report, ScreenTimer,
+                     call_arguments, code_literals)
 
 _FLOW_KINDS = frozenset({"jump", "call", "return", "fork", "screen"})
 # Story events whose file counts as reached or not: what makes an item, a
@@ -293,6 +302,10 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
         kind = step.kind
         if kind == "screen":
             actions = _screen_actions(screens, step.target or "")
+            taken = parses[f][1].timeouts_taken.get(step.source)
+            if taken is not None:
+                # A timer whose time-out is a menu's route (add_timeouts).
+                actions = [a for a in actions if a.source != taken]
             alternatives = [[a] for a in actions] + [[]]
             kind = "fork" if actions else "goto"
         if kind == "fork" and (step.menu is not None
@@ -354,6 +367,126 @@ def _op_line(op: _Op) -> int | None:
     return int(line) if line.isdigit() else None
 
 
+def _open_alts(ops: list[_Op], hides: dict[tuple[int, str], list[int]],
+               n: int, screen: str) -> list[int]:
+    """The blocks of fork op ``n`` (their first ops) that pass no `hide
+    screen` of ``screen`` before their first statement: a choice of a
+    countdown's menu that hides it first, say, is no way the countdown
+    runs on."""
+    op = ops[n]
+    lines = hides.get((op.file, screen))
+    if not lines or not _block_fork(op):
+        return list(op.alts)
+    out: list[int] = []
+    low = _op_line(op) or 0
+    for k, alt in enumerate(op.alts):
+        own = _alt_lines(ops, op, k)
+        if not own or not any(low < h < min(own) for h in lines):
+            out.append(alt)
+        if own:
+            low = max(own)
+    return out
+
+
+def _screen_hides(parses: list[tuple[str, FileParse]]
+                  ) -> dict[tuple[int, str], list[int]]:
+    """Each `hide screen` line, by file index and screen."""
+    hides: dict[tuple[int, str], list[int]] = {}
+    for f, (_rel, parsed) in enumerate(parses):
+        for line, name in parsed.screen_hides:
+            hides.setdefault((f, name), []).append(line)
+    return hides
+
+
+def _block_fork(op: _Op) -> bool:
+    """Whether op ``op`` is a fork of blocks written under it (a menu, an
+    `if` chain, a loop), not a screen's actions."""
+    return op.kind == "fork" and bool(op.alts) \
+        and not op.statement.startswith(("show screen", "call screen"))
+
+
+def _alt_lines(ops: list[_Op], op: _Op, k: int) -> list[int]:
+    """The line numbers of the statements of block ``k`` of fork ``op``
+    (its own, not a nested block's), in its file."""
+    end = op.alt_ends[k] if k < len(op.alt_ends) else op.alts[k]
+    return [line for m in range(op.alts[k], end)
+            if ops[m].file == op.file
+            and (line := _op_line(ops[m])) is not None]
+
+
+def _passes_hide(ops: list[_Op], hides: dict[tuple[int, str], list[int]],
+                 n: int, screen: str) -> bool:
+    """Whether op ``n`` passes a `hide screen` of ``screen`` on its way to
+    the next statement of its file: for a fork of blocks, past its
+    blocks' statements (a `hide screen` in a block is that block's,
+    _open_alts)."""
+    lines = hides.get((ops[n].file, screen))
+    at = _op_line(ops[n])
+    if not lines or at is None:
+        return False
+    if _block_fork(ops[n]):
+        at = max([at] + [line for k in range(len(ops[n].alts))
+                         for line in _alt_lines(ops, ops[n], k)])
+    exit_ = len(ops)
+    m = n + 1
+    while m < exit_ and ops[m].kind != "end" \
+            and _op_line(ops[m]) is None:
+        m += 1
+    upto = _op_line(ops[m]) if m < exit_ and ops[m].file == ops[n].file \
+        else None
+    return any(at < h and (upto is None or h < upto) for h in lines)
+
+
+def screen_timers(parses: list[tuple[str, FileParse]]
+                  ) -> dict[str, ScreenTimer]:
+    """Each screen's `timer` that jumps to one label (parser.ScreenTimer;
+    docs/plan.md Phase 68 item 1): its own, else the first of the
+    screens it includes with `use`, which counts as its own (item 1b)."""
+    own: dict[str, ScreenTimer] = {}
+    screens: dict[str, tuple[list[FlowStep], list[str]]] = {}
+    for _rel, parsed in parses:
+        for name, timer in parsed.screen_timers.items():
+            own.setdefault(name, timer)
+        for name, flow in parsed.screens.items():
+            screens.setdefault(name, flow)
+    if not own:
+        return {}
+    out: dict[str, ScreenTimer] = {}
+    for name in set(screens) | set(own):
+        seen: set[str] = set()
+        todo = [name]
+        while todo:
+            screen = todo.pop(0)
+            if screen in seen:
+                continue
+            seen.add(screen)
+            if screen in own:
+                out[name] = own[screen]
+                break
+            todo += screens.get(screen, ([], []))[1]
+    return out
+
+
+def shown_timer(parses: list[tuple[str, FileParse]],
+                timers: dict[str, ScreenTimer], op: _Op
+                ) -> ScreenTimer | None:
+    """The timer a `show screen` op starts (screen_timers), its
+    ``screen`` the screen shown and its ``target`` the label it jumps to:
+    for a `Jump` of a variable, the label the variable names there
+    (FileParse.timer_targets, add_timeouts), else None."""
+    if not op.statement.startswith("show screen") or op.target is None:
+        return None
+    timer = timers.get(op.target)
+    if timer is None:
+        return None
+    target = timer.target
+    if timer.variable is not None:
+        target = parses[op.file][1].timer_targets.get(op.source, "")
+    if not target:
+        return None
+    return replace(timer, screen=op.target, target=target)
+
+
 def _timer_loops(parses: list[tuple[str, FileParse]], ops: list[_Op],
                  labels: dict[str, int]) -> None:
     """A loop only a shown screen's `timer` ends is read once, then goes
@@ -366,35 +499,22 @@ def _timer_loops(parses: list[tuple[str, FileParse]], ops: list[_Op],
     ops, one of them a story event). Each such `jump` now goes to X, its
     ``FileParse.timer_loops`` record saying so. Any other loop, and one
     whose screen's timer only hides it, is as before."""
-    timers: dict[str, Any] = {}
-    for _rel, parsed in parses:
-        for name, timer in parsed.screen_timers.items():
-            timers.setdefault(name, timer)
-    shows = [n for n, op in enumerate(ops)
-             if op.statement.startswith("show screen") and op.target in timers
-             and timers[op.target].target in labels]
+    timers = screen_timers(parses)
+    if not timers:
+        return
+    shown: dict[int, Any] = {}
+    for n, op in enumerate(ops):
+        timer = shown_timer(parses, timers, op)
+        if timer is not None and timer.target in labels:
+            shown[n] = timer
+    shows = list(shown)
     if not shows:
         return
     exit_ = len(ops)
-    hides: dict[tuple[int, str], list[int]] = {}
-    for f, (_rel, parsed) in enumerate(parses):
-        for line, name in parsed.screen_hides:
-            hides.setdefault((f, name), []).append(line)
+    hides = _screen_hides(parses)
 
     def passes_hide(n: int, screen: str) -> bool:
-        """Whether op ``n`` passes a `hide screen` of ``screen`` on its
-        way to the next statement of its file."""
-        lines = hides.get((ops[n].file, screen))
-        at = _op_line(ops[n])
-        if not lines or at is None:
-            return False
-        m = n + 1
-        while m < exit_ and ops[m].kind != "end" \
-                and _op_line(ops[m]) is None:
-            m += 1
-        upto = _op_line(ops[m]) if m < exit_ and ops[m].file == ops[n].file \
-            else None
-        return any(at < h and (upto is None or h < upto) for h in lines)
+        return _passes_hide(ops, hides, n, screen)
 
     def nexts(n: int, screen: str, menus: bool = True
               ) -> list[int] | None:
@@ -413,7 +533,7 @@ def _timer_loops(parses: list[tuple[str, FileParse]], ops: list[_Op],
         if op.kind == "fork" and (menus or (
                 op.menu is None and not op.statement.startswith(
                     ("show screen", "call screen")))):
-            return list(op.alts)
+            return _open_alts(ops, hides, n, screen)
         return None
 
     def closed(start: int, stop: int, screen: str) -> bool:
@@ -448,7 +568,7 @@ def _timer_loops(parses: list[tuple[str, FileParse]], ops: list[_Op],
 
     found: dict[int, tuple[int, Any]] = {}
     for show in shows:
-        timer = timers[ops[show].target]
+        timer = shown[show]
         stop = labels[timer.target]
         if passes_hide(show, timer.screen):
             continue
@@ -490,6 +610,483 @@ def _timer_loops(parses: list[tuple[str, FileParse]], ops: list[_Op],
             "walked": False, "menus": []})
         op.target = timer.target
         op.timer = record
+
+
+# How many ops the search for the menus a shown timer runs over reads.
+_TIMEOUT_REACH_MAX = 20000
+# Why a one-choice menu that lost its time-out (settle_timeouts) is no
+# decision: its narration lines are what the story shows.
+ONE_CHOICE = ("one choice, read as narration lines (its caption, its "
+              "choice text) and its block read on")
+
+
+def _menu_steps(parsed: FileParse) -> dict[int, FlowStep]:
+    """Each menu's fork FlowStep in ``parsed``, by the menu's index."""
+    out: dict[int, FlowStep] = {}
+
+    def steps(stream: list[FlowStep]) -> None:
+        for step in stream:
+            if step.kind == "fork" and step.menu is not None:
+                out.setdefault(step.menu, step)
+            for body in step.bodies:
+                events(body)
+            for alt in step.alternatives:
+                steps(alt)
+
+    def events(stream: list[Event]) -> None:
+        steps([event.flow for event in stream if event.flow is not None])
+
+    events(parsed.events)
+    return out
+
+
+def _call_in(text: str, name: str) -> ast.Call | None:
+    """The call ``name(...)`` that ``text`` (a `screen` or `show screen`
+    statement) holds, read as Python; None when it has no arguments or
+    does not read."""
+    m = re.search(r"\b" + re.escape(name) + r"\s*\(", text)
+    if m is None:
+        return None
+    depth, at = 0, m.end() - 1
+    for k in range(at, len(text)):
+        if text[k] == "(":
+            depth += 1
+        elif text[k] == ")":
+            depth -= 1
+            if depth == 0:
+                try:
+                    node = ast.parse(name + text[at:k + 1], mode="eval").body
+                except SyntaxError:
+                    return None
+                return node if isinstance(node, ast.Call) else None
+    return None
+
+
+def _argument(timer: ScreenTimer, statement: str
+              ) -> tuple[bool, Any]:
+    """The value a `show screen` statement gives the screen's parameter
+    ``timer.variable`` (`show screen countdown("too_slow", 3)` for
+    `screen countdown(timer_jump, time):`): ``(False, None)`` when the
+    variable is no parameter of the screen; else ``(True, value)``, the
+    argument's (or the parameter's default's) literal, None when it is
+    no literal."""
+    head = _call_in(timer.head, timer.screen)
+    if head is None:
+        return False, None
+    names = [a.id for a in head.args if isinstance(a, ast.Name)]
+    defaults = {k.arg: k.value for k in head.keywords if k.arg}
+    names += list(defaults)
+    if timer.variable not in names:
+        return False, None
+    shown = _call_in(statement, timer.screen)
+    given: ast.AST | None = defaults.get(timer.variable or "")
+    if shown is not None:
+        at = names.index(timer.variable or "")
+        if at < len(shown.args):
+            given = shown.args[at]
+        for k in shown.keywords:
+            if k.arg == timer.variable:
+                given = k.value
+    try:
+        return True, ast.literal_eval(given) if given is not None else None
+    except ValueError:
+        return True, None
+
+
+def _jumped_to(bodies: list[list[Event]]) -> set[str]:
+    """The labels the `jump` and `call` statements of ``bodies`` (their
+    own, not a nested block's) go to."""
+    return {event.flow.target for body in bodies for event in body
+            if event.flow is not None and event.flow.target
+            and event.flow.kind in ("jump", "call")}
+
+
+def _one_choice_span(parsed: FileParse, event: Event
+                     ) -> tuple[list[Event], int, int, int] | None:
+    """Where a one-choice menu's narration sits (parser.OneChoice): the
+    event list holding its choice line ``event``, the index its lines
+    start at (its caption's, else the choice's), the choice line's index
+    and the index past its block's events; None when it is not found."""
+    one = event.one_choice
+
+    def find(stream: list[Event]) -> list[Event] | None:
+        for e in stream:
+            if e is event:
+                return stream
+            if e.flow is not None:
+                for body in e.flow.bodies:
+                    got = find(body)
+                    if got is not None:
+                        return got
+        return None
+
+    stream = find(parsed.events)
+    if stream is None or one is None:
+        return None
+    at = next(k for k, e in enumerate(stream) if e is event)
+    rel = _line(event.source)[0]
+    start = at
+    if one.caption_line is not None and at > 0 \
+            and stream[at - 1].kind == "dialogue" \
+            and stream[at - 1].source == f"{rel}:{one.caption_line}":
+        start = at - 1
+    end = at + 1
+    while end < len(stream) and _line(stream[end].source)[0] == rel \
+            and _line(stream[end].source)[1] <= one.last:
+        end += 1
+    return stream, start, at, end
+
+
+def _promote(parsed: FileParse, one: Any, stream: list[Event], start: int,
+             at: int, end: int) -> tuple[Any, FlowStep]:
+    """A one-choice menu read as narration made a menu again (docs/plan.md
+    Phase 68 item 1b): a MenuRecord of its caption and choice, and a fork
+    event in place of its lines whose one block is the choice's block."""
+    from . import text_tags
+    from .parser import LABEL_MAX, PROMPT_MAX, MenuRecord
+    caption = one.caption
+    record = MenuRecord(
+        source=one.source, statement=one.statement,
+        decision_id=one.decision_id,
+        prompt=(text_tags.cut(caption, PROMPT_MAX) if caption is not None
+                else conditions.default_prompt(conditions.ENGLISH)),
+        prompt_defaulted=caption is None, caption=caption,
+        choices=[text_tags.cut(one.text.strip(), LABEL_MAX)],
+        whole_choices=[one.text.strip()],
+        choice_sources=[stream[at].source], choice_tests=[None],
+        caption_source=(f"{_line(one.source)[0]}:{one.caption_line}"
+                        if one.caption_line is not None else one.source),
+        assignments=[[]], assignment_sources=[[]])
+    parsed.menus.append(record)
+    step = FlowStep("fork", one.source, one.statement,
+                    menu=len(parsed.menus) - 1,
+                    bodies=[stream[at + 1:end]])
+    fork = Event("fork", one.source, text=one.statement, flow=step)
+    # What settle_timeouts puts back should the menu stay linear: its
+    # narration lines, then its block.
+    record.one_choice = (fork, stream[start:at + 1])
+    stream[start:end] = [fork]
+    return record, step
+
+
+def _timeout_nexts(ops: list[_Op], labels: dict[str, int],
+                   hides: dict[tuple[int, str], list[int]], n: int,
+                   screen: str) -> list[int]:
+    """The ops the search for a timer's menus goes on to from op ``n``
+    (add_timeouts): on through lines, labels, calls (past the callee),
+    jumps to a label, `if` chains and loops the walk does not convert
+    (each block) and other screens shown (past their actions); none at a
+    `return`, a file's end, a computed jump or a `call screen`."""
+    op = ops[n]
+    if op.kind in ("emit", "label", "call", "set") or (
+            op.statement.startswith("show screen") and op.target == screen):
+        return [n + 1]
+    if op.kind == "goto":
+        return [op.to]
+    if op.kind == "jump":
+        return [labels[op.target]] if op.target in labels else []
+    if op.kind == "fork":
+        if op.statement.startswith("show screen"):
+            return op.alts[-1:]
+        if op.statement.startswith("call screen"):
+            return []
+        return _open_alts(ops, hides, n, screen)
+    return []
+
+
+def add_timeouts(parses: list[tuple[str, FileParse]],
+                 start_label: str | None = None,
+                 base: str | None = None) -> None:
+    """A timed choice's time-out (docs/plan.md Phase 68 item 1b): a menu
+    a shown screen's `timer` runs over gains one more choice, the route a
+    reader who lets the time run out takes.
+
+    A `show screen S` whose screen (or a screen it includes with `use`)
+    has a `timer` jumping to one label (screen_timers): `Jump("x")`, or
+    `Jump(v)`, the label the variable ``v`` names there (its one literal
+    value at that statement, kinetic_extract.values, recorded in
+    FileParse.timer_targets for every later walk; with no one literal
+    value, reported and not followed). From the statement, past no `hide
+    screen S`, along every way the story goes (_timeout_nexts) up to the
+    timer's own label, each first menu met is one the timer runs over, a
+    one-choice menu the parser read as narration (parser.OneChoice)
+    among them, made a menu again (_promote). Where its label is none of
+    the labels the menu's choices jump or call to, the menu gains a last
+    choice labelled in the converter's words
+    in the ``base`` language (conditions.TIMEOUT), its block a `jump` to
+    that label, and MenuRecord.timeout says so; the timer's `Jump` is no
+    longer one of the shown screen's actions (FileParse.timeouts_taken),
+    which the walk would read first. A menu two shown timers
+    with different labels run over gains none (reported). Runs once per
+    run (FileParse.timeouts_read on the first file's parse)."""
+    if not parses or parses[0][1].timeouts_read:
+        return
+    parses[0][1].timeouts_read = True
+    timers = screen_timers(parses)
+    if not timers:
+        return
+    ops, labels = _program(parses)
+    shows = [n for n, op in enumerate(ops)
+             if op.statement.startswith("show screen")
+             and op.target in timers]
+    if not shows:
+        return
+    # A `Jump` of the screen's parameter: the `show screen` statement's
+    # argument; of another variable: its value there.
+    given: dict[int, Any] = {}
+    for n in shows:
+        timer = timers[ops[n].target or ""]
+        if timer.variable is not None and timer.screen == ops[n].target:
+            param, value = _argument(timer, ops[n].statement)
+            if param:
+                given[n] = value
+    wanted = {timers[ops[n].target].variable for n in shows
+              if n not in given} - {None}
+    if wanted or given:
+        from .interpolation import Unknown
+        values = None
+        if wanted:
+            from .values import Values
+            values = Values(parses, {}, None, start_label, names=wanted)
+        for n in shows:
+            op = ops[n]
+            timer = timers[op.target or ""]
+            if timer.variable is None:
+                continue
+            if n in given:
+                value = given[n]
+                if value is None:
+                    value = Unknown(f"is the screen's parameter, which "
+                                    "this statement gives no literal")
+            else:
+                value = values.at_statement(op.source, op.statement).get(
+                    timer.variable)
+            if type(value) is str and value in labels:
+                parses[op.file][1].timer_targets[op.source] = value
+                continue
+            why = (value.reason if isinstance(value, Unknown)
+                   else f"is {value!r}, which names no label of the game")
+            parses[op.file][1].reports.append(Report(
+                op.source, op.statement,
+                f"the timer of screen {op.target} at {timer.source} jumps "
+                f"to the label {timer.variable} names, and {timer.variable} "
+                f"{why}: its time-out is not converted"))
+    hides = _screen_hides(parses)
+    exit_ = len(ops)
+    timed: dict[int, list[tuple[int, ScreenTimer]]] = {}
+    for show in shows:
+        timer = shown_timer(parses, timers, ops[show])
+        if timer is None or timer.target not in labels \
+                or _passes_hide(ops, hides, show, timer.screen):
+            continue
+        stop = labels[timer.target]
+        seen = {show}
+        todo = [show + 1]
+        while todo and len(seen) < _TIMEOUT_REACH_MAX:
+            n = todo.pop()
+            if n in seen or not 0 <= n < exit_ or n == stop:
+                continue
+            seen.add(n)
+            op = ops[n]
+            if op.kind == "fork" and op.menu is not None:
+                record = parses[op.file][1].menus[op.menu]
+                if record.screen is not None:
+                    continue
+                if record.condition is None:
+                    timed.setdefault(n, []).append((show, timer))
+                    continue
+            if op.kind == "emit" and op.event is not None \
+                    and op.event.one_choice is not None:
+                # A one-choice menu read as narration (_promote).
+                timed.setdefault(n, []).append((show, timer))
+                continue
+            if _passes_hide(ops, hides, n, timer.screen):
+                continue
+            todo += _timeout_nexts(ops, labels, hides, n, timer.screen)
+    steps: dict[int, dict[int, FlowStep]] = {}
+    for n, runs in timed.items():
+        op = ops[n]
+        parsed = parses[op.file][1]
+        one = op.event.one_choice if op.kind == "emit" \
+            and op.event is not None else None
+        source, statement = (one.source, one.statement) if one is not None \
+            else (parsed.menus[op.menu].source,
+                  parsed.menus[op.menu].statement)
+        goes_to = {timer.target for _show, timer in runs}
+        if len(goes_to) > 1:
+            parsed.reports.append(Report(
+                source, statement,
+                "the timers of the screens shown before this menu jump to "
+                f"different labels ({', '.join(sorted(goes_to))}): no "
+                "time-out route"))
+            continue
+        show, timer = runs[0]
+        if one is not None:
+            span = _one_choice_span(parsed, op.event)
+            if span is None or timer.target in _jumped_to(
+                    [span[0][span[2] + 1:span[3]]]):
+                continue
+            record, step = _promote(parsed, one, *span)
+        else:
+            record = parsed.menus[op.menu]
+            step = steps.setdefault(op.file, _menu_steps(parsed)).get(
+                op.menu)
+            if step is None or timer.target in _jumped_to(step.bodies):
+                continue
+        k = len(record.choices)
+        label = conditions.timeout_label(base or conditions.ENGLISH)
+        record.choices.append(label)
+        if len(record.whole_choices) == k:
+            record.whole_choices.append(label)
+        record.choice_sources.append(record.source)
+        for per in (record.choice_tests, record.choice_phrases):
+            if len(per) == k:
+                per.append(None)
+        if record.route_labels and len(record.route_labels) == k:
+            record.route_labels.append(label)
+        if len(record.assignments) == k:
+            record.assignments.append([])
+        if len(record.assignment_sources) == k:
+            record.assignment_sources.append([])
+        statement = f"jump {timer.target}"
+        step.bodies.append([Event(
+            "jump", record.source, text=statement,
+            flow=FlowStep("jump", record.source, statement, timer.target))])
+        record.timeout = {
+            "choice": k, "screen": timer.screen,
+            "shown": ops[show].source, "timer": timer.source,
+            "timerStatement": timer.statement, "goesTo": timer.target,
+            "variable": timer.variable,
+            "notConverted": [{"source": src, "statement": text}
+                             for src, text in timer.unconverted]}
+        record.timeout_shows = [(parses[ops[at].file][1], ops[at].source,
+                                 timer.source) for at, _timer in runs]
+        record.timeout_step = step
+    _take_timers(parses)
+
+
+def _take_timers(parses: list[tuple[str, FileParse]]) -> None:
+    """FileParse.timeouts_taken from the menus with a time-out: each
+    `show screen` whose timer's `Jump` a menu's time-out reads."""
+    for _rel, parsed in parses:
+        parsed.timeouts_taken.clear()
+    for _rel, parsed in parses:
+        for record in parsed.menus:
+            if record.timeout is not None:
+                for shown_in, source, timer in record.timeout_shows:
+                    shown_in.timeouts_taken[source] = timer
+
+
+def _stream_of(parsed: FileParse, event: Event) -> list[Event] | None:
+    """The event list of ``parsed`` (its events, or a block's) holding
+    ``event``."""
+    def find(stream: list[Event]) -> list[Event] | None:
+        for e in stream:
+            if e is event:
+                return stream
+            if e.flow is not None:
+                for body in e.flow.bodies:
+                    got = find(body)
+                    if got is not None:
+                        return got
+        return None
+    return find(parsed.events)
+
+
+def _walk_state(parses: list[tuple[str, FileParse]]) -> list[Any]:
+    """What a walk (follow_labels) changes on the parses, to put back
+    after a trial walk (settle_timeouts): each file's reports, statement
+    hook counts and loops a timer ends, and each menu's record of the
+    walk."""
+    import copy
+    keys = ("skip_reason", "stat_choice", "follow_first",
+            "follow_first_miss", "follow_first_join")
+    return [(parsed, list(parsed.reports), list(parsed.hook_converted),
+             copy.deepcopy(parsed.timer_loops),
+             [(record, {key: copy.deepcopy(getattr(record, key))
+                        for key in keys}) for record in parsed.menus])
+            for _rel, parsed in parses]
+
+
+def _put_back(state: list[Any]) -> None:
+    """The parses as _walk_state found them."""
+    for parsed, reports, hooks, loops, records in state:
+        parsed.reports[:] = reports
+        parsed.hook_converted[:] = hooks
+        parsed.timer_loops.clear()
+        parsed.timer_loops.update(loops)
+        for record, values in records:
+            for key, value in values.items():
+                setattr(record, key, value)
+
+
+def settle_timeouts(parses: list[tuple[str, FileParse]],
+                    start_label: str | None = None,
+                    also_labels: list[str] | None = None,
+                    include_unreached: bool = False) -> None:
+    """Keep a time-out only where it leaves its menu a decision
+    (docs/plan.md Phase 68 item 1b): a trial walk (its changes to the
+    parses put back after) finds each menu add_timeouts gave a time-out
+    that the walk keeps linear with it, a route of the time-out rejoining
+    content read elsewhere, say, or the other choices meeting past
+    content they then each read; that menu loses its time-out, reported,
+    and is as before (a one-choice menu its narration again, as is one
+    the walk never reaches)."""
+    timed = [(parsed, record) for _rel, parsed in parses
+             for record in parsed.menus if record.timeout is not None]
+    if not timed:
+        return
+    state = _walk_state(parses)
+    walk = follow_labels(parses, start_label, also_labels, include_unreached)
+    _put_back(state)
+    linear: dict[int, str] = {}
+    walked: set[int] = set()
+    for parsed, event in walk.events:
+        if event.kind != "menu-close" or event.outcome is None \
+                or not (event.name or "").isdigit():
+            continue
+        record = parsed.menus[int(event.name or "")]
+        walked.add(id(record))
+        why = event.outcome.get("linear")
+        if why and record.timeout is not None:
+            linear.setdefault(id(record), why)
+    for parsed, record in timed:
+        if id(record) in linear:
+            _drop_timeout(parsed, record, linear[id(record)])
+        elif id(record) not in walked and record.one_choice is not None:
+            _drop_timeout(parsed, record, None)
+    _take_timers(parses)
+
+
+def _drop_timeout(parsed: FileParse, record: Any, why: str | None) -> None:
+    """``record`` as before add_timeouts gave it a time-out: its time-out
+    choice and block taken off, or a one-choice menu's narration put
+    back; reported with ``why`` the walk keeps it linear."""
+    timeout = record.timeout
+    record.timeout = None
+    if why is not None:
+        parsed.reports.append(Report(
+            record.source, record.statement,
+            f"the time-out of the timer of screen {timeout['screen']} at "
+            f"{timeout['timer']} (to label {timeout['goesTo']}) is not "
+            f"converted: with it the menu would stay linear ({why})"))
+    if record.one_choice is not None:
+        fork, head = record.one_choice
+        stream = _stream_of(parsed, fork)
+        if stream is not None:
+            at = next(k for k, e in enumerate(stream) if e is fork)
+            stream[at:at + 1] = head + fork.flow.bodies[0]
+        record.one_choice = None
+        record.skip_reason = ONE_CHOICE
+        return
+    k = timeout["choice"]
+    del record.timeout_step.bodies[k]
+    for per in (record.choices, record.whole_choices,
+                record.choice_sources, record.choice_tests,
+                record.choice_phrases, record.route_labels,
+                record.assignments, record.assignment_sources):
+        if len(per) > k:
+            del per[k]
 
 
 # How far a choice's post-dominator chain is read when the choices do not
@@ -788,6 +1385,10 @@ def choice_marker(record: Any, k: int) -> Event:
     Ren'Py translates in a `strings` block) or of arm ``k`` of a condition
     (its label in parentheses, the converter's words: ``arm``)."""
     text, from_strings = record.line_of(k)
+    if record.is_timeout(k):
+        # A time-out's label, the converter's words (Phase 68 item 1b).
+        return Event("choice-text", record.choice_sources[k], text=text,
+                     phrase=conditions.TIMEOUT)
     return Event("choice-text", record.choice_sources[k], text=text,
                  from_strings=from_strings,
                  arm=None if from_strings else k)
@@ -3116,6 +3717,18 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                     how[-1] = (f"goes on to the shared span at "
                                f"{then_of[(fork, k)][1]}, which for this "
                                f"decision {how[-1]}")
+                timeout = parsed_of[ops[fork].file].menus[
+                    ops[fork].menu].timeout
+                if timeout is not None and timeout["choice"] == k:
+                    # Phase 68 item 1b.
+                    how[-1] = (
+                        f"the time-out of the timer of screen "
+                        f"{timeout['screen']} at {timeout['timer']} (shown "
+                        f"at {timeout['shown']}), which jumps to label "
+                        f"{timeout['goesTo']}"
+                        + (f" (the value of {timeout['variable']})"
+                           if timeout["variable"] else "")
+                        + f"; then it {how[-1]}")
             shared = []
             if linear is None and not any(info["story"]):
                 parsed_of[ops[fork].file].menus[ops[fork].menu] \

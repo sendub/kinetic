@@ -1285,3 +1285,8 @@ msgstr "앞선 선택에 따라 다음 내용이 정해집니다."
 msgctxt "converter.menu.prompt"
 msgid "What happens next?"
 msgstr "다음에는 어떻게 될까요?"
+
+#. Converter words: the label of the route a reader takes by making no choice before a game's countdown runs out (the game moves on by itself when the time is up); in parentheses, as the game shows no such button.
+msgctxt "converter.menu.timeout"
+msgid "(Let the time run out)"
+msgstr "(시간이 다 될 때까지 기다리기)"

@@ -1320,3 +1320,8 @@ msgstr "Ditt tidigare val avgör vad som följer."
 msgctxt "converter.menu.prompt"
 msgid "What happens next?"
 msgstr "Vad händer nu?"
+
+#. Converter words: the label of the route a reader takes by making no choice before a game's countdown runs out (the game moves on by itself when the time is up); in parentheses, as the game shows no such button.
+msgctxt "converter.menu.timeout"
+msgid "(Let the time run out)"
+msgstr "(Låt tiden rinna ut)"

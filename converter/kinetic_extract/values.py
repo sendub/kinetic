@@ -1616,7 +1616,8 @@ class Values:
                  start_label: str | None = None,
                  nameless: set[str] | None = None,
                  given: dict[str, Any] | None = None,
-                 nvl: set[str] | None = None) -> None:
+                 nvl: set[str] | None = None,
+                 names: set[str] | None = None) -> None:
         self.parses = parses
         self.characters = characters
         self.nameless = nameless or set()
@@ -1638,7 +1639,10 @@ class Values:
         # the dicts filled at init the walk tracks, as init leaves them.
         self._code_ranges: dict[str, list[tuple[int, int]]] | None = None
         self._filled: dict[str, dict[Any, Any]] = {}
-        wanted = self._wanted(image_defs or {})
+        # ``names``: those names alone, not the texts' (a timer's
+        # variable, kinetic_extract.flow.add_timeouts).
+        wanted = set(names) if names is not None \
+            else self._wanted(image_defs or {})
         if not wanted:
             return
         self._assignments = self._gather()
@@ -2294,6 +2298,15 @@ class Values:
         if n is None:
             return None
         return Scope(self, self._in[n] if n < len(self._in) else None)
+
+    def at_statement(self, source: str, statement: str) -> Scope:
+        """The values at the flow statement (a `show screen`, say) at
+        ``source`` reading ``statement``."""
+        for n, op in enumerate(getattr(self, "_ops", ())):
+            if op.source == source and op.statement == statement:
+                return Scope(self, self._in[n] if n < len(self._in)
+                             else None)
+        return Scope(self, None)
 
     def at_menu(self, record: Any) -> Scope:
         n = self._menus.get(id(record))

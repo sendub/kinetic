@@ -629,7 +629,8 @@ class IdMap:
         item's notes (the converter's records hold the same lists), the
         report's reasons, the `branchDetection` notes and the id fields
         of `interpolations`, `conditions`, `converterWords`,
-        `screenChoices`, `followFirst` and `followFirstNearMisses`."""
+        `screenChoices`, `followFirst`, `followFirstNearMisses` and
+        `timedChoices`."""
         items = ledger.get("items", {})
         for entry in items.values():
             notes = entry.get("notes")
@@ -657,7 +658,7 @@ class IdMap:
             entry["followsThrough"] = [
                 self.decision(d) for d in entry.get("followsThrough", [])]
         for section in ("converterWords", "screenChoices", "followFirst",
-                        "followFirstNearMisses"):
+                        "followFirstNearMisses", "timedChoices"):
             for entry in ledger.get(section, []):
                 self._fields(entry)
                 if "joinItem" in entry:

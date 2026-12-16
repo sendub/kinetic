@@ -1168,6 +1168,7 @@ FRENCH = {
     "converter.menu.next": "Un autre choix suit.",
     "converter.menu.follows": "Votre choix précédent décide de la suite.",
     "converter.menu.prompt": "Que se passe-t-il ensuite ?",
+    "converter.menu.timeout": "(Laisser le temps s'écouler)",
 }
 
 

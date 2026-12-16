@@ -205,10 +205,11 @@ game whose story order differs from its file order read out of order.
   plain choice is no decision (item 3): its caption, if any, and its
   choice text become narration lines where the menu stood, translated
   from the language's `strings` block, and its block is read on as
-  label flow; a lone conditional choice stays linear, reported `fewer
-  than two choices`, its block's lines kept in a row. In a decision's
-  menu each choice block is read as label flow: its lines, audio and
-  nested menus, a `label` (Ren'Py flows through it, and a jump to it
+  label flow (unless a countdown runs over it: A timed choice's
+  time-out, below); a lone conditional choice stays linear, reported
+  `fewer than two choices`, its block's lines kept in a row. In a
+  decision's menu each choice block is read as label flow: its lines,
+  audio and nested menus, a `label` (Ren'Py flows through it, and a jump to it
   from elsewhere lands there), its `$` lines (assignments are kept on
   the menu's record for conditions; they change nothing here) and the
   `jump`, `call` or `return` it ends in. The walk reads each choice's
@@ -825,6 +826,62 @@ game whose story order differs from its file order read out of order.
   show: the countdown is not on the reader's screen. `kinetic report`
   lists them under "Loops a screen's timer ends" (`timerLoops` with
   `--json`).
+
+  **A timed choice's time-out** (docs/plan.md Phase 68 item 1b): the
+  common timed-choice recipe sets the label to go to (`$ timer_jump =
+  "too_slow"`), shows a countdown whose `timer` jumps there when the
+  time runs out (`Jump(timer_jump)`, or a literal `Jump("too_slow")`),
+  then opens a menu whose choices hide the countdown. A reader who lets
+  the time run out goes to that label, a route the converter never
+  offered before. Now the menu gains one more route, its last, labelled
+  in the converter's words `(Let the time run out)` (each language file
+  in its own language's words, as the condition words are: Conditions,
+  above), its content the label's, ending as any choice's route does.
+  A `Jump` of a variable reads the variable's value at the `show
+  screen` statement, as Variables in text, above, works it out, and a
+  `Jump` of the screen's parameter (`screen countdown(timer_jump,
+  time):`) the statement's argument for it (`show screen
+  countdown("too_slow", 3)`, else the parameter's default): one
+  literal naming a label, else the time-out is not converted and the
+  `show screen` line is reported (`the timer of screen countdown at
+  ... jumps to the label timer_jump names, and timer_jump differs on
+  the ways the story reaches this point: its time-out is not
+  converted`); the value also names the label a loop the timer ends
+  goes on to, above. A timer in a screen the countdown includes with
+  `use` counts as the countdown's own. A quick-time event's menu of one
+  choice, which the converter otherwise reads as narration (its choice
+  text a line, its block read on), is a menu again when a countdown
+  runs over it: a decision of that choice and the time-out, its caption
+  the prompt. A menu gains the route when,
+  from the `show screen` and past no `hide screen` of it (a choice that
+  hides it first is no way the countdown runs on), the story reaches it
+  as the first menu on its way (through lines, labels, jumps, calls
+  and `if` blocks, not past the timer's own label), and its label is
+  none of the labels the menu's choices jump or call to (a choice that
+  already goes there, a "wait" choice, is the time-out). The timer's
+  `Jump` is then no longer read as one of the screen's actions. A menu
+  whose countdowns jump to different labels gains none (reported). A
+  timer that runs over a menu and ends a loop a choice reads (above)
+  does both: that choice's route reads the loop once and goes on to
+  the label, and the time-out route goes there at once (its line its
+  label when it reads nothing of its own). A time-out the walk would
+  keep its menu linear with (its route rejoining content the story
+  read before the menu, say) is dropped and reported (`the time-out of
+  the timer of screen countdown at ... (to label too_slow) is not
+  converted: with it the menu would stay linear (...)`): the menu is
+  as without it, a one-choice menu narration again. The route's
+  `branchDetection` note says so (`'(Let the time run out)' continue
+  (the time-out of the timer of screen countdown at
+  game/script.rpy:5 (shown at game/script.rpy:14), which jumps to
+  label too_slow (the value of timer_jump); then it reaches the join
+  at ...)`), and the ledger's `timedChoices` lists each menu the walk
+  read that gained the route: the menu (`source`), the `decision` it
+  became (null when it stayed linear), the `screen`, where it is shown
+  (`shown`), the timer (`timer`, `timerStatement`), the label
+  (`goesTo`), the variable or screen parameter that named it
+  (`variable`, null for a literal) and the screen's `timer` and `text`
+  lines (`notConverted`), which the converter does not show. `kinetic report` lists them under
+  "Timed choices' time-outs" (`timedChoices` with `--json`).
 
   Linear and reported (`menu unsupported (...): branch skipped, its
   choices' lines kept in a row`, `skipped` in `branchDetection`): a
@@ -1687,9 +1744,11 @@ converter's words, which the ledger's `converterWords` lists with the
 languages whose words are English (items 9o3b, 9o3d): a decision's
 default prompt (`What happens next?`, kind `prompt`), a menu's route
 labels for its conditional choices (`label`, with the routes so
-labelled) and a line before a decision saying a choice follows
-(`Another choice follows.`, `Your earlier choice decides what
-follows.`; `line`, with its item id and text). `--condition-names
+labelled), a timed choice's time-out route (`(Let the time run out)`,
+`timeout`, with the route) and a line before a decision saying a
+choice follows (`Another choice follows.`, `Your earlier choice
+decides what follows.`), or a time-out route's label when it reads
+nothing of its own (`line`, with its item id and text). `--condition-names
 FILE` names the variables in the labels: a JSON object of variable to
 words, one string for every language or an object of language tag to
 words (a language without its own takes the base language's, else the
@@ -2520,8 +2579,9 @@ folder takes that folder's ids for everything that matches:
   `follows`, each route's and span's `start`, `end`, `then` and `when`,
   `chapters`, the language files' `items`, `decisions`, `chapters` and
   `voice.items`, and the build ledger (its `items`, the id fields of
-  `conditions`, `converterWords`, `screenChoices`, `followFirst` and
-  `interpolations`, and the ids in its notes).
+  `conditions`, `converterWords`, `screenChoices`, `followFirst`,
+  `followFirstNearMisses`, `timedChoices` and `interpolations`, and the
+  ids in its notes).
 - The new manifest keeps the previous folder's `storyId` (readers'
   progress is stored under it) unless `--story-id` is given; the summary
   says `story id: ... (from --previous)`.
@@ -2715,8 +2775,8 @@ ignore it. Besides the walk's record (`inputs`, `items`, `report`,
 The walk follows labels, above, `conditions` and `converterWords`:
 Conditions, above, `screenChoices`: Choices made on a screen, above,
 `followFirst` and `followFirstNearMisses`: Which path to follow first,
-above, `timerLoops`: the walk follows labels, "Loops a screen's timer
-ends", above,
+above, `timerLoops` and `timedChoices`: the walk follows labels,
+"Loops a screen's timer ends" and "A timed choice's time-out", above,
 the sound's `audioTracks` and video items' `sound`: Shipping the sound,
 below, `transitions` and `speakerNameTags`: Colours and transitions,
 below,
