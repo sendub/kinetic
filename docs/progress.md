@@ -13608,8 +13608,33 @@ truthful: an unchecked box means nothing was accepted.
       `add_timeouts` off); npm test 3022, check clean, `run_pytest.py
       --half rest` 3757 passed. Orchestrator: the new and touched test
       files 311 passed, npm test 3022/3022, check clean.)
-- [ ] A custom timed-choice screen and a countdown shown by `call
+- [x] A custom timed-choice screen and a countdown shown by `call
       screen` (item 1c, leads of item 1b).
+      (2026-12-16: `parser.py` keeps menu choices' arguments and reads a
+      screen's buttons jumping to a choice argument, and a timer's
+      `If(pick == None, Jump(timeout), Jump(pick))` as a timer to the
+      time-out; `flow.py` `add_timeouts` works on sites: a `menu
+      (screen="S", ...)` whose screen's timer jumps to a literal or a
+      parameter (the menu's keyword arguments, else the default), a
+      `call screen` choice with its own jumping timer or under a shown
+      countdown, and a `call screen` of a bare countdown read as a
+      `jump` to its label when nothing else can end it (reported).
+      Decisions taken: a choice's `label=` argument is honoured wherever
+      the menu's screen jumps to it (else a two-choice quick-time menu
+      sent both choices to the same content); keyword arguments only; a
+      countdown call beside an acting screen shown earlier stays as
+      before (a dance minigame's key screen); waits are report lines,
+      not `timedChoices`. Corpus (116 folders, scripts only, no archive
+      lookup, no media): 1 menu in 1 game gains a time-out route, 2
+      choices changed by argument jumps, no game's item count otherwise
+      changed across the 18 timer games; 12 quick-time menus sit in
+      setting and `renpy.variant` chains (lead to item 12), a quiz
+      minigame's `call screen` with a `use`d countdown (lead to item
+      11), a hub `call screen` ignoring a variable time-out (lead to
+      item 7). Subagent: `test_timed_choices.py` 23 (10 of the new
+      cases fail with the change reverted); `run_pytest.py --half rest`
+      3757 passed. Orchestrator: the new and touched test files 253
+      passed.)
 - [ ] `_in_replay` is false (item 2).
 - [ ] `getattr(persistent, ...)` read (item 3).
 - [ ] Fields filled from `_("...")` in each language (item 4).

@@ -8224,10 +8224,11 @@ The orchestrator's choices, within those decisions:
    reachable in its own order. A pool pick (a slot filled from options that
    shrink as they are picked) is one decision per slot, the options those not
    yet picked, later lines about a pick following it; labels from scene names.
-   Tests: the fixtures' hubs, the room in rounds (and in one order with an
-   order-aware line), the fight loop (each of its ways out), the pool; the
-   corpus count of lines moved from unreached to placed in the partly free-roam
-   games.
+   A hub `call screen` whose countdown jumps to a variable gets that time-out
+   as a fork alternative (a lead of item 1c). Tests: the fixtures' hubs, the
+   room in rounds (and in one order with an order-aware line), the fight loop
+   (each of its ways out), the pool; the corpus count of lines moved from
+   unreached to placed in the partly free-roam games.
 8. The scene model. Scene units, gates and effects; variable classes as chosen;
    computed label names (`jump expression`, `call expression`, `renpy.jump` of
    a joined string) resolved over the values the variables can take; condition
@@ -8264,18 +8265,22 @@ The orchestrator's choices, within those decisions:
     story on; a minigame of chance or skill keeps its win line and drops the
     loss, reported (a loop the reader's own picks drive is item 7's state
     machine). Cosmetic random choices (music, a passer-by line) take the first
-    value, as today. Tests: the fixtures' pool and minigame; a shuffle bag; an
-    encounter chance on a chain step.
+    value, as today. A quiz minigame shown by `call screen`, its hotspots
+    returning values and a countdown `use`d in it, is read as a choice with the
+    time-out (a lead of item 1c). Tests: the fixtures' pool and minigame; a
+    shuffle bag; an encounter chance on a chain step.
 12. Settings, editions, episodes. Toggles, persistent data, editions, save
     migration and gallery copies as chosen; a gallery's copy of a scene counts
     as dropped (gallery copy), not unreached. Episodes as chosen: each build's
     simulation starts from the previous build's end; a later build's question
     about an earlier build's choice follows that decision when the hints file
     maps it, else stays a decision; an entry questionnaire of a build converted
-    alone is a decision at the start unless the hints file answers it. Tests:
-    the fixtures' toggle, migration block and gallery; two builds converted
-    together, a question mapped and one not; a build converted alone from a
-    hints state.
+    alone is a decision at the start unless the hints file answers it.
+    Quick-time menus inside chains on a setting, `renpy.variant(...)` or
+    `persistent.X` are reached through those chains' settled values (a lead of
+    item 1c: 12 such menus in one game). Tests: the fixtures' toggle, migration
+    block and gallery; two builds converted together, a question mapped and one
+    not; a build converted alone from a hints state.
 13. The hints file (`--hints FILE`). The keys as decided, validated before the
     run (an unknown key, scene, variable, version or adapter refused with its
     name, exit 2), each applied where its item applies it: entry state and

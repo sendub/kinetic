@@ -425,3 +425,355 @@ def test_a_one_choice_menu_its_time_out_would_leave_linear(
                and "(to label too_slow) is not converted: with it the "
                "menu would stay linear" in r["reason"]
                for r in ledger["report"])
+
+
+# docs/plan.md Phase 68 item 1c: a menu's own timed choice screen, and a
+# countdown shown by `call screen`.
+
+TIMED_SCREEN = ('screen timed_choice(items, t=None, r=None):\n'
+                '    vbox:\n'
+                '        for i in items:\n'
+                '            textbutton i.caption action i.action\n'
+                '    timer t action Jump(r)\n\n')
+# A quick-time screen: a choice whose argument names a label jumps there
+# (at once, or once the time is up through the screen's own variable);
+# with no pick the timer jumps to the time-out label.
+QTE_SCREEN = (
+    'screen qte_choice(items, time=5, timeout_jump=None, wait=True):\n'
+    '    default choice_jump = None\n'
+    '    hbox:\n'
+    '        for i in items:\n'
+    '            textbutton i.caption:\n'
+    "                if i.kwargs.get('label'):\n"
+    '                    if not wait:\n'
+    "                        action Jump(i.kwargs.get('label'))\n"
+    '                    else:\n'
+    "                        action ToggleScreenVariable('choice_jump', "
+    "i.kwargs.get('label'), timeout_jump)\n"
+    '                else:\n'
+    '                    action i.action\n'
+    "    timer time repeat False action [Hide('qte_choice'), "
+    'If(choice_jump == None, Jump(timeout_jump), Jump(choice_jump))]\n\n')
+
+
+def test_a_menus_own_timed_screen(tmp_path: Path) -> None:
+    """`menu (screen="timed_choice", t=2, r="too_slow"):` shows the
+    choices on a screen whose timer jumps to its `r` argument: the menu
+    gains the time-out route, the ledger naming the menu as where the
+    screen is shown and `r` as the variable; German in German."""
+    script = TIMED_SCREEN + LEAD + (
+        '    menu (screen="timed_choice", t=2, r=\'too_slow\'):\n'
+        '        "Duck":\n'
+        '            "You ducked."\n'
+        '        "Run":\n'
+        '            "You ran."\n'
+        '    "The end."\n'
+        '    return\n'
+        'label too_slow:\n'
+        '    "You hesitated."\n'
+        '    jump the_end\n'
+        'label the_end:\n'
+        '    "Later."\n'
+        '    return\n')
+    out, manifest, ledger = extract(tmp_path, script, tl={"german": TL_DE})
+    assert shape(manifest) == [{
+        "after": "Lead.",
+        "routes": [("Duck", "You ducked.", "You ducked.", "continue"),
+                   ("Run", "You ran.", "You ran.", "continue"),
+                   (TIMEOUT, "You hesitated.", "Later.", "ending")],
+        "continuing": "Run", "continueAt": "The end."}]
+    lines = script.splitlines()
+    menu = next(n for n, line in enumerate(lines, 1)
+                if line.startswith("    menu ("))
+    (timed,) = ledger["timedChoices"]
+    (decision,) = manifest["branches"]
+    assert timed == {
+        "source": f"game/script.rpy:{menu}", "decision": decision["id"],
+        "screen": "timed_choice", "shown": f"game/script.rpy:{menu}",
+        "timer": "game/script.rpy:5", "timerStatement": "timer t action "
+        "Jump(r)", "goesTo": "too_slow", "variable": "r",
+        "notConverted": [{"source": "game/script.rpy:5",
+                          "statement": "timer t action Jump(r)"}]}
+    de = json.loads((out / "lang" / "de.json").read_text("utf-8"))
+    table = json.loads(paths.CONDITION_WORDS_FILE.read_text("utf-8"))
+    routes = de["decisions"][decision["id"]]["routes"]
+    assert routes[decision["routes"][2]["id"]]["text"] == \
+        table["languages"]["de"]["converter.menu.timeout"]
+    assert report.build_report(out)["timedChoices"] == [timed]
+    check_partly_translated(tmp_path, out)
+
+
+@pytest.mark.parametrize("wait", [True, False], ids=["wait", "at-once"])
+def test_a_quick_time_screens_choices_go_to_their_labels(
+        tmp_path: Path, wait: bool) -> None:
+    """The quick-time screen's buttons jump to the label each choice's
+    `label` argument names, its block (`pass`) not run, and its timer
+    to `timeout_jump`: a choice going there is the time-out, so the
+    menu's routes are its two choices, each going to its own label."""
+    script = QTE_SCREEN + LEAD + (
+        "    menu (screen='qte_choice', time=3.5, "
+        "timeout_jump='too_slow'" + ("" if wait else ", wait=False")
+        + '):\n'
+        "        \"Duck\" (label='ducked'):\n"
+        '            pass\n'
+        "        \"Step back\" (label='too_slow'):\n"
+        '            pass\n'
+        'label ducked:\n'
+        '    "You ducked."\n'
+        '    jump the_end\n'
+        'label too_slow:\n'
+        '    "You were too slow."\n'
+        '    jump the_end\n'
+        'label the_end:\n'
+        '    "The end."\n'
+        '    return\n')
+    out, manifest, ledger = extract(tmp_path, script)
+    assert shape(manifest) == [{
+        "after": "Lead.",
+        "routes": [("Duck", "You ducked.", "You ducked.", "continue"),
+                   ("Step back", "You were too slow.",
+                    "You were too slow.", "continue")],
+        "continuing": "Step back", "continueAt": "The end."}]
+    assert "timedChoices" not in ledger
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_one_choice_quick_time_menu(tmp_path: Path) -> None:
+    """A quick-time menu of one choice on the quick-time screen, read as
+    narration with no countdown: a decision of its choice, going to its
+    label, and the time-out, going to `timeout_jump`."""
+    script = QTE_SCREEN + LEAD + (
+        "    menu (screen='qte_choice', time=4, timeout_jump='hit'):\n"
+        "        \"Block the attack\" (label='blocked'):\n"
+        '            pass\n'
+        '    "Never read."\n'
+        'label blocked:\n'
+        '    "You blocked it."\n'
+        '    jump the_end\n'
+        'label hit:\n'
+        '    "It hit you."\n'
+        '    jump the_end\n'
+        'label the_end:\n'
+        '    "The end."\n'
+        '    return\n')
+    out, manifest, ledger = extract(tmp_path, script)
+    assert "Never read." not in texts(manifest)
+    assert shape(manifest) == [{
+        "after": "Lead.",
+        "routes": [("Block the attack", "You blocked it.",
+                    "You blocked it.", "continue"),
+                   (TIMEOUT, "It hit you.", "It hit you.", "continue")],
+        "continuing": TIMEOUT, "continueAt": "The end."}]
+    (timed,) = ledger["timedChoices"]
+    assert (timed["screen"], timed["goesTo"], timed["variable"]) == (
+        "qte_choice", "hit", "timeout_jump")
+    check_folder(tmp_path, out, manifest)
+
+
+def test_a_menu_screens_time_out_label_unknown(tmp_path: Path) -> None:
+    """The menu gives the screen no `r` (its default None): no time-out
+    route, reported, the menu as before."""
+    script = TIMED_SCREEN + LEAD + (
+        '    menu (screen="timed_choice", t=2):\n'
+        '        "Duck":\n'
+        '            "You ducked."\n'
+        '        "Run":\n'
+        '            "You ran."\n'
+        '    "The end."\n'
+        '    return\n')
+    _out, manifest, ledger = extract(tmp_path, script)
+    assert [r[0] for r in shape(manifest)[0]["routes"]] == ["Duck", "Run"]
+    assert "timedChoices" not in ledger
+    menu = next(n for n, line in enumerate(script.splitlines(), 1)
+                if line.startswith("    menu ("))
+    (said,) = [r["reason"] for r in ledger["report"]
+               if r["source"] == f"game/script.rpy:{menu}"
+               and "time-out" in r["reason"]]
+    assert said == (
+        "the timer of screen timed_choice at game/script.rpy:5 jumps to "
+        "the label r names, and r is the screen's parameter, which this "
+        "statement gives no literal: its time-out is not converted")
+
+
+CROSSROADS = ('screen crossroads(t=3):\n'
+              '    textbutton "Left" action Return("left")\n'
+              '    textbutton "Right" action Return("right")\n'
+              '{timer}\n')
+CHAIN = ('    if _return == "left":\n'
+         '        hide screen countdown\n'
+         '        "You went left."\n'
+         '    elif _return == "right":\n'
+         '        hide screen countdown\n'
+         '        "You went right."\n'
+         '    "Onwards."\n'
+         '    return\n'
+         'label too_slow:\n'
+         '    "You hesitated."\n'
+         '    return\n')
+
+
+@pytest.mark.parametrize("case", ["own-timer", "countdown-shown"])
+def test_a_choice_made_on_a_screen_and_its_time_out(tmp_path: Path,
+                                                    case: str) -> None:
+    """A `call screen` choice whose screen has a timer jumping to a label,
+    or a countdown shown before it: the screen choice gains the time-out
+    route, labelled in the converter's words, listed in
+    `screenChoices` (labelFrom `timeout`) and `timedChoices`."""
+    if case == "own-timer":
+        script = (CROSSROADS.format(timer='    timer t action '
+                                    'Jump("too_slow")')
+                  + LEAD + '    "Which way?"\n'
+                  '    call screen crossroads(2)\n' + CHAIN)
+    else:
+        script = (CROSSROADS.format(timer='')
+                  + 'screen countdown(where):\n'
+                  '    timer 3 action [Hide("countdown"), Jump(where)]\n\n'
+                  + LEAD + '    "Which way?"\n'
+                  '    show screen countdown("too_slow")\n'
+                  '    call screen crossroads\n' + CHAIN)
+    out, manifest, ledger = extract(tmp_path, script, tl={"german": (
+        'translate german strings:\n'
+        '    old "Left"\n    new "Links"\n'
+        '    old "Right"\n    new "Rechts"\n')})
+    assert shape(manifest) == [{
+        "after": "Which way?",
+        "routes": [("Left", "You went left.", "You went left.", "continue"),
+                   ("Right", "You went right.", "You went right.",
+                    "continue"),
+                   (TIMEOUT, "You hesitated.", "You hesitated.", "ending")],
+        "continuing": "Right", "continueAt": "Onwards."}]
+    lines = script.splitlines()
+    call = next(n for n, line in enumerate(lines, 1)
+                if line.startswith("    call screen"))
+    (timed,) = ledger["timedChoices"]
+    assert timed["source"] == f"game/script.rpy:{call}"
+    assert timed["goesTo"] == "too_slow"
+    assert timed["shown"] == (f"game/script.rpy:{call}"
+                              if case == "own-timer"
+                              else f"game/script.rpy:{call - 1}")
+    (choice,) = ledger["screenChoices"]
+    assert [(r["label"], r["labelFrom"], r["values"])
+            for r in choice["routes"]] == [
+        ("Left", "text", ["left"]), ("Right", "text", ["right"]),
+        (TIMEOUT, "timeout", [])]
+    (note,) = detection(ledger)
+    assert "returns 'left'" in note["note"] and "is the time-out" in \
+        note["note"]
+    (decision,) = manifest["branches"]
+    de = json.loads((out / "lang" / "de.json").read_text("utf-8"))
+    table = json.loads(paths.CONDITION_WORDS_FILE.read_text("utf-8"))
+    routes = de["decisions"][decision["id"]]["routes"]
+    assert [routes[r["id"]]["text"] for r in decision["routes"]] == [
+        "Links", "Rechts", table["languages"]["de"]["converter.menu.timeout"]]
+    # The German file translates the routes only (its prompt is a line):
+    # validate finds no problem, then the walk to the end.
+    proc = run_kinetic("validate", str(out))
+    assert proc.returncode == 0 and proc.stdout == "", proc.stdout
+    play = tmp_path / "play"
+    proc = run_kinetic("assemble", str(out), str(play))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    proc = run_kinetic("check", str(play), "--steps", "all",
+                       "--no-media-check")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize("shown", ['countdown("too_slow")',
+                                   "countdown(where_to)"],
+                         ids=["literal", "unknown"])
+def test_a_countdown_called_waits_for_its_timer(tmp_path: Path,
+                                                shown: str) -> None:
+    """`call screen countdown(...)` of a screen with no action but its
+    timer waits until the time runs out and goes where the timer jumps:
+    the walk reads it as a jump there, reported, the lines after it not
+    read. A label with no known value stays as before."""
+    script = ('screen countdown(where, time=3):\n'
+              '    text "Hold still..."\n'
+              '    timer time action Jump(where)\n\n'
+              + LEAD + '    "Hold still."\n'
+              f'    call screen {shown}\n'
+              '    "Never read."\n'
+              '    return\n'
+              'label too_slow:\n'
+              '    "You hesitated."\n'
+              '    return\n')
+    _out, manifest, ledger = extract(tmp_path, script)
+    call = next(n for n, line in enumerate(script.splitlines(), 1)
+                if line.startswith("    call screen"))
+    said = [r["reason"] for r in ledger["report"]
+            if r["source"] == f"game/script.rpy:{call}"]
+    if shown.endswith('"too_slow")'):
+        assert texts(manifest) == ["Lead.", "Hold still.", "You hesitated."]
+        assert said == [
+            "call screen countdown: it has no action but the timer at "
+            "game/script.rpy:3, so it waits until the time runs out and "
+            "goes to label too_slow (the value of where); the walk reads "
+            "it as a jump there"]
+    else:
+        assert "Never read." in texts(manifest)
+        assert any(r.endswith(": its time-out is not converted")
+                   for r in said)
+        assert "call screen: a screen, not converted; the walk goes on " \
+               "after it" in said
+
+
+def test_a_choice_screen_with_no_timer_jumps_to_its_arguments(
+        tmp_path: Path) -> None:
+    """A menu's own choice screen whose buttons jump to the label a
+    choice's argument names, with no timer: each such choice goes to its
+    label, its block not run (reported where it holds a line)."""
+    script = ('screen jump_choice(items):\n'
+              '    vbox:\n'
+              '        for i in items:\n'
+              "            textbutton i.caption action "
+              "Jump(i.kwargs['label'])\n\n"
+              + LEAD +
+              "    menu (screen='jump_choice'):\n"
+              "        \"North\" (label='north'):\n"
+              '            "Never shown."\n'
+              "        \"South\" (label='south'):\n"
+              '            pass\n'
+              'label north:\n'
+              '    "You went north."\n'
+              '    jump the_end\n'
+              'label south:\n'
+              '    "You went south."\n'
+              'label the_end:\n'
+              '    "The end."\n'
+              '    return\n')
+    _out, manifest, ledger = extract(tmp_path, script)
+    assert "Never shown." not in texts(manifest)
+    assert shape(manifest) == [{
+        "after": "Lead.",
+        "routes": [("North", "You went north.", "You went north.",
+                    "continue"),
+                   ("South", "You went south.", "You went south.",
+                    "continue")],
+        "continuing": "South", "continueAt": "The end."}]
+    north = next(n for n, line in enumerate(script.splitlines(), 1)
+                 if line.startswith('        "North"'))
+    assert any(r["source"] == f"game/script.rpy:{north}"
+               and r["reason"].endswith(
+                   "its block is not run and is left out")
+               for r in ledger["report"])
+
+
+def test_a_countdown_called_beside_a_screen_with_keys(tmp_path: Path
+                                                      ) -> None:
+    """A screen whose keys act shown before the `call screen` of the
+    countdown may end its wait (a minigame's keys): it stays as before,
+    the walk going on after it."""
+    script = ('screen countdown(where, time=3):\n'
+              '    timer time action Jump(where)\n\n'
+              'screen arrows():\n'
+              '    key "K_UP" action Return("up")\n\n'
+              + LEAD + '    show screen arrows\n'
+              '    call screen countdown("too_slow")\n'
+              '    "You pressed in time."\n'
+              '    return\n'
+              'label too_slow:\n'
+              '    "You hesitated."\n'
+              '    return\n')
+    _out, manifest, ledger = extract(tmp_path, script)
+    assert "You pressed in time." in texts(manifest)
+    assert not any("the walk reads it as a jump there" in r["reason"]
+                   for r in ledger["report"])

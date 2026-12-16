@@ -134,7 +134,12 @@ story events in that order, each statement once:
   screen` or the statement's argument for the screen's parameter),
   unless a choice already goes there; a one-choice menu the parser read
   as narration is a menu again. A trial walk (settle_timeouts) drops a
-  time-out the walk would keep its menu linear with.
+  time-out the walk would keep its menu linear with. A menu shown on its
+  own timed choice screen (`menu (screen="timed", r="too_slow"):`) and
+  a choice made on a screen with a timer gain one too, a choice whose
+  argument names the label its screen's buttons jump to goes there, and
+  a `call screen` of a countdown that only its timer ends is a `jump`
+  to the timer's label (item 1c).
 
 After the story the walk can go on from more labels: each `--also-label`
 (a Ren'Py entry label such as `splashscreen` the walk never runs, say),
@@ -157,8 +162,8 @@ import itertools
 import re
 
 from . import conditions
-from .parser import (Event, FileParse, FlowStep, Report, ScreenTimer,
-                     call_arguments, code_literals)
+from .parser import (CALL_SCREEN, Event, FileParse, FlowStep, Report,
+                     ScreenTimer, call_arguments, code_literals)
 
 _FLOW_KINDS = frozenset({"jump", "call", "return", "fork", "screen"})
 # Story events whose file counts as reached or not: what makes an item, a
@@ -300,6 +305,12 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
         alternatives: list[list[FlowStep]] | list[list[Event]] = \
             step.alternatives
         kind = step.kind
+        target = step.target
+        waits = parses[f][1].timer_waits.get(step.source) \
+            if kind == "screen" else None
+        if waits is not None:
+            # A `call screen` that waits for its timer (add_timeouts).
+            kind, target = "jump", waits
         if kind == "screen":
             actions = _screen_actions(screens, step.target or "")
             taken = parses[f][1].timeouts_taken.get(step.source)
@@ -314,7 +325,7 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
         if kind == "fork":
             pending.append((len(ops), alternatives))
         ops.append(_Op(kind, f, event, step.source, step.statement,
-                       step.target, to=len(ops) + 1,
+                       target, to=len(ops) + 1,
                        candidates=list(step.candidates), scope=step.scope,
                        menu=step.menu if kind == "fork" else None,
                        pick=step.pick if kind == "fork" else None,
@@ -662,14 +673,15 @@ def _call_in(text: str, name: str) -> ast.Call | None:
     return None
 
 
-def _argument(timer: ScreenTimer, statement: str
-              ) -> tuple[bool, Any]:
+def _argument(timer: ScreenTimer, statement: str,
+              shown: ast.Call | None = None) -> tuple[bool, Any]:
     """The value a `show screen` statement gives the screen's parameter
     ``timer.variable`` (`show screen countdown("too_slow", 3)` for
-    `screen countdown(timer_jump, time):`): ``(False, None)`` when the
-    variable is no parameter of the screen; else ``(True, value)``, the
-    argument's (or the parameter's default's) literal, None when it is
-    no literal."""
+    `screen countdown(timer_jump, time):`), or a menu's arguments
+    ``shown`` give it (`menu (screen="timed", r="too_slow"):`, item 1c):
+    ``(False, None)`` when the variable is no parameter of the screen;
+    else ``(True, value)``, the argument's (or the parameter's
+    default's) literal, None when it is no literal."""
     head = _call_in(timer.head, timer.screen)
     if head is None:
         return False, None
@@ -678,7 +690,8 @@ def _argument(timer: ScreenTimer, statement: str
     names += list(defaults)
     if timer.variable not in names:
         return False, None
-    shown = _call_in(statement, timer.screen)
+    if shown is None:
+        shown = _call_in(statement, timer.screen)
     given: ast.AST | None = defaults.get(timer.variable or "")
     if shown is not None:
         at = names.index(timer.variable or "")
@@ -754,6 +767,7 @@ def _promote(parsed: FileParse, one: Any, stream: list[Event], start: int,
         choices=[text_tags.cut(one.text.strip(), LABEL_MAX)],
         whole_choices=[one.text.strip()],
         choice_sources=[stream[at].source], choice_tests=[None],
+        choice_arguments=[one.arguments],
         caption_source=(f"{_line(one.source)[0]}:{one.caption_line}"
                         if one.caption_line is not None else one.source),
         assignments=[[]], assignment_sources=[[]])
@@ -763,8 +777,9 @@ def _promote(parsed: FileParse, one: Any, stream: list[Event], start: int,
                     bodies=[stream[at + 1:end]])
     fork = Event("fork", one.source, text=one.statement, flow=step)
     # What settle_timeouts puts back should the menu stay linear: its
-    # narration lines, then its block.
-    record.one_choice = (fork, stream[start:at + 1])
+    # narration lines, then its block (as written: _argument_jump may
+    # change the menu's).
+    record.one_choice = (fork, stream[start:at + 1], stream[at + 1:end])
     stream[start:end] = [fork]
     return record, step
 
@@ -794,86 +809,309 @@ def _timeout_nexts(ops: list[_Op], labels: dict[str, int],
     return []
 
 
+def _menu_screen(statement: str) -> tuple[str, ast.Call] | None:
+    """The choice screen a menu's arguments name (`menu (screen="timed",
+    t=2, r="too_slow"):`, docs/plan.md Phase 68 item 1c) and its
+    arguments read as Python, which Ren'Py gives that screen beside its
+    `items`; None for a menu with no literal `screen` argument."""
+    from .renpy_lexer import _Cursor
+    m = re.match(r"\s*menu\b\s*(?:[A-Za-z_][\w.]*\s*)?(?=\()", statement)
+    if m is None:
+        return None
+    cur = _Cursor(statement)
+    cur.pos = m.end()
+    text = cur.parenthesised()
+    if text is None:
+        return None
+    try:
+        node = ast.parse("menu" + text, mode="eval").body
+    except SyntaxError:
+        return None
+    if not isinstance(node, ast.Call):
+        return None
+    for k in node.keywords:
+        if k.arg == "screen" and isinstance(k.value, ast.Constant) \
+                and isinstance(k.value.value, str):
+            return k.value.value, node
+    return None
+
+
+def _closure(screens: dict[str, tuple[list[FlowStep], list[str]]],
+             name: str) -> list[str]:
+    """``name`` and the screens it includes with `use`, each once."""
+    out: list[str] = []
+    todo = [name]
+    while todo:
+        screen = todo.pop(0)
+        if screen in out:
+            continue
+        out.append(screen)
+        todo += screens.get(screen, ([], []))[1]
+    return out
+
+
+def _one_choices(parsed: FileParse) -> list[Event]:
+    """The choice lines of the one-choice menus ``parsed`` reads as
+    narration (parser.OneChoice), in its events and blocks."""
+    out: list[Event] = []
+
+    def walk(stream: list[Event]) -> None:
+        for event in stream:
+            if event.one_choice is not None:
+                out.append(event)
+            if event.flow is not None:
+                for body in event.flow.bodies:
+                    walk(body)
+
+    walk(parsed.events)
+    return out
+
+
+def _choice_label(arguments: str | None, key: str) -> str | None:
+    """The literal a choice's arguments (`(label="y")`, as written) give
+    the keyword ``key``, None for none (item 1c)."""
+    if not arguments:
+        return None
+    try:
+        node = ast.parse("choice" + arguments, mode="eval").body
+    except SyntaxError:
+        return None
+    if not isinstance(node, ast.Call):
+        return None
+    for k in node.keywords:
+        if k.arg == key and isinstance(k.value, ast.Constant) \
+                and isinstance(k.value.value, str):
+            return k.value.value
+    return None
+
+
+def _argument_jumps(parses: list[tuple[str, FileParse]],
+                    labels: dict[str, int],
+                    screens: dict[str, tuple[list[FlowStep], list[str]]],
+                    jumps: dict[str, str]) -> None:
+    """A menu shown on its own choice screen whose buttons jump to a label
+    a choice's argument names (parser.FileParse.screen_argument_jumps;
+    docs/plan.md Phase 68 item 1c): each choice whose arguments give that
+    keyword a label of the game goes there, as Ren'Py's button does, its
+    block not run (reported when it holds anything)."""
+    for _rel, parsed in parses:
+        steps: dict[int, FlowStep] | None = None
+        for idx, record in enumerate(parsed.menus):
+            if _argument_key(record.statement, screens, jumps) is None:
+                continue
+            if steps is None:
+                steps = _menu_steps(parsed)
+            step = steps.get(idx)
+            if step is not None:
+                _argument_jump(parsed, record, step, labels, screens, jumps)
+
+
+def _argument_key(statement: str,
+                  screens: dict[str, tuple[list[FlowStep], list[str]]],
+                  jumps: dict[str, str]) -> tuple[str, str] | None:
+    """The screen a menu statement shows its choices on and the choice
+    argument that screen's buttons jump to (_argument_jumps), None for
+    none."""
+    shown = _menu_screen(statement) \
+        if statement.lstrip().startswith("menu") else None
+    if shown is None:
+        return None
+    key = next((jumps[s] for s in _closure(screens, shown[0])
+                if s in jumps), None)
+    return (shown[0], key) if key is not None else None
+
+
+def _argument_jump(parsed: FileParse, record: Any, step: FlowStep,
+                   labels: dict[str, int],
+                   screens: dict[str, tuple[list[FlowStep], list[str]]],
+                   jumps: dict[str, str]) -> None:
+    """One menu's choices sent where its screen's buttons jump
+    (_argument_jumps)."""
+    found = _argument_key(record.statement, screens, jumps)
+    if found is None:
+        return
+    shown, key = found
+    for k, arguments in enumerate(record.choice_arguments):
+        target = _choice_label(arguments, key)
+        if target is None or target not in labels \
+                or k >= len(step.bodies):
+            continue
+        if any(e.kind not in ("label",) for e in step.bodies[k]
+               if not (e.kind == "jump" and e.flow is not None
+                       and e.flow.target == target)):
+            parsed.reports.append(Report(
+                record.choice_sources[k]
+                if k < len(record.choice_sources) else record.source,
+                record.statement,
+                f"choice {k + 1} of a menu shown on screen "
+                f"{shown}, whose button jumps to the label its "
+                f"{key} argument names ({target}): its block is "
+                "not run and is left out"))
+        statement = f"jump {target}"
+        step.bodies[k] = [Event(
+            "jump", record.choice_sources[k], text=statement,
+            flow=FlowStep("jump", record.choice_sources[k],
+                          statement, target))]
+        if k < len(record.assignments):
+            record.assignments[k] = []
+        if k < len(record.assignment_sources):
+            record.assignment_sources[k] = []
+
+
 def add_timeouts(parses: list[tuple[str, FileParse]],
                  start_label: str | None = None,
                  base: str | None = None) -> None:
-    """A timed choice's time-out (docs/plan.md Phase 68 item 1b): a menu
-    a shown screen's `timer` runs over gains one more choice, the route a
-    reader who lets the time run out takes.
+    """A timed choice's time-out (docs/plan.md Phase 68 items 1b and 1c):
+    a menu a screen's `timer` runs over gains one more choice, the route
+    a reader who lets the time run out takes.
 
-    A `show screen S` whose screen (or a screen it includes with `use`)
-    has a `timer` jumping to one label (screen_timers): `Jump("x")`, or
-    `Jump(v)`, the label the variable ``v`` names there (its one literal
-    value at that statement, kinetic_extract.values, recorded in
-    FileParse.timer_targets for every later walk; with no one literal
-    value, reported and not followed). From the statement, past no `hide
-    screen S`, along every way the story goes (_timeout_nexts) up to the
-    timer's own label, each first menu met is one the timer runs over, a
-    one-choice menu the parser read as narration (parser.OneChoice)
-    among them, made a menu again (_promote). Where its label is none of
-    the labels the menu's choices jump or call to, the menu gains a last
-    choice labelled in the converter's words
-    in the ``base`` language (conditions.TIMEOUT), its block a `jump` to
-    that label, and MenuRecord.timeout says so; the timer's `Jump` is no
-    longer one of the shown screen's actions (FileParse.timeouts_taken),
-    which the walk would read first. A menu two shown timers
-    with different labels run over gains none (reported). Runs once per
-    run (FileParse.timeouts_read on the first file's parse)."""
+    A screen (or a screen it includes with `use`) whose `timer` jumps to
+    one label (screen_timers): `Jump("x")`, or `Jump(v)`, the label the
+    variable ``v`` names there (the statement's argument for a parameter
+    of the screen, else its one literal value at that statement,
+    kinetic_extract.values; with no one literal value naming a label,
+    reported and not followed). The timer runs over:
+
+    - from a `show screen S`, past no `hide screen S`, along every way
+      the story goes (_timeout_nexts) up to the timer's own label, each
+      first menu met (a `call screen` choice, screen_choices, among
+      them), a one-choice menu the parser read as narration
+      (parser.OneChoice) among them, made a menu again (_promote); the
+      label its value names there is FileParse.timer_targets', for
+      every later walk;
+    - a menu shown on S as its own choice screen (`menu (screen="S",
+      r="too_slow"):`, item 1c; its arguments are the screen's), a
+      one-choice one made a menu again;
+    - a choice made on screen S by `call screen S` (item 1c).
+
+    Where its label is none of the labels the menu's choices jump or
+    call to, the menu gains a last choice labelled in the converter's
+    words in the ``base`` language (conditions.TIMEOUT), its block a
+    `jump` to that label, and MenuRecord.timeout says so; a shown
+    screen's timer `Jump` is no longer one of its actions
+    (FileParse.timeouts_taken), which the walk would read first. A menu
+    two timers with different labels run over gains none (reported). A
+    `call screen S` of a screen with no action but its timer waits until
+    the timer jumps: the walk reads it as a `jump` to the label
+    (FileParse.timer_waits). A menu's own screen whose buttons jump to a
+    label a choice's argument names sends each such choice there first
+    (_argument_jumps). Runs once per run (FileParse.timeouts_read on the
+    first file's parse)."""
     if not parses or parses[0][1].timeouts_read:
         return
     parses[0][1].timeouts_read = True
     timers = screen_timers(parses)
-    if not timers:
+    jumps: dict[str, str] = {}
+    acts: set[str] = set()
+    screens: dict[str, tuple[list[FlowStep], list[str]]] = {}
+    for _rel, parsed in parses:
+        for name, key in parsed.screen_argument_jumps.items():
+            jumps.setdefault(name, key)
+        acts |= parsed.screen_acts
+        for name, flow in parsed.screens.items():
+            screens.setdefault(name, flow)
+    if not timers and not jumps:
         return
     ops, labels = _program(parses)
-    shows = [n for n, op in enumerate(ops)
-             if op.statement.startswith("show screen")
-             and op.target in timers]
-    if not shows:
+    if jumps:
+        _argument_jumps(parses, labels, screens, jumps)
+    if not timers:
         return
-    # A `Jump` of the screen's parameter: the `show screen` statement's
-    # argument; of another variable: its value there.
-    given: dict[int, Any] = {}
-    for n in shows:
-        timer = timers[ops[n].target or ""]
-        if timer.variable is not None and timer.screen == ops[n].target:
-            param, value = _argument(timer, ops[n].statement)
-            if param:
-                given[n] = value
-    wanted = {timers[ops[n].target].variable for n in shows
-              if n not in given} - {None}
-    if wanted or given:
-        from .interpolation import Unknown
-        values = None
-        if wanted:
-            from .values import Values
-            values = Values(parses, {}, None, start_label, names=wanted)
-        for n in shows:
-            op = ops[n]
-            timer = timers[op.target or ""]
-            if timer.variable is None:
-                continue
-            if n in given:
-                value = given[n]
-                if value is None:
-                    value = Unknown(f"is the screen's parameter, which "
-                                    "this statement gives no literal")
-            else:
-                value = values.at_statement(op.source, op.statement).get(
-                    timer.variable)
-            if type(value) is str and value in labels:
-                parses[op.file][1].timer_targets[op.source] = value
-                continue
-            why = (value.reason if isinstance(value, Unknown)
-                   else f"is {value!r}, which names no label of the game")
-            parses[op.file][1].reports.append(Report(
-                op.source, op.statement,
-                f"the timer of screen {op.target} at {timer.source} jumps "
-                f"to the label {timer.variable} names, and {timer.variable} "
-                f"{why}: its time-out is not converted"))
+    # Where a timer starts: (kind, file index, source, statement, screen,
+    # what) for each `show screen` op (what: its op index), each `call
+    # screen` op of a screen that waits for its timer, each menu shown on
+    # its own screen (what: its record or one-choice event) and each
+    # `call screen` choice (what: its record).
+    sites: list[tuple[str, int, str, str, str, Any]] = []
     hides = _screen_hides(parses)
+    for n, op in enumerate(ops):
+        if op.target not in timers:
+            continue
+        if op.statement.startswith("show screen"):
+            sites.append(("show", op.file, op.source, op.statement,
+                          op.target or "", n))
+        elif op.statement.startswith("call screen") and op.kind != "jump" \
+                and op.menu is None \
+                and not acts & set(_closure(screens, op.target or "")) \
+                and not _acting_shown(ops, n, screens, acts, hides):
+            sites.append(("wait", op.file, op.source, op.statement,
+                          op.target or "", n))
+    shows = [what for kind, *_rest, what in sites if kind == "show"]
+    for f, (_rel, parsed) in enumerate(parses):
+        for record in parsed.menus:
+            if record.screen is not None:
+                name = record.screen.screen.name
+                if name in timers:
+                    sites.append(("call", f, record.source, record.statement,
+                                  name, record))
+                continue
+            shown = _menu_screen(record.statement) \
+                if record.statement.lstrip().startswith("menu") else None
+            if shown is not None and shown[0] in timers:
+                sites.append(("menu", f, record.source, record.statement,
+                              shown[0], record))
+        for event in _one_choices(parsed):
+            shown = _menu_screen(event.one_choice.statement)
+            if shown is not None and shown[0] in timers:
+                sites.append(("menu", f, event.one_choice.source,
+                              event.one_choice.statement, shown[0], event))
+    if not sites:
+        return
+    # A `Jump` of the screen's parameter: the statement's argument (a
+    # menu's arguments); of another variable: its value there.
+    given: dict[str, Any] = {}
+    for kind, _f, source, statement, screen, _what in sites:
+        timer = timers[screen]
+        if timer.variable is not None and timer.screen == screen:
+            call = None
+            if kind == "menu":
+                # Ren'Py passes a menu's keyword arguments to its screen
+                # beside `items`.
+                call = _menu_screen(statement)[1]
+                call = ast.Call(call.func, [], call.keywords)
+            param, value = _argument(timer, statement, call)
+            if param:
+                given[source] = value
+    wanted = {timers[screen].variable for _k, _f, source, _s, screen, _w
+              in sites if source not in given} - {None}
+    # The label each site's timer jumps to, by the site's source.
+    target_at: dict[str, str] = {}
+    from .interpolation import Unknown
+    values = None
+    if wanted:
+        from .values import Values
+        values = Values(parses, {}, None, start_label, names=wanted)
+    for kind, f, source, statement, screen, _what in sites:
+        timer = timers[screen]
+        if timer.variable is None:
+            target_at[source] = timer.target
+            continue
+        if source in given:
+            value = given[source]
+            if value is None:
+                value = Unknown(f"is the screen's parameter, which "
+                                "this statement gives no literal")
+        else:
+            value = values.at_statement(source, statement).get(
+                timer.variable)
+        if type(value) is str and value in labels:
+            target_at[source] = value
+            if kind == "show":
+                parses[f][1].timer_targets[source] = value
+            continue
+        why = (value.reason if isinstance(value, Unknown)
+               else f"is {value!r}, which names no label of the game")
+        parses[f][1].reports.append(Report(
+            source, statement,
+            f"the timer of screen {screen} at {timer.source} jumps "
+            f"to the label {timer.variable} names, and {timer.variable} "
+            f"{why}: its time-out is not converted"))
     exit_ = len(ops)
-    timed: dict[int, list[tuple[int, ScreenTimer]]] = {}
+    # Each menu a timer runs over, by its record or one-choice event: its
+    # file, the record or event, and each run ``(the timer, its label
+    # set, the source it starts at, the shown op's file parse or None)``.
+    timed: dict[int, tuple[int, Any, int | None,
+                           list[tuple[ScreenTimer, str, Any]]]] = {}
     for show in shows:
         timer = shown_timer(parses, timers, ops[show])
         if timer is None or timer.target not in labels \
@@ -888,31 +1126,55 @@ def add_timeouts(parses: list[tuple[str, FileParse]],
                 continue
             seen.add(n)
             op = ops[n]
+            what: Any = None
             if op.kind == "fork" and op.menu is not None:
                 record = parses[op.file][1].menus[op.menu]
-                if record.screen is not None:
-                    continue
                 if record.condition is None:
-                    timed.setdefault(n, []).append((show, timer))
-                    continue
-            if op.kind == "emit" and op.event is not None \
+                    what = record
+            elif op.kind == "emit" and op.event is not None \
                     and op.event.one_choice is not None:
                 # A one-choice menu read as narration (_promote).
-                timed.setdefault(n, []).append((show, timer))
+                what = op.event
+            if what is not None:
+                timed.setdefault(id(what), (op.file, what, op.menu, []))[
+                    3].append((timer, ops[show].source,
+                               parses[ops[show].file][1]))
                 continue
             if _passes_hide(ops, hides, n, timer.screen):
                 continue
             todo += _timeout_nexts(ops, labels, hides, n, timer.screen)
+    for kind, f, source, statement, screen, what in sites:
+        if source not in target_at:
+            continue
+        timer = replace(timers[screen], screen=screen,
+                        target=target_at[source])
+        if kind == "wait":
+            # A `call screen` that waits for its timer: a jump there.
+            parsed = parses[f][1]
+            parsed.timer_waits[source] = timer.target
+            parsed.reports[:] = [r for r in parsed.reports
+                                 if not (r.source == source
+                                         and r.reason == CALL_SCREEN)]
+            parsed.reports.append(Report(
+                source, statement,
+                f"call screen {screen}: it has no action but the timer at "
+                f"{timer.source}, so it waits until the time runs out and "
+                f"goes to label {timer.target}"
+                + (f" (the value of {timer.variable})" if timer.variable
+                   else "")
+                + "; the walk reads it as a jump there"))
+        elif kind in ("menu", "call"):
+            idx = None if isinstance(what, Event) else next(
+                i for i, r in enumerate(parses[f][1].menus) if r is what)
+            timed.setdefault(id(what), (f, what, idx, []))[3].append(
+                (timer, source, None))
     steps: dict[int, dict[int, FlowStep]] = {}
-    for n, runs in timed.items():
-        op = ops[n]
-        parsed = parses[op.file][1]
-        one = op.event.one_choice if op.kind == "emit" \
-            and op.event is not None else None
+    for f, what, idx, runs in timed.values():
+        parsed = parses[f][1]
+        one = what.one_choice if isinstance(what, Event) else None
         source, statement = (one.source, one.statement) if one is not None \
-            else (parsed.menus[op.menu].source,
-                  parsed.menus[op.menu].statement)
-        goes_to = {timer.target for _show, timer in runs}
+            else (what.source, what.statement)
+        goes_to = {timer.target for timer, _at, _in in runs}
         if len(goes_to) > 1:
             parsed.reports.append(Report(
                 source, statement,
@@ -920,49 +1182,98 @@ def add_timeouts(parses: list[tuple[str, FileParse]],
                 f"different labels ({', '.join(sorted(goes_to))}): no "
                 "time-out route"))
             continue
-        show, timer = runs[0]
+        timer, shown, _in = runs[0]
         if one is not None:
-            span = _one_choice_span(parsed, op.event)
+            span = _one_choice_span(parsed, what)
+            found = _argument_key(one.statement, screens, jumps)
             if span is None or timer.target in _jumped_to(
-                    [span[0][span[2] + 1:span[3]]]):
+                    [span[0][span[2] + 1:span[3]]]) or (
+                    found is not None and _choice_label(
+                        one.arguments, found[1]) == timer.target):
                 continue
             record, step = _promote(parsed, one, *span)
+            _argument_jump(parsed, record, step, labels, screens, jumps)
         else:
-            record = parsed.menus[op.menu]
-            step = steps.setdefault(op.file, _menu_steps(parsed)).get(
-                op.menu)
+            record = what
+            step = steps.setdefault(f, _menu_steps(parsed)).get(idx)
             if step is None or timer.target in _jumped_to(step.bodies):
                 continue
-        k = len(record.choices)
-        label = conditions.timeout_label(base or conditions.ENGLISH)
-        record.choices.append(label)
-        if len(record.whole_choices) == k:
-            record.whole_choices.append(label)
-        record.choice_sources.append(record.source)
-        for per in (record.choice_tests, record.choice_phrases):
-            if len(per) == k:
-                per.append(None)
-        if record.route_labels and len(record.route_labels) == k:
-            record.route_labels.append(label)
-        if len(record.assignments) == k:
-            record.assignments.append([])
-        if len(record.assignment_sources) == k:
-            record.assignment_sources.append([])
-        statement = f"jump {timer.target}"
-        step.bodies.append([Event(
-            "jump", record.source, text=statement,
-            flow=FlowStep("jump", record.source, statement, timer.target))])
-        record.timeout = {
-            "choice": k, "screen": timer.screen,
-            "shown": ops[show].source, "timer": timer.source,
-            "timerStatement": timer.statement, "goesTo": timer.target,
-            "variable": timer.variable,
-            "notConverted": [{"source": src, "statement": text}
-                             for src, text in timer.unconverted]}
-        record.timeout_shows = [(parses[ops[at].file][1], ops[at].source,
-                                 timer.source) for at, _timer in runs]
-        record.timeout_step = step
+        _add_timeout(record, step, timer, shown, base,
+                     [(shown_in, at, t.source) for t, at, shown_in in runs
+                      if shown_in is not None])
     _take_timers(parses)
+
+
+def _acting_shown(ops: list[_Op], n: int,
+                  screens: dict[str, tuple[list[FlowStep], list[str]]],
+                  acts: set[str], hides: dict[tuple[int, str], list[int]]
+                  ) -> bool:
+    """Whether a screen with actions of its own (a button's, a key's) may
+    still be showing at op ``n``, a `call screen`: a `show screen` of one
+    in its file between the label before it and it, by line, not hidden
+    again before it. Its action may end the `call screen`'s wait (a
+    minigame's keys beside its countdown, item 1c), so the walk does not
+    read that as waiting for the timer."""
+    at = _op_line(ops[n])
+    if at is None:
+        return True
+    start = max((line for op in ops if op.file == ops[n].file
+                 and op.kind == "label"
+                 and (line := _op_line(op)) is not None and line < at),
+                default=0)
+    for op in ops:
+        line = _op_line(op) if op.file == ops[n].file else None
+        if line is None or not start < line < at:
+            continue
+        text = op.statement
+        if text.startswith("show screen") and op.target is not None \
+                and acts & set(_closure(screens, op.target)):
+            if not any(line < h < at
+                       for h in hides.get((op.file, op.target), [])):
+                return True
+    return False
+
+
+def _add_timeout(record: Any, step: FlowStep, timer: ScreenTimer,
+                 shown: str, base: str | None,
+                 shows: list[tuple[Any, str, str]]) -> None:
+    """Give ``record`` (``step`` its fork) its time-out (add_timeouts): a
+    last choice labelled in the converter's words, its block a `jump` to
+    the timer's label; ``shown`` where the timer starts, ``shows`` the
+    shown screens' ``(FileParse, source, timer source)``."""
+    k = len(record.choices)
+    label = conditions.timeout_label(base or conditions.ENGLISH)
+    record.choices.append(label)
+    if len(record.whole_choices) == k:
+        record.whole_choices.append(label)
+    record.choice_sources.append(record.source)
+    for per in (record.choice_tests, record.choice_phrases,
+                record.choice_arguments):
+        if len(per) == k:
+            per.append(None)
+    if record.route_labels and len(record.route_labels) == k:
+        record.route_labels.append(label)
+    if len(record.assignments) == k:
+        record.assignments.append([])
+    if len(record.assignment_sources) == k:
+        record.assignment_sources.append([])
+    if record.screen is not None:
+        # A choice made on a screen (item 1c): a route no button takes.
+        record.screen.routes.append([])
+        record.screen.arms.append("")
+    statement = f"jump {timer.target}"
+    step.bodies.append([Event(
+        "jump", record.source, text=statement,
+        flow=FlowStep("jump", record.source, statement, timer.target))])
+    record.timeout = {
+        "choice": k, "screen": timer.screen,
+        "shown": shown, "timer": timer.source,
+        "timerStatement": timer.statement, "goesTo": timer.target,
+        "variable": timer.variable,
+        "notConverted": [{"source": src, "statement": text}
+                         for src, text in timer.unconverted]}
+    record.timeout_shows = shows
+    record.timeout_step = step
 
 
 def _take_timers(parses: list[tuple[str, FileParse]]) -> None:
@@ -1071,11 +1382,11 @@ def _drop_timeout(parsed: FileParse, record: Any, why: str | None) -> None:
             f"{timeout['timer']} (to label {timeout['goesTo']}) is not "
             f"converted: with it the menu would stay linear ({why})"))
     if record.one_choice is not None:
-        fork, head = record.one_choice
+        fork, head, block = record.one_choice
         stream = _stream_of(parsed, fork)
         if stream is not None:
             at = next(k for k, e in enumerate(stream) if e is fork)
-            stream[at:at + 1] = head + fork.flow.bodies[0]
+            stream[at:at + 1] = head + block
         record.one_choice = None
         record.skip_reason = ONE_CHOICE
         return
@@ -1084,9 +1395,15 @@ def _drop_timeout(parsed: FileParse, record: Any, why: str | None) -> None:
     for per in (record.choices, record.whole_choices,
                 record.choice_sources, record.choice_tests,
                 record.choice_phrases, record.route_labels,
-                record.assignments, record.assignment_sources):
+                record.assignments, record.assignment_sources,
+                record.choice_arguments):
         if len(per) > k:
             del per[k]
+    if record.screen is not None:
+        for per in (record.screen.routes, record.screen.arms,
+                    record.screen.label_from):
+            if len(per) > k:
+                del per[k]
 
 
 # How far a choice's post-dominator chain is read when the choices do not

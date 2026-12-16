@@ -27,6 +27,11 @@ value, a `key` returns a value no button returns, or fewer than two
 buttons return distinct values. A button with no action is passed over
 (it does nothing), and so is a `key` returning a value a button returns.
 
+A `timer` whose action jumps to a label (the screen's own, or a
+countdown's shown before the `call screen`) adds a last route with no
+buttons, the time-out (docs/plan.md Phase 68 item 1c;
+kinetic_extract.flow.add_timeouts), labelled in the converter's words.
+
 Each route is the arm the values take: values taking one arm (an
 `else`, `in (...)`) are one route, labelled by their words joined with
 "or" and with no picture; the label of one value is its words in the
@@ -391,6 +396,12 @@ def word(record: Any, base: str, names: dict[str, Any]) -> None:
     record.words_base, record.words_names = base, names
     labels, froms = [], []
     for k in range(len(record.screen.routes)):
+        if record.is_timeout(k):
+            # A timed choice's time-out (docs/plan.md Phase 68 item 1c):
+            # the converter's words.
+            labels.append(conditions.timeout_label(base))
+            froms.append("timeout")
+            continue
         label, came = route_label(record, k, base)
         labels.append(label or "")
         froms.append(came)
@@ -410,6 +421,10 @@ def note(record: Any, decision: dict[str, Any]) -> str:
     screen: ScreenRecord = record.screen
     said = []
     for route, buttons in zip(decision["routes"], screen.routes):
+        if not buttons:
+            # A timed choice's time-out (Phase 68 item 1c).
+            said.append(f"{route['id']} is the time-out")
+            continue
         values = ", ".join(repr(b.value) for b in buttons)
         said.append(f"{route['id']} returns {values}")
     prompt = (f"its prompt the line at {screen.prompt_source}"

@@ -49,13 +49,22 @@ older converter is unchanged):
   with no one literal value there the time-out is reported and not
   converted. A quick-time event's menu of one choice, read as
   narration before, becomes a decision of that choice and the
-  time-out. A countdown hidden before the menu opens, a label a
-  choice already jumps to, or a time-out that would leave the menu
-  linear (reported) adds none. The route's `branchDetection`
-  note names the screen, timer and label; the build ledger's
-  `timedChoices` and `kinetic report` (`timedChoices` with `--json`)
-  list each such menu (docs/extracting.md, "A timed choice's
-  time-out").
+  time-out. The same holds for a menu shown on its own timed choice
+  screen (`menu (screen="timed_choice", t=2, r="too_slow"):`, the
+  label one of its arguments), where a choice's argument naming a
+  label the screen's buttons jump to (`"Dodge" (label="dodged"):`)
+  sends that choice there, and for a choice made on a screen (`call
+  screen` and a chain on `_return`) whose screen has the timer or
+  that a countdown runs over. A `call screen` of a countdown with no
+  action but its timer waits for the time to run out: the walk goes
+  to the timer's label, not on past the statement (reported). A
+  countdown hidden before the menu opens, a label a choice already
+  goes to, or a time-out that would leave the menu linear (reported)
+  adds none. The route's `branchDetection` note names the screen,
+  timer and label; the build ledger's `timedChoices` and `kinetic
+  report` (`timedChoices` with `--json`) list each such menu, a screen
+  choice's time-out route also in `screenChoices` (`labelFrom`
+  `timeout`) (docs/extracting.md, "A timed choice's time-out").
 
 ## 1.22.0 (2026-12-15)
 

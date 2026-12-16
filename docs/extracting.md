@@ -883,6 +883,41 @@ game whose story order differs from its file order read out of order.
   lines (`notConverted`), which the converter does not show. `kinetic report` lists them under
   "Timed choices' time-outs" (`timedChoices` with `--json`).
 
+  A menu shown on its own timed choice screen (docs/plan.md Phase 68
+  item 1c; `menu (screen="timed_choice", t=2, r="too_slow"):`, whose
+  `screen timed_choice(items, t=None, r=None):` has `timer t action
+  Jump(r)`) gains the time-out route the same way: the menu's
+  arguments are the screen's (else a parameter's default), a `Jump` of
+  another variable reads its value at the menu, and its ledger entry's
+  `shown` is the menu itself. A one-choice menu on such a screen is a
+  menu again, as above. A timer `Jump` of a variable of the screen's
+  own (`default pick = None`, `If(pick == None, Jump(timeout_jump),
+  Jump(pick))`) is a button's pick, not the time-out. When the screen's
+  buttons jump to the label a choice's argument names (`action Jump(i.
+  kwargs.get("label"))`, or a screen variable set to it, `action
+  ToggleScreenVariable("pick", i.kwargs.get("label"))`, that a `Jump`
+  reads), each choice whose arguments give that label (`"Dodge"
+  (label="dodged"):`) goes there, as Ren'Py's button does, its block
+  not run (reported when it holds anything: `choice 1 of a menu shown
+  on screen ..., whose button jumps to the label its label argument
+  names (dodged): its block is not run and is left out`); a
+  choice going to the timer's label is the time-out. A screen with no
+  timer whose buttons jump so sends its choices there too. A choice
+  made on a screen (Choices made on a screen, below) whose screen has a
+  timer jumping to a label, or that a countdown shown before its `call
+  screen` runs over, gains the route as its last, listed in
+  `screenChoices` too (`labelFrom` `timeout`, no `values`). A `call
+  screen` of a countdown with no action but its timer (no button, key
+  or `Return`, in it or a screen it `use`s), with no screen that has
+  actions shown before it in its label and not hidden again (a
+  minigame's keys, which may end the wait), waits until the time runs
+  out: the walk goes to the timer's label (a literal, the statement's
+  argument for the screen's parameter or a variable's value there), not
+  on past the statement, reported (`call screen countdown: it has no
+  action but the timer at ..., so it waits until the time runs out and
+  goes to label too_slow; the walk reads it as a jump there`); with no
+  known label it stays as before (Screens, below).
+
   Linear and reported (`menu unsupported (...): branch skipped, its
   choices' lines kept in a row`, `skipped` in `branchDetection`): a
   menu every choice of which is empty that does not meet at one join
@@ -926,6 +961,8 @@ game whose story order differs from its file order read out of order.
   screen's literal `Jump("label")` and `Call("label")` actions, and
   those of the screens it `use`s, in the screen's order, and of going
   on past it, so a hub whose buttons jump reads each place they lead.
+  A `call screen` of a countdown that only its timer ends is a jump to
+  the timer's label (A timed choice's time-out, above).
 - **Computed targets**: `jump expression`, `call expression` and `$
   renpy.jump(var)`/`renpy.call(var)` name their label when the game
   runs, often from a list or table in Python (a scene picked by a
@@ -1814,7 +1851,10 @@ in `Return("x")`):
 A button with no action is passed over, and so is a `key` returning a
 value a button returns; the screen's other displayables (`add
 "bg.png"`, `text`, boxes) are not read, and nothing it draws ships but
-the buttons' pictures. Two buttons returning one value are one.
+the buttons' pictures. Two buttons returning one value are one. A
+`timer` whose action jumps to a label (the screen's own, or a
+countdown's shown before the `call screen`) adds the time-out route,
+the last (Menus, "A timed choice's time-out", above).
 
 fixtures/renpy_demo's `screen afternoon_walk` is one: two `button:`s
 with a picture and a text each and a text button, called from `label
@@ -1892,8 +1932,9 @@ where the prompt came from, and the ledger's `screenChoices` lists each
 such decision: `decision`, `source` (the `call screen` line), `screen`,
 `screenSource`, `chain`, `prompt` (the prompt line's source, null for
 the converter's words) and per route its `route`, `label`, `labelFrom`
-(`names`, `text` or `value`), `values`, `arm` (its head as written, null
-for values no arm takes) and `picture`. `kinetic report` lists them
+(`names`, `text` or `value`; `timeout` for a time-out route, whose
+`values` is empty), `values`, `arm` (its head as written, null for
+values no arm takes) and `picture`. `kinetic report` lists them
 (Choices made on a screen).
 
 Any other `call screen` stays as before (reported `call screen: a
