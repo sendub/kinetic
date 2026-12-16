@@ -1,0 +1,79 @@
+# Any-order sets and parallel chains
+
+The freedom a hub gives is mostly the order of things that do not depend on
+each other. Two forms: a small set the reader must finish before the story
+goes on, and whole chains running side by side.
+
+## What the corpus shows
+
+- **Visit-all sets.** The story stops at a map, a laptop, a party or a
+  task board until the reader has done every item, in any order; then an
+  exit opens. Found in 12 games, mostly the partly free-roam ones, with 2
+  to 11 items a set. One game's exit is locked until every activity is
+  used up and plays escalating refusals if clicked early.
+- **Parallel chains.** Each character or storyline is its own chain
+  (see [hidden-chains.md](hidden-chains.md)), and the reader advances
+  whichever they like. Found in nearly every free-roam game; 12 to 22
+  chains in the larger ones.
+- **One step per chain per day.** Many games let a chain advance at most
+  once a day, so chains interleave by day whether the reader wants it or
+  not.
+
+## The explosion
+
+Offering the order as reader choices multiplies the story with no change
+in its text: 4 items have 24 orders, 11 items 39,916,800. Even counting
+only distinct sets of what is done, a set of n items has 2^n states.
+Kinetic's `returnTo` and `"return"` routes can already draw a visit-all
+set as a choice the reader comes back to until every route is read, but
+that rebuilds the hub the user wants gone.
+
+## Where the order matters
+
+- **Order-aware lines.** A scene tests whether a sibling is done and says
+  a line about it ("you already talked to her"), or an intro names who
+  came first. About 15 conditions in one game, 3 in another. The order
+  changes these lines and nothing else.
+- **Order-dependent outcomes.** Rare: in one game the last item of a set
+  decides whether the reader arrives late or on time; in another, which
+  item came first decides whether the story goes on directly or returns
+  to the map once more.
+- **Partial order inside a set.** One task board opens its third table
+  only after the second.
+- **A shrinking pool across slots.** A job board draws 4 jobs for 4 slots
+  from a pool of 5 that grows mid-sequence, so one job is always missed;
+  in another, two characters cannot take the same job. Which job the
+  reader misses is a real choice.
+
+## Interleaving parallel chains
+
+Two readable orders:
+
+- **By story day.** Each simulated day, every chain advances its next
+  ready step: the reader follows the game's calendar and sees threads
+  cross. Every author-made linear mode in the corpus (one series' own
+  "visual novel" mode in all four seasons, and two re-cuts) interleaves by
+  day. The hand conversion did the same.
+- **One chain at a time.** Each chain read as one chapter, as long as its
+  gates allow, before the next. Arcs stay whole, but cross-chain gates
+  force breaks, and lines that mention another chain's events may come
+  early.
+
+A converter can do either by policy, with per-game pins where a policy
+reads badly (the hand conversion called its order "an editorial sequence
+of existing traces").
+
+## Candidate solutions
+
+- **One canonical order, no choice** (the default). Simulate the flags
+  along it so each order-aware line takes the right branch.
+- **A choice only where the order changes the outcome**, as one decision
+  whose routes are the outcomes, not the orders.
+- **A choice for a missed item** (the shrinking pool): one decision naming
+  what the reader does, with `follows` for later content that depends on
+  it.
+- **A hub decision with `returnTo`** for a set the reader might want to
+  pick through, kept for when the user asks for it.
+
+To settle: by-day or chain-at-a-time as the default policy, and whether an
+order-dependent outcome becomes a decision.

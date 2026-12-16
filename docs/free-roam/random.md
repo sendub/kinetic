@@ -1,0 +1,33 @@
+# Random encounters, pools and rolls
+
+Random numbers decide which scene plays, which variant, or whether an
+event fires at all. Found in about 12 games; most random calls are
+cosmetic (music, a line of small talk, a passer-by).
+
+## What the corpus shows
+
+- **Encounter chances.** A walk in a place has a 13% chance of the next
+  step of a chain; encounters keyed on place, hour, weather and outfit,
+  with daily caps.
+- **Pools.** A pool of variants drawn without repeats, with cooldowns; a
+  shuffle bag that picks variants of a scene; random passers-by.
+- **Rolls that gate story.** In the sandbox-like games dice decide
+  whether a story step succeeds.
+- **Minigames.** Fights, dance, sliders, catch-the-cat searches: a win or
+  a loss, sometimes with no outcome at all. Found in about 10 games.
+
+## Candidate solutions
+
+- **Each pool member once, inline.** Play every variant of a pool once,
+  where the pool is first drawn or spread over the days it could be
+  drawn. The hand conversion did this: every value of a random pool
+  included, provided it plays coherently.
+- **An optional span of vignettes.** Random encounters as one optional
+  span holding each vignette once.
+- **The first outcome, or the winning one.** A roll that gates story
+  takes the outcome that moves the story on; a minigame keeps its win
+  line.
+- **A route per outcome** where the outcomes lead to different stories,
+  which the survey found rare.
+
+To settle: whether pools are unrolled inline by default.

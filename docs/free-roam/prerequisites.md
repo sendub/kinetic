@@ -1,0 +1,50 @@
+# The two entries named as prerequisites
+
+docs/future.md's "Free-roam stories" entry points at two other entries.
+
+## Shared spans reached through calls or ending in a rejoin
+
+That entry is about today's converter walking Ren'Py label flow: a span
+reached from routes inside called labels, and hub labels read past a
+callee's `return` that end in several ways or a rejoin. An unfolding
+converter places scenes itself, so most of the call and return problems
+of the walk do not arise: a scene called from five rooms is placed once,
+where the simulation first plays it.
+
+One part of the entry is needed: a span that several routes go on to and
+that then goes on in each route's own continuation. It appears when:
+
+- a stance or a global switch makes versions of the story that share most
+  of their scenes ([accumulated-values.md](accumulated-values.md),
+  [route-switches.md](route-switches.md));
+- a choice inside a chain forks briefly and later scenes differ only in a
+  few lines.
+
+Without it the converter repeats the shared scenes in each version, which
+doubles the items (and translation work) for each version. So it is a
+prerequisite for global switches and stance versions, not for the
+first slice.
+
+## Story state
+
+That entry asks for the player to keep story variables, so that
+free-roam gates, values that differ by path and conditional menu choices
+are designed once.
+
+The survey supports the user's position for free-roam: most gating
+variables are the clock, grind-fed resources, progress counters and
+settings, and an unfolding converter resolves all of them at conversion
+time. `follows` already carries "content an earlier pick chose".
+
+Story state would still be the exact answer for two smaller things:
+
+- values fed by many of the reader's picks, in a handful of games, where
+  the alternatives are versions, a policy or a decision at the threshold
+  ([accumulated-values.md](accumulated-values.md));
+- a menu option the game shows disabled to a reader who cannot afford it,
+  which an unfolded story either offers to everyone or hides from
+  everyone.
+
+So story state is not a prerequisite. Its entry could be narrowed to
+those two, or closed, once the user decides how reader-fed values are
+handled.

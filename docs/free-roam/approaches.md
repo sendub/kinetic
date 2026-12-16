@@ -1,0 +1,116 @@
+# Approaches
+
+The candidate designs, built from the shape files, and a proposed order of
+work.
+
+## The model every approach needs
+
+A free-roam game is a set of scenes. Each scene has an entry (a label, an
+arm of a label, a screen action's target), a gate (a condition over the
+game's variables) and effects (the assignments it makes, the scenes it
+registers). The game's variables fall into classes, and the class decides
+what the converter does with each:
+
+| Class | Examples | Treatment |
+| --- | --- | --- |
+| Clock | time slot, day, weekday, delays, cooldowns | simulated; never a choice ([waiting-gates.md](waiting-gates.md)) |
+| Progress | counters, quest steps, done flags, seen counts | simulated; they give the order ([hidden-chains.md](hidden-chains.md)) |
+| Resource | money, points, energy, grind-fed stats | assumed sufficient ([accumulated-values.md](accumulated-values.md)) |
+| Disposition | stance, morality, corruption from the reader's picks | versions, a policy, or a decision ([accumulated-values.md](accumulated-values.md)) |
+| Switch | exclusive route per arc, factions, entries | decisions with `follows` ([route-switches.md](route-switches.md)) |
+| Random | encounter chances, pools, minigame outcomes | unrolled or fixed ([random.md](random.md)) |
+| Setting | content toggles, persistent data, editions | converter options ([settings-and-editions.md](settings-and-editions.md)) |
+| Cosmetic | outfit, weather, makeup, hygiene | fixed to the simulation's value |
+
+A converter can guess most classes from how a variable is used (only
+rises and set once per value: progress; changed by menu picks: disposition;
+set from `renpy.random`: random; read only to pick pictures: cosmetic) and
+takes the rest from a hints file.
+
+## How the converter learns the model
+
+- **A. Static analysis.** Read scripts, screens and data files: literal
+  screen actions and their conditions, computed label names matched
+  against the defined labels, condition strings through a small
+  evaluator, and adapters for the frameworks the corpus repeats (event
+  objects, run-time hooks, data-file rooms). Explains every placement and
+  runs offline; fails where logic is arbitrary Python.
+- **B. Recording.** Run the game's bundled engine headless with a click
+  and menu policy, as the hand conversion did, and convert the trace.
+  Handles any engine; needs stand-ins for each custom screen, launch
+  handling for each Ren'Py version and running a game's code, and covers
+  only the paths the policy took.
+- **C. Both.** Static analysis first; recording for a game whose engine
+  defeats it, writing the same scene list.
+
+## How the story is laid out
+
+A simulation plays the model: it starts from the state after the
+prologue, picks a ready scene by an interleaving policy
+([any-order-sets.md](any-order-sets.md)), applies its effects, advances
+the clock when nothing is ready, and appends the scene's items. It forks
+only at real choices: the game's own menus (converted as today), route
+switches and disposition versions. Forks that reach the same later state
+rejoin. Everything it drops or never reaches is reported with the reason
+([reader-and-checks.md](reader-and-checks.md)).
+
+## What the format becomes
+
+- **1. Unfolded, as now** (the user's position). The output uses today's
+  decisions, rejoins, shared spans, `returnTo` and `follows`. No hub, no
+  state; every control and check works as for any story. Gaps: spans
+  shared by versions that go on in each version's own continuation
+  ([prerequisites.md](prerequisites.md)), and options the game disables
+  by money, offered to everyone.
+- **2. A hub in the format.** A set of scenes read in any order, each
+  once, with the map showing them. Keeps the reader's freedom, which the
+  survey found changes almost no text, and reopens every controls
+  question ([reader-and-checks.md](reader-and-checks.md)).
+- **3. Story state in the player.** Exact for disposition values and
+  disabled options; the player becomes a game engine for gates, and every
+  jump has to rebuild state.
+
+The survey points to 1, with 2 kept for a game whose order really matters
+and 3 for disposition values if versions and policies read badly.
+
+## The hints file
+
+A JSON file beside the game, as `--condition-names` and `--values` are
+today. What it may say:
+
+- the entry: questionnaire answers, which build follows which, the start
+  state;
+- settings: each content toggle and edition flag;
+- variable classes the converter guessed wrong;
+- the disposition treatment: versions, a named policy, or decisions;
+- the interleaving policy and pins ("this scene after that one");
+- scenes to drop or keep (grind with story text, repeats with new lines);
+- random pools to unroll, minigame outcomes to take;
+- which framework adapter to use;
+- the rule for which alternatives become branches, where it is mechanical
+  (an option that shows new pictures).
+
+## Proposed order of work
+
+1. **Source coverage report.** For a converted folder and its game, every
+   say line placed, dropped (with the reason) or unreached. It measures
+   every later step and the corpus, and helps today's converter too.
+2. **Literal screen hubs.** Follow literal `Jump` and `Call` actions on
+   screens the story shows, with their conditions; visit-all sets in one
+   canonical order with order-aware lines resolved. Converts most of the
+   11 partly free-roam games and the simplest full ones.
+3. **The simulation.** Scene units (labels and label arms), gates and
+   effects, variable classes, the clock, resources assumed met, ladders,
+   empty visits dropped, computed label names, condition strings, the
+   interleaving policy, and the hints file. Converts the free-roam games
+   whose gates are in Ren'Py script and screens.
+4. **Framework adapters.** Event-object frameworks, data-file rooms, and
+   the run-time hook engine that the hand-converted game and its sibling
+   use.
+5. **Switches and versions.** Global switches and disposition versions,
+   with the format change for spans that go on in each route.
+6. **Recording**, if a game the user wants defeats static analysis.
+
+Steps 1 to 3 may be one phase; 4 to 6 later phases. The hand-converted
+game needs steps 1, 3, 4 and its hints file, and its curation stays the
+user's ([hand-converted-case.md](hand-converted-case.md)).

@@ -324,6 +324,10 @@ Such a story is a hub of scenes the reader visits in any order, often
 again, with scenes unlocked by time of day or progress. Kinetic plays
 one fixed order with branches.
 
+docs/free-roam/ holds the 2026-12-16 survey of every free-roam game in
+the corpus: one file per shape or problem, the candidate approaches and
+the questions to settle before the phase is written.
+
 To settle:
 
 - Whether the converter lays the scenes out in one sensible order (by
