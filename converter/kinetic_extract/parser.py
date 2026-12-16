@@ -49,7 +49,9 @@ Design notes:
   _scan_assignments) is read as a menu is: a MenuRecord with its
   ``condition`` and a ``fork`` event whose ``bodies`` hold each arm read
   as label flow, an absent ``else`` an empty arm. Any other chain is
-  reported, ``if chain not converted (why)``.
+  reported, ``if chain not converted (why)``. Before any of that, a
+  label's chain on Ren'Py's `_in_replay` is rewritten as the story runs
+  it, `_in_replay` None (Phase 68 item 2; _fold_replay in parser_lines).
 - A `call screen` whose screen's buttons each return a literal, with an
   `if` chain on `_return` directly after it (only `$` lines between,
   read at the start of each route, item 9), is read as a menu (docs/
@@ -523,14 +525,137 @@ def character_image(line: str) -> str | None:
     return None
 
 
-def parser_lines(text: str) -> list[str]:
+def parser_lines(text: str,
+                 notes: list[tuple[int, str, str]] | None = None,
+                 ) -> list[str]:
     """A script's lines as the statement walk reads them
     (renpy_lexer.story_lines: each logical line at its first physical
     line's index), with a `call`'s `from` clause written alone on the
-    next line joined onto the call (_join_from_clauses)."""
+    next line joined onto the call (_join_from_clauses) and a label's `if`
+    chains on `_in_replay` read as the story runs them (_fold_replay;
+    ``notes`` gets what it did)."""
     lines = story_lines(text)
     _join_from_clauses(lines)
+    if "_in_replay" in text:
+        _fold_replay(lines, notes if notes is not None else [])
     return lines
+
+
+# Blocks whose `if` lines are not label flow (Python, screens, ATL and
+# the like): _fold_replay leaves them as written.
+_NOT_FLOW_WORDS = frozenset({"python", "init", "screen", "transform",
+                             "image", "style", "translate", "define",
+                             "default", "testcase", "layeredimage"})
+REPLAY_FALSE = ("_in_replay is None in the story (a gallery's replay "
+                "sets it)")
+
+
+def _fold_replay(lines: list[str], notes: list[tuple[int, str, str]],
+                 ) -> None:
+    """Rewrite, in place, each `if` chain of label flow (any line but
+    those of Python blocks, screens and the like: _NOT_FLOW_WORDS) a test
+    of which
+    names Ren'Py's `_in_replay` as the story runs it, where `_in_replay`
+    is None (docs/plan.md Phase 68 item 2; conditions.fold_replay): an arm
+    whose test is then false is left out, its lines blank; the first arm
+    whose test is then true (or an `else`) is the last; when no arm is
+    left the chain is passed over, when the first left is always taken
+    its block is read in line (its head blank, its lines at the chain's
+    indent), else the arms left are the chain, each test the part that
+    still decides it (`if _in_replay or met:` is `if met:`). Line numbers
+    hold. A chain with a test naming `_in_replay` that fold_replay does
+    not decide stays as written. ``notes`` gets (line, statement, reason)
+    for each arm left out and each chain changed."""
+    # The indent of the block that is not label flow the line is in (a
+    # label's lines may stand at its own indent, a top-level statement
+    # is flow too).
+    outside: int | None = None
+    k = 0
+    while k < len(lines):
+        content = strip_comment(lines[k])
+        head = content.strip()
+        if not head:
+            k += 1
+            continue
+        indent = len(content) - len(content.lstrip(" \t"))
+        if outside is not None and indent <= outside:
+            outside = None
+        word = statement_word(head)
+        if outside is None and word == "if" and head.endswith(":") \
+                and _fold_chain(lines, k, head, indent, notes):
+            continue  # the line is read again as rewritten
+        if outside is None and head.endswith(":") \
+                and word in _NOT_FLOW_WORDS:
+            outside = indent
+        k += 1
+
+
+def _fold_chain(lines: list[str], k: int, line: str, indent: int,
+                notes: list[tuple[int, str, str]]) -> bool:
+    """_fold_replay on the chain whose `if` (``line``) is at index ``k``;
+    whether it rewrote it."""
+    heads, j = _chain_heads(lines, k + 1, k + 1, line, indent)
+    words = [statement_word(h) for _n, h in heads]
+    tests = [None if w == "else" else h[len(w):].rstrip()[:-1].strip()
+             for w, (_n, h) in zip(words, heads)]
+    if not any(t is not None and conditions.mentions_replay(t)
+               for t in tests):
+        return False
+    folded: list[bool | str] = []
+    for test in tests:
+        got: bool | str | None = True if test is None else (
+            conditions.fold_replay(test)
+            if conditions.mentions_replay(test) else test)
+        if got is None:
+            return False
+        folded.append(got)
+    # Each arm's lines: from its head to the next head (index, stop).
+    spans = [(n - 1, heads[a + 1][0] - 1 if a + 1 < len(heads) else j)
+             for a, (n, _h) in enumerate(heads)]
+    kept: list[int] = []
+    for a, got in enumerate(folded):
+        if got is False:
+            continue
+        kept.append(a)
+        if got is True:
+            break
+    lead = lines[k][:indent]
+    for a, (n, h) in enumerate(heads):
+        if a not in kept:
+            if kept:
+                notes.append((n, h, f"if arm never taken: {REPLAY_FALSE}; "
+                                    "its lines left out"))
+            start, stop = spans[a]
+            lines[start:stop] = [""] * (stop - start)
+    if not kept:
+        notes.append((k + 1, line, f"if chain passed over: {REPLAY_FALSE}, "
+                                   "so no arm is taken; its lines left out"))
+    elif folded[kept[0]] is True:
+        start, stop = spans[kept[0]]
+        lines[start] = ""
+        body = [m for m in range(start + 1, stop)
+                if strip_comment(lines[m]).strip()]
+        if body:
+            first = lines[body[0]]
+            cut = max(len(first) - len(first.lstrip(" \t")) - indent, 0)
+            for m in range(start + 1, stop):
+                text = lines[m]
+                strip = min(cut, len(text) - len(text.lstrip(" \t")))
+                lines[m] = text[strip:]
+        n, h = heads[kept[0]]
+        notes.append((n, h, f"if chain read in line: {REPLAY_FALSE}, so "
+                            "this arm is always taken"))
+    else:
+        for place, a in enumerate(kept):
+            got = folded[a]
+            start, _stop = spans[a]
+            lines[start] = lead + ("else:" if got is True else
+                                   ("if " if place == 0 else "elif ")
+                                   + f"{got}:")
+        n, h = heads[kept[0]]
+        notes.append((n, h, f"if chain read without _in_replay: "
+                            f"{REPLAY_FALSE}"))
+    return True
 
 
 def _join_from_clauses(lines: list[str]) -> None:
@@ -3139,7 +3264,7 @@ def _one_choice(block: list[tuple[int, str, int]], caption: str | None,
         read = _menu_line(text)
         if read.kind == "ignore":
             continue
-        if read.kind == "choice" and read.test is None:
+        if read.kind == "choice" and _choice_test(read.test) is None:
             if not read.text.strip():
                 return None
             choice = (lineno, read.text)
@@ -3185,6 +3310,18 @@ class _MenuShape:
     arguments: list[str | None] = field(default_factory=list)
 
 
+def _choice_test(test: str | None) -> str | None:
+    """A menu choice's test as the story runs it: `"x" if not
+    _in_replay:` is a plain choice (None), `"x" if met and not
+    _in_replay:` one on `met` (docs/plan.md Phase 68 item 2;
+    conditions.fold_replay); a choice `_in_replay` hides keeps its test,
+    as before."""
+    got = conditions.fold_replay(test) if test else None
+    if got is True:
+        return None
+    return got if isinstance(got, str) else test
+
+
 def _menu_choices(block: list[tuple[int, str, int]], caption: str | None,
                   ) -> _MenuShape:
     """The structure of a menu block (``(lineno, text, indent)`` of its
@@ -3223,7 +3360,7 @@ def _menu_choices(block: list[tuple[int, str, int]], caption: str | None,
             shape.choices.append((text_tags.cut(read.text.strip(),
                                                 LABEL_MAX), lineno))
             shape.wholes.append(read.text.strip())
-            shape.tests.append(read.test)
+            shape.tests.append(_choice_test(read.test))
             shape.arguments.append(read.arguments)
         elif shape.caption is None and (
                 read.kind == "say"
@@ -4282,7 +4419,8 @@ def parse_file(text: str, relname: str,
     result = FileParse(relname=relname,
                        creator_statements=set(creator_statements),
                        statement_hook=statement_hook)
-    raw_lines = parser_lines(text)
+    replay_notes: list[tuple[int, str, str]] = []
+    raw_lines = parser_lines(text, replay_notes)
     result.assignment_scan = _scan_assignments(raw_lines, relname)
     result.attribute_sets = _scan_attribute_sets(raw_lines, relname)
     result.py_defs = _scan_py_defs(raw_lines, relname)
@@ -4299,6 +4437,10 @@ def parse_file(text: str, relname: str,
                               conditions.by_variable(result.assignment_scan))
     _scan_settings(raw_lines, relname, result)
     result.story_reports_from = len(result.reports)
+    # What _fold_replay did, among the walk's reports: dropped with the
+    # rest of a label the walk does not reach.
+    result.reports.extend(Report(f"{relname}:{n}", statement, reason)
+                          for n, statement, reason in replay_notes)
     result.creator_statements |= creator_statement_names(text)
 
     _scan_lines(raw_lines, 0, len(raw_lines), relname, result,

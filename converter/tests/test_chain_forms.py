@@ -8,7 +8,8 @@ arm's test: tests joined by `and`/`or`, values named by an attribute
 two values compared, what a value includes (`"key" in seen`), arms on
 different variables, a chained comparison. A conditional menu choice
 with such a test takes the same words. Run-time state (`persistent`,
-`renpy`, `_in_replay`, a call of the game's own function, a subscript
+`renpy`, `_in_replay` compared with a label's name, a call of the
+game's own function, a subscript
 by a computed key) stays unconverted, and so does such a chain heading
 a loop. Item 9p2: an arm that jumps, calls or returns is read as a
 choice's; Python setting a literal, a copy of a story variable and a
@@ -180,7 +181,7 @@ def test_a_conditional_choice_takes_the_same_words(tmp_path: Path) -> None:
     ("met and persistent.seen", "persistent"),
     ("met or renpy.random.randint(1, 2) == 1", "calls renpy.random.randint"),
     ("love > 1 and lucky()", "calls lucky"),
-    ("_in_replay or met", "run-time state"),
+    ("_in_replay == \"scene\" or met", "run-time state"),
     # A part of a collection by a key that is no literal.
     ("met and flags[k]", "subscript"),
     ("met and never_set", "never_set is not set by the script"),

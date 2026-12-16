@@ -8166,6 +8166,14 @@ The orchestrator's choices, within those decisions:
    follow its menu. `renpy.end_replay()` stays passed over. Tests: extract
    tests of a menu, a replay label's `if _in_replay:` block and a chain that
    then follows the menu; the corpus count of chains that became `follows`.
+2b. A chain with no `else` whose arm jumps away, and `pass` in label flow
+    (leads of item 2). A words chain on an object's attribute (`if not
+    obj.done:` with no `else`) whose arm jumps away lost the lines after
+    the chain on the path that skips it (1 say line in the corpus):
+    those lines are the missing `else`'s route, as for any other chain.
+    A `pass` in label flow is passed over without a report, as an empty
+    choice block is. Tests: extract tests of each; the corpus count of
+    lines gained.
 3. `getattr(persistent, ...)` read (request 5). `$ x = getattr(persistent,
    'NAME', DEFAULT)` is read as `persistent.NAME` where the walk knows that
    value, else as `DEFAULT`, for `[x]` fields and conditions alike
@@ -8324,8 +8332,8 @@ The orchestrator's choices, within those decisions:
     the CHANGELOG dated, tag v1.23.0, `main` fast-forwarded, the wheel attached
     to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 1c -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10
--> 11 -> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18, serial: items 1 to 4 are the
+Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9
+-> 10 -> 11 -> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18, serial: items 1 to 4 are the
 agent's fixes, which need nothing the phase builds; items 7 to 15
 change the converter's walk and layout in the same files, and item 16
 measures them all.

@@ -1733,12 +1733,38 @@ A `label` inside an arm is label flow, as Ren'Py falls through it (item
 9p; before, the chain was not converted): a jump to it from elsewhere
 reads the rest of that arm, then what follows the chain.
 
+A chain in a label that tests Ren'Py's `_in_replay` is read as the story
+runs it (docs/plan.md Phase 68 item 2): in the story `_in_replay` is
+None, which tests false (a gallery's replay sets it to the label it
+replays). An arm whose test is then false (`if _in_replay:`, `if
+_in_replay and met:`, `if _in_replay == True:`) is left out with its
+lines, the jumps and calls in them not followed and what they set not
+set (reported `if arm never taken`, or `if chain passed over` when no
+arm is left); the first arm whose test is then true (`if not
+_in_replay:`, `if _in_replay is None:`, or an `else` after `if
+_in_replay:`) is read in line, the arms after it left out (`if chain
+read in line`); any other test keeps the part that still decides it,
+as written (`if _in_replay or met:` is `if met:`, `if not _in_replay
+and pick == "yes":` is `if pick == "yes":`), and the arms left are the
+chain, read as above (`if chain read without _in_replay`). So a scene a
+gallery replays, which restores a choice from persistent data in `if
+_in_replay: $ pick = persistent.pick`, leaves `pick` as the menu set it,
+and a chain on `pick` after it follows that menu. A menu choice `"Stay"
+if not _in_replay:` is a plain choice, `"Wave" if met and not
+_in_replay:` one on `met`. A test that compares `_in_replay` with
+anything but `True`, `False` or `None` (`_in_replay == "scene"`), or
+passes it on (`f(_in_replay)`), stays as below, and so do
+`if` lines in Python blocks and screens; `$ renpy.end_replay()` is
+passed over as before. A label only a gallery reaches is not walked, as
+before.
+
 Everything else stays as before and is reported `if chain not converted
 (why)`, its blocks skipped (the audio in them reported), their jumps and
 calls followed: run-time state (`persistent.`, `renpy.`, `config.` or
-`preferences.` state, `_in_replay` and any other name starting with `_`
-but `_return`), a call of any function but those built-ins (the game's
-own functions and methods may change the story or roll a die:
+`preferences.` state, `_in_replay` compared with a label's name and any
+other name starting with `_` but `_return`), a call of any function but
+those built-ins (the game's own functions and methods may change the
+story or roll a die:
 `lucky()`, `seen.count(1)`), a subscript other than as above
 (`flags[k]`), an attribute of
 `store` (`store.x.y`) or of run-time state, a variable nothing sets,
@@ -2306,7 +2332,7 @@ and 9q2; `kinetic_extract/values.py`, `interpolation.py`, `fill.py`):
   (`CALL_VISITS_MAX`), its other values reported "is set as the story
   runs, in a story too large to follow".
 - **An `if` the walk does not convert** (its test is on something the
-  converter does not follow, such as `if _in_replay:` or
+  converter does not follow, such as `if _in_replay == "scene":` or
   `renpy.variant("small")`): what its blocks set is worked out as
   Ren'Py runs them, an arm the values rule out not run (Ren'Py's own
   `_in_replay` is None and `main_menu` False for a reader of a new game,

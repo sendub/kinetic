@@ -65,6 +65,19 @@ older converter is unchanged):
   report` (`timedChoices` with `--json`) list each such menu, a screen
   choice's time-out route also in `screenChoices` (`labelFrom`
   `timeout`) (docs/extracting.md, "A timed choice's time-out").
+- `_in_replay` is read as it is in the story, where only a gallery's
+  replay sets it. A scene a gallery replays often restores an earlier
+  choice when it does (`if _in_replay: $ pick = persistent.pick`).
+  Before, that made `pick` state the converter could not read, so a
+  later chain on it became a decision the reader picked ("pick is yes",
+  "pick is no", "Otherwise"), and an `if not _in_replay:` block was
+  skipped with its lines. Now an `if _in_replay:` block is left out, so
+  the chain follows the menu that set `pick`; an `if not _in_replay:`
+  block, or the `else` after `if _in_replay:`, is read in line; a test
+  joined with others keeps the rest (`if _in_replay or met:` is `if
+  met:`), and a menu choice `if not _in_replay` is a plain choice. The
+  ledger's `report` says what was left out or read in line
+  (docs/extracting.md, "Conditions").
 
 ## 1.22.0 (2026-12-15)
 

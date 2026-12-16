@@ -10,7 +10,8 @@ cannot read it (a loop variable, a random roll or another call's value,
 `_return`, Python code, a screen action, `renpy.input`, a parameter some
 call gives a non-literal) is a words decision the reader picks, its
 reason in the ledger and `kinetic report`; `persistent`, `config`,
-`preferences`, `store.x.y` and `_in_replay` stay unconverted. An arm is
+`preferences`, `store.x.y` and `_in_replay` compared with a label's name
+stay unconverted. An arm is
 dropped as never taken only when every place that sets the variable is
 read.
 """
@@ -144,7 +145,9 @@ def test_return_is_a_choice_the_reader_picks() -> None:
 
 
 @pytest.mark.parametrize(("test", "why"), [
-    ("_in_replay", "_in_replay is whether a replay is playing"),
+    # Read for its truth, `_in_replay` is None in the story
+    # (test_in_replay.py); compared with a label's name it stays.
+    ('_in_replay == "scene"', "_in_replay is whether a replay is playing"),
     ("persistent.x", "persistent data"),
     ("config.developer", "Ren'Py's settings"),
     ("preferences.text_cps", "the reader's preferences"),

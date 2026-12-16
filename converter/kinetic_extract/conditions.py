@@ -454,6 +454,115 @@ def read_test(text: str) -> tuple[Test | None, str | None]:
 
 
 # --------------------------------------------------------------------------
+# `_in_replay` is false (docs/plan.md Phase 68 item 2)
+# --------------------------------------------------------------------------
+
+REPLAY = "_in_replay"
+_REPLAY_RE = re.compile(r"(?<![\w.])(?:store\.)?_in_replay\b")
+
+
+def mentions_replay(text: str) -> bool:
+    """Whether a test names Ren'Py's `_in_replay` (or `store._in_replay`)."""
+    return _REPLAY_RE.search(text) is not None
+
+
+def fold_replay(text: str) -> bool | str | None:
+    """A test with Ren'Py's `_in_replay` read as it is in the story: None,
+    which tests false (a gallery's replay sets it to the label it
+    replays; values.RENPY_NEW_GAME): True or False when
+    that decides it (`not _in_replay`, `_in_replay and met`), else the
+    rest of the test, the part that still decides it (`_in_replay or met`
+    is `met`), as Python. None when the test does not name `_in_replay`,
+    is not Python, or names it where its truth alone does not decide the
+    part (`f(_in_replay)`, `_in_replay == x`)."""
+    if not mentions_replay(text):
+        return None
+    try:
+        node = ast.parse(text.strip(), mode="eval").body
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+    got = _fold_truth(node)
+    if got is None:
+        return None
+    if isinstance(got, bool):
+        return got
+    rest = _kept_text(got, text.strip())
+    return None if mentions_replay(rest) else rest
+
+
+def _kept_text(node: ast.AST, source: str) -> str:
+    """``node`` as Python, each part of the test it keeps as written."""
+    if hasattr(node, "lineno"):
+        got = ast.get_source_segment(source, node)
+        if got is not None:
+            return got
+    if isinstance(node, ast.BoolOp):
+        word = " and " if isinstance(node.op, ast.And) else " or "
+        return word.join(
+            f"({_kept_text(v, source)})" if isinstance(v, ast.BoolOp)
+            else _kept_text(v, source) for v in node.values)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        inner = _kept_text(node.operand, source)
+        return (f"not ({inner})" if isinstance(node.operand, ast.BoolOp)
+                else f"not {inner}")
+    return ast.unparse(node)
+
+
+def _is_replay(node: ast.AST) -> bool:
+    return (isinstance(node, ast.Name) and node.id == REPLAY) or (
+        isinstance(node, ast.Attribute) and node.attr == REPLAY
+        and isinstance(node.value, ast.Name) and node.value.id == "store")
+
+
+def _fold_truth(node: ast.AST) -> bool | ast.AST | None:
+    """``node`` read for its truth with `_in_replay` False: a bool when
+    that decides it, else the node that still does (``node`` itself when
+    it does not name `_in_replay`), None when `_in_replay` stands where
+    its truth alone does not decide."""
+    if _is_replay(node):
+        return False
+    if isinstance(node, ast.Constant):
+        return bool(node.value)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        inner = _fold_truth(node.operand)
+        if inner is None or isinstance(inner, bool):
+            return None if inner is None else not inner
+        return ast.UnaryOp(ast.Not(), inner)
+    if isinstance(node, ast.BoolOp):
+        # In a test only the truth counts: an `and` is false with one
+        # false part, an `or` true with one true part; a part that cannot
+        # decide it the other way drops out.
+        decides = isinstance(node.op, ast.Or)
+        rest: list[ast.AST] = []
+        for part in node.values:
+            got = _fold_truth(part)
+            if got is None:
+                return None
+            if got is decides:
+                return decides
+            if not isinstance(got, bool):
+                rest.append(got)
+        if not rest:
+            return not decides
+        return rest[0] if len(rest) == 1 else ast.BoolOp(node.op, rest)
+    if isinstance(node, ast.Compare) and len(node.ops) == 1 \
+            and isinstance(node.ops[0], (ast.Eq, ast.NotEq, ast.Is,
+                                         ast.IsNot)):
+        # `_in_replay == True`, `_in_replay is None` and the like.
+        left, right = node.left, node.comparators[0]
+        if _is_replay(right):
+            left, right = right, left
+        if _is_replay(left) and isinstance(right, ast.Constant) \
+                and (right.value is None or isinstance(right.value, bool)):
+            # Its value in the story is None (values.RENPY_NEW_GAME).
+            same = right.value is None
+            return same == isinstance(node.ops[0], (ast.Eq, ast.Is))
+    if any(_is_replay(n) for n in ast.walk(node)):
+        return None
+    return node
+
+
+# --------------------------------------------------------------------------
 # Tests named whole (docs/plan.md Phase 60 item 9p)
 # --------------------------------------------------------------------------
 

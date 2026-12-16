@@ -13635,7 +13635,35 @@ truthful: an unchecked box means nothing was accepted.
       cases fail with the change reverted); `run_pytest.py --half rest`
       3757 passed. Orchestrator: the new and touched test files 253
       passed.)
-- [ ] `_in_replay` is false (item 2).
+- [x] `_in_replay` is false (item 2).
+      (2026-12-16: `conditions.py` `fold_replay` decides a test by
+      `_in_replay` as None (Ren'Py's value in the story) or returns the
+      rest of it (`_in_replay or met` is `met`); `parser.py`
+      `parser_lines` rewrites each label-flow `if` chain in place, line
+      numbers kept: an arm now false is blanked (not read, its jumps not
+      followed, what it sets not set), an arm always taken is read in
+      line, the rest stay a chain with folded heads; menu choice guards
+      fold too; ledger notes per chain. Decisions taken: None, not
+      False (`_in_replay == False` folds false); lines rewritten before
+      parsing so every scan agrees; kept test parts as written; Python,
+      screen and `init` blocks left alone. Two older tests that used a
+      bare `_in_replay` for "stays unconverted" now use `_in_replay ==
+      "scene"`. Corpus (108 games walked, scripts only, no archive
+      lookup, no media): 357 chains became `follows` in 11 games (305
+      were words decisions, 43 ranges); 24 words and 5 range chains
+      newly exposed; 2,145 chains reported unconverted for
+      `_in_replay` now 1,347 passed over, 863 read in line, 401 arms
+      never taken, 150 read without it; choice guards not worded 121 ->
+      4; items 2,124,984 -> 2,126,644 (1,689 say lines gained, mostly
+      `if not _in_replay:` blocks; 152 lost, 131 of them `else` arms
+      only a replay could take, the rest captions and choice lines that
+      became prompts and labels). Leads: item 2b. Subagent:
+      `test_in_replay.py` 28 new (11 fail with the change off, the
+      other 17 unit cases of `fold_replay`); `run_pytest.py --half
+      rest` 3757 passed. Orchestrator: the new and touched test files
+      325 passed.)
+- [ ] A chain with no `else` whose arm jumps away, and `pass` in label
+      flow (item 2b, leads of item 2).
 - [ ] `getattr(persistent, ...)` read (item 3).
 - [ ] Fields filled from `_("...")` in each language (item 4).
 - [ ] The coverage report (item 5).
