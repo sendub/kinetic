@@ -4637,6 +4637,11 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
             continue
         if keyword in _QUIET_STATEMENT_KEYWORDS:
             continue
+        if line == "pass":
+            # Python's no-op, written where a block needs a line (a label
+            # body, an `if` arm, a choice block): passed over as an empty
+            # block is, with no report (docs/plan.md Phase 68 item 2b).
+            continue
         if keyword == "nvl" and _NVL_CLEAR_RE.fullmatch(line):
             # A new page of the NVL window: the next nvl line starts a new
             # run of the `nvl` box (docs/plan.md Phase 64 item 11).

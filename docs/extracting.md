@@ -148,6 +148,11 @@ game whose story order differs from its file order read out of order.
   paths share, is read once, as the converter's routes rejoin the line
   they left); a call to it goes on after the call. The ledger counts
   both.
+- **`pass`**: a `pass` in label flow (a label's body, an `if` arm, a
+  menu's choice block) is passed over with no item and no report, as an
+  empty choice block is (docs/plan.md Phase 68 item 2b; before, it was
+  reported `unrecognized statement: pass`). A block holding only `pass`
+  is an empty block: an arm or choice with nothing of its own.
 - **Forks**: an `if`/`elif`/`else` chain the converter does not read as
   a condition (Conditions, below), a `while`, and a menu that
   does not become a decision keep their blocks skipped, as before, but

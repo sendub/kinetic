@@ -78,6 +78,10 @@ older converter is unchanged):
   met:`), and a menu choice `if not _in_replay` is a plain choice. The
   ledger's `report` says what was left out or read in line
   (docs/extracting.md, "Conditions").
+- A `pass` in a label, an `if` arm or a menu's choice block is passed
+  over quietly, as an empty block is. Before, each one was reported
+  `unrecognized statement: pass` in the build ledger, though nothing
+  was lost (docs/extracting.md, "The walk follows labels").
 
 ## 1.22.0 (2026-12-15)
 

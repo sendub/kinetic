@@ -13662,8 +13662,21 @@ truthful: an unchecked box means nothing was accepted.
       other 17 unit cases of `fold_replay`); `run_pytest.py --half
       rest` 3757 passed. Orchestrator: the new and touched test files
       325 passed.)
-- [ ] A chain with no `else` whose arm jumps away, and `pass` in label
+- [x] A chain with no `else` whose arm jumps away, and `pass` in label
       flow (item 2b, leads of item 2).
+      (2026-12-16: `parser.py` passes over a bare `pass` in label flow
+      with no item and no report. The chain lead needed no change: the
+      corpus line was not lost but carried on the picture that opens
+      the skip route (the arm shows `black` before it jumps), which a
+      count of text items missed; tests pin the shape. Decisions taken:
+      only the exact line `pass`; no doc text for the chain, no rule
+      changed. Corpus (116 folders, scripts only, no archive lookup, no
+      media): 15,987 `unrecognized statement: pass` reports in 59
+      folders now 0, every other report unchanged; 0 lines gained by
+      the chain lead. Subagent: `test_chain_jump_and_pass.py` 5 new (the
+      `pass` test fails at HEAD, the 4 chain guards pass on both);
+      `run_pytest.py --half rest` 3757 passed. Orchestrator: the new
+      and touched test files passed.)
 - [ ] `getattr(persistent, ...)` read (item 3).
 - [ ] Fields filled from `_("...")` in each language (item 4).
 - [ ] The coverage report (item 5).
