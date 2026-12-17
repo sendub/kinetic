@@ -107,6 +107,11 @@ Problems:
 - [approaches.md](approaches.md): the candidate designs compared, and a
   proposed order of work.
 
+Fixtures: [fixtures/free_roam/](../../fixtures/free_roam/README.md)
+holds one small invented Ren'Py project per shape, each with the story
+it should unfold into under the settled answers below, and the coverage
+baseline that measures each Phase 68 item against it.
+
 ## To settle with the user
 
 In this order, one at a time:

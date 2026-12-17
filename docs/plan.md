@@ -8233,8 +8233,12 @@ The orchestrator's choices, within those decisions:
    shrink as they are picked) is one decision per slot, the options those not
    yet picked, later lines about a pick following it; labels from scene names.
    A hub `call screen` whose countdown jumps to a variable gets that time-out
-   as a fork alternative (a lead of item 1c). Tests: the fixtures' hubs, the
-   room in rounds (and in one order with an order-aware line), the fight loop
+   as a fork alternative (a lead of item 1c). The walk already reads a shown
+   screen's literal targets one after another (item 6's finding), so refusals,
+   empty visits and repeats come out placed today: this item lays them out and
+   drops them. An order-aware branch the laid-out order skips is dropped as a
+   new kind, `other order`, added to `coverage.DROPPED_KINDS` (a lead of item
+   6). Tests: the fixtures' hubs, the room in rounds (and in one order with an order-aware line), the fight loop
    (each of its ways out), the pool; the corpus count of lines moved from
    unreached to placed in the partly free-roam games.
 8. The scene model. Scene units, gates and effects; variable classes as chosen;
@@ -8273,13 +8277,16 @@ The orchestrator's choices, within those decisions:
     story on; a minigame of chance or skill keeps its win line and drops the
     loss, reported (a loop the reader's own picks drive is item 7's state
     machine). Cosmetic random choices (music, a passer-by line) take the first
-    value, as today. A quiz minigame shown by `call screen`, its hotspots
+    value; today such a field is kept as written, so this item builds it (a
+    lead of item 6). A quiz minigame shown by `call screen`, its hotspots
     returning values and a countdown `use`d in it, is read as a choice with the
     time-out (a lead of item 1c). Tests: the fixtures' pool and minigame; a
     shuffle bag; an encounter chance on a chain step.
 12. Settings, editions, episodes. Toggles, persistent data, editions, save
     migration and gallery copies as chosen; a gallery's copy of a scene counts
-    as dropped (gallery copy), not unreached. Episodes as chosen: each build's
+    as dropped (gallery copy), not unreached, including a label reached only by
+    a gallery `Replay(...)` action, and arms on a setting's `persistent` value
+    are classed `setting`, not `block not read` (leads of item 6). Episodes as chosen: each build's
     simulation starts from the previous build's end; a later build's question
     about an earlier build's choice follows that decision when the hints file
     maps it, else stays a decision; an entry questionnaire of a build converted

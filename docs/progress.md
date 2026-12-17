@@ -13752,7 +13752,31 @@ truthful: an unchecked box means nothing was accepted.
       all fail with the change reverted, and the ledger-ids test in
       `test_previous_ids.py`; `run_pytest.py --half rest` 3777 passed.
       Orchestrator: the new and touched files, 245 passed.)
-- [ ] The fixture projects (item 6).
+- [x] The fixture projects (item 6).
+      (2026-12-17: 14 invented one-script projects under
+      `fixtures/free_roam/` (map screen, visit-all, job board, parallel
+      chains, ladder, grind, empty visits, closed room, fight loop,
+      random pool, minigame, meter, switches, settings), colour-string
+      images and no media, each with an `EXPECTED.md` (reading order,
+      decisions, drops by kind with line numbers, a machine-read
+      coverage block), a README table naming the item that converts
+      each, and a pointer from docs/free-roam/README.md. Finding: the
+      walk already reads a shown screen's literal targets in a row, so
+      11 fixtures come out fully placed; their gap is lines the
+      expected story drops and the layout, tracked per fixture as a
+      "gap" count beside the coverage baseline in the test. Baseline
+      unreached: parallel chains 7 and meter 9 `computed name`;
+      settings 3 `block not read`, 3 `screen action`, 1 `entry label`,
+      1 dropped `gallery copy`. Decisions taken: baseline as a dict in
+      the test; a new dropped kind `other order` proposed for item 7;
+      no CHANGELOG entry (developer-facing). Leads, added to items 7,
+      11 and 12: `other order`; a cosmetic random field is kept as
+      written today, not given its first value; a label reached only
+      by a gallery `Replay` reads `screen action` and setting arms read
+      `block not read`. Report percentages round down, as documented.
+      Subagent: `test_free_roam_fixtures.py` 43 tests; `run_pytest.py
+      --half rest` 3820 passed. Orchestrator: the new file and the
+      browser-marker test, 61 passed.)
 - [ ] Literal screen hubs (item 7).
 - [ ] The scene model (item 8).
 - [ ] The simulation by story day (item 9).
