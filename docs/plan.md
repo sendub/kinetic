@@ -7926,13 +7926,13 @@ The orchestrator's choices, within those decisions:
     docs/player.md. Tests: validator tests; render unit tests of the
     delay; an extract test of each order; a scenario check on Chrome and
     WebKit.
-11. Stops with no line in `kinetic report`. A section listing each item
-    the reader stops on with no non-empty `text` and no `moveOn` (by
-    type, with its route and the line before it), counted per type, in
-    the text and `--json` output; CREATE.md, "Checking a conversion:
-    kinetic report", says what such a stop is and which are the game's
-    own (a bare `pause`, a picture shown with `with` then `pause`). Tests:
-    report tests on a folder with each kind and with none.
+11. Stops with no line in `kinetic report`. A section listing each item the
+    reader stops on with no non-empty `text` and no `moveOn` (by type, with its
+    route and the line before it), counted per type, in the text and `--json`
+    output; CREATE.md, "Checking a conversion: kinetic report", says what such
+    a stop is and which are the game's own (a bare `pause`, a picture shown
+    with `with` then `pause`). Tests: report tests on a folder with each kind
+    and with none.
 11b. A cutscene moves on when its movie ends (a lead of item 11).
     `renpy.movie_cutscene` returns when the movie ends (or a click skips
     it) and the story goes on, but its `video` item has no line and no
@@ -7949,17 +7949,16 @@ The orchestrator's choices, within those decisions:
     still runs and waits). Tests: extract tests of `scene black` before
     a cutscene, between two, and with a `with dissolve` clause; the
     corpus count.
-12. Fixtures and docs. `fixtures/renpy_demo` gains a picture before a
-    `follows` chain, a picture before a paired `with`, a route ending in
-    `hide` and `jump`, two transitions in a row, a tag replaced before a
-    line and a shake after a dissolve; `fixtures/demo` gains a delayed
-    shake. The orchestrator converts the reporting agent's game into
-    `.tmp/` (the game only read) and counts its stops with no line before
-    and after, kept out of the repo's text. CREATE.md,
-    docs/extracting.md (including the sprites section's "Items" bullet,
-    which still says a sprite change with no line shows bare, item 2b's
-    lead), docs/content-format.md, docs/player.md and the
-    CHANGELOG; package-proof.
+12. Fixtures and docs. `fixtures/renpy_demo` gains a picture before a `follows`
+    chain, a picture before a paired `with`, a route ending in `hide` and
+    `jump`, two transitions in a row, a tag replaced before a line and a shake
+    after a dissolve; `fixtures/demo` gains a delayed shake. The orchestrator
+    converts the reporting agent's game into `.tmp/` (the game only read) and
+    counts its stops with no line before and after, kept out of the repo's
+    text. CREATE.md, docs/extracting.md (including the sprites section's
+    "Items" bullet, which still says a sprite change with no line shows bare,
+    item 2b's lead), docs/content-format.md, docs/player.md and the CHANGELOG;
+    package-proof.
 12b. Demo motion that shows (the user's demo check). The small hours'
     zoom (`show bg-yard at push_in`) and the closing `with vpunch` both
     move `bg-yard`, a plain vertical gradient, so neither shows on
@@ -8238,9 +8237,10 @@ The orchestrator's choices, within those decisions:
    empty visits and repeats come out placed today: this item lays them out and
    drops them. An order-aware branch the laid-out order skips is dropped as a
    new kind, `other order`, added to `coverage.DROPPED_KINDS` (a lead of item
-   6). Tests: the fixtures' hubs, the room in rounds (and in one order with an order-aware line), the fight loop
-   (each of its ways out), the pool; the corpus count of lines moved from
-   unreached to placed in the partly free-roam games.
+   6). Tests: the fixtures' hubs, the room in rounds (and in one order with an
+   order-aware line), the fight loop (each of its ways out), the pool; the
+   corpus count of lines moved from unreached to placed in the partly free-roam
+   games.
 8. The scene model. Scene units, gates and effects; variable classes as chosen;
    computed label names (`jump expression`, `call expression`, `renpy.jump` of
    a joined string) resolved over the values the variables can take; condition
