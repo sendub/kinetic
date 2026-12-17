@@ -13699,7 +13699,25 @@ truthful: an unchecked box means nothing was accepted.
       reverted (the 2 one-way cases checked by hand); `run_pytest.py
       --half rest` 3757 passed. Orchestrator: the new and touched files,
       311 passed.)
-- [ ] Fields filled from `_("...")` in each language (item 4).
+- [x] Fields filled from `_("...")` in each language (item 4).
+      (2026-12-17: `values.py` gives a plain `_("text")` a `Translated`
+      value, as `__()` had, so each language file fills the field from
+      its `strings` block, else as written; `timeline.py` keeps such a
+      speaker name a plain string; `conditions.py` turns a translated
+      getattr default back into a literal; `translations.py` counts a
+      value's translation in `strings_used`. Decisions taken: `_p()`
+      left as is (its reflowed key is uncertain); typed values stay
+      unknown; a text marked on some ways and plain on others fills as
+      written in every language; a marked text joined with other text
+      loses the mark. Corpus (116 folders, 33 with language files,
+      scripts only, no archive lookup, no media): 0 language lines and
+      0 main-language items changed; the request's game as the corpus
+      holds it has no such translated line, so tests carry the item.
+      Subagent: `test_translated_values.py` 8 new, 5 fail with the
+      change reverted (the meet test fails with its rule patched out);
+      `run_pytest.py --half rest` 3757 passed. Orchestrator: the new and
+      touched files with `test_translations.py` and `test_po.py`, 401
+      passed.)
 - [ ] The coverage report (item 5).
 - [ ] The fixture projects (item 6).
 - [ ] Literal screen hubs (item 7).

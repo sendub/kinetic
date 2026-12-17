@@ -160,7 +160,7 @@ from .parser import (_KEYWORD_ARG_RE, ID_MAX, NVL_BOX, SKIPPED_AUDIO,
                      nvl_characters, say_key, slug as _slug,
                      string_literal)
 from .interpolation import Unknown
-from .values import CharacterValue, Values
+from .values import CharacterValue, Translated, Values
 from .presentation import (EDGE_STATE, MASK, MASK_FILE, ZOOM_FROM,
                            CharacterColors, Resolved, TransitionCounts,
                            _cut_name, character_colors, from_black,
@@ -6229,12 +6229,12 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     f"speaker {speaker!r} text colour {color} not carried: "
                     "narration is never coloured")
         elif speaker is not None and type(
-                held := speaker_value(speaker, var)) is str \
+                held := speaker_value(speaker, var)) in (str, Translated) \
                 and held.strip() and held != characters.get(var):
             # The variable holds a text here (`$ e = "Ann"`, set after
             # its Character): Ren'Py shows the text as the name, with no
             # Character's look (item 9q).
-            item["speaker"] = held
+            item["speaker"] = held = str(held)
             record.notes.append(f"speaker {speaker!r} holds the text "
                                 f"{held!r} here: Ren'Py shows it as the "
                                 "name")

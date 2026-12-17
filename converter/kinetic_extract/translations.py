@@ -1462,9 +1462,13 @@ def language_files(manifest: dict[str, Any], records: list[Any],
                                        for p in projects))
 
         def translate(value: str) -> str:
-            """A value's translation (`!t`, `__()`): `strings`'."""
-            new = table.get(norm_key(value))
-            return new if new is not None and new.strip() else value
+            """A value's translation (`!t`, `__()`, `_()`): `strings`'."""
+            key = norm_key(value)
+            new = table.get(key)
+            if new is None or not new.strip():
+                return value
+            used.add(key)
+            return new
 
         def fill(text: str | None, scope: Any,
                  limit: int | None = None,

@@ -2323,8 +2323,9 @@ and 9q2; `kinetic_extract/values.py`, `interpolation.py`, `fill.py`):
 - **One value everywhere.** Every place the script sets the variable
   (any file: `define`, `default`, `$`, Python blocks, screens) sets the
   same value, a literal or one worked out from such values (`_("Ann")`
-  is `Ann`, `__("Ann")` is `Ann` translated in each language, `"a" +
-  b`, `b.title()`): it shows everywhere, before its first `$` line too.
+  and `__("Ann")` are `Ann`, translated in each language, below; `"a"
+  + b`, `b.title()`): it shows everywhere, before its first `$` line
+  too.
 - **The value where it is shown.** Every place that sets it is one the
   story's flow runs and the converter reads: a `define` or `default`, a
   `$` line, the assignments, `if` and `try` statements of a `python:`
@@ -2540,9 +2541,23 @@ and 9q2; `kinetic_extract/values.py`, `interpolation.py`, `fill.py`):
   is a Character define (item 9m).
 - **Translations.** A dialogue block or `strings` translation is matched
   by the text as the script writes it and filled with the same values,
-  in its own language for `!t` and `__()` values; its `from` is the hash
-  of the manifest's filled text. A prompt or label over its limit after
-  filling is cut as the converter cuts one (text_tags.cut).
+  in its own language for `!t`, `__()` and `_()` values; its `from` is
+  the hash of the manifest's filled text. A prompt or label over its
+  limit after filling is cut as the converter cuts one (text_tags.cut).
+- **A `_()` value in each language** (docs/plan.md Phase 68 item 4). A
+  field whose value is a text marked for translation (`$ hero =
+  _("Anonymous")`, a `default` or `define` of one, or the default of a
+  `getattr(persistent, ...)`) shows in each language file that text's
+  translation from the language's `strings` block (`old "Anonymous"`,
+  `new "Anonyme"`), as a menu choice's text is translated, so a
+  translated line `"Bonjour, [hero]."` reads `Bonjour, Anonyme.`; with
+  no translation of the text there, the language shows it as written.
+  The main language shows the text as written. A value with no `_()`
+  (`$ hero = "Anonymous"`) is shown as written in every language, as
+  Ren'Py shows it, unless the field says `!t`; a value marked on some
+  ways to the line and not on others, the same text, is shown as
+  written too. A `strings` text so used counts in the ledger's
+  `strings_used`. `_p()` texts are not translated so.
 
 ## Several episodes, one game
 

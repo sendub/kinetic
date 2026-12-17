@@ -1931,7 +1931,7 @@ def _persistent_copies(parses: list[tuple[str, Any]],
                 found.append((var, k, node))
     if not found:
         return every, set()
-    from .values import Values, names_read
+    from .values import Translated, Values, names_read
     wanted: set[str] = set()
     for _var, _k, node in found:
         wanted |= names_read(node)
@@ -1941,6 +1941,10 @@ def _persistent_copies(parses: list[tuple[str, Any]],
     for var, k, _node in found:
         a = every[var][k]
         got = values.at_set(a.source).resolve(a.value)
+        if isinstance(got, Translated):
+            # `_("...")` (Phase 68 item 4): conditions test the text as
+            # written.
+            got = str(got)
         plain = got is None or type(got) in (str, int, bool) or (
             type(got) is float and abs(got) != float("inf") and got == got)
         if not plain:

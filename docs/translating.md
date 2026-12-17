@@ -53,7 +53,13 @@ chapter's label just before the item the chapter starts at.
 | `chapter:ID` | the chapter's `label` | `chapters.ID` |
 
 `msgid` is the manifest's text exactly, line breaks included, and
-`msgstr` the translation. Extracted comments (`#.`) give the context: for
+`msgstr` the translation. In a game converted from Ren'Py both have
+their `[name]` fields filled as the reader sees them
+(docs/extracting.md, "Variables in text"): `Hello, Anonymous.` and
+`Bonjour, Anonyme.`, a value marked `_("Anonymous")` shown in the
+language's own `strings` translation (docs/plan.md Phase 68 item 4), so
+a translator works on the filled texts. Extracted comments (`#.`) give
+the context: for
 an item, its speaker (or narration), its type and whether it is a
 thought, the two lines before and after it (`id: text`, cut to 60
 characters), the innermost route it sits in, the decision it opens, and

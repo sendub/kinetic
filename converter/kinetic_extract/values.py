@@ -27,8 +27,10 @@ reach it:
   in its place (`if not name: name = "Ann"`, `name.strip() or "Ann"`);
   an `input` bound to the variable on a screen keeps its value, which
   Enter keeps too;
-- `_("text")` is the text, `__("text")` the text translated in each
-  language;
+- `_("text")` and `__("text")` are the text, translated in each
+  language from its `strings` block (Phase 68 item 4: a field showing a
+  `_()` text, as a menu choice's text is), as written where there is no
+  translation;
 - (item 9q2) a store function the converter can run (Functions) runs
   where the story calls it, and what it sets is known when every mention
   of it is such a call; a dict or list changed by a key worked out has
@@ -151,7 +153,9 @@ class Typed(str):
 
 
 class Translated(str):
-    """`__("text")`: the text translated in the language shown."""
+    """`__("text")`, or `_("text")` (docs/plan.md Phase 68 item 4): the
+    text translated in the language shown, from its `strings` block; the
+    text as written in the main language."""
 
 
 class _Absent(Unknown):
@@ -474,6 +478,10 @@ def _call(node: ast.Call, get: Get) -> Any:
             and len(node.args) == 1 and not node.keywords:
         value = _known(_eval(node.args[0], get))
         if func != "_" and func != "_p" and isinstance(value, str):
+            return Translated(value)
+        if func == "_" and type(value) is str:
+            # A text marked for translation shows its translation in
+            # each language where a field shows it (Phase 68 item 4).
             return Translated(value)
         return value
     if func in CHARACTER_CALLS:
@@ -1904,7 +1912,8 @@ class Values:
             for var in sorted(seen):
                 value = self.constants.get(var)
                 text = value.name if isinstance(value, CharacterValue) \
-                    else value if type(value) is str else None
+                    else value if type(value) in (str, Translated) \
+                    else None
                 for node in text_fields(text):
                     todo.extend(names_read(node) - seen)
             if not todo:
@@ -2438,9 +2447,14 @@ def _meet(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
 
 def _shown_alike(a: Any, b: Any) -> Any:
     """What two different values meet as: a Character and a text of its
-    name show alike (`[e]` either way), as that text; else unknown."""
+    name show alike (`[e]` either way), as that text, and so do a text
+    marked for translation and the same text unmarked; else unknown."""
     for x, y in ((a, b), (b, a)):
-        if isinstance(x, CharacterValue) and type(y) is str \
+        if isinstance(x, CharacterValue) and type(y) in (str, Translated) \
                 and x.name == y and "[" not in y:
+            return y
+        if isinstance(x, Translated) and type(y) is str and x == y:
+            # The same text, marked for translation on one way only
+            # (Phase 68 item 4): as written, in every language.
             return y
     return Unknown(DIFFERS)

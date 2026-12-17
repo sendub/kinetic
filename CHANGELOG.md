@@ -94,6 +94,18 @@ older converter is unchanged):
   where the field is set on only some of the ways to the line, the
   field stays as written and is reported, as before (docs/extracting.md,
   "Variables in text").
+- A field filled from a text marked for translation is translated in
+  each language. A game sets a default name with `$ hero =
+  _("Anonymous")` (or a `default`, or the default of a
+  `getattr(persistent, ...)`) and translates it in a `translate LANG
+  strings` block (`old "Anonymous"`, `new "Anonyme"`). Before, each language file showed the
+  main language's value inside its translated line: "Bonjour,
+  Anonymous." Now it shows the language's own translation of the
+  value, "Bonjour, Anonyme.", as a menu choice's text is translated;
+  with no translation of the value, the text as written. The main
+  language, and a value with no `_()`, show as before, and a PO export
+  carries the filled translated lines (docs/extracting.md, "Variables
+  in text").
 
 ## 1.22.0 (2026-12-15)
 
