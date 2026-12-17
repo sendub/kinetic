@@ -9,12 +9,13 @@ decompiled `.rpyc` files, archived ones too, as parsed; Python, screens,
 - ``placed``: an item shows it (its text, or a part of its text an
   `extend` added), or a decision's prompt is it; the ids that show it.
 - ``dropped``: the converter left it out on purpose, by kind
-  (DROPPED_KINDS): today ``gallery copy`` (an arm of a chain on
-  `_in_replay` only a gallery's replay takes) and ``dead code`` (no
-  label leads to it: after a `jump` or `return`, before a file's first
-  label; or in an `if` arm no value the script gives takes, reported
-  `if arm never taken`). The other kinds are those later items of the
-  phase drop.
+  (DROPPED_KINDS): ``gallery copy`` (an arm of a chain on `_in_replay`
+  only a gallery's replay takes), ``dead code`` (no label leads to it:
+  after a `jump` or `return`, before a file's first label; or in an `if`
+  arm no value the script gives takes, reported `if arm never taken`),
+  and a literal screen hub's ``refusal``, ``empty visit``, ``repeat``
+  and ``other order`` (kinetic_extract.hubs, Phase 68 item 7). The
+  other kinds are those later items of the phase drop.
 - ``unreached``: the walk stopped short of it, with the label it is in
   and why (UNREACHED_REASONS): for a label the walk did not read, why
   that label (flow.WalkLines: a screen names it, a computed name, an
@@ -53,13 +54,17 @@ GRIND = "grind"
 EMPTY_VISIT = "empty visit"
 REFUSAL = "refusal"
 REPEAT = "repeat"
+# A branch an any-order set laid out in one order does not take (a line
+# about a scene that order plays later; docs/plan.md Phase 68 item 7).
+OTHER_ORDER = "other order"
 LOSING_OUTCOME = "losing outcome"
 SETTING = "setting"
 GALLERY_COPY = "gallery copy"
 SAVE_MIGRATION = "save migration"
 DEAD_CODE = "dead code"
-DROPPED_KINDS = (GRIND, EMPTY_VISIT, REFUSAL, REPEAT, LOSING_OUTCOME,
-                 SETTING, GALLERY_COPY, SAVE_MIGRATION, DEAD_CODE)
+DROPPED_KINDS = (GRIND, EMPTY_VISIT, REFUSAL, REPEAT, OTHER_ORDER,
+                 LOSING_OUTCOME, SETTING, GALLERY_COPY, SAVE_MIGRATION,
+                 DEAD_CODE)
 
 # Why the walk stopped short of a line, in the order reports list them.
 SCREEN_ACTION = "screen action"
@@ -261,6 +266,12 @@ def _class_one(coverage: Coverage, say: SayLine, at: int,
         return
     if say.replay_only:
         _drop(coverage, GALLERY_COPY, file, (key, at))
+        return
+    hub_kind = getattr(parsed, "hub_drops", {}).get(say.key)
+    if hub_kind is not None:
+        # A visit or branch a literal screen hub's layout leaves out
+        # (kinetic_extract.hubs, docs/plan.md Phase 68 item 7).
+        _drop(coverage, hub_kind, file, (key, at))
         return
     fact = lines.says.get(say.key)
     held = fact

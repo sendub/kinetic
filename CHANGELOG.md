@@ -122,6 +122,26 @@ older converter is unchanged):
   holds them with the lines, and `kinetic report` prints them with the
   labels holding the most unreached lines (`scriptCoverage` with
   `--json`) (docs/extracting.md, "Coverage of the script").
+- A screen the story comes back to is laid out as story. A game shows
+  a map, a room or a fight's controls (`call screen`, or `show screen`
+  and a pause) whose buttons jump, call or return to scenes, offered
+  under `if`, `showif` or `sensitive` tests and setting values with
+  `SetVariable`, and the scenes come back to the screen. Before, the
+  walk read every button's scene one after another, refusals and empty
+  visits included, and a line tested on what was already seen read
+  every branch. Now the converter reads the screen for the reader,
+  state by state: a set of places to visit in any order before an exit
+  opens becomes rounds of pure choices (every route read, in the
+  reader's order, then the story goes on), or one order when the
+  scenes depend on the order; any other screen becomes one decision per
+  state, states that play the same thing laid out once, and a later
+  line about what the reader picked plays as their path gives it. A
+  visit that moves nothing on is no route: its lines are dropped as a
+  `refusal`, a `repeat` or an `empty visit`, and a line another order
+  would give as `other order`. A screen `timer` that jumps to a label
+  adds the time-out route. The build ledger's `hubs` says how each hub
+  was laid out, or why it was kept as before (docs/extracting.md,
+  "Screen hubs").
 
 ## 1.22.0 (2026-12-15)
 

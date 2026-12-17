@@ -27,7 +27,9 @@ Phase 68 item 7).
 ## Decisions
 
 The day-1 pick and the day-2 pick on each of its routes. The payday
-line is no decision of its own: it follows the picks.
+line is no decision of its own: it follows the picks, `payday` laid out
+once per job missed, each copy shared by the two pick orders that miss
+that job.
 
 ## Dropped
 

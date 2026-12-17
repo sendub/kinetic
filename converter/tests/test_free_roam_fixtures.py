@@ -38,11 +38,9 @@ NAMES = ("map_screen", "visit_all", "job_board", "parallel_chains", "ladder",
          "minigame", "meter", "switches", "settings")
 
 # Kinds EXPECTED.md drops lines by that coverage.DROPPED_KINDS does not
-# list yet; the item that first drops one adds it there and here.
-PROPOSED_KINDS = {
-    # visit_all: a branch the laid-out order does not take (item 7).
-    "other order",
-}
+# list yet; the item that first drops one adds it there and here (item 7
+# added "other order").
+PROPOSED_KINDS: set[str] = set()
 
 # Each project's parser reports, (line, the reason up to its first " ("
 # or ":"): only statements later items of the phase read.
@@ -68,24 +66,25 @@ PARSE_REPORTS = {
                  (46, "if chain passed over")],
 }
 
-# Today's coverage (1.23.0-dev, after item 5): (say lines, placed,
+# Today's coverage (1.23.0-dev, after item 7): (say lines, placed,
 # dropped, unreached), droppedBy, each unreachedLines entry as (label,
 # reason, lines), the manifest's decision count, and the gap: say lines
-# classed otherwise than EXPECTED.md's coverage block. The walk already
-# follows a called or shown screen's literal `Jump` and `Call` targets
-# (and an `imagemap`'s hotspots) as a fork read in a row, so most
-# fixtures' lines come out placed today: their gap is the lines the
-# unfolded story drops (empty visits, refusals, a repeat, a losing
-# outcome, the other order's branches), and their layout (rounds, pool
-# and state-machine decisions, order by story day), which coverage does
-# not measure, is what EXPECTED.md describes.
+# classed otherwise than EXPECTED.md's coverage block. Item 7 lays out
+# the literal screen hubs (kinetic_extract.hubs: map_screen, visit_all,
+# job_board, empty_visits, closed_room, fight_loop, their gap 0, their
+# layout tested in test_hubs.py). The walk still follows the other
+# fixtures' screens' literal `Jump` and `Call` targets as a fork read in
+# a row, so most of their lines come out placed: their gap is the lines
+# the unfolded story drops (a repeat, a losing outcome, a grind's
+# refusal), and their layout, which coverage does not measure, is what
+# EXPECTED.md describes.
 BASELINE = {
     "map_screen": {"counts": (12, 12, 0, 0), "droppedBy": {},
-                   "unreached": [], "decisions": 0, "gap": 0},
-    "visit_all": {"counts": (18, 18, 0, 0), "droppedBy": {},
-                  "unreached": [], "decisions": 3, "gap": 4},
+                   "unreached": [], "decisions": 1, "gap": 0},
+    "visit_all": {"counts": (18, 14, 4, 0), "droppedBy": {"other order": 4},
+                  "unreached": [], "decisions": 0, "gap": 0},
     "job_board": {"counts": (13, 13, 0, 0), "droppedBy": {},
-                  "unreached": [], "decisions": 1, "gap": 0},
+                  "unreached": [], "decisions": 4, "gap": 0},
     "parallel_chains": {
         "counts": (20, 13, 0, 7), "droppedBy": {},
         "unreached": [("ana_1", "computed name", "64-65"),
@@ -96,10 +95,11 @@ BASELINE = {
                "unreached": [], "decisions": 2, "gap": 2},
     "grind": {"counts": (9, 9, 0, 0), "droppedBy": {},
               "unreached": [], "decisions": 1, "gap": 1},
-    "empty_visits": {"counts": (13, 13, 0, 0), "droppedBy": {},
-                     "unreached": [], "decisions": 0, "gap": 5},
-    "closed_room": {"counts": (20, 20, 0, 0), "droppedBy": {},
-                    "unreached": [], "decisions": 2, "gap": 3},
+    "empty_visits": {"counts": (13, 8, 5, 0),
+                     "droppedBy": {"empty visit": 3, "refusal": 2},
+                     "unreached": [], "decisions": 0, "gap": 0},
+    "closed_room": {"counts": (20, 17, 3, 0), "droppedBy": {"refusal": 3},
+                    "unreached": [], "decisions": 4, "gap": 0},
     "fight_loop": {"counts": (12, 12, 0, 0), "droppedBy": {},
                    "unreached": [], "decisions": 3, "gap": 0},
     "random_pool": {"counts": (12, 12, 0, 0), "droppedBy": {},

@@ -5075,6 +5075,10 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     file_reached = [False] * len(parses)
     lines_unreached = 0
     current: dict[str, Any] | None = None
+    # Per file: (label line, a label a screen hub read into its copies
+    # that the walk does not reach), and each unreached line's place.
+    hub_spans: dict[int, list[tuple[int, bool]]] = {}
+    unread: list[tuple[int, int]] = []
     for n, op in enumerate(ops):
         if op.kind == "end":
             current = None
@@ -5084,10 +5088,17 @@ def follow_labels(parses: list[tuple[str, FileParse]],
         if op.kind == "label" and op.event is not None:
             name = op.event.name or ""
             rel, line = _line(op.source)
-            spans.setdefault(parses[op.file][0], []).append(
-                (line, bool(visited[n])))
+            # A screen hub's labels (kinetic_extract.hubs): its own copies
+            # sit at the file's end, and the labels it read into them
+            # count as read.
+            hub_read = name in parsed_of[op.file].hub_labels
+            if "~" not in name:
+                spans.setdefault(parses[op.file][0], []).append(
+                    (line, bool(visited[n]) or hub_read))
+                hub_spans.setdefault(op.file, []).append(
+                    (line, hub_read and not visited[n]))
             file_story[op.file] = True
-            if labels.get(name) != n:
+            if labels.get(name) != n or hub_read and not visited[n]:
                 current = None
                 continue
             if visited[n]:
@@ -5102,9 +5113,17 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             if op.event.kind in _STORY_KINDS:
                 file_story[op.file] = True
             if op.event.kind == "dialogue" and not visited[n]:
-                lines_unreached += 1
+                unread.append((op.file, _line(op.source)[1]))
                 if current is not None:
                     current["lines"] += 1
+    for f, line in unread:
+        copied = False
+        for label_line, flag in sorted(hub_spans.get(f, [])):
+            if label_line > line:
+                break
+            copied = flag
+        if not copied:
+            lines_unreached += 1
     files_unreached = [parses[f][0] for f in range(len(parses))
                        if file_story[f] and not file_reached[f]]
 

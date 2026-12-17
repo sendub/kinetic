@@ -965,8 +965,9 @@ game whose story order differs from its file order read out of order.
 - **Screens**: `show screen x` and `call screen x` are a fork of the
   screen's literal `Jump("label")` and `Call("label")` actions, and
   those of the screens it `use`s, in the screen's order, and of going
-  on past it, so a hub whose buttons jump reads each place they lead.
-  A `call screen` of a countdown that only its timer ends is a jump to
+  on past it, so a hub whose buttons jump reads each place they lead
+  (a hub the converter can read for the reader is laid out first:
+  Screen hubs, below). A `call screen` of a countdown that only its timer ends is a jump to
   the timer's label (A timed choice's time-out, above).
 - **Computed targets**: `jump expression`, `call expression` and `$
   renpy.jump(var)`/`renpy.call(var)` name their label when the game
@@ -1070,12 +1071,13 @@ blocks and creator-defined statements are no say lines.
   it), or a decision's prompt is it. The ids that show it are kept: an
   item's, or the decision's for a prompt.
 - **dropped**, by kind: `gallery copy` (an arm of an `if` chain on
-  `_in_replay` that only a gallery's replay takes: Conditions, below)
-  and `dead code` (a line no label leads to, after a `jump` or a
-  `return` or before a file's first label; or an `if` arm no value the
-  script gives takes, reported `if arm never taken`). The list holds
-  the kinds Phase 68's later items drop too: `grind`, `empty visit`,
-  `refusal`, `repeat`, `losing outcome`, `setting`, `save migration`.
+  `_in_replay` that only a gallery's replay takes: Conditions, below),
+  `dead code` (a line no label leads to, after a `jump` or a `return`
+  or before a file's first label; or an `if` arm no value the script
+  gives takes, reported `if arm never taken`), and a screen hub's
+  `refusal`, `empty visit`, `repeat` and `other order` (Screen hubs,
+  below). The list holds the kinds Phase 68's later items drop too:
+  `grind`, `losing outcome`, `setting`, `save migration`.
 - **unreached**, with the label the line is in and why the walk stopped
   short of it. For a label the walk did not read: `screen action` (a
   screen names it: a `Jump`, `Call` or `Replay` action, or any string of
@@ -2104,6 +2106,88 @@ not fit, `screen choice not converted (why)`:
 A screen choice the walk keeps linear (a route rejoining content read
 elsewhere, say) or that the asset pass withdraws reads its arms in a
 row, reported `screen choice unsupported (...)`, as a menu.
+
+A screen of the other kind, one the story comes back to (a map, a room,
+a fight's controls), is a screen hub, below.
+
+### Screen hubs
+
+A screen hub is a label holding `call screen NAME` (or `show screen
+NAME` and a pause) at its top level that the story comes back to: some
+label its buttons lead to leads back to it (docs/plan.md Phase 68 item
+7; `kinetic_extract/hubs.py`). Its buttons are read with their tests
+(`if`, `elif`, `else`, `showif` blocks and `sensitive`) and their
+actions: `Jump("label")`, `Call("label")`, `Return(literal)` (read
+through the `if` chain on `_return` after the statement),
+`SetVariable("name", value)` and `ToggleVariable("name")` before one
+of these; sounds, notifications and other actions that change nothing
+are passed over. A screen `timer` whose action jumps to a label (or to
+the label a value set before the hub names) is one more button, the
+time-out, labelled in the converter's words as a timed choice's is.
+
+The converter reads the hub for the reader, state by state: the values
+its buttons, its scenes and the labels after it set and test, each
+given by a `default` or `define` or set before the story's one way into
+the hub, are followed; a value the reader's own menu sets inside a
+scene is the reader's, and a later test on it follows that menu. Each
+button's visit plays to the hub again, to the story's end, or away (a
+way out). A visit that changes nothing read anywhere is idle. The hub
+then becomes ordinary story, in its file as labels named `HUB~N`, the
+story's way into the hub sent to the first:
+
+- **Rounds**: when the buttons that move the story on form a closed
+  set, each offered until its scenes are used up and one exit opened
+  only after all of them, round N is a pure choice (read every route,
+  in the reader's order, then the story goes on: "Which path to follow
+  first", below) of each item's Nth scene; a round of one plays with no
+  choice; the exit's content follows the last round. A menu inside a
+  scene stays a decision. A round's decision is `hub-LABEL-LINE-rN`.
+- **One order**: when the scenes of such a set read or set differently
+  in another order (a line tested on what was already seen), the set is
+  read in screen order, round by round, with no choice; a line an `if`
+  on the hub's values gives in another order is dropped as `other
+  order`.
+- **States**: any other hub is one decision per state, its routes the
+  visits that move the story on or lead away, its ids `hub-LABEL-LINE-N`
+  in reading order. States that play the same thing are laid out once,
+  a shared span the routes reaching them go on to. Past a way out the
+  story is the game's own label, unless a test on the hub's values lies
+  ahead: then that part is read once per state reaching it, so a pool's
+  later line about the picks or a fight's line about how it ended plays
+  as the reader's path gives it.
+
+Idle visits are no route. Their lines are dropped: `refusal` when the
+button moves the story on later (a door that opens once the rest is
+done), `repeat` when its lines are its own earlier visit's, else `empty
+visit`. A button that shows nothing (a "Wait a while") is dropped
+silently.
+
+The build ledger's `hubs` lists each hub met: `hub` (its label),
+`source`, `screen`, and either `kept` (why it stays as before: a button
+that returns a computed value, a test on a value the converter cannot
+tell, more than one way into it, too many states, a scene showing
+another screen, and so on) or `layout` (`rounds`, `order` or `tree`),
+`rounds`, `decisions`, `labels`, `tracked` (the values followed) and
+`dropped` (each line dropped, its `kind`, and the `button` for a visit).
+A kept hub reads as before: the walk follows its buttons' targets one
+after another. The summary counts them:
+
+```text
+screen hubs: 3: laid out 2 (1 in rounds, 1 by state), kept as before 1
+```
+
+```json
+"hubs": [{"hub": "cabin_room", "source": "game/script.rpy:42",
+          "screen": "cabin", "layout": "rounds", "rounds": 2,
+          "decisions": 2, "labels": ["cabin_book", "cabin_cards", "..."],
+          "tracked": ["book_reads", "card_games", "..."],
+          "dropped": [{"kind": "refusal", "button": "game/script.rpy:33",
+                       "line": "game/script.rpy:89"}]}]
+```
+
+fixtures/free_roam/ holds one project per shape with the story it
+unfolds into beside it (its README); `map_screen`, `visit_all`,
+`job_board`, `empty_visits`, `closed_room` and `fight_loop` are hubs.
 
 ### Which path to follow first
 

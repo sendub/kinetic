@@ -445,7 +445,8 @@ def ledger(candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
         branch = cand.get("branch")
         record = cand["record"]
         screen = getattr(record, "screen", None)
-        if branch is None or screen is None:
+        if branch is None or screen is None \
+                or getattr(record, "hub", None) is not None:
             continue
         kept = cand.get("kept") or range(len(branch["routes"]))
         out.append({

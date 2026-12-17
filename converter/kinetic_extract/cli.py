@@ -142,6 +142,7 @@ from . import custom_text_tags, motion, sprites, statement_hooks, text_boxes
 from . import auto_voice as auto_voice_mod
 from . import coverage as coverage_mod
 from . import follow_first as follow_first_mod
+from . import hubs as hubs_mod
 from .assets import run_asset_pass, ship_generated
 from .language_pictures import (Lookups, mark_layer_copies,
                                 search_prefixes, ship_language_pictures,
@@ -1084,6 +1085,10 @@ def follow_first_note(rec: Any, decision: dict[str, Any]) -> str:
     made a pure choice (docs/plan.md Phase 61 item 10), with its scene
     between storylines (Phase 63 item 5)."""
     got = rec.follow_first
+    if got.get("hub"):
+        return (f"a pure choice, a round of screen hub {got['hub']}'s "
+                "closed set: read every route in the reader's order, then "
+                f"the story goes on at {got['pureAt']}")
     between = between_span(decision)
     return ("a pure choice, a 'which path to follow first' menu: each "
             "storyline ends in an if chain ("
@@ -1109,7 +1114,8 @@ def follow_first_ledger(candidates: list[dict[str, Any]]
     for cand in candidates:
         branch = cand.get("branch")
         got = cand["record"].follow_first
-        if branch is None or got is None or "pureAt" not in got:
+        if branch is None or got is None or "pureAt" not in got \
+                or got.get("hub"):
             continue
         out.append({"decision": branch["id"],
                     "source": cand["record"].source,
@@ -1484,7 +1490,9 @@ def finalize_branches(result: TimelineResult,
                 if rec.condition is not None:
                     note += "; " + _condition_note(rec.condition, decision)
                 if rec.screen is not None:
-                    note += "; " + screen_choices.note(rec, decision)
+                    note += "; " + (hubs_mod.note(rec)
+                                    if rec.hub is not None else
+                                    screen_choices.note(rec, decision))
                     for said in cand.get("unshipped", []):
                         note += "; " + said
                 if rec.follow_first_miss is not None:
@@ -2408,6 +2416,12 @@ def main(argv: list[str] | None = None) -> int:
         # screen's timer and text not converted (docs/extracting.md,
         # "Loops a screen's timer ends").
         ledger["timerLoops"] = loops
+    hubs = [dict(record) for _rel, parsed in parses
+            for record in parsed.hubs]
+    if hubs:
+        # Each literal screen hub, laid out or kept and why
+        # (docs/extracting.md, "Screen hubs").
+        ledger["hubs"] = hubs
     timed = timed_choices(parses)
     if timed:
         # Each menu that gained a timed choice's time-out route, its
@@ -2474,7 +2488,8 @@ def main(argv: list[str] | None = None) -> int:
                   + text_boxes.summary(kept_items, list_length)
                   + hook_lines + tags_applied.summary()
                   + condition_summary(condition_record)
-                  + route_picture_summary(result),
+                  + route_picture_summary(result)
+                  + hubs_mod.summary(parses),
                   [(f"ep{n}: " if several else "") + line
                    for n, e in enumerate(episodes, start=1)
                    for line in e.result.walk_summary]
@@ -2552,6 +2567,9 @@ def _walk_project(project: Path, args: argparse.Namespace
     # A timed choice's time-out, one more route of its menu (docs/plan.md
     # Phase 68 item 1b), before the menus are worded.
     add_timeouts(parses, args.label, args.base_language)
+    # Literal screen hubs unfolded into ordinary story (docs/plan.md
+    # Phase 68 item 7), before the menus and chains are worded.
+    hubs_mod.unfold(parses, args.base_language)
     # The if chains' kinds and words, before the walk lays them out.
     conditions.prepare(parses, args.base_language, args.condition_names,
                        args.label)

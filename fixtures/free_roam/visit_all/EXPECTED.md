@@ -31,8 +31,8 @@ None: the order is the screen's, Ida, Rowan, Sefa.
 
 ## Dropped
 
-The branches the laid-out order does not take, as `other order`, a kind
-item 5's list does not have yet (item 7 adds it with this layout):
+The branches the laid-out order does not take, as `other order` (the
+kind item 7 added to item 5's list with this layout):
 
 - line 51, Ida's greeting for a later visit;
 - line 55, Ida's line about Rowan's boat (Rowan comes after her);

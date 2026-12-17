@@ -8241,6 +8241,21 @@ The orchestrator's choices, within those decisions:
    order-aware line), the fight loop (each of its ways out), the pool; the
    corpus count of lines moved from unreached to placed in the partly free-roam
    games.
+7b. Screen hubs as the corpus has them (leads of item 7). Item 7's layouts
+    moved no corpus line: real hubs have several ways in (about 480 hubs),
+    `Function`, `If`, `Show` or custom actions, buttons made by `for` loops,
+    buttons that only `SetVariable` and change what the screen shows, and most
+    `screen action` unreached lines (about 374,000) sit behind screens the walk
+    never shows. First measure which of these forms holds the most unreached
+    lines per game class, then read the literal ones: a hub with several ways
+    in laid out once per distinct state its ways in carry and joined where they
+    agree; `for` loops over literal lists; `If(test, Jump(...), ...)` and other
+    standard actions with literal targets; `SetVariable`-only buttons as state
+    changes inside the hub; a screen opened by a button, key or overlay of a
+    screen the story shows. Forms that need the clock go to item 9 and
+    game-specific code to item 14, each recorded there. Tests: a small generic
+    project per form read; the corpus count of lines moved from unreached to
+    placed per class.
 8. The scene model. Scene units, gates and effects; variable classes as chosen;
    computed label names (`jump expression`, `call expression`, `renpy.jump` of
    a joined string) resolved over the values the variables can take; condition
@@ -8339,7 +8354,7 @@ The orchestrator's choices, within those decisions:
     the CHANGELOG dated, tag v1.23.0, `main` fast-forwarded, the wheel attached
     to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9
+Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 8 -> 9
 -> 10 -> 11 -> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18, serial: items 1 to 4 are the
 agent's fixes, which need nothing the phase builds; items 7 to 15
 change the converter's walk and layout in the same files, and item 16

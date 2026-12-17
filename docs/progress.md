@@ -13777,7 +13777,38 @@ truthful: an unchecked box means nothing was accepted.
       Subagent: `test_free_roam_fixtures.py` 43 tests; `run_pytest.py
       --half rest` 3820 passed. Orchestrator: the new file and the
       browser-marker test, 61 passed.)
-- [ ] Literal screen hubs (item 7).
+- [x] Literal screen hubs (item 7).
+      (2026-12-17: new `hubs.py`, run after `add_timeouts`, reads a
+      shown or called screen's buttons with their `if`/`showif`/
+      `sensitive` tests and `Jump`, `Call`, literal `Return` (through
+      the `_return` chain), `SetVariable`/`ToggleVariable` actions,
+      plays the hub state by state and writes it back as `HUB~N`
+      labels: a closed visit-all set in rounds of follow-first choices
+      (a round of one with no choice, the exit after the last round),
+      an order-aware set in screen order with untaken arms dropped as
+      `other order`, any other hub as one decision per state, states
+      that play the same thing shared; idle visits dropped as
+      `refusal`, `repeat` or `empty visit`; a screen `timer` jump is a
+      time-out route. Ledger `hubs`, a summary line, docs/extracting.md
+      "Screen hubs", CREATE.md drop kinds. Decisions taken: past a way
+      out the story is copied per state, not followed (conditions on
+      several values cannot follow); a hub needs exactly one way in,
+      else it is kept with a reason; `show screen` is a hub only when a
+      pause or interaction follows; a hub that would copy a menu a
+      later test reads is kept; ids `hub-LABEL-LINE-rN` / `-N`; job
+      board's and visit-all's EXPECTED.md reworded. Fixtures: map
+      screen, visit-all (gap 4 -> 0), job board, closed room (3 -> 0),
+      fight loop, empty visits (5 -> 0) all match EXPECTED.md and walk
+      to the end; the other 8 keep their hubs with reasons. Corpus (111
+      folders, scripts only, no archive lookup, no media): 0 lines
+      moved in every class, items identical to HEAD; real hubs have
+      several ways in (about 480), non-literal actions, `for`-loop
+      buttons or `SetVariable`-only buttons, so item 7b takes them.
+      Subagent: `test_hubs.py` 17 and `test_hub_walks.py` 6 new, 20 of
+      the 65 in the three files fail with the layout off; `run_pytest.py
+      --half rest` 3837 passed. Orchestrator: the new and touched files,
+      163 passed.)
+- [ ] Screen hubs as the corpus has them (item 7b, leads of item 7).
 - [ ] The scene model (item 8).
 - [ ] The simulation by story day (item 9).
 - [ ] Decisions in the unfolded story (item 10).

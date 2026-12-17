@@ -1077,6 +1077,10 @@ class MenuRecord:
     # timeline lays out before this menu or chain, which the pure choice
     # closes onto.
     follow_first_join: str | None = None
+    # A decision a literal screen hub became (docs/plan.md Phase 68 item
+    # 7; kinetic_extract.hubs): ``hub`` the hub's label, ``layout``
+    # (rounds, order or tree), ``round`` for a round; None for any other.
+    hub: dict[str, Any] | None = None
     # A timed choice's time-out (docs/plan.md Phase 68 item 1b;
     # kinetic_extract.flow.add_timeouts): a countdown screen shown before
     # the menu, still showing when it opens, whose `timer` jumps to a
@@ -1277,6 +1281,11 @@ class FileParse:
     # steps, in order, and the screens it includes with `use`.
     screens: dict[str, tuple[list[FlowStep], list[str]]] = field(
         default_factory=dict)
+    # Screen name -> its `screen` line and its block's lines, ``(lineno,
+    # text, indent)`` each, which kinetic_extract.hubs reads a hub's
+    # buttons from (docs/plan.md Phase 68 item 7).
+    screen_blocks: dict[str, tuple[str, list[tuple[int, str, int]]]] = \
+        field(default_factory=dict)
     # The label-like string literals written in this file's screens (an
     # action's label, a `Replay` or a function's argument): a label the
     # walk does not reach that a screen names is reported so (the
@@ -1335,6 +1344,14 @@ class FileParse:
     say_lines: list[SayLine] = field(default_factory=list)
     # Each `elif` or `else` line -> the `if` line of its chain (say_lines).
     arm_heads: dict[int, int] = field(default_factory=dict)
+    # Say key -> the kind (coverage.DROPPED_KINDS) a literal screen hub
+    # drops the line by, and the hubs whose screen sits in this file
+    # (kinetic_extract.hubs, docs/plan.md Phase 68 item 7).
+    hub_drops: dict[str, str] = field(default_factory=dict)
+    hubs: list[dict[str, Any]] = field(default_factory=list)
+    # The labels of this file a hub's layout reads in its copies: the walk
+    # counts them as read, not unreached.
+    hub_labels: set[str] = field(default_factory=set)
 
 
 @dataclass(frozen=True, slots=True)
@@ -2440,6 +2457,7 @@ def _screen_flow(head: str, block: list[tuple[int, str, int]],
         if "'" in text or "\"" in text:
             result.screen_literals.update(code_literals(text))
     result.screens.setdefault(m.group(1), (actions, uses))
+    result.screen_blocks.setdefault(m.group(1), (head, block))
     timer = _screen_timer(m.group(1), block, relname)
     if timer is not None:
         timer.head = head
