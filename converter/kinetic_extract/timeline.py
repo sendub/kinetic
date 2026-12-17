@@ -800,6 +800,10 @@ class TimelineResult:
     # `walk` and the summary's lines.
     walk: dict[str, Any] = field(default_factory=dict)
     walk_summary: list[str] = field(default_factory=list)
+    # Where the walk left each say statement (flow.WalkLines; None for a
+    # file-order walk), for the coverage report (docs/plan.md Phase 68
+    # item 5).
+    walk_lines: Any = None
     # The values the texts show (kinetic_extract.values.Values; docs/
     # plan.md Phase 60 item 9q), which the CLI fills the fields from.
     values: Any = None
@@ -1859,6 +1863,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     reshown: dict[int, Any] = {}
     walk = follow_labels(parses, start_label, also_labels, include_unreached)
     result.walk, result.walk_summary = walk.record, walk.summary
+    result.walk_lines = walk.lines
     # The open menu regions, innermost last (Phase 13; nested since Phase
     # 60 item 4).
     menu_stack: list[dict[str, Any]] = []

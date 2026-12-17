@@ -1277,6 +1277,11 @@ class FileParse:
     # steps, in order, and the screens it includes with `use`.
     screens: dict[str, tuple[list[FlowStep], list[str]]] = field(
         default_factory=dict)
+    # The label-like string literals written in this file's screens (an
+    # action's label, a `Replay` or a function's argument): a label the
+    # walk does not reach that a screen names is reported so (the
+    # coverage report, docs/plan.md Phase 68 item 5).
+    screen_literals: set[str] = field(default_factory=set)
     # Screen name -> its `timer` whose action jumps to one label, and
     # each `hide screen` line, ``(line number, screen)``: a loop only
     # such a timer ends is read once (kinetic_extract.flow; docs/plan.md
@@ -1324,6 +1329,29 @@ class FileParse:
     # reaches them (kinetic_extract.flow drops the walk's reports from
     # labels it does not reach).
     story_reports_from: int = 0
+    # Every say statement of the file's story code, as the script is
+    # written (before _fold_replay), in line order (say_lines; the
+    # coverage report, docs/plan.md Phase 68 item 5).
+    say_lines: list[SayLine] = field(default_factory=list)
+    # Each `elif` or `else` line -> the `if` line of its chain (say_lines).
+    arm_heads: dict[int, int] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class SayLine:
+    """One say statement of a script (say_lines): its say_key, its line,
+    the label whose body it is in (the whole name, None before the
+    file's first label), the lines of the blocks it is in (a menu, an
+    `if` arm, a `while`; those around a label inside a block too),
+    outermost first, and
+    whether _fold_replay left it out (an arm of a chain on `_in_replay`
+    only a gallery's replay takes)."""
+
+    key: str
+    line: int
+    label: str | None
+    blocks: tuple[int, ...] = ()
+    replay_only: bool = False
 
 
 _TRANSITION_CALL_RE = re.compile(
@@ -2409,6 +2437,8 @@ def _screen_flow(head: str, block: list[tuple[int, str, int]],
         use = _SCREEN_USE_RE.match(text)
         if use:
             uses.append(use.group(1))
+        if "'" in text or "\"" in text:
+            result.screen_literals.update(code_literals(text))
     result.screens.setdefault(m.group(1), (actions, uses))
     timer = _screen_timer(m.group(1), block, relname)
     if timer is not None:
@@ -2788,6 +2818,95 @@ def _says(text: str) -> bool:
         return parse_say(text) is not None
     except Exception:  # noqa: BLE001 - a line the say grammar refuses
         return False
+
+
+def say_paragraphs(text: str) -> list[int]:
+    """The say statements a stripped line of story code makes, by
+    paragraph (parser.say_key's `#k`; a `{clear}` paragraph makes none),
+    as the statement walk reads one (its say grammar, then the plain
+    quoted forms it reads as before); [] for any other line."""
+    if text.endswith(":") or text.startswith("$") \
+            or statement_word(text) in STATEMENT_WORDS:
+        return []
+    try:
+        say = parse_say(text)
+    except Exception:  # noqa: BLE001 - a line the say grammar refuses
+        say = None
+    if say is not None:
+        return [k for k, clear in enumerate(say.clears()) if not clear]
+    if text.startswith("\""):
+        return [0] if say_string_at(text, 0) else []
+    m = _SPEAKER_SAY_RE.match(text)
+    if m and say_string_at(text, text.find("\"")):
+        return [0]
+    return []
+
+
+def say_lines(written: list[str], read: list[str], relname: str,
+              creator_statements: set[str],
+              arm_heads: dict[int, int] | None = None) -> list[SayLine]:
+    """Every say statement of a script's story code (docs/plan.md Phase
+    68 item 5): ``written`` its lines as story_lines gives them,
+    ``read`` as the statement walk reads them (parser_lines: an arm of a
+    chain on `_in_replay` only a replay takes left blank). Lines of
+    Python, screens, `init`, ATL and the like (_NOT_FLOW_WORDS) and
+    creator-defined statements are none; any other block, read or not,
+    is searched. ``arm_heads`` gets each `elif` and `else` line's `if`
+    line, where the walk reports the chain."""
+    out: list[SayLine] = []
+    outside: int | None = None
+    blocks: list[tuple[int, int]] = []     # (indent, line) of each opener
+    # The `if` line of the chain whose arms stand at an indent.
+    chain_at: dict[int, int] = {}
+    label: str | None = None
+    cur_global: str | None = None
+    for k, raw in enumerate(written):
+        content = strip_comment(raw)
+        head = content.strip()
+        if not head:
+            continue
+        indent = len(content) - len(content.lstrip(" \t"))
+        if outside is not None:
+            if indent > outside:
+                continue
+            outside = None
+        while blocks and blocks[-1][0] >= indent:
+            blocks.pop()
+        word = statement_word(head)
+        if word == "label":
+            full = _LABEL_FULL_RE.match(head)
+            if full:
+                label = full_label(full.group(1), cur_global)
+                if "." not in full.group(1):
+                    cur_global = label
+            # A label inside a block (`if x:` then `label .again:`) stays
+            # in it: the blocks above it are still open.
+            continue
+        if head.endswith(":"):
+            if word in _NOT_FLOW_WORDS:
+                outside = indent
+                continue
+            blocks.append((indent, k + 1))
+            if word == "if":
+                chain_at[indent] = k + 1
+            elif word in ("elif", "else") and indent in chain_at:
+                if arm_heads is not None:
+                    arm_heads[k + 1] = chain_at[indent]
+            else:
+                chain_at.pop(indent, None)
+            continue
+        chain_at.pop(indent, None)
+        if _is_creator_statement(head, creator_statements):
+            continue
+        paragraphs = say_paragraphs(head)
+        if not paragraphs:
+            continue
+        blank = k < len(read) and not strip_comment(read[k]).strip()
+        source = f"{relname}:{k + 1}"
+        opened = tuple(line for _indent, line in blocks)
+        out.extend(SayLine(say_key(source, p), k + 1, label, opened, blank)
+                   for p in paragraphs)
+    return out
 
 
 def _leaves(blocks: list[list[tuple[int, str]]]) -> bool:
@@ -4442,6 +4561,10 @@ def parse_file(text: str, relname: str,
     result.reports.extend(Report(f"{relname}:{n}", statement, reason)
                           for n, statement, reason in replay_notes)
     result.creator_statements |= creator_statement_names(text)
+    # The say statements as written: only _fold_replay blanks any.
+    result.say_lines = say_lines(
+        story_lines(text) if replay_notes else raw_lines, raw_lines,
+        relname, result.creator_statements, result.arm_heads)
 
     _scan_lines(raw_lines, 0, len(raw_lines), relname, result,
                 result.events, None, None)

@@ -666,6 +666,8 @@ def test_ledger_notes_name_the_new_ids() -> None:
         "converterWords": [{"kind": "label", "decision": "n-outer",
                             "routes": ["n-left"]},
                            {"kind": "line", "item": "n-g"}],
+        "coverage": {"placedLines": {"game/s.rpy": {
+            "3": "n-a n-b", "5": "n-outer", "7": "kept"}}},
     }
     ids.apply_ledger(ledger)
     assert ledger == {
@@ -678,6 +680,8 @@ def test_ledger_notes_name_the_new_ids() -> None:
         "converterWords": [{"kind": "label", "decision": "outer",
                             "routes": ["left"]},
                            {"kind": "line", "item": "g"}],
+        "coverage": {"placedLines": {"game/s.rpy": {
+            "3": "a b", "5": "outer", "7": "kept"}}},
     }
 
 

@@ -192,6 +192,16 @@ the `--json` object:
   screen's `timer` and `text` lines, which are not converted
   (`notConverted`; `[]` for a folder without a ledger or such menus).
   The text report lists them only when there are any.
+- `scriptCoverage`: where the converter left every say line of the
+  game's scripts (docs/plan.md Phase 68 item 5; docs/extracting.md,
+  "Coverage of the script"), from the build ledger's `coverage`: the
+  say lines (`sayLines`), those `placed`, `dropped` and `unreached`,
+  the dropped by kind (`droppedBy`) and the unreached by reason
+  (`unreachedBy`), and `unreachedLabels`, each label with lines not
+  reached, the most first: its `label`, `source`, `reason`, the label
+  the reason comes from (`entry`, None for its own) and its `lines`
+  (None for a folder whose ledger has none, which the text report
+  leaves out). The text report names the first ten labels.
 - `converterWords`: each place the story shows the converter's own
   words, from the build ledger's `converterWords` for the decisions and
   items the manifest still has: its `kind`, `prompt` (a decision's
@@ -310,6 +320,9 @@ ENGLISH_NAMED = 10
 INTERPOLATIONS_NAMED = 20
 INTERPOLATION_KINDS = (("line", "lines"), ("speaker", "speakers"),
                        ("prompt", "prompts"), ("label", "labels"))
+# How many labels with unreached lines the text report names, the most
+# lines first (the JSON report has every one).
+COVERAGE_LABELS_NAMED = 10
 # The kinds of converter words, as the text report names them, in its
 # order: the ledger's `converterWords` kinds, then `conditions`.
 WORD_KINDS = (("prompt", "default prompts"), ("label", "choice labels"),
@@ -1462,6 +1475,40 @@ def timed_choices_section(folder: Path) -> list[dict[str, Any]]:
             for record in _ledger_records(folder, "timedChoices")]
 
 
+def script_coverage_section(folder: Path) -> dict[str, Any] | None:
+    """Where the converter left every say line of the game's scripts
+    (docs/plan.md Phase 68 item 5; docs/extracting.md, "Coverage of the
+    script"), from the build ledger's `coverage`: the counts per class
+    and per reason, and each label with lines the walk did not reach,
+    the most lines first (None for a folder whose ledger has none)."""
+    try:
+        ledger = json.loads((folder / "build-ledger.json").read_text(
+            encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    record = ledger.get("coverage") if isinstance(ledger, dict) else None
+    if not isinstance(record, dict):
+        return None
+    labels: dict[tuple[Any, Any, Any, Any], int] = {}
+    for entry in record.get("unreachedLines") or []:
+        if not isinstance(entry, dict):
+            continue
+        key = (entry.get("label"), entry.get("source"), entry.get("reason"),
+               entry.get("entry"))
+        labels[key] = labels.get(key, 0) + (entry.get("count") or 0)
+    return {
+        **{key: record.get(key, 0) for key in ("sayLines", "placed",
+                                               "dropped", "unreached")},
+        **{key: dict(record.get(key) or {}) for key in ("droppedBy",
+                                                        "unreachedBy")},
+        "unreachedLabels": [
+            {"label": label, "source": source, "reason": reason,
+             "entry": entry, "lines": count}
+            for (label, source, reason, entry), count in sorted(
+                labels.items(), key=lambda kv: -kv[1])],
+    }
+
+
 def converter_words_section(folder: Path, manifest: dict[str, Any]
                             ) -> list[dict[str, Any]]:
     """The build ledger's places the converter's words show that the
@@ -1565,6 +1612,7 @@ def build_report(folder: Path) -> dict[str, Any]:
             folder, manifest),
         "timerLoops": timer_loops_section(folder),
         "timedChoices": timed_choices_section(folder),
+        "scriptCoverage": script_coverage_section(folder),
         "converterWords": converter_words_section(folder, manifest),
         "interpolations": interpolations_section(folder, manifest),
         "autoVoice": auto_voice_section(folder),
@@ -1872,6 +1920,11 @@ def format_text(report: dict[str, Any]) -> str:
             add(f"    not converted: {line.get('source')}: "
                 f"{_one_line(line.get('statement') or '')}")
 
+    covered = report.get("scriptCoverage")
+    if covered:
+        add("")
+        out.extend(_script_coverage_lines(covered))
+
     words = report["converterWords"] + [
         {"kind": "condition", "decision": c["decision"],
          "englishFor": c["englishFor"]} for c in made]
@@ -1941,6 +1994,34 @@ def format_text(report: dict[str, Any]) -> str:
                 add(f"    pictures replaced: {replaced['replaced']} of "
                     f"{replaced['pictures']}")
     return "\n".join(out) + "\n"
+
+
+def _script_coverage_lines(c: dict[str, Any]) -> list[str]:
+    """The text report's lines for `scriptCoverage`."""
+    def by(reasons: dict[str, int]) -> str:
+        return ", ".join(f"{reason} {n}" for reason, n in reasons.items())
+
+    total = c["sayLines"]
+    out = [f"Script coverage: {_plural(total, 'say line')}: placed "
+           f"{c['placed']} ({validate_content.percent_text(c['placed'], total)}"
+           f"), dropped {c['dropped']}, unreached {c['unreached']}"]
+    if c["droppedBy"]:
+        out.append(f"  dropped: {by(c['droppedBy'])}")
+    if c["unreachedBy"]:
+        out.append(f"  unreached: {by(c['unreachedBy'])}")
+    labels = c["unreachedLabels"]
+    for entry in labels[:COVERAGE_LABELS_NAMED]:
+        out.append(
+            f"  label {entry['label']} at {entry['source']}: "
+            f"{_plural(entry['lines'], 'line')} not reached, "
+            f"{entry['reason']}"
+            + (f" (through label {entry['entry']})" if entry.get("entry")
+               else ""))
+    more = len(labels) - COVERAGE_LABELS_NAMED
+    if more > 0:
+        out.append(f"  and {_plural(more, 'label')} more (--json lists "
+                   "them all)")
+    return out
 
 
 def _stops_lines(section: dict[str, Any]) -> list[str]:

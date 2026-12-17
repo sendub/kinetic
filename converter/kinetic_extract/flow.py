@@ -149,11 +149,14 @@ dialogue, in file order.
 With no `label start` (and no `--label`) the scripts are read in file
 order, as before this walk. Labels and scripts the walk never reaches are
 listed in the ledger's `walk` and the summary; the reports their
-statements made, and their menus' decisions, are left out.
+statements made, and their menus' decisions, are left out. Where the walk
+left each say line, and why each label it did not read was not, is its
+WalkLines, the coverage report's facts (kinetic_extract.coverage).
 """
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -163,7 +166,7 @@ import re
 
 from . import conditions
 from .parser import (CALL_SCREEN, Event, FileParse, FlowStep, Report,
-                     ScreenTimer, call_arguments, code_literals)
+                     ScreenTimer, call_arguments, code_literals, say_key)
 
 _FLOW_KINDS = frozenset({"jump", "call", "return", "fork", "screen"})
 # Story events whose file counts as reached or not: what makes an item, a
@@ -261,6 +264,33 @@ class Walk:
     events: list[tuple[FileParse, Event]]
     record: dict[str, Any]
     summary: list[str]
+    # Where the walk left each say statement, for the coverage report
+    # (kinetic_extract.coverage); a file-order walk reads every line it
+    # parses, in no label.
+    lines: WalkLines | None = None
+
+
+@dataclass
+class WalkLines:
+    """What the walk did with the story's say statements (docs/plan.md
+    Phase 68 item 5): ``says``, each say key of a line the program holds
+    -> (whether the walk read it, whether any label leads to it at all,
+    the label it is in); ``reached``, the labels the walk read; and
+    ``unreached``, each label it did not -> (why, the label the reason
+    comes from when it is another's that leads to this one, else None).
+    No ``sources`` marks a file-order walk."""
+
+    says: dict[str, tuple[bool, bool, str | None]]
+    reached: set[str]
+    unreached: dict[str, tuple[str, str | None]]
+    # Each label's source (its `label` line).
+    sources: dict[str, str] = field(default_factory=dict)
+    # The same facts as ``says`` for each statement of the program that
+    # shows no line (a menu, an `if` chain, a jump), by its source: a say
+    # line the program does not hold (a menu's caption, a line of a
+    # block not read) is where its innermost such statement is.
+    steps: dict[str, tuple[bool, bool, str | None]] = field(
+        default_factory=dict)
 
 
 def _screen_actions(screens: dict[str, tuple[list[FlowStep], list[str]]],
@@ -1773,8 +1803,12 @@ def file_order(parses: list[tuple[str, FileParse]]) -> Walk:
     for _rel, parsed in parses:
         _in_file_order(parsed, parsed.events, events)
         events.append((parsed, Event("flush", "")))
+    # Every line read, in no label (the coverage report's facts).
+    says = {say_key(event.source, event.paragraph): (True, True, None)
+            for _parsed, event in events if event.kind == "dialogue"}
     return Walk(events, {"order": "file names (no label start)"},
-                ["walk: no label start, scripts read in file-name order"])
+                ["walk: no label start, scripts read in file-name order"],
+                WalkLines(says, set(), {}))
 
 
 # Labels Ren'Py itself runs (at launch, the main menu, a load, quitting),
@@ -1850,6 +1884,187 @@ def _tied_names(statement: str, scope: str | None,
             out += code_literals(functions[name])
             follow(functions[name], depth + 1)
     return out
+
+
+# A string literal of a computed jump's expression, and the parts of one
+# filled when the game runs (`%s`, `%(n)d`, `{}`, `{n}`).
+_PIECE_RE = re.compile(r"""\w?("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')""")
+_FILLED_RE = re.compile(r"%(?:\([^)]*\))?[-#0 +]*\d*(?:\.\d+)?[sdirfx]"
+                        r"|\{[^{}]*\}")
+_COMPUTED_KEEP = 2   # characters a pattern must keep of the names it reads
+
+
+def computed_pattern(statement: str) -> re.Pattern[str] | None:
+    """The label names a computed jump or call can make, read from its
+    expression's string literals (`jump expression "day" + str(n)` makes
+    `day...`, `renpy.call("ch%d_end" % n)` makes `ch..._end`): the
+    literals in order, anything between and around them where the
+    expression has more, the parts filled at run time anything; None
+    when they keep fewer than two characters (docs/plan.md Phase 68 item
+    5: the coverage report's "computed name")."""
+    expr = re.sub(r"\s+from\s+\w+\s*$", "", statement).strip()
+    m = re.match(r"(?:jump|call)\s+expression\s+(.*)$", expr) or \
+        re.match(r"\$?\s*renpy\.(?:jump|call)\w*\s*\((.*)\)\s*$", expr)
+    if m is None:
+        return None
+    expr = m.group(1).strip()
+    pieces = list(_PIECE_RE.finditer(expr))
+    if not pieces:
+        return None
+    kept = 0
+    parts: list[str] = []
+    for piece in pieces:
+        value = piece.group(1)[1:-1]
+        fixed = _FILLED_RE.split(value)
+        kept += sum(len(f) for f in fixed)
+        parts.append(".*".join(re.escape(f) for f in fixed))
+    if kept < _COMPUTED_KEEP:
+        return None
+    head = "" if pieces[0].start() == 0 else ".*"
+    tail = "" if pieces[-1].end() == len(expr) else ".*"
+    return re.compile(head + ".*".join(parts) + tail)
+
+
+def _walk_lines(ops: list[_Op], labels: dict[str, int],
+                visited: bytearray, cands: dict[int, list[int]],
+                parsed_of: list[FileParse], literals: set[str],
+                computed: list[str], tied: set[str]) -> WalkLines:
+    """WalkLines from the walk's program (docs/plan.md Phase 68 item 5).
+    A label leads to a line when the program's flow goes there from it
+    (a jump, a computed jump to a candidate, a call's return, a menu's
+    choice, falling through); a line no label leads to is dead code. A
+    label the walk did not read is so because: Ren'Py itself runs it
+    (``entry label``); a screen names it (``screen action``); a computed
+    jump or call can make its name (``computed name``: ``tied`` names
+    those of the walk's candidates the Python setting its variables
+    names, ``computed`` the statements, computed_pattern); the game's
+    code names it in a string (``object``: an event object, a list, a
+    function's argument); a line the walk did not read in a label it
+    read leads to it (``not walked``); nothing names it or leads to it
+    (``nothing jumps to it``), or only itself (``loop with no literal
+    entry``); else as a label leading to it, named as its entry; else
+    it is in a loop no label outside leads into (``loop with no literal
+    entry``)."""
+    from .coverage import (COMPUTED_NAME, ENTRY, LOOP, NOT_WALKED_LABEL,
+                           NO_JUMP, OBJECT, SCREEN_ACTION)
+    exit_ = len(ops)
+    label_at = {n: name for name, n in labels.items()}
+    # Each op's label: the file's flow up to the next label, a fork's
+    # blocks (laid after every file) their fork's.
+    label_of: list[str | None] = [None] * exit_
+    block_of: dict[int, int] = {}
+    for n, op in enumerate(ops):
+        if op.kind == "fork":
+            for alt in op.alts:
+                block_of.setdefault(alt, n)
+    current: str | None = None
+    for n, op in enumerate(ops):
+        if n in block_of:
+            current = label_of[block_of[n]]
+        if op.kind == "label":
+            current = label_at.get(n, current)
+        label_of[n] = current
+        if op.kind == "end":
+            current = None
+    succ = _successors(ops, labels, cands)
+    reachable = bytearray(exit_ + 1)
+    todo = [n for n in label_at]
+    for n in todo:
+        reachable[n] = 1
+    while todo:
+        n = todo.pop()
+        nexts = list(succ[n])
+        op = ops[n]
+        if op.kind == "call" and op.target in labels:
+            nexts.append(labels[op.target or ""])
+        for m in nexts:
+            if m < exit_ and not reachable[m]:
+                reachable[m] = 1
+                todo.append(m)
+    says: dict[str, tuple[bool, bool, str | None]] = {}
+    steps: dict[str, tuple[bool, bool, str | None]] = {}
+    for n, op in enumerate(ops):
+        if op.kind == "emit" and op.event is not None \
+                and op.event.kind == "dialogue":
+            key, table = say_key(op.source, op.event.paragraph), says
+        elif op.kind not in ("emit", "label") and op.source:
+            key, table = op.source, steps
+        else:
+            continue
+        was = table.get(key)
+        seen = bool(visited[n]) or (was is not None and was[0])
+        led = bool(reachable[n]) or (was is not None and was[1])
+        table[key] = (seen, led, label_of[n] if was is None else was[2])
+    reached = {name for name, n in labels.items() if visited[n]}
+    # Each label the walk did not read -> the labels a literal jump,
+    # call or fall-through from a line some label leads to reaches it
+    # from, and whether one such line was read.
+    preds: dict[str, set[str]] = {}
+    from_read: set[str] = set()
+    for n, op in enumerate(ops):
+        if not reachable[n]:
+            continue
+        targets: list[int] = []
+        if op.kind in ("jump", "call") and op.target in labels:
+            targets.append(labels[op.target or ""])
+        if op.kind != "jump":
+            targets += [m for m in succ[n] if m < exit_ and m in label_at]
+        for m in targets:
+            name = label_at[m]
+            if name in reached or label_of[n] == name:
+                if label_of[n] == name and name not in reached:
+                    preds.setdefault(name, set()).add(name)
+                continue
+            preds.setdefault(name, set()).add(label_of[n] or "")
+            if label_of[n] in reached:
+                from_read.add(name)
+    screen_named: set[str] = set()
+    for parsed in parsed_of:
+        screen_named |= parsed.screen_literals
+        for actions, _uses in parsed.screens.values():
+            screen_named.update(a.target for a in actions if a.target)
+    patterns = [p for p in map(computed_pattern, dict.fromkeys(computed))
+                if p is not None]
+    patterns = list({p.pattern: p for p in patterns}.values())
+    unreached: dict[str, tuple[str, str | None]] = {}
+    for name, n in sorted(labels.items(), key=lambda kv: kv[1]):
+        if name in reached:
+            continue
+        if name in ENTRY_LABELS:
+            unreached[name] = (ENTRY, None)
+        elif name in screen_named:
+            unreached[name] = (SCREEN_ACTION, None)
+        elif name in tied or any(p.fullmatch(name) for p in patterns):
+            unreached[name] = (COMPUTED_NAME, None)
+        elif name in literals:
+            unreached[name] = (OBJECT, None)
+        elif name in from_read:
+            unreached[name] = (NOT_WALKED_LABEL, None)
+        elif not preds.get(name, set()) - {name, ""}:
+            # A loop on itself alone, or nothing names it.
+            unreached[name] = (LOOP if preds.get(name) else NO_JUMP, None)
+    # The rest take the reason of a label leading to them.
+    order = [name for name, _n in sorted(labels.items(), key=lambda kv: kv[1])
+             if name not in reached]
+    succs: dict[str, list[str]] = {}
+    for name in order:
+        for pred in sorted(preds.get(name, ())):
+            if pred and pred != name:
+                succs.setdefault(pred, []).append(name)
+    queue = deque(name for name in order if name in unreached)
+    while queue:
+        name = queue.popleft()
+        reason, entry = unreached[name]
+        for nxt in succs.get(name, []):
+            if nxt not in unreached:
+                unreached[nxt] = (reason, entry or name)
+                queue.append(nxt)
+    for name in order:
+        if name not in unreached:
+            unreached[name] = (LOOP, None)
+    return WalkLines(says, reached, unreached,
+                     {name: ops[n].source for name, n in labels.items()},
+                     steps)
 
 
 FOLLOW_FIRST = ("ends a storyline of the menu at {menu}, a 'which path "
@@ -4979,7 +5194,13 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             + " (--also-label NAME walks one after the story)")
     if between:
         _lay_out_between(events, between)
-    return Walk(events, record, summary)
+    # The labels the Python setting a computed jump's variables names.
+    tied_names = {ops[n].event.name for d in dynamic_ops
+                  for n in [*own_of[d], *tied[d]]
+                  if ops[n].event is not None and ops[n].event.name}
+    lines = _walk_lines(ops, labels, visited, cands, parsed_of, literals,
+                        [ops[d].statement for d in dynamic_ops], tied_names)
+    return Walk(events, record, summary, lines)
 
 
 class Resets:

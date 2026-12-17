@@ -13718,7 +13718,40 @@ truthful: an unchecked box means nothing was accepted.
       `run_pytest.py --half rest` 3757 passed. Orchestrator: the new and
       touched files with `test_translations.py` and `test_po.py`, 401
       passed.)
-- [ ] The coverage report (item 5).
+- [x] The coverage report (item 5).
+      (2026-12-17: new `coverage.py` classes every say line (`.rpy`,
+      decompiled `.rpyc`, archived scripts; monologue paragraphs apart)
+      as placed (item or decision ids), dropped by kind (the full kind
+      list, `gallery copy` and `dead code` produced so far) or
+      unreached by label and reason (screen action, computed name, loop
+      with no literal entry, object, entry label, nothing jumps to it,
+      not walked, block not read, past `--max-items`; a label reached
+      only from an unreached one takes its reason and names it as
+      `entry`). `parser.py` lists say lines, `flow.py` records what the
+      walk read and why a label was not, `cli.py` writes the ledger's
+      `coverage` and three summary lines, `report.py` prints "Script
+      coverage" and `scriptCoverage` in `--json`, `previous_ids.py`
+      rewrites its ids. Decisions taken: `validate` does not read it
+      (the build ledger is the converter's record); `scriptCoverage`
+      because `coverage` holds translation coverage; an arm never taken
+      and a line no label leads to count as dropped `dead code`;
+      computed-name patterns need 2 fixed characters. Ledger size: about
+      5.0 MB on the largest game (186,224 say lines), mostly
+      `placedLines`. Corpus baseline (111 folders, scripts only, no
+      archive lookup, no media; items identical at HEAD and the tree in
+      the 110 that make items), kept in the gitignored survey folder
+      until the closer: partly free-roam (11 games, 174,014 say lines)
+      90.7% placed, 0.1% dropped, 9.2% unreached, mostly computed
+      names; free-roam (34, 1,660,179) 63.9 / 0.2 / 35.8, mostly object,
+      screen action and computed name; linear (65, 1,236,452) 64.7 /
+      0.1 / 35.2, mostly screen action and nothing jumps to it. Leads
+      for item 16, not items now: games classed linear only because no
+      survey note covers them lose as much as free-roam ones, and
+      `block not read` (89k lines, nearly all `if` chains not
+      converted) is measured there. Subagent: `test_coverage.py` 20 new,
+      all fail with the change reverted, and the ledger-ids test in
+      `test_previous_ids.py`; `run_pytest.py --half rest` 3777 passed.
+      Orchestrator: the new and touched files, 245 passed.)
 - [ ] The fixture projects (item 6).
 - [ ] Literal screen hubs (item 7).
 - [ ] The scene model (item 8).

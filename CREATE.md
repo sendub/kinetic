@@ -917,6 +917,26 @@ kinetic report novel-play --json
   miss, a menu that looks like one but failed
   a condition of the shape, with the condition and the line where it
   failed (docs/extracting.md, "Which path to follow first").
+- Script coverage (since 1.23.0): where every say line of the game's
+  scripts went, from the build ledger: placed in the story, dropped on
+  purpose (by kind: dead code, a gallery's copy) or not reached (by
+  why: a screen names its label, a computed name, an object, a loop
+  with no literal entry, nothing jumps to it, an entry label, a block
+  the converter does not read), then the ten labels with the most lines
+  not reached and why, the label a reason comes from named:
+
+  ```text
+  Script coverage: 4316 say lines: placed 4113 (95.2%), dropped 4, unreached 199
+    dropped: dead code 4
+    unreached: loop with no literal entry 27, nothing jumps to it 2, block not read 170
+    label day_loop at game/script.rpy:812: 27 lines not reached, loop with no literal entry
+    label kitchen at game/rooms.rpy:40: 12 lines not reached, screen action (through label house)
+  ```
+
+  Lines not reached are the place to look for story the folder lacks:
+  a screen's buttons the story shows a menu for, a computed `jump
+  expression`, a hub (docs/extracting.md, "Coverage of the script").
+  `--json` has every label under `scriptCoverage`.
 - Converter words: the converter's own words in the story, by kind:
   default prompts (`What happens next?`, a menu with no caption),
   choice labels (a decision whose conditional choices' route labels say
@@ -976,8 +996,10 @@ kinetic report novel-play --json
     ar: 49 of 49 strings (100%); 0 missing, 0 stale, 0 unchecked, 0 long
   ```
 
-`--json` prints the same report as one JSON object (the coverage under
-`coverage`, `{}` for a game without translations). The exit status is
+`--json` prints the same report as one JSON object (the translation
+coverage under `coverage`, `{}` for a game without translations; the
+script coverage under `scriptCoverage`, null for a folder whose build
+ledger has none). The exit status is
 0 whenever the report ran, whatever it found, and 2 for bad arguments or
 a folder without a readable manifest. A folder where a decision breaks
 the span rules (a route not after its `after` item, two of its routes

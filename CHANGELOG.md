@@ -106,6 +106,22 @@ older converter is unchanged):
   language, and a value with no `_()`, show as before, and a PO export
   carries the filled translated lines (docs/extracting.md, "Variables
   in text").
+- Every say line of the scripts is accounted for. Before, the summary
+  counted the lines of labels the walk never reached, and nothing said
+  where any other line went: into an item, left out on purpose, or
+  lost in a block the converter does not read. Now each say line, in
+  every script the run reads (archived and compiled-only ones too), is
+  placed (the ids of the items, or the decision whose prompt it is,
+  that show it), dropped (by kind: `dead code`, after a `jump` or in an
+  `if` arm no value takes, or a `gallery copy`, an arm only a gallery's
+  replay takes) or unreached (the label it is in and why the walk
+  stopped short: a `screen action`, a `computed name`, an `object`, a
+  `loop with no literal entry`, `nothing jumps to it`, an `entry label`,
+  a `block not read`, with the label a reason comes from). The summary
+  prints the counts per class and reason, the build ledger's `coverage`
+  holds them with the lines, and `kinetic report` prints them with the
+  labels holding the most unreached lines (`scriptCoverage` with
+  `--json`) (docs/extracting.md, "Coverage of the script").
 
 ## 1.22.0 (2026-12-15)
 

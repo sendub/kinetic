@@ -1054,6 +1054,97 @@ With several projects `walk` is a list, one object per project with
 its `project` number, each walked from its own `label start`. A
 file-order walk records `{"order": "file names (no label start)"}`.
 
+### Coverage of the script
+
+Every run classes each say line of the project's story code as placed,
+dropped or unreached (docs/plan.md Phase 68 item 5;
+`kinetic_extract/coverage.py`). A say line is a say statement as the
+parser reads one (`"text"`, `e "text"`, `e happy "text"`, `extend
+"text"`, a menu's caption; each paragraph of a triple-quoted monologue
+counts apart), in every script the run reads: loose `.rpy`, decompiled
+`.rpyc` and archived scripts, in labels, menus and any block, read or
+not. Lines of Python, screens, `init`, `define`, ATL and translation
+blocks and creator-defined statements are no say lines.
+
+- **placed**: an item shows it (its text, or an `extend` that continues
+  it), or a decision's prompt is it. The ids that show it are kept: an
+  item's, or the decision's for a prompt.
+- **dropped**, by kind: `gallery copy` (an arm of an `if` chain on
+  `_in_replay` that only a gallery's replay takes: Conditions, below)
+  and `dead code` (a line no label leads to, after a `jump` or a
+  `return` or before a file's first label; or an `if` arm no value the
+  script gives takes, reported `if arm never taken`). The list holds
+  the kinds Phase 68's later items drop too: `grind`, `empty visit`,
+  `refusal`, `repeat`, `losing outcome`, `setting`, `save migration`.
+- **unreached**, with the label the line is in and why the walk stopped
+  short of it. For a label the walk did not read: `screen action` (a
+  screen names it: a `Jump`, `Call` or `Replay` action, or any string of
+  a screen), `computed name` (a `jump expression`, `call expression` or
+  `renpy.jump` the walk could not follow can make the name: the Python
+  setting its variable names it, or its expression's strings with
+  anything between them match it, `"day_" + str(n)` matching `day_2`),
+  `object` (the game's code names it in a string, as an event object
+  or a list does), `not walked` (a line the walk did not read, in a
+  label it read, leads to it), `nothing jumps to it`, `entry label`
+  (Ren'Py's own, such as `splashscreen`: `--also-label` walks one), or
+  `loop with no literal entry` (labels that lead only to each other, or
+  a label that jumps only to itself). A label that only another such
+  label leads to (a `jump`, a `call` or falling through) takes that
+  label's reason, and names it as its `entry`. For a label the walk
+  read: `block not read` (an `if` chain not converted, a `while`, a
+  statement the converter does not read, named with its line; a label
+  inside such a block is in it too), `past --max-items`, `not walked`
+  (the walk never came to the line), or `read, not placed` (the walk
+  read it and no item shows it, for none of these reasons: none in the
+  corpus, kept so that no line goes uncounted).
+
+The summary prints three `coverage:` lines:
+
+```text
+coverage: 64343 say lines: placed 404, dropped 106, unreached 63833
+coverage: dropped 106 (gallery copy 68, dead code 38)
+coverage: unreached 63833 (screen action 4413, object 43709, nothing jumps to it 15620, ...)
+```
+
+The build ledger's `coverage` holds the counts, `sayLines`, `placed`,
+`dropped`, `unreached`, `droppedBy` and `unreachedBy` (each kind or
+reason met, in the order above), and the lines. Lines are written per
+file as ranges among the file's say lines: `12-30,41` is every say line
+from line 12 to line 30 and the one at 41, `7#2` the third paragraph of
+the monologue at line 7.
+
+- `placedLines`: file -> line -> the ids showing it, space-separated
+  (a line two routes copy has two).
+- `droppedLines`: kind -> file -> ranges.
+- `unreachedLines`: one entry per label and reason, `{"label",
+  "source", "reason", "file", "count", "lines"}`, with `entry` for a
+  reason taken from another label and `at` and `statement` for a block
+  not read.
+
+```json
+"coverage": {
+  "sayLines": 17, "placed": 9, "dropped": 3, "unreached": 5,
+  "droppedBy": {"gallery copy": 1, "dead code": 2},
+  "unreachedBy": {"screen action": 2, "block not read": 1, ...},
+  "placedLines": {"game/script.rpy": {"4": "bg-001", "7": "menu-start-6"}},
+  "droppedLines": {"dead code": {"game/script.rpy": "1,21-22"}},
+  "unreachedLines": [
+    {"label": "pond", "source": "game/script.rpy:30",
+     "reason": "screen action", "entry": "park",
+     "file": "game/script.rpy", "count": 2, "lines": "31-32"},
+    {"label": "start", "source": "game/script.rpy:2",
+     "reason": "block not read", "at": "game/script.rpy:14",
+     "statement": "while x < 3:", "file": "game/script.rpy",
+     "count": 1, "lines": "15"}]
+}
+```
+
+With several projects the files are `epN:game/...` and the sources
+too. `kinetic report` prints the counts and the labels with the most
+lines not reached (CREATE.md, "Checking a conversion: kinetic report").
+`kinetic validate` does not read it: it checks the folder the player
+reads, and the build ledger is the converter's record.
+
 ### Say statements
 
 The converter reads say statements as Ren'Py's grammar reads them
@@ -2898,7 +2989,8 @@ with the current schema.
 `build-ledger.json` sits beside the manifest; the player and validator
 ignore it. Besides the walk's record (`inputs`, `items`, `report`,
 `branchDetection`, the `rpyc*`/`rpa*` source lists, `slice`, `walk`:
-The walk follows labels, above, `conditions` and `converterWords`:
+The walk follows labels, above, `coverage`: Coverage of the script,
+above, `conditions` and `converterWords`:
 Conditions, above, `screenChoices`: Choices made on a screen, above,
 `followFirst` and `followFirstNearMisses`: Which path to follow first,
 above, `timerLoops` and `timedChoices`: the walk follows labels,

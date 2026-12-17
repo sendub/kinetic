@@ -140,6 +140,7 @@ from typing import Any
 from . import __version__, assets, conditions, previous_ids, screen_choices
 from . import custom_text_tags, motion, sprites, statement_hooks, text_boxes
 from . import auto_voice as auto_voice_mod
+from . import coverage as coverage_mod
 from . import follow_first as follow_first_mod
 from .assets import run_asset_pass, ship_generated
 from .language_pictures import (Lookups, mark_layer_copies,
@@ -2126,6 +2127,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     branches, branch_notes = finalize_branches(result, parses, reports,
                                                withdrawn)
+    # Where every say line ended up (docs/plan.md Phase 68 item 5).
+    script_coverage = run_coverage(episodes, result, args.max_items)
     # The lines', speakers', prompts' and labels' `[name]` filled where
     # the converter knows the value (docs/plan.md Phase 60 item 9q).
     interpolations = fill_story(
@@ -2411,6 +2414,9 @@ def main(argv: list[str] | None = None) -> int:
         # screen's timer and text not converted (docs/extracting.md,
         # "A timed choice's time-out").
         ledger["timedChoices"] = timed
+    # Every say line of the scripts placed, dropped or unreached
+    # (docs/extracting.md, "Coverage of the script").
+    ledger["coverage"] = script_coverage.ledger()
     # What the walk reached from label start and what it left
     # (docs/extracting.md, "The walk follows labels"): one object, or one
     # per project with its number.
@@ -2471,7 +2477,8 @@ def main(argv: list[str] | None = None) -> int:
                   + route_picture_summary(result),
                   [(f"ep{n}: " if several else "") + line
                    for n, e in enumerate(episodes, start=1)
-                   for line in e.result.walk_summary],
+                   for line in e.result.walk_summary]
+                  + script_coverage.summary(),
                   auto_voice_mod.summary_lines(
                       auto_setting, args.auto_voice, bool(autos),
                       auto_base, auto_langs))
@@ -2482,6 +2489,32 @@ def main(argv: list[str] | None = None) -> int:
               + ", ".join(derived_ids) + "); using the first; --story-id "
               "sets one")
     return 0
+
+
+def run_coverage(episodes: list[_Episode], result: TimelineResult,
+                 max_items: int | None) -> coverage_mod.Coverage:
+    """Each project's say lines classed (kinetic_extract.coverage), once
+    the decisions are made: the items kept and the decisions' prompts
+    place lines. A project of several knows its own items by its walk's
+    records (and its menus' captions)."""
+    decisions = {id(cand["record"]): cand["branch"]["id"]
+                 for cand in result.branch_candidates if "branch" in cand}
+    kept = [record for record in result.items if not record.skipped]
+    out = coverage_mod.Coverage()
+    several = len(episodes) > 1
+    for n, episode in enumerate(episodes, start=1):
+        records = kept
+        if several:
+            own = {id(record) for record in episode.result.items}
+            own.update(id(cand["caption_line"])
+                       for cand in episode.result.branch_candidates
+                       if cand.get("caption_line") is not None)
+            records = [record for record in kept if id(record) in own]
+        placed = coverage_mod.placed_ids(
+            records, coverage_mod.prompt_keys(episode.parses, decisions))
+        coverage_mod.build(out, episode.parses, episode.result.walk_lines,
+                           placed, f"ep{n}:" if several else "", max_items)
+    return out
 
 
 @dataclass

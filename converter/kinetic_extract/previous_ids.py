@@ -630,7 +630,7 @@ class IdMap:
         report's reasons, the `branchDetection` notes and the id fields
         of `interpolations`, `conditions`, `converterWords`,
         `screenChoices`, `followFirst`, `followFirstNearMisses` and
-        `timedChoices`."""
+        `timedChoices`, and the ids of `coverage`'s placed lines."""
         items = ledger.get("items", {})
         for entry in items.values():
             notes = entry.get("notes")
@@ -657,6 +657,13 @@ class IdMap:
                 entry["follows"] = self.decision(entry["follows"])
             entry["followsThrough"] = [
                 self.decision(d) for d in entry.get("followsThrough", [])]
+        placed = (ledger.get("coverage") or {}).get("placedLines") or {}
+        for lines in placed.values():
+            # The ids showing each say line (docs/plan.md Phase 68 item
+            # 5): items' and decisions' (a prompt's line).
+            for line, ids in lines.items():
+                lines[line] = " ".join(self.decisions.get(x) or self.item(x)
+                                       for x in ids.split())
         for section in ("converterWords", "screenChoices", "followFirst",
                         "followFirstNearMisses", "timedChoices"):
             for entry in ledger.get(section, []):
