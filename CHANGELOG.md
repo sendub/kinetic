@@ -179,6 +179,24 @@ older converter is unchanged):
   `random`, `setting`, `cosmetic`) and the reason. The build ledger's
   `scenes` holds the model and the summary prints a `scene model:` line;
   no item changes yet (docs/extracting.md, "The scene model").
+- A game whose scenes run on by story day is played as a reader plays
+  it. A screen hub whose places hold the next scene of each
+  character's story, a pier visited once a day, a diner paying per
+  shift, and a label the story comes back to that jumps to the day's
+  scene, are played from the story's way in: each scene that shows
+  something new plays once, chains interleave, waits (the next time
+  slot, a day of the week, a delay) are passed by moving the clock,
+  grind is passed but for the shifts with new lines, and the hub's
+  ways out end the run as one decision. Before, such a hub was kept
+  and the walk read its buttons' scenes one after another whatever
+  their tests, or the scenes a computed jump reached were unreached.
+  Visits that show nothing new are dropped as `repeat`, `refusal` or
+  `empty visit`; a scene no state opens is unreached as `gate never
+  held`, with its gate. The build ledger's `hubs` record has layout
+  `days` and a `simulation` record (scenes played, clock moves, visits
+  passed), a dispatcher's `"dispatcher": true`, and the summary prints
+  a `story days:` line (docs/extracting.md, "The simulation by story
+  day").
 
 ## 1.22.0 (2026-12-15)
 

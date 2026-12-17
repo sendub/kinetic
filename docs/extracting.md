@@ -1075,9 +1075,10 @@ blocks and creator-defined statements are no say lines.
   `dead code` (a line no label leads to, after a `jump` or a `return`
   or before a file's first label; or an `if` arm no value the script
   gives takes, reported `if arm never taken`), and a screen hub's
-  `refusal`, `empty visit`, `repeat` and `other order` (Screen hubs,
-  below). The list holds the kinds Phase 68's later items drop too:
-  `grind`, `losing outcome`, `setting`, `save migration`.
+  `refusal`, `empty visit`, `repeat` and `other order` (Screen hubs, and
+  The simulation by story day, below). The list holds the kinds Phase
+  68's later items drop too: `grind`, `losing outcome`, `setting`,
+  `save migration`.
 - **unreached**, with the label the line is in and why the walk stopped
   short of it. For a label the walk did not read: `screen action` (a
   screen names it: a `Jump`, `Call` or `Replay` action, or any string of
@@ -1095,7 +1096,10 @@ blocks and creator-defined statements are no say lines.
   label's reason, and names it as its `entry`. For a label the walk
   read: `block not read` (an `if` chain not converted, a `while`, a
   statement the converter does not read, named with its line; a label
-  inside such a block is in it too), `past --max-items`, `not walked`
+  inside such a block is in it too), `gate never held` (a scene of a
+  hub or dispatcher played by story day that no state of the run opens,
+  named with its gate: The simulation by story day, below), `past
+  --max-items`, `not walked`
   (the walk never came to the line), or `read, not placed` (the walk
   read it and no item shows it, for none of these reasons: none in the
   corpus, kept so that no line goes uncounted).
@@ -2166,7 +2170,8 @@ The build ledger's `hubs` lists each hub met: `hub` (its label),
 `source`, `screen`, and either `kept` (why it stays as before: a button
 that returns a computed value, a test on a value the converter cannot
 tell, more than one way into it, too many states, a scene showing
-another screen, and so on) or `layout` (`rounds`, `order` or `tree`),
+another screen, and so on) or `layout` (`rounds`, `order`, `tree`, or
+`days`: The simulation by story day, below),
 `rounds`, `decisions`, `labels`, `tracked` (the values followed) and
 `dropped` (each line dropped, its `kind`, and the `button` for a visit).
 A kept hub reads as before: the walk follows its buttons' targets one
@@ -2278,8 +2283,8 @@ label a `SetVariable` before the `Jump` names), actions a game defines
 itself (`Function(...)`, its own classes), screens shown only from
 Python or from another screen's button, and screens a game adds to every
 scene (`config.overlay_screens`, a quick menu's map button). A hub whose
-tests read the clock (a day or time of day the scenes move on) is read
-by Phase 68 item 9.
+picks do not exclude each other, or whose tests read the clock (a day
+or time of day the scenes move on), is played by story day (below).
 
 ### The scene model
 
@@ -2287,9 +2292,10 @@ A game the reader roams (a map, a day that moves on, places that hold
 the next scene of each character's story) is read into a model of
 scenes, the tests that open them and the values they change
 (docs/plan.md Phase 68 item 8; `kinetic_extract/scenes.py`). The model
-changes no item yet: it is written to the build ledger's `scenes`
-record and the summary for an agent to check, and the later items of
-the phase lay the story out from it.
+is written to the build ledger's `scenes` record and the summary for an
+agent to check; its computed names, variable classes and gates feed
+the simulation by story day (below), and the later items of the phase
+lay more of the story out from it.
 
 - **Scenes.** The model looks for labels on a loop, where the story
   comes back. A loop label that waits on a screen whose buttons are
@@ -2419,6 +2425,112 @@ with forms not modelled:
 ```text
 scene model: 10 scenes (1 hubs, 2 dispatchers); computed names 1 resolved, 0 by pattern, 0 not; variables clock 4, progress 2
 ```
+
+### The simulation by story day
+
+A hub whose scenes run on as the story's days pass (a town whose
+places hold the next scene of each character's story, a pier visited
+once a day, a diner that pays per shift), and a dispatcher label the
+story comes back to that sends it to the next scene by the values it
+tests (a `next_day` label jumping to `day_1`, `day_2` by a computed
+name), are played from the story's way in as a reader who sees each
+scene once would play them (docs/plan.md Phase 68 item 9;
+`kinetic_extract/simulation.py`). The scenes come out as ordinary
+story, in the order the run plays them, with no decision but the
+scenes' own menus and the choice of the ways out. Before, such a hub
+was kept, and the walk read its buttons' targets one after another
+whatever their tests; for each hub the run plays, that reading gives
+way to the run.
+
+The run reads the hub's buttons as Screen hubs (above) reads them and
+the model's computed names (The scene model, above) for its jumps; it
+follows a jump to a label written inside a block into the rest of that
+block, and reads an `if` chain the walk does not convert by its tests.
+From the state at the way in, again and again:
+
+- **A scene that shows something new plays.** Each button whose visit
+  shows a line, a picture or a menu no earlier play showed is a
+  candidate; the one played least recently goes first, ties in screen
+  order, so chains interleave (one character's first scene, then
+  another's, then the first one's second). A ladder unfolds step by
+  step; tier variants come in ascending order, as each opens; a first
+  visit and a repeat with new text are both kept.
+- **Waits pass by moving the clock.** When nothing new shows, the run
+  looks ahead for the nearest state that opens something (64 visits and
+  400 states at most): a visit that changes only `clock` values (a
+  "Wait", "Sleep" or "Go home" button, the next time slot, a day of the
+  week, a delay of two days) is passed. A wait's own new line plays
+  once.
+- **Grind is passed, but for new text.** A visit that only moves a
+  `resource` (a shift's pay) is grind: the instances that show new
+  lines are kept (the first shift; a later shift's one-off rush), on
+  different days, and the rest are passed. A visit that spends the
+  resource on something else the story reads (buying the dress) is a
+  scene. When no grind the run can reach opens anything more,
+  resources are taken as met (the ledger's `resourcesMet`) and the run
+  goes on.
+- **The ways out.** When nothing new opens, the run takes the hub's way
+  out: one alone plays on; several are one decision (`hub-LABEL-LINE`,
+  each route its way out's scenes). The run ends there. A hub with no
+  way out ends the story after its last scene.
+
+A hub whose picks exclude each other (a pool of jobs, a fight the
+reader drives), where the run would leave a scene or a way out
+unshown, is read by state as before; a closed set still reads in
+rounds.
+
+Visits that show nothing new are dropped by kind, the mildest kind
+when a line is met in several ways: `repeat` (the visit's lines were
+shown before, or a counter past its last test plays the same again),
+`refusal` (a visit that waiting alone does not open: a door that opens
+once the rest is done), else `empty visit` (a visit to a chain whose
+next scene waits for another day). A scene no state of the run opens
+(a flag nothing sets, tests that never hold together) is unreached,
+reason `gate never held`, its `statement` the gate that did not hold.
+A converting agent reads these as scenes the game shows no reader who
+plays straight through.
+
+The `hubs` record of a hub played so has `layout` `days` and a
+`simulation` record; a dispatcher's has `"dispatcher": true` too:
+
+```json
+"simulation": {"played": 6, "clockMoves": 7,
+               "steps": [{"button": "game/script.rpy:28", "kind": "step",
+                          "labels": ["ana_1", "cafe"],
+                          "clock": {"day": 1, "slot": 0}}],
+               "passed": {"wait": [{"button": "game/script.rpy:31",
+                                    "count": 7}]},
+               "end": "way out", "clock": ["day", "slot"],
+               "counters": {"pier_visits": 3}}
+```
+
+`played` counts the scenes played and `clockMoves` the waits passed.
+`steps` lists each scene played (at most 60, `moreSteps` counting the
+rest): the `button` that plays it (none for a dispatcher), its `kind`
+(`step`, `grind` for a kept instance, `wait` for a wait's new line),
+the labels its visit runs through and the clock when it plays.
+`passed` counts the visits passed, per kind (`wait`, `grind`,
+`repeat`) and button. `end` is `way out`, or `no way out` when the
+story ends at the hub. `clock` names the clock values the run moves,
+`counters` the counters it caps (a counter only ever raised and
+compared with literals is followed up to its last test), and
+`resourcesMet` the resources taken as met. The summary prints one line
+for the run after the screen hubs line, which counts the hubs but not
+the dispatchers:
+
+```text
+screen hubs: 1: laid out 1 (1 by story day), kept as before 0
+story days: 1 hubs and 0 dispatchers played; scenes 6, clock moves 7; passed wait 7
+```
+
+fixtures/free_roam/ `parallel_chains`, `ladder` and `grind` are hubs
+played so, `meter` a dispatcher. Not done yet: values only the reader
+can give (a name, a number typed in: Phase 68 item 10), random pools
+and minigames (item 11: a random draw is a value the converter cannot
+tell, so such a hub stays as before), settings, galleries and episodes
+(item 12), and a game's hints (item 13). A run past 2,000 plays (`its
+simulation plays too long`), or whose states go round with nothing
+new, leaves the hub as before with that reason.
 
 ### Which path to follow first
 

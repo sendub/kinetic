@@ -8288,6 +8288,18 @@ The orchestrator's choices, within those decisions:
    clock and follows such jumps into the rest of their block (leads of item 8).
    Tests: each fixture laid out as its expected story; a game whose chains need
    a cross-chain gate; a step only grind reaches; the corpus count per class.
+9b. Free-roam worlds entered by other ways (leads of item 9). Item 9's run
+    plays no hub or dispatcher in the corpus: each stops at an earlier limit
+    first. A loop the story enters at a label other than its hub, or one that
+    holds `label start` ("nothing outside it leads into it", 115 dispatchers
+    and 517 hubs); a hub screen shown inside an `if` arm or a menu choice
+    (1,544 hubs in 23 games, the largest); a way in from a screen's button or
+    an `if` arm's jump (18 dispatchers, 380 hubs). Play each by story day from
+    where the story enters it. The hub stage's extra attempts add up to 52 s on
+    the largest games: bring the stage back near its time at item 8. Tests:
+    each form, from a synthetic project, played by story day and walked to the
+    end; the corpus count per class, the games whose placed lines move sampled
+    with `kinetic check` and read with `kinetic export`.
 10. Decisions in the unfolded story. The game's own menus inside scenes stay
     decisions. A gate or line on a reader-fed value is a decision at the
     threshold, worded by its condition (the existing words decision). A local
@@ -8377,7 +8389,7 @@ The orchestrator's choices, within those decisions:
     to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 7c -> 8
--> 9 -> 10 -> 11 -> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18, serial: items 1 to
-4 are the agent's fixes, which need nothing the phase builds; items 7 to 15
-change the converter's walk and layout in the same files, and item 16 measures
-them all.
+-> 9 -> 9b -> 10 -> 11 -> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18, serial: items
+1 to 4 are the agent's fixes, which need nothing the phase builds; items 7 to
+15 change the converter's walk and layout in the same files, and item 16
+measures them all.

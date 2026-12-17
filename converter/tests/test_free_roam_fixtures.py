@@ -66,18 +66,21 @@ PARSE_REPORTS = {
                  (46, "if chain passed over")],
 }
 
-# Today's coverage (1.23.0-dev, after item 7): (say lines, placed,
+# Today's coverage (1.23.0-dev, after item 9): (say lines, placed,
 # dropped, unreached), droppedBy, each unreachedLines entry as (label,
 # reason, lines), the manifest's decision count, and the gap: say lines
 # classed otherwise than EXPECTED.md's coverage block. Item 7 lays out
 # the literal screen hubs (kinetic_extract.hubs: map_screen, visit_all,
-# job_board, empty_visits, closed_room, fight_loop, their gap 0, their
-# layout tested in test_hubs.py). The walk still follows the other
-# fixtures' screens' literal `Jump` and `Call` targets as a fork read in
-# a row, so most of their lines come out placed: their gap is the lines
-# the unfolded story drops (a repeat, a losing outcome, a grind's
-# refusal), and their layout, which coverage does not measure, is what
-# EXPECTED.md describes.
+# job_board, empty_visits, closed_room, fight_loop, their layout tested
+# in test_hubs.py); item 9 plays the hubs and the dispatcher whose
+# states run on by story day (kinetic_extract.simulation:
+# parallel_chains, ladder, grind and meter, their layout tested in
+# test_simulation.py); all of these are at gap 0. The walk still follows
+# the other fixtures' screens' literal `Jump` and `Call` targets as a
+# fork read in a row, so most of their lines come out placed: their gap
+# is the lines the unfolded story drops (a losing outcome, a setting),
+# and their layout, which coverage does not measure, is what EXPECTED.md
+# describes.
 BASELINE = {
     "map_screen": {"counts": (12, 12, 0, 0), "droppedBy": {},
                    "unreached": [], "decisions": 1, "gap": 0},
@@ -85,16 +88,13 @@ BASELINE = {
                   "unreached": [], "decisions": 0, "gap": 0},
     "job_board": {"counts": (13, 13, 0, 0), "droppedBy": {},
                   "unreached": [], "decisions": 4, "gap": 0},
-    "parallel_chains": {
-        "counts": (20, 13, 0, 7), "droppedBy": {},
-        "unreached": [("ana_1", "computed name", "64-65"),
-                      ("ana_2", "computed name", "69-70"),
-                      ("ana_3", "computed name", "74-76")],
-        "decisions": 0, "gap": 9},
-    "ladder": {"counts": (15, 15, 0, 0), "droppedBy": {},
-               "unreached": [], "decisions": 2, "gap": 2},
-    "grind": {"counts": (9, 9, 0, 0), "droppedBy": {},
-              "unreached": [], "decisions": 1, "gap": 1},
+    "parallel_chains": {"counts": (20, 18, 2, 0),
+                        "droppedBy": {"empty visit": 2}, "unreached": [],
+                        "decisions": 0, "gap": 0},
+    "ladder": {"counts": (15, 13, 2, 0), "droppedBy": {"repeat": 2},
+               "unreached": [], "decisions": 2, "gap": 0},
+    "grind": {"counts": (9, 8, 1, 0), "droppedBy": {"refusal": 1},
+              "unreached": [], "decisions": 0, "gap": 0},
     "empty_visits": {"counts": (13, 8, 5, 0),
                      "droppedBy": {"empty visit": 3, "refusal": 2},
                      "unreached": [], "decisions": 0, "gap": 0},
@@ -106,12 +106,8 @@ BASELINE = {
                     "unreached": [], "decisions": 0, "gap": 0},
     "minigame": {"counts": (7, 7, 0, 0), "droppedBy": {},
                  "unreached": [], "decisions": 0, "gap": 2},
-    "meter": {
-        "counts": (17, 8, 0, 9), "droppedBy": {},
-        "unreached": [("day_1", "computed name", "32-39"),
-                      ("day_2", "computed name", "45-52"),
-                      ("day_3", "computed name", "58-65")],
-        "decisions": 2, "gap": 9},
+    "meter": {"counts": (17, 17, 0, 0), "droppedBy": {}, "unreached": [],
+              "decisions": 5, "gap": 0},
     "switches": {"counts": (20, 20, 0, 0), "droppedBy": {},
                  "unreached": [], "decisions": 4, "gap": 0},
     "settings": {

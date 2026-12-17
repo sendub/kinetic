@@ -2590,7 +2590,7 @@ def _walk_project(project: Path, args: argparse.Namespace
     scene_model = scenes_mod.build_safely(parses)
     # Literal screen hubs unfolded into ordinary story (docs/plan.md
     # Phase 68 item 7), before the menus and chains are worded.
-    hubs_mod.unfold(parses, args.base_language)
+    hubs_mod.unfold(parses, args.base_language, scene_model)
     # The if chains' kinds and words, before the walk lays them out.
     conditions.prepare(parses, args.base_language, args.condition_names,
                        args.label)

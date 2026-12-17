@@ -13901,7 +13901,44 @@ truthful: an unchecked box means nothing was accepted.
       Subagent: `test_scenes.py` 32, all fail with the change reverted;
       `run_pytest.py --half rest` 3883 passed. Orchestrator: the new
       and touched files, 144 passed.)
-- [ ] The simulation by story day (item 9).
+- [x] The simulation by story day (item 9).
+      (2026-12-17: new `simulation.py` plays a hub, or a dispatcher pass
+      by pass, from the story's way in: a visit showing something new
+      plays, least recently played button first so chains interleave;
+      when nothing new shows it looks ahead (64 visits, 400 states)
+      past waits (clock moves) and grind (resource moves, instances
+      with new lines kept once a day), takes resources as met only
+      when that opens something or no way out is reachable, then the
+      way out (several make one decision; none ends the story); 2,000
+      plays at most; rising counters compared with literals capped.
+      `hubs.py` tries rounds, then days, then the by-state reading,
+      falling back when the run would leave a step's lines or a way
+      out unshown (a pool); `_Hub` follows computed jumps, jumps into
+      blocks and unconverted `if` chains. Drops keep the mildest kind
+      (repeat, refusal, empty visit); new unreached reason `gate never
+      held` with the gate; `story days:` summary line; ledger layout
+      `days` with a `simulation` record. Docs: docs/extracting.md "The
+      simulation by story day", CREATE.md, CHANGELOG. Decisions taken:
+      day breaks are not items; real resource values first; round-robin
+      interleave; pools stay by state; several ways out one decision;
+      dispatcher passes with nothing new passed as repeat; the 4,000
+      path cap untouched (the run uses real states); a spend that moves
+      the story on is a step; reader-fed and random values keep a hub
+      as before until items 10 and 11; the countdown hub test now plays
+      "Ask" then one decision. Fixtures: parallel_chains gap 9 -> 0,
+      ladder 2 -> 0, grind 1 -> 0, meter 9 -> 0, each its EXPECTED.md
+      order. Corpus (scripts only, cache in scratch, media empty, 54 GB
+      free at the end): 18 smallest free-roam games converted at HEAD
+      and in the tree, identical line for line (86,849 placed); the
+      other 95 compared to the hub stage, laid-out hub records
+      identical everywhere: no corpus hub or dispatcher is played yet,
+      each stopped at an earlier limit (item 9b). Hub stage up to 52 s
+      slower on the largest games. Subagent: `test_simulation.py` 11
+      (10 fail with the change reverted), `test_simulation_walks.py` 4
+      walks to the end; `run_pytest.py --half rest` 3889 passed.
+      Orchestrator: the new and touched files with the hub walks and
+      browser marker, 170 passed.)
+- [ ] Free-roam worlds entered by other ways (item 9b, leads of item 9).
 - [ ] Decisions in the unfolded story (item 10).
 - [ ] Random pools, rolls and minigames (item 11).
 - [ ] Settings, editions, episodes (item 12).

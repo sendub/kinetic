@@ -923,7 +923,8 @@ kinetic report novel-play --json
   refusal, empty visit, repeat or other order) or not reached (by
   why: a screen names its label, a computed name, an object, a loop
   with no literal entry, nothing jumps to it, an entry label, a block
-  the converter does not read), then the ten labels with the most lines
+  the converter does not read, a scene's gate that never held), then
+  the ten labels with the most lines
   not reached and why, the label a reason comes from named:
 
   ```text
@@ -943,10 +944,15 @@ kinetic report novel-play --json
   (docs/extracting.md, "Screen hubs"); its dropped lines are visits
   that move nothing on (a refusal before the exit opens, a visit that
   repeats an earlier one's lines, an empty visit) or, for a set read in
-  one order, a line another order would give. Check those kinds read as
-  the game means; the build ledger's `hubs` says how each hub was laid
-  out, or why it was kept as before (its buttons then read one after
-  another).
+  one order, a line another order would give. A hub or a label whose
+  scenes run on by story day (a clock, a ladder, grind) is played as a
+  reader plays it, its scenes in the order they open (docs/extracting.md,
+  "The simulation by story day"); a scene no state opens is not reached,
+  `gate never held`, its gate named. Read the story (`kinetic export`)
+  around a few days to check the order is the game's. Check those kinds
+  read as the game means; the build ledger's `hubs` says how each hub
+  was laid out, or why it was kept as before (its buttons then read one
+  after another).
 - Converter words: the converter's own words in the story, by kind:
   default prompts (`What happens next?`, a menu with no caption),
   choice labels (a decision whose conditional choices' route labels say

@@ -87,8 +87,9 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from . import coverage, screen_choices, text_tags
-from .parser import (PROMPT_MAX, Event, FileParse, FlowStep, MenuRecord,
-                     _prompt_line, gallery_screen, replay_label, say_key)
+from .parser import (CHAIN_SKIP, PROMPT_MAX, Event, FileParse, FlowStep,
+                     MenuRecord, _prompt_line, gallery_screen, replay_label,
+                     say_key)
 
 UNKNOWN = object()
 
@@ -108,6 +109,12 @@ _QUIET_ACTIONS = frozenset({
     "SetMute", "ToggleMute", "Preference", "HideInterface"})
 _BUTTONS = ("textbutton", "imagebutton", "button", "hotspot")
 _STORY = frozenset({"dialogue", "visual", "video", "pause"})
+
+
+# A line the simulation drops from several visits takes the mildest of
+# their kinds: one empty in a state the clock alone moves on from is no
+# refusal.
+_MILDER = (coverage.EMPTY_VISIT, coverage.REPEAT, coverage.REFUSAL)
 
 
 class HubFail(Exception):
@@ -191,9 +198,26 @@ def _value(node: ast.AST, state: dict[str, Any]) -> Any:
                 return a - b
             if isinstance(node.op, ast.Mult):
                 return a * b
-        except TypeError:
+            # A computed label name (`"day_%d" % day`) and a weekday
+            # (`day % 7`, docs/plan.md Phase 68 item 9).
+            if isinstance(node.op, ast.Mod):
+                return a % b
+            if isinstance(node.op, ast.FloorDiv) and _number(a) \
+                    and _number(b):
+                return a // b
+        except (TypeError, ValueError, ZeroDivisionError):
             return UNKNOWN
         return UNKNOWN
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
+            and node.func.id in ("str", "int") and len(node.args) == 1 \
+            and not node.keywords:
+        got = _value(node.args[0], state)
+        if got is UNKNOWN or not _plain(got) or got is None:
+            return UNKNOWN
+        try:
+            return str(got) if node.func.id == "str" else int(got)
+        except (TypeError, ValueError, OverflowError):
+            return UNKNOWN
     if isinstance(node, ast.Compare):
         left = _value(node.left, state)
         if left is UNKNOWN:
@@ -528,11 +552,36 @@ class _Prog:
     # it, its index, the label holding it, its kind).
     entries: dict[str, list[tuple[int, list[Event], int, str | None, str]]]\
         = field(default_factory=dict)
+    # A computed jump's or call's labels, by its source (the scene
+    # model's resolution, docs/plan.md Phase 68 item 8): its flow reaches
+    # each (item 9).
+    computed: dict[str, list[str]] = field(default_factory=dict)
+    # A label written inside a block (an `if` arm, a menu choice): (file,
+    # the block, its index there, where the story goes on as each block
+    # around it ends, innermost last), so a jump to it reads on through
+    # the rest of its block (docs/plan.md Phase 68 item 9, a lead of item
+    # 8).
+    inner: dict[str, tuple[int, list[Event], int,
+                           list[tuple[int, list[Event], int]]]] = field(
+        default_factory=dict)
+    # Such a label -> the label whose body holds it.
+    inner_of: dict[str, str] = field(default_factory=dict)
 
 
 def _flow_of(event: Event) -> FlowStep | None:
     return event.flow if event.kind in ("jump", "call", "return", "fork",
                                         "screen") else None
+
+
+def _code_chain(fork: Event, code: Event) -> bool:
+    """Whether ``fork`` is an `if` chain the walk does not convert whose
+    code (parser._chain_code) the `assign` event ``code`` before it
+    holds."""
+    flow = fork.flow
+    return fork.kind == "fork" and code.kind == "assign" \
+        and flow is not None and flow.menu is None and flow.pick is None \
+        and bool(flow.alternatives) and code.source == fork.source \
+        and (code.text or "").lstrip().startswith("if")
 
 
 def _chain_heads(event: Event, parsed: FileParse) -> list[str] | None:
@@ -566,8 +615,10 @@ def head_test(head: str) -> str | None:
     return "True"
 
 
-def _program(parses: list[tuple[str, FileParse]]) -> _Prog:
+def _program(parses: list[tuple[str, FileParse]],
+             computed: dict[str, list[str]] | None = None) -> _Prog:
     prog = _Prog(parses)
+    prog.computed = dict(computed or {})
     for f, (rel, parsed) in enumerate(parses):
         for name, (head, block) in parsed.screen_blocks.items():
             prog.blocks.setdefault(name, (head, block, rel))
@@ -593,7 +644,32 @@ def _program(parses: list[tuple[str, FileParse]]) -> _Prog:
                 prog.reads.setdefault(current, set())
                 continue
             _scan(event, parsed, f, parsed.events, i, current, prog)
+            if event.kind == "fork" and event.flow is not None \
+                    and event.flow.bodies and current is not None:
+                _inner_labels(event, f, parsed.events, i, [], prog,
+                              current)
+    # A jump to a label inside a block reads on in the label holding it.
+    for label, outs in prog.succ.items():
+        for target in list(outs):
+            if target not in prog.labels and target in prog.inner_of:
+                outs.add(prog.inner_of[target])
     return prog
+
+
+def _inner_labels(event: Event, f: int, holder: list[Event], i: int,
+                  nest: list[tuple[int, list[Event], int]],
+                  prog: _Prog, label: str) -> None:
+    """Record each label written inside the blocks of the fork at
+    ``holder[i]``, in label ``label`` (_Prog.inner)."""
+    inner = nest + [(f, holder, i + 1)]
+    for body in event.flow.bodies:
+        for k, one in enumerate(body):
+            if one.kind == "label" and one.name:
+                prog.inner.setdefault(one.name, (f, body, k, inner))
+                prog.inner_of.setdefault(one.name, label)
+            elif one.kind == "fork" and one.flow is not None \
+                    and one.flow.bodies:
+                _inner_labels(one, f, body, k, inner, prog, label)
 
 
 def coverage_unknown() -> Any:
@@ -632,6 +708,13 @@ def _scan(event: Event, parsed: FileParse, f: int, holder: list[Event],
         prog.succ[label].add(flow.target)
         prog.entries.setdefault(flow.target, []).append(
             (f, holder, i, label, flow.kind))
+    elif flow.kind in ("jump", "call") and flow.source in prog.computed:
+        # A computed name reaches each label it resolves to; no way into
+        # a hub the hub can send on (an `alt`).
+        for target in prog.computed[flow.source]:
+            prog.succ[label].add(target)
+            prog.entries.setdefault(target, []).append(
+                (f, holder, i, label, "alt"))
     elif flow.kind == "screen" and flow.target:
         # A screen's literal actions lead on (the screen blocks name them).
         for step in prog.screens.get(flow.target, []):
@@ -652,12 +735,41 @@ def _scan(event: Event, parsed: FileParse, f: int, holder: list[Event],
         for body in flow.bodies:
             for j, inner in enumerate(body):
                 _scan(inner, parsed, f, body, j, label, prog)
-        for steps in flow.alternatives:
-            for step in steps:
-                if step.kind in ("jump", "call") and step.target:
-                    prog.succ[label].add(step.target)
-                    prog.entries.setdefault(step.target, []).append(
-                        (f, holder, i, label, "alt"))
+        if flow.alternatives and i > 0 and holder[i - 1].kind == "assign" \
+                and holder[i - 1].source == event.source:
+            # An `if` chain the walk does not convert: the tests of its
+            # code, nested chains' too (docs/plan.md Phase 68 item 9).
+            prog.reads[label] |= _code_test_names(holder[i - 1].text or "")
+        todo = list(flow.alternatives)
+        while todo:
+            for step in todo.pop():
+                targets = [step.target] if step.target else \
+                    prog.computed.get(step.source, []) \
+                    if step.kind in ("jump", "call") else []
+                if step.kind in ("jump", "call"):
+                    for target in targets:
+                        prog.succ[label].add(target)
+                        prog.entries.setdefault(target, []).append(
+                            (f, holder, i, label, "alt"))
+                todo += step.alternatives
+
+
+def _code_tree(code: str) -> ast.Module | None:
+    """An `if` chain's code (parser._chain_code), its line numbers kept."""
+    from .parser import _dedent
+    return _parse(_dedent(code.rstrip()), "exec")
+
+
+def _code_test_names(code: str) -> set[str]:
+    tree = _code_tree(code)
+    if tree is None:
+        return set()
+    out: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.If):
+            out |= {n.id for n in ast.walk(node.test)
+                    if isinstance(n, ast.Name)}
+    return out
 
 
 def _reaching(prog: _Prog, hub: str) -> set[str]:
@@ -733,6 +845,10 @@ class Run:
     outcome: Outcome
     labels: set[str] = field(default_factory=set)
     says: list[str] = field(default_factory=list)
+    # The lines of an `if` chain the walk does not convert that the run
+    # passed (in ``says`` too): no copy can show them, so a visit that
+    # shows them is not laid out (_Hub.unshown).
+    skipped: list[str] = field(default_factory=list)
 
     def key(self) -> tuple[Any, ...]:
         return _refs_key(self.refs)
@@ -784,7 +900,8 @@ class _Hub:
         # Where the screen statement stands (its block when it is shown
         # inside one: docs/plan.md Phase 68 item 7c).
         self.site = _Site(f, self.parsed.events, at, label, screen_event)
-        self.show = screen_event.flow.statement.startswith("show screen")
+        self.show = screen_event.flow is not None \
+            and screen_event.flow.statement.startswith("show screen")
         self.steps = 0
         self.reader_vars: set[str] = set()
         self.hub_reads = set(prog.reads.get(label, set()))
@@ -827,6 +944,16 @@ class _Hub:
         self.entered = 0
         self.layout = "tree"
         self.rounds = 0
+        # How the hub is read: "auto" (in rounds, else by state) or
+        # "days", the simulation by story day (kinetic_extract.simulation,
+        # docs/plan.md Phase 68 item 9), which sets ``key`` (its states
+        # with each counter past its last test as one), the visits that
+        # only move the clock (``wait_edges``) and its ledger record.
+        self.mode = "auto"
+        self.classes: dict[str, str] = {}
+        self.key = _frozen
+        self.wait_edges: dict[tuple[Any, ...], set[tuple[Any, ...]]] = {}
+        self.sim: Any = None
 
     # -- naming -------------------------------------------------------
 
@@ -856,6 +983,28 @@ class _Hub:
                           "not define")
         f, i = self.prog.labels[name]
         return f, self.prog.parses[f][1].events, i
+
+    def goto(self, name: str) -> tuple[int, list[Event], int,
+                                       list[tuple[int, list[Event], int]]]:
+        """Where a jump to label ``name`` goes on: its `label` statement
+        and the blocks around it (none at a file's top level)."""
+        if name not in self.prog.labels and name in self.prog.inner:
+            f, holder, k, nest = self.prog.inner[name]
+            return f, holder, k, list(nest)
+        f, events, i = self.label_pos(name)
+        return f, events, i, []
+
+    def computed(self, step: FlowStep, state: dict[str, Any]) -> str:
+        """The label a computed jump or call names with ``state``."""
+        from .scenes import _expression
+        expr = _expression(step.statement)
+        got = evaluate(expr, state) if expr else UNKNOWN
+        if not isinstance(got, str) or got is UNKNOWN:
+            raise HubFail(f"a computed jump at {step.source}")
+        if got not in self.prog.labels and got not in self.prog.inner:
+            raise HubFail(f"the computed jump at {step.source} names label "
+                          f"{got}, which the scripts do not define")
+        return got
 
     def ahead(self, name: str) -> bool:
         """Whether a chain on a value the hub sets lies within reach past
@@ -901,8 +1050,11 @@ class _Hub:
         f, events, i = start
         nest = list(nest or [])
 
+        skipped: list[str] = []
+
         def done(kind: str, target: str | None = None) -> Run:
-            return Run(refs, Outcome(kind, state, target), labels, says)
+            return Run(refs, Outcome(kind, state, target), labels,
+                       says + skipped, skipped)
 
         while True:
             self._tick()
@@ -927,12 +1079,18 @@ class _Hub:
                 return done("hub")
             if kind == "label":
                 name = event.name or ""
-                if name not in self.world and not calls and not nest:
+                if name not in self.world and not calls and not nest \
+                        and name in self.prog.labels:
                     target = self.leave(name, state)
                     refs.append(("jump", target))
                     return done("jump", target)
                 labels.add(name)
                 self.read_labels.add(name)
+                i += 1
+                continue
+            if kind == "assign" and i + 1 < len(events) \
+                    and _code_chain(events[i + 1], event):
+                # An `if` chain's code: the fork after it reads it.
                 i += 1
                 continue
             if kind in ("set", "assign"):
@@ -948,20 +1106,16 @@ class _Hub:
                 raise HubFail(f"a scene shows screen {event.flow.target} "
                               f"at {event.source}")
             if kind == "jump":
-                target = event.flow.target
-                if not target:
-                    raise HubFail(f"a computed jump at {event.source}")
-                f, events, i = self.label_pos(target)
-                nest = []
+                target = event.flow.target or self.computed(event.flow,
+                                                            state)
+                f, events, i, nest = self.goto(target)
                 continue
             if kind == "call":
-                target = event.flow.target
-                if not target:
-                    raise HubFail(f"a computed call at {event.source}")
+                target = event.flow.target or self.computed(event.flow,
+                                                            state)
                 calls.append((f, events, i + 1, list(nest)))
-                f, events, i = self.label_pos(target)
+                f, events, i, nest = self.goto(target)
                 self.read_labels.add(target)
-                nest = []
                 i += 1
                 continue
             if kind == "return":
@@ -971,6 +1125,31 @@ class _Hub:
                     continue
                 refs.append(("event", event))
                 return done("end")
+            if kind == "fork" and i > 0 and _code_chain(event,
+                                                         events[i - 1]):
+                # An `if` chain the walk does not convert, run as the
+                # Python it is (docs/plan.md Phase 68 item 9).
+                step = self._code_chain(events[i - 1], event, f, state,
+                                        skipped)
+                if step is None:
+                    i += 1
+                    continue
+                if step.kind == "return":
+                    if calls:
+                        f, events, i, saved = calls.pop()
+                        nest = list(saved)
+                        continue
+                    refs.append(("return", event))
+                    return done("end")
+                target = step.target or self.computed(step, state)
+                if step.kind == "call":
+                    calls.append((f, events, i + 1, list(nest)))
+                    f, events, i, nest = self.goto(target)
+                    self.read_labels.add(target)
+                    i += 1
+                    continue
+                f, events, i, nest = self.goto(target)
+                continue
             if kind == "fork":
                 parsed = self.prog.parses[f][1]
                 arm = self._arm(event, parsed, state)
@@ -996,11 +1175,11 @@ class _Hub:
                     i += 1
                     continue
                 step = moved[0]
-                if step.kind != "jump" or not step.target:
+                if step.kind != "jump":
                     raise HubFail(f"an if arm at {event.source} that calls "
                                   "or returns")
-                f, events, i = self.label_pos(step.target)
-                nest = []
+                f, events, i, nest = self.goto(
+                    step.target or self.computed(step, state))
                 continue
             if kind == "dialogue" and event.phrase is None:
                 says.append(say_key(event.source, event.paragraph))
@@ -1014,12 +1193,100 @@ class _Hub:
                 return True
         return False
 
+    def _code_chain(self, code: Event, fork: Event, f: int,
+                    state: dict[str, Any], skipped: list[str]
+                    ) -> FlowStep | None:
+        """Run the `if` chain whose code (parser._chain_code) ``code``
+        holds with ``state``: what its arms set, then the jump, call or
+        return the arm taken reaches (its flow step), None when it falls
+        through. The lines of the arm taken, which no event holds, go to
+        ``skipped`` (Run.skipped). A menu, a loop or a statement it
+        cannot stand for in the arm taken leaves the hub as before."""
+        tree = _code_tree(code.text or "")
+        if tree is None:
+            raise HubFail(f"the if chain at {code.source} is not read")
+        first = code.code_line or int(code.source.rsplit(":", 1)[1])
+        rel = code.source.rsplit(":", 1)[0]
+        steps: dict[int, FlowStep] = {}
+        todo = list(fork.flow.alternatives)
+        while todo:
+            for step in todo.pop():
+                steps.setdefault(int(step.source.rsplit(":", 1)[1]), step)
+                todo += step.alternatives
+        says = self._say_lines(f)
+        lines = (code.text or "").split("\n")
+
+        def block(body: list[ast.stmt]) -> FlowStep | None | bool:
+            for st in body:
+                line = first + st.lineno - 1
+                if isinstance(st, ast.If):
+                    head = lines[st.lineno - 1].strip() \
+                        if st.lineno - 1 < len(lines) else ""
+                    test = head_test(head) if head.startswith(
+                        ("if ", "elif ", "if(", "elif(")) else None
+                    if test is None or _parse(test) is None:
+                        test = ast.unparse(st.test)
+                    held = evaluate(test, state)
+                    if held is UNKNOWN:
+                        raise HubFail(f"the if chain at {rel}:{line} reads "
+                                      "a value the converter cannot tell "
+                                      "there")
+                    got = block(st.body if held else st.orelse)
+                    if got is not False:
+                        return got
+                    continue
+                if isinstance(st, ast.Expr) and isinstance(st.value,
+                                                           ast.Call) \
+                        and isinstance(st.value.func, ast.Name) \
+                        and st.value.func.id == CHAIN_SKIP:
+                    step = steps.get(line)
+                    if step is None or step.kind not in ("jump", "call",
+                                                         "return"):
+                        raise HubFail(f"the if chain at {code.source} holds "
+                                      f"a statement at {rel}:{line} the "
+                                      "converter does not read")
+                    return step
+                if isinstance(st, ast.Pass):
+                    if line in says:
+                        skipped.append(say_key(f"{rel}:{line}"))
+                    continue
+                if isinstance(st, (ast.While, ast.For, ast.With, ast.Try,
+                                   ast.FunctionDef, ast.ClassDef)):
+                    raise HubFail(f"the if chain at {code.source} holds a "
+                                  f"block at {rel}:{line} the converter "
+                                  "does not read")
+                self._assign_text(ast.unparse(st), state)
+            return False
+
+        self.resolved.add(fork.source)
+        got = block(tree.body)
+        return None if got is False else got
+
+    @staticmethod
+    def unshown(run: Run) -> None:
+        """Refuse to lay out a run whose lines sit in an `if` chain the
+        walk does not convert (Run.skipped)."""
+        if run.skipped:
+            raise HubFail(f"a scene's line at {run.skipped[0]} sits in an if "
+                          "chain the walk does not convert")
+
+    def _say_lines(self, f: int) -> set[int]:
+        if not hasattr(self, "_says"):
+            self._says: dict[int, set[int]] = {}
+        if f not in self._says:
+            self._says[f] = {say.line for say in
+                             self.prog.parses[f][1].say_lines}
+        return self._says[f]
+
     def _assign(self, event: Event, state: dict[str, Any]) -> None:
-        got = assignment(event.text or "")
+        self._assign_text(event.text or "", state)
+
+    def _assign_text(self, text: str, state: dict[str, Any]) -> None:
+        got = assignment(text)
         if got is None:
             return
         if got == "other":
-            for name in stored_names(event.text):
+            for name in stored_names(text):
                 if name in self.tracked:
                     state[name] = UNKNOWN
             return
@@ -1157,21 +1424,26 @@ class _Hub:
     # -- layout -------------------------------------------------------
 
     def note(self, state: dict[str, Any], opts: list[Visit]) -> None:
-        key = _frozen(state)
+        key = self.key(state)
         if key not in self.noted:
             self.noted[key] = (state, opts)
         for v in opts:
             if v.kind == "productive":
-                self.edges.setdefault(key, set()).add(_frozen(v.after))
+                self.edges.setdefault(key, set()).add(self.key(v.after))
 
     def lay_out(self, s0: dict[str, Any]) -> str:
         """The hub laid out from ``s0``: the label the entry goes to."""
+        if self.mode == "days":
+            from . import simulation
+            return simulation.lay_out(self, s0)
         arrival = self.arrive(s0)
         if arrival.outcome.kind != "hub":
             raise HubFail("its entry does not come to its screen")
         state = arrival.outcome.state
         self.said = _said(arrival.refs) if self.choice else None
         body = None if self.choice else self.closed_set(state)
+        if body is None and self.mode == "rounds":
+            raise HubFail(NOT_ROUNDS)
         if body is None:
             body = self.node(state, frozenset())
         return self.consed(arrival.refs + [("jump", body)])
@@ -1281,6 +1553,8 @@ class _Hub:
         if not keep:
             raise HubFail("at a state it reaches, no button moves the "
                           "story on")
+        for v in keep:
+            self.unshown(v.run)
         entries: list[tuple[Visit, str]] = []
         for v in keep:
             refs = list(v.run.refs)
@@ -1390,6 +1664,24 @@ class _Hub:
                 reach[key] = seen
             return reach[key]
 
+        waits: dict[tuple[Any, ...], set[int]] = {}
+
+        def by_waits(key: tuple[Any, ...]) -> set[int]:
+            """The buttons that move the story on in a state the clock
+            alone reaches from ``key`` (the simulation's waits)."""
+            if key not in waits:
+                seen: set[tuple[Any, ...]] = set()
+                todo = [key]
+                while todo:
+                    at = todo.pop()
+                    for nxt in self.wait_edges.get(at, ()):
+                        if nxt not in seen:
+                            seen.add(nxt)
+                            todo.append(nxt)
+                waits[key] = set().union(*(moving.get(k, set())
+                                           for k in seen))
+            return waits[key]
+
         moving: dict[tuple[Any, ...], set[int]] = {}
         shown: dict[int, set[str]] = {}
         for key, (_state, opts) in self.noted.items():
@@ -1418,14 +1710,32 @@ class _Hub:
                     w = self.visit(w.button, w.after)
                 if not says:
                     continue
-                if v.button.index in later:
+                if self.mode == "days":
+                    # The simulation's kinds (simulation.KINDS): a visit
+                    # that moves a counter no test tells apart repeats
+                    # its step; one waiting alone opens is an empty
+                    # visit; one the story must move on for a refusal.
+                    if getattr(v, "moved", False):
+                        kind = coverage.REPEAT
+                    elif v.button.index in later \
+                            and v.button.index not in by_waits(key):
+                        kind = coverage.REFUSAL
+                    elif set(says) <= shown.get(v.button.index, set()):
+                        kind = coverage.REPEAT
+                    else:
+                        kind = coverage.EMPTY_VISIT
+                elif v.button.index in later:
                     kind = coverage.REFUSAL
                 elif set(says) <= shown.get(v.button.index, set()):
                     kind = coverage.REPEAT
                 else:
                     kind = coverage.EMPTY_VISIT
                 for said in says:
-                    if said not in placed and said not in out:
+                    if said in placed:
+                        continue
+                    if said not in out or self.mode == "days" and \
+                            _MILDER.index(kind) < _MILDER.index(
+                                out[said][0]):
                         out[said] = (kind, v)
         return out
 
@@ -1433,18 +1743,51 @@ class _Hub:
 def summary(parses: list[tuple[str, FileParse]]) -> list[str]:
     """The extract summary's line counting the screen hubs: laid out by
     layout, and kept; none when the scripts have none."""
-    records = [r for _rel, parsed in parses for r in parsed.hubs]
-    if not records:
-        return []
+    every = [r for _rel, parsed in parses for r in parsed.hubs]
+    records = [r for r in every if not r.get("dispatcher")]
+    lines = []
+    if records:
+        lines.append(_hub_line(records))
+    sims = [r for r in every if "simulation" in r]
+    if sims:
+        lines.append(_simulation_line(sims))
+    return lines
+
+
+def _simulation_line(records: list[dict[str, Any]]) -> str:
+    """The summary line of the simulation by story day (docs/plan.md
+    Phase 68 item 9)."""
+    hubs = sum(not r.get("dispatcher") for r in records)
+    dispatchers = len(records) - hubs
+    sims = [r["simulation"] for r in records]
+    passed: dict[str, int] = {}
+    for sim in sims:
+        for kind, buttons in sim.get("passed", {}).items():
+            passed[kind] = passed.get(kind, 0) + sum(b["count"]
+                                                     for b in buttons)
+    met = sum(bool(sim.get("resourcesMet")) for sim in sims)
+    text = (f"story days: {hubs} hubs and {dispatchers} dispatchers played; "
+            f"scenes {sum(s['played'] for s in sims)}, clock moves "
+            f"{sum(s['clockMoves'] for s in sims)}")
+    if passed:
+        text += "; passed " + ", ".join(f"{kind} {n}" for kind, n
+                                        in sorted(passed.items()))
+    if met:
+        text += f"; resources taken as met in {met}"
+    return text
+
+
+def _hub_line(records: list[dict[str, Any]]) -> str:
     laid = [r for r in records if "layout" in r]
     kinds = {"rounds": "in rounds", "order": "in one order",
-             "tree": "by state", "choice": "as choices"}
+             "tree": "by state", "choice": "as choices",
+             "days": "by story day"}
     counts = ", ".join(
         f"{sum(r['layout'] == k for r in laid)} {words}"
         for k, words in kinds.items() if any(r["layout"] == k for r in laid))
-    return [f"screen hubs: {len(records)}: laid out {len(laid)}"
+    return (f"screen hubs: {len(records)}: laid out {len(laid)}"
             + (f" ({counts})" if counts else "")
-            + f", kept as before {len(records) - len(laid)}"]
+            + f", kept as before {len(records) - len(laid)}")
 
 
 def note(record: MenuRecord) -> str:
@@ -1456,7 +1799,9 @@ def note(record: MenuRecord) -> str:
                 "story does not come back to: each route a button's way "
                 "out (docs/extracting.md, \"Screen hubs\")")
     what = (f"round {hub['round']} of its closed set, a pure choice"
-            if hub.get("round") else "one state's decision")
+            if hub.get("round") else
+            "the ways out, played by story day,"
+            if hub.get("layout") == "days" else "one state's decision")
     return (f"{what} of screen hub {hub['hub']} ({record.source}, screen "
             f"{record.screen.screen.name}): each route a button's visit "
             "(docs/extracting.md, \"Screen hubs\")")
@@ -1932,11 +2277,25 @@ def _timer_button(timer: Any, prog: _Prog, state: dict[str, Any],
                   actions=[Action("jump", target)])
 
 
+# A hub tried for rounds that is no closed set.
+NOT_ROUNDS = "it is no closed set"
+# Why the simulation gives a hub back to the reading by state: its picks
+# exclude each other (a pool), so the order is the reader's choice.
+_AUTO_RETRY = ("a pick leaves another's scenes unplayed: a choice, not an "
+               "order",)
+
+
 def unfold(parses: list[tuple[str, FileParse]],
-           base: str | None = None) -> list[dict[str, Any]]:
+           base: str | None = None, model: Any = None
+           ) -> list[dict[str, Any]]:
     """Lay out every literal screen hub of the project, and every screen
     choice of ways out the story never comes back to (the module's
-    docstring); each one's ledger record, laid out or kept and why."""
+    docstring); each one's ledger record, laid out or kept and why.
+    ``model`` the scene model (kinetic_extract.scenes, Phase 68 item 8):
+    its computed names' labels and variables' classes; a hub whose
+    values hold the clock, or whose states run on with no end, and a
+    dispatcher looping with no screen, are played by story day
+    (kinetic_extract.simulation, item 9)."""
     records: list[dict[str, Any]] = []
     tried: set[str] = set()
     by_file = {parsed.relname: parsed for _rel, parsed in parses}
@@ -1944,10 +2303,27 @@ def unfold(parses: list[tuple[str, FileParse]],
     timers = screen_timers(parses)
     prog: _Prog | None = None
     candidates: list[tuple[int, int, str, Event]] = []
+    computed: dict[str, list[str]] = {}
+    classes: dict[str, str] = {}
+    gates: dict[str, list[tuple[int, str, str | None]]] = {}
+    dispatchers: list[str] = []
+    if model is not None:
+        for one in getattr(model, "computed", []):
+            if one.resolved:
+                computed[one.source] = list(one.resolved)
+        classes = {name: v.cls for name, v in
+                   getattr(model, "variables", {}).items()}
+        for scene in getattr(model, "scenes", {}).values():
+            line = int(scene.source.rsplit(":", 1)[1])
+            gate = scene.ways[0].gate() if scene.ways else None
+            gates.setdefault(scene.label, []).append(
+                (line, scene.source, gate))
+        dispatchers = [d.label for d in getattr(model, "dispatchers", [])]
+    laid_regions: set[str] = set()
     while True:
         if prog is None:
             # Read again only once a layout has changed the scripts.
-            prog = _program(parses)
+            prog = _program(parses, computed)
             candidates = _candidates(prog)
         todo = [c for c in candidates if c.event.source not in tried]
         if not todo:
@@ -2006,15 +2382,33 @@ def unfold(parses: list[tuple[str, FileParse]],
                 tries = _nested_tries(site, buttons, tracked, item7, reads,
                                       timer)
             hub = None
-            for n, (follow, need) in enumerate(tries):
+            # A closed set reads in rounds; else the hub is played by
+            # story day, unless its picks exclude each other (a pool, a
+            # loop the reader drives), which read by state; a hub whose
+            # values hold the clock never offers a choice of the time
+            # (docs/plan.md Phase 68 item 9).
+            modes = ["auto"]
+            clock = any(classes.get(v) == "clock" for v in tracked)
+            if back:
+                modes = ["rounds", "days", "auto"]
+            for m, mode in enumerate(modes):
                 try:
-                    hub, sends, firsts = _attempt(
-                        prog, site, list(buttons), follow, need, state,
-                        world, local, back, base, timer)
+                    for n, (follow, need) in enumerate(tries):
+                        try:
+                            hub, sends, firsts = _attempt(
+                                prog, site, list(buttons), follow, need,
+                                state, world, local, back, base, timer,
+                                mode, classes)
+                            break
+                        except HubFail:
+                            del parses[f][1].menus[menus_before:]
+                            if n == len(tries) - 1:
+                                raise
                     break
-                except HubFail:
+                except HubFail as why:
                     del parses[f][1].menus[menus_before:]
-                    if n == len(tries) - 1:
+                    if m == len(modes) - 1 or mode == "days" and clock \
+                            and str(why) not in _AUTO_RETRY:
                         raise
             if hub is None:
                 # One way out only: nothing to choose.
@@ -2029,7 +2423,11 @@ def unfold(parses: list[tuple[str, FileParse]],
             continue
         bodies, placed = _bodies(hub)
         drops = hub.drops(placed)
-        others = _other_order(hub, placed, set(drops))
+        others = [] if hub.layout == "days" \
+            else _other_order(hub, placed, set(drops))
+        if hub.layout == "days":
+            _unreached(hub, parses, placed, drops, gates)
+            laid_regions |= world | local
         _write(hub, sends, bodies)
         prog_labels = prog.labels
         prog = None
@@ -2061,7 +2459,120 @@ def unfold(parses: list[tuple[str, FileParse]],
             "tracked": sorted(tracked),
             "dropped": dropped,
         })
+        if hub.sim is not None:
+            record["simulation"] = hub.sim.ledger()
         parses[f][1].hubs.append(record)
+        records.append(record)
+    records += _dispatchers(parses, dispatchers, laid_regions, computed,
+                            classes, gates, by_file)
+    return records
+
+
+def _unreached(hub: _Hub, parses: list[tuple[str, FileParse]],
+               placed: set[str], drops: dict[str, Any],
+               gates: dict[str, list[tuple[int, str, str | None]]]) -> None:
+    """Each line of the hub's labels its simulation never played nor
+    dropped: unreached, its scene's gate never held (parser.FileParse.
+    hub_unreached; docs/plan.md Phase 68 item 9)."""
+    for _rel, parsed in parses:
+        for say in parsed.say_lines:
+            if say.label not in hub.world or say.key in placed \
+                    or say.key in drops:
+                continue
+            scene = max((g for g in gates.get(say.label, [])
+                         if g[0] <= say.line), default=None,
+                        key=lambda g: g[0])
+            parsed.hub_unreached.setdefault(
+                say.key, (say.label, scene[1] if scene else None,
+                          scene[2] if scene else None))
+
+
+def _dispatchers(parses: list[tuple[str, FileParse]], labels: list[str],
+                 laid: set[str], computed: dict[str, list[str]],
+                 classes: dict[str, str],
+                 gates: dict[str, list[tuple[int, str, str | None]]],
+                 by_file: dict[str, FileParse]) -> list[dict[str, Any]]:
+    """Each dispatcher label the story loops through with no screen (the
+    scene model's, docs/plan.md Phase 68 item 8), played by story day
+    (kinetic_extract.simulation.run_dispatcher, item 9); its ledger
+    record."""
+    from . import simulation
+    records: list[dict[str, Any]] = []
+    done: set[str] = set(laid)
+    for label in labels:
+        if label in done:
+            continue
+        prog = _program(parses, computed)
+        if label not in prog.labels:
+            continue
+        world = _reaching(prog, label)
+        if not any(label in prog.succ.get(w, ()) for w in world):
+            continue
+        waits = {site.label for site in _candidates(prog)}
+        if world & waits:
+            # A screen in its loop: a hub's, read there.
+            continue
+        f, i = prog.labels[label]
+        parsed = prog.parses[f][1]
+        event = parsed.events[i]
+        record: dict[str, Any] = {"hub": label, "source": event.source,
+                                  "dispatcher": True}
+        menus_before = len(parsed.menus)
+        try:
+            local = _exit_local(prog, world)
+            found, _alts = _entries(prog, label, world)
+            merged: dict[str, Any] = {}
+            for entry in found:
+                for k, v in _resets(entry, prog).items():
+                    merged.setdefault(k, v)
+            tracked, state = _tracked(prog, label, [], world, local, merged)
+            hub = _Hub(prog, f, i, label, event, [], tracked, world, local)
+            hub.mode = "days"
+            hub.classes = classes
+            entries = _ways_in(prog, label, world)
+            if entries[0][0] == "top":
+                own, state = _tracked(prog, label, [], world, local, {})
+                hub.tracked = tracked = tracked & own
+            groups = _entry_states(prog, entries, tracked, set(tracked),
+                                   state, world | local, [])
+            hub.ways = len(groups)
+            sends: list[tuple[tuple[str, Any], str]] = []
+            firsts: list[str] = []
+            for way, (one, ways) in enumerate(groups, 1):
+                hub.way = way
+                first = simulation.run_dispatcher(hub, one)
+                firsts.append(first)
+                sends += [(w, first) for w in ways]
+            _settle(hub, list(dict.fromkeys(firsts)))
+            _check_copies(hub)
+        except HubFail as why:
+            del parsed.menus[menus_before:]
+            record["kept"] = str(why)
+            parsed.hubs.append(record)
+            records.append(record)
+            done.add(label)
+            continue
+        bodies, placed = _bodies(hub)
+        _unreached(hub, parses, placed, {}, gates)
+        _write(hub, sends, bodies)
+        done |= world
+        for name in hub.read_labels:
+            if name in prog.labels:
+                parses[prog.labels[name][0]][1].hub_labels.add(name)
+        for _rel, other in parses:
+            other.reports[:] = [r for r in other.reports
+                                if r.source not in hub.resolved]
+        record.update({
+            "layout": hub.layout,
+            "rounds": 0,
+            "decisions": len(hub.menu_events),
+            "entries": len(sends),
+            "labels": sorted(l for l in world | local if "~" not in l),
+            "tracked": sorted(tracked),
+            "dropped": [],
+            "simulation": hub.sim.ledger(),
+        })
+        parsed.hubs.append(record)
         records.append(record)
     return records
 
@@ -2089,7 +2600,8 @@ def _nested_tries(site: _Site, buttons: list[Button], tracked: set[str],
 def _attempt(prog: _Prog, site: _Site, buttons: list[Button],
              tracked: set[str], checked: set[str],
              state: dict[str, Any], world: set[str], local: set[str],
-             back: bool, base: str | None, timer: Any
+             back: bool, base: str | None, timer: Any,
+             mode: str = "auto", classes: dict[str, str] | None = None
              ) -> tuple[Any, list[tuple[tuple[str, Any], str]], list[str]]:
     """One reading of a hub or choice following ``tracked`` and needing
     ``checked`` at its ways in: (the hub, where each way in is sent, the
@@ -2099,6 +2611,8 @@ def _attempt(prog: _Prog, site: _Site, buttons: list[Button],
     hub = _Hub(prog, f, at, label, event, buttons, tracked, world, local)
     hub.site = site
     hub.base = base
+    hub.mode = mode
+    hub.classes = classes or {}
     hub.choice = not back
     if hub.choice:
         hub.layout = "choice"

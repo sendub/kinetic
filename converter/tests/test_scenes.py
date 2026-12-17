@@ -1056,15 +1056,22 @@ def test_the_ledger_and_summary_hold_the_model(tmp_path: Path) -> None:
             "progress 2") in out.splitlines()
 
 
-@pytest.mark.parametrize("name", ["parallel_chains", "ladder", "meter"])
-def test_the_model_changes_no_item(tmp_path: Path, name: str,
-                                   monkeypatch: pytest.MonkeyPatch) -> None:
-    manifest, ledger, _out = convert(FIXTURES / name, tmp_path / "with")
+def test_the_model_changes_items_only_through_the_simulation(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The model's computed names, variable classes and gates feed only
+    # the simulation by story day (Phase 68 item 9): a hub that needs
+    # none of them reads the same without it.
+    manifest, ledger, _out = convert(FIXTURES / "ladder", tmp_path / "with")
     assert "scenes" in ledger
     monkeypatch.setattr(scenes, "build_safely", lambda _p: scenes.Model())
-    without, ledger2, _out = convert(FIXTURES / name, tmp_path / "without")
+    without, ledger2, _out = convert(FIXTURES / "ladder",
+                                     tmp_path / "without")
     assert "scenes" not in ledger2
     assert manifest == without
+    # Without the model, the chains' computed names are not known.
+    _m, ledger3, _out = convert(FIXTURES / "parallel_chains",
+                                tmp_path / "chains")
+    assert "kept" in ledger3["hubs"][0]
 
 
 def test_a_long_text_is_cut_in_the_ledger() -> None:

@@ -1384,6 +1384,12 @@ class FileParse:
     # The labels of this file a hub's layout reads in its copies: the walk
     # counts them as read, not unreached.
     hub_labels: set[str] = field(default_factory=set)
+    # Say key -> (scene label, scene source, its gate) for a line of a
+    # hub the simulation by story day never played (kinetic_extract.
+    # simulation, docs/plan.md Phase 68 item 9): unreached, its gate
+    # never held.
+    hub_unreached: dict[str, tuple[str, str | None, str | None]] = field(
+        default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)

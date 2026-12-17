@@ -339,14 +339,15 @@ label too_late:
     e "Too late."
     return
 """)
-    first = branch(manifest, "hub-hall-17-1")
-    assert labels(first) == ["Ask", "Open the door",
-                             "(Let the time run out)"]
-    (after_ask,) = nested(manifest, first["routes"][0])
-    assert labels(after_ask) == ["Open the door", "(Let the time run out)"]
-    assert shared_texts(manifest, first["routes"][2]["then"]) == [
-        "Too late."]
-    assert len(ledger["timedChoices"]) == 2
+    # Played by story day (Phase 68 item 9): asking moves the story on
+    # and leaves every way out as it was, so it is read first; the ways
+    # out, the time-out among them, are one decision.
+    assert texts(manifest)[:2] == ["The guard is coming.", "Under the mat."]
+    ways = branch(manifest, "hub-hall-17")
+    assert labels(ways) == ["Open the door", "(Let the time run out)"]
+    assert route_texts(manifest, ways["routes"][1]) == ["Too late."]
+    assert hub(ledger)["layout"] == "days"
+    assert len(ledger["timedChoices"]) == 1
 
 
 def test_a_hub_it_cannot_read_stays_as_before(tmp_path: Path) -> None:
@@ -380,8 +381,9 @@ label b:
     assert "Picked B." in texts(manifest)
 
 
-@pytest.mark.parametrize("name", ["ladder", "grind", "minigame",
-                                  "switches", "parallel_chains"])
+# ladder, grind and parallel_chains are played by story day (Phase 68
+# item 9, test_simulation.py).
+@pytest.mark.parametrize("name", ["minigame", "switches"])
 def test_other_fixtures_hubs_are_kept_with_a_reason(
         name: str, tmp_path: Path) -> None:
     _manifest, ledger = fixture(name, tmp_path)

@@ -76,11 +76,14 @@ NO_JUMP = "nothing jumps to it"
 NOT_WALKED_LABEL = "not walked"
 BLOCK_NOT_READ = "block not read"
 PAST_MAX_ITEMS = "past --max-items"
+# A scene of a hub the simulation by story day never played: its gate
+# never held (docs/plan.md Phase 68 item 9).
+GATE = "gate never held"
 # A line the walk read that no item shows, for no reason above: none in
 # the corpus survey of the phase; kept so no line goes uncounted.
 READ_NOT_PLACED = "read, not placed"
 UNREACHED_REASONS = (SCREEN_ACTION, COMPUTED_NAME, LOOP, OBJECT, ENTRY,
-                     NO_JUMP, NOT_WALKED_LABEL, BLOCK_NOT_READ,
+                     NO_JUMP, NOT_WALKED_LABEL, BLOCK_NOT_READ, GATE,
                      PAST_MAX_ITEMS, READ_NOT_PLACED)
 
 
@@ -272,6 +275,19 @@ def _class_one(coverage: Coverage, say: SayLine, at: int,
         # A visit or branch a literal screen hub's layout leaves out
         # (kinetic_extract.hubs, docs/plan.md Phase 68 item 7).
         _drop(coverage, hub_kind, file, (key, at))
+        return
+    gate = getattr(parsed, "hub_unreached", {}).get(say.key)
+    if gate is not None:
+        # A scene the simulation by story day never played (kinetic_
+        # extract.simulation, docs/plan.md Phase 68 item 9): the scene
+        # and its gate.
+        label, scene, test = gate
+        source = (prefix + lines.sources[label]
+                  if label in lines.sources else None)
+        coverage.unreached.setdefault(
+            (label, source, GATE, None,
+             prefix + scene if scene else None, test),
+            []).append((key, at))
         return
     fact = lines.says.get(say.key)
     held = fact

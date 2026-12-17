@@ -22,7 +22,7 @@ which kind, and a "Coverage once converted" block.
 | [fight_loop](fight_loop/EXPECTED.md) | a fight loop the reader drives on a counter | item 7 |
 | [random_pool](random_pool/EXPECTED.md) | a random pool and a cosmetic random choice | item 11 |
 | [minigame](minigame/EXPECTED.md) | a minigame of skill | item 11 |
-| [meter](meter/EXPECTED.md) | a reader-fed meter with thresholds | items 8, 10 |
+| [meter](meter/EXPECTED.md) | a reader-fed meter with thresholds | items 8, 9, 10 |
 | [switches](switches/EXPECTED.md) | a local and a global switch | item 10 |
 | [settings](settings/EXPECTED.md) | a content toggle, a save-migration block, a gallery replay | item 12 |
 
