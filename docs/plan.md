@@ -8355,7 +8355,7 @@ The orchestrator's choices, within those decisions:
     to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 8 -> 9
--> 10 -> 11 -> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18, serial: items 1 to 4 are the
-agent's fixes, which need nothing the phase builds; items 7 to 15
-change the converter's walk and layout in the same files, and item 16
-measures them all.
+-> 10 -> 11 -> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18, serial: items 1 to 4 are
+the agent's fixes, which need nothing the phase builds; items 7 to 15 change
+the converter's walk and layout in the same files, and item 16 measures them
+all.
