@@ -43,6 +43,7 @@ the value as written.
 from __future__ import annotations
 
 import ast
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -53,6 +54,9 @@ BUTTONS = ("imagebutton", "textbutton", "button", "hotspot")
 _CONDITIONAL = ("if", "elif", "else", "showif")
 # The `--condition-names` key whose object names returned values.
 RETURN = "_return"
+# A plain or dotted name: a call's function written apart from its
+# bracket.
+_NAME_RE = re.compile(r"[A-Za-z_][\w.]*")
 
 
 @dataclass(frozen=True)
@@ -158,10 +162,16 @@ def _string(token: str | None) -> str | None:
 
 
 def _value_of(token: str | None, props: list[str], key: str) -> str | None:
-    """The token after property ``key`` among ``props``."""
+    """The token after property ``key`` among ``props``. A name and the
+    bracket after it are one call when written apart (`action Jump
+    ("x")`, which Python allows; docs/plan.md Phase 68 item 7b)."""
     for k, word in enumerate(props[:-1]):
         if word == key:
-            return props[k + 1]
+            value = props[k + 1]
+            if k + 2 < len(props) and props[k + 2].startswith("(") \
+                    and _NAME_RE.fullmatch(value):
+                value += props[k + 2]
+            return value
     return token
 
 

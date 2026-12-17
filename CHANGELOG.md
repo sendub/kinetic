@@ -142,6 +142,26 @@ older converter is unchanged):
   adds the time-out route. The build ledger's `hubs` says how each hub
   was laid out, or why it was kept as before (docs/extracting.md,
   "Screen hubs").
+- A choice drawn as a screen is a decision. A game shows a screen (`call
+  screen`, or `show screen` and a pause) whose buttons each jump to a
+  scene and never come back, often two pictures to click. Before, the
+  reader read every button's scene one after another, and a screen
+  writing `Jump ("x")` (a space before the bracket) was not read at all.
+  Now the screen is one decision in its place, its prompt the line said
+  before it, each route going on at its button's label until the routes
+  meet. A value a button sets that a later line tests plays as the
+  reader picked; a `Call` of a label that jumps away is a route as a
+  `Jump` is. A choice or hub whose actions are written with a space
+  before the bracket (`Jump ("x")`) is laid out too; a screen so written
+  that the converter cannot lay out stays unread, as before. A gallery's
+  buttons (a screen named for a gallery or a replay, a label named for a
+  replay) are not followed, as route or otherwise, so its replays of
+  scenes stay out of the story. A screen hub the story enters from more
+  than one place is laid out once per state its ways in carry, when each
+  way in sets the hub's values again; before, it was kept as before. The
+  build ledger's `hubs` marks a choice `"choice": true` (layout
+  `choice`) and counts each hub's `entries` (docs/extracting.md, "Screen
+  choices and hubs entered more than once").
 
 ## 1.22.0 (2026-12-15)
 

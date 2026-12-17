@@ -13808,7 +13808,43 @@ truthful: an unchecked box means nothing was accepted.
       the 65 in the three files fail with the layout off; `run_pytest.py
       --half rest` 3837 passed. Orchestrator: the new and touched files,
       163 passed.)
-- [ ] Screen hubs as the corpus has them (item 7b, leads of item 7).
+- [x] Screen hubs as the corpus has them (item 7b, leads of item 7).
+      (2026-12-17: measured first: of the unreached `screen action`
+      lines (149,386 free-roam, 224,594 linear), the largest forms were
+      literal `Jump`/`Call` on choice screens, `Jump ("x")` written with
+      a space (about 87k lines), galleries (`Replay`, gallery lists,
+      `Set*`) and custom actions; hubs item 7 kept mostly had several
+      ways in, `for`-loop buttons or value-only buttons. `hubs.py` now
+      lays out a shown screen of two or more literal `Jump`/`Call`
+      buttons the story never comes back to as a decision in place
+      (prompt the line said before it), treats a `Call` to a label that
+      jumps away before any `return` as a route, and lays out a hub
+      with several ways in once per state its ways in carry; the
+      parser reads `Jump ("x")`; gallery buttons (a screen named for a
+      gallery or replay, or a `Jump`/`Call` to a replay label) are
+      neither followed nor offered. Decisions taken: the walk's reading
+      in a row of a kept screen follows spaced actions only where the
+      screen is laid out, since the screens it would add (room hubs,
+      location events) do not read as a story; the gallery rule is
+      general, so 2 free-roam games lose 2,578 and 7 placed lines that
+      are replay copies of story scenes (left unreached until item 12
+      drops them); a choice's prompt line stays an item; values reset
+      at each way in, else the hub is kept; ids gain `-wN`. The
+      orchestrator sent back the first version, which read a good/bad
+      pick's two branches and a HUD's replays in a row. Corpus (110
+      games, scripts only, no archive lookup, no media): linear +71,826
+      placed (114 choices laid out; one game's 35,374 lines now behind
+      a good/bad decision), free-roam -2,585 (the gallery copies),
+      partly 0; `kinetic check --steps all --no-media-check` exits 0 on
+      5 changed games, the 2 exiting 3 do so at HEAD with identical
+      output. Leads, added to the plan: choice screens inside a block
+      (item 7c, 225 lines); the in-a-row reading of free-roam hubs
+      (item 9); gallery copy detection (item 12). Subagent:
+      `test_hub_forms.py` 10 (all fail at HEAD; each rule reverted fails
+      its own test) and `test_hub_form_walks.py` 7 walks; `run_pytest.py
+      --half rest` 3847 passed. Orchestrator: the new and touched files,
+      182 passed.)
+- [ ] Choice screens shown inside a block (item 7c, a lead of item 7b).
 - [ ] The scene model (item 8).
 - [ ] The simulation by story day (item 9).
 - [ ] Decisions in the unfolded story (item 10).

@@ -166,7 +166,8 @@ import re
 
 from . import conditions
 from .parser import (CALL_SCREEN, Event, FileParse, FlowStep, Report,
-                     ScreenTimer, call_arguments, code_literals, say_key)
+                     ScreenTimer, call_arguments, code_literals, say_key,
+                     spaced_action)
 
 _FLOW_KINDS = frozenset({"jump", "call", "return", "fork", "screen"})
 # Story events whose file counts as reached or not: what makes an item, a
@@ -342,7 +343,12 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
             # A `call screen` that waits for its timer (add_timeouts).
             kind, target = "jump", waits
         if kind == "screen":
-            actions = _screen_actions(screens, step.target or "")
+            # A kept screen's targets are read one after another, as
+            # before docs/plan.md Phase 68 item 7b: not an action written
+            # `Jump ("x")`, which only a layout reads (hubs): read so, a
+            # screen the story comes back to is no story a reader meets.
+            actions = [a for a in _screen_actions(screens, step.target or "")
+                       if not spaced_action(a)]
             taken = parses[f][1].timeouts_taken.get(step.source)
             if taken is not None:
                 # A timer whose time-out is a menu's route (add_timeouts).

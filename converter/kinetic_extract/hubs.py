@@ -1,5 +1,5 @@
 """Literal screen hubs unfolded into one story (docs/plan.md Phase 68
-item 7; docs/extracting.md, "Screen hubs").
+items 7 and 7b; docs/extracting.md, "Screen hubs").
 
 A hub is a label whose story stops at a screen (`call screen S`, or
 `show screen S` then a pause) whose buttons carry literal actions:
@@ -12,7 +12,7 @@ walk read every target once, in a row (Phase 68 item 6's finding).
 
 unfold() reads each such hub before the walk, with the game's variables
 as the script sets them: their `default` or `define` values, the
-literal `$` lines on the way into the hub (its one entry), the buttons'
+literal `$` lines on each way into the hub, the buttons'
 `SetVariable`s and each scene's `$ x = ...`, `+=` and `-=` lines, every
 `if` chain on them taking the arm the values give. A variable a menu
 inside a scene sets is the reader's from there on: a chain on it stays
@@ -47,17 +47,33 @@ Past the way out, the content is laid out per state while a chain on a
 value the hub set lies ahead (the line a later scene says about a
 pick), then the walk goes on at the game's own label.
 
+A hub entered from several places (item 7b) is laid out once per state
+its ways in carry, ways in carrying one state sharing a layout, when
+each way in sets again every value the hub reads that its scenes
+change; otherwise it is kept. A hub nothing in the script enters but
+Ren'Py (`label start`) is entered with the script's defaults.
+
+A screen the story shows and does not come back to, with two or more
+literal `Jump` or `Call` actions, is a choice (item 7b): one decision
+of its ways out in the screen statement's place, prompted by the line
+said before it, each route going on at its button's own label. A value
+the buttons set that a later line tests is followed as past a hub's way
+out; when that cannot be laid out the choice is read without following
+it. A `Call` of a label that jumps away before any `return` is a way out
+as a `Jump` is (_never_returns), for a hub as for a choice. A gallery's
+buttons (parser.gallery_screen, parser.replay_label) are passed over.
+
 The scenes are copied into labels of their own (named `HUB~N`, which no
-game label can be) at the end of the hub's file; the hub's entry jump
-goes to the first; the game's own labels stay as written and the walk
-no longer reaches them. A screen `timer` jumping to a label is one more
-button, the time-out (flow.add_timeouts). Anything the reading cannot
-follow (a computed jump, a button action other than those above, a
-chain on a value it cannot tell, a second entry, a loop that never
-ends, a menu whose pick a later test reads laid out on two paths)
-leaves the hub as before, and the ledger's `hubs` says why. A `show
-screen` the story does not wait on, and a screen with no button that
-leads anywhere, are no hubs.
+game label can be) at the end of the hub's file; each way into the hub
+goes to the first of its layout; the game's own labels stay as written
+and the walk no longer reaches them. A screen `timer` jumping to a
+label is one more button, the time-out (flow.add_timeouts). Anything
+the reading cannot follow (a computed jump, a button action other than
+those above, a chain on a value it cannot tell, ways in that leave a
+value it reads unknown, a loop that never ends, a menu whose pick a
+later test reads laid out on two paths) leaves the hub as before, and
+the ledger's `hubs` says why. A `show screen` the story does not wait
+on, and a screen with no button that leads anywhere, are no hubs.
 """
 
 from __future__ import annotations
@@ -67,8 +83,9 @@ import copy
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from . import coverage, screen_choices
-from .parser import Event, FileParse, FlowStep, MenuRecord, say_key
+from . import coverage, screen_choices, text_tags
+from .parser import (PROMPT_MAX, Event, FileParse, FlowStep, MenuRecord,
+                     _prompt_line, gallery_screen, replay_label, say_key)
 
 UNKNOWN = object()
 
@@ -374,6 +391,10 @@ def read_screen(name: str, blocks: dict[str, tuple[str, list, str]],
     """The buttons of screen ``name`` (and the screens it `use`s), in
     order, each with the tests it is shown under."""
     seen = set() if seen is None else seen
+    if gallery_screen(name):
+        # A gallery's buttons replay scenes the story tells: none
+        # (docs/plan.md Phase 68 item 7b).
+        return []
     if name in seen or name not in blocks:
         raise HubFail(f"screen {name} is not read")
     seen.add(name)
@@ -430,7 +451,13 @@ def read_screen(name: str, blocks: dict[str, tuple[str, list, str]],
         if text.endswith(":"):
             stack.append((depth, None))
         k += 1
-    return [b for b in buttons if b.actions]
+    # A button that replays a gallery's scene is passed over.
+    kept = [b for b in buttons if b.actions
+            and not any(a.kind in ("jump", "call") and a.target
+                        and replay_label(a.target) for a in b.actions)]
+    for index, button in enumerate(kept):
+        button.index = index
+    return kept
 
 
 def _button(kind: str, line: str, kids: list[tuple[int, str, int]],
@@ -572,11 +599,21 @@ def coverage_unknown() -> Any:
 
 
 def _ends(events: list[Event], i: int) -> bool:
-    """Whether the event before index ``i`` leaves (a jump or return)."""
+    """Whether the event before index ``i`` leaves (a jump or return, or
+    a menu or chain each of whose blocks ends leaving)."""
     k = i - 1
     while k >= 0 and events[k].kind in ("set", "assign"):
         k -= 1
-    return k >= 0 and events[k].kind in ("jump", "return")
+    return k >= 0 and _leaves(events[k])
+
+
+def _leaves(event: Event) -> bool:
+    if event.kind in ("jump", "return"):
+        return True
+    flow = event.flow
+    return event.kind == "fork" and flow is not None \
+        and flow.menu is not None and bool(flow.bodies) \
+        and all(body and _leaves(body[-1]) for body in flow.bodies)
 
 
 def _scan(event: Event, parsed: FileParse, f: int, holder: list[Event],
@@ -766,6 +803,24 @@ class _Hub:
         self.base: str | None = None
         # The game's labels the layout read into its copies.
         self.read_labels: set[str] = {label}
+        # A screen the story never comes back to: a choice of its
+        # buttons' ways out, laid out as one decision (docs/plan.md
+        # Phase 68 item 7b).
+        self.choice = False
+        # Which of the hub's layouts, one per state its ways in carry,
+        # is being made (1 for the first).
+        self.way = 1
+        self.ways = 1
+        # A choice's prompt: the say line just before its screen.
+        self.said: Event | None = None
+        # The states read and the hub's labels per state, kept across
+        # its ways in, so ways in that carry one state share its layout.
+        self.noted: dict[tuple[Any, ...], tuple[dict, list[Visit]]] = {}
+        self.edges: dict[tuple[Any, ...], set[tuple[Any, ...]]] = {}
+        self.nodes: dict[tuple[Any, ...], str] = {}
+        self.entered = 0
+        self.layout = "tree"
+        self.rounds = 0
 
     # -- naming -------------------------------------------------------
 
@@ -1047,7 +1102,11 @@ class _Hub:
             else:
                 flow = act
         hub_f, hub_events, hub_at = self.f, self.parsed.events, self.at
-        if flow.kind == "jump":
+        if flow.kind == "jump" or flow.kind == "call" \
+                and _never_returns(self.prog, flow.target):
+            # A `Call` of a label that jumps away before any `return`
+            # never comes back to the screen: a way out as a `Jump` is
+            # (docs/plan.md Phase 68 item 7b).
             got = self.run(self.label_pos(flow.target), st)
         elif flow.kind == "call":
             f, events, i = self.label_pos(flow.target)
@@ -1095,17 +1154,12 @@ class _Hub:
 
     def lay_out(self, s0: dict[str, Any]) -> str:
         """The hub laid out from ``s0``: the label the entry goes to."""
-        self.noted: dict[tuple[Any, ...], tuple[dict, list[Visit]]] = {}
-        self.edges: dict[tuple[Any, ...], set[tuple[Any, ...]]] = {}
-        self.nodes: dict[tuple[Any, ...], str] = {}
-        self.entered = 0
-        self.layout = "tree"
-        self.rounds = 0
         arrival = self.arrive(s0)
         if arrival.outcome.kind != "hub":
             raise HubFail("its entry does not come to its screen")
         state = arrival.outcome.state
-        body = self.closed_set(state)
+        self.said = _said(arrival.refs) if self.choice else None
+        body = None if self.choice else self.closed_set(state)
         if body is None:
             body = self.node(state, frozenset())
         return self.consed(arrival.refs + [("jump", body)])
@@ -1242,11 +1296,17 @@ class _Hub:
             buttons.append(screen_choices.Button(
                 value if value is not None else b.text or "", b.kind,
                 b.text, b.picture, b.source))
+        said = self.said if self.choice else None
         record = MenuRecord(
             source=event.source, statement=event.flow.statement,
             decision_id=(f"hub-{slug(self.label, 'hub')}-{line}-{n}"
                          )[:ID_MAX],
-            prompt="", prompt_defaulted=True,
+            # A choice's prompt is the say line just before its screen,
+            # as a choice made on a screen's (screen_choices); a hub's
+            # the converter's words.
+            prompt=(text_tags.cut(said.text, PROMPT_MAX) if said is not None
+                    else ""),
+            prompt_defaulted=said is None,
             choices=[screen_choices.value_key(b.value) for b in buttons],
             whole_choices=[screen_choices.value_key(b.value)
                            for b in buttons],
@@ -1254,13 +1314,16 @@ class _Hub:
             choice_tests=[None] * len(buttons),
             assignments=[[] for _ in buttons],
             assignment_sources=[[] for _ in buttons],
-            caption_strings=True, caption_source=event.source,
+            caption_strings=said is None,
+            caption_source=said.source if said is not None else event.source,
             screen=screen_choices.ScreenRecord(
                 screen_choices.Screen(event.flow.target or "", event.source),
                 event.source, [[b] for b in buttons],
-                ["" for _ in buttons]),
+                ["" for _ in buttons],
+                said.text if said is not None else None,
+                said.source if said is not None else None),
             hub={"hub": self.label, "layout": self.layout,
-                 "round": round_no})
+                 "round": round_no, "way": self.way})
         if round_no is not None:
             record.follow_first = {"chains": [], "join": join,
                                    "hub": self.label}
@@ -1363,7 +1426,7 @@ def summary(parses: list[tuple[str, FileParse]]) -> list[str]:
         return []
     laid = [r for r in records if "layout" in r]
     kinds = {"rounds": "in rounds", "order": "in one order",
-             "tree": "by state"}
+             "tree": "by state", "choice": "as choices"}
     counts = ", ".join(
         f"{sum(r['layout'] == k for r in laid)} {words}"
         for k, words in kinds.items() if any(r["layout"] == k for r in laid))
@@ -1375,6 +1438,11 @@ def summary(parses: list[tuple[str, FileParse]]) -> list[str]:
 def note(record: MenuRecord) -> str:
     """The `branchDetection` note's part for a decision a hub became."""
     hub = record.hub
+    if hub.get("layout") == "choice":
+        return (f"a choice of the ways out of screen "
+                f"{record.screen.screen.name} ({record.source}), which the "
+                "story does not come back to: each route a button's way "
+                "out (docs/extracting.md, \"Screen hubs\")")
     what = (f"round {hub['round']} of its closed set, a pure choice"
             if hub.get("round") else "one state's decision")
     return (f"{what} of screen hub {hub['hub']} ({record.source}, screen "
@@ -1424,18 +1492,21 @@ def _candidates(prog: _Prog) -> list[tuple[int, int, str, Event]]:
     return out
 
 
-def _entry(prog: _Prog, hub: str, world: set[str]
-           ) -> tuple[str, Any] | None:
-    """The one way into the hub from outside its world: ("jump", (file,
+def _entries(prog: _Prog, hub: str, world: set[str]
+             ) -> tuple[list[tuple[str, Any]], list[str]]:
+    """The ways into the hub from outside its world: ("jump", (file,
     holder, index)) for a `jump` or `call` statement, ("fall", (file,
-    index of the hub's label)) for falling into it; None when there is
-    not exactly one."""
+    index of the hub's label)) for falling into it; and where a screen's
+    button or an `if` arm's jump leads into it (no statement the hub can
+    send on)."""
     found: list[tuple[str, Any]] = []
+    alts: list[str] = []
     for f, holder, i, label, kind in prog.entries.get(hub, []):
         if label in world:
             continue
         if kind == "alt":
-            return None
+            alts.append(holder[i].source)
+            continue
         found.append(("jump", (f, holder, i)))
     f, i = prog.labels[hub]
     events = prog.parses[f][1].events
@@ -1446,12 +1517,65 @@ def _entry(prog: _Prog, hub: str, world: set[str]
         before = events[k].name if k >= 0 else None
         if before not in world:
             found.append(("fall", (f, i)))
-    return found[0] if len(found) == 1 else None
+    return found, alts
+
+
+def _ways_in(prog: _Prog, hub: str, world: set[str]
+             ) -> list[tuple[str, Any]]:
+    """Where the hub's layout is sent from: each way in (_entries), or
+    ("top", (file, index of the hub's label)), a jump put first in the
+    label itself, when Ren'Py itself enters it (`label start`, which
+    nothing in the script leads into)."""
+    found, alts = _entries(prog, hub, world)
+    if not found and not alts and hub == "start":
+        return [("top", prog.labels[hub])]
+    if alts:
+        raise HubFail(f"a screen's button or an if arm's jump leads into it "
+                      f"at {alts[0]}")
+    if not found:
+        raise HubFail("nothing outside it leads into it")
+    return found
+
+
+def _entry_states(prog: _Prog, entries: list[tuple[str, Any]],
+                  tracked: set[str], checked: set[str],
+                  state: dict[str, Any], region: set[str],
+                  buttons: list[Button]
+                  ) -> list[tuple[dict[str, Any], list[tuple[str, Any]]]]:
+    """The state each way in carries, the ways in carrying one state
+    together (docs/plan.md Phase 68 item 7b: a hub with several ways in
+    laid out once per distinct state, joined where they agree). With
+    more than one way in, each value the hub's scenes or buttons change
+    must be set again (a literal `$ x = ...`) before every way in: the
+    converter cannot tell what an earlier visit left it at."""
+    resets = [_resets(entry, prog) for entry in entries]
+    if len(entries) > 1:
+        button_sets = {a.target for b in buttons for a in b.actions
+                       if a.kind == "set"}
+        for var in sorted(checked):
+            changed = var in button_sets or any(
+                a.scope in region and a.op not in ("default", "define")
+                for a in prog.sets.get(var, []))
+            if (changed or any(var in r for r in resets)) \
+                    and not all(var in r for r in resets):
+                raise HubFail(f"it is entered from {len(entries)} places, "
+                              f"and {var}, which it reads, is not set again "
+                              "before each")
+    groups: dict[tuple[Any, ...], tuple[dict[str, Any], list]] = {}
+    for entry, reset in zip(entries, resets):
+        one = dict(state)
+        one.update({k: v for k, v in reset.items()
+                    if k in tracked or k in checked})
+        groups.setdefault(_frozen(one), (one, []))[1].append(entry)
+    return list(groups.values())
 
 
 def _resets(entry: tuple[str, Any], prog: _Prog) -> dict[str, Any]:
-    """The literal `$ x = ...` lines just before the entry, in its label."""
+    """The literal `$ x = ...` lines just before the entry, in its label
+    (none for a jump put first in the hub's own label)."""
     out: dict[str, Any] = {}
+    if entry[0] == "top":
+        return out
     if entry[0] == "jump":
         _f, holder, i = entry[1]
     else:
@@ -1546,13 +1670,15 @@ def _targets(refs: list[tuple[Any, ...]]) -> list[str]:
     return out
 
 
-def _settle(hub: _Hub, first: str) -> None:
+def _settle(hub: _Hub, firsts: list[str]) -> None:
     """Copy a shared label into each shared label that ends going on to
     it, so no scene two routes share goes on into another such scene (a
     chain of shared spans, which a reader's Play all routes does not walk
     back out of); then number the hub's decisions in reading order."""
     while True:
-        count: dict[str, int] = {first: 1}
+        count: dict[str, int] = {}
+        for first in firsts:
+            count[first] = count.get(first, 0) + 1
         for refs in hub.out.values():
             for target in _targets(refs):
                 count[target] = count.get(target, 0) + 1
@@ -1576,7 +1702,7 @@ def _settle(hub: _Hub, first: str) -> None:
         if not changed:
             break
     live: set[str] = set()
-    todo = [first]
+    todo = list(firsts)
     while todo:
         name = todo.pop()
         if name in live or name not in hub.out:
@@ -1587,7 +1713,7 @@ def _settle(hub: _Hub, first: str) -> None:
         del hub.out[name]
     order: list[Event] = []
     seen: set[str] = set()
-    todo = [first]
+    todo = list(reversed(firsts))
     while todo:
         name = todo.pop()
         if name in seen or name not in hub.out:
@@ -1602,7 +1728,11 @@ def _settle(hub: _Hub, first: str) -> None:
     base = f"hub-{slug(hub.label, 'hub')}-{line}"
     for n, fork in enumerate(order, 1):
         record = hub.parsed.menus[fork.flow.menu]
-        record.decision_id = (f"{base}-r{record.hub['round']}"
+        # A hub laid out once per state its ways in carry numbers its
+        # rounds per layout: `-w2-r1` is the second layout's first.
+        way = (f"-w{record.hub['way']}" if hub.ways > 1 and
+               record.hub.get("round") else "")
+        record.decision_id = (f"{base}{way}-r{record.hub['round']}"
                               if record.hub.get("round") else
                               f"{base}-{n}" if len(order) > 1 else base)
 
@@ -1633,39 +1763,65 @@ def _check_copies(hub: _Hub) -> None:
         count([ref[1] for ref in refs if ref[0] == "fork"])
 
 
-def _write(hub: _Hub, entry: tuple[str, Any], first: str) -> set[str]:
-    """Put the hub's labels at the end of its file and send its entry to
-    the first; the say keys the copies show."""
+def _bodies(hub: _Hub) -> tuple[list[tuple[str, list[Event]]], set[str]]:
+    """The hub's labels as events, and the say keys they show; made
+    before _write changes the script, as the drops' visits read it."""
+    bodies = [(name, _materialize(hub, refs))
+              for name, refs in hub.out.items()]
+    placed: set[str] = set()
+    for _name, body in bodies:
+        placed.update(_dialogue_keys(body))
+    return bodies, placed
+
+
+def _write(hub: _Hub, sends: list[tuple[tuple[str, Any], str]],
+           bodies: list[tuple[str, list[Event]]]) -> None:
+    """Put the hub's labels at the end of its file and send each way in
+    to its state's first label."""
     prog = hub.prog
-    if entry[0] == "jump":
-        _f, holder, i = entry[1]
-        old = holder[i]
-        step = copy.copy(old.flow)
-        step.target = first
-        new = copy.copy(old)
-        new.flow = step
-        holder[i] = new
-    else:
-        f, i = entry[1]
+    falls: list[tuple[int, int, str]] = []
+    for entry, first in sends:
+        if entry[0] == "at":
+            # The screen statement itself, a choice's: a jump in its
+            # place.
+            f, i = entry[1]
+            events = prog.parses[f][1].events
+            events[i] = _jump_event(first, events[i])
+        elif entry[0] == "top":
+            f, i = entry[1]
+            falls.append((f, i + 1, first))
+        elif entry[0] == "jump":
+            _f, holder, i = entry[1]
+            old = holder[i]
+            step = copy.copy(old.flow)
+            step.target = first
+            new = copy.copy(old)
+            new.flow = step
+            holder[i] = new
+        else:
+            f, i = entry[1]
+            falls.append((f, i, first))
+    # A jump put before the hub's label moves what follows it: last.
+    for f, i, first in sorted(falls, reverse=True):
         events = prog.parses[f][1].events
         events.insert(i, _jump_event(first, events[i]))
     events = hub.parsed.events
     # Nothing falls into the labels from the file's last statement.
     events.append(_flow_event("return", hub.screen_event))
-    placed: set[str] = set()
-    for name, refs in hub.out.items():
-        body = _materialize(hub, refs)
+    for name, body in bodies:
         events.append(Event("label", hub.screen_event.source, name=name))
         events.extend(body)
-        placed.update(_dialogue_keys(body))
-    return placed
 
 
 def _other_order(hub: _Hub, placed: set[str], dropped: set[str]
                  ) -> list[str]:
     """The lines of the arms of chains on the hub's values that the
-    layout does not take, in the labels it read."""
+    layout does not take, in the labels it read; none for a choice,
+    whose labels before it stay the game's own and whose every pick is
+    a route."""
     out: list[str] = []
+    if hub.choice:
+        return out
     region = hub.world | hub.local
 
     def scan(events: list[Event], parsed: FileParse,
@@ -1717,63 +1873,102 @@ def _timer_button(timer: Any, prog: _Prog, state: dict[str, Any],
 
 def unfold(parses: list[tuple[str, FileParse]],
            base: str | None = None) -> list[dict[str, Any]]:
-    """Lay out every literal screen hub of the project (the module's
-    docstring); each hub's ledger record, laid out or kept and why."""
+    """Lay out every literal screen hub of the project, and every screen
+    choice of ways out the story never comes back to (the module's
+    docstring); each one's ledger record, laid out or kept and why."""
     records: list[dict[str, Any]] = []
     tried: set[str] = set()
     by_file = {parsed.relname: parsed for _rel, parsed in parses}
     from .flow import screen_timers
     timers = screen_timers(parses)
+    prog: _Prog | None = None
+    candidates: list[tuple[int, int, str, Event]] = []
     while True:
-        prog = _program(parses)
-        todo = [c for c in _candidates(prog) if c[3].source not in tried]
+        if prog is None:
+            # Read again only once a layout has changed the scripts.
+            prog = _program(parses)
+            candidates = _candidates(prog)
+        todo = [c for c in candidates if c[3].source not in tried]
         if not todo:
             break
         f, at, label, event = todo[0]
         tried.add(event.source)
         world = _reaching(prog, label)
-        if not any(label in prog.succ.get(w, ()) for w in world):
+        back = any(label in prog.succ.get(w, ()) for w in world)
+        screen = event.flow.target or ""
+        if not back and len(_literal_targets(prog, screen)) < 2:
+            # Neither a hub nor a choice of two ways out: as before.
             continue
         record: dict[str, Any] = {"hub": label, "source": event.source,
-                                  "screen": event.flow.target}
+                                  "screen": screen}
+        if not back:
+            record["choice"] = True
+        menus_before = len(parses[f][1].menus)
         try:
-            buttons = read_screen(event.flow.target or "", prog.blocks)
+            buttons = read_screen(screen, prog.blocks)
             if not buttons:
                 # A screen that only shows something: no hub.
                 continue
-            entry = _entry(prog, label, world)
-            if entry is None:
-                raise HubFail("it is entered from more than one place, or "
-                              "from none")
-            local = _exit_local(prog, world)
-            resets = _resets(entry, prog)
+            # A choice's ways out go on at the game's own labels: no
+            # label past them is the hub's.
+            local = _exit_local(prog, world) if back else set()
+            found, _alts = _entries(prog, label, world)
+            merged: dict[str, Any] = {}
+            for entry in found:
+                for k, v in _resets(entry, prog).items():
+                    merged.setdefault(k, v)
             tracked, state = _tracked(prog, label, buttons, world, local,
-                                      resets)
-            timer = timers.get(event.flow.target or "")
-            if timer is not None:
-                buttons.append(_timer_button(timer, prog, state, tracked,
-                                             len(buttons)))
-            hub = _Hub(prog, f, at, label, event, buttons, tracked, world,
-                       local)
-            hub.base = base
-            if timer is not None:
-                hub.timer = replace(timer, screen=event.flow.target or "")
-            first = hub.lay_out(state)
-            _settle(hub, first)
-            _check_copies(hub)
+                                      merged)
+            item7 = set(tracked)
+            checked = set(tracked)
+            reads = set().union(*(b.reads() for b in buttons))
+            tries = [(tracked, checked)]
+            if not back:
+                # A choice follows only what its buttons set, and needs
+                # at its screen only what its buttons read. When the
+                # lines past it cannot be read per pick, it is still a
+                # choice: a later test on a pick then asks the reader, as
+                # any test on a value the converter does not follow.
+                sets = {a.target for b in buttons for a in b.actions
+                        if a.kind == "set"}
+                tries = [(tracked & sets, checked & (sets | reads))]
+                if tracked & sets:
+                    tries.append((set(), item7 & reads))
+            timer = timers.get(screen)
+            hub = None
+            for n, (follow, need) in enumerate(tries):
+                try:
+                    hub, sends, firsts = _attempt(
+                        prog, f, at, label, event, list(buttons), follow,
+                        need, state, world, local, back, base, timer)
+                    break
+                except HubFail:
+                    del parses[f][1].menus[menus_before:]
+                    if n == len(tries) - 1:
+                        raise
+            if hub is None:
+                # One way out only: nothing to choose.
+                del parses[f][1].menus[menus_before:]
+                continue
+            tracked = hub.tracked
         except HubFail as why:
+            del parses[f][1].menus[menus_before:]
             record["kept"] = str(why)
             parses[f][1].hubs.append(record)
             records.append(record)
             continue
-        placed = _write(hub, entry, first)
-        for label in hub.read_labels:
-            if label in prog.labels:
-                prog.parses[prog.labels[label][0]][1].hub_labels.add(label)
+        bodies, placed = _bodies(hub)
+        drops = hub.drops(placed)
+        others = _other_order(hub, placed, set(drops))
+        _write(hub, sends, bodies)
+        prog_labels = prog.labels
+        prog = None
+        for name in hub.read_labels:
+            if name in prog_labels:
+                parses[prog_labels[name][0]][1].hub_labels.add(name)
         for _rel, other in parses:
             other.reports[:] = [r for r in other.reports
                                 if r.source not in hub.resolved]
-        drops = hub.drops(placed)
         dropped: list[dict[str, Any]] = []
         for key, (kind, visit) in drops.items():
             _rel = key.rsplit(":", 1)[0]
@@ -1782,7 +1977,7 @@ def unfold(parses: list[tuple[str, FileParse]],
                 target.hub_drops.setdefault(key, kind)
             dropped.append({"kind": kind, "button": visit.button.source,
                             "line": key})
-        for key in _other_order(hub, placed, set(drops)):
+        for key in others:
             target = by_file.get(key.rsplit(":", 1)[0])
             if target is not None:
                 target.hub_drops.setdefault(key, coverage.OTHER_ORDER)
@@ -1791,6 +1986,7 @@ def unfold(parses: list[tuple[str, FileParse]],
             "layout": hub.layout,
             "rounds": hub.rounds,
             "decisions": len(hub.menu_events),
+            "entries": len(sends),
             "labels": sorted(l for l in world | local if "~" not in l),
             "tracked": sorted(tracked),
             "dropped": dropped,
@@ -1800,9 +1996,138 @@ def unfold(parses: list[tuple[str, FileParse]],
     return records
 
 
+def _attempt(prog: _Prog, f: int, at: int, label: str, event: Event,
+             buttons: list[Button], tracked: set[str], checked: set[str],
+             state: dict[str, Any], world: set[str], local: set[str],
+             back: bool, base: str | None, timer: Any
+             ) -> tuple[Any, list[tuple[tuple[str, Any], str]], list[str]]:
+    """One reading of a hub or choice following ``tracked`` and needing
+    ``checked`` at its ways in: (the hub, where each way in is sent, the
+    first labels); (None, [], []) for a choice with one way out."""
+    screen = event.flow.target or ""
+    hub = _Hub(prog, f, at, label, event, buttons, tracked, world, local)
+    hub.base = base
+    hub.choice = not back
+    if hub.choice:
+        hub.layout = "choice"
+    if timer is not None:
+        hub.timer = replace(timer, screen=screen)
+    sends: list[tuple[tuple[str, Any], str]] = []
+    firsts: list[str] = []
+    if hub.choice and not checked:
+        # One state wherever the story comes from: the decision takes the
+        # screen's place in its label, which stays the game's own.
+        if timer is not None:
+            buttons.append(_timer_button(timer, prog, state, tracked,
+                                         len(buttons)))
+        events = prog.parses[f][1].events
+        top = prog.labels[label][1] if prog.labels[label][0] == f else 0
+        hub.said = _prompt_line([e for e in events[top + 1:at]
+                                 if e.kind != "wait"])
+        first = hub.node(state, frozenset())
+        firsts.append(first)
+        sends.append((("at", (f, at)), first))
+    else:
+        entries = _ways_in(prog, label, world)
+        if entries[0][0] == "top":
+            # Ren'Py enters it: the values as the script defaults them.
+            own, state = _tracked(prog, label, buttons, world, local, {})
+            hub.tracked = tracked = tracked & own
+            checked = checked & own
+        groups = _entry_states(prog, entries, tracked, checked, state,
+                               world | local, buttons)
+        if timer is not None:
+            buttons.append(_timer_button(timer, prog, groups[0][0], tracked,
+                                         len(buttons)))
+        hub.ways = len(groups)
+        for way, (one, ways) in enumerate(groups, 1):
+            hub.way = way
+            first = hub.lay_out(one)
+            firsts.append(first)
+            sends += [(way, first) for way in ways]
+    if hub.choice and not hub.menu_events:
+        return None, [], []
+    _settle(hub, list(dict.fromkeys(firsts)))
+    _check_copies(hub)
+    return hub, sends, firsts
+
+
+def _never_returns(prog: _Prog, label: str | None) -> bool:
+    """Whether label ``label`` leaves by a jump before any `return`:
+    its statements, and those of the labels it falls into, reach a
+    literal `jump` with no `return` (in any block) on the way. Such a
+    `call` never comes back to its caller (docs/plan.md Phase 68 item
+    7b)."""
+    seen: set[str] = set()
+    while label is not None and label in prog.labels and label not in seen:
+        seen.add(label)
+        f, i = prog.labels[label]
+        events = prog.parses[f][1].events
+        label = None
+        for event in events[i + 1:]:
+            if event.kind == "label":
+                label = event.name
+                break
+            if _may_return(event):
+                return False
+            if event.kind == "jump":
+                return bool(event.flow and event.flow.target)
+        else:
+            return False
+    return False
+
+
+def _may_return(event: Event) -> bool:
+    """Whether a statement returns, or holds a block that may."""
+    if event.kind == "return":
+        return True
+    flow = event.flow
+    if event.kind != "fork" or flow is None:
+        return False
+    if any(any(_may_return(e) for e in body) for body in flow.bodies):
+        return True
+
+    def steps(alternatives: list[list[FlowStep]]) -> bool:
+        return any(step.kind == "return" or steps(step.alternatives)
+                   for alt in alternatives for step in alt)
+    return steps(flow.alternatives)
+
+
+def _literal_targets(prog: _Prog, screen: str) -> list[str]:
+    """The labels a screen's literal `Jump` and `Call` actions name (the
+    screens it `use`s too), each action once: what the walk reads one
+    after another."""
+    seen: set[str] = set()
+    todo = [screen]
+    out: list[str] = []
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        for step in prog.screens.get(name, []):
+            if step.target:
+                out.append(step.target)
+        for _rel, parsed in prog.parses:
+            if name in parsed.screens:
+                todo += parsed.screens[name][1]
+                break
+    return out
+
+
 # --------------------------------------------------------------------------
 # Copies
 # --------------------------------------------------------------------------
+
+def _said(refs: list[tuple[Any, ...]]) -> Event | None:
+    """The say line a hub's arrival shows just before its screen (only
+    pictures, sound, `with`, pauses and `$` lines after it), a choice's
+    prompt (parser._prompt_line); None when there is none."""
+    tail: list[Event] = []
+    for ref in refs:
+        tail = tail + [ref[1]] if ref[0] == "event" else []
+    return _prompt_line([e for e in tail if e.kind != "wait"])
+
 
 def _stored_in(bodies: list[list[Event]]) -> set[str]:
     out: set[str] = set()

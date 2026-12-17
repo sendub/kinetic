@@ -8256,6 +8256,12 @@ The orchestrator's choices, within those decisions:
     game-specific code to item 14, each recorded there. Tests: a small generic
     project per form read; the corpus count of lines moved from unreached to
     placed per class.
+7c. Choice screens shown inside a block (a lead of item 7b). A choice screen
+    shown inside an `if` arm or a menu choice is not laid out, so its labels
+    stay unreached (225 say lines in one corpus game); lay it out where it
+    stands as item 7b lays out one at a label's top level. Tests: a choice
+    screen in an `if` arm and in a menu choice, each walked to the end; the
+    corpus count.
 8. The scene model. Scene units, gates and effects; variable classes as chosen;
    computed label names (`jump expression`, `call expression`, `renpy.jump` of
    a joined string) resolved over the values the variables can take; condition
@@ -8273,9 +8279,11 @@ The orchestrator's choices, within those decisions:
    kept, grind kept per the new-content rule with kept instances on different
    days, empty visits and plain repeats dropped, every drop classed in
    coverage. The run ends when no gate can hold any more; scenes never reached
-   are reported unreached with the gate that failed. Tests: each fixture laid
-   out as its expected story; a game whose chains need a cross-chain gate; a
-   step only grind reaches; the corpus count per class.
+   are reported unreached with the gate that failed. The walk's reading of a
+   kept free-roam screen's literal targets one after another, whatever their
+   day or progress tests, gives way to the simulation (a lead of item 7b).
+   Tests: each fixture laid out as its expected story; a game whose chains need
+   a cross-chain gate; a step only grind reaches; the corpus count per class.
 10. Decisions in the unfolded story. The game's own menus inside scenes stay
     decisions. A gate or line on a reader-fed value is a decision at the
     threshold, worded by its condition (the existing words decision). A local
@@ -8301,16 +8309,21 @@ The orchestrator's choices, within those decisions:
     migration and gallery copies as chosen; a gallery's copy of a scene counts
     as dropped (gallery copy), not unreached, including a label reached only by
     a gallery `Replay(...)` action, and arms on a setting's `persistent` value
-    are classed `setting`, not `block not read` (leads of item 6). Episodes as chosen: each build's
-    simulation starts from the previous build's end; a later build's question
-    about an earlier build's choice follows that decision when the hints file
-    maps it, else stays a decision; an entry questionnaire of a build converted
-    alone is a decision at the start unless the hints file answers it.
-    Quick-time menus inside chains on a setting, `renpy.variant(...)` or
-    `persistent.X` are reached through those chains' settled values (a lead of
-    item 1c: 12 such menus in one game). Tests: the fixtures' toggle, migration
-    block and gallery; two builds converted together, a question mapped and one
-    not; a build converted alone from a hints state.
+    are classed `setting`, not `block not read` (leads of item 6). Episodes as
+    chosen: each build's simulation starts from the previous build's end; a
+    later build's question about an earlier build's choice follows that
+    decision when the hints file maps it, else stays a decision; an entry
+    questionnaire of a build converted alone is a decision at the start unless
+    the hints file answers it. Quick-time menus inside chains on a setting,
+    `renpy.variant(...)` or `persistent.X` are reached through those chains'
+    settled values (a lead of item 1c: 12 such menus in one game). Gallery
+    buttons are told by name today (a screen named for a gallery or replay, a
+    label named for a replay; item 7b); this item replaces that with copy
+    detection (a label whose lines repeat a story label's), and the gallery
+    copies item 7b stopped placing come out dropped, not unreached. Tests: the
+    fixtures' toggle, migration block and gallery; two builds converted
+    together, a question mapped and one not; a build converted alone from a
+    hints state.
 13. The hints file (`--hints FILE`). The keys as decided, validated before the
     run (an unknown key, scene, variable, version or adapter refused with its
     name, exit 2), each applied where its item applies it: entry state and
@@ -8354,8 +8367,8 @@ The orchestrator's choices, within those decisions:
     the CHANGELOG dated, tag v1.23.0, `main` fast-forwarded, the wheel attached
     to the GitHub release, the Pages demo republished.
 
-Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 8 -> 9
--> 10 -> 11 -> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18, serial: items 1 to 4 are
-the agent's fixes, which need nothing the phase builds; items 7 to 15 change
-the converter's walk and layout in the same files, and item 16 measures them
-all.
+Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 7c -> 8
+-> 9 -> 10 -> 11 -> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18, serial: items 1 to
+4 are the agent's fixes, which need nothing the phase builds; items 7 to 15
+change the converter's walk and layout in the same files, and item 16 measures
+them all.

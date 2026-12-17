@@ -194,18 +194,50 @@ _LABEL_HEAD_RE = re.compile(r"^label\s+([A-Za-z_]\w*)")
 # label of the global label above it).
 _LABEL_NAME_RE = re.compile(r"\.?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?")
 _LABEL_FULL_RE = re.compile(r"^label\s+(" + _LABEL_NAME_RE.pattern + ")")
-# A screen's `Jump("x")` and `Call("x")` actions with a literal label, and
-# the screens it includes with `use`.
+# A screen's `Jump("x")` and `Call("x")` actions with a literal label
+# (Python allows a space before the call's parenthesis, `Jump ("x")`:
+# docs/plan.md Phase 68 item 7b), and the screens it includes with `use`.
 _SCREEN_ACTION_RE = re.compile(
-    r"""\b(Jump|Call)\(\s*(?:"([^"]*)"|'([^']*)')\s*[,)]""")
+    r"""\b(Jump|Call)\s*\(\s*(?:"([^"]*)"|'([^']*)')\s*[,)]""")
 _SCREEN_USE_RE = re.compile(r"use\s+([A-Za-z_]\w*)")
+# A gallery's screen and its replay labels (docs/plan.md Phase 68 item
+# 7b): a screen named for a gallery or a replay, and a label named for a
+# replay (`replay_x`, `x_replay`, `replay2`). Their buttons replay scenes
+# the story already tells, so the walk does not follow them; item 12
+# drops the copies they show (`gallery copy`).
+_GALLERY_SCREEN_RE = re.compile(r"gallery|replay", re.IGNORECASE)
+_REPLAY_LABEL_RE = re.compile(r"(?:^|_)replay(?:_|\d|$)", re.IGNORECASE)
+
+
+def spaced_action(step: FlowStep) -> bool:
+    """Whether a screen's action step is written with a space before its
+    bracket (`Jump ("x")`): read by the layouts of kinetic_extract.hubs,
+    not by the walk's reading of a kept screen's targets one after
+    another (docs/plan.md Phase 68 item 7b)."""
+    for m in _SCREEN_ACTION_RE.finditer(step.statement):
+        target = m.group(2) if m.group(2) is not None else m.group(3)
+        if target.strip() == step.target \
+                and m.group(1).lower() == step.kind:
+            return not m.group(0)[len(m.group(1))] == "("
+    return False
+
+
+def gallery_screen(name: str) -> bool:
+    """Whether screen ``name`` is a gallery's (its name says so)."""
+    return _GALLERY_SCREEN_RE.search(name) is not None
+
+
+def replay_label(name: str) -> bool:
+    """Whether label ``name`` is a gallery's replay (its name says so)."""
+    return _REPLAY_LABEL_RE.search(name.lstrip(".")) is not None
+
 _SCREEN_HEAD_RE = re.compile(r"screen\s+([A-Za-z_]\w*)")
 # An assignment to a plain name, and a screen's SetVariable action.
 _ASSIGN_RE = re.compile(
     r"(?:\$\s*|define\s+(?:[+-]?\d+\s+)?|default\s+)?(?:store\.)?"
     r"([A-Za-z_]\w*)\s*=(?!=)\s*(.+)")
 _SET_VARIABLE_RE = re.compile(
-    r"""SetVariable\(\s*["']([A-Za-z_]\w*)["']\s*,\s*([^)]*)\)""")
+    r"""SetVariable\s*\(\s*["']([A-Za-z_]\w*)["']\s*,\s*([^)]*)\)""")
 _DEF_RE = re.compile(r"def\s+([A-Za-z_]\w*)\s*\(")
 # The assignments a condition's variable is read from (_scan_assignments):
 # `$ x = ...` and its operators, `default`/`define x = ...`, a Python
@@ -2443,10 +2475,14 @@ def _screen_flow(head: str, block: list[tuple[int, str, int]],
         return
     actions: list[FlowStep] = []
     uses: list[str] = []
+    gallery = gallery_screen(m.group(1))
     for lineno, text, _indent in block:
         for act in _SCREEN_ACTION_RE.finditer(text):
             target = act.group(2) if act.group(2) is not None \
                 else act.group(3)
+            if gallery or replay_label(target.strip()):
+                # A gallery's button: not followed (gallery_screen).
+                continue
             if _LABEL_NAME_RE.fullmatch(target.strip()):
                 actions.append(FlowStep(act.group(1).lower(),
                                         f"{relname}:{lineno}", text,
@@ -2465,7 +2501,7 @@ def _screen_flow(head: str, block: list[tuple[int, str, int]],
     whole = "\n".join(text for _n, text, _d in block)
     jumps = {j.group("key") for j in _ARGUMENT_JUMP_RE.finditer(whole)}
     jumps |= {j.group("key") for j in _ARGUMENT_SET_RE.finditer(whole)
-              if re.search(r"\bJump\(\s*" + j.group("var") + r"\s*[,)]",
+              if re.search(r"\bJump\s*\(\s*" + j.group("var") + r"\s*[,)]",
                            whole)}
     if len(jumps) == 1:
         result.screen_argument_jumps.setdefault(m.group(1), jumps.pop())
@@ -2479,14 +2515,14 @@ def _screen_flow(head: str, block: list[tuple[int, str, int]],
 # "label"))`) that a `Jump` reads (docs/plan.md Phase 68 item 1c).
 _KWARG = (r"""[A-Za-z_]\w*\.kwargs(?:\.get\(\s*|\[\s*)"""
           r"""(?P<q>["'])(?P<key>\w+)(?P=q)""")
-_ARGUMENT_JUMP_RE = re.compile(r"\bJump\(\s*" + _KWARG)
+_ARGUMENT_JUMP_RE = re.compile(r"\bJump\s*\(\s*" + _KWARG)
 _ARGUMENT_SET_RE = re.compile(
     r"""\b(?:Set|Toggle)ScreenVariable\(\s*["'](?P<var>\w+)["']\s*,\s*"""
     + _KWARG)
 # A line of a screen that ends it or acts when the reader acts: a
 # button's or key's action, a `Return`, `Jump` or `Call` (item 1c).
 _SCREEN_ACTS_RE = re.compile(
-    r"\b(?:action|clicked|activated|alternate)\b|\b(?:Return|Jump|Call)\(")
+    r"\b(?:action|clicked|activated|alternate)\b|\b(?:Return|Jump|Call)\s*\(")
 
 
 def _waits(block: list[tuple[int, str, int]]) -> bool:
@@ -2508,7 +2544,7 @@ def _waits(block: list[tuple[int, str, int]]) -> bool:
 
 # A screen action's `Jump` to the label a variable names (`Jump(x)`,
 # docs/plan.md Phase 68 item 1b).
-_SCREEN_JUMP_NAME_RE = re.compile(r"\bJump\(\s*([A-Za-z_]\w*)\s*[,)]")
+_SCREEN_JUMP_NAME_RE = re.compile(r"\bJump\s*\(\s*([A-Za-z_]\w*)\s*[,)]")
 
 
 def _screen_timer(name: str, block: list[tuple[int, str, int]],

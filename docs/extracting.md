@@ -2189,6 +2189,79 @@ fixtures/free_roam/ holds one project per shape with the story it
 unfolds into beside it (its README); `map_screen`, `visit_all`,
 `job_board`, `empty_visits`, `closed_room` and `fight_loop` are hubs.
 
+#### Screen choices and hubs entered more than once
+
+docs/plan.md Phase 68 item 7b reads the forms games write most:
+
+- **A choice drawn as a screen.** A screen the story shows (`call
+  screen`, or `show screen` and a pause) that the story does not come
+  back to, with at least two literal `Jump` or `Call` actions (in the
+  screen or one it includes with `use`), is one decision of its ways
+  out, read with the same buttons, tests and actions as a hub's. Before,
+  the walk read every button's scene one after another. The decision
+  takes the screen statement's place in its label. Its prompt is the
+  line said just before the screen (pictures, sound, pauses and `$`
+  lines between), cut to a prompt's length; with no such line it is the
+  converter's "What happens next?". Each route goes on at the label its
+  button names, the game's own, and the routes meet where those labels
+  meet, as a menu's do. A value the buttons set (`SetVariable`) that a
+  later line tests is followed: the story past the screen is read once
+  per pick, so the line about the pick plays as the reader picked. When
+  that cannot be read per pick, the decision stands and a later test on
+  the pick is read as any test on a value the converter does not follow.
+  A screen with one way out is no decision. A choice's id is
+  `hub-LABEL-LINE`, its `hubs` record `"choice": true` with `layout`
+  `choice`. A `Call` of a label that jumps away before any `return`
+  (each label it falls into counted) never comes back to the screen, so
+  it is a way out as a `Jump` is.
+- **`Jump ("x")`.** A screen action written with a space before its
+  bracket, as Python allows (`Jump ("x")`, `Call ('x')`, `SetVariable
+  ("x", 1)`), is read by these layouts: a choice or a hub so written is
+  laid out as any other. Before, such a screen's buttons were not read
+  at all. The walk's reading of a kept screen's targets one after
+  another stays as it was, following only actions written without the
+  space: read so, a screen the story comes back to (a map, a room, a
+  HUD) gives each scene once in screen order whatever its tests, which
+  is no story a reader meets, so this item does not widen it. Such a
+  kept screen's labels stay unreached (`screen action`).
+- **Galleries.** A gallery's buttons replay scenes the story already
+  tells, so the walk does not follow them: not as a route, and not when
+  a screen's targets are read one after another. A gallery's button is
+  any button on a screen whose name holds `gallery` or `replay` (or one
+  it includes with `use`), and any `Jump` or `Call` to a label whose
+  name holds `replay` as a word (`replay_lake`, `lake_replay`,
+  `replay2`). Those labels stay unreached (`screen action`) until Phase
+  68 item 12 drops a gallery's copies.
+- **A hub with several ways in.** A hub the story enters from more than
+  one place (two routes of a menu, a jump from each day) is laid out
+  once per state its ways in carry: the values the hub reads, each set
+  again before every way in. Ways in that carry the same values share
+  one layout. A second layout's decisions are numbered on from the
+  first's (`hub-LABEL-LINE-w2-r1` is the second layout's first round). A
+  hub with no way in but Ren'Py's start (`label start` itself) is read
+  from the script's `default` values. A way in that leaves a value the
+  hub reads as the reader's last visit left it keeps the hub as before
+  (`kept`: `it is entered from N places, and NAME, which it reads, is
+  not set again before each`), as does a way in from another screen's
+  button or from an `if` arm's jump. The record's `entries` counts the
+  ways in.
+
+The summary counts the choices among the laid-out hubs:
+
+```text
+screen hubs: 4: laid out 3 (1 in rounds, 2 as choices), kept as before 1
+```
+
+Not read yet: a screen shown inside an `if` or menu block rather than at
+its label's top level, a button in a `for` loop over a list the screen
+or the script builds (most are galleries and talk-topic lists, whose
+label a `SetVariable` before the `Jump` names), actions a game defines
+itself (`Function(...)`, its own classes), screens shown only from
+Python or from another screen's button, and screens a game adds to every
+scene (`config.overlay_screens`, a quick menu's map button). A hub whose
+tests read the clock (a day or time of day the scenes move on) is read
+by Phase 68 item 9.
+
 ### Which path to follow first
 
 A menu may pick which storyline comes first: each choice jumps to its
