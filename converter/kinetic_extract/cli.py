@@ -143,6 +143,7 @@ from . import auto_voice as auto_voice_mod
 from . import coverage as coverage_mod
 from . import follow_first as follow_first_mod
 from . import hubs as hubs_mod
+from . import scenes as scenes_mod
 from .assets import run_asset_pass, ship_generated
 from .language_pictures import (Lookups, mark_layer_copies,
                                 search_prefixes, ship_language_pictures,
@@ -2428,6 +2429,16 @@ def main(argv: list[str] | None = None) -> int:
         # screen's timer and text not converted (docs/extracting.md,
         # "A timed choice's time-out").
         ledger["timedChoices"] = timed
+    models = [e.scene_model for e in episodes]
+    if any(m is not None and not m.empty() for m in models):
+        # The scene model: scenes, their ways in and effects, hubs,
+        # dispatchers, computed names, eval strings and each variable's
+        # class (docs/extracting.md, "The scene model"): one object, or
+        # one per project with its number.
+        ledger["scenes"] = (models[0].ledger() if not several else
+                            [{"project": n, **m.ledger()}
+                             for n, m in enumerate(models, start=1)
+                             if m is not None and not m.empty()])
     # Every say line of the scripts placed, dropped or unreached
     # (docs/extracting.md, "Coverage of the script").
     ledger["coverage"] = script_coverage.ledger()
@@ -2489,7 +2500,10 @@ def main(argv: list[str] | None = None) -> int:
                   + hook_lines + tags_applied.summary()
                   + condition_summary(condition_record)
                   + route_picture_summary(result)
-                  + hubs_mod.summary(parses),
+                  + hubs_mod.summary(parses)
+                  + [(f"ep{n}: " if several else "") + line
+                     for n, m in enumerate(models, start=1)
+                     if m is not None for line in m.summary()],
                   [(f"ep{n}: " if several else "") + line
                    for n, e in enumerate(episodes, start=1)
                    for line in e.result.walk_summary]
@@ -2549,6 +2563,9 @@ class _Episode:
     # with --no-auto-voice) and its config.auto_voice setting.
     auto_voice: Any = None
     auto_voice_setting: Any = None
+    # Its scene model (kinetic_extract.scenes, docs/plan.md Phase 68 item
+    # 8).
+    scene_model: Any = None
 
 
 def _walk_project(project: Path, args: argparse.Namespace
@@ -2567,6 +2584,10 @@ def _walk_project(project: Path, args: argparse.Namespace
     # A timed choice's time-out, one more route of its menu (docs/plan.md
     # Phase 68 item 1b), before the menus are worded.
     add_timeouts(parses, args.label, args.base_language)
+    # The scene model of a free-roam game (docs/plan.md Phase 68 item 8),
+    # read from the game as written, before the hubs are laid out; it
+    # changes nothing the walk reads.
+    scene_model = scenes_mod.build_safely(parses)
     # Literal screen hubs unfolded into ordinary story (docs/plan.md
     # Phase 68 item 7), before the menus and chains are worded.
     hubs_mod.unfold(parses, args.base_language)
@@ -2612,7 +2633,7 @@ def _walk_project(project: Path, args: argparse.Namespace
                                  args.statement_hook)
                     if args.translations else None)
     return _Episode(project, game_dir, parses, sources, result,
-                    translations, auto, auto_setting)
+                    translations, auto, auto_setting, scene_model)
 
 
 def _identity_configs(episode: _Episode,

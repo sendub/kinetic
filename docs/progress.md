@@ -13868,7 +13868,39 @@ truthful: an unchecked box means nothing was accepted.
       `test_hub_forms.py` and 3 walks, all failing with the change
       reverted; `run_pytest.py --half rest` 3851 passed. Orchestrator:
       the new and touched files, 144 passed.)
-- [ ] The scene model (item 8).
+- [x] The scene model (item 8).
+      (2026-12-17: new `scenes.py` builds the model after `add_timeouts`
+      and before the hubs: loop labels (Tarjan) that wait on a readable
+      screen are hubs, those whose line-free paths fan out to two or
+      more labels or a computed name are dispatchers; each way from a
+      hub button or dispatcher is followed to the first content with
+      its tests, sets and name tests (gate joined with `and`, literals
+      folded through `_return`); scenes are labels with content or the
+      arms of the chain a label opens with (variants stay inside),
+      with effects, lines, menus and ends; computed names resolved over
+      the values the script gives, else by item 5's pattern, else with
+      a reason; `eval` of a literal or a string-only variable read as a
+      condition; variables classed clock, progress, resource,
+      disposition, switch (local or global), random, setting, cosmetic
+      or unclassed, each with a reason. Ledger `scenes` (capped ways
+      and effects per scene), a `scene model:` summary line,
+      docs/extracting.md "The scene model". Decisions taken: the scene
+      unit; the class rules' order (setting first, progress last);
+      scope counts tests only; a jump to a label inside a block is
+      counted, not followed; form keys carry no places; 4,000 paths per
+      root, depth 8. Corpus (110 games, scripts only, cache in scratch,
+      media empty, never under 42 GB free): items identical to HEAD
+      everywhere; free-roam 13,272 scenes, 1,290 hubs, 1,163
+      dispatchers, computed names 3,258 by values / 215 by pattern /
+      450 not; partly 458 scenes; linear 23 games with a model; 0
+      `eval` strings literal in the corpus. Largest `scenes` record
+      1.95 MB (built in 20.6 s). Leads, added to items 9 and 14: the
+      path limit (27 free-roam games) and jumps into blocks for the
+      simulation; `for`-loop and value-only screens, object-attribute
+      and parameter names, object-held `eval` strings for adapters.
+      Subagent: `test_scenes.py` 32, all fail with the change reverted;
+      `run_pytest.py --half rest` 3883 passed. Orchestrator: the new
+      and touched files, 144 passed.)
 - [ ] The simulation by story day (item 9).
 - [ ] Decisions in the unfolded story (item 10).
 - [ ] Random pools, rolls and minigames (item 11).

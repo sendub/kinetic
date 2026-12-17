@@ -165,6 +165,20 @@ older converter is unchanged):
   build ledger's `hubs` marks a choice `"choice": true` (layout
   `choice`) and counts each hub's `entries` (docs/extracting.md, "Screen
   choices and hubs entered more than once").
+- The converter reads a game the reader roams into a model, for an
+  agent to check before the story is laid out from it. A game whose
+  map, day or place labels the story comes back to is read as scenes,
+  each with the ways in (the tests that open it, the values set on the
+  way), the values it changes and where it goes next. A dispatcher, a
+  label that tests the day and the time of day and jumps to the scene
+  for them, is read as the scenes' gates. A `jump expression`, a `call
+  expression` or a `renpy.jump` of a built name is resolved over the
+  values its variables take, and a condition kept as a string and run
+  through `eval` is read as that condition. Each variable is given a
+  class (`clock`, `progress`, `resource`, `disposition`, `switch`,
+  `random`, `setting`, `cosmetic`) and the reason. The build ledger's
+  `scenes` holds the model and the summary prints a `scene model:` line;
+  no item changes yet (docs/extracting.md, "The scene model").
 
 ## 1.22.0 (2026-12-15)
 

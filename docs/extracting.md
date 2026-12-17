@@ -2281,6 +2281,145 @@ scene (`config.overlay_screens`, a quick menu's map button). A hub whose
 tests read the clock (a day or time of day the scenes move on) is read
 by Phase 68 item 9.
 
+### The scene model
+
+A game the reader roams (a map, a day that moves on, places that hold
+the next scene of each character's story) is read into a model of
+scenes, the tests that open them and the values they change
+(docs/plan.md Phase 68 item 8; `kinetic_extract/scenes.py`). The model
+changes no item yet: it is written to the build ledger's `scenes`
+record and the summary for an agent to check, and the later items of
+the phase lay the story out from it.
+
+- **Scenes.** The model looks for labels on a loop, where the story
+  comes back. A loop label that waits on a screen whose buttons are
+  read (as in Screen hubs, above) is a **hub**. A loop label whose
+  paths only test values and send the story on to other labels is a
+  **dispatcher**: a chain that jumps to the scene for the day and the
+  time of day, a place's label that picks a character's next step, a
+  `jump expression` built from a counter. From each hub button and
+  each dispatcher, the model follows the paths that play no line until
+  they reach one. The content found there is a **scene**: a label that
+  plays lines, or, when a label opens with an `if` chain whose arms
+  play different lines, each arm (`LABEL:LINE`, the arm's first line).
+  A chain whose arms only vary a line inside the same scene (`if
+  fed_gulls:` adding one remark) stays inside it. A label that plays
+  no line but changes a value and goes back (going home, sleeping) is
+  a scene of its own, with no lines.
+- **Ways and gates.** Each way into a scene lists, in order, the tests
+  passed on the path (a button's `if`, `showif` and `sensitive`, a
+  chain's arm, written `not (...)` for an arm not taken), the values set
+  on the way (a button's `SetVariable`, a `$` line before the jump) and
+  a computed label's name test (`"ana_%d" % ana_step == 'ana_2'`). Its
+  **gate** is the tests joined with `and`. A test the path already
+  settles is dropped: a button's `Return("south")` settles `if _return
+  == "south"` after the screen. A scene reached by `call` notes `then`:
+  the values set after the call returns.
+- **Effects.** What a scene does to the values: each assignment of a
+  `$` line or a `python:` block in its body, in order, marked
+  `[if TEST]` when it sits under a test and `[pick DECISION:K]` when the
+  reader's menu choice K sets it.
+- **Computed names.** A `jump expression`, a `call expression` and a
+  `renpy.jump`/`renpy.call` of a built string are resolved over the
+  values their variables can take: literals the script sets, the list
+  a `renpy.random.choice` draws from, the range of a `randint`, a
+  counter's values up to the literal it is compared with, the values of
+  another variable it is copied from. When no value is known, the names
+  of the script's labels that match the expression's fixed text are
+  taken (`pattern`, as the walk does, Phase 68 item 5). A name with no
+  fixed text and no known value is not resolved, and the record says
+  why (`is a parameter of label NAME`, `is set from a call to NAME`).
+- **Condition strings.** `eval("day > 2")` and `eval(name)`, where
+  every value the script gives `name` is a string, are read as the
+  condition they hold, in a gate as anywhere else. A string an object
+  holds (`eval(self.condition)`, an event framework's) is recorded as
+  not read: such a framework needs an adapter (Phase 68 item 14).
+
+Each variable a gate, an effect or a line reads is given a class, with
+the reason in the ledger. A converting agent can read the class as
+what the variable means to the story:
+
+- `clock`: the day or the time of day. Its name says so (`day`,
+  `time_of_day`, `slot`, `week`, `hour`, as a word of the name), or it
+  copies the clock (`ana_day = day`: a cooldown, a scene that waits for
+  the next day).
+- `progress`: how far a story has got. It counts up by 1, is set to
+  2, 3, 4 a step at a time, or is a flag the story sets, and scenes
+  test it by equality or order.
+- `resource`: money and other things spent and earned. It is spent
+  with `-=`, or raised by more than 1 at a time, outside the reader's
+  menu choices.
+- `disposition`: an affection or corruption meter. The reader's own
+  menu choices or screen buttons move it with `+=` or `-=`.
+- `switch`: a route the reader picked. A menu choice or a screen button
+  sets it to a literal. `local` when only one label tests it (a scene's
+  own variant), `global` when tests in several places read it.
+- `random`: drawn with `renpy.random` or `random`, and tested.
+- `setting`: a value the reader's story does not move. Persistent data
+  and Ren'Py's preferences; a `define` constant; a `default` nothing
+  changes (an edition flag); a value set only after a load (save
+  migration, `after_load`), only in a gallery replay, or only by a
+  screen the story never shows (an options screen).
+- `cosmetic`: tested only to pick pictures, or drawn at random and
+  read only in text or pictures.
+- `unclassed`: the converter cannot tell. It is never set, is a label's
+  parameter, is set in Python code or from expressions the converter
+  does not read.
+
+The build ledger's `scenes` record holds the model, kept short for a
+large game: at most three ways and eight effects per scene (`moreWays`
+and `moreEffects` count the rest), each text cut at 160 characters, and
+a variable's reason once:
+
+```json
+{
+  "counts": {"scenes": 10, "hubs": 1, "dispatchers": 2, "ways": 12,
+             "effects": 11,
+             "computedNames": {"values": 1, "pattern": 0, "none": 0},
+             "evalStrings": {"read": 0, "notRead": 0},
+             "variables": {"clock": 4, "progress": 2}},
+  "hubs": [{"label": "hub", "source": "game/script.rpy:42",
+            "screen": "town_hub", "buttons": 4}],
+  "dispatchers": [{"label": "cafe", "source": "game/script.rpy:54",
+                   "tests": ["slot == 0 and ana_step < 3 and ana_day < day",
+                             "not (slot == 0 and ana_step < 3 and ana_day < day)"],
+                   "targets": 3, "computed": true}],
+  "scenes": [{"id": "bram_2", "source": "game/script.rpy:103",
+              "lines": 2,
+              "ways": [{"by": "hub town_hub", "via": ["hub", "gym"],
+                        "gate": "slot == 1 and bram_day < day and ...",
+                        "sets": ["bram_day = day", "bram_step = 2"]}],
+              "ends": ["hub"]}],
+  "variables": {"clock": {"day": "named for the clock (day)"},
+                "progress": {"bram_step": "counts up by 1, tested by equality and order"}},
+  "computed": [{"source": "game/script.rpy:59", "by": "values",
+                "labels": ["ana_1", "ana_2", "ana_3"]}],
+  "notModelled": {"hub screen buttons not read: buttons made in a for loop":
+                  {"count": 2, "first": "game/script.rpy:310"}}
+}
+```
+
+A dispatcher's `tests` are its arms' tests (at most three) and
+`targets` counts the labels it sends to; `computed` marks one that
+sends by a computed name. A computed name's `labels` are the first
+eight it resolves to, `count` the number when there are more, and
+`why` the reason it is not resolved by values. A scene's `ends` says where its paths go: `hub` (back to the screen),
+`label NAME` (on to a dispatcher or another scene), `return` or `end`.
+A way's `unread` names a statement on the path the model passes over.
+`notModelled` counts each form the model does not read, with the first
+place it was met: hub screens whose buttons are not read (and why),
+jumps to labels written inside a block, paths too many to follow, jumps
+and screens from Python functions, computed names not resolved and
+condition strings not read. The ledger has no `scenes` record when the
+model is empty (a linear game).
+
+The summary prints the model on a game with a hub or a dispatcher, or
+with forms not modelled:
+
+```text
+scene model: 10 scenes (1 hubs, 2 dispatchers); computed names 1 resolved, 0 by pattern, 0 not; variables clock 4, progress 2
+```
+
 ### Which path to follow first
 
 A menu may pick which storyline comes first: each choice jumps to its
@@ -3168,6 +3307,7 @@ ignore it. Besides the walk's record (`inputs`, `items`, `report`,
 The walk follows labels, above, `coverage`: Coverage of the script,
 above, `conditions` and `converterWords`:
 Conditions, above, `screenChoices`: Choices made on a screen, above,
+`hubs`: Screen hubs, above, `scenes`: The scene model, above,
 `followFirst` and `followFirstNearMisses`: Which path to follow first,
 above, `timerLoops` and `timedChoices`: the walk follows labels,
 "Loops a screen's timer ends" and "A timed choice's time-out", above,

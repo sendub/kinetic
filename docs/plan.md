@@ -8281,7 +8281,11 @@ The orchestrator's choices, within those decisions:
    coverage. The run ends when no gate can hold any more; scenes never reached
    are reported unreached with the gate that failed. The walk's reading of a
    kept free-roam screen's literal targets one after another, whatever their
-   day or progress tests, gives way to the simulation (a lead of item 7b).
+   day or progress tests, gives way to the simulation (a lead of item 7b). Item
+   8's model stops at 4,000 paths per root ("too many ways through the labels",
+   27 free-roam games, mostly phone and message webs) and does not follow a
+   jump to a label written inside a block: the simulation cuts paths by the
+   clock and follows such jumps into the rest of their block (leads of item 8).
    Tests: each fixture laid out as its expected story; a game whose chains need
    a cross-chain gate; a step only grind reaches; the corpus count per class.
 10. Decisions in the unfolded story. The game's own menus inside scenes stay
@@ -8341,8 +8345,13 @@ The orchestrator's choices, within those decisions:
     files the game reads (JSON, `.ini`). Each adapter turns the framework's
     objects into scene units, gates and effects for item 8's model, chosen
     automatically where the framework's definitions are found, or by the hints
-    file. Tests: a small generic fixture project per framework; the corpus
-    count for the games each covers.
+    file. Item 8 found these forms unread (leads of item 8): screens whose
+    buttons are made by a `for` loop and screens whose buttons only set values
+    (stat and talk screens), computed names on an object's attribute or a
+    label's parameter, and `eval` of a string an object holds or a helper
+    function's argument (no `eval` string in the corpus is a literal). Tests: a
+    small generic fixture project per framework; the corpus count for the games
+    each covers.
 15. The run-time hook adapter. The engine that registers scenes at run time
     (`add_hook`, `autorun_to_object` and their kin) in the hand-converted game
     and its sibling: hooks and quest registration read as scene units and
