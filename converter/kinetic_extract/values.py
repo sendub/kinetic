@@ -52,7 +52,12 @@ reach it:
   a dict made and filled key by key at init (`chars = {}` then
   `chars["a"] = ...`, `chars.update(...)`) has its parts
   (Values._filled_at_init), and `d.update(...)` changes a dict with
-  parts worked out wherever it runs.
+  parts worked out wherever it runs;
+- (Phase 68 item 3) `getattr(persistent, 'NAME', DEFAULT)` is
+  `persistent.NAME` where that is known, DEFAULT where nothing has set
+  the field yet on any way there (a first playthrough: _Absent) or the
+  script never sets it, else unknown; a field so read with a default is
+  followed along the story, never one value everywhere.
 
 A value is a plain literal (text, a number, True, False or None, or a
 list, tuple or dict of them), a CharacterValue, a Typed (what the reader
@@ -149,6 +154,17 @@ class Translated(str):
     """`__("text")`: the text translated in the language shown."""
 
 
+class _Absent(Unknown):
+    """A persistent field with no `default` that nothing has set yet on
+    any way the story reaches a point (a first playthrough): unknown as
+    any unset name is, but `getattr(persistent, 'NAME', DEFAULT)` gives
+    DEFAULT there (docs/plan.md Phase 68 item 3). Met with any other
+    value it is a plain Unknown(UNSET) (_meet)."""
+
+    def __init__(self) -> None:
+        super().__init__(UNSET)
+
+
 def same(a: Any, b: Any) -> bool:
     """Whether two values are the same value (`1` is not `True`)."""
     if isinstance(a, Unknown) or isinstance(b, Unknown):
@@ -189,6 +205,14 @@ def names_read(node: ast.AST) -> set[str]:
                 visit(a)
             for k in n.keywords:
                 visit(k.value)
+            return
+        held = conditions.persistent_field(n)
+        if held is not None:
+            # `getattr(persistent, 'name', default)` reads the field and
+            # its default (docs/plan.md Phase 68 item 3).
+            out.add(held)
+            for a in n.args[2:]:
+                visit(a)
             return
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Name):
             for a in n.args:
@@ -249,6 +273,18 @@ def text_fields(text: str | None) -> list[ast.AST]:
         node = parse_expr(f.expr.strip().rstrip("="))
         if node is not None:
             out.append(node)
+    return out
+
+
+def _defaulted_fields(node: ast.AST) -> set[str]:
+    """The persistent fields ``node`` reads with a default
+    (`getattr(persistent, 'NAME', DEFAULT)`, docs/plan.md Phase 68 item
+    3)."""
+    out: set[str] = set()
+    for n in ast.walk(node):
+        held = conditions.persistent_field(n)
+        if held is not None and len(n.args) == 3:
+            out.add(held)
     return out
 
 
@@ -413,6 +449,9 @@ def _call(node: ast.Call, get: Get) -> Any:
     func = dotted(node.func) if isinstance(node.func, (ast.Name,
                                                         ast.Attribute)) \
         else None
+    held = conditions.persistent_field(node)
+    if held is not None:
+        return _persistent(held, node.args[2:], get)
     functions = getattr(get, "functions", None)
     if functions is not None and func is not None and functions.pure(func):
         # The game's own function that sets nothing: what it returns.
@@ -490,6 +529,22 @@ def _call(node: ast.Call, get: Get) -> Any:
             return Typed(got)
         return got
     raise _Stop(Unknown(f"is set from a call to {func or 'a function'}"))
+
+
+def _persistent(held: str, default: list[ast.expr], get: Get) -> Any:
+    """`getattr(persistent, 'NAME'[, DEFAULT])` (docs/plan.md Phase 68
+    item 3): the field ``held``'s value where it is known; DEFAULT where
+    nothing has set the field yet on any way the story reaches this point
+    (_Absent) or the script never sets it, as on a first playthrough (the
+    game's author meant DEFAULT there; Ren'Py's empty persistent field
+    is None); else unknown, as `persistent.NAME` is."""
+    value = get(held)
+    if isinstance(value, Unknown):
+        if default and (isinstance(value, _Absent)
+                        or value.reason == NEVER_SET):
+            return _eval(default[0], get)
+        raise _Stop(Unknown(f"is read from {held}, which {value.reason}"))
+    return value
 
 
 # A Character's colour arguments its speaker shows (presentation's
@@ -1801,6 +1856,16 @@ class Values:
         constant, a tracked name, or unknown with why."""
         todo = list(wanted)
         seen: set[str] = set()
+        # The persistent fields any line reads with a default (Phase 68
+        # item 3).
+        defaulted: set[str] = set()
+        for sets in self._assignments.values():
+            for a in sets:
+                if "getattr" in a.value:
+                    node = parse_code(a.value) if a.op == "python" \
+                        else parse_expr(a.value)
+                    if node is not None:
+                        defaulted |= _defaulted_fields(node)
         for _pass in range(4):
             while todo:
                 var = todo.pop()
@@ -1820,7 +1885,13 @@ class Values:
             for _round in range(4):
                 grew = False
                 for var in sorted(seen):
-                    if var in self.constants:
+                    if var in self.constants or (
+                            var in defaulted and not any(
+                                a.op in ("define", "default")
+                                for a in self._sets_of(var))):
+                        # A persistent field read with a default (Phase
+                        # 68 item 3) is the default until it is set:
+                        # followed along the story, not one value.
                         continue
                     got = self._constant(var)
                     if got is not None:
@@ -2273,6 +2344,9 @@ class Values:
                 inits = [a for a in self._sets_of(var)
                          if a.op in ("define", "default")]
                 if not inits:
+                    if var.startswith("persistent."):
+                        # Empty on a first playthrough (Phase 68 item 3).
+                        env[var] = _Absent()
                     continue
                 values = [self._value_of(a, get) for a in inits]
                 env[var] = values[0] if all(same(values[0], v)
@@ -2298,6 +2372,15 @@ class Values:
         if n is None:
             return None
         return Scope(self, self._in[n] if n < len(self._in) else None)
+
+    def at_set(self, source: str) -> Scope:
+        """The values before the `$` line or `python:` block at
+        ``source`` runs (Phase 68 item 3: conditions.prepare)."""
+        for n, op in enumerate(getattr(self, "_ops", ())):
+            if op.kind == "set" and op.source == source:
+                return Scope(self, self._in[n] if n < len(self._in)
+                             else None)
+        return Scope(self, None)
 
     def at_statement(self, source: str, statement: str) -> Scope:
         """The values at the flow statement (a `show screen`, say) at
@@ -2332,6 +2415,15 @@ def _meet(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] | None = None
     for var, value in b.items():
         have = a.get(var)
+        absent = isinstance(have, _Absent), isinstance(value, _Absent)
+        if any(absent):
+            # A persistent field unset on one way only (Phase 68 item 3).
+            if all(absent) or (absent[1] and isinstance(have, Unknown)):
+                continue
+            if out is None:
+                out = dict(a)
+            out[var] = Unknown(UNSET)
+            continue
         if isinstance(have, Unknown) or same(have, value):
             continue
         met = value if isinstance(value, Unknown) and value.reason \

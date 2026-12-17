@@ -175,6 +175,10 @@ class Assignment:
             node = ast.parse(text, mode="eval").body
         except (SyntaxError, ValueError):
             return "is set from an expression, not a literal"
+        held = persistent_field(node)
+        if held is not None:
+            # Read as the field itself (Phase 68 item 3).
+            return f"is set from another variable ({held})"
         if isinstance(node, ast.Call):
             return f"is set from a call to {_dotted(node.func) or 'a function'}"
         if isinstance(node, (ast.Name, ast.Attribute)) and _dotted(node):
@@ -363,6 +367,24 @@ def _dotted(node: ast.AST) -> str | None:
     return None
 
 
+def persistent_field(node: ast.AST | None) -> str | None:
+    """The persistent field `getattr(persistent, 'NAME')` or
+    `getattr(persistent, 'NAME', DEFAULT)` reads (`persistent.NAME`;
+    docs/plan.md Phase 68 item 3), else None: a literal name that is an
+    identifier, no keywords."""
+    if not isinstance(node, ast.Call) or _dotted(node.func) != "getattr" \
+            or len(node.args) not in (2, 3) or node.keywords \
+            or any(isinstance(a, ast.Starred) for a in node.args):
+        return None
+    holder, name = node.args[0], node.args[1]
+    if _dotted(holder) not in ("persistent", "store.persistent") \
+            or not isinstance(name, ast.Constant) \
+            or not isinstance(name.value, str) \
+            or not name.value.isidentifier():
+        return None
+    return f"persistent.{name.value}"
+
+
 def _variable(node: ast.AST) -> tuple[str | None, str | None]:
     """(the variable ``node`` reads, None) or (None, why it is none)."""
     if isinstance(node, ast.Name):
@@ -378,6 +400,10 @@ def _variable(node: ast.AST) -> tuple[str | None, str | None]:
             why = _NOT_STORY.get(head, "not a variable the script sets")
             return None, f"reads {dotted}: {why}"
     elif isinstance(node, ast.Call):
+        held = persistent_field(node)
+        if held is not None:
+            # Read as the field itself (Phase 68 item 3).
+            return None, f"reads {held}: {_NOT_STORY['persistent']}"
         func = _dotted(node.func)
         return None, f"calls {func or 'a function'}"
     else:
@@ -621,6 +647,8 @@ def _term(node: ast.AST, variables: dict[str, list[Assignment]],
         _story_name(head, variables, read, holder=True)
         return dotted
     if isinstance(node, ast.Call):
+        if persistent_field(node) is not None:
+            raise _Unnamed(_variable(node)[1] or "")
         func = _dotted(node.func)
         if func not in _PURE or node.keywords or not node.args or any(
                 isinstance(a, ast.Starred) for a in node.args):
@@ -1878,6 +1906,50 @@ def _dead_records(events: list[Any], parsed: Any, reason: str) -> None:
                 _dead_records(body, parsed, reason)
 
 
+def _persistent_copies(parses: list[tuple[str, Any]],
+                       every: dict[str, list[Assignment]],
+                       start_label: str | None
+                       ) -> tuple[dict[str, list[Assignment]], set[str]]:
+    """``every`` with each `$ x = getattr(persistent, 'NAME', DEFAULT)`
+    line read as the literal it sets where the values' walk knows it
+    (docs/plan.md Phase 68 item 3; kinetic_extract.values): the field's
+    value there, else DEFAULT where nothing has set the field yet on any
+    way (a first playthrough). A value the walk does not know, or one
+    that is no plain literal (what the reader types, a `__()` text), keeps
+    the line as written, read as `x = persistent.NAME`
+    (Assignment.unread). With it, the variables whose lines changed."""
+    found: list[tuple[str, int, ast.AST]] = []
+    for var, sets in every.items():
+        for k, a in enumerate(sets):
+            if a.op != "=" or "getattr" not in a.value:
+                continue
+            try:
+                node = ast.parse(a.value.strip(), mode="eval").body
+            except (SyntaxError, ValueError, RecursionError, MemoryError):
+                continue
+            if persistent_field(node) is not None:
+                found.append((var, k, node))
+    if not found:
+        return every, set()
+    from .values import Values, names_read
+    wanted: set[str] = set()
+    for _var, _k, node in found:
+        wanted |= names_read(node)
+    values = Values(parses, {}, None, start_label, names=wanted)
+    out = {var: list(sets) for var, sets in every.items()}
+    copied: set[str] = set()
+    for var, k, _node in found:
+        a = every[var][k]
+        got = values.at_set(a.source).resolve(a.value)
+        plain = got is None or type(got) in (str, int, bool) or (
+            type(got) is float and abs(got) != float("inf") and got == got)
+        if not plain:
+            continue
+        out[var][k] = Assignment(a.var, a.op, repr(got), a.source, a.scope)
+        copied.add(var)
+    return out, copied
+
+
 def prepare(parses: list[tuple[str, Any]], base: str | None = None,
             names: dict[str, Any] | None = None,
             start_label: str | None = None) -> None:
@@ -1893,8 +1965,17 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
 
     base = base or ENGLISH
     names = names or {}
-    every = by_variable([a for _rel, parsed in parses
-                         for a in getattr(parsed, "assignment_scan", [])])
+    scanned = by_variable([a for _rel, parsed in parses
+                           for a in getattr(parsed, "assignment_scan", [])])
+    # A persistent field's copy read as its value (Phase 68 item 3),
+    # worked out once, when a chain or menu still to prepare needs it.
+    read_copies: list[tuple[dict[str, list[Assignment]], set[str]]] = []
+
+    def copies() -> tuple[dict[str, list[Assignment]], set[str]]:
+        if not read_copies:
+            read_copies.append(_persistent_copies(parses, scanned,
+                                                  start_label))
+        return read_copies[0]
     choice_of: dict[str, tuple[Any, int]] = {}
     for _rel, parsed in parses:
         for record in parsed.menus:
@@ -1938,7 +2019,12 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
             if cond is not None and not cond.prepared:
                 cond.prepared = True
                 cond.base, cond.names = base, names
+                every, copied = copies()
                 sets = every.get(cond.variable, [])
+                if cond.variable in copied and cond.named is None:
+                    # A persistent field's copy read as its value (Phase
+                    # 68 item 3): what the reader picks is read again.
+                    cond.unread = unread_reason(cond.variable, sets)
                 values = (None if cond.named is not None else
                           call_picks(cond, sets, params_of, sites_of))
                 if isinstance(values, str):
@@ -2014,8 +2100,8 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
             if getattr(record, "condition", None) is not None \
                     or record.worded:
                 continue
-            for k, why in word_menu(record, every, choice_of, before, base,
-                                    names):
+            for k, why in word_menu(record, copies()[0], choice_of, before,
+                                    base, names):
                 parsed.reports.append(Report(
                     record.choice_sources[k], record.choice_tests[k],
                     f"menu choice condition not worded ({why}): its "

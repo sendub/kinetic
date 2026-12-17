@@ -1763,6 +1763,23 @@ passes it on (`f(_in_replay)`), stays as below, and so do
 passed over as before. A label only a gallery reaches is not walked, as
 before.
 
+A `$ x = getattr(persistent, "name", default)` line is read as the
+value it gives there (docs/plan.md Phase 68 item 3; Variables in text,
+below): the persistent field's value where the walk knows it, else the
+default where nothing has set the field yet, as if the line were `$ x =
+value`. So a chain on `x` whose other places the converter reads too
+drops the arms no value takes, as for any literal (`$ met =
+getattr(persistent, "met", False)` after `$ persistent.met = True`, then
+`if met:`, reads the `if` arm in line when nothing else sets `met`);
+where the line stands does not decide the chain, as for any `$ x =
+literal`. Where the walk does not know the value (the field set to
+different values on different ways, or what the reader types), the
+line is read as `$ x = persistent.name`: a place the converter does not
+read, its `readerPicks` `x is set from another variable
+(persistent.name)`. A test of the `getattr` itself (`if
+getattr(persistent, "met", False):`) is a test of `persistent.met`,
+run-time state as below.
+
 Everything else stays as before and is reported `if chain not converted
 (why)`, its blocks skipped (the audio in them reported), their jumps and
 calls followed: run-time state (`persistent.`, `renpy.`, `config.` or
@@ -2419,6 +2436,28 @@ and 9q2; `kinetic_extract/values.py`, `interpolation.py`, `fill.py`):
   "Ann"`, `if not name: name = "Ann"`), as games usually do. An `input`
   bound to the variable on a screen (`VariableInputValue("name")`,
   `FieldInputValue(obj, "name")`) keeps its value, which Enter keeps.
+- **`getattr(persistent, "name", default)`** (docs/plan.md Phase 68
+  item 3) is `persistent.name` where the converter knows that value
+  (`$ persistent.name = name` earlier on every way to the line), else
+  the default where nothing has set the field yet on any way to the
+  line, or the script never sets it: the story is read as a first
+  playthrough, whose persistent data is empty (Ren'Py's empty field is
+  None, which a game reading it with a default means as the default).
+  So `$ hero = getattr(persistent, "hero", _("Anonymous"))` in a later
+  episode converted alone fills `[hero]` as `Anonymous`, and a field
+  read back before the line that sets it shows the default there and
+  the value after. The default is worked out as any value (`_()`, a
+  variable); `store.persistent`, a `python:` block and a field
+  (`[getattr(persistent, 'pet', 'Rex')]`) read the same. With no
+  default (`getattr(persistent, "name")`), or where the field is set on
+  only some of the ways to the line, the value is unknown, as
+  `persistent.name` is there: the field stays as written, its why
+  ``is read from persistent.name, which ...``. A persistent field a
+  `getattr` reads with a default, set only by `$` lines and Python (no
+  `default persistent.name`), is followed along the story, not taken as
+  one value everywhere, so `[persistent.name]` too is unknown before
+  the line that sets it. Conditions read such a line as the value it
+  gives (Conditions, above).
 - **An unknown field stays as written**: a value the reader types, one
   set by a function the converter does not run or one called where it
   does not follow (a say callback, a screen's action), in a loop or a

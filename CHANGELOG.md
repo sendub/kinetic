@@ -82,6 +82,18 @@ older converter is unchanged):
   over quietly, as an empty block is. Before, each one was reported
   `unrecognized statement: pass` in the build ledger, though nothing
   was lost (docs/extracting.md, "The walk follows labels").
+- `getattr(persistent, "name", default)` is read. A game keeps the
+  reader's name in persistent data and reads it back later (`$ hero =
+  getattr(persistent, "hero", _("Anonymous"))`). Before, every `[hero]`
+  after that line stayed as written. Now the line gives the persistent
+  field's value where the converter knows it, else the default where
+  nothing has set the field yet (a first playthrough, or a later
+  episode converted alone), for fields and conditions alike: a chain on
+  `hero` reads the line as that value, and a test of the `getattr`
+  itself is read as a test of `persistent.hero`. With no default, or
+  where the field is set on only some of the ways to the line, the
+  field stays as written and is reported, as before (docs/extracting.md,
+  "Variables in text").
 
 ## 1.22.0 (2026-12-15)
 

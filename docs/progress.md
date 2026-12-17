@@ -13677,7 +13677,28 @@ truthful: an unchecked box means nothing was accepted.
       `pass` test fails at HEAD, the 4 chain guards pass on both);
       `run_pytest.py --half rest` 3757 passed. Orchestrator: the new
       and touched test files passed.)
-- [ ] `getattr(persistent, ...)` read (item 3).
+- [x] `getattr(persistent, ...)` read (item 3).
+      (2026-12-17: `conditions.persistent_field` spots `getattr(persistent
+      or store.persistent, 'NAME'[, DEFAULT])`; `values.py` reads it as
+      `persistent.NAME` where the walk knows it, else the default where
+      no way to the line has set the field (a new `_Absent` start value
+      turns into "not set yet on a way" where ways meet), else as
+      written with a "read from persistent.NAME" reason; conditions
+      read a `$` getattr line as the literal the walk knows there.
+      Decisions taken: the default stands for Ren'Py's `None` when
+      unset everywhere; set on some ways only, the field stays as
+      written; no default reads as `persistent.NAME`; only `$` lines,
+      not `python:` blocks, are rewritten for conditions; `_()` defaults
+      stay marked for item 4. Leads not made items, no corpus case
+      needs them: folding a chain by the value the walk knows at it,
+      and getattr inside `python:` blocks for conditions. Corpus (89
+      folders, scripts only, no archive lookup, no media): 5 fields
+      newly filled, all the request's `[Player]` lines; items unchanged
+      everywhere; one passed-over chain's note count 2 -> 1. Subagent:
+      `test_persistent_getattr.py` 11 new, 9 fail with the change
+      reverted (the 2 one-way cases checked by hand); `run_pytest.py
+      --half rest` 3757 passed. Orchestrator: the new and touched files,
+      311 passed.)
 - [ ] Fields filled from `_("...")` in each language (item 4).
 - [ ] The coverage report (item 5).
 - [ ] The fixture projects (item 6).
