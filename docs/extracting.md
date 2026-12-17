@@ -2246,13 +2246,32 @@ docs/plan.md Phase 68 item 7b reads the forms games write most:
   button or from an `if` arm's jump. The record's `entries` counts the
   ways in.
 
+- **A choice shown inside a block.** A choice screen shown inside an
+  `if`, `elif` or `else` arm or a menu choice of label flow, at any
+  depth, is laid out where it stands (docs/plan.md Phase 68 item 7c):
+  the decision takes the screen statement's place in its block, so it
+  sits inside the route of the arm or choice that shows it, and its
+  routes go on at their buttons' labels as at a label's top level. Its
+  prompt is the line said before it in its block, or, inside an `if`
+  arm with no such line, the line said before the chain; never the line
+  before a menu, whose own choice was just picked. A value the buttons
+  set that a later line tests is followed when every button sets it;
+  otherwise a later test on the pick is read as any test on a value the
+  converter does not follow. A screen whose buttons test a value the
+  label or a button changes stays as before (`kept`: `it is shown
+  inside an if arm or a menu choice, and its buttons test NAME, which
+  the converter cannot tell there`), as does a hub (a screen the story
+  comes back to) shown inside a block (`kept`: `its screen is shown
+  inside an if arm or a menu choice`). Screens inside `while` loops and
+  `if` chains the walk does not convert are not read.
+
 The summary counts the choices among the laid-out hubs:
 
 ```text
 screen hubs: 4: laid out 3 (1 in rounds, 2 as choices), kept as before 1
 ```
 
-Not read yet: a screen shown inside an `if` or menu block rather than at
+Not read yet: a hub shown inside an `if` or menu block rather than at
 its label's top level, a button in a `for` loop over a list the screen
 or the script builds (most are galleries and talk-topic lists, whose
 label a `SetVariable` before the `Jump` names), actions a game defines

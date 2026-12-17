@@ -1,5 +1,5 @@
 """Literal screen hubs unfolded into one story (docs/plan.md Phase 68
-items 7 and 7b; docs/extracting.md, "Screen hubs").
+items 7, 7b and 7c; docs/extracting.md, "Screen hubs").
 
 A hub is a label whose story stops at a screen (`call screen S`, or
 `show screen S` then a pause) whose buttons carry literal actions:
@@ -62,6 +62,9 @@ out; when that cannot be laid out the choice is read without following
 it. A `Call` of a label that jumps away before any `return` is a way out
 as a `Jump` is (_never_returns), for a hub as for a choice. A gallery's
 buttons (parser.gallery_screen, parser.replay_label) are passed over.
+A choice shown inside an `if` arm or a menu choice (item 7c, _Site) is
+laid out in its block, the same way, following a value only when every
+button sets it (_nested_tries); a hub shown inside one is kept.
 
 The scenes are copied into labels of their own (named `HUB~N`, which no
 game label can be) at the end of the hub's file; each way into the hub
@@ -778,6 +781,9 @@ class _Hub:
         self.world = world
         self.local = local
         self.parsed = prog.parses[f][1]
+        # Where the screen statement stands (its block when it is shown
+        # inside one: docs/plan.md Phase 68 item 7c).
+        self.site = _Site(f, self.parsed.events, at, label, screen_event)
         self.show = screen_event.flow.statement.startswith("show screen")
         self.steps = 0
         self.reader_vars: set[str] = set()
@@ -881,16 +887,19 @@ class _Hub:
         return self.segment_of[key]
 
     def run(self, start: tuple[int, list[Event], int],
-            state: dict[str, Any], calls: list[Any] | None = None) -> Run:
+            state: dict[str, Any], calls: list[Any] | None = None,
+            nest: list[tuple[int, list[Event], int]] | None = None) -> Run:
         """Read from ``start`` (file, events, index) with ``state`` until
-        the hub's screen, the story's end or a way out."""
+        the hub's screen, the story's end or a way out; ``nest`` where
+        the story goes on when the blocks ``start`` is in end (a screen
+        shown inside a block, _Site)."""
         state = dict(state)
         calls = list(calls or [])
         refs: list[tuple[Any, ...]] = []
         labels: set[str] = set()
         says: list[str] = []
         f, events, i = start
-        nest: list[tuple[int, list[Event], int]] = []
+        nest = list(nest or [])
 
         def done(kind: str, target: str | None = None) -> Run:
             return Run(refs, Outcome(kind, state, target), labels, says)
@@ -1101,7 +1110,8 @@ class _Hub:
                     st[act.target] = evaluate(act.value, st)
             else:
                 flow = act
-        hub_f, hub_events, hub_at = self.f, self.parsed.events, self.at
+        site = self.site
+        hub_f, hub_events, hub_at = self.f, site.holder, site.at
         if flow.kind == "jump" or flow.kind == "call" \
                 and _never_returns(self.prog, flow.target):
             # A `Call` of a label that jumps away before any `return`
@@ -1112,13 +1122,15 @@ class _Hub:
             f, events, i = self.label_pos(flow.target)
             self.read_labels.add(flow.target)
             got = self.run((f, events, i + 1), st,
-                           [(hub_f, hub_events, hub_at + 1, [])])
+                           [(hub_f, hub_events, hub_at + 1,
+                             list(site.nest))])
         else:
             if self.show:
                 raise HubFail(f"button at {button.source} returns from a "
                               "shown screen")
             st["_return"] = flow.value
-            got = self.run((hub_f, hub_events, hub_at + 1), st)
+            got = self.run((hub_f, hub_events, hub_at + 1), st,
+                           nest=site.nest)
         after = dict(got.outcome.state)
         after.pop("_return", None)
         if got.outcome.kind != "hub":
@@ -1462,34 +1474,83 @@ ID_MAX = 64
 # Finding hubs and writing them out
 # --------------------------------------------------------------------------
 
-def _candidates(prog: _Prog) -> list[tuple[int, int, str, Event]]:
-    """Each `call screen` statement at a label's top level, and each
-    `show screen` there that a pause or interaction follows (the story
-    waits on the screen): (file, its index, the label, the event)."""
-    out = []
+@dataclass
+class _Site:
+    """Where a screen statement stands: its file, the list holding it
+    (the file's events, or a block's), its index there, its label and
+    the event. A screen inside an `if` arm or a menu choice (docs/plan.md
+    Phase 68 item 7c) has ``nest``, where the story goes on when each
+    block around it ends (innermost last, as _Hub.run keeps it), and
+    ``before``, what is read just before it that a prompt may come from:
+    its block's statements before it, and the statements before an `if`
+    chain around it."""
+
+    f: int
+    holder: list[Event]
+    at: int
+    label: str
+    event: Event
+    nest: list[tuple[int, list[Event], int]] = field(default_factory=list)
+    before: list[Event] = field(default_factory=list)
+
+
+def _waits(events: list[Event], i: int) -> bool:
+    """Whether the story waits on the screen statement at ``i``: a `call
+    screen`, or a `show screen` that a pause or interaction follows."""
+    statement = events[i].flow.statement
+    if statement.startswith("show screen"):
+        k = i + 1
+        while k < len(events) and events[k].kind in ("set", "assign"):
+            k += 1
+        return k < len(events) and events[k].kind in ("wait", "interact",
+                                                       "pause")
+    return statement.startswith("call screen")
+
+
+def _candidates(prog: _Prog) -> list[_Site]:
+    """Each screen statement the story waits on (_waits) at a label's top
+    level, then each one inside an `if` arm or a menu choice of label
+    flow (docs/plan.md Phase 68 item 7c), at any depth."""
+    out: list[_Site] = []
+    nested: list[_Site] = []
+
+    def fork(f: int, parsed: FileParse, holder: list[Event], i: int,
+             label: str, nest: list[tuple[int, list[Event], int]],
+             before: list[Event]) -> None:
+        """The screens in the blocks of the fork at ``holder[i]``,
+        ``before`` what is read before the fork."""
+        flow = holder[i].flow
+        # A prompt may come from before an `if` chain, not from before a
+        # menu, whose own choice was just picked.
+        menu = flow.menu is not None \
+            and parsed.menus[flow.menu].condition is None
+        inner = nest + [(f, holder, i + 1)]
+        for body in flow.bodies:
+            for k, event in enumerate(body):
+                prefix = ([] if menu else before) + body[:k]
+                if event.kind == "screen" and event.flow is not None \
+                        and _waits(body, k):
+                    nested.append(_Site(f, body, k, label, event, inner,
+                                        prefix))
+                elif event.kind == "fork" and event.flow is not None \
+                        and event.flow.bodies:
+                    fork(f, parsed, body, k, label, inner, prefix)
+
     for f, (_rel, parsed) in enumerate(prog.parses):
         label: str | None = None
+        top = 0
         events = parsed.events
         for i, event in enumerate(events):
             if event.kind == "label":
-                label = event.name
+                label, top = event.name, i + 1
                 continue
-            if event.kind != "screen" or event.flow is None \
-                    or label is None or "~" in label:
+            if event.flow is None or label is None or "~" in label:
                 continue
-            statement = event.flow.statement
-            if statement.startswith("show screen"):
-                k = i + 1
-                while k < len(events) and events[k].kind in ("set",
-                                                             "assign"):
-                    k += 1
-                if k >= len(events) or events[k].kind not in (
-                        "wait", "interact", "pause"):
-                    continue
-            elif not statement.startswith("call screen"):
-                continue
-            out.append((f, i, label, event))
-    return out
+            if event.kind == "screen" and _waits(events, i):
+                out.append(_Site(f, events, i, label, event))
+            elif event.kind == "fork" and event.flow.bodies:
+                fork(f, parsed, events, i, label, [], events[top:i])
+    return out + nested
 
 
 def _entries(prog: _Prog, hub: str, world: set[str]
@@ -1783,10 +1844,10 @@ def _write(hub: _Hub, sends: list[tuple[tuple[str, Any], str]],
     for entry, first in sends:
         if entry[0] == "at":
             # The screen statement itself, a choice's: a jump in its
-            # place.
-            f, i = entry[1]
-            events = prog.parses[f][1].events
-            events[i] = _jump_event(first, events[i])
+            # place, in its block when it is shown inside one.
+            site = entry[1]
+            site.holder[site.at] = _jump_event(first,
+                                               site.holder[site.at])
         elif entry[0] == "top":
             f, i = entry[1]
             falls.append((f, i + 1, first))
@@ -1888,10 +1949,11 @@ def unfold(parses: list[tuple[str, FileParse]],
             # Read again only once a layout has changed the scripts.
             prog = _program(parses)
             candidates = _candidates(prog)
-        todo = [c for c in candidates if c[3].source not in tried]
+        todo = [c for c in candidates if c.event.source not in tried]
         if not todo:
             break
-        f, at, label, event = todo[0]
+        site = todo[0]
+        f, at, label, event = site.f, site.at, site.label, site.event
         tried.add(event.source)
         world = _reaching(prog, label)
         back = any(label in prog.succ.get(w, ()) for w in world)
@@ -1905,6 +1967,11 @@ def unfold(parses: list[tuple[str, FileParse]],
             record["choice"] = True
         menus_before = len(parses[f][1].menus)
         try:
+            if back and site.nest:
+                # A hub is laid out from its label's start: one shown
+                # inside a block stays as before.
+                raise HubFail("its screen is shown inside an if arm or a "
+                              "menu choice")
             buttons = read_screen(screen, prog.blocks)
             if not buttons:
                 # A screen that only shows something: no hub.
@@ -1935,12 +2002,15 @@ def unfold(parses: list[tuple[str, FileParse]],
                 if tracked & sets:
                     tries.append((set(), item7 & reads))
             timer = timers.get(screen)
+            if site.nest:
+                tries = _nested_tries(site, buttons, tracked, item7, reads,
+                                      timer)
             hub = None
             for n, (follow, need) in enumerate(tries):
                 try:
                     hub, sends, firsts = _attempt(
-                        prog, f, at, label, event, list(buttons), follow,
-                        need, state, world, local, back, base, timer)
+                        prog, site, list(buttons), follow, need, state,
+                        world, local, back, base, timer)
                     break
                 except HubFail:
                     del parses[f][1].menus[menus_before:]
@@ -1996,16 +2066,38 @@ def unfold(parses: list[tuple[str, FileParse]],
     return records
 
 
-def _attempt(prog: _Prog, f: int, at: int, label: str, event: Event,
-             buttons: list[Button], tracked: set[str], checked: set[str],
+def _nested_tries(site: _Site, buttons: list[Button], tracked: set[str],
+                  item7: set[str], reads: set[str], timer: Any
+                  ) -> list[tuple[set[str], set[str]]]:
+    """What a choice shown inside a block (docs/plan.md Phase 68 item 7c)
+    follows, each try in turn, all laid out in the screen's place: the
+    values every button sets, which no value before the screen decides,
+    then none. Its buttons may not test a value the label or a button
+    changes: the converter cannot tell it at the screen."""
+    shown = sorted(item7 & reads)
+    if shown:
+        raise HubFail(f"it is shown inside an if arm or a menu choice, and "
+                      f"its buttons test {shown[0]}, which the converter "
+                      "cannot tell there")
+    every = set() if timer is not None else {
+        var for var in tracked
+        if all(any(a.kind == "set" and a.target == var for a in b.actions)
+               for b in buttons)}
+    return [(every, set())] + ([(set(), set())] if every else [])
+
+
+def _attempt(prog: _Prog, site: _Site, buttons: list[Button],
+             tracked: set[str], checked: set[str],
              state: dict[str, Any], world: set[str], local: set[str],
              back: bool, base: str | None, timer: Any
              ) -> tuple[Any, list[tuple[tuple[str, Any], str]], list[str]]:
     """One reading of a hub or choice following ``tracked`` and needing
     ``checked`` at its ways in: (the hub, where each way in is sent, the
     first labels); (None, [], []) for a choice with one way out."""
+    f, at, label, event = site.f, site.at, site.label, site.event
     screen = event.flow.target or ""
     hub = _Hub(prog, f, at, label, event, buttons, tracked, world, local)
+    hub.site = site
     hub.base = base
     hub.choice = not back
     if hub.choice:
@@ -2020,13 +2112,18 @@ def _attempt(prog: _Prog, f: int, at: int, label: str, event: Event,
         if timer is not None:
             buttons.append(_timer_button(timer, prog, state, tracked,
                                          len(buttons)))
-        events = prog.parses[f][1].events
-        top = prog.labels[label][1] if prog.labels[label][0] == f else 0
-        hub.said = _prompt_line([e for e in events[top + 1:at]
-                                 if e.kind != "wait"])
+        if site.nest:
+            # Inside a block: what is read just before it there (_Site).
+            before = site.before
+        else:
+            events = prog.parses[f][1].events
+            top = prog.labels[label][1] if prog.labels[label][0] == f \
+                else 0
+            before = events[top + 1:at]
+        hub.said = _prompt_line([e for e in before if e.kind != "wait"])
         first = hub.node(state, frozenset())
         firsts.append(first)
-        sends.append((("at", (f, at)), first))
+        sends.append((("at", site), first))
     else:
         entries = _ways_in(prog, label, world)
         if entries[0][0] == "top":

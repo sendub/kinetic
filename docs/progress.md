@@ -13844,7 +13844,30 @@ truthful: an unchecked box means nothing was accepted.
       its own test) and `test_hub_form_walks.py` 7 walks; `run_pytest.py
       --half rest` 3847 passed. Orchestrator: the new and touched files,
       182 passed.)
-- [ ] Choice screens shown inside a block (item 7c, a lead of item 7b).
+- [x] Choice screens shown inside a block (item 7c, a lead of item 7b).
+      (2026-12-17: `hubs.py` records where a screen statement stands
+      (`_Site`: block, index, continuation stack) and finds screens the
+      story waits on inside `if`/`elif`/`else` arms, pick chains and
+      menu choices at any depth, laying a choice out in place there;
+      screens inside `while` loops or unconverted chains are not read.
+      Decisions taken: the prompt is the line before the screen in its
+      block, else the line before the chain, never the line before a
+      menu; a nested choice follows a value only when every button
+      sets it; a hub shown inside a block is kept with a reason so item
+      9 can count it. Corpus (110 games, scripts only, no media; HEAD
+      on the 55 with a nested screen): one linear game +225 placed, +2
+      decisions, no game loses a line, about 1,960 nested hubs kept;
+      `kinetic check --steps all --no-media-check` exits 0 on both
+      games with a nested layout. Incident: the first corpus run filled
+      the disk, because stubbing the archive lookup does not stop the
+      walk's implicit-image and audio paths extracting archive media
+      into `.tmp/kinetic-extract-cache/`; the subagent deleted its own
+      media there (cache back to 3.8 GB, 43 GB free), and corpus walks
+      now point `KINETIC_EXTRACT_CACHE` at scratch, write media members
+      empty and stop under 15 GB free. Subagent: 4 new tests in
+      `test_hub_forms.py` and 3 walks, all failing with the change
+      reverted; `run_pytest.py --half rest` 3851 passed. Orchestrator:
+      the new and touched files, 144 passed.)
 - [ ] The scene model (item 8).
 - [ ] The simulation by story day (item 9).
 - [ ] Decisions in the unfolded story (item 10).

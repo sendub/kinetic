@@ -149,7 +149,10 @@ older converter is unchanged):
   writing `Jump ("x")` (a space before the bracket) was not read at all.
   Now the screen is one decision in its place, its prompt the line said
   before it, each route going on at its button's label until the routes
-  meet. A value a button sets that a later line tests plays as the
+  meet. A choice screen shown inside an `if` arm or a menu choice is laid
+  out where it stands too, a decision inside the route that shows it;
+  before, its buttons' scenes were read one after another there. A value
+  a button sets that a later line tests plays as the
   reader picked; a `Call` of a label that jumps away is a route as a
   `Jump` is. A choice or hub whose actions are written with a space
   before the bracket (`Jump ("x")`) is laid out too; a screen so written

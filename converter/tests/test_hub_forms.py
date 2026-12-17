@@ -343,6 +343,171 @@ label lake_replay:
     return
 """
 
+# A choice screen shown inside an `if` arm on a menu's pick (docs/plan.md
+# Phase 68 item 7c): laid out where it stands, inside the arm's route.
+CHOICE_IN_IF_ARM = """\
+define e = Character("Eve")
+image bg room = "#334455"
+default rested = False
+
+screen pick_walk():
+    modal True
+    hbox:
+        textbutton "The lake" action Jump("walk_lake")
+        textbutton "The woods" action Jump("walk_woods")
+
+label start:
+    scene bg room
+    e "A free afternoon."
+    menu:
+        "Take a nap":
+            $ rested = True
+            e "I sleep for an hour."
+        "Keep reading":
+            e "I finish the chapter."
+    e "An hour later."
+    if rested:
+        e "I feel fresh."
+        e "Where should we walk?"
+        call screen pick_walk
+    else:
+        e "Too tired to go out."
+    jump evening
+
+label walk_lake:
+    e "The lake is flat as glass."
+    jump evening
+
+label walk_woods:
+    e "The woods smell of rain."
+    jump evening
+
+label evening:
+    e "Evening comes."
+    return
+"""
+
+# A choice screen shown inside a menu choice, shown with `show screen`
+# and a pause: laid out inside the choice's route.
+CHOICE_IN_MENU_CHOICE = """\
+define e = Character("Eve")
+image bg room = "#334455"
+
+screen pick_walk():
+    modal True
+    hbox:
+        textbutton "The lake" action Jump ("walk_lake")
+        textbutton "The woods" action Jump ("walk_woods")
+
+label start:
+    scene bg room
+    e "A free afternoon."
+    menu:
+        "Go out":
+            e "Where should we walk?"
+            show screen pick_walk
+            pause
+        "Stay in":
+            e "I stay home and read."
+    jump evening
+
+label walk_lake:
+    hide screen pick_walk
+    e "The lake is flat as glass."
+    jump evening
+
+label walk_woods:
+    hide screen pick_walk
+    e "The woods smell of rain."
+    jump evening
+
+label evening:
+    e "Evening comes."
+    return
+"""
+
+# A choice screen inside a menu choice whose buttons set a value a later
+# line tests: the story past it is read once per pick.
+CHOICE_IN_MENU_PICK_FOLLOWED = """\
+define e = Character("Eve")
+image bg room = "#334455"
+default gift = "none"
+
+screen pick_gift():
+    modal True
+    textbutton "Flowers" action [SetVariable("gift", "flowers"), Jump("give")]
+    textbutton "A book" action [SetVariable("gift", "book"), Jump("give")]
+
+label start:
+    scene bg room
+    e "Her birthday is today."
+    menu:
+        "Bring a gift":
+            e "What should I bring her?"
+            call screen pick_gift
+        "Go empty-handed":
+            e "I bring nothing."
+    e "She waves from the door."
+    return
+
+label give:
+    e "I hand it over."
+    if gift == "flowers":
+        e "She smells the flowers."
+    else:
+        e "She opens the book at once."
+    e "Then we walk on."
+    return
+"""
+
+# A hub whose screen is shown inside an `if` arm: kept as before.
+HUB_IN_IF_ARM = """\
+define e = Character("Eve")
+image bg room = "#334455"
+default seen_a = False
+default seen_b = False
+default open_day = False
+
+screen yard():
+    vbox:
+        if not seen_a:
+            textbutton "The shed" action Jump("shed")
+        if not seen_b:
+            textbutton "The well" action Jump("well")
+        if seen_a and seen_b:
+            textbutton "Go in" action Jump("go_in")
+
+label start:
+    scene bg room
+    menu:
+        "Open day":
+            $ open_day = True
+        "Closed day":
+            $ open_day = False
+    e "We arrive."
+    jump yard_hub
+
+label yard_hub:
+    if open_day:
+        call screen yard
+    e "The gate is shut."
+    return
+
+label shed:
+    e "Tools and cobwebs."
+    $ seen_a = True
+    jump yard_hub
+
+label well:
+    e "The water is far down."
+    $ seen_b = True
+    jump yard_hub
+
+label go_in:
+    e "Inside, the fire is lit."
+    return
+"""
+
 # Each project the walks test plays to the end.
 WALKED = {
     "choice_called": CHOICE_CALLED,
@@ -352,6 +517,9 @@ WALKED = {
     "hub_two_ways_one_state": HUB_TWO_WAYS_ONE_STATE,
     "choice_called_away": CHOICE_CALLED_AWAY,
     "choice_with_gallery": CHOICE_WITH_GALLERY,
+    "choice_in_if_arm": CHOICE_IN_IF_ARM,
+    "choice_in_menu_choice": CHOICE_IN_MENU_CHOICE,
+    "choice_in_menu_pick_followed": CHOICE_IN_MENU_PICK_FOLLOWED,
 }
 
 
@@ -511,3 +679,84 @@ def test_a_kept_screen_s_spaced_jumps_are_not_read_in_a_row(
     assert "The lamps come on one by one." not in lines
     assert "Warm bread, first of the day." not in lines
     assert ledger["coverage"]["unreachedBy"].get("screen action", 0) > 0
+
+
+def test_a_choice_screen_in_an_if_arm_is_laid_out_there(
+        tmp_path: Path) -> None:
+    manifest, ledger = synthetic(tmp_path, CHOICE_IN_IF_ARM)
+    nap = branch(manifest, "menu-start-14")
+    chain = branch(manifest, "if-start-21")
+    assert chain["follows"] == nap["id"]
+    rested, tired = chain["routes"]
+    # The choice stands where its screen stood, inside the arm's route,
+    # prompted by the line before it.
+    walk = branch(manifest, "hub-start-24")
+    assert walk["prompt"] == "Where should we walk?"
+    assert labels(walk) == ["The lake", "The woods"]
+    assert route_texts(manifest, rested)[:2] == [
+        "I feel fresh.", "Where should we walk?"]
+    assert [route_texts(manifest, r) for r in walk["routes"]] == [
+        ["The lake is flat as glass."], ["The woods smell of rain."]]
+    assert route_texts(manifest, tired) == ["Too tired to go out."]
+    # Each way out meets the other arm at the evening, read once.
+    assert [r["result"] for r in walk["routes"]] == ["continue",
+                                                      "continue"]
+    assert walk["continueAt"] == chain["continueAt"]
+    lines = texts(manifest)
+    assert lines.count("Evening comes.") == 1
+    assert lines[-1] == "Evening comes."
+    record = hub(ledger)
+    assert (record["layout"], record["source"]) == ("choice",
+                                                    "game/script.rpy:24")
+    assert not [r for r in ledger["report"]
+                if r["source"] == "game/script.rpy:24"]
+    assert ledger["coverage"]["unreached"] == 0
+    assert ledger["coverage"]["dropped"] == 0
+
+
+def test_a_choice_screen_in_a_menu_choice_is_laid_out_there(
+        tmp_path: Path) -> None:
+    manifest, ledger = synthetic(tmp_path, CHOICE_IN_MENU_CHOICE)
+    menu = branch(manifest, "menu-start-13")
+    out, stay = menu["routes"]
+    walk = branch(manifest, "hub-start-16")
+    assert walk["prompt"] == "Where should we walk?"
+    assert labels(walk) == ["The lake", "The woods"]
+    # The choice is the "Go out" route's own: its routes inside it.
+    assert route_texts(manifest, out) == [
+        "Where should we walk?", "The lake is flat as glass.",
+        "The woods smell of rain."]
+    assert [route_texts(manifest, r) for r in walk["routes"]] == [
+        ["The lake is flat as glass."], ["The woods smell of rain."]]
+    assert route_texts(manifest, stay) == ["I stay home and read."]
+    assert walk["continueAt"] == menu["continueAt"]
+    assert texts(manifest).count("Evening comes.") == 1
+    assert hub(ledger)["layout"] == "choice"
+    assert ledger["coverage"]["unreached"] == 0
+
+
+def test_a_nested_choice_s_pick_is_followed(tmp_path: Path) -> None:
+    manifest, ledger = synthetic(tmp_path, CHOICE_IN_MENU_PICK_FOLLOWED)
+    gift = branch(manifest, "hub-start-16")
+    assert labels(gift) == ["Flowers", "A book"]
+    flowers, book = gift["routes"]
+    assert route_texts(manifest, flowers) == [
+        "I hand it over.", "She smells the flowers.", "Then we walk on."]
+    assert route_texts(manifest, book) == [
+        "I hand it over.", "She opens the book at once.", "Then we walk on."]
+    assert hub(ledger)["tracked"] == ["gift"]
+    _bring, empty = branch(manifest, "menu-start-13")["routes"]
+    assert route_texts(manifest, empty) == ["I bring nothing.",
+                                            "She waves from the door."]
+    assert ledger["coverage"]["unreached"] == 0
+    assert ledger["coverage"]["dropped"] == 0
+
+
+def test_a_hub_shown_inside_a_block_is_kept(tmp_path: Path) -> None:
+    manifest, ledger = synthetic(tmp_path, HUB_IN_IF_ARM)
+    record = hub(ledger)
+    assert record["kept"] == ("its screen is shown inside an if arm or a "
+                              "menu choice")
+    assert "layout" not in record
+    # The walk reads the screen's targets in a row, as before.
+    assert "The water is far down." in texts(manifest)
