@@ -4959,8 +4959,12 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     # own file, else to whichever site the walk reaches first. A site
     # tries the labels its own expression names first, then its share,
     # then the unowned ones, each group in file order.
+    # A label a world played by story day read into its copies
+    # (kinetic_extract.hubs) is shown there: no candidate (docs/plan.md
+    # Phase 68 item 9c).
     eligible = [n for name, n in in_order if name in literals
-                and not first[n] and not entry_label(name)]
+                and not first[n] and not entry_label(name)
+                and name not in parsed_of[ops[n].file].world_labels]
     assigned: dict[str, list[tuple[str | None, str]]] = {}
     functions: dict[str, str] = {}
     for parsed in parsed_of:

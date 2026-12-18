@@ -48,9 +48,11 @@ value the hub set lies ahead (the line a later scene says about a
 pick), then the walk goes on at the game's own label.
 
 A hub entered from several places (item 7b) is laid out once per state
-its ways in carry, ways in carrying one state sharing a layout, when
-each way in sets again every value the hub reads that its scenes
-change; otherwise it is kept. A hub nothing in the script enters but
+its ways in carry, ways in carrying one state sharing a layout, each
+value the hub reads that its scenes change taken from the `$` line that
+sets it again just before the way in, else from the values the story
+brings there (kinetic_extract.arrivals, item 9c); a way in where neither
+tells it keeps the hub. A hub nothing in the script enters but
 Ren'Py (`label start`) is entered with the script's defaults.
 
 A screen the story shows and does not come back to, with two or more
@@ -69,10 +71,11 @@ button sets it (_nested_tries); a hub shown inside one is kept.
 A hub played by story day (kinetic_extract.simulation, item 9) is read
 from where the story comes to its world (item 9b, _entries and
 _ways_in): a jump into any of its labels, the arm of an `if` chain the
-walk does not convert, `label start` inside it, or its screen shown
-outside it; and its world's other screens (rooms, the map shown again
-at a scene's end or inside an `if` arm, _Hub.add_sites) are places a
-visit may end at.
+walk does not convert, `label start` inside it, its screen shown
+outside it, or a computed jump whose name the values the story brings
+there make one of its labels (item 9c); and its world's other screens
+(rooms, the map shown again at a scene's end or inside an `if` arm,
+_Hub.add_sites) are places a visit may end at.
 
 The scenes are copied into labels of their own (named `HUB~N`, which no
 game label can be) at the end of the hub's file; each way into the hub
@@ -2138,9 +2141,12 @@ def _entries(prog: _Prog, hub: str, world: set[str],
     world (docs/plan.md Phase 68 item 9b: a `call` of one of its scenes
     is that scene's own use), ("fall", (file, index of the label)) for
     falling into one of its labels, ("alt", (file, holder, index, label))
-    for an arm of an `if` chain the walk does not convert jumping to one;
-    and where a computed jump or call, or such an arm's call, leads into
-    it (no statement the hub can send on)."""
+    for an arm of an `if` chain the walk does not convert jumping to one,
+    ("comp", (file, holder, index, label)) for a computed jump whose
+    name the values the story brings there make one of them (docs/plan.md
+    Phase 68 item 9c); and where a computed jump or call, or such an
+    arm's call, leads into it with no name the converter can tell (no
+    statement the hub can send on)."""
     key = (hub, frozenset(world), ends)
     if key not in prog.entries_of:
         prog.entries_of[key] = _entries_read(prog, hub, world, ends)
@@ -2179,6 +2185,17 @@ def _target_entries(prog: _Prog, target: str, is_hub: bool,
     for f, holder, i, label, kind in prog.entries.get(target, []):
         if label in world:
             continue
+        if kind == "alt" and holder[i].kind == "jump":
+            # A computed jump the scene model resolves into the world
+            # (docs/plan.md Phase 68 item 9c): a way in where the values
+            # the story brings there name this label; none where they
+            # name another.
+            got = _computed_target(prog, holder[i])
+            if got == target:
+                found.append(("comp", (f, holder, i, target)))
+                continue
+            if got is not None:
+                continue
         if kind == "alt":
             if _arm_jumps(holder[i], target):
                 found.append(("alt", (f, holder, i, target)))
@@ -2202,6 +2219,24 @@ def _target_entries(prog: _Prog, target: str, is_hub: bool,
         if before not in world and (is_hub or before is not None):
             found.append(("fall", (f, i)))
     return found, alts
+
+
+def _computed_target(prog: _Prog, event: Event) -> str | None:
+    """The label a computed jump names with the values the story brings
+    to it (kinetic_extract.arrivals), None when they do not tell it."""
+    from .arrivals import arrivals
+    from .scenes import _expression
+    expr = _expression(event.flow.statement)
+    if not expr:
+        return None
+    names = names_in(expr)
+    env = arrivals(prog, names).at_event(event) if names else {}
+    if env is None:
+        return None
+    got = evaluate(expr, env)
+    if not isinstance(got, str) or got is UNKNOWN:
+        return None
+    return got if got in prog.labels or got in prog.inner else None
 
 
 def _after_screen(events: list[Event], i: int, ends: frozenset[int]
@@ -2246,7 +2281,7 @@ def _entry_label(entry: tuple[str, Any], prog: _Prog) -> Any:
     it, that screen statement's _Site."""
     if entry[0] == "at":
         return entry[1]
-    if entry[0] == "alt":
+    if entry[0] in ("alt", "comp"):
         return entry[1][3]
     if entry[0] == "jump":
         _f, holder, i = entry[1]
@@ -2297,22 +2332,24 @@ def _entry_states(prog: _Prog, entries: list[tuple[str, Any]],
     in carrying one state to one label together (docs/plan.md Phase 68
     item 7b: a hub with several ways in laid out once per distinct state,
     joined where they agree). With more than one way in, each value the
-    hub's scenes or buttons change must be set again (a literal `$ x =
-    ...`) before every way in: the converter cannot tell what an earlier
-    visit left it at."""
+    hub's scenes or buttons change takes, at each way in, the value a
+    literal `$ x = ...` just before it sets, else the value the story
+    brings there (kinetic_extract.arrivals, docs/plan.md Phase 68 item
+    9c); a way in where neither tells it keeps the hub as before."""
     resets = [_resets(entry, prog) for entry in entries]
     if len(entries) > 1:
         button_sets = {a.target for b in buttons for a in b.actions
                        if a.kind == "set"}
+        needed = []
         for var in sorted(checked):
             changed = var in button_sets or any(
                 a.scope in region and a.op not in ("default", "define")
                 for a in prog.sets.get(var, []))
             if (changed or any(var in r for r in resets)) \
                     and not all(var in r for r in resets):
-                raise HubFail(f"it is entered from {len(entries)} places, "
-                              f"and {var}, which it reads, is not set again "
-                              "before each")
+                needed.append(var)
+        if needed:
+            _brought(prog, entries, resets, needed)
     groups: dict[tuple[Any, ...], tuple[dict[str, Any], list, str]] = {}
     for entry, reset in zip(entries, resets):
         one = dict(state)
@@ -2325,13 +2362,61 @@ def _entry_states(prog: _Prog, entries: list[tuple[str, Any]],
     return list(groups.values())
 
 
+def _entry_source(entry: tuple[str, Any], prog: _Prog) -> str:
+    """Where a way in stands: its statement, or the label fallen into."""
+    kind, where = entry
+    if kind in ("jump", "alt", "comp"):
+        return where[1][where[2]].source
+    if kind == "at":
+        return where.event.source
+    f, i = where
+    return prog.parses[f][1].events[i].source
+
+
+def _brought(prog: _Prog, entries: list[tuple[str, Any]],
+             resets: list[dict[str, Any]], needed: list[str]) -> None:
+    """Fill in ``resets`` with the value each of ``needed`` has as the
+    story comes to each way in that does not set it again (docs/plan.md
+    Phase 68 item 9c): the values the earlier story leaves, worked out
+    along it (kinetic_extract.arrivals). A way in where a value is not
+    known keeps the hub as before; so does one the story's flow never
+    reaches as the converter reads it, which a computed jump it does not
+    resolve or a screen action it does not read may still take."""
+    from .arrivals import arrivals, reaches
+    lacking = [(entry, reset) for entry, reset in zip(entries, resets)
+               if not all(var in reset for var in needed)]
+    for entry, _reset in lacking:
+        if not reaches(prog, entry):
+            var = next(v for v in needed if v not in _reset)
+            raise HubFail(f"it is entered from {len(entries)} places, and "
+                          f"{var}, which it reads, is not known at the way "
+                          f"in at {_entry_source(entry, prog)}, which the "
+                          f"story's flow does not reach")
+    values = arrivals(prog, set(needed))
+    for entry, reset in lacking:
+        got = values.at_entry(entry)
+        for var in needed:
+            if var in reset:
+                continue
+            value = UNKNOWN if got is None else got.get(var, UNKNOWN)
+            if value is UNKNOWN:
+                why = ("which the story's flow does not reach"
+                       if got is None else "where the story brings no one "
+                       "value of it")
+                raise HubFail(f"it is entered from {len(entries)} places, "
+                              f"and {var}, which it reads, is not known at "
+                              f"the way in at {_entry_source(entry, prog)},"
+                              f" {why}")
+            reset[var] = value
+
+
 def _resets(entry: tuple[str, Any], prog: _Prog) -> dict[str, Any]:
     """The literal `$ x = ...` lines just before the entry, in its label
     (none for a jump put first in the hub's own label)."""
     out: dict[str, Any] = {}
     if entry[0] == "top":
         return out
-    if entry[0] in ("jump", "alt"):
+    if entry[0] in ("jump", "alt", "comp"):
         _f, holder, i = entry[1][:3]
     elif entry[0] == "at":
         holder, i = entry[1].holder, entry[1].at
@@ -2364,15 +2449,7 @@ def _tracked(prog: _Prog, hub_label: str, buttons: list[Button],
     """The values the hub reads and sets that the converter follows, and
     the state at its entry (constants included)."""
     region = world | local
-    names: set[str] = set()
-    for button in buttons:
-        names |= button.reads()
-        names |= {a.target for a in button.actions if a.kind == "set"}
-    for label in region:
-        names |= prog.reads.get(label, set())
-    set_in = prog.set_in()
-    for label in region:
-        names |= set_in.get(label, set())
+    names = _region_names(prog, buttons, region)
     button_sets = {a.target for b in buttons for a in b.actions
                    if a.kind == "set"}
     tracked: set[str] = set()
@@ -2398,6 +2475,63 @@ def _tracked(prog: _Prog, hub_label: str, buttons: list[Button],
         value = resets.get(var, prog.defaults.get(var, unknown))
         state[var] = UNKNOWN if value is unknown else value
     return tracked, state
+
+
+def _region_names(prog: _Prog, buttons: list[Button], region: set[str]
+                  ) -> set[str]:
+    """The values a hub's buttons and labels read or set."""
+    names: set[str] = set()
+    for button in buttons:
+        names |= button.reads()
+        names |= {a.target for a in button.actions if a.kind == "set"}
+    for label in region:
+        names |= prog.reads.get(label, set())
+    set_in = prog.set_in()
+    for label in region:
+        names |= set_in.get(label, set())
+    return names
+
+
+def _with_brought(prog: _Prog, buttons: list[Button], world: set[str],
+                  local: set[str], found: list[tuple[str, Any]],
+                  merged: dict[str, Any]) -> dict[str, Any]:
+    """``merged`` (the values set just before the ways in ``found``) with
+    each value the hub's world changes that the story also sets before it
+    comes there, or that has no `default`, as the story brings it to
+    every way in (docs/plan.md Phase 68 item 9c): _tracked follows such a
+    value only when a way in sets it again. One the story does not bring
+    to every way in as one known value is left as before."""
+    region = world | local
+    button_sets = {a.target for b in buttons for a in b.actions
+                   if a.kind == "set"}
+    wanted: list[str] = []
+    for var in sorted(_region_names(prog, buttons, region)):
+        if var in merged:
+            continue
+        changes = [a for a in prog.sets.get(var, [])
+                   if a.op not in ("default", "define")]
+        inside = [a.scope in region
+                  or a.op == "screen" and var in button_sets
+                  for a in changes]
+        if not any(inside) or any(a.op not in ("=", "+=", "-=", "screen")
+                                  for a in changes if a.scope in region):
+            continue
+        if not all(inside) or var not in prog.defaults:
+            wanted.append(var)
+    from .arrivals import arrivals, reaches
+    if not wanted or not found \
+            or not all(reaches(prog, entry) for entry in found):
+        return merged
+    values = arrivals(prog, set(wanted))
+    out = dict(merged)
+    got = [values.at_entry(entry) for entry in found]
+    if any(g is None for g in got):
+        return merged
+    for var in wanted:
+        known = [g.get(var, UNKNOWN) for g in got]
+        if all(v is not UNKNOWN for v in known):
+            out[var] = known[0]
+    return out
 
 
 def _materialize(hub: _Hub, refs: list[tuple[Any, ...]]) -> list[Event]:
@@ -2547,8 +2681,10 @@ def _write(hub: _Hub, sends: list[tuple[tuple[str, Any], str]],
         elif entry[0] == "top":
             f, i = entry[1]
             falls.append((f, i + 1, first))
-        elif entry[0] == "jump":
-            _f, holder, i = entry[1]
+        elif entry[0] in ("jump", "comp"):
+            # A computed jump the values name a label of the world with
+            # becomes a jump to the layout (docs/plan.md Phase 68 item 9c).
+            _f, holder, i = entry[1][:3]
             old = holder[i]
             step = copy.copy(old.flow)
             step.target = first
@@ -2745,6 +2881,9 @@ def unfold(parses: list[tuple[str, FileParse]],
             local = _exit_local(prog, world) if back else set()
             found, _alts = _entries(prog, label, world)
             merged = _merged_resets(prog, found)
+            if back:
+                merged = _with_brought(prog, buttons, world, local, found,
+                                       merged)
             tracked, state = _tracked(prog, label, buttons, world, local,
                                       merged)
             item7 = set(tracked)
@@ -2843,7 +2982,10 @@ def unfold(parses: list[tuple[str, FileParse]],
         prog = None
         for name in hub.read_labels:
             if name in prog_labels:
-                parses[prog_labels[name][0]][1].hub_labels.add(name)
+                parsed = parses[prog_labels[name][0]][1]
+                parsed.hub_labels.add(name)
+                if hub.layout == "days":
+                    parsed.world_labels.add(name)
         for _rel, other in parses:
             other.reports[:] = [r for r in other.reports
                                 if r.source not in hub.resolved]
@@ -2941,7 +3083,8 @@ def _dispatchers(parses: list[tuple[str, FileParse]], labels: list[str],
         try:
             local = _exit_local(prog, world)
             found, _alts = _entries(prog, label, world)
-            merged = _merged_resets(prog, found)
+            merged = _with_brought(prog, [], world, local, found,
+                                   _merged_resets(prog, found))
             tracked, state = _tracked(prog, label, [], world, local, merged)
             hub = _Hub(prog, f, i, label, event, [], tracked, world, local)
             hub.mode = "days"
@@ -2980,7 +3123,9 @@ def _dispatchers(parses: list[tuple[str, FileParse]], labels: list[str],
         done |= world
         for name in hub.read_labels:
             if name in prog.labels:
-                parses[prog.labels[name][0]][1].hub_labels.add(name)
+                parsed = parses[prog.labels[name][0]][1]
+                parsed.hub_labels.add(name)
+                parsed.world_labels.add(name)
         prog = None
         for _rel, other in parses:
             other.reports[:] = [r for r in other.reports

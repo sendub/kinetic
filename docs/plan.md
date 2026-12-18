@@ -8323,9 +8323,14 @@ The orchestrator's choices, within those decisions:
     merged into one order: shared scenes once, version-only scenes as decisions
     following the switch with `when` routes and the other versions passing at
     `continueAt`, a scene the versions order differently copied per version.
-    Tests: the fixtures' meter and switches; a three-way switch; versions
-    ordering a scene differently; `kinetic check` walks of each with `--steps
-    all`.
+    Item 9c left free-roam worlds kept for this item (leads of item 9c): a way
+    in where the reader picked the value the world reads (23 hubs, 29
+    dispatchers), a hub button whose test reads a value the converter does not
+    know (690 hubs in 35 games), and a menu inside a world whose choice jumps
+    away (38 hubs, 28 dispatchers); play each by story day with the reader's
+    pick as a decision. Tests: the fixtures' meter and switches; a three-way
+    switch; versions ordering a scene differently; `kinetic check` walks of
+    each with `--steps all`.
 11. Random pools, rolls and minigames. A pool's members once each, one per day
     it could be drawn; a roll that gates story takes the outcome that moves the
     story on; a minigame of chance or skill keeps its win line and drops the
@@ -8384,8 +8389,12 @@ The orchestrator's choices, within those decisions:
     converter does not find (defined in Python or by a framework, 795 in the
     corpus), a button action it does not read (324), buttons from a `for` loop
     (73), and a computed `jump expression` into a world whose names item 8 does
-    not resolve. Tests: a small generic fixture project per framework; the
-    corpus count for the games each covers.
+    not resolve. Item 9c found ways into free-roam worlds that the story's flow
+    from `label start` does not reach as the converter reads it (472 hubs in 21
+    games, 33 dispatchers): reached only from engine Python (hooks, queues) or
+    a `call expression` not resolved; and worlds entered only from another
+    screen's button (47 hubs, 9 dispatchers). Tests: a small generic fixture
+    project per framework; the corpus count for the games each covers.
 15. The run-time hook adapter. The engine that registers scenes at run time
     (`add_hook`, `autorun_to_object` and their kin) in the hand-converted game
     and its sibling: hooks and quest registration read as scene units and

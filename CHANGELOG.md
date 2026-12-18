@@ -212,6 +212,21 @@ older converter is unchanged):
   arm's jump leads into it`). The hub record lists the other screens
   under `sites` and the ways in not at its label under `entersAt`
   (docs/extracting.md, "Where the story comes to the world").
+- Such a world entered at several points of the story plays each from
+  the values the story brings there. A value the world reads and
+  changes is the one the earlier story left at each way in, worked out
+  along the story from `label start` (a menu's choices, the arms of an
+  `if` its tests allow, calls and their returns), where before it had
+  to be set again by a `$` line just before every way in and the world
+  was kept (`it is entered from 2 places, and met, which it reads, is
+  not set again before each`). A way in where the story brings no one
+  value (the reader picked it), or that the story's flow does not reach
+  as the converter reads it, still keeps the world, now saying so (`is
+  not known at the way in at ...`). A computed `jump expression`
+  into the world whose name those values give is a way in too, and the
+  scenes of a world played by story day are no longer read again as the
+  candidates of an unrelated computed jump (docs/extracting.md, "Where
+  the story comes to the world").
 
 ## 1.22.0 (2026-12-15)
 

@@ -977,7 +977,10 @@ game whose story order differs from its file order read out of order.
   `define` and `default` values, screen code, lists and dicts; not
   dialogue, menu choices or f-strings), leaving out the labels literal
   flow reaches anyway (found by a first walk that follows no computed
-  target) and Ren'Py's entry labels (below). They are shared out among
+  target), Ren'Py's entry labels (below) and the labels a free-roam
+  world played by story day reads into its copies (The simulation by
+  story day, below: its scenes are read there, not again in a row;
+  docs/plan.md Phase 68 item 9c). They are shared out among
   the sites (docs/plan.md Phase 57 item 4f), each label to:
   - the sites tied to it: a site whose own expression names it, or whose
     variable is set by Python that names it, followed through
@@ -2503,7 +2506,13 @@ Phase 68 item 9b):
   scenes from outside is that scene's own use, no way in. A world that
   holds `label start` is entered there with the script's defaults. A
   `jump` in an arm of an `if` chain the walk does not convert is a way
-  in too; a computed jump or call into the world keeps it as before.
+  in too. So is a computed `jump expression` (or `renpy.jump`) the
+  scene model resolves into the world, where the values the story
+  brings there (below) name one of its labels: the jump goes to the
+  world's layout, and the other names it could take are not read from
+  it (docs/plan.md Phase 68 item 9c). One whose name the converter
+  cannot tell there (the reader picked it), and a computed call into
+  the world, keep it as before.
 - **The world's screen shown outside it.** The map shown at the
   prologue's end (a `call screen` the story does not come back to)
   whose screen the world shows again, every button jumping away, is
@@ -2526,7 +2535,40 @@ Phase 68 item 9b):
 
 A dispatcher whose loop the story enters at another label (a `new_day`
 label that sets the scene and jumps on to it) is read from there in the
-same way. A hub's screen inside a menu choice, or inside an `if` arm on
+same way.
+
+**Entered at several points of the story** (docs/plan.md Phase 68 item
+9c; `kinetic_extract/arrivals.py`). A world the story comes to from
+several places is played once per state its ways in carry, each from
+the values the story brings there: the early train and the late one
+come to one town, the late one with a day gone and the stranger met,
+and each route plays the town from its own. A value the world reads
+and changes is the one a `$ x = ...` just before the way in sets, else
+the one the earlier story left, worked out along it as Ren'Py runs it:
+from `label start` with the `default` and `define` values, through
+jumps, calls and their returns, each choice of a menu, each arm of an
+`if` chain its tests do not rule out and each button of a screen (a
+label called from many places, in a story too large to follow each
+call on its own, is followed once for all of them, its `return`
+bringing back what it may set met over them and each caller's own
+values of the rest); a `$`
+line the converter can work out sets the value, any other code storing
+it (a loop, a function's result, an `if` chain's arms in Python) or a
+screen button setting it leaves it unknown, and where two ways meet
+with different values (the reader's pick) it is unknown there. A value
+the world changes that the story also set earlier is followed the same
+way when every way in brings it, for one way in as for several. Before,
+every such value had to be set again just before each way in, and the
+world was kept (`it is entered from 2 places, and met, which it reads,
+is not set again before each`). Now a way in where a value it needs is
+unknown keeps it (`... is not known at the way in at
+game/script.rpy:34, where the story brings no one value of it`), and so
+does a way in the story's flow does not reach as the converter reads
+it (`... which the story's flow does not reach`: a test menu nothing
+jumps to, or a scene a computed jump the converter does not resolve or
+a screen action it does not read may lead to). A world already laid
+out earlier in the story brings its unfolded scenes' values to a world
+after it. A hub's screen inside a menu choice, or inside an `if` arm on
 the reader's pick, keeps the world as before. So does a world where
 the run would play no scene (a notice board whose adverts change
 nothing, a loop the way in already sets past every scene: `kept`: `by

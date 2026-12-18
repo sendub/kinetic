@@ -13973,8 +13973,45 @@ truthful: an unchecked box means nothing was accepted.
       `run_pytest.py --half rest` 3900 passed. Orchestrator: the new
       and touched hub and simulation files with their walks and the
       browser marker, 188 passed.)
-- [ ] Worlds entered at several points of the story (item 9c, leads of
+- [x] Worlds entered at several points of the story (item 9c, leads of
       item 9b).
+      (2026-12-18: new `arrivals.py` works out the values forward from
+      `label start` over the walk's program: jumps, computed jumps the
+      scene model resolves, calls and returns, every menu choice, the
+      `if` arms the tests allow, and `Jump ("x")` screen actions; `$`
+      assignments and `+=`/`-=` tracked, other stores unknown, values
+      meeting differently unknown; once per program and name set and
+      again after each layout; calls walked apart up to 4 per label,
+      then merged past a work budget. `hubs.py` plays each way in from
+      the values the story brings (`_with_brought`), keeps a world whose
+      way in has no one known value or is not reached, with that
+      reason, and takes a computed jump as a way in when the values
+      name one label of the world. Fixed a bug present at HEAD: labels
+      of a world played by story day were read again as candidates of
+      unrelated unresolved computed jumps (`world_labels`). Docs:
+      docs/extracting.md, CREATE.md, CHANGELOG. Decisions taken: not
+      `values.py` (it lost screen-set names and precision); unreached
+      ways in keep the world, since code the converter cannot follow
+      reaches them; computed calls stay kept; part 3 of the item (rooms
+      values, menus that jump away, screen-button ways in) did not
+      follow from the same state, so it moves to items 10 and 14 rather
+      than a further 9d. Corpus (68 games with hub records to the hub
+      stage, scripts only, cache in scratch, 58 GB free at the end):
+      "entered from N places, not set again" 497 hubs and 62
+      dispatchers -> 0, now 472 hubs and 33 dispatchers whose ways in
+      the flow does not reach (item 14) and 23 hubs and 29 dispatchers
+      the reader picks (item 10); one dispatcher now played by story day
+      (a counter loop: +15 picture items, placed lines unchanged); 14
+      games fully converted at HEAD and in the tree, 13 identical line
+      for line, no game loses placed lines. `kinetic check` cannot run
+      on corpus games with empty media; the synthetic walks are the
+      browser evidence. Hub stage over the 68 games 40.6 s -> 93.0 s,
+      worst game +11.4 s (the values walk). Subagent:
+      `test_simulation_arrivals.py` 9, `test_simulation_arrivals_walks.py`
+      5; all 14 new or changed tests fail at HEAD; `run_pytest.py --half
+      rest` 3909 passed. Orchestrator: the hub, simulation, flow and
+      coverage files with their walks and the browser marker, 227
+      passed.)
 - [ ] Decisions in the unfolded story (item 10).
 - [ ] Random pools, rolls and minigames (item 11).
 - [ ] Settings, editions, episodes (item 12).

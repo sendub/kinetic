@@ -411,7 +411,7 @@ label done:
     return
 """
 
-# A way in by a computed jump the converter cannot send on.
+# A way in by a computed jump whose name the story's values give.
 COMPUTED = """\
 define e = Character("Eve")
 default met = 0
@@ -549,11 +549,16 @@ def test_a_dispatcher_entered_at_another_label(tmp_path: Path) -> None:
         ["new_day", "scene_a"], ["new_day", "scene_b"]]
 
 
-def test_a_computed_way_in_keeps_the_hub(tmp_path: Path) -> None:
-    _manifest, ledger = synthetic(tmp_path, COMPUTED)
+def test_a_computed_way_in_the_values_name_is_sent_on(
+        tmp_path: Path) -> None:
+    # The name the story's values give the computed jump is the hub's
+    # label: a way in (docs/plan.md Phase 68 item 9c; one the reader picks
+    # keeps the hub, test_simulation_arrivals.py).
+    manifest, ledger = synthetic(tmp_path, COMPUTED)
     record = hub(ledger)
-    assert record["kept"] == ("a computed jump, or an if arm's call, leads "
-                              "into it at game/script.rpy:14")
+    assert "kept" not in record and record["entries"] == 1
+    assert texts(manifest) == ["Arrival.", "A stranger on the bench.",
+                               "Off we go."]
 
 
 def test_a_world_whose_scenes_change_nothing_is_read_as_before(

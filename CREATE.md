@@ -950,7 +950,9 @@ kinetic report novel-play --json
   "The simulation by story day"); a scene no state opens is not reached,
   `gate never held`, its gate named. It is played from where the story
   comes to its world (a `morning` label before the map, the map first
-  shown at the prologue's end, `label start` inside the loop), and a
+  shown at the prologue's end, `label start` inside the loop, a
+  `jump expression` whose name the story's values give), once per state
+  its ways in carry, each from the values the story brings there, and a
   world of several screens (rooms, a day map and a night map) is played
   as one, its record listing the other screens under `sites` and the
   ways in under `entersAt`. Read the story (`kinetic export`)

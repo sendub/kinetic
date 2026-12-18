@@ -267,6 +267,13 @@ HUB_TWO_WAYS_UNKNOWN = HUB_TWO_STATES.replace(
             $ seen_lamps = False
 """, """            m "I sleep in."
             $ evening = True
+""").replace("""    m "Market day."
+""", """    m "Market day."
+    menu:
+        "Buy fish on the way":
+            $ seen_fish = True
+        "Walk past":
+            pass
 """)
 
 # A choice whose buttons `Call` labels that jump away: each never comes
@@ -632,9 +639,12 @@ def test_ways_in_that_leave_a_value_unknown_keep_the_hub(
         tmp_path: Path) -> None:
     manifest, ledger = synthetic(tmp_path, HUB_TWO_WAYS_UNKNOWN)
     record = hub(ledger)
-    assert record["kept"].startswith("it is entered from 2 places, and ")
-    assert record["kept"].endswith(", which it reads, is not set again "
-                                   "before each")
+    # The evening way in sets no stall again, and the story brings it
+    # there with the fish bought or not (docs/plan.md Phase 68 item 9c).
+    assert record["kept"] == (
+        "it is entered from 2 places, and seen_fish, which it reads, is "
+        "not known at the way in at game/script.rpy:39, where the story "
+        "brings no one value of it")
     assert "layout" not in record
     # The walk reads the screen's targets in a row, as before.
     assert "The lamps come on one by one." in texts(manifest)

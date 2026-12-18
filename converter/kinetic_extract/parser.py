@@ -1384,6 +1384,9 @@ class FileParse:
     # The labels of this file a hub's layout reads in its copies: the walk
     # counts them as read, not unreached.
     hub_labels: set[str] = field(default_factory=set)
+    # Those of them a world played by story day reads (docs/plan.md Phase
+    # 68 item 9c): no candidate of a computed jump the walk meets.
+    world_labels: set[str] = field(default_factory=set)
     # Say key -> (scene label, scene source, its gate) for a line of a
     # hub the simulation by story day never played (kinetic_extract.
     # simulation, docs/plan.md Phase 68 item 9): unreached, its gate
