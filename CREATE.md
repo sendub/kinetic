@@ -962,12 +962,17 @@ kinetic report novel-play --json
   record's `versions` names the values; a choice screen's button
   offered only on such a value is a conditional choice, labelled with
   its condition (docs/extracting.md, "Decisions in the unfolded
-  story"). Read the story (`kinetic export`)
+  story"); a meter moved by many picks is played once per range its
+  tests tell apart (`trust 4 or more`). A menu in such a world whose
+  choice leaves it (a scene's `jump` out of the world) is a decision,
+  that choice's route the way out and the others going on in the
+  world. Read the story (`kinetic export`)
   around a few days, and around each such decision, to check the order
   is the game's. Check those kinds
   read as the game means; the build ledger's `hubs` says how each hub
   was laid out, or why it was kept as before (its buttons then read one
-  after another).
+  after another); a test on a value the converter cannot tell names
+  the value's class (`(roll: random)`, `(seen: setting)`).
 - Converter words: the converter's own words in the story, by kind:
   default prompts (`What happens next?`, a menu with no caption),
   choice labels (a decision whose conditional choices' route labels say

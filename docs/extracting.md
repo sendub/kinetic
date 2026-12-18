@@ -2566,7 +2566,10 @@ is not set again before each`). Now a way in where a value it needs is
 unknown keeps it (`... is not known at the way in at
 game/script.rpy:34, where the story brings no one value of it`),
 unless the story brings it as the reader picked it (Decisions in the
-unfolded story, below), and so
+unfolded story, below), or brings a count (the scene model's
+`resource`) with several values no test of the scripts tells apart (the count the roads there raise by one
+or by two, the world testing only `visits >= 1`, and nothing lowering
+it: any of them is taken), and so
 does a way in the story's flow does not reach as the converter reads
 it (`... which the story's flow does not reach`: a test menu nothing
 jumps to, or a scene a computed jump the converter does not resolve or
@@ -2629,14 +2632,35 @@ story days: 1 hubs and 0 dispatchers played; scenes 6, clock moves 7; passed wai
 
 fixtures/free_roam/ `parallel_chains`, `ladder` and `grind` are hubs
 played so, `meter` a dispatcher, `switches` a hub played once per side
-(below). Not done yet: a menu inside the world whose choice jumps away
-(`the menu at game/script.rpy:40 jumps, calls or returns from a
-choice`) and values the reader types (a name, a number), random pools
-and minigames (item 11: a random draw is a value the converter cannot
-tell, so such a hub stays as before), settings, galleries and episodes
-(item 12), and a game's hints (item 13). A run past 2,000 plays (`its
-simulation plays too long`), or whose states go round with nothing
-new, leaves the hub as before with that reason.
+(below).
+
+A menu inside a scene the run plays whose choice jumps out of the world
+(the smithy's `Steal his horse and ride off` jumping to a label no way
+of the world reaches) forks the run on the reader's pick: the menu is a
+decision, that choice's route its lines and then the story from the
+label it jumps to, the world's other scenes never read on it, and the
+other choices go on in the world, the run playing on after the menu
+(docs/plan.md Phase 68 item 10b). A staying choice may fall out of the
+menu or jump back into the world (`jump town`), and the values it sets
+go on with the run. Before, the world was kept (`the menu at
+game/script.rpy:40 jumps, calls or returns from a choice`). A menu
+whose staying choices go on in the world two ways (one falls out, one
+jumps back to the town's label; or they jump to two of its labels) is
+a loop the reader drives, the question loop of a scene asking each
+topic once, and keeps the world as before (`the menu at ... goes on
+inside the world two ways: a loop the reader drives`), the walk reading
+the loop as menus; so does a menu inside a label the run calls, or one
+whose choice calls or returns.
+
+A test the converter cannot tell there names each value it reads with
+its scene model class: `... reads a value the converter does not know
+(met: random)`, `(seen: setting)`, `(visits: resource)`. Not done yet:
+values the reader types (a name, a number), random pools and minigames
+(item 11: a random draw is a value the converter cannot tell, so such a
+hub stays as before), settings, galleries and episodes (item 12), and a
+game's hints (item 13). A run past 2,000 plays (`its simulation plays
+too long`), or whose states go round with nothing new, leaves the hub
+as before with that reason.
 
 #### Decisions in the unfolded story
 
@@ -2651,7 +2675,12 @@ per value: a version (docs/plan.md Phase 68 item 10;
 `kinetic_extract/versions.py`). The values are the ones the story can
 bring to the world's ways in, worked out as Where the story comes to
 the world says but keeping each value a menu choice or a screen button
-sets (at most six for one name, eight versions in all); the run asks
+sets (at most six for one name, eight versions in all; a number the
+reader's choices move through more values than six, a meter seven
+menus may each raise, is played once per range the scripts' tests of
+it tell apart, `trust >= 4` giving two, each played with one number of
+its range, up to six ranges, unless a test reads it otherwise or a line
+shows it, `[trust]`); the run asks
 for them when a button's test, a chain, or a computed jump inside the
 world reads a value it does not know, and when its ways in bring a
 value it needs one of several ways. Only a value the reader's own
@@ -2670,9 +2699,12 @@ The versions' plays are merged into one order:
   it (`follows`, each route's `when` the choices of its versions, the
   versions with no route passing it at `continueAt`), else worded by
   its condition (`seen_fish is set`, `met exactly 0`), the other
-  versions a placeholder route. Parts of versions that do not overlap,
-  one after another (the side's market line, then its own place), are
-  one decision of a route per side; a `$` line every version runs among
+  versions a placeholder route. Versions on a number are worded as a
+  range where their values run on from the lowest or to the highest
+  (`trust 2 or more`, `trust under 2`, not `trust 2 or 3`), and a range
+  played as one of its numbers as the range. Parts of versions that do
+  not overlap, one after another (the side's market line, then its own
+  place), are one decision of a route per side; a `$` line every version runs among
   them goes into each route when every version has one, else after the
   decision when nothing in it reads what the line sets, else the
   decision ends before it.

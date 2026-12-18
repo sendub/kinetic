@@ -334,7 +334,7 @@ def test_a_way_in_whose_value_the_story_does_not_tell_keeps_the_world(
     # the town stays as before (Phase 68 item 11).
     assert hub(ledger)["kept"] == (
         "button at game/script.rpy:10: its test (met == 2) reads a value "
-        "the converter does not know")
+        "the converter does not know (met: random)")
     assert "Dusk on the platform." in texts(manifest)
 
 

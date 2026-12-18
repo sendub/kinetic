@@ -373,5 +373,5 @@ def test_a_choice_screen_button_on_a_value_the_story_sets_is_kept(
     manifest, ledger = synthetic(tmp_path, script)
     assert hub(ledger)["kept"] == (
         "button at game/script.rpy:8: its test (brave) reads a value the "
-        "converter does not know")
+        "converter does not know (brave: progress)")
     assert "Footsteps behind me." in texts(manifest)

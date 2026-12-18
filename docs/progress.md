@@ -14051,8 +14051,43 @@ truthful: an unchecked box means nothing was accepted.
       the hub, simulation, versions, conditions, screen-choice and
       translation files with their walks and the browser marker, 432
       passed.)
-- [ ] Menus that leave a world, and chains a world cannot tell (item
+- [x] Menus that leave a world, and chains a world cannot tell (item
       10b, leads of item 10).
+      (2026-12-18: measured first: a probe forcing menus to fall through
+      and unknown chains false over 34 games would lay out only 8 menu
+      and 3 chain records, the rest stopping at later kept reasons, so
+      no single blocker of this item frees many worlds. `hubs.py`: in a
+      world played by story day, a menu whose choice jumps out forks
+      the run, the leaving choice a route with its own values; a menu
+      going on inside the world two ways is kept as "a loop the reader
+      drives"; a kept test names each unknown value with its class;
+      a `resource` count brought with several values no test tells
+      apart and nothing lowers takes any of them. `versions.py`: whole-
+      number versions worded `>=`/`<=` when they run from an end; a
+      reader-fed number with more than six values played once per range
+      its literal comparisons tell apart (at most six). Docs:
+      docs/extracting.md, CREATE.md, CHANGELOG. Decisions taken: the fork
+      only by story day and not inside calls; staying choices must all
+      fall through or jump to one label; ranges from literal comparisons
+      anywhere (a range the meter cannot reach may give a route nobody
+      reaches, a lead); the way-in counter lift only for `resource`
+      (any number made one game's hub stage 8.6 s -> 91 s); no full
+      conversions, no hub-stage output changing. Corpus (111 games to
+      the hub stage, scripts only, 56 GB free at the end): no game's
+      layout, items, decisions or lines change; 150 kept reasons gain
+      class names. What stops the targets now: menus never reaching the
+      story-day attempt, inside calls, reader-driven loops, minigame
+      screens; chains on unclassed or setting values (51, items 12 and
+      14), resource counters and minigames (43, item 11), progress (24);
+      one return-target subroutine world (28 dispatchers, one game,
+      already placed by the walk); progress flags at room ways in (22,
+      one game, item 14). Hub stage 77.2 s -> 83.2 s at load 4, slowest
+      games unchanged alone. Subagent: `test_world_forks.py` 12,
+      `test_world_forks_walks.py` 8 forms walked to the end; the new
+      tests fail at HEAD (the meter walk only for want of a player build
+      there); `run_pytest.py --half rest` 3928 passed. Orchestrator: the
+      hub, simulation, versions, fork, scene, screen-choice and condition
+      files with their walks and the browser marker, 337 passed.)
 - [ ] Random pools, rolls and minigames (item 11).
 - [ ] Settings, editions, episodes (item 12).
 - [ ] The hints file (item 13).

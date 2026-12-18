@@ -191,7 +191,27 @@ class _Before(HubFail):
 
 
 def _before(why: HubFail) -> _Before:
-    return why if isinstance(why, _Before) else _Before(str(why))
+    if isinstance(why, _Before):
+        return why
+    out = _Before(str(why))
+    out.names = set(getattr(why, "names", ()))
+    out.by_day = getattr(why, "by_day", False)
+    return out
+
+
+def kept_reason(why: HubFail, classes: dict[str, str]) -> str:
+    """Why a hub is kept, a test on values the converter cannot tell
+    there naming each with its class (kinetic_extract.scenes; docs/plan.md
+    Phase 68 item 10b): `(seen: setting)` belongs to item 12, `(roll:
+    random)` to item 11, a `progress` or `unclassed` value the flow does
+    not bring to item 14."""
+    names = sorted(getattr(why, "names", ()) or ())
+    if not names:
+        return str(why)
+    # The scene model's class for a name it does not class (scenes.
+    # UNCLASSED, which imports this module).
+    said = ", ".join(f"{n}: {classes.get(n, 'unclassed')}" for n in names)
+    return f"{why} ({said})"
 
 
 # --------------------------------------------------------------------------
@@ -1154,11 +1174,17 @@ class _Hub:
         self.versioned: set[str] = set()
         self.pure: set[str] = set()
         self.versions: list[dict[str, Any]] = []
+        # A reader-fed number played once per range of numbers its tests
+        # tell apart (versions._thresholds): name -> value -> (low, high).
+        self.spans: dict[str, dict[Any, tuple[Any, Any]]] = {}
         self.chains = 0
         self.out_menus: dict[tuple[Any, ...], str] = {}
         # A choice's buttons offered on a test the converter cannot tell
         # there: button index -> the test, the choice's condition.
         self.choice_tests: dict[int, str] = {}
+        # The copies of menus whose choices leave the world (_leaving_fork),
+        # one per menu and ways out, so runs that pass one read one copy.
+        self.left_forks: dict[tuple[Any, ...], Event] = {}
 
     # -- the world's screens ------------------------------------------
 
@@ -1420,9 +1446,19 @@ class _Hub:
                 parsed = self.prog.parses[f][1]
                 arm = self._arm(event, parsed, state)
                 if arm is None:
-                    self._reader_fork(event, state)
+                    got = self._reader_fork(event, state, bool(calls))
+                    after = None
+                    if got is not None:
+                        # A menu whose choices leave the world (docs/plan.md
+                        # Phase 68 item 10b): its copy's ways out.
+                        event, after = got
                     refs.append(("fork", event, parsed))
                     says.extend(_dialogue_keys([event]))
+                    if after is _LEAVES:
+                        return done("jump")
+                    if after is not None:
+                        f, events, i, nest = self.goto(after)
+                        continue
                     i += 1
                     continue
                 flow = event.flow
@@ -1611,10 +1647,13 @@ class _Hub:
         self.resolved.add(event.source)
         return -1
 
-    def _reader_fork(self, event: Event, state: dict[str, Any]) -> None:
-        """A menu (or a chain on the reader's values) read as written: its
-        blocks may not leave it, and what they set is the reader's from
-        here on."""
+    def _reader_fork(self, event: Event, state: dict[str, Any],
+                     called: bool = False) -> tuple[Event, Any] | None:
+        """A menu (or a chain on the reader's values) read as written:
+        what its blocks set is the reader's from here on. Its blocks may
+        not leave it, but in a world played by story day (_leaving_fork):
+        the copy of such a menu and where the run goes on after it, else
+        None (go on after the menu)."""
         flow = event.flow
         if flow.menu is None:
             raise HubFail(f"a block the walk does not read at "
@@ -1622,12 +1661,90 @@ class _Hub:
         if self._holds_site(flow.bodies):
             raise HubFail(READER_BLOCK)
         if _moves(flow.bodies):
-            raise HubFail(f"the menu at {event.source} jumps, calls or "
-                          "returns from a choice")
-        for name in _stored_in(flow.bodies):
+            return self._leaving_fork(event, state, called)
+        self._reader_sets(flow.bodies, state, False)
+        return None
+
+    def _reader_sets(self, bodies: list[list[Event]],
+                     state: dict[str, Any], one: bool = True) -> None:
+        """What the blocks of a menu the reader picks from set: the
+        reader's from here on; with ``one``, a block's own values when it
+        is the only one the run goes on through (the others leave)."""
+        if one and len(bodies) == 1:
+            for event in bodies[0]:
+                if event.kind in ("set", "assign"):
+                    self._assign(event, state)
+            return
+        for name in _stored_in(bodies):
             if name in self.tracked:
                 state[name] = UNKNOWN
                 self.reader_vars.add(name)
+
+    def _leaving_fork(self, event: Event, state: dict[str, Any],
+                      called: bool) -> tuple[Event, Any]:
+        """A menu inside a world played by story day whose choices jump
+        away (docs/plan.md Phase 68 item 10b): the run forks on the
+        reader's pick. A choice jumping out of the world is a way out, its
+        route the choice's own lines and then where the story goes on from
+        there, as a way out's is (leave); the other choices go on in the
+        run, falling out of the menu, or all jumping to one label of the
+        world, where the run goes on (their jumps left out of the copy).
+        The copy of the menu with its choices so, and where the run goes
+        on: None after the menu, a label of the world, or _LEAVES when
+        every choice leaves. Choices that go on inside the world two ways
+        (a menu the reader loops through: questions asked in turn, a fight
+        punched again), or move otherwise (a call, a return, a jump inside
+        a block), leave the world as before."""
+        flow = event.flow
+        old = HubFail(f"the menu at {event.source} jumps, calls or "
+                      "returns from a choice")
+        if called:
+            raise old
+        if self.mode != "days":
+            # The reading by story day forks on it: unfold tries that
+            # reading, even when this one fails on the way to the screen.
+            old.by_day = True
+            raise old
+        moves: list[tuple[int, str] | None] = []
+        for body in flow.bodies:
+            move = _choice_jump(body)
+            if move is False:
+                raise old
+            moves.append(move)
+        inside = {m[1] for m in moves if m is not None
+                  and m[1] in self.world}
+        stays = [k for k, m in enumerate(moves)
+                 if m is None or m[1] in self.world]
+        if len(inside) > 1 or inside and None in moves:
+            raise HubFail(f"the menu at {event.source} goes on inside the "
+                          "world two ways: a loop the reader drives")
+        bodies: list[list[Event]] = []
+        for body, move in zip(flow.bodies, moves):
+            if move is None:
+                bodies.append(body)
+                continue
+            at, target = move
+            if target in self.world:
+                bodies.append(body[:at])
+                continue
+            mine = dict(state)
+            for one in body[:at]:
+                if one.kind in ("set", "assign"):
+                    self._assign(one, mine)
+            bodies.append(body[:at] + [_jump_event(self.leave(target, mine),
+                                                   body[at])])
+        self._reader_sets([bodies[k] for k in stays], state)
+        key = (id(event), tuple(b[-1].flow.target if b and b[-1].kind
+                                == "jump" else None for b in bodies))
+        if key not in self.left_forks:
+            step = copy.copy(flow)
+            step.bodies = bodies
+            new = copy.copy(event)
+            new.flow = step
+            self.left_forks[key] = new
+        self.resolved.add(event.source)
+        after = _LEAVES if not stays else next(iter(inside), None)
+        return self.left_forks[key], after
 
     def _holds_site(self, bodies: list[list[Event]]) -> bool:
         """Whether one of the world's screens stands in these blocks."""
@@ -2489,6 +2606,7 @@ def _brought(prog: _Prog, entries: list[tuple[str, Any]],
     known keeps the hub as before; so does one the story's flow never
     reaches as the converter reads it, which a computed jump it does not
     resolve or a screen action it does not read may still take."""
+    from . import versions
     from .arrivals import arrivals, reaches
     lacking = [(entry, reset) for entry, reset in zip(entries, resets)
                if not all(var in reset for var in needed)]
@@ -2506,14 +2624,26 @@ def _brought(prog: _Prog, entries: list[tuple[str, Any]],
             if var in reset:
                 continue
             value = UNKNOWN if got is None else got.get(var, UNKNOWN)
-            if value is UNKNOWN and got is not None \
-                    and prog.classes.get(var) in READER_FED:
-                # The reader's pick: the values the ways bring, the world
-                # played once per value (docs/plan.md Phase 68 item 10).
+            if value is UNKNOWN and got is not None and (
+                    prog.classes.get(var) in READER_FED
+                    or versions.counter(prog, var)):
                 some = arrivals(prog, set(needed), choices=True
                                 ).at_entry(entry)
                 value = UNKNOWN if some is None \
                     else some.get(var, UNKNOWN)
+                if prog.classes.get(var) in READER_FED:
+                    # The reader's pick: the values the ways bring, the
+                    # world played once per value (docs/plan.md Phase 68
+                    # item 10).
+                    pass
+                elif isinstance(value, Choices) and versions.alike(
+                        prog, var, value):
+                    # A counter the ways bring with several values that no
+                    # test tells apart (a loop's count past its last test;
+                    # item 10b): any of them.
+                    value = value[0]
+                else:
+                    value = UNKNOWN
             if value is UNKNOWN:
                 why = ("which the story's flow does not reach"
                        if got is None else "where the story brings no one "
@@ -2642,10 +2772,30 @@ def _with_brought(prog: _Prog, buttons: list[Button], world: set[str],
     got = [values.at_entry(entry) for entry in found]
     if any(g is None for g in got):
         return merged
+    some = None
     for var in wanted:
         known = [g.get(var, UNKNOWN) for g in got]
         if all(v is not UNKNOWN for v in known):
             out[var] = known[0]
+            continue
+        # A counter the ways bring with several values no test of the
+        # scripts tells apart (docs/plan.md Phase 68 item 10b): any of them.
+        from . import versions
+        if not versions.counter(prog, var):
+            continue
+        if some is None:
+            some = [arrivals(prog, set(wanted), choices=True).at_entry(e)
+                    for e in found]
+        brought: list[Any] = []
+        for g in some:
+            value = UNKNOWN if g is None else g.get(var, UNKNOWN)
+            if value is UNKNOWN:
+                break
+            brought += list(value) if isinstance(value, Choices) \
+                else [value]
+        else:
+            if versions.alike(prog, var, brought):
+                out[var] = brought[0]
     return out
 
 
@@ -3079,7 +3229,8 @@ def unfold(parses: list[tuple[str, FileParse]],
                     if mode == "days" and world_sites:
                         days_failed.setdefault(wkey, str(why))
                     if mode == "rounds" and isinstance(why, _Before) \
-                            and not (world_sites or outside):
+                            and not (world_sites or outside
+                                     or getattr(why, "by_day", False)):
                         raise
                     if mode == "rounds" and str(why) != NOT_ROUNDS:
                         rounds_why = why
@@ -3099,7 +3250,7 @@ def unfold(parses: list[tuple[str, FileParse]],
                 tried.discard(event.source)
                 in_order.add(frozenset(world))
                 continue
-            record["kept"] = str(why)
+            record["kept"] = kept_reason(why, classes)
             parses[f][1].hubs.append(record)
             records.append(record)
             continue
@@ -3261,7 +3412,7 @@ def _dispatchers(parses: list[tuple[str, FileParse]], labels: list[str],
             _check_copies(hub)
         except HubFail as why:
             del parsed.menus[menus_before:]
-            record["kept"] = str(why)
+            record["kept"] = kept_reason(why, classes)
             parsed.hubs.append(record)
             records.append(record)
             done.add(label)
@@ -3502,6 +3653,27 @@ def _stored_in(bodies: list[list[Event]]) -> set[str]:
             if event.kind == "fork" and event.flow is not None:
                 out |= _stored_in(event.flow.bodies)
     return out
+
+
+# Where a run goes on after a menu every choice of which leaves the world
+# (_Hub._leaving_fork): nowhere, the run ends there.
+_LEAVES = object()
+
+
+def _choice_jump(body: list[Event]) -> tuple[int, str] | None | bool:
+    """How a menu choice's block moves (_Hub._leaving_fork): (its index,
+    the label) for a block that ends in a literal `jump`, None for one
+    that does not move, False for any other move (a call, a return, a
+    screen, a computed jump, a move inside a block of its own)."""
+    for k, event in enumerate(body):
+        if event.kind == "jump":
+            target = event.flow.target if event.flow else None
+            return (k, target) if target else False
+        if event.kind in ("call", "return", "screen"):
+            return False
+        if event.kind == "fork" and _moves([[event]]):
+            return False
+    return None
 
 
 def _moves(bodies: list[list[Event]]) -> bool:

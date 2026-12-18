@@ -22,6 +22,20 @@ something more of an author.
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
 
+- A free-roam world played by story day whose scene has a menu with a
+  choice that jumps out of the world plays. Before, the world was kept
+  as before (`the menu at ... jumps, calls or returns from a choice`)
+  and its scenes read one after another. Now the menu is a decision:
+  the leaving choice's route goes on where it jumps, the others go on
+  in the world. A menu whose staying choices go on in the world two
+  ways is a loop the reader drives and keeps the world, with that
+  reason. A world reading a meter many picks move (more than six
+  values) is played once per range its tests tell apart, and versions
+  on a number are worded as a range (`trust 2 or more`, `trust under
+  2`, not `trust 2 or 3`). A counter brought with several values that
+  no test tells apart no longer keeps a world. A kept reason for a
+  value the converter cannot tell names its class (`(roll: random)`)
+  (docs/extracting.md, "The simulation by story day").
 - A menu lost to a loop a screen's timer ends is a decision. A scene
   shows a countdown whose `timer` action jumps to a label when the time
   runs out (`Jump("x")`, beside `Hide(...)` or inside `If(...)`), and a

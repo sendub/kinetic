@@ -23,6 +23,13 @@ from the state with that value, and merges the versions into one order:
   another are one chain of an arm each; a scene the versions order
   differently comes out once in each version's place.
 
+A number the reader's picks move through more values than one name is
+played with (a meter seven menus may each raise) is played once per
+range the scripts' tests of it tell apart (_thresholds, docs/plan.md
+Phase 68 item 10b), each range one number of it, and a chain on a
+number is tested as a range where its values run on from the lowest or
+to the highest (`trust >= 2`, worded `trust 2 or more`).
+
 A chain on a versioned value inside the world is resolved per version,
 so its arms join the merge as any other part. A value the world never
 changes (``pure``: a global switch) is not played per state past the way
@@ -35,11 +42,12 @@ from __future__ import annotations
 
 import difflib
 import itertools
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from .hubs import (ID_MAX, UNKNOWN, VERSIONS_MAX, Choices, HubFail, Unknown,
-                   _Hub, slug)
+from .hubs import (CHOICES_MAX, ID_MAX, UNKNOWN, VERSIONS_MAX, Choices,
+                   HubFail, Unknown, _Hub, slug)
 
 # How many times a world's run may meet new unknown values before it is
 # kept.
@@ -149,6 +157,11 @@ def _brought(hub: _Hub, names: set[str]) -> dict[str, Any]:
         for way in ways:
             env = values.at_entry(way)
             value = UNKNOWN if env is None else env.get(name, UNKNOWN)
+            if value is UNKNOWN and env is not None:
+                # More values than one name is played with, a meter many
+                # picks move (docs/plan.md Phase 68 item 10b): one value
+                # for each range of numbers the scripts' tests tell apart.
+                value = _thresholds(hub, name)
             if value is UNKNOWN:
                 return {}
             seen += list(value) if isinstance(value, Choices) else [value]
@@ -157,6 +170,144 @@ def _brought(hub: _Hub, names: set[str]) -> dict[str, Any]:
             return {}
         out[name] = both if len(both) > 1 else both[0]
     return out
+
+
+# How many whole numbers a range of a threshold version may be said as
+# `in (...)`.
+SPAN_MAX = 12
+
+
+def _thresholds(hub: _Hub, name: str) -> Any:
+    """The values standing for each range of whole numbers the scripts'
+    tests of ``name`` tell apart, a reader-fed number the story brings
+    with more values than CHOICES_MAX (a meter seven picks may each
+    raise): Choices of one number per range, each range in ``hub.spans``
+    (its low and high, None open), so the merged decision says the range
+    (`trust 4 or more`); UNKNOWN when a test compares it with anything
+    but a whole number, it is never so compared, or the ranges are more
+    than CHOICES_MAX."""
+    edges = cut_points(hub.prog, name)
+    if not edges or len(edges) + 1 > CHOICES_MAX:
+        return UNKNOWN
+    # Each cut is the lowest number of a range: below the first, from
+    # each cut to the next.
+    spans = [(None, edges[0] - 1)] + [
+        (lo, hi - 1) for lo, hi in zip(edges, edges[1:])] + [
+        (edges[-1], None)]
+    reps = {(lo if lo is not None else hi): (lo, hi) for lo, hi in spans}
+    hub.spans[name] = reps
+    return Choices.of(list(reps))
+
+
+def alike(prog: Any, name: str, values: Any) -> bool:
+    """Whether no test of the scripts tells the whole numbers ``values``
+    of ``name`` apart, now or after the story raises it: a counter the
+    story brings to a world with several values, every one at or past its
+    last test (cut_points) and never lowered, so each reads the same as
+    the others from there on (docs/plan.md Phase 68 item 10b)."""
+    if not values or not all(_whole(v) for v in values) \
+            or not counter(prog, name):
+        return False
+    edges = cut_points(prog, name)
+    return not edges or min(values) >= edges[-1]
+
+
+def counter(prog: Any, name: str) -> bool:
+    """Whether ``name`` is a count the story raises (the scene model's
+    `resource`), only compared with whole numbers, shown or set, and
+    never lowered: one alike may take any of several values of (asked
+    before the values are worked out, which costs more: a progress flag
+    set to 1 is no count)."""
+    return prog.classes.get(name) == "resource" \
+        and cut_points(prog, name) is not None and not any(
+            a.op == "-=" for a in prog.sets.get(name, []))
+
+
+def cut_points(prog: Any, name: str) -> list[int] | None:
+    """The numbers at which some test of the scripts on ``name`` changes
+    its truth, sorted (none when nothing tests it); None when it is read
+    otherwise than compared with a whole number or set."""
+    cache = prog.__dict__.setdefault("_cut_points", {})
+    if name in cache:
+        return cache[name]
+    word = re.compile(rf"(?<![\w.]){re.escape(name)}(?![\w(])")
+    left = re.compile(rf"(?<![\w.]){re.escape(name)}\s*"
+                      rf"(==|!=|<=|>=|<|>)\s*(-?\d+)(?![\w.])")
+    right = re.compile(rf"(?<![\w.])(-?\d+)\s*(==|!=|<=|>=|<|>)\s*"
+                       rf"{re.escape(name)}(?![\w(])")
+    stores = re.compile(rf"(?<![\w.]){re.escape(name)}\s*[-+*/]?=(?!=)")
+    cuts: set[int] = set()
+    got: list[int] | None = None
+    for text in _test_texts(prog):
+        if name not in text:
+            continue
+        found = len(word.findall(text))
+        if not found:
+            continue
+        seen = len(stores.findall(text))
+        for m in left.finditer(text):
+            cuts |= _cuts(m.group(1), int(m.group(2)))
+            seen += 1
+        for m in right.finditer(text):
+            op = {"<": ">", ">": "<", "<=": ">=", ">=": "<="}.get(
+                m.group(2), m.group(2))
+            cuts |= _cuts(op, int(m.group(1)))
+            seen += 1
+        if seen < found:
+            break
+    else:
+        got = sorted(cuts)
+    cache[name] = got
+    return got
+
+
+def _test_texts(prog: Any) -> list[str]:
+    """Every text of the scripts a value may be tested, set or shown in:
+    statements, `if` heads, menu choices' tests, the screens' lines and
+    the lines said that show a value (`[trust]`; a line with none cannot
+    read one, whatever its words); once per program (hubs._Prog)."""
+    if hasattr(prog, "_test_texts"):
+        return prog._test_texts
+    out: list[str] = []
+
+    def events(evs: list[Any], parsed: Any) -> None:
+        for e in evs:
+            if e.text and (e.kind != "dialogue" or "[" in e.text):
+                out.append(e.text)
+            flow = e.flow
+            if flow is None:
+                continue
+            out.append(flow.statement or "")
+            out.extend(flow.heads or [])
+            todo = list(flow.alternatives)
+            while todo:
+                for step in todo.pop():
+                    out.append(step.statement or "")
+                    out.extend(step.heads or [])
+                    todo += step.alternatives
+            if flow.menu is not None:
+                record = parsed.menus[flow.menu]
+                out.extend(t for t in record.choice_tests if t)
+            for body in flow.bodies:
+                events(body, parsed)
+
+    for _rel, parsed in prog.parses:
+        events(parsed.events, parsed)
+        for _name, (head, block) in parsed.screen_blocks.items():
+            out.append(head)
+            out.extend(text for _n, text, _d in block)
+    prog._test_texts = out
+    return out
+
+
+def _cuts(op: str, n: int) -> set[int]:
+    """The numbers at which a comparison ``x OP n`` changes its truth,
+    each the lowest of a range."""
+    if op in ("<", ">="):
+        return {n}
+    if op in (">", "<="):
+        return {n + 1}
+    return {n, n + 1}
 
 
 def _snapshot(hub: _Hub) -> dict[str, Any]:
@@ -289,12 +440,12 @@ def _group(hub: _Hub, group: list[tuple[Ref, frozenset[int]]],
                 else:
                     part.append((ref, which))
             return out + _group(hub, part, versions, every) + tail
-        chain = Chain([(_test(which, versions),
+        chain = Chain([(_test(which, versions, hub.spans),
                         [r for r, w in group if w == which])
                        for which in sets])
         _check(hub, chain)
         return [("chain", chain)] + shared + tail
-    chain = Chain([(_test(which, versions),
+    chain = Chain([(_test(which, versions, hub.spans),
                     [r for r, w in group if w == which or w == every])
                    for which in sets])
     _check(hub, chain)
@@ -372,16 +523,78 @@ def _one_test(name: str, values: list[Any]) -> str:
     return f"{name} in ({', '.join(_literal(v) for v in values)})"
 
 
-def _test(which: frozenset[int], versions: list[dict[str, Any]]) -> str:
-    """The test the versions ``which`` pass and no other does."""
+def _whole(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _range_test(name: str, values: list[Any], every: list[Any]
+                ) -> str | None:
+    """``values`` of a number the versions take, out of ``every`` they
+    take, as an open range when they run on from the lowest or to the
+    highest (docs/plan.md Phase 68 item 10b): `trust >= 2` for 2 and 3
+    of 0 to 3, read by the walk as "trust 2 or more" rather than "trust 2
+    or 3", the other versions' "trust under 2" its complement. None when
+    they are not whole numbers in one run of ``every``, or are all of
+    it; a run in the middle stays `in (...)`, which the walk already says
+    as a range."""
+    if len(values) < 2 or not all(_whole(v) for v in every):
+        return None
+    every = sorted(set(every))
+    at = [every.index(v) for v in sorted(values)]
+    if at != list(range(at[0], at[0] + len(at))) or len(at) == len(every):
+        return None
+    low, high = every[at[0]], every[at[-1]]
+    if high == every[-1]:
+        return f"{name} >= {low}"
+    if low == every[0]:
+        return f"{name} <= {high}"
+    return None
+
+
+def _span_test(name: str, values: list[Any],
+               spans: dict[Any, tuple[int | None, int | None]]) -> str | None:
+    """The test of the numbers the threshold values ``values`` stand for
+    (_thresholds): one open range, or a closed one of at most SPAN_MAX
+    numbers as `in (...)`; None when they are not one range."""
+    parts = sorted((spans[v] for v in values),
+                   key=lambda r: float("-inf") if r[0] is None else r[0])
+    low, high = parts[0][0], parts[0][1]
+    for lo, hi in parts[1:]:
+        if high is None or lo is None or lo != high + 1:
+            return None
+        high = hi
+    if low is None and high is None:
+        return None
+    if high is None:
+        return f"{name} >= {low}"
+    if low is None:
+        return f"{name} <= {high}"
+    if high - low + 1 > SPAN_MAX:
+        return None
+    if low == high:
+        return f"{name} == {low}"
+    return f"{name} in ({', '.join(str(n) for n in range(low, high + 1))})"
+
+
+def _test(which: frozenset[int], versions: list[dict[str, Any]],
+          spans: dict[str, dict[Any, Any]] | None = None) -> str:
+    """The test the versions ``which`` pass and no other does; a value
+    standing for a range of numbers (``spans``, _thresholds) tested as
+    that range."""
     names = sorted(versions[0])
     varying = [n for n in names
                if len({(type(v[n]).__name__, repr(v[n]))
                        for v in versions}) > 1]
     if len(varying) == 1:
         name = varying[0]
-        got = Choices.of([versions[k][name] for k in sorted(which)])
-        return _one_test(name, list(got or ()))
+        got = list(Choices.of([versions[k][name] for k in sorted(which)])
+                   or ())
+        if spans and name in spans:
+            ranged = _span_test(name, got, spans[name])
+            if ranged is not None:
+                return ranged
+        ranged = _range_test(name, got, [v[name] for v in versions])
+        return ranged or _one_test(name, got)
     parts = []
     for k in sorted(which):
         parts.append(" and ".join(_one_test(n, [versions[k][n]])
