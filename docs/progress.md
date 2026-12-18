@@ -14088,10 +14088,10 @@ truthful: an unchecked box means nothing was accepted.
       there); `run_pytest.py --half rest` 3928 passed. Orchestrator: the
       hub, simulation, versions, fork, scene, screen-choice and condition
       files with their walks and the browser marker, 337 passed.)
+- [ ] Framework adapters (item 14).
 - [ ] Random pools, rolls and minigames (item 11).
 - [ ] Settings, editions, episodes (item 12).
 - [ ] The hints file (item 13).
-- [ ] Framework adapters (item 14).
 - [ ] The run-time hook adapter (item 15).
 - [ ] The corpus pass (item 16).
 - [ ] Fixtures and docs (item 17).

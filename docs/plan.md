@@ -8408,8 +8408,16 @@ The orchestrator's choices, within those decisions:
     from `label start` does not reach as the converter reads it (472 hubs in 21
     games, 33 dispatchers): reached only from engine Python (hooks, queues) or
     a `call expression` not resolved; and worlds entered only from another
-    screen's button (47 hubs, 9 dispatchers). Tests: a small generic fixture
-    project per framework; the corpus count for the games each covers.
+    screen's button (47 hubs, 9 dispatchers). First the yardstick:
+    `tools/hub_yardstick.py CORPUS [--out DIR]` runs the hub stage over each
+    game under CORPUS with scripts only (no media, no archive lookup, its cache
+    under DIR), writes a record per game into DIR (default under `.tmp/`) and
+    prints the totals with no game named: worlds laid out and their placed
+    lines, worlds kept per kept reason, dispatchers per reason. The item is
+    done when the yardstick shows corpus worlds laid out that HEAD keeps, their
+    lines placed, and names what stops the rest. Tests: a small generic fixture
+    project per framework; the yardstick on a folder of fixture projects; the
+    corpus count for the games each covers.
 15. The run-time hook adapter. The engine that registers scenes at run time
     (`add_hook`, `autorun_to_object` and their kin) in the hand-converted game
     and its sibling: hooks and quest registration read as scene units and
@@ -8435,7 +8443,16 @@ The orchestrator's choices, within those decisions:
     to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 7c -> 8
--> 9 -> 9b -> 9c -> 10 -> 10b -> 11 -> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18,
+-> 9 -> 9b -> 9c -> 10 -> 10b -> 14 -> 11 -> 12 -> 13 -> 15 -> 16 -> 17 -> 18,
 serial: items 1 to 4 are the agent's fixes, which need nothing the phase
 builds; items 7 to 15 change the converter's walk and layout in the same files,
-and item 16 measures them all.
+and item 16 measures them all. Item 14 moved ahead of item 11 on 2026-12-18:
+items 9 to 10b passed their tests but played almost no further corpus world,
+each stopping at the next form the converter does not read, and item 14 reads
+the forms that hold most of them back. From item 14 on, items 14, 11, 12 and 15
+are judged by real worlds played: `tools/hub_yardstick.py` (built in item 14)
+runs the hub stage over every corpus game, scripts only, and counts the worlds
+laid out with their lines placed and the worlds kept, per kept reason. Each
+item's evidence note gives the counts before and after; when an item plays no
+further world, what stops them becomes the next item of the phase, worked
+before the items after it.
