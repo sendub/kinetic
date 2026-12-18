@@ -14012,7 +14012,47 @@ truthful: an unchecked box means nothing was accepted.
       rest` 3909 passed. Orchestrator: the hub, simulation, flow and
       coverage files with their walks and the browser marker, 227
       passed.)
-- [ ] Decisions in the unfolded story (item 10).
+- [x] Decisions in the unfolded story (item 10).
+      (2026-12-18: new `versions.py` plays a world once per value of a
+      reader-fed name (`switch` or `disposition` class, at most 6
+      values, 8 versions) and merges the versions by alignment: shared
+      parts once, version-only parts as synthetic `if` chains the walk
+      turns into follows or words decisions (`hub-LABEL-LINE-vN`),
+      non-overlapping runs as one decision. `hubs.py` raises `Unknown`
+      with the names a test cannot tell; `arrivals.py` keeps up to 6
+      values per reader-fed name; `simulation.py` runs through
+      `versions.play`, the ways out shared. A choice screen's button
+      gated only on reader-fed names becomes a conditional choice,
+      worded like a menu's `if` choice in each language
+      (`conditions.py`, `screen_choices.py`, `translations.py`). Docs:
+      docs/extracting.md "Decisions in the unfolded story", CREATE.md,
+      CHANGELOG. Decisions taken: versions only by story day; only
+      switch and disposition names versioned; a chain on a versioned
+      value resolved per version; the switches fixture's market line
+      and place come out as one decision following the switch, not two
+      in a row (which would ask the same choice twice with the
+      converter's line between), EXPECTED.md changed to match by the
+      orchestrator. First pass sent back: choice-screen buttons gated
+      on progress flags became choices whose routes met content already
+      read, so the walk skipped them and one corpus game lost 9
+      decisions; now only reader-fed gates make a choice, others keep
+      the screen as at HEAD. The "690" of item 9c is four kept reasons
+      summed (693 records in 31 folders), not button tests (25).
+      Fixtures: meter unchanged (matched at HEAD), switches kept ->
+      laid out, 5 decisions, gap 0. Corpus (111 folders to the hub
+      stage, 4 changed games fully converted, scripts only, 56 GB free
+      at the end): no game's story changes (placed, items, decisions
+      and `kinetic export` identical); no corpus world is kept only for
+      a reader-fed value. Hub stage 80.7 s -> 85.6 s. Leads to item
+      10b: menus that leave a world, chains a world cannot tell, loop
+      counter way-in values, range wording. Subagent: `test_versions.py`
+      6, `test_versions_walks.py` walks; new tests fail with the change
+      reverted; `run_pytest.py --half rest` 3916 passed. Orchestrator:
+      the hub, simulation, versions, conditions, screen-choice and
+      translation files with their walks and the browser marker, 432
+      passed.)
+- [ ] Menus that leave a world, and chains a world cannot tell (item
+      10b, leads of item 10).
 - [ ] Random pools, rolls and minigames (item 11).
 - [ ] Settings, editions, episodes (item 12).
 - [ ] The hints file (item 13).

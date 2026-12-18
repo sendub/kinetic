@@ -26,7 +26,10 @@ way in:
 - a `$ x = ...`, `+=` or `-=` the converter can work out sets the value;
   any other code storing a name (a loop, a function's result, an `if`
   chain's arms), and a screen whose buttons set it, leave it unknown;
-- where two ways meet with different values, the value is unknown there.
+- where two ways meet with different values, the value is unknown there;
+  walked with ``choices`` (docs/plan.md Phase 68 item 10), it is the
+  values the ways bring instead (hubs.Choices, at most CHOICES_MAX), so
+  a world entered after the reader's pick is played once per value.
 
 A way in the story's flow never reaches carries no value, nor does any
 when the walk runs past WORK_MAX (steps times the names followed). The world's
@@ -43,8 +46,8 @@ import heapq
 import re
 from typing import Any
 
-from .hubs import (UNKNOWN, HubFail, _parse, _plain, evaluate, head_test,
-                   read_screen)
+from .hubs import (CHOICES_MAX, UNKNOWN, Choices, HubFail, _parse, _plain,
+                   evaluate, head_test, read_screen)
 
 # How much the values' walk may do before it gives up, in steps times
 # the names it follows (a step meets every name's value).
@@ -61,18 +64,31 @@ def _same(a: Any, b: Any) -> bool:
                       and type(a) is type(b) and a == b)
 
 
-def _meet(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
-    """The values two ways agree on, the others unknown; ``a`` itself
-    when nothing changes."""
+def _meet(a: dict[str, Any], b: dict[str, Any], choices: bool = False
+          ) -> dict[str, Any]:
+    """The values two ways agree on, the others unknown (with
+    ``choices``, the values either way brings, hubs.Choices, while they
+    are few); ``a`` itself when nothing changes."""
     if a is b:
         return a
     out = None
     for k, v in a.items():
-        if v is not UNKNOWN and not _same(v, b.get(k, UNKNOWN)):
+        w = b.get(k, UNKNOWN)
+        if v is not UNKNOWN and not _same(v, w):
             if out is None:
                 out = dict(a)
-            out[k] = UNKNOWN
+            out[k] = _either(v, w) if choices else UNKNOWN
     return a if out is None else out
+
+
+def _either(a: Any, b: Any) -> Any:
+    """The values ``a`` or ``b`` may be, hubs.Choices; UNKNOWN for too
+    many or an unknown one."""
+    if a is UNKNOWN or b is UNKNOWN:
+        return UNKNOWN
+    got = Choices.of(list(a if isinstance(a, Choices) else (a,))
+                     + list(b if isinstance(b, Choices) else (b,)))
+    return got if got is not None and len(got) <= CHOICES_MAX else UNKNOWN
 
 
 class _Program:
@@ -93,6 +109,7 @@ class _Program:
             if op.statement:
                 self.by_statement.setdefault((op.source, op.statement), n)
         self.arrivals: dict[frozenset[str], Arrivals] = {}
+        self.choices: dict[frozenset[str], Arrivals] = {}
         # Set when a walk of this program with each call on its own gave
         # up: the next would too (Arrivals._walk).
         self.merge_calls = False
@@ -207,19 +224,23 @@ class _Program:
         return got
 
 
-def arrivals(prog: Any, names: set[str]) -> "Arrivals":
+def arrivals(prog: Any, names: set[str], choices: bool = False
+             ) -> "Arrivals":
     """The values of ``names`` along the story of ``prog``, worked out
-    once per program and set of names (or one holding them)."""
+    once per program and set of names (or one holding them); with
+    ``choices``, a value two ways bring differently is the values they
+    bring (hubs.Choices)."""
     program = _Program.of(prog)
     key = frozenset(names)
-    got = program.arrivals.get(key)
+    walks = program.choices if choices else program.arrivals
+    got = walks.get(key)
     if got is None:
         # A walk of more names says the same of these, or more: its
         # `if` tests read more values.
-        got = next((walk for have, walk in program.arrivals.items()
+        got = next((walk for have, walk in walks.items()
                     if key <= have and not walk.gave_up), None)
     if got is None:
-        got = program.arrivals[key] = Arrivals(prog, key)
+        got = walks[key] = Arrivals(prog, key, choices)
     return got
 
 
@@ -227,9 +248,11 @@ class Arrivals:
     """The values of ``names`` at each statement of the program the story
     reaches from `label start` (``at``)."""
 
-    def __init__(self, prog: Any, names: set[str]) -> None:
+    def __init__(self, prog: Any, names: set[str],
+                 choices: bool = False) -> None:
         self.prog = prog
         self.names = frozenset(names)
+        self.choices = choices
         program = _Program.of(prog)
         self.ops = program.ops
         self.labels = program.labels
@@ -319,15 +342,24 @@ class Arrivals:
             old = env.get(name, UNKNOWN)
             value = self._value(ast.unparse(st.value), env)
             if old is UNKNOWN or value is UNKNOWN \
+                    or isinstance(value, Choices) \
                     or not isinstance(st.op, (ast.Add, ast.Sub)):
                 env[name] = UNKNOWN
                 return
-            try:
-                got = old + value if isinstance(st.op, ast.Add) \
-                    else old - value
-            except TypeError:
-                got = UNKNOWN
-            env[name] = got if _plain(got) else UNKNOWN
+            got: Any = []
+            for one in old if isinstance(old, Choices) else (old,):
+                try:
+                    got.append(one + value if isinstance(st.op, ast.Add)
+                               else one - value)
+                except TypeError:
+                    got = None
+                    break
+            if got is None or not all(_plain(g) for g in got):
+                env[name] = UNKNOWN
+            elif isinstance(old, Choices):
+                env[name] = Choices.of(got) or UNKNOWN
+            else:
+                env[name] = got[0]
             return
         for node in ast.walk(st):
             if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store) \
@@ -340,7 +372,7 @@ class Arrivals:
 
     @staticmethod
     def _value(expr: str, env: dict[str, Any]) -> Any:
-        value = evaluate(expr, env)
+        value = evaluate(expr, _plain_env(env))
         return value if value is not UNKNOWN and _plain(value) else UNKNOWN
 
     def _screen(self, op: Any) -> frozenset[str]:
@@ -393,7 +425,8 @@ class Arrivals:
             if test is None or test == "True":
                 out.append(alt)
                 break
-            got = evaluate(test, env) if words & self.names else UNKNOWN
+            got = evaluate(test, _plain_env(env)) if words & self.names \
+                else UNKNOWN
             if got is UNKNOWN:
                 out.append(alt)
                 continue
@@ -452,7 +485,7 @@ class Arrivals:
             if have is None:
                 here[ctx] = env
             else:
-                merged = _meet(have, env)
+                merged = _meet(have, env, self.choices)
                 if merged is have:
                     return
                 here[ctx] = merged
@@ -525,7 +558,8 @@ class Arrivals:
                 if ctx == top:
                     continue
                 have = returned.get(ctx)
-                merged = env if have is None else _meet(have, env)
+                merged = env if have is None else _meet(have, env,
+                                                        self.choices)
                 if merged is not have:
                     returned[ctx] = merged
                     for cont, caller in list(callers.get(ctx, ())):
@@ -548,7 +582,7 @@ class Arrivals:
             envs = iter(here.values())
             met = next(envs)
             for other in envs:
-                met = _meet(met, other)
+                met = _meet(met, other, self.choices)
             self.state[n] = met
 
     # -- answers ------------------------------------------------------
@@ -585,8 +619,18 @@ class Arrivals:
                 continue
             for k, after in self._step(m, env):
                 if k == n:
-                    met = after if met is None else _meet(met, after)
+                    met = after if met is None else _meet(met, after,
+                                                          self.choices)
         return met
+
+
+def _plain_env(env: dict[str, Any]) -> dict[str, Any]:
+    """``env`` with each value brought as one of several unknown: a test
+    or an expression reads it as any value."""
+    if not any(isinstance(v, Choices) for v in env.values()):
+        return env
+    return {k: UNKNOWN if isinstance(v, Choices) else v
+            for k, v in env.items()}
 
 
 def reaches(prog: Any, entry: tuple[str, Any]) -> bool:

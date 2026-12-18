@@ -17,12 +17,12 @@ switch, the other versions passing it (docs/plan.md Phase 68 item 10).
 1. `start`: Cass's line, then the global switch, "Swear to the guild"
    or "Take the smugglers' coin" (a line each); the routes rejoin at
    once.
-2. `market`, laid out once: its first line, then the badge line on the
-   guild version and the note line on the smugglers version (following
-   the switch).
-3. The guild version's `guild_hall` (two lines) and the smugglers
-   version's `night_docks` (two lines), each following the switch, the
-   other version passing it.
+2. `market`, laid out once: its first line.
+3. One step following the switch: the guild version's badge line and
+   `guild_hall` (two lines), or the smugglers version's note line and
+   `night_docks` (two lines). Two steps in a row, each following the
+   same switch, would ask the same choice twice with the converter's
+   "Your earlier choice decides what follows." between them.
 4. `tamsin_1`: Tamsin's question, then the local switch, "Tell her the
    truth" or "Say you're just curious" (a line each), then "Come back
    tomorrow...".

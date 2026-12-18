@@ -8331,6 +8331,21 @@ The orchestrator's choices, within those decisions:
     pick as a decision. Tests: the fixtures' meter and switches; a three-way
     switch; versions ordering a scene differently; `kinetic check` walks of
     each with `--steps all`.
+10b. Menus that leave a world, and chains a world cannot tell (leads of item
+    10). Item 10 plays a world once per reader-picked value and merges the
+    versions, but changes no corpus game: no corpus world is kept only for a
+    reader-fed value. Still kept: a menu inside a world whose choice jumps away
+    (39 hubs, 28 dispatchers), which needs the run to fork on the reader's
+    pick, each choice's way out a route; and an `if` chain inside a world on a
+    value the converter cannot tell there (56 hubs, 55 dispatchers): class the
+    values these read and play those a reader feeds per pick as item 10 does,
+    leaving random draws to item 11 and progress values the flow cannot reach
+    to item 14. A way in whose value is a loop counter or a return target with
+    more than six values (23 hubs, 29 dispatchers) is played per value where
+    the values are known. Words decisions on numeric versions read as a range
+    where the values are consecutive, not `in (...)`. Tests: each form from a
+    synthetic project, walked to the end; the corpus count per class, the games
+    whose placed lines or decisions move read with `kinetic export`.
 11. Random pools, rolls and minigames. A pool's members once each, one per day
     it could be drawn; a roll that gates story takes the outcome that moves the
     story on; a minigame of chance or skill keeps its win line and drops the
@@ -8420,7 +8435,7 @@ The orchestrator's choices, within those decisions:
     to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 7c -> 8
--> 9 -> 9b -> 9c -> 10 -> 11 -> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18, serial:
-items 1 to 4 are the agent's fixes, which need nothing the phase builds; items
-7 to 15 change the converter's walk and layout in the same files, and item 16
-measures them all.
+-> 9 -> 9b -> 9c -> 10 -> 10b -> 11 -> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18,
+serial: items 1 to 4 are the agent's fixes, which need nothing the phase
+builds; items 7 to 15 change the converter's walk and layout in the same files,
+and item 16 measures them all.

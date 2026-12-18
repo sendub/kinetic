@@ -1654,6 +1654,15 @@ def language_files(manifest: dict[str, Any], records: list[Any],
                     new = route_label(
                         record, k, tag,
                         lambda t: lookup(t, LABEL_MAX, "route label"))[0]
+                    if new is not None and k < len(phrases) \
+                            and phrases[k] is not None:
+                        # A button offered on a test the converter cannot
+                        # tell: its condition in the tag's words (Phase
+                        # 68 item 10).
+                        new = conditions.choice_label(
+                            record, k, tag, new,
+                            lambda t: lookup(t, None, "choice") or t)[0] \
+                            or new
                     if new is not None:
                         routes[route["id"]] = _entry(
                             fill(new, scope, LABEL_MAX), route["label"])

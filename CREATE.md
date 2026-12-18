@@ -955,8 +955,16 @@ kinetic report novel-play --json
   its ways in carry, each from the values the story brings there, and a
   world of several screens (rooms, a day map and a night map) is played
   as one, its record listing the other screens under `sites` and the
-  ways in under `entersAt`. Read the story (`kinetic export`)
-  around a few days to check the order is the game's. Check those kinds
+  ways in under `entersAt`. A world that reads what the reader picked
+  before it (a side taken at the opening) is played once per pick: what
+  every pick plays comes once, what only some play is a decision
+  following the menu that set the value (`hub-LABEL-LINE-vN`), and the
+  record's `versions` names the values; a choice screen's button
+  offered only on such a value is a conditional choice, labelled with
+  its condition (docs/extracting.md, "Decisions in the unfolded
+  story"). Read the story (`kinetic export`)
+  around a few days, and around each such decision, to check the order
+  is the game's. Check those kinds
   read as the game means; the build ledger's `hubs` says how each hub
   was laid out, or why it was kept as before (its buttons then read one
   after another).

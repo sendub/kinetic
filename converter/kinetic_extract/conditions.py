@@ -2097,8 +2097,18 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
         for record in parsed.menus:
             if getattr(record, "screen", None) is not None \
                     and not record.worded:
-                # A choice made on a screen (Phase 61 item 8).
+                # A choice made on a screen (Phase 61 item 8), its buttons
+                # offered on a test the converter cannot tell worded as a
+                # menu's conditional choices (Phase 68 item 10).
                 from .screen_choices import word
+                if any(record.choice_tests):
+                    for k, why in word_menu(record, copies()[0], choice_of,
+                                            before, base, names):
+                        parsed.reports.append(Report(
+                            record.choice_sources[k],
+                            record.choice_tests[k],
+                            f"screen button condition not worded ({why}): "
+                            "its route says it is not always offered"))
                 word(record, base, names)
                 continue
             if getattr(record, "condition", None) is not None \

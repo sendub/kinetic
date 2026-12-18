@@ -227,6 +227,30 @@ older converter is unchanged):
   scenes of a world played by story day are no longer read again as the
   candidates of an unrelated computed jump (docs/extracting.md, "Where
   the story comes to the world").
+- Such a world that reads what the reader picked before it is played
+  once per pick and the plays merged into one story. A side taken at
+  the opening that decides which places open, a holiday's days named by
+  the route chosen, a way in that brings a flag set or not by an
+  earlier menu: what every pick plays in the same order comes once,
+  what only some picks play is a decision following the menu that set
+  the value (each route's `when` its picks, the others passing it), or
+  worded by its condition when no one menu sets it, and a scene the
+  picks play in different orders comes out in each pick's place.
+  Before, such a world was kept and its buttons' scenes read one after
+  another (`its test (side == "guild") reads a value the converter does
+  not know`, `... is not known at the way in at ...`). The hub record
+  has a `versions` record (the names, each pick's values, the decisions
+  made); a value drawn at random, and a menu inside the world whose
+  choice jumps away, still keep the world (docs/extracting.md,
+  "Decisions in the unfolded story").
+- A screen of ways out whose button is offered only on a value the
+  reader's own choices set, which the converter cannot tell there (`if
+  brave:` around a `textbutton`), is a decision with that button a
+  conditional choice, labelled as a menu's
+  `if` choice is (`Dark alley (If you chose: Climb the old wall)`).
+  Before, the screen was kept (`its test (brave) reads a value the
+  converter does not know`) and its ways out read one after another
+  (docs/extracting.md, "Decisions in the unfolded story").
 
 ## 1.22.0 (2026-12-15)
 

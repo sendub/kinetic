@@ -413,6 +413,13 @@ def word(record: Any, base: str, names: dict[str, Any]) -> None:
             froms.append("timeout")
             continue
         label, came = route_label(record, k, base)
+        if k < len(record.choice_phrases) \
+                and record.choice_phrases[k] is not None:
+            # A button offered only on a test the converter cannot tell
+            # there: its condition in words (docs/plan.md Phase 68 item
+            # 10; conditions.word_menu).
+            label = conditions.choice_label(record, k, base,
+                                            label or "")[0] or label
         labels.append(label or "")
         froms.append(came)
     record.choices = list(labels)

@@ -380,7 +380,7 @@ label room:
 """
 
 # The map shown at the prologue's end and again in a loop that a
-# computed jump also leads into: the loop is kept.
+# computed jump on a random draw also leads into: the loop is kept.
 KEPT_AHEAD = """\
 define e = Character("Eve")
 default where = "east"
@@ -392,6 +392,7 @@ screen map():
         textbutton "West" action Jump("west")
 
 label start:
+    $ where = renpy.random.choice(["east"])
     e "Two towns."
     call screen map
 

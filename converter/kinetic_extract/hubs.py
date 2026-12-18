@@ -140,6 +140,50 @@ class HubFail(Exception):
     """The hub is left as the walk reads it; the message says why."""
 
 
+class Unknown(HubFail):
+    """A hub failing on a test or a name that reads values the state
+    does not know (``names``): played once per value the story may bring
+    them with (kinetic_extract.versions, docs/plan.md Phase 68 item 10),
+    else kept with the message."""
+
+    def __init__(self, message: str, names: set[str]) -> None:
+        super().__init__(message)
+        self.names = set(names)
+
+
+class Choices(tuple):
+    """The values a value may have where the story brings it one of
+    several ways (the reader's pick; kinetic_extract.arrivals walked with
+    ``choices``): distinct plain values in a fixed order."""
+
+    @classmethod
+    def of(cls, values: list[Any]) -> "Choices | None":
+        """The distinct values, None when one is not plain."""
+        out: list[Any] = []
+        for v in values:
+            if not _plain(v):
+                return None
+            if not any(type(v) is type(w) and v == w for w in out):
+                out.append(v)
+        return cls(sorted(out, key=lambda v: (type(v).__name__, repr(v))))
+
+
+# How many values one name may be brought with, and how many versions of
+# a world (one per combination) may be played.
+CHOICES_MAX = 6
+VERSIONS_MAX = 8
+# The scene model's classes of the values the reader's own choices set
+# (kinetic_extract.scenes: a route switch, a meter the menus move): a
+# world is played once per value of these only.
+READER_FED = ("switch", "disposition")
+
+
+def _unknown_names(text: str, state: dict[str, Any]) -> set[str]:
+    """The names ``text`` reads that ``state`` does not know."""
+    return {n for n in names_in(text) if n not in _CONSTANTS
+            and state.get(n, UNKNOWN) is UNKNOWN}
+
+
 class _Before(HubFail):
     """A hub failing at its ways in or on the way to its screen, before
     any reading of its buttons: every reading of it fails so (unfold
@@ -373,15 +417,26 @@ class Button:
     site: int = 0
 
     def offered(self, state: dict[str, Any]) -> bool:
+        ok, unknown = self.gate(state)
+        if ok and unknown:
+            raise Unknown(f"button at {self.source}: its test "
+                          f"({unknown[0]}) reads a value the converter "
+                          "does not know",
+                          _unknown_names(unknown[0], state))
+        return ok
+
+    def gate(self, state: dict[str, Any]) -> tuple[bool, list[str]]:
+        """(False, []) when a test fails at ``state``, else True and the
+        tests ``state`` cannot tell."""
+        unknown: list[str] = []
         for test in self.tests + ([self.sensitive] if self.sensitive
                                   else []):
             got = evaluate(test, state)
             if got is UNKNOWN:
-                raise HubFail(f"button at {self.source}: its test ({test}) "
-                              "reads a value the converter does not know")
-            if not got:
-                return False
-        return True
+                unknown.append(test)
+            elif not got:
+                return False, []
+        return True, unknown
 
     def reads(self) -> set[str]:
         out: set[str] = set()
@@ -600,6 +655,10 @@ class _Prog:
     # Each label's world (_Prog.world), and the screen statements the story
     # waits on (_candidates), read once per program (docs/plan.md Phase
     # 68 item 9b: the hub stage reads them for every hub and dispatcher).
+    # The scene model's class of each variable (docs/plan.md Phase 68
+    # item 8): a value the reader picked (``READER_FED``) is played once
+    # per value where the story brings it one of several ways (item 10).
+    classes: dict[str, str] = field(default_factory=dict)
     _worlds: dict[str, frozenset[str]] | None = None
     _sites: list[Any] | None = None
     _preds: dict[str, set[str | None]] | None = None
@@ -1085,6 +1144,21 @@ class _Hub:
         self.key = _frozen
         self.wait_edges: dict[tuple[Any, ...], set[tuple[Any, ...]]] = {}
         self.sim: Any = None
+        # Played once per value the story brings (kinetic_extract.versions,
+        # docs/plan.md Phase 68 item 10): the ways in of the layout being
+        # made, the names played per value and those of them the world
+        # never changes (``pure``: past a way out the game's own labels
+        # read them, ahead), each version's values, and the decisions the
+        # merged layout makes.
+        self.group_ways: list[tuple[str, Any]] = []
+        self.versioned: set[str] = set()
+        self.pure: set[str] = set()
+        self.versions: list[dict[str, Any]] = []
+        self.chains = 0
+        self.out_menus: dict[tuple[Any, ...], str] = {}
+        # A choice's buttons offered on a test the converter cannot tell
+        # there: button index -> the test, the choice's condition.
+        self.choice_tests: dict[int, str] = {}
 
     # -- the world's screens ------------------------------------------
 
@@ -1186,7 +1260,8 @@ class _Hub:
         expr = _expression(step.statement)
         got = evaluate(expr, state) if expr else UNKNOWN
         if not isinstance(got, str) or got is UNKNOWN:
-            raise HubFail(f"a computed jump at {step.source}")
+            raise Unknown(f"a computed jump at {step.source}",
+                          _unknown_names(expr or "", state))
         if got not in self.prog.labels and got not in self.prog.inner:
             raise HubFail(f"the computed jump at {step.source} names label "
                           f"{got}, which the scripts do not define")
@@ -1199,7 +1274,7 @@ class _Hub:
         todo = [name]
         while todo and len(seen) <= _AHEAD_MAX:
             at = todo.pop(0)
-            if self.prog.reads.get(at, set()) & self.tracked:
+            if self.prog.reads.get(at, set()) & (self.tracked - self.pure):
                 return True
             for nxt in sorted(self.prog.succ.get(at, ())):
                 if nxt not in seen and nxt not in self.world:
@@ -1419,9 +1494,9 @@ class _Hub:
                         test = ast.unparse(st.test)
                     held = evaluate(test, state)
                     if held is UNKNOWN:
-                        raise HubFail(f"the if chain at {rel}:{line} reads "
+                        raise Unknown(f"the if chain at {rel}:{line} reads "
                                       "a value the converter cannot tell "
-                                      "there")
+                                      "there", _unknown_names(test, state))
                     got = block(st.body if held else st.orelse)
                     if got is not False:
                         return got
@@ -1526,8 +1601,9 @@ class _Hub:
                     # Only the reader's values (a menu set them): the
                     # chain follows that menu, copied as written.
                     return None
-                raise HubFail(f"the chain at {event.source} reads a value "
-                              "the converter cannot tell there")
+                raise Unknown(f"the chain at {event.source} reads a value "
+                              "the converter cannot tell there",
+                              _unknown_names(test, state))
             if got:
                 self.resolved.add(event.source)
                 return k
@@ -1642,8 +1718,32 @@ class _Hub:
                    for label, reads in self.prog.reads.items())
 
     def options(self, state: dict[str, Any]) -> list[Visit]:
-        return [self.visit(b, state) for b in self.buttons_at(state)
-                if b.offered(state)]
+        if not self.choice:
+            return [self.visit(b, state) for b in self.buttons_at(state)
+                    if b.offered(state)]
+        out: list[Visit] = []
+        for b in self.buttons_at(state):
+            ok, unknown = b.gate(state)
+            if not ok:
+                continue
+            if unknown:
+                # A gate on the reader's pick (a value the reader's own
+                # choices set, READER_FED): a conditional choice, worded by
+                # its condition (docs/plan.md Phase 68 item 10). One on a
+                # value the story sets (a progress flag, a counter), which
+                # may hold at no point the story reaches here, or on a
+                # random draw stays as before: offered at every place the
+                # screen stands, its route would bring a later scene's
+                # lines forward.
+                names = set().union(*(_unknown_names(t, state)
+                                      for t in unknown))
+                if not names or any(self.classes.get(n) not in READER_FED
+                                    for n in names):
+                    b.offered(state)
+                self.choice_tests[b.index] = " and ".join(
+                    f"({t})" if len(unknown) > 1 else t for t in unknown)
+            out.append(self.visit(b, state))
+        return out
 
     # -- layout -------------------------------------------------------
 
@@ -1660,6 +1760,12 @@ class _Hub:
         if self.mode == "days":
             from . import simulation
             return simulation.lay_out(self, s0)
+        picked = sorted(k for k, v in s0.items() if isinstance(v, Choices))
+        if picked:
+            # Played once per value by story day only (docs/plan.md Phase
+            # 68 item 10).
+            raise HubFail(f"it reads {picked[0]}, which the story brings "
+                          "to it as the reader picked it")
         arrival = self.arrive_or_fail(s0)
         state = arrival.outcome.state
         self.said = _said(arrival.refs) if self.choice else None
@@ -1819,7 +1925,8 @@ class _Hub:
             whole_choices=[screen_choices.value_key(b.value)
                            for b in buttons],
             choice_sources=[b.source for b in buttons],
-            choice_tests=[None] * len(buttons),
+            choice_tests=[self.choice_tests.get(v.button.index)
+                          for v, _label in entries],
             assignments=[[] for _ in buttons],
             assignment_sources=[[] for _ in buttons],
             caption_strings=said is None,
@@ -2399,6 +2506,14 @@ def _brought(prog: _Prog, entries: list[tuple[str, Any]],
             if var in reset:
                 continue
             value = UNKNOWN if got is None else got.get(var, UNKNOWN)
+            if value is UNKNOWN and got is not None \
+                    and prog.classes.get(var) in READER_FED:
+                # The reader's pick: the values the ways bring, the world
+                # played once per value (docs/plan.md Phase 68 item 10).
+                some = arrivals(prog, set(needed), choices=True
+                                ).at_entry(entry)
+                value = UNKNOWN if some is None \
+                    else some.get(var, UNKNOWN)
             if value is UNKNOWN:
                 why = ("which the story's flow does not reach"
                        if got is None else "where the story brings no one "
@@ -2548,16 +2663,26 @@ def _materialize(hub: _Hub, refs: list[tuple[Any, ...]]) -> list[Event]:
             out.append(_flow_event("return", ref[1]))
         elif kind == "menu":
             out.append(ref[1])
+        elif kind == "chain":
+            # The parts only some versions of a world play (docs/plan.md
+            # Phase 68 item 10).
+            from .versions import chain_event
+            out.append(chain_event(hub, ref[1],
+                                   lambda refs: _materialize(hub, refs)))
     return out
 
 
 def _targets(refs: list[tuple[Any, ...]]) -> list[str]:
+    from .versions import arm_refs
     out: list[str] = []
     for ref in refs:
         if ref[0] == "jump":
             out.append(ref[1])
         elif ref[0] == "menu":
             out += [body[0].flow.target for body in ref[1].flow.bodies]
+        elif ref[0] == "chain":
+            for arm in arm_refs(ref):
+                out += _targets(arm)
     return out
 
 
@@ -2650,8 +2775,17 @@ def _check_copies(hub: _Hub) -> None:
                 for body in event.flow.bodies:
                     count(body)
 
+    from .versions import arm_refs
+
+    def forks(refs: list[tuple[Any, ...]]) -> list[Event]:
+        out = [ref[1] for ref in refs if ref[0] == "fork"]
+        for ref in refs:
+            for arm in arm_refs(ref):
+                out += forks(arm)
+        return out
+
     for refs in hub.out.values():
-        count([ref[1] for ref in refs if ref[0] == "fork"])
+        count(forks(refs))
 
 
 def _bodies(hub: _Hub) -> tuple[list[tuple[str, list[Event]]], set[str]]:
@@ -2834,6 +2968,7 @@ def unfold(parses: list[tuple[str, FileParse]],
         if prog is None:
             # Read again only once a layout has changed the scripts.
             prog = _program(parses, computed)
+            prog.classes = classes
             candidates = prog.sites()
         todo = [c for c in candidates if c.event.source not in tried]
         if not todo:
@@ -3019,11 +3154,23 @@ def unfold(parses: list[tuple[str, FileParse]],
             record["entersAt"] = entered
         if hub.sim is not None:
             record["simulation"] = hub.sim.ledger()
+        if hub.versions:
+            record["versions"] = _versions_record(hub)
         parses[f][1].hubs.append(record)
         records.append(record)
     records += _dispatchers(parses, dispatchers, laid_regions, computed,
                             classes, gates, by_file)
     return records
+
+
+def _versions_record(hub: _Hub) -> dict[str, Any]:
+    """The ledger's account of a world played once per value the reader
+    picked (docs/plan.md Phase 68 item 10): the names, each version's
+    values, and the decisions the merged layout makes of what only some
+    versions play."""
+    return {"names": sorted(hub.versioned),
+            "values": [{k: v[k] for k in sorted(v)} for v in hub.versions],
+            "decisions": hub.chains}
 
 
 def _unreached(hub: _Hub, parses: list[tuple[str, FileParse]],
@@ -3065,6 +3212,7 @@ def _dispatchers(parses: list[tuple[str, FileParse]], labels: list[str],
         if prog is None:
             # Read again only once a layout has changed the scripts.
             prog = _program(parses, computed)
+            prog.classes = classes
             waits = {site.label for site in prog.sites()}
         if label not in prog.labels:
             continue
@@ -3102,6 +3250,7 @@ def _dispatchers(parses: list[tuple[str, FileParse]], labels: list[str],
                 hub.way = way
                 hub.entry = at_label
                 hub.entered_at.append(at_label)
+                hub.group_ways = ways
                 first = simulation.run_dispatcher(hub, one)
                 firsts.append(first)
                 sends += [(w, first) for w in ways]
@@ -3140,6 +3289,8 @@ def _dispatchers(parses: list[tuple[str, FileParse]], labels: list[str],
             "dropped": [],
             "simulation": hub.sim.ledger(),
         })
+        if hub.versions:
+            record["versions"] = _versions_record(hub)
         entered = sorted({e for e in hub.entered_at if e != label})
         if entered:
             record["entersAt"] = entered
@@ -3252,6 +3403,7 @@ def _attempt(prog: _Prog, site: _Site, buttons: list[Button],
             hub.way = way
             hub.entry = at_label
             hub.entered_at.append(at_label)
+            hub.group_ways = ways
             first = hub.lay_out(one)
             firsts.append(first)
             sends += [(way, first) for way in ways]

@@ -66,7 +66,7 @@ PARSE_REPORTS = {
                  (46, "if chain passed over")],
 }
 
-# Today's coverage (1.23.0-dev, after item 9): (say lines, placed,
+# Today's coverage (1.23.0-dev, after item 10): (say lines, placed,
 # dropped, unreached), droppedBy, each unreachedLines entry as (label,
 # reason, lines), the manifest's decision count, and the gap: say lines
 # classed otherwise than EXPECTED.md's coverage block. Item 7 lays out
@@ -75,7 +75,10 @@ PARSE_REPORTS = {
 # in test_hubs.py); item 9 plays the hubs and the dispatcher whose
 # states run on by story day (kinetic_extract.simulation:
 # parallel_chains, ladder, grind and meter, their layout tested in
-# test_simulation.py); all of these are at gap 0. The walk still follows
+# test_simulation.py); item 10 plays switches' world once per side the
+# reader picked and merges the versions (kinetic_extract.versions, its
+# layout tested in test_versions.py, meter's in test_simulation.py); all
+# of these are at gap 0. The walk still follows
 # the other fixtures' screens' literal `Jump` and `Call` targets as a
 # fork read in a row, so most of their lines come out placed: their gap
 # is the lines the unfolded story drops (a losing outcome, a setting),
@@ -109,7 +112,7 @@ BASELINE = {
     "meter": {"counts": (17, 17, 0, 0), "droppedBy": {}, "unreached": [],
               "decisions": 5, "gap": 0},
     "switches": {"counts": (20, 20, 0, 0), "droppedBy": {},
-                 "unreached": [], "decisions": 4, "gap": 0},
+                 "unreached": [], "decisions": 5, "gap": 0},
     "settings": {
         "counts": (15, 7, 1, 7), "droppedBy": {"gallery copy": 1},
         "unreached": [("duel", "block not read", "40-43"),

@@ -52,7 +52,7 @@ import re
 from collections import Counter, deque
 from typing import Any
 
-from . import coverage
+from . import coverage, versions
 from .hubs import UNKNOWN, HubFail, Visit, _Hub, _frozen
 from .scenes import CLOCK, RESOURCE
 
@@ -411,7 +411,8 @@ class Sim:
                 self.outs_offered.add(v.key())
         return opts
 
-    def run(self, s0: dict[str, Any]) -> str:
+    def run(self, s0: dict[str, Any]) -> list[tuple[Any, ...]]:
+        """The references the run from ``s0`` plays."""
         hub = self.hub
         arrival = hub.arrive_or_fail(s0)
         refs: list[tuple[Any, ...]] = list(arrival.refs)
@@ -419,16 +420,16 @@ class Sim:
         # What the way in shows is shown: a visit coming back through it
         # (the hub's own lines before its screen) shows nothing new.
         self.placed |= shows(arrival)
-        label = self._run(state, refs)
+        self._run(state, refs)
         if self.offered - self.placed or self.outs_offered - self.outs_taken:
             # Order only reorders: a pick that leaves another's scenes
             # unplayed is the reader's (a pool), read by state instead
             # (hubs.unfold).
             raise HubFail(EXCLUSIVE)
-        return label
+        return refs
 
     def _run(self, state: dict[str, Any],
-             refs: list[tuple[Any, ...]]) -> str:
+             refs: list[tuple[Any, ...]]) -> None:
         hub = self.hub
         while True:
             opts = self.on_way(self.options(state))
@@ -476,9 +477,13 @@ class Sim:
                 self.placed |= self.content(outs[0])
             else:
                 entries = [(v, hub.consed(v.run.refs)) for v in outs]
-                refs.append(("jump", hub.menu(entries, None, None)))
+                # One decision of the same ways out for every version of
+                # the world (docs/plan.md Phase 68 item 10).
+                key = tuple((v.button.index, label) for v, label in entries)
+                if key not in hub.out_menus:
+                    hub.out_menus[key] = hub.menu(entries, None, None)
+                refs.append(("jump", hub.out_menus[key]))
             break
-        return hub.consed(refs)
 
     def ledger(self) -> dict[str, Any]:
         passed: dict[str, list[dict[str, Any]]] = {}
@@ -523,12 +528,16 @@ def _sim(hub: _Hub) -> Sim:
 
 def lay_out(hub: _Hub, s0: dict[str, Any]) -> str:
     """The hub played by story day from ``s0``: the label its entry goes
-    to."""
+    to; once per value the reader picked (kinetic_extract.versions)."""
     hub.layout = "days"
-    sim = _sim(hub)
-    first = sim.run(s0)
-    hub.days_played += sim.turn
-    return first
+
+    def run(state: dict[str, Any]) -> list[tuple[Any, ...]]:
+        sim = _sim(hub)
+        refs = sim.run(state)
+        hub.days_played += sim.turn
+        return refs
+
+    return versions.play(hub, s0, run)
 
 
 def run_dispatcher(hub: _Hub, s0: dict[str, Any]) -> str:
@@ -536,8 +545,14 @@ def run_dispatcher(hub: _Hub, s0: dict[str, Any]) -> str:
     that jumps to the scene for the day): its passes played in turn, each
     from the state the last left, until one leaves the loop. A pass that
     shows nothing new is passed (``repeat``); one that changes nothing
-    loops for ever and leaves the hub as before."""
+    loops for ever and leaves the hub as before. Once per value the reader
+    picked, as lay_out."""
     hub.layout = "days"
+    return versions.play(hub, s0, lambda state: _dispatch(hub, state))
+
+
+def _dispatch(hub: _Hub, s0: dict[str, Any]) -> list[tuple[Any, ...]]:
+    """run_dispatcher's references from ``s0``."""
     sim = _sim(hub)
     f, events, i = hub.label_pos(hub.label)
     refs: list[tuple[Any, ...]] = []
@@ -582,4 +597,4 @@ def run_dispatcher(hub: _Hub, s0: dict[str, Any]) -> str:
             sim.clock_moves += 1
         state = dict(got.outcome.state)
     hub.days_played += sim.turn
-    return hub.consed(refs)
+    return refs

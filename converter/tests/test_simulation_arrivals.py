@@ -295,7 +295,7 @@ def test_a_way_in_the_story_never_takes_keeps_the_world(
     assert "Nobody." in texts(manifest)
 
 
-def test_a_way_in_whose_value_the_story_does_not_tell_keeps_the_world(
+def test_a_way_in_whose_value_the_reader_picked_plays_it_per_value(
         tmp_path: Path) -> None:
     script = TWICE.replace("""            $ day = 3
             $ met = 1
@@ -308,9 +308,34 @@ def test_a_way_in_whose_value_the_story_does_not_tell_keeps_the_world(
 """)
     manifest, ledger = synthetic(tmp_path, script)
     # Whether the stranger was met is the reader's pick on the late
-    # train: the town stays as before (Phase 68 item 10).
-    assert "kept" in hub(ledger)
-    assert "Nobody." in texts(manifest)
+    # train: the town is played once per value, the versions merged
+    # (docs/plan.md Phase 68 item 10). Only the version that looked away
+    # meets him first; both meet him again.
+    record = hub(ledger)
+    assert record["versions"]["values"] == [{"met": 0}, {"met": 1}]
+    met = branch(manifest, "hub-town-38-v1")
+    first, _other = met["routes"]
+    assert route_texts(manifest, first) == ["A stranger on the bench."]
+    lines = texts(manifest)
+    assert lines.count("The stranger again.") == 2
+    assert lines[-1] == "Off we go."
+    assert ledger["coverage"]["unreached"] == 0
+
+
+def test_a_way_in_whose_value_the_story_does_not_tell_keeps_the_world(
+        tmp_path: Path) -> None:
+    script = TWICE.replace("""            $ day = 3
+            $ met = 1
+""", """            $ day = 3
+            $ met = renpy.random.randint(0, 1)
+""")
+    manifest, ledger = synthetic(tmp_path, script)
+    # Whether the stranger was met is drawn at random on the late train:
+    # the town stays as before (Phase 68 item 11).
+    assert hub(ledger)["kept"] == (
+        "button at game/script.rpy:10: its test (met == 2) reads a value "
+        "the converter does not know")
+    assert "Dusk on the platform." in texts(manifest)
 
 
 def test_a_dispatcher_entered_twice(tmp_path: Path) -> None:

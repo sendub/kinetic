@@ -2510,9 +2510,11 @@ Phase 68 item 9b):
   scene model resolves into the world, where the values the story
   brings there (below) name one of its labels: the jump goes to the
   world's layout, and the other names it could take are not read from
-  it (docs/plan.md Phase 68 item 9c). One whose name the converter
-  cannot tell there (the reader picked it), and a computed call into
-  the world, keep it as before.
+  it (docs/plan.md Phase 68 item 9c). One whose name the reader picked
+  (a holiday's days named by the route chosen) plays the world once per
+  pick (Decisions in the unfolded story, below); one whose name the
+  converter cannot tell otherwise, and a computed call into the world,
+  keep it as before.
 - **The world's screen shown outside it.** The map shown at the
   prologue's end (a `call screen` the story does not come back to)
   whose screen the world shows again, every button jumping away, is
@@ -2562,7 +2564,9 @@ every such value had to be set again just before each way in, and the
 world was kept (`it is entered from 2 places, and met, which it reads,
 is not set again before each`). Now a way in where a value it needs is
 unknown keeps it (`... is not known at the way in at
-game/script.rpy:34, where the story brings no one value of it`), and so
+game/script.rpy:34, where the story brings no one value of it`),
+unless the story brings it as the reader picked it (Decisions in the
+unfolded story, below), and so
 does a way in the story's flow does not reach as the converter reads
 it (`... which the story's flow does not reach`: a test menu nothing
 jumps to, or a scene a computed jump the converter does not resolve or
@@ -2624,13 +2628,91 @@ story days: 1 hubs and 0 dispatchers played; scenes 6, clock moves 7; passed wai
 ```
 
 fixtures/free_roam/ `parallel_chains`, `ladder` and `grind` are hubs
-played so, `meter` a dispatcher. Not done yet: values only the reader
-can give (a name, a number typed in: Phase 68 item 10), random pools
+played so, `meter` a dispatcher, `switches` a hub played once per side
+(below). Not done yet: a menu inside the world whose choice jumps away
+(`the menu at game/script.rpy:40 jumps, calls or returns from a
+choice`) and values the reader types (a name, a number), random pools
 and minigames (item 11: a random draw is a value the converter cannot
 tell, so such a hub stays as before), settings, galleries and episodes
 (item 12), and a game's hints (item 13). A run past 2,000 plays (`its
 simulation plays too long`), or whose states go round with nothing
 new, leaves the hub as before with that reason.
+
+#### Decisions in the unfolded story
+
+The game's own menus inside the scenes a run plays stay decisions, and
+so does an `if` chain on the reader's picks made inside the world (a
+character's arc testing what the reader answered in her first scene,
+a local switch): it follows the menu that set the value, as any chain
+the walk reads (Conditions, above). A world that reads a value the
+reader picked before the story came to it (a global switch, a side
+taken at the opening; a meter the earlier menus moved) is played once
+per value: a version (docs/plan.md Phase 68 item 10;
+`kinetic_extract/versions.py`). The values are the ones the story can
+bring to the world's ways in, worked out as Where the story comes to
+the world says but keeping each value a menu choice or a screen button
+sets (at most six for one name, eight versions in all); the run asks
+for them when a button's test, a chain, or a computed jump inside the
+world reads a value it does not know, and when its ways in bring a
+value it needs one of several ways. Only a value the reader's own
+choices set is played so (the scene model's `switch` and `disposition`
+classes, The scene model above): a counter the story raises, a flag it
+sets, a random draw keep the world as before.
+
+The versions' plays are merged into one order:
+
+- **What every version plays, in the same order, comes once**: the
+  market's first line, the scenes every side shares, the way out.
+- **What only some versions play is a decision** (`hub-LABEL-LINE-vN`,
+  the hub's label and line and a count), each route the part one set of
+  versions plays, labelled and decided as an `if` chain on the values
+  is: following the menu that set the value when one menu's choices set
+  it (`follows`, each route's `when` the choices of its versions, the
+  versions with no route passing it at `continueAt`), else worded by
+  its condition (`seen_fish is set`, `met exactly 0`), the other
+  versions a placeholder route. Parts of versions that do not overlap,
+  one after another (the side's market line, then its own place), are
+  one decision of a route per side; a `$` line every version runs among
+  them goes into each route when every version has one, else after the
+  decision when nothing in it reads what the line sets, else the
+  decision ends before it.
+- **A scene the versions play in different orders** comes out in each
+  version's place: the mill once, the well before it on the south road
+  and after it on the north, each copy a route of its own decision.
+
+A version that meets a new value it does not know asks again, up to
+four times. A world whose values the story cannot bring, or whose
+versions differ where the condition cannot be worded, is kept with that
+reason. The `hubs` record of a world played so has a `versions` record:
+the names, the values of each version in play order, and the number of
+decisions the merge made; its `simulation` record is the first
+version's run:
+
+```json
+"versions": {"names": ["side"],
+             "values": [{"side": "guild"}, {"side": "smugglers"}],
+             "decisions": 1}
+```
+
+fixtures/free_roam/ `switches` is such a world: the side picked at the
+opening decides the market's line and the place of the second day, one
+decision following the opening menu, and Tamsin's arc follows her first
+scene's menu.
+
+A screen of ways out the story does not come back to (a choice, Screen
+hubs above) whose button is offered only on a value the reader's own
+choices set and the converter cannot tell there (`if brave:` around a
+`textbutton`, `brave` a `switch` or `disposition`) is a decision with
+that button a conditional choice, labelled as a menu's `if` choice is:
+following the menus that set the value (`Dark alley (If you chose:
+Climb the old wall)`), else worded by its condition, in each language's
+words. Before, the choice was kept (`button at game/script.rpy:8: its
+test (brave) reads a value the converter does not know`) and its ways
+out read one after another. A test on a value the story itself sets (a
+progress flag a later day sets, a counter), on a random draw or on one
+of Ren'Py's own values keeps it as before: offered at every place the
+screen stands, such a button's route would bring a later scene's lines
+forward to where the story first shows the screen.
 
 ### Which path to follow first
 

@@ -276,6 +276,12 @@ HUB_TWO_WAYS_UNKNOWN = HUB_TWO_STATES.replace(
             pass
 """)
 
+# The same, the fish bought or not by a draw at random: no one value and
+# no reader's pick, so the hub is kept (docs/plan.md Phase 68 item 11).
+HUB_TWO_WAYS_RANDOM = HUB_TWO_WAYS_UNKNOWN.replace("""        "Buy fish on the way":
+            $ seen_fish = True""", """        "Buy fish on the way":
+            $ seen_fish = renpy.random.random() < 0.5""")
+
 # A choice whose buttons `Call` labels that jump away: each never comes
 # back to the screen, so each is a way out as a `Jump` is.
 CHOICE_CALLED_AWAY = """\
@@ -635,12 +641,37 @@ def test_ways_in_that_carry_one_state_share_a_layout(tmp_path: Path) -> None:
     assert ledger["coverage"]["unreached"] == 0
 
 
-def test_ways_in_that_leave_a_value_unknown_keep_the_hub(
+def test_ways_in_that_bring_the_reader_s_pick_play_it_per_value(
         tmp_path: Path) -> None:
     manifest, ledger = synthetic(tmp_path, HUB_TWO_WAYS_UNKNOWN)
     record = hub(ledger)
     # The evening way in sets no stall again, and the story brings it
-    # there with the fish bought or not (docs/plan.md Phase 68 item 9c).
+    # there with the fish bought or not, as the reader picked on the way
+    # (docs/plan.md Phase 68 item 10): the market is played once per
+    # value, the versions merged, what only one plays a decision worded
+    # by its condition (seen_fish is set in more places than one menu).
+    assert record["layout"] == "days"
+    assert record["versions"] == {
+        "names": ["seen_fish"],
+        "values": [{"seen_fish": False}, {"seen_fish": True}],
+        "decisions": 1}
+    picked = branch(manifest, "hub-market_hub-43-v1")
+    assert labels(picked) == ["seen_fish is not set", "seen_fish is set"]
+    assert route_texts(manifest, picked["routes"][0]) == [
+        "The fish are cheap now."]
+    lines = texts(manifest)
+    assert lines.count("The lamps come on one by one.") == 1
+    assert lines[-1] == "Home with my basket."
+    assert ledger["coverage"]["unreached"] == 0
+
+
+def test_ways_in_that_leave_a_value_unknown_keep_the_hub(
+        tmp_path: Path) -> None:
+    manifest, ledger = synthetic(tmp_path, HUB_TWO_WAYS_RANDOM)
+    record = hub(ledger)
+    # The evening way in sets no stall again, and the story brings it
+    # there with the fish bought or not, drawn at random (docs/plan.md
+    # Phase 68 item 9c; item 11 reads random draws).
     assert record["kept"] == (
         "it is entered from 2 places, and seen_fish, which it reads, is "
         "not known at the way in at game/script.rpy:39, where the story "
@@ -682,7 +713,7 @@ def test_a_kept_screen_s_spaced_jumps_are_not_read_in_a_row(
     # The kept hub above, its actions written `Jump ("x")`: the walk's
     # reading of its targets one after another stays as it was, so its
     # scenes stay unreached rather than read in a row.
-    script = HUB_TWO_WAYS_UNKNOWN.replace('Jump("', 'Jump ("')
+    script = HUB_TWO_WAYS_RANDOM.replace('Jump("', 'Jump ("')
     manifest, ledger = synthetic(tmp_path, script)
     assert hub(ledger)["kept"].startswith("it is entered from 2 places")
     lines = texts(manifest)
