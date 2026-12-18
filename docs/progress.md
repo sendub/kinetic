@@ -13938,7 +13938,43 @@ truthful: an unchecked box means nothing was accepted.
       walks to the end; `run_pytest.py --half rest` 3889 passed.
       Orchestrator: the new and touched files with the hub walks and
       browser marker, 170 passed.)
-- [ ] Free-roam worlds entered by other ways (item 9b, leads of item 9).
+- [x] Free-roam worlds entered by other ways (item 9b, leads of item 9).
+      (2026-12-18: `hubs.py` finds a hub's world (its strongly connected
+      part of the label graph, once per program) and takes as ways in a
+      jump or fall-through into any of its labels, a jump in an arm of
+      an `if` chain the walk does not convert, `label start` inside it,
+      and its own screen shown outside it; in days mode the world's
+      other screens are its places (`~site` in the state, a visit that
+      only changes place passed as `move`); a hub screen inside an `if`
+      arm on tracked values is read, one inside a menu choice or on the
+      reader's pick kept; a days layout or dispatcher that plays no
+      scene is kept ("by story day it plays no scene"); a world kept
+      after being read ahead of its outside screen is re-read in script
+      order. Records gain `sites` and `entersAt`. Caches (worlds, sites,
+      predecessors, ways in, values per label) and skipped attempts:
+      hub unfolding over the corpus 348 s -> 32 s, worst game 70.7 s ->
+      4.9 s. Docs: docs/extracting.md "Where the story comes to the
+      world", CREATE.md, CHANGELOG. Decisions taken: a `call` from
+      outside into a world label is that scene's own use, not a way in;
+      other screens join a world only in days mode, a screen with a
+      timer, an unread action or no buttons is no place; one run per
+      way-in group, the ledger recording the first; a days layout that
+      plays nothing is kept; a world is played and recorded once.
+      Corpus (111 games to the hub stage, 12 small ones fully converted,
+      scripts only, cache in scratch, 52 GB free at the end): laid-out
+      records identical everywhere, manifests byte-identical; every
+      formerly blocked hub now stops at a later limit: entered from
+      several places with values not set again (387 hubs, 44
+      dispatchers; item 9c), a computed jump into the world (item 9c,
+      item 14), a screen not found, an unread action or a `for` loop
+      (item 14), a minigame screen shown over it (item 11). Subagent:
+      `test_simulation_entries.py` 11, `test_simulation_entries_walks.py`
+      7 forms walked to the end; 18 fail with the change reverted;
+      `run_pytest.py --half rest` 3900 passed. Orchestrator: the new
+      and touched hub and simulation files with their walks and the
+      browser marker, 188 passed.)
+- [ ] Worlds entered at several points of the story (item 9c, leads of
+      item 9b).
 - [ ] Decisions in the unfolded story (item 10).
 - [ ] Random pools, rolls and minigames (item 11).
 - [ ] Settings, editions, episodes (item 12).

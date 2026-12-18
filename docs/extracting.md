@@ -2247,9 +2247,13 @@ docs/plan.md Phase 68 item 7b reads the forms games write most:
   from the script's `default` values. A way in that leaves a value the
   hub reads as the reader's last visit left it keeps the hub as before
   (`kept`: `it is entered from N places, and NAME, which it reads, is
-  not set again before each`), as does a way in from another screen's
-  button or from an `if` arm's jump. The record's `entries` counts the
-  ways in.
+  not set again before each`), as does a computed jump or call into it
+  or an `if` arm's `call` of it (`kept`: `a computed jump, or an if
+  arm's call, leads into it at SOURCE`). A `jump` in an arm of an `if`
+  chain the walk does not convert is a way in as any other (Phase 68
+  item 9b). The record's `entries` counts the ways in; how the story
+  comes to a hub's world by its other labels and screens is under "The
+  simulation by story day", "Where the story comes to the world".
 
 - **A choice shown inside a block.** A choice screen shown inside an
   `if`, `elif` or `else` arm or a menu choice of label flow, at any
@@ -2265,10 +2269,14 @@ docs/plan.md Phase 68 item 7b reads the forms games write most:
   converter does not follow. A screen whose buttons test a value the
   label or a button changes stays as before (`kept`: `it is shown
   inside an if arm or a menu choice, and its buttons test NAME, which
-  the converter cannot tell there`), as does a hub (a screen the story
-  comes back to) shown inside a block (`kept`: `its screen is shown
-  inside an if arm or a menu choice`). Screens inside `while` loops and
-  `if` chains the walk does not convert are not read.
+  the converter cannot tell there`). A hub (a screen the story comes
+  back to) shown inside an `if` arm is read where it stands when the
+  values the converter follows decide the arm (Phase 68 item 9b: the
+  day's map in one arm, the night's in the other); one inside a menu
+  choice, or inside an arm on the reader's pick, stays as before
+  (`kept`: `its screen is shown inside a menu choice, or an if arm on a
+  value the converter does not follow`). Screens inside `while` loops
+  and `if` chains the walk does not convert are not read.
 
 The summary counts the choices among the laid-out hubs:
 
@@ -2276,15 +2284,16 @@ The summary counts the choices among the laid-out hubs:
 screen hubs: 4: laid out 3 (1 in rounds, 2 as choices), kept as before 1
 ```
 
-Not read yet: a hub shown inside an `if` or menu block rather than at
-its label's top level, a button in a `for` loop over a list the screen
-or the script builds (most are galleries and talk-topic lists, whose
-label a `SetVariable` before the `Jump` names), actions a game defines
-itself (`Function(...)`, its own classes), screens shown only from
-Python or from another screen's button, and screens a game adds to every
-scene (`config.overlay_screens`, a quick menu's map button). A hub whose
+Not read yet: a hub shown inside a menu choice, a button in a `for`
+loop over a list the screen or the script builds (most are galleries
+and talk-topic lists, whose label a `SetVariable` before the `Jump`
+names), actions a game defines itself (`Function(...)`, its own
+classes), screens shown only from Python or by another screen's `Show`
+action, and screens a game adds to every scene
+(`config.overlay_screens`, a quick menu's map button). A hub whose
 picks do not exclude each other, or whose tests read the clock (a day
-or time of day the scenes move on), is played by story day (below).
+or time of day the scenes move on), is played by story day (below),
+with the other screens of its world (rooms its buttons lead to).
 
 ### The scene model
 
@@ -2479,6 +2488,51 @@ reader drives), where the run would leave a scene or a way out
 unshown, is read by state as before; a closed set still reads in
 rounds.
 
+#### Where the story comes to the world
+
+A hub's world is every label its label reaches and comes back from
+(the scenes, the day's end, the rooms). The run starts where the story
+first comes to it, which need not be the hub's label (docs/plan.md
+Phase 68 item 9b):
+
+- **A way in at another label.** A `jump` from outside the world to
+  any of its labels, or the story falling into one (a `morning` label
+  that jumps on to the map), is a way in; the run reads from that
+  label to the screen, and what it shows plays once (a visit that comes
+  back through it shows nothing new). A `call` of one of the world's
+  scenes from outside is that scene's own use, no way in. A world that
+  holds `label start` is entered there with the script's defaults. A
+  `jump` in an arm of an `if` chain the walk does not convert is a way
+  in too; a computed jump or call into the world keeps it as before.
+- **The world's screen shown outside it.** The map shown at the
+  prologue's end (a `call screen` the story does not come back to)
+  whose screen the world shows again, every button jumping away, is
+  where the story comes to the world: the run starts at that screen.
+  Before, it was read as a choice of its buttons' ways out, or kept and
+  its targets read in a row.
+- **Several screens.** Each screen of the world the story waits on is
+  one of the world's places: rooms a hall's buttons lead to (each its
+  own `call screen`), the map shown again at each scene's end, the
+  day's map and the night's in the arms of an `if` on the time of day
+  (an arm the values the converter follows decide). A visit ends when
+  it reaches any of them, and the state says which; a screen whose
+  buttons all jump away is one place however many statements show it.
+  A visit that only goes to another screen (a door, a "Back" button)
+  is a `move`: passed as a wait is, unless it shows a new line. A
+  screen the converter cannot read (an action it does not know, a
+  countdown) is no place: a visit reaching it keeps the world as
+  before. The world is played and recorded once, under the screen read
+  first; its other screens get no record.
+
+A dispatcher whose loop the story enters at another label (a `new_day`
+label that sets the scene and jumps on to it) is read from there in the
+same way. A hub's screen inside a menu choice, or inside an `if` arm on
+the reader's pick, keeps the world as before. So does a world where
+the run would play no scene (a notice board whose adverts change
+nothing, a loop the way in already sets past every scene: `kept`: `by
+story day it plays no scene`); a screen shown outside it is then read
+on its own, as a choice of its buttons.
+
 Visits that show nothing new are dropped by kind, the mildest kind
 when a line is met in several ways: `repeat` (the visit's lines were
 shown before, or a counter past its last test plays the same again),
@@ -2507,11 +2561,15 @@ The `hubs` record of a hub played so has `layout` `days` and a
 `played` counts the scenes played and `clockMoves` the waits passed.
 `steps` lists each scene played (at most 60, `moreSteps` counting the
 rest): the `button` that plays it (none for a dispatcher), its `kind`
-(`step`, `grind` for a kept instance, `wait` for a wait's new line),
+(`step`, `grind` for a kept instance, `wait` for a wait's new line,
+`move` for a move's),
 the labels its visit runs through and the clock when it plays.
 `passed` counts the visits passed, per kind (`wait`, `grind`,
-`repeat`) and button. `end` is `way out`, or `no way out` when the
-story ends at the hub. `clock` names the clock values the run moves,
+`move`, `repeat`) and button. `end` is `way out`, or `no way out` when
+the story ends at the hub. The hub record's `sites` lists the world's
+other screens (their statements), and `entersAt` the labels, or the
+statements of the world's screen shown outside it, its ways in go to
+when not the hub's label. `clock` names the clock values the run moves,
 `counters` the counters it caps (a counter only ever raised and
 compared with literals is followed up to its last test), and
 `resourcesMet` the resources taken as met. The summary prints one line

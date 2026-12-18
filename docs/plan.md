@@ -8300,6 +8300,21 @@ The orchestrator's choices, within those decisions:
     each form, from a synthetic project, played by story day and walked to the
     end; the corpus count per class, the games whose placed lines move sampled
     with `kinetic check` and read with `kinetic export`.
+9c. Worlds entered at several points of the story (leads of item 9b). Item 9b
+    lifts item 9's blockers, but no corpus hub or dispatcher is played yet:
+    each stops at a later limit. The largest is a world the story enters from
+    several places with values the earlier play left and the world does not set
+    again (387 hubs in 20 games, 44 dispatchers): carry the walk's state at
+    each way in into that way in's run, so each entry plays from the values the
+    story brings. Next, a computed `jump expression` into the world (149 hubs,
+    21 dispatchers, more under item 9b's other blockers) whose names item 8's
+    model resolves: take each resolved name as a way in. Rooms worlds whose
+    room values are unknown at the way in, or whose choice menu jumps away, and
+    worlds entered from another screen's button, where they follow from the
+    same state. Tests: a world entered twice with different earlier values,
+    each played from its own; a world entered by a resolved computed jump; the
+    corpus count per class, the games whose placed lines move sampled with
+    `kinetic check` and read with `kinetic export`.
 10. Decisions in the unfolded story. The game's own menus inside scenes stay
     decisions. A gate or line on a reader-fed value is a decision at the
     threshold, worded by its condition (the existing words decision). A local
@@ -8319,8 +8334,11 @@ The orchestrator's choices, within those decisions:
     value; today such a field is kept as written, so this item builds it (a
     lead of item 6). A quiz minigame shown by `call screen`, its hotspots
     returning values and a countdown `use`d in it, is read as a choice with the
-    time-out (a lead of item 1c). Tests: the fixtures' pool and minigame; a
-    shuffle bag; an encounter chance on a chain step.
+    time-out (a lead of item 1c). A scene that shows a minigame screen over a
+    free-roam world (`show screen`, a photoshoot and the like) keeps the world
+    as before (about 350 in the corpus, a lead of item 9b): read the minigame
+    so the world plays. Tests: the fixtures' pool and minigame; a shuffle bag;
+    an encounter chance on a chain step.
 12. Settings, editions, episodes. Toggles, persistent data, editions, save
     migration and gallery copies as chosen; a gallery's copy of a scene counts
     as dropped (gallery copy), not unreached, including a label reached only by
@@ -8361,9 +8379,13 @@ The orchestrator's choices, within those decisions:
     buttons are made by a `for` loop and screens whose buttons only set values
     (stat and talk screens), computed names on an object's attribute or a
     label's parameter, and `eval` of a string an object holds or a helper
-    function's argument (no `eval` string in the corpus is a literal). Tests: a
-    small generic fixture project per framework; the corpus count for the games
-    each covers.
+    function's argument (no `eval` string in the corpus is a literal). Item 9b
+    found free-roam hub screens kept for forms this item reads: a screen the
+    converter does not find (defined in Python or by a framework, 795 in the
+    corpus), a button action it does not read (324), buttons from a `for` loop
+    (73), and a computed `jump expression` into a world whose names item 8 does
+    not resolve. Tests: a small generic fixture project per framework; the
+    corpus count for the games each covers.
 15. The run-time hook adapter. The engine that registers scenes at run time
     (`add_hook`, `autorun_to_object` and their kin) in the hand-converted game
     and its sibling: hooks and quest registration read as scene units and
@@ -8389,7 +8411,7 @@ The orchestrator's choices, within those decisions:
     to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 7c -> 8
--> 9 -> 9b -> 10 -> 11 -> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18, serial: items
-1 to 4 are the agent's fixes, which need nothing the phase builds; items 7 to
-15 change the converter's walk and layout in the same files, and item 16
+-> 9 -> 9b -> 9c -> 10 -> 11 -> 12 -> 13 -> 14 -> 15 -> 16 -> 17 -> 18, serial:
+items 1 to 4 are the agent's fixes, which need nothing the phase builds; items
+7 to 15 change the converter's walk and layout in the same files, and item 16
 measures them all.

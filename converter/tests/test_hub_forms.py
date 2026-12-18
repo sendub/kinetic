@@ -753,10 +753,14 @@ def test_a_nested_choice_s_pick_is_followed(tmp_path: Path) -> None:
 
 
 def test_a_hub_shown_inside_a_block_is_kept(tmp_path: Path) -> None:
+    # Shown inside an `if` arm on the reader's pick: the converter cannot
+    # tell whether the story reaches it (a hub inside an arm the values
+    # decide is played: test_simulation_entries.py).
     manifest, ledger = synthetic(tmp_path, HUB_IN_IF_ARM)
     record = hub(ledger)
-    assert record["kept"] == ("its screen is shown inside an if arm or a "
-                              "menu choice")
+    assert record["kept"] == ("its screen is shown inside a menu choice, or "
+                              "an if arm on a value the converter does not "
+                              "follow")
     assert "layout" not in record
     # The walk reads the screen's targets in a row, as before.
     assert "The water is far down." in texts(manifest)

@@ -197,6 +197,21 @@ older converter is unchanged):
   passed), a dispatcher's `"dispatcher": true`, and the summary prints
   a `story days:` line (docs/extracting.md, "The simulation by story
   day").
+- Such a game is played from where the story comes to its world, and
+  a world of several screens is played as one. A loop the story enters
+  at another label (a `morning` label that jumps on to the map, a
+  dispatcher's `new_day`), a loop that holds `label start`, a way in
+  from an arm of an `if` chain the walk does not convert, and the map
+  first shown at the prologue's end are each a way in; rooms a hall's
+  buttons lead to, the map shown again at each scene's end and a day
+  map and a night map in the arms of an `if` on the time of day are the
+  world's places, a visit that only goes from one to another passed as
+  `move`. Before, each such hub was kept and its buttons' scenes read
+  one after another (`nothing outside it leads into it`, `its screen is
+  shown inside an if arm or a menu choice`, `a screen's button or an if
+  arm's jump leads into it`). The hub record lists the other screens
+  under `sites` and the ways in not at its label under `entersAt`
+  (docs/extracting.md, "Where the story comes to the world").
 
 ## 1.22.0 (2026-12-15)
 

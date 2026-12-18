@@ -13,18 +13,21 @@ state the story enters it with:
   label name evaluated) and classed: ``out`` (the story leaves the hub),
   ``idle`` (it changes nothing a test reads; a counter moved past every
   test on it is no change: the repeating last step of a ladder),
-  ``wait`` (only the clock moves: going home, sleeping), ``grind`` (a
-  resource moves: money, points, energy) or ``step`` (the story moves
-  on: a progress counter, a flag);
+  ``wait`` (only the clock moves: going home, sleeping), ``move`` (only
+  the place moves: another of the world's screens, a room, item 9b),
+  ``grind`` (a resource moves: money, points, energy) or ``step`` (the
+  story moves on: a progress counter, a flag);
 - a visit that shows something no placed visit showed (a line, a
-  picture, a menu; for a wait a line) is played: its content goes into
+  picture, a menu; for a wait or a move a line), nor the way in, is
+  played: its content goes into
   the story, its effects into the state. Among several, the button
   played least lately goes first, then screen order, so chains take
   turns; a grind visit is played at most once per story day;
 - with none, the shortest run of visits that leads to one is searched
   (breadth first over the states, up to SEARCH_DEPTH visits and
   SEARCH_STATES states): the clock moved by waits, resources earned by
-  grind, a progress step that shows nothing new taken. Those visits are
+  grind, the world's screens visited, a progress step that shows nothing
+  new taken. Those visits are
   passed (counted in the ledger by kind), never shown;
 - when nothing new can be reached, resources are taken as met (each set
   past any test, float("inf")) once, and the search runs again;
@@ -83,46 +86,57 @@ def caps(hub: _Hub) -> dict[str, int]:
     from which every comparison on it reads the same (past it, the
     counter's moves change nothing a test tells)."""
     prog = hub.prog
-    texts = _texts(hub)
+    # Each counter's cap, once per program (item 9b: every way into every
+    # hub starts a run of its own).
+    known: dict[str, int | None] | None = getattr(prog, "_caps", None)
+    if known is None:
+        known = prog._caps = {}
     out: dict[str, int] = {}
     for var in sorted(hub.tracked):
-        value = hub.prog.defaults.get(var)
-        if not isinstance(value, int) or isinstance(value, bool):
-            continue
-        sets = [a for a in prog.sets.get(var, [])
-                if a.op not in ("default", "define")]
-        if not sets or any(a.op != "+=" for a in sets):
-            continue
-        word = re.compile(rf"(?<![\w.]){re.escape(var)}(?![\w(])")
-        rises = re.compile(rf"(?<![\w.]){re.escape(var)}\s*\+=\s*(\d+)")
-        left = re.compile(rf"(?<![\w.]){re.escape(var)}\s*"
-                          rf"(==|!=|<=|>=|<|>)\s*(-?\d+)(?![\w.])")
-        right = re.compile(rf"(?<![\w.])(-?\d+)\s*(==|!=|<=|>=|<|>)\s*"
-                           rf"{re.escape(var)}(?![\w(])")
-        cap = 0
-        ok = True
-        for text in texts:
-            found = len(word.findall(text))
-            if not found:
-                continue
-            known = 0
-            for m in rises.finditer(text):
-                if int(m.group(1)) <= 0:
-                    ok = False
-                known += 1
-            for m in left.finditer(text):
-                cap = max(cap, _cap_of(m.group(1), int(m.group(2)), True))
-                known += 1
-            for m in right.finditer(text):
-                cap = max(cap, _cap_of(m.group(2), int(m.group(1)), False))
-                known += 1
-            if known != found:
-                ok = False
-            if not ok:
-                break
-        if ok:
-            out[var] = max(cap, value)
+        if var not in known:
+            known[var] = _cap(prog, var, _texts(hub))
+        if known[var] is not None:
+            out[var] = known[var]
     return out
+
+
+def _cap(prog: Any, var: str, texts: list[str]) -> int | None:
+    """caps() for one counter: None for none."""
+    value = prog.defaults.get(var)
+    if not isinstance(value, int) or isinstance(value, bool):
+        return None
+    sets = [a for a in prog.sets.get(var, [])
+            if a.op not in ("default", "define")]
+    if not sets or any(a.op != "+=" for a in sets):
+        return None
+    word = re.compile(rf"(?<![\w.]){re.escape(var)}(?![\w(])")
+    rises = re.compile(rf"(?<![\w.]){re.escape(var)}\s*\+=\s*(\d+)")
+    left = re.compile(rf"(?<![\w.]){re.escape(var)}\s*"
+                      rf"(==|!=|<=|>=|<|>)\s*(-?\d+)(?![\w.])")
+    right = re.compile(rf"(?<![\w.])(-?\d+)\s*(==|!=|<=|>=|<|>)\s*"
+                       rf"{re.escape(var)}(?![\w(])")
+    cap = 0
+    ok = True
+    for text in [t for t in texts if var in t]:
+        found = len(word.findall(text))
+        if not found:
+            continue
+        seen = 0
+        for m in rises.finditer(text):
+            if int(m.group(1)) <= 0:
+                ok = False
+            seen += 1
+        for m in left.finditer(text):
+            cap = max(cap, _cap_of(m.group(1), int(m.group(2)), True))
+            seen += 1
+        for m in right.finditer(text):
+            cap = max(cap, _cap_of(m.group(2), int(m.group(1)), False))
+            seen += 1
+        if seen != found:
+            ok = False
+        if not ok:
+            break
+    return max(cap, value) if ok else None
 
 
 def _texts(hub: _Hub) -> list[str]:
@@ -232,7 +246,7 @@ class Sim:
         self.hub.note(state, opts)
         here = self.key(state)
         for v in opts:
-            if v.cat == "wait":
+            if v.cat in ("wait", "move"):
                 self.hub.wait_edges.setdefault(here, set()).add(
                     self.key(v.after))
         self.cache[concrete] = opts
@@ -243,8 +257,10 @@ class Sim:
             return "out"
         if v.kind == "idle":
             return "idle"
+        if v.kind == "move":
+            return "move"
         before, after = dict(self.key(state)), dict(self.key(v.after))
-        own = v.run.labels - {self.hub.label}
+        own = v.run.labels - self.hub.site_labels
         changed = {k for k in set(before) | set(after)
                    if before.get(k) != after.get(k)
                    and self.hub._read_elsewhere(k, own)}
@@ -274,10 +290,10 @@ class Sim:
         return False
 
     def content(self, v: Visit) -> set[Any]:
-        """What a visit shows: its lines, and (but for a wait) its
-        pictures and menus."""
+        """What a visit shows: its lines, and (but for a wait or a move
+        to another of the world's screens) its pictures and menus."""
         out: set[Any] = set(v.run.says)
-        if getattr(v, "cat", "") == "wait":
+        if getattr(v, "cat", "") in ("wait", "move"):
             return out
         for ref in v.run.refs:
             if ref[0] == "event" and ref[1].kind in ("visual", "video"):
@@ -287,7 +303,7 @@ class Sim:
         return out
 
     def new(self, v: Visit, state: dict[str, Any]) -> bool:
-        if getattr(v, "cat", "") not in ("step", "grind", "wait"):
+        if getattr(v, "cat", "") not in ("step", "grind", "wait", "move"):
             return False
         if not self.content(v) - self.placed:
             return False
@@ -324,7 +340,7 @@ class Sim:
             if len(path) >= SEARCH_DEPTH:
                 continue
             for v in opts:
-                if v.cat not in ("step", "grind", "wait"):
+                if v.cat not in ("step", "grind", "wait", "move"):
                     continue
                 k = self.key(v.after)
                 if k in seen:
@@ -365,8 +381,8 @@ class Sim:
     def pass_(self, v: Visit) -> dict[str, Any]:
         """A visit taken to move on, showing nothing new."""
         self._count()
-        kind = {"wait": "wait", "grind": coverage.GRIND}.get(
-            v.cat, coverage.REPEAT)
+        kind = {"wait": "wait", "grind": coverage.GRIND,
+                "move": "move"}.get(v.cat, coverage.REPEAT)
         if v.cat == "wait":
             self.clock_moves += 1
         self.passed[(kind, v.button.source)] += 1
@@ -397,11 +413,12 @@ class Sim:
 
     def run(self, s0: dict[str, Any]) -> str:
         hub = self.hub
-        arrival = hub.arrive(s0)
-        if arrival.outcome.kind != "hub":
-            raise HubFail("its entry does not come to its screen")
+        arrival = hub.arrive_or_fail(s0)
         refs: list[tuple[Any, ...]] = list(arrival.refs)
         state = dict(arrival.outcome.state)
+        # What the way in shows is shown: a visit coming back through it
+        # (the hub's own lines before its screen) shows nothing new.
+        self.placed |= shows(arrival)
         label = self._run(state, refs)
         if self.offered - self.placed or self.outs_offered - self.outs_taken:
             # Order only reorders: a pick that leaves another's scenes
@@ -486,13 +503,32 @@ class Sim:
         return out
 
 
+def shows(run: Any) -> set[Any]:
+    """What a reading shows: its lines, pictures and menus."""
+    return set(run.says) | {("picture", r[1].source) for r in run.refs
+                            if r[0] == "event"
+                            and r[1].kind in ("visual", "video")} \
+        | {("menu", r[1].source) for r in run.refs if r[0] == "fork"}
+
+
+def _sim(hub: _Hub) -> Sim:
+    """A run of its own for each state a way into the hub carries (its
+    ways in are paths no one reader takes together); the ledger records
+    the first."""
+    sim = Sim(hub)
+    if hub.sim is None:
+        hub.sim = sim
+    return sim
+
+
 def lay_out(hub: _Hub, s0: dict[str, Any]) -> str:
     """The hub played by story day from ``s0``: the label its entry goes
     to."""
     hub.layout = "days"
-    sim = hub.sim if hub.sim is not None else Sim(hub)
-    hub.sim = sim
-    return sim.run(s0)
+    sim = _sim(hub)
+    first = sim.run(s0)
+    hub.days_played += sim.turn
+    return first
 
 
 def run_dispatcher(hub: _Hub, s0: dict[str, Any]) -> str:
@@ -502,28 +538,34 @@ def run_dispatcher(hub: _Hub, s0: dict[str, Any]) -> str:
     shows nothing new is passed (``repeat``); one that changes nothing
     loops for ever and leaves the hub as before."""
     hub.layout = "days"
-    sim = hub.sim if hub.sim is not None else Sim(hub)
-    hub.sim = sim
+    sim = _sim(hub)
     f, events, i = hub.label_pos(hub.label)
     refs: list[tuple[Any, ...]] = []
     state = dict(s0)
+    if hub.entry is not None and hub.entry != hub.label:
+        # The story enters the loop at another of its labels (docs/plan.md
+        # Phase 68 item 9b): read from there to the dispatcher.
+        arrival = hub.arrive(state)
+        if arrival.outcome.kind != "hub":
+            raise HubFail("its entry does not come to it")
+        hub.unshown(arrival)
+        refs += arrival.refs
+        sim.placed |= shows(arrival)
+        state = dict(arrival.outcome.state)
     while True:
         got = hub.run((f, events, i + 1), state)
         sim._count()
-        shows = set(got.says) | {("picture", r[1].source) for r in got.refs
-                                 if r[0] == "event"
-                                 and r[1].kind in ("visual", "video")} \
-            | {("menu", r[1].source) for r in got.refs if r[0] == "fork"}
+        seen = shows(got)
         if got.outcome.kind != "hub":
             hub.unshown(got)
             refs += got.refs
             break
         if sim.key(got.outcome.state) == sim.key(state):
             raise HubFail("its loop comes back with nothing changed")
-        if shows - sim.placed or got.skipped:
+        if seen - sim.placed or got.skipped:
             hub.unshown(got)
             refs += got.refs
-            sim.placed |= shows
+            sim.placed |= seen
             sim.turn += 1
             if len(sim.steps) < STEPS_LISTED:
                 one: dict[str, Any] = {"labels": sorted(got.labels - {
@@ -539,4 +581,5 @@ def run_dispatcher(hub: _Hub, s0: dict[str, Any]) -> str:
         if any(got.outcome.state.get(v) != state.get(v) for v in sim.clock):
             sim.clock_moves += 1
         state = dict(got.outcome.state)
+    hub.days_played += sim.turn
     return hub.consed(refs)

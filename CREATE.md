@@ -948,7 +948,12 @@ kinetic report novel-play --json
   scenes run on by story day (a clock, a ladder, grind) is played as a
   reader plays it, its scenes in the order they open (docs/extracting.md,
   "The simulation by story day"); a scene no state opens is not reached,
-  `gate never held`, its gate named. Read the story (`kinetic export`)
+  `gate never held`, its gate named. It is played from where the story
+  comes to its world (a `morning` label before the map, the map first
+  shown at the prologue's end, `label start` inside the loop), and a
+  world of several screens (rooms, a day map and a night map) is played
+  as one, its record listing the other screens under `sites` and the
+  ways in under `entersAt`. Read the story (`kinetic export`)
   around a few days to check the order is the game's. Check those kinds
   read as the game means; the build ledger's `hubs` says how each hub
   was laid out, or why it was kept as before (its buttons then read one
