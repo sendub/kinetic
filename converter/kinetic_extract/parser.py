@@ -232,6 +232,18 @@ def replay_label(name: str) -> bool:
     return _REPLAY_LABEL_RE.search(name.lstrip(".")) is not None
 
 _SCREEN_HEAD_RE = re.compile(r"screen\s+([A-Za-z_]\w*)")
+# A screen statement run at an init priority, Ren'Py's `init N statement`
+# form (`init 1 screen town_map():`; docs/plan.md Phase 68 item 14).
+_INIT_SCREEN_RE = re.compile(r"init\s+(?:[+-]?\d+\s+)?(screen\s.*)")
+
+
+def init_screen(line: str) -> str:
+    """A stripped line's screen statement without an `init N` before it
+    (the line itself for any other)."""
+    m = _INIT_SCREEN_RE.fullmatch(line) if line.startswith("init") \
+        else None
+    return m.group(1) if m else line
+
 # An assignment to a plain name, and a screen's SetVariable action.
 _ASSIGN_RE = re.compile(
     r"(?:\$\s*|define\s+(?:[+-]?\d+\s+)?|default\s+)?(?:store\.)?"
@@ -3140,7 +3152,7 @@ def _scan_screens(raw_lines: list[str], relname: str
     out: dict[str, screen_mod.Screen | str] = {}
     for j, raw in enumerate(raw_lines):
         content = strip_comment(raw)
-        head = content.strip()
+        head = init_screen(content.strip())
         if statement_word(head) != "screen" or not head.endswith(":"):
             continue
         indent = len(content) - len(content.lstrip(" \t"))
@@ -4713,6 +4725,7 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                 continue
             skip_indent = None
             skip_read = False
+        line = init_screen(line)
         keyword = statement_word(line)
         rest = line[len(keyword):].strip()
         if rest.startswith(":"):

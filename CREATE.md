@@ -966,7 +966,16 @@ kinetic report novel-play --json
   tests tell apart (`trust 4 or more`). A menu in such a world whose
   choice leaves it (a scene's `jump` out of the world) is a decision,
   that choice's route the way out and the others going on in the
-  world. Read the story (`kinetic export`)
+  world. Screens written as the corpus writes them are read too: `init
+  1 screen`, a screen's parameters taking the values the statement
+  passes (`call screen door("yard")`, `use place("smithy")`), `If`,
+  `SensitiveIf`, `IncrementVariable`, a button's `Show("phone")`
+  offering the phone's buttons, a button setting only values no test
+  reads passed over, a panel that folds out offering its buttons, and a
+  door (a `call screen` whose every button
+  jumps into a world) a way in (docs/extracting.md, "Screen hubs"). A
+  way in nothing the converter reads leads to (a test menu) no longer
+  keeps its world. Read the story (`kinetic export`)
   around a few days, and around each such decision, to check the order
   is the game's. Check those kinds
   read as the game means; the build ledger's `hubs` says how each hub

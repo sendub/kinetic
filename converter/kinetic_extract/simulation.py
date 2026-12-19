@@ -33,7 +33,9 @@ state the story enters it with:
   past any test, float("inf")) once, and the search runs again;
 - then the story leaves by the way out offered (searched for as above
   when none is offered yet); several ways out are one decision. A hub
-  with no way out ends the story.
+  whose run comes to a state with no way out is kept as before: the game
+  would wait there for ever, so the run is stuck, not at the story's
+  end.
 
 Visits never played are hubs' drops, classed by this module's kinds:
 ``repeat`` for a counter moved past its tests (or lines its button
@@ -466,7 +468,15 @@ class Sim:
                 if not self.steps:
                     raise HubFail("at a state it reaches, no button moves "
                                   "the story on")
-                self.end = "no way out"
+                # The game itself would wait here for ever: the run is
+                # stuck, not at the story's end, and ending the story here
+                # would lose what the ways in go on to (docs/plan.md
+                # Phase 68 item 14).
+                left = _world_says(hub) - self.placed
+                stuck = HubFail(f"its run ends with no way out, "
+                                f"{len(left)} of its lines not played")
+                stuck.stuck = True
+                raise stuck
                 refs.append(("return", hub.screen_event))
                 break
             self.outs_taken |= {v.key() for v in outs}
@@ -538,6 +548,31 @@ def lay_out(hub: _Hub, s0: dict[str, Any]) -> str:
         return refs
 
     return versions.play(hub, s0, run)
+
+
+def _world_says(hub: _Hub) -> set[str]:
+    """The say keys of the labels of the hub's world and those its
+    buttons lead to."""
+    from .hubs import _dialogue_keys
+    got = getattr(hub, "_world_says", None)
+    if got is not None:
+        return got
+    prog = hub.prog
+    out: set[str] = set()
+    names = set(hub.world) | {a.target for b in hub.buttons
+                              for a in b.actions
+                              if a.kind in ("jump", "call") and a.target}
+    for name in names:
+        if name not in prog.labels:
+            continue
+        f, i = prog.labels[name]
+        events = prog.parses[f][1].events
+        k = i + 1
+        while k < len(events) and events[k].kind != "label":
+            out.update(_dialogue_keys([events[k]]))
+            k += 1
+    hub._world_says = out
+    return out
 
 
 def run_dispatcher(hub: _Hub, s0: dict[str, Any]) -> str:

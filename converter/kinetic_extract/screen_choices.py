@@ -167,10 +167,16 @@ def _value_of(token: str | None, props: list[str], key: str) -> str | None:
     ("x")`, which Python allows; docs/plan.md Phase 68 item 7b)."""
     for k, word in enumerate(props[:-1]):
         if word == key:
-            value = props[k + 1]
-            if k + 2 < len(props) and props[k + 2].startswith("(") \
+            value, k = props[k + 1], k + 2
+            if k < len(props) and props[k].startswith("(") \
                     and _NAME_RE.fullmatch(value):
-                value += props[k + 2]
+                value += props[k]
+                k += 1
+            # A tuple written with no brackets, `action SetVariable("a",
+            # 0), Jump("b")` (docs/plan.md Phase 68 item 14).
+            while value.endswith(",") and k < len(props):
+                value += " " + props[k]
+                k += 1
             return value
     return token
 

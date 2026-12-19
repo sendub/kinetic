@@ -82,7 +82,8 @@ are implementing and docs/stack.md for settled decisions.
 - `--version` on `kinetic`, `kinetic-extract`, `kinetic-media`, `tools/`
   `validate_content.py`, `assemble_folder.py`, `build_apps.py`,
   `setup_media_tools.py`, `upgrade_folder.py`, `translations.py`,
-  `build_wheel.py` and `publish_demo.py`, and `check-game.mjs`
+  `build_wheel.py`, `publish_demo.py` and `hub_yardstick.py`, and
+  `check-game.mjs`
   prints `Kinetic <VERSION>` and exits, needing no media tools. A built
   `app.js` opens with `/*! Kinetic <version> */`; read a folder's with
   `kinetic_extract.version.folder_player_version` (Python) or
@@ -221,6 +222,14 @@ are implementing and docs/stack.md for settled decisions.
   `KINETIC_SCRATCH_DIR` moves the testing library's scratch folder
   (fresh Chrome profiles, crash dumps; default a checkout's `.tmp/`,
   else the per-user cache's `check/`; `testing/scratch.mjs`).
+- Free-roam worlds over a corpus, scripts only:
+  `.venv/bin/python tools/hub_yardstick.py CORPUS [--out DIR] [--jobs N]
+  [--no-walk]` (the hub stage per game in its own process, no media,
+  caches under DIR, default `.tmp/hub-yardstick/`; prints worlds laid
+  out with lines shown and placed, and kept per reason, naming no game;
+  the records under DIR name games, so delete DIR after; its test
+  `.venv/bin/pytest tools/test_hub_yardstick.py -q`;
+  docs/extracting.md, "The hub yardstick").
 - Report on a game folder for an agent, with no browser:
   `.venv/bin/kinetic report <folder> [--json]` (reading time per route
   by the Timing hold rule, speakers with line counts and look-alike

@@ -265,6 +265,36 @@ older converter is unchanged):
   Before, the screen was kept (`its test (brave) reads a value the
   converter does not know`) and its ways out read one after another
   (docs/extracting.md, "Decisions in the unfolded story").
+- Free-roam screens written the ways games write them are read. Before,
+  such a world was kept as before (`screen town is not read`, `an
+  action the converter does not read (Jump(where))`, `only sets a
+  value`, `a scene shows screen ...`, `... which the story's flow does
+  not reach`) and its scenes read one after another. Now `init 1
+  screen`, a screen's parameters (`call screen door("yard")`, `use
+  place("smithy", "Smithy")`), `If`, `SensitiveIf`, `IncrementVariable`,
+  `Function(renpy.jump, "x")`, Ren'Py's own actions that change nothing
+  (`SelectedIf`, `QuickSave`, `OpenURL` and the like), actions written
+  as a tuple with no brackets or set in an `if` chain among a hotspot's
+  properties, a button's `Show("phone")` (the phone's
+  buttons offered with the screen's), a button setting only values no
+  test reads and a panel that folds out (its buttons offered folded or
+  not) are read; a scene goes on
+  past a screen whose one button only goes on; a door (a `call screen`
+  whose every button jumps into a world) is a way in, and the walk
+  follows it; and a way in nothing the converter reads leads to (a
+  test menu) no longer keeps its world. A world whose run by story day
+  comes to a state with no way out, or whose layout would send a jump
+  to a state it does not write, is kept as before rather than ending
+  the story there or losing the lines behind the jump
+  (docs/extracting.md, "Screen hubs").
+
+New in the tools:
+
+- `tools/hub_yardstick.py CORPUS [--out DIR]` counts, over a corpus of
+  games and from their scripts alone, the free-roam worlds the
+  converter lays out with the lines they show and place, and those it
+  keeps as before by reason, naming no game (docs/extracting.md, "The
+  hub yardstick").
 
 ## 1.22.0 (2026-12-15)
 

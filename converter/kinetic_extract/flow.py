@@ -312,6 +312,38 @@ def _screen_actions(screens: dict[str, tuple[list[FlowStep], list[str]]],
     return out
 
 
+def _bound_actions(blocks: dict[str, tuple[str, list, str]],
+                   step: FlowStep, written: list[FlowStep],
+                   bound: dict[tuple[str, str], list[FlowStep]]
+                   ) -> list[FlowStep]:
+    """The jumps and calls a screen's buttons make of the arguments the
+    statement showing it passes (`call screen door("yard")` of a
+    `Jump(where)` button; docs/plan.md Phase 68 item 14): the labels no
+    action written in the screen names, read as the hubs read the screen
+    (``bound`` caches them by screen and arguments)."""
+    from .hubs import HubFail, read_screen, screen_args
+    args = screen_args(step.statement)
+    if not args or not step.target:
+        return []
+    key = (step.target, args)
+    if key not in bound:
+        named = {a.target for a in written}
+        try:
+            buttons = read_screen(step.target, blocks, args=args)
+        except HubFail:
+            buttons = []
+        out: list[FlowStep] = []
+        for button in buttons:
+            for act in button.actions:
+                if act.kind in ("jump", "call") and act.target \
+                        and act.target not in named:
+                    named.add(act.target)
+                    out.append(FlowStep(act.kind, button.source,
+                                        step.statement, act.target))
+        bound[key] = out
+    return bound[key]
+
+
 def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
              assigns: bool = False) -> tuple[list[_Op], dict[str, int]]:
     """The scripts as one program: each file's events in order then its
@@ -325,9 +357,13 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
     ops: list[_Op] = []
     labels: dict[str, int] = {}
     screens: dict[str, tuple[list[FlowStep], list[str]]] = {}
-    for _rel, parsed in parses:
+    blocks: dict[str, tuple[str, list, str]] = {}
+    for rel, parsed in parses:
         for name, flow in parsed.screens.items():
             screens.setdefault(name, flow)
+        for name, (head, block) in parsed.screen_blocks.items():
+            blocks.setdefault(name, (head, block, rel))
+    bound: dict[tuple[str, str], list[FlowStep]] = {}
     pending: list[tuple[int, list[list[FlowStep]] | list[list[Event]]]] = []
 
     def add(step: FlowStep, f: int, event: Event | None = None) -> None:
@@ -347,8 +383,9 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
             # before docs/plan.md Phase 68 item 7b: not an action written
             # `Jump ("x")`, which only a layout reads (hubs): read so, a
             # screen the story comes back to is no story a reader meets.
-            actions = [a for a in _screen_actions(screens, step.target or "")
-                       if not spaced_action(a)]
+            written = _screen_actions(screens, step.target or "")
+            actions = [a for a in written if not spaced_action(a)]
+            actions += _bound_actions(blocks, step, written, bound)
             taken = parses[f][1].timeouts_taken.get(step.source)
             if taken is not None:
                 # A timer whose time-out is a menu's route (add_timeouts).

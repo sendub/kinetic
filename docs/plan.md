@@ -8418,6 +8418,24 @@ The orchestrator's choices, within those decisions:
     lines placed, and names what stops the rest. Tests: a small generic fixture
     project per framework; the yardstick on a folder of fixture projects; the
     corpus count for the games each covers.
+14b. Game-built buttons, computed jumps and unreached ways in (leads of item
+    14). After item 14 the yardstick keeps 3974 corpus worlds; the forms in
+    reach of static reading are: buttons the game's own code makes (`add ...
+    action=` displayables built in Python, 729); `for`-loop buttons over lists
+    the script defines or the story fills (talk topics, room and door objects,
+    navigation zones, 374); computed `jump expression` names (440); ways in the
+    flow does not reach (599) and ways in where the story brings no one value
+    (326); button tests on unclassed values (243); a scene showing another
+    screen of its world (camera views, 228); worlds entered only from another
+    choice screen's buttons (152). Also the layout rewrite that sends a jump to
+    a `HUB~N` state the world does not write (two worlds of one game, kept by
+    item 14's guard): reproduce it in a synthetic project, fix it, and lay
+    those worlds out. And the decisions three games lose to rejoin skips or
+    merged copies of one menu: check each reads as the game means, else fix.
+    Work the forms in the order that plays the most worlds, judged by the
+    yardstick; game-defined `Function(...)` actions run at play time stay for
+    item 15, minigames for item 11, settings for item 12. Tests: a synthetic
+    project per form with a browser walk; the yardstick before and after.
 15. The run-time hook adapter. The engine that registers scenes at run time
     (`add_hook`, `autorun_to_object` and their kin) in the hand-converted game
     and its sibling: hooks and quest registration read as scene units and
@@ -8443,8 +8461,8 @@ The orchestrator's choices, within those decisions:
     to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 7c -> 8
--> 9 -> 9b -> 9c -> 10 -> 10b -> 14 -> 11 -> 12 -> 13 -> 15 -> 16 -> 17 -> 18,
-serial: items 1 to 4 are the agent's fixes, which need nothing the phase
+-> 9 -> 9b -> 9c -> 10 -> 10b -> 14 -> 14b -> 11 -> 12 -> 13 -> 15 -> 16 -> 17
+-> 18, serial: items 1 to 4 are the agent's fixes, which need nothing the phase
 builds; items 7 to 15 change the converter's walk and layout in the same files,
 and item 16 measures them all. Item 14 moved ahead of item 11 on 2026-12-18:
 items 9 to 10b passed their tests but played almost no further corpus world,

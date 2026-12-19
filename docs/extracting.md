@@ -1154,6 +1154,54 @@ lines not reached (CREATE.md, "Checking a conversion: kinetic report").
 `kinetic validate` does not read it: it checks the folder the player
 reads, and the build ledger is the converter's record.
 
+#### The hub yardstick
+
+`tools/hub_yardstick.py` counts, over a whole corpus of games, the
+free-roam worlds the converter lays out and those it keeps as before
+(docs/plan.md Phase 68 item 14), the measure each free-roam item is
+judged by:
+
+```sh
+.venv/bin/python tools/hub_yardstick.py CORPUS [--out DIR] [--jobs N] \
+    [--timeout S] [--no-walk]
+```
+
+Each folder under CORPUS holding a `game/` folder is a game. Each runs,
+in a process of its own, the hub stage on its scripts alone: parsed
+(`.rpyc` decompiled, archives' script members read), timed choices'
+time-outs, the scene model, then the hubs, choice screens and
+dispatchers (Screen hubs, The scene model and The simulation by story
+day, below). Then, unless `--no-walk`, the walk from `label start`
+with no media counts which of the lines a layout shows the story
+places. It is scripts only by itself: nothing is encoded or shipped, an
+archive member that is not a script is written as an empty file, and
+the archive and decompile caches sit under DIR (default
+`.tmp/hub-yardstick/`), so CORPUS is only read. `--jobs` runs games
+side by side (default 1); `--timeout` stops one game after that many
+seconds (default 1800), counted as failed.
+
+It writes one record per game, `DIR/games/NNN.json` (the game's folder
+relative to CORPUS, its worlds with their layouts, lines shown and
+placed or kept reasons, its parse and hub-stage seconds), and
+`DIR/totals.json`, and prints the totals, naming no game:
+
+```text
+games 116 (failed 1, no scripts 1), say lines 3093131, hub stage 331.3 s
+games with worlds laid out 2
+hubs: laid out 1, lines shown 24, placed 0; kept 3946
+     911  screen * is not read
+     725  button at *: an action the converter does not read (*)
+dispatchers: laid out 1, lines shown 0, placed 0; kept 234
+choice screens: laid out 131, lines shown 14, placed 14; kept 159
+```
+
+Each kept reason is in its template form, a `*` for each name, line
+and action, with the classes of the values it names (`(progress,
+unclassed)`). The records name the corpus's games: keep DIR out of the
+repo but `.tmp/`, and delete it when done. Exit 0 when it ran (a game
+that fails is counted, not fatal), 2 bad arguments (CORPUS not a
+folder, `--out` inside it, `--jobs` or `--timeout` not above 0).
+
 ### Say statements
 
 The converter reads say statements as Ren'Py's grammar reads them
@@ -2126,11 +2174,76 @@ label its buttons lead to leads back to it (docs/plan.md Phase 68 item
 (`if`, `elif`, `else`, `showif` blocks and `sensitive`) and their
 actions: `Jump("label")`, `Call("label")`, `Return(literal)` (read
 through the `if` chain on `_return` after the statement),
-`SetVariable("name", value)` and `ToggleVariable("name")` before one
-of these; sounds, notifications and other actions that change nothing
-are passed over. A screen `timer` whose action jumps to a label (or to
-the label a value set before the hub names) is one more button, the
+`SetVariable("name", value)`, `ToggleVariable("name")` and
+`IncrementVariable("name", n)` before one of these; sounds,
+notifications and other actions that change nothing are passed over,
+Ren'Py's own (`SelectedIf`, `Rollback`, `QuickSave`, `FileSave`,
+`OpenURL`, `ShowMenu` of a game menu, `Screenshot` and the like)
+included. A screen `timer` whose action jumps to a label (or to the
+label a value set before the hub names) is one more button, the
 time-out, labelled in the converter's words as a timed choice's is.
+
+The corpus writes screens more ways than these (docs/plan.md Phase 68
+item 14), and these are read too:
+
+- `init 1 screen town():`, a screen at an init priority, as `screen
+  town():`.
+- A screen's parameters take the values the statement showing it
+  passes (`call screen door("yard")`, `use place("smithy", "Smithy")`,
+  keywords and defaults too): a button's `Jump(where)` jumps to
+  `yard`, and an `if shown:` on a parameter is settled by it. A screen
+  `use`d several times is read each time.
+- `If(test, Jump("a"), Notify("closed"))` is two ways, each under its
+  test (none when the test is settled); `SensitiveIf(test)` is the
+  button's test; `Function(renpy.jump, "x")` is `Jump("x")`;
+  `SetDict`, `SetField`, `AddToSet` and the like set a value the
+  converter does not follow.
+- An action written as a tuple with no brackets (`action
+  SetVariable("a", 0), Jump("b")`) or with a list inside the list is
+  read as one list. A button's action set in an `if` chain among its
+  properties (a hotspot's `if open:` / `action Jump("bar")` / `elif
+  barred:` / `action Jump("barred")`) is read as an `If` action.
+  Before, such a button had no action and was passed over.
+- A button whose `Show("phone")`, `ShowMenu("phone")` or
+  `ToggleScreen("phone")` opens a screen of the game's offers that
+  screen's buttons too, under its own tests; a screen it opens that is
+  not read (a cheat menu calling the game's own functions) is not
+  offered.
+- A button that only sets values no test of the story reads (an
+  animation's speed) is passed over: it changes nothing the story
+  plays. A panel's state, a value only screens' buttons set and only
+  screens' tests read (`if collapsed_map:` around a map's buttons, the
+  button folding it out `SetVariable ("collapsed_map", False)`), is the
+  reader's to pick on the screen: the panel's buttons are offered
+  folded or not, and the buttons folding it are passed over. One
+  setting a value a test outside a screen reads still keeps the hub
+  (`only sets a value: the screen stays`).
+- A screen whose buttons the game's own displayable makes (`add
+  MapButton(..., action=Jump("x"))`) keeps its hub, named so (`screen
+  map: a button the game's own code makes at ...`); before, such a
+  screen at an init priority was not read at all.
+- A scene of a hub's world that shows a screen whose buttons only go on
+  (`call screen next_line(_("Ask"))` of a lone `Return(True)` button)
+  goes on past it as the walk does.
+- A `call screen` whose every button jumps to one label of a world (a
+  door: `call screen door("town")`) is a way into that world, as a jump
+  there is; the walk follows it, and the label it goes to is no longer
+  unreached.
+- A way into a world the story's flow does not reach as the converter
+  reads it (a test menu, a scene only the game's Python leads to) is no
+  way the converted story comes there: it brings no values and keeps
+  nothing, and its jump stays as written. One that a computed jump the
+  converter cannot resolve may still lead to keeps the world as before.
+- A world whose run by story day comes to a state with no way out is
+  stuck, not at the story's end (the game would wait there for ever):
+  it is kept as before (`its run ends with no way out, N of its lines
+  not played`), so the walk still reads its scenes one after another
+  and the ways in go on to the story after them. Before, the story
+  ended there.
+- A world whose layout would send a jump of the scripts to a state
+  label it does not write (`HUB~N`) is kept as before (`its layout
+  leads to label HUB~N, which it does not write`): the walk could not
+  follow that jump, and the lines behind it would be lost.
 
 The converter reads the hub for the reader, state by state: the values
 its buttons, its scenes and the labels after it set and test, each
@@ -2288,11 +2401,13 @@ screen hubs: 4: laid out 3 (1 in rounds, 2 as choices), kept as before 1
 ```
 
 Not read yet: a hub shown inside a menu choice, a button in a `for`
-loop over a list the screen or the script builds (most are galleries
-and talk-topic lists, whose label a `SetVariable` before the `Jump`
-names), actions a game defines itself (`Function(...)`, its own
-classes), screens shown only from Python or by another screen's `Show`
-action, and screens a game adds to every scene
+loop over a list the screen or the script builds (most are galleries,
+talk-topic lists and a game's own room, door and task objects, whose
+label a `SetVariable` before the `Jump` names), actions a game defines
+itself (`Function(...)`, its own classes, buttons a game's Python
+displayable makes with `add`), screens shown only from Python, a scene
+that shows another screen of its world (a camera view's buttons), and
+screens a game adds to every scene
 (`config.overlay_screens`, a quick menu's map button). A hub whose
 picks do not exclude each other, or whose tests read the clock (a day
 or time of day the scenes move on), is played by story day (below),
@@ -2614,8 +2729,9 @@ rest): the `button` that plays it (none for a dispatcher), its `kind`
 `move` for a move's),
 the labels its visit runs through and the clock when it plays.
 `passed` counts the visits passed, per kind (`wait`, `grind`,
-`move`, `repeat`) and button. `end` is `way out`, or `no way out` when
-the story ends at the hub. The hub record's `sites` lists the world's
+`move`, `repeat`) and button. `end` is `way out` (a run that comes to
+a state with no way out keeps the hub as before, below). The hub
+record's `sites` lists the world's
 other screens (their statements), and `entersAt` the labels, or the
 statements of the world's screen shown outside it, its ways in go to
 when not the hub's label. `clock` names the clock values the run moves,

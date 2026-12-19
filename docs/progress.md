@@ -14088,7 +14088,60 @@ truthful: an unchecked box means nothing was accepted.
       there); `run_pytest.py --half rest` 3928 passed. Orchestrator: the
       hub, simulation, versions, fork, scene, screen-choice and condition
       files with their walks and the browser marker, 337 passed.)
-- [ ] Framework adapters (item 14).
+- [x] Framework adapters (item 14).
+      (2026-12-19: new `tools/hub_yardstick.py` runs the hub stage over
+      a corpus, scripts only, and prints worlds laid out with lines
+      shown and placed and worlds kept per reason, naming no game.
+      Measured first at HEAD over 116 games: worlds laid out 1 (24 lines
+      shown, 0 placed), kept 3946, the largest reasons screen not read
+      911, unread action 725, flow does not reach 478, computed jump
+      433, for loop 430, scene shows screen 330, only sets a value 291;
+      walk-placed lines 2,153,060. `hubs.py` (with `flow.py`,
+      `arrivals.py`, `simulation.py`, `parser.py`, `screen_choices.py`)
+      now reads `init N screen`, screen parameters, screens opened by
+      Show/ShowMenu/ToggleScreen, If, SensitiveIf,
+      `Function(renpy.jump/call)`, IncrementVariable, Ren'Py's quiet
+      actions, bare tuples and actions set in an `if` chain among a
+      button's properties; skips set-only buttons on values no test
+      reads; offers panels folded or not; reads a door (a `call screen`
+      whose buttons all jump into one world) as a way in; ignores ways
+      in the flow never reaches when others are reached; goes on past a
+      click-to-continue screen. Tree: worlds laid out 2 (15 lines shown,
+      15 placed), one more world by state and one by story day, choice
+      screens laid out 131 -> 139; walk-placed lines +12,975
+      (2,166,035). What stops the 3974 still kept: a button the game's
+      own code makes 729, way in the flow does not reach 599, computed
+      jump 440, for loop 374, unread action 367 (mostly game-defined
+      `Function`), story brings no one value 326, button test unclassed
+      243, scene shows screen 228, nothing outside leads in 152, menu
+      jumps from a choice 128. Decisions taken: a screen a button opens
+      read as part of its opener; set-only buttons on values no test
+      reads skipped; panels offered both ways; unreached ways in ignored
+      only when another is reached and no unresolved computed jump may
+      lead there; a door is a way in (kind `door`); a story-day run with
+      no way out kept as a stuck run, not ending the story; a world
+      whose layout would jump to a `HUB~N` state it does not write kept
+      (two worlds of one game lost its ending without that guard; the
+      rewrite bug is item 14b); choice screens the walk now reads as
+      hubs left as they come out. Full scripts-only conversions of the
+      12 changed games: no game loses placed lines (four gain 590 to
+      9601); `kinetic export` identical for two, new scenes in order and
+      new condition decisions for the rest; three games lose a handful
+      of decisions to rejoin skips or merged copies of one menu (item
+      14b checks them). Hub stage total 331 s -> 593 s (HEAD at jobs 1,
+      tree at jobs 2), slowest game 41 s -> 75 s, most of the rise in
+      arrival walks of worlds that now get further. Subagent:
+      `test_screen_forms.py` 11, `test_screen_forms_walks.py` 8 forms
+      walked to the end, `test_hub_yardstick.py` 12; the new tests fail
+      19 of 19 against HEAD's converter; `run_pytest.py --half rest`
+      3952 passed, the one failure (`test_lf_output`, the yardstick's
+      newlines) fixed and rerun. Orchestrator: the hub, screen,
+      simulation, versions, fork, coverage, flow, LF, yardstick,
+      release-version and browser-marker files, 329 passed, at load 10
+      from another project; the diff scanned against corpus title words,
+      only generic words met; 51 GB free, no worktree, scratch emptied.)
+- [ ] Game-built buttons, computed jumps and unreached ways in (item 14b,
+      leads of item 14).
 - [ ] Random pools, rolls and minigames (item 11).
 - [ ] Settings, editions, episodes (item 12).
 - [ ] The hints file (item 13).

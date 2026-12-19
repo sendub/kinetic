@@ -283,15 +283,32 @@ def test_a_computed_jump_the_reader_picks_keeps_the_world(
                               "into it at game/script.rpy:21")
 
 
-def test_a_way_in_the_story_never_takes_keeps_the_world(
+def test_a_way_in_the_story_never_takes_is_no_way_in(
         tmp_path: Path) -> None:
-    # A computed jump the converter does not resolve, or a screen action
-    # it does not read, may take it: what it brings is not known.
+    # Nothing the converter reads leads to the test menu (Phase 68 item
+    # 14): it brings no values and keeps nothing, the world played from
+    # the way the story takes. Before, the world was kept (it is entered
+    # from 2 places, and day, ... which the story's flow does not reach).
     manifest, ledger = synthetic(tmp_path, NEVER_TAKEN)
-    assert hub(ledger)["kept"] == (
+    record = hub(ledger)
+    assert record["layout"] == "days" and record["entries"] == 1
+    assert texts(manifest) == [
+        "Arrival.", "The station clock strikes six.",
+        "A stranger on the bench.", "The stranger again.", "Off we go."]
+
+
+def test_a_way_in_an_unresolved_computed_jump_may_take_keeps_the_world(
+        tmp_path: Path) -> None:
+    # A computed jump the converter cannot resolve may lead to the test
+    # menu: what it brings there is not known, so the world stays.
+    script = NEVER_TAKEN.replace(
+        'label start:\n    e "Arrival."\n',
+        'label start:\n    e "Arrival."\n    if day > 5:\n'
+        '        jump expression "test_" + menu_name\n')
+    manifest, ledger = synthetic(tmp_path, script)
+    assert hub(ledger)["kept"].startswith(
         "it is entered from 2 places, and day, which it reads, is not "
-        "known at the way in at game/script.rpy:22, which the story's "
-        "flow does not reach")
+        "known at the way in at game/script.rpy:")
     assert "Nobody." in texts(manifest)
 
 

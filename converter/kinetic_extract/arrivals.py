@@ -91,6 +91,25 @@ def _either(a: Any, b: Any) -> Any:
     return got if got is not None and len(got) <= CHOICES_MAX else UNKNOWN
 
 
+def _read_targets(prog: Any, op: Any,
+                  read: dict[tuple[str, str | None], list[tuple[str, str]]]
+                  ) -> list[tuple[str, str]]:
+    """The labels a shown screen's buttons jump to or call, as the hubs
+    read them with the arguments the statement passes; none when they
+    cannot be read."""
+    from .hubs import read_screen, screen_args
+    args = screen_args(op.statement)
+    key = (op.target or "", args)
+    if key not in read:
+        try:
+            buttons = read_screen(key[0], prog.blocks, args=args)
+        except HubFail:
+            buttons = []
+        read[key] = [(a.kind, a.target) for b in buttons for a in b.actions
+                     if a.kind in ("jump", "call") and a.target]
+    return read[key]
+
+
 class _Program:
     """The walk's program with its `$` lines, once per hub-stage program
     (hubs._Prog, read again after each layout), and each statement's op,
@@ -125,15 +144,23 @@ class _Program:
         for _rel, parsed in prog.parses:
             for name, flow in parsed.screens.items():
                 screens.setdefault(name, flow)
+        read: dict[tuple[str, str | None], list[tuple[str, str]]] = {}
         for n, op in enumerate(self.ops):
             if op.statement.startswith(("call screen", "show screen")) \
                     and op.kind in ("fork", "goto"):
-                got = [(a.kind, self.labels[a.target])
-                       for a in _screen_actions(screens, op.target or "")
+                literal = _screen_actions(screens, op.target or "")
+                got = [(a.kind, self.labels[a.target]) for a in literal
                        if spaced_action(a) and a.kind in ("jump", "call")
                        and a.target in self.labels]
+                # The targets the parser's literal actions miss: a
+                # screen's parameters (`Jump(place)`), `If` and `Show`
+                # actions (docs/plan.md Phase 68 item 14).
+                plain = {a.target for a in literal}
+                for kind, target in _read_targets(prog, op, read):
+                    if target not in plain and target in self.labels:
+                        got.append((kind, self.labels[target]))
                 if got:
-                    self.spaced[n] = got
+                    self.spaced[n] = list(dict.fromkeys(got))
         # The names each `$` line's code mentions, and each chain's tests
         # with the names they read, worked out on first use.
         self.words: dict[int, frozenset[str]] = {}
@@ -189,7 +216,7 @@ class _Program:
         """The op of a way into a world, and for one falling into a label
         the ops that fall into it (none else)."""
         kind, where = entry
-        if kind in ("jump", "alt", "comp", "at"):
+        if kind in ("jump", "alt", "comp", "door", "at"):
             event = where.event if kind == "at" else where[1][where[2]]
             n = self.by_event.get(id(event))
             if n is None and event.flow is not None:
