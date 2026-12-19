@@ -8460,6 +8460,25 @@ The orchestrator's choices, within those decisions:
     before item 14 kept. Work in the order that plays the most worlds, judged
     by the yardstick. Tests: a synthetic project per form with a browser walk;
     the yardstick before and after.
+14d. Parameterised screens, worlds behind kept worlds, menus a hub screen reads
+    first (leads of item 14c). Item 14c made the values walk finish but played
+    no further world; of what stops them, the forms in reach of static reading
+    are: a scene showing another screen of its world (271), most of them
+    parameterised screens such as `If(x == None, Return(1), Jump(x))`, read
+    through the call's arguments; a region entered only from a button on a kept
+    world's screen (57 of the 158 "nothing outside leads in"), entered once
+    that world plays or through the button itself; progress paths through shown
+    screens behind "no one value" (149); menus jumping from a choice (155, 28
+    in one chapter menu). And two losses: in two free-roam games the walk reads
+    the hub screens before the menus' way back, so 22 and 157 decisions that
+    b8da2ecc kept rejoin content read; and in one game two nested chains at the
+    ends of an 8-arm decision's arms stay linear because the outer join shows
+    nothing. Each must read as the game means. Leads that are item 11's (camera
+    and minigame screens), item 12's (achievement and persistent tests, 41) or
+    item 15's (hook-engine episodes, game `Function` actions, computed
+    inventory labels) stay with those items. Work in the order that plays the
+    most worlds, judged by the yardstick. Tests: a synthetic project per form
+    with a browser walk; the yardstick before and after.
 15. The run-time hook adapter. The engine that registers scenes at run time
     (`add_hook`, `autorun_to_object` and their kin) in the hand-converted game
     and its sibling: hooks and quest registration read as scene units and
@@ -8485,16 +8504,16 @@ The orchestrator's choices, within those decisions:
     to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 7c -> 8
--> 9 -> 9b -> 9c -> 10 -> 10b -> 14 -> 14b -> 14c -> 11 -> 12 -> 13 -> 15 -> 16
--> 17 -> 18, serial: items 1 to 4 are the agent's fixes, which need nothing the
-phase builds; items 7 to 15 change the converter's walk and layout in the same
-files, and item 16 measures them all. Item 14 moved ahead of item 11 on
-2026-12-18: items 9 to 10b passed their tests but played almost no further
-corpus world, each stopping at the next form the converter does not read, and
-item 14 reads the forms that hold most of them back. From item 14 on, items 14,
-11, 12 and 15 are judged by real worlds played: `tools/hub_yardstick.py` (built
-in item 14) runs the hub stage over every corpus game, scripts only, and counts
-the worlds laid out with their lines placed and the worlds kept, per kept
-reason. Each item's evidence note gives the counts before and after; when an
-item plays no further world, what stops them becomes the next item of the
-phase, worked before the items after it.
+-> 9 -> 9b -> 9c -> 10 -> 10b -> 14 -> 14b -> 14c -> 14d -> 11 -> 12 -> 13 ->
+15 -> 16 -> 17 -> 18, serial: items 1 to 4 are the agent's fixes, which need
+nothing the phase builds; items 7 to 15 change the converter's walk and layout
+in the same files, and item 16 measures them all. Item 14 moved ahead of item
+11 on 2026-12-18: items 9 to 10b passed their tests but played almost no
+further corpus world, each stopping at the next form the converter does not
+read, and item 14 reads the forms that hold most of them back. From item 14 on,
+items 14, 11, 12 and 15 are judged by real worlds played:
+`tools/hub_yardstick.py` (built in item 14) runs the hub stage over every
+corpus game, scripts only, and counts the worlds laid out with their lines
+placed and the worlds kept, per kept reason. Each item's evidence note gives
+the counts before and after; when an item plays no further world, what stops
+them becomes the next item of the phase, worked before the items after it.

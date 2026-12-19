@@ -496,7 +496,9 @@ Ren'Py runs the story in and what Ren'Py draws:
   out once: a scene holding a menu of its own is a span holding that
   menu as a decision (`sharedHolding`), and a scene falling into the
   next names it in its own `then` (docs/extracting.md, "Cross-linked
-  menus"). A menu stays linear, reported, when a choice's path rejoins
+  menus"), also when they sit in a later part the walk reads inside an
+  earlier menu's route (a part's "next part?" screen, a chapter select
+  at the start). A menu stays linear, reported, when a choice's path rejoins
   another's content in a shape no span can hold (a loop back into a
   scene, a call cutting a choice off its menu, a path ending in another
   route's lines) or its block holds a line Ren'Py's menu does not take;

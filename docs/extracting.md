@@ -680,7 +680,14 @@ game whose story order differs from its file order read out of order.
   **Cross-linked menus** (Phase 61 item 13): where the shared tails
   above leave a menu linear for a rejoin, the converter tries the menu's
   whole region (the outermost menu and every menu inside it) as a
-  cluster of scenes. Each choice's lines are cut at every label a path
+  cluster of scenes; where that whole region does not hold, each menu
+  nested in it that stays linear for a rejoin of labels first read
+  inside it, with no shared tail of the outer menus reaching into it,
+  is tried as a region of its own, the outermost first (docs/plan.md
+  Phase 68 item 14c: a part's ending screen offering the next part, or a
+  chapter select at the start, has the walk read every later part
+  inside the opening menu's route, and one misfit anywhere in it had
+  left every cross-linked menu after it linear). Each choice's lines are cut at every label a path
   elsewhere in the region rejoins: what comes before the first such
   label is the route, and the run from each label to the next one (or to
   where the choice's lines end) is a scene, laid out once. A route, or a
@@ -1772,7 +1779,12 @@ the label's block sets it otherwise: at each call the walk reads the arm
 that call's value picks, and no other (`label scene(n=1):` called with
 `1` and then `n=2` reads the first arm at the first call, the second at
 the second). The walk lays each statement out once, so a later call
-reads only the arm no earlier call read. `branchDetection` says `skipped
+reads only the arm no earlier call read, and goes on after the call
+from the `return` the first call read (docs/plan.md Phase 68 item 14c:
+before, a menu's choice making such a later call stopped there, as at
+content read elsewhere, and the menu stayed linear; an award label
+called with each award's number from the choices that earn it, say).
+`branchDetection` says `skipped
 (each call of label scene takes the arm its n picks: no decision)`, and
 an arm no call's value takes is dropped, `if arm never taken: no call of
 label scene gives n a value it takes`.
@@ -2698,8 +2710,12 @@ jumps, calls and their returns, each choice of a menu, each arm of an
 `if` chain its tests do not rule out and each button of a screen (a
 label called from many places, in a story too large to follow each
 call on its own, is followed once for all of them, its `return`
-bringing back what it may set met over them and each caller's own
-values of the rest); a `$`
+bringing back each value any called label may set as unknown and each
+caller's own values of the rest; docs/plan.md Phase 68 item 14c: before,
+the values it brought back were met anew each time one more turned
+unknown, sending every caller on again, and a large story ran the walk
+past its budget, keeping its worlds with `... which the story's flow
+does not reach`); a `$`
 line the converter can work out sets the value, any other code storing
 it (a loop, a function's result, an `if` chain's arms in Python) or a
 screen button setting it leaves it unknown, and where two ways meet

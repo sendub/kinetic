@@ -14188,8 +14188,52 @@ truthful: an unchecked box means nothing was accepted.
       and browser-marker files, 352 passed; diff scanned against corpus
       title words, only generic words met; 48 GB free, no worktree,
       scratch emptied.)
-- [ ] Ways in the values walk cannot finish, and item 14's lost decisions
+- [x] Ways in the values walk cannot finish, and item 14's lost decisions
       (item 14c, leads of item 14b).
+      (2026-12-19: measured first: the 841-name values walk sent every
+      caller round again each time a value turned unknown.
+      `arrivals.py`: a call walked together brings back as unknown every
+      value any called label may set (a static closure, one pass); a run
+      of lines, labels and `$` lines naming none of the names, with no
+      other way in, passed in one step; `WORK_MAX` 160M (largest walk
+      50M); the 841-name walk now 59.5k visits in 2.1 s. `flow.py`: a
+      label called again goes on after this call when its path reaches a
+      `return` the first call read with nothing shown on the way
+      (`returns_again`); cross-linked menus in nested regions tried as
+      their own regions, outermost first, when the whole region does not
+      hold (`nested_clusters`, depth-aware `plan_cluster`). Yardstick
+      (116 games, jobs 3): HEAD 626 s, 13 hubs laid out (1205 lines
+      shown, 1205 placed), kept 3899, "flow does not reach" 797, "no one
+      value" 327; tree 510 s, the same 13 hubs, kept 3899, 601 and 523:
+      no world newly plays, 196 move to "no one value". Item 14's three
+      decision losses, scripts-only full conversions against b8da2ecc:
+      1961 -> 1960 -> 2002, 555 -> 553 -> 555, 901 -> 895 -> 902, all
+      back. Decisions taken: calls walked together return unknown for
+      what they may set; a ranged reader value for one game's
+      disposition meter tried and removed (it played nothing); one
+      game's 3 worlds entered at b8da2ecc only by falling through an
+      all-jump `call screen` judged right to stay kept (lines placed
+      unchanged); two "If you chose" chains now resolved inside each
+      pick's route, judged right. Other changed games: decisions +5 to
+      +9 in seven, one game -2 (two nested chains at the ends of a new
+      8-arm decision's arms stay linear, item 14d); placed lines never
+      down more than 2; two free-roam games still 22 and 157 decisions
+      under b8da2ecc where the walk reads the hub screens before the
+      menus' way back, both up overall (+26 decisions +44 lines, +176
+      +9671; item 14d). `kinetic export`: no scene repeated. Full
+      conversion of the slowest game 162 s -> 160 s, the 61k-line game
+      79 s -> 95 s (it reads more), several faster. Subagent:
+      `test_values_walk.py` 4, `test_values_walk_walks.py`,
+      `test_called_again.py` 3, `test_nested_regions.py` 2; with HEAD's
+      `arrivals.py` 3 of 4 and the walk fail, with HEAD's `flow.py` 2 of
+      3 and 1 of 2 fail (controls pass); `run_pytest.py --half rest`
+      3964 passed, 1 skipped. Orchestrator: the 60 flow, menu, branch,
+      hub, screen, simulation, versions, coverage, new and LF test files
+      and the browser marker, 862 passed at load 3; diff scanned against
+      corpus title words, only generic words met; 45 GB free, no
+      worktree, scratch emptied.)
+- [ ] Parameterised screens, worlds behind kept worlds, menus a hub
+      screen reads first (item 14d, leads of item 14c).
 - [ ] Random pools, rolls and minigames (item 11).
 - [ ] Settings, editions, episodes (item 12).
 - [ ] The hints file (item 13).

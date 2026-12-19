@@ -3445,12 +3445,16 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 for x in gone:
                     del plans[x]
                     unplanned(x)
+            clustered: set[int] = set()
             if any(reasons[f] and " rejoins content read at " in reasons[f]
-                   for f in menus_in) and plan_cluster(menus_in):
-                # Cross-linked menus (docs/plan.md Phase 61 item 13): the
-                # scenes their choices share laid out once, as spans
-                # that may hold the menus inside them as decisions.
-                return
+                   for f in menus_in):
+                if plan_cluster(menus_in):
+                    # Cross-linked menus (docs/plan.md Phase 61 item 13):
+                    # the scenes their choices share laid out once, as
+                    # spans that may hold the menus inside them as
+                    # decisions.
+                    return
+                clustered = nested_clusters(menus_in, reasons, plans)
             then_of: dict[tuple[int, int], tuple[str, str]] = {}
             owned: dict[int, list[dict[str, Any]]] = {}
             # A nested decision whose choices meet at a shared tail joins
@@ -3466,6 +3470,8 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 for f in plan["joining"]:
                     join_span[f] = plan["key"]
             for f in menus_in:
+                if f in clustered:
+                    continue
                 finish_menu(f, reasons[f], eff[f],
                             then_of, owned.get(f, []))
                 if f in join_span:
@@ -3473,6 +3479,54 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             for plan in sorted(plans.values(), key=lambda p: p["e0"]):
                 if plan["story"]:
                     move_span(plan)
+
+        def nested_clusters(menus_in: list[int], reasons: dict[int, Any],
+                            plans: dict[int, dict[str, Any]]) -> set[int]:
+            """The menus laid out as cross-linked menus (plan_cluster) in
+            regions nested in the outermost menu open, when that whole
+            region is not (docs/plan.md Phase 68 item 14c): a story whose
+            next part a screen at a route's end leads into (a chapter
+            select at its start, an episode's "next episode?") reads
+            every later part inside that route, so one misfit anywhere
+            in it left every cross-linked menu after it linear. A nested
+            menu staying linear for a rejoin is such a region where every
+            label its choices rejoin was first read inside it and no
+            shared tail planned for the outer region reaches into it:
+            the outermost such regions first, each menu in one region at
+            most."""
+            done: set[int] = set()
+            spans: list[tuple[int, int]] = []
+            for plan in plans.values():
+                spans.append((plan["e0"], plan["e1"]))
+            outer = menus_in[-1]
+            for f in sorted(menus_in[:-1],
+                            key=lambda f: (menus[f]["open_at"],
+                                           -menus[f]["close_at"])):
+                why = reasons[f]
+                if f in done or not why \
+                        or " rejoins content read at " not in why:
+                    continue
+                lo, hi = menus[f]["open_at"], menus[f]["close_at"]
+                sub = [g for g in menus_in if g != outer
+                       and lo <= menus[g]["open_at"]
+                       and menus[g]["close_at"] <= hi]
+                if any(g in done for g in sub) or any(
+                        lo <= a < hi or a <= lo < b for a, b in spans):
+                    continue
+                depth = menus[f]["depth"]
+                own = True
+                for ends in menus[f]["ends"]:
+                    for r in ends:
+                        rec = ends_log[r]
+                        if rec["got"].get(depth) != "rejoin":
+                            continue
+                        v = visit_at.get(rec["n"])
+                        if v is None or not lo <= v[0] <= hi:
+                            own = False
+                if not own or not plan_cluster(sub):
+                    continue
+                done |= set(sub)
+            return done
 
         def plan_cluster(menus_in: list[int]) -> bool:
             """Lay out the region of the outermost menu open, which a
@@ -3509,11 +3563,17 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             scene of any decision enclosing its own; timeline.py keeps
             the continuing route's chain in its decision (rule 30).
             Anything else keeps item 9o4's outcome (the menus linear,
-            `rejoins content read at`)."""
+            `rejoins content read at`).
+
+            The region may be that of a menu nested in the outermost one
+            open (docs/plan.md Phase 68 item 14c; nested_clusters): its
+            menus those opened inside it, it the last, and the paths
+            those ending inside it, read from its depth down."""
             outer = menus_in[-1]
             top = menus[outer]
             lo, hi = top["open_at"], top["close_at"]
             base = top["rets"]
+            d0 = top["depth"]
 
             def same_rets(rets: tuple[_Cont, ...]) -> bool:
                 return len(rets) == len(base) \
@@ -3549,8 +3609,8 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             def read_here(n: int) -> bool:
                 v = visit_at.get(n)
                 return v is not None and ops[n].kind == "label" \
-                    and lo <= v[0] <= hi and bool(v[4]) \
-                    and v[4][0][0] == outer
+                    and lo <= v[0] <= hi and len(v[4]) > d0 \
+                    and v[4][d0][0] == outer
 
             # How each choice's paths end: (event index, target), a
             # target ("label", op) for a label read in the region, else
@@ -3560,14 +3620,17 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             for r in range(top["r_open"], len(ends_log)):
                 rec = ends_log[r]
                 ctx = rec["ctx"]
-                if not ctx or ctx[0][0] != outer or rec["floor"] \
+                if d0 and rec["at"] > hi:
+                    continue   # past the nested region: outer paths
+                if len(ctx) <= d0 or ctx[d0][0] != outer \
+                        or rec["floor"] > d0 \
                         or rec["moved"] or rec["returned"] \
                         or not same_rets(rec["rets"]) or "called" in rec:
                     return False
                 if rec["internal"]:
                     continue   # an `if` block's end: its join goes on
                 kind, n = rec["kind"], rec["n"]
-                inside = {g for g, _k, _s in ctx}
+                inside = {g for g, _k, _s in ctx[d0:]}
                 if kind == "exit" and not rec["rets"]:
                     target = ("exit", -1)
                 elif kind != "stop":
@@ -3835,7 +3898,10 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 info = menus[f]
                 if f == outer or depth > _UP_MAX or not 0 <= info["join"] \
                         < exit_:
-                    return f == outer and join_shows(f, outer)
+                    # A nested region's join the walk took already, as a
+                    # nested menu's (join_shows).
+                    return f == outer and join_shows(
+                        f, top["ctx"][0][0] if d0 else outer)
                 if not info["walk_join"]:
                     return info["link"] is not None and info["link"] != f \
                         and shows_on(info["link"], depth + 1)
@@ -4453,6 +4519,22 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                     return None
             return None
 
+        def returns_again(m: int, stops: frozenset[int],
+                          rets: tuple[_Cont, ...]) -> int | None:
+            """The `return` a path inside a call that stops at op ``m``,
+            walked before, comes to with nothing shown on the way
+            (bare_return), else None: a label called again whose arm
+            this call's arguments pick (item 9k) ends at the `return`
+            the first call read. A join, a way a menu's join passed
+            (``via``) or a file's end is no such return."""
+            if not rets or m in stops or not visited[m]:
+                return None
+            way = bare_return(m)
+            if way is None or ops[way[-1]].kind != "return" \
+                    or any(k in stops or k in via for k in way):
+                return None
+            return way[-1]
+
         def taken_next() -> list[_Cont]:
             """The call continuations the walk takes up next, one after
             another, before any other task (those already taken passed
@@ -4681,17 +4763,26 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 ended = "exit"
                 while n != exit_:
                     if n in stops or visited[n]:
-                        # A jump to the place the fork's paths meet, or
-                        # to a label already walked: flow rejoins what is
-                        # read once.
-                        out["rejoins"] += jumped
-                        ended = "stop"
-                        break
-                    visited[n] = 1
-                    if final and targetable[n]:
-                        visit_at[n] = (len(events), len(ends_log),
-                                       len(tasks), len(pops), ctx,
-                                       awaiting[0] is not None, rets)
+                        again = returns_again(n, stops, rets)
+                        if again is None:
+                            # A jump to the place the fork's paths meet,
+                            # or to a label already walked: flow rejoins
+                            # what is read once.
+                            out["rejoins"] += jumped
+                            ended = "stop"
+                            break
+                        # The `return` of a label called again, read
+                        # before, with nothing shown on the way: the
+                        # path goes on after this call, as at a return
+                        # read first (docs/plan.md Phase 68 item 14c),
+                        # no content read elsewhere.
+                        n = again
+                    else:
+                        visited[n] = 1
+                        if final and targetable[n]:
+                            visit_at[n] = (len(events), len(ends_log),
+                                           len(tasks), len(pops), ctx,
+                                           awaiting[0] is not None, rets)
                     op = ops[n]
                     jumped = False
                     if op.kind in ("emit", "label"):

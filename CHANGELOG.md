@@ -22,6 +22,23 @@ something more of an author.
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
 
+- The values the story brings to a free-roam world's ways in are worked
+  out on large stories too. Before, a story of many thousands of
+  statements whose labels are called from many places ran that work
+  past its budget, and each world it reaches was kept as before (`...
+  is not known at the way in at ..., which the story's flow does not
+  reach`). Now such a world goes on to be read; it may still be kept
+  for a later reason, which the build ledger's `hubs` names (often
+  `where the story brings no one value of it`: the value depends on
+  another world the story passes first, itself kept). The hub stage is
+  faster on most large games (docs/extracting.md, "Where the story
+  comes to the world").
+- Decisions a re-conversion with 1.23.0-dev's screen reading had turned
+  into lines are decisions again: a menu whose choice calls a label read
+  before with an argument of its own (an award by number), and the
+  cross-linked menus of a later part that a part's "next part?" screen
+  or a chapter select at the start leads into (docs/extracting.md,
+  "Cross-linked menus").
 - A free-roam world played by story day whose scene has a menu with a
   choice that jumps out of the world plays. Before, the world was kept
   as before (`the menu at ... jumps, calls or returns from a choice`)

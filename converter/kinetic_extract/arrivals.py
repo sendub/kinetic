@@ -18,8 +18,9 @@ way in:
   into its label and back after it (call strings of length one, as
   kinetic_extract.values reads them, for a label's first CALLS_KEPT
   calls; when that walk runs past CALLS_WORK_MAX, every label's
-  calls walked together, a `return` bringing back what any called label
-  may set and the caller's own values of the rest), each choice of a
+  calls walked together, a `return` bringing back each value any called
+  label may set as unknown and the caller's own values of the rest,
+  docs/plan.md Phase 68 item 14c), each choice of a
   menu, each arm of an `if` chain its tests do not rule out, each button
   of a screen, those written `Jump ("x")` too, which the walk's program
   leaves to the layouts;
@@ -31,7 +32,10 @@ way in:
   values the ways bring instead (hubs.Choices, at most CHOICES_MAX), so
   a world entered after the reader's pick is played once per value.
 
-A way in the story's flow never reaches carries no value, nor does any
+A run of lines, labels and `$` lines naming none of the names, with no
+other way into it, is passed over in one step, its values those at its
+start (item 14c: most of a large story's statements are its lines). A
+way in the story's flow never reaches carries no value, nor does any
 when the walk runs past WORK_MAX (steps times the names followed). The world's
 own labels cannot lead back to its ways in (they are outside its loop),
 so what the world does changes nothing here; another world the story
@@ -50,13 +54,17 @@ from .hubs import (CHOICES_MAX, UNKNOWN, Choices, HubFail, _parse, _plain,
                    evaluate, head_test, read_screen)
 
 # How much the values' walk may do before it gives up, in steps times
-# the names it follows (a step meets every name's value).
-WORK_MAX = 40_000_000
+# the names it follows (a step meets every name's value): the largest
+# corpus walk, 841 names over a story of 300,000 statements with its
+# calls walked together, does 50,000,000 (docs/plan.md Phase 68 item 14c).
+WORK_MAX = 160_000_000
 # How many calls of one label are walked each on its own, and how much
 # that walk may do before the calls are walked together (Arrivals._walk).
 CALLS_KEPT = 4
 CALLS_WORK_MAX = 4_000_000
 _WORD = re.compile(r"[A-Za-z_]\w*")
+# The ops that go on to the next one.
+_ON = ("emit", "label", "set")
 
 
 def _same(a: Any, b: Any) -> bool:
@@ -133,6 +141,7 @@ class _Program:
         # up: the next would too (Arrivals._walk).
         self.merge_calls = False
         self._reached: bytearray | None = None
+        self._called: list[int] | None = None
         self._gotos: dict[int, list[int]] | None = None
         # The fewest names a walk with the calls together gave up with.
         self.too_many = 1 << 30
@@ -165,6 +174,84 @@ class _Program:
         # with the names they read, worked out on first use.
         self.words: dict[int, frozenset[str]] = {}
         self.tests: dict[int, list[tuple[str | None, frozenset[str]]]] = {}
+        # The ops the story comes to other than from the op before them
+        # going on (a label, a block's start or end, the op after a call
+        # or a screen): a walk keeps their values, and passes over the
+        # others in a run of ops that change nothing it follows
+        # (Arrivals._walk).
+        self.joins = self._joins()
+
+    def _joins(self) -> bytearray:
+        ops = self.ops
+        out = bytearray(len(ops) + 1)
+        out[0] = 1
+        for n, op in enumerate(ops):
+            if op.kind not in _ON:
+                out[n + 1] = 1
+            if op.kind == "label":
+                out[n] = 1
+            if op.kind == "goto" and 0 <= op.to < len(ops):
+                out[op.to] = 1
+            for m in op.alts:
+                if 0 <= m < len(ops):
+                    out[m] = 1
+        for m in self.labels.values():
+            out[m] = 1
+        for n, got in self.spaced.items():
+            out[n + 1] = 1
+            for _kind, m in got:
+                out[m] = 1
+        return out
+
+    def called(self, prog: Any) -> list[int]:
+        """The ops a called label may come to before it returns: every op
+        from a `call`'s target on, its own calls' returns included (more
+        than a walk reaches: tests not read)."""
+        if self._called is not None:
+            return self._called
+        ops, labels = self.ops, self.labels
+        seen = bytearray(len(ops))
+
+        def targets(op: Any) -> list[int]:
+            names = [op.target] if op.target is not None \
+                else prog.computed.get(op.source, [])
+            return [labels[x] for x in names if x in labels]
+
+        todo = [m for op in ops if op.kind == "call" for m in targets(op)]
+        todo += [m for got in self.spaced.values() for kind, m in got
+                 if kind == "call"]
+        while todo:
+            n = todo.pop()
+            if not 0 <= n < len(ops) or seen[n]:
+                continue
+            seen[n] = 1
+            op = ops[n]
+            if op.kind in _ON:
+                todo.append(n + 1)
+            elif op.kind in ("jump", "call"):
+                todo.extend(targets(op))
+                if op.kind == "call":
+                    todo.append(n + 1)
+            elif op.kind == "goto":
+                todo.append(op.to)
+            elif op.kind == "fork":
+                todo.extend(op.alts)
+            for kind, m in self.spaced.get(n, ()):
+                todo.append(m)
+                if kind == "call":
+                    todo.append(n + 1)
+        self._called = [n for n in range(len(ops)) if seen[n]]
+        return self._called
+
+    def plain(self, n: int, names: frozenset[str]) -> bool:
+        """Whether op ``n`` goes on to the next op with the values of
+        ``names`` unchanged: a line, a label, or a `$` line naming none of
+        them."""
+        op = self.ops[n]
+        if op.kind == "set":
+            return not self.code_words(n) & names
+        return op.kind in ("emit", "label") \
+            and not op.statement.startswith(("call screen", "show screen"))
 
     def code_words(self, n: int) -> frozenset[str]:
         got = self.words.get(n)
@@ -524,6 +611,19 @@ class Arrivals:
         # walked together brings those back, the caller's own values of
         # the rest.
         written: set[str] = set()
+        # With every call walked together, a `return` brings back each
+        # name any called label may set as unknown, from the start: its
+        # values met over every call and caller are seldom one, and a
+        # return that changed with each name met anew sent every caller
+        # on again, past any budget on a large program.
+        settled = kept == 0
+        if settled:
+            for n in self.program.called(self.prog):
+                op = self.ops[n]
+                if op.kind == "set":
+                    written |= self.program.code_words(n) & self.names
+                elif op.statement.startswith(("call screen", "show screen")):
+                    written |= self._screen(op)
 
         def back_from(cont: int, ctx: int, env: dict[str, Any]
                       ) -> dict[str, Any]:
@@ -549,6 +649,8 @@ class Arrivals:
             push(m, inner, env)
 
         def writes(n: int, op: Any) -> None:
+            if settled:
+                return
             if op.kind == "set":
                 new = self.program.code_words(n) & self.names
             elif op.statement.startswith(("call screen", "show screen")):
@@ -562,6 +664,9 @@ class Arrivals:
                         push(cont, caller,
                              back_from(cont, caller, returned[many]))
 
+        program = self.program
+        joins, plain, names = program.joins, program.plain, self.names
+        size = len(self.ops)
         push(start, top, self._initial())
         visits = 0
         while todo:
@@ -585,6 +690,13 @@ class Arrivals:
                 if ctx == top:
                     continue
                 have = returned.get(ctx)
+                if settled and ctx == many:
+                    if have is None:
+                        returned[many] = dict.fromkeys(self.names, UNKNOWN)
+                        for cont, caller in list(callers.get(many, ())):
+                            push(cont, caller, back_from(
+                                cont, caller, returned[many]))
+                    continue
                 merged = env if have is None else _meet(have, env,
                                                         self.choices)
                 if merged is not have:
@@ -592,6 +704,15 @@ class Arrivals:
                     for cont, caller in list(callers.get(ctx, ())):
                         push(cont, caller, merged if ctx != many
                              else back_from(cont, caller, merged))
+                continue
+            if plain(n, names):
+                # A run of ops that change nothing followed, no other way
+                # coming into it: its values are those at its start
+                # (filled in below), the walk going on at its end.
+                m = n + 1
+                while m < size and not joins[m] and plain(m, names):
+                    m += 1
+                push(m, ctx, env)
                 continue
             if ctx != top:
                 writes(n, op)
@@ -605,6 +726,10 @@ class Arrivals:
                     call(m, n + 1, ctx, after)
         for n, here in enumerate(at):
             if not here:
+                if n and not joins[n] and self.state[n - 1] is not None \
+                        and plain(n - 1, names):
+                    # Inside a run passed over: the values at its start.
+                    self.state[n] = self.state[n - 1]
                 continue
             envs = iter(here.values())
             met = next(envs)
