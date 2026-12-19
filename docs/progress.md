@@ -14140,8 +14140,56 @@ truthful: an unchecked box means nothing was accepted.
       release-version and browser-marker files, 329 passed, at load 10
       from another project; the diff scanned against corpus title words,
       only generic words met; 51 GB free, no worktree, scratch emptied.)
-- [ ] Game-built buttons, computed jumps and unreached ways in (item 14b,
+- [x] Game-built buttons, computed jumps and unreached ways in (item 14b,
       leads of item 14).
+      (2026-12-19: yardstick at HEAD aee282c6, jobs 3, load 3-6: hubs
+      laid out 2 (15 lines shown, 15 placed), kept 3974, hub stage 521
+      s. Measured first: the 729 "a button the game's own code makes"
+      are all one game's factories returning `Function` (item 15);
+      for-loop buttons, quiet `Function` calls and actions written with
+      no space held back worlds otherwise playable. `hubs.py` unrolls
+      `for` loops over lists a `define`/`default` writes out and nothing
+      changes, a screen's own `default`, `range(N)` or `+` of lists
+      (with `enumerate` and unpacking, at most 64 items), reads `if not
+      eval(test): continue`, joins screen lines that run on, passes over
+      Ren'Py's sound, display, notify and achievement functions, `Null`
+      and game functions that write no story value and move no flow,
+      reads `hotspot(...)` with no space; the `HUB~N` bug fixed
+      (`_targets` now counts a leaving menu's jumps, `_fork_jumps`),
+      item 14's guard kept as a safety net that no corpus world now
+      meets. `screen_choices.py` splits `Jump("x")tooltip`; `scenes.py`
+      reads screens through `hubs.screen_blocks`; `simulation.py` caps
+      counters from button tests too; `parser.py` records `$
+      x.append(...)` so a list the story changes keeps its hub. Tree:
+      hubs laid out 13 (1205 lines shown, 1205 placed), kept 3899, games
+      with a world laid out 3 -> 7, choice screens laid out 139 -> 148;
+      hub stage 584 s, slowest game 83 s -> 89 s. Played: 2 hubs kept
+      for a scene showing a phone screen, 2 behind item 14's guard (476
+      lines each), 2 for-loop hubs and 1 choice screen, 5 hubs and 7
+      choice screens whose hotspots read no buttons. Decisions taken:
+      loops read only over lists written out once and never changed; a
+      game function quiet only when it writes no story value, defines
+      nothing and calls only quiet functions (`renpy.end_interaction`
+      not quiet); the values walk's step budget not raised (30x
+      completes 68-name walks, not an 841-name one, at 12 s -> 133 s for
+      one game: item 14c); two tried changes that played no world
+      removed. Changed games read through `kinetic export`: one world
+      now plays by story day, its lines the same as a multiset; one
+      menu's routes read later tests with their own values, two "(x is
+      not set)" decisions gone, no line lost; one game -14 placed lines
+      where hacking-minigame desktops are now laid out as trees, refusal
+      and idle visits dropped by the existing rule (item 11); one
+      flip-book splits into stills, same lines. Item 14's three decision
+      losses unchanged (item 14c). Subagent: `test_screen_loops.py` 7,
+      `test_screen_loops_walks.py` 5 walks; against HEAD 6 of 7 fail
+      (the seventh a guard) and all 5 walks fail; `run_pytest.py --half
+      rest` 3960 passed, 1 skipped. Orchestrator: the hub, screen, loop,
+      simulation, versions, fork, coverage, flow, parser, LF, yardstick
+      and browser-marker files, 352 passed; diff scanned against corpus
+      title words, only generic words met; 48 GB free, no worktree,
+      scratch emptied.)
+- [ ] Ways in the values walk cannot finish, and item 14's lost decisions
+      (item 14c, leads of item 14b).
 - [ ] Random pools, rolls and minigames (item 11).
 - [ ] Settings, editions, episodes (item 12).
 - [ ] The hints file (item 13).

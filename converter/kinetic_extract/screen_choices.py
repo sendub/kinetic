@@ -129,6 +129,13 @@ def _tokens(text: str) -> list[str]:
             start = i if start is None else start
         elif ch in ")]}":
             depth -= 1
+            if depth == 0 and start is not None and i + 1 < len(text) \
+                    and (text[i + 1].isalpha() or text[i + 1] == "_"):
+                # A bracket closed with a word after it and no space
+                # (`Jump("x")tooltip ...`, which Ren'Py reads as two;
+                # docs/plan.md Phase 68 item 14b).
+                out.append(text[start:i + 1])
+                start = None
         elif ch.isspace() and depth <= 0:
             if start is not None:
                 out.append(text[start:i])

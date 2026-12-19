@@ -1193,12 +1193,12 @@ class _Builder:
                 self.known.setdefault(a.var, []).append(a)
         self.outlines = _Outlines(parses, self.model)
         self.evals = _Evals(self.model, self.known)
-        self.blocks: dict[str, tuple[str, list, str]] = {}
+        # With the lists the scripts write out and the game's quiet
+        # functions (docs/plan.md Phase 68 item 14b).
+        self.blocks = hubs.screen_blocks(parses)
         self.screen_steps: dict[str, list[FlowStep]] = {}
         self.screen_uses: dict[str, list[str]] = {}
         for rel, parsed in parses:
-            for name, (head, block) in parsed.screen_blocks.items():
-                self.blocks.setdefault(name, (head, block, rel))
             for name, (steps, uses) in parsed.screens.items():
                 self.screen_steps.setdefault(name, steps)
                 self.screen_uses.setdefault(name, uses)

@@ -971,7 +971,9 @@ kinetic report novel-play --json
   passes (`call screen door("yard")`, `use place("smithy")`), `If`,
   `SensitiveIf`, `IncrementVariable`, a button's `Show("phone")`
   offering the phone's buttons, a button setting only values no test
-  reads passed over, a panel that folds out offering its buttons, and a
+  reads passed over, a panel that folds out offering its buttons, a
+  `for` loop of buttons over a list the scripts write out and never
+  change, a `Function` that only plays a sound, and a
   door (a `call screen` whose every button
   jumps into a world) a way in (docs/extracting.md, "Screen hubs"). A
   way in nothing the converter reads leads to (a test menu) no longer

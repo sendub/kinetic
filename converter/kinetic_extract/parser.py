@@ -289,6 +289,9 @@ _DOLLAR_ASSIGN_RE = re.compile(
     r"\$\s*[A-Za-z_][\w.]*\s*(?:\[.*?\]\s*)*" + _SET_OPS)
 # `$ name(...)`: a call of a function by its plain name (item 9q2).
 _DOLLAR_CALL_RE = re.compile(r"\$\s*[A-Za-z_]\w*\s*\(.*\)\s*")
+# `$ name.method(...)`: a call of an object's method (docs/plan.md Phase
+# 68 item 14b: a list changed in place).
+_DOLLAR_METHOD_RE = re.compile(r"\$\s*[A-Za-z_][\w.]*\.\w+\s*\(.*\)\s*")
 # Item 9k's places that set a variable the converter does not read: a
 # label's parameters, a call's keyword arguments, a `while` test's names
 # and Python's `for` targets (loop variables), `$ a, b = ...`, and
@@ -1286,6 +1289,10 @@ class FileParse:
         default_factory=list)
     # Function name -> the text of its body (`def name(...):` in Python).
     functions: dict[str, str] = field(default_factory=dict)
+    # The `$` lines calling an object's method (`$ places.append(x)`),
+    # which no event holds: hubs._literal_lists reads what changes a list
+    # in place (docs/plan.md Phase 68 item 14b).
+    method_calls: list[str] = field(default_factory=list)
     # Every place this file sets a dotted name (`$ persistent.name = ...`,
     # `p.name = ...` in Python, a screen's `SetField(persistent, "name",
     # ...)`), under the dotted name, for kinetic_extract.values (docs/plan.md
@@ -4816,6 +4823,8 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                 # A call of the game's own function, which may set what
                 # the story shows (item 9q2): only the values read it.
                 events.append(Event("assign", source, text=line))
+            elif _DOLLAR_METHOD_RE.fullmatch(line):
+                result.method_calls.append(line)
             _audio_event(result, events, source, line, read_python(line))
             continue
         if keyword == "default":

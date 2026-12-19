@@ -36,6 +36,21 @@ older converter is unchanged):
   no test tells apart no longer keeps a world. A kept reason for a
   value the converter cannot tell names its class (`(roll: random)`)
   (docs/extracting.md, "The simulation by story day").
+- More free-roam screens are read as games write them. A screen's
+  buttons made by a `for` loop over a list the scripts write out and
+  never change (`define places = [...]`, a screen's own `default`,
+  `range(N)`, an `if not eval(test): continue` over a test the list
+  holds) are read once per item; a `Function` that only plays a sound
+  or shows a notification (Ren'Py's own, or a function of the game's
+  that does nothing more), `Null`, and a hotspot written with no space
+  before its area or action are passed over or read as Ren'Py reads
+  them. Before, each kept its world as before (`buttons made in a for
+  loop at ...`, `an action the converter does not read (...)`). A
+  world whose scene's menu leaves it for a label that reads the
+  world's values keeps that copy; before, it was kept (`its layout
+  leads to label HUB~N, which it does not write`). Re-convert and read
+  the worlds the build ledger's `hubs` now lays out (docs/extracting.md,
+  "Screen hubs").
 - A menu lost to a loop a screen's timer ends is a decision. A scene
   shows a countdown whose `timer` action jumps to a label when the time
   runs out (`Jump("x")`, beside `Hide(...)` or inside `If(...)`), and a

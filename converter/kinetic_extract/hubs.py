@@ -128,7 +128,7 @@ _QUIET_ACTIONS = frozenset({
     "FilePagePrevious", "FileTakeScreenshot", "OpenURL", "Help", "Skip",
     "MainMenu", "Quit", "Language", "Screenshot", "SetMixer",
     "ToggleMute", "CaptureFocus", "ClearFocus", "ToggleFocus",
-    "ShowTransient", "HideInterface", "SetCharacterVolume",
+    "ShowTransient", "HideInterface", "SetCharacterVolume", "Null",
     "PauseAudio", "DisableAllInputValues", "ScrollViewport",
     "Scroll", "ExecJS", "CopyToClipboard"})
 # The screens of Ren'Py's own game menu: a `ShowMenu` of one (or of none)
@@ -563,6 +563,16 @@ def _one_action(one: ast.AST, source: str
     if not isinstance(one, ast.Call) or name is None:
         raise _unread(source, one)
     args = list(one.args)
+    if name == "Function" and args and (
+            _quiet_function(args[0])
+            or isinstance(args[0], ast.Name)
+            and args[0].id in _QUIET_GAME and not any(
+                _call_name(a) in _FLOWS for a in ast.walk(one)
+                if isinstance(a, ast.Call))):
+        # Ren'Py's own sound, music and display calls (`Function(
+        # renpy.sound.stop, channel="x")`): no way the story goes
+        # (docs/plan.md Phase 68 item 14b).
+        return [([], [])]
     if name in ("Jump", "Call", "renpy.jump", "renpy.call") \
             or name == "Function" and args \
             and _call_name(args[0]) in ("renpy.jump", "renpy.call"):
@@ -629,6 +639,206 @@ def _one_action(one: ast.AST, source: str
     raise _unread(source, one)
 
 
+# Ren'Py's own functions a button's `Function` may run that move nothing
+# the story reads: sound and music, a notice, a redraw, a screen hidden.
+_QUIET_MODULES = ("renpy.sound.", "renpy.music.", "renpy.audio.",
+                  "renpy.display.")
+_QUIET_FUNCTIONS = frozenset({
+    "renpy.play", "renpy.notify", "renpy.restart_interaction",
+    "renpy.hide_screen", "renpy.transition", "renpy.with_statement",
+    "renpy.vibrate", "renpy.take_screenshot", "renpy.save_persistent",
+    "renpy.free_memory", "renpy.set_mouse_pos", "renpy.hide",
+    "renpy.run_unhovered", "achievement.grant", "achievement.sync",
+    "achievement.clear", "achievement.progress", "achievement.register",
+    "achievement.clear_all", "achievement.has"})
+
+
+# The functions of the game's own Python that move nothing the story
+# reads (ScreenBlocks.quiet), as read_screen is reading them.
+_QUIET_GAME: frozenset[str] = frozenset()
+# Calls that move the story: a jump, a call, a screen or menu shown.
+_FLOWS = frozenset({
+    "renpy.jump", "renpy.call", "renpy.return_statement",
+    "renpy.call_screen", "renpy.show_screen", "renpy.call_in_new_context",
+    "renpy.invoke_in_new_context", "renpy.jump_out_of_context",
+    "renpy.end_interaction", "renpy.rollback", "renpy.display_menu",
+    "renpy.input", "renpy.pause", "renpy.say", "renpy.show",
+    "renpy.scene", "ui.callsinnewcontext", "Jump", "Call", "Return",
+    "Show", "ShowMenu", "eval", "exec", "setattr", "delattr", "globals",
+    "vars", "__import__"})
+# Builtins a quiet function may call.
+_PURE_BUILTINS = frozenset({
+    "len", "str", "int", "float", "bool", "range", "min", "max", "abs",
+    "round", "list", "dict", "set", "tuple", "sorted", "reversed",
+    "enumerate", "zip", "any", "all", "sum", "isinstance", "hasattr",
+    "getattr", "print", "format", "repr", "_", "__"})
+# Methods that change the object they are called on.
+_CHANGERS = frozenset({
+    "append", "extend", "insert", "remove", "pop", "clear", "add",
+    "update", "discard", "setdefault", "sort", "reverse", "popitem"})
+
+
+def _quiet_game(prog: _Prog, story: frozenset[str] | None
+                ) -> frozenset[str]:
+    """ScreenBlocks.quiet: the functions the game's `init python` blocks
+    define whose body, and those of the functions it calls, sets or
+    changes no value a test of the story reads (``story``), shows no
+    screen and moves no flow: a `Function(chime, "bell")`
+    button's action (docs/plan.md Phase 68 item 14b). A `persistent`
+    field counts as read where a label's test names it."""
+    if story is None:
+        return frozenset()
+    defs: dict[str, ast.AST] = {}
+    for _rel, parsed in prog.parses:
+        for d in parsed.py_defs:
+            if d.kind != "def" or d.name in defs or d.decorated:
+                continue
+            tree = _parse(d.text, "exec")
+            if tree is not None and tree.body \
+                    and isinstance(tree.body[0], ast.FunctionDef):
+                defs[d.name] = tree.body[0]
+    if not defs:
+        return frozenset()
+    tested = _persistent_tested(prog.parses)
+    memo: dict[str, bool] = {}
+
+    def written(node: ast.AST, local: set[str], glob: set[str]) -> bool:
+        """Whether a write to ``node`` touches a story value."""
+        while isinstance(node, (ast.Attribute, ast.Subscript)):
+            inner = node.value
+            if isinstance(inner, ast.Name) and isinstance(
+                    node, ast.Attribute):
+                if inner.id == "persistent":
+                    return node.attr in tested
+                if inner.id == "store":
+                    return node.attr in story
+            node = inner
+        if not isinstance(node, ast.Name):
+            return True
+        if node.id in local and node.id not in glob:
+            return False
+        return node.id in story
+
+    def quiet(name: str) -> bool:
+        if name in memo:
+            return memo[name]
+        # A function calling itself is judged by the rest of its body.
+        memo[name] = True
+        fn = defs[name]
+        args = fn.args
+        local = {a.arg for a in args.posonlyargs + args.args
+                 + args.kwonlyargs}
+        local |= {a.arg for a in (args.vararg, args.kwarg) if a}
+        glob: set[str] = set()
+        for node in ast.walk(fn):
+            if isinstance(node, ast.Global):
+                glob.update(node.names)
+            elif isinstance(node, (ast.Assign, ast.AugAssign,
+                                   ast.AnnAssign, ast.For, ast.With,
+                                   ast.comprehension, ast.NamedExpr)):
+                targets = node.targets if isinstance(node, ast.Assign) \
+                    else [getattr(node, "target", None)] \
+                    if not isinstance(node, ast.With) \
+                    else [i.optional_vars for i in node.items]
+                for t in targets:
+                    for n in ast.walk(t) if t is not None else []:
+                        if isinstance(n, ast.Name) \
+                                and isinstance(n.ctx, ast.Store):
+                            local.add(n.id)
+        ok = True
+        for node in ast.walk(fn):
+            if isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign,
+                                 ast.Delete)):
+                targets = node.targets if isinstance(
+                    node, (ast.Assign, ast.Delete)) else [node.target]
+                if any(written(t, local, glob) for t in targets
+                       if not isinstance(t, ast.Name)
+                       or t.id in glob or t.id not in local):
+                    ok = False
+            elif isinstance(node, (ast.FunctionDef, ast.Lambda,
+                                   ast.ClassDef, ast.Yield,
+                                   ast.YieldFrom)) and node is not fn:
+                ok = False
+            elif isinstance(node, ast.Call):
+                called = _call_name(node)
+                func = node.func
+                if called in _FLOWS:
+                    ok = False
+                elif isinstance(func, ast.Name):
+                    if func.id in defs:
+                        ok = ok and quiet(func.id)
+                    elif func.id not in _PURE_BUILTINS:
+                        ok = False
+                elif isinstance(func, ast.Attribute):
+                    if _quiet_function(func):
+                        continue
+                    if isinstance(func.value, ast.Name) \
+                            and func.value.id == "renpy":
+                        ok = False
+                    elif func.attr in _CHANGERS:
+                        ok = ok and not written(func.value, local, glob)
+                    else:
+                        # A method of a value: quiet unless that value is
+                        # the story's.
+                        base = func.value
+                        while isinstance(base, (ast.Attribute,
+                                                ast.Subscript, ast.Call)):
+                            base = base.func if isinstance(base, ast.Call) \
+                                else base.value
+                        if isinstance(base, ast.Name) \
+                                and base.id not in local \
+                                and base.id in story:
+                            ok = False
+            if not ok:
+                break
+        memo[name] = ok
+        return ok
+
+    return frozenset(name for name in defs if quiet(name))
+
+
+def _persistent_tested(parses: list[tuple[str, FileParse]]) -> set[str]:
+    """The `persistent` fields a test of the scripts' labels names."""
+    out: set[str] = set()
+
+    def walk(events: list[Event], parsed: FileParse) -> None:
+        for event in events:
+            texts: list[str] = []
+            if event.kind == "assign":
+                texts.append(event.text or "")
+            flow = event.flow
+            if flow is not None and event.kind == "fork":
+                texts += _chain_heads(event, parsed) or []
+                if flow.menu is not None:
+                    texts += [t for t in parsed.menus[flow.menu]
+                              .choice_tests if t]
+            for text in texts:
+                out.update(re.findall(r"\bpersistent\s*\.\s*(\w+)",
+                                      text))
+            if flow is not None:
+                for body in flow.bodies:
+                    walk(body, parsed)
+
+    for _rel, parsed in parses:
+        walk(parsed.events, parsed)
+    return out
+
+
+def _quiet_function(node: ast.AST) -> bool:
+    """Whether a `Function` action's function is one of Ren'Py's own
+    that moves nothing the story reads."""
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name) or node.id not in ("renpy",
+                                                          "achievement") \
+            or not parts:
+        return False
+    dotted = ".".join([node.id] + parts[::-1])
+    return dotted in _QUIET_FUNCTIONS or dotted.startswith(_QUIET_MODULES)
+
+
 def screen_args(statement: str) -> str | None:
     """The arguments a `call screen x(...)`, `show screen x(...)` or `use
     x(...)` statement passes, bracket and all; None for none."""
@@ -668,6 +878,19 @@ class _Bind(ast.NodeTransformer):
         got = self.binds.get(node.id)
         return copy.deepcopy(got) if got is not None \
             and isinstance(node.ctx, ast.Load) else node
+
+    def visit_Call(self, node: ast.Call) -> ast.AST:
+        """`eval(condition)` of a string a loop's item holds is the test
+        the string writes (docs/plan.md Phase 68 item 14b)."""
+        self.generic_visit(node)
+        if isinstance(node.func, ast.Name) and node.func.id == "eval" \
+                and len(node.args) == 1 and not node.keywords \
+                and isinstance(node.args[0], ast.Constant) \
+                and isinstance(node.args[0].value, str):
+            tree = _parse(node.args[0].value)
+            if tree is not None:
+                return copy.deepcopy(tree.body)
+        return node
 
 
 def _binds(head: str, args: str | None) -> dict[str, ast.AST]:
@@ -728,6 +951,14 @@ class ScreenBlocks(dict):
     # panel folded or open, a page of a phone): every state of them is
     # the reader's to pick on the screen, so its tests offer each arm.
     panel: frozenset[str] = frozenset()
+    # Lists the scripts write out and never change (a `define`, or a
+    # `default` nothing changes), by name, as expressions: a screen's
+    # `for` loop over one is read per item (docs/plan.md Phase 68 item
+    # 14b).
+    lists: dict[str, ast.AST] = {}
+    # The game's own functions a `Function` action may run that move
+    # nothing the story reads (_quiet_game).
+    quiet: frozenset[str] = frozenset()
 
 
 def _on_panel(test: str, word: str, depth: int,
@@ -831,7 +1062,9 @@ def read_screen(name: str, blocks: dict[str, tuple[str, list, str]],
     those its buttons open with `Show`), in order, each with the tests it
     is shown under; ``args`` the arguments the statement showing it
     passes (screen_args), which its parameters take (docs/plan.md Phase
-    68 item 14)."""
+    68 item 14). A `for` loop over a list the screen or the script
+    writes out is read once per item, its names taking the item's values
+    (docs/plan.md Phase 68 item 14b)."""
     seen = set() if seen is None else seen
     if gallery_screen(name):
         # A gallery's buttons replay scenes the story tells: none
@@ -841,15 +1074,89 @@ def read_screen(name: str, blocks: dict[str, tuple[str, list, str]],
         raise HubFail(f"screen {name} is not read")
     seen.add(name)
     head, block, relname = blocks[name]
+    block = _joined(block)
     binds = _binds(head, args)
-    story = getattr(blocks, "story", None)
+    global _QUIET_GAME
+    _QUIET_GAME = getattr(blocks, "quiet", frozenset())
     buttons: list[Button] = []
+    _read_lines(name, block, 0, len(block), binds, list(outer or []),
+                relname, blocks, seen, buttons, {})
+    # A button that replays a gallery's scene is passed over, and so is
+    # one that does nothing (a button only opening another screen, whose
+    # buttons follow it, or a test that fails).
+    kept = [b for b in buttons if b.actions
+            and "False" not in b.tests
+            and not any(a.kind in ("jump", "call") and a.target
+                        and replay_label(a.target) for a in b.actions)]
+    for index, button in enumerate(kept):
+        button.index = index
+    return kept
+
+
+# A screen's lines with a statement written over several lines (an open
+# bracket going on below, `default items = [` and its items) joined into
+# its first line, by the block's identity.
+_JOINED: dict[int, tuple[list, list]] = {}
+
+
+def _joined(block: list[tuple[int, str, int]]
+            ) -> list[tuple[int, str, int]]:
+    got = _JOINED.get(id(block))
+    if got is not None and got[0] is block:
+        return got[1]
+    out: list[tuple[int, str, int]] = []
+    k = 0
+    while k < len(block):
+        n, text, depth = block[k]
+        k += 1
+        while _open_brackets(text) > 0 and k < len(block):
+            text = f"{text} {block[k][1].strip()}"
+            k += 1
+        out.append((n, text, depth))
+    _JOINED[id(block)] = (block, out)
+    return out
+
+
+def _open_brackets(text: str) -> int:
+    """How many brackets ``text`` leaves open (strings and a trailing
+    comment passed over)."""
+    depth, quote, k = 0, "", 0
+    while k < len(text):
+        ch = text[k]
+        if quote:
+            if ch == "\\":
+                k += 1
+            elif ch == quote:
+                quote = ""
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "#":
+            break
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        k += 1
+    return depth
+
+
+def _read_lines(name: str, block: list[tuple[int, str, int]], lo: int,
+                hi: int, binds: dict[str, ast.AST], outer: list[str],
+                relname: str, blocks: Any, seen: set[str],
+                buttons: list[Button],
+                local: dict[str, ast.AST]) -> None:
+    """read_screen's reading of the lines ``block[lo:hi]``, the buttons
+    to ``buttons``; ``outer`` the tests around them, ``local`` the
+    screen's own `default` values a `for` loop may go over."""
+    story = getattr(blocks, "story", None)
     # The tests of the blocks a line is inside: (depth, its test), and
     # per depth the tests of an `if` chain's earlier arms.
     stack: list[tuple[int, str | None]] = []
     chains: dict[int, list[str]] = {}
-    k = 0
-    while k < len(block):
+    # Tests a `continue` in a loop's body puts on the lines after it.
+    skips: list[str] = []
+    k = lo
+    while k < hi:
         n, text, depth = block[k]
         while stack and stack[-1][0] >= depth:
             stack.pop()
@@ -857,9 +1164,27 @@ def read_screen(name: str, blocks: dict[str, tuple[str, list, str]],
             del chains[d]
         words = text.split()
         word = words[0].rstrip(":") if words else ""
+        if "(" in word and word.split("(", 1)[0] in _BUTTONS:
+            # `hotspot(10, 20, 30, 40) action ...`, its area with no space.
+            word = word.split("(", 1)[0]
         source = f"{relname}:{n}"
+        if word == "default" and len(words) > 3 and words[2] == "=":
+            # The screen's own value, for a loop over it.
+            tree = _parse(text.split("=", 1)[1])
+            if tree is not None and words[1].isidentifier():
+                local[words[1]] = tree.body
+            k += 1
+            continue
         if word in ("if", "elif", "else", "showif") and text.endswith(":"):
             test = _bound(text[len(word):-1].strip(), binds) or ""
+            if word == "if" and k + 1 < hi and block[k + 1][2] > depth \
+                    and block[k + 1][1].strip() == "continue" and (
+                        k + 2 >= hi or block[k + 2][2] <= depth):
+                # `if not eval(condition): continue` in a loop's body:
+                # the lines after it are shown under the test's opposite.
+                skips.append(f"not ({test})")
+                k += 2
+                continue
             if _on_panel(test, word, depth, chains, blocks):
                 # A test of a panel's state: every arm is offered.
                 if word in ("if", "showif"):
@@ -885,9 +1210,39 @@ def read_screen(name: str, blocks: dict[str, tuple[str, list, str]],
             stack.append((depth, own or "True"))
             k += 1
             continue
+        tests = outer + skips + [t for _d, t in stack if t]
         if word == "for":
-            raise HubFail(f"screen {name}: buttons made in a for loop at "
-                          f"{source}")
+            end = k + 1
+            while end < hi and block[end][2] > depth:
+                end += 1
+            if not any(_makes_buttons(block[j][1])
+                       for j in range(k + 1, end)):
+                # A loop that makes no button (a chat's lines, a row of
+                # pictures): nothing to read.
+                k = end
+                continue
+            items = _loop_items(text, binds, local, blocks)
+            if items is None:
+                # A list the converter does not know: passed over when the
+                # loop's buttons do nothing the story reads whatever its
+                # items (an animation's segments, a page of a gallery).
+                idle: list[Button] = []
+                try:
+                    _read_lines(name, block, k + 1, end, binds, tests,
+                                relname, blocks, seen, idle, dict(local))
+                except HubFail:
+                    idle = [None]  # type: ignore[list-item]
+                if any(b is None or b.actions for b in idle):
+                    raise HubFail(f"screen {name}: buttons made in a for "
+                                  f"loop at {source}")
+                k = end
+                continue
+            for one in items:
+                _read_lines(name, block, k + 1, end, {**binds, **one},
+                            tests, relname, blocks, seen, buttons,
+                            dict(local))
+            k = end
+            continue
         if word == "add" and re.search(r"\baction\s*=", text):
             # A button the game's own displayable makes (`add
             # MapButton(action=...)`): its actions are not read.
@@ -896,7 +1251,6 @@ def read_screen(name: str, blocks: dict[str, tuple[str, list, str]],
         if word == "use":
             used = words[1].split("(")[0].rstrip(":") if len(words) > 1 \
                 else ""
-            tests = (outer or []) + [t for _d, t in stack if t]
             given = _bound(screen_args(text.rstrip(":")) or "", binds) \
                 or None
             for got in read_screen(used, blocks, set(seen), tests, given):
@@ -907,9 +1261,7 @@ def read_screen(name: str, blocks: dict[str, tuple[str, list, str]],
         if word in _BUTTONS:
             kids = screen_choices._children(block, k)
             for one in _button(word, text, kids, source, len(buttons),
-                               (outer or [])
-                               + [t for _d, t in stack if t], binds,
-                               story):
+                               tests, binds, story):
                 buttons.append(one)
                 for act in [a for a in one.actions if a.kind == "show"]:
                     # A screen the button opens: its buttons are offered
@@ -939,16 +1291,110 @@ def read_screen(name: str, blocks: dict[str, tuple[str, list, str]],
         if text.endswith(":"):
             stack.append((depth, None))
         k += 1
-    # A button that replays a gallery's scene is passed over, and so is
-    # one that does nothing (a button only opening another screen, whose
-    # buttons follow it, or a test that fails).
-    kept = [b for b in buttons if b.actions
-            and "False" not in b.tests
-            and not any(a.kind in ("jump", "call") and a.target
-                        and replay_label(a.target) for a in b.actions)]
-    for index, button in enumerate(kept):
-        button.index = index
-    return kept
+
+
+def _makes_buttons(text: str) -> bool:
+    """Whether a screen line makes a button, includes a screen or holds
+    an action (a loop's body that does none makes no button)."""
+    words = text.split()
+    word = words[0].rstrip(":") if words else ""
+    return word in _BUTTONS or word == "use" \
+        or re.search(r"\baction\b", text) is not None
+
+
+# How many items one screen loop may be read for.
+_LOOP_MAX = 64
+
+
+def _loop_items(text: str, binds: dict[str, ast.AST],
+                local: dict[str, ast.AST], blocks: Any
+                ) -> list[dict[str, ast.AST]] | None:
+    """The names a screen's `for NAMES in LIST:` line binds, per item of
+    a list written out in the screen (its `default`), in the scripts (a
+    `define`, or a `default` nothing changes: ScreenBlocks.lists) or in
+    the statement showing the screen; None when the list is not known
+    (one the story fills, a function's result)."""
+    line = text.rstrip(":").strip()
+    tree = _parse(line + ":\n    pass", "exec")
+    if tree is None or not tree.body \
+            or not isinstance(tree.body[0], ast.For):
+        return None
+    loop = tree.body[0]
+    node = loop.iter
+    count = False
+    if isinstance(node, ast.Call) and _call_name(node) == "enumerate" \
+            and len(node.args) == 1 and not node.keywords:
+        node, count = node.args[0], True
+    node = _list_node(node, binds, local, blocks, 0)
+    if node is None or len(node.elts) > _LOOP_MAX:
+        return None
+    out: list[dict[str, ast.AST]] = []
+    for k, item in enumerate(node.elts):
+        if count:
+            item = ast.Tuple([ast.Constant(k), item], ast.Load())
+        got: dict[str, ast.AST] = {}
+        if not _unpack(loop.target, item, got):
+            return None
+        out.append(got)
+    return out
+
+
+def _list_node(node: ast.AST, binds: dict[str, ast.AST],
+               local: dict[str, ast.AST], blocks: Any, depth: int
+               ) -> ast.List | None:
+    """The list ``node`` writes out, read through the screen's values,
+    the scripts' lists, `+` of lists and `range` of numbers; None when
+    it is not known."""
+    if depth > 8:
+        return None
+    if isinstance(node, ast.Name):
+        if node.id in binds:
+            node = binds[node.id]
+        else:
+            found = local.get(node.id)
+            if found is None:
+                found = getattr(blocks, "lists", {}).get(node.id)
+            if found is None:
+                return None
+            return _list_node(found, binds, local, blocks, depth + 1)
+    if isinstance(node, (ast.List, ast.Tuple)):
+        if binds:
+            node = _Bind(binds).visit(copy.deepcopy(node))
+        return ast.List(list(node.elts), ast.Load())
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left = _list_node(node.left, binds, local, blocks, depth + 1)
+        right = _list_node(node.right, binds, local, blocks, depth + 1)
+        if left is None or right is None:
+            return None
+        return ast.List(left.elts + right.elts, ast.Load())
+    if isinstance(node, ast.Call) and _call_name(node) == "range" \
+            and not node.keywords and 1 <= len(node.args) <= 2:
+        ends = [evaluate(ast.unparse(_Bind(binds).visit(copy.deepcopy(a))),
+                         {}) for a in node.args]
+        if not all(isinstance(e, int) and not isinstance(e, bool)
+                   for e in ends):
+            return None
+        low, high = (0, ends[0]) if len(ends) == 1 else ends
+        if high - low > _LOOP_MAX:
+            return None
+        return ast.List([ast.Constant(v) for v in range(low, high)],
+                        ast.Load())
+    return None
+
+
+def _unpack(target: ast.AST, item: ast.AST, out: dict[str, ast.AST]
+            ) -> bool:
+    """Bind a loop's ``target`` names to ``item``'s parts; False when
+    they do not fit."""
+    if isinstance(target, ast.Name):
+        out[target.id] = item
+        return True
+    if isinstance(target, (ast.Tuple, ast.List)) \
+            and isinstance(item, (ast.Tuple, ast.List)) \
+            and len(target.elts) == len(item.elts):
+        return all(_unpack(t, i, out) for t, i in zip(target.elts,
+                                                      item.elts))
+    return False
 
 
 def _armed_action(kids: list[tuple[int, str, int]], own: int
@@ -995,6 +1441,7 @@ def _button(kind: str, line: str, kids: list[tuple[int, str, int]],
     values no test reads (``story``, ScreenBlocks)."""
     binds = binds or {}
     head = line[:-1] if line.endswith(":") else line
+    head = re.sub(r"^(\s*[A-Za-z_]\w*)\(", r"\1 (", head)
     tokens = screen_choices._tokens(head)[1:]
     own = min((d for _n, _t, d in kids), default=0)
     for _n, text, depth in kids:
@@ -1280,6 +1727,8 @@ def _program(parses: list[tuple[str, FileParse]],
                             prog.defaults[var] = value
     if classes is not None:
         prog.blocks.story, prog.blocks.panel = _story_names(prog, classes)
+    prog.blocks.lists = _literal_lists(prog)
+    prog.blocks.quiet = _quiet_cached(prog)
     for f, (_rel, parsed) in enumerate(parses):
         current: str | None = None
         for i, event in enumerate(parsed.events):
@@ -1302,6 +1751,96 @@ def _program(parses: list[tuple[str, FileParse]],
             if target not in prog.labels and target in prog.inner_of:
                 outs.add(prog.inner_of[target])
     return prog
+
+
+def screen_blocks(parses: list[tuple[str, FileParse]]) -> ScreenBlocks:
+    """The screens' blocks of ``parses`` as read_screen reads them before
+    the scene model knows the story's names: the lists the scripts write
+    out and the game's quiet functions (ScreenBlocks), which the hub
+    stage reads with the story's names again (_program)."""
+    prog = _Prog(parses)
+    for rel, parsed in parses:
+        for name, (head, block) in parsed.screen_blocks.items():
+            prog.blocks.setdefault(name, (head, block, rel))
+    if parses:
+        for var, sets in parses[0][1].known_variables.items():
+            prog.sets[var] = list(sets)
+    prog.blocks.lists = _literal_lists(prog)
+    prog.blocks.quiet = _quiet_cached(prog)
+    return prog.blocks
+
+
+# A list changed in place: a method that changes it, `+=`, an item set.
+_CHANGES_LIST = (r"\b{name}\s*(?:\.\s*(?:append|extend|insert|remove|pop"
+                 r"|clear|sort|reverse)\s*\(|\+=|\[[^\]]*\]\s*=(?!=))")
+_LISTS: dict[int, tuple[Any, dict[str, ast.AST]]] = {}
+
+
+def _literal_lists(prog: _Prog) -> dict[str, ast.AST]:
+    """ScreenBlocks.lists: each variable set once, by a `define` or a
+    `default` of a list or tuple written out, that no code of the
+    scripts changes (no `$` line or Python sets it again or changes it in
+    place, no screen action does); read once per project."""
+    key = id(prog.parses[0][1]) if prog.parses else 0
+    got = _LISTS.get(key)
+    if got is not None and got[0] is prog.parses[0][1]:
+        return got[1]
+    out: dict[str, ast.AST] = {}
+    for var, sets in prog.sets.items():
+        if len(sets) != 1 or sets[0].op not in ("define", "default") \
+                or "." in var:
+            continue
+        tree = _parse(sets[0].value)
+        if tree is not None and isinstance(tree.body, (ast.List,
+                                                       ast.Tuple)):
+            out[var] = tree.body
+    if out:
+        texts: list[str] = []
+
+        def walk(events: list[Event]) -> None:
+            for event in events:
+                if event.kind in ("set", "assign") and event.text:
+                    texts.append(event.text)
+                if event.flow is not None:
+                    for body in event.flow.bodies:
+                        walk(body)
+
+        for _rel, parsed in prog.parses:
+            walk(parsed.events)
+            texts += [d.text for d in parsed.py_defs]
+            texts += parsed.method_calls
+            for _head, block in parsed.screen_blocks.values():
+                texts += [t for _n, t, _d in block]
+        code = "\n".join(texts)
+        for var in list(out):
+            if var not in code:
+                continue
+            if re.search(_CHANGES_LIST.format(name=re.escape(var)), code) \
+                    or re.search(r"[\"']" + re.escape(var) + r"[\"']",
+                                 code):
+                # Changed in place, or named by a string (`SetVariable`,
+                # `AddToSet`, `setattr`): the story fills it.
+                del out[var]
+    if prog.parses:
+        _LISTS[key] = (prog.parses[0][1], out)
+    return out
+
+
+_QUIET_OF: dict[int, tuple[Any, frozenset[str]]] = {}
+
+
+def _quiet_cached(prog: _Prog) -> frozenset[str]:
+    """_quiet_game, once per project and story names."""
+    if not prog.parses:
+        return frozenset()
+    first = prog.parses[0][1]
+    got = _QUIET_OF.get(id(first))
+    story = prog.blocks.story
+    if got is not None and got[0][0] is first and got[0][1] == story:
+        return got[1]
+    out = _quiet_game(prog, story)
+    _QUIET_OF[id(first)] = ((first, story), out)
+    return out
 
 
 def _inner_labels(event: Event, f: int, holder: list[Event], i: int,
@@ -3437,11 +3976,31 @@ def _targets(refs: list[tuple[Any, ...]]) -> list[str]:
     for ref in refs:
         if ref[0] == "jump":
             out.append(ref[1])
+        elif ref[0] == "fork":
+            # A copy of a menu whose choices leave the world (_leaving_fork):
+            # its choices' jumps go to the hub's labels too (docs/plan.md
+            # Phase 68 item 14b: missed, a label only they reached was
+            # read into another and lost).
+            out += _fork_jumps(ref[1])
         elif ref[0] == "menu":
             out += [body[0].flow.target for body in ref[1].flow.bodies]
         elif ref[0] == "chain":
             for arm in arm_refs(ref):
                 out += _targets(arm)
+    return out
+
+
+def _fork_jumps(event: Event) -> list[str]:
+    """The labels the jumps inside a fork's blocks go to, nested ones
+    too."""
+    out: list[str] = []
+    for body in event.flow.bodies if event.flow is not None else []:
+        for one in body:
+            if one.kind == "jump" and one.flow is not None \
+                    and one.flow.target:
+                out.append(one.flow.target)
+            elif one.kind == "fork" and one.flow is not None:
+                out += _fork_jumps(one)
     return out
 
 

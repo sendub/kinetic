@@ -90,15 +90,21 @@ def caps(hub: _Hub) -> dict[str, int]:
     prog = hub.prog
     # Each counter's cap, once per program (item 9b: every way into every
     # hub starts a run of its own).
-    known: dict[str, int | None] | None = getattr(prog, "_caps", None)
+    known: dict[Any, int | None] | None = getattr(prog, "_caps", None)
     if known is None:
         known = prog._caps = {}
+    # The buttons' tests as read (a loop's test from a string the script
+    # writes out, docs/plan.md Phase 68 item 14b) are read too.
+    tests = tuple(sorted({t for b in hub.all_buttons()
+                          for t in b.tests + ([b.sensitive] if b.sensitive
+                                              else [])}))
     out: dict[str, int] = {}
     for var in sorted(hub.tracked):
-        if var not in known:
-            known[var] = _cap(prog, var, _texts(hub))
-        if known[var] is not None:
-            out[var] = known[var]
+        key = (var, tests)
+        if key not in known:
+            known[key] = _cap(prog, var, _texts(hub) + list(tests))
+        if known[key] is not None:
+            out[var] = known[key]
     return out
 
 

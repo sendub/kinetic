@@ -2243,7 +2243,37 @@ item 14), and these are read too:
 - A world whose layout would send a jump of the scripts to a state
   label it does not write (`HUB~N`) is kept as before (`its layout
   leads to label HUB~N, which it does not write`): the walk could not
-  follow that jump, and the lines behind it would be lost.
+  follow that jump, and the lines behind it would be lost. A menu of a
+  scene whose choice leaves the world for a label read with the run's
+  values (the road after the town, which tests a value the town sets)
+  now keeps that copy of the label: before, it was read into another
+  label and lost, and the world was kept so (docs/plan.md Phase 68
+  item 14b).
+
+docs/plan.md Phase 68 item 14b reads these too:
+
+- A `for` loop making buttons over a list written out once and never
+  changed (a `define places = [...]`, a `default` nothing changes, a
+  screen's own `default places = [...]`, a `range(N)`, with
+  `enumerate` and unpacking) is read once per item, the loop's names
+  taking the item's values: `textbutton caption action Jump(where)`.
+  An `if not eval(test): continue` over a test the list holds as a
+  string is that test. A loop making no button (pictures, text) is
+  passed over, as is one over any other list whose buttons do nothing
+  the story reads (a gallery's hover effects). A list the story changes
+  (`$ places.append(...)`, `+=`, an item set, a `SetVariable` naming
+  it) keeps the hub as before (`buttons made in a for loop at ...`).
+- `Function(f, ...)` of a Ren'Py function that plays a sound, shows a
+  notification or redraws the screen (`renpy.play`,
+  `renpy.sound.play`, `renpy.notify`, `renpy.restart_interaction`, the
+  `achievement` calls) is passed over, as is `Function(f)` of a
+  function of the game's own that only does such things: it sets no
+  value a test of the story reads, and calls nothing that jumps, calls
+  or shows a screen. `Null` is passed over too. Any other `Function`
+  keeps the hub as before.
+- A hotspot or button written with no space before its area or after
+  an action (`hotspot(0, 0, 100, 100)action Jump("bar")tooltip
+  "Bar"`), as Ren'Py reads it.
 
 The converter reads the hub for the reader, state by state: the values
 its buttons, its scenes and the labels after it set and test, each
@@ -2401,11 +2431,12 @@ screen hubs: 4: laid out 3 (1 in rounds, 2 as choices), kept as before 1
 ```
 
 Not read yet: a hub shown inside a menu choice, a button in a `for`
-loop over a list the screen or the script builds (most are galleries,
-talk-topic lists and a game's own room, door and task objects, whose
+loop over a list the story builds or changes (talk-topic lists filled
+as the story goes, and a game's own room, door and task objects, whose
 label a `SetVariable` before the `Jump` names), actions a game defines
-itself (`Function(...)`, its own classes, buttons a game's Python
-displayable makes with `add`), screens shown only from Python, a scene
+itself (a `Function(...)` that sets the story's values or jumps, its
+own classes, buttons a game's Python displayable makes with `add`),
+screens shown only from Python, a scene
 that shows another screen of its world (a camera view's buttons), and
 screens a game adds to every scene
 (`config.overlay_screens`, a quick menu's map button). A hub whose
