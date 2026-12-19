@@ -157,6 +157,11 @@ _STORY = frozenset({"dialogue", "visual", "video", "pause"})
 # numbered apart from the hub's own.
 SITE = "~site"
 _SITE_STRIDE = 10000
+# How many labels _Hub._straight follows.
+_STRAIGHT_MAX = 64
+# How many values read in a world and changed only outside it
+# _with_brought brings in.
+_OUTSIDE_MAX = 16
 
 # A line the simulation drops from several visits takes the mildest of
 # their kinds: one empty in a state the clock alone moves on from is no
@@ -1542,6 +1547,7 @@ class _Prog:
     _preds: dict[str, set[str | None]] | None = None
     _back: dict[str, bool] | None = None
     _set_in: dict[Any, set[str]] | None = None
+    _hub_worlds: frozenset[str] | None = None
     # _exit_local's and _entries' answers, per world and hub.
     locals_of: dict[frozenset[str], frozenset[str]] = field(
         default_factory=dict)
@@ -1579,6 +1585,17 @@ class _Prog:
             got = self._back[site.label] = any(
                 site.label in self.succ.get(w, ()) for w in world)
         return got
+
+    def hub_worlds(self) -> frozenset[str]:
+        """The labels of every world holding a screen the story comes
+        back to (a hub's)."""
+        if self._hub_worlds is None:
+            out: set[str] = set()
+            for site in self.sites():
+                if site.label not in out and self.back(site):
+                    out |= self.world(site.label)
+            self._hub_worlds = frozenset(out)
+        return self._hub_worlds
 
     def set_in(self) -> dict[Any, set[str]]:
         """The values each label (each set's scope) sets."""
@@ -1740,6 +1757,13 @@ def _program(parses: list[tuple[str, FileParse]],
                 prog.succ.setdefault(current, set())
                 prog.reads.setdefault(current, set())
                 continue
+            if event.kind == "assign" and current is not None \
+                    and (event.text or "").lstrip().startswith("if ") \
+                    and not (i + 1 < len(parsed.events)
+                             and _code_chain(parsed.events[i + 1], event)):
+                # An `if` chain kept as code alone, its arms only setting
+                # values (_Hub._run_code): its tests are read.
+                prog.reads[current] |= _code_test_names(event.text or "")
             _scan(event, parsed, f, parsed.events, i, current, prog)
             if event.kind == "fork" and event.flow is not None \
                     and event.flow.bodies and current is not None:
@@ -2079,7 +2103,7 @@ class Visit:
 
 
 def _refs_key(refs: list[tuple[Any, ...]]) -> tuple[Any, ...]:
-    return tuple((r[0], r[1]) if r[0] == "jump"
+    return tuple((r[0], r[1]) if r[0] in ("jump", "anchor")
                  else (r[0], None) if r[0] == "return"
                  else (r[0], id(r[1])) for r in refs)
 
@@ -2087,6 +2111,21 @@ def _refs_key(refs: list[tuple[Any, ...]]) -> tuple[Any, ...]:
 def _frozen(state: dict[str, Any]) -> tuple[Any, ...]:
     return tuple(sorted((k, "?" if v is UNKNOWN else repr(v))
                         for k, v in state.items() if k != "_return"))
+
+
+@dataclass
+class _Ahead:
+    """A menu choice skipping ahead (_Hub._skip_ahead): the label the
+    menu's ways meet at, the anchor the copy's choices jump to (a label
+    the layout names where the run comes to it), what the ways bring
+    there (None while only reading a way there), the lines the choices'
+    own ways show and the menu's place."""
+
+    label: str
+    token: str
+    merged: dict[str, Any] | None
+    source: str
+    says: list[str] = field(default_factory=list)
 
 
 class _Hub:
@@ -2137,6 +2176,8 @@ class _Hub:
         # to (a segment of its own, or the game's own label).
         self.segment_of: dict[tuple[str, tuple[Any, ...]], str] = {}
         self.segments: dict[str, list[tuple[Any, ...]]] = {}
+        # The way-out labels being read into copies just now.
+        self.leaving: set[tuple[str, tuple[Any, ...]]] = set()
         self.cons: dict[tuple[Any, ...], str] = {}
         self.names = 0
         # Every label this hub copies into: name -> refs (its content and
@@ -2201,6 +2242,14 @@ class _Hub:
         # The copies of menus whose choices leave the world (_leaving_fork),
         # one per menu and ways out, so runs that pass one read one copy.
         self.left_forks: dict[tuple[Any, ...], Event] = {}
+        # The copies of menus whose choice skips ahead (_skip_ahead), per
+        # menu and state, and each copy's choices' ways (choice -> refs)
+        # with the anchor they go on to.
+        self.skips: dict[tuple[Any, ...], tuple[Event, _Ahead]] = {}
+        self.skip_ways: dict[int, tuple[dict[int, list[Any]], str]] = {}
+        self.skip_count = 0
+        # The menus whose ways _skip_ahead reads just now.
+        self.skipping: set[int] = set()
 
     # -- the world's screens ------------------------------------------
 
@@ -2316,8 +2365,13 @@ class _Hub:
         label ``name``."""
         seen = {name}
         todo = [name]
+        others = self.prog.hub_worlds() - self.world
         while todo and len(seen) <= _AHEAD_MAX:
             at = todo.pop(0)
+            if at in others:
+                # Another hub's world: it reads what the story brings it
+                # (leave).
+                continue
             if self.prog.reads.get(at, set()) & (self.tracked - self.pure):
                 return True
             for nxt in sorted(self.prog.succ.get(at, ())):
@@ -2329,24 +2383,40 @@ class _Hub:
     def leave(self, name: str, state: dict[str, Any]) -> str:
         """Where a way out reaching label ``name`` goes: the game's own
         label when nothing ahead reads a value the hub set, else a copy of
-        it read with this state."""
-        if not self.ahead(name):
+        it read with this state. A label of another hub's world is the
+        game's own too: that world reads the values the story brings it
+        (docs/plan.md Phase 68 item 14d: a second shift's room after the
+        first's, testing what the first left), and a copy would read on
+        into its screen."""
+        if not self.ahead(name) or name in self.prog.hub_worlds() \
+                and name not in self.world:
             return name
         key = (name, _frozen(state))
+        if key in self.leaving:
+            # A copy coming back to a label it is reading (a menu of the
+            # story that asks again until a choice is allowed): that
+            # label is the game's own.
+            return name
         self.read_labels.add(name)
         if key not in self.segment_of:
             f, events, i = self.label_pos(name)
-            got = self.run((f, events, i + 1), state)
+            self.leaving.add(key)
+            try:
+                got = self.run((f, events, i + 1), state)
+            finally:
+                self.leaving.discard(key)
             self.segment_of[key] = self.consed(got.refs)
         return self.segment_of[key]
 
     def run(self, start: tuple[int, list[Event], int],
             state: dict[str, Any], calls: list[Any] | None = None,
-            nest: list[tuple[int, list[Event], int]] | None = None) -> Run:
+            nest: list[tuple[int, list[Event], int]] | None = None,
+            pending: "_Ahead | None" = None) -> Run:
         """Read from ``start`` (file, events, index) with ``state`` until
         the hub's screen, the story's end or a way out; ``nest`` where
         the story goes on when the blocks ``start`` is in end (a screen
-        shown inside a block, _Site)."""
+        shown inside a block, _Site); ``pending`` a label where the story
+        goes on to a reading already made (_skip_ahead)."""
         state = dict(state)
         calls = list(calls or [])
         refs: list[tuple[Any, ...]] = []
@@ -2358,6 +2428,10 @@ class _Hub:
         skipped: list[str] = []
 
         def done(kind: str, target: str | None = None) -> Run:
+            if pending is not None:
+                raise HubFail(f"the menu at {pending.source} goes on "
+                              "inside the world two ways: a loop the "
+                              "reader drives")
             return Run(refs, Outcome(kind, state, target), labels,
                        says + skipped, skipped)
 
@@ -2387,6 +2461,20 @@ class _Hub:
                 if self.at_sites():
                     state[SITE] = self.site_key[sid]
                 return done("hub")
+            if kind == "label" and pending is not None \
+                    and event.name == pending.label and not calls \
+                    and not nest:
+                if pending.merged is None:
+                    # Only the way there and what it brings (_skip_ahead).
+                    return Run(refs, Outcome("meet", state, None), labels,
+                               says, skipped)
+                # Where the menu's skipping choices come in: the story
+                # goes on with what every way brings.
+                refs.append(("anchor", pending.token))
+                state.clear()
+                state.update(pending.merged)
+                says.extend(pending.says)
+                pending = None
             if kind == "label":
                 name = event.name or ""
                 if name not in self.world and not calls and not nest \
@@ -2471,7 +2559,9 @@ class _Hub:
                 parsed = self.prog.parses[f][1]
                 arm = self._arm(event, parsed, state)
                 if arm is None:
-                    got = self._reader_fork(event, state, bool(calls))
+                    ahead = None if calls or nest else (f, events, i)
+                    got = self._reader_fork(event, state, bool(calls),
+                                            ahead)
                     after = None
                     if got is not None:
                         # A menu whose choices leave the world (docs/plan.md
@@ -2481,6 +2571,13 @@ class _Hub:
                     says.extend(_dialogue_keys([event]))
                     if after is _LEAVES:
                         return done("jump")
+                    if isinstance(after, _Ahead):
+                        # A choice that skips ahead to a label the others
+                        # come to (item 14d): the story goes on there
+                        # once, where the run comes to it.
+                        pending = after
+                        i += 1
+                        continue
                     if after is not None:
                         f, events, i, nest = self.goto(after)
                         continue
@@ -2633,6 +2730,10 @@ class _Hub:
     def _assign_text(self, text: str, state: dict[str, Any]) -> None:
         got = assignment(text)
         if got is None:
+            tree = _code_tree(text.strip().lstrip("$"))
+            if tree is not None and len(tree.body) == 1 \
+                    and isinstance(tree.body[0], ast.If):
+                self._run_code(tree.body, state)
             return
         if got == "other":
             for name in stored_names(text):
@@ -2655,6 +2756,27 @@ class _Hub:
         if value is not UNKNOWN and not _plain(value):
             value = UNKNOWN
         state[var] = value
+
+    def _run_code(self, body: list[ast.stmt], state: dict[str, Any]
+                  ) -> None:
+        """Python statements run on ``state``: an `if` chain whose arms
+        only set values, which the parser keeps as code with no fork (a
+        flag set once every place is done, tested as the map is shown
+        again; docs/plan.md Phase 68 item 14d), each arm by its test, a
+        test the state cannot tell making what any arm sets unknown."""
+        for node in body:
+            if isinstance(node, ast.If):
+                got = _value(node.test, state)
+                if got is UNKNOWN:
+                    for name in {n.id for n in ast.walk(node)
+                                 if isinstance(n, ast.Name)
+                                 and isinstance(n.ctx, ast.Store)}:
+                        if name in self.tracked:
+                            state[name] = UNKNOWN
+                    continue
+                self._run_code(node.body if got else node.orelse, state)
+            elif not isinstance(node, ast.Pass):
+                self._assign_text(ast.unparse(node), state)
 
     def _arm(self, event: Event, parsed: FileParse,
              state: dict[str, Any]) -> int | None:
@@ -2695,12 +2817,16 @@ class _Hub:
         return -1
 
     def _reader_fork(self, event: Event, state: dict[str, Any],
-                     called: bool = False) -> tuple[Event, Any] | None:
+                     called: bool = False,
+                     at: tuple[int, list[Event], int] | None = None
+                     ) -> tuple[Event, Any] | None:
         """A menu (or a chain on the reader's values) read as written:
         what its blocks set is the reader's from here on. Its blocks may
-        not leave it, but in a world played by story day (_leaving_fork):
-        the copy of such a menu and where the run goes on after it, else
-        None (go on after the menu)."""
+        not leave it, but in a world played by story day (_leaving_fork),
+        or to skip ahead to a label the menu's other choices come to
+        (_skip_ahead; ``at`` where the menu stands at a label's top
+        level, outside any call): the copy of such a menu and where the
+        run goes on after it, else None (go on after the menu)."""
         flow = event.flow
         if flow.menu is None:
             raise HubFail(f"a block the walk does not read at "
@@ -2708,9 +2834,146 @@ class _Hub:
         if self._holds_site(flow.bodies):
             raise HubFail(READER_BLOCK)
         if _moves(flow.bodies):
+            got = self._skip_ahead(event, state, at)
+            if got is not None:
+                return got
             return self._leaving_fork(event, state, called)
         self._reader_sets(flow.bodies, state, False)
         return None
+
+    def _skip_ahead(self, event: Event, state: dict[str, Any],
+                    at: tuple[int, list[Event], int] | None
+                    ) -> tuple[Event, "_Ahead"] | None:
+        """A menu (or a chain on the reader's pick) of a scene whose
+        choices either fall out of it or jump to labels of the world, all
+        of whose ways then come to one label before they move anywhere
+        else (a choice cutting the scene short, `jump bar_end`, the
+        scene's last part, where the other choice's way falls too; or
+        skipping a part both ways then pass; docs/plan.md Phase 68 item
+        14d). The menu is a decision whose routes meet at that label: the
+        story from there is read once, with what the choices and the
+        lines on the way set as the reader's, and each way goes on to it.
+        The copy of the menu and the _Ahead; None for any other menu."""
+        if at is None:
+            return None
+        flow = event.flow
+        moves = [_choice_jump(body) for body in flow.bodies]
+        if any(m is False for m in moves) or None not in moves:
+            return None
+        targets = list(dict.fromkeys(m[1] for m in moves if m is not None))
+        if any(t not in self.world or t not in self.prog.labels
+               for t in targets):
+            return None
+        f, events, i = at
+        fall = self._straight(f, events, i + 1)
+        paths: list[list[str]] = []
+        for target in targets:
+            tf, tevents, ti = self.label_pos(target)
+            paths.append([target] + self._straight(tf, tevents, ti + 1))
+        meet = next((name for name in fall
+                     if all(name in path for path in paths)), None)
+        if meet is None:
+            return None
+        key = (id(event), _frozen(state))
+        if key not in self.skips:
+            if id(event) in self.skipping:
+                # A way of the menu that comes to the menu again before
+                # the label: a loop the reader drives.
+                return None
+            # The values each choice's way brings to the label: those the
+            # ways bring alike stay, the others are the reader's.
+            capture = _Ahead(meet, "", None, event.source)
+            brought: list[dict[str, Any]] = []
+            ways: dict[int, Run] = {}
+            self.skipping.add(id(event))
+            try:
+                for k, (body, move) in enumerate(zip(flow.bodies, moves)):
+                    mine = dict(state)
+                    for one in body[:move[0]] if move else body:
+                        if one.kind in ("set", "assign"):
+                            self._assign(one, mine)
+                    if move is not None and move[1] == meet:
+                        brought.append(mine)
+                        continue
+                    if move is None:
+                        start = (f, events, i + 1)
+                    else:
+                        tf, tevents, ti = self.label_pos(move[1])
+                        start = (tf, tevents, ti + 1)
+                    way = self.run(start, mine, pending=capture)
+                    if move is not None:
+                        ways[k] = way
+                    brought.append(way.outcome.state)
+            except HubFail:
+                return None
+            finally:
+                self.skipping.discard(id(event))
+            merged = dict(brought[0])
+            for one in brought[1:]:
+                for name in set(merged) | set(one):
+                    if merged.get(name, UNKNOWN) is UNKNOWN \
+                            or one.get(name, UNKNOWN) is UNKNOWN \
+                            or merged.get(name) != one.get(name):
+                        merged[name] = UNKNOWN
+                        if name in self.tracked:
+                            self.reader_vars.add(name)
+            self.skip_count += 1
+            token = f"{self.label}~skip{self.skip_count}"
+            bodies = [body if move is None
+                      else body[:move[0]]
+                      + ([] if k in ways
+                         else [_jump_event(token, body[move[0]])])
+                      for k, (body, move) in enumerate(zip(flow.bodies,
+                                                           moves))]
+            step = copy.copy(flow)
+            step.bodies = bodies
+            new = copy.copy(event)
+            new.flow = step
+            says = [k for way in ways.values() for k in way.says]
+            # A choice jumping to another label on the way: that way's
+            # reading in its block, then on to the anchor (_materialize).
+            self.skip_ways[id(new)] = ({k: way.refs for k, way
+                                        in ways.items()}, token)
+            self.skips[key] = (new, _Ahead(meet, token, merged,
+                                           event.source, says))
+        self._reader_sets(flow.bodies, state, False)
+        self.resolved.add(event.source)
+        return self.skips[key]
+
+    def _straight(self, f: int, events: list[Event], i: int
+                  ) -> list[str]:
+        """The labels the story from ``events[i]`` comes to, in order,
+        falling into labels and taking literal jumps, until it could move
+        some other way (a call, a return, a screen, a computed jump, a
+        block that moves otherwise than by literal jumps out of a menu's
+        choices)."""
+        labels: list[str] = []
+        seen: set[str] = set()
+        while len(labels) < _STRAIGHT_MAX and i < len(events):
+            one = events[i]
+            if one.kind == "label":
+                if one.name in seen:
+                    break
+                seen.add(one.name or "")
+                labels.append(one.name or "")
+            elif one.kind == "jump":
+                target = one.flow.target if one.flow else None
+                if not target or target not in self.prog.labels \
+                        or target in seen:
+                    break
+                f, events, i = self.label_pos(target)
+                continue
+            elif one.kind in ("call", "return", "screen") \
+                    or id(one) in self.site_of:
+                break
+            elif one.kind == "fork" and (one.flow is None
+                                         or _moves([[one]])):
+                if one.flow is None or one.flow.menu is None \
+                        or any(_choice_jump(b) is False
+                               for b in one.flow.bodies):
+                    break
+            i += 1
+        return labels
 
     def _reader_sets(self, bodies: list[list[Event]],
                      state: dict[str, Any], one: bool = True) -> None:
@@ -3897,6 +4160,10 @@ def _with_brought(prog: _Prog, buttons: list[Button], world: set[str],
     button_sets = {a.target for b in buttons for a in b.actions
                    if a.kind == "set"}
     wanted: list[str] = []
+    outside: list[str] = []
+    reads: set[str] = set()
+    for label in region:
+        reads |= prog.reads.get(label, set())
     for var in sorted(_region_names(prog, buttons, region)):
         if var in merged:
             continue
@@ -3905,11 +4172,24 @@ def _with_brought(prog: _Prog, buttons: list[Button], world: set[str],
         inside = [a.scope in region
                   or a.op == "screen" and var in button_sets
                   for a in changes]
+        if changes and not any(inside) and var in reads:
+            # Read in the world and changed only outside it (a flag a
+            # later chapter sets, tested where the map is shown again; a
+            # gallery's replay flag): what the story brings it stays as
+            # it is all through the world (docs/plan.md Phase 68 item
+            # 14d).
+            outside.append(var)
+            continue
         if not any(inside) or any(a.op not in ("=", "+=", "-=", "screen")
                                   for a in changes if a.scope in region):
             continue
         if not all(inside) or var not in prog.defaults:
             wanted.append(var)
+    if len(outside) <= _OUTSIDE_MAX:
+        # Not a world reading many such values (an open world testing
+        # hundreds of flags the story sets elsewhere), whose walk of the
+        # story would carry them all at great cost.
+        wanted += outside
     from .arrivals import arrivals, reaches
     found = _reached_ways(prog, found)
     if not wanted or not found \
@@ -3947,14 +4227,34 @@ def _with_brought(prog: _Prog, buttons: list[Button], world: set[str],
     return out
 
 
-def _materialize(hub: _Hub, refs: list[tuple[Any, ...]]) -> list[Event]:
+def _materialize(hub: _Hub, refs: list[tuple[Any, ...]],
+                 anchors: dict[str, str] | None = None) -> list[Event]:
+    """``refs`` as events; ``anchors`` names each skip anchor
+    (_Hub._skip_ahead) a label of its own wherever the refs holding it
+    are written (a label shared by two routes is copied into each)."""
     out: list[Event] = []
+    anchors = {} if anchors is None else anchors
     for ref in refs:
         kind = ref[0]
         if kind == "event":
             out.append(copy.copy(ref[1]))
+        elif kind == "anchor":
+            name = anchors.setdefault(ref[1], hub.new_label())
+            out.append(Event("label", hub.screen_event.source, name=name))
         elif kind == "fork":
-            out.append(copy_fork(ref[1], ref[2], hub.parsed))
+            fork = copy_fork(ref[1], ref[2], hub.parsed)
+            skip = hub.skip_ways.get(id(ref[1]))
+            if skip is not None:
+                ways, token = skip
+                name = anchors.setdefault(token, hub.new_label())
+                for k, body in enumerate(fork.flow.bodies):
+                    if k in ways:
+                        body += _materialize(hub, ways[k], anchors)
+                        body.append(_jump_event(name, fork))
+                    elif body and body[-1].kind == "jump" \
+                            and body[-1].flow.target == token:
+                        body[-1] = _jump_event(name, body[-1])
+            out.append(fork)
         elif kind == "jump":
             out.append(_jump_event(ref[1], hub.screen_event))
         elif kind == "return":
@@ -4124,6 +4424,8 @@ def _dangling(hub: _Hub, bodies: list[tuple[str, list[Event]]]
     any (docs/plan.md Phase 68 item 14: the walk would not follow it,
     and what lies behind it would be lost)."""
     written = {name for name, _body in bodies}
+    written |= {e.name for _name, body in bodies for e in body
+                if e.kind == "label" and e.name}
     prefix = f"{hub.label}~"
 
     def walk(events: list[Event]) -> str | None:

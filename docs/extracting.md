@@ -1877,7 +1877,12 @@ judging that). Any other chain whose own join has no item of its own
 while the story goes on stays linear too, wherever it is met, unless
 it meets where an enclosing decision's choices do, or its join's path
 reaches that decision's join, and goes on there (`its own join has no item of its own while the story goes on`; item
-9p2): item 9p kept it so only back to back after a chain kept linear,
+9p2; the join's path reaching it past statements that show nothing,
+a value set and a `jump` to its label, read first by another of that
+decision's arms, counts too: docs/plan.md Phase 68 item 14d, for a
+chain at the end of an arm of a chain one of whose arms jumps on to
+the next place): item 9p kept it so only back to back after a chain
+kept linear,
 so whether a chain was a decision hung on how the chains the walk read
 before it were converted, and a chain elsewhere was a pure choice
 whose routes ended the story (a chain in a hub's called handler whose
@@ -2262,6 +2267,31 @@ item 14), and these are read too:
   label and lost, and the world was kept so (docs/plan.md Phase 68
   item 14b).
 
+docs/plan.md Phase 68 item 14d reads these too:
+
+- A way out of a world that comes to another world's screen (the
+  first shift's last table, then the second shift's floor) leaves at
+  that world's label: the story after it reads the values it brings
+  there as any way in does. Before, the first world's way out was read
+  on into the second world's screen, and the first world was kept so.
+  A way out that comes to a menu asking again (a choice jumping back to
+  the menu's own label) ends: before, its reading recursed without end
+  and the conversion stopped.
+- An `if` chain at a world's label that only sets values (`if
+  pier_done and hill_done and not finale_done:` / `$ finale = True`,
+  kept as code with no fork) is run with the world's values, a test it
+  cannot tell making what any arm sets unknown. Before, the flag was
+  never set, the beach button never opened and the world's run stuck
+  (`its run ends with no way out`).
+- A value the world reads that only the story outside it changes (a
+  later chapter's `$ finale_done = True`, a gallery replay's
+  `in_replay`) takes what the story brings it at the ways in, as a
+  value the world changes does (Phase 68 item 9c), unless the world
+  reads more than 16 such values (an open world testing hundreds of
+  flags set elsewhere, whose walk of the story would carry them all at
+  great cost). Before, a scene's test on it was one the converter could
+  not tell, and the world was kept.
+
 docs/plan.md Phase 68 item 14b reads these too:
 
 - A `for` loop making buttons over a list written out once and never
@@ -2333,7 +2363,23 @@ another screen, and so on) or `layout` (`rounds`, `order`, `tree`, or
 `rounds`, `decisions`, `labels`, `tracked` (the values followed) and
 `dropped` (each line dropped, its `kind`, and the `button` for a visit).
 A kept hub reads as before: the walk follows its buttons' targets one
-after another. The summary counts them:
+after another. A choice whose route comes to a kept screen (the map
+the scene came from, `call screen kitchen`) no longer costs its menu
+the decision (docs/plan.md Phase 68 item 14d; `kinetic_extract/flow.py`):
+the route goes on as the screen's statement does, its buttons that lead
+to content read elsewhere, or to where an enclosing block's paths meet,
+being no rejoin of the choice, and the menu's choices meet where that
+statement goes on, as when the screen's buttons were not read. Before,
+the item 14 reading of more screens (an `init 1 screen`, buttons made
+of the statement's arguments) kept such menus linear (`choice N
+rejoins content read at ...`). A screen there that asks the choice
+again (its buttons going to labels inside the menu's choice blocks, a
+"changed my mind" choice calling the screen that picked the route)
+still decides where the menu's choices meet, as before, and so does
+one in a menu whose other choices jump away and none goes on past it
+(`jump danced` beside "too poor" and "not today" back to the map):
+the statement's way on is then no place its choices meet.
+The summary counts them:
 
 ```text
 screen hubs: 3: laid out 2 (1 in rounds, 1 by state), kept as before 1
@@ -2813,7 +2859,14 @@ a loop the reader drives, the question loop of a scene asking each
 topic once, and keeps the world as before (`the menu at ... goes on
 inside the world two ways: a loop the reader drives`), the walk reading
 the loop as menus; so does a menu inside a label the run calls, or one
-whose choice calls or returns.
+whose choice calls or returns. One whose choices cut the scene short
+is no such loop (docs/plan.md Phase 68 item 14d): when each choice
+falls out of the menu or jumps to a label of the world, and every way
+then comes, falling through labels and taking literal jumps, to one
+label before it moves anywhere else (`jump bar_end`, the scene's last
+part, where the other choice's way falls too), the menu is a decision
+whose routes meet there, the story from that label read once, with
+what the choices set as the reader's. Before, the world was kept so.
 
 A test the converter cannot tell there names each value it reads with
 its scene model class: `... reads a value the converter does not know

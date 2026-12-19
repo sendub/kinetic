@@ -38,7 +38,23 @@ older converter is unchanged):
   before with an argument of its own (an award by number), and the
   cross-linked menus of a later part that a part's "next part?" screen
   or a chapter select at the start leads into (docs/extracting.md,
-  "Cross-linked menus").
+  "Cross-linked menus"). So is a menu whose choice comes back to the
+  map the scene came from (`call screen kitchen` of an `init 1
+  screen`): before, the walk read the map's labels first and kept the
+  menu as lines (`choice N rejoins content read at ...`)
+  (docs/extracting.md, "Screen hubs"). And an `if` chain at the end of
+  an arm of a chain whose arms meet at the next place's label, one arm
+  going there by `jump`, is a decision again (it was read as lines,
+  `its own join has no item of its own while the story goes on`).
+- More free-roam worlds play: a world whose way out comes to another
+  world's screen (a second shift's floor after the first's); a world
+  played by story day whose scene's menu cuts the scene short, jumping
+  to the scene's last part, which is now a decision; a world whose
+  scenes test a value only the story outside it changes (a gallery
+  replay's flag); and a map's `if` chain that only sets a flag once
+  every place is done. A way out of a world that comes to a menu
+  asking again no longer stops the conversion (docs/extracting.md,
+  "Screen hubs" and "The simulation by story day").
 - A free-roam world played by story day whose scene has a menu with a
   choice that jumps out of the world plays. Before, the world was kept
   as before (`the menu at ... jumps, calls or returns from a choice`)

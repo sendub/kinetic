@@ -14232,12 +14232,63 @@ truthful: an unchecked box means nothing was accepted.
       and the browser marker, 862 passed at load 3; diff scanned against
       corpus title words, only generic words met; 45 GB free, no
       worktree, scratch emptied.)
-- [ ] Parameterised screens, worlds behind kept worlds, menus a hub
+- [x] Parameterised screens, worlds behind kept worlds, menus a hub
       screen reads first (item 14d, leads of item 14c).
+      (2026-12-20: yardstick HEAD ad58f504 -> tree: games with worlds
+      laid out 7 -> 9, hubs laid out 13 -> 15, lines shown and placed
+      1205 -> 1341, kept 3899 -> 3892; "a scene shows screen" 271 ->
+      267, "menu jumps from a choice" 155 -> 152, "nothing outside" and
+      "no one value" unchanged; hub stage 558 s both (load 5-6). Played:
+      one world by days kept for a menu jumping from a choice (101
+      lines), one kept for a scene showing another world's screen (35
+      lines). `hubs.py`: a way out to another world's screen leaves at
+      that world's label; a scene whose menu cuts it short skips ahead
+      (`_skip_ahead`, guarded); a code-only `if` chain run with the
+      world's values; values brought only from outside the world taken
+      when 16 or fewer. `flow.py`: a kept screen inside a choice block
+      goes on to the next statement when its buttons lead back into no
+      choice block and one choice goes on past the menu or every choice
+      ends at a kept screen (`goes_on`); a choice's route ends at a
+      screen button to content read or a join; `quiet_way` lets path
+      ends reach a join past statements that show nothing. Decisions
+      taken: same-screen sites, progress paths through shown screens and
+      a show-screen deferral tried and removed (the first two played
+      nothing, the third lost 4 lines in one game); outside values
+      capped at 16 (unbounded cost about 40 s on the slowest game); a
+      screen whose buttons go back into choice blocks keeps HEAD's
+      reading (else one game lost decisions); the `goes_on` gate added
+      after applying the rule to every menu lost four lines in one game
+      (a menu kept as lines, choice 1 jumping away and choices 2-3
+      ending at the map), at the cost of 29 of that game's b8da2ecc
+      decisions staying lost instead of 13 (no synthetic reproduction;
+      the export comparison is the evidence). Walk count over 116 games:
+      placed lines 2,166,244 -> 2,166,454, decisions 46,763 -> 46,984;
+      no game places fewer lines except the two newly played worlds'
+      refusal lines (-1, -3); no game has fewer decisions. Decisions
+      lost against b8da2ecc: 25 -> 19 and 156 -> 29 in the two free-roam
+      games. `kinetic export` over 18 changed games: no story line lost
+      beyond the refusals and captions of picture items the scripts-only
+      stub empties. Full conversions within a few percent of HEAD.
+      Subagent: `test_world_places.py` 5, `test_screen_ways_back.py` 2,
+      `test_world_places_walks.py` 6 walks; against HEAD's converter 12
+      of 13 fail (the loop guard test fails only without its guard);
+      `run_pytest.py --half rest` 3971 passed, 1 skipped. Orchestrator:
+      the 63 flow, menu, branch, hub, screen, simulation, world,
+      versions, coverage and LF test files and the browser marker, 875
+      passed; diff scanned against corpus title words and the played
+      worlds' labels, none met; 40 GB free, no worktree, scratch
+      emptied. Order decision: the static-reading leads left (no one
+      value 523, a scene shows screen 267, nothing outside 158, menu
+      jumps from a choice 152, computed jump 441, the door-shaped `show
+      screen` before a menu, the menu-kept-as-lines join loss) sit
+      mostly in games whose worlds also stop at minigames, settings or
+      hooks, so they become item 15b, after items 11, 12 and 15.)
 - [ ] Random pools, rolls and minigames (item 11).
 - [ ] Settings, editions, episodes (item 12).
 - [ ] The hints file (item 13).
 - [ ] The run-time hook adapter (item 15).
+- [ ] Static-reading leads after items 11, 12 and 15 (item 15b, leads
+      of item 14d).
 - [ ] The corpus pass (item 16).
 - [ ] Fixtures and docs (item 17).
 - [ ] Phase-closer (Phase 68): full suites through `npm run

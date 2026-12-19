@@ -8488,6 +8488,22 @@ The orchestrator's choices, within those decisions:
     file, compares its coverage and order with the hand conversion (read only,
     in the converting agent's folder), and keeps the comparison out of the
     repo.
+15b. Static-reading leads after items 11, 12 and 15 (leads of item 14d). Items
+    14 to 14d lay out 15 corpus worlds and keep 3892; the static-reading
+    reasons they left sit mostly in games whose worlds also stop at minigames,
+    settings or run-time hooks, so this item runs after those, from a fresh
+    yardstick: the story brings no one value (523), a scene shows another
+    screen (267), nothing outside leads in (158), menus jumping from a choice
+    (152), computed jumps (441, 400 of them one game's two copies), a
+    door-shaped parameterised `show screen` before a menu (most of one
+    free-roam game's 19 decisions still lost against b8da2ecc), and a menu kept
+    as lines that loses its choices' lines when its join moves to a point the
+    story never reaches (item 14d's `goes_on` gate avoids it at the cost of 29
+    decisions in another game; fix the walk and lift the gate). Work in the
+    order that plays the most worlds or restores the most decisions, judged by
+    the yardstick; a form that plays nothing after measuring is a lead for item
+    16, not built. Tests: a synthetic project per form with a browser walk; the
+    yardstick before and after.
 16. The corpus pass. The orchestrator converts every free-roam and partly
     free-roam corpus game into `.tmp/` (the games only read, no archive
     lookup), walks each with `kinetic check`, and records the coverage per
@@ -8505,10 +8521,10 @@ The orchestrator's choices, within those decisions:
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 7c -> 8
 -> 9 -> 9b -> 9c -> 10 -> 10b -> 14 -> 14b -> 14c -> 14d -> 11 -> 12 -> 13 ->
-15 -> 16 -> 17 -> 18, serial: items 1 to 4 are the agent's fixes, which need
-nothing the phase builds; items 7 to 15 change the converter's walk and layout
-in the same files, and item 16 measures them all. Item 14 moved ahead of item
-11 on 2026-12-18: items 9 to 10b passed their tests but played almost no
+15 -> 15b -> 16 -> 17 -> 18, serial: items 1 to 4 are the agent's fixes, which
+need nothing the phase builds; items 7 to 15 change the converter's walk and
+layout in the same files, and item 16 measures them all. Item 14 moved ahead of
+item 11 on 2026-12-18: items 9 to 10b passed their tests but played almost no
 further corpus world, each stopping at the next form the converter does not
 read, and item 14 reads the forms that hold most of them back. From item 14 on,
 items 14, 11, 12 and 15 are judged by real worlds played:

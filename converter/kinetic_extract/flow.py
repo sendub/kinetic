@@ -229,6 +229,16 @@ class _Op:
     # A `jump` closing a loop only a screen's timer ends, now going where
     # the timer jumps: its FileParse.timer_loops record (_timer_loops).
     timer: dict[str, Any] | None = None
+    # A jump a kept screen's button makes (one of its fork's
+    # alternatives; docs/plan.md Phase 68 item 14d).
+    screen_alt: bool = False
+    # A fork of a kept screen's buttons, and whether a menu's choice
+    # block holds the op, or an `if` block inside one (_successors).
+    screen: bool = False
+    in_choice: bool = False
+    # The menu fork whose choice block holds the op, through the `if`
+    # chains in it (_successors), or -1.
+    choice_of: int = -1
 
 
 class _Cont:
@@ -364,6 +374,7 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
         for name, (head, block) in parsed.screen_blocks.items():
             blocks.setdefault(name, (head, block, rel))
     bound: dict[tuple[str, str], list[FlowStep]] = {}
+    screen_forks: set[int] = set()
     pending: list[tuple[int, list[list[FlowStep]] | list[list[Event]]]] = []
 
     def add(step: FlowStep, f: int, event: Event | None = None) -> None:
@@ -392,6 +403,8 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
                 actions = [a for a in actions if a.source != taken]
             alternatives = [[a] for a in actions] + [[]]
             kind = "fork" if actions else "goto"
+            if actions:
+                screen_forks.add(len(ops))
         if kind == "fork" and (step.menu is not None
                                or step.pick is not None):
             alternatives = step.bodies
@@ -403,7 +416,7 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
                        menu=step.menu if kind == "fork" else None,
                        pick=step.pick if kind == "fork" else None,
                        heads=list(step.heads) if kind == "fork" else [],
-                       bare=step.bare))
+                       bare=step.bare, screen=len(ops) in screen_forks))
 
     def add_event(event: Event, f: int) -> None:
         if event.kind == "set" or event.kind == "assign":
@@ -431,7 +444,16 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
                     add_event(step, fork.file)
                 else:
                     add(step, fork.file)
+                    if at in screen_forks:
+                        ops[fork.alts[-1]].screen_alt = True
             fork.alt_ends.append(len(ops))
+            if fork.menu is not None or fork.in_choice:
+                # A menu's choice block, and the blocks of the `if`
+                # chains in it (_successors).
+                held = at if fork.menu is not None else fork.choice_of
+                for m in range(fork.alts[-1], len(ops)):
+                    ops[m].in_choice = True
+                    ops[m].choice_of = held
             ops.append(_Op("goto", fork.file, to=at + 1))
     _timer_loops(parses, ops, labels)
     return ops, labels
@@ -1643,6 +1665,32 @@ def _successors(ops: list[_Op], labels: dict[str, int],
     meets where its other choices do."""
     exit_ = len(ops)
     out: list[list[int]] = []
+
+    def into_choice(fork: _Op) -> bool:
+        # A screen's button to a label inside a menu's choice block.
+        return any(ops[a].kind == "jump" and op_in_choice(ops[a].target)
+                   for a in fork.alts[:-1] if a < exit_)
+
+    def op_in_choice(target: str | None) -> bool:
+        at = labels.get(target or "")
+        return at is not None and ops[at].in_choice
+
+    def goes_on(menu: int) -> bool:
+        # Whether a choice of the menu goes on past its statement (its
+        # block does not end in a jump, a `return` or a kept screen), or
+        # every choice ends in a kept screen.
+        fork = ops[menu] if 0 <= menu < exit_ else None
+        if fork is None or fork.menu is None:
+            return False
+        leaves = False
+        for lo, hi in zip(fork.alts, fork.alt_ends):
+            last = ops[hi - 1] if hi > lo else None
+            if last is not None and last.kind in ("jump", "end", "return"):
+                leaves = True
+            elif last is None or not (last.kind == "fork" and last.screen):
+                return True
+        return not leaves
+
     for n, op in enumerate(ops):
         if n in back:
             out.append([])
@@ -1654,6 +1702,20 @@ def _successors(ops: list[_Op], labels: dict[str, int],
             out.append([labels.get(op.target or "", exit_)])
         elif op.kind == "goto":
             out.append([op.to])
+        elif op.kind == "fork" and op.screen and op.in_choice \
+                and not into_choice(op) and goes_on(op.choice_of):
+            # A kept screen a menu's choice block shows: the menu's
+            # choices meet where its statement goes on, as for a screen
+            # whose buttons are not read; a button leading back to the
+            # free roam the scene came from does not decide the menu's
+            # join (docs/plan.md Phase 68 item 14d). One asking the
+            # choice again (its buttons to labels inside choice blocks)
+            # does, as before, and so does one in a menu with a choice
+            # jumping away and none going on past it (each ends in a
+            # jump or a screen): the statement's way on is no place its
+            # choices meet, and taking it there loses the other choices'
+            # lines when the menu stays linear.
+            out.append([n + 1])
         elif op.kind == "fork":
             out.append(list(op.alts))
         else:
@@ -2580,6 +2642,16 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 outer = next((f for f, _k, _s in reversed(ctx)
                               if kind == "stop" and menus[f]["join"] == n),
                              None)
+                if outer is None and kind == "stop":
+                    # Or reaching it past statements showing nothing that
+                    # another route read first (a sound, a value set, a
+                    # `jump` to the label the enclosing menu's choices
+                    # meet at; docs/plan.md Phase 68 item 14d).
+                    j = quiet_way(n, {menus[f]["join"]
+                                      for f, _k, _s in ctx})
+                    outer = next((f for f, _k, _s in reversed(ctx)
+                                  if j is not None
+                                  and menus[f]["join"] == j), None)
                 if outer is not None and not route_ends_next(ctx, []):
                     outer = None
                 events.append((parsed_of[ops[min(at, exit_ - 1)].file],
@@ -2820,6 +2892,28 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                     "join" in ends for ends in info["endings"][:k])}
             info["texts"].append((k, marker))
             events.append((parsed_of[ops[fork].file], marker))
+
+        def quiet_way(n: int, joins: set[int]) -> int | None:
+            """The first of ``joins`` the way from op ``n`` reaches past
+            ops that show nothing (labels, gotos, sounds and values set,
+            `jump`s to a label), else None."""
+            steps = 0
+            while 0 <= n < exit_ and steps < _LEAD_IN_MAX:
+                if n in joins:
+                    return n
+                op = ops[n]
+                if op.kind == "goto":
+                    n = op.to
+                elif op.kind == "jump" and op.target in labels:
+                    n = labels[op.target or ""]
+                elif op.kind == "label" or op.kind == "emit" and (
+                        op.event is None
+                        or op.event.kind not in _STORY_KINDS):
+                    n += 1
+                else:
+                    return None
+                steps += 1
+            return None
 
         def enclosing_join(join: int, ctx: Ctx) -> tuple[int, list[int]]:
             """A menu whose choices meet at the end of an enclosing
@@ -4843,6 +4937,19 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                         to = target_of(op)
                         if to is None:
                             ended = "unfollowed"
+                            break
+                        if op.screen_alt and ctx \
+                                and (visited[to] or to in stops):
+                            # A kept screen's button, in a choice's
+                            # route, leading to content read elsewhere
+                            # or to where an enclosing fork's paths meet
+                            # (the free roam the scene came from, its
+                            # map read first where the walk met it): the
+                            # route goes on as the screen's other ways
+                            # do, no rejoin of the choice, as before the
+                            # screen's buttons were read (docs/plan.md
+                            # Phase 68 item 14d).
+                            ended = ""
                             break
                         if final and op.timer is not None:
                             # A loop only a screen's timer ends, read

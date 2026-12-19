@@ -968,8 +968,12 @@ kinetic report novel-play --json
   tests tell apart (`trust 4 or more`). A menu in such a world whose
   choice leaves it (a scene's `jump` out of the world) is a decision,
   that choice's route the way out and the others going on in the
-  world. Screens written as the corpus writes them are read too: `init
-  1 screen`, a screen's parameters taking the values the statement
+  world; so is one whose choice cuts the scene short (`jump bar_end`,
+  the scene's last part), its routes meeting there. A way out coming to
+  another world's screen, and a map's `if` chain that only sets a flag
+  once every place is done, no longer keep a world. Screens written as
+  the corpus writes them are read too: `init 1 screen`, a screen's
+  parameters taking the values the statement
   passes (`call screen door("yard")`, `use place("smithy")`), `If`,
   `SensitiveIf`, `IncrementVariable`, a button's `Show("phone")`
   offering the phone's buttons, a button setting only values no test
