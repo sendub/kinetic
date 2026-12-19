@@ -8436,6 +8436,30 @@ The orchestrator's choices, within those decisions:
     yardstick; game-defined `Function(...)` actions run at play time stay for
     item 15, minigames for item 11, settings for item 12. Tests: a synthetic
     project per form with a browser walk; the yardstick before and after.
+14c. Ways in the values walk cannot finish, and item 14's lost decisions (leads
+    of item 14b). After item 14b the yardstick keeps 3899 corpus worlds. The
+    largest reason in reach is "a way in the flow does not reach" (797): for at
+    least 40 worlds of one game the ways in are reached, but `arrivals.py`'s
+    values walk gives up past its step budget on a program of 841 names, and
+    raising the budget 30-fold does not finish it and makes that game's hub
+    stage 12 s -> 133 s. Make the walk finish on large programs (track only the
+    names the world's tests read, join states at labels, or the like) at a cost
+    near today's. Then: the story brings no one value (327, such as a
+    return-target variable set before a jump to a shared subroutine); a scene
+    showing another screen of its world (271: a room whose `show` sits in `if`
+    arms before lines and `ui.interact`, a table screen called at each scene's
+    end); menus jumping from a choice (155); nothing outside leads in (158);
+    `for` loops over lists the story fills (183), with list state in the hub
+    state for `in` tests; a leaving menu's copy that words a choice's condition
+    instead of reading it with the run's values. And the decisions item 14 lost
+    in three games: a chapter-select start screen laid out as a choice whose
+    routes read later content first, so later menus become linear; two menus
+    turned to "rejoins content read", likely by item 14's walk order through
+    `flow._bound_actions`; four decisions rejoining an achievements label read
+    earlier. Each must read as the game means, with no decision lost that HEAD
+    before item 14 kept. Work in the order that plays the most worlds, judged
+    by the yardstick. Tests: a synthetic project per form with a browser walk;
+    the yardstick before and after.
 15. The run-time hook adapter. The engine that registers scenes at run time
     (`add_hook`, `autorun_to_object` and their kin) in the hand-converted game
     and its sibling: hooks and quest registration read as scene units and
@@ -8461,16 +8485,16 @@ The orchestrator's choices, within those decisions:
     to the GitHub release, the Pages demo republished.
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 7c -> 8
--> 9 -> 9b -> 9c -> 10 -> 10b -> 14 -> 14b -> 11 -> 12 -> 13 -> 15 -> 16 -> 17
--> 18, serial: items 1 to 4 are the agent's fixes, which need nothing the phase
-builds; items 7 to 15 change the converter's walk and layout in the same files,
-and item 16 measures them all. Item 14 moved ahead of item 11 on 2026-12-18:
-items 9 to 10b passed their tests but played almost no further corpus world,
-each stopping at the next form the converter does not read, and item 14 reads
-the forms that hold most of them back. From item 14 on, items 14, 11, 12 and 15
-are judged by real worlds played: `tools/hub_yardstick.py` (built in item 14)
-runs the hub stage over every corpus game, scripts only, and counts the worlds
-laid out with their lines placed and the worlds kept, per kept reason. Each
-item's evidence note gives the counts before and after; when an item plays no
-further world, what stops them becomes the next item of the phase, worked
-before the items after it.
+-> 9 -> 9b -> 9c -> 10 -> 10b -> 14 -> 14b -> 14c -> 11 -> 12 -> 13 -> 15 -> 16
+-> 17 -> 18, serial: items 1 to 4 are the agent's fixes, which need nothing the
+phase builds; items 7 to 15 change the converter's walk and layout in the same
+files, and item 16 measures them all. Item 14 moved ahead of item 11 on
+2026-12-18: items 9 to 10b passed their tests but played almost no further
+corpus world, each stopping at the next form the converter does not read, and
+item 14 reads the forms that hold most of them back. From item 14 on, items 14,
+11, 12 and 15 are judged by real worlds played: `tools/hub_yardstick.py` (built
+in item 14) runs the hub stage over every corpus game, scripts only, and counts
+the worlds laid out with their lines placed and the worlds kept, per kept
+reason. Each item's evidence note gives the counts before and after; when an
+item plays no further world, what stops them becomes the next item of the
+phase, worked before the items after it.
