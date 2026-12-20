@@ -1089,7 +1089,7 @@ def test_a_reset_in_a_loop_that_runs_again_after_the_menu_is_words(
 # (test_chance.py).
 @pytest.mark.parametrize(("condition", "why"), [
     ('met == "robin" and seen', "seen is not set by the script"),
-    ("persistent.ending", "persistent"),
+    ("preferences.afm_enable", "preferences"),
     ("never_set", "not set by the script"),
     ("_seen", "starts with _"),
 ])

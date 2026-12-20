@@ -42,8 +42,9 @@ from . import hubs, values
 from .conditions import UNKNOWN as COND_UNKNOWN
 from .flow import computed_pattern
 from .interpolation import Unknown
-from .parser import (CHAIN_SKIP, Event, FileParse, FlowStep, gallery_screen,
-                     replay_label)
+from .parser import CHAIN_SKIP, Event, FileParse, FlowStep
+# Labels Ren'Py runs after a load: what they set repairs old saves.
+from .settings import MIGRATION_LABELS
 
 # The variable classes (docs/plan.md Phase 68, "Variable classes").
 CLOCK = "clock"
@@ -65,8 +66,6 @@ CLOCK_WORDS = frozenset({
     "hour", "hours", "minute", "minutes", "week", "weeks", "weekday",
     "weekdays", "wday", "month", "months", "period", "calendar", "dow",
     "dayofweek", "clock", "daypart"})
-# Labels Ren'Py runs after a load: what they set repairs old saves.
-MIGRATION_LABELS = frozenset({"after_load"})
 # Ren'Py's own names a test may read that are no story variable.
 _RUNTIME = frozenset({"_return", "_in_replay", "_args", "_kwargs",
                       "_window", "_skipping", "_rollback", "True", "False",
@@ -1196,6 +1195,10 @@ class _Builder:
         # With the lists the scripts write out and the game's quiet
         # functions (docs/plan.md Phase 68 item 14b).
         self.blocks = hubs.screen_blocks(parses)
+        # The labels only a gallery replays (parser.gallery_labels,
+        # docs/plan.md Phase 68 item 12).
+        self.gallery: frozenset[str] = getattr(self.blocks, "gallery",
+                                               frozenset())
         self.screen_steps: dict[str, list[FlowStep]] = {}
         self.screen_uses: dict[str, list[str]] = {}
         for rel, parsed in parses:
@@ -1288,11 +1291,11 @@ class _Builder:
     def literal_targets(self, screen: str, seen: set[str] | None = None
                         ) -> list[FlowStep]:
         seen = set() if seen is None else seen
-        if screen in seen or gallery_screen(screen):
+        if screen in seen:
             return []
         seen.add(screen)
         out = [s for s in self.screen_steps.get(screen, []) if s.target
-               and not replay_label(s.target)]
+               and s.target.split(".")[0] not in self.gallery]
         for used in self.screen_uses.get(screen, []):
             out += self.literal_targets(used, seen)
         return out
@@ -1486,14 +1489,13 @@ class _Builder:
     def find_roots(self, cyclic: set[str]) -> tuple[list[str], list[str]]:
         hub_roots: list[str] = []
         for label in self.outlines.labels:
-            if label not in cyclic or replay_label(label):
+            if label not in cyclic or label.split(".")[0] in self.gallery:
                 continue
             budget = [PATHS_MAX]
             for out in self.paths([(self.outlines.labels[label], 0)],
                                   label, [], {}, True, budget):
                 if out.kind == "screen" and out.node is not None \
                         and out.node.target \
-                        and not gallery_screen(out.node.target) \
                         and self._has_buttons(out.node.target):
                     hub_roots.append(label)
                     break
@@ -1503,7 +1505,7 @@ class _Builder:
         dispatchers: list[str] = []
         for label in self.outlines.labels:
             if label not in cyclic or label in self.hub_labels \
-                    or replay_label(label):
+                    or label.split(".")[0] in self.gallery:
                 continue
             outs = list(self.paths([(self.outlines.labels[label], 0)],
                                    label, [], {}, False, [PATHS_MAX]))
@@ -1522,8 +1524,7 @@ class _Builder:
                               [], {}, False, [PATHS_MAX]):
             node = out.node
             if out.kind == "content" and node is not None \
-                    and node.kind == "screen" and node.target \
-                    and not gallery_screen(node.target):
+                    and node.kind == "screen" and node.target:
                 _buttons, why = self.buttons(node.target)
                 self.model.note("a screen on a loop whose buttons are not "
                                 f"read: {why or 'no jump, call or return'}",
@@ -1895,7 +1896,7 @@ class _Builder:
         if all(a.scope in MIGRATION_LABELS for a in story):
             return SETTING, "changed only after a load (save migration)", \
                 None
-        if all(replay_label(a.scope or "") for a in story if a.scope):
+        if all((a.scope or "") in self.gallery for a in story if a.scope):
             if all(a.scope for a in story):
                 return SETTING, "changed only in a gallery replay", None
         screen_sets = [a for a in story if a.op == "screen"]

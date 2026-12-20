@@ -735,13 +735,27 @@ Ren'Py runs the story in and what Ren'Py draws:
   arm its value picks. A chain testing one variable the converter
   cannot read (a roll, `renpy.input`, `_return`, a function's result)
   is a decision the reader picks, and `kinetic report` says why. A test
-  on Ren'Py's or persistent state, a call of the game's own function,
+  on a setting (a content toggle in `persistent`, `renpy.variant`) is
+  read as the story runs it with the setting settled: the hints file's
+  value, else all content on, a desktop build (next item). A test on
+  other Ren'Py or persistent state, a call of the game's own function,
   or a subscript by a computed key stays as before, its blocks skipped
   and reported `if chain not converted (why)`, and so does a chain of
   the new kinds on a label parameter, `_return` or a value a roll, a
   function's result or a screen sets, one whose arms show no line, or
   one heading a loop (a label's first test that a `jump` later in the
   file goes back to).
+- **Settings, galleries and save migration.** A content toggle (a
+  `persistent` field an options screen sets, such as `persistent.gore`,
+  perhaps also set by the story's own "show everything?" menu) takes
+  `--hints FILE`'s `settings` value, else all content on; that menu is
+  read as its content-on choice, and the arms, choices and menus the
+  toggle never takes are dropped as `setting`, as are menu options
+  marked `(disabled)`. A gallery's copy of a scene (a label only a
+  gallery's buttons or its list of scenes reach, whose lines the story
+  already tells) and a label only a `Replay` reaches are dropped as
+  `gallery copy`; `label after_load` as `save migration`
+  (docs/extracting.md, "Settings, galleries and save migration").
 - **Choices made on a screen.** A `call screen` whose buttons
   (`imagebutton`, `textbutton`, `button`, an imagemap's `hotspot`) each
   `Return` a literal, followed directly by an `if` chain on `_return`,
@@ -921,8 +935,9 @@ kinetic report novel-play --json
   failed (docs/extracting.md, "Which path to follow first").
 - Script coverage (since 1.23.0): where every say line of the game's
   scripts went, from the build ledger: placed in the story, dropped on
-  purpose (by kind: dead code, a gallery's copy, and a screen hub's
-  refusal, empty visit, repeat or other order) or not reached (by
+  purpose (by kind: dead code, a gallery's copy, a setting's arm or
+  choice never taken, save migration, and a screen hub's refusal,
+  empty visit, repeat or other order) or not reached (by
   why: a screen names its label, a computed name, an object, a loop
   with no literal entry, nothing jumps to it, an entry label, a block
   the converter does not read, a scene's gate that never held), then
@@ -1176,6 +1191,29 @@ next section fixes that. Rebuild with every episode, in the same order:
 kinetic media rebuild ~/games/RainyDay/Ep1 ~/games/RainyDay/Ep2 \
     ~/games/RainyDay-Kinetic
 ```
+
+Each episode starts from where the one before it ends: a variable
+episode 2 reads but never sets keeps episode 1's value. An episode
+that asks again what was picked before ("Did you help the stranger?")
+asks it as a decision unless a hints file maps it to the earlier
+decision; then the reader's earlier pick plays on:
+
+```sh
+kinetic extract ~/games/RainyDay/Ep1 ~/games/RainyDay/Ep2 \
+    ~/games/RainyDay-Kinetic --hints rainy-hints.json
+```
+
+```json
+{"entry": {"follows": [{"question": "ep2:game/script.rpy:7",
+                        "decision": "ep1:game/script.rpy:8"}]}}
+```
+
+The question and decision are the two menus' sources, as `kinetic
+report` and the build ledger name them; `"choices"` maps each of the
+question's choices to the decision's when they are not in the same
+order. An episode converted alone takes its starting state and its
+questionnaire's answers from the same file (`entry.state`,
+`entry.answers`).
 
 Reference: docs/extracting.md, "Several episodes, one game".
 

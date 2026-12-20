@@ -972,8 +972,9 @@ def test_random_pool_model() -> None:
 
 def test_settings_model() -> None:
     model = fixture("settings")
-    assert classes(model) == {"persistent.show_blood": scenes.SETTING,
-                              "save_version": scenes.SETTING}
+    # The content toggle is settled before the walk (Phase 68 item 12):
+    # its chain is read in line, so no test reads it any more.
+    assert classes(model) == {"save_version": scenes.SETTING}
     assert not model.free_roam()
 
 

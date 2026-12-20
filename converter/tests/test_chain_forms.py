@@ -178,7 +178,7 @@ def test_a_conditional_choice_takes_the_same_words(tmp_path: Path) -> None:
 # --- run-time state stays unconverted --------------------------------------
 
 @pytest.mark.parametrize(("test", "why"), [
-    ("met and persistent.seen", "persistent"),
+    ("met and renpy.get_screen(\"hud\")", "calls renpy.get_screen"),
     # A draw in the test itself is taken as holding (test_chance.py).
     ("love > 1 and lucky()", "calls lucky"),
     ("_in_replay == \"scene\" or met", "run-time state"),

@@ -22,6 +22,31 @@ something more of an author.
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
 
+- Settings are read as the story runs them. A content toggle (a
+  `persistent` field an options screen sets, such as `persistent.gore`,
+  perhaps also set by the game's own "show everything?" menu) takes all
+  content on, or the value a new `--hints FILE` gives (`{"settings":
+  {"persistent.gore": false}}`); that menu is read as its content-on
+  choice, the chains, menu choices and menus on the toggle as it sets
+  them, and what it never shows is dropped as `setting`.
+  `renpy.variant(...)` reads as a desktop build, a patron edition's flag
+  nothing in the scripts sets reads as the fullest edition, and a menu
+  option marked `(disabled)` is never taken. A gallery's copy of a scene
+  (a label a gallery's screen, or its list of scenes, names, whose lines
+  the story already tells), and a label only a gallery's `Replay`
+  reaches, is dropped as `gallery copy` instead of unreached, and `label
+  after_load` as `save migration`. A gallery's buttons are told by their
+  `Replay` action and the scene they copy, not by the screen's or
+  label's name: a story screen named `gallery` is read as any other, and
+  a screen a gallery's copy shows is no hub (docs/extracting.md,
+  "Settings, galleries and save migration").
+- Episodes converted together carry what an earlier one sets into the
+  next, and a later episode's question about an earlier choice ("Did
+  you help her?") follows that decision when the hints file maps it
+  (`entry.follows`). An episode converted alone takes its starting
+  state and its questionnaire's answers from the hints file
+  (`entry.state`, `entry.answers`) (docs/extracting.md, "Several
+  episodes, one game").
 - Rolls, random pools and minigames come out as the outcome that moves
   the story on. A roll or a minigame whose losing outcome plays it
   again (a dice roll before a guard, an exam started over at a wrong

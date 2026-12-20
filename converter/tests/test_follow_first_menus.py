@@ -260,7 +260,7 @@ def _near(kind: str) -> str:
     if kind == "outside":
         # The hill storyline is also entered before the menu.
         return TWO.replace('    "Lead."\n', '    "Lead."\n'
-                           '    if persistent.met:\n        jump hill\n', 1)
+                           '    if renpy.seen_label("intro"):\n        jump hill\n', 1)
     if kind == "nested-leaves":
         # A nested menu one of whose choices leaves the storyline for the
         # join (a nested menu meeting at the storyline's chain is proven,

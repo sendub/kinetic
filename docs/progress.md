@@ -14342,7 +14342,65 @@ truthful: an unchecked box means nothing was accepted.
       GB free from other users' jobs; cached archive media in
       `.tmp/kinetic-extract-cache` deleted (scripts kept), 17 GB free;
       later items work on the Data drive.)
-- [ ] Settings, editions, episodes (item 12).
+- [x] Settings, editions, episodes (item 12). Measured first at HEAD:
+      episode carry-over plays nothing in the corpus (later builds read
+      almost no variable only an earlier build sets); `(disabled)`
+      choices occur only in five builds of one hook-engine game. New
+      `settings.py`: a content toggle (a `persistent` field an options
+      screen sets; the story's own menu may set it too, then its
+      `default` is no candidate) takes the hints value, else all content
+      on (the value whose chains show the most lines, counting where
+      their jumps lead unless back to the chain's label; a tie keeps the
+      default); a flag nothing sets keeps its default unless with it a
+      chain always leaves and with the other value none does (the
+      fullest edition); `renpy.variant` reads as a desktop build. Arms,
+      choices and menus a setting never takes are dropped as `setting`;
+      a menu whose every choice sets the toggle is read as its
+      content-on choice; a choice marked `(disabled)` is dropped unless
+      all are; an arm holding a `label` is never folded (a quick-time
+      scene under an `else`). Gallery copies (a label only a `Replay`
+      reaches, or one whose say lines repeat a more original label's by
+      80% or more, 3 or more with text, named only by a screen the story
+      never shows or by a string; plus labels only copies reach) are
+      dropped as `gallery copy`, replacing item 7b's name rule; `label
+      after_load` as `save migration`. Episodes: each build starts from
+      the last one's state, a mapped question follows the earlier
+      decision (`entry.follows`, menus only, by choice text), a build
+      alone takes `entry.state` and `entry.answers`. New `hints.py` and
+      `--hints FILE` (keys `settings`, `entry`; others exit 2), the
+      minimum item 13 extends: no report yet of what each setting hid,
+      its docs live in the settings section. Coverage walk, all games,
+      HEAD -> tree: placed 2,163,126 -> 2,169,252, decisions 47,685 ->
+      47,960; 245,974 unreached lines now `gallery copy` (25 games),
+      `setting` 3,122 (13), `save migration` 77 (14); toggles gain one
+      game +2,605 lines and +91 decisions, another +655 and +47 (timed
+      menus 1 -> 5), another +260 and +14; losses only by design (a
+      choice the settled toggle hides, 3 lines; a helper only disabled
+      choices call, 1 line in each of five builds; a game's content-off
+      acknowledgements, 10; a questionnaire read in line, 9). Yardstick
+      (119 games, before the last three fixes): hubs laid out 15 both,
+      kept 3882 -> 4208, the rise mostly gallery screens the old name
+      rule hid, now reported (lead for item 15b); choice screens laid
+      out 146 -> 159. Parse stage up 30-37 s on the five largest builds
+      (each file folded twice; lead). Subagent:
+      `test_settings_editions.py` 16 (11 fail at HEAD),
+      `test_settings_walks.py` 9 forms and the settings fixture through
+      extract, validate --strict, assemble and check; 12 older tests
+      moved off `persistent.X` and `renpy.variant` as unknown values;
+      `--half rest` 3999, `--half browser` 1096 plus its one fixed
+      failure. Its corpus re-runs were cut short by the system disk
+      falling under 12 GB from other users' jobs. Orchestrator: `--half
+      rest` 3999 passed 1 skipped; the touched browser files and the
+      marker test 307 passed; the three games left unchecked re-walked
+      at HEAD and in the tree, scripts only: the fall-in fix restores
+      the lost decision (equal at 14), the edition game equal, the
+      toggle game +671 lines and +47 decisions; diff scanned against
+      corpus title words, only generic words met. Leads for item 15b:
+      141 `Function` actions in 17 games (item 15), computed `Jump` 50,
+      `MoveTo` 23, `If` 17 and other actions; a question on a toggle
+      (`if persistent.x is None: call ask`) left unreached; one
+      quick-time menu in a chain whose `else` holds labels; the plan's
+      figure of 12 such menus in one game not confirmed.
 - [ ] The hints file (item 13).
 - [ ] The run-time hook adapter (item 15).
 - [ ] Static-reading leads after items 11, 12 and 15 (item 15b, leads

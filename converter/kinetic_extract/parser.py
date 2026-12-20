@@ -51,7 +51,9 @@ Design notes:
   as label flow, an absent ``else`` an empty arm. Any other chain is
   reported, ``if chain not converted (why)``. Before any of that, a
   label's chain on Ren'Py's `_in_replay` is rewritten as the story runs
-  it, `_in_replay` None (Phase 68 item 2; _fold_replay in parser_lines).
+  it, `_in_replay` None (Phase 68 item 2), and so is one on a settled
+  setting, with its value (item 12; kinetic_extract.settings): _fold_runtime
+  in parser_lines.
 - A `call screen` whose screen's buttons each return a literal, with an
   `if` chain on `_return` directly after it (only `$` lines between,
   read at the start of each route, item 9), is read as a menu (docs/
@@ -95,7 +97,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import (conditions, cutscenes, interpolation, sprites,
+from . import (conditions, cutscenes, interpolation, settings, sprites,
                statement_hooks, text_tags)
 from . import screen_choices as screen_mod
 from .audio_statements import (AudioChannel, AudioStatement, mentions_audio,
@@ -200,13 +202,6 @@ _LABEL_FULL_RE = re.compile(r"^label\s+(" + _LABEL_NAME_RE.pattern + ")")
 _SCREEN_ACTION_RE = re.compile(
     r"""\b(Jump|Call)\s*\(\s*(?:"([^"]*)"|'([^']*)')\s*[,)]""")
 _SCREEN_USE_RE = re.compile(r"use\s+([A-Za-z_]\w*)")
-# A gallery's screen and its replay labels (docs/plan.md Phase 68 item
-# 7b): a screen named for a gallery or a replay, and a label named for a
-# replay (`replay_x`, `x_replay`, `replay2`). Their buttons replay scenes
-# the story already tells, so the walk does not follow them; item 12
-# drops the copies they show (`gallery copy`).
-_GALLERY_SCREEN_RE = re.compile(r"gallery|replay", re.IGNORECASE)
-_REPLAY_LABEL_RE = re.compile(r"(?:^|_)replay(?:_|\d|$)", re.IGNORECASE)
 
 
 def spaced_action(step: FlowStep) -> bool:
@@ -221,15 +216,6 @@ def spaced_action(step: FlowStep) -> bool:
             return not m.group(0)[len(m.group(1))] == "("
     return False
 
-
-def gallery_screen(name: str) -> bool:
-    """Whether screen ``name`` is a gallery's (its name says so)."""
-    return _GALLERY_SCREEN_RE.search(name) is not None
-
-
-def replay_label(name: str) -> bool:
-    """Whether label ``name`` is a gallery's replay (its name says so)."""
-    return _REPLAY_LABEL_RE.search(name.lstrip(".")) is not None
 
 _SCREEN_HEAD_RE = re.compile(r"screen\s+([A-Za-z_]\w*)")
 # A screen statement run at an init priority, Ren'Py's `init N statement`
@@ -577,45 +563,236 @@ def character_image(line: str) -> str | None:
 
 def parser_lines(text: str,
                  notes: list[tuple[int, str, str]] | None = None,
-                 ) -> list[str]:
+                 settled: dict[str, settings.Setting] | None = None,
+                 kinds: dict[int, str] | None = None,
+                 answers: dict[int, str] | None = None,
+                 assigned: dict[str, Any] | None = None) -> list[str]:
     """A script's lines as the statement walk reads them
     (renpy_lexer.story_lines: each logical line at its first physical
     line's index), with a `call`'s `from` clause written alone on the
     next line joined onto the call (_join_from_clauses) and a label's `if`
-    chains on `_in_replay` read as the story runs them (_fold_replay;
-    ``notes`` gets what it did)."""
+    chains on `_in_replay`, and on the settled settings (``settled``,
+    kinetic_extract.settings), read as the story runs them
+    (_fold_runtime; ``notes`` gets what it did, ``kinds`` each line it
+    left out with why: REPLAY_KIND or SETTING_KIND), and so are a menu
+    whose choices set a settled toggle and a menu the hints file answers
+    (``answers``, its line to the choice's text: _fold_menu; ``assigned``
+    gets what an answered choice sets)."""
     lines = story_lines(text)
     _join_from_clauses(lines)
-    if "_in_replay" in text:
-        _fold_replay(lines, notes if notes is not None else [])
+    if "_in_replay" in text or settled is not None or answers:
+        _fold_runtime(lines, notes if notes is not None else [],
+                      settled or {}, kinds if kinds is not None else {},
+                      answers or {}, assigned)
     return lines
 
 
 # Blocks whose `if` lines are not label flow (Python, screens, ATL and
-# the like): _fold_replay leaves them as written.
+# the like): _fold_runtime leaves them as written.
 _NOT_FLOW_WORDS = frozenset({"python", "init", "screen", "transform",
                              "image", "style", "translate", "define",
                              "default", "testcase", "layeredimage"})
 REPLAY_FALSE = ("_in_replay is None in the story (a gallery's replay "
                 "sets it)")
+# Why _fold_runtime left a line out: an arm only a gallery's replay
+# takes, or one a settled setting rules out.
+REPLAY_KIND = "replay"
+SETTING_KIND = "setting"
 
 
-def _fold_replay(lines: list[str], notes: list[tuple[int, str, str]],
-                 ) -> None:
+@dataclass(frozen=True)
+class FlowChain:
+    """An `if` chain of label flow as settings.settle weighs it: each arm
+    its test (None for `else`), the say lines its block holds, whether it
+    leaves (its block ends in a `jump` or `return`) and the label a
+    literal `jump` ending it goes to; the say lines after the chain that
+    an arm going on comes to (up to the end of the block the chain stands
+    in, or a `jump` or `return` there) and the label such a `jump` there
+    goes to, or the next label the story falls into; and the global label
+    the chain is in."""
+
+    arms: tuple[tuple[str | None, int, bool, str | None], ...]
+    after: int
+    after_target: str | None = None
+    label: str | None = None
+
+
+def _jump_target(text: str) -> str | None:
+    """The global label a literal `jump` statement goes to, else None."""
+    m = _FLOW_SITE_RE.fullmatch(text)
+    if m is None or m.group(1) != "jump" or m.group(2) == "expression":
+        return None
+    return m.group(2).split(".")[0] or None
+
+
+def flow_chains(lines: list[str]) -> list[FlowChain]:
+    """Each `if` chain of label flow (_NOT_FLOW_WORDS aside), FlowChain."""
+    out: list[FlowChain] = []
+    labels = _global_labels(lines)
+    for k, line, indent in _flow_ifs(lines):
+        heads, j = _chain_heads(lines, k + 1, k + 1, line, indent)
+        words = [statement_word(h) for _n, h in heads]
+        arms: list[tuple[str | None, int, bool, str | None]] = []
+        for a, (w, (n, h)) in enumerate(zip(words, heads)):
+            stop = heads[a + 1][0] - 1 if a + 1 < len(heads) else j
+            body = [strip_comment(lines[m]).strip() for m in range(n, stop)]
+            body = [b for b in body if b]
+            # A label written inside the arm starts what jumps to it, not
+            # the arm's own lines.
+            body = body[:next((i for i, b in enumerate(body)
+                               if statement_word(b) == "label"), len(body))]
+            says = sum(1 for b in body if _says(b))
+            leaves = bool(body) and statement_word(body[-1]) in (
+                "jump", "return") or bool(body) and bool(
+                re.match(r"\$\s*renpy\.jump\b", body[-1]))
+            arms.append((None if w == "else"
+                         else h[len(w):].rstrip()[:-1].strip(), says,
+                         leaves, _jump_target(body[-1]) if body else None))
+        after = 0
+        target = None
+        for m in range(j, len(lines)):
+            content = strip_comment(lines[m])
+            text = content.strip()
+            if not text:
+                continue
+            depth = len(content) - len(content.lstrip(" \t"))
+            if depth < indent or depth == indent and (
+                    statement_word(text) in ("jump", "return", "label")):
+                if depth == indent:
+                    target = _jump_target(text)
+                m = _LABEL_FULL_RE.match(text)
+                if m and not m.group(1).startswith("."):
+                    # The story falls through into the next label.
+                    target = m.group(1).split(".")[0] or None
+                break
+            after += _says(text)
+        out.append(FlowChain(tuple(arms), after, target, labels.get(k)))
+    return out
+
+
+def _global_labels(lines: list[str]) -> dict[int, str]:
+    """Each line's global label (the last `label x:` at the left margin
+    above it), by index; lines before the first are left out."""
+    out: dict[int, str] = {}
+    current: str | None = None
+    for k, raw in enumerate(lines):
+        if raw[:1] not in (" ", "\t"):
+            m = _LABEL_FULL_RE.match(raw.strip())
+            if m:
+                current = m.group(1).split(".")[0] or current
+            elif raw.strip():
+                current = None
+        if current is not None:
+            out[k] = current
+    return out
+
+
+def label_graph(lines_of: list[tuple[str, list[str]]]
+                ) -> dict[str, tuple[int, set[str]]]:
+    """Each global label's say lines and the global labels its flow may go
+    to: a literal `jump` or `call` in it, and the next label when it falls
+    through into it (settings.settle weighs a setting's arms by what they
+    lead to)."""
+    graph: dict[str, tuple[int, set[str]]] = {}
+    for _rel, lines in lines_of:
+        current: str | None = None
+        says = 0
+        nexts: set[str] = set()
+        last = ""
+        body: int | None = None
+        outside: int | None = None
+
+        def close(following: str | None) -> None:
+            if current is None:
+                return
+            if following is not None and last not in ("jump", "return"):
+                nexts.add(following)
+            old = graph.get(current, (0, set()))
+            graph[current] = (old[0] + says, old[1] | nexts)
+
+        for raw in lines:
+            content = strip_comment(raw)
+            head = content.strip()
+            if not head:
+                continue
+            indent = len(content) - len(content.lstrip(" \t"))
+            if outside is not None and indent <= outside:
+                outside = None
+            if indent == 0:
+                m = _LABEL_FULL_RE.match(head)
+                name = m.group(1).split(".")[0] if m else ""
+                if m and name:
+                    if name != current:
+                        close(name)
+                        current, says, nexts, last = name, 0, set(), ""
+                        body = None
+                    continue
+                close(None)
+                current, says, nexts, last = None, 0, set(), ""
+                body = None
+                continue
+            if current is None or outside is not None:
+                continue
+            word = statement_word(head)
+            if head.endswith(":") and word in _NOT_FLOW_WORDS:
+                outside = indent
+                continue
+            m = _FLOW_SITE_RE.fullmatch(head)
+            if m and m.group(2) not in ("expression", "screen"):
+                target = m.group(2).split(".")[0]
+                if target:
+                    nexts.add(target)
+            says += _says(head)
+            # A `jump` or `return` nested in an `if` arm lets the label
+            # fall on (gallery_labels).
+            body = indent if body is None else body
+            last = word if indent <= body else ""
+        close(None)
+    return graph
+
+
+def _flow_ifs(lines: list[str]):
+    """Each `if` head of label flow: (index, stripped line, indent)."""
+    outside: int | None = None
+    for k, raw in enumerate(lines):
+        content = strip_comment(raw)
+        head = content.strip()
+        if not head:
+            continue
+        indent = len(content) - len(content.lstrip(" \t"))
+        if outside is not None and indent <= outside:
+            outside = None
+        word = statement_word(head)
+        if outside is None and word == "if" and head.endswith(":"):
+            yield k, head, indent
+        if outside is None and head.endswith(":") \
+                and word in _NOT_FLOW_WORDS:
+            outside = indent
+
+
+def _fold_runtime(lines: list[str], notes: list[tuple[int, str, str]],
+                  settled: dict[str, settings.Setting],
+                  kinds: dict[int, str],
+                  answers: dict[int, str] | None = None,
+                  assigned: dict[str, Any] | None = None) -> None:
     """Rewrite, in place, each `if` chain of label flow (any line but
     those of Python blocks, screens and the like: _NOT_FLOW_WORDS) a test
-    of which
-    names Ren'Py's `_in_replay` as the story runs it, where `_in_replay`
-    is None (docs/plan.md Phase 68 item 2; conditions.fold_replay): an arm
-    whose test is then false is left out, its lines blank; the first arm
-    whose test is then true (or an `else`) is the last; when no arm is
-    left the chain is passed over, when the first left is always taken
-    its block is read in line (its head blank, its lines at the chain's
-    indent), else the arms left are the chain, each test the part that
-    still decides it (`if _in_replay or met:` is `if met:`). Line numbers
-    hold. A chain with a test naming `_in_replay` that fold_replay does
-    not decide stays as written. ``notes`` gets (line, statement, reason)
-    for each arm left out and each chain changed."""
+    of which names Ren'Py's `_in_replay` as the story runs it, where
+    `_in_replay` is None (docs/plan.md Phase 68 item 2;
+    conditions.fold_replay), or a settled setting (item 12;
+    settings.fold): an arm whose test is then false is left out, its
+    lines blank; the first arm whose test is then true (or an `else`) is
+    the last; when no arm is left the chain is passed over, when the
+    first left is always taken its block is read in line (its head blank,
+    its lines at the chain's indent), else the arms left are the chain,
+    each test the part that still decides it (`if _in_replay or met:` is
+    `if met:`). Line numbers hold. A chain with a test naming one that
+    the fold does not decide stays as written. ``notes`` gets (line,
+    statement, reason) for each arm left out and each chain changed,
+    ``kinds`` each blanked line's index with why (REPLAY_KIND,
+    SETTING_KIND). A `menu:` of label flow whose choices each set one
+    settled toggle, or one ``answers`` answers, is read as its choice
+    (_fold_menu)."""
     # The indent of the block that is not label flow the line is in (a
     # label's lines may stand at its own indent, a top-level statement
     # is flow too).
@@ -632,33 +809,282 @@ def _fold_replay(lines: list[str], notes: list[tuple[int, str, str]],
             outside = None
         word = statement_word(head)
         if outside is None and word == "if" and head.endswith(":") \
-                and _fold_chain(lines, k, head, indent, notes):
+                and _fold_chain(lines, k, head, indent, notes, settled,
+                                kinds):
             continue  # the line is read again as rewritten
+        if outside is None and word == "menu" and head.endswith(":") \
+                and _fold_menu(lines, k, head, indent, notes, settled,
+                               kinds, (answers or {}).get(k + 1),
+                               assigned):
+            continue
         if outside is None and head.endswith(":") \
                 and word in _NOT_FLOW_WORDS:
             outside = indent
         k += 1
 
 
+_PERSISTENT_SET_RE = re.compile(
+    r"\$\s*(?:store\.)?(persistent\.[A-Za-z_]\w*)\s*=(?!=)\s*(.+)")
+
+
+# A choice's text marking it disabled (Phase 68 item 12, editions).
+_DISABLED_RE = re.compile(r"\(disabled\)", re.IGNORECASE)
+
+
+def _holds_label(lines: list[str], start: int, stop: int) -> bool:
+    """Whether lines[start:stop] hold a `label` statement: a block the
+    story may jump into though its arm or choice is never taken, so not
+    one to leave out."""
+    return any(statement_word(strip_comment(lines[m]).strip()) == "label"
+               for m in range(start, stop))
+
+
+def _fold_choice_tests(lines: list[str],
+                       choices: list[tuple[int, int, str]],
+                       tests: list[str | None],
+                       notes: list[tuple[int, str, str]],
+                       settled: dict[str, settings.Setting],
+                       kinds: dict[int, str]) -> bool:
+    """A menu's choices shown on a settled setting (`"Grab it" if
+    persistent.rough:`): one the setting hides is left out (SETTING_KIND),
+    one it always shows loses its test, and a test the setting decides
+    only part of keeps the rest. A choice whose text is marked `(disabled)`
+    is left out too, unless every choice is. Whether it changed any."""
+    changed = False
+    marked = [c for c, (head, stop, text) in enumerate(choices)
+              if _DISABLED_RE.search(text)
+              and not _holds_label(lines, head, stop)]
+    if len(marked) < len(choices):
+        for c in marked:
+            # An option marked disabled (an edition's "for a later
+            # update"): the game shows it greyed, never taken.
+            head, stop, text = choices[c]
+            written = strip_comment(lines[head]).strip()
+            for m in range(head, stop):
+                if strip_comment(lines[m]).strip():
+                    kinds[m] = SETTING_KIND
+            lines[head:stop] = [""] * (stop - head)
+            notes.append((head + 1, written, "menu choice marked disabled: "
+                          "never taken; its lines left out"))
+            changed = True
+    for c, ((head, stop, _text), test) in enumerate(zip(choices, tests)):
+        if c in marked and len(marked) < len(choices):
+            continue
+        if test is None or not settings.mentions(test, settled):
+            continue
+        got, _kind = _fold_test(test, settled)
+        if got is None or got == test:
+            continue
+        written = strip_comment(lines[head]).rstrip()
+        why = _setting_words(test, settled)
+        if got is False:
+            if _holds_label(lines, head, stop):
+                continue
+            for m in range(head, stop):
+                if strip_comment(lines[m]).strip():
+                    kinds[m] = SETTING_KIND
+            lines[head:stop] = [""] * (stop - head)
+            notes.append((head + 1, written.strip(),
+                          f"menu choice never shown: {why}; its lines left "
+                          "out"))
+            changed = True
+            continue
+        body = written[:-1].rstrip() if written.endswith(":") else ""
+        pre = body[:-len(test)].rstrip() if body.endswith(test) else ""
+        if not pre.endswith("if"):
+            continue
+        if got is True:
+            lines[head] = pre[:-2].rstrip() + ":"
+            notes.append((head + 1, written.strip(),
+                          f"menu choice always shown: {why}"))
+        else:
+            # The test less what the settings decide.
+            lines[head] = f"{pre} {got}:"
+            notes.append((head + 1, written.strip(),
+                          f"menu choice's test read without its settings: "
+                          f"{why}"))
+        changed = True
+    return changed
+
+
+_ANSWER_SET_RE = re.compile(
+    r"\$\s*(?:store\.)?([A-Za-z_]\w*)\s*=(?!=)\s*(.+)")
+
+
+def _fold_menu(lines: list[str], k: int, line: str, indent: int,
+               notes: list[tuple[int, str, str]],
+               settled: dict[str, settings.Setting], kinds: dict[int, str],
+               answer: str | None,
+               assigned: dict[str, Any] | None = None) -> bool:
+    """A `menu:` of label flow (no name, no arguments) at index ``k``
+    read as the story runs it (docs/plan.md Phase 68 item 12): when the
+    hints file answers it (``answer``, a choice's text), or when every
+    choice sets one settled toggle to a literal (`$ persistent.gore =
+    True`; settings.TOGGLE), the choices left out are those not answered
+    or setting another value, their lines blank (SETTING_KIND); one left
+    is read in line (the menu's, its captions' and the choice's heads
+    blank, its block at the menu's indent), else the menu keeps the
+    choices left. An answered choice's own `$ name = literal` lines go
+    into ``assigned``: an entry questionnaire's answers are the story's
+    state from its start. Whether it rewrote the menu."""
+    block, j = _gather_block(lines, k + 1, indent)
+    if not block:
+        return False
+    base = block[0][2]
+    choices: list[tuple[int, int, str]] = []   # (head index, stop, text)
+    tests: list[str | None] = []
+    captions: list[int] = []
+    for n, (lineno, text, depth) in enumerate(block):
+        if depth != base:
+            continue
+        read = _menu_line(text)
+        if read.kind == "choice":
+            choices.append((lineno - 1, -1, read.text.strip()))
+            tests.append(read.test)
+        elif read.kind in ("caption", "say") and not choices:
+            captions.append(lineno - 1)
+        elif read.kind != "ignore":
+            return False
+    if not choices:
+        return False
+    choices = [(head, choices[c + 1][0] if c + 1 < len(choices) else j, text)
+               for c, (head, _stop, text) in enumerate(choices)]
+    if _fold_choice_tests(lines, choices, tests, notes, settled, kinds):
+        return True  # read again with the choices it leaves
+    if len(choices) < 2 or line.strip() != "menu:":
+        return False
+    if answer is not None:
+        keep = [c for c, (_h, _s, text) in enumerate(choices)
+                if text == answer]
+        why = f"the hints file answers it: {answer}"
+    else:
+        sets: list[tuple[str, Any]] = []
+        for head, stop, _text in choices:
+            depth = None
+            found = None
+            for m in range(head + 1, stop):
+                content = strip_comment(lines[m])
+                body = content.strip()
+                if not body:
+                    continue
+                here = len(content) - len(content.lstrip(" \t"))
+                depth = here if depth is None else depth
+                hit = _PERSISTENT_SET_RE.fullmatch(body) if here == depth \
+                    else None
+                if hit is not None:
+                    found = (hit.group(1),
+                             settings.literal_text(hit.group(2)))
+            if found is None or found[1] is settings.UNSETTLED:
+                return False
+            sets.append(found)
+        name = sets[0][0]
+        one = settled.get(name)
+        if one is None or one.kind not in (settings.TOGGLE, settings.HINTS) \
+                or any(n != name for n, _v in sets):
+            return False
+        keep = [c for c, (_n, value) in enumerate(sets) if value == one.value]
+        why = f"a setting: {name} is {one.value!r} ({one.why})"
+    if not keep or len(keep) == len(choices) or any(
+            c not in keep and _holds_label(lines, head, stop)
+            for c, (head, stop, _text) in enumerate(choices)):
+        return False
+    for c, (head, stop, _text) in enumerate(choices):
+        if c in keep:
+            continue
+        written = strip_comment(lines[head]).strip()
+        for m in range(head, stop):
+            if strip_comment(lines[m]).strip():
+                kinds[m] = SETTING_KIND
+        lines[head:stop] = [""] * (stop - head)
+        notes.append((head + 1, written, f"menu choice never taken: {why}; "
+                      "its lines left out"))
+    if len(keep) == 1 and answer is not None and assigned is not None:
+        head, stop, _text = choices[keep[0]]
+        for m in range(head + 1, stop):
+            hit = _ANSWER_SET_RE.fullmatch(strip_comment(lines[m]).strip())
+            if hit is not None:
+                value = settings.literal_text(hit.group(2))
+                if value is not settings.UNSETTLED:
+                    assigned[hit.group(1)] = value
+    if len(keep) == 1:
+        head, stop, _text = choices[keep[0]]
+        lines[k] = ""
+        lines[head] = ""
+
+        def dedent(m: int, cut: int) -> None:
+            text = lines[m]
+            lines[m] = text[min(cut, len(text) - len(text.lstrip(" \t"))):]
+
+        for m in captions:
+            # The menu's question goes with its choices.
+            kinds[m] = SETTING_KIND
+            lines[m] = ""
+        body = [m for m in range(head + 1, stop)
+                if strip_comment(lines[m]).strip()]
+        if body:
+            first = lines[body[0]]
+            cut = max(len(first) - len(first.lstrip(" \t")) - indent, 0)
+            for m in range(head + 1, stop):
+                dedent(m, cut)
+        notes.append((k + 1, line.strip(), f"menu read in line: {why}"))
+    return True
+
+
+def _fold_test(test: str, settled: dict[str, settings.Setting]
+               ) -> tuple[bool | str | None, str | None]:
+    """One arm's test read as the story runs it: (its fold, the kind that
+    decided it: REPLAY_KIND, SETTING_KIND or None when neither names
+    it); a fold of None when one is named but does not decide."""
+    kind = None
+    got: bool | str | None = test
+    if conditions.mentions_replay(test):
+        got, kind = conditions.fold_replay(test), REPLAY_KIND
+        if got is None or isinstance(got, bool):
+            return got, kind
+    if settled is not None and settings.mentions(got, settled):
+        folded = settings.fold(got, settled)
+        if folded is None:
+            return None, SETTING_KIND
+        return folded, SETTING_KIND
+    return got, kind
+
+
+def _setting_words(test: str, settled: dict[str, settings.Setting]) -> str:
+    """The settings a test reads, in words for a report."""
+    names = sorted(settings.tested_names(test) & set(settled))
+    parts = [f"{name} is {settled[name].value!r} ({settled[name].why})"
+             for name in names]
+    if "renpy.variant" in test:
+        parts.append("renpy.variant is a desktop build's ("
+                     + ", ".join(sorted(settings.DESKTOP_VARIANTS)) + ")")
+    return "a setting: " + "; ".join(parts)
+
+
 def _fold_chain(lines: list[str], k: int, line: str, indent: int,
-                notes: list[tuple[int, str, str]]) -> bool:
-    """_fold_replay on the chain whose `if` (``line``) is at index ``k``;
-    whether it rewrote it."""
+                notes: list[tuple[int, str, str]],
+                settled: dict[str, settings.Setting],
+                kinds: dict[int, str]) -> bool:
+    """_fold_runtime on the chain whose `if` (``line``) is at index
+    ``k``; whether it rewrote it."""
     heads, j = _chain_heads(lines, k + 1, k + 1, line, indent)
     words = [statement_word(h) for _n, h in heads]
     tests = [None if w == "else" else h[len(w):].rstrip()[:-1].strip()
              for w, (_n, h) in zip(words, heads)]
-    if not any(t is not None and conditions.mentions_replay(t)
-               for t in tests):
+    if not any(t is not None and (conditions.mentions_replay(t) or (
+            settled is not None and settings.mentions(t, settled)))
+            for t in tests):
         return False
     folded: list[bool | str] = []
+    by: list[str | None] = []
     for test in tests:
-        got: bool | str | None = True if test is None else (
-            conditions.fold_replay(test)
-            if conditions.mentions_replay(test) else test)
+        if test is None:
+            got, kind = True, None
+        else:
+            got, kind = _fold_test(test, settled)
         if got is None:
             return False
         folded.append(got)
+        by.append(kind)
     # Each arm's lines: from its head to the next head (index, stop).
     spans = [(n - 1, heads[a + 1][0] - 1 if a + 1 < len(heads) else j)
              for a, (n, _h) in enumerate(heads)]
@@ -669,16 +1095,47 @@ def _fold_chain(lines: list[str], k: int, line: str, indent: int,
         kept.append(a)
         if got is True:
             break
+    # Why an arm is left out: its own test's kind when that ruled it out,
+    # else the kind of the arm always taken before it.
+    deciding = next((by[a] for a in kept if folded[a] is True and by[a]),
+                    None)
+    reasons = {REPLAY_KIND: REPLAY_FALSE}
+
+    def why(a: int) -> tuple[str, str]:
+        kind = by[a] if folded[a] is False and by[a] else (
+            deciding or next(b for b in by if b))
+        if kind == SETTING_KIND:
+            # The test that ruled it out, else the one always taken
+            # before it, else the first a setting decides part of.
+            test = tests[a] if folded[a] is False and by[a] else next(
+                (tests[b] for b in kept if folded[b] is True and by[b]),
+                next((t for t, b in zip(tests, by) if b == SETTING_KIND),
+                     None))
+            return kind, _setting_words(test or "", settled)
+        return kind, reasons[REPLAY_KIND]
+
     lead = lines[k][:indent]
+    if any(a not in kept and _holds_label(lines, *spans[a])
+           for a in range(len(heads))):
+        # An arm never taken that holds a label the story may jump to
+        # (a quick-time menu's scene written under the chain's `else`):
+        # the chain is read as written, its labels' lines not left out.
+        return False
     for a, (n, h) in enumerate(heads):
         if a not in kept:
+            kind, words_ = why(a)
             if kept:
-                notes.append((n, h, f"if arm never taken: {REPLAY_FALSE}; "
+                notes.append((n, h, f"if arm never taken: {words_}; "
                                     "its lines left out"))
             start, stop = spans[a]
+            for m in range(start, stop):
+                if strip_comment(lines[m]).strip():
+                    kinds[m] = kind
             lines[start:stop] = [""] * (stop - start)
+    kind_words = [why(a)[1] for a in range(len(heads))
+                  if by[a]] or [REPLAY_FALSE]
     if not kept:
-        notes.append((k + 1, line, f"if chain passed over: {REPLAY_FALSE}, "
+        notes.append((k + 1, line, f"if chain passed over: {kind_words[0]}, "
                                    "so no arm is taken; its lines left out"))
     elif folded[kept[0]] is True:
         start, stop = spans[kept[0]]
@@ -693,7 +1150,8 @@ def _fold_chain(lines: list[str], k: int, line: str, indent: int,
                 strip = min(cut, len(text) - len(text.lstrip(" \t")))
                 lines[m] = text[strip:]
         n, h = heads[kept[0]]
-        notes.append((n, h, f"if chain read in line: {REPLAY_FALSE}, so "
+        words_ = why(kept[0])[1] if by[kept[0]] else kind_words[0]
+        notes.append((n, h, f"if chain read in line: {words_}, so "
                             "this arm is always taken"))
     else:
         for place, a in enumerate(kept):
@@ -703,8 +1161,12 @@ def _fold_chain(lines: list[str], k: int, line: str, indent: int,
                                    ("if " if place == 0 else "elif ")
                                    + f"{got}:")
         n, h = heads[kept[0]]
-        notes.append((n, h, f"if chain read without _in_replay: "
-                            f"{REPLAY_FALSE}"))
+        if any(b == SETTING_KIND for b in by):
+            notes.append((n, h, "if chain read without its settings: "
+                                + kind_words[0]))
+        else:
+            notes.append((n, h, f"if chain read without _in_replay: "
+                                f"{REPLAY_FALSE}"))
     return True
 
 
@@ -725,6 +1187,232 @@ def _join_from_clauses(lines: list[str]) -> None:
             lines[k] = ""
             continue
         prev = k
+
+
+# A screen action naming a label (docs/plan.md Phase 68 item 12): a
+# gallery's `Replay("x")` (and Python's `renpy.call_replay("x")`), and
+# `Jump`, `Call` and `Start`; a screen another opens or includes.
+_REPLAY_ACTION_RE = re.compile(
+    r"""(?:\bReplay|\brenpy\.call_replay)\s*\(\s*["']([A-Za-z_][\w.]*)["']""")
+_NAMING_ACTION_RE = re.compile(
+    r"""\b(?:Jump|Call|Start)\s*\(\s*["']([A-Za-z_][\w.]*)["']""")
+_OPENS_SCREEN_RE = re.compile(
+    r"""\b(?:Show|ShowMenu|ToggleScreen|ShowTransient)\s*\(\s*["']"""
+    r"""([A-Za-z_]\w*)["']|^use\s+([A-Za-z_]\w*)""")
+_STORY_SCREEN_RE = re.compile(
+    r"""^(?:call|show)\s+screen\s+([A-Za-z_]\w*)|"""
+    r"""renpy\.(?:call|show)_screen\s*\(\s*["']([A-Za-z_]\w*)["']""")
+_PY_FLOW_NAME_RE = re.compile(
+    r"""renpy\.(?:jump|call)\s*\(\s*["']([A-Za-z_][\w.]*)["']""")
+_QUOTED_NAME_RE = re.compile(r"""["']([A-Za-z_]\w*)["']""")
+# One entry of a `config.label_overrides` mapping: the label played.
+_OVERRIDE_PAIR_RE = re.compile(
+    r"""["'][A-Za-z_][\w.]*["']\s*:\s*["']([A-Za-z_][\w.]*)["']""")
+# The share of a label's say lines that more original labels must hold for
+# it to be a gallery's copy (gallery_labels).
+COPY_SHARE = 0.8
+# A copy holds at least this many distinct say lines that say something.
+COPY_LEAST = 3
+_BARE_SAYS = frozenset({'""', "''", '"..."', "'...'"})
+
+
+def gallery_labels(lines_of: list[tuple[str, list[str]]]) -> frozenset[str]:
+    """The labels only a gallery replays, copies of the story's scenes
+    (docs/plan.md Phase 68 item 12; coverage `gallery copy`): a label
+    that no `jump` or `call` of label flow names, that no label of the
+    story falls into and that is not `start`, which a gallery's
+    `Replay("x")` (or `renpy.call_replay`) alone names, or which a
+    screen's `Jump`, `Call` or `Start` names (not one the story shows,
+    nor one such a screen includes or opens), or nothing names but a
+    string (a gallery's list of scenes it calls, `Call(ev.label)`), and
+    whose say lines, for
+    COPY_SHARE of them or more (and COPY_LEAST distinct ones saying
+    something), more original labels hold too, labels label flow names
+    for one nothing names; and a label only such labels' flow names or
+    falls into. A label
+    is more original than another when the story names it more directly
+    (label flow; a screen the story shows, or one such a screen includes
+    or opens; another screen; only a replay), then when it holds more
+    say lines, then when it is written first. Global label names; lines
+    compared as written, stripped."""
+    flow_named: set[str] = {"start"}
+    replayed: set[str] = set()
+    # Screen -> the labels its actions name, and the screens it includes
+    # or opens; the screens label flow shows.
+    names_of: dict[str, set[str]] = {}
+    opens: dict[str, set[str]] = {}
+    shown: set[str] = set()
+    says: dict[str, list[str]] = {}
+    order: dict[str, int] = {}
+    # A label the one above it falls into: label flow when that one is.
+    fall_in: dict[str, str] = {}
+    # Names written as strings (a gallery's list of its scenes).
+    quoted: set[str] = set()
+    # Label -> the labels whose flow names it (None: the game's Python
+    # outside label flow, or no label); Python's `renpy.jump("x")` by
+    # name, anywhere and in label flow.
+    flow_by: dict[str, set[str | None]] = {"start": {None}}
+    py_any: dict[str, int] = {}
+    py_flow: dict[str, int] = {}
+    for _rel, lines in lines_of:
+        scope: str | None = None
+        outside: int | None = None
+        screen: str | None = None
+        last_word = ""
+        body: int | None = None
+        overrides = any("label_overrides" in raw for raw in lines)
+        for raw in lines:
+            content = strip_comment(raw)
+            head = content.strip()
+            if not head:
+                continue
+            if "'" in head or '"' in head:
+                quoted.update(_QUOTED_NAME_RE.findall(head))
+            # The game's own Python jumping by name, and a label another
+            # replaces (`config.label_overrides`), are the story's.
+            for m in _PY_FLOW_NAME_RE.finditer(head):
+                name = m.group(1).split(".")[0]
+                flow_named.add(name)
+                py_any[name] = py_any.get(name, 0) + 1
+            if overrides:
+                for m in _OVERRIDE_PAIR_RE.finditer(head):
+                    flow_named.add(m.group(1).split(".")[0])
+                    flow_by.setdefault(m.group(1).split(".")[0],
+                                       set()).add(None)
+            indent = len(content) - len(content.lstrip(" \t"))
+            if outside is not None and indent <= outside:
+                outside = None
+                screen = None
+            word = statement_word(head)
+            if indent == 0:
+                m = _LABEL_FULL_RE.match(head)
+                if m:
+                    name = full_label(m.group(1), scope).split(".")[0]
+                    if scope is not None and "." not in m.group(1) \
+                            and last_word not in ("jump", "return"):
+                        fall_in[name] = scope
+                    scope = name
+                    order.setdefault(name, len(order))
+                    last_word = ""
+                    body = None
+                    continue
+                scope = None
+            for m in _REPLAY_ACTION_RE.finditer(head):
+                replayed.add(m.group(1).split(".")[0])
+            if outside is not None:
+                if screen is not None:
+                    names_of[screen].update(
+                        m.group(1).split(".")[0]
+                        for m in _NAMING_ACTION_RE.finditer(head))
+                    opens[screen].update(
+                        a or b for a, b in _OPENS_SCREEN_RE.findall(head))
+                continue
+            if head.endswith(":") and word in _NOT_FLOW_WORDS:
+                outside = indent
+                m = _SCREEN_HEAD_RE.match(_INIT_SCREEN_RE.sub(r"\1", head))
+                if m is not None:
+                    screen = m.group(1)
+                    names_of.setdefault(screen, set())
+                    opens.setdefault(screen, set())
+                continue
+            m = _FLOW_SITE_RE.fullmatch(head)
+            if m and m.group(2) not in ("expression", "screen"):
+                name = full_label(m.group(2), scope).split(".")[0]
+                flow_named.add(name)
+                flow_by.setdefault(name, set()).add(scope)
+            for m in _PY_FLOW_NAME_RE.finditer(head):
+                name = m.group(1).split(".")[0]
+                py_flow[name] = py_flow.get(name, 0) + 1
+                flow_by.setdefault(name, set()).add(scope)
+            for m in _NAMING_ACTION_RE.finditer(head):
+                # An action written in label flow (`call screen x(Jump
+                # ("y"))`) is the story's own.
+                flow_named.add(m.group(1).split(".")[0])
+                flow_by.setdefault(m.group(1).split(".")[0],
+                                   set()).add(scope)
+            shown.update(a or b for a, b in _STORY_SCREEN_RE.findall(head))
+            # Only a `jump` or `return` of the label's own block ends it: one
+            # in an `if` arm (`if replaying: return`) lets it fall on.
+            body = indent if body is None else body
+            last_word = ("return" if "renpy.end_replay(" in head else word) \
+                if indent <= body else ""
+            if scope is not None and _says(head):
+                says.setdefault(scope, []).append(" ".join(head.split()))
+    seen: set[str] = set()
+    todo = [name for name in shown if name in names_of]
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        todo += [o for o in opens.get(name, ()) if o in names_of]
+    on_shown = {label for name in seen for label in names_of[name]}
+    on_screen = {label for names in names_of.values() for label in names}
+    # A fall-in is label flow but from a label only a gallery's replay
+    # names (one replayed scene running into the next).
+    replay_only = replayed - on_screen - flow_named
+    flow_named |= {name for name, above in fall_in.items()
+                   if above not in replay_only}
+    for name, above in fall_in.items():
+        flow_by.setdefault(name, set()).add(above)
+    for name, count in py_any.items():
+        if count > py_flow.get(name, 0):
+            flow_by.setdefault(name, set()).add(None)
+    # A label nothing names but a string (a gallery's `Call(ev.label)`
+    # from a list of its scenes) is a copy only of labels label flow
+    # names.
+    # A label only its own flow names (a replayed scene's loop) is named
+    # by nothing else.
+    named = flow_named - {name for name, by in flow_by.items()
+                          if by == {name}}
+    orphans = (set(says) & quoted) - named - on_screen - replayed
+    candidates = (on_screen | replayed | orphans) - named
+    if not candidates:
+        return frozenset()
+
+    def rank(name: str) -> tuple[int, int, int]:
+        direct = (3 if name in flow_named else 2 if name in on_shown
+                  else 1 if name in on_screen else 0)
+        return direct, len(says.get(name, [])), -order.get(name, 0)
+
+    holders: dict[str, set[str]] = {}
+    for name, lines in says.items():
+        for line in lines:
+            holders.setdefault(line, set()).add(name)
+    out: set[str] = set()
+    for name in candidates:
+        if name in on_shown:
+            # A choice of a screen the story shows is story, however
+            # much it shares with its sibling choices.
+            continue
+        lines = says.get(name, [])
+        if name in replayed and name not in on_screen or not lines:
+            # Only a replay reaches it (or it says nothing).
+            if name in replayed:
+                out.add(name)
+            continue
+        mine = rank(name)
+        least = (3, 0, 0) if name in orphans else mine
+        copied = sum(1 for line in lines
+                     if any(rank(other) > mine and rank(other) >= least
+                            for other in holders[line] - {name}))
+        if copied >= COPY_SHARE * len(lines) \
+                and len(set(lines) - _BARE_SAYS) >= COPY_LEAST:
+            # A scene's copy, not a helper's lone `""` pause.
+            out.add(name)
+    # A label only gallery copies go to (a replayed scene's own menu,
+    # `jump scene_menu`) is the gallery's too.
+    grown = bool(out)
+    while grown:
+        grown = False
+        for name, by in flow_by.items():
+            if name not in out and name not in on_shown \
+                    and by - {name} and all(
+                        b is not None and (b in out or b == name)
+                        for b in by):
+                out.add(name)
+                grown = True
+    return frozenset(out)
 
 
 def say_key(source: str, paragraph: int = 0) -> str:
@@ -1393,7 +2081,7 @@ class FileParse:
     # labels it does not reach).
     story_reports_from: int = 0
     # Every say statement of the file's story code, as the script is
-    # written (before _fold_replay), in line order (say_lines; the
+    # written (before _fold_runtime), in line order (say_lines; the
     # coverage report, docs/plan.md Phase 68 item 5).
     say_lines: list[SayLine] = field(default_factory=list)
     # Each `elif` or `else` line -> the `if` line of its chain (say_lines).
@@ -1420,6 +2108,11 @@ class FileParse:
     # never held.
     hub_unreached: dict[str, tuple[str, str | None, str | None]] = field(
         default_factory=dict)
+    # The project's settled settings (kinetic_extract.settings) and the
+    # labels only a gallery replays (gallery_labels), shared by every
+    # file (parse_project; docs/plan.md Phase 68 item 12).
+    settled: dict[str, Any] = field(default_factory=dict)
+    gallery_labels: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1429,14 +2122,17 @@ class SayLine:
     file's first label), the lines of the blocks it is in (a menu, an
     `if` arm, a `while`; those around a label inside a block too),
     outermost first, and
-    whether _fold_replay left it out (an arm of a chain on `_in_replay`
-    only a gallery's replay takes)."""
+    whether _fold_runtime left it out as an arm of a chain on `_in_replay`
+    only a gallery's replay takes (``replay_only``) or an arm a settled
+    setting rules out (``setting_only``, docs/plan.md Phase 68 item
+    12)."""
 
     key: str
     line: int
     label: str | None
     blocks: tuple[int, ...] = ()
     replay_only: bool = False
+    setting_only: bool = False
 
 
 _TRANSITION_CALL_RE = re.compile(
@@ -2511,14 +3207,12 @@ def _screen_flow(head: str, block: list[tuple[int, str, int]],
         return
     actions: list[FlowStep] = []
     uses: list[str] = []
-    gallery = gallery_screen(m.group(1))
     for lineno, text, _indent in block:
         for act in _SCREEN_ACTION_RE.finditer(text):
             target = act.group(2) if act.group(2) is not None \
                 else act.group(3)
-            if gallery or replay_label(target.strip()):
-                # A gallery's button: not followed (gallery_screen).
-                continue
+            # A gallery's button is not followed: parse_project leaves out
+            # each of a gallery's copies (gallery_labels).
             if _LABEL_NAME_RE.fullmatch(target.strip()):
                 actions.append(FlowStep(act.group(1).lower(),
                                         f"{relname}:{lineno}", text,
@@ -2934,11 +3628,13 @@ def say_paragraphs(text: str) -> list[int]:
 
 def say_lines(written: list[str], read: list[str], relname: str,
               creator_statements: set[str],
-              arm_heads: dict[int, int] | None = None) -> list[SayLine]:
+              arm_heads: dict[int, int] | None = None,
+              folded: dict[int, str] | None = None) -> list[SayLine]:
     """Every say statement of a script's story code (docs/plan.md Phase
     68 item 5): ``written`` its lines as story_lines gives them,
     ``read`` as the statement walk reads them (parser_lines: an arm of a
-    chain on `_in_replay` only a replay takes left blank). Lines of
+    chain on `_in_replay` only a replay takes, or one a settled setting
+    rules out, left blank; ``folded`` says which by line index). Lines of
     Python, screens, `init`, ATL and the like (_NOT_FLOW_WORDS) and
     creator-defined statements are none; any other block, read or not,
     is searched. ``arm_heads`` gets each `elif` and `else` line's `if`
@@ -2992,9 +3688,11 @@ def say_lines(written: list[str], read: list[str], relname: str,
         if not paragraphs:
             continue
         blank = k < len(read) and not strip_comment(read[k]).strip()
+        setting = blank and (folded or {}).get(k) == SETTING_KIND
         source = f"{relname}:{k + 1}"
         opened = tuple(line for _indent, line in blocks)
-        out.extend(SayLine(say_key(source, p), k + 1, label, opened, blank)
+        out.extend(SayLine(say_key(source, p), k + 1, label, opened,
+                           blank and not setting, setting)
                    for p in paragraphs)
     return out
 
@@ -4688,7 +5386,10 @@ def parse_file(text: str, relname: str,
                function_refs: dict[str, int] | None = None,
                screen_choices: dict[str, screen_mod.Screen | str]
                | None = None,
-               statement_hook: Any = None) -> FileParse:
+               statement_hook: Any = None,
+               settled: dict[str, settings.Setting] | None = None,
+               answers: dict[int, str] | None = None
+               ) -> FileParse:
     """Parse one .rpy source; never raises on unknown statements.
     ``creator_statements`` are statement names other files register;
     ``variables`` every assignment of the project by variable (default:
@@ -4697,12 +5398,16 @@ def parse_file(text: str, relname: str,
     function_refs; default: this file's own count); ``screen_choices``
     the project's screens read as choices (default: this file's own);
     ``statement_hook`` the `--statement-hook` (statement_hooks.
-    StatementHook) asked what each creator-defined statement shows."""
+    StatementHook) asked what each creator-defined statement shows;
+    ``settled`` the project's settled settings (kinetic_extract.settings),
+    whose chains are read as the story runs them; ``answers`` the menus
+    the hints file answers, by line, each read as its choice."""
     result = FileParse(relname=relname,
                        creator_statements=set(creator_statements),
                        statement_hook=statement_hook)
     replay_notes: list[tuple[int, str, str]] = []
-    raw_lines = parser_lines(text, replay_notes)
+    folded: dict[int, str] = {}
+    raw_lines = parser_lines(text, replay_notes, settled, folded, answers)
     result.assignment_scan = _scan_assignments(raw_lines, relname)
     result.attribute_sets = _scan_attribute_sets(raw_lines, relname)
     result.py_defs = _scan_py_defs(raw_lines, relname)
@@ -4719,15 +5424,15 @@ def parse_file(text: str, relname: str,
                               conditions.by_variable(result.assignment_scan))
     _scan_settings(raw_lines, relname, result)
     result.story_reports_from = len(result.reports)
-    # What _fold_replay did, among the walk's reports: dropped with the
+    # What _fold_runtime did, among the walk's reports: dropped with the
     # rest of a label the walk does not reach.
     result.reports.extend(Report(f"{relname}:{n}", statement, reason)
                           for n, statement, reason in replay_notes)
     result.creator_statements |= creator_statement_names(text)
-    # The say statements as written: only _fold_replay blanks any.
+    # The say statements as written: only _fold_runtime blanks any.
     result.say_lines = say_lines(
         story_lines(text) if replay_notes else raw_lines, raw_lines,
-        relname, result.creator_statements, result.arm_heads)
+        relname, result.creator_statements, result.arm_heads, folded)
 
     _scan_lines(raw_lines, 0, len(raw_lines), relname, result,
                 result.events, None, None)
@@ -5409,6 +6114,10 @@ def walked_scripts(game_dir: Path,
 def parse_project(game_dir: Path, files_glob: str | None = None,
                   cache_dir: Path | None = None,
                   statement_hook: Any = None,
+                  setting_hints: dict[str, Any] | None = None,
+                  entry_state: dict[str, Any] | None = None,
+                  answers: dict[str, str] | None = None,
+                  carried: dict[str, Any] | None = None,
                   ) -> tuple[list[tuple[str, FileParse]],
                              dict[str, str], dict[str, str], dict]:
     """Parse the project's script sources in filename order.
@@ -5425,7 +6134,18 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
     ``game/``, filename order; default every loose ``.rpy``, every
     archived one, and each ``.rpyc`` without a ``.rpy``).
     ``statement_hook`` (parse_file) is asked what each creator-defined
-    statement shows.
+    statement shows. The project's settings are settled first
+    (kinetic_extract.settings, ``setting_hints`` the hints file's
+    `settings`) and its gallery copies found (gallery_labels): each
+    FileParse's ``settled`` and ``gallery_labels`` hold them, and a
+    screen's `Jump` or `Call` of a gallery copy is not followed.
+    ``entry_state`` (the hints file's `entry.state`, or what an earlier
+    build leaves) gives variables their values as the story starts, in
+    place of their `default` (with_entry_state); ``answers`` (`entry.
+    answers`, by source) reads those menus as the choice answered
+    (_fold_menu). ``carried`` is what an earlier build of the game left
+    (end_state): each variable this project reads but never sets starts
+    at that value.
 
     Returns ``(parses, image_defs, characters, sources)`` where ``parses``
     is the per-file parse list (the decompiled entries carry a
@@ -5477,10 +6197,48 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
             if path is None:
                 sources["rpaScripts"].append(rel)
         texts.append((rel, text))
+    state = dict(entry_state or {})
+    if carried:
+        written = {name for _r, t in texts
+                   for pair in _WRITTEN_NAME_RE.findall(t)
+                   for name in pair if name}
+        state = {**{k: v for k, v in carried.items() if k not in written},
+                 **state}
+    if state:
+        texts = with_entry_state(texts, state)
+    answered: dict[str, dict[int, str]] = {}
+    for source, choice in (answers or {}).items():
+        rel, _sep, line = source.rpartition(":")
+        answered.setdefault(rel, {})[int(line)] = choice
+    if answered:
+        # An entry questionnaire's answers start the story (_fold_menu).
+        given: dict[str, Any] = {}
+        for rel, text in texts:
+            if rel in answered:
+                parser_lines(text, answers=answered[rel], assigned=given)
+        if given:
+            texts = with_entry_state(texts, {**given, **state})
     # A statement is often registered in another file than its uses.
     creator = set().union(*(creator_statement_names(t) for _r, t in texts))
     # An `if` chain's variable may be set in any file.
     lines_of = [(rel, parser_lines(text)) for rel, text in texts]
+    # The gallery's copies of scenes, and the settings settled to one
+    # value (docs/plan.md Phase 68 item 12), before the chains are read.
+    gallery = gallery_labels(lines_of)
+    settled = settings.settle(
+        lines_of,
+        conditions.by_variable([a for rel, lines in lines_of
+                                for a in _scan_assignments(lines, rel)]),
+        [a for rel, lines in lines_of
+         for a in _scan_attribute_sets(lines, rel)],
+        [(rel, arms) for rel, lines in lines_of
+         for arms in flow_chains(lines)],
+        setting_hints, gallery,
+        frozenset(source for rel, lines in lines_of
+                  for source in choice_lines(lines, rel)),
+        lambda: label_graph(lines_of))
+    for rel, lines in lines_of:
+        _fold_runtime(lines, [], settled, {}, answered.get(rel))
     variables = conditions.by_variable(
         [a for rel, lines in lines_of
          for a in _scan_assignments(lines, rel)])
@@ -5504,7 +6262,14 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
     kinds: dict[str, str] = {}
     for rel, text in texts:
         parsed = parse_file(text, rel, creator, variables, function_refs,
-                            screens, statement_hook)
+                            screens, statement_hook, settled,
+                            answered.get(rel))
+        parsed.settled = settled
+        parsed.gallery_labels = gallery
+        for name, (actions, uses) in list(parsed.screens.items()):
+            if any(a.target in gallery for a in actions):
+                parsed.screens[name] = (
+                    [a for a in actions if a.target not in gallery], uses)
         parses.append((rel, parsed))
         image_defs.update(parsed.image_defs)
         for var in parsed.character_defs:
@@ -5514,6 +6279,83 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
         kinds.update(parsed.character_kinds)
     characters.update(kind_names(characters, kinds))
     return parses, image_defs, characters, sources
+
+
+# A name a script sets (`x =`, `x +=`, `default x =`, `SetVariable("x"`):
+# an earlier build's value does not carry over to it.
+_WRITTEN_NAME_RE = re.compile(
+    r"([A-Za-z_]\w*)\s*(?:[-+*/%|&]|//)?=(?!=)"
+    r"|(?:Set|Toggle)Variable\(\s*[\"']([A-Za-z_]\w*)")
+
+
+def choice_lines(lines: list[str], relname: str) -> set[str]:
+    """The sources (`game/x.rpy:12`) of the lines a menu's choice runs
+    directly: those at the first depth of a choice's block, the choice
+    a line of a `menu:` block at its base indent (_menu_line)."""
+    out: set[str] = set()
+    # Open blocks: (indent, the line opening it).
+    stack: list[tuple[int, str]] = []
+    for k, raw in enumerate(lines):
+        content = strip_comment(raw)
+        head = content.strip()
+        if not head:
+            continue
+        indent = len(content) - len(content.lstrip(" \t"))
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        if len(stack) >= 2 and statement_word(stack[-2][1]) == "menu" \
+                and _menu_line(stack[-1][1]).kind == "choice":
+            out.add(f"{relname}:{k + 1}")
+        if head.endswith(":"):
+            stack.append((indent, head))
+    return out
+
+
+def end_state(parses: list[tuple[str, FileParse]]) -> dict[str, Any]:
+    """What a build leaves for the next one (docs/plan.md Phase 68 item
+    12): each variable it sets to one literal value only (its story's
+    `=` lines, else its `default` or `define`), by name; a variable set
+    to several values, or to one the converter cannot read, is left
+    out (a later build's question about it is a decision)."""
+    sets: dict[str, list[conditions.Assignment]] = {}
+    for _rel, parsed in parses:
+        for a in parsed.assignment_scan:
+            sets.setdefault(a.var, []).append(a)
+    out: dict[str, Any] = {}
+    for var, found in sets.items():
+        story = [a for a in found if a.op not in ("default", "define")]
+        values = {repr(a.literal()) for a in story or found}
+        one = (story or found)[0].literal()
+        if len(values) == 1 and one is not conditions.UNKNOWN:
+            out[var] = one
+    return out
+
+
+_DEFAULT_RE = re.compile(r"(?m)^([ \t]*)default[ \t]+([A-Za-z_]\w*)[ \t]*=.*$")
+
+
+def with_entry_state(texts: list[tuple[str, str]], state: dict[str, Any]
+                     ) -> list[tuple[str, str]]:
+    """The scripts with each ``state`` variable starting at its value
+    (docs/plan.md Phase 68 item 12): its `default` lines rewritten to it,
+    or, for one without, a `default` added at the end of the last script
+    (no line moves)."""
+    found: set[str] = set()
+
+    def rewrite(m: re.Match[str]) -> str:
+        name = m.group(2)
+        if name not in state:
+            return m.group(0)
+        found.add(name)
+        return f"{m.group(1)}default {name} = {state[name]!r}"
+
+    out = [(rel, _DEFAULT_RE.sub(rewrite, text)) for rel, text in texts]
+    added = [f"default {name} = {value!r}" for name, value in state.items()
+             if name not in found]
+    if added and out:
+        rel, text = out[-1]
+        out[-1] = (rel, text.rstrip("\n") + "\n" + "\n".join(added) + "\n")
+    return out
 
 
 def _kind_argument(statement: str) -> str | None:

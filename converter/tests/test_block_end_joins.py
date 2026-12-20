@@ -176,8 +176,8 @@ def test_a_nested_menu_meeting_the_enclosing_join_is_unchanged(
 def unconverted(block: str, rest: str = '    "After."\n    return\n',
                 other: str = TALK) -> str:
     """`start` calls `talk` from an `if` the converter does not convert
-    (a test on persistent data), then ``rest``."""
-    return LEAD + '    if persistent.seen:\n' + block + rest + other
+    (a test on run-time state), then ``rest``."""
+    return LEAD + '    if renpy.seen_label("intro"):\n' + block + rest + other
 
 
 def test_a_called_menu_in_an_if_with_no_else_goes_on(tmp_path: Path
@@ -244,7 +244,7 @@ def test_a_called_menu_in_an_if_inside_a_route_goes_on(tmp_path: Path
     out, manifest, ledger = extract(tmp_path, (
         LEAD + '    menu:\n'
         '        "Visit":\n'
-        '            if persistent.seen:\n                call talk\n'
+        '            if renpy.seen_label("intro"):\n                call talk\n'
         '            "Back."\n'
         '        "Stay":\n            "You stay."\n'
         '    "After."\n    return\n' + TALK))

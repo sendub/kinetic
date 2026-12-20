@@ -40,6 +40,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .parser import FileParse, SayLine, say_key
+from .settings import MIGRATION_LABELS
 
 PLACED = "placed"
 DROPPED = "dropped"
@@ -270,6 +271,11 @@ def _class_one(coverage: Coverage, say: SayLine, at: int,
     if say.replay_only:
         _drop(coverage, GALLERY_COPY, file, (key, at))
         return
+    if say.setting_only:
+        # An arm a settled setting rules out (kinetic_extract.settings,
+        # docs/plan.md Phase 68 item 12).
+        _drop(coverage, SETTING, file, (key, at))
+        return
     hub_kind = getattr(parsed, "hub_drops", {}).get(say.key)
     if hub_kind is not None:
         # A visit or branch a literal screen hub's layout leaves out
@@ -308,6 +314,10 @@ def _class_one(coverage: Coverage, say: SayLine, at: int,
               if label in lines.sources else None)
     if label in lines.unreached:
         reason, entry = lines.unreached[label]
+        kind = _left_out(label, entry, parsed)
+        if kind is not None:
+            _drop(coverage, kind, file, (key, at))
+            return
         coverage.unreached.setdefault(
             (label, source, reason, entry, None, None), []).append((key, at))
         return
@@ -325,6 +335,25 @@ def _class_one(coverage: Coverage, say: SayLine, at: int,
                if fact[0] else NOT_WALKED_LABEL))
     coverage.unreached.setdefault(
         (label, source, reason, None, None, None), []).append((key, at))
+
+
+def _left_out(label: str, entry: str | None, parsed: FileParse
+              ) -> str | None:
+    """The kind a label the walk does not reach is left out as
+    (docs/plan.md Phase 68 item 12): ``gallery copy`` for a copy of a
+    scene only a gallery replays (parser.gallery_labels) and ``save
+    migration`` for Ren'Py's `after_load`, and for a label only such a
+    label leads to (``entry``); else None."""
+    gallery = getattr(parsed, "gallery_labels", frozenset())
+    for name in (label, entry):
+        if name is None:
+            continue
+        top = name.split(".")[0]
+        if top in gallery:
+            return GALLERY_COPY
+        if top in MIGRATION_LABELS:
+            return SAVE_MIGRATION
+    return None
 
 
 def _drop(coverage: Coverage, kind: str, file: str,

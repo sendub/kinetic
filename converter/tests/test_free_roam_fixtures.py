@@ -62,7 +62,8 @@ PARSE_REPORTS = {
     "minigame": [(28, "call screen"), (28, "screen choice not converted")],
     "meter": [],
     "switches": [(56, "call screen")],
-    "settings": [(39, "if chain not converted"),
+    "settings": [(39, "if chain read in line"),
+                 (42, "if arm never taken"),
                  (46, "if chain passed over")],
 }
 
@@ -114,12 +115,14 @@ BASELINE = {
               "decisions": 5, "gap": 0},
     "switches": {"counts": (20, 20, 0, 0), "droppedBy": {},
                  "unreached": [], "decisions": 5, "gap": 0},
+    # Item 12 settles the content toggle (all content on), drops the
+    # gallery's copy and the save migration (kinetic_extract.settings,
+    # parser.gallery_labels).
     "settings": {
-        "counts": (15, 7, 1, 7), "droppedBy": {"gallery copy": 1},
-        "unreached": [("duel", "block not read", "40-43"),
-                      ("lake_replay", "screen action", "61-63"),
-                      ("after_load", "entry label", "71")],
-        "decisions": 0, "gap": 7},
+        "counts": (15, 9, 6, 0),
+        "droppedBy": {"setting": 1, "gallery copy": 4,
+                      "save migration": 1},
+        "unreached": [], "decisions": 0, "gap": 0},
 }
 
 

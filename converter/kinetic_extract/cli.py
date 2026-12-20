@@ -137,7 +137,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from . import __version__, assets, chance, conditions, previous_ids
+from . import __version__, assets, chance, conditions, hints as hints_mod
+from . import previous_ids
 from . import screen_choices
 from . import custom_text_tags, motion, sprites, statement_hooks, text_boxes
 from . import auto_voice as auto_voice_mod
@@ -165,7 +166,7 @@ from .media import (DEFAULT_SIZE, ExistingFileError,
 from .media_cache import open_cache
 from .media_tools import MediaToolsError, run_tools
 from .parser import (CREATOR_STATEMENT, ID_MAX, FileParse, Report,
-                     nvl_list_length, parse_project, slug)
+                     end_state, nvl_list_length, parse_project, slug)
 from .presentation import (characters_table, place_presentation,
                            speaker_name_tags, translated_name_tags,
                            transition_summary)
@@ -445,6 +446,88 @@ def values_option(text: str) -> dict[str, Any]:
                 f"--values {text}: the value of {name!r} is not a text or "
                 "a number")
     return data
+
+
+def hints_option(text: str) -> hints_mod.Hints:
+    """argparse type for `--hints`: the hints file (kinetic_extract.
+    hints), or a usage error naming what is wrong (exit 2)."""
+    try:
+        return hints_mod.load(Path(text).expanduser())
+    except hints_mod.HintsError as exc:
+        raise argparse.ArgumentTypeError(f"--hints {text}: {exc}") \
+            from None
+
+
+def link_questions(result: TimelineResult, hints: hints_mod.Hints,
+                   reports: list[Report]) -> None:
+    """A later build's question about an earlier build's choice follows
+    that decision where the hints file maps it (`entry.follows`;
+    docs/plan.md Phase 68 item 12): the question's candidate gets
+    ``question_of``, the earlier menu's candidate and, by question choice
+    index, the earlier choice indices it stands for. A question the file
+    does not map stays the decision it is; a mapping that names no menu
+    or choice is reported."""
+    by_source = {cand["record"].source: cand
+                 for cand in result.branch_candidates
+                 if cand.get("record") is not None
+                 and cand["record"].condition is None}
+    for follow in hints.follows:
+        question = by_source.get(follow.question)
+        decision = by_source.get(follow.decision)
+        if question is None or decision is None:
+            missing = follow.question if question is None \
+                else follow.decision
+            reports.append(Report(
+                missing, "", "hints: entry.follows names no menu the walk "
+                "laid out here; the question stays a decision"))
+            continue
+        q_choices = question["record"].choices
+        d_choices = decision["record"].choices
+        mapping: dict[int, list[int]] = {}
+        if follow.choices is None:
+            if len(q_choices) == len(d_choices):
+                mapping = {k: [k] for k in range(len(q_choices))}
+        else:
+            for text, names in follow.choices.items():
+                if text not in q_choices or any(n not in d_choices
+                                                for n in names):
+                    mapping = {}
+                    break
+                mapping[q_choices.index(text)] = [d_choices.index(n)
+                                                  for n in names]
+        if not mapping:
+            reports.append(Report(
+                follow.question, "", "hints: entry.follows does not map "
+                "the question's choices to the decision's; the question "
+                "stays a decision"))
+            continue
+        question["question_of"] = (decision, mapping)
+
+
+def question_whens(cand: dict[str, Any], routes: list[dict[str, Any]]
+                   ) -> tuple[dict[str, Any], list[list[Any]]] | None:
+    """The decision a question follows and each route's `when` (link_
+    questions), when every route names choices of the followed decision
+    that became its routes, no outcome twice and every outcome named;
+    else None (the question stays an ordinary decision)."""
+    question = cand.get("question_of")
+    if question is None or "branch" not in question[0]:
+        return None
+    followed, mapping = question
+    kept = cand.get("kept") or list(range(len(routes)))
+    whens: list[list[Any]] = []
+    for k in range(len(routes)):
+        picks = mapping.get(kept[k]) if k < len(kept) else None
+        when = when_entries([(j,) for j in picks], followed, {}) \
+            if picks else None
+        if not when:
+            return None
+        whens.append(when)
+    named = [r for when in whens for r in when]
+    if len(named) != len(set(named)) or set(named) != {
+            r["id"] for r in followed["branch"]["routes"]}:
+        return None
+    return followed, whens
 
 
 def previous_option(text: str) -> previous_ids.Previous:
@@ -1399,6 +1482,13 @@ def finalize_branches(result: TimelineResult,
                     cand["follows_through"] = nested
             # Else its join item was dropped, or a route a path names: an
             # ordinary decision.
+        asked = question_whens(cand, routes)
+        if asked is not None:
+            # A later build's question about an earlier build's choice
+            # (docs/plan.md Phase 68 item 12).
+            for route, when in zip(routes, asked[1]):
+                route["when"] = when
+            decision["follows"] = asked[0]["branch"]["id"]
         lead_phrase_for(cand, decision, result)
         branches.append(decision)
         # The decision the candidate became, for its translations.
@@ -2022,6 +2112,13 @@ def main(argv: list[str] | None = None) -> int:
                            "say): variable or dotted name to a text or "
                            "number (docs/extracting.md, \"Variables in "
                            "text\")")
+    argp.add_argument("--hints", type=hints_option,
+                      default=hints_mod.Hints(), metavar="FILE",
+                      help="a JSON object of hints for a free-roam or "
+                           "episodic game: `settings` (a setting's value), "
+                           "`entry` (`state`, `answers`, `follows`: where "
+                           "a build's story starts) (docs/extracting.md, "
+                           "\"Settings, galleries and save migration\")")
     argp.add_argument("--previous", type=previous_option, default=None,
                       metavar="FOLDER",
                       help="the folder shipped from an earlier conversion "
@@ -2050,7 +2147,11 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     episodes: list[_Episode] = []
     for n, project in enumerate(projects, start=1):
-        episode = _walk_project(project, args)
+        # Each build starts from where the one before it ends (docs/plan.
+        # md Phase 68 item 12).
+        carried = end_state(episodes[-1].parses) if episodes else None
+        episode = _walk_project(project, args, n if several else 0,
+                                carried)
         if episode is None:
             return 1
         if several:
@@ -2097,6 +2198,8 @@ def main(argv: list[str] | None = None) -> int:
     reports: list[Report] = []
     for _rel, parsed in parses:
         reports.extend(parsed.reports)
+    if args.hints.follows:
+        link_questions(result, args.hints, reports)
     tools = run_tools(__version__)
     cache = open_cache(tools)
     lookups = {n: Lookups(e.result.loader_names, search_prefixes(e.parses))
@@ -2569,14 +2672,24 @@ class _Episode:
     scene_model: Any = None
 
 
-def _walk_project(project: Path, args: argparse.Namespace
+def _walk_project(project: Path, args: argparse.Namespace, n: int = 0,
+                  carried: dict[str, Any] | None = None
                   ) -> _Episode | None:
-    """Parse and walk one project; None (after saying why) when it has no
-    script sources."""
+    """Parse and walk one project (``n`` its place among several, 0 for
+    one alone); None (after saying why) when it has no script sources.
+    The hints file's settings hold for every project, its entry state for
+    the first, its answers for each by its sources, and ``carried`` (the
+    build before it, parser.end_state) holds for what this one reads but
+    never sets (docs/plan.md Phase 68 item 12)."""
     game_dir = resolve_game_dir(project)
     asset_archives = AssetArchives(game_dir)
+    hints = getattr(args, "hints", None) or hints_mod.Hints()
     parses, image_defs, characters, sources = parse_project(
-        game_dir, args.files, statement_hook=args.statement_hook)
+        game_dir, args.files, statement_hook=args.statement_hook,
+        setting_hints=hints.settings,
+        entry_state=hints.state if n <= 1 else None,
+        answers=hints.answers_for(f"ep{n}:" if n else ""),
+        carried=carried)
     if not parses:
         print(f"kinetic-extract: {game_dir}: no .rpy or .rpyc source files"
               + (f" matching {args.files!r}" if args.files else ""),

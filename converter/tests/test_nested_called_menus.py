@@ -345,7 +345,7 @@ def test_guard_a_block_of_an_unconverted_if_laid_out_after(tmp_path: Path
         'default x = 1\n' + LEAD + '    call scene_a\n    "After."\n'
         '    return\n'
         'label scene_a:\n    if x == 2:\n        return\n'
-        '    if persistent.seen:\n'
+        '    if renpy.seen_label("intro"):\n'
         '        call deeper\n        call nothing\n        return\n'
         '    call waiting\n    return\n'
         'label deeper:\n    menu:\n'

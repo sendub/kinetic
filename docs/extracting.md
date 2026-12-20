@@ -1081,15 +1081,18 @@ blocks and creator-defined statements are no say lines.
   it), or a decision's prompt is it. The ids that show it are kept: an
   item's, or the decision's for a prompt.
 - **dropped**, by kind: `gallery copy` (an arm of an `if` chain on
-  `_in_replay` that only a gallery's replay takes: Conditions, below),
-  `dead code` (a line no label leads to, after a `jump` or a `return`
+  `_in_replay` that only a gallery's replay takes: Conditions, below;
+  a gallery's copy of a scene, or a label only a gallery's `Replay`
+  reaches: Settings, galleries and save migration, below), `setting`
+  (an arm, a menu choice or a menu a settled setting never takes:
+  the same section), `save migration` (`label after_load`, Ren'Py's
+  hook after a load), `dead code` (a line no label leads to, after a `jump` or a `return`
   or before a file's first label; or an `if` arm no value the script
   gives takes, reported `if arm never taken`), and a screen hub's
   `refusal`, `empty visit`, `repeat` and `other order` (Screen hubs, and
   The simulation by story day, below), and a roll's or a minigame's
   `losing outcome` (Rolls, pools and minigames, below). The list holds
-  the kinds Phase 68's later items drop too: `grind`, `setting`, `save
-  migration`.
+  the kind a later Phase 68 item drops too: `grind`.
 - **unreached**, with the label the line is in and why the walk stopped
   short of it. For a label the walk did not read: `screen action` (a
   screen names it: a `Jump`, `Call` or `Replay` action, or any string of
@@ -2438,11 +2441,13 @@ docs/plan.md Phase 68 item 7b reads the forms games write most:
 - **Galleries.** A gallery's buttons replay scenes the story already
   tells, so the walk does not follow them: not as a route, and not when
   a screen's targets are read one after another. A gallery's button is
-  any button on a screen whose name holds `gallery` or `replay` (or one
-  it includes with `use`), and any `Jump` or `Call` to a label whose
-  name holds `replay` as a word (`replay_lake`, `lake_replay`,
-  `replay2`). Those labels stay unreached (`screen action`) until Phase
-  68 item 12 drops a gallery's copies.
+  one whose action is Ren'Py's `Replay`, or whose `Jump`, `Call` or
+  `Start` names a gallery copy (Settings, galleries and save migration,
+  below): told by its action and its label's lines, not by its name or
+  its screen's. A copy is dropped as `gallery copy`. A screen whose
+  name holds `gallery` is read as any other, and a `Jump` on a screen
+  the story shows is the reader's choice, however much its label
+  shares with another.
 - **A hub with several ways in.** A hub the story enters from more than
   one place (two routes of a menu, a jump from each day) is laid out
   once per state its ways in carry: the values the hub reads, each set
@@ -2503,6 +2508,113 @@ screens a game adds to every scene
 picks do not exclude each other, or whose tests read the clock (a day
 or time of day the scenes move on), is played by story day (below),
 with the other screens of its world (rooms its buttons lead to).
+
+### Settings, galleries and save migration
+
+A value the reader's story does not move is a setting (docs/plan.md
+Phase 68 item 12; `kinetic_extract/settings.py`), settled to one value
+before the chains are read:
+
+- **Content toggles.** A `persistent` field an options screen sets to
+  literals (`ToggleField(persistent, "gore")`), which the story writes,
+  if at all, only in a menu's choices (its own "show everything?"
+  question, `$ persistent.gore = True`), takes the hints file's value
+  (`settings`, below), else all content on: the value with which the
+  chains testing it show the most say lines, counting what an arm's or
+  the chain's `jump` (or the label it falls into) leads to, unless that
+  comes back to the chain's own label (a gate's question leads back to
+  the gate, a hub reaches the whole story); among equals the first
+  value the story writes. When the story's menu sets it, its `default` is no
+  candidate: the story reads it after that menu. Reported with why, as
+  `a content toggle (True, False): all content on, ...`.
+- **Persistent data and editions.** A `persistent` field nothing in
+  the scripts writes keeps its `default`, a first playthrough's value,
+  unless with it a chain always takes an arm that leaves (a `jump` or
+  `return` past content) and with the other truth value none does: an
+  edition flag a patron build or a code sets (`if not persistent.patron:
+  "This scene comes in the next update." jump away`) reads as the
+  fullest edition, reported `an edition flag nothing in the scripts
+  sets: the fullest edition, ...`. One the story writes outside a
+  menu's choices (an unlock, a seen mark), computes (from an input, an
+  expression), or sets only in its own menus with no options screen (a
+  choice it keeps in persistent data, an age gate) is not settled
+  unless every value it takes is one; its chains are read as before.
+- **The platform.** `renpy.variant(...)` is a desktop build's: `pc`
+  and `large` true, `mobile`, `touch`, `small` and the rest false.
+
+A chain on settled values is read as the story runs it, as one on
+`_in_replay` is (Conditions): an arm never taken is left out with its
+lines, dropped as `setting` (`if arm never taken`, `if chain passed
+over`), the first always taken read in line (`if chain read in line`),
+a test the settings decide only part of keeps the rest (`if chain read
+without its settings`). A menu choice shown on a setting (`"Shove him"
+if persistent.rough:`) is a plain choice when the setting shows it, left
+out (`setting`) when it hides it, its test less the settings otherwise.
+A menu whose every choice sets the same settled toggle to a literal
+(the story's own "show me everything?" question) is read as the choice
+that sets the settled value (`menu read in line`), the others dropped
+as `setting` (`menu choice never taken`). So a menu a toggle skips
+(`if persistent.rough == False: jump calm` before it) is a menu again
+with the toggle on, and its choices on the toggle are offered. An arm
+or choice that holds a `label` (a quick-time menu's scene written under
+the chain's `else`, which the menu's timeout jumps to) is never left
+out: its chain or menu is read as written.
+
+An edition's option marked disabled (a choice whose text holds
+`(disabled)`, which the game shows greyed, often beside the same
+choice enabled: "Buy the dress (not enough money) (disabled)") is never
+taken: it is left out with its lines, dropped as `setting` (`menu
+choice marked disabled`), unless every choice of the menu is so marked.
+
+A gallery copy is a label only a gallery reaches: no `jump` or `call` of
+label flow names it (nor the game's Python, `renpy.jump("x")`, nor a
+`config.label_overrides` entry), no label of the story falls into it (a
+`jump` or `return` inside an `if` arm, `if replaying: return`, lets a
+label fall on), and it is not `start` (a label falling into it counts,
+unless only a replay names that one); and either only a `Replay("x")`
+(or `renpy.call_replay`) names it, or 80% or more of its say lines a
+more original label holds too, three or more of them saying something
+(not a helper's lone `""` pause), and it is named by the `Jump`, `Call`
+or `Start` of a screen the story never shows (nor includes or opens from
+one it shows), or by nothing but a string (a gallery's list of its
+scenes, called by a computed `Call(ev.label)`; then only a label of
+label flow is more original). A label is more original when the story
+names it more directly, then when it holds more say lines, then when it
+is written first. A label only gallery copies' flow names or falls into
+(a replayed scene's own menu, `jump scene_menu`) is one too, and a
+label's flow naming itself does not count. Their lines are dropped as
+`gallery copy`, not unreached; a screen's button to it is not followed,
+nor is a screen it shows read as a hub. `label after_load` is dropped as
+`save migration`: a load's repair of an older save, which the reader's
+story never runs.
+
+The hints file, `--hints FILE`, is a JSON object (`kinetic_extract/
+hints.py`; any other key is a usage error, exit 2):
+
+```json
+{
+  "settings": {"persistent.gore": false},
+  "entry": {
+    "state": {"met_guide": true},
+    "answers": {"game/script.rpy:12": "Yes, I helped"},
+    "follows": [{"question": "ep2:game/script.rpy:7",
+                 "decision": "ep1:game/script.rpy:8",
+                 "choices": {"Yes, I helped": "Help the stranger",
+                             "No, I walked on": "Walk on"}}]
+  }
+}
+```
+
+- `settings`: a setting's value by the name a test reads, in place of
+  the one the converter settles.
+- `entry.state`: variables' values as the (first) build starts, in
+  place of their `default`.
+- `entry.answers`: a menu, by its source (`epN:` with several builds),
+  read as the choice whose text is given, the others and the menu's
+  captions dropped as `setting`; what that choice sets (`$ helped =
+  True`) is the story's state from its start (an entry questionnaire).
+- `entry.follows`: a later build's question about an earlier build's
+  choice (Several episodes, one game, below).
 
 ### The scene model
 
@@ -3590,12 +3702,29 @@ then the output folder.
 ```sh
 .venv/bin/kinetic-extract <episode1> <episode2> [...] <out> \
     [--decoder MODULE:FUNC ...] [--story-id ID] [--title TEXT] \
-    [--game-version TEXT]
+    [--game-version TEXT] [--hints FILE]
 ```
 
 - One continuous story: each project is parsed and walked on its own,
   and episode 2's items follow episode 1's in one manifest. Each
-  episode's decisions stay within it.
+  episode's decisions stay within it, but for these (docs/plan.md
+  Phase 68 item 12):
+  - Each build starts from where the one before it ends: a variable a
+    build reads and never sets (no `default`, no `=`) starts at the
+    value the build before it sets it to, when that build sets it to
+    one literal only. A build's own `default` holds, as in the game.
+  - A later build's question about an earlier build's choice ("Did you
+    help the stranger?") follows that decision when the hints file
+    maps it (`entry.follows`: the two menus' sources, `epN:` included,
+    and which choices of the question stand for which of the decision;
+    without `choices`, the same order): with Play all routes off it
+    shows no choice and plays the route of the earlier pick. A question
+    the file does not map stays a decision, as does one whose mapping
+    names no menu or choice the walk laid out (reported).
+  - A build converted alone asks its entry questionnaire as a decision
+    at the start, unless the hints file answers it (`entry.answers`)
+    or gives the state the earlier builds leave (`entry.state`):
+    Settings, galleries and save migration, above.
 - Ids: every item, decision and route reference from project N gets
   the prefix `epN-` (`ep2-bg-room-008`, `ep2-menu-start-37`), so ids
   are unique and the same on every re-run with the same order. Saved

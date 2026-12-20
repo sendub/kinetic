@@ -63,7 +63,9 @@ the buttons set that a later line tests is followed as past a hub's way
 out; when that cannot be laid out the choice is read without following
 it. A `Call` of a label that jumps away before any `return` is a way out
 as a `Jump` is (_never_returns), for a hub as for a choice. A gallery's
-buttons (parser.gallery_screen, parser.replay_label) are passed over.
+buttons, those that `Replay` a scene or jump to a copy of a scene only a
+gallery replays (parser.gallery_labels, docs/plan.md Phase 68 item 12),
+are passed over.
 A choice shown inside an `if` arm or a menu choice (item 7c, _Site) is
 laid out in its block, the same way, following a value only when every
 button sets it (_nested_tries); a hub shown inside one is kept.
@@ -101,8 +103,7 @@ from typing import Any
 
 from . import coverage, screen_choices, text_tags
 from .parser import (CHAIN_SKIP, PROMPT_MAX, Event, FileParse, FlowStep,
-                     MenuRecord, _prompt_line, gallery_screen, replay_label,
-                     say_key)
+                     MenuRecord, _prompt_line, say_key)
 
 UNKNOWN = object()
 # A test on a value drawn at random (`renpy.random.randint(1, 100) <= 13`,
@@ -597,7 +598,7 @@ def stored_names(text: str) -> set[str]:
 
 @dataclass
 class Action:
-    kind: str            # jump | call | return | set
+    kind: str            # jump | call | return | set | replay
     target: str = ""     # a label, or the variable set
     value: Any = None    # a Return's literal; a set's expression text
 
@@ -737,6 +738,11 @@ def _one_action(one: ast.AST, source: str
             raise _unread(source, one)
         return [([], [Action("jump" if name.endswith(("Jump", "jump"))
                              else "call", target)])]
+    if name == "Replay":
+        # Ren'Py's gallery replay: a gallery's button, passed over
+        # (read_screen; docs/plan.md Phase 68 item 12).
+        return [([], [Action("replay", _text_arg(args[0]) if args
+                             else "")])]
     if name == "Return":
         value_node = _arg(one, 0, "value")
         value = None
@@ -1111,6 +1117,10 @@ class ScreenBlocks(dict):
     # The game's own functions a `Function` action may run that move
     # nothing the story reads (_quiet_game).
     quiet: frozenset[str] = frozenset()
+    # The labels only a gallery replays (parser.gallery_labels): a button
+    # jumping to one is a gallery's, passed over (docs/plan.md Phase 68
+    # item 12).
+    gallery: frozenset[str] = frozenset()
 
 
 def _on_panel(test: str, word: str, depth: int,
@@ -1218,10 +1228,6 @@ def read_screen(name: str, blocks: dict[str, tuple[str, list, str]],
     writes out is read once per item, its names taking the item's values
     (docs/plan.md Phase 68 item 14b)."""
     seen = set() if seen is None else seen
-    if gallery_screen(name):
-        # A gallery's buttons replay scenes the story tells: none
-        # (docs/plan.md Phase 68 item 7b).
-        return []
     if name in seen or name not in blocks:
         raise HubFail(f"screen {name} is not read")
     seen.add(name)
@@ -1233,13 +1239,16 @@ def read_screen(name: str, blocks: dict[str, tuple[str, list, str]],
     buttons: list[Button] = []
     _read_lines(name, block, 0, len(block), binds, list(outer or []),
                 relname, blocks, seen, buttons, {})
-    # A button that replays a gallery's scene is passed over, and so is
+    # A button that replays a gallery's copy of a scene is passed over
+    # (parser.gallery_labels, docs/plan.md Phase 68 item 12), and so is
     # one that does nothing (a button only opening another screen, whose
     # buttons follow it, or a test that fails).
+    gallery = getattr(blocks, "gallery", frozenset())
     kept = [b for b in buttons if b.actions
             and "False" not in b.tests
-            and not any(a.kind in ("jump", "call") and a.target
-                        and replay_label(a.target) for a in b.actions)]
+            and not any(a.kind == "replay" or a.kind in ("jump", "call")
+                        and a.target and a.target.split(".")[0] in gallery
+                        for a in b.actions)]
     for index, button in enumerate(kept):
         button.index = index
     return kept
@@ -1905,6 +1914,7 @@ def _program(parses: list[tuple[str, FileParse]],
         prog.blocks.story, prog.blocks.panel = _story_names(prog, classes)
     prog.blocks.lists = _literal_lists(prog)
     prog.blocks.quiet = _quiet_cached(prog)
+    prog.blocks.gallery = _gallery(prog.parses)
     for f, (_rel, parsed) in enumerate(parses):
         current: str | None = None
         for i, event in enumerate(parsed.events):
@@ -1950,7 +1960,14 @@ def screen_blocks(parses: list[tuple[str, FileParse]]) -> ScreenBlocks:
             prog.sets[var] = list(sets)
     prog.blocks.lists = _literal_lists(prog)
     prog.blocks.quiet = _quiet_cached(prog)
+    prog.blocks.gallery = _gallery(parses)
     return prog.blocks
+
+
+def _gallery(parses: list[tuple[str, FileParse]]) -> frozenset[str]:
+    """The project's labels only a gallery replays (parse_project shares
+    one set among its files)."""
+    return parses[0][1].gallery_labels if parses else frozenset()
 
 
 # A list changed in place: a method that changes it, `+=`, an item set.
@@ -3865,7 +3882,10 @@ def _candidates(prog: _Prog) -> list[_Site]:
             if event.kind == "label":
                 label, top = event.name, i + 1
                 continue
-            if event.flow is None or label is None or "~" in label:
+            if event.flow is None or label is None or "~" in label \
+                    or label.split(".")[0] in prog.blocks.gallery:
+                # A gallery's copy of a scene holds no hub of the story
+                # (parser.gallery_labels, docs/plan.md Phase 68 item 12).
                 continue
             if event.kind == "screen" and _waits(events, i):
                 out.append(_Site(f, events, i, label, event))

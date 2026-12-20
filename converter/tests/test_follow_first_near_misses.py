@@ -54,7 +54,7 @@ def _case(kind: str) -> str:
                      '$ first = renpy.random.choice(["hill", "x"])')
     if kind == "set-elsewhere":
         return _swap(TWO, '    "Lead."\n',
-                     '    "Lead."\n    if persistent.met:\n'
+                     '    "Lead."\n    if renpy.seen_label("intro"):\n'
                      '        $ first = "hill"\n'
                      '        "Met before."\n')
     if kind == "augmented":
@@ -62,7 +62,7 @@ def _case(kind: str) -> str:
                      '    "Lead."\n    $ first += "!"\n')
     if kind == "entered":
         return _swap(TWO, '    "Lead."\n', '    "Lead."\n'
-                     '    if persistent.met:\n        jump hill\n')
+                     '    if renpy.seen_label("intro"):\n        jump hill\n')
     if kind == "nested-menu-leaves":
         return _swap(TWO, '    "Hill one."\n',
                      '    "Hill one."\n    menu:\n'

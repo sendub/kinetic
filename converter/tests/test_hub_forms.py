@@ -316,18 +316,20 @@ label intro:
 
 # A choice screen that includes a gallery's buttons, and a button of its
 # own that replays a scene: neither is a route, and the replay's copy of
-# the scene stays out of the story.
+# the scene stays out of the story. A gallery's button is told by its
+# action, Ren'Py's `Replay` (docs/plan.md Phase 68 item 12), not by its
+# name: a `Jump` of a screen the story shows is the reader's choice.
 CHOICE_WITH_GALLERY = """\
 define e = Character("Eve")
 
 screen gallery_panel():
-    textbutton "Replay the lake" action Jump ("replay_lake")
+    textbutton "Replay the lake" action Replay ("replay_lake")
 
 screen pick_place():
     modal True
     textbutton "The lake" action Jump ("lake")
     textbutton "The hills" action Jump ("hills")
-    textbutton "Old scene" action Jump ("lake_replay")
+    textbutton "Old scene" action Replay ("lake_replay")
     use gallery_panel
 
 label start:
@@ -348,11 +350,10 @@ label home:
 
 label replay_lake:
     e "The lake is still."
-    e "A replay ends here."
     return
 
 label lake_replay:
-    e "Another replay."
+    e "The hills are green."
     return
 """
 
@@ -700,12 +701,11 @@ def test_a_gallery_s_buttons_are_not_followed(tmp_path: Path) -> None:
     (only,) = manifest["branches"]
     assert labels(only) == ["The lake", "The hills"]
     lines = texts(manifest)
-    assert "A replay ends here." not in lines
-    assert "Another replay." not in lines
     assert lines.count("The lake is still.") == 1
-    # The replays stay unreached, named by a screen's action.
-    unreached = ledger["coverage"]["unreachedBy"]
-    assert unreached == {"screen action": 3}
+    assert lines.count("The hills are green.") == 1
+    # The replays are the gallery's copies, dropped (Phase 68 item 12).
+    assert ledger["coverage"]["unreachedBy"] == {}
+    assert ledger["coverage"]["droppedBy"] == {"gallery copy": 2}
 
 
 def test_a_kept_screen_s_spaced_jumps_are_not_read_in_a_row(
