@@ -6323,6 +6323,7 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
                   answers: dict[str, str] | None = None,
                   carried: dict[str, Any] | None = None,
                   hint_folds: HintFolds | None = None,
+                  adapter: str | None = None,
                   ) -> tuple[list[tuple[str, FileParse]],
                              dict[str, str], dict[str, str], dict]:
     """Parse the project's script sources in filename order.
@@ -6353,6 +6354,10 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
     at that value. ``hint_folds`` (HintFolds) folds the hints file's
     outcomes, dropped versions and branch rule into the lines, and
     gathers what it found and did (docs/plan.md Phase 68 item 13).
+    ``adapter`` (the hints file's `adapter`) forces or refuses the
+    run-time hook engine's adapter, which otherwise applies where its
+    engine is found (kinetic_extract.hook_engine, item 15): the scripts
+    rewritten with its world, its record in ``sources["adapter"]``.
 
     Returns ``(parses, image_defs, characters, sources)`` where ``parses``
     is the per-file parse list (the decompiled entries carry a
@@ -6405,6 +6410,24 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
             if path is None:
                 sources["rpaScripts"].append(rel)
         texts.append((rel, text))
+    # The run-time hook engine's world written out (docs/plan.md Phase
+    # 68 item 15), before anything reads the scripts.
+    from . import hook_engine
+
+    def read_data(name: str) -> bytes | None:
+        loose = game_dir / name
+        if loose.is_file():
+            return loose.read_bytes()
+        for arc in rpa_mod.archives_in(game_dir):
+            try:
+                if name in arc:
+                    return arc.open(name)
+            except rpa_mod.RpaError:
+                continue
+        return None
+    texts, adapted = hook_engine.adapt(texts, adapter, read_data)
+    if adapted is not None:
+        sources["adapter"] = [adapted]
     state = dict(entry_state or {})
     # The entry state's names no script mentions (the hints file names a
     # variable the project does not have; hints.check refuses them).

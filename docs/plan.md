@@ -8488,6 +8488,34 @@ The orchestrator's choices, within those decisions:
     file, compares its coverage and order with the hand conversion (read only,
     in the converting agent's folder), and keeps the comparison out of the
     repo.
+15c. The hook engine's worlds played (leads of item 15). Item 15 reads the
+     run-time hook engine into a world, but the hub stage keeps that world on
+     every build, so the builds fall back to the scripts as written and no
+     world plays. Lay it out: a generated fire label's `if flag: call` inside a
+     scene is no menu whose choice calls; a value unknown where the story
+     enters the world (two builds); a cheat menu and a quest menu whose choices
+     call. Read an object's own click label as a scene (the sibling game loses
+     778 lines without it), registrations' day and time keywords, hook menus,
+     priorities and `return False`, the first episode's older engine form
+     (`autorun_to_object(room, label)` with no `add_hook`), and apply the
+     fallback in the yardstick. Judged by the hook worlds laid out on each
+     build and the sibling, lines placed against the fallback's, and the
+     orchestrator's comparison with the hand conversion (shared lines and order
+     agreement), kept out of the repo. Tests: the hook-engine fixture grown to
+     each form, with a browser walk.
+15d. The hook engine game's words and pictures (leads of item 15). Its say
+     statement is overridden to look each line up at run time in a translation
+     dictionary (a JSON file of columns per language), so today's converter
+     shows the lines in the dictionary's source language; its pictures and
+     sounds are creator-defined statements (a numbered slide, a wait, a fade,
+     music, a video) skipped as unknown, so scenes show no picture. Read the
+     dictionary as the game's text, English and the other columns as languages,
+     and map the statements to pictures, transitions, sound and video,
+     generically (a say override reading a JSON dictionary; statements mapped
+     through the statement hook or read from their `renpy.register_statement`
+     definitions). Judged on the same builds: lines in English, items with
+     pictures, and the comparison with the hand conversion. Tests: a fixture
+     with a dictionary and such statements, with a browser walk.
 15b. Static-reading leads after items 11, 12 and 15 (leads of item 14d). Items
     14 to 14d lay out 15 corpus worlds and keep 3892; the static-reading
     reasons they left sit mostly in games whose worlds also stop at minigames,
@@ -8521,15 +8549,17 @@ The orchestrator's choices, within those decisions:
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 7c -> 8
 -> 9 -> 9b -> 9c -> 10 -> 10b -> 14 -> 14b -> 14c -> 14d -> 11 -> 12 -> 13 ->
-15 -> 15b -> 16 -> 17 -> 18, serial: items 1 to 4 are the agent's fixes, which
-need nothing the phase builds; items 7 to 15 change the converter's walk and
-layout in the same files, and item 16 measures them all. Item 14 moved ahead of
-item 11 on 2026-12-18: items 9 to 10b passed their tests but played almost no
-further corpus world, each stopping at the next form the converter does not
-read, and item 14 reads the forms that hold most of them back. From item 14 on,
-items 14, 11, 12 and 15 are judged by real worlds played:
-`tools/hub_yardstick.py` (built in item 14) runs the hub stage over every
-corpus game, scripts only, and counts the worlds laid out with their lines
-placed and the worlds kept, per kept reason. Each item's evidence note gives
-the counts before and after; when an item plays no further world, what stops
-them becomes the next item of the phase, worked before the items after it.
+15 -> 15c -> 15d -> 15b -> 16 -> 17 -> 18, serial: items 1 to 4 are the agent's
+fixes, which need nothing the phase builds; items 7 to 15 change the
+converter's walk and layout in the same files, and item 16 measures them all.
+Item 14 moved ahead of item 11 on 2026-12-18: items 9 to 10b passed their tests
+but played almost no further corpus world, each stopping at the next form the
+converter does not read, and item 14 reads the forms that hold most of them
+back. From item 14 on, items 14, 11, 12 and 15 are judged by real worlds
+played: `tools/hub_yardstick.py` (built in item 14) runs the hub stage over
+every corpus game, scripts only, and counts the worlds laid out with their
+lines placed and the worlds kept, per kept reason. Each item's evidence note
+gives the counts before and after; when an item plays no further world, what
+stops them becomes the next item of the phase, worked before the items after
+it. Items 15c and 15d were added on 2026-12-20: item 15 read the hook engine
+but laid out no world, and the game's text and pictures do not come through.

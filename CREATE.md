@@ -762,6 +762,17 @@ Ren'Py runs the story in and what Ren'Py draws:
   roll's outcome, a decision's words, versions of a switch left out
   (Several episodes, one game, below, has an example;
   docs/extracting.md, "Free-roam games: the hints file").
+- **A game's own hook engine.** A game whose Python defines `add_hook`
+  and `autorun_to_object` (rooms of objects, scenes registered on them
+  at run time, one click loop) is read by the `hooks` adapter with no
+  option: each registered label becomes a scene of a world the converter
+  plays by story day, the engine's day and part of the day its clock,
+  and the story ends where nothing is left to play; a world the
+  converter cannot play is read as the scripts are written. The build
+  ledger's `adapter` record says what it read and whether it was used;
+  `--hints FILE`'s `"adapter": "screens"` turns it off, `"hooks"` keeps
+  it on (docs/extracting.md, "Free-roam games: the run-time hook
+  engine").
 - **Choices made on a screen.** A `call screen` whose buttons
   (`imagebutton`, `textbutton`, `button`, an imagemap's `hotspot`) each
   `Return` a literal, followed directly by an `if` chain on `_return`,

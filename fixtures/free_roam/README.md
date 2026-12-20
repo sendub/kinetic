@@ -25,6 +25,7 @@ which kind, and a "Coverage once converted" block.
 | [meter](meter/EXPECTED.md) | a reader-fed meter with thresholds | items 8, 9, 10 |
 | [switches](switches/EXPECTED.md) | a local and a global switch | item 10 |
 | [settings](settings/EXPECTED.md) | a content toggle, a save-migration block, a gallery replay | item 12 |
+| [hook_engine](hook_engine/EXPECTED.md) | scenes registered on room objects at run time by a game's own engine | item 15 |
 
 `converter/tests/test_free_roam_fixtures.py` checks that each project
 parses with only the parser reports it lists, converts with `kinetic

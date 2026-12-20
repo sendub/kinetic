@@ -35,7 +35,7 @@ SCRIPT = "game/script.rpy"
 
 NAMES = ("map_screen", "visit_all", "job_board", "parallel_chains", "ladder",
          "grind", "empty_visits", "closed_room", "fight_loop", "random_pool",
-         "minigame", "meter", "switches", "settings")
+         "minigame", "meter", "switches", "settings", "hook_engine")
 
 # Kinds EXPECTED.md drops lines by that coverage.DROPPED_KINDS does not
 # list yet; the item that first drops one adds it there and here (item 7
@@ -65,6 +65,13 @@ PARSE_REPORTS = {
     "settings": [(39, "if chain read in line"),
                  (42, "if arm never taken"),
                  (46, "if chain passed over")],
+    # The engine's own `while` loop, and the `call screen` of the world
+    # the hook engine's adapter writes (game/~hooks.rpy:16).
+    "hook_engine": [(16, "call screen"), (85, "if chain not converted"),
+                    (94, "unrecognized statement"),
+                    (157, "if chain not converted"),
+                    (183, "if chain not converted"),
+                    (217, "if chain not converted")],
 }
 
 # Today's coverage (1.23.0-dev, after item 10): (say lines, placed,
@@ -123,6 +130,12 @@ BASELINE = {
         "droppedBy": {"setting": 1, "gallery copy": 4,
                       "save migration": 1},
         "unreached": [], "decisions": 0, "gap": 0},
+    # Item 15 reads the hook engine (kinetic_extract.hook_engine) and
+    # plays its world by story day; the layout is test_hook_engine.py's.
+    "hook_engine": {
+        "counts": (26, 19, 7, 0),
+        "droppedBy": {"empty visit": 4, "refusal": 3},
+        "unreached": [], "decisions": 1, "gap": 0},
 }
 
 

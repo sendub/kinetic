@@ -138,6 +138,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__, adapters, assets, chance, conditions
+from . import hook_engine
 from . import hints as hints_mod
 from . import previous_ids
 from . import screen_choices
@@ -1973,6 +1974,13 @@ def build_ledger(result: TimelineResult, reports: list[Report],
             ledger["rpaIgnoredTwins"] = sources["rpaIgnoredTwins"]
         if sources.get("rpaFailed"):
             ledger["rpaFailed"] = sources["rpaFailed"]
+        if sources.get("adapter"):
+            # The run-time hook engine's adapter: what it read and wrote
+            # (docs/extracting.md, "Free-roam games: the run-time hook
+            # engine"); one object, or one per project with its number.
+            records = sources["adapter"]
+            ledger["adapter"] = records[0] if len(records) == 1 \
+                and "project" not in records[0] else records
     if media_tools is not None:
         ledger["mediaTools"] = sorted_keys(media_tools)
     if decoders:
@@ -2816,17 +2824,24 @@ class _Parsed:
     scene_model: Any
     prefix: str
     folds: Any = None
+    # Its place among several and the state it goes on from (_parse_one),
+    # to read it again.
+    n: int = 0
+    carried: dict[str, Any] | None = None
 
 
 def _parse_one(project: Path, args: argparse.Namespace, n: int = 0,
-               carried: dict[str, Any] | None = None) -> _Parsed | None:
+               carried: dict[str, Any] | None = None,
+               adapter: str | None = None) -> _Parsed | None:
     """Parse one project (``n`` its place among several, 0 for one
     alone) up to its scene model; None (after saying why) when it has no
     script sources. The hints file's settings hold for every project,
     its entry state for the first, its answers, outcomes, versions
     dropped and branch rule for each by its sources, and ``carried``
     (the build it goes on from, parser.end_state) holds for what this
-    one reads but never sets (docs/plan.md Phase 68 items 12 and 13)."""
+    one reads but never sets (docs/plan.md Phase 68 items 12 and 13).
+    ``adapter`` in place of the hints file's (_walk_project's reading
+    again without the hook engine's)."""
     game_dir = resolve_game_dir(project)
     asset_archives = AssetArchives(game_dir)
     hints = getattr(args, "hints", None) or hints_mod.Hints()
@@ -2841,7 +2856,8 @@ def _parse_one(project: Path, args: argparse.Namespace, n: int = 0,
         answers=hints.answers_for(prefix),
         carried=carried,
         hint_folds=folds if (folds.outcomes or folds.dropped
-                             or folds.branch_rule) else None)
+                             or folds.branch_rule) else None,
+        adapter=adapter or hints.adapter)
     if not parses:
         print(f"kinetic-extract: {game_dir}: no .rpy or .rpyc source files"
               + (f" matching {args.files!r}" if args.files else ""),
@@ -2859,7 +2875,19 @@ def _parse_one(project: Path, args: argparse.Namespace, n: int = 0,
     # changes nothing the walk reads.
     scene_model = scenes_mod.build_safely(parses)
     return _Parsed(project, game_dir, asset_archives, parses, image_defs,
-                   characters, sources, scene_model, prefix, folds)
+                   characters, sources, scene_model, prefix, folds, n,
+                   carried)
+
+
+def _hook_world_kept(parses: list[tuple[str, FileParse]]) -> str | None:
+    """Why the hook engine's world (docs/plan.md Phase 68 item 15) was
+    kept, None when it was laid out or there is none."""
+    for _rel, parsed in parses:
+        for record in parsed.hubs:
+            if record.get("hub") == hook_engine.WORLD \
+                    and "layout" not in record:
+                return str(record.get("kept", "kept"))
+    return None
 
 
 def _walk_project(one: _Parsed, args: argparse.Namespace) -> _Episode:
@@ -2877,6 +2905,29 @@ def _walk_project(one: _Parsed, args: argparse.Namespace) -> _Episode:
         # Literal screen hubs unfolded into ordinary story (docs/plan.md
         # Phase 68 item 7), before the menus and chains are worded.
         hubs_mod.unfold(parses, args.base_language, scene_model, world)
+        kept = _hook_world_kept(parses) if hints.adapter is None else None
+        again = _parse_one(project, args, one.n, one.carried,
+                           adapter="none") if kept is not None else None
+        if again is not None:
+            # A hook engine's world the hub stage keeps (docs/plan.md
+            # Phase 68 item 15) is no better read than the scripts as
+            # written: read again so, the record saying why.
+            read = sources["adapter"][0]
+            parses, image_defs, characters, sources = (
+                again.parses, again.image_defs, again.characters,
+                again.sources)
+            scene_model = again.scene_model
+            sources["adapter"] = [{
+                "name": hook_engine.NAME,
+                "hookEngine": f"found, not used: its world was kept "
+                              f"({kept}); the scripts are read as written",
+                **{k: read[k] for k in ("scenes", "autoruns", "buttons",
+                                        "notRead", "notReadCount")
+                   if k in read}}]
+            hints_mod.apply_classes(hints, scene_model)
+            world = hints_mod.world_hints(hints, one.prefix, scene_model,
+                                          parses)
+            hubs_mod.unfold(parses, args.base_language, scene_model, world)
     hints_mod.mark_dropped(world, parses)
     hints_mod.mark_versions(hints, parses)
     # The if chains' kinds and words, before the walk lays them out.

@@ -1769,6 +1769,9 @@ class _Builder:
         by_label: dict[str, set[str]] = {}
         for _root, label, key, _way in kept:
             by_label.setdefault(label, set()).add(key[1])
+        # Each scene's ways so far, by their text: a scene many ways
+        # enter is not searched once per way.
+        known: dict[str, set[str]] = {}
         for root, label, key, way in kept:
             sid = label if len(by_label[label]) == 1 \
                 else f"{label}:{key[1].rsplit(':', 1)[-1]}"
@@ -1778,7 +1781,12 @@ class _Builder:
                 scene = Scene(sid, label, key[1], [], part["effects"],
                               part["lines"], part["menus"], part["ends"])
                 self.model.scenes[sid] = scene
-            if way not in scene.ways:
+            have = known.get(sid)
+            if have is None:
+                have = known[sid] = {repr(w) for w in scene.ways}
+            text = repr(way)
+            if text not in have:
+                have.add(text)
                 scene.ways.append(way)
         roots = {r for r, _l, _k, _w in kept}
         for label in dispatchers:

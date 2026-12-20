@@ -137,6 +137,10 @@ class _Program:
                 self.by_statement.setdefault((op.source, op.statement), n)
         self.arrivals: dict[frozenset[str], Arrivals] = {}
         self.choices: dict[frozenset[str], Arrivals] = {}
+        # Walks that do not enter a world's labels, by (choices, the
+        # labels).
+        self.stopped: dict[tuple[bool, frozenset[str]],
+                           dict[frozenset[str], Arrivals]] = {}
         # Set when a walk of this program with each call on its own gave
         # up: the next would too (Arrivals._walk).
         self.merge_calls = False
@@ -338,15 +342,19 @@ class _Program:
         return got
 
 
-def arrivals(prog: Any, names: set[str], choices: bool = False
-             ) -> "Arrivals":
+def arrivals(prog: Any, names: set[str], choices: bool = False,
+             stop: frozenset[str] = frozenset()) -> "Arrivals":
     """The values of ``names`` along the story of ``prog``, worked out
     once per program and set of names (or one holding them); with
     ``choices``, a value two ways bring differently is the values they
-    bring (hubs.Choices)."""
+    bring (hubs.Choices). ``stop``: labels the walk does not enter (a
+    world's own, which cannot lead back to its ways in: docs/plan.md
+    Phase 68 item 15)."""
     program = _Program.of(prog)
     key = frozenset(names)
     walks = program.choices if choices else program.arrivals
+    if stop:
+        walks = program.stopped.setdefault((choices, stop), {})
     got = walks.get(key)
     if got is None:
         # A walk of more names says the same of these, or more: its
@@ -354,7 +362,7 @@ def arrivals(prog: Any, names: set[str], choices: bool = False
         got = next((walk for have, walk in walks.items()
                     if key <= have and not walk.gave_up), None)
     if got is None:
-        got = walks[key] = Arrivals(prog, key, choices)
+        got = walks[key] = Arrivals(prog, key, choices, stop)
     return got
 
 
@@ -363,11 +371,14 @@ class Arrivals:
     reaches from `label start` (``at``)."""
 
     def __init__(self, prog: Any, names: set[str],
-                 choices: bool = False) -> None:
+                 choices: bool = False,
+                 stop: frozenset[str] = frozenset()) -> None:
         self.prog = prog
         self.names = frozenset(names)
         self.choices = choices
         program = _Program.of(prog)
+        self.stopped = frozenset(program.labels[x] for x in stop
+                                 if x in program.labels and x != "start")
         self.ops = program.ops
         self.labels = program.labels
         self.by_event = program.by_event
@@ -384,6 +395,17 @@ class Arrivals:
             # of a label's calls together, as for every later set of
             # names on this program.
             size = max(len(self.names), 8)
+            if self.stopped:
+                # A walk short of a world: its own, the program's other
+                # walks not told by it; the story before a world is
+                # short, so each call is walked on its own (a scene's
+                # flags set by a label many places call stay known) and
+                # its budget does not shrink with the names.
+                self._walk(start, len(self.ops), CALLS_WORK_MAX)
+                if self.gave_up:
+                    self.gave_up = False
+                    self._walk(start, 0, WORK_MAX // size)
+                return
             if not program.merge_calls:
                 self._walk(start, CALLS_KEPT, CALLS_WORK_MAX // size)
                 program.merge_calls = self.gave_up
@@ -589,8 +611,10 @@ class Arrivals:
         todo: list[tuple[int, int]] = []
         queued: set[tuple[int, int]] = set()
 
+        stopped = self.stopped
+
         def push(m: int, ctx: int, env: dict[str, Any]) -> None:
-            if not 0 <= m < len(self.ops):
+            if not 0 <= m < len(self.ops) or m in stopped:
                 return
             here = at[m]
             if here is None:

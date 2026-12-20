@@ -54,7 +54,7 @@ import re
 from collections import Counter, deque
 from typing import Any
 
-from . import coverage, versions
+from . import coverage, hook_engine, versions
 from .hubs import UNKNOWN, HubFail, Visit, _Hub, _frozen
 from .scenes import CLOCK, RESOURCE
 
@@ -567,13 +567,18 @@ class Sim:
                 # stuck, not at the story's end, and ending the story here
                 # would lose what the ways in go on to (docs/plan.md
                 # Phase 68 item 14).
+                if hub.label == hook_engine.WORLD:
+                    # A hook engine's world (docs/plan.md Phase 68 item
+                    # 15) has no way out: when nothing is left to play,
+                    # the build's content has ended.
+                    self.end = "nothing left to play"
+                    refs.append(("return", hub.screen_event))
+                    break
                 left = _world_says(hub) - self.placed
                 stuck = HubFail(f"its run ends with no way out, "
                                 f"{len(left)} of its lines not played")
                 stuck.stuck = True
                 raise stuck
-                refs.append(("return", hub.screen_event))
-                break
             self.outs_taken |= {v.key() for v in outs}
             for v in outs:
                 hub.unshown(v.run)

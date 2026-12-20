@@ -3222,9 +3222,11 @@ several builds.
   unknown variable or value is refused.
 - `adapter`: how the converter reads the game's free-roam framework
   (`kinetic_extract/adapters.py`): `screens` (the default: screen hubs
-  and dispatchers, as above) or `none` (no world laid out; the walk
-  reads the scripts as written). An unknown adapter is refused, the
-  known ones named.
+  and dispatchers, as above), `hooks` (a game's own run-time hook
+  engine, below; picked by itself where the engine is found, so the key
+  forces it, or refuses it by naming another) or `none` (no world laid
+  out; the walk reads the scripts as written). An unknown adapter is
+  refused, the known ones named.
 - `branchRule`: `"pictures"` reads a menu whose choices show no
   different pictures (the same `scene` and `show` statements in each
   choice's block and the labels it jumps to or calls, one level deep)
@@ -3238,6 +3240,113 @@ adapter and interleaving in force, and, per key, what the run did
 shown, pin held or released, outcome, menu folded and decision
 renamed). `kinetic report` prints the keys and how often each applied
 (`Hints file:`), after the settings.
+
+### Free-roam games: the run-time hook engine
+
+Some games run their own engine on top of Ren'Py (docs/plan.md Phase 68
+item 15; `kinetic_extract/hook_engine.py`;
+docs/free-roam/hand-converted-case.md): rooms of objects, one loop that
+waits for a click and runs the scenes registered on the clicked object
+by `call expression`, and scenes that register the next scenes at run
+time with literal arguments, `add_hook(OBJECT, LABEL, scene=ROOM)`, and
+`autorun_to_object(LABEL, scene=ROOM)` for a scene that plays once the
+next time a room is entered. Read as Ren'Py, the story is `label start`
+and a loop of computed calls. The converter reads the engine instead,
+from the scripts alone (no game code runs), and writes its world out as
+a screen hub the simulation plays by story day (above):
+
+- The engine is found where the game's Python defines both `add_hook`
+  and `autorun_to_object`. Beside them it reads: functions that call
+  `add_hook` with a parameter as the label (wrappers that register),
+  functions whose names say they remove, clear or replace hooks, the
+  store `add_hook` writes into, and clock functions (a function setting
+  a variable named for the day or the part of the day from its
+  argument).
+- Each label registered with a literal name is a scene: a flag
+  (`kinetic_hook_LABEL`, `kinetic_auto_LABEL` for an autorun) the
+  registering line now sets to 1 and the removals to 0, and a button of
+  the world offering the label while its flag is set. An autorun, and a
+  hook registered `once=True`, clears its flag as it plays; autoruns
+  come first in screen order.
+- A registered label that shows nothing (no line, menu, picture or
+  screen, in it or in the labels it calls or jumps to) and changes no
+  registration, the clock or the store is the engine's bookkeeping
+  (where a character stands, what they wear): it is no button and no
+  runner call plays it, and what it sets is not followed (the record's
+  `quiet` count).
+- A removal reads its literal arguments: a label, a keyword filter
+  (`label=GROUP` clears every registration whose call gave that value,
+  or, without that keyword, whose label is the value), an object (and
+  its room) clearing what is registered on it, and no argument at all
+  inside a registered scene clearing that scene. A replacement clears
+  the old label and registers the new one.
+- A clock function called with literal arguments is read as the
+  statements its body runs for them (its tests on the argument decided,
+  other tests kept as `if`s, a `renpy.call` of a literal label kept as a
+  `call`), in a generated label the call now calls. Each value the
+  scripts pass it is also a button of the world (evening comes, the
+  night passes), so the clock moves when no scene moves it.
+- The hook runner (a label that `call expression`s a name read from the
+  store) called with a literal object and room runs the scenes
+  registered there in a generated label: a clock function's dawn hooks
+  play as the night passes, and such scenes are no buttons. Its other
+  calls, and every other `call expression` (the engine's dispatch into
+  rooms and objects), are passed over: the world plays what they would.
+- A store loaded from a JSON data file (`STORE = json.loads(renpy.file(
+  "F").read())`, the file loose under `game/` or in an archive) sets
+  the flags of the hooks and autoruns the file holds and clears the
+  others; a store set to a literal clears them all.
+- The click loop (a label that waits for an interaction and calls the
+  runner or the engine's click handling with values it read, with the
+  labels that fall or jump straight into it showing nothing) is the
+  world: each jump into it goes to `kinetic_hooks`, a label showing the
+  world's screen. The simulation plays it by story day, the engine's
+  day and part of the day its clock; when nothing is left to play, the
+  story ends there (the end of the build's content), the ledger's hub
+  record giving `"end": "nothing left to play"`.
+- The flags' values as the story comes to the world are worked out
+  along the story before it (kinetic_extract.arrivals), each call
+  walked on its own and the world's own labels not walked, the flags
+  the world's buttons read included. A scene the story before the world
+  may or may not register (an `if` on a value it does not settle) is
+  offered.
+
+Every line keeps its number: a rewritten statement stays on its line,
+a call of a generated label where it needs more than one, and the
+generated labels and screen are one more script, `game/~hooks.rpy`. A
+registration whose label is not written out, a clock call with values
+not written out and a data file not found are listed in the record's
+`notRead`.
+
+The build ledger's `adapter` record says what was read and written:
+`registers`, `removes`, `clock`, `runners`, `loop`, the counts of
+`scenes`, `autoruns`, `buttons`, scenes `firedByClock` and `quiet`
+labels left out, and the lines `rewritten` per kind. The hints file's
+`"adapter": "hooks"` asks for it by name (the record says `not found`
+when the scripts lack the engine), and `"adapter": "screens"` or
+`"none"` refuses it (the record says the engine was found and not
+used).
+
+What it does not read yet: a registration's day or time keywords (a
+scene registered for a later day plays as soon as its other gates
+hold), rooms entered through the engine's room labels (registrations
+made only in a room's own label are missed), an object's own click
+label (a label name the object holds, which the engine calls by
+computed name: passed over with the other dispatch, so the scenes only
+it reaches are not reached), hook menus, priorities and a scene's
+`return False` stopping lower ones.
+
+The world is laid out only where the hub stage can play it (Screen
+hubs, above). Where it keeps the world (a scene's value it cannot tell,
+a menu whose choice calls a label), the build is read again without the
+adapter, as the scripts are written, and the record says so:
+`"hookEngine": "found, not used: its world was kept (WHY); the scripts
+are read as written"`, with the counts of what it read. The hints
+file's `"adapter": "hooks"` keeps the adapter's reading even then.
+The game's dialogue is read as written: a game whose English comes
+from its own translation dictionary (a JSON file the engine looks lines
+up in at run time) converts in the language its scripts are written
+in.
 
 ### Which path to follow first
 

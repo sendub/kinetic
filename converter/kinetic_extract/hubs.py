@@ -4474,6 +4474,15 @@ def _with_brought(prog: _Prog, buttons: list[Button], world: set[str],
     reads: set[str] = set()
     for label in region:
         reads |= prog.reads.get(label, set())
+    from . import hook_engine
+    # A hook engine's world (docs/plan.md Phase 68 item 15): its scenes'
+    # flags, which its buttons read, set by the story before it and by
+    # the world, as the story brings them, worked out along the story
+    # short of the world.
+    stop = frozenset(world) if hook_engine.WORLD in world else frozenset()
+    if stop:
+        for button in buttons:
+            reads |= button.reads()
     for var in sorted(_region_names(prog, buttons, region)):
         if var in merged:
             continue
@@ -4495,7 +4504,7 @@ def _with_brought(prog: _Prog, buttons: list[Button], world: set[str],
             continue
         if not all(inside) or var not in prog.defaults:
             wanted.append(var)
-    if len(outside) <= _OUTSIDE_MAX:
+    if len(outside) <= _OUTSIDE_MAX or stop:
         # Not a world reading many such values (an open world testing
         # hundreds of flags the story sets elsewhere), whose walk of the
         # story would carry them all at great cost.
@@ -4505,7 +4514,7 @@ def _with_brought(prog: _Prog, buttons: list[Button], world: set[str],
     if not wanted or not found \
             or not all(reaches(prog, entry) for entry in found):
         return merged
-    values = arrivals(prog, set(wanted))
+    values = arrivals(prog, set(wanted), stop=stop)
     out = dict(merged)
     got = [values.at_entry(entry) for entry in found]
     if any(g is None for g in got):
@@ -4516,13 +4525,20 @@ def _with_brought(prog: _Prog, buttons: list[Button], world: set[str],
         if all(v is not UNKNOWN for v in known):
             out[var] = known[0]
             continue
+        if stop and var.startswith((hook_engine.HOOK, hook_engine.AUTO)):
+            # A scene the story before the world may or may not register
+            # (an `if` on a value it does not settle): offered, so no
+            # scene is kept from the reader.
+            out[var] = 1
+            continue
         # A counter the ways bring with several values no test of the
         # scripts tells apart (docs/plan.md Phase 68 item 10b): any of them.
         from . import versions
         if not versions.counter(prog, var):
             continue
         if some is None:
-            some = [arrivals(prog, set(wanted), choices=True).at_entry(e)
+            some = [arrivals(prog, set(wanted), choices=True,
+                              stop=stop).at_entry(e)
                     for e in found]
         brought: list[Any] = []
         for g in some:

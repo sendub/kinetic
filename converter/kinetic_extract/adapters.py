@@ -6,8 +6,12 @@ An adapter is how the converter learns a free-roam game's scenes, gates
 and effects. The default reads them from what the game writes: its
 screens, labels, `if` chains and the Python the hub stage reads (items 7
 to 14). The hints file's `adapter` names one; a name not in ADAPTERS is
-refused (exit 2). A new adapter (item 15's run-time hook engine) is one
-more ``register`` call.
+refused (exit 2). A new adapter is one more ``register`` call.
+
+`hooks` (item 15, kinetic_extract.hook_engine) reads a game's own
+run-time hook engine: it applies wherever the engine is found, unless
+the hints file names another adapter, and the hints file's
+`"adapter": "hooks"` asks for it by name.
 """
 
 from __future__ import annotations
@@ -38,6 +42,11 @@ def register(adapter: Adapter) -> Adapter:
 register(Adapter(
     DEFAULT, "the game's screens, labels, if chains and the Python the "
     "hub stage reads, as the game writes them (the default)"))
+register(Adapter(
+    "hooks", "a game's own engine that registers scenes on room objects "
+    "at run time (add_hook, autorun_to_object): its registrations read as "
+    "scenes, its day and part of the day as the clock (picked where the "
+    "engine is found)"))
 register(Adapter(
     "none", "no free-roam world laid out: every hub and dispatcher left "
     "as the walk reads it, as for a linear game", unfold=False))

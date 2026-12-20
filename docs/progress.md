@@ -14440,7 +14440,50 @@ truthful: an unchecked box means nothing was accepted.
       walks and the marker test, 132 passed; diff scanned against corpus
       title words, only generic words and the repo's fixture text met.
       Lead: one-word clock names (`daynum`) classed as progress.
-- [ ] The run-time hook adapter (item 15).
+- [x] The run-time hook adapter (item 15). New `hook_engine.py`,
+      registered as adapter `hooks`, picked when the game's Python
+      defines both `add_hook` and `autorun_to_object` (only the five
+      builds of the hand-converted game's episodes 2 to 5 and its
+      sibling in the corpus; episode 1 uses an older form and is not
+      detected); the hints file's `adapter` forces or refuses it. Read
+      statically: literal registrations and their wrappers become scene
+      flags, removals clear them, clock functions become generated
+      labels with their dawn hooks, a store loaded from a JSON file sets
+      its flags, the click loop becomes one hub `kinetic_hooks`
+      (`game/~hooks.rpy`) the simulation plays by story day; every
+      rewritten statement keeps its line. Decisions taken: detection on;
+      when the hub stage keeps the hook world and no hint asked for
+      `hooks`, the build is parsed again as written (ledger: `found, not
+      used: its world was kept (WHY)`), since a kept world added nothing
+      and cost the sibling 778 lines; bookkeeping hooks that show
+      nothing are not offered; flags where the story enters the world
+      come from a walk stopping at the world's labels. `scenes.py`:
+      duplicate ways found by text, one build's scene model 30+ min ->
+      33 s. Yardstick, scripts only, say lines placed: no world laid out
+      on any build, the hook world kept on each (a fire label's `if
+      flag: call` read as a menu, an unknown entry value, a cheat menu
+      and a quest menu whose choices call); with the fallback each build
+      places what it placed before (two builds no longer time out at
+      1800 s). Comparison with the hand conversion (outside the repo):
+      the converter places 97-99% of each later episode's hand-converted
+      new lines, plus 4,000-13,000 lines the hand conversion left out;
+      order agreement of shared scenes 0.48-0.79. The game's English
+      comes from a run-time translation dictionary and its pictures from
+      creator-defined statements, so the converter shows the source
+      language and no pictures. These leads become items 15c and 15d,
+      worked next. Subagent: `test_hook_engine.py` 9,
+      `test_hook_engine_walks.py` 3, the fixture
+      `fixtures/free_roam/hook_engine/` in the fixture tests; 10 tests
+      and 2 fixture tests fail with the parser wiring off, the fallback
+      and entry tests fail without their changes; `--half rest` 4043,
+      `--half browser` 1108. Orchestrator: `--half rest` 4043 passed 1
+      skipped; every walks file and the marker test 117 passed; diff
+      scanned against corpus title words, only generic words and the
+      plan's engine names met. Disk: the system volume fell to 5.8 GB
+      free from other users' jobs; `.tmp/kinetic-media-cache` (7.9 GB of
+      encodes) deleted, 14 GB free.
+- [ ] The hook engine's worlds played (item 15c).
+- [ ] The hook engine game's words and pictures (item 15d).
 - [ ] Static-reading leads after items 11, 12 and 15 (item 15b, leads
       of item 14d).
 - [ ] The corpus pass (item 16).
