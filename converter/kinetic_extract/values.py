@@ -512,6 +512,13 @@ def _call(node: ast.Call, get: Get) -> Any:
                               _speaks_nvl(func, node, kind, get))
     if isinstance(node.func, ast.Attribute):
         method = node.func.attr
+        if func in ("renpy.random.choice", "random.choice") \
+                and len(node.args) == 1 and not node.keywords:
+            # A cosmetic random choice takes its first value (docs/plan.md
+            # Phase 68 item 11).
+            pool = _known(_eval(node.args[0], get))
+            if isinstance(pool, (list, tuple)) and pool:
+                return pool[0]
         if func is not None and func.split(".", 1)[0] == "renpy":
             raise _Stop(Unknown(f"is set from a call to {func}"))
         holder = _known(_eval(node.func.value, get))

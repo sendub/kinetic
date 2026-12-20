@@ -14283,7 +14283,65 @@ truthful: an unchecked box means nothing was accepted.
       screen` before a menu, the menu-kept-as-lines join loss) sit
       mostly in games whose worlds also stop at minigames, settings or
       hooks, so they become item 15b, after items 11, 12 and 15.)
-- [ ] Random pools, rolls and minigames (item 11).
+- [x] Random pools, rolls and minigames (item 11).
+      (2026-12-20: measured first: the quiz-with-countdown form plays no
+      world (its worlds are held by a skip-the-minigame reader menu at
+      their start), the camera views stop at item 15b's "shows screen",
+      random-test chains hold 376 corpus lines, mostly cosmetic picture
+      draws; worked rolls and minigames, then tests that draw, then
+      pools, then cosmetic values. New `chance.py` (`settle`, run after
+      `add_timeouts` in `cli.py`, `timeline.py` and the yardstick): an
+      `if` chain on a random value, on `_return` after `call screen` or
+      on `ui.interact()` drops a losing arm (one looping back to the
+      chain, the same screen or the same draw by at most one jump, on a
+      catch-all test or showing nothing) as `losing outcome`, reported,
+      and its screen stops being a hub candidate. `parser.py`: a chain
+      whose test draws, refused before (its lines lost), now reads the
+      arm that shows the story: a draw holds, except one guarding an arm
+      that shows nothing and leaves or hides another arm's lines, which
+      fails (`roll: a draw that would keep the story's lines from the
+      reader taken as failing`); `$ list.remove/append/pop(...)` emit
+      assigns. `hubs.py`: draws hold in the simulation by the same rule;
+      `renpy.random.choice(pool)` the first member, `pop()` the last,
+      literal pools followed through remove/append/shuffle.
+      `arrivals.py`: a draw may go either way. `values.py`: `[x]` set by
+      a random choice of a known list takes its first value. Yardstick
+      (116 games): hubs laid out 15 (1341 lines shown and placed) both;
+      kept 3892 -> 3881; dispatchers kept 230 -> 187; 59 candidates
+      gone, their minigame screens read in line; no world newly laid
+      out. First pass sent back: 30 day-loop lines in one game and one
+      scene's opening line in another not placed; the cause was the
+      subagent's scripts-only harness (empty media dropped from the
+      manifest with the lines laid on them, now met because drawn arms
+      are read), not the converter; with a placeholder picture and video
+      shipped for empty media both games lose 0 lines and gain 193 and
+      70. The draw rule was still changed so that a draw never keeps a
+      scene from the reader. Full conversions HEAD -> tree (placeholder
+      media), placed lines: 12 games, losses only `losing outcome` lines
+      (a refusal repeated on wrong clicks 1, an exam's wrong-answer
+      feedback 21 in two versions of one game, with 10 and 5
+      wrong-answer condition choices gone), gains +1 to +193; decisions
+      otherwise same or up; four exports identical. Decisions taken:
+      losing-arm rules as above, a looping arm reached by other labels,
+      on a single-value test with lines, or with a give-up way out left
+      alone (a 157-line random pool in one game was dropped by the
+      first, broader rule); a draw holds by default; arms after an
+      always-true draw dropped as `losing outcome`, no new drop kind; a
+      shuffle keeps the written order; a random-variable chain whose
+      arms all go on stays the reader's choice. Hub stage times within
+      noise (call counts identical under profiling; load 7-29 from other
+      users). Subagent: `test_chance.py` (10 plus the hidden-scenes and
+      guarded encounter tests), `test_chance_walks.py` browser walks; 14
+      new or updated tests fail with the converter reverted, the new
+      ones fail with draws always holding; `--half rest` 3983 passed,
+      `--half browser` 1087 passed. Orchestrator: 60 chance, chain,
+      condition, value, parser, flow, menu, hub, screen, simulation,
+      world, versions, coverage and LF test files with the yardstick and
+      browser marker, 1004 passed; diff scanned against corpus title
+      words, only generic words met. Disk: the system volume fell to 15
+      GB free from other users' jobs; cached archive media in
+      `.tmp/kinetic-extract-cache` deleted (scripts kept), 17 GB free;
+      later items work on the Data drive.)
 - [ ] Settings, editions, episodes (item 12).
 - [ ] The hints file (item 13).
 - [ ] The run-time hook adapter (item 15).

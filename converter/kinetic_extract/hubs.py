@@ -105,6 +105,11 @@ from .parser import (CHAIN_SKIP, PROMPT_MAX, Event, FileParse, FlowStep,
                      say_key)
 
 UNKNOWN = object()
+# A test on a value drawn at random (`renpy.random.randint(1, 100) <= 13`,
+# an encounter's chance): it can hold, and the hub takes it the first
+# time it can (docs/plan.md Phase 68 item 11). Stored, such a value is
+# UNKNOWN.
+CHANCE = object()
 
 # How much one hub may unfold before it is left as before.
 _STEPS_MAX = 200000
@@ -265,11 +270,42 @@ def _parse(text: str, mode: str = "eval") -> Any:
 
 
 def names_in(text: str) -> set[str]:
-    """The plain names an expression reads."""
+    """The plain names an expression reads (not a random draw's
+    module or function: `renpy` of `renpy.random.randint`)."""
     tree = _parse(text)
     if tree is None:
         return set()
-    return {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    if "rand" not in text:
+        return {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    drawing = {id(n) for call in ast.walk(tree) if _draw(call)
+               for n in ast.walk(call.func)}
+    return {n.id for n in ast.walk(tree)
+            if isinstance(n, ast.Name) and id(n) not in drawing}
+
+
+# The functions of Python's `random` a call draws by (RANDOM_CALL_RE).
+_RANDOM_FUNCTIONS = frozenset({"randint", "choice", "choices", "random",
+                               "randrange", "uniform", "sample",
+                               "shuffle"})
+
+
+def _draw(node: ast.AST) -> bool:
+    """Whether ``node`` is a call drawing at random (RANDOM_CALL_RE):
+    `renpy.random.f(...)`, `random.f(...)`, `randint(...)`."""
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.id in ("randint", "randrange")
+    if not isinstance(func, ast.Attribute):
+        return False
+    holder = func.value
+    if isinstance(holder, ast.Attribute):
+        return holder.attr == "random" and isinstance(holder.value,
+                                                       ast.Name) \
+            and holder.value.id == "renpy"
+    return isinstance(holder, ast.Name) and holder.id == "random" \
+        and func.attr in _RANDOM_FUNCTIONS
 
 
 _CONSTANTS = {"True": True, "False": False, "None": None}
@@ -293,8 +329,8 @@ def _value(node: ast.AST, state: dict[str, Any]) -> Any:
         return _CONSTANTS.get(node.id, UNKNOWN)
     if isinstance(node, ast.UnaryOp):
         got = _value(node.operand, state)
-        if got is UNKNOWN:
-            return UNKNOWN
+        if got is UNKNOWN or got is CHANCE:
+            return got
         if isinstance(node.op, ast.Not):
             return not got
         if isinstance(node.op, ast.USub) and _number(got):
@@ -312,11 +348,15 @@ def _value(node: ast.AST, state: dict[str, Any]) -> Any:
                 return got
         if any(v is UNKNOWN for v in values):
             return UNKNOWN
+        if any(v is CHANCE for v in values):
+            return CHANCE
         return values[-1]
     if isinstance(node, ast.BinOp):
         a, b = _value(node.left, state), _value(node.right, state)
         if a is UNKNOWN or b is UNKNOWN:
             return UNKNOWN
+        if a is CHANCE or b is CHANCE:
+            return CHANCE
         try:
             if isinstance(node.op, ast.Add):
                 return a + b
@@ -334,6 +374,13 @@ def _value(node: ast.AST, state: dict[str, Any]) -> Any:
         except (TypeError, ValueError, ZeroDivisionError):
             return UNKNOWN
         return UNKNOWN
+    if _draw(node) or _list_call(node):
+        return _drawn(node, state)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
+            and node.func.id == "len" and len(node.args) == 1 \
+            and not node.keywords:
+        got = _value(node.args[0], state)
+        return len(got) if isinstance(got, (tuple, str)) else UNKNOWN
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
             and node.func.id in ("str", "int") and len(node.args) == 1 \
             and not node.keywords:
@@ -348,10 +395,15 @@ def _value(node: ast.AST, state: dict[str, Any]) -> Any:
         left = _value(node.left, state)
         if left is UNKNOWN:
             return UNKNOWN
+        drawn = False
         for op, right_node in zip(node.ops, node.comparators):
             right = _value(right_node, state)
             if right is UNKNOWN:
                 return UNKNOWN
+            if left is CHANCE or right is CHANCE:
+                # A draw's test can hold.
+                drawn, left = True, right
+                continue
             try:
                 held = _compare(op, left, right)
             except TypeError:
@@ -361,11 +413,106 @@ def _value(node: ast.AST, state: dict[str, Any]) -> Any:
             if not held:
                 return False
             left = right
-        return True
+        return CHANCE if drawn else True
     if isinstance(node, (ast.Tuple, ast.List)):
         got = [_value(e, state) for e in node.elts]
-        return UNKNOWN if any(v is UNKNOWN for v in got) else tuple(got)
+        return UNKNOWN if any(v is UNKNOWN or v is CHANCE for v in got) \
+            else tuple(got)
     return UNKNOWN
+
+
+def _shows_lines(body: list[Event]) -> bool:
+    """Whether a block of events shows a line, in a block of its own
+    too."""
+    for event in body:
+        if event.kind == "dialogue":
+            return True
+        flow = getattr(event, "flow", None)
+        if flow is not None and any(_shows_lines(b)
+                                    for b in getattr(flow, "bodies", ())):
+            return True
+    return False
+
+
+def _hides_lines(bodies: list[list[Event]], k: int) -> bool:
+    """Whether arm ``k`` of a chain, a draw holding, would keep the
+    story's lines from the reader: it shows no line, and it leaves (what
+    follows the chain skipped) or another arm shows lines (as
+    kinetic_extract.parser._hides reads a chain whose test draws)."""
+    if k >= len(bodies) or _shows_lines(bodies[k]):
+        return False
+    if any(_shows_lines(b) for m, b in enumerate(bodies) if m != k):
+        return True
+    return bool(bodies[k]) and bodies[k][-1].kind in ("jump", "return")
+
+
+def _list_call(node: ast.AST) -> bool:
+    """A list's `pop()` (the value it takes)."""
+    return isinstance(node, ast.Call) \
+        and isinstance(node.func, ast.Attribute) \
+        and isinstance(node.func.value, ast.Name) \
+        and node.func.attr == "pop" and not node.args and not node.keywords
+
+
+def _drawn(node: ast.Call, state: dict[str, Any]) -> Any:
+    """What a random draw or a list's `pop()` gives: a pool's first
+    member for `renpy.random.choice(pool)` (each member once, in the
+    list's order, as its draws take them out), its last for `pop()`;
+    CHANCE for a number drawn (`randint`, `random()`), UNKNOWN for what
+    this does not read."""
+    if _list_call(node):
+        got = _value(node.func.value, state)
+        return got[-1] if isinstance(got, tuple) and got else UNKNOWN
+    func = node.func
+    name = func.attr if isinstance(func, ast.Attribute) else func.id
+    if name == "choice" and len(node.args) == 1 and not node.keywords:
+        got = _value(node.args[0], state)
+        return got[0] if isinstance(got, tuple) and got else UNKNOWN
+    if name in ("randint", "randrange", "random", "uniform"):
+        return CHANCE
+    return UNKNOWN
+
+
+def _plain_list(value: Any) -> bool:
+    return isinstance(value, tuple) and all(_plain(v) for v in value)
+
+
+# A `$` line changing a list in place: `pool.remove(x)`, `pool.append(x)`,
+# `pool.pop()`, `renpy.random.shuffle(pool)`.
+_LIST_METHODS = ("remove", "append", "pop")
+
+
+def list_change(text: str) -> tuple[str, str, ast.AST | None] | None:
+    """A `$` line or code changing one list in place: ``(name, method,
+    argument)``, method one of _LIST_METHODS or ``shuffle``; else
+    None."""
+    code = text.strip()
+    if code.startswith("$"):
+        code = code[1:]
+    if "." not in code or "(" not in code:
+        return None
+    tree = _parse(code, "exec")
+    if tree is None or len(tree.body) != 1:
+        return None
+    stmt = tree.body[0]
+    call = stmt.value if isinstance(stmt, (ast.Expr, ast.Assign)) else None
+    if not isinstance(call, ast.Call) or call.keywords:
+        return None
+    if _draw(call) and isinstance(call.func, ast.Attribute) \
+            and call.func.attr == "shuffle" \
+            and len(call.args) == 1 and isinstance(call.args[0], ast.Name) \
+            and isinstance(stmt, ast.Expr):
+        return call.args[0].id, "shuffle", None
+    func = call.func
+    if not isinstance(func, ast.Attribute) \
+            or not isinstance(func.value, ast.Name) \
+            or func.attr not in _LIST_METHODS:
+        return None
+    if func.attr == "pop":
+        return (func.value.id, "pop", None) if not call.args else None
+    if isinstance(stmt, ast.Assign) or len(call.args) != 1:
+        return None
+    return func.value.id, func.attr, call.args[0]
 
 
 def _number(value: Any) -> bool:
@@ -1562,6 +1709,16 @@ class _Prog:
         default_factory=dict)
     holders: dict[int, str | None] | None = None
     entries_of: dict[tuple[Any, ...], Any] = field(default_factory=dict)
+    _chance: frozenset[str] | None = None
+
+    @property
+    def chance_screens(self) -> frozenset[str]:
+        """The screen statements whose roll or minigame result
+        kinetic_extract.chance settled (FileParse.chance_screens)."""
+        if self._chance is None:
+            self._chance = frozenset().union(
+                *(getattr(p, "chance_screens", ()) for _r, p in self.parses))
+        return self._chance
 
     def world(self, label: str) -> set[str]:
         """The labels flow can reach from ``label`` and come back to it
@@ -1740,6 +1897,8 @@ def _program(parses: list[tuple[str, FileParse]],
                 for a in sets:
                     if a.op in ("default", "define"):
                         value = a.literal()
+                        if value is coverage_unknown():
+                            value = _literal_list(a.value)
                         if value is not coverage_unknown():
                             prog.defaults[var] = value
     if classes is not None:
@@ -1798,6 +1957,20 @@ def screen_blocks(parses: list[tuple[str, FileParse]]) -> ScreenBlocks:
 _CHANGES_LIST = (r"\b{name}\s*(?:\.\s*(?:append|extend|insert|remove|pop"
                  r"|clear|sort|reverse)\s*\(|\+=|\[[^\]]*\]\s*=(?!=))")
 _LISTS: dict[int, tuple[Any, dict[str, ast.AST]]] = {}
+
+
+def _literal_list(text: str) -> Any:
+    """A list or tuple of plain literals written out, as a tuple (a pool
+    the story draws from; docs/plan.md Phase 68 item 11), else
+    coverage's unknown."""
+    try:
+        value = ast.literal_eval(text.strip())
+    except (ValueError, SyntaxError, TypeError, MemoryError,
+            RecursionError):
+        return coverage_unknown()
+    if isinstance(value, (list, tuple)) and _plain_list(tuple(value)):
+        return tuple(value)
+    return coverage_unknown()
 
 
 def _literal_lists(prog: _Prog) -> dict[str, ast.AST]:
@@ -2617,6 +2790,11 @@ class _Hub:
         ``state``); a screen that leads anywhere else is a choice or a
         world of its own."""
         flow = event.flow
+        if event.source in self.prog.chance_screens:
+            # A minigame whose result kinetic_extract.chance settled: the
+            # scene goes on with the outcome that moves the story on
+            # (docs/plan.md Phase 68 item 11).
+            return True
         try:
             buttons = read_screen(flow.target or "", self.prog.blocks,
                                   args=screen_args(flow.statement))
@@ -2728,6 +2906,31 @@ class _Hub:
         self._assign_text(event.text or "", state)
 
     def _assign_text(self, text: str, state: dict[str, Any]) -> None:
+        change = list_change(text)
+        if change is not None and change[0] in self.tracked:
+            name, method, arg = change
+            pool = state.get(name, UNKNOWN)
+            if method == "shuffle" or pool is UNKNOWN:
+                # A shuffle leaves the pool in its written order: its
+                # members are drawn first to last.
+                if method != "shuffle":
+                    state[name] = UNKNOWN
+            elif method == "pop":
+                popped = assignment(text)
+                if isinstance(popped, tuple) and popped[0] in self.tracked:
+                    state[popped[0]] = pool[-1] if pool else UNKNOWN
+                state[name] = pool[:-1] if pool else UNKNOWN
+            else:
+                value = _value(arg, state)
+                if value is UNKNOWN or not _plain(value) \
+                        or method == "remove" and value not in pool:
+                    state[name] = UNKNOWN
+                elif method == "remove":
+                    at = pool.index(value)
+                    state[name] = pool[:at] + pool[at + 1:]
+                else:
+                    state[name] = pool + (value,)
+            return
         got = assignment(text)
         if got is None:
             tree = _code_tree(text.strip().lstrip("$"))
@@ -2753,7 +2956,8 @@ class _Hub:
                     value = old + value if op == "+=" else old - value
                 except TypeError:
                     value = UNKNOWN
-        if value is not UNKNOWN and not _plain(value):
+        if value is not UNKNOWN and not _plain(value) \
+                and not _plain_list(value):
             value = UNKNOWN
         state[var] = value
 
@@ -2809,6 +3013,10 @@ class _Hub:
                 raise Unknown(f"the chain at {event.source} reads a value "
                               "the converter cannot tell there",
                               _unknown_names(test, state))
+            if got is CHANCE and _hides_lines(event.flow.bodies, k):
+                # A draw never keeps the story's lines from the reader
+                # (docs/plan.md Phase 68 item 11): taken as failing.
+                continue
             if got:
                 self.resolved.add(event.source)
                 return k
@@ -3663,7 +3871,11 @@ def _candidates(prog: _Prog) -> list[_Site]:
                 out.append(_Site(f, events, i, label, event))
             elif event.kind == "fork" and event.flow.bodies:
                 fork(f, parsed, events, i, label, [], events[top:i])
-    return out + nested
+    # A minigame's screen whose result kinetic_extract.chance settled is
+    # read in line, no hub (docs/plan.md Phase 68 item 11).
+    settled = prog.chance_screens
+    return [site for site in out + nested
+            if site.event.source not in settled]
 
 
 def _entries(prog: _Prog, hub: str, world: set[str],
@@ -4113,6 +4325,13 @@ def _tracked(prog: _Prog, hub_label: str, buttons: list[Button],
     for var in names:
         sets = prog.sets.get(var, [])
         changes = [a for a in sets if a.op not in ("default", "define")]
+        in_place = prog.sets.get(var + "[]", [])
+        if in_place and isinstance(prog.defaults.get(var), tuple):
+            # A pool changed in place: followed when this reads its
+            # changes (docs/plan.md Phase 68 item 11).
+            if any(list_change(a.value) is None for a in in_place):
+                continue
+            changes = changes + [replace(a, op="=") for a in in_place]
         if var in prog.defaults and not changes:
             state[var] = prog.defaults[var]
             continue
@@ -4144,6 +4363,15 @@ def _region_names(prog: _Prog, buttons: list[Button], region: set[str]
     set_in = prog.set_in()
     for label in region:
         names |= set_in.get(label, set())
+    # A pool a value is drawn from there (`tale =
+    # renpy.random.choice(tales_left)`; docs/plan.md Phase 68 item 11),
+    # and a list changed in place there.
+    for var in list(names):
+        for a in prog.sets.get(var, []):
+            if a.scope in region and a.op in ("=", "+=", "-="):
+                names |= names_in(a.value)
+        if var.endswith("[]"):
+            names.add(var[:-2])
     return names
 
 

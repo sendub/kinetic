@@ -22,6 +22,20 @@ something more of an author.
 New in the converter (re-convert to take them up; a folder made by an
 older converter is unchanged):
 
+- Rolls, random pools and minigames come out as the outcome that moves
+  the story on. A roll or a minigame whose losing outcome plays it
+  again (a dice roll before a guard, an exam started over at a wrong
+  answer, a bar stopped in the middle) keeps its winning arm; its
+  losing lines are dropped as `losing outcome` and the chain reported
+  (`minigame: losing outcome dropped ...`), and a free-roam world whose
+  scene shows such a minigame plays. A test that draws
+  (`renpy.random.randint(1, 2) == 1`), not converted before, holds: a
+  picture drawn from two shows the first, an encounter happens on the
+  first visit it can; a draw never keeps a scene from the reader (one
+  before `return` skipping a dream fails). A random pool or shuffle bag
+  a world draws from by day plays each member once, one per day, and a
+  random value shown in text (`[song]`) takes its first
+  (docs/extracting.md, "Rolls, pools and minigames").
 - The values the story brings to a free-roam world's ways in are worked
   out on large stories too. Before, a story of many thousands of
   statements whose labels are called from many places ran that work

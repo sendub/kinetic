@@ -983,9 +983,21 @@ kinetic report novel-play --json
   door (a `call screen` whose every button
   jumps into a world) a way in (docs/extracting.md, "Screen hubs"). A
   way in nothing the converter reads leads to (a test menu) no longer
-  keeps its world. Read the story (`kinetic export`)
-  around a few days, and around each such decision, to check the order
-  is the game's. Check those kinds
+  keeps its world. What a game leaves to chance or to the reader's
+  skill comes out as the outcome that moves the story on: a roll or a
+  minigame (an exam, a bar stopped in the middle) whose losing outcome
+  plays it again keeps its winning arm, its losing lines dropped as
+  `losing outcome` and the chain reported (`minigame: losing outcome
+  dropped ...`), a world whose scene shows such a minigame playing; a
+  test that draws (`renpy.random.randint(1, 2) == 1`) holds, a picture
+  drawn from two showing the first and an encounter happening on the
+  first visit it can, but never so as to keep a scene from the reader;
+  a random pool or shuffle bag plays each member once, one per day; a
+  random value shown in text takes its first (docs/extracting.md,
+  "Rolls, pools and minigames"). Read the story
+  (`kinetic export`) around a few days, and around each such decision
+  and minigame, to check the order is the game's and the win line is
+  the one kept. Check those kinds
   read as the game means; the build ledger's `hubs` says how each hub
   was laid out, or why it was kept as before (its buttons then read one
   after another); a test on a value the converter cannot tell names

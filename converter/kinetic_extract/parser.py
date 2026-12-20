@@ -292,6 +292,9 @@ _DOLLAR_CALL_RE = re.compile(r"\$\s*[A-Za-z_]\w*\s*\(.*\)\s*")
 # `$ name.method(...)`: a call of an object's method (docs/plan.md Phase
 # 68 item 14b: a list changed in place).
 _DOLLAR_METHOD_RE = re.compile(r"\$\s*[A-Za-z_][\w.]*\.\w+\s*\(.*\)\s*")
+# A list changed in place by one of its own methods.
+_LIST_CHANGE_RE = re.compile(
+    r"\$\s*[A-Za-z_]\w*\.(?:remove|append|pop)\s*\(.*\)\s*")
 # Item 9k's places that set a variable the converter does not read: a
 # label's parameters, a call's keyword arguments, a `while` test's names
 # and Python's `for` targets (loop variables), `$ a, b = ...`, and
@@ -1399,6 +1402,11 @@ class FileParse:
     # drops the line by, and the hubs whose screen sits in this file
     # (kinetic_extract.hubs, docs/plan.md Phase 68 item 7).
     hub_drops: dict[str, str] = field(default_factory=dict)
+    # The statements (sources) of screens whose roll or minigame result
+    # kinetic_extract.chance settled, and whether it has read the file
+    # (docs/plan.md Phase 68 item 11).
+    chance_screens: set[str] = field(default_factory=set)
+    chance_settled: bool = False
     hubs: list[dict[str, Any]] = field(default_factory=list)
     # The labels of this file a hub's layout reads in its copies: the walk
     # counts them as read, not unreached.
@@ -3039,6 +3047,60 @@ def _loop_head(raw_lines: list[str], lineno: int, indent: int, end: int,
     return None
 
 
+def _drawn_chain(heads: list[tuple[int, str]], tests: list[str | None],
+                 blocks: list[list[tuple[int, str]]], result: FileParse,
+                 source: str, line: str
+                 ) -> list[tuple[int, str | None]] | None:
+    """A chain some test of which draws at random (kinetic_extract.chance.
+    drawn_tests): the arms left to read, each with its index and its test,
+    each draw taken as holding but in an arm that hides the story's lines
+    (_hides); the say lines of the arms not read dropped as `losing
+    outcome`, the chain reported. None for any other chain."""
+    from . import chance, coverage
+    says = [any(_says(text) for _m, text in block) for block in blocks]
+    hidden = [_hides(block, says[k], any(says[:k] + says[k + 1:]))
+              for k, block in enumerate(blocks)]
+    got = chance.drawn_tests(tests, hidden)
+    if got is None:
+        return None
+    kept = {k for k, _test in got}
+    gone = {n for k, (n, _head) in enumerate(heads) if k not in kept}
+    for said in result.say_lines:
+        if gone & set(said.blocks):
+            result.hub_drops.setdefault(said.key, coverage.LOSING_OUTCOME)
+    if any(hidden[k] and t is not None and chance.RANDOM_CALL_RE.search(t)
+           for k, t in enumerate(tests[:len(hidden)])):
+        taken = ("a draw that would keep the story's lines from the reader "
+                 "taken as failing")
+    elif got and got[0] == (0, None):
+        taken = "its first arm read"
+    else:
+        taken = ("a draw taken as holding the first time the rest of its "
+                 "test does")
+    after = [n for k, (n, _head) in enumerate(heads)
+             if k not in kept and k > max(kept, default=-1)]
+    result.reports.append(Report(
+        source, line, f"roll: {taken}"
+        + (", the arms after it dropped" if got and after else "")))
+    return got
+
+
+def _hides(block: list[tuple[int, str]], says: bool, others: bool
+           ) -> bool:
+    """Whether a chain's arm, drawn into, would keep the story's lines
+    from the reader: it shows no line, and it leaves (`return`, `jump`,
+    skipping what follows the chain) or another arm shows lines."""
+    if says:
+        return False
+    if others:
+        return True
+    if not block:
+        return False
+    text = block[-1][1]
+    return statement_word(text) in ("jump", "return") \
+        or re.match(r"\$\s*renpy\.jump\b", text) is not None
+
+
 def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
                   line: str, indent: int, result: FileParse,
                   events: list[Event], cur_label: str | None,
@@ -3070,6 +3132,25 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
               for start, stop in spans]
     tests = [None if kw == "else" else head[len(kw):].rstrip()[:-1].strip()
              for kw, (_n, head) in zip(keywords, heads)]
+    drawn = _drawn_chain(heads, tests, blocks, result, source, line)
+    if drawn is not None:
+        # Each draw decided (docs/plan.md Phase 68 item 11): no arm left,
+        # nothing read; the first left always holding, read in line.
+        if not drawn:
+            return j
+        first, test = drawn[0]
+        if test is None:
+            _scan_lines(raw_lines, spans[first][0], spans[first][1],
+                        relname, result, events, cur_label, cur_global)
+            return j
+        keep = [k for k, _test in drawn]
+        tests = [test for _k, test in drawn]
+        heads, keywords, spans, blocks = (
+            [heads[k] for k in keep], [keywords[k] for k in keep],
+            [spans[k] for k in keep], [blocks[k] for k in keep])
+        keywords[0] = "if"
+        if tests[-1] is None:
+            keywords[-1] = "else"
     read: conditions.ChainCondition | str
     if not all(head.endswith(":") for _n, head in heads):
         read = "an arm's head does not end in a colon"
@@ -4825,6 +4906,10 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                 events.append(Event("assign", source, text=line))
             elif _DOLLAR_METHOD_RE.fullmatch(line):
                 result.method_calls.append(line)
+                if _LIST_CHANGE_RE.fullmatch(line):
+                    # A pool changed in place (`$ tales_left.remove(tale)`):
+                    # the hubs follow it (docs/plan.md Phase 68 item 11).
+                    events.append(Event("assign", source, text=line))
             _audio_event(result, events, source, line, read_python(line))
             continue
         if keyword == "default":

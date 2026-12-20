@@ -383,13 +383,11 @@ label b:
 
 # ladder, grind and parallel_chains are played by story day (Phase 68
 # item 9, test_simulation.py); switches once per version (item 10,
-# test_versions.py).
-@pytest.mark.parametrize("name", ["minigame"])
-def test_other_fixtures_hubs_are_kept_with_a_reason(
-        name: str, tmp_path: Path) -> None:
-    _manifest, ledger = fixture(name, tmp_path)
-    for record in ledger["hubs"]:
-        assert record["kept"]
+# test_versions.py); the minigame's round is read in line with its win
+# line (item 11, test_chance.py), no hub left.
+def test_the_minigame_fixture_leaves_no_hub(tmp_path: Path) -> None:
+    _manifest, ledger = fixture("minigame", tmp_path)
+    assert "hubs" not in ledger
 
 
 def test_a_menu_a_later_test_reads_is_not_copied_twice(

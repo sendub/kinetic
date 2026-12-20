@@ -1086,9 +1086,10 @@ blocks and creator-defined statements are no say lines.
   or before a file's first label; or an `if` arm no value the script
   gives takes, reported `if arm never taken`), and a screen hub's
   `refusal`, `empty visit`, `repeat` and `other order` (Screen hubs, and
-  The simulation by story day, below). The list holds the kinds Phase
-  68's later items drop too: `grind`, `losing outcome`, `setting`,
-  `save migration`.
+  The simulation by story day, below), and a roll's or a minigame's
+  `losing outcome` (Rolls, pools and minigames, below). The list holds
+  the kinds Phase 68's later items drop too: `grind`, `setting`, `save
+  migration`.
 - **unreached**, with the label the line is in and why the walk stopped
   short of it. For a label the walk did not read: `screen action` (a
   screen names it: a `Jump`, `Call` or `Replay` action, or any string of
@@ -1176,7 +1177,8 @@ judged by:
 Each folder under CORPUS holding a `game/` folder is a game. Each runs,
 in a process of its own, the hub stage on its scripts alone: parsed
 (`.rpyc` decompiled, archives' script members read), timed choices'
-time-outs, the scene model, then the hubs, choice screens and
+time-outs, rolls and minigames settled (Rolls, pools and minigames,
+below), the scene model, then the hubs, choice screens and
 dispatchers (Screen hubs, The scene model and The simulation by story
 day, below). Then, unless `--no-walk`, the walk from `label start`
 with no media counts which of the lines a layout shows the story
@@ -2870,13 +2872,13 @@ what the choices set as the reader's. Before, the world was kept so.
 
 A test the converter cannot tell there names each value it reads with
 its scene model class: `... reads a value the converter does not know
-(met: random)`, `(seen: setting)`, `(visits: resource)`. Not done yet:
-values the reader types (a name, a number), random pools and minigames
-(item 11: a random draw is a value the converter cannot tell, so such a
-hub stays as before), settings, galleries and episodes (item 12), and a
-game's hints (item 13). A run past 2,000 plays (`its simulation plays
-too long`), or whose states go round with nothing new, leaves the hub
-as before with that reason.
+(met: random)`, `(seen: setting)`, `(visits: resource)`. A random
+pool, a shuffle bag, an encounter left to chance and a minigame over the
+world play as Rolls, pools and minigames (below) says. Not done yet:
+values the reader types (a name, a number), settings, galleries and
+episodes (item 12), and a game's hints (item 13). A run past 2,000
+plays (`its simulation plays too long`), or whose states go round with
+nothing new, leaves the hub as before with that reason.
 
 #### Decisions in the unfolded story
 
@@ -2961,6 +2963,75 @@ progress flag a later day sets, a counter), on a random draw or on one
 of Ren'Py's own values keeps it as before: offered at every place the
 screen stands, such a button's route would bring a later scene's lines
 forward to where the story first shows the screen.
+
+### Rolls, pools and minigames
+
+Kinetic has no dice and no skill to test: what a game leaves to chance
+or to the reader's skill comes out as the outcome that moves the story
+on, read once (docs/plan.md Phase 68 item 11;
+`converter/kinetic_extract/chance.py`, with the hub stage and the
+values shown in text).
+
+- **A roll or a minigame whose losing outcome plays it again**: an `if`
+  chain on a value drawn at random (every place the scripts set it
+  draws it: `$ luck = renpy.random.randint(1, 6)`, `randint(1, 3)` in a
+  `python` block), on `_return` just after a `call screen`, or on what
+  `ui.interact()` or `renpy.call_screen` gives just after a `show
+  screen` (an exam's answer, a bar stopped in the middle). An arm whose
+  way comes back to the chain, or to the same screen or draw earlier in
+  its file (the exam started over from its first question), before
+  meeting another fork, loses: its block, then what follows the chain
+  when it falls out of it, through labels, literal jumps and calls
+  stepped over. Coming back by at most one jump, it is dropped when its
+  test takes every value but some (`else`, the absent else, `!=`, `not
+  in`, an order test: the low rolls, the wrong answers lumped
+  together), or when it shows no line and sets nothing (a click on
+  nothing). The chain keeps the other arms; left with one, it is read
+  in line. Its losing lines, those of the labels its losing arms call
+  and those on their way back, are dropped as `losing outcome`, each
+  chain reported (`roll: losing outcome dropped (else:), ...` or
+  `minigame: ...`), and the screen's statement is settled: a free-roam
+  world whose scene shows it goes on past it, and it is no hub of its
+  own. Left as it was: a chain an arm of which comes back by way of
+  other labels (a chance event, then back to the place; a place of a
+  world), or on a test of one value with lines of its own (a topic
+  asked about; one of several scenes drawn again and again) or setting
+  a value (a thing picked up); one a menu on the losing way offers a
+  way out of (try again, or give up); one with no losing arm, or none
+  that goes on.
+- **A test that draws itself** (`if renpy.random.randint(1, 2) == 1:`,
+  `if tobin_step == 1 and renpy.random.randint(1, 100) <= 13:`): each
+  draw is taken as holding. An arm whose test is then always true is
+  the chain's last, read in line when it is the first (a picture drawn
+  from two shows the first), the arms after it dropped as `losing
+  outcome` and the chain reported (`roll: its first arm read, ...`); a
+  draw beside a test of the story's values holds the first time the
+  rest of its test does (an encounter happens on the first visit it
+  can), reported `roll: a draw taken as holding ...`. A draw never keeps
+  a scene from the reader: in an arm that shows no line and leaves
+  (`if renpy.random.randint(1, 100) > 30: return` before a dream, the
+  dream skipped) or whose chain shows lines in another arm, it is taken
+  as failing, the arm not read when its test then never holds, reported
+  `roll: a draw that would keep the story's lines from the reader taken
+  as failing`. Before, such a chain was not converted, its lines
+  skipped. In a world the hub stage reads the test so too: a draw can
+  hold, and the first arm that can is taken, but for one that would
+  keep the story's lines from the reader.
+- **A random pool or a shuffle bag** the story draws from by day: a
+  list written out as a `default` or `define`, drawn by
+  `renpy.random.choice(pool)` (its first member) or `pool.pop()` (its
+  last), changed by `pool.remove(x)` and `pool.append(x)`, a
+  `renpy.random.shuffle(pool)` leaving it in its written order: the
+  simulation by story day plays each member once, one per day it could
+  be drawn (`call expression tale` naming the member drawn). A pool
+  changed any other way keeps its world as before.
+- **A cosmetic random value** shown in text (`$ song =
+  renpy.random.choice(["a waltz", "a sea shanty"])`, `[song]`) takes the
+  first value (Variables in text).
+
+fixtures/free_roam/ `random_pool` (three tales over three nights, the
+fiddler's tune) and `minigame` (a reel-in bar, its miss lines dropped)
+come out so.
 
 ### Which path to follow first
 
@@ -3325,7 +3396,10 @@ and 9q2; `kinetic_extract/values.py`, `interpolation.py`, `fill.py`):
   (`config.say_arguments_callback = f`), a screen's `Function(f)` or a
   call in an expression keeps its names as written. A function whose
   value differs as the game runs (`renpy.random`, a test of run-time
-  state) gives no value.
+  state) gives no value, but for a random choice from a list written
+  out, `renpy.random.choice(["a waltz", "a sea shanty"])`, which gives
+  its first (docs/plan.md Phase 68 item 11; before, `[song]` kept as
+  written).
 - **A dict or list changed by a key** (`$ names["mc"] = "Ann"`, the same
   in a `python:` block) has that value from there, read as any other
   value along the story (before item 9q2 its first value showed after

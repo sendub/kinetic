@@ -179,7 +179,7 @@ def test_a_conditional_choice_takes_the_same_words(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(("test", "why"), [
     ("met and persistent.seen", "persistent"),
-    ("met or renpy.random.randint(1, 2) == 1", "calls renpy.random.randint"),
+    # A draw in the test itself is taken as holding (test_chance.py).
     ("love > 1 and lucky()", "calls lucky"),
     ("_in_replay == \"scene\" or met", "run-time state"),
     # A part of a collection by a key that is no literal.

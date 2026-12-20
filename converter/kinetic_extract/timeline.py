@@ -149,7 +149,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import conditions, interpolation, motion, parser, sprites
+from . import chance, conditions, interpolation, motion, parser, sprites
 from .audio_cues import (AudioFiles, AudioLog, AudioTrack, CueWalker,
                          NoFrameSound, collapse_copies, frame_sound)
 from .flow import add_timeouts, follow_labels, settle_timeouts
@@ -1842,6 +1842,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # Chains the CLI did not prepare (a direct call): English words, and
     # timed choices' time-outs (docs/plan.md Phase 68 item 1b).
     add_timeouts(parses, start_label)
+    chance.settle(parses)
     conditions.prepare(parses)
     # A time-out kept only where its menu stays a decision (Phase 68 item
     # 1b): a trial walk, before the values are worked out.

@@ -1085,8 +1085,9 @@ def test_a_reset_in_a_loop_that_runs_again_after_the_menu_is_words(
     check_folder(tmp_path, out, manifest)
 
 
+# A test drawing at random is read since Phase 68 item 11
+# (test_chance.py).
 @pytest.mark.parametrize(("condition", "why"), [
-    ("renpy.random.randint(1, 2) == 1", "renpy"),
     ('met == "robin" and seen', "seen is not set by the script"),
     ("persistent.ending", "persistent"),
     ("never_set", "not set by the script"),

@@ -918,7 +918,7 @@ def test_a_picture_whose_new_value_is_unknown_stays_unresolved(
         '    scene bg\n'
         '    show pic\n'
         '    "First."\n'
-        '    $ pose = renpy.random.choice(["a", "b"])\n'
+        '    $ pose = store.pick_pose()\n'
         '    "Second."\n'
         '    scene bg\n'
         '    $ pose = "a"\n'
@@ -1154,17 +1154,16 @@ def test_a_computed_speaker_name_stays_as_written(tmp_path: Path) -> None:
     cannot work out keeps the speaker as written, noted."""
     script = (
         'init python:\n'
-        '    import random\n'
         '    class Voiced(ADVCharacter):\n'
         '        @property\n'
         '        def r(self):\n'
-        '            return Character(random.choice(["A", "B"]))\n'
+        '            return Character(pick_name())\n'
         'define d = Voiced("Dan")\n'
         'define cast = {"a": Character("Ann")}\n'
         'default k = "a"\n'
         + START +
         '    d.r "Hi."\n'
-        '    $ k = renpy.random.choice(["a"])\n'
+        '    $ k = store.pick_key()\n'
         '    cast[k] "Hello."\n'
         '    return\n')
     _out, manifest, ledger, _err = extract(tmp_path, script)

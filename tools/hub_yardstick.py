@@ -236,7 +236,7 @@ def run_one(game: Path, record_path: Path, cache: Path, walk: bool) -> int:
     """The hub stage (and walk) of one game; its record to
     ``record_path``."""
     _scripts_only(cache)
-    from kinetic_extract import conditions, coverage
+    from kinetic_extract import chance, conditions, coverage
     from kinetic_extract import hubs as hubs_mod
     from kinetic_extract import scenes as scenes_mod
     from kinetic_extract.cli import resolve_game_dir
@@ -254,6 +254,7 @@ def run_one(game: Path, record_path: Path, cache: Path, walk: bool) -> int:
                                newline="\n")
         return 0
     add_timeouts(parses, None, None)
+    chance.settle(parses)
     at = time.monotonic()
     model = scenes_mod.build_safely(parses)
     records = hubs_mod.unfold(parses, None, model)

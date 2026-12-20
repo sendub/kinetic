@@ -50,8 +50,8 @@ import heapq
 import re
 from typing import Any
 
-from .hubs import (CHOICES_MAX, UNKNOWN, Choices, HubFail, _parse, _plain,
-                   evaluate, head_test, read_screen)
+from .hubs import (CHANCE, CHOICES_MAX, UNKNOWN, Choices, HubFail, _parse,
+                   _plain, evaluate, head_test, read_screen)
 
 # How much the values' walk may do before it gives up, in steps times
 # the names it follows (a step meets every name's value): the largest
@@ -541,7 +541,9 @@ class Arrivals:
                 break
             got = evaluate(test, _plain_env(env)) if words & self.names \
                 else UNKNOWN
-            if got is UNKNOWN:
+            if got is UNKNOWN or got is CHANCE:
+                # A draw can go either way (docs/plan.md Phase 68 item
+                # 11): both are ways on.
                 out.append(alt)
                 continue
             if got:

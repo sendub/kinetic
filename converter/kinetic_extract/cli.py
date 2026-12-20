@@ -137,7 +137,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from . import __version__, assets, conditions, previous_ids, screen_choices
+from . import __version__, assets, chance, conditions, previous_ids
+from . import screen_choices
 from . import custom_text_tags, motion, sprites, statement_hooks, text_boxes
 from . import auto_voice as auto_voice_mod
 from . import coverage as coverage_mod
@@ -2584,6 +2585,10 @@ def _walk_project(project: Path, args: argparse.Namespace
     # A timed choice's time-out, one more route of its menu (docs/plan.md
     # Phase 68 item 1b), before the menus are worded.
     add_timeouts(parses, args.label, args.base_language)
+    # A roll's or a minigame's losing outcome dropped, the outcome that
+    # moves the story on read (docs/plan.md Phase 68 item 11), before the
+    # scene model and the hubs read the scenes.
+    chance.settle(parses)
     # The scene model of a free-roam game (docs/plan.md Phase 68 item 8),
     # read from the game as written, before the hubs are laid out; it
     # changes nothing the walk reads.
