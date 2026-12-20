@@ -65,13 +65,15 @@ PARSE_REPORTS = {
     "settings": [(39, "if chain read in line"),
                  (42, "if arm never taken"),
                  (46, "if chain passed over")],
-    # The engine's own `while` loop, and the `call screen` of the world
-    # the hook engine's adapter writes (game/~hooks.rpy:16).
-    "hook_engine": [(16, "call screen"), (85, "if chain not converted"),
-                    (94, "unrecognized statement"),
-                    (157, "if chain not converted"),
-                    (183, "if chain not converted"),
-                    (217, "if chain not converted")],
+    # The engine's own `while` loop, the `call screen` of the world the
+    # hook engine's adapter writes (game/~hooks.rpy:18) and its runner
+    # call that names its object from the clock (game/~hooks.rpy:180).
+    "hook_engine": [(18, "call screen"), (100, "if chain not converted"),
+                    (109, "unrecognized statement"),
+                    (180, "if chain not converted"),
+                    (199, "if chain not converted"),
+                    (225, "if chain not converted"),
+                    (259, "if chain not converted")],
 }
 
 # Today's coverage (1.23.0-dev, after item 10): (say lines, placed,
@@ -133,14 +135,20 @@ BASELINE = {
     # Item 15 reads the hook engine (kinetic_extract.hook_engine) and
     # plays its world by story day; the layout is test_hook_engine.py's.
     "hook_engine": {
-        "counts": (26, 19, 7, 0),
-        "droppedBy": {"empty visit": 4, "refusal": 3},
-        "unreached": [], "decisions": 1, "gap": 0},
+        "counts": (28, 21, 7, 0),
+        "droppedBy": {"empty visit": 3, "refusal": 4},
+        "unreached": [], "decisions": 3, "gap": 0},
 }
 
 
+# A fixture converted with a hints file naming its adapter (the hook
+# engine's runs only where asked for, docs/plan.md Phase 68 item 15c).
+ADAPTERS = {"hook_engine": "hooks"}
+
+
 def say_line_numbers(name: str) -> list[int]:
-    parses, *_ = parse_project(FIXTURES / name / "game")
+    parses, *_ = parse_project(FIXTURES / name / "game",
+                               adapter=ADAPTERS.get(name))
     return [say.line for _rel, parsed in parses for say in parsed.say_lines]
 
 
@@ -194,8 +202,14 @@ def classes_today(cov: dict, lines: list[int]) -> dict[int, str]:
 def convert(name: str, out: Path) -> tuple[dict, dict]:
     """The fixture through `kinetic extract`: (manifest, the build
     ledger's `coverage`)."""
+    args = [str(FIXTURES / name), str(out)]
+    if name in ADAPTERS:
+        hints = out.parent / "hints.json"
+        hints.write_text(json.dumps({"adapter": ADAPTERS[name]}),
+                         encoding="utf-8")
+        args += ["--hints", str(hints)]
     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-        assert cli_main([str(FIXTURES / name), str(out)]) == 0, name
+        assert cli_main(args) == 0, name
     manifest = json.loads((out / "manifest.json").read_text("utf-8"))
     ledger = json.loads((out / "build-ledger.json").read_text("utf-8"))
     return manifest, ledger["coverage"]
@@ -217,7 +231,8 @@ def test_every_fixture_is_listed_and_has_its_expected_story() -> None:
 
 @pytest.mark.parametrize("name", NAMES)
 def test_fixture_parses_with_only_the_reports_listed(name: str) -> None:
-    parses, *_ = parse_project(FIXTURES / name / "game")
+    parses, *_ = parse_project(FIXTURES / name / "game",
+                               adapter=ADAPTERS.get(name))
     reports = sorted((int(r.source.rsplit(":", 1)[1]),
                       re.split(r" \(|:", r.reason, maxsplit=1)[0])
                      for _rel, parsed in parses for r in parsed.reports)

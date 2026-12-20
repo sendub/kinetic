@@ -8502,7 +8502,12 @@ The orchestrator's choices, within those decisions:
      build and the sibling, lines placed against the fallback's, and the
      orchestrator's comparison with the hand conversion (shared lines and order
      agreement), kept out of the repo. Tests: the hook-engine fixture grown to
-     each form, with a browser walk.
+     each form, with a browser walk. Measured on 2026-12-20: four builds'
+     worlds lay out but stall in their first day (the day-change scene runs the
+     engine's new-day routine through every character and is left out as
+     copying too much), so no world plays; the adapter is therefore used only
+     when the hints file asks for it (`"adapter": "hooks"`), detection only
+     reported, and the remaining forms are leads of item 16.
 15d. The hook engine game's words and pictures (leads of item 15). Its say
      statement is overridden to look each line up at run time in a translation
      dictionary (a JSON file of columns per language), so today's converter

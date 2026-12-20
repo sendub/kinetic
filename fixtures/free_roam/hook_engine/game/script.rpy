@@ -4,8 +4,10 @@
 # bakery storyline plays in the mornings, at most a step a day; its
 # second step starts Tam's lighthouse storyline, which plays in the
 # evenings, also a step a day. Sleeping moves the day on, and the dawn
-# runs the scenes hooked on it. The harbour gossip stops once Tam's
-# storyline ends; the festival opens when both storylines are done.
+# runs the scenes hooked on it and on the day's own name (`day_3`). The
+# harbour gossip stops once Tam's storyline ends; the fisher's tale waits
+# for an evening (a gate function); the festival opens when both
+# storylines are done.
 
 define n = Character(None)
 define j = Character("Jo")
@@ -51,6 +53,19 @@ init python:
             for obj in place:
                 place[obj] = [h for h in place[obj]
                               if h["label"] != label and h["group"] != group]
+
+    def talk_hook(*args, **kwargs):
+        label = args[1]
+        add_hook(args[0], label, **kwargs)
+
+    def hook_on_day(label, **when):
+        add_hook("day_" + str(when["day"]), label, scene="calendar")
+
+    def is_evening(hook):
+        global day_part
+        if day_part == "evening":
+            return True
+        return False
 
     def autorun_to_object(label, scene=None):
         town["queued"][scene or here] = label
@@ -105,6 +120,7 @@ label walk_to(room):
 
 label dawn_hooks:
     call run_hooks("Dawn", "everywhere")
+    call run_hooks("day_" + str(day), "calendar")
     return
 
 label quay:
@@ -125,8 +141,12 @@ label lighthouse:
 
 label sleep_in_bed:
     scene bg home
-    $ set_part("morning")
-    return False
+    menu:
+        "Sleep till morning":
+            $ set_part("morning")
+            return False
+        "Not yet":
+            return False
 
 label wait_for_dusk:
     $ set_part("evening")
@@ -134,6 +154,23 @@ label wait_for_dusk:
 
 label gossip_nets:
     n "An old fisher mends a net and tells me the lighthouse has a new keeper."
+    menu:
+        "Ask about the net":
+            call fisher_aside
+        "Nod and walk on":
+            pass
+    return
+
+label fisher_aside:
+    n "He holds up a knot no one else in town can tie."
+    return
+
+label fisher_tale:
+    n "By lamplight the fisher tells the tale of the drowned bell."
+    return
+
+label market_day:
+    n "Market day: the square fills with carts before the gulls are up."
     return
 
 label gossip_boats:
@@ -143,10 +180,15 @@ label gossip_boats:
 label mira_1:
     call walk_to("bakery")
     m "You must be the new help. Can you knead?"
-    j "I can learn."
+    menu:
+        "I can learn.":
+            $ talk_hook("Fisher", "fisher_tale", scene="quay", func="is_evening", once=True)
+        "I'd rather fish.":
+            $ talk_hook("Fisher", "fisher_tale", scene="quay", func="is_evening", once=True)
     $ drop_hook()
     $ mira_seen = day
     $ add_hook("Counter", "mira_2", scene="bakery")
+    $ hook_on_day("market_day", day=3)
     return False
 
 label mira_2:

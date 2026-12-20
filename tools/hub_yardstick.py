@@ -22,8 +22,11 @@ relative to CORPUS, the hub stage's records and their counts) and
 `totals.json`, and prints the totals, naming no game: worlds laid out
 (hubs and dispatchers) with the lines their layouts show and the lines
 the walk places, and worlds kept as before per kept reason, each reason
-in its template form with the classes of the values it names. Exit 0
-when it ran (a game that fails is counted, not fatal), 2 bad arguments.
+in its template form with the classes of the values it names. A game
+on a run-time hook engine (kinetic_extract.hook_engine) is read as
+`kinetic extract` reads it with no hints file: the engine found and not
+used, the record's `hookEngine` saying so and the totals counting such
+games. Exit 0 when it ran (a game that fails is counted, not fatal), 2 bad arguments.
 """
 
 from __future__ import annotations
@@ -248,6 +251,10 @@ def run_one(game: Path, record_path: Path, cache: Path, walk: bool) -> int:
     parses, image_defs, characters, _sources = parse_project(game_dir, None)
     out["parseSeconds"] = round(time.monotonic() - started, 2)
     out["sayLines"] = sum(len(p.say_lines) for _r, p in parses)
+    for adapted in _sources.get("adapter") or []:
+        # A hook engine found, its adapter not asked for (docs/plan.md
+        # Phase 68 item 15c).
+        out["hookEngine"] = adapted["hookEngine"]
     if not parses:
         out["noScripts"] = True
         record_path.write_text(json.dumps(out), encoding="utf-8",
@@ -319,6 +326,7 @@ def totals(records: list[dict[str, Any]]) -> dict[str, Any]:
     kept = {k: Counter() for k in kinds}
     games_laid = 0
     seconds = 0.0
+    hooks = 0
     for record in records:
         if record.get("error"):
             out["failed"] += 1
@@ -328,6 +336,7 @@ def totals(records: list[dict[str, Any]]) -> dict[str, Any]:
             continue
         out["sayLines"] += record.get("sayLines", 0)
         seconds += record.get("hubSeconds", 0)
+        hooks += "hookEngine" in record
         any_laid = False
         for world in record.get("worlds", []):
             kind = world["kind"]
@@ -341,6 +350,7 @@ def totals(records: list[dict[str, Any]]) -> dict[str, Any]:
         games_laid += any_laid
     out["hubSeconds"] = round(seconds, 1)
     out["gamesWithWorldsLaidOut"] = games_laid
+    out["hookEnginesFound"] = hooks
     for kind in kinds:
         out[kind] = {"laidOut": laid[kind], "linesShown": shown[kind],
                      "linesPlaced": placed[kind],
@@ -354,6 +364,9 @@ def print_totals(t: dict[str, Any], walked: bool) -> None:
           f"{t['noScripts']}), say lines {t['sayLines']}, hub stage "
           f"{t['hubSeconds']} s")
     print(f"games with worlds laid out {t['gamesWithWorldsLaidOut']}")
+    if t.get("hookEnginesFound"):
+        print(f"hook engines: found {t['hookEnginesFound']}, not used "
+              f"(the hints file's \"adapter\": \"hooks\" asks for one)")
     for kind, name in (("hub", "hubs"), ("dispatcher", "dispatchers"),
                        ("choice", "choice screens")):
         one = t[kind]

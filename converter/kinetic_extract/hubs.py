@@ -98,6 +98,7 @@ import ast
 import copy
 import re
 from collections import deque
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -114,9 +115,26 @@ CHANCE = object()
 
 # How much one hub may unfold before it is left as before.
 _STEPS_MAX = 200000
+# A hook engine's world reads every scene the game registers, each at
+# every state the simulation meets (docs/plan.md Phase 68 item 15c), and
+# notes the visits of so many states for its drops.
+_HOOK_STEPS_MAX = 4000000
+_HOOK_NOTED = 1500
 _NODES_MAX = 200
 _REPEATS_MAX = 12
 _COPY_MAX = 4000
+# What fails a hook engine's world as a whole, not the one scene whose
+# reading meets it (_Hub._hook_options).
+_WHOLE_WORLD = frozenset({"its reading runs too long",
+                          "its simulation plays too long",
+                          "its screen is reached inside a call"})
+# How many labels a hook world's menu choice may call into and still be
+# read as the walk reads it (_Hub._quiet_call).
+_QUIET_CALL_MAX = 200
+# How many menus one visit of a hook world's scene may pick through, and
+# how many visits its picks may make (_Hub._hook_visits).
+_PICKS_DEEP = 6
+_PICKS_MAX = 24
 # How many labels ahead of a way out the search for a chain on a value
 # the hub set reads.
 _AHEAD_MAX = 40
@@ -188,6 +206,22 @@ class Unknown(HubFail):
     def __init__(self, message: str, names: set[str]) -> None:
         super().__init__(message)
         self.names = set(names)
+
+
+# A parameter no call had bound before (_Hub._bind).
+_UNBOUND = object()
+
+
+class _Pick(Exception):
+    """A hook engine's scene meeting a menu whose choices move the run on
+    (a call, a return, a jump; docs/plan.md Phase 68 item 15c): the
+    choices ``choices`` (indexes) the state allows, each read as a visit
+    of its own (_Hub._hook_visits)."""
+
+    def __init__(self, source: str, choices: list[int]) -> None:
+        super().__init__(source)
+        self.source = source
+        self.choices = choices
 
 
 class Choices(tuple):
@@ -1701,6 +1735,9 @@ class _Prog:
     # The hints file's for the worlds (hints.WorldHints, docs/plan.md
     # Phase 68 item 13), None without one.
     hints: Any = None
+    # The game's Python helpers that set story values from others by `if`
+    # tests (_helpers): name -> the statements a call runs.
+    helpers: dict[str, list[ast.stmt]] = field(default_factory=dict)
     _worlds: dict[str, frozenset[str]] | None = None
     _sites: list[Any] | None = None
     _preds: dict[str, set[str | None]] | None = None
@@ -1722,6 +1759,10 @@ class _Prog:
     holders: dict[int, str | None] | None = None
     entries_of: dict[tuple[Any, ...], Any] = field(default_factory=dict)
     _chance: frozenset[str] | None = None
+    # The values a hook engine's world takes at a way in where the story
+    # brings no one value (_brought), for its record.
+    entry_guesses: list[dict[str, Any]] = field(default_factory=list)
+    called_from: dict[frozenset[str], set[str]] | None = None
 
     @property
     def chance_screens(self) -> frozenset[str]:
@@ -1941,12 +1982,192 @@ def _program(parses: list[tuple[str, FileParse]],
                     and event.flow.bodies and current is not None:
                 _inner_labels(event, f, parsed.events, i, [], prog,
                               current)
+    from . import hook_engine
+    if hook_engine.WORLD in prog.labels:
+        # A hook engine's world (docs/plan.md Phase 68 item 15c): its
+        # clock's Python helpers are read.
+        prog.helpers = _helpers(parses)
+        _helper_calls(prog)
     # A jump to a label inside a block reads on in the label holding it.
     for label, outs in prog.succ.items():
         for target in list(outs):
             if target not in prog.labels and target in prog.inner_of:
                 outs.add(prog.inner_of[target])
     return prog
+
+
+def _helper_body(node: ast.FunctionDef) -> list[ast.stmt] | None:
+    """The statements a call of ``node`` runs when it is a helper: no
+    parameters, a `global` statement naming each value it sets, and a
+    body of `if` tests whose arms only set those values to literals (a
+    clock's part of the day set from its index, docs/plan.md Phase 68
+    item 15c), a bare `return` only last; None otherwise."""
+    args = node.args
+    if args.args or args.vararg or args.kwarg or args.kwonlyargs \
+            or args.posonlyargs:
+        return None
+    body = list(node.body)
+    if body and isinstance(body[0], ast.Expr) \
+            and isinstance(body[0].value, ast.Constant):
+        body = body[1:]
+    if body and isinstance(body[-1], ast.Return) and body[-1].value is None:
+        body = body[:-1]
+    names = {n for st in body if isinstance(st, ast.Global)
+             for n in st.names}
+    body = [st for st in body if not isinstance(st, (ast.Global, ast.Pass))]
+
+    def plain(stmts: list[ast.stmt]) -> bool:
+        for st in stmts:
+            if isinstance(st, ast.If):
+                if not (plain(st.body) and plain(st.orelse)):
+                    return False
+            elif isinstance(st, ast.Assign):
+                if len(st.targets) != 1 \
+                        or not isinstance(st.targets[0], ast.Name) \
+                        or st.targets[0].id not in names \
+                        or not isinstance(st.value, ast.Constant):
+                    return False
+            elif not isinstance(st, ast.Pass):
+                return False
+        return True
+
+    if not body or not names or not plain(body) \
+            or not any(isinstance(st, ast.If) for st in body):
+        return None
+    return body
+
+
+def _helpers(parses: list[tuple[str, FileParse]]
+             ) -> dict[str, list[ast.stmt]]:
+    """The game's Python helpers (_helper_body), by name."""
+    out: dict[str, list[ast.stmt]] = {}
+    seen: set[str] = set()
+    for _rel, parsed in parses:
+        for d in parsed.py_defs:
+            if d.kind != "def" or d.decorated:
+                continue
+            if d.name in seen:
+                # Defined twice: which one runs is not read.
+                out.pop(d.name, None)
+                continue
+            seen.add(d.name)
+            tree = _parse(d.text, "exec")
+            if tree is not None and tree.body \
+                    and isinstance(tree.body[0], ast.FunctionDef):
+                body = _helper_body(tree.body[0])
+                if body is not None:
+                    out[d.name] = body
+    return out
+
+
+def _helper_called(text: str | None, helpers: dict[str, list[ast.stmt]]
+                   ) -> str | None:
+    """The helper a `$` line calls with nothing else, None for any other
+    line."""
+    tree = _parse((text or "").strip().lstrip("$").strip(), "exec")
+    if tree is None or len(tree.body) != 1 \
+            or not isinstance(tree.body[0], ast.Expr):
+        return None
+    call = tree.body[0].value
+    if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) \
+            and not call.args and not call.keywords \
+            and call.func.id in helpers:
+        return call.func.id
+    return None
+
+
+def _helper_calls(prog: _Prog) -> None:
+    """Each call of a helper (_helpers) inside a label sets what the
+    helper sets there and reads what its tests read, as the lines it
+    holds would."""
+    from . import conditions
+
+    def walk(events: list[Event], f: int, label: str | None) -> str | None:
+        for event in events:
+            if event.kind == "label" and event.name and events is \
+                    prog.parses[f][1].events:
+                label = event.name
+                continue
+            if event.kind in ("set", "assign") and label is not None:
+                name = _helper_called(event.text, prog.helpers)
+                if name is not None:
+                    body = prog.helpers[name]
+                    for node in ast.walk(ast.Module(body=body,
+                                                    type_ignores=[])):
+                        if isinstance(node, ast.Assign):
+                            var = node.targets[0].id
+                            prog.sets.setdefault(var, []).append(
+                                conditions.Assignment(
+                                    var, "=", ast.unparse(node.value),
+                                    event.source or "", label))
+                        elif isinstance(node, ast.If):
+                            prog.reads.setdefault(label, set()).update(
+                                n.id for n in ast.walk(node.test)
+                                if isinstance(n, ast.Name))
+            if event.flow is not None:
+                for body in event.flow.bodies:
+                    walk(body, f, label)
+        return label
+
+    for f, (_rel, parsed) in enumerate(prog.parses):
+        walk(parsed.events, f, None)
+    # The lines a helper's own body holds set its values only where it is
+    # called (above), not anywhere at all; those of a function no line
+    # calls (a label of the same name is what `call` reaches) set none.
+    uncalled = _uncalled_defs(prog)
+    spans: list[tuple[str, int, int]] = []
+    for _rel, parsed in prog.parses:
+        for d in parsed.py_defs:
+            if d.name in prog.helpers or d.name in uncalled:
+                rel = d.source.rsplit(":", 1)[0]
+                spans.append((rel, d.line, d.line + d.text.count("\n")))
+    if not spans:
+        return
+    for var, sets in prog.sets.items():
+        kept = []
+        for a in sets:
+            rel, _, line = a.source.rpartition(":")
+            if a.op == "python" and line.isdigit() and any(
+                    rel == r and first <= int(line) <= last
+                    for r, first, last in spans):
+                continue
+            kept.append(a)
+        if len(kept) != len(sets):
+            prog.sets[var] = kept
+
+
+def _uncalled_defs(prog: _Prog) -> set[str]:
+    """The functions the game's Python defines that share a label's name
+    and that no Python line, function or screen names: `call NAME`
+    reaches the label, so the function never runs."""
+    labels = {name for _rel, parsed in prog.parses for e in parsed.events
+              if e.kind == "label" and e.name for name in [e.name]}
+    labels |= set(prog.labels)
+    defs = {d.name for _rel, parsed in prog.parses for d in parsed.py_defs
+            if d.kind == "def" and d.name in labels}
+    if not defs:
+        return set()
+    texts: list[str] = []
+
+    def walk(events: list[Event]) -> None:
+        for event in events:
+            if event.kind in ("set", "assign") and event.text:
+                texts.append(event.text)
+            if event.flow is not None:
+                for body in event.flow.bodies:
+                    walk(body)
+
+    for _rel, parsed in prog.parses:
+        walk(parsed.events)
+        texts += [d.text.split("\n", 1)[1] if "\n" in d.text else ""
+                  for d in parsed.py_defs]
+        texts += parsed.method_calls
+        for _head, block in parsed.screen_blocks.values():
+            texts += [t for _n, t, _d in block]
+    code = "\n".join(texts)
+    return {name for name in defs
+            if not re.search(r"(?<![\w.])" + re.escape(name) + r"\b",
+                             code)}
 
 
 def screen_blocks(parses: list[tuple[str, FileParse]]) -> ScreenBlocks:
@@ -1977,6 +2198,18 @@ def _gallery(parses: list[tuple[str, FileParse]]) -> frozenset[str]:
 _CHANGES_LIST = (r"\b{name}\s*(?:\.\s*(?:append|extend|insert|remove|pop"
                  r"|clear|sort|reverse)\s*\(|\+=|\[[^\]]*\]\s*=(?!=))")
 _LISTS: dict[int, tuple[Any, dict[str, ast.AST]]] = {}
+
+
+def _literal_value(text: str | None) -> Any:
+    """A plain literal written out (`0`, `"x"`), else _LITERAL_NONE."""
+    try:
+        return ast.literal_eval((text or "").strip())
+    except (ValueError, SyntaxError, TypeError, MemoryError,
+            RecursionError):
+        return _LITERAL_NONE
+
+
+_LITERAL_NONE = object()
 
 
 def _literal_list(text: str) -> Any:
@@ -2301,9 +2534,80 @@ def _refs_key(refs: list[tuple[Any, ...]]) -> tuple[Any, ...]:
                  else (r[0], id(r[1])) for r in refs)
 
 
-def _frozen(state: dict[str, Any]) -> tuple[Any, ...]:
+def _frozen(state: Mapping[str, Any]) -> tuple[Any, ...]:
+    base = _BASE[0]
+    if base is not None:
+        # A hook engine's world (_Delta): what differs from its base,
+        # marked so as never to equal a whole state's form.
+        items = state.diff.items() if isinstance(state, _Delta) \
+            and state.base is base else (
+                (k, v) for k, v in state.items()
+                if k not in base or base[k] is not v and base[k] != v)
+        gone = [k for k in base if k not in state] \
+            if len(state) < len(base) else []
+        return (_DIFF,) + tuple(sorted(
+            [(k, "?" if v is UNKNOWN else repr(v)) for k, v in items
+             if k != "_return"] + [(k, _GONE) for k in gone]))
     return tuple(sorted((k, "?" if v is UNKNOWN else repr(v))
                         for k, v in state.items() if k != "_return"))
+
+
+_DIFF = "\x00diff"
+_GONE = "\x00gone"
+# The base a hook engine's world's states are kept against (_Delta), set
+# once its simulation starts (docs/plan.md Phase 68 item 15c): its
+# thousands of values make whole copies too large to keep per visit.
+_BASE: list[dict[str, Any] | None] = [None]
+
+
+class _Delta(Mapping):
+    """A state as the values that differ from a shared base (_BASE): a
+    hook engine's world keeps one per visit."""
+
+    __slots__ = ("base", "diff", "gone")
+
+    def __init__(self, base: dict[str, Any], diff: dict[str, Any],
+                 gone: frozenset[str] = frozenset()) -> None:
+        self.base = base
+        self.diff = diff
+        self.gone = gone
+
+    @classmethod
+    def of(cls, state: Mapping[str, Any]) -> Mapping[str, Any]:
+        """``state`` against _BASE (as it is when there is none)."""
+        base = _BASE[0]
+        if base is None:
+            return state
+        if isinstance(state, _Delta) and state.base is base:
+            return state
+        diff = {k: v for k, v in state.items()
+                if k not in base or base[k] is not v and base[k] != v}
+        gone = frozenset(k for k in base if k not in state) \
+            if len(state) - len(diff) < len(base) else frozenset()
+        return cls(base, diff, gone)
+
+    def __getitem__(self, key: str) -> Any:
+        if key in self.diff:
+            return self.diff[key]
+        if key in self.gone:
+            raise KeyError(key)
+        return self.base[key]
+
+    def __contains__(self, key: object) -> bool:
+        return key in self.diff or key in self.base \
+            and key not in self.gone
+
+    def __iter__(self):
+        for k in self.base:
+            if k not in self.gone:
+                yield k
+        for k in self.diff:
+            if k not in self.base:
+                yield k
+
+    def __len__(self) -> int:
+        return len(self.base) - len(self.gone) + sum(
+            1 for k in self.diff if k not in self.base)
 
 
 @dataclass
@@ -2443,6 +2747,19 @@ class _Hub:
         self.skip_count = 0
         # The menus whose ways _skip_ahead reads just now.
         self.skipping: set[int] = set()
+        # A hook engine's world (docs/plan.md Phase 68 item 15c), and the
+        # scenes left out of it: button index -> (button, why).
+        from . import hook_engine
+        self.hooks = label == hook_engine.WORLD
+        self.left_out: dict[int, tuple[Button, str]] = {}
+        # The choices the visit being read picks, by menu, and the menus
+        # it has met (_picked).
+        self.pick_now: dict[str, int] = {}
+        self.pick_met: set[str] = set()
+        # The tests taken as failing (_untold).
+        self.untold: set[str] = set()
+        # Each label's parameters (_bind), read once.
+        self._params: dict[str, Any] | None = None
 
     # -- the world's screens ------------------------------------------
 
@@ -2520,7 +2837,7 @@ class _Hub:
 
     def _tick(self) -> None:
         self.steps += 1
-        if self.steps > _STEPS_MAX:
+        if self.steps > (_HOOK_STEPS_MAX if self.hooks else _STEPS_MAX):
             raise HubFail("its reading runs too long")
 
     def label_pos(self, name: str) -> tuple[int, list[Event], int]:
@@ -2619,6 +2936,23 @@ class _Hub:
         nest = list(nest or [])
 
         skipped: list[str] = []
+        # A hook engine's world: the parameters a call binds, restored as
+        # it returns (_bind), by the depth of `calls` it made.
+        bound: list[tuple[int, dict[str, Any]]] = []
+
+        def call(target: str, statement: str | None) -> None:
+            if self.hooks:
+                saved = self._bind(target, statement, state)
+                if saved:
+                    bound.append((len(calls), saved))
+
+        def left() -> None:
+            if bound and bound[-1][0] > len(calls):
+                for name, old in bound.pop()[1].items():
+                    if old is _UNBOUND:
+                        state.pop(name, None)
+                    else:
+                        state[name] = old
 
         def done(kind: str, target: str | None = None) -> Run:
             if pending is not None:
@@ -2638,6 +2972,7 @@ class _Hub:
                     continue
                 if calls:
                     f, events, i, saved = calls.pop()
+                    left()
                     nest = list(saved)
                     continue
                 # A file's end returns.
@@ -2712,6 +3047,7 @@ class _Hub:
                 target = event.flow.target or self.computed(event.flow,
                                                             state)
                 calls.append((f, events, i + 1, list(nest)))
+                call(target, event.flow.statement)
                 f, events, i, nest = self.goto(target)
                 self.read_labels.add(target)
                 i += 1
@@ -2719,6 +3055,7 @@ class _Hub:
             if kind == "return":
                 if calls:
                     f, events, i, saved = calls.pop()
+                    left()
                     nest = list(saved)
                     continue
                 refs.append(("event", event))
@@ -2735,6 +3072,7 @@ class _Hub:
                 if step.kind == "return":
                     if calls:
                         f, events, i, saved = calls.pop()
+                        left()
                         nest = list(saved)
                         continue
                     refs.append(("return", event))
@@ -2742,6 +3080,7 @@ class _Hub:
                 target = step.target or self.computed(step, state)
                 if step.kind == "call":
                     calls.append((f, events, i + 1, list(nest)))
+                    call(target, step.statement)
                     f, events, i, nest = self.goto(target)
                     self.read_labels.add(target)
                     i += 1
@@ -2751,6 +3090,8 @@ class _Hub:
             if kind == "fork":
                 parsed = self.prog.parses[f][1]
                 arm = self._arm(event, parsed, state)
+                if arm is None and self.hooks:
+                    arm = self._picked(event, parsed, state, bool(calls))
                 if arm is None:
                     ahead = None if calls or nest else (f, events, i)
                     got = self._reader_fork(event, state, bool(calls),
@@ -2871,6 +3212,8 @@ class _Hub:
                     if test is None or _parse(test) is None:
                         test = ast.unparse(st.test)
                     held = evaluate(test, state)
+                    if held is UNKNOWN and self.hooks:
+                        held = self._untold(f"{rel}:{line}")
                     if held is UNKNOWN:
                         raise Unknown(f"the if chain at {rel}:{line} reads "
                                       "a value the converter cannot tell "
@@ -2952,6 +3295,13 @@ class _Hub:
                     state[name] = pool + (value,)
             return
         got = assignment(text)
+        if got is None and self.prog.helpers:
+            helper = _helper_called(text, self.prog.helpers)
+            if helper is not None:
+                # A helper setting values by its tests (_helpers): its
+                # statements run here.
+                self._run_code(self.prog.helpers[helper], state)
+                return
         if got is None:
             tree = _code_tree(text.strip().lstrip("$"))
             if tree is not None and len(tree.body) == 1 \
@@ -3030,6 +3380,11 @@ class _Hub:
                     # Only the reader's values (a menu set them): the
                     # chain follows that menu, copied as written.
                     return None
+                if self.hooks:
+                    if self._untold(event.source):
+                        self.resolved.add(event.source)
+                        return k
+                    continue
                 raise Unknown(f"the chain at {event.source} reads a value "
                               "the converter cannot tell there",
                               _unknown_names(test, state))
@@ -3061,13 +3416,193 @@ class _Hub:
                           f"{event.source}")
         if self._holds_site(flow.bodies):
             raise HubFail(READER_BLOCK)
-        if _moves(flow.bodies):
+        if self._moving(flow.bodies):
             got = self._skip_ahead(event, state, at)
             if got is not None:
                 return got
             return self._leaving_fork(event, state, called)
         self._reader_sets(flow.bodies, state, False)
         return None
+
+    def _bind(self, target: str, statement: str | None,
+              state: dict[str, Any]) -> dict[str, Any]:
+        """In a hook engine's world (docs/plan.md Phase 68 item 15c), the
+        parameters of label ``target`` that its own tests read, as a
+        `call` statement binds them, set in ``state`` (a clock kept as a
+        label, `call change_part("evening")`, testing the part it was
+        asked for); what they held before, for the return (_UNBOUND for
+        nothing)."""
+        from . import conditions
+        from .parser import call_arguments
+        if self._params is None:
+            self._params = {}
+            for _rel, parsed in self.prog.parses:
+                for name, params in parsed.label_params.items():
+                    self._params.setdefault(name, params)
+        params = self._params.get(target)
+        if not params:
+            return {}
+        # Only those the label's own tests read.
+        tested = self.prog.reads.get(target, set())
+        args = call_arguments(statement or "")
+        values = conditions.call_values(args, params)
+        saved: dict[str, Any] = {}
+        for name, value in values.items():
+            if name in self.tracked or name not in tested:
+                continue
+            saved[name] = state.get(name, _UNBOUND)
+            state[name] = UNKNOWN if value is coverage_unknown() \
+                or value is UNKNOWN else value
+        return saved
+
+    def _untold(self, source: str) -> bool:
+        """In a hook engine's world (docs/plan.md Phase 68 item 15c), a
+        test that reads a value the converter cannot tell there (the
+        engine's own bookkeeping: who is in the bar tonight, whether a
+        dialogue is open) is taken as failing, as a draw is (CHANCE), so
+        the scene plays on; the world's record counts the tests so taken
+        (``testsTakenAsFailing``)."""
+        self.untold.add(source)
+        return False
+
+    def _picked(self, event: Event, parsed: FileParse,
+                state: dict[str, Any], called: bool) -> int | None:
+        """In a hook engine's world (docs/plan.md Phase 68 item 15c), a
+        menu whose choices move the run on (a call of the world's labels,
+        a return, a jump) that no other reading takes (_reader_fork): the
+        choice this visit picks (``pick_now``), read as the run goes on,
+        its lines in a row; a visit not yet picking it raises _Pick with
+        the choices its tests allow. None for any other fork."""
+        flow = event.flow
+        if flow.menu is None or not self._moving(flow.bodies) \
+                or self._holds_site(flow.bodies):
+            return None
+        if event.source in self.pick_now:
+            if event.source in self.pick_met:
+                raise HubFail(f"the menu at {event.source} goes on inside "
+                              "the world two ways: a loop the reader "
+                              "drives")
+            self.pick_met.add(event.source)
+            return self.pick_now[event.source]
+        if not called and all(_choice_jump(b) is not False
+                              for b in flow.bodies):
+            # Choices that jump or fall out of the menu read as a scene
+            # cut short or a way out (_skip_ahead, _leaving_fork).
+            return None
+        record = parsed.menus[flow.menu]
+        tests = record.choice_tests or [None] * len(flow.bodies)
+        allowed = []
+        for k, _body in enumerate(flow.bodies):
+            test = tests[k] if k < len(tests) else None
+            if test and evaluate(test, state) is False:
+                continue
+            allowed.append(k)
+        if not allowed:
+            return -1
+        raise _Pick(event.source, allowed)
+
+    def _hook_visits(self, button: Button, state: dict[str, Any]
+                     ) -> list[Visit]:
+        """A hook engine's scene's visits: one per run of picks through
+        the menus whose choices move it on (_picked)."""
+        out: list[Visit] = []
+        todo: list[dict[str, int]] = [{}]
+        tried = 0
+        while todo:
+            picks = todo.pop(0)
+            tried += 1
+            self.pick_now = picks
+            self.pick_met = set()
+            try:
+                v = self.visit(button, state)
+                v.picks = picks
+                out.append(v)
+            except _Pick as pick:
+                if len(picks) >= _PICKS_DEEP \
+                        or tried + len(todo) + len(pick.choices) \
+                        > _PICKS_MAX:
+                    raise HubFail(f"the menu at {pick.source} has too "
+                                  "many ways through it") from None
+                todo += [{**picks, pick.source: k} for k in pick.choices]
+            finally:
+                self.pick_now = {}
+        return out
+
+    def _again(self, v: Visit) -> Visit | None:
+        """``v``'s button visited again from where it left the story, its
+        menus picked as ``v`` picked them (_hook_visits); None when that
+        visit meets a menu ``v`` did not pick through."""
+        self.pick_now = getattr(v, "picks", {})
+        self.pick_met = set()
+        try:
+            got = self.visit(v.button, v.after)
+        except _Pick:
+            return None
+        except HubFail:
+            if not self.hooks:
+                raise
+            # Its reading failing now (the world's reading run long): its
+            # repeats go uncounted.
+            return None
+        finally:
+            self.pick_now = {}
+        got.picks = getattr(v, "picks", {})
+        return got
+
+    def _moving(self, bodies: list[list[Event]]) -> bool:
+        """_moves, but in a hook engine's world (docs/plan.md Phase 68
+        item 15c) a choice's call of a label that comes back having
+        changed nothing the world follows (_quiet_call) is no move: the
+        walk reads it in the menu's copy, as written."""
+        from . import hook_engine
+        if self.label != hook_engine.WORLD:
+            return _moves(bodies)
+        for body in bodies:
+            for event in body:
+                if event.kind == "call" and event.flow is not None \
+                        and self._quiet_call(event.flow.target):
+                    continue
+                if event.kind in ("jump", "call", "return", "screen"):
+                    return True
+                if event.kind == "fork" and event.flow is not None and (
+                        any(s.kind in ("jump", "return")
+                            or s.kind == "call"
+                            and not self._quiet_call(s.target)
+                            for steps in event.flow.alternatives
+                            for s in steps)
+                        or self._moving(event.flow.bodies)):
+                    return True
+        return False
+
+    def _quiet_call(self, target: str | None) -> bool:
+        """Whether a call of ``target`` comes back to its caller having
+        changed nothing the world follows: it does not leave by a jump,
+        and neither it nor a label it leads to is one of the world's or
+        sets a value the hub tracks."""
+        if not target or target not in self.prog.labels:
+            return False
+        if not hasattr(self, "quiet_calls"):
+            self.quiet_calls: dict[str, bool] = {}
+        got = self.quiet_calls.get(target)
+        if got is not None:
+            return got
+        got = not _never_returns(self.prog, target)
+        set_in = self.prog.set_in()
+        seen: set[str] = set()
+        todo = [target]
+        while got and todo:
+            name = todo.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            if len(seen) > _QUIET_CALL_MAX or name == self.label \
+                    or name in self.world \
+                    or set_in.get(name, set()) & self.tracked:
+                got = False
+                break
+            todo += self.prog.succ.get(name, ())
+        self.quiet_calls[target] = got
+        return got
 
     def _skip_ahead(self, event: Event, state: dict[str, Any],
                     at: tuple[int, list[Event], int] | None
@@ -3215,8 +3750,44 @@ class _Hub:
             return
         for name in _stored_in(bodies):
             if name in self.tracked:
+                offered = self._offered(name, bodies, state)
+                if offered is not None:
+                    state[name] = offered
+                    continue
                 state[name] = UNKNOWN
                 self.reader_vars.add(name)
+
+    def _offered(self, name: str, bodies: list[list[Event]],
+                 state: dict[str, Any]) -> Any:
+        """A hook engine's scene flag (docs/plan.md Phase 68 item 15c)
+        that some of a menu's choices set: registered whichever the
+        reader picks, so no scene is kept from the reader, as a scene
+        the story before the world may register is offered; None for
+        any other value, or one set to a value not written out."""
+        from . import hook_engine
+        if self.label != hook_engine.WORLD \
+                or not name.startswith((hook_engine.HOOK, hook_engine.AUTO)):
+            return None
+        values = [state.get(name, UNKNOWN)]
+
+        def scan(events: list[Event]) -> bool:
+            for event in events:
+                if event.kind in ("set", "assign") \
+                        and name in stored_names(event.text or ""):
+                    got = assignment(event.text or "")
+                    if not isinstance(got, tuple) or got[0] != name \
+                            or got[1] != "=":
+                        return False
+                    values.append(evaluate(got[2], state))
+                if event.kind == "fork" and event.flow is not None \
+                        and not all(scan(b) for b in event.flow.bodies):
+                    return False
+            return True
+
+        if not all(scan(body) for body in bodies) \
+                or any(not isinstance(v, int) for v in values):
+            return None
+        return max(values)
 
     def _leaving_fork(self, event: Event, state: dict[str, Any],
                       called: bool) -> tuple[Event, Any]:
@@ -3353,6 +3924,19 @@ class _Hub:
                            nest=site.nest)
         after = dict(got.outcome.state)
         after.pop("_return", None)
+        if self.hooks:
+            # A scene a test the converter cannot tell may register is
+            # offered (as _with_brought offers one the story before the
+            # world may register).
+            from . import hook_engine
+            for k, v in after.items():
+                if v is UNKNOWN and k.startswith((hook_engine.HOOK,
+                                                  hook_engine.AUTO)):
+                    after[k] = 1
+            # Kept against the world's base (_Delta), the run's own copy
+            # let go.
+            after = _Delta.of(after)
+            got.outcome.state = after
         if got.outcome.kind != "hub":
             kind = "out"
         else:
@@ -3366,6 +3950,27 @@ class _Hub:
                 "move" if after.get(SITE) != state.get(SITE) else "idle"
         return Visit(button, got, after, kind)
 
+    def _hook_options(self, state: dict[str, Any]) -> list[Visit]:
+        """options() in a hook engine's world (docs/plan.md Phase 68 item
+        15c): a scene whose reading fails (a menu the reader loops
+        through) is left out of the world, its reason in the hub's record
+        (``left_out``), and the world plays its other scenes; the world
+        itself is kept only for what fails it as a whole (its reading or
+        its simulation running too long)."""
+        out: list[Visit] = []
+        for b in self.buttons_at(state):
+            # A test the converter cannot tell there offers the scene, as
+            # a flag it cannot tell does (visit).
+            if b.index in self.left_out or not b.gate(state)[0]:
+                continue
+            try:
+                out += self._hook_visits(b, state)
+            except HubFail as why:
+                if str(why) in _WHOLE_WORLD:
+                    raise
+                self.left_out[b.index] = (b, str(why))
+        return out
+
     def _read_elsewhere(self, var: str, own: set[str]) -> bool:
         if var in self.hub_reads:
             return True
@@ -3373,6 +3978,8 @@ class _Hub:
                    for label, reads in self.prog.reads.items())
 
     def options(self, state: dict[str, Any]) -> list[Visit]:
+        if not self.choice and self.hooks:
+            return self._hook_options(state)
         if not self.choice:
             return [self.visit(b, state) for b in self.buttons_at(state)
                     if b.offered(state)]
@@ -3404,8 +4011,9 @@ class _Hub:
 
     def note(self, state: dict[str, Any], opts: list[Visit]) -> None:
         key = self.key(state)
-        if key not in self.noted:
-            self.noted[key] = (state, opts)
+        if key not in self.noted and not (
+                self.hooks and len(self.noted) >= _HOOK_NOTED):
+            self.noted[key] = (_Delta.of(state), opts)
         for v in opts:
             if v.kind in ("productive", "move"):
                 self.edges.setdefault(key, set()).add(self.key(v.after))
@@ -3749,9 +4357,12 @@ class _Hub:
                         break
                     seen_runs.add(w.key())
                     says += w.run.says
-                    if not w.button.offered(w.after):
+                    if not (w.button.gate(w.after)[0] if self.hooks
+                            else w.button.offered(w.after)):
                         break
-                    w = self.visit(w.button, w.after)
+                    w = self._again(w)
+                    if w is None:
+                        break
                 if not says:
                     continue
                 if self.mode == "days":
@@ -4264,6 +4875,13 @@ def _entry_states(prog: _Prog, entries: list[tuple[str, Any]],
     literal `$ x = ...` just before it sets, else the value the story
     brings there (kinetic_extract.arrivals, docs/plan.md Phase 68 item
     9c); a way in where neither tells it keeps the hub as before."""
+    from . import hook_engine
+    hooks = hook_engine.WORLD in region
+    if hooks and len(entries) > 1:
+        # A hook engine's world (docs/plan.md Phase 68 item 15c): a way in
+        # the story's flow does not reach brings nothing to lay out.
+        from .arrivals import reaches
+        entries = [e for e in entries if reaches(prog, e)] or entries
     resets = [_resets(entry, prog) for entry in entries]
     if len(entries) > 1:
         button_sets = {a.target for b in buttons for a in b.actions
@@ -4277,7 +4895,11 @@ def _entry_states(prog: _Prog, entries: list[tuple[str, Any]],
                     and not all(var in r for r in resets):
                 needed.append(var)
         if needed:
-            _brought(prog, entries, resets, needed)
+            gone = _brought(prog, entries, resets, needed, hooks)
+            if gone and len(gone) < len(entries):
+                entries = [e for k, e in enumerate(entries)
+                           if k not in gone]
+                resets = [r for k, r in enumerate(resets) if k not in gone]
     groups: dict[tuple[Any, ...], tuple[dict[str, Any], list, str]] = {}
     for entry, reset in zip(entries, resets):
         one = dict(state)
@@ -4302,20 +4924,31 @@ def _entry_source(entry: tuple[str, Any], prog: _Prog) -> str:
 
 
 def _brought(prog: _Prog, entries: list[tuple[str, Any]],
-             resets: list[dict[str, Any]], needed: list[str]) -> None:
+             resets: list[dict[str, Any]], needed: list[str],
+             hooks: bool = False) -> set[int]:
     """Fill in ``resets`` with the value each of ``needed`` has as the
     story comes to each way in that does not set it again (docs/plan.md
     Phase 68 item 9c): the values the earlier story leaves, worked out
     along it (kinetic_extract.arrivals). A way in where a value is not
     known keeps the hub as before; so does one the story's flow never
     reaches as the converter reads it when a computed jump it does not
-    resolve may still take it (_reached_ways leaves out the others)."""
+    resolve may still take it (_reached_ways leaves out the others). In a
+    hook engine's world, such a way in is left out instead: the indices
+    of those left out."""
     from . import versions
     from .arrivals import arrivals, reaches
+    unreached: set[int] = set()
     lacking = [(entry, reset) for entry, reset in zip(entries, resets)
                if not all(var in reset for var in needed)]
     for entry, _reset in lacking:
-        if not reaches(prog, entry):
+        if not reaches(prog, entry) and hooks and len(entries) > 1:
+            unreached.add(next(k for k, e in enumerate(entries)
+                               if e is entry))
+            continue
+        if not reaches(prog, entry) and not (
+                hooks and all(v in prog.defaults
+                              and _plain(prog.defaults[v])
+                              for v in needed if v not in _reset)):
             var = next(v for v in needed if v not in _reset)
             raise HubFail(f"it is entered from {len(entries)} places, and "
                           f"{var}, which it reads, is not known at the way "
@@ -4323,7 +4956,13 @@ def _brought(prog: _Prog, entries: list[tuple[str, Any]],
                           f"story's flow does not reach")
     values = arrivals(prog, set(needed))
     for entry, reset in lacking:
+        if any(e is entry for e in (entries[k] for k in unreached)):
+            continue
         got = values.at_entry(entry)
+        if got is None and hooks and len(entries) > 1:
+            unreached.add(next(k for k, e in enumerate(entries)
+                               if e is entry))
+            continue
         for var in needed:
             if var in reset:
                 continue
@@ -4348,6 +4987,16 @@ def _brought(prog: _Prog, entries: list[tuple[str, Any]],
                     value = value[0]
                 else:
                     value = UNKNOWN
+            if value is UNKNOWN and hooks and var in prog.defaults \
+                    and _plain(prog.defaults[var]):
+                # A hook engine's world (docs/plan.md Phase 68 item 15c)
+                # entered where the story brings several values: the
+                # value it starts the game with, noted in the hub's
+                # record (``entryGuesses``).
+                value = prog.defaults[var]
+                prog.entry_guesses.append({
+                    "variable": var, "value": value,
+                    "at": _entry_source(entry, prog)})
             if value is UNKNOWN:
                 why = ("which the story's flow does not reach"
                        if got is None else "where the story brings no one "
@@ -4357,6 +5006,7 @@ def _brought(prog: _Prog, entries: list[tuple[str, Any]],
                               f"the way in at {_entry_source(entry, prog)},"
                               f" {why}")
             reset[var] = value
+    return unreached
 
 
 def _resets(entry: tuple[str, Any], prog: _Prog) -> dict[str, Any]:
@@ -4401,6 +5051,17 @@ def _tracked(prog: _Prog, hub_label: str, buttons: list[Button],
     names = _region_names(prog, buttons, region)
     button_sets = {a.target for b in buttons for a in b.actions
                    if a.kind == "set"}
+    from . import hook_engine
+    hooks = hook_engine.WORLD in region
+    if hooks:
+        # A hook engine's world is left only by its ways out: what the
+        # labels its scenes call change (a clock kept as a label the story
+        # before it calls too) changes there, from the values the ways in
+        # bring (_brought); what they read is read in the world.
+        called = _called_from(prog, region)
+        for label in called:
+            names |= prog.reads.get(label, set())
+        region = region | called
     tracked: set[str] = set()
     state: dict[str, Any] = {}
     unknown = coverage_unknown()
@@ -4415,6 +5076,13 @@ def _tracked(prog: _Prog, hub_label: str, buttons: list[Button],
                 continue
             changes = changes + [replace(a, op="=") for a in in_place]
         if var in prog.defaults and not changes:
+            state[var] = prog.defaults[var]
+            continue
+        if hooks and var in prog.defaults and all(
+                a.op == "=" and _literal_value(a.value)
+                == prog.defaults[var] for a in changes):
+            # Only ever set back to its default (a scene's flag no
+            # registration the converter reads sets): a constant.
             state[var] = prog.defaults[var]
             continue
         if var not in resets and var not in prog.defaults:
@@ -4433,6 +5101,26 @@ def _tracked(prog: _Prog, hub_label: str, buttons: list[Button],
     return tracked, state
 
 
+def _called_from(prog: _Prog, region: set[str]) -> set[str]:
+    """The labels ``region``'s labels lead to, and those they go on to."""
+    if prog.called_from is None:
+        prog.called_from = {}
+    key = frozenset(region)
+    got = prog.called_from.get(key)
+    if got is not None:
+        return got
+    out: set[str] = set()
+    todo = [c for name in region for c in prog.succ.get(name, ())]
+    while todo:
+        name = todo.pop()
+        if name in out or name in region or name not in prog.succ:
+            continue
+        out.add(name)
+        todo += list(prog.succ.get(name, ()))
+    prog.called_from[key] = out
+    return out
+
+
 def _region_names(prog: _Prog, buttons: list[Button], region: set[str]
                   ) -> set[str]:
     """The values a hub's buttons and labels read or set."""
@@ -4442,6 +5130,7 @@ def _region_names(prog: _Prog, buttons: list[Button], region: set[str]
         names |= {a.target for a in button.actions if a.kind == "set"}
     for label in region:
         names |= prog.reads.get(label, set())
+    names |= _hook_flags(prog, region)
     set_in = prog.set_in()
     for label in region:
         names |= set_in.get(label, set())
@@ -4457,6 +5146,23 @@ def _region_names(prog: _Prog, buttons: list[Button], region: set[str]
     return names
 
 
+def _hook_flags(prog: _Prog, region: set[str]) -> set[str]:
+    """In a hook engine's world (docs/plan.md Phase 68 items 15 and
+    15c), every scene's flag: the scenes the engine's runner fires
+    inside other scenes (a generated `if flag: call` label) are no
+    button, but their flags are the world's state as its buttons' are."""
+    from . import hook_engine
+    if hook_engine.WORLD not in region:
+        return set()
+    flags = getattr(prog, "_hook_flags", None)
+    if flags is None:
+        read = set().union(*prog.reads.values()) if prog.reads else set()
+        flags = prog._hook_flags = frozenset(
+            name for name in prog.defaults if name in read
+            and name.startswith((hook_engine.HOOK, hook_engine.AUTO)))
+    return set(flags)
+
+
 def _with_brought(prog: _Prog, buttons: list[Button], world: set[str],
                   local: set[str], found: list[tuple[str, Any]],
                   merged: dict[str, Any]) -> dict[str, Any]:
@@ -4467,6 +5173,10 @@ def _with_brought(prog: _Prog, buttons: list[Button], world: set[str],
     value only when a way in sets it again. One the story does not bring
     to every way in as one known value is left as before."""
     region = world | local
+    from . import hook_engine
+    if hook_engine.WORLD in world:
+        # As _tracked reads it: what the labels it leads to change.
+        region = region | _called_from(prog, region)
     button_sets = {a.target for b in buttons for a in b.actions
                    if a.kind == "set"}
     wanted: list[str] = []
@@ -4474,7 +5184,6 @@ def _with_brought(prog: _Prog, buttons: list[Button], world: set[str],
     reads: set[str] = set()
     for label in region:
         reads |= prog.reads.get(label, set())
-    from . import hook_engine
     # A hook engine's world (docs/plan.md Phase 68 item 15): its scenes'
     # flags, which its buttons read, set by the story before it and by
     # the world, as the story brings them, worked out along the story
@@ -4483,6 +5192,7 @@ def _with_brought(prog: _Prog, buttons: list[Button], world: set[str],
     if stop:
         for button in buttons:
             reads |= button.reads()
+        reads |= _hook_flags(prog, region)
     for var in sorted(_region_names(prog, buttons, region)):
         if var in merged:
             continue
@@ -4511,12 +5221,20 @@ def _with_brought(prog: _Prog, buttons: list[Button], world: set[str],
         wanted += outside
     from .arrivals import arrivals, reaches
     found = _reached_ways(prog, found)
+    if stop:
+        # A hook engine's world: the ways in the story's flow reaches
+        # (one it does not reach brings what the others bring).
+        found = [entry for entry in found if reaches(prog, entry)]
     if not wanted or not found \
             or not all(reaches(prog, entry) for entry in found):
         return merged
     values = arrivals(prog, set(wanted), stop=stop)
     out = dict(merged)
     got = [values.at_entry(entry) for entry in found]
+    if stop and any(g is not None for g in got):
+        # A hook engine's world: a way in the walk of the story does not
+        # come to brings nothing.
+        got = [g for g in got if g is not None]
     if any(g is None for g in got):
         return merged
     some = None
@@ -4530,6 +5248,15 @@ def _with_brought(prog: _Prog, buttons: list[Button], world: set[str],
             # (an `if` on a value it does not settle): offered, so no
             # scene is kept from the reader.
             out[var] = 1
+            continue
+        if stop and var in prog.defaults and _plain(prog.defaults[var]):
+            # A hook engine's world (docs/plan.md Phase 68 item 15c): a
+            # value the story brings several ways takes its `default`
+            # (``entryGuesses``), as _brought takes it.
+            out[var] = prog.defaults[var]
+            prog.entry_guesses.append({
+                "variable": var, "value": prog.defaults[var],
+                "at": _entry_source(found[0], prog)})
             continue
         # A counter the ways bring with several values no test of the
         # scripts tells apart (docs/plan.md Phase 68 item 10b): any of them.
@@ -4703,6 +5430,12 @@ def _check_copies(hub: _Hub) -> None:
     cannot say which copy it follows."""
     read = set().union(*hub.prog.reads.values()) if hub.prog.reads \
         else set()
+    if hub.hooks:
+        # A hook engine's world never ends but by its ways out: the tests
+        # that read a pick are those of the labels its layout reads (the
+        # engine's own code of transitions and the like left aside).
+        read = set().union(*(hub.prog.reads.get(name, set())
+                             for name in hub.read_labels | set(hub.out)))
     seen: dict[int, int] = {}
 
     def count(events: list[Event]) -> None:
@@ -4918,6 +5651,17 @@ _AUTO_RETRY = ("a pick leaves another's scenes unplayed: a choice, not an "
 def unfold(parses: list[tuple[str, FileParse]],
            base: str | None = None, model: Any = None,
            hints: Any = None) -> list[dict[str, Any]]:
+    """_unfold, with no state base (_BASE) before or after it."""
+    _BASE[0] = None
+    try:
+        return _unfold(parses, base, model, hints)
+    finally:
+        _BASE[0] = None
+
+
+def _unfold(parses: list[tuple[str, FileParse]],
+            base: str | None = None, model: Any = None,
+            hints: Any = None) -> list[dict[str, Any]]:
     """Lay out every literal screen hub of the project, and every screen
     choice of ways out the story never comes back to (the module's
     docstring); each one's ledger record, laid out or kept and why.
@@ -5047,6 +5791,12 @@ def unfold(parses: list[tuple[str, FileParse]],
             clock = any(classes.get(v) == "clock" for v in tracked)
             if back:
                 modes = ["rounds", "days", "auto"]
+            from . import hook_engine
+            if label == hook_engine.WORLD:
+                # A hook engine's world plays by story day only: its
+                # scenes wait on the clock and on each other (docs/plan.md
+                # Phase 68 item 15c).
+                modes = ["days"]
             wkey = frozenset(world)
             # A reading in rounds that fails on the way to the screen fails
             # every reading so; one that fails in the set's rounds fails
@@ -5163,6 +5913,17 @@ def unfold(parses: list[tuple[str, FileParse]],
             record["entersAt"] = entered
         if hub.sim is not None:
             record["simulation"] = hub.sim.ledger()
+        if hub.hooks and hub.untold:
+            record["testsTakenAsFailing"] = len(hub.untold)
+        if hub.hooks and hub.prog.entry_guesses:
+            record["entryGuesses"] = list({
+                (g["variable"], g["at"]): g
+                for g in hub.prog.entry_guesses}.values())
+        if hub.left_out:
+            # A hook engine's scenes left out (_Hub._hook_options).
+            record["leftOut"] = [
+                {"scene": b.text, "button": b.source, "why": why}
+                for _i, (b, why) in sorted(hub.left_out.items())]
         if hub.versions:
             record["versions"] = _versions_record(hub)
         parses[f][1].hubs.append(record)

@@ -13,7 +13,10 @@ almost none of its story. This adapter reads the engine statically
 already plays by story day (kinetic_extract.hubs, simulation):
 
 - The engine is found by its two registration functions, `add_hook`
-  and `autorun_to_object`, both defined in the game's Python. Beside
+  and `autorun_to_object`, both defined in the game's Python; the
+  adapter runs only where the hints file asks for it (`"adapter":
+  "hooks"`), and elsewhere the ledger says the engine was found and not
+  used (item 15c: its world plays in no game yet). Beside
   them: functions that call `add_hook` with a parameter as its label
   (wrappers that register too), functions whose names say they remove,
   clear or replace hooks, the store the registrations are kept in (the
@@ -161,6 +164,9 @@ class Engine:
     """The engine found in a project's scripts (find)."""
 
     registers: dict[str, int] = field(default_factory=dict)
+    # Wrappers that hand their keywords on to `add_hook` (`**kwargs`):
+    # their keywords are the hook's.
+    passes: set[str] = field(default_factory=set)
     removers: set[str] = field(default_factory=set)
     replacers: set[str] = field(default_factory=set)
     clocks: dict[str, _Def] = field(default_factory=dict)
@@ -170,6 +176,8 @@ class Engine:
     runners: set[str] = field(default_factory=set)
     loop: set[str] = field(default_factory=set)
     regs: list[Reg] = field(default_factory=list)
+    # Every function the scripts define (a registration's gate is one).
+    defs: dict[str, _Def] = field(default_factory=dict)
     # The ledger's record.
     record: dict[str, Any] = field(default_factory=dict)
 
@@ -280,7 +288,7 @@ def find(texts: list[tuple[str, str]]) -> Engine | None:
     defs = _defs(texts)
     if REGISTER not in defs or AUTORUN not in defs:
         return None
-    eng = Engine()
+    eng = Engine(defs=defs)
     eng.registers[REGISTER] = 1
     eng.store, eng.store_key = _store_of(defs[REGISTER])
     for d in defs.values():
@@ -293,13 +301,41 @@ def find(texts: list[tuple[str, str]]) -> Engine | None:
         elif _is_clock(d):
             eng.clocks[d.name] = d
         else:
-            for n in ast.walk(d.node):
-                if _call_name(n) == REGISTER and len(n.args) > 1 \
-                        and isinstance(n.args[1], ast.Name) \
-                        and n.args[1].id in d.params:
-                    eng.registers[d.name] = d.params.index(n.args[1].id)
-                    break
+            at = _wrapped_label(d)
+            if at is not None:
+                eng.registers[d.name] = at
+                if any(_call_name(n) == REGISTER
+                       and any(k.arg is None for k in n.keywords)
+                       for n in ast.walk(d.node)):
+                    eng.passes.add(d.name)
     return eng
+
+
+def _wrapped_label(d: _Def) -> int | None:
+    """The place of the label among a function's arguments when it calls
+    `add_hook` with one of them as the label: a parameter, or a name it
+    takes from its `*args` (`label = args[1]`); None for no wrapper."""
+    vararg = d.node.args.vararg.arg if d.node.args.vararg else None
+    taken: dict[str, int] = {}
+    if vararg is not None:
+        for n in ast.walk(d.node):
+            if isinstance(n, ast.Assign) and len(n.targets) == 1 \
+                    and isinstance(n.targets[0], ast.Name) \
+                    and isinstance(n.value, ast.Subscript) \
+                    and isinstance(n.value.value, ast.Name) \
+                    and n.value.value.id == vararg \
+                    and isinstance(n.value.slice, ast.Constant) \
+                    and isinstance(n.value.slice.value, int):
+                taken.setdefault(n.targets[0].id, n.value.slice.value)
+    for n in ast.walk(d.node):
+        if _call_name(n) == REGISTER and len(n.args) > 1 \
+                and isinstance(n.args[1], ast.Name):
+            name = n.args[1].id
+            if name in d.params:
+                return d.params.index(name)
+            if name in taken:
+                return taken[name]
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -424,7 +460,13 @@ def _registration(eng: Engine, call: ast.Call, source: str) -> Reg | None:
     room = kwargs.get("scene")
     if room is None and name == REGISTER and len(args) > 2:
         room = _literal(args[2])
-    if name != REGISTER:
+    if name != REGISTER and name in eng.defs:
+        # Where a wrapper registers, worked out from the site's literal
+        # values (`add_hook_day(LABEL, day=5)` on object `day_5`).
+        placed = _wrapper_place(eng.defs[name], call)
+        if placed is not None:
+            obj, room = placed
+    if name != REGISTER and name not in eng.passes:
         # A wrapper's keywords say where, not which hook it is.
         kwargs = {k: v for k, v in kwargs.items() if k in ("once",)}
     return Reg(label, False, obj if isinstance(obj, str) else None,
@@ -560,6 +602,160 @@ class _Clock:
 _AUG = {ast.Add: "+=", ast.Sub: "-="}
 
 
+def _pattern(node: ast.AST) -> tuple[str, str, str] | None:
+    """An object name made from one value, `"day_" + str(day)` (with a
+    literal after it too): (its text before, the value's name, its text
+    after); None for any other expression."""
+    parts: list[ast.AST] = []
+
+    def flat(n: ast.AST) -> None:
+        if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add):
+            flat(n.left)
+            flat(n.right)
+        else:
+            parts.append(n)
+    flat(node)
+    texts = [isinstance(p, ast.Constant) and isinstance(p.value, str)
+             for p in parts]
+    values = [k for k, p in enumerate(parts) if isinstance(p, ast.Call)
+              and _call_name(p) == "str" and len(p.args) == 1
+              and isinstance(p.args[0], ast.Name)]
+    if len(values) != 1 or sum(texts) != len(parts) - 1:
+        return None
+    k = values[0]
+    return ("".join(p.value for p in parts[:k]), parts[k].args[0].id,
+            "".join(p.value for p in parts[k + 1:]))
+
+
+def _matched(pattern: tuple[str, str, str], obj: str | None) -> str | None:
+    """The value an object name made by ``pattern`` names, written as a
+    Python literal (a whole number as such); None when it does not
+    match."""
+    before, _name, after = pattern
+    if obj is None or not obj.startswith(before) \
+            or not obj.endswith(after) \
+            or len(obj) <= len(before) + len(after):
+        return None
+    value = obj[len(before):len(obj) - len(after)]
+    return value if re.fullmatch(r"-?\d+", value) else repr(value)
+
+
+_SAFE = (ast.Expression, ast.Constant, ast.BinOp, ast.Compare, ast.BoolOp,
+         ast.UnaryOp, ast.Subscript, ast.Dict, ast.List, ast.Tuple,
+         ast.Load, ast.operator, ast.cmpop, ast.boolop, ast.unaryop,
+         ast.Call, ast.Name)
+
+
+def _evaluate(node: ast.AST, env: dict[str, Any]) -> Any:
+    """``node`` evaluated with ``env``'s literal values (and `str`); _NOT
+    for one that reads anything else."""
+    class Sub(ast.NodeTransformer):
+        def visit_Name(self, n: ast.Name) -> ast.AST:
+            if n.id in env and env[n.id] is not _NOT:
+                return ast.copy_location(ast.Constant(env[n.id]), n)
+            return n
+    try:
+        tree = ast.Expression(ast.fix_missing_locations(Sub().visit(
+            ast.parse(ast.unparse(node), mode="eval").body)))
+        tree = ast.parse(ast.unparse(tree), mode="eval")
+    except (SyntaxError, ValueError, TypeError):
+        return _NOT
+    for n in ast.walk(tree):
+        if not isinstance(n, _SAFE) or isinstance(n, ast.Name) \
+                and n.id != "str" or isinstance(n, ast.Call) \
+                and _call_name(n) != "str":
+            return _NOT
+    try:
+        return eval(compile(tree, "<hooks>", "eval"),  # noqa: S307
+                    {"__builtins__": {}}, {"str": str})
+    except Exception:  # noqa: BLE001 - a value we cannot tell
+        return _NOT
+
+
+def _wrapper_place(d: _Def, call: ast.Call) -> tuple[Any, Any] | None:
+    """The object and room a wrapper's `add_hook` call registers on for a
+    site's literal arguments: its body run for them as far as that call
+    (assignments of values it can tell, `if` tests it can decide); None
+    when it cannot tell."""
+    env: dict[str, Any] = {}
+    args = [_literal(a) for a in call.args]
+    kwargs = _kwargs(call)
+    if kwargs is None or any(a is _NOT for a in args):
+        return None
+    env.update(zip(d.params, args))
+    if d.node.args.vararg is not None:
+        env[d.node.args.vararg.arg] = tuple(args)
+    if d.node.args.kwarg is not None:
+        env[d.node.args.kwarg.arg] = dict(kwargs)
+    for k, v in kwargs.items():
+        if k in d.params:
+            env[k] = v
+
+    def run(body: list[ast.stmt]) -> Any:
+        for st in body:
+            if isinstance(st, ast.Assign) and len(st.targets) == 1 \
+                    and isinstance(st.targets[0], ast.Name):
+                env[st.targets[0].id] = _evaluate(st.value, env)
+            elif isinstance(st, ast.If):
+                held = _evaluate(st.test, env)
+                if held is _NOT:
+                    return None
+                got = run(st.body if held else st.orelse)
+                if got is not False:
+                    return got
+            elif isinstance(st, ast.Expr) and _call_name(st.value) \
+                    == REGISTER and st.value.args:
+                obj = _evaluate(st.value.args[0], env)
+                room = next((_evaluate(k.value, env)
+                             for k in st.value.keywords
+                             if k.arg == "scene"), _NOT)
+                if room is _NOT and len(st.value.args) > 2:
+                    room = _evaluate(st.value.args[2], env)
+                if not isinstance(obj, str):
+                    return None
+                return obj, room if isinstance(room, str) else None
+            elif isinstance(st, (ast.Return, ast.For, ast.While, ast.With,
+                                 ast.Try)):
+                return None
+        return False
+
+    got = run(d.node.body)
+    return got if isinstance(got, tuple) else None
+
+
+def _gate_expr(d: _Def) -> str | None:
+    """A registration's gate function (`func="NAME"`) as a test of the
+    game's own values: a body of `if TEST: return True|False` lines and a
+    last `return`, its `global` line aside; None for any other body, or
+    one that reads its parameters (the hook's own record)."""
+    if any(isinstance(n, ast.Name) and n.id in d.params
+           for n in ast.walk(d.node)):
+        return None
+    body = [st for st in d.node.body
+            if not isinstance(st, (ast.Global, ast.Pass))
+            and not (isinstance(st, ast.Expr)
+                     and isinstance(st.value, ast.Constant))]
+    rest = "False"
+    if body and isinstance(body[-1], ast.Return):
+        value = body.pop().value
+        if value is None:
+            return None
+        rest = ast.unparse(value)
+    for st in reversed(body):
+        if not isinstance(st, ast.If) or st.orelse or len(st.body) != 1 \
+                or not isinstance(st.body[0], ast.Return) \
+                or not isinstance(st.body[0].value, ast.Constant) \
+                or not isinstance(st.body[0].value.value, bool):
+            return None
+        test = ast.unparse(st.test)
+        if st.body[0].value.value:
+            rest = test if rest == "False" else f"({test}) or ({rest})"
+        else:
+            rest = f"not ({test})" if rest == "True" \
+                else f"not ({test}) and ({rest})"
+    return rest
+
+
 # --------------------------------------------------------------------------
 # The rewrite
 # --------------------------------------------------------------------------
@@ -568,25 +764,33 @@ def _slug(label: str) -> str:
     return re.sub(r"\W", "_", label)
 
 
+# The record of an engine found where the hints file does not ask for
+# the adapter.
+NOT_ASKED = ('found, not used: the hints file\'s "adapter": "hooks" asks '
+             'for it')
+
+
 def adapt(texts: list[tuple[str, str]], adapter: str | None,
           read: Callable[[str], bytes | None]
           ) -> tuple[list[tuple[str, str]], dict[str, Any] | None]:
     """``texts`` with the hook engine's world written out when the
-    engine is found (``adapter`` None) or the hints file forces it
-    (``adapter`` "hooks"); ``read`` gives a data file's bytes by its
-    path under game/. Returns the texts and the ledger's record (None
-    when the adapter does not apply and was not asked for)."""
-    if adapter not in (None, NAME):
-        if adapter is not None and find(texts) is not None:
-            return texts, {"name": adapter, "hookEngine": "found, not "
-                           "used: the hints file names another adapter"}
-        return texts, None
+    hints file asks for it (``adapter`` "hooks"); ``read`` gives a data
+    file's bytes by its path under game/. Returns the texts and the
+    ledger's record: the engine found and not used when the hints file
+    does not ask for it (docs/plan.md Phase 68 item 15c: its world plays
+    in no game yet, so a default conversion does not pay for it), None
+    when there is no engine and it was not asked for."""
+    if adapter != NAME:
+        if find(texts) is None:
+            return texts, None
+        if adapter is None:
+            return texts, {"name": NAME, "hookEngine": NOT_ASKED}
+        return texts, {"name": adapter, "hookEngine": "found, not "
+                       "used: the hints file names another adapter"}
     eng = find(texts)
     if eng is None:
-        if adapter == NAME:
-            return texts, {"name": NAME, "hookEngine": f"not found: the "
-                           f"scripts define no {REGISTER} and {AUTORUN}"}
-        return texts, None
+        return texts, {"name": NAME, "hookEngine": f"not found: the "
+                       f"scripts define no {REGISTER} and {AUTORUN}"}
     return _Rewrite(texts, eng, read).run()
 
 
@@ -796,6 +1000,33 @@ class _Rewrite:
                     return False
         return True
 
+    def _gates(self) -> dict[str, str]:
+        """Each scene's gate (`func="NAME"` on its registrations, or a
+        list of them, any of which may hold): a test of the game's own
+        values its button and its runner calls read, where every
+        registration of the scene gives the same and the functions read
+        so (_gate_expr)."""
+        out: dict[str, str] = {}
+        funcs: dict[str, set[Any]] = {}
+        for r in self.eng.regs:
+            if not r.auto:
+                value = r.kwargs.get("func")
+                funcs.setdefault(r.label, set()).add(
+                    tuple(value) if isinstance(value, list) else value)
+        for label, values in funcs.items():
+            if len(values) != 1:
+                continue
+            value = next(iter(values))
+            names = list(value) if isinstance(value, tuple) else [value]
+            if not names or not all(isinstance(n, str) for n in names):
+                continue
+            tests = [_gate_expr(self.eng.defs[n]) if n in self.eng.defs
+                     else None for n in names]
+            if all(tests):
+                out[label] = " or ".join(f"({t})" if len(tests) > 1
+                                         else t for t in tests)
+        return out
+
     def _count(self, what: str) -> None:
         self.counts[what] = self.counts.get(what, 0) + 1
 
@@ -862,13 +1093,16 @@ class _Rewrite:
     def _fired(self, reg: Reg) -> bool:
         """Whether a literal runner call fires the registration."""
         return (reg.obj, reg.room) in self._fire_sites \
-            or (reg.obj, None) in self._fire_sites
+            or (reg.obj, None) in self._fire_sites \
+            or any(_matched(p, reg.obj) is not None and room == reg.room
+                   for p, room in self._fire_patterns)
 
     # -- rewriting ---------------------------------------------------
 
     def _write_rewrites(self) -> None:
         eng = self.eng
         self._fire_sites: set[tuple[str | None, str | None]] = set()
+        self._fire_patterns: set[tuple[tuple[str, str, str], str]] = set()
         fire_labels: dict[tuple[Any, Any], str] = {}
         # Runner calls with a literal object (and room), and the click
         # loop's jumps, first: they decide which hooks are buttons.
@@ -880,17 +1114,27 @@ class _Rewrite:
                 if m and m.group(2) in eng.runners:
                     call = _statement_call(f"f{m.group(3) or '()'}")
                     args = [_literal(a) for a in (call.args if call else [])]
+                    pattern = _pattern(call.args[0]) \
+                        if call and call.args else None
                     if args and isinstance(args[0], str) and (
                             len(args) < 2 or isinstance(args[1], str)):
                         key = (args[0], args[1] if len(args) > 1 else None)
                         self._fire_sites.add(key)
-                        if key not in fire_labels:
-                            fire_labels[key] = f"{WORLD}_fire_" \
-                                f"{len(fire_labels) + 1}"
-                        self._edit(ln, f"call {fire_labels[key]}",
-                                   "runner call")
+                    elif pattern is not None and len(args) > 1 \
+                            and isinstance(args[1], str):
+                        # An object named from the clock (`"day_" +
+                        # str(day)`): the scenes registered on the objects
+                        # it names, each while the clock names its own.
+                        key = (pattern, args[1])
+                        self._fire_patterns.add(key)
                     else:
                         self._edit(ln, "pass", "runner call passed")
+                        continue
+                    if key not in fire_labels:
+                        fire_labels[key] = f"{WORLD}_fire_" \
+                            f"{len(fire_labels) + 1}"
+                    self._edit(ln, f"call {fire_labels[key]}",
+                               "runner call")
                     continue
                 if _CALL_EXPR_RE.match(ln.indent + ln.text):
                     self._edit(ln, "pass", "computed call passed")
@@ -1075,6 +1319,7 @@ class _Rewrite:
             out.append(f"default {flag} = 0")
         out += ["", f"label {WORLD}:", f"    call screen {WORLD}",
                 f"    jump {WORLD}", ""]
+        gates = self._gates()
         plays: dict[tuple[str, bool], str] = {}
         for n, (flag, label, auto) in enumerate(flags, start=1):
             play = f"{WORLD}_play_{n}"
@@ -1103,18 +1348,37 @@ class _Rewrite:
             for flag, label, auto in flags:
                 if auto or label in quiet:
                     continue
-                if any(r.label == label and not r.auto and r.obj == obj
-                       and (room is None or r.room in (room, None))
-                       for r in regs):
-                    body += [f"    if {flag}:",
-                             f"        call {plays[(label, False)]}"]
+                if isinstance(obj, tuple):
+                    # Fired while the clock names an object it is on.
+                    values = sorted({_matched(obj, r.obj) for r in regs
+                                     if r.label == label and not r.auto
+                                     and r.room == room
+                                     and _matched(obj, r.obj) is not None})
+                    if not values:
+                        continue
+                    when = " or ".join(f"{obj[1]} == {v}" for v in values)
+                    test = f"{flag} and ({when})"
+                elif any(r.label == label and not r.auto and r.obj == obj
+                         and (room is None or r.room in (room, None))
+                         for r in regs):
+                    test = flag
+                else:
+                    continue
+                gate = gates.get(label)
+                if gate:
+                    test = f"{test} and ({gate})"
+                body += [f"    if {test}:",
+                         f"        call {plays[(label, False)]}"]
             self.generated[name] = body + ["    return"]
         out += [f"screen {WORLD}():"]
         for flag, label, go in buttons:
             text = label.replace('"', "'").replace("[", "[[") \
                 .replace("{", "{{")
+            test = flag
+            if flag and gates.get(label) and flag.startswith(HOOK):
+                test = f"{flag} and ({gates[label]})"
             if flag:
-                out += [f"    if {flag}:",
+                out += [f"    if {test}:",
                         f'        textbutton "{text}" action Jump("{go}")']
             else:
                 out.append(f'    textbutton "{text}" action Jump("{go}")')

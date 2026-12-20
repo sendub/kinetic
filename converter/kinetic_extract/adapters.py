@@ -9,9 +9,9 @@ to 14). The hints file's `adapter` names one; a name not in ADAPTERS is
 refused (exit 2). A new adapter is one more ``register`` call.
 
 `hooks` (item 15, kinetic_extract.hook_engine) reads a game's own
-run-time hook engine: it applies wherever the engine is found, unless
-the hints file names another adapter, and the hints file's
-`"adapter": "hooks"` asks for it by name.
+run-time hook engine where the hints file's `"adapter": "hooks"` asks
+for it; elsewhere the build ledger says the engine was found and not
+used (item 15c).
 """
 
 from __future__ import annotations
@@ -45,8 +45,8 @@ register(Adapter(
 register(Adapter(
     "hooks", "a game's own engine that registers scenes on room objects "
     "at run time (add_hook, autorun_to_object): its registrations read as "
-    "scenes, its day and part of the day as the clock (picked where the "
-    "engine is found)"))
+    "scenes, its day and part of the day as the clock (asked for by name: "
+    "the engine found is not used otherwise)"))
 register(Adapter(
     "none", "no free-roam world laid out: every hub and dispatcher left "
     "as the walk reads it, as for a linear game", unfold=False))

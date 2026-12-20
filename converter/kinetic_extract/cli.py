@@ -2890,6 +2890,45 @@ def _hook_world_kept(parses: list[tuple[str, FileParse]]) -> str | None:
     return None
 
 
+# How many lines a hook engine's world may place short of the scripts
+# read as written and still be kept, beside a tenth of them.
+_HOOK_SLACK = 10
+
+
+def _hook_world_laid(parses: list[tuple[str, FileParse]]) -> bool:
+    """Whether the hook engine's world was laid out."""
+    return any(record.get("hub") == hook_engine.WORLD
+               and "layout" in record
+               for _rel, parsed in parses for record in parsed.hubs)
+
+
+def hook_world_holds(mine: int, theirs: int) -> bool:
+    """Whether a hook engine's world laid out, placing or dropping
+    ``mine`` lines, is kept over the scripts read as written, placing
+    ``theirs`` (docs/plan.md Phase 68 item 15c): not when it is short of
+    them by more than a tenth (or a few lines), a world stuck early, its
+    later scenes registered in scenes it cannot read. A few lines more as
+    written are the build's stale scenes and the dead ends a world
+    drops."""
+    return theirs - mine <= max(_HOOK_SLACK, theirs // 10)
+
+
+def dropped_lines(parses: list[tuple[str, FileParse]]) -> int:
+    """How many say lines the hook engine's world drops."""
+    return len({drop.get("line") for _rel, parsed in parses
+                for record in parsed.hubs
+                if record.get("hub") == hook_engine.WORLD
+                for drop in record.get("dropped", [])})
+
+
+def placed_lines(result: Any, parses: list[tuple[str, FileParse]]
+                 ) -> int:
+    """How many of the scripts' say lines a walk places."""
+    says = {say.key for _rel, parsed in parses for say in parsed.say_lines}
+    return len(says & set(coverage_mod.placed_ids(
+        [r for r in result.items if not r.skipped], [])))
+
+
 def _walk_project(one: _Parsed, args: argparse.Namespace) -> _Episode:
     """Walk one parsed project (_parse_one): its free-roam worlds laid
     out with the hints file's (docs/plan.md Phase 68 item 13), then the
@@ -2905,7 +2944,8 @@ def _walk_project(one: _Parsed, args: argparse.Namespace) -> _Episode:
         # Literal screen hubs unfolded into ordinary story (docs/plan.md
         # Phase 68 item 7), before the menus and chains are worded.
         hubs_mod.unfold(parses, args.base_language, scene_model, world)
-        kept = _hook_world_kept(parses) if hints.adapter is None else None
+        kept = _hook_world_kept(parses) \
+            if hints.adapter == hook_engine.NAME else None
         again = _parse_one(project, args, one.n, one.carried,
                            adapter="none") if kept is not None else None
         if again is not None:
@@ -2928,32 +2968,73 @@ def _walk_project(one: _Parsed, args: argparse.Namespace) -> _Episode:
             world = hints_mod.world_hints(hints, one.prefix, scene_model,
                                           parses)
             hubs_mod.unfold(parses, args.base_language, scene_model, world)
-    hints_mod.mark_dropped(world, parses)
-    hints_mod.mark_versions(hints, parses)
-    # The if chains' kinds and words, before the walk lays them out.
-    conditions.prepare(parses, args.base_language, args.condition_names,
-                       args.label)
     implicit = ImplicitImages(game_dir, asset_archives)
     audio_files = AudioFiles(game_dir, asset_archives)
-    # The voice files config.auto_voice names (docs/plan.md Phase 63
-    # item 11), by each line's translation identifier.
-    auto, auto_setting, auto_problem = auto_voice_mod.auto_voice_for(
-        parses, game_dir, audio_files, args.files, args.auto_voice)
-    result = build_timeline(parses, image_defs, characters, game_dir,
-                            start_label=args.label, max_items=args.max_items,
-                            asset_lookup=asset_archives.lookup,
-                            implicit_lookup=implicit.lookup,
-                            audio_files=audio_files,
-                            also_labels=args.also_label,
-                            include_unreached=args.include_unreached,
-                            automatic_names=implicit.automatic_names,
-                            given_values=args.values,
-                            auto_voice=auto,
-                            picture_probe=sprites.PictureProbe(
-                                args.decoder),
-                            game_size=((args.width, args.height)
-                                       if args.width and args.height
-                                       else None))
+
+    def walk(parses: list[tuple[str, FileParse]], image_defs: Any,
+             characters: Any, world: Any) -> tuple[Any, Any, Any, Any]:
+        hints_mod.mark_dropped(world, parses)
+        hints_mod.mark_versions(hints, parses)
+        # The if chains' kinds and words, before the walk lays them out.
+        conditions.prepare(parses, args.base_language,
+                           args.condition_names, args.label)
+        # The voice files config.auto_voice names (docs/plan.md Phase 63
+        # item 11), by each line's translation identifier.
+        auto, auto_setting, auto_problem = auto_voice_mod.auto_voice_for(
+            parses, game_dir, audio_files, args.files, args.auto_voice)
+        result = build_timeline(
+            parses, image_defs, characters, game_dir,
+            start_label=args.label, max_items=args.max_items,
+            asset_lookup=asset_archives.lookup,
+            implicit_lookup=implicit.lookup, audio_files=audio_files,
+            also_labels=args.also_label,
+            include_unreached=args.include_unreached,
+            automatic_names=implicit.automatic_names,
+            given_values=args.values, auto_voice=auto,
+            picture_probe=sprites.PictureProbe(args.decoder),
+            game_size=((args.width, args.height)
+                       if args.width and args.height else None))
+        return result, auto, auto_setting, auto_problem
+
+    result, auto, auto_setting, auto_problem = walk(
+        parses, image_defs, characters, world)
+    if hints.adapter == hook_engine.NAME and _hook_world_laid(parses):
+        # A hook engine's world laid out (docs/plan.md Phase 68 item 15c)
+        # is kept only where it places (or drops) about the lines the
+        # scripts read as written place: both are walked, the record
+        # saying how many each placed.
+        again = _parse_one(project, args, one.n, one.carried,
+                           adapter="none")
+        hints_mod.apply_classes(hints, again.scene_model)
+        world_again = hints_mod.world_hints(hints, one.prefix,
+                                            again.scene_model, again.parses)
+        hubs_mod.unfold(again.parses, args.base_language,
+                        again.scene_model, world_again)
+        walked = walk(again.parses, again.image_defs, again.characters,
+                      world_again)
+        # The world's lines are those it places and those it drops (a
+        # refusal, a repeat: shown in the scene that plays instead).
+        mine = placed_lines(result, parses) + dropped_lines(parses)
+        theirs = placed_lines(walked[0], again.parses)
+        read = sources["adapter"][0]
+        if not hook_world_holds(mine, theirs):
+            parses, image_defs, characters, sources = (
+                again.parses, again.image_defs, again.characters,
+                again.sources)
+            scene_model, world = again.scene_model, world_again
+            result, auto, auto_setting, auto_problem = walked
+            sources["adapter"] = [{
+                "name": hook_engine.NAME,
+                "hookEngine": f"found, not used: its world places or "
+                              f"drops {mine} lines, the scripts as written "
+                              f"place {theirs}; the scripts are read as "
+                              f"written",
+                **{k: read[k] for k in ("scenes", "autoruns", "buttons",
+                                        "notRead", "notReadCount")
+                   if k in read}}]
+        else:
+            read["linesPlacedOrDropped"] = mine
+            read["linesPlacedAsWritten"] = theirs
     if auto_problem is not None:
         # A pattern not used (not a literal string, or not fillable).
         auto_problem[0].reports.append(auto_problem[1])

@@ -54,7 +54,7 @@ import re
 from collections import Counter, deque
 from typing import Any
 
-from . import coverage, hook_engine, versions
+from . import coverage, hook_engine, hubs, versions
 from .hubs import UNKNOWN, HubFail, Visit, _Hub, _frozen
 from .scenes import CLOCK, RESOURCE
 
@@ -63,6 +63,9 @@ from .scenes import CLOCK, RESOURCE
 SEARCH_DEPTH = 64
 SEARCH_STATES = 400
 PLAYS_MAX = 2000
+# How many states' visits a hook engine's world keeps at once, and how
+# many it notes for its drops (hubs._Hub.note).
+HOOK_CACHE = 300
 # The ledger lists the first steps played.
 STEPS_LISTED = 60
 
@@ -70,6 +73,17 @@ PLENTY = float("inf")
 # Why a hub is not played by story day: its picks exclude each other.
 EXCLUSIVE = "a pick leaves another's scenes unplayed: a choice, not an order"
 _COMPARE = re.compile(r"(==|!=|<=|>=|<|>)")
+
+
+def _clock_of(state: dict[str, Any], clock: Any) -> dict[str, Any]:
+    """A step's clock as the ledger lists it, a value the run does not
+    know as null (a hook engine's world follows such values)."""
+    out: dict[str, Any] = {}
+    for var in sorted(clock):
+        value = state.get(var)
+        out[var] = value if isinstance(
+            value, (str, int, float, bool, type(None))) else None
+    return out
 
 
 def _cap_of(op: str, value: int, left: bool) -> int:
@@ -197,6 +211,8 @@ class Sim:
         self.resources = {v for v in hub.tracked
                           if classes.get(v) == RESOURCE}
         self.caps = caps(hub)
+        # The clock's values that count on (the day), found once.
+        self.days: list[str] | None = None
         hub.key = self.key
         self.placed: set[Any] = set()
         self.turn = 0
@@ -204,6 +220,7 @@ class Sim:
         self.grind_day: dict[int, tuple[Any, ...]] = {}
         self.cache: dict[tuple[Any, ...], list[Visit]] = {}
         self.met = False
+        self.unplayed = 0
         self.plays = 0
         self.steps: list[dict[str, Any]] = []
         self.passed: Counter = Counter()
@@ -257,6 +274,10 @@ class Sim:
         concrete = _frozen(state)
         if concrete in self.cache:
             return self.cache[concrete]
+        if self.hub.hooks and len(self.cache) >= HOOK_CACHE:
+            # A hook engine's world: its states' visits are many and
+            # large; the ones met lately are kept.
+            self.cache.clear()
         opts = self.hub.options(state)
         for v in opts:
             v.cat = self.category(v, state)
@@ -281,7 +302,7 @@ class Sim:
             return "idle"
         if v.kind == "move":
             return "move"
-        before, after = dict(self.key(state)), dict(self.key(v.after))
+        before, after = _pairs(self.key(state)), _pairs(self.key(v.after))
         own = v.run.labels - self.hub.site_labels
         changed = {k for k in set(before) | set(after)
                    if before.get(k) != after.get(k)
@@ -365,12 +386,16 @@ class Sim:
         chain at a time (the hints file), the one played most lately."""
         if self.by_chain:
             return min(visits, key=lambda v: (
-                -self.last.get(v.button.index, -1), v.button.index))
-        return min(visits, key=lambda v: (self.last.get(v.button.index, -1),
+                self.later(v), -self.last.get(v.button.index, -1),
+                v.button.index))
+        return min(visits, key=lambda v: (self.later(v),
+                                          self.last.get(v.button.index, -1),
                                           v.button.index))
 
     def search(self, state: dict[str, Any], goal: str,
-               only: int | None = None) -> list[Visit] | None:
+               only: int | None = None,
+               before: tuple[Any, ...] | None = None
+               ) -> list[Visit] | None:
         """The shortest run of visits from ``state`` to one showing
         something new (``goal`` "new", that visit last) or to a state
         offering a way out ("out"); with ``only``, to that button's next
@@ -384,17 +409,21 @@ class Sim:
             if path:
                 if goal == "new":
                     fresh = [v for v in opts if self.new(v, s)
-                             and (only is None or v.button.index == only)]
+                             and (only is None or v.button.index == only)
+                             and (before is None
+                                  or self.later(v) < before)]
                     if fresh:
                         return path + [self.choose(fresh)]
                 elif any(v.cat == "out" for v in opts):
                     return path
             if len(path) >= SEARCH_DEPTH:
                 continue
-            for v in opts:
+            for v in sorted(opts, key=self.later):
                 if v.cat not in ("step", "grind", "wait", "move"):
                     continue
                 if only is not None and self.new(v, s):
+                    continue
+                if before is not None and self.later(v) >= before:
                     continue
                 k = self.key(v.after)
                 if k in seen:
@@ -404,6 +433,29 @@ class Sim:
                 seen.add(k)
                 frontier.append((v.after, path + [v]))
         return None
+
+    def later(self, v: Visit) -> tuple[Any, ...]:
+        """How far a visit moves the clock's numbers (the day): the
+        search tries the visits that move it least first, so the story
+        waits for this evening before the next morning."""
+        return self.now(v.after)
+
+    def now(self, state: dict[str, Any]) -> tuple[Any, ...]:
+        """The clock's counting numbers at ``state`` (the day; 0 for a
+        value no number), in a hook engine's world (docs/plan.md Phase 68
+        item 15c); none elsewhere."""
+        if not self.hub.hooks:
+            return ()
+        if self.days is None:
+            prog = self.hub.prog
+            self.days = sorted(
+                var for var in self.clock
+                if any(a.op == "+=" or a.op == "=" and re.match(
+                    rf"\s*{re.escape(var)}\s*\+", a.value or "")
+                    for a in prog.sets.get(var, [])))
+        return tuple(state.get(var) if isinstance(state.get(var), int)
+                     and not isinstance(state.get(var), bool) else 0
+                     for var in self.days)
 
     # -- playing ------------------------------------------------------
 
@@ -427,8 +479,7 @@ class Sim:
                 "labels": sorted(l for l in v.run.labels
                                  if l != self.hub.label)}
             if self.clock:
-                one["clock"] = {var: state.get(var)
-                                for var in sorted(self.clock)}
+                one["clock"] = _clock_of(state, self.clock)
             self.steps.append(one)
         else:
             self.steps_more += 1
@@ -473,6 +524,10 @@ class Sim:
         arrival = hub.arrive_or_fail(s0)
         refs: list[tuple[Any, ...]] = list(arrival.refs)
         state = dict(arrival.outcome.state)
+        if hub.hooks and hubs._BASE[0] is None:
+            # A hook engine's world: its states kept against where it
+            # starts (hubs._Delta).
+            hubs._BASE[0] = dict(state)
         # What the way in shows is shown: a visit coming back through it
         # (the hub's own lines before its screen) shows nothing new.
         self.placed |= shows(arrival)
@@ -485,7 +540,13 @@ class Sim:
                 if self.holds[scene]:
                     self.wh.note("interleave", {
                         "hub": hub.label, "pin": scene, "after": after})
-        if self.offered - self.placed - self.dropped \
+        if hub.label == hook_engine.WORLD:
+            # A hook engine's world (docs/plan.md Phase 68 item 15c): the
+            # scenes a pick left unplayed are the world's own choices the
+            # converter does not read; their lines are counted in the
+            # ledger, unplayed.
+            self.unplayed = len(self.offered - self.placed - self.dropped)
+        elif self.offered - self.placed - self.dropped \
                 or self.outs_offered - self.outs_taken:
             # Order only reorders: a pick that leaves another's scenes
             # unplayed is the reader's (a pool), read by state instead
@@ -512,6 +573,20 @@ class Sim:
                     state = self.play(path[-1], state, refs)
                     continue
             fresh = [v for v in opts if self.new(v, state)]
+            if fresh and self.clock and min(map(self.later, fresh)) \
+                    > self.now(state):
+                # Only a move of the clock's day shows something new (a
+                # night whose dawn plays a scene): something new sooner
+                # (this evening's scene) goes first.
+                path = self.search(state, "new",
+                                   before=min(map(self.later, fresh)))
+                if path:
+                    for v in path[:-1]:
+                        self.on_way(self.options(state))
+                        state = self.pass_(v)
+                    self.on_way(self.options(state))
+                    state = self.play(path[-1], state, refs)
+                    continue
             if fresh:
                 state = self.play(self.choose(fresh), state, refs)
                 continue
@@ -609,6 +684,8 @@ class Sim:
         }
         if self.steps_more:
             out["moreSteps"] = self.steps_more
+        if self.unplayed:
+            out["linesOfferedNotPlayed"] = self.unplayed
         if self.clock:
             out["clock"] = sorted(self.clock)
         if self.caps:
@@ -616,6 +693,15 @@ class Sim:
         if self.met:
             out["resourcesMet"] = sorted(self.resources)
         return out
+
+
+def _pairs(key: tuple[Any, ...]) -> dict[str, Any]:
+    """A state's key (hubs._frozen) as its names' values; for one kept
+    against a base, those that differ from it (a name met in one key
+    and not the other differs)."""
+    if key and key[0] == hubs._DIFF:
+        key = key[1:]
+    return dict(key)
 
 
 def shows(run: Any) -> set[Any]:
@@ -721,8 +807,7 @@ def _dispatch(hub: _Hub, s0: dict[str, Any]) -> list[tuple[Any, ...]]:
                 one: dict[str, Any] = {"labels": sorted(got.labels - {
                     hub.label})}
                 if sim.clock:
-                    one["clock"] = {var: state.get(var)
-                                    for var in sorted(sim.clock)}
+                    one["clock"] = _clock_of(state, sim.clock)
                 sim.steps.append(one)
             else:
                 sim.steps_more += 1

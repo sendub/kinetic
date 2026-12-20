@@ -14482,7 +14482,55 @@ truthful: an unchecked box means nothing was accepted.
       plan's engine names met. Disk: the system volume fell to 5.8 GB
       free from other users' jobs; `.tmp/kinetic-media-cache` (7.9 GB of
       encodes) deleted, 14 GB free.
-- [ ] The hook engine's worlds played (item 15c).
+- [x] The hook engine's worlds played (item 15c). Built: a flag a
+      scene's menu sets offered as world state (the fire label's `if
+      flag: call`); a menu whose calling choice changes nothing the
+      world follows read as written (a cheat menu); a menu whose choices
+      call the clock or runner, return or jump as a pick the simulation
+      searches (6 deep, 24 in all; a menu met twice in a visit leaves
+      its scene out); a value brought more than one way or unknown at a
+      way in takes its plain `default` (`entryGuesses`); scenes the
+      converter cannot read left out (`leftOut`) instead of keeping the
+      world; an unknown test inside a scene taken as failing
+      (`testsTakenAsFailing`); `*args`/`**kwargs` wrappers, day-object
+      registrations and `func=` gates; a label clock with parameters and
+      a no-argument Python helper setting the part of day; the hook
+      world played by story day only; memory bounds for large worlds
+      (states as differences, cache 300, notes past 1,500 stop,
+      4,000,000 steps; one build's hub stage 16 GB -> 2.4 GB); a step
+      clock the run does not know written as null (a JSON crash before).
+      Lines rule (`cli.py`): a forced world is kept only when it places
+      or drops within a tenth (or 10 lines) of the as-written walk.
+      Result: four builds' worlds lay out but stall in their first day
+      (the day-change scene is left out as copying too much, even at ten
+      times the copy limit), two read too long; all read as written.
+      Hints on one build (forcing the adapter, `interleave.by: chain`,
+      entry day) played at most 751 of 32,489 lines. Orchestrator's
+      yardstick, HEAD and tree, 119 games: every non-hook game identical
+      (worlds, kept, lines placed, times within 15 s in all); the six
+      hook builds identical output but hub stage up to 13x and
+      whole-game up to 2.2x slower. Decision taken: the adapter runs
+      only when the hints file asks (`"adapter": "hooks"`), detection
+      recorded in the ledger (`found, not used`) and the yardstick's
+      `hook engines: found 6, not used`; the six builds' hub stage now
+      11-40 s (HEAD 29-53 s), placed lines equal the as-written walk.
+      The engine serves two corpus games, one converted by hand, so the
+      remaining forms (the new-day routine, a menu shared by many scenes
+      whose pick a later test reads, long readings, objects' click
+      labels, episode 1's older form, hook menus, priorities, `return
+      False`) are leads of item 16, not another item. Comparison with
+      the hand conversion, scripts only, outside the repo, unchanged:
+      hand-only / hand new 21/678, 277/25,243, 277/25,185, 297/35,865,
+      160/28,513, 291/9,260 (item 15's method; an earlier count of 1,657
+      missed lines on picture items). Subagent: 14 new or changed tests
+      fail at HEAD; `--half rest` 4054, `--half browser` 1109 (before
+      the opt-in change), hook, fixture, walks and yardstick files 82.
+      Orchestrator: `--half rest` 4054 passed 1 skipped; every walks
+      file and the marker test 118 passed; diff scanned against corpus
+      title words, only generic words and the plan's engine names met.
+      Disk: `.tmp/hf-home` (13 GB voice model) moved to the Data drive's
+      ai folder and linked back, the system volume having fallen to 5 GB
+      free from other users' jobs.
 - [ ] The hook engine game's words and pictures (item 15d).
 - [ ] Static-reading leads after items 11, 12 and 15 (item 15b, leads
       of item 14d).

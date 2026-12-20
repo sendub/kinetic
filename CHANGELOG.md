@@ -67,18 +67,44 @@ older converter is unchanged):
   games: the hints file").
 - A game on its own run-time hook engine (rooms of objects, scenes
   registered on them at run time with `add_hook` and
-  `autorun_to_object`, one click loop) is read by a new `hooks` adapter,
-  picked where the engine is found: each registered label is a scene of
+  `autorun_to_object`, one click loop) can be read by a new `hooks`
+  adapter, which the hints file's `"adapter": "hooks"` asks for: its
+  world plays in no game yet, so without that the engine is found and
+  not used (the build ledger says so) and the build converts as fast as
+  before. With it, each registered label is a scene of
   a world played by story day, the engine's day and part of the day the
   clock, removals and replacements clear what they name, a clock
   function's dawn hooks play as the night passes, a store loaded from a
   JSON data file registers what it holds, and the story ends where
   nothing is left to play. A world the converter cannot play is read
   again as the scripts are written. The build ledger's `adapter` record
-  says what was read; the hints file's `adapter` forces or refuses it
-  (docs/extracting.md, "Free-roam games: the run-time hook engine").
+  says what was read (docs/extracting.md, "Free-roam games: the
+  run-time hook engine").
   The scene model no longer slows down on a scene entered by thousands
   of ways (a large build's model took over half an hour, now seconds).
+  The hook engine's worlds now lay out where they were kept before: a
+  flag a scene's menu sets is offered, a menu whose choice calls a label
+  that changes nothing the world follows is read as written, a menu
+  whose choices call the clock or return (a bed's "sleep" or "not yet")
+  is the simulation's pick, a scene the converter cannot read is left
+  out (the world's record lists it as `leftOut`) rather than keeping the
+  whole world, a way in the story never reaches is left aside, a value
+  the ways in bring several ways takes its `default` (`entryGuesses`),
+  and a test of the engine's bookkeeping the
+  converter cannot tell is taken as failing (`testsTakenAsFailing`).
+  A clock kept as a label is followed with the parameters its tests
+  read and a Python helper that names the part of the day from its
+  index.
+  A world laid out is kept only where it places about the lines the
+  scripts read as written place (the ledger's `linesPlacedOrDropped`
+  and `linesPlacedAsWritten`); short of them, the build is read as
+  written.
+  Wrappers taking `*args` and `**kwargs`, a wrapper registering on an
+  object named from the day (`"day_" + str(day)`) and the runner call
+  that fires it, and a registration's gate function (`func=`) are read;
+  of the scenes ready, the ones the clock lets play soonest go first.
+  `tools/hub_yardstick.py` counts the games whose hook engine it found
+  and did not use.
 - Rolls, random pools and minigames come out as the outcome that moves
   the story on. A roll or a minigame whose losing outcome plays it
   again (a dice roll before a guard, an exam started over at a wrong
